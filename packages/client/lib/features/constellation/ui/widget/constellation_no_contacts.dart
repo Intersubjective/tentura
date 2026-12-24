@@ -26,20 +26,29 @@ class ConstellationNoContactsBanner extends StatelessWidget {
 
   static const bannerKey = Key('constellation.no_contacts');
 
+  static bool _visible(ConstellationState state, String viewerId) =>
+      state.viewMode == ConstellationViewMode.map &&
+      state.tagView == null &&
+      !state.isComposing &&
+      state.field?.peers.every((person) => person.id == viewerId) == true;
+
+  static bool showsNoAccounts(
+    ConstellationState state,
+    String viewerId,
+  ) => state.field?.phantoms.isNotEmpty == true && _visible(state, viewerId);
+
   @override
   Widget build(BuildContext context) {
     return BlocBuilder<ConstellationCubit, ConstellationState>(
       buildWhen: (previous, current) =>
+          previous.isComposing != current.isComposing ||
           previous.field != current.field ||
           previous.viewMode != current.viewMode ||
           previous.tagView != current.tagView,
       builder: (context, state) {
         final field = state.field;
         final cubit = context.read<ConstellationCubit>();
-        if (field == null ||
-            state.viewMode != ConstellationViewMode.map ||
-            state.tagView != null ||
-            field.peers.any((person) => person.id != cubit.viewerId)) {
+        if (field == null || !_visible(state, cubit.viewerId)) {
           return const SizedBox.shrink();
         }
         final hasPeopleWithoutAccounts = field.phantoms.isNotEmpty;
@@ -48,58 +57,51 @@ class ConstellationNoContactsBanner extends StatelessWidget {
 
         final l10n = L10n.of(context)!;
         final tt = context.tt;
-        final scheme = Theme.of(context).colorScheme;
-        return Material(
+        final compact =
+            hasPeopleWithoutAccounts &&
+            context.windowClass == WindowClass.compact;
+        final notice = TenturaNotice.inset(
           key: bannerKey,
-          color: scheme.surfaceContainerHighest,
-          child: Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: tt.screenHPadding,
-              vertical: tt.rowGap,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  hasPeopleWithoutAccounts
-                      ? l10n.constellationNoAccountsTitle
-                      : l10n.constellationNoContactsTitle,
-                  style: TenturaText.titleSmall(scheme.onSurface),
+          title: hasPeopleWithoutAccounts
+              ? l10n.constellationNoAccountsTitle
+              : l10n.constellationNoContactsTitle,
+          message: compact ? null : l10n.trustWidensReachHint,
+          padding: EdgeInsetsDirectional.symmetric(
+            horizontal: tt.screenHPadding,
+            vertical: compact ? tt.tightGap : tt.rowGap,
+          ),
+          child: Wrap(
+            spacing: tt.rowGap,
+            children: [
+              if (hasPeopleWithoutAccounts)
+                FilledButton.tonal(
+                  onPressed: () => unawaited(
+                    GetIt.I<AppNavigator>().openPeopleWithoutAccounts(),
+                  ),
+                  child: Text(l10n.constellationInvitePeopleWithoutAccounts),
                 ),
-                SizedBox(height: tt.tightGap),
-                Text(
-                  l10n.trustWidensReachHint,
-                  style: TenturaText.bodySmall(scheme.onSurfaceVariant),
-                ),
-                SizedBox(height: tt.tightGap),
-                Wrap(
-                  spacing: tt.rowGap,
-                  children: [
-                    if (hasPeopleWithoutAccounts)
-                      FilledButton.tonal(
-                        onPressed: () => unawaited(
-                          GetIt.I<AppNavigator>().openPeopleWithoutAccounts(),
-                        ),
-                        child: Text(
-                          l10n.constellationInvitePeopleWithoutAccounts,
-                        ),
-                      ),
-                    if (cubit.phantomsEnabled)
-                      if (hasPeopleWithoutAccounts)
-                        TextButton(
-                          onPressed: addPerson,
-                          child: Text(l10n.personCreateEntry),
-                        )
-                      else
-                        FilledButton.tonal(
-                          onPressed: addPerson,
-                          child: Text(l10n.personCreateEntry),
-                        ),
-                  ],
-                ),
-              ],
-            ),
+              if (cubit.phantomsEnabled)
+                if (hasPeopleWithoutAccounts)
+                  TextButton(
+                    onPressed: addPerson,
+                    child: Text(l10n.personCreateEntry),
+                  )
+                else
+                  FilledButton.tonal(
+                    onPressed: addPerson,
+                    child: Text(l10n.personCreateEntry),
+                  ),
+            ],
+          ),
+        );
+        if (!compact) return notice;
+        // Keep both actions in view above the map. The longer explanation
+        // is available on long press instead of pushing the filters away.
+        return Tooltip(
+          message: l10n.trustWidensReachHint,
+          child: MediaQuery.withClampedTextScaling(
+            maxScaleFactor: 1.3,
+            child: notice,
           ),
         );
       },

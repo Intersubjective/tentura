@@ -39,6 +39,13 @@ void main() {
     );
   });
 
+  testWidgets('desktop list pane uses the 360 dp list width', (tester) async {
+    await _pump(tester, const Size(1440, 900));
+
+    final pane = find.byKey(TenturaListDetailLayout.listPaneKey);
+    expect(tester.getSize(pane).width, 360);
+  });
+
   testWidgets('narrow: detail only', (tester) async {
     await _pump(tester, const Size(390, 844));
 

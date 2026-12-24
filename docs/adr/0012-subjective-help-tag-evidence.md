@@ -90,7 +90,33 @@ result for the current request. Zero-peer egos accept per-request recomputation
 - Disclosure copy is still required before real users despite D19/§3.3 removing
   the data-model gate.
 
+## Addendum — profile evidence (2026-12-16)
+
+This supersedes D6 and D22. For a viewable profile, `subjectiveTags` shows
+all four tiers, outcomes first. Each row includes a stable `explanationKey`:
+
+| Tier in display order | `explanationKey` | Meaning |
+|---|---|---|
+| `ownOutcome` | `own_experience` | Your own experience on Requests |
+| `networkOutcome` | `network_results` | Results seen by people in your network |
+| `ownRouting` | `you_forwarded` | You forwarded to this person for this tag |
+| `networkSeed` | `network_picked` | People in your network picked this person for this tag |
+
+Apply the profile cap (`kCapMaxTagsPerProfileSubject = 6`) separately to each
+subject **after tier ordering**. Within `networkOutcome`, higher scores come
+first. Break ties and order every other tier by ascending tag slug. This leaves
+room for routing evidence without displacing outcomes. Neither the forward
+picker nor the per-Request limit in D12 changes.
+
+The profile summary names only the subject, not witnesses or Requests. It
+uses the same blocks, tombstones and routing mutes as the picker. The separate
+`tagExplanation` query still returns the tier name.
+
 ## Change log
+
+- **2026-12-16:** Superseded D6/D22. Profiles show all four tiers, outcomes
+  first, capped at six per subject after ranking. Added the explanation keys
+  listed in the profile evidence addendum.
 
 - **2026-11-03 (#897, m0286):** D5/D19 changed by owner decision — every label
   a person gives is a routing seed. `cap_cell_rebuild` reads `privateLabel`

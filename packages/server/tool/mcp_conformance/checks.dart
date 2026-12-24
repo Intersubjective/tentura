@@ -29,20 +29,63 @@ Map<String, Future<void> Function()> conformanceChecks(
         probe,
         revision,
         liveToken,
-        limitedToken,
-        missingScope,
+        limitedGrant: (token: limitedToken, missingScope: missingScope),
       ),
-    'Unsupported MCP protocol version': () async {
-      final response = await probe.post(
-        'ping',
-        token: liveToken,
-        revision: '2024-01-01',
-      );
-      requireStatus(response, 400);
-      requireNoRpcResult(response);
-    },
+    'Unsupported MCP protocol version': () =>
+        _rejectUnsupportedRevision(probe, liveToken),
   });
   return checks;
+}
+
+/// Runs the shared wire checks with the QA route's operator bearer contract.
+Map<String, Future<void> Function()> devConformanceChecks(
+  McpProbe probe, {
+  required String token,
+  required String readableToolName,
+}) => {
+  '$legacyRevision initialize without a session': () => probe.initialize(token),
+  '$currentRevision server/discover': () => probe.discover(token),
+  for (final revision in [legacyRevision, currentRevision]) ...{
+    '$revision ping': () => probe.ping(token, revision: revision),
+    '$revision rejects a missing bearer': () async =>
+        _requireDevUnauthorized(await probe.post('ping', revision: revision)),
+    '$revision rejects a wrong bearer': () async => _requireDevUnauthorized(
+      await probe.post('ping', token: '$token-wrong', revision: revision),
+    ),
+    ..._revisionChecks(
+      probe,
+      revision,
+      token,
+      includePrompts: false,
+      readableToolName: readableToolName,
+    ),
+    '$revision rejects an unsupported MCP protocol version': () =>
+        _rejectUnsupportedRevision(probe, token, revision: revision),
+  },
+};
+
+void _requireDevUnauthorized(http.Response response) {
+  requireStatus(response, 401);
+  final challenge = response.headers['www-authenticate'];
+  if (challenge != 'Bearer') {
+    throw StateError('Expected WWW-Authenticate Bearer, got $challenge');
+  }
+  requireNoRpcResult(response);
+}
+
+Future<void> _rejectUnsupportedRevision(
+  McpProbe probe,
+  String token, {
+  String? revision,
+}) async {
+  final response = await probe.post(
+    'ping',
+    token: token,
+    revision: revision,
+    protocolVersionHeader: '2024-01-01',
+  );
+  requireStatus(response, 400);
+  requireNoRpcResult(response);
 }
 
 Map<String, Future<void> Function()> _authorizationChecks(
@@ -61,10 +104,11 @@ Map<String, Future<void> Function()> _authorizationChecks(
 Map<String, Future<void> Function()> _revisionChecks(
   McpProbe probe,
   String revision,
-  String token,
-  String limitedToken,
-  String missingScope,
-) {
+  String token, {
+  bool includePrompts = true,
+  String? readableToolName,
+  ({String token, String missingScope})? limitedGrant,
+}) {
   Future<http.Response> post(
     String method, {
     Map<String, Object?>? params,
@@ -94,7 +138,11 @@ Map<String, Future<void> Function()> _revisionChecks(
       listedPrompts ??= list('prompts');
 
   Future<String> readableTool() async => _target(
-    (await tools()).where(_canCallWithoutArguments),
+    (await tools()).where(
+      (tool) =>
+          _canCallWithoutArguments(tool) &&
+          (readableToolName == null || tool['name'] == readableToolName),
+    ),
     'name',
   );
 
@@ -122,15 +170,17 @@ Map<String, Future<void> Function()> _revisionChecks(
         throw StateError('Expected contents for $uri');
       }
     },
-    '$revision prompts/list': () async {
-      await prompts();
-    },
-    '$revision prompts/get': () async {
-      final name = _target(await prompts(), 'name');
-      _entries(
-        requireResult(await post('prompts/get', params: {'name': name})),
-        'messages',
-      );
+    if (includePrompts) ...{
+      '$revision prompts/list': () async {
+        await prompts();
+      },
+      '$revision prompts/get': () async {
+        final name = _target(await prompts(), 'name');
+        _entries(
+          requireResult(await post('prompts/get', params: {'name': name})),
+          'messages',
+        );
+      },
     },
     '$revision malformed JSON (-32700)': () async {
       requireRpcError(
@@ -175,43 +225,46 @@ Map<String, Future<void> Function()> _revisionChecks(
         -32002,
       );
     },
-    '$revision unknown prompt (-32602)': () async {
-      requireRpcError(
-        await post(
-          'prompts/get',
-          params: {'name': 'conformance_unknown_prompt'},
-        ),
-        -32602,
-      );
+    if (includePrompts) ...{
+      '$revision unknown prompt (-32602)': () async {
+        requireRpcError(
+          await post(
+            'prompts/get',
+            params: {'name': 'conformance_unknown_prompt'},
+          ),
+          -32602,
+        );
+      },
     },
-    '$revision limited grant receives the insufficient_scope challenge':
-        () async {
-          final visible = _entries(
-            requireResult(
-              await probe.post(
-                'tools/list',
-                token: limitedToken,
-                revision: revision,
+    if (limitedGrant case (:final token, :final missingScope))
+      '$revision limited grant receives the insufficient_scope challenge':
+          () async {
+            final visible = _entries(
+              requireResult(
+                await probe.post(
+                  'tools/list',
+                  token: token,
+                  revision: revision,
+                ),
               ),
-            ),
-            'tools',
-          ).map((tool) => tool['name']).toSet();
-          final name = _target(
-            (await tools()).where(
-              (tool) =>
-                  _canCallWithoutArguments(tool) &&
-                  !visible.contains(tool['name']),
-            ),
-            'name',
-          );
-          final response = await probe.post(
-            'tools/call',
-            token: limitedToken,
-            revision: revision,
-            params: {'name': name},
-          );
-          requireInsufficientScope(response, missingScope);
-        },
+              'tools',
+            ).map((tool) => tool['name']).toSet();
+            final name = _target(
+              (await tools()).where(
+                (tool) =>
+                    _canCallWithoutArguments(tool) &&
+                    !visible.contains(tool['name']),
+              ),
+              'name',
+            );
+            final response = await probe.post(
+              'tools/call',
+              token: token,
+              revision: revision,
+              params: {'name': name},
+            );
+            requireInsufficientScope(response, missingScope);
+          },
     '$revision rejects a foreign Origin': () async {
       final response = await probe.post(
         'ping',

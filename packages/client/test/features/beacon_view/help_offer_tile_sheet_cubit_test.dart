@@ -10,6 +10,7 @@ import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/beacon_view/ui/bloc/help_offer_tile_sheet_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect.dart';
 
+import '../../support/eventually.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import 'beacon_view_case_test_support.dart';
 import 'help_offer_author_seen_test_support.dart'
@@ -47,6 +48,7 @@ FakeHelpOfferCoordinationRow _row({
     offerKind: offerKind,
     isDirectAuthorForward: false,
     authorSeenAt: null,
+    backupDecisionPending: null,
   );
 }
 
@@ -628,7 +630,7 @@ void main() {
       var done = false;
       final future = cubit.load().then((_) => done = true);
 
-      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await eventually(() => coordination.peopleSeenBeaconIds.isNotEmpty);
       expect(coordination.peopleSeenBeaconIds, ['b1']);
       expect(done, isFalse);
 

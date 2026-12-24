@@ -35,6 +35,7 @@ import '../../support/a11y_focus.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import '../beacon_threads/room_cubit_fakes.dart';
 import '../beacon_threads/support/room_body_harness.dart';
+import 'beacon_view_desktop_split_scenario.dart';
 import 'beacon_view_screen_harness.dart';
 
 const _kFirstMessage = 'Ladder is in the garage';
@@ -107,6 +108,7 @@ class _Stop {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  requestDesktopSplitFocusScenario();
 
   setUp(() async {
     await registerBeaconViewHarnessGetIt();

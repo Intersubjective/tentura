@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/capability/capability_tag.dart';
-import 'package:tentura/features/capability/ui/widget/capability_search_field.dart';
 import 'package:tentura/features/profile_view/ui/dialog/edit_capabilities_dialog.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
@@ -19,7 +18,10 @@ const _locales = [Locale('en'), Locale('ru')];
 Finder _chip(CapabilityTag tag) =>
     find.byKey(TestIds.key(TestIds.capabilityChip(tag.slug)));
 
-final _field = find.byKey(CapabilitySearchField.fieldKey);
+final _field = find.descendant(
+  of: find.byType(TenturaSearchField),
+  matching: find.byType(TextField),
+);
 
 Future<void> _open(WidgetTester tester, Locale locale) async {
   tester.view

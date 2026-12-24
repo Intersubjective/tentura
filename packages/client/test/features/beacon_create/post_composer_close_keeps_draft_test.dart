@@ -7,10 +7,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/features/beacon_create/ui/bloc/beacon_create_cubit.dart';
 import 'package:tentura/features/beacon_create/ui/screen/post_create_screen.dart';
-import 'package:tentura/features/inbox/ui/widget/post_conversation_row.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../support/post_feed_finders.dart';
 import '../inbox/posts_tab_wire_test_support.dart';
 
 const _typed = 'Черновик поста про велосипед';
@@ -49,21 +50,31 @@ Future<void> _typeAndClose(WidgetTester tester, PostsTabHarness h) async {
   await settlePostsTab(tester);
   await tester.enterText(_textField, _typed);
   // Ferry uses real async in this harness, including the 1.5 s autosave.
-  await Future<void>.delayed(const Duration(milliseconds: 1700));
+  // Wait for the save to reach the wire, not for a margin past the debounce;
+  // the 30 s cap is only a hang guard.
+  final saveDeadline = DateTime.now().add(const Duration(seconds: 30));
+  while (h.wire.calls('BeaconCreate').isEmpty ||
+      h.wire.calls('PostUpdateDraft').isEmpty) {
+    if (DateTime.now().isAfter(saveDeadline)) {
+      fail('the Post draft autosave never reached the server');
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    await tester.pump();
+  }
   await settlePostsTab(tester);
   expect(h.wire.calls('BeaconCreate'), hasLength(1));
   expect(h.wire.calls('BeaconCreate').single.variables['kind'], 1);
   expect(h.wire.calls('BeaconCreate').single.variables['draft'], isTrue);
   expect(h.wire.calls('PostUpdateDraft'), isNotEmpty);
+  // The dialog applies to a change made after the server saved the draft.
+  tester.element(_textField).read<BeaconCreateCubit>().setPostLifetime(24);
+  await tester.pump();
   await tester.tap(_closeControl);
   await settlePostsTab(tester);
 }
 
 Finder _draftRow(String id, {bool skipOffstage = true}) =>
-    find.byWidgetPredicate(
-      (widget) => widget is PostConversationRow && widget.post.id == id,
-      skipOffstage: skipOffstage,
-    );
+    postFeedEntry(id, skipOffstage: skipOffstage);
 
 /// Start with an empty Drafts view, compose a new Post, and observe its saved
 /// text in the real Posts row while the composer covers that view. The row is
@@ -73,10 +84,13 @@ Future<String> _composeFirstListedDraft(
   PostsTabHarness h,
 ) async {
   expect(h.wire.rows.where((row) => row['status'] == 3), isEmpty);
-  expect(find.textContaining('Черновики:'), findsNothing);
+  expect(postsDraftBadge('Черновики'), findsNothing);
   await pickPostsFilter(tester, current: 'Активные', next: 'Черновики');
   expect(postsEmptyState, findsOneWidget);
-  expect(find.byType(PostConversationRow), findsNothing);
+  expect(
+    postFeedEntries(),
+    findsNothing,
+  );
 
   await _typeAndClose(tester, h);
   final saved = h.wire.rows.where((row) => row['status'] == 3).toList();
@@ -107,6 +121,49 @@ Future<String> _composeFirstListedDraft(
 
 void main() {
   final l10n = lookupL10n(const Locale('ru'));
+  testWidgets('a dirty Post asks before leaving, but a saved Post closes', (
+    tester,
+  ) async {
+    await withPostsTab(
+      tester,
+      size: const Size(375, 667),
+      wire: PostsTabWire(_rows()),
+      body: (h) async {
+        unawaited(h.openComposer(''));
+        await settlePostsTab(tester);
+        final cubit = tester.element(_textField).read<BeaconCreateCubit>();
+        await tester.enterText(_textField, _typed);
+        await tester.pump();
+        expect(cubit.hasUnpersistedEdits, isTrue);
+        await tester.tap(_closeControl);
+        await settlePostsTab(tester);
+        expect(find.text(l10n.beaconCreateLeaveTitle), findsOneWidget);
+        expect(_dialogButton(l10n.beaconCreateLeaveKeepDraft), findsOneWidget);
+        expect(_dialogButton(l10n.beaconCreateLeaveDiscard), findsOneWidget);
+        // Dismiss without choosing either action; the route remains open.
+        await tester.tapAt(const Offset(4, 4));
+        await settlePostsTab(tester);
+        expect(find.byType(PostCreateScreen), findsOneWidget);
+        expect(find.text(_typed), findsOneWidget);
+
+        await cubit.flushPostDraft().timeout(const Duration(seconds: 3));
+        await settlePostsTab(tester);
+        final id = cubit.state.draftId;
+        expect(id, isNotNull);
+        expect(cubit.hasUnpersistedEdits, isFalse);
+        expect(h.wire.calls('BeaconCreate'), hasLength(1));
+        expect(h.wire.calls('PostUpdateDraft').last.variables['body'], _typed);
+        await tester.tap(_closeControl);
+        await settlePostsTab(tester);
+        expect(find.byType(TenturaConfirmDialog), findsNothing);
+        expect(find.byType(PostCreateScreen), findsNothing);
+        await pickPostsFilter(tester, current: 'Активные', next: 'Черновики');
+        expect(_draftRow(id!), findsOneWidget);
+        expect(postRowWith(_typed), findsOneWidget);
+      },
+    );
+  });
+
   for (final viewport in postsTabViewports) {
     group('Leaving a Post composer (${viewport.name})', () {
       testWidgets('typed content offers Keep draft and Discard', (
@@ -152,7 +209,7 @@ void main() {
               expect(h.wire.deletedIds, isEmpty);
               expect(h.wire.calls('PostPublish'), isEmpty);
               expect(
-                find.text('Черновики: 2', findRichText: true),
+                postsDraftBadge('Черновики', count: 2),
                 findsOneWidget,
               );
               await pickPostsFilter(
@@ -195,11 +252,11 @@ void main() {
               );
               expect(h.wire.calls('PostPublish'), isEmpty);
               expect(
-                find.text('Черновики: 1', findRichText: true),
+                postsDraftBadge('Черновики', count: 1),
                 findsOneWidget,
               );
               expect(
-                find.text('Черновики: 2', findRichText: true),
+                postsDraftBadge('Черновики', count: 2),
                 findsNothing,
               );
               await pickPostsFilter(
@@ -235,7 +292,10 @@ void main() {
               expect(find.byType(PostCreateScreen), findsNothing);
               expect(_draftRow(id), findsOneWidget);
               expect(postRowWith(_typed), findsOneWidget);
-              expect(find.byType(PostConversationRow), findsOneWidget);
+              expect(
+                postFeedEntries(),
+                findsOneWidget,
+              );
               expect(postsEmptyState, findsNothing);
               expect(h.wire.deletedIds, isEmpty);
               expect(h.wire.calls('PostPublish'), isEmpty);
@@ -245,7 +305,7 @@ void main() {
                 next: 'Активные',
               );
               expect(
-                find.text('Черновики: 1', findRichText: true),
+                postsDraftBadge('Черновики', count: 1),
                 findsOneWidget,
               );
               await pickPostsFilter(
@@ -278,7 +338,7 @@ void main() {
       );
 
       testWidgets(
-        'Discard removes the first newly composed Post from Drafts and clears the drafts entry point',
+        'Discard removes the first newly composed Post from Drafts and clears the badge',
         (tester) async {
           await withPostsTab(
             tester,
@@ -304,7 +364,10 @@ void main() {
               );
               expect(_draftRow(id), findsNothing);
               expect(find.text(_typed), findsNothing);
-              expect(find.byType(PostConversationRow), findsNothing);
+              expect(
+                postFeedEntries(),
+                findsNothing,
+              );
               expect(postsEmptyState, findsOneWidget);
               expect(h.wire.calls('PostPublish'), isEmpty);
               await pickPostsFilter(
@@ -312,7 +375,7 @@ void main() {
                 current: 'Черновики',
                 next: 'Активные',
               );
-              expect(find.textContaining('Черновики:'), findsNothing);
+              expect(postsDraftBadge('Черновики'), findsNothing);
               await pickPostsFilter(
                 tester,
                 current: 'Активные',

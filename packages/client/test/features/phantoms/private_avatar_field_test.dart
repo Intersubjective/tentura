@@ -1,6 +1,7 @@
 @TestOn('vm')
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -14,6 +15,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tentura/data/repository/image_repository.dart';
 import 'package:tentura/data/service/remote_api_client/remote_request_client.dart';
 import 'package:tentura/data/service/remote_api_service.dart';
+import 'package:tentura/design_system/components/server_image_provider.dart';
 import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
 import 'package:tentura/domain/port/beacon_image_port.dart';
 import 'package:tentura/features/constellation/data/repository/constellation_field_search_repository.dart';
@@ -129,6 +131,7 @@ void main() {
             );
             await _withField(tester, wire, _ru, (_) async {
               final controls = await _openAddPerson(tester, _ru, name: 'Sam');
+              expect(_in(controls, find.text('SA')), findsOneWidget);
               final preview = _in(controls, find.byType(Image));
               if (hasDraftPhoto) {
                 await _chooseDraftPhoto(
@@ -302,6 +305,11 @@ void main() {
           await _tap(
             tester,
             find.byKey(TestIds.key(TestIds.graphPersonContextClose)),
+          );
+          // Dismissal keeps Alex centred; bring Anna back into tap range.
+          await _tap(
+            tester,
+            find.byKey(TestIds.key(TestIds.constellationFitAll)),
           );
 
           final panel = await _openPanel(tester, accountHolderId, 'Anna');
@@ -498,7 +506,11 @@ void main() {
       (
         tester,
       ) async {
-        final wire = PrivateAvatarWire(pauseUploadResponse: true);
+        final refresh = id == accountlessId ? _PostWriteFieldReply() : null;
+        final wire = PrivateAvatarWire(
+          pauseUploadResponse: true,
+          responseFor: refresh?.respond,
+        );
         await _withField(tester, wire, _ru, (field) async {
           final panel = await _openPanel(tester, id, name);
           if (id == accountHolderId) {
@@ -538,6 +550,7 @@ void main() {
             wire.releaseUploadResponse();
           }
           await _settle(tester);
+          if (refresh != null) await refresh.finish(tester);
           _expectPrivatePhoto(panel, wire, id);
           _expectPrivatePhoto(_node(id), wire, id);
           final controls = await _openPanelPhotoControls(tester, panel, id);
@@ -765,17 +778,42 @@ void main() {
     });
   }
 
+  for (final emoji in [accountlessEmoji, null]) {
+    testWidgets('Field search shows ${emoji ?? 'initials'} without a photo', (
+      tester,
+    ) async {
+      await _withField(tester, PrivateAvatarWire(emoji: emoji), _ru, (_) async {
+        await _tap(
+          tester,
+          find.byKey(const Key('constellation.app_bar.search')),
+        );
+        await tester.enterText(find.byType(TextField).last, accountlessName);
+        await tester.pump(const Duration(milliseconds: 400));
+        await _settle(tester);
+        final row = find.byKey(
+          const ValueKey('constellation.field_search.phantom.$accountlessId'),
+        );
+        expect(_in(row, find.text(emoji ?? 'AM')), findsOneWidget);
+      });
+    });
+  }
+
   for (final (id, name, emoji, fallback) in const [
     (accountHolderId, 'Anna', null, 'public photo'),
     (accountlessId, accountlessName, accountlessEmoji, 'emoji'),
-    (accountlessId, accountlessName, null, 'default placeholder'),
+    (accountlessId, accountlessName, null, 'initials'),
   ]) {
     testWidgets(
       'removing a private photo restores the $fallback on the panel and map',
       (
         tester,
       ) async {
-        final wire = PrivateAvatarWire(savedAvatars: [id], emoji: emoji);
+        final refresh = id == accountlessId ? _PostWriteFieldReply() : null;
+        final wire = PrivateAvatarWire(
+          savedAvatars: [id],
+          emoji: emoji,
+          responseFor: refresh?.respond,
+        );
         await _withField(tester, wire, _ru, (_) async {
           final panel = await _openPanel(tester, id, name);
           _expectPrivatePhoto(panel, wire, id);
@@ -816,6 +854,7 @@ void main() {
             await _tap(tester, confirmation);
           }
 
+          if (refresh != null) await refresh.finish(tester);
           final updatedControls = await _openPanelPhotoControls(
             tester,
             panel,
@@ -834,16 +873,39 @@ void main() {
             } else if (emoji != null) {
               expect(_in(surface, find.text(emoji)), findsOneWidget);
             } else {
-              expect(
-                _in(surface, find.byIcon(Icons.person_outline)),
-                findsWidgets,
-              );
+              expect(_in(surface, find.text('AM')), findsOneWidget);
             }
           }
           _expectPublicCopy(panel);
         });
       },
     );
+  }
+}
+
+// A settled popup animation does not mean the post-write Field read has
+// finished. Hold that reply until the popup settles, then pump its updates.
+class _PostWriteFieldReply {
+  final _reply = Completer<void>();
+  var _afterWrite = false;
+  var _requested = false;
+
+  Future<Object?> respond(AvatarWireCall call) async {
+    switch (call.field) {
+      case 'personPrivateAvatarUpload':
+      case 'personPrivateAvatarDelete':
+        _afterWrite = true;
+      case 'constellationField' when _afterWrite && !_requested:
+        _requested = true;
+        await _reply.future;
+    }
+    return null; // Use the ordinary wire payload.
+  }
+
+  Future<void> finish(WidgetTester tester) async {
+    _reply.complete();
+    expect(_requested, isTrue, reason: 'The photo write refreshed the Field');
+    await _settle(tester);
   }
 }
 
@@ -1118,7 +1180,8 @@ Finder _publicPhoto(Finder surface, PrivateAvatarWire wire, String id) =>
     _image(
       surface,
       (provider) =>
-          provider is NetworkImage && provider.url == wire.publicUrl(id),
+          provider is UploadedImageProvider &&
+          provider.uri == Uri.parse(wire.publicUrl(id)),
     );
 
 Finder _privatePhoto(Finder surface, PrivateAvatarWire wire, String id) =>

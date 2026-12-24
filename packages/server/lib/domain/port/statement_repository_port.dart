@@ -1,0 +1,204 @@
+/// The stored current revision must still match both supplied identities.
+typedef StatementCandidate = ({
+  String authorId,
+  String subjectId,
+  String revisionId,
+});
+
+typedef StatementIds = ({String statementId, String revisionId});
+
+typedef StatementRequest = ({String beaconId, String title});
+
+// Rolling submission policy (docs/plans/statement-search/policy.json).
+const statementAuthorLimit = 10;
+const statementPairLimit = 3;
+const statementPairWindow = Duration(days: 30);
+const statementCooldown = Duration(days: 7);
+const statementPendingExpiry = Duration(days: 30);
+
+enum StatementOutcome { approved, declined }
+
+/// Absence of a review is not a decline. Responses are deliberately not part
+/// of this projection, even for an approved statement.
+final class StatementRevisionView {
+  const StatementRevisionView({
+    required this.statementId,
+    required this.revisionId,
+    required this.authorId,
+    required this.subjectId,
+    required this.revisionNumber,
+    required this.text,
+    required this.requestId,
+    required this.withdrawnAt,
+    required this.review,
+  });
+
+  final String statementId;
+  final String revisionId;
+  final String authorId;
+  final String subjectId;
+  final int revisionNumber;
+  final String text;
+  final String? requestId;
+  final DateTime? withdrawnAt;
+  final ({StatementOutcome outcome, DateTime at})? review;
+
+  String? get decision => review?.outcome.name;
+  DateTime? get decidedAt => review?.at;
+}
+
+/// Only an authorized reader projection can carry a Request title. The
+/// stored ID is never copied independently of the visible association.
+final class VisibleStatementRevision extends StatementRevisionView {
+  VisibleStatementRevision(
+    StatementRevisionView revision,
+    StatementRequest? request,
+  ) : requestTitle = request?.title,
+      super(
+        statementId: revision.statementId,
+        revisionId: revision.revisionId,
+        authorId: revision.authorId,
+        subjectId: revision.subjectId,
+        revisionNumber: revision.revisionNumber,
+        text: revision.text,
+        requestId: request?.beaconId,
+        withdrawnAt: revision.withdrawnAt,
+        review: revision.review,
+      );
+
+  final String? requestTitle;
+}
+
+enum OwnStatementStatus { submitted, published }
+
+/// All an author learns about a submission. It deliberately carries no
+/// review, delivery or visibility state.
+base class StatementReceipt {
+  const StatementReceipt({
+    required this.statementId,
+    required this.revisionId,
+    required this.subjectId,
+    required this.status,
+    required this.submittedAt,
+  });
+
+  final String statementId;
+  final String revisionId;
+
+  /// The reference the author supplied, whether or not it is an account.
+  final String subjectId;
+  final OwnStatementStatus status;
+  final DateTime submittedAt;
+
+  /// A published self-description awaits no review, so it does not expire.
+  DateTime? get expiresAt => switch (status) {
+    OwnStatementStatus.submitted => submittedAt.add(statementPendingExpiry),
+    OwnStatementStatus.published => null,
+  };
+}
+
+final class OwnStatement extends StatementReceipt {
+  OwnStatement(
+    StatementReceipt receipt, {
+    required this.text,
+    required this.request,
+  }) : super(
+         statementId: receipt.statementId,
+         revisionId: receipt.revisionId,
+         subjectId: receipt.subjectId,
+         status: receipt.status,
+         submittedAt: receipt.submittedAt,
+       );
+
+  final String text;
+
+  /// Absent when the pair no longer shares the linked Request.
+  final StatementRequest? request;
+}
+
+/// Internal storage primitives. Callers authorize the subject's decision and
+/// optional response together in the same unit of work.
+abstract interface class StatementRepositoryPort {
+  /// Unlike profile contexts, includes closed Requests and never Posts.
+  Future<List<StatementRequest>> sharedRequests({
+    required String authorId,
+    required String subjectId,
+  });
+
+  /// Rechecks participation and current access, including for previously
+  /// selected links. No link requires no collaboration.
+  Future<StatementRequest?> validateRequest({
+    required String authorId,
+    required String subjectId,
+    required String? requestId,
+  });
+
+  /// Reserve once per author/key, in the same transaction as the revision.
+  /// Neither the decision nor the social graph affects this allowance.
+  Future<void> reserveSubmission({
+    required String authorId,
+    required String subjectId,
+    required String submissionKey,
+  });
+
+  /// Makes the author's other writes wait for the current transaction, then
+  /// returns what an earlier one with this key has saved.
+  Future<StatementReceipt?> findSubmission({
+    required String authorId,
+    required String submissionKey,
+  });
+
+  Future<StatementReceipt> readReceipt(String revisionId);
+
+  /// Current, not withdrawn, newest submission first.
+  Future<List<OwnStatement>> listOwn(String authorId);
+
+  Future<StatementIds> create({
+    required String authorId,
+    required String subjectId,
+    required String text,
+    required String submissionKey,
+    String? requestId,
+  });
+
+  Future<StatementIds> revise({
+    required String authorId,
+    required String statementId,
+    required String text,
+    required String submissionKey,
+    String? requestId,
+  });
+
+  Future<StatementRevisionView?> readCurrent(String statementId);
+  Future<StatementRevisionView?> readRevision(String revisionId);
+
+  /// IDs only. The visibility reader must authorize and recheck the batch.
+  Future<List<StatementCandidate>> currentCandidates(String subjectId);
+
+  /// Serialize a subject action against author writes, blocks and decisions.
+  /// Returns the current revision, which may differ from the requested one.
+  Future<({StatementRevisionView current, bool removed})> lockForReview({
+    required String subjectId,
+    required String revisionId,
+  });
+
+  Future<void> removeApproval(String revisionId);
+
+  Future<void> decide({
+    required String statementId,
+    required String revisionId,
+    required String decision,
+  });
+
+  Future<void> respond({
+    required String statementId,
+    required String revisionId,
+    required String text,
+  });
+
+  Future<String?> readResponse({
+    required String revisionId,
+    required String viewerId,
+  });
+  Future<void> withdraw({required String statementId, required String actorId});
+}

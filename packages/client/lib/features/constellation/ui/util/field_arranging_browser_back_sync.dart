@@ -4,9 +4,9 @@
 /// VM tests use a fake port.
 class FieldArrangingBrowserBackSync {
   FieldArrangingBrowserBackSync({
-    required void Function() this._pushState,
-    required void Function() this._back,
-    required void Function() this._replaceState,
+    required this._pushState,
+    required this._back,
+    required this._replaceState,
   });
 
   final void Function() _pushState;
@@ -23,16 +23,27 @@ class FieldArrangingBrowserBackSync {
 
   bool get sentinelPushed => _sentinelPushed;
 
+  bool _yieldedToModal = false;
+  bool get yieldedToModal => _yieldedToModal;
+
   /// Returns whether this pop only exits the local editing mode, so the
   /// browser adapter can keep it from reaching the application router.
   bool onPopState() {
+    _yieldedToModal = false;
     if (_suppressNextPop) {
       _suppressNextPop = false;
       return true;
     }
     if (_sentinelPushed) {
       _sentinelPushed = false;
-      _onPop?.call();
+      // The traversal spent the entry even when a modal owns the pop.
+      // Let the router close it; Field will re-arm when current again.
+      final dismiss = _onPop;
+      if (dismiss == null) {
+        _yieldedToModal = true;
+        return false;
+      }
+      dismiss();
       return true;
     }
     return false;
@@ -44,11 +55,12 @@ class FieldArrangingBrowserBackSync {
 
   void sync({
     required bool arranging,
-    required void Function() onPopWhileArranging,
+    required void Function()? onPopWhileArranging,
   }) {
     _onPop = onPopWhileArranging;
+    if (!arranging || _onPop != null) _yieldedToModal = false;
     if (arranging) {
-      if (!_sentinelPushed) {
+      if (!_sentinelPushed && _onPop != null) {
         _pushState();
         _sentinelPushed = true;
       }
@@ -72,6 +84,7 @@ class FieldArrangingBrowserBackSync {
 
   void tearDown() {
     _onPop = null;
+    _yieldedToModal = false;
     _sentinelPushed = false;
     _suppressNextPop = false;
     _dropWithoutTraverseOnRelease = false;

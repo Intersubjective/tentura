@@ -1,10 +1,8 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 
-import 'package:tentura/ui/navigation/home_tab.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/navigation/home_tab.dart';
 
 /// Shared orientation body: title, intro, how-it-works steps, and nav map.
 ///
@@ -27,6 +25,8 @@ class HowTenturaWorksContent extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final tt = context.tt;
+
+    final openTab = onOpenTab;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -60,52 +60,40 @@ class HowTenturaWorksContent extends StatelessWidget {
           style: theme.textTheme.titleSmall,
         ),
         SizedBox(height: tt.rowGap),
-        _OrientNavRow(
-          icon: Icons.work_outline,
-          label: l10n.myWork,
-          description: l10n.orientationWhereWork,
-          semanticsLabel: l10n.orientationWhereSemantics(
+        for (final (tab, icon, label, description) in [
+          (
+            HomeTab.work,
+            Icons.work_outline,
             l10n.myWork,
             l10n.orientationWhereWork,
           ),
-          minHeight: math.max(tt.buttonHeight, 48),
-          onTap: onOpenTab == null ? null : () => onOpenTab!(HomeTab.work),
-        ),
-        _OrientNavRow(
-          icon: Icons.notifications_outlined,
-          label: l10n.inbox,
-          description: l10n.orientationWhereInbox,
-          semanticsLabel: l10n.orientationWhereSemantics(
+          (
+            HomeTab.inbox,
+            Icons.notifications_outlined,
             l10n.inbox,
             l10n.orientationWhereInbox,
           ),
-          minHeight: math.max(tt.buttonHeight, 48),
-          onTap: onOpenTab == null ? null : () => onOpenTab!(HomeTab.inbox),
-        ),
-        _OrientNavRow(
-          icon: TenturaIcons.graph,
-          label: l10n.constellationNavLabel,
-          description: l10n.orientationWhereField,
-          semanticsLabel: l10n.orientationWhereSemantics(
+          (
+            HomeTab.constellation,
+            TenturaIcons.graph,
             l10n.constellationNavLabel,
             l10n.orientationWhereField,
           ),
-          minHeight: math.max(tt.buttonHeight, 48),
-          onTap: onOpenTab == null
-              ? null
-              : () => onOpenTab!(HomeTab.constellation),
-        ),
-        _OrientNavRow(
-          icon: Icons.people_outline,
-          label: l10n.network,
-          description: l10n.orientationWhereNetwork,
-          semanticsLabel: l10n.orientationWhereSemantics(
+          (
+            HomeTab.network,
+            Icons.people_outline,
             l10n.network,
             l10n.orientationWhereNetwork,
           ),
-          minHeight: math.max(tt.buttonHeight, 48),
-          onTap: onOpenTab == null ? null : () => onOpenTab!(HomeTab.network),
-        ),
+        ])
+          TenturaMenuTile(
+            icon: icon,
+            title: label,
+            subtitle: description,
+            semanticsLabel: l10n.orientationWhereSemantics(label, description),
+            enabled: true,
+            onTap: openTab == null ? null : () => openTab(tab),
+          ),
       ],
     );
   }
@@ -140,88 +128,6 @@ class _OrientStep extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _OrientNavRow extends StatelessWidget {
-  const _OrientNavRow({
-    required this.icon,
-    required this.label,
-    required this.description,
-    required this.semanticsLabel,
-    required this.minHeight,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final String description;
-  final String semanticsLabel;
-  final double minHeight;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final tt = context.tt;
-
-    final row = ConstrainedBox(
-      constraints: BoxConstraints(minHeight: minHeight),
-      child: Padding(
-        padding: EdgeInsets.symmetric(vertical: tt.tightGap),
-        child: Row(
-          children: [
-            ExcludeSemantics(
-              child: Icon(
-                icon,
-                size: tt.iconSize,
-                color: scheme.onSurfaceVariant,
-              ),
-            ),
-            SizedBox(width: tt.iconTextGap),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    label,
-                    style: theme.textTheme.bodyMedium,
-                  ),
-                  Text(
-                    description,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Icon(
-              Icons.chevron_right,
-              size: tt.iconSize,
-              color: scheme.onSurfaceVariant,
-            ),
-          ],
-        ),
-      ),
-    );
-
-    final content = ExcludeSemantics(
-      child: onTap == null
-          ? row
-          : InkWell(
-              onTap: onTap,
-              child: row,
-            ),
-    );
-
-    return Semantics(
-      button: onTap != null,
-      label: semanticsLabel,
-      container: true,
-      child: content,
     );
   }
 }

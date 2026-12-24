@@ -9,32 +9,6 @@ import 'package:tentura/domain/entity/beacon_kind.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 
-Widget _beaconOverflowMenuRow(
-  BuildContext context,
-  IconData icon,
-  String label, {
-  bool destructive = false,
-}) {
-  final scheme = Theme.of(context).colorScheme;
-  final tt = context.tt;
-  // Destructive rows read as such at a glance (UI review #200); the rest
-  // keep a muted glyph so the label leads.
-  final fg = destructive ? scheme.error : scheme.onSurface;
-  return Row(
-    children: [
-      Icon(
-        icon,
-        size: tt.iconSize,
-        color: destructive ? fg : scheme.onSurfaceVariant,
-      ),
-      SizedBox(width: tt.avatarTextGap),
-      Expanded(
-        child: Text(label, style: TenturaText.bodyMedium(fg)),
-      ),
-    ],
-  );
-}
-
 /// Canonical overflow for beacon contexts (vertical more icon); items shown
 /// when each callback is non-null (fixed order).
 class BeaconOverflowMenu extends StatelessWidget {
@@ -49,6 +23,7 @@ class BeaconOverflowMenu extends StatelessWidget {
     this.onActivityLog,
     this.onPreviewAsOthers,
     this.onCloseBeacon,
+    this.closeActionLabel,
     this.onCancelBeacon,
     this.onEdit,
     this.onCreateFrom,
@@ -57,8 +32,10 @@ class BeaconOverflowMenu extends StatelessWidget {
     this.onAddPlan,
     this.onOfferHelp,
     this.onWithdraw,
+    this.onArchive,
     this.onForward,
     this.onForwardsGraph,
+    this.onTagParticipants,
     this.onWatch,
     this.onStopWatching,
     this.onCantHelp,
@@ -81,6 +58,7 @@ class BeaconOverflowMenu extends StatelessWidget {
   /// Author: show the Request as people outside it see it (showcase).
   final VoidCallback? onPreviewAsOthers;
   final Future<void> Function()? onCloseBeacon;
+  final String? closeActionLabel;
   final Future<void> Function()? onCancelBeacon;
   final VoidCallback? onEdit;
   final Future<void> Function()? onCreateFrom;
@@ -91,8 +69,10 @@ class BeaconOverflowMenu extends StatelessWidget {
   final VoidCallback? onAddPlan;
   final Future<void> Function()? onOfferHelp;
   final Future<void> Function()? onWithdraw;
+  final Future<void> Function()? onArchive;
   final VoidCallback? onForward;
   final VoidCallback? onForwardsGraph;
+  final Future<void> Function()? onTagParticipants;
   final VoidCallback? onWatch;
   final VoidCallback? onStopWatching;
   final Future<void> Function()? onCantHelp;
@@ -126,7 +106,7 @@ class BeaconOverflowMenu extends StatelessWidget {
     final l10n = L10n.of(context)!;
     final entries = <PopupMenuEntry<String>>[];
 
-    void add(String value, IconData icon, String label) {
+    void add(String value, IconData icon, String label, {String? subtitle}) {
       entries.add(
         PopupMenuItem<String>(
           key: switch (value) {
@@ -140,10 +120,10 @@ class BeaconOverflowMenu extends StatelessWidget {
             _ => null,
           },
           value: value,
-          child: _beaconOverflowMenuRow(
-            context,
-            icon,
-            label,
+          child: TenturaMenuItemLabel(
+            icon: icon,
+            label: label,
+            subtitle: subtitle,
             destructive: value == 'delete' || value == 'cancel_beacon',
           ),
         ),
@@ -180,11 +160,12 @@ class BeaconOverflowMenu extends StatelessWidget {
         l10n.beaconPreviewAsOthers,
       );
     }
-    if (onCloseBeacon != null && beacon.status == BeaconStatus.open) {
+    if (onCloseBeacon != null &&
+        (closeActionLabel != null || beacon.status == BeaconStatus.open)) {
       add(
         'close_beacon',
         Icons.lock_outline,
-        l10n.closeBeacon,
+        closeActionLabel ?? l10n.closeBeacon,
       );
     }
     if (onCancelBeacon != null && beacon.status == BeaconStatus.open) {
@@ -240,6 +221,9 @@ class BeaconOverflowMenu extends StatelessWidget {
         l10n.dialogWithdrawHelpOfferTitle,
       );
     }
+    if (onArchive != null) {
+      add('archive', Icons.archive_outlined, l10n.myWorkArchive);
+    }
     if (onForward != null && beacon.viewerCanForward) {
       add('forward', Icons.send, l10n.labelForward);
     }
@@ -250,8 +234,20 @@ class BeaconOverflowMenu extends StatelessWidget {
         l10n.forwardsGraphMenuTitle,
       );
     }
+    if (onTagParticipants != null) {
+      add(
+        'tag_participants',
+        Icons.group_add_outlined,
+        l10n.peopleTagsFromParticipants,
+      );
+    }
     if (onWatch != null) {
-      add('watch', Icons.visibility_outlined, l10n.actionWatch);
+      add(
+        'watch',
+        Icons.visibility_outlined,
+        l10n.actionWatch,
+        subtitle: l10n.actionWatchExplanation,
+      );
     }
     if (onStopWatching != null) {
       add(
@@ -329,9 +325,13 @@ class BeaconOverflowMenu extends StatelessWidget {
           'update_plan' => _deferSync(context, onUpdatePlan),
           'add_plan' => _deferSync(context, onAddPlan),
           'offerHelp' => unawaited(_deferPopupAction(context, onOfferHelp)),
+          'archive' => unawaited(_deferPopupAction(context, onArchive)),
           'withdraw' => unawaited(_deferPopupAction(context, onWithdraw)),
           'forward' => onForward?.call(),
           'forwards_graph' => onForwardsGraph?.call(),
+          'tag_participants' => unawaited(
+            _deferPopupAction(context, onTagParticipants),
+          ),
           'watch' => onWatch?.call(),
           'stop_watch' => onStopWatching?.call(),
           'cant_help' => unawaited(_deferPopupAction(context, onCantHelp)),

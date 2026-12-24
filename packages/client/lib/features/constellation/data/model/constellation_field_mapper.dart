@@ -1,9 +1,11 @@
 import 'package:tentura_root/domain/entity/beacon_cover_source.dart';
+import 'package:tentura_root/domain/entity/person_auto_tag_kind.dart';
 import 'package:tentura_root/domain/entity/phantom_tie.dart';
 import 'package:tentura/data/gql/_g/image_model_v2.data.gql.dart';
 import 'package:tentura/data/gql/_g/schema.schema.gql.dart';
 import 'package:tentura/data/gql/calendar_date_serializer.dart';
 import 'package:tentura/data/model/image_model_v2.dart';
+import 'package:tentura/domain/entity/beacon_kind.dart';
 import 'package:tentura/features/phantoms/domain/entity/phantom.dart';
 
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
@@ -71,6 +73,7 @@ ConstellationField mapConstellationFieldFromFieldFetch(
         status: post.status,
         isPinned: post.isPinned,
         hiddenReachCount: post.hiddenReachCount,
+        coverThumb: (post.coverThumb as ImageModelV2?)?.asEntity,
         hasUnread: post.has_unread,
       ),
   ],
@@ -102,6 +105,15 @@ ConstellationField mapConstellationFieldFromFieldFetch(
             otherOwnerCount: entry.attribution.otherOwnerCount,
           ),
   ],
+  ownTieIds: {
+    if (payload.ties case final ties?)
+      for (final tie in ties)
+        // Before explicit attribution only an owned, unresolved source
+        // unambiguously identifies the author. A linked account does not.
+        if (tie.isMine ??
+            (payload.phantoms?.any((p) => p.id == tie.fromId) ?? false))
+          tie.id,
+  },
   ties: [
     if (payload.ties case final ties?)
       for (final tie in ties)
@@ -125,6 +137,7 @@ Phantom _mapPhantom(
   return Phantom(
     id: row.id,
     ownerId: row.ownerId,
+    pendingLinkUserId: row.pendingLinkUserId,
     removalRequested: row.removalRequested,
     removalRequests: [
       if (row.removalRequests case final requests?)
@@ -135,6 +148,8 @@ Phantom _mapPhantom(
           ),
     ],
     displayName: row.displayName,
+    emails: row.emails?.toList(growable: false) ?? const [],
+    phones: row.phones?.toList(growable: false) ?? const [],
     emoji: row.emoji,
     hasPrivateAvatar: row.hasPrivateAvatar,
     privateAvatarObjectKey: row.hasPrivateAvatar
@@ -202,6 +217,7 @@ ConstellationPerson _mapPersonFields({
   String? presence,
   String? temporaryBeaconId,
   Iterable<({String beaconId, String title})> bondContexts = const [],
+  Iterable<int>? autoTagKinds,
   bool isNew = false,
   ({String id, bool removalRequested})? mergedPhantom,
   String? privateAvatarObjectKey,
@@ -222,6 +238,16 @@ ConstellationPerson _mapPersonFields({
   displayName: displayName,
   handle: handle,
   image: image?.asEntity,
+  autoTagKinds: {
+    if (autoTagKinds != null) ...[
+      if (autoTagKinds.contains(PersonAutoTagKind.mutualContact.smallintValue))
+        ConstellationAutoTagKind.mutualContact,
+      if (autoTagKinds.contains(PersonAutoTagKind.iTrust.smallintValue))
+        ConstellationAutoTagKind.iTrust,
+      if (autoTagKinds.contains(PersonAutoTagKind.trustsMe.smallintValue))
+        ConstellationAutoTagKind.trustsMe,
+    ],
+  },
   isNew: isNew,
   mergedPhantom: mergedPhantom,
   privateAvatarObjectKey: privateAvatarObjectKey,
@@ -256,6 +282,7 @@ ConstellationPerson _mapFieldFetchPerson(
   displayName: peer.displayName,
   handle: peer.handle,
   image: peer.image as ImageModelV2?,
+  autoTagKinds: peer.autoTagKinds,
   isNew: peer.isNew ?? false,
 );
 
@@ -410,6 +437,11 @@ ConstellationRequest _mapAnchorsFetchRequest(
   parentBeaconId: request.parentBeaconId,
 );
 
+// The wire projection uses the same record for both beacon kinds. Readable
+// Posts come from the full snapshot's typed Post list, not the Request layer.
+// A redacted pin has no Post content and remains a generic pin placeholder.
+bool _isRequestOrPinPlaceholder(int? kind) => kind != BeaconKind.post.value;
+
 ConstellationAnchorProjection _mapFieldFetchAnchorProjection(
   GConstellationFieldFetchData_constellationField_anchorProjection projection,
 ) => ConstellationAnchorProjection(
@@ -437,33 +469,34 @@ ConstellationAnchorProjection _mapFieldFetchAnchorProjection(
   ],
   pinnedRequests: [
     for (final request in projection.pinnedRequests)
-      _mapRequestFields(
-        id: request.id,
-        pinState: request.pinState,
-        authorId: request.authorId,
-        title: request.title,
-        status: request.status,
-        needs: request.needs,
-        primaryNeedSlug: request.primaryNeedSlug,
-        startAt: request.startAt,
-        endAt: request.endAt,
-        deadlineDate: request.deadlineDate,
-        lastActivityAt: request.lastActivityAt,
-        addressLabel: request.addressLabel,
-        hasCoordinates: request.hasCoordinates,
-        isMine: request.isMine,
-        viewerHasActiveHelpOffer: request.viewerHasActiveHelpOffer,
-        viewerIsRoomParticipant: request.viewerIsRoomParticipant,
-        viewerHasForwardEdge: request.viewerHasForwardEdge,
-        forwardedById: request.forwardedById,
-        forwardedByName: request.forwardedByName,
-        helpOfferCount: request.helpOfferCount,
-        coverSource: request.coverSource,
-        coverThumb: request.coverThumb as ImageModelV2?,
-        coverImage: request.coverImage,
-        parentBeaconId: request.parentBeaconId,
-        hasUnread: request.has_unread ?? false,
-      ),
+      if (_isRequestOrPinPlaceholder(request.kind))
+        _mapRequestFields(
+          id: request.id,
+          pinState: request.pinState,
+          authorId: request.authorId,
+          title: request.title,
+          status: request.status,
+          needs: request.needs,
+          primaryNeedSlug: request.primaryNeedSlug,
+          startAt: request.startAt,
+          endAt: request.endAt,
+          deadlineDate: request.deadlineDate,
+          lastActivityAt: request.lastActivityAt,
+          addressLabel: request.addressLabel,
+          hasCoordinates: request.hasCoordinates,
+          isMine: request.isMine,
+          viewerHasActiveHelpOffer: request.viewerHasActiveHelpOffer,
+          viewerIsRoomParticipant: request.viewerIsRoomParticipant,
+          viewerHasForwardEdge: request.viewerHasForwardEdge,
+          forwardedById: request.forwardedById,
+          forwardedByName: request.forwardedByName,
+          helpOfferCount: request.helpOfferCount,
+          coverSource: request.coverSource,
+          coverThumb: request.coverThumb as ImageModelV2?,
+          coverImage: request.coverImage,
+          parentBeaconId: request.parentBeaconId,
+          hasUnread: request.has_unread ?? false,
+        ),
   ],
   supportPeers: [
     for (final peer in projection.supportPeers)
@@ -504,32 +537,33 @@ ConstellationAnchorProjection _mapAnchorsFetchAnchorProjection(
   ],
   pinnedRequests: [
     for (final request in projection.pinnedRequests)
-      _mapRequestFields(
-        id: request.id,
-        pinState: request.pinState,
-        authorId: request.authorId,
-        title: request.title,
-        status: request.status,
-        needs: request.needs,
-        primaryNeedSlug: request.primaryNeedSlug,
-        startAt: request.startAt,
-        endAt: request.endAt,
-        deadlineDate: request.deadlineDate,
-        lastActivityAt: request.lastActivityAt,
-        addressLabel: request.addressLabel,
-        hasCoordinates: request.hasCoordinates,
-        isMine: request.isMine,
-        viewerHasActiveHelpOffer: request.viewerHasActiveHelpOffer,
-        viewerIsRoomParticipant: request.viewerIsRoomParticipant,
-        viewerHasForwardEdge: request.viewerHasForwardEdge,
-        forwardedById: request.forwardedById,
-        forwardedByName: request.forwardedByName,
-        helpOfferCount: request.helpOfferCount,
-        coverSource: request.coverSource,
-        coverThumb: request.coverThumb as ImageModelV2?,
-        coverImage: request.coverImage,
-        parentBeaconId: request.parentBeaconId,
-      ),
+      if (_isRequestOrPinPlaceholder(request.kind))
+        _mapRequestFields(
+          id: request.id,
+          pinState: request.pinState,
+          authorId: request.authorId,
+          title: request.title,
+          status: request.status,
+          needs: request.needs,
+          primaryNeedSlug: request.primaryNeedSlug,
+          startAt: request.startAt,
+          endAt: request.endAt,
+          deadlineDate: request.deadlineDate,
+          lastActivityAt: request.lastActivityAt,
+          addressLabel: request.addressLabel,
+          hasCoordinates: request.hasCoordinates,
+          isMine: request.isMine,
+          viewerHasActiveHelpOffer: request.viewerHasActiveHelpOffer,
+          viewerIsRoomParticipant: request.viewerIsRoomParticipant,
+          viewerHasForwardEdge: request.viewerHasForwardEdge,
+          forwardedById: request.forwardedById,
+          forwardedByName: request.forwardedByName,
+          helpOfferCount: request.helpOfferCount,
+          coverSource: request.coverSource,
+          coverThumb: request.coverThumb as ImageModelV2?,
+          coverImage: request.coverImage,
+          parentBeaconId: request.parentBeaconId,
+        ),
   ],
   supportPeers: [
     for (final peer in projection.supportPeers)

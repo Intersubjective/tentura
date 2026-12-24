@@ -16,19 +16,23 @@ const _bannedM3 = {
   'SegmentedButton',
 };
 
-/// Forbids pill/chip/segmented Material widgets in beacon detail UI.
+/// Forbids Material chips, badges and segmented controls in beacon detail UI.
+///
+/// Use `TenturaStatusPill` for lifecycle status in detail headers and
+/// `TenturaStatusText` in rows.
 final class NoOperationalPillWidgetsInBeaconView extends AnalysisRule {
   NoOperationalPillWidgetsInBeaconView()
     : super(
         name: 'no_operational_pill_widgets_in_beacon_view',
         description:
-            'Do not use Chip/Badge/SegmentedButton in beacon_view operational UI.',
+            'Use TenturaStatusPill for detail headers in beacon_view operational UI.',
       );
 
   static const LintCode code = LintCode(
     'no_operational_pill_widgets_in_beacon_view',
     'Do not use Chip/Badge/SegmentedButton in beacon_view. '
-    'Use TenturaStatusText, TenturaTypeLabel, or TenturaUnderlineTabs.',
+        'Use TenturaStatusPill for detail headers, TenturaStatusText or '
+        'TenturaTypeLabel for rows, and TenturaUnderlineTabs for tabs.',
   );
 
   @override

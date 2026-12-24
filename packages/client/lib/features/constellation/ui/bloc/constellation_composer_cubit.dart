@@ -1,12 +1,14 @@
 import 'dart:async';
 import 'dart:ui' show Offset, VoidCallback;
 
+import 'package:tentura_root/domain/constellation/layout/layout_geometry.dart';
+
 import 'package:tentura/domain/entity/beacon_kind.dart';
 import 'package:tentura/features/beacon_create/ui/bloc/beacon_create_cubit.dart';
 import 'package:tentura/features/forward/ui/bloc/forward_cubit.dart';
 import 'package:tentura/ui/navigation/app_navigator.dart';
 
-import '../../domain/radius_recipient_selection.dart';
+import '../../domain/recipient_intent.dart';
 import '../util/layout_geometry_adapters.dart';
 
 /// What the full create form needs from the composer.
@@ -62,12 +64,44 @@ class ConstellationComposerHandoff {
 /// sheet builds it, the Field runs it.
 typedef FullFormOpener = Future<void> Function(AppNavigator navigator);
 
+/// Scene presentation is independent of the intent that addresses the draft.
+final class ConstellationComposerState {
+  const ConstellationComposerState({
+    required this.intent,
+    required this.center,
+    required this.positions,
+    this.manualSelectionEnabled = false,
+  });
+
+  final RecipientIntent intent;
+  final LPoint center;
+  final Map<String, LPoint> positions;
+  final bool manualSelectionEnabled;
+
+  Set<String> get selected => intent.selected;
+  Set<String> get eligible => intent.eligible;
+  Set<String> get manualAdded => intent.manualAdded;
+  Map<String, Set<String>> get tagMembers => intent.tagMembers;
+
+  ConstellationComposerState copyWith({
+    RecipientIntent? intent,
+    LPoint? center,
+    Map<String, LPoint>? positions,
+    bool? manualSelectionEnabled,
+  }) => ConstellationComposerState(
+    intent: intent ?? this.intent,
+    center: center ?? this.center,
+    positions: positions ?? this.positions,
+    manualSelectionEnabled:
+        manualSelectionEnabled ?? this.manualSelectionEnabled,
+  );
+}
+
 /// Owns the graph composer: recipient selection, the draft position and the
 /// lazily created server draft with its embedded [ForwardCubit].
 ///
-/// The server draft is created on the first content edit or recipient change.
-/// The state is the current [RadiusRecipientSelection].
-class ConstellationComposerCubit extends Cubit<RadiusRecipientSelection> {
+/// The server draft is created on the first content edit.
+class ConstellationComposerCubit extends Cubit<ConstellationComposerState> {
   ConstellationComposerCubit({
     required Map<String, Offset> positions,
     required Set<String> eligible,
@@ -75,12 +109,14 @@ class ConstellationComposerCubit extends Cubit<RadiusRecipientSelection> {
     required this.forwardCubitFactory,
     this.peopleSnapshot,
     this.personName,
-  }) : super(
-         RadiusRecipientSelection(
+  }) : _candidatesLoad = peopleSnapshot == null
+           ? const ForwardCandidatesReady()
+           : const ForwardCandidatesLoading(),
+       super(
+         ConstellationComposerState(
            center: Offset.zero.lPoint,
-           radius: kComposerMinRadius,
-           positions: positions.lPoints,
-           eligible: eligible,
+           positions: Map.unmodifiable(positions.lPoints),
+           intent: RecipientIntent(eligible),
          ),
        );
 
@@ -90,12 +126,21 @@ class ConstellationComposerCubit extends Cubit<RadiusRecipientSelection> {
 
   final String Function(String id)? personName;
 
-  /// Current people positions and eligibility, read when the composer starts;
-  /// without it the constructor's `positions` and `eligible` stay in force.
-  /// People without a position remain available for explicit selection.
+  /// Current people positions and verified eligibility, read when the
+  /// composer starts; without it the constructor's `positions` and `eligible`
+  /// stay in force. People without a position remain available for explicit
+  /// selection. A thrown read becomes [ForwardCandidatesError].
   final Future<({Map<String, Offset> positions, Set<String> eligible})>
   Function()?
   peopleSnapshot;
+
+  /// The [peopleSnapshot] read of this session. Until it is loaded nobody is
+  /// eligible and the composer cannot be confirmed.
+  ForwardCandidatesLoad get candidatesLoad => _candidatesLoad;
+  ForwardCandidatesLoad _candidatesLoad;
+
+  /// Epoch of the newest [peopleSnapshot] read; older results are dropped.
+  int _peopleLoad = 0;
 
   BeaconCreateCubit? _createCubit;
 
@@ -103,13 +148,9 @@ class ConstellationComposerCubit extends Cubit<RadiusRecipientSelection> {
 
   bool _cancelled = false;
 
-  /// Whether the circle of this session was sized to people positions, or
-  /// set by the viewer; until then the first placed people size it.
-  bool _sizedToPositions = false;
-
   BeaconKind _kind = BeaconKind.post;
 
-  RadiusRecipientSelection get selection => state;
+  ConstellationComposerState get selection => state;
 
   BeaconKind get kind => _kind;
 
@@ -119,118 +160,93 @@ class ConstellationComposerCubit extends Cubit<RadiusRecipientSelection> {
   /// The create cubit of the current session; null before [start].
   BeaconCreateCubit? get createCubit => _createCubit;
 
-  /// Recipients of the last sent session who were inside the circle when it
-  /// was sent; empty after a cancel.
-  Set<String> get sentInCircleIds => _sentInCircleIds;
-  Set<String> _sentInCircleIds = const {};
-
   void start(BeaconKind kind, Offset scenePos) {
     _kind = kind;
     _cancelled = false;
-    _sentInCircleIds = const {};
-    _createCubit = createCubitFactory(kind);
-    final base = state.withCenter(scenePos.lPoint);
-    _sizedToPositions = base.positions.keys.any(base.eligible.contains);
+    final session = _createCubit = createCubitFactory(kind);
+    if (peopleSnapshot != null) {
+      _candidatesLoad = const ForwardCandidatesLoading();
+    }
     emit(
-      base.withRadius(
-        RadiusRecipientSelection.startRadius(
-          scenePos.lPoint,
-          base.positions,
-          base.eligible,
+      ConstellationComposerState(
+        center: scenePos.lPoint,
+        positions: state.positions,
+        intent: RecipientIntent(
+          peopleSnapshot == null ? state.eligible : const {},
         ),
       ),
     );
-    if (peopleSnapshot != null) unawaited(_loadPeople(_createCubit!));
+    if (peopleSnapshot != null) unawaited(_loadPeople(session));
   }
 
-  /// Re-reads who can be addressed, keeping the circle and the manual
-  /// overrides. Called when the field changes while the composer is open.
+  /// Re-reads eligibility without changing the viewer's picks.
   void refreshPeople() {
     final session = _createCubit;
     if (peopleSnapshot == null || session == null || _cancelled || isClosed) {
       return;
     }
-    unawaited(_loadPeople(session, first: false));
+    unawaited(_loadPeople(session));
   }
 
   /// Reads the people once. Who is reachable can change after the composer
   /// opens; [refreshPeople] picks that up.
-  Future<void> _loadPeople(
-    BeaconCreateCubit session, {
-    bool first = true,
-  }) async {
-    final snapshot = await peopleSnapshot!();
-    final people = (
-      positions: snapshot.positions.lPoints,
-      eligible: snapshot.eligible,
-    );
-    if (_cancelled || isClosed || !identical(session, _createCubit)) return;
-    final known = state.eligible;
-    // People the graph laid out only after the composer opened bring the
-    // first positions; size the circle for them as for an initial snapshot.
-    final firstPositions = !first && !_sizedToPositions;
-    final added = {
-      for (final id in people.eligible)
-        if (!people.positions.containsKey(id) && !known.contains(id)) id,
-    };
-    if (first ||
-        added.isNotEmpty ||
-        !setEquals(known, people.eligible) ||
-        !mapEquals(state.positions, people.positions)) {
-      final center = state.center;
-      final resize = first || firstPositions;
-      if (resize) {
-        _sizedToPositions = people.positions.keys.any(people.eligible.contains);
-      }
-      emit(
-        RadiusRecipientSelection(
-          center: center,
-          radius: resize
-              ? RadiusRecipientSelection.startRadius(
-                  center,
-                  people.positions,
-                  people.eligible,
-                )
-              : state.radius,
-          positions: people.positions,
-          eligible: people.eligible,
-          manualAdded: state.manualAdded,
-          manualRemoved: state.manualRemoved,
-          tagMembers: state.tagMembers,
-          manualSelectionEnabled: state.manualSelectionEnabled,
-        ),
-      );
-      _push();
+  Future<void> _loadPeople(BeaconCreateCubit session) async {
+    final load = ++_peopleLoad;
+    bool current() =>
+        !_cancelled &&
+        !isClosed &&
+        identical(session, _createCubit) &&
+        load == _peopleLoad;
+    final ({Map<String, Offset> positions, Set<String> eligible}) snapshot;
+    try {
+      snapshot = await peopleSnapshot!();
+    } on Object catch (error) {
+      if (!current()) return;
+      _candidatesLoad = ForwardCandidatesError(error);
+      _setIntent(state.intent.withEligible(const {}));
+      return;
     }
+    if (!current()) return;
+    _candidatesLoad = snapshot.eligible.isEmpty
+        ? const ForwardCandidatesEmpty()
+        : const ForwardCandidatesReady();
+    emit(
+      state.copyWith(
+        positions: Map.unmodifiable(snapshot.positions.lPoints),
+        intent: state.intent.withEligible(snapshot.eligible),
+      ),
+    );
+    _push();
   }
 
   void moveDraft(Offset scenePos) {
     if (_cancelled) return;
-    emit(state.withCenter(scenePos.lPoint));
+    emit(state.copyWith(center: scenePos.lPoint));
+  }
+
+  void _setIntent(RecipientIntent intent) {
+    emit(state.copyWith(intent: intent));
     _push();
   }
 
-  void setRadius(double radius) {
-    if (_cancelled) return;
-    _sizedToPositions = true;
-    emit(state.withRadius(radius));
-    _push();
-  }
-
-  /// Picks the people of tag [tagId], or on a second call takes back only
-  /// those the tag added on its own. The tag itself is not sent anywhere.
+  /// Each tag contributes only the eligible people at pick time, so a pick is
+  /// refused while eligibility is still loading (it would freeze nobody).
   void toggleTag(String tagId, Iterable<String> memberIds) {
     if (_cancelled || isClosed) return;
-    emit(
-      state.tagMembers.containsKey(tagId)
-          ? state.removeByTag(tagId)
-          : state.addByTag(tagId, memberIds),
+    final intent = state.intent;
+    if (_candidatesLoad is ForwardCandidatesLoading &&
+        !intent.tagMembers.containsKey(tagId)) {
+      return;
+    }
+    _setIntent(
+      intent.tagMembers.containsKey(tagId)
+          ? intent.removeByTag(tagId)
+          : intent.addByTag(tagId, memberIds),
     );
-    _push();
   }
 
   void toggleManualSelection() => emit(
-    state.withManualSelectionEnabled(!state.manualSelectionEnabled),
+    state.copyWith(manualSelectionEnabled: !state.manualSelectionEnabled),
   );
 
   void updatePersonPositions(Map<String, Offset> positions) {
@@ -242,46 +258,11 @@ class ConstellationComposerCubit extends Cubit<RadiusRecipientSelection> {
           entry.key: entry.value.lPoint,
     };
     if (updated.isEmpty) return;
-    emit(state.withPersonPositions(updated));
-    _push();
-  }
-
-  /// The composing scene has placed the people it shows at [positions]. If
-  /// the circle was not sized to anyone yet, takes them and sizes the circle
-  /// as for an initial snapshot; otherwise does nothing. Forward candidates
-  /// absent from the normal field get their first positions only here, after
-  /// the composer opened (the graph reports them at a seed point before that).
-  void peoplePlaced(Map<String, Offset> positions) {
-    if (isClosed || _cancelled || _createCubit == null || _sizedToPositions) {
-      return;
-    }
-    updatePersonPositions(positions);
-    if (!state.positions.keys.any(state.eligible.contains)) return;
-    _sizedToPositions = true;
     emit(
-      state.withRadius(
-        RadiusRecipientSelection.startRadius(
-          state.center,
-          state.positions,
-          state.eligible,
-        ),
+      state.copyWith(
+        positions: Map.unmodifiable({...state.positions, ...updated}),
       ),
     );
-    _push();
-  }
-
-  /// A person dropped inside the circle becomes a recipient, even one the
-  /// viewer removed by hand before.
-  void personDropped(String id) {
-    if (_cancelled ||
-        isClosed ||
-        state.selected.contains(id) ||
-        !state.eligible.contains(id) ||
-        !state.isInCircle(id)) {
-      return;
-    }
-    emit(state.addManually(id));
-    _push();
   }
 
   void toggleMapRecipient(String id) {
@@ -290,22 +271,18 @@ class ConstellationComposerCubit extends Cubit<RadiusRecipientSelection> {
         !state.eligible.contains(id)) {
       return;
     }
-    emit(
-      state.selected.contains(id) ? state.toggle(id) : state.addManually(id),
-    );
-    _push();
+    _setIntent(state.intent.toggle(id));
   }
 
   void restoreRecipients(Set<String> ids, Map<String, String> notes) {
     if (isClosed || _cancelled) return;
-    var next = state;
+    var next = state.intent;
     for (final id in {...state.selected, ...ids}) {
       if (next.selected.contains(id) != ids.contains(id)) {
         next = next.toggle(id);
       }
     }
-    emit(next);
-    _push();
+    _setIntent(next);
     for (final entry in notes.entries) {
       forwardCubit?.setRecipientNote(entry.key, entry.value);
     }
@@ -317,34 +294,25 @@ class ConstellationComposerCubit extends Cubit<RadiusRecipientSelection> {
   /// Recipient chip removals use the same persistent selection overrides.
   Future<void> toggle(String personId) async {
     if (_cancelled) return;
-    emit(state.toggle(personId));
-    _push();
+    _setIntent(state.intent.toggle(personId));
   }
 
   /// First content edit; creates the draft if it does not exist yet.
   Future<void> contentChanged() => _touch();
 
   /// Ends the session after a send: drops the create and forward cubits so
-  /// the sheet and the circle disappear.
+  /// the sheet and draft disappear.
   Future<void> finish() async {
     if (isClosed) return;
     final forward = forwardCubit;
     final create = _createCubit;
     forwardCubit = null;
     _createCubit = null;
-    _sizedToPositions = false;
-    _sentInCircleIds = _cancelled
-        ? const {}
-        : {
-            for (final id in state.selected)
-              if (state.isInCircle(id)) id,
-          };
     emit(
-      RadiusRecipientSelection(
+      ConstellationComposerState(
         center: state.center,
-        radius: kComposerMinRadius,
         positions: state.positions,
-        eligible: state.eligible,
+        intent: RecipientIntent(state.eligible),
       ),
     );
     await forward?.close();

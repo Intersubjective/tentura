@@ -4,6 +4,7 @@
 // the Semantics label still states both.
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -11,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:logging/logging.dart';
 
+import 'package:tentura/data/repository/attention_repository.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/attention/entity/attention_feed.dart';
 import 'package:tentura/domain/attention/entity/attention_summary.dart';
@@ -18,6 +20,8 @@ import 'package:tentura/domain/attention/feed_session_registry.dart';
 import 'package:tentura/domain/attention/port/attention_account_port.dart';
 import 'package:tentura/features/home/ui/bloc/home_attention_cubit.dart';
 import 'package:tentura/features/home/ui/widget/conversations_navbar_item.dart';
+import 'package:tentura/features/home/ui/widget/home_bottom_navigation_bar.dart';
+import 'package:tentura/features/home/ui/widget/home_nav_destinations.dart';
 import 'package:tentura/features/home/ui/widget/inbox_navbar_item.dart';
 import 'package:tentura/features/home/ui/widget/my_work_navbar_item.dart';
 import 'package:tentura/features/inbox/domain/entity/post_summary.dart';
@@ -27,6 +31,9 @@ import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/attention_case_factory.dart';
 import '../../support/attention_repository_fake_base.dart';
+import '../../support/phone_surface.dart';
+import '../../support/posts_case_test_support.dart';
+import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
 import '../block/support/controllable_block_case.dart';
 
@@ -145,6 +152,22 @@ Future<void> _pumpWithHome(
   await tester.pump();
 }
 
+double _contrast(Color a, Color b) {
+  final la = a.computeLuminance();
+  final lb = b.computeLuminance();
+  return (math.max(la, lb) + 0.05) / (math.min(la, lb) + 0.05);
+}
+
+Color _badgeDotFill(WidgetTester tester, Finder badge) {
+  final pill = find.descendant(
+    of: badge,
+    matching: find.byType(DecoratedBox),
+  );
+  final decoration =
+      tester.widget<DecoratedBox>(pill).decoration as ShapeDecoration;
+  return decoration.color!;
+}
+
 /// The alignment a [Badge] actually draws with: its own, else the theme's,
 /// else Material's default (top-end).
 AlignmentGeometry _effectiveAlignment(WidgetTester tester, Finder badge) {
@@ -165,6 +188,189 @@ void main() {
 
   tearDown(() async {
     await accounts.close();
+  });
+
+  group('Component styling', () {
+    testWidgets(
+      'Requests nav marks the server’s decision count with attention colors',
+      (
+        tester,
+      ) async {
+        await usePhoneSurface(tester);
+        final sent = <WireSent>[];
+        final sync = buildTestRealtimeSync();
+        addTearDown(sync.port.dispose);
+        late HomeAttentionCubit home;
+        await tester.runAsync(
+          () => withRemoteWire(
+            {
+              'AttentionSurfaceSummary': {
+                '__typename': 'query_root',
+                'attentionSurfaceSummary': {
+                  '__typename': 'v2_AttentionSurfaceSummary',
+                  'myDeskCount': 4,
+                  'myDeskDot': false,
+                  'forYouDot': false,
+                  'forYouSweepEligible': false,
+                  'forYouReceiptSweepEligible': false,
+                  'unreadTotal': 0,
+                  'needsYouTotal': 4,
+                },
+              },
+            },
+            sent,
+            (remote) async {
+              final attention = buildAttentionCase(
+                repository: AttentionRepository(remote),
+                accounts: accounts,
+                realtimeSyncCase: sync.case_,
+              );
+              addTearDown(attention.dispose);
+              home = HomeAttentionCubit(
+                attention,
+                accounts,
+                Logger('requests-nav'),
+              );
+              addTearDown(home.close);
+              final countLoaded = home.stream.firstWhere(
+                (state) => state.surfaceMyDeskCount == 4,
+              );
+              accounts.emit('Uviewer000001');
+              await countLoaded.timeout(const Duration(seconds: 5));
+            },
+          ),
+        );
+        expect(
+          sent.map((request) => request.operationName),
+          contains('AttentionSurfaceSummary'),
+        );
+
+        await tester.pumpWidget(
+          BlocProvider.value(
+            value: home,
+            child: MaterialApp(
+              theme: TenturaTheme.light(),
+              locale: const Locale('ru'),
+              localizationsDelegates: L10n.localizationsDelegates,
+              supportedLocales: L10n.supportedLocales,
+              home: Builder(
+                builder: (context) => Scaffold(
+                  bottomNavigationBar: HomeBottomNavigationBar(
+                    selectedIndex: 0,
+                    onDestinationSelected: (_) {},
+                    destinations: [
+                      for (final destination in homeNavDestinations(
+                        L10n.of(context)!,
+                      ))
+                        HomeNavDestination(
+                          icon: destination.icon,
+                          selectedIcon: destination.selectedIcon,
+                          label: destination.label,
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final badge = find.descendant(
+          of: find.byType(MyWorkNavbarItem),
+          matching: find.byType(Badge),
+        );
+        final label = find.descendant(of: badge, matching: find.text('4'));
+        expect(label, findsOneWidget);
+        final scheme = Theme.of(tester.element(badge)).colorScheme;
+        final pill = find.descendant(
+          of: badge,
+          matching: find.byType(DecoratedBox),
+        );
+        final decoration =
+            tester.widget<DecoratedBox>(pill).decoration as ShapeDecoration;
+        expect(decoration.color, scheme.tertiary);
+        expect(
+          DefaultTextStyle.of(tester.element(label)).style.color,
+          scheme.onTertiary,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets('Conversations nav shows unread messages with a neutral dot', (
+      tester,
+    ) async {
+      await usePhoneSurface(tester);
+      final sync = buildTestRealtimeSync();
+      final postsCase = buildTestPostsCase(_Posts(), sync.case_);
+      GetIt.I.registerSingleton<PostsCase>(postsCase);
+      addTearDown(() async {
+        await GetIt.I.unregister<PostsCase>();
+        await sync.port.dispose();
+      });
+      await tester.runAsync(postsCase.myPosts);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: TenturaTheme.light(),
+          locale: const Locale('ru'),
+          localizationsDelegates: L10n.localizationsDelegates,
+          supportedLocales: L10n.supportedLocales,
+          home: const Scaffold(body: Center(child: ConversationsNavbarItem())),
+        ),
+      );
+
+      final badge = find.descendant(
+        of: find.byType(ConversationsNavbarItem),
+        matching: find.byType(Badge),
+      );
+      expect(badge, findsOneWidget);
+      final element = tester.element(badge);
+      expect(_badgeDotFill(tester, badge), element.tt.onNeutralCounter);
+    });
+
+    for (final theme in [TenturaTheme.light(), TenturaTheme.dark()]) {
+      testWidgets(
+        'nav unread dot fill contrasts nav surface and indicator in ${theme.brightness.name} mode',
+        (tester) async {
+          await usePhoneSurface(tester);
+          repository.surfaceSummaryValue = const AttentionSurfaceSummary(
+            forYouDot: true,
+          );
+          final home = await _bootHome(tester, accounts, repository);
+          final tokens = theme.extension<TenturaTokens>()!;
+          final scheme = theme.colorScheme;
+          await tester.pumpWidget(
+            BlocProvider<HomeAttentionCubit>.value(
+              value: home,
+              child: MaterialApp(
+                locale: const Locale('en'),
+                theme: theme,
+                localizationsDelegates: L10n.localizationsDelegates,
+                supportedLocales: L10n.supportedLocales,
+                home: const Scaffold(
+                  body: Center(child: InboxNavbarItem()),
+                ),
+              ),
+            ),
+          );
+          await tester.pump();
+
+          final badge = find.byType(Badge);
+          final dotFill = _badgeDotFill(tester, badge);
+          expect(dotFill, tokens.onNeutralCounter);
+          expect(_contrast(dotFill, tokens.navSurface), greaterThanOrEqualTo(3));
+          expect(
+            _contrast(dotFill, scheme.secondaryContainer),
+            greaterThanOrEqualTo(3),
+          );
+
+          await tester.pumpWidget(const SizedBox.shrink());
+          unawaited(home.close());
+        },
+      );
+    }
   });
 
   group('unread dot alignment', () {
@@ -204,7 +410,7 @@ void main() {
     testWidgets('Posts draws the unread dot top-end', (tester) async {
       final repo = _Posts();
       final sync = buildTestRealtimeSync();
-      final postsCase = PostsCase(
+      final postsCase = buildTestPostsCase(
         repo,
         sync.case_,
       );
@@ -216,10 +422,14 @@ void main() {
       await tester.runAsync(postsCase.myPosts);
 
       await tester.pumpWidget(
-        const MaterialApp(
+        MaterialApp(
+          locale: const Locale('en'),
+          theme: TenturaTheme.light(),
           localizationsDelegates: L10n.localizationsDelegates,
           supportedLocales: L10n.supportedLocales,
-          home: Scaffold(body: Center(child: ConversationsNavbarItem())),
+          home: const Scaffold(
+            body: Center(child: ConversationsNavbarItem()),
+          ),
         ),
       );
 

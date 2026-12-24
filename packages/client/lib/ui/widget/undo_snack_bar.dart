@@ -19,10 +19,7 @@ ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? showUndoSnackBar(
   ScaffoldMessengerState? messenger,
   String? undoLabel,
 }) {
-  final resolved =
-      messenger ??
-      (context == null ? null : ScaffoldMessenger.maybeOf(context)) ??
-      snackbarKey.currentState;
+  final resolved = messenger ?? resolveSnackBarMessenger(context);
   if (resolved == null) return null;
   final resolvedUndoLabel =
       undoLabel ?? (context == null ? null : L10n.of(context)?.peopleTagsUndo);

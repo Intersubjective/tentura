@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
+import 'package:tentura/app/router/browse_deep_link.dart';
 import 'package:tentura/app/router/root_router.dart';
+import 'package:tentura/consts.dart';
 import 'package:tentura/app/router/unknown_hash_route_notice.dart';
 import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
 import 'package:tentura/features/home/ui/bloc/post_join_navigation_cubit.dart';
@@ -181,6 +183,62 @@ void main() {
           widget is RichText && widget.text.toPlainText().contains(text),
     ),
   );
+
+  for (final (prefix, isPost) in [
+    (kPathBeaconView, false),
+    (kPathPostView, true),
+  ]) {
+    test(
+      'Valid ${isPost ? 'Post' : 'Request'} links retain their typed route after hash normalization',
+      () async {
+        const id = 'Blinked000001';
+        final path = '$prefix/$id?tab=people';
+        final canonical = Uri.parse(path);
+        final expectedType = isPost
+            ? isA<PostViewRoute>()
+            : isA<BeaconViewRoute>();
+        expect(await router.deepLinkTransformer(canonical), canonical);
+        final normal = await router.deepLinkTransformer(Uri.parse('/#$path'));
+        expect(normal.path, canonical.path);
+        expect(normal.queryParameters, canonical.queryParameters);
+        final route = buildBrowseDeepLinkStack(normal)?.detail;
+        expect(route, expectedType);
+        expect(route?.rawPathParams['id'], id);
+        expect(UnknownHashRouteNotice.instance.hasPending, isFalse);
+      },
+    );
+  }
+
+  for (final coldStart in [true, false]) {
+    testWidgets(
+      'An unknown hash opens Requests with one notice on ${coldStart ? 'cold launch' : 'in-app navigation'}',
+      (tester) async {
+        const hash = '/#/no-such-destination';
+        final notice = snackBarText("This link isn't available");
+        await pumpWithInitialPath(
+          tester,
+          initialPath: coldStart ? hash : '/home/work',
+          locale: const Locale('en'),
+        );
+        if (!coldStart) {
+          expect(notice, findsNothing);
+          unawaited(router.openPath(hash));
+          await tester.pumpAndSettle();
+        }
+        expect(find.text('work-root'), findsOneWidget);
+        expect(router.navigationHistory.urlState.url, '/home/work');
+        expect(notice, findsOneWidget);
+        expect(find.byType(SnackBar), findsOneWidget);
+
+        // Dismiss the visible bar so a duplicate queued by the second stage
+        // of route parsing would become visible.
+        snackbarKey.currentState!.hideCurrentSnackBar();
+        await tester.pumpAndSettle();
+        expect(notice, findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 
   testWidgets('cold start on unknown path shows EN snackbar once', (
     tester,

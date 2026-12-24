@@ -48,6 +48,7 @@ ConstellationRequestStatusPresentation? constellationRequestStatusPresentation({
   required int rawStatus,
   required L10n l10n,
   required TenturaTokens tt,
+  Color? primary,
 }) {
   if (!isKnownConstellationBeaconStatus(rawStatus) &&
       rawStatus != 1 &&
@@ -81,7 +82,7 @@ ConstellationRequestStatusPresentation? constellationRequestStatusPresentation({
       rawStatus: rawStatus,
       status: status,
       icon: Icons.schedule,
-      color: tt.info,
+      color: primary ?? tt.info,
       label: l10n.constellationRequestStatusWrappingUp,
     ),
     BeaconStatus.cancelled => ConstellationRequestStatusPresentation(
@@ -116,6 +117,7 @@ class ConstellationRequestStatusMarker extends StatelessWidget {
     required this.isPinned,
     this.showStatus = true,
     this.showPin = true,
+    this.showStatusTooltip = false,
     this.iconSize,
     super.key,
   });
@@ -124,6 +126,7 @@ class ConstellationRequestStatusMarker extends StatelessWidget {
   final bool isPinned;
   final bool showStatus;
   final bool showPin;
+  final bool showStatusTooltip;
   final double? iconSize;
 
   @override
@@ -138,19 +141,25 @@ class ConstellationRequestStatusMarker extends StatelessWidget {
         rawStatus: rawStatus!,
         l10n: l10n,
         tt: tt,
+        primary: Theme.of(context).colorScheme.primary,
       );
       if (presentation != null) {
-        children.add(
-          Semantics(
-            key: TestIds.key(TestIds.constellationRequestStatusMarker),
-            label: presentation.label,
-            child: Icon(
-              presentation.icon,
-              size: size,
-              color: presentation.color,
-            ),
+        Widget statusIcon = Semantics(
+          key: TestIds.key(TestIds.constellationRequestStatusMarker),
+          label: presentation.label,
+          child: Icon(
+            presentation.icon,
+            size: size,
+            color: presentation.color,
           ),
         );
+        if (showStatusTooltip) {
+          statusIcon = Tooltip(
+            message: presentation.label,
+            child: statusIcon,
+          );
+        }
+        children.add(statusIcon);
       }
     }
 
@@ -254,12 +263,13 @@ class ConstellationMarkerBadge extends StatelessWidget {
       rawStatus: rawStatus,
       l10n: l10n,
       tt: tt,
+      primary: scheme.primary,
     );
     if (presentation == null) {
-      return ConstellationMarkerBadge._(
+      return const ConstellationMarkerBadge._(
         semanticsKey: null,
         semanticsLabel: '',
-        child: const SizedBox.shrink(),
+        child: SizedBox.shrink(),
       );
     }
     final size = tt.iconSize * 0.85;
@@ -311,7 +321,7 @@ class ConstellationMarkerBadge extends StatelessWidget {
       decoration: BoxDecoration(
         color: scheme.surface,
         shape: BoxShape.circle,
-        border: Border.all(color: scheme.outlineVariant),
+        border: Border.all(color: tt.outlineVariant),
       ),
       child: Padding(
         padding: EdgeInsets.all(tt.tightGap),

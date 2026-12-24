@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:auto_route/auto_route.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
@@ -12,13 +13,16 @@ import 'package:tentura/data/repository/attention_repository.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/attention/attention_case.dart';
 import 'package:tentura/domain/attention/entity/attention_feed.dart';
+import 'package:tentura/domain/attention/entity/attention_summary.dart';
 import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
 import 'package:tentura/domain/exception/generic_exception.dart';
 import 'package:tentura/features/updates/domain/use_case/invite_accepted_setup_case.dart';
 import 'package:tentura/features/updates/ui/bloc/updates_feed_cubit.dart';
 import 'package:tentura/features/updates/ui/screen/updates_screen.dart';
+import 'package:tentura/features/updates/ui/widget/updates_feed_tile.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../support/search_field_expectations.dart';
 import '../../domain/attention/attention_case_test_support.dart';
 import '../../support/attention_case_factory.dart';
 import '../../support/noop_attention_actor_profiles.dart';
@@ -42,8 +46,191 @@ const _noMatch = 'zzz';
 const _noUnreadMatch = 'needle';
 const _timestamp = '2026-11-01T08:00:00Z';
 
+Future<void> _withHistorySearch(
+  WidgetTester tester,
+  Future<void> Function(Finder, _Feed) check,
+) => _withWireHistory(tester, const Locale('en'), (feed) async {
+  await tester.tap(find.byTooltip('Search updates'));
+  await tester.pumpAndSettle();
+  await check(find.byType(TextField), feed);
+});
+
+Future<void> _withWireHistory(
+  WidgetTester tester,
+  Locale locale,
+  Future<void> Function(_Feed) check,
+) async {
+  await usePhoneSurface(tester);
+  await tester.runAsync(
+    () => _withFeed((feed) async {
+      feed.server.delivered = true;
+      final services = GetIt.I
+        ..pushNewScope()
+        ..registerSingleton(feed.attention)
+        ..registerSingleton(feed.sync.case_)
+        ..registerSingleton(Logger('history-search'))
+        ..registerSingleton<InviteAcceptedSetupPort>(
+          NoopInviteAcceptedSetupPort(),
+        );
+      ensureNoopAttentionActorProfilesRegistered();
+      final semantics = tester.ensureSemantics();
+      try {
+        await _pumpHistoryScreen(tester, locale: locale);
+        await feed.waitForSearch(_history, '');
+        await tester.pumpAndSettle();
+        await check(feed);
+      } finally {
+        semantics.dispose();
+        await tester.pumpWidget(const SizedBox.shrink());
+        await services.popScope();
+      }
+    }),
+  );
+}
+
+Future<void> withWireHistorySearchField(
+  WidgetTester tester,
+  Future<void> Function(Finder) check,
+) => _withHistorySearch(tester, (field, _) => check(field));
+
+Future<void> _pumpHistoryScreen(
+  WidgetTester tester, {
+  Locale locale = const Locale('en'),
+}) async {
+  await tester.pumpWidget(
+    StackRouterScope(
+      controller: _HistoryRouter(),
+      stateHash: 0,
+      child: MaterialApp(
+        theme: TenturaTheme.light(),
+        locale: locale,
+        localizationsDelegates: L10n.localizationsDelegates,
+        supportedLocales: L10n.supportedLocales,
+        home: const MediaQuery(
+          data: MediaQueryData(size: kPhoneSurface),
+          child: TenturaResponsiveScope(child: UpdatesScreen()),
+        ),
+      ),
+    ),
+  );
+}
+
+final class _BrowserHistoryRepo extends StubAttentionRepository {
+  @override
+  Future<AttentionFeed> fetch({
+    required AttentionView view,
+    String? cursor,
+    String? search,
+    int limit = 50,
+    AttentionSurface? surface,
+  }) async => const AttentionFeed(
+    summary: AttentionSummary(),
+    page: AttentionFeedPage(),
+  );
+}
+
+// Browser semantics only: an in-memory feed lets the actual History screen
+// open without a session cookie. The separate wire case uses GraphQL.
+Future<void> withHistorySearchField(
+  WidgetTester tester,
+  Future<void> Function(Finder) check,
+) async {
+  final accounts = AttentionCaseTestAccounts();
+  final sync = buildTestRealtimeSync();
+  final attention = buildAttentionCase(
+    repository: _BrowserHistoryRepo(),
+    accounts: accounts,
+    realtimeSyncCase: sync.case_,
+  );
+  final services = GetIt.I
+    ..pushNewScope()
+    ..registerSingleton(attention)
+    ..registerSingleton(sync.case_)
+    ..registerSingleton(Logger('history-search-browser'))
+    ..registerSingleton<InviteAcceptedSetupPort>(NoopInviteAcceptedSetupPort());
+  ensureNoopAttentionActorProfilesRegistered();
+  try {
+    accounts.emit(_viewer);
+    await _pumpHistoryScreen(tester);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Search updates'));
+    await tester.pumpAndSettle();
+    await check(find.byType(TextField));
+  } finally {
+    await tester.pumpWidget(const SizedBox.shrink());
+    await services.popScope();
+    await attention.dispose();
+    await sync.port.dispose();
+    await accounts.dispose();
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets(
+    'History hover More has a menu tooltip on a Russian phone',
+    (tester) => _withWireHistory(tester, const Locale('ru'), (_) async {
+      final tile = find.descendant(
+        of: find.byKey(const ValueKey(_readId)),
+        matching: find.byType(UpdatesFeedTile),
+      );
+      expect(tile, findsOneWidget);
+      expect(tester.widget<UpdatesFeedTile>(tile).receipt.isSeen, isTrue);
+
+      const menuLabel = 'Действия с событием';
+      const markLabel = 'Снять отметку о прочтении';
+      Finder inTile(Finder matching) =>
+          find.descendant(of: tile, matching: matching);
+      expect(inTile(find.byTooltip(menuLabel)), findsOneWidget);
+
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: tester.getCenter(tile));
+      await tester.pump();
+
+      final more = inTile(find.widgetWithIcon(IconButton, Icons.more_horiz));
+      expect(tester.widget<IconButton>(more).tooltip, menuLabel);
+      expect(inTile(find.byTooltip(markLabel)), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }),
+  );
+
+  testWidgets(
+    'History searches receipt IDs and Clear restores both rows',
+    (tester) => _withHistorySearch(tester, (field, feed) async {
+      final read = find.byKey(const ValueKey(_readId));
+      final unread = find.byKey(const ValueKey(_newId));
+      expect(read, findsOneWidget);
+      expect(unread, findsOneWidget);
+      final journey = SearchClearJourney(tester, field);
+      final emptyLabel = tester.getSemantics(searchEditable(field)).label;
+      await tester.enterText(field, _readId);
+      await feed.waitForSearch(_history, _readId);
+      expect(
+        feed.sent.lastWhere(_isHistoryHead).variables['search'],
+        _readId,
+      );
+      await tester.pumpAndSettle();
+      final typedLabel = tester.getSemantics(searchEditable(field)).label;
+      expect(read, findsOneWidget);
+      expect(unread, findsNothing);
+      await journey.tap();
+      await feed.waitForSearch(_history, '');
+      expect(
+        feed.sent.lastWhere(_isHistoryHead).variables['search'],
+        isNull,
+      );
+      await tester.pumpAndSettle();
+      expect(read, findsOneWidget);
+      expect(unread, findsOneWidget);
+      journey.expectReset();
+      expect(
+        [emptyLabel, typedLabel],
+        ['Search updates', 'Search updates'],
+      );
+    }),
+  );
 
   group('History Read all during reconnect', () {
     test(

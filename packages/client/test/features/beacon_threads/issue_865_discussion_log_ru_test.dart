@@ -112,6 +112,11 @@ Widget _harness(RoomMessage message) => MultiBlocProvider(
 );
 
 void main() {
+  test('Open in the discussion log matches the lifecycle row', () {
+    final ru = lookupL10n(const Locale('ru'));
+    expect(RoomMessageTile.roomLogStatusLabel(ru, BeaconStatus.open), 'Открыт');
+  });
+
   test('Enough help label matches HUD status line and room log', () {
     final ru = lookupL10n(const Locale('ru'));
     final sheetLabel = beaconStatusMenuRowLabel(

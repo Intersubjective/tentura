@@ -14,6 +14,8 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/relative_time.dart';
 import 'package:tentura/ui/widget/url_link_annotations.dart';
 
+enum PostRootPresentation { card, page }
+
 /// Expanded or collapsed Post root card for the Post room, composer preview,
 /// and recipient-picker header (#248). Collapsed matches the legacy pinned strip.
 class PostRootPinCard extends StatelessWidget {
@@ -22,14 +24,19 @@ class PostRootPinCard extends StatelessWidget {
     required this.collapsed,
     required this.onTap,
     required this.now,
+    this.presentation = PostRootPresentation.card,
     this.rootMessage,
     this.highlighted = false,
     this.draftExcerpt = '',
     this.author,
     this.expiresAt,
     this.archived = false,
-    this.peopleCount,
-    this.replyCount,
+    this.participants,
+    this.isAuthor = false,
+    this.muted = false,
+    this.pinned = false,
+    this.onOpenPeople,
+    this.clock,
     this.forwardPolicyOpen = true,
     this.editorBody,
     this.editorLifetimeLabel = '',
@@ -37,6 +44,7 @@ class PostRootPinCard extends StatelessWidget {
     super.key,
   });
 
+  final PostRootPresentation presentation;
   final RoomPostRootPin pin;
   final bool collapsed;
   final VoidCallback? onTap;
@@ -47,8 +55,12 @@ class PostRootPinCard extends StatelessWidget {
   final Profile? author;
   final DateTime? expiresAt;
   final bool archived;
-  final int? peopleCount;
-  final int? replyCount;
+  final List<Profile>? participants;
+  final bool isAuthor;
+  final bool muted;
+  final bool pinned;
+  final VoidCallback? onOpenPeople;
+  final DateTime Function()? clock;
   final bool forwardPolicyOpen;
   final Widget? editorBody;
   final String editorLifetimeLabel;
@@ -60,6 +72,11 @@ class PostRootPinCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final tt = context.tt;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final isPage = presentation == PostRootPresentation.page;
+    final key = collapsed
+        ? const Key('PostRootPinCard.collapsed')
+        : const Key('PostRootPinCard.expanded');
+    final brand = Theme.of(context).colorScheme.primary;
 
     Widget body;
     if (_isEditor) {
@@ -73,6 +90,8 @@ class PostRootPinCard extends StatelessWidget {
           ? _CollapsedBody(
               pin: pin,
               excerpt: _collapsedExcerpt(),
+              page: isPage,
+              author: author ?? rootMessage?.author,
             )
           : _ExpandedBody(
               pin: pin,
@@ -81,18 +100,52 @@ class PostRootPinCard extends StatelessWidget {
               now: now,
               expiresAt: expiresAt,
               archived: archived,
-              peopleCount: peopleCount,
-              replyCount: replyCount,
+              participants: participants,
+              isAuthor: isAuthor,
+              muted: muted,
+              pinned: pinned,
+              onOpenPeople: onOpenPeople,
+              clock: clock,
               forwardPolicyOpen: forwardPolicyOpen,
               onMessageActions: onRootMessageActions,
             );
-      body = AnimatedSize(
-        duration: reduceMotion
-            ? Duration.zero
-            : const Duration(milliseconds: 200),
-        curve: Curves.easeOut,
-        alignment: Alignment.topCenter,
-        child: content,
+      body = reduceMotion
+          ? content
+          : AnimatedSize(
+              duration: const Duration(milliseconds: 200),
+              curve: Curves.easeOut,
+              alignment: Alignment.topCenter,
+              child: content,
+            );
+    }
+
+    if (isPage) {
+      final padded = Padding(
+        padding: EdgeInsetsDirectional.fromSTEB(
+          tt.screenHPadding,
+          tt.rowGap,
+          tt.screenHPadding,
+          collapsed ? tt.rowGap : tt.tightGap,
+        ),
+        child: body,
+      );
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          color: highlighted
+              ? tt.selection
+              : collapsed
+              ? tt.card
+              : tt.bg,
+          border: highlighted
+              ? Border.all(color: brand, width: TenturaSpacing.focusRing)
+              : collapsed
+              ? Border(bottom: BorderSide(color: tt.divider))
+              : null,
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(key: key, onTap: onTap, child: padded),
+        ),
       );
     }
 
@@ -101,16 +154,15 @@ class PostRootPinCard extends StatelessWidget {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(tt.cardRadius),
         side: highlighted
-            ? BorderSide(color: tt.attentionHighlight, width: 2)
+            ? BorderSide(
+                color: brand,
+                width: TenturaSpacing.focusRing,
+              )
             : BorderSide(color: tt.borderSubtle),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        key: _isEditor
-            ? null
-            : collapsed
-            ? const Key('PostRootPinCard.collapsed')
-            : const Key('PostRootPinCard.expanded'),
+        key: _isEditor ? null : key,
         onTap: onTap,
         child: Padding(
           padding: tt.cardPadding,
@@ -122,7 +174,7 @@ class PostRootPinCard extends StatelessWidget {
     if (_isEditor) return card;
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(
+      padding: EdgeInsetsDirectional.fromSTEB(
         tt.screenHPadding,
         tt.rowGap,
         tt.screenHPadding,
@@ -189,10 +241,17 @@ class _EditorBody extends StatelessWidget {
 }
 
 class _CollapsedBody extends StatelessWidget {
-  const _CollapsedBody({required this.pin, required this.excerpt});
+  const _CollapsedBody({
+    required this.pin,
+    required this.excerpt,
+    required this.page,
+    this.author,
+  });
 
   final RoomPostRootPin pin;
   final String excerpt;
+  final bool page;
+  final Profile? author;
 
   @override
   Widget build(BuildContext context) {
@@ -201,10 +260,16 @@ class _CollapsedBody extends StatelessWidget {
     final forwardedLine = _forwardedLine(l10n, pin);
     final showExcerpt = excerpt.isNotEmpty && pin.startedBy.isEmpty;
 
+    final author = this.author;
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: page
+          ? CrossAxisAlignment.center
+          : CrossAxisAlignment.start,
       children: [
-        Icon(Icons.push_pin_outlined, size: tt.iconSize),
+        if (page && author != null)
+          TenturaAvatar.small(profile: author)
+        else if (!page)
+          Icon(Icons.push_pin_outlined, size: tt.iconSize),
         SizedBox(width: tt.iconTextGap),
         Expanded(
           child: Column(
@@ -213,20 +278,24 @@ class _CollapsedBody extends StatelessWidget {
               if (showExcerpt)
                 Text(
                   excerpt,
-                  maxLines: 2,
+                  maxLines: page ? 1 : 2,
                   overflow: TextOverflow.ellipsis,
                   style: TenturaText.bodySmall(tt.text),
                 ),
-              if (forwardedLine != null)
+              if (forwardedLine != null && (!page || !showExcerpt))
                 Text(
                   forwardedLine,
-                  maxLines: 2,
+                  maxLines: page ? 1 : 2,
                   overflow: TextOverflow.ellipsis,
                   style: TenturaText.bodySmall(tt.textMuted),
                 ),
             ],
           ),
         ),
+        if (page) ...[
+          SizedBox(width: tt.iconTextGap),
+          Icon(Icons.expand_more, size: tt.iconSize, color: tt.icon),
+        ],
       ],
     );
   }
@@ -240,8 +309,12 @@ class _ExpandedBody extends StatelessWidget {
     required this.now,
     this.expiresAt,
     this.archived = false,
-    this.peopleCount,
-    this.replyCount,
+    this.participants,
+    this.isAuthor = false,
+    this.muted = false,
+    this.pinned = false,
+    this.onOpenPeople,
+    this.clock,
     this.forwardPolicyOpen = true,
     this.onMessageActions,
   });
@@ -252,8 +325,12 @@ class _ExpandedBody extends StatelessWidget {
   final DateTime now;
   final DateTime? expiresAt;
   final bool archived;
-  final int? peopleCount;
-  final int? replyCount;
+  final List<Profile>? participants;
+  final bool isAuthor;
+  final bool muted;
+  final bool pinned;
+  final VoidCallback? onOpenPeople;
+  final DateTime Function()? clock;
   final bool forwardPolicyOpen;
   final VoidCallback? onMessageActions;
 
@@ -267,22 +344,14 @@ class _ExpandedBody extends StatelessWidget {
     final body = (message?.body ?? pin.excerpt).trim();
     final attachments = message?.attachments ?? const [];
     final metaStyle = TenturaText.bodySmall(tt.textMuted);
-    final lifetimeMetadata = postLifetimePlateMetadataForDeadline(
-      l10n,
-      now: now,
-      expiresAt: expiresAt,
-      archived: archived,
-      visible: true,
-    );
-    final lifetime = lifetimeMetadata.label;
-    final metrics = computeTrailingMetaMetrics(
-      dateLine: '',
-      metaStyle: metaStyle,
+    const metrics = TrailingMetaMetrics(
+      reserveWidth: 0,
+      reserveHeight: 0,
       trailingGapH: 0,
       trailingGapV: 0,
-      textDirection: Directionality.of(context),
-      textScaler: MediaQuery.textScalerOf(context),
     );
+    final participants = this.participants;
+    final nameStyle = TenturaText.titleSmall(tt.text);
     final bodyAnnotations = buildUrlAnnotations(linkColor: tt.info);
 
     return _PostRootMessageActionsHost(
@@ -294,39 +363,52 @@ class _ExpandedBody extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (author != null) ...[
-                TenturaAvatar.small(profile: author),
+                TenturaAvatar.medium(profile: author),
                 SizedBox(width: tt.avatarTextGap),
               ],
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
+                    Wrap(
+                      spacing: tt.iconTextGap,
+                      runSpacing: tt.tightGap,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         if (author != null)
-                          Expanded(
-                            child: Text(
-                              author.shownName,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TenturaText.titleSmall(tt.text),
-                            ),
+                          Text(author.shownName, style: nameStyle),
+                        if (expiresAt != null || archived)
+                          PostLifetimeTicker.state(
+                            expiresAt: expiresAt,
+                            archived: archived,
+                            clock: clock,
+                            builder: (_, state) =>
+                                TenturaLifetimePill(state: state),
                           ),
-                        if (lifetime.isNotEmpty) ...[
-                          SizedBox(width: tt.tightGap),
-                          Flexible(
-                            child: TenturaStatusText(
-                              lifetime,
-                              tone: lifetimeMetadata.tone,
-                            ),
-                          ),
-                        ],
                       ],
                     ),
-                    if (createdAt != null)
-                      Text(
-                        cardRelativeAge(when: createdAt, now: now, l10n: l10n),
-                        style: metaStyle,
+                    if (createdAt != null || isAuthor)
+                      Wrap(
+                        spacing: tt.iconTextGap,
+                        runSpacing: tt.tightGap,
+                        children: [
+                          if (createdAt != null)
+                            Text(
+                              relativeOrDate(
+                                when: createdAt,
+                                now: now,
+                                l10n: l10n,
+                              ),
+                              style: metaStyle,
+                            ),
+                          if (isAuthor)
+                            Text(
+                              l10n.postYourPostLabel,
+                              style: TenturaText.labelMedium(
+                                Theme.of(context).colorScheme.primary,
+                              ),
+                            ),
+                        ],
                       ),
                   ],
                 ),
@@ -357,15 +439,49 @@ class _ExpandedBody extends StatelessWidget {
             SizedBox(height: tt.rowGap),
             Text(forwardedLine, style: metaStyle),
           ],
-          if (peopleCount != null && replyCount != null) ...[
-            SizedBox(height: tt.rowGap),
-            Text(
-              forwardPolicyOpen
-                  ? l10n.postCardMetaCanShare(peopleCount!, replyCount!)
-                  : l10n.postCardMetaInviteOnly(peopleCount!, replyCount!),
-              style: metaStyle,
-            ),
+          if (participants != null) ...[
+            SizedBox(height: tt.tightGap),
+            _peopleRow(context, l10n, participants),
           ],
+        ],
+      ),
+    );
+  }
+
+  Widget _peopleRow(BuildContext context, L10n l10n, List<Profile> people) {
+    final tt = context.tt;
+    final label = forwardPolicyOpen
+        ? l10n.postRootPeopleCanForward(people.length)
+        : l10n.postRootPeopleInviteOnly(people.length);
+    return TenturaListRow(
+      inset: TenturaListRowInset.none,
+      onTap: onOpenPeople,
+      semanticsLabel: [
+        label,
+        if (muted) l10n.postConversationMuted,
+        if (pinned) l10n.postMenuUnpin,
+      ].join(', '),
+      leading: people.isEmpty
+          ? null
+          : TenturaAvatarStack(
+              profiles: people,
+              max: 4,
+              overflowCount: 0,
+            ),
+      title: Text(label, style: TenturaText.bodySmall(tt.textMuted)),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (muted)
+            Icon(
+              Icons.notifications_off_outlined,
+              size: tt.iconSize,
+              color: tt.icon,
+            ),
+          if (pinned)
+            Icon(Icons.push_pin_outlined, size: tt.iconSize, color: tt.icon),
+          if (onOpenPeople != null)
+            Icon(Icons.chevron_right, size: tt.iconSize, color: tt.icon),
         ],
       ),
     );

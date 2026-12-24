@@ -207,7 +207,15 @@ class AttentionUndoToken {
     required this.operationId,
   });
 
-  factory AttentionUndoToken.decode(String value) {
+  factory AttentionUndoToken.decode(String value) =>
+      tryDecode(value) ??
+      (throw ArgumentError.value(
+        value,
+        'undoToken',
+        'invalid attention undo token',
+      ));
+
+  static AttentionUndoToken? tryDecode(String value) {
     try {
       final padding = '=' * ((4 - value.length % 4) % 4);
       final decoded = jsonDecode(
@@ -229,11 +237,7 @@ class AttentionUndoToken {
         operationId: operationId,
       );
     } on Object {
-      throw ArgumentError.value(
-        value,
-        'undoToken',
-        'invalid attention undo token',
-      );
+      return null;
     }
   }
 

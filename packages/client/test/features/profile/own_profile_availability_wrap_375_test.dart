@@ -12,10 +12,14 @@ import 'package:tentura/domain/entity/availability.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/util/availability_presets.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
+import 'package:tentura/features/profile/ui/screen/profile_screen.dart';
 import 'package:tentura/features/profile/ui/widget/profile_body.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/availability_line.dart';
+
+import '../../support/phone_surface.dart';
+import '../../support/typography_expectations.dart';
 
 const _accountId = 'user-375';
 
@@ -41,6 +45,66 @@ void main() {
   setUpAll(() async {
     await initializeDateFormatting();
   });
+
+  testWidgets(
+    'Roboto Flex typography fits own Profile on a Russian phone',
+    (tester) async {
+      await tester.runAsync(loadBundledBodyFont);
+      const locale = Locale('ru');
+      final today = availabilityTodayUtc();
+      final availability = Availability(
+        resumeOn: addUtcCalendarDays(today, 30),
+      );
+      final profileCubit = _TestProfileCubit(
+        profile: Profile(
+          id: _accountId,
+          displayName: 'Анна',
+          availability: availability,
+        ),
+      );
+      GetIt.I.registerSingleton<ProfileCubit>(profileCubit);
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox.shrink());
+        GetIt.I.unregister<ProfileCubit>();
+        await profileCubit.close();
+      });
+      await usePhoneSurface(tester);
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = kPhoneSurface;
+      addTearDown(tester.view.reset);
+      tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: locale,
+          theme: TenturaTheme.light(),
+          localizationsDelegates: L10n.localizationsDelegates,
+          supportedLocales: L10n.supportedLocales,
+          home: TenturaResponsiveScope(
+            child: MultiBlocProvider(
+              providers: [
+                BlocProvider<ProfileCubit>.value(value: profileCubit),
+                BlocProvider(create: (_) => ScreenCubit.local()),
+              ],
+              child: const ProfileScreen(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Анна'), findsWidgets);
+      expect(
+        find.text(
+          ownAvailabilityPrimaryLine(lookupL10n(locale), availability, today),
+        ),
+        findsOneWidget,
+      );
+      expectRussianPhoneTypography(tester, find.byType(ProfileScreen));
+    },
+  );
 
   for (final locale in const [Locale('en'), Locale('ru')]) {
     testWidgets(

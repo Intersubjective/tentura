@@ -104,6 +104,77 @@ void main() {
     (const Locale('ru'), 'Russian'),
   ]) {
     testWidgets(
+      'the map invite dialog explains whose map acceptance adds you to ($language phone)',
+      (tester) async {
+        await usePhoneSurface(tester);
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = kPhoneSurface;
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetPhysicalSize);
+        registerFakeAppNavigator();
+        final server = _InviteServer(_previewJson(phantomInvite: true));
+        final effects = FakeUiEffectPort();
+
+        await http.runWithClient(() async {
+          final cubit = await _makeCubit(effects);
+          await tester.pumpWidget(
+            MaterialApp(
+              locale: locale,
+              theme: TenturaTheme.light(),
+              localizationsDelegates: L10n.localizationsDelegates,
+              supportedLocales: L10n.supportedLocales,
+              builder: (context, child) => UiEffectHandler(
+                effects: effects,
+                child: child!,
+              ),
+              home: BlocProvider.value(
+                value: cubit,
+                child: const AcceptInviteScreen(id: _code),
+              ),
+            ),
+          );
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 350));
+
+          final dialog = find.byType(InvitationAcceptDialog);
+          expect(dialog, findsOneWidget);
+          expect(MediaQuery.sizeOf(tester.element(dialog)), kPhoneSurface);
+          expect(server.acceptRequests, isEmpty);
+          expect(find.byType(SnackBar), findsNothing);
+          expect(
+            find
+                .descendant(
+                  of: dialog,
+                  matching: find.text(lookupL10n(locale).buttonCancel),
+                )
+                .hitTestable(),
+            findsOneWidget,
+          );
+          expect(tester.takeException(), isNull);
+
+          final dialogCopy = _visibleCopy(tester, dialog);
+          expect(
+            dialogCopy,
+            isNot(
+              matches(
+                RegExp(
+                  'friend invitation|become friends|приглашение в друзья|стать друзьями',
+                  caseSensitive: false,
+                ),
+              ),
+            ),
+          );
+          expect(dialogCopy, _mapSentence(locale));
+        }, server.client);
+      },
+    );
+  }
+
+  for (final (locale, language) in [
+    (const Locale('en'), 'English'),
+    (const Locale('ru'), 'Russian'),
+  ]) {
+    testWidgets(
       'accepting an invitation to Alice’s map shows the $language snackbar',
       (tester) async {
         await usePhoneSurface(tester);
@@ -183,6 +254,40 @@ void main() {
     );
   }
 }
+
+// Read simple Text (including adaptive dialog titles) as well as standalone
+// RichText so friendship copy cannot survive in a separate heading.
+String _visibleCopy(WidgetTester tester, Finder surface) => tester
+    .widgetList<Widget>(
+      find.descendant(
+        of: surface,
+        matching: find.byWidgetPredicate(
+          (widget) => widget is Text || widget is RichText,
+        ),
+      ),
+    )
+    .map(
+      (widget) => switch (widget) {
+        Text(:final data, :final textSpan) => data ?? textSpan!.toPlainText(),
+        RichText(:final text) => text.toPlainText(),
+        _ => '',
+      },
+    )
+    .toSet()
+    .join(' ')
+    .replaceAll('’', "'");
+
+Matcher _mapSentence(Locale locale) => matches(
+  locale.languageCode == 'en'
+      ? RegExp(
+          r"\b(?:you(?:'re| are)(?: now)?|you(?:'ll| will) be) on Alice's map\b",
+          caseSensitive: false,
+        )
+      : RegExp(
+          '(?:теперь )?вы (?:теперь |будете )?на карте (?:пользователя )?Alice',
+          caseSensitive: false,
+        ),
+);
 
 // Read the new public field without a compile-time dependency on its addition.
 // Missing API is an assertion mismatch, distinct from a legitimate false value.

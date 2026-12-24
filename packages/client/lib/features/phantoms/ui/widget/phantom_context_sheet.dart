@@ -24,6 +24,7 @@ Future<void> showPhantomContextSheet(
   return showTenturaAdaptiveSheet<void>(
     context: context,
     showSnackBars: true,
+    focusDialogOnOpen: true,
     builder: (context) {
       void close() => Navigator.of(context).pop();
 

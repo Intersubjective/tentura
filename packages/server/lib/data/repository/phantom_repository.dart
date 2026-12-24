@@ -5,6 +5,7 @@ import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 import 'package:tentura_root/domain/contact_import_limits.dart';
 
 import 'package:tentura_server/consts/constellation_consts.dart';
+import 'package:tentura_server/domain/entity/phantom_invite.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
 import 'package:tentura_server/domain/port/phantom_repository_port.dart';
@@ -268,6 +269,153 @@ VALUES ($1, true) ON CONFLICT (viewer_id) DO NOTHING
   }
 
   @override
+  Future<({String name, String? emoji})?> lockOwnedProfile(
+    OwnerGraphScope scope,
+    String ownerId,
+    String id,
+  ) async {
+    requireOwnerGraphScope(_database, scope, ownerId);
+    final row = await _database
+        .customSelect(
+          r'SELECT display_name, emoji FROM public.phantom WHERE id = $1 AND owner_id = $2 FOR UPDATE',
+          variables: [Variable.withString(id), Variable.withString(ownerId)],
+        )
+        .getSingleOrNull();
+    if (row == null) return null;
+    return (
+      name: row.read<String>('display_name'),
+      emoji: row.readNullable<String>('emoji'),
+    );
+  }
+
+  @override
+  Future<String?> findImportedPerson(
+    OwnerGraphScope scope,
+    String ownerId,
+    List<String> normalizedEmails, {
+    String? phantomId,
+  }) async {
+    requireOwnerGraphScope(_database, scope, ownerId);
+    final hashes = [
+      for (final email in normalizedEmails)
+        ..._contactKeys.candidateHashesForNormalizedEmail(
+          email,
+          _contactKeys.versions,
+        ),
+    ];
+    final match = await _database
+        .customSelect(
+          '''
+SELECT p.id
+$phantomEmailMatchRowsSql
+JOIN public.phantom p ON p.id = contact.phantom_id
+WHERE p.owner_id = \$3 AND ${phantomId == null ? 'p.merged_at IS NULL' : r'p.id = $4'}
+ORDER BY p.id LIMIT 1
+''',
+          variables: [
+            for (final parameter in emailMatchParameters(hashes))
+              Variable(parameter),
+            Variable.withString(ownerId),
+            if (phantomId != null) Variable.withString(phantomId),
+          ],
+        )
+        .getSingleOrNull();
+    return match?.read<String>('id');
+  }
+
+  @override
+  Future<List<ImportedPerson>> findImportMatches(
+    OwnerGraphScope scope,
+    String ownerId,
+    Set<String> keyDigests,
+    Set<String> emails,
+  ) async {
+    requireOwnerGraphScope(_database, scope, ownerId);
+    // Use the same versioned hashes as findImportedPerson, including contacts
+    // whose owner chose not to retain the plaintext address.
+    final candidates = {
+      for (final email in emails)
+        for (final hash in _contactKeys.candidateHashesForNormalizedEmail(
+          email,
+          _contactKeys.versions,
+        ))
+          hash: email,
+    };
+    final addresses = {
+      for (final entry in candidates.entries)
+        entry.key.digest.toString(): entry.value,
+    };
+    final rows = await _database
+        .customSelect(
+          '''
+WITH matched AS (
+  SELECT contact.phantom_id
+  $phantomEmailMatchRowsSql
+  UNION
+  SELECT phantom_id FROM public.phantom_client_key
+  WHERE owner_id = \$3 AND key_digest = ANY(\$4::text[])
+)
+SELECT p.id, k.key_digest, encode(c.match_hmac, 'hex') AS digest
+FROM matched m JOIN public.phantom p ON p.id = m.phantom_id
+LEFT JOIN public.phantom_client_key k ON k.phantom_id = p.id
+LEFT JOIN public.phantom_contact_point c ON c.phantom_id = p.id AND c.kind = 'email'
+WHERE p.owner_id = \$3
+  AND (p.merged_at IS NULL OR k.key_digest = ANY(\$4::text[]))
+ORDER BY p.id
+''',
+          variables: [
+            for (final parameter in emailMatchParameters(
+              candidates.keys.toList(),
+            ))
+              Variable(parameter),
+            Variable.withString(ownerId),
+            Variable(TypedValue(Type.textArray, keyDigests.toList())),
+          ],
+        )
+        .get();
+    final people = <String, ImportedPerson>{};
+    for (final row in rows) {
+      final id = row.read<String>('id');
+      final person = people.putIfAbsent(
+        id,
+        () => (
+          id: id,
+          keyDigest: row.readNullable<String>('key_digest'),
+          emails: <String?>{},
+        ),
+      );
+      if (row.readNullable<String>('digest') case final digest?) {
+        person.emails.add(addresses[digest]);
+      }
+    }
+    return people.values.toList();
+  }
+
+  @override
+  Future<void> bindImportKey(
+    OwnerGraphScope scope,
+    String ownerId,
+    String id,
+    String keyDigest,
+  ) async {
+    requireOwnerGraphScope(_database, scope, ownerId);
+    try {
+      await _database.customStatement(
+        r'''
+INSERT INTO public.phantom_client_key (owner_id, phantom_id, key_digest)
+VALUES ($1, $2, $3)
+''',
+        [ownerId, id, keyDigest],
+      );
+    } on ServerException catch (error) {
+      if (error.code == '23505') {
+        throw const IdWrongException(description: 'Client key already in use');
+      }
+      rethrow;
+    }
+  }
+
+  @override
   Future<void> saveImportedContactPoints(
     OwnerGraphScope scope, {
     required String ownerId,
@@ -339,13 +487,13 @@ WHERE created_at <= now() - make_interval(secs => $1)
     final row = await _database
         .customSelect(
           r'''
-SELECT first.created_at, chunk.created_ids, chunk.match_results,
+SELECT first.created_at, chunk.created_ids, chunk.existing_ids, chunk.match_results,
   chunk.checked_email_counts, chunk.checked_email_masks,
   first.payload_digest IS NOT DISTINCT FROM $4 AS same_payload,
   NOT EXISTS (
     SELECT 1
     FROM public.phantom_import_chunk AS saved
-    CROSS JOIN LATERAL unnest(saved.created_ids) AS ids(id)
+    CROSS JOIN LATERAL unnest(saved.created_ids || array_remove(saved.existing_ids, NULL)) AS ids(id)
     LEFT JOIN public.phantom AS person
       ON person.id = ids.id AND person.owner_id = saved.owner_id
       AND person.merged_at IS NULL
@@ -372,26 +520,33 @@ FOR KEY SHARE OF first
     }
     final chunk = switch ((
       row.data['created_ids'],
+      row.data['existing_ids'],
       row.data['match_results'],
       row.data['checked_email_counts'],
       row.data['checked_email_masks'],
     )) {
-      (null, null, null, null) => null,
+      (null, null, null, null, null) => null,
       (
         final List<String> ids,
+        final List<String?> existingIds,
         final List<bool?>? matches,
         final List<int>? checkedEmailCounts,
         final List<int>? checkedEmailMasks,
       ) =>
-        [
-          for (final (index, id) in ids.indexed)
-            (
-              id: id,
-              alreadyOnTentura: matches?[index],
-              checkedEmailCount: checkedEmailCounts?[index],
-              checkedEmailMask: checkedEmailMasks?[index],
-            ),
-        ],
+        (
+          existing: {
+            for (final (index, id) in existingIds.indexed) index: ?id,
+          },
+          created: [
+            for (final (index, id) in ids.indexed)
+              (
+                id: id,
+                alreadyOnTentura: matches?[index],
+                checkedEmailCount: checkedEmailCounts?[index],
+                checkedEmailMask: checkedEmailMasks?[index],
+              ),
+          ],
+        ),
       _ => throw StateError('Invalid saved contact import result'),
     };
     return (
@@ -409,15 +564,16 @@ FOR KEY SHARE OF first
     PhantomImportKey key,
     int chunkIndex,
     DateTime startedAt,
-    List<PhantomImportedContact> created,
+    PhantomImportChunk chunk,
   ) async {
+    final (:created, :existing) = chunk;
     requireOwnerGraphScope(_database, scope, ownerId);
     await _database.customStatement(
       r'''
 INSERT INTO public.phantom_import_chunk
   (owner_id, client_op_id, chunk_index, created_ids, match_results,
-   checked_email_counts, checked_email_masks, payload_digest, created_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+   checked_email_counts, checked_email_masks, payload_digest, created_at, existing_ids)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 ''',
       [
         ownerId,
@@ -436,8 +592,61 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
         ]),
         key.digest,
         TypedValue(Type.timestampTz, startedAt),
+        TypedValue<List<String?>>(Type.textArray, [
+          if (existing.isNotEmpty)
+            for (var i = 0; i <= existing.keys.last; i++) existing[i],
+        ]),
       ],
     );
+  }
+
+  @override
+  Future<List<String>?> capabilityLabels(String ownerId, String id) async {
+    final row = await _database
+        .customSelect(
+          r'''
+SELECT ARRAY(
+  SELECT tag_slug FROM public.phantom_capability_label
+  WHERE phantom_id = p.id AND owner_id = p.owner_id ORDER BY tag_slug
+) AS slugs
+FROM public.phantom p WHERE p.id = $1 AND p.owner_id = $2
+''',
+          variables: [Variable.withString(id), Variable.withString(ownerId)],
+        )
+        .getSingleOrNull();
+    return row?.readWithType<List<String>>(PgTypes.textArray, 'slugs');
+  }
+
+  @override
+  Future<bool> replaceCapabilityLabels(
+    OwnerGraphScope scope, {
+    required String ownerId,
+    required String id,
+    required List<String> slugs,
+  }) async {
+    requireOwnerGraphScope(_database, scope, ownerId);
+    // Keep existing rows (including created_at) on retries and overlapping sets.
+    final rows = await _database.customWriteReturning(
+      r'''
+WITH owned AS (
+  SELECT id, owner_id FROM public.phantom WHERE id = $1 AND owner_id = $2 FOR UPDATE
+), removed AS (
+  DELETE FROM public.phantom_capability_label l USING owned p
+  WHERE l.phantom_id = p.id AND NOT (l.tag_slug = ANY($3::text[]))
+), added AS (
+  INSERT INTO public.phantom_capability_label (owner_id, phantom_id, tag_slug)
+  SELECT owner_id, id, unnest($3::text[]) FROM owned
+  ON CONFLICT (phantom_id, tag_slug) DO NOTHING
+)
+SELECT id FROM owned
+''',
+      variables: [
+        Variable.withString(id),
+        Variable.withString(ownerId),
+        Variable(slugs, PgTypes.textArray),
+      ],
+    );
+    return rows.isNotEmpty;
   }
 
   @override
@@ -499,25 +708,43 @@ SELECT id FROM owned
     required String ownerId,
     required String id,
   }) async {
+    if (!await _lockInvites(scope, ownerId, [id])) return null;
+    return findJoiningName(ownerId: ownerId, id: id);
+  }
+
+  // Always check for a queued claim in a second statement: an accept that
+  // committed during a lock wait wasn't visible in the locking snapshot.
+  Future<bool> _lockInvites(
+    OwnerGraphScope scope,
+    String ownerId,
+    List<String> ids,
+  ) async {
     requireOwnerGraphScope(_database, scope, ownerId);
-    final variables = [Variable.withString(id), Variable.withString(ownerId)];
-    final invites = await _database.customSelect(
-      r'''
+    final invites = await _database
+        .customSelect(
+          r'''
 SELECT i.id
 FROM public.invitation i
 JOIN public.phantom p ON p.id = i.phantom_id
-WHERE p.id = $1 AND p.owner_id = $2
+WHERE p.id = ANY($1::text[]) AND p.owner_id = $2
 ORDER BY i.id
 FOR UPDATE OF i
 ''',
-      variables: variables,
-    ).get();
-    if (invites.isEmpty) return null;
-
-    // Take a fresh snapshot after any wait on the accept transaction so we
-    // can see the job that committed with the claim.
-    return findJoiningName(ownerId: ownerId, id: id);
+          variables: [
+            Variable(ids, PgTypes.textArray),
+            Variable.withString(ownerId),
+          ],
+        )
+        .get();
+    return invites.isNotEmpty;
   }
+
+  static const _joining = '''
+EXISTS (
+  SELECT 1 FROM public.invitation i
+  JOIN public.phantom_merge_job j ON j.invitation_id = i.id
+  WHERE i.phantom_id = p.id AND i.invited_id IS NOT NULL AND j.state = 'queued'
+)''';
 
   @override
   Future<String?> findJoiningName({
@@ -526,19 +753,96 @@ FOR UPDATE OF i
   }) async {
     final joining = await _database
         .customSelect(
-          r'''
-SELECT p.display_name
-FROM public.phantom p
-WHERE p.id = $1 AND p.owner_id = $2 AND EXISTS (
-  SELECT 1 FROM public.invitation i
-  JOIN public.phantom_merge_job j ON j.invitation_id = i.id
-  WHERE i.phantom_id = p.id AND i.invited_id IS NOT NULL AND j.state = 'queued'
-)
+          '''
+SELECT p.display_name FROM public.phantom p
+WHERE p.id = \$1 AND p.owner_id = \$2 AND $_joining
 ''',
           variables: [Variable.withString(id), Variable.withString(ownerId)],
         )
         .getSingleOrNull();
     return joining?.read<String>('display_name');
+  }
+
+  static const _liveInvite = '''
+LEFT JOIN public.invitation i
+  ON i.phantom_id = p.id AND i.user_id = p.owner_id AND i.invited_id IS NULL''';
+
+  @override
+  Future<List<PhantomInvite>> ensureInvites(
+    OwnerGraphScope scope, {
+    required String ownerId,
+    required List<String> ids,
+    required String? requestId,
+    required bool createMissing,
+  }) async {
+    await _lockInvites(scope, ownerId, ids);
+    final people = await _database
+        .customSelect(
+          '''
+SELECT p.id, p.display_name, p.merged_at IS NOT NULL AS merged,
+       $_joining AS joining, i.id AS invitation_id, share.*
+FROM public.phantom p
+$_liveInvite
+LEFT JOIN LATERAL (
+  SELECT b.id AS request_id, b.title, b.user_id AS author_id, u.display_name AS author
+  FROM public.phantom_pending_forward f
+  JOIN public.beacon b ON b.id = f.beacon_id
+  JOIN public."user" u ON u.id = b.user_id
+  WHERE f.phantom_id = p.id AND f.sender_id = p.owner_id AND f.state = 'pending'
+    AND (\$3::text IS NULL OR f.beacon_id = \$3)
+  ORDER BY f.created_at DESC, f.id DESC LIMIT 1
+) share ON true
+WHERE p.id = ANY(\$1::text[]) AND p.owner_id = \$2
+''',
+          variables: [
+            Variable(ids, PgTypes.textArray),
+            Variable.withString(ownerId),
+            Variable<String>(requestId),
+          ],
+        )
+        .get();
+    final byId = {
+      for (final person in people) person.read<String>('id'): person,
+    };
+    final result = <PhantomInvite>[];
+    for (final id in ids) {
+      final person = byId[id];
+      if (person == null) {
+        result.add(PhantomInvite.skipped(id, PhantomInviteSkip.notFound));
+      } else if (person.read<bool>('merged')) {
+        result.add(PhantomInvite.skipped(id, PhantomInviteSkip.merged));
+      } else if (person.read<bool>('joining')) {
+        result.add(PhantomInvite.skipped(id, PhantomInviteSkip.joining));
+      } else {
+        final live = person.readNullable<String>('invitation_id');
+        if (live == null && !createMissing) {
+          result.add(PhantomInvite.skipped(id, PhantomInviteSkip.notFound));
+          continue;
+        }
+        final request = person.readNullable<String>('request_id');
+        result.add(
+          PhantomInvite.ready(
+            id,
+            live ??
+                await _insertInvite(
+                  ownerId,
+                  id,
+                  person.read<String>('display_name'),
+                ),
+            created: live == null,
+            share: request == null
+                ? null
+                : (
+                    id: request,
+                    title: person.read<String>('title'),
+                    authorId: person.read<String>('author_id'),
+                    author: person.read<String>('author'),
+                  ),
+          ),
+        );
+      }
+    }
+    return result;
   }
 
   @override
@@ -551,12 +855,11 @@ WHERE p.id = $1 AND p.owner_id = $2 AND EXISTS (
     requireOwnerGraphScope(_database, scope, ownerId);
     final person = await _database
         .customSelect(
-          r'''
+          '''
 SELECT p.display_name, i.id AS invitation_id
 FROM public.phantom p
-LEFT JOIN public.invitation i
-  ON i.phantom_id = p.id AND i.user_id = p.owner_id AND i.invited_id IS NULL
-WHERE p.id = $1 AND p.owner_id = $2 AND p.merged_at IS NULL
+$_liveInvite
+WHERE p.id = \$1 AND p.owner_id = \$2 AND p.merged_at IS NULL
 ''',
           variables: [Variable.withString(id), Variable.withString(ownerId)],
         )
@@ -576,11 +879,15 @@ WHERE p.id = $1 AND p.owner_id = $2 AND p.merged_at IS NULL
       return invitationId;
     }
 
+    return _insertInvite(ownerId, id, person.read<String>('display_name'));
+  }
+
+  Future<String> _insertInvite(String ownerId, String id, String name) async {
     final invitation = await _database.managers.invitations.createReturning(
       (insert) => insert(
         userId: ownerId,
         phantomId: Value(id),
-        addresseeName: Value(person.read<String>('display_name')),
+        addresseeName: Value(name),
       ),
     );
     return invitation.id;

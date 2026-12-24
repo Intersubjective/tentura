@@ -32,6 +32,21 @@ Future<void> main() => AgentBudgetPgFixture.register('burst', (fixture) {
   );
 
   test(
+    'a call stamped in an earlier utc_minute than the counter is rate-limited',
+    () async {
+      final harness = fixture();
+      final grant = await harness.issue();
+      harness.now = DateTime.utc(2026, 1, 15, 12, 1);
+      expectProfile(await harness.call(grant, readTool));
+      harness.now = DateTime.utc(2026, 1, 15, 12, 0, 30);
+      expectRateLimited(
+        await harness.call(grant, readTool),
+        inInclusiveRange(1, 60),
+      );
+    },
+  );
+
+  test(
     'two running servers with separate connection pools share a grant call count',
     () async {
       final harness = fixture();

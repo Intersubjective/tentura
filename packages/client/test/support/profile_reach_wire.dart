@@ -7,7 +7,10 @@ import 'graph_trust_write_fixture.dart';
 import 'remote_wire_harness.dart';
 
 /// The Hasura projection consumed by ProfileRepository.fetchById.
-Map<String, dynamic> profileReachWire(Profile profile) => {
+Map<String, dynamic> profileReachWire(
+  Profile profile, {
+  bool limited = false,
+}) => {
   '__typename': 'query_root',
   'user_by_pk': {
     '__typename': 'user',
@@ -29,7 +32,13 @@ Map<String, dynamic> profileReachWire(Profile profile) => {
       },
     ],
     'user_presence': null,
-    'user_availability': null,
+    'user_availability': limited
+        ? {
+            '__typename': 'user_availability',
+            'is_limited': true,
+            'resume_on': null,
+          }
+        : null,
   },
 };
 

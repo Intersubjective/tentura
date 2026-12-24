@@ -144,6 +144,7 @@ abstract class ForwardState extends StateBase with _$ForwardState {
     ForwardDeliveryOutcome? lastDeliveryOutcome,
     @Default(false) bool hasMyOutgoingForward,
     @Default(false) bool viewerIsAuthor,
+    @Default(false) bool preapprove,
     @Default(false) bool viewerHasActiveHelpOffer,
     @Default([]) List<ForwardBandRow> band,
 

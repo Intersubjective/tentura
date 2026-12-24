@@ -12,10 +12,13 @@ description: >
 # Material 3 + Tentura design system (Flutter client)
 
 Tentura already ships a Material 3 theme and a design system. Your job is to
-**use it**, not to redesign it. The app theme (`TenturaTheme.light/dark` in
+**use it**. The app theme (`TenturaTheme.light/dark` in
 `packages/client/lib/design_system/tentura_theme.dart`) is built with
-`useMaterial3: true` from `ColorScheme.fromSeed`, plus a `TenturaTokens`
-`ThemeExtension` for operational density.
+`useMaterial3: true` from a single colour source,
+`TenturaColorPalette.light/dark` in `design_system/tentura_colors.dart` (every
+`ColorScheme` role mapped explicitly — no `fromSeed`), plus a `TenturaTokens`
+`ThemeExtension` for operational density. New colours go into the palette
+(both modes), never into feature code.
 
 Read `docs/tentura-design-system.md` before non-trivial UI changes.
 Before writing any new widget class, look its role up in that doc's
@@ -30,21 +33,22 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 
 - **Colors** → semantic `ColorScheme` roles (`Theme.of(context).colorScheme.*`:
   `primary`/`onPrimary`, `surface`, `onSurfaceVariant`, `outline`, `error`, …)
-  and the `context.tt` tokens (`tt.info/good/warn/danger`, `tt.border`,
+  and the `context.tt` tokens (`tt.info/attention/good/warn/danger`, `tt.divider`,
   `tt.textMuted`, …). Pair `onX` foreground with its `X` background.
 - **Typography** → `TenturaText.*` (e.g. `TenturaText.title`, `bodySmall`,
   `status`, `typeLabel`) or `Theme.of(context).textTheme.*`. Never a bare
   `fontSize:`.
 - **Spacing / sizes** → `context.tt` density tokens: `cardPadding`, `cardGap`,
   `rowGap`, `sectionGap`, `iconTextGap`, `avatarTextGap`, `tightGap`,
-  `screenHPadding`, `iconSize`, `avatarSize`, `buttonHeight`. These scale by
-  `WindowClass` (compact / regular / expanded) — text sizes do not.
+  `screenHPadding`, `iconSize`, `avatarSize`, `buttonHeight`. Read the active
+  `WindowClass` values from tokens. Use `TenturaText.pageTitle` / `detailTitle`
+  for responsive title sizes.
 - **Radius** → `tt.cardRadius`, `tt.buttonRadius`, or `TenturaRadii.*`.
 - **Components** → prefer the existing `Tentura*` widgets in
   `design_system/components/`: `TenturaAvatar`, `TenturaCommandButton`,
   `TenturaCountBadge`, `TenturaHairlineDivider`, `TenturaStatusText`,
-  `TenturaMetaText`, `TenturaTypeLabel`, `TenturaTextAction`, `TenturaTechCard`,
-  `TenturaUnderlineTabs`.
+  `TenturaStatusPill`, `TenturaMetaText`, `TenturaTypeLabel`, `TenturaTextAction`,
+  `TenturaTechCard`, `TenturaUnderlineTabs`.
 
 ## When creating UI
 
@@ -67,8 +71,17 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 - Spacing / radius come from tokens, not magic numbers.
 - Material 3 component used instead of a bespoke equivalent.
 - Tap targets, semantics labels, and text-scale behavior are intact.
-- Beacon detail surfaces: no `Chip` / `SegmentedButton` / pill-style status —
-  use `TenturaStatusText` / `TenturaUnderlineTabs`.
+- **Attention semantics** reserve tertiary for decisions awaiting the viewer.
+  Badges default to neutral. Use one filled action per card state and use
+  `TenturaButtonStyles.attention(context)` only inside attention containers.
+- **Tonal-step rule.** Keep visible steps from `bg` to `card` to `inset`, from
+  `bg` to `navSurface`, and from `frame` to pane in both themes. Use
+  `TenturaInsetBox` inside cards and `paneBorder` for dark panes on `frame`.
+- **Status** uses `TenturaStatusPill` only in detail headers and
+  `TenturaStatusText` or eyebrows in rows.
+- **Photos** use `TenturaPhoto` / `TenturaPhotoCollage` for the tokenized radius,
+  inset hairline and crop. Use existing media adapters for loading and gallery
+  behavior.
 
 ## When refactoring UI
 
@@ -89,7 +102,7 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 | inline `fontSize:` | `no_inline_font_size` | features/** , ui/** |
 | `EdgeInsets.*(<number>)` | `no_raw_edge_insets` | features/** , ui/** |
 | `BorderRadius`/`Radius.*(<number>)` | `no_raw_border_radius` | features/** , ui/** |
-| `Chip`/`SegmentedButton`/pill status on beacon detail | `no_operational_pill_widgets_in_beacon_view` | beacon_view |
+| Material `Chip`/`Badge`/`SegmentedButton` on beacon detail | `no_operational_pill_widgets_in_beacon_view` | beacon_view |
 
 Design-system files and the package's own `test/` tree are exempt.
 

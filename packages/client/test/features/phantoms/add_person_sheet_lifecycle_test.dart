@@ -3,6 +3,7 @@
 library;
 
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -12,9 +13,11 @@ import 'package:http/http.dart' as http;
 import 'package:logging/logging.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tentura/data/repository/image_repository.dart';
+import 'package:tentura/data/service/network_reachability.dart';
 import 'package:tentura/data/service/remote_api_service.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/image_picked.dart';
+import 'package:tentura/domain/port/network_reachability_port.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/people_tags/data/repository/people_tags_repository.dart';
 import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
@@ -53,6 +56,86 @@ final _sheet = find.byType(BottomSheet);
 final _discard = find.byType(TenturaConfirmDialog);
 
 void main() {
+  group('Add-person form on a compact phone', () {
+    for (final language in ['en', 'ru']) {
+      testWidgets(
+        'keeps an offline draft editable and saves it after reconnecting ($language)',
+        (
+          tester,
+        ) async {
+          final server = _Server();
+          final reachability = NetworkReachability.forTesting();
+          addTearDown(reachability.dispose);
+          var offline = false;
+          await _withSheet(
+            tester,
+            server,
+            (l10n) async {
+              final name = _field(l10n.personCreateName);
+              final note = await _openNote(tester, l10n);
+              final tag = find.widgetWithText(FilterChip, _tagName);
+              await _enter(tester, name, _name);
+              await _enter(tester, note, _note);
+              await _tap(tester, tag);
+
+              // Known offline before Save, unlike a lost response after dispatch.
+              offline = true;
+              reachability.reportTransportFailure();
+              await _tap(tester, _primary);
+              expect(
+                server.calls('phantomCreate'),
+                isEmpty,
+                reason:
+                    'Known offline: the save failed before reaching the server',
+              );
+              expect(find.text(l10n.personCreateTitle), findsOneWidget);
+              expect(_editable(tester, name).controller.text, _name);
+              expect(_editable(tester, note).controller.text, _note);
+              expect(tester.widget<FilterChip>(tag).selected, isTrue);
+              expect(
+                _editable(tester, name).readOnly,
+                isFalse,
+                reason: 'A save rejected before dispatch must unlock the name',
+              );
+              expect(
+                _editable(tester, note).readOnly,
+                isFalse,
+                reason: 'A save rejected before dispatch must unlock the note',
+              );
+              _expectPersonActions(tester, l10n, enabled: true);
+              expect(tester.widget<FilterChip>(tag).onSelected, isNotNull);
+
+              offline = false;
+              reachability.reportSuccess();
+              await _settle(tester);
+              await _tap(tester, _primary);
+              expect(
+                server.names,
+                [_name],
+                reason:
+                    'The retry sends exactly one create with the original name',
+              );
+              final id = server.wire.createdIds.single;
+              _expectTagWrite(server.calls('personTagMembersApply').single, id);
+              _expectNoteWrite(server.calls('personNoteUpsert').single, id);
+              expect(
+                find.text(l10n.personAddedToMapHeading(_name)),
+                findsOneWidget,
+              );
+            },
+            language: language,
+            reachability: reachability,
+            beforeRequest: (_) {
+              if (offline) {
+                throw const SocketException('Network is unreachable');
+              }
+            },
+          );
+        },
+      );
+    }
+  });
+
   group('Invite delivery', () {
     testWidgets('keeps the send and copy actions after sharing is cancelled', (
       tester,
@@ -1136,6 +1219,8 @@ Future<void> _withSheet(
   _Server server,
   Future<void> Function(L10n) exercise, {
   String language = 'ru',
+  NetworkReachability? reachability,
+  void Function(http.BaseRequest)? beforeRequest,
 }) async {
   await usePhoneSurface(tester);
   tester.view
@@ -1143,66 +1228,75 @@ Future<void> _withSheet(
     ..physicalSize = kPhoneSurface
     ..padding = const FakeViewPadding(top: 20);
   addTearDown(tester.view.reset);
-  await server.wire.run((remote) async {
-    final realtime = buildTestRealtimeSync();
-    final logger = Logger.detached('AddPersonSheetLifecycle');
-    final tags = PeopleTagsCase(
-      PeopleTagsRepository(remote),
-      realtime.case_,
-      env: const Env(),
-      logger: logger,
-    );
-    final services = GetIt.I
-      ..pushNewScope()
-      ..registerSingleton<Logger>(logger)
-      ..registerSingleton<RemoteApiService>(remote)
-      ..registerSingleton<ImageRepository>(_Gallery(server.wire))
-      ..registerSingleton<PeopleTagsCase>(tags)
-      ..registerSingleton<PhantomRepositoryPort>(PhantomRepository(remote))
-      ..registerSingleton<PersonNoteRepositoryPort>(
-        PersonNoteRepository(remote),
+  await server.wire.run(
+    (remote) async {
+      final realtime = buildTestRealtimeSync();
+      final logger = Logger.detached('AddPersonSheetLifecycle');
+      final tags = PeopleTagsCase(
+        PeopleTagsRepository(remote),
+        realtime.case_,
+        env: const Env(),
+        logger: logger,
       );
-    addTearDown(() async {
-      await services.popScope();
-      await tags.dispose();
-      await realtime.port.dispose();
-    });
-    try {
-      await tester.pumpWidget(
-        MaterialApp(
-          locale: Locale(language),
-          theme: TenturaTheme.light(),
-          localizationsDelegates: L10n.localizationsDelegates,
-          supportedLocales: L10n.supportedLocales,
-          home: Scaffold(
-            body: Builder(
-              builder: (context) => TextButton(
-                onPressed: () => unawaited(
-                  showAddPerson(
-                    context,
-                    position: const ConstellationAnchorPosition(
-                      xUnits: 1,
-                      yUnits: 1,
-                      coordinateSpaceVersion: 1,
+      final services = GetIt.I
+        ..pushNewScope()
+        ..registerSingleton<Logger>(logger)
+        ..registerSingleton<RemoteApiService>(remote)
+        ..registerSingleton<ImageRepository>(_Gallery(server.wire))
+        ..registerSingleton<PeopleTagsCase>(tags)
+        ..registerSingleton<PhantomRepositoryPort>(PhantomRepository(remote))
+        ..registerSingleton<PersonNoteRepositoryPort>(
+          PersonNoteRepository(remote),
+        );
+      if (reachability != null) {
+        services
+          ..registerSingleton<NetworkReachability>(reachability)
+          ..registerSingleton<NetworkReachabilityPort>(reachability);
+      }
+      addTearDown(() async {
+        await services.popScope();
+        await tags.dispose();
+        await realtime.port.dispose();
+      });
+      try {
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: Locale(language),
+            theme: TenturaTheme.light(),
+            localizationsDelegates: L10n.localizationsDelegates,
+            supportedLocales: L10n.supportedLocales,
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => TextButton(
+                  onPressed: () => unawaited(
+                    showAddPerson(
+                      context,
+                      position: const ConstellationAnchorPosition(
+                        xUnits: 1,
+                        yUnits: 1,
+                        coordinateSpaceVersion: 1,
+                      ),
+                      onImportContacts: (_) async {},
                     ),
-                    onImportContacts: (_) async {},
                   ),
+                  child: const Text(_open),
                 ),
-                child: const Text(_open),
               ),
             ),
           ),
-        ),
-      );
-      final launcher = find.text(_open);
-      final l10n = L10n.of(tester.element(launcher))!;
-      await _tap(tester, launcher);
-      await exercise(l10n);
-      expect(tester.takeException(), isNull);
-    } finally {
-      await tester.pumpWidget(const SizedBox.shrink());
-    }
-  });
+        );
+        final launcher = find.text(_open);
+        final l10n = L10n.of(tester.element(launcher))!;
+        await _tap(tester, launcher);
+        await exercise(l10n);
+        expect(tester.takeException(), isNull);
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+    },
+    beforeRequest: beforeRequest,
+    reachability: reachability,
+  );
   await tester.pump(Duration.zero);
 }
 

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show precisionErrorTolerance;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:force_directed_graphview/force_directed_graphview.dart';
@@ -9,6 +10,9 @@ import 'package:tentura/features/graph/domain/entity/edge_details.dart';
 import 'package:tentura/features/graph/domain/entity/node_details.dart';
 import 'package:tentura/features/people_tags/domain/entity/people_tags_entities.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+
+import '../util/constellation_magnet_label_clearance.dart';
+import '../util/constellation_tap_resolver.dart';
 
 /// Scene-space margin the hull keeps around the nodes it encloses.
 const kConstellationTagHullPadding = 56.0;
@@ -110,13 +114,19 @@ class ConstellationTagHullHitTester {
   }
 
   /// Own-tag id whose hull contains [scenePoint], or null.
-  String? tagHullAt(Offset scenePoint) {
-    if (hitsMapNode(scenePoint)) {
+  /// A dragged person covers the pointer and carries their own hulls with
+  /// them. Only a different tag can be a membership drop target.
+  String? tagHullAt(Offset scenePoint, {String? droppingPersonId}) {
+    if (droppingPersonId == null && hitsMapNode(scenePoint)) {
       return null;
     }
     final paintOrder = constellationTagHullPaintOrder(_tags, _selectedTagIds);
     for (var i = paintOrder.length - 1; i >= 0; i--) {
       final tag = paintOrder[i];
+      if (droppingPersonId != null &&
+          _peopleOf(tag.id).contains(droppingPersonId)) {
+        continue;
+      }
       final cached = _pathsByTagId[tag.id];
       if (cached != null && cached.path.contains(scenePoint)) {
         return tag.id;
@@ -238,6 +248,91 @@ class ConstellationTagHullLayer extends StatelessWidget {
         constellationFieldMapPersonGraphId(id),
       ),
   ];
+}
+
+/// Keep labels at reading size as the map zooms. Place each above its
+/// uppermost visible member, clear of markers, names and earlier labels.
+class ConstellationTagLabelLayout extends MultiChildLayoutDelegate {
+  ConstellationTagLabelLayout({
+    required this.controller,
+    required this.members,
+    required this.cameraInsets,
+    required this.frameHolder,
+  }) : super(
+         relayout: Listenable.merge([controller, controller.cameraRevision]),
+       );
+
+  final GraphController<NodeDetails, EdgeDetails> controller;
+  final Map<String, Set<String>> members;
+  final EdgeInsets cameraInsets;
+  final ConstellationPresentationFrameHolder frameHolder;
+
+  @override
+  void performLayout(Size size) {
+    final viewport = Offset.zero & size;
+    final safe = cameraInsets.deflateRect(viewport);
+    final bounds = safe.isEmpty ? viewport : safe;
+    final frame = frameHolder.frame;
+    final occupied = [
+      ...?frame?.bodies.values,
+      ...?frame?.labels.values,
+      ...?frame?.chips.values,
+    ];
+    final radius = kConstellationTagHullPadding * controller.cameraScale;
+    // Leave room beside the hull for another tag sharing its members.
+    final constraints = BoxConstraints(
+      maxWidth: bounds.width / 2,
+      maxHeight: bounds.height,
+    );
+    for (final entry in members.entries) {
+      final label = layoutChild(entry.key, constraints);
+      Offset? top;
+      for (final id in entry.value) {
+        final scene = controller.getPositionOrNullForId(
+          constellationFieldMapPersonGraphId(id),
+        );
+        if (scene == null) continue;
+        final point = controller.sceneToViewportLocal(scene);
+        if (!viewport.contains(point)) continue;
+        // Keep the first of two equally central members on the top row.
+        // A zoom round trip can change their distances by a rounding error.
+        if (top == null ||
+            point.dy < top.dy ||
+            (point.dy == top.dy &&
+                (point.dx - bounds.center.dx).abs() + precisionErrorTolerance <
+                    (top.dx - bounds.center.dx).abs())) {
+          top = point;
+        }
+      }
+      if (top == null) {
+        positionChild(entry.key, size.bottomRight(Offset.zero));
+        continue;
+      }
+      final wanted = fitFieldControlWithin(
+        Rect.fromCenter(
+          center: top - Offset(0, radius + label.height / 2),
+          width: label.width,
+          height: label.height,
+        ),
+        bounds,
+      );
+      final placed = clearMagnetOfLabels(
+        wanted,
+        // Fitting a label against the top edge must not push it back
+        // over the member's disc and steal empty-space drag gestures.
+        [...occupied, Rect.fromCircle(center: top, radius: radius)],
+        bounds: bounds,
+        fittedViewport: bounds,
+        gap: 0,
+        allowDiagonal: true,
+      );
+      positionChild(entry.key, placed.topLeft);
+      occupied.add(placed);
+    }
+  }
+
+  @override
+  bool shouldRelayout(ConstellationTagLabelLayout oldDelegate) => true;
 }
 
 class _HullPainter extends CustomPainter {

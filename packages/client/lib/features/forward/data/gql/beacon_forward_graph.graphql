@@ -18,6 +18,10 @@ query BeaconForwardGraph($id: String!) {
       batchId
       createdAt
       readAt
+      preapprovedAt
+      preapprovalConsumedAt
+      preapprovalRevokedAt
+      recipientPreapproved
       declinedInvite
       forwardedOn
       offerStatus

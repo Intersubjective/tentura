@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/entity/room_message.dart';
 import 'package:tentura/features/beacon_threads/domain/room_host.dart';
@@ -102,7 +103,12 @@ void main() {
       await pumpUntilViewportDone(tester);
 
       expect(find.byKey(const Key('PostRootPinCard.expanded')), findsOneWidget);
-      expect(find.textContaining('⏳', findRichText: true), findsWidgets);
+      final pill = find.byType(TenturaLifetimePill);
+      expect(pill, findsOneWidget);
+      expect(
+        find.descendant(of: pill, matching: find.byIcon(Icons.hourglass_empty)),
+        findsOneWidget,
+      );
     });
 
     testWidgets('375×667 RU: empty discussion shows «Ответов пока нет»', (

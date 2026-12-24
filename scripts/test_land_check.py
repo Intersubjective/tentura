@@ -215,6 +215,46 @@ raise SystemExit(int(os.environ.get('LAND_CHECK_REPO_EXIT', '0')))
         self.commit_fixture()
         self.dry_run(PROFILES, self.base)
 
+    def test_lane_landing_accepts_a_client_change_before_the_push_gate(self):
+        self.git("switch", "-qc", "lane-client")
+        pubspec = "packages/client/pubspec.yaml"
+        original = "name: tentura\nversion: 7.57.11\n"
+        self.write(pubspec, original)
+        self.write(
+            "packages/client/web/index.html",
+            '<script src="flutter_bootstrap.js?v=0.0.0-dev"></script>\n',
+        )
+        self.git("add", ".")
+        self.git("commit", "-qm", "tentura-fixture: Start of client work")
+        base = self.git("log", "-1", "--format=%H", "--grep=^tentura-").strip()
+        self.touch_package("client")
+        self.commit_fixture()
+
+        landed = self.invoke(base)
+        output = f"{landed.stdout}\n{landed.stderr}"
+        self.assertEqual(landed.returncode, 0, output)
+        self.assertNotRegex(
+            output,
+            r"(?im)^(?=[^\n]*(?:\bversion\b|\bpubspec\.yaml\b|bump_client_version))"
+            r"(?=[^\n]*\b(?:fail(?:ed|ure|s)?|error|mismatch|missing|rejected|"
+            r"required|requires?|must bump|must increase|not (?:bumped|greater|newer)|"
+            r"needs? (?:a )?bump)\b)[^\n]+$",
+            "Landing must not report a version failure for an unbumped lane change.",
+        )
+        self.assertIn(["client-gates"], self.calls())
+        self.assertIn(["client-files", "test/value_test.dart"], self.calls())
+        self.assertEqual(self.git("show", f"{base}:{pubspec}"), original)
+        self.assertEqual((self.repo / pubspec).read_text(), original)
+
+        # Accepting the lane change must not also accept it as a pushed release.
+        pushed = subprocess.run(
+            ["bash", "scripts/bump_client_version.sh", "--check", base],
+            cwd=self.repo, env=self.env, text=True, capture_output=True, timeout=10,
+        )
+        self.assertNotEqual(pushed.returncode, 0, pushed.stdout)
+        self.assertGreaterEqual(pushed.stderr.count("7.57.11"), 2, pushed.stderr)
+        self.assertEqual((self.repo / pubspec).read_text(), original)
+
     def test_docs_only_range_prints_only_repository_check(self):
         self.write("docs/landing.md", "Updated documentation\n")
         self.commit_fixture()

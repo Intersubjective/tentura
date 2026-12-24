@@ -29,7 +29,7 @@
 //    icon (`Icons.bookmark` when set, `Icons.bookmark_border` when not).
 //  - Only these ValueKeys are pinned (no visible text exists for them):
 //    `closure.helper.info` (the (i) button).
-//  - the confirm dialog on «Пропустить» is an `AlertDialog` with two
+//  - the confirm dialog on «Пропустить» is a `TenturaConfirmDialog` with two
 //    `ButtonStyleButton`s: cancel first, confirm last.
 //  - the (i) sheet builds `ShareFlowDiagram(memberCount: roster size,
 //    avatars: author + every member)`.
@@ -41,6 +41,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/design_system/components/tentura_avatar.dart';
+import 'package:tentura/design_system/components/tentura_confirm_dialog.dart';
 import 'package:tentura/design_system/tentura_theme.dart';
 import 'package:tentura/features/closure/data/repository/closure_repository.dart';
 import 'package:tentura/features/closure/domain/closure_exception.dart';
@@ -52,6 +53,10 @@ import 'package:tentura/features/closure/ui/bloc/closure_helper_cubit.dart';
 import 'package:tentura/features/closure/ui/screen/closure_helper_screen.dart';
 import 'package:tentura/features/closure/ui/widget/share_flow_diagram.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/util/ui_utils.dart' as dates;
+
+import '../../support/phone_surface.dart';
+import '../../support/shared_confirm_expectations.dart';
 
 const _beaconId = 'Bclosure00001';
 const _epoch = 4;
@@ -291,6 +296,7 @@ Future<_FakeClosureRepository> _pump(
   WidgetTester tester,
   _FakeClosureRepository fake, {
   Size size = const Size(360, 2400),
+  Locale locale = const Locale('ru'),
 }) async {
   tester.view
     ..physicalSize = size
@@ -306,7 +312,7 @@ Future<_FakeClosureRepository> _pump(
   await tester.pumpWidget(
     MaterialApp(
       theme: TenturaTheme.light(),
-      locale: const Locale('ru'),
+      locale: locale,
       localizationsDelegates: L10n.localizationsDelegates,
       supportedLocales: L10n.supportedLocales,
       home: Scaffold(
@@ -354,15 +360,6 @@ Future<void> _openSheet(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
-List<ButtonStyleButton> _dialogButtons(WidgetTester tester) => tester
-    .widgetList<ButtonStyleButton>(
-      find.descendant(
-        of: find.byType(AlertDialog),
-        matching: find.byWidgetPredicate((w) => w is ButtonStyleButton),
-      ),
-    )
-    .toList();
-
 bool _focusMatches(Finder f) {
   final c = FocusManager.instance.primaryFocus?.context;
   if (c == null) return false;
@@ -384,6 +381,40 @@ bool _focusMatches(Finder f) {
 }
 
 void main() {
+  for (final language in ['en', 'ru']) {
+    testWidgets(
+      'helper closure date copy shows deadline and early-close time ($language)',
+      (tester) async {
+        final locale = Locale(language);
+        final l10n = lookupL10n(locale);
+        final deadline = DateTime.utc(2030, 1, 10, 12);
+        final early = DateTime.utc(2030, 1, 5, 12);
+        await _pump(
+          tester,
+          _FakeClosureRepository(members: _roster(3), earlyCloseAt: early),
+          locale: locale,
+        );
+        final deadlineLabel = dates.formatShortDateTime(
+          deadline,
+          locale: language,
+        );
+        final earlyLabel = dates.formatShortDateTime(early, locale: language);
+        expect(
+          find.text(
+            l10n.closureHelperDeadline(deadlineLabel),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.text(
+            l10n.closureHelperEarlyClose(earlyLabel),
+          ),
+          findsOneWidget,
+        );
+      },
+    );
+  }
+
   group('voter view (>= 3 people)', () {
     testWidgets('header says whose work mattered, not «сверх решения автора»', (
       tester,
@@ -577,65 +608,142 @@ void main() {
       });
     });
 
+    final l10n = lookupL10n(const Locale('ru'));
+    Future<void> tapSkip(WidgetTester tester) async {
+      final skip = find.text(_skipLabel);
+      await tester.scrollUntilVisible(skip, 250);
+      await tester.pumpAndSettle();
+      await tester.tap(skip);
+      await tester.pumpAndSettle();
+    }
+
     testWidgets('skip without a committed version acts at once', (
       tester,
     ) async {
-      final fake = await _pumpVoter(tester, draft: ['c1']);
-      await tester.tap(find.text(_skipLabel));
-      await tester.pumpAndSettle();
+      final fake = await _pumpVoter(tester, draft: ['c1'], size: kPhoneSurface);
+      await tapSkip(tester);
       expect(find.byType(AlertDialog), findsNothing);
       expect(fake.calls['skip'], {'expectedEpoch': _epoch});
+      expect(fake.writes, ['skip']);
     });
 
-    testWidgets('skip with a committed version asks first; cancel keeps it', (
-      tester,
-    ) async {
-      final fake = await _pumpVoter(
-        tester,
-        draft: ['c1'],
-        committed: ['c1'],
-      );
-      await tester.tap(find.text(_skipLabel));
-      await tester.pumpAndSettle();
-      expect(find.byType(AlertDialog), findsOneWidget);
-      expect(find.text(_skipConfirm), findsOneWidget);
-      expect(fake.calls['skip'], isNull);
-
-      final buttons = _dialogButtons(tester);
-      expect(buttons, hasLength(2));
-      await tester.tap(find.byWidget(buttons.first));
-      await tester.pumpAndSettle();
-      expect(find.byType(AlertDialog), findsNothing);
-      expect(fake.calls['skip'], isNull);
-    });
-
-    testWidgets('skip with a committed version: confirm sends skip', (
-      tester,
-    ) async {
-      final fake = await _pumpVoter(
-        tester,
-        draft: ['c1'],
-        committed: ['c1'],
-      );
-      await tester.tap(find.text(_skipLabel));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byWidget(_dialogButtons(tester).last));
-      await tester.pumpAndSettle();
-      expect(find.byType(AlertDialog), findsNothing);
-      expect(fake.calls['skip'], {'expectedEpoch': _epoch});
-    });
-
-    testWidgets('a differing screen also counts as a committed version', (
-      tester,
-    ) async {
-      await _pumpVoter(tester, draft: ['c1', 'c2'], committed: ['c1']);
-      await tester.tap(find.text(_skipLabel));
-      await tester.pumpAndSettle();
-      expect(find.text(_skipConfirm), findsOneWidget);
-    });
+    for (final (variant, draft, statusLabel) in [
+      ('matching draft', ['c1'], 'В расчёте: поддержаны Name c1'),
+      ('differing draft', ['c1', 'c2'], _statusDiffers),
+    ]) {
+      for (final confirm in [false, true]) {
+        testWidgets(
+          confirm
+              ? 'skip with a committed version ($variant): confirm sends skip once'
+              : 'skip with a committed version ($variant): cancel keeps it',
+          (tester) async {
+            final fake = await _pumpVoter(
+              tester,
+              draft: draft,
+              committed: ['c1'],
+              size: kPhoneSurface,
+            );
+            await tapSkip(tester);
+            await expectSharedConfirm(
+              tester,
+              title: l10n.closureHelperSkipConfirmTitle,
+              cancelLabel: l10n.buttonCancel,
+              confirmLabel: l10n.closureHelperSkipConfirmAction,
+              destructive: false,
+            );
+            expect(find.text(_skipConfirm), findsOneWidget);
+            expect(fake.writes, isEmpty);
+            await tester.tap(
+              confirm
+                  ? find.widgetWithText(
+                      FilledButton,
+                      l10n.closureHelperSkipConfirmAction,
+                    )
+                  : find.widgetWithText(TextButton, l10n.buttonCancel),
+            );
+            await tester.pumpAndSettle();
+            expect(find.byType(TenturaConfirmDialog), findsNothing);
+            if (confirm) {
+              expect(fake.calls['skip'], {'expectedEpoch': _epoch});
+              expect(fake.writes, ['skip']);
+            } else {
+              expect(fake.calls['skip'], isNull);
+              expect(fake.writes, isEmpty);
+              final committed = find.text(statusLabel);
+              await tester.scrollUntilVisible(committed, -250);
+              expect(committed, findsOneWidget);
+            }
+          },
+        );
+      }
+    }
   });
 
   group('bookmarks and the U58 author-edge notice', () {
+    testWidgets('bookmark announces its state and person on a phone', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      try {
+        final fake = await _pumpVoter(tester, size: const Size(375, 667));
+        final authorRow = find.byKey(
+          const ValueKey('closure.helper.person.auth'),
+        );
+        final authorBookmark = find.descendant(
+          of: authorRow,
+          matching: _bookmarks(),
+        );
+        final label = lookupL10n(const Locale('ru')).closureAuthorBookmarkLabel(
+          'Name auth',
+        );
+        final unmarkedNode = tester.getSemantics(authorBookmark);
+        final nodeId = unmarkedNode.id;
+
+        expect(
+          unmarkedNode,
+          isSemantics(
+            label: label,
+            isButton: true,
+            hasToggledState: true,
+            isToggled: false,
+            hasTapAction: true,
+          ),
+        );
+        expect(
+          find.descendant(
+            of: authorRow,
+            matching: _toggles(),
+          ),
+          findsNothing,
+        );
+        expect(_toggles(), findsNWidgets(3));
+        expect(_support(tester, 'c1'), findsOneWidget);
+
+        await tester.tap(authorBookmark);
+        await tester.pumpAndSettle();
+        expect(fake.calls['setMark'], {
+          'expectedEpoch': _epoch,
+          'targetId': 'auth',
+          'on': true,
+        });
+        final markedNode = tester.getSemantics(authorBookmark);
+        expect(markedNode.id, nodeId);
+        expect(
+          markedNode,
+          isSemantics(
+            label: label,
+            isButton: true,
+            hasToggledState: true,
+            isToggled: true,
+            hasTapAction: true,
+          ),
+        );
+        expect(tester.takeException(), isNull);
+      } finally {
+        semantics.dispose();
+      }
+    });
+
     testWidgets('voter: bookmark per colleague and the author, with copy', (
       tester,
     ) async {

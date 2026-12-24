@@ -8,17 +8,17 @@ import 'package:tentura/features/constellation/ui/util/constellation_perf.dart';
 
 import '../../domain/entity/node_details.dart';
 import '../../domain/layout/layered_dag_positions.dart';
-import '../../domain/layout/radial_hop_positions.dart';
+import 'package:tentura_root/domain/constellation/radial_hop_positions.dart';
 import 'graph_scene_ids.dart';
-import 'package:tentura/features/constellation/domain/constellation_anchor_composition.dart';
-import 'package:tentura/features/constellation/domain/constellation_layout.dart';
+import 'package:tentura_root/domain/constellation/constellation_layout.dart';
 import 'package:tentura/features/constellation/domain/layout/constellation_layout_engine.dart';
-import 'package:tentura/features/constellation/domain/layout/layout_geometry.dart';
-import 'package:tentura/features/constellation/domain/layout/spatial_index.dart';
+import 'package:tentura_root/domain/constellation/layout/layout_geometry.dart';
+import 'package:tentura_root/domain/constellation/layout/spatial_index.dart';
 import 'package:tentura/ui/util/frame_slice_scheduler.dart';
 import 'package:tentura_root/domain/constellation/constellation_path_resolution.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 
+@immutable
 final class RadialHopLayoutAlgorithm implements SceneLayoutAlgorithm {
   const RadialHopLayoutAlgorithm({
     required this.rootId,
@@ -156,7 +156,7 @@ final class RadialHopLayoutAlgorithm implements SceneLayoutAlgorithm {
           .map(
             (id) => request.nodesById[graphIdByDomain[id]!]!.size.height,
           )
-          .fold(0.0, math.max);
+          .fold<double>(0, math.max);
       final minChord = math.max(
         amenityChordForRingGap(ringGap),
         maxChildSize + kFanSizePadding,
@@ -205,6 +205,7 @@ final class RadialHopLayoutAlgorithm implements SceneLayoutAlgorithm {
   int get hashCode => Object.hash(runtimeType, rootId, ringGap);
 }
 
+@immutable
 final class LayeredDagLayoutAlgorithm implements SceneLayoutAlgorithm {
   const LayeredDagLayoutAlgorithm({
     required this.rootIds,
@@ -279,6 +280,7 @@ final class LayeredDagLayoutAlgorithm implements SceneLayoutAlgorithm {
 }
 
 /// ID-keyed deterministic layout for the Constellation field map.
+@immutable
 final class ConstellationSceneLayoutAlgorithm implements SceneLayoutAlgorithm {
   const ConstellationSceneLayoutAlgorithm({
     required this.egoId,
@@ -424,7 +426,10 @@ final class ConstellationSceneLayoutAlgorithm implements SceneLayoutAlgorithm {
     ConstellationPlacedLayoutInput input,
   })
   _prepare(GraphLayoutRequest request) {
-    final graphIdByDomain = tenturaGraphIdsByDomainId(request.nodeIds);
+    final graphIdByDomain = tenturaGraphIdsByDomainId(
+      request.nodeIds,
+      beaconLayoutId: (id) => fieldBeaconLayoutId(id, egoId, keptPeerIds),
+    );
     final sizes = <String, ConstellationSize>{
       ...nodeSizes,
       for (final entry in graphIdByDomain.entries)
@@ -443,7 +448,7 @@ final class ConstellationSceneLayoutAlgorithm implements SceneLayoutAlgorithm {
         pinnedRequestIds: pinnedRequestIds,
         supportPersonIds: supportPersonIds,
         anchorByNodeId: anchorByNodeId,
-        priorHints: _mergePriorHints(request),
+        priorHints: _mergePriorHints(request, graphIdByDomain),
         nodeSizes: sizes,
         satelliteRequestIdsByAuthor: visibleRequestsByAuthor,
         requestAuthorById: requestAuthorById,
@@ -559,13 +564,15 @@ final class ConstellationSceneLayoutAlgorithm implements SceneLayoutAlgorithm {
     return result;
   }
 
-  ConstellationLayoutPriorHints? _mergePriorHints(GraphLayoutRequest request) {
+  ConstellationLayoutPriorHints? _mergePriorHints(
+    GraphLayoutRequest request,
+    Map<String, GraphNodeId> graphIdByDomain,
+  ) {
     final previous = request.previous?.positions ?? const {};
     if (previous.isEmpty) {
       return priorHints;
     }
 
-    final graphIdByDomain = tenturaGraphIdsByDomainId(request.nodeIds);
     final positions = <String, ConstellationPoint>{};
     final ring = <String, int>{...?priorHints?.ring};
     for (final entry in graphIdByDomain.entries) {

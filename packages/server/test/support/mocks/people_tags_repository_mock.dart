@@ -1,14 +1,51 @@
 import 'package:injectable/injectable.dart';
 
 import 'package:tentura_server/domain/entity/person_tag.dart';
+import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
 import 'package:tentura_server/domain/port/people_tags_repository_port.dart';
 
+@module
+abstract class TestPeopleTagsModule {
+  @Injectable(env: [Environment.test], order: 1)
+  PeopleTagsRepositoryPort peopleTags(
+    ScopedPeopleTagsRepositoryPort repository,
+  ) => repository;
+}
+
 @Injectable(
-  as: PeopleTagsRepositoryPort,
+  as: ScopedPeopleTagsRepositoryPort,
   env: [Environment.test],
   order: 1,
 )
-class PeopleTagsRepositoryMock implements PeopleTagsRepositoryPort {
+class PeopleTagsRepositoryMock implements ScopedPeopleTagsRepositoryPort {
+  @override
+  Future<T> withApplyUndo<T>({
+    required String ownerId,
+    required Set<String> existingIds,
+    required Future<AppliedTagIds> Function() write,
+    required Future<T> Function(String handle, AppliedTagIds ids) complete,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<PersonTag> restoreApply({
+    required String ownerId,
+    required String handle,
+    required String clientOpId,
+    required String fingerprint,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<void> requireOwnedTags(String ownerId, Iterable<String> ids) =>
+      throw UnimplementedError();
+
+  @override
+  Future<void> addImportedPhantoms(
+    OwnerGraphScope scope, {
+    required String ownerId,
+    required Map<String, List<String>> tagsByPhantom,
+    bool importedTag = true,
+  }) => throw UnimplementedError();
+
   @override
   Future<List<PersonTag>> list(String ownerId) => throw UnimplementedError();
 

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'package:tentura/consts.dart';
 import 'package:tentura/domain/entity/beacon_kind.dart';
@@ -6,9 +7,10 @@ import 'package:tentura/features/contacts/ui/widget/contact_import_sheet.dart';
 import 'package:tentura/features/phantoms/ui/widget/phantom_create_sheet.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
+import 'package:tentura/ui/widget/show_anchored_popup_menu.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 
-import '../../domain/constellation_layout.dart';
+import 'package:tentura_root/domain/constellation/constellation_layout.dart';
 import '../bloc/constellation_composer_cubit.dart';
 import '../bloc/constellation_cubit.dart';
 
@@ -29,24 +31,71 @@ List<PopupMenuEntry<ConstellationCreateAction>> constellationCreateMenuItems(
   bool fromCanvas = false,
 }) => [
   if (kPostsEnabled)
-    PopupMenuItem(
+    _CreateMenuItem(
       key: const Key('constellation.canvas.create_menu.post'),
       value: ConstellationCreateAction.post,
+      autofocus: true,
       child: Text(l10n.postCreateMenuPost),
     ),
-  PopupMenuItem(
+  _CreateMenuItem(
     key: const Key('constellation.canvas.create_menu.request'),
     value: ConstellationCreateAction.request,
+    autofocus: !kPostsEnabled,
     child: Text(l10n.postCreateMenuRequest),
   ),
   if (phantomsEnabled)
-    PopupMenuItem(
+    _CreateMenuItem(
       value: ConstellationCreateAction.person,
+      autofocus: false,
       child: Text(
         fromCanvas ? l10n.personCreateCanvasAction : l10n.personCreateAction,
       ),
     ),
 ];
+
+/// Extends Material's PopupMenuItem so both Field triggers keep the existing
+/// popup route, pointer placement, and menu-item semantics. The app maps
+/// arrows to scrolling on web, so the items supply their own arrow traversal.
+class _CreateMenuItem extends PopupMenuItem<ConstellationCreateAction> {
+  const _CreateMenuItem({
+    required super.value,
+    required super.child,
+    required this.autofocus,
+    super.key,
+  });
+
+  final bool autofocus;
+
+  @override
+  PopupMenuItemState<ConstellationCreateAction, _CreateMenuItem>
+  createState() => _CreateMenuItemState();
+}
+
+class _CreateMenuItemState
+    extends PopupMenuItemState<ConstellationCreateAction, _CreateMenuItem> {
+  @override
+  Widget? buildChild() {
+    final child = super.buildChild();
+    if (child == null || !widget.autofocus) return child;
+    return Builder(
+      builder: (context) {
+        // This context is inside the item's InkWell focus target. Focus the
+        // actual item rather than introducing a second tab stop.
+        FocusScope.of(context).autofocus(Focus.of(context));
+        return child;
+      },
+    );
+  }
+
+  @override
+  Widget buildSemantics({required Widget child}) => Shortcuts(
+    shortcuts: const {
+      SingleActivator(LogicalKeyboardKey.arrowDown): NextFocusIntent(),
+      SingleActivator(LogicalKeyboardKey.arrowUp): PreviousFocusIntent(),
+    },
+    child: super.buildSemantics(child: child),
+  );
+}
 
 Offset? _viewportCentre(ConstellationCubit cubit) {
   final controller = cubit.graphController;
@@ -129,14 +178,9 @@ Future<void> showConstellationCreateMenu(
   required Offset globalPosition,
   Offset? scenePosition,
 }) async {
-  final overlay = Overlay.of(context).context.findRenderObject();
-  if (overlay is! RenderBox) return;
-  final action = await showMenu<ConstellationCreateAction>(
+  final action = await showPointerPopupMenu<ConstellationCreateAction>(
     context: context,
-    position: RelativeRect.fromRect(
-      overlay.globalToLocal(globalPosition) & Size.zero,
-      Offset.zero & overlay.size,
-    ),
+    globalPosition: globalPosition,
     items: constellationCreateMenuItems(
       L10n.of(context)!,
       phantomsEnabled: cubit.phantomsEnabled,

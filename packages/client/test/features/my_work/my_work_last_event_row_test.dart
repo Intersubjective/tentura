@@ -190,7 +190,7 @@ void main() {
     // On the base branch the muted line drew textMuted at alpha 0.72 (and the
     // age at 0.72 × 0.85), which fails both checks.
     void expectReadable(WidgetTester tester) {
-      final surface = TenturaColorPalette.light.surface;
+      final surface = TenturaColorPalette.light.card;
       // Avatar initials and icons are not the line's ink; skip them.
       final skipped = <RichText>{
         for (final type in [TenturaAvatar, ProfileAuthorStarBadge, Icon])

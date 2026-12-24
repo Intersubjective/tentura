@@ -7,7 +7,62 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/widget/card_triage_action_row.dart';
 
+import '../../support/phone_surface.dart';
+import '../../support/semantic_color_test_theme.dart';
+
 void main() {
+  group('Existing semantic colors', () {
+    testWidgets('Offer Help keeps its primary button colors', (tester) async {
+      await usePhoneSurface(tester);
+      final l10n = lookupL10n(const Locale('ru'));
+      final actions = CardTriageActionRow(
+        onOfferHelp: () async {},
+        onForward: () {},
+        secondaryIcon: Icons.close,
+        onSecondary: () async {},
+      );
+
+      for (final (theme, background, foreground) in [
+        (
+          TenturaTheme.light(),
+          const Color(0xFF006493),
+          const Color(0xFFFFFFFF),
+        ),
+        (TenturaTheme.dark(), const Color(0xFF8DCDFF), const Color(0xFF00344F)),
+      ]) {
+        for (final variant in [theme, withRemappedSemanticColors(theme)]) {
+          await pumpSemanticColorSurface(tester, variant, actions);
+          await tester.pumpAndSettle();
+          final button = find.byKey(TestIds.key(TestIds.inboxOfferHelp));
+          final icon = find.descendant(
+            of: button,
+            matching: find.byIcon(Icons.volunteer_activism_outlined),
+          );
+          expect(
+            find.descendant(
+              of: button,
+              matching: find.text(l10n.labelOfferHelp),
+            ),
+            findsOneWidget,
+          );
+          expect(icon, findsOneWidget);
+          expect(IconTheme.of(tester.element(icon)).color, foreground);
+          expect(
+            find.descendant(
+              of: button,
+              matching: find.byWidgetPredicate(
+                (widget) => widget is Material && widget.color == background,
+              ),
+            ),
+            findsOneWidget,
+          );
+          expectNoSemanticColorSentinel(find.byType(CardTriageActionRow));
+          expect(tester.takeException(), isNull);
+        }
+      }
+    });
+  });
+
   testWidgets('omits Forward button when onForward is null', (tester) async {
     await tester.pumpWidget(
       MaterialApp(

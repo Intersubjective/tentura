@@ -1,8 +1,6 @@
 import 'dart:convert';
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
 import 'package:mockito/mockito.dart';
@@ -44,6 +42,8 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/basic_chat_body.dart';
 import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
+
+import '../../support/typography_expectations.dart';
 import '../../support/test_realtime_sync.dart';
 import '../beacon_threads/room_cubit_fakes.dart';
 import '../beacon_threads/support/room_body_harness.dart'
@@ -213,15 +213,6 @@ Future<_Desk> _pumpCard(
 
 final _now = DateTime(2026, 10, 30, 12);
 
-Future<void> _loadInter() async {
-  final loader = FontLoader('Inter');
-  for (final weight in ['Regular', 'Medium', 'SemiBold', 'Bold']) {
-    final bytes = File('fonts/Inter-$weight.ttf').readAsBytesSync();
-    loader.addFont(Future.value(ByteData.sublistView(bytes)));
-  }
-  await loader.load();
-}
-
 void _expectInside(Rect bounds, Rect container, String reason) {
   // Permit only floating-point layout noise, not a clipped logical pixel.
   final allowed = container.inflate(0.01);
@@ -387,7 +378,7 @@ Future<void> _pumpQuestionsChat(WidgetTester tester, Locale locale) async {
 }
 
 void main() {
-  setUpAll(_loadInter);
+  setUpAll(loadBundledBodyFont);
   setUp(() {
     if (!GetIt.I.isRegistered<Logger>()) {
       GetIt.I.registerSingleton<Logger>(Logger('questions-phone-legibility'));

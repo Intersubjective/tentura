@@ -48,6 +48,8 @@ Map<String, Object?> _postRow() => {
   'authorAvatar': '',
   'forwardedByName': null,
   'rootImageUrl': null,
+  'rootImageUrls': <String>[],
+  'rootImageCount': 0,
   'rootExcerpt': _postExcerpt,
   'lastMessageExcerpt': null,
   'lastMessageIsRoot': true,

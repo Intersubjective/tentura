@@ -1,8 +1,18 @@
 // tentura-9f0 landing gate acceptance (trial merge tentura-rsm)
 
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 import 'package:tentura/data/service/remote_api_client/build_client.dart';
+import 'package:tentura/data/service/remote_api_service.dart';
+import 'package:tentura/features/auth/domain/exception.dart';
+import 'package:tentura/features/beacon_lobby/data/gql/_g/beacon_lobby.req.gql.dart';
+import 'package:tentura/features/beacon_lobby/domain/exception/beacon_lobby_exception.dart';
+import 'package:tentura/features/constellation/data/gql/_g/constellation_viewer_relations.req.gql.dart';
+import 'package:tentura/features/people_tags/data/gql/_g/person_tags.req.gql.dart';
 
 // tentura-n59 landing gate acceptance (chat read receipts)
 
@@ -16,6 +26,10 @@ void main() {
 
     test('the server-served invitation TTL lookup routes to Tentura V2', () {
       expect(isTenturaDirectOperation('InvitationTtl'), isTrue);
+    });
+
+    test('the effective account limits query routes to Tentura V2', () {
+      expect(isTenturaDirectOperation('MyEffectiveLimits'), isTrue);
     });
 
     test('beaconSetCover is not a supported operation name', () {
@@ -55,7 +69,6 @@ void main() {
     test('Field constellation reads route to Tentura V2 (#671, #1046)', () {
       const operationNames = [
         'ConstellationFieldRequestsFetch',
-        'ConstellationViewerRelations',
         'FieldSearch',
         'FieldHiddenItems',
         'PersonFieldItems',
@@ -122,6 +135,85 @@ void main() {
     test('noisy-wall preference operations route to Tentura V2', () {
       expect(isTenturaDirectOperation('NoisyWallEnabled'), isTrue);
       expect(isTenturaDirectOperation('SetNoisyWallEnabled'), isTrue);
+    });
+
+    test('a table read stays on Hasura (its people have no V2 field)', () {
+      expect(isTenturaDirectOperation('ConstellationViewerRelations'), isFalse);
+    });
+  });
+
+  // These went through Hasura until the list was generated.
+  group('operations that moved from Hasura to V2', () {
+    late List<String> paths;
+    late http.Response Function() answer;
+
+    Future<void> send(OperationRequest<dynamic, dynamic> request) async {
+      final client = await buildClient(
+        params: (
+          apiEndpointUrl: 'https://example.test/api/v1/graphql',
+          apiEndpointUrlV2: 'https://example.test/api/v2/graphql',
+          userAgent: 'test',
+          requestTimeout: const Duration(seconds: 1),
+        ),
+        getToken: () async => 'test-token',
+        httpClient: MockClient((request) async {
+          paths.add(request.url.path);
+          return answer();
+        }),
+      );
+      addTearDown(client.dispose);
+      final response = await client.request(request).first;
+      response.dataOrThrow(label: 'moved');
+    }
+
+    http.Response coded(int code, [Map<String, Object?> extra = const {}]) =>
+        http.Response(
+          jsonEncode({
+            'errors': [
+              {
+                'message': 'refused',
+                'extensions': {'code': '$code', 'path': '', ...extra},
+              },
+            ],
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+
+    setUp(() => paths = []);
+    tearDown(() => expect(paths, everyElement('/api/v2/graphql')));
+
+    test('keep their typed domain errors', () async {
+      answer = () => coded(BeaconLobbyUnavailableException.codeNumber);
+      await expectLater(
+        send(GBeaconLobbyAccessReq((b) => b.vars.beaconId = 'B1')),
+        throwsA(isA<BeaconLobbyUnavailableException>()),
+      );
+      expect(paths, hasLength(1));
+    });
+
+    test('report a revoked session as a lost session', () async {
+      answer = () => http.Response('', 401);
+      await expectLater(
+        send(GPersonTagsReq()),
+        throwsA(isA<AuthSessionLostException>()),
+      );
+      expect(paths, hasLength(1));
+    });
+
+    test('a table read is answered by Hasura', () async {
+      answer = () => http.Response(
+        jsonEncode({
+          'data': {'user': <Object>[]},
+        }),
+        200,
+        headers: {'content-type': 'application/json'},
+      );
+      await send(
+        GConstellationViewerRelationsReq((b) => b.vars.ids.add('U1')),
+      );
+      expect(paths, ['/api/v1/graphql']);
+      paths.clear();
     });
   });
 }

@@ -102,10 +102,13 @@ class _ConstellationLinkNoticesState extends State<ConstellationLinkNotices> {
       }
       final name = notice.displayName ?? names[notice.phantomId];
       if (name == null) continue;
+      final linkedName = notice.linkedDisplayName;
       final cubit = widget.cubit;
       final bar = showUndoSnackBar(
         context,
-        text: l10n.personLinkMerged(name),
+        text: linkedName == null
+            ? l10n.personLinkMerged(name)
+            : l10n.personLinkMergedWithAccount(name, linkedName),
         onUndo: () {
           if (mounted) {
             unawaited(
@@ -213,7 +216,7 @@ class _ConstellationLinkNoticesState extends State<ConstellationLinkNotices> {
               _LinkCard(
                 text: l10n.personLinkHint(privateName, accountName),
                 actions: [
-                  TextButton(
+                  FilledButton.tonal(
                     onPressed: _busy
                         ? null
                         : () => unawaited(
@@ -266,9 +269,12 @@ class _LinkCard extends StatelessWidget {
   final List<Widget> actions;
 
   @override
-  Widget build(BuildContext context) => Card(
-    child: Padding(
-      padding: context.tt.cardPadding,
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsetsDirectional.symmetric(
+      horizontal: context.tt.screenHPadding,
+      vertical: context.tt.tightGap,
+    ),
+    child: TenturaTechCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

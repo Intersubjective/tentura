@@ -1,0 +1,5 @@
+plugins:
+  tentura_lints:
+    diagnostics:
+      # Re-enable when server use cases return typed DTOs.
+      no_map_dynamic_in_use_case_api: false

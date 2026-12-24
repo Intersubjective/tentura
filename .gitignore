@@ -70,3 +70,9 @@ packages/landing/config.local.js
 
 # CI-only test bundles (scripts/gen_test_bundles.py)
 packages/*/test/_bundle/
+
+# Temporary entrypoints written by scripts/run_client_integration_web_local.sh
+packages/client/tentura_web_e2e_*.dart
+
+# Local offline statement encoder payload
+/packages/server/models/encoder/

@@ -47,6 +47,9 @@ import '_use_case_base.dart';
 
 const kMaxImagesPerBeacon = 10;
 
+/// Restrict agent deletion to the state the caller explicitly chose.
+enum BeaconDeletionScope { any, requestDraft, publishedRequest }
+
 /// Stage rows older than this are eligible for the expiry sweep (§3.3).
 const kBeaconStageExpiry = Duration(hours: 24);
 
@@ -57,7 +60,7 @@ BeaconCoverSource _parseCoverSourceStrict(int wireValue) {
   throw const BeaconMediaInvalidException();
 }
 
-/// Resolves the thumb id to persist for [setMedia].
+/// Resolves the thumb id to persist for [BeaconCase.setMedia].
 String? _resolveCoverThumbId({
   required BeaconEntity locked,
   required String? coverImageId,
@@ -106,6 +109,8 @@ String? _resolveCoverThumbId({
 
   return resolved;
 }
+
+typedef DraftFileCleanup = Future<void> Function();
 
 @Singleton(order: 2)
 final class BeaconCase extends UseCaseBase {
@@ -166,6 +171,8 @@ final class BeaconCase extends UseCaseBase {
     this._childCreateCase,
     this._lifecycleEffects, {
     required this._closureRepository,
+    required super.env,
+    required super.logger,
     AttentionIntentCase? attentionIntents,
     TransactionalAttentionCase? attention,
     this._remoteStorage,
@@ -173,8 +180,6 @@ final class BeaconCase extends UseCaseBase {
     this._planAttention,
     this._changeLog,
     this._factCards,
-    required super.env,
-    required super.logger,
   }) : _attentionIntents = attentionIntents,
        _attention = attention;
 
@@ -265,6 +270,11 @@ final class BeaconCase extends UseCaseBase {
       startAt: startAt,
       endAt: endAt,
       hasCover: imageBytes != null,
+    );
+    BeaconCreationPolicy.assertTimingShape(
+      startAt: startAt,
+      endAt: endAt,
+      deadlineDate: deadlineDate,
     );
     await _enforceCreateRateLimit(userId);
     final normalizedNeeds = BeaconCreationPolicy.normalizeNeeds(needs);
@@ -407,6 +417,11 @@ final class BeaconCase extends UseCaseBase {
     bool? isDiscoverable,
     bool isDiscoverableProvided = false,
   }) async {
+    BeaconCreationPolicy.assertTimingShape(
+      startAt: startAt,
+      endAt: endAt,
+      deadlineDate: deadlineDate,
+    );
     final desc = BeaconCreationPolicy.normalizeStandaloneDescription(
       description,
       draft: true,
@@ -457,6 +472,11 @@ final class BeaconCase extends UseCaseBase {
     bool? isDiscoverable,
     bool isDiscoverableProvided = false,
   }) async {
+    BeaconCreationPolicy.assertTimingShape(
+      startAt: startAt,
+      endAt: endAt,
+      deadlineDate: deadlineDate,
+    );
     final desc = BeaconCreationPolicy.normalizeStandaloneDescription(
       description,
     );
@@ -600,10 +620,13 @@ final class BeaconCase extends UseCaseBase {
 
   /// Uploads an invisible stage image (§3.3). No reader of the beacon can see
   /// the stage until [setMedia] promotes it.
+  /// For [buffered] inputs, check the limit before touching storage. Never
+  /// hold the Request lock while waiting for a client to stream its upload.
   Future<BeaconImageStagedResult> stageImage({
     required String beaconId,
     required String userId,
     required Stream<Uint8List> imageBytes,
+    bool buffered = false,
   }) async {
     final beacon = await _beaconRepository.getBeaconById(
       beaconId: beaconId,
@@ -612,13 +635,14 @@ final class BeaconCase extends UseCaseBase {
 
     BeaconKindPolicy.requireRequest(beacon);
 
-    final imageId = await _imageRepository.put(
+    Future<String> upload() => _imageRepository.put(
       authorId: userId,
       bytes: imageBytes,
     );
-
+    var uploaded = buffered ? null : await upload();
+    final String imageId;
     try {
-      await _beaconRepository.runInBeaconStateTransaction(
+      imageId = await _beaconRepository.runInBeaconStateTransaction(
         beaconId: beaconId,
         userId: userId,
         fn: (locked) async {
@@ -630,27 +654,29 @@ final class BeaconCase extends UseCaseBase {
           BeaconKindPolicy.requireRequest(locked);
           final snapshot = await _beaconRepository.getMediaSnapshot(beaconId);
           if (snapshot.combinedCount >= kMaxImagesPerBeacon) {
-            throw const BeaconCreateException(
-              description: 'Maximum images per request reached',
-            );
+            throw const AttachmentLimitReachedException();
           }
+          final id = uploaded ??= await upload();
           final ownedIds = await _imageRepository.listOwnedIds(
             authorId: userId,
           );
-          if (!ownedIds.contains(imageId)) {
-            throw IdNotFoundException(id: imageId);
+          if (!ownedIds.contains(id)) {
+            throw IdNotFoundException(id: id);
           }
           await _beaconRepository.insertStage(
             beaconId: beaconId,
-            imageId: imageId,
+            imageId: id,
           );
+          return id;
         },
       );
     } catch (_) {
-      await _imageRepository.compensateOrphanedUpload(
-        imageId: imageId,
-        authorId: userId,
-      );
+      if (uploaded case final id?) {
+        await _imageRepository.compensateOrphanedUpload(
+          imageId: id,
+          authorId: userId,
+        );
+      }
       rethrow;
     }
 
@@ -824,7 +850,122 @@ final class BeaconCase extends UseCaseBase {
     },
   );
 
-  /// Creates a DRAFT beacon from a visible source, copying reusable content only.
+  /// Copies a visible source into a new draft of the same kind: a Request as
+  /// [forkRequest] does, a Post by its text and attachments alone. A Post
+  /// takes no plan or facts; [copyPlan], [planStepTimes] and [factIds] are
+  /// ignored for it.
+  Future<BeaconEntity> fork({
+    required String sourceId,
+    required String userId,
+    bool copyPlan = false,
+    Map<String, ({DateTime? startAt, DateTime? endAt})> planStepTimes =
+        const {},
+    List<String> factIds = const [],
+  }) async {
+    final source = await _beaconRepository.getBeaconById(beaconId: sourceId);
+    return switch (source.kind) {
+      BeaconKind.post => _copyPost(sourceId: sourceId, userId: userId),
+      BeaconKind.request => forkRequest(
+        sourceId: sourceId,
+        userId: userId,
+        copyPlan: copyPlan,
+        planStepTimes: planStepTimes,
+        factIds: factIds,
+      ),
+    };
+  }
+
+  /// The copy is an ordinary new Post draft: it keeps no link to the source,
+  /// whose lineage would expose a private conversation, and its attachments
+  /// are stored again under [userId].
+  Future<BeaconEntity> _copyPost({
+    required String sourceId,
+    required String userId,
+  }) async {
+    await _enforceCreateRateLimit(userId);
+    await assertBeaconLineageSourceVisible(
+      guard: _guard,
+      beaconId: sourceId,
+      userId: userId,
+    );
+    final content = await _beaconRepository.postContent(sourceId);
+    final copies = <UploadedRoomAttachment>[];
+    final BeaconEntity draft;
+    try {
+      for (final attachment in content.attachments) {
+        copies.add(await _copyAttachment(attachment, userId: userId));
+      }
+      draft = await _attention!.runAction(
+        actorUserId: userId,
+        action: (_) async {
+          final draft = await _beaconRepository.createBeacon(
+            authorId: userId,
+            title: '',
+            description: content.body,
+            status: BeaconStatus.draft,
+            isDiscoverable: false,
+            kind: BeaconKind.post,
+          );
+          for (final upload in copies) {
+            await _beaconRepository.insertPostDraftAttachment(
+              beaconId: draft.id,
+              upload: upload,
+            );
+          }
+          return draft;
+        },
+      );
+    } catch (_) {
+      for (final copy in copies) {
+        if (copy.imageId case final imageId?) {
+          await _imageRepository.compensateOrphanedUpload(
+            imageId: imageId,
+            authorId: userId,
+          );
+        }
+      }
+      await _removeDraftFiles([for (final copy in copies) ?copy.storagePath]);
+      rethrow;
+    }
+    for (final copy in copies) {
+      if (copy.imageId case final imageId?) {
+        await _tasksRepository.scheduleImageHashNonFatal(
+          imageId,
+          logger: logger,
+        );
+      }
+    }
+    return draft;
+  }
+
+  /// Stores the bytes of [source] again as an upload of [userId].
+  Future<UploadedRoomAttachment> _copyAttachment(
+    UploadedRoomAttachment source, {
+    required String userId,
+  }) async {
+    String? imageId;
+    String? storagePath;
+    if (source.imageId case final id?) {
+      imageId = await _imageRepository.put(
+        authorId: userId,
+        bytes: Stream.value(await _imageRepository.get(id: id)),
+      );
+    } else if (source.storagePath case final path?) {
+      storagePath = await _imageRepository.copyFile(
+        path: path,
+        mime: source.mime,
+      );
+    }
+    return (
+      imageId: imageId,
+      storagePath: storagePath,
+      mime: source.mime,
+      sizeBytes: source.sizeBytes,
+      displayName: source.displayName,
+    );
+  }
+
+  /// Creates a DRAFT Request from a visible one, copying reusable content only.
   ///
   /// With [copyPlan] the source's plan steps come along (plan §4.10) when the
   /// caller is admitted on the source; otherwise they are silently skipped.
@@ -835,13 +976,16 @@ final class BeaconCase extends UseCaseBase {
   /// [factIds] are the source facts ticked to come along (plan §5.6): each
   /// one the caller may copy lands in the draft as a copy; any other is
   /// skipped (R1). The client compares the draft's facts with its ticks.
-  Future<BeaconEntity> fork({
+  ///
+  /// [clientOpId] is stored on the draft, as for [create].
+  Future<BeaconEntity> forkRequest({
     required String sourceId,
     required String userId,
     bool copyPlan = false,
     Map<String, ({DateTime? startAt, DateTime? endAt})> planStepTimes =
         const {},
     List<String> factIds = const [],
+    String? clientOpId,
   }) async {
     await _enforceCreateRateLimit(userId);
     final source = await _beaconRepository.getBeaconById(beaconId: sourceId);
@@ -902,6 +1046,7 @@ final class BeaconCase extends UseCaseBase {
         lineageParentBeaconId: source.id,
         lineageRootBeaconId: source.lineageRootBeaconId ?? source.id,
         isDiscoverable: source.isDiscoverable,
+        clientOpId: clientOpId,
       );
       final plan = copyPlan ? _beaconPlan : null;
       final attention = _attention;
@@ -1092,10 +1237,25 @@ final class BeaconCase extends UseCaseBase {
     required String beaconId,
     required String userId,
   }) async {
-    // Files of a discarded draft (Post draft attachments and its copied
-    // facts' files), removed after commit.
-    var draftFiles = const <String>[];
-    Future<bool> mutate(
+    final cleanup = await deleteByIdDeferringCleanup(
+      beaconId: beaconId,
+      userId: userId,
+    );
+    await cleanup?.call();
+    return true;
+  }
+
+  /// When joining an outer transaction, run the returned cleanup only after
+  /// that transaction commits. A failed deletion throws.
+  /// With [BeaconDeletionScope.requestDraft], only a Request draft is deleted; anything else
+  /// is refused under the same row lock, so a concurrent publish cannot turn
+  /// a discard into a deletion.
+  Future<DraftFileCleanup?> deleteByIdDeferringCleanup({
+    required String beaconId,
+    required String userId,
+    BeaconDeletionScope scope = BeaconDeletionScope.any,
+  }) {
+    Future<DraftFileCleanup?> mutate(
       AttentionTransaction? transaction,
     ) async {
       await _lockTerminationScope(beaconId);
@@ -1103,7 +1263,18 @@ final class BeaconCase extends UseCaseBase {
         beaconId: beaconId,
         userId: userId,
         fn: (beacon) async {
-          if (beacon.author.id != userId) {
+          if (scope != BeaconDeletionScope.any) {
+            BeaconKindPolicy.requireRequest(beacon);
+          }
+          final inScope = switch (scope) {
+            BeaconDeletionScope.any => true,
+            BeaconDeletionScope.requestDraft =>
+              beacon.status == BeaconStatus.draft,
+            BeaconDeletionScope.publishedRequest =>
+              beacon.publishedAt != null &&
+                  (beacon.status.isOpenFamily || beacon.isCancelled),
+          };
+          if (beacon.author.id != userId || !inScope) {
             throw EvaluationException(
               code: EvaluationExceptionCode.notEligible,
             );
@@ -1133,7 +1304,7 @@ final class BeaconCase extends UseCaseBase {
                 authorId: beacon.author.id,
               );
             }
-            draftFiles = [
+            final draftFiles = [
               for (final attachment in draftAttachments)
                 ?attachment.storagePath,
               ...await _beaconRepository.copiedFactFileKeys(beacon.id),
@@ -1150,7 +1321,7 @@ final class BeaconCase extends UseCaseBase {
               );
             }
             await _beaconRepository.deleteBeaconById(beacon.id, userId: userId);
-            return true;
+            return () => _removeDraftFiles(draftFiles);
           }
 
           if (await _commitmentQueryCase.everHadCommitter(beacon.id)) {
@@ -1202,15 +1373,18 @@ final class BeaconCase extends UseCaseBase {
           if (intent != null) {
             await transaction!.record(intent);
           }
-          return true;
+          return null;
         },
       );
     }
 
-    final deleted = await _attention!.runAction(
+    return _attention!.runAction(
       actorUserId: userId,
       action: mutate,
     );
+  }
+
+  Future<void> _removeDraftFiles(List<String> draftFiles) async {
     for (final path in draftFiles) {
       try {
         await _remoteStorage?.removeObject(path);
@@ -1223,7 +1397,6 @@ final class BeaconCase extends UseCaseBase {
         );
       }
     }
-    return deleted;
   }
 
   /// Stage-expiry sweep (§3.3): locks each candidate's beacon, rechecks age

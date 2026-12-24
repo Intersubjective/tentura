@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -10,13 +11,14 @@ import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/model/person_action_policy.dart';
 import 'package:tentura/ui/test_ids.dart';
-import 'package:tentura/ui/util/availability_line.dart';
 import 'package:tentura/ui/util/person_reach_presentation.dart';
+import 'package:tentura/ui/util/ui_utils.dart';
+import 'package:tentura/ui/widget/other_profile_availability_line.dart';
 import 'package:tentura/ui/widget/trust_toggle_line.dart';
 
 import 'package:tentura/features/constellation/domain/entity/constellation_field.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_request_label.dart';
-import 'package:tentura/features/friends/ui/dialog/friend_remove_dialog.dart';
+import 'package:tentura/features/friends/ui/dialog/friend_removal_confirmation.dart';
 import 'package:tentura/features/people_tags/ui/widget/add_to_tag_sheet.dart';
 import 'package:tentura/features/people_tags/ui/widget/person_tags_block.dart';
 import 'package:tentura/features/phantoms/domain/entity/person_note.dart';
@@ -71,7 +73,7 @@ class GraphPersonContextPanel extends StatelessWidget {
   /// [discoverableRequests] on the Constellation field.
   final Widget? personFieldItemsSection;
 
-  /// Extra action drawn on the same card surface, below the scrollable body.
+  /// Extra actions pinned below the body, with scrolling in a short pane.
   final Widget? footer;
 
   /// A line under the name, e.g. the field's chain of trust (#641).
@@ -89,12 +91,28 @@ class GraphPersonContextPanel extends StatelessWidget {
   final String? privateAvatarObjectKey;
   final Future<void> Function()? onPhotoChanged;
 
+  Future<void> _confirmUntrust(
+    BuildContext context,
+    GraphPersonContextCubit cubit,
+  ) async {
+    final confirmed = await showFriendRemovalConfirmation(
+      context,
+      profile.shownName,
+    );
+    if (confirmed != true || !context.mounted) return;
+    try {
+      await cubit.untrustSelected();
+    } catch (e) {
+      if (context.mounted) {
+        showSnackBar(context, isError: true, text: e.toString(), error: e);
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
-    final theme = Theme.of(context);
     final tt = context.tt;
-    final scheme = theme.colorScheme;
     final contextCubit = context.read<GraphPersonContextCubit>();
     final contextState = context.watch<GraphPersonContextCubit>().state;
     // The cubit swaps in the server profile once loaded; the one passed in
@@ -103,6 +121,17 @@ class GraphPersonContextPanel extends StatelessWidget {
       final loaded? when loaded.id == this.profile.id => loaded,
       _ => this.profile,
     };
+    // Field search can preview a person without an intentional map tap.
+    // Bind that preview only when an action needs the graph selection.
+    GraphPersonContextCubit actionContext() {
+      final state = contextCubit.state;
+      if (state.selectedProfile?.id != profile.id ||
+          state.dismissedFocusId == profile.id) {
+        contextCubit.selectProfile(profile, intentional: true);
+      }
+      return contextCubit;
+    }
+
     final todayUtc = availabilityTodayUtc();
     final policy =
         contextState.hasLoadedAuthoritativeProfile &&
@@ -122,51 +151,43 @@ class GraphPersonContextPanel extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Row(
+        TenturaSheetHeader(
+          title: profile.displayLabel(l10n.unknownPerson),
+          titleMaxLines: 2,
+          padding: EdgeInsets.zero,
           crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            TenturaAvatar(
-              profile: profile,
-              imageBuilder: objectKey == null
-                  ? null
-                  : (size, fallback) => PrivatePersonAvatar(
-                      objectKey: objectKey,
-                      size: size,
-                      fallback: fallback,
-                    ),
+          leadingGap: tt.avatarTextGap,
+          leading: TenturaAvatar(
+            profile: profile,
+            onTap: () => _openProfile(context),
+            imageBuilder: objectKey == null
+                ? null
+                : (size, fallback) => PrivatePersonAvatar(
+                    objectKey: objectKey,
+                    size: size,
+                    fallback: fallback,
+                  ),
+          ),
+          trailingGap: 0,
+          trailing: switch (onPhotoChanged) {
+            final onChanged? => PrivateAvatarActions(
+              key: ValueKey(profile.id),
+              subject: UserNoteSubject(profile.id),
+              hasPhoto: objectKey != null,
+              onChanged: onChanged,
             ),
-            SizedBox(width: tt.avatarTextGap),
-            Expanded(
-              child: Text(
-                profile.displayLabel(l10n.unknownPerson),
-                style: theme.textTheme.titleMedium,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            if (onPhotoChanged case final onChanged?)
-              PrivateAvatarActions(
-                key: ValueKey(profile.id),
-                subject: UserNoteSubject(profile.id),
-                hasPhoto: privateAvatarObjectKey != null,
-                onChanged: onChanged,
-              ),
-            FocusTraversalOrder(
-              order: const NumericFocusOrder(5),
-              child: IconButton(
-                key: TestIds.key(TestIds.graphPersonContextClose),
-                tooltip: l10n.buttonClose,
-                onPressed: contextCubit.dismiss,
-                icon: const Icon(Icons.close),
-              ),
-            ),
-          ],
+            null => null,
+          },
+          closeKey: TestIds.key(TestIds.graphPersonContextClose),
+          closeFocusOrder: const NumericFocusOrder(5),
+          onClose: () => actionContext().dismiss(),
         ),
         ?subtitle,
         SizedBox(height: tt.rowGap),
-        _OtherProfileAvailabilityLine(
+        OtherProfileAvailabilityLine(
           profile: profile,
           todayUtc: todayUtc,
+          padding: EdgeInsets.only(bottom: tt.rowGap),
         ),
         // Between the primary action (1) and request options (2) in tab
         // order, matching the old trust button's place.
@@ -177,14 +198,8 @@ class GraphPersonContextPanel extends StatelessWidget {
               trusts: profile.viewerExplicitlyTrustsSubject,
               switchKey: TestIds.key(TestIds.graphPersonContextTrust),
               onChanged: (on) => on
-                  ? unawaited(contextCubit.trustSelected())
-                  : unawaited(
-                      FriendRemoveDialog.show(
-                        context,
-                        profile: profile,
-                        onRemove: contextCubit.untrustSelected,
-                      ),
-                    ),
+                  ? unawaited(actionContext().trustSelected())
+                  : unawaited(_confirmUntrust(context, actionContext())),
             ),
           ),
         if (reach != null &&
@@ -197,6 +212,7 @@ class GraphPersonContextPanel extends StatelessWidget {
         if (peopleTagsEnabled) ...[
           SizedBox(height: tt.sectionGap),
           PersonTagsBlock(
+            compact: false,
             personId: profile.id,
             trust: contextState.selectedProfile?.id == profile.id
                 ? (
@@ -229,13 +245,13 @@ class GraphPersonContextPanel extends StatelessWidget {
           canShowMore: canShowMore,
           hiddenCount: hiddenNeighborCount,
           focusedNode: focusedNode,
-          contextCubit: contextCubit,
           onExpand: onExpand,
         ),
       ],
     );
 
     final Widget paddedBody;
+    final footer = this.footer;
     if (footer == null) {
       paddedBody = SingleChildScrollView(child: body);
     } else {
@@ -247,6 +263,10 @@ class GraphPersonContextPanel extends StatelessWidget {
               SliverToBoxAdapter(child: body),
             ],
           );
+          final actions = Padding(
+            padding: EdgeInsets.only(top: tt.rowGap),
+            child: footer,
+          );
           return Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -255,8 +275,21 @@ class GraphPersonContextPanel extends StatelessWidget {
                 Flexible(child: scroll)
               else
                 scroll,
-              SizedBox(height: tt.rowGap),
-              footer!,
+              if (context.windowClass == WindowClass.compact &&
+                  constraints.hasBoundedHeight)
+                // The footer still pins when it fits. On a short peek, reserve
+                // room for the person's identity and let the actions scroll.
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: math.max(
+                      0,
+                      constraints.maxHeight - tt.avatarSize,
+                    ),
+                  ),
+                  child: SingleChildScrollView(primary: false, child: actions),
+                )
+              else
+                actions,
             ],
           );
         },
@@ -267,7 +300,7 @@ class GraphPersonContextPanel extends StatelessWidget {
       policy: OrderedTraversalPolicy(),
       child: Material(
         key: TestIds.key(TestIds.graphPersonContextPanel),
-        color: scheme.surfaceContainerHigh,
+        color: tt.card,
         elevation: 4,
         borderRadius: BorderRadius.circular(tt.cardRadius),
         clipBehavior: Clip.antiAlias,
@@ -279,6 +312,11 @@ class GraphPersonContextPanel extends StatelessWidget {
     );
   }
 
+  void _openProfile(BuildContext context) {
+    onBeforeOpenProfile?.call();
+    context.read<ScreenCubit>().showProfile(profile.id);
+  }
+
   List<Widget> _buildActions({
     required BuildContext context,
     required L10n l10n,
@@ -286,7 +324,6 @@ class GraphPersonContextPanel extends StatelessWidget {
     required bool canShowMore,
     required int hiddenCount,
     required UserNode focusedNode,
-    required GraphPersonContextCubit contextCubit,
     VoidCallback? onExpand,
   }) {
     final screenCubit = context.read<ScreenCubit>();
@@ -361,10 +398,7 @@ class GraphPersonContextPanel extends StatelessWidget {
         order: const NumericFocusOrder(3),
         child: OutlinedButton.icon(
           key: TestIds.key(TestIds.graphPersonContextViewProfile),
-          onPressed: () {
-            onBeforeOpenProfile?.call();
-            screenCubit.showProfile(profile.id);
-          },
+          onPressed: () => _openProfile(context),
           icon: const Icon(Icons.person_outline),
           label: Text(l10n.profile),
         ),
@@ -399,35 +433,6 @@ class GraphPersonContextPanel extends StatelessWidget {
     }
 
     return children;
-  }
-}
-
-class _OtherProfileAvailabilityLine extends StatelessWidget {
-  const _OtherProfileAvailabilityLine({
-    required this.profile,
-    required this.todayUtc,
-  });
-
-  final Profile profile;
-  final DateTime todayUtc;
-
-  @override
-  Widget build(BuildContext context) {
-    final line = otherAvailabilityStatusLine(
-      L10n.of(context)!,
-      profile.availability,
-      todayUtc,
-    );
-    if (line == null) {
-      return const SizedBox.shrink();
-    }
-    return Padding(
-      padding: EdgeInsets.only(bottom: context.tt.rowGap),
-      child: TenturaStatusText(
-        line,
-        maxLines: null,
-      ),
-    );
   }
 }
 

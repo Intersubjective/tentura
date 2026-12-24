@@ -160,6 +160,7 @@ Future<T> _inFixture<T>(
     publicOrigin: 'http://127.0.0.1:2080',
     publicKey: Env.kJwtPublicKey,
     privateKey: Env.kJwtPrivateKey,
+    contactMatchHmacKeys: '1:lock-gate-contacts',
     workersCount: 1,
     pgHost: endpoint.host,
     pgPort: endpoint.port,
@@ -324,12 +325,18 @@ Future<Map<String, Object>> _interleave(
       sqlGate: sqlGate,
     ).timeout(limit - budget.elapsed);
     secondBlocked = !a.completed && !b.stopped;
-    if (isOwnerErasureManualLink(scenario) && b.stopped && !b.completed) {
-      // If both callers reached their checkpoints, resume the second until
-      // it actually waits on the first. Releasing both together could let
-      // either finish before the lock cycle is exercised.
+    final deliveryOffer = isPreapprovedDeliveryOffer(scenario);
+    if ((deliveryOffer || isOwnerErasureManualLink(scenario)) &&
+        b.stopped &&
+        !b.completed) {
       b.release();
-      await _waitForStop(db, b, first: a).timeout(limit - budget.elapsed);
+      if (deliveryOffer && b.side.path == 'delivery') {
+        // Keep the offer at transaction start until delivery commits.
+        await started.timeout(limit - budget.elapsed);
+      } else {
+        // Keep the first caller paused until the second actually waits on it.
+        await _waitForStop(db, b, first: a).timeout(limit - budget.elapsed);
+      }
     }
     if (isErasureAnchor(scenario) &&
         a.side.checkpoint == LockStepHook.anchorAfterCursor) {

@@ -15,11 +15,12 @@ void main() {
   const fieldLabel = 'Private name for this person';
   const helper = 'Only you can see this. You can change it later.';
 
-  Future<void> pumpAndOpen(
+  Future<Completer<String?>> pumpAndOpen(
     WidgetTester tester, {
     bool isEdit = false,
     String initialName = '',
   }) async {
+    final outcome = Completer<String?>();
     await tester.pumpWidget(
       MaterialApp(
         locale: const Locale('en'),
@@ -30,14 +31,13 @@ void main() {
           builder: (context) => Scaffold(
             body: Center(
               child: FilledButton(
-                onPressed: () {
-                  unawaited(
-                    InvitationAddresseeDialog.show(
-                      context,
-                      isEdit: isEdit,
-                      initialName: initialName,
-                    ),
+                onPressed: () async {
+                  final result = await InvitationAddresseeDialog.show(
+                    context,
+                    isEdit: isEdit,
+                    initialName: initialName,
                   );
+                  outcome.complete(result);
                 },
                 child: const Text('Open dialog'),
               ),
@@ -49,6 +49,7 @@ void main() {
 
     await tester.tap(find.text('Open dialog'));
     await tester.pumpAndSettle();
+    return outcome;
   }
 
   testWidgets('create dialog shows private label, helper, and dual-purpose', (
@@ -56,6 +57,7 @@ void main() {
   ) async {
     await pumpAndOpen(tester);
 
+    expect(find.byType(TenturaTextPromptDialog<String>), findsOneWidget);
     expect(find.text('For whom is this invite?'), findsOneWidget);
     expect(find.text(dualPurpose), findsOneWidget);
     expect(find.text(singleUse), findsOneWidget);
@@ -67,12 +69,31 @@ void main() {
   testWidgets('edit dialog omits dual-purpose copy', (tester) async {
     await pumpAndOpen(tester, isEdit: true, initialName: 'Mom');
 
+    expect(find.byType(TenturaTextPromptDialog<String>), findsOneWidget);
     expect(find.text('Edit invite name'), findsOneWidget);
     expect(find.text(dualPurpose), findsNothing);
     expect(find.text(singleUse), findsNothing);
     expect(find.text(fieldLabel), findsOneWidget);
     expect(find.text(helper), findsOneWidget);
     expect(find.text('Save'), findsOneWidget);
+  });
+
+  testWidgets('Create rejects a whitespace-only invite name and stays open', (
+    tester,
+  ) async {
+    final l10n = lookupL10n(const Locale('en'));
+    final outcome = await pumpAndOpen(tester);
+    final prompt = find.byType(TenturaTextPromptDialog<String>);
+    final error = find.text(l10n.inviteLabelTooShort);
+    expect(error, findsNothing);
+
+    await tester.enterText(find.byType(TextField), '   ');
+    await tester.tap(find.text(l10n.buttonCreate));
+    await tester.pumpAndSettle();
+
+    expect(error, findsOneWidget);
+    expect(prompt, findsOneWidget);
+    expect(outcome.isCompleted, isFalse);
   });
 
   testWidgets('Russian create copy wraps on a narrow phone', (tester) async {

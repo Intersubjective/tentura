@@ -44,6 +44,7 @@ import 'package:tentura/features/beacon_threads/domain/use_case/beacon_threads_c
 import 'package:tentura/features/beacon_view/domain/use_case/beacon_view_case.dart';
 import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_cubit.dart';
 import 'package:tentura/features/beacon_view/ui/screen/beacon_view_screen.dart';
+import 'package:tentura/features/beacon_view/ui/widget/beacon_unavailable_body.dart';
 import 'package:tentura/features/post_view/data/repository/beacon_kind_repository.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
@@ -54,6 +55,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import '../../domain/use_case/fake_beacon_hierarchy_ports.dart'
     show InMemoryBeaconChildCommandStore;
 import '../../support/beacon_create_case_factory.dart';
+import '../../support/fake_app_navigator.dart';
 import '../../support/graphql_round_trip_server.dart';
 import '../../support/phone_surface.dart';
 import '../../support/test_realtime_sync.dart';
@@ -76,11 +78,13 @@ class _SignedInProfileCubit extends Mock implements ProfileCubit {
 /// Counts every GraphQL operation the client tries to send, whether or not
 /// it got through.
 class _Network {
-  _Network({required this.up})
-    : server = openRoundsServer(
-        viewerId: kOpenRoundsAuthorId,
-        status: BeaconStatus.open,
-      );
+  _Network({required this.up, GraphqlRoundTripServer? server})
+    : server =
+          server ??
+          openRoundsServer(
+            viewerId: kOpenRoundsAuthorId,
+            status: BeaconStatus.open,
+          );
 
   final GraphqlRoundTripServer server;
   bool up;
@@ -410,6 +414,76 @@ void main() {
       );
     });
   });
+
+  testWidgets(
+    'Unavailable Request shows localized copy and its known author, retries the read, and goes back',
+    (tester) async {
+      await usePhoneSurface(tester);
+      const locale = Locale('ru');
+      const author = 'Анна';
+      final l10n = lookupL10n(locale);
+      final network = _Network(
+        up: true,
+        server: GraphqlRoundTripServer(
+          viewerId: kOpenRoundsAuthorId,
+          overrides: (type, field, operation) =>
+              switch ((type, field, operation)) {
+                ('query_root', 'beacon_by_pk', _requestRead) => null,
+                ('query_root', 'blocked_request_author', _requestRead) => [
+                  {
+                    '__typename': 'beacon_forward_edge',
+                    'blocked_request_author_name': author,
+                  },
+                ],
+                ('beacon', 'kind', 'BeaconKindFetch') => 0,
+                _ => GraphqlRoundTripServer.auto,
+              },
+        ),
+      );
+      await _withRequestRoute(tester, network, (_) async {
+        final navigator = registerFakeAppNavigator();
+        await _serve(tester, network);
+        expect(network.attemptsOf(_requestRead), greaterThan(0));
+        expect(tester.takeException(), isNull);
+        final title = find.text(l10n.beaconHudBeaconUnavailable);
+        final explanation = find.text(l10n.beaconViewUnavailableBody);
+        expect(title, findsOneWidget);
+        expect(explanation, findsOneWidget);
+        final authorLine = find.text(l10n.beaconViewAuthorLine(author));
+        expect(authorLine, findsOneWidget);
+
+        Finder inUnavailableBody(String label) => find.descendant(
+          of: find.byType(BeaconUnavailableBody),
+          matching: find.text(label),
+        );
+        final retry = inUnavailableBody(l10n.myWorkRetry);
+        expect(retry, findsOneWidget);
+        final readsBeforeRetry = network.attemptsOf(_requestRead);
+        await tester.tap(retry);
+        await _serve(tester, network);
+        expect(network.attemptsOf(_requestRead), readsBeforeRetry + 1);
+        expect(title, findsOneWidget);
+        expect(authorLine, findsOneWidget);
+        expect(navigator.named('leaveRequestDetail'), isEmpty);
+
+        final back = inUnavailableBody(l10n.beaconViewErrorGoBack);
+        expect(back, findsOneWidget);
+        await tester.tap(back);
+        await tester.pump();
+        expect(navigator.named('leaveRequestDetail'), hasLength(1));
+        expect(network.attemptsOf(_requestRead), readsBeforeRetry + 1);
+        expect(tester.takeException(), isNull);
+
+        final empty = find.byType(TenturaEmptyState);
+        expect(empty, findsOneWidget);
+        expect(find.descendant(of: empty, matching: title), findsOneWidget);
+        expect(
+          find.descendant(of: empty, matching: explanation),
+          findsOneWidget,
+        );
+      }, locale: locale);
+    },
+  );
 
   group('A Request whose first load failed while offline', () {
     testWidgets('reloads on its own once the network is back', (

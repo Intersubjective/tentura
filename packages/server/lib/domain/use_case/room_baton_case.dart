@@ -11,6 +11,7 @@ import 'package:tentura_server/domain/port/beacon_hierarchy_repository_port.dart
 import 'package:tentura_server/domain/use_case/room_write_guard.dart';
 import 'package:tentura_server/domain/use_case/room_message_rate_limit.dart';
 import 'package:tentura_server/domain/policy/room_access_policy.dart';
+import 'package:tentura_server/domain/policy/text_length_policy.dart';
 import 'package:tentura_server/domain/port/beacon_room_repository_port.dart';
 import 'package:tentura_server/domain/port/post_lock_port.dart';
 import 'package:tentura_server/domain/port/room_baton_repository_port.dart';
@@ -83,9 +84,7 @@ class RoomBatonCase extends UseCaseBase {
     actorUserId: actorId,
     action: (transaction) async {
       final body = text.trim();
-      if (body.length > kMaxRoomMessageBodyLength) {
-        throw const BeaconCreateException(description: 'Message is too long');
-      }
+      TextLengthPolicy.assertRoomBodyWithinLimit(body);
       final replyTo = replyToMessageId == null
           ? null
           : await _room.getRoomMessageById(replyToMessageId);
@@ -248,6 +247,20 @@ class RoomBatonCase extends UseCaseBase {
     return (await _repo.getById(batonId))!;
   }
 
+  Future<RoomBaton> _lockedAuthorBaton(String batonId, String actorId) async {
+    final baton = await _lockedBaton(batonId);
+    if (baton.authorId != actorId) {
+      throw const BatonNotAuthorException();
+    }
+    if (baton.status != BatonStatus.collecting) {
+      throw const BatonNotCollectingException();
+    }
+    if (!await _isAdmitted(beaconId: baton.beaconId, userId: actorId)) {
+      throw const UnauthorizedException(description: 'Room access required');
+    }
+    return baton;
+  }
+
   /// [partnerId] is admitted to the room like candidates are, is not
   /// [actorId], and neither has blocked the other.
   Future<bool> _canPair(
@@ -359,19 +372,7 @@ class RoomBatonCase extends UseCaseBase {
   }) => _attention.runAction(
     actorUserId: actorId,
     action: (transaction) async {
-      final found = await _repo.getById(batonId);
-      if (found == null) {
-        throw const BatonNotFoundException();
-      }
-      await _postLock.lockForPostMutation(found.beaconId);
-      await _rejectIfRoomNotWritable(found.beaconId);
-      final baton = (await _repo.getById(batonId))!;
-      if (baton.authorId != actorId) {
-        throw const BatonNotAuthorException();
-      }
-      if (baton.status != BatonStatus.collecting) {
-        throw const BatonNotCollectingException();
-      }
+      final baton = await _lockedAuthorBaton(batonId, actorId);
 
       final candidates = await _repo.getCandidates(batonId);
       final admittedIds = await _admittedIds(baton.beaconId);
@@ -446,33 +447,14 @@ class RoomBatonCase extends UseCaseBase {
   }) => _attention.runAction(
     actorUserId: actorId,
     action: (transaction) async {
-      final found = await _repo.getById(batonId);
-      if (found == null) {
-        throw const BatonNotFoundException();
-      }
-      await _postLock.lockForPostMutation(found.beaconId);
-      final baton = (await _repo.getById(batonId))!;
-      if (baton.authorId != actorId) {
-        throw const BatonNotAuthorException();
-      }
-      if (baton.status != BatonStatus.collecting) {
-        throw const BatonNotCollectingException();
-      }
-      await _rejectIfRoomNotWritable(baton.beaconId);
-      if (!await _isAdmitted(beaconId: baton.beaconId, userId: actorId)) {
-        throw const UnauthorizedException(
-          description: 'Room access required',
-        );
-      }
+      final baton = await _lockedAuthorBaton(batonId, actorId);
 
       final message = await _room.getRoomMessageById(baton.messageId);
       if (message == null) {
         throw const BatonNotFoundException();
       }
       final body = text.trim();
-      if (body.length > kMaxRoomMessageBodyLength) {
-        throw const BeaconCreateException(description: 'Message is too long');
-      }
+      TextLengthPolicy.assertRoomBodyWithinLimit(body);
       final replyToId = message.replyToMessageId;
       if (body.isEmpty && replyToId == null) {
         throw const BatonMessageNotEligibleException();
@@ -539,19 +521,7 @@ class RoomBatonCase extends UseCaseBase {
   }) => _attention.runAction(
     actorUserId: actorId,
     action: (transaction) async {
-      final found = await _repo.getById(batonId);
-      if (found == null) {
-        throw const BatonNotFoundException();
-      }
-      await _postLock.lockForPostMutation(found.beaconId);
-      await _rejectIfRoomNotWritable(found.beaconId);
-      final baton = (await _repo.getById(batonId))!;
-      if (baton.authorId != actorId) {
-        throw const BatonNotAuthorException();
-      }
-      if (baton.status != BatonStatus.collecting) {
-        throw const BatonNotCollectingException();
-      }
+      await _lockedAuthorBaton(batonId, actorId);
       await _repo.cancel(batonId: batonId, resolvedAt: DateTime.timestamp());
     },
   );

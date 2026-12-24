@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import 'package:tentura/design_system/components/tentura_lifetime.dart';
 import 'package:tentura/design_system/tentura_tone.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
@@ -33,22 +34,38 @@ bool postLifetimeShowsWarn(Duration remaining) =>
 /// that, hours use ceiling for fractional wall time (5 h 59 min → 6 h) except the
 /// hour before the day bucket (23 h 59 min stays 23 h); minutes use
 /// [Duration.inMinutes] (at least one minute when time is left).
+/// Feed warnings round to the nearest hour, with half hours rounded down to
+/// avoid overstating the remaining time on the card.
 String postRemainingLabel(
   L10n l10n,
   Duration remaining, {
   int Function(Duration d)? ceilDays,
+  bool spoken = false,
+  bool forFeed = false,
 }) {
+  final minutesLabel = spoken
+      ? l10n.postRemainingSpokenMinutes
+      : l10n.postRemainingMinutes;
   if (remaining.inMicroseconds <= 0) {
-    return l10n.postRemainingMinutes(1);
+    return minutesLabel(1);
   }
   const day = Duration(days: 1);
   if (remaining >= day) {
     final days = (ceilDays ?? _defaultCeilDays)(remaining);
-    return l10n.postRemainingDays(days);
+    return spoken
+        ? l10n.postRemainingSpokenDays(days)
+        : l10n.postRemainingDays(days);
   }
-  final hours = _displayHours(remaining);
-  if (hours >= 1) return l10n.postRemainingHours(hours);
-  return l10n.postRemainingMinutes(
+  final hours = _displayHours(
+    remaining,
+    roundToNearest: forFeed && postLifetimeShowsWarn(remaining),
+  );
+  if (hours >= 1) {
+    return spoken
+        ? l10n.postRemainingSpokenHours(hours)
+        : l10n.postRemainingHours(hours);
+  }
+  return minutesLabel(
     remaining.inMinutes < 1 ? 1 : remaining.inMinutes,
   );
 }
@@ -59,10 +76,13 @@ int _defaultCeilDays(Duration d) {
       Duration.microsecondsPerDay;
 }
 
-int _displayHours(Duration remaining) {
+int _displayHours(Duration remaining, {bool roundToNearest = false}) {
   final truncated = remaining.inHours;
   if (truncated < 1) return 0;
-  if (remaining <= Duration(hours: truncated)) return truncated;
+  if (remaining <=
+      Duration(hours: truncated, minutes: roundToNearest ? 30 : 0)) {
+    return truncated;
+  }
   final ceiled = truncated + 1;
   return ceiled >= 24 ? truncated : ceiled;
 }
@@ -93,9 +113,11 @@ PostLifetimePlateMetadata postLifetimePlateMetadata(
   );
 }
 
+const _hourglass = '⏳ ';
+
 /// Same duration math as [postRemainingLabel], with the hourglass shown on Post surfaces (#248).
 String postRemainingVisibleLabel(L10n l10n, Duration remaining) =>
-    '⏳ ${postRemainingLabel(l10n, remaining)}';
+    '$_hourglass${postRemainingLabel(l10n, remaining)}';
 
 /// Lifetime line for a Post deadline at [now] (Field, list rows, map labels).
 String postLifetimeLineForDeadline(
@@ -118,61 +140,97 @@ PostLifetimePlateMetadata postLifetimePlateMetadataForDeadline(
   required bool archived,
   bool visible = false,
 }) {
-  if (archived) {
-    return PostLifetimePlateMetadata(
-      label: l10n.postArchivedMarker,
-      warn: false,
-    );
+  final state = _postLifetimeStateAt(
+    l10n,
+    now,
+    expiresAt,
+    archived,
+    forFeed: false,
+  );
+  final remaining = state.remaining;
+  if (remaining == null) {
+    return PostLifetimePlateMetadata(label: state.label, warn: state.warn);
   }
-  final end = expiresAt;
-  if (end == null) return const PostLifetimePlateMetadata.empty();
-  final remaining = end.difference(now);
-  if (remaining.isNegative) {
-    return PostLifetimePlateMetadata(
-      label: l10n.postArchivedMarker,
-      warn: false,
-    );
+  if (remaining == Duration.zero) {
+    return const PostLifetimePlateMetadata.empty();
   }
-  return postLifetimePlateMetadata(l10n, remaining, visible: visible);
+  return PostLifetimePlateMetadata(
+    label: visible ? '$_hourglass${state.label}' : state.label,
+    warn: state.warn,
+  );
+}
+
+PostLifetimeState _postLifetimeStateAt(
+  L10n l10n,
+  DateTime now,
+  DateTime? expiresAt,
+  bool archived, {
+  bool forFeed = true,
+}) {
+  final remaining = expiresAt?.difference(now);
+  if (archived || (remaining?.isNegative ?? false)) {
+    return PostLifetimeState.inactive(label: l10n.postArchivedMarker);
+  }
+  if (remaining == null) return const PostLifetimeState.inactive(label: '');
+  return PostLifetimeState(
+    remaining: remaining,
+    label: postRemainingLabel(l10n, remaining, forFeed: forFeed),
+    warn: postLifetimeShowsWarn(remaining),
+  );
 }
 
 /// Rebuilds while visible so an open Post's lifetime keeps counting down.
 class PostLifetimeTicker extends StatelessWidget {
-  const PostLifetimeTicker({
-    required this.expiresAt,
-    required this.archived,
-    required this.builder,
-    this.visible = true,
-    super.key,
-  });
+  PostLifetimeTicker({
+    required DateTime? expiresAt,
+    required bool archived,
+    required Widget Function(BuildContext, PostLifetimePlateMetadata) builder,
+    bool visible = true,
+    Key? key,
+  }) : this._(
+         (context, l10n, now) => builder(
+           context,
+           postLifetimePlateMetadataForDeadline(
+             l10n,
+             now: now,
+             expiresAt: expiresAt,
+             archived: archived,
+             visible: visible,
+           ),
+         ),
+         key: key,
+       );
 
-  final DateTime? expiresAt;
-  final bool archived;
+  /// Builds both lifetime indicators from one snapshot on every shared tick.
+  PostLifetimeTicker.state({
+    required DateTime? expiresAt,
+    required bool archived,
+    required Widget Function(BuildContext, PostLifetimeState) builder,
+    DateTime Function()? clock,
+    Key? key,
+  }) : this._(
+         (context, l10n, now) => builder(
+           context,
+           _postLifetimeStateAt(
+             l10n,
+             clock?.call() ?? now,
+             expiresAt,
+             archived,
+           ),
+         ),
+         key: key,
+       );
 
-  /// When true (default), the label includes the hourglass prefix (#248).
-  final bool visible;
+  const PostLifetimeTicker._(this._builder, {super.key});
 
-  final Widget Function(
-    BuildContext context,
-    PostLifetimePlateMetadata metadata,
-  )
-  builder;
+  final Widget Function(BuildContext, L10n, DateTime) _builder;
 
   @override
-  Widget build(BuildContext context) {
-    return RelativeTimestampTicker(
-      builder: (context) {
-        final l10n = L10n.of(context)!;
-        final now = RelativeTimestampTicker.now();
-        final metadata = postLifetimePlateMetadataForDeadline(
-          l10n,
-          now: now,
-          expiresAt: expiresAt,
-          archived: archived,
-          visible: visible,
-        );
-        return builder(context, metadata);
-      },
-    );
-  }
+  Widget build(BuildContext context) => RelativeTimestampTicker(
+    builder: (context) => _builder(
+      context,
+      L10n.of(context)!,
+      RelativeTimestampTicker.now(),
+    ),
+  );
 }

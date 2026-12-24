@@ -67,7 +67,7 @@ Future<void> _pump(
   _RatingCubitStub rating, {
   Locale locale = const Locale('en'),
 }) async {
-  tester.view.physicalSize = const Size(1280, 800);
+  tester.view.physicalSize = const Size(1440, 800);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
@@ -92,7 +92,7 @@ Finder _inScatter(Finder matching) =>
     find.descendant(of: find.byType(RatingScatterView), matching: matching);
 
 Finder _inSheet(Finder matching) => find.descendant(
-  of: find.byType(BottomSheet),
+  of: find.byType(Dialog),
   matching: matching,
   skipOffstage: false,
 );
@@ -125,7 +125,7 @@ void main() {
         expect(_inScatter(find.text(p.displayName)), findsOneWidget);
       }
       expect(_inScatter(find.textContaining(_countPattern)), findsNothing);
-      expect(find.byType(BottomSheet), findsNothing);
+      expect(find.byType(Dialog), findsNothing);
     });
 
     for (final locale in const [Locale('en'), Locale('ru')]) {
@@ -141,7 +141,7 @@ void main() {
           await tester.tap(_inScatter(find.text(chip.key)).first);
           await tester.pumpAndSettle();
 
-          expect(find.byType(BottomSheet), findsOneWidget);
+          expect(find.byType(Dialog), findsOneWidget);
           final l10n = lookupL10n(locale);
           final members = chip.value + 1; // the lead + everyone behind the chip
           expect(
@@ -201,7 +201,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(rating.opened, [hidden.id]);
-      expect(find.byType(BottomSheet), findsNothing, reason: 'sheet closes');
+      expect(find.byType(Dialog), findsNothing, reason: 'sheet closes');
     });
   });
 

@@ -3,8 +3,11 @@ import '../entity/user_entity.dart';
 import '../port/agent_auth_repository_port.dart';
 import '../util/oauth_secret.dart';
 
-typedef AuthenticatedAgent = ({
-  AgentPrincipal principal,
+typedef AuthenticatedAgent = _AuthenticatedAgent<AgentPrincipal>;
+typedef AuthenticatedBearerAgent = _AuthenticatedAgent<AgentBearerPrincipal>;
+
+typedef _AuthenticatedAgent<P extends AgentPrincipal> = ({
+  P principal,
   AgentGrant grant,
   UserEntity user,
 });
@@ -14,10 +17,12 @@ final class AgentBearerCase {
 
   final AgentAuthRepositoryPort _repository;
 
-  Future<AgentPrincipal?> resolve(String token, OAuthResource resource) async =>
-      (await authenticate(token, resource))?.principal;
+  Future<AgentBearerPrincipal?> resolve(
+    String token,
+    OAuthResource resource,
+  ) async => (await authenticate(token, resource))?.principal;
 
-  Future<AuthenticatedAgent?> authenticate(
+  Future<AuthenticatedBearerAgent?> authenticate(
     String token,
     OAuthResource resource,
   ) async {

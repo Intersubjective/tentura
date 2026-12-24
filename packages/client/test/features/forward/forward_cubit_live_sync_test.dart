@@ -95,6 +95,7 @@ class _LiveSyncForwardRepository implements ForwardRepository {
   Future<ForwardDeliveryResult> forwardBeacon({
     required String beaconId,
     required List<String> recipientIds,
+    bool preapprove = false,
     String? note,
     Map<String, String>? perRecipientNotes,
     Map<String, List<String>>? recipientReasons,

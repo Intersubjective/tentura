@@ -27,6 +27,9 @@ class _FakeImageRepository extends Fake implements ImageRepository {}
 class _FakeClipboardImageRepository extends Fake
     implements ClipboardImageRepository {
   @override
+  bool get isSupported => true;
+
+  @override
   Future<ClipboardImageReadResult> readImage() async =>
       const ClipboardImageReadResult.notFound();
 }
@@ -95,8 +98,13 @@ Future<void> _pumpBody(
   await tester.pump();
 }
 
-List<SemanticsNode> _nodes(bool Function(SemanticsNode node) test) =>
-    find.semantics.byPredicate(test).evaluate().toList();
+List<SemanticsNode> _nodes(bool Function(SemanticsNode node) test) => find
+    .semantics
+    // PopupMenuItem merges its label and identifier into the native menu
+    // action. The merged descendant is not a second exposed node.
+    .byPredicate((node) => !node.isMergedIntoParent && test(node))
+    .evaluate()
+    .toList();
 
 bool _isButton(SemanticsNode node) =>
     node.getSemanticsData().flagsCollection.isButton;
@@ -153,12 +161,23 @@ void main() {
     handle.dispose();
   });
 
-  testWidgets('Paste image is a single named button node', (tester) async {
+  testWidgets('the Attach menu exposes one named Paste image action', (
+    tester,
+  ) async {
     final handle = tester.ensureSemantics();
-    await _pumpBody(tester);
+    try {
+      await _pumpBody(tester);
+      await tester.tap(
+        find.byTooltip(
+          lookupL10n(const Locale('en')).beaconRoomAttachMenuTooltip,
+        ),
+      );
+      await tester.pumpAndSettle();
 
-    _expectOneButtonNode(TestIds.roomMessagePaste, 'Paste image');
-    handle.dispose();
+      _expectOneButtonNode(TestIds.roomMessagePaste, 'Paste image');
+    } finally {
+      handle.dispose();
+    }
   });
 
   testWidgets('the Attach menu names the poll item for screen readers', (

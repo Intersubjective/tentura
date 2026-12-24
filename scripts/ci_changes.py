@@ -9,6 +9,7 @@ Reads changed paths (one per line, repo-relative) on stdin and prints
   web           true | false               build-web (wasm app + landing)
   server_image  true | false               build-server (server image push)
   deploy        true | false               deploy-dev
+  native        true | false               locked statement encoder tests
 
 `full` runs the package's whole selection. `repo-files` runs only the tests
 tagged `repo-files`: the ones that read files outside their own package
@@ -57,7 +58,7 @@ GLOBAL = re.compile(
     r"pubspec\.yaml|pubspec\.lock|pubspec_overrides\.yaml|analysis_options\.yaml"
     r"|lib/.*"  # tentura_root, imported by both packages
     r"|\.github/.*"
-    r"|Dockerfile\.builder"
+    r"|Dockerfile\.builder|\.dockerignore|scripts/flutter_patches/.*"
     r"|packages/tentura_lints/.*"
     r"|scripts/lib/.*"
     r")$"
@@ -66,6 +67,13 @@ GLOBAL = re.compile(
 CLIENT_VENDORED = re.compile(
     r"^packages/(ferry_generator|force_directed_graphview|image_cropper_for_web"
     r"|web_socket_client)/"
+)
+
+NATIVE_INPUTS = (
+    "native/statement_encoder/",
+    "scripts/statement_search/native_",
+    "scripts/statement_search/model_manifest.",
+    "docs/plans/statement-search/model/",
 )
 
 # Shipped to the VPS by .github/actions/deploy-web-archive.
@@ -109,6 +117,7 @@ class Plan:
         self.web = False
         self.server_image = False
         self.deploy = False
+        self.native = False
 
     def bump(self, attr: str, level: str) -> None:
         if LEVEL[level] > LEVEL[getattr(self, attr)]:
@@ -116,7 +125,7 @@ class Plan:
 
     def everything(self) -> None:
         self.server = self.client = "full"
-        self.web = self.server_image = self.deploy = True
+        self.web = self.server_image = self.deploy = self.native = True
 
     def lines(self) -> list[str]:
         return [
@@ -125,6 +134,7 @@ class Plan:
             f"web={str(self.web).lower()}",
             f"server_image={str(self.server_image).lower()}",
             f"deploy={str(self.deploy).lower()}",
+            f"native={str(self.native).lower()}",
         ]
 
 
@@ -141,6 +151,8 @@ def classify(paths: list[str], ci_scripts: set[str] | None = None) -> Plan:
         if GLOBAL.match(path) or path in ci_scripts:
             plan.everything()
             continue
+        if path.startswith(NATIVE_INPUTS) or path == "packages/server/Dockerfile.runtime":
+            plan.native = True
         if path.startswith("packages/server/"):
             plan.bump("server", "full")
             plan.bump("client", "repo-files")
@@ -169,6 +181,8 @@ def ci_inputs() -> list[str]:
             ".github/workflows/pipeline.yml",
             ".github/actions",
             "Dockerfile.builder",
+            ".dockerignore",
+            "scripts/flutter_patches",
             # Sourced helpers (e.g. web_config_urls.sh); GLOBAL in classify.
             "scripts/lib",
         }

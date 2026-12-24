@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
-import 'package:tentura/design_system/tentura_theme.dart';
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/invitation_entity.dart';
 import 'package:tentura/features/beacon_create/ui/bloc/beacon_create_cubit.dart';
@@ -15,6 +15,8 @@ import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/beacon_create_case_factory.dart';
+import '../../support/notice_expectations.dart';
+import '../../support/phone_surface.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import 'fake_beacon_ports.dart';
 
@@ -110,6 +112,41 @@ Future<void> _pumpGateProbe(
 }
 
 void main() {
+  testWidgets('blocked recipients explain why in an inset shared notice', (
+    tester,
+  ) async {
+    await usePhoneSurface(tester);
+    const locale = Locale('ru');
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: locale,
+        theme: TenturaTheme.light(),
+        localizationsDelegates: L10n.localizationsDelegates,
+        supportedLocales: L10n.supportedLocales,
+        home: const Scaffold(body: BeaconRecipientsBlockedTab()),
+      ),
+    );
+
+    final l10n = lookupL10n(locale);
+    final title = find.text(l10n.beaconRecipientsBlockedBannerTitle);
+    expect(title, findsOneWidget);
+    expectNoticeMessageSemantics(l10n.beaconRecipientsBlockedBannerTitle);
+    expectNoticeMessageSemantics(l10n.beaconRecipientsBlockedBannerBody);
+    final notice = expectWrappedNotice(
+      tester,
+      message: title,
+      wrapper: TenturaInsetBox,
+      tone: TenturaTone.danger,
+    );
+    expect(
+      find.descendant(
+        of: notice,
+        matching: find.text(l10n.beaconRecipientsBlockedBannerBody),
+      ),
+      findsOneWidget,
+    );
+  });
+
   const blockedTitle = 'Complete required fields';
 
   setUp(() {

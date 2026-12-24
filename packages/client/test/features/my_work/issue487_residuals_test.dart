@@ -26,6 +26,7 @@ import 'package:tentura/ui/l10n/l10n_en.dart';
 import 'package:tentura/ui/widget/beacon_hud_row_lead.dart';
 
 import 'my_work_test_support.dart';
+import 'requests_title_test_support.dart';
 
 const _viewerId = 'viewer';
 const _parentId = 'b-couch';
@@ -83,6 +84,63 @@ MyWorkCardViewModel _authored(Beacon beacon, {String currentLine = ''}) =>
     );
 
 void main() {
+  group('Final check on the Requests list', () {
+    setUpRequestsTitleTests();
+    testWidgets(
+      'Final check keeps the date but drops the step aligned with the overdue clock',
+      (tester) async {
+        final open = _beacon(_parentId, _parentTitle).copyWith(
+          author: const Profile(
+            id: requestsTestViewerId,
+            displayName: requestsTestViewerName,
+          ),
+          endAt: DateTime.now().subtract(const Duration(days: 1)),
+        );
+        const step = 'Collect straps';
+        final active = await mountAuthoredRequest(
+          tester,
+          open,
+          currentLine: step,
+        );
+        final flag = find.byIcon(BeaconHudRowIcons.now);
+        final timer = find.byIcon(Icons.timer_outlined);
+        expect(
+          descendantOf(active, find.text('Deadline passed')),
+          findsOneWidget,
+        );
+        expect(descendantOf(active, find.text(step)), findsOneWidget);
+        // Record the difference in one frame, before replacing the active card.
+        final activeOffset =
+            tester.getCenter(descendantOf(active, flag)).dx -
+            tester.getCenter(descendantOf(active, timer)).dx;
+
+        final review = await mountAuthoredRequest(
+          tester,
+          open.copyWith(status: BeaconStatus.reviewOpen),
+          currentLine: step,
+        );
+        for (final hidden in [
+          flag,
+          timer,
+          find.text(step),
+          find.text('—'),
+          find.text('Deadline passed'),
+        ]) {
+          expect(descendantOf(review, hidden), findsNothing);
+        }
+        expect(
+          descendantOf(review, find.byIcon(Icons.event_available_outlined)),
+          findsOneWidget,
+        );
+        expect(
+          activeOffset,
+          closeTo(0, .5),
+          reason: 'One icon axis on the active card',
+        );
+      },
+    );
+  });
+
   group('Final check: no "—" flag row', () {
     test('the desk NOW display in Final check is a placeholder', () {
       final display = myWorkDeskNowDisplay(
@@ -134,22 +192,32 @@ void main() {
       updatedAt: DateTime(2026, 10, 2),
     );
 
-    test('a local card kept over the server row takes its parent link', () {
-      final local = upsertAuthoredMyWorkCard(const [], child);
-      final server = _authored(child).copyWith(
-        parentBeaconId: _parentId,
-        parentTitle: _parentTitle,
-      );
+    test(
+      'a stale draft row keeps the local publication and adds its parent link',
+      () {
+        final local = upsertAuthoredMyWorkCard(const [], child);
+        final server =
+            _authored(
+              child.copyWith(
+                updatedAt: child.updatedAt.subtract(const Duration(seconds: 1)),
+                status: BeaconStatus.draft,
+              ),
+            ).copyWith(
+              parentBeaconId: _parentId,
+              parentTitle: _parentTitle,
+            );
 
-      final merged = mergeMyWorkDeskCards(
-        serverCards: [server],
-        localCards: local,
-        preferIds: {_childId},
-      );
+        final merged = mergeMyWorkDeskCards(
+          serverCards: [server],
+          localCards: local,
+          preferIds: {_childId},
+        );
 
-      expect(merged.single.parentBeaconId, _parentId);
-      expect(merged.single.parentTitle, _parentTitle);
-    });
+        expect(merged.single.beacon.status, BeaconStatus.open);
+        expect(merged.single.parentBeaconId, _parentId);
+        expect(merged.single.parentTitle, _parentTitle);
+      },
+    );
 
     test('an edit keeps the parent link the list already read', () {
       final loaded = _authored(child).copyWith(

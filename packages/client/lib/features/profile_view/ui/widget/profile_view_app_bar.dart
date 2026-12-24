@@ -2,20 +2,38 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'package:tentura/consts.dart';
+import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/people_tags/ui/widget/add_to_tag_sheet.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/util/ui_utils.dart';
 import 'package:tentura/ui/widget/auto_leading_with_fallback.dart';
 import 'package:tentura/ui/widget/profile_app_bar_title.dart';
 import 'package:tentura/ui/widget/share_code_icon_button.dart';
 
-import 'package:tentura/features/friends/ui/dialog/friend_remove_dialog.dart';
+import 'package:tentura/features/friends/ui/dialog/friend_removal_confirmation.dart';
 import 'package:tentura/features/block/ui/sheet/block_user_sheet.dart';
 
 import '../bloc/profile_view_cubit.dart';
 import '../dialog/rename_contact_dialog.dart';
+
+Future<void> confirmAndRemoveProfileFriend(
+  BuildContext context,
+  ProfileViewCubit cubit,
+  String name,
+) async {
+  final confirmed = await showFriendRemovalConfirmation(context, name);
+  if (confirmed != true || !context.mounted) return;
+  try {
+    await cubit.removeFriend();
+  } catch (e) {
+    if (context.mounted) {
+      showSnackBar(context, isError: true, text: e.toString(), error: e);
+    }
+  }
+}
 
 @visibleForTesting
 List<PopupMenuEntry<void>> profileViewPopupMenuEntries({
@@ -53,10 +71,10 @@ List<PopupMenuEntry<void>> profileViewPopupMenuEntries({
     if (profile.isFriend)
       PopupMenuItem<void>(
         onTap: () => unawaited(
-          FriendRemoveDialog.show(
+          confirmAndRemoveProfileFriend(
             context,
-            profile: profile,
-            onRemove: profileViewCubit.removeFriend,
+            profileViewCubit,
+            profile.shownName,
           ),
         ),
         child: Text(l10n.removeFromMyField),
@@ -78,6 +96,8 @@ List<PopupMenuEntry<void>> profileViewPopupMenuEntries({
 PreferredSizeWidget buildProfileViewAppBar(
   BuildContext context, {
   bool peopleTagsEnabled = kPeopleTagsEnabled,
+  bool showTitle = false,
+  bool showBack = true,
 }) {
   final l10n = L10n.of(context)!;
   final screenCubit = context.read<ScreenCubit>();
@@ -85,60 +105,49 @@ PreferredSizeWidget buildProfileViewAppBar(
 
   return TenturaTopBar.of(
     context,
-    leading: const AutoLeadingWithFallback(fallbackPath: kPathHome),
-    title: BlocBuilder<ProfileViewCubit, ProfileViewState>(
+    leading: showBack
+        ? const AutoLeadingWithFallback(fallbackPath: kPathHome)
+        : null,
+    title: BlocSelector<ProfileViewCubit, ProfileViewState, Profile?>(
       bloc: profileViewCubit,
-      buildWhen: (previous, current) =>
-          previous.profile != current.profile ||
-          previous.blockedProfile != current.blockedProfile,
-      builder: (context, state) => ProfileAppBarTitle(
-        profile: state.blockedProfile ?? state.profile,
-      ),
+      selector: (state) =>
+          state.blockedProfile ??
+          (showTitle && state.hasLoadedIdentity ? state.profile : null),
+      builder: (context, profile) => profile == null
+          ? const SizedBox.shrink()
+          : ProfileAppBarTitle(profile: profile),
     ),
     actions: [
-      BlocSelector<ProfileViewCubit, ProfileViewState, bool>(
+      BlocSelector<ProfileViewCubit, ProfileViewState, (String, String)?>(
         bloc: profileViewCubit,
-        selector: (state) => state.isBlockedFallback,
-        builder: (context, isBlockedFallback) {
-          if (isBlockedFallback) {
-            return const SizedBox.shrink();
-          }
-          return BlocSelector<
-            ProfileViewCubit,
-            ProfileViewState,
-            (String, String)
-          >(
-            bloc: profileViewCubit,
-            selector: (state) => (state.profile.id, state.profile.shownName),
-            builder: (context, p) =>
-                ShareCodeIconButton.id(p.$1, displayName: p.$2),
-          );
-        },
+        selector: (state) => state.hasLoadedIdentity
+            ? (state.profile.id, state.profile.shownName)
+            : null,
+        builder: (context, identity) => identity == null
+            ? const SizedBox.shrink()
+            : ShareCodeIconButton.id(identity.$1, displayName: identity.$2),
       ),
       BlocSelector<ProfileViewCubit, ProfileViewState, bool>(
         bloc: profileViewCubit,
-        selector: (state) => state.isBlockedFallback,
-        builder: (context, isBlockedFallback) {
-          if (isBlockedFallback) {
-            return const SizedBox.shrink();
-          }
-          return PopupMenuButton<void>(
-            itemBuilder: (menuContext) => profileViewPopupMenuEntries(
-              context: context,
-              state: context.read<ProfileViewCubit>().state,
-              viewerId: GetIt.I<ProfileCubit>().state.profile.id,
-              l10n: l10n,
-              profileViewCubit: profileViewCubit,
-              screenCubit: screenCubit,
-              peopleTagsEnabled: peopleTagsEnabled,
-            ),
-          );
-        },
+        selector: (state) => state.hasLoadedIdentity,
+        builder: (context, loaded) => !loaded
+            ? const SizedBox.shrink()
+            : PopupMenuButton<void>(
+                itemBuilder: (menuContext) => profileViewPopupMenuEntries(
+                  context: context,
+                  state: profileViewCubit.state,
+                  viewerId: GetIt.I<ProfileCubit>().state.profile.id,
+                  l10n: l10n,
+                  profileViewCubit: profileViewCubit,
+                  screenCubit: screenCubit,
+                  peopleTagsEnabled: peopleTagsEnabled,
+                ),
+              ),
       ),
     ],
     progress: BlocSelector<ProfileViewCubit, ProfileViewState, bool>(
       bloc: profileViewCubit,
-      selector: (state) => state.isLoading,
+      selector: (state) => state.isLoading || state.trustWritePending,
       builder: TenturaTopBar.loadingBar,
     ),
   );

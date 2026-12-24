@@ -5,21 +5,17 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/home/ui/sheet/how_tentura_works_sheet.dart';
 import 'package:tentura/domain/entity/availability.dart';
 import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/features/phantoms/ui/widget/joiner_review_entry_scope.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/navigation/home_tab.dart';
 import 'package:tentura/ui/util/availability_line.dart';
-import 'package:tentura/ui/widget/self_aware_profile_avatar.dart';
-import 'package:tentura/ui/widget/show_more_text.dart';
-import 'package:tentura/ui/widget/tentura_fullscreen_image_viewer.dart';
-import 'package:tentura/ui/widget/tentura_selection_area.dart';
-import 'package:tentura/ui/widget/url_link_annotations.dart';
 import 'package:tentura/domain/util/availability_presets.dart';
 import 'package:tentura_root/domain/enums.dart';
 
 import '../bloc/profile_cubit.dart';
 import '../sheet/availability_sheet.dart';
-import 'profile_member_since_line.dart';
+import 'profile_identity_header.dart';
 
 TenturaTone _ownAvailabilityPrimaryTone(
   Availability availability,
@@ -59,55 +55,61 @@ class OwnProfileAvailabilityControl extends StatelessWidget {
       todayUtc,
     );
 
-    // Centred: the Change action's 44 dp target sat on another baseline
-    // than the one-line status it changes.
-    return Row(
-      crossAxisAlignment: secondaryLine == null
-          ? CrossAxisAlignment.center
-          : CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              TenturaStatusText(
-                primaryLine,
-                tone: _ownAvailabilityPrimaryTone(availability, todayUtc),
-                maxLines: null,
-                softWrap: true,
-              ),
-              if (secondaryLine != null) ...[
-                SizedBox(height: tt.rowGap),
+    return TenturaTechCard(
+      child: Row(
+        crossAxisAlignment: secondaryLine == null
+            ? CrossAxisAlignment.center
+            : CrossAxisAlignment.start,
+        children: [
+          Icon(
+            Icons.event_available_outlined,
+            size: tt.iconSize,
+            color: tt.icon,
+          ),
+          SizedBox(width: tt.iconTextGap),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
                 TenturaStatusText(
-                  secondaryLine,
-                  tone: TenturaTone.info,
+                  primaryLine,
+                  tone: _ownAvailabilityPrimaryTone(availability, todayUtc),
                   maxLines: null,
                   softWrap: true,
                 ),
+                if (secondaryLine != null) ...[
+                  SizedBox(height: tt.rowGap),
+                  TenturaStatusText(
+                    secondaryLine,
+                    tone: TenturaTone.info,
+                    maxLines: null,
+                    softWrap: true,
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
-        ),
-        TenturaTextAction(
-          key: const Key('availability_change_action'),
-          label: l10n.availabilityChangeAction,
-          onPressed: onChange,
-        ),
-      ],
+          TenturaTextAction(
+            key: const Key('availability_change_action'),
+            label: l10n.availabilityChangeAction,
+            minInteractive: true,
+            onPressed: onChange,
+          ),
+        ],
+      ),
     );
   }
 }
 
-/// Which part of the own profile a [ProfileBody] renders: the identity
-/// (avatar, bio, availability) or the navigation groups — so a wide window can
-/// put them in a primary and a supporting pane.
-enum ProfileBodyPart { all, identity, menus }
+/// The own-profile sections, which can share a column or be laid out separately.
+enum ProfileBodyPart { all, identity, hero, availability, menus }
 
 class ProfileBody extends StatelessWidget {
   const ProfileBody({
     required this.profile,
     this.profileCubit,
     this.clock,
+    this.identityKey,
     this.part = ProfileBodyPart.all,
     super.key,
   });
@@ -115,51 +117,64 @@ class ProfileBody extends StatelessWidget {
   final Profile profile;
   final ProfileCubit? profileCubit;
   final DateTime Function()? clock;
+  final Key? identityKey;
   final ProfileBodyPart part;
 
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
-    final theme = Theme.of(context);
-    final textTheme = theme.textTheme;
     final tt = context.tt;
     final screenCubit = context.read<ScreenCubit>();
     final sectionTop = EdgeInsets.only(top: tt.sectionGap);
+    final edit = FilledButton.tonal(
+      onPressed: screenCubit.showProfileEditor,
+      child: Text(l10n.profileOverflowEdit),
+    );
+    final inlineEdit = context.windowClass != WindowClass.compact;
     return SliverToBoxAdapter(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (part != ProfileBodyPart.menus) ...[
-            // Avatar
-            Center(
-              child: profile.hasAvatar
-                  ? GestureDetector(
-                      onTap: () =>
-                          openProfileAvatarFullscreen(context, profile),
-                      child: SelfAwareAvatar.big(
-                        profile: profile,
-                      ),
-                    )
-                  : SelfAwareAvatar.big(
-                      profile: profile,
-                    ),
+          if (part == ProfileBodyPart.all ||
+              part == ProfileBodyPart.identity ||
+              part == ProfileBodyPart.hero) ...[
+            ProfileIdentityHeader(
+              profile: profile,
+              isSelf: true,
+              showSelfRing: false,
+              now: clock?.call(),
+              identityKey: identityKey,
+              actions: inlineEdit ? edit : null,
             ),
-
-            // Description
-            Padding(
-              padding: sectionTop,
-              child: TenturaSelectionArea(
-                child: ShowMoreText(
-                  profile.description,
-                  style: textTheme.bodyMedium,
-                  colorClickableText: theme.colorScheme.primary,
-                  annotations: buildUrlAnnotations(linkColor: tt.info),
+            if (profile.description.isEmpty) ...[
+              SizedBox(height: tt.rowGap),
+              Text(
+                l10n.profileBioEmptyPrompt,
+                style: TenturaText.bodySmall(tt.textMuted),
+              ),
+            ],
+            if (!inlineEdit) ...[
+              SizedBox(height: tt.rowGap),
+              Align(alignment: AlignmentDirectional.centerStart, child: edit),
+            ],
+          ],
+          if (part == ProfileBodyPart.all ||
+              part == ProfileBodyPart.identity ||
+              part == ProfileBodyPart.availability) ...[
+            if (JoinerReviewEntryScope.openReviewOf(context)
+                case final openReview?)
+              Padding(
+                padding: sectionTop,
+                child: TenturaTechCard(
+                  padding: EdgeInsets.zero,
+                  child: TenturaMenuTile(
+                    key: const ValueKey('pending-joiner-review-entry'),
+                    icon: Icons.person_search_outlined,
+                    title: l10n.joinerReviewOpen,
+                    onTap: openReview,
+                  ),
                 ),
               ),
-            ),
-
-            ProfileMemberSinceLine(profile: profile, now: clock?.call()),
-
             Padding(
               padding: sectionTop,
               child: BlocBuilder<ProfileCubit, ProfileState>(
@@ -179,7 +194,7 @@ class ProfileBody extends StatelessWidget {
               ),
             ),
           ],
-          if (part != ProfileBodyPart.identity) ...[
+          if (part == ProfileBodyPart.all || part == ProfileBodyPart.menus) ...[
             Padding(
               padding: sectionTop,
               child: TenturaMenuGroup(

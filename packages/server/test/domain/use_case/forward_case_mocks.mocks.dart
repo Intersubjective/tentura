@@ -38,6 +38,8 @@ import 'package:tentura_server/domain/port/help_offer_repository_port.dart'
 import 'package:tentura_server/domain/port/inbox_repository_port.dart' as _i23;
 import 'package:tentura_server/domain/port/person_visibility_repository_port.dart'
     as _i25;
+import 'package:tentura_server/domain/port/statement_repository_port.dart'
+    as _i26;
 
 // ignore_for_file: type=lint
 // ignore_for_file: avoid_redundant_argument_values
@@ -660,6 +662,73 @@ class MockBeaconRepositoryPort extends _i1.Mock
                 upload,
               })
             >
+          >);
+
+  @override
+  _i3.Future<
+    ({
+      List<
+        ({
+          String displayName,
+          String? imageId,
+          String mime,
+          int sizeBytes,
+          String? storagePath,
+        })
+      >
+      attachments,
+      String body,
+    })
+  >
+  postContent(String? beaconId) =>
+      (super.noSuchMethod(
+            Invocation.method(#postContent, [beaconId]),
+            returnValue:
+                _i3.Future<
+                  ({
+                    List<
+                      ({
+                        String displayName,
+                        String? imageId,
+                        String mime,
+                        int sizeBytes,
+                        String? storagePath,
+                      })
+                    >
+                    attachments,
+                    String body,
+                  })
+                >.value((
+                  attachments:
+                      <
+                        ({
+                          String displayName,
+                          String? imageId,
+                          String mime,
+                          int sizeBytes,
+                          String? storagePath,
+                        })
+                      >[],
+                  body: _i11.dummyValue<String>(
+                    this,
+                    Invocation.method(#postContent, [beaconId]),
+                  ),
+                )),
+          )
+          as _i3.Future<
+            ({
+              List<
+                ({
+                  String displayName,
+                  String? imageId,
+                  String mime,
+                  int sizeBytes,
+                  String? storagePath,
+                })
+              >
+              attachments,
+              String body,
+            })
           >);
 
   @override
@@ -1985,6 +2054,140 @@ class MockPersonVisibilityRepositoryPort extends _i1.Mock
           as _i3.Future<Set<String>>);
 
   @override
+  _i3.Future<List<_i26.VisibleStatementRevision>> discoverStatements({
+    required String? viewerId,
+    required String? context,
+    required List<({String authorId, String revisionId, String subjectId})>?
+    candidates,
+  }) =>
+      (super.noSuchMethod(
+            Invocation.method(#discoverStatements, [], {
+              #viewerId: viewerId,
+              #context: context,
+              #candidates: candidates,
+            }),
+            returnValue: _i3.Future<List<_i26.VisibleStatementRevision>>.value(
+              <_i26.VisibleStatementRevision>[],
+            ),
+          )
+          as _i3.Future<List<_i26.VisibleStatementRevision>>);
+
+  @override
+  _i3.Future<
+    List<
+      ({
+        bool exactPhrase,
+        List<({int end, String kind, int start})> highlights,
+        int matchedTerms,
+        _i26.VisibleStatementRevision statement,
+        int totalTerms,
+      })
+    >
+  >
+  searchStatements({
+    required String? viewerId,
+    required String? context,
+    required String? query,
+  }) =>
+      (super.noSuchMethod(
+            Invocation.method(#searchStatements, [], {
+              #viewerId: viewerId,
+              #context: context,
+              #query: query,
+            }),
+            returnValue:
+                _i3.Future<
+                  List<
+                    ({
+                      bool exactPhrase,
+                      List<({int end, String kind, int start})> highlights,
+                      int matchedTerms,
+                      _i26.VisibleStatementRevision statement,
+                      int totalTerms,
+                    })
+                  >
+                >.value(
+                  <
+                    ({
+                      bool exactPhrase,
+                      List<({int end, String kind, int start})> highlights,
+                      int matchedTerms,
+                      _i26.VisibleStatementRevision statement,
+                      int totalTerms,
+                    })
+                  >[],
+                ),
+          )
+          as _i3.Future<
+            List<
+              ({
+                bool exactPhrase,
+                List<({int end, String kind, int start})> highlights,
+                int matchedTerms,
+                _i26.VisibleStatementRevision statement,
+                int totalTerms,
+              })
+            >
+          >);
+
+  @override
+  _i3.Future<List<_i26.VisibleStatementRevision>> readOwnedStatements({
+    required String? viewerId,
+    required String? context,
+    required List<({String authorId, String revisionId, String subjectId})>?
+    candidates,
+  }) =>
+      (super.noSuchMethod(
+            Invocation.method(#readOwnedStatements, [], {
+              #viewerId: viewerId,
+              #context: context,
+              #candidates: candidates,
+            }),
+            returnValue: _i3.Future<List<_i26.VisibleStatementRevision>>.value(
+              <_i26.VisibleStatementRevision>[],
+            ),
+          )
+          as _i3.Future<List<_i26.VisibleStatementRevision>>);
+
+  @override
+  _i3.Future<List<_i26.VisibleStatementRevision>> readSelfDescriptions({
+    required String? viewerId,
+    required String? context,
+    required List<({String authorId, String revisionId, String subjectId})>?
+    candidates,
+  }) =>
+      (super.noSuchMethod(
+            Invocation.method(#readSelfDescriptions, [], {
+              #viewerId: viewerId,
+              #context: context,
+              #candidates: candidates,
+            }),
+            returnValue: _i3.Future<List<_i26.VisibleStatementRevision>>.value(
+              <_i26.VisibleStatementRevision>[],
+            ),
+          )
+          as _i3.Future<List<_i26.VisibleStatementRevision>>);
+
+  @override
+  _i3.Future<List<_i26.VisibleStatementRevision>> readStatementsForReview({
+    required String? viewerId,
+    required String? context,
+    required List<({String authorId, String revisionId, String subjectId})>?
+    candidates,
+  }) =>
+      (super.noSuchMethod(
+            Invocation.method(#readStatementsForReview, [], {
+              #viewerId: viewerId,
+              #context: context,
+              #candidates: candidates,
+            }),
+            returnValue: _i3.Future<List<_i26.VisibleStatementRevision>>.value(
+              <_i26.VisibleStatementRevision>[],
+            ),
+          )
+          as _i3.Future<List<_i26.VisibleStatementRevision>>);
+
+  @override
   _i3.Future<Set<String>> bondPeerIds({required String? viewerId}) =>
       (super.noSuchMethod(
             Invocation.method(#bondPeerIds, [], {#viewerId: viewerId}),
@@ -2024,4 +2227,50 @@ class MockPersonVisibilityRepositoryPort extends _i1.Mock
                 ),
           )
           as _i3.Future<List<({String beaconId, String title})>>);
+
+  @override
+  _i3.Future<Map<String, List<({String beaconId, String title})>>>
+  sharedContextsBatch({
+    required String? viewerId,
+    required List<String>? peerIds,
+  }) =>
+      (super.noSuchMethod(
+            Invocation.method(#sharedContextsBatch, [], {
+              #viewerId: viewerId,
+              #peerIds: peerIds,
+            }),
+            returnValue:
+                _i3.Future<
+                  Map<String, List<({String beaconId, String title})>>
+                >.value(<String, List<({String beaconId, String title})>>{}),
+          )
+          as _i3.Future<Map<String, List<({String beaconId, String title})>>>);
+
+  @override
+  _i3.Future<bool> blockedByViewer({
+    required String? viewerId,
+    required String? peerId,
+  }) =>
+      (super.noSuchMethod(
+            Invocation.method(#blockedByViewer, [], {
+              #viewerId: viewerId,
+              #peerId: peerId,
+            }),
+            returnValue: _i3.Future<bool>.value(false),
+          )
+          as _i3.Future<bool>);
+
+  @override
+  _i3.Future<List<String>> mutualConnectionIds({
+    required String? viewerId,
+    required String? peerId,
+  }) =>
+      (super.noSuchMethod(
+            Invocation.method(#mutualConnectionIds, [], {
+              #viewerId: viewerId,
+              #peerId: peerId,
+            }),
+            returnValue: _i3.Future<List<String>>.value(<String>[]),
+          )
+          as _i3.Future<List<String>>);
 }

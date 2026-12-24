@@ -6,6 +6,8 @@ import 'package:force_directed_graphview/force_directed_graphview.dart';
 
 import 'package:tentura/consts.dart';
 
+import 'constellation_magnet_label_clearance.dart';
+
 /// How much the map shows at a camera scale: everything up close (`close`),
 /// every label that fits (`district`, forcing none), or those without the
 /// people beyond the nearest ring (`overview`, #595).
@@ -20,9 +22,7 @@ const kConstellationOverviewDotDiameter = 5.0;
 /// Screen diameter of a person's initials circle at the district level (E3).
 const kConstellationDistrictMarkerDiameter = 20.0;
 
-/// With semantic zoom gated off, a map below this scale is a clean overview
-/// of shapes and edges: no label and no overflow chip at all (#595). Fitting
-/// a modest field already lands near 0.4, so a fitted map keeps its labels.
+/// Minimum scale for readable person captions on an overview map.
 const kConstellationBareDetailScale = 0.3;
 
 /// The level a settled camera [scale] shows: a pure function of the scale,
@@ -216,10 +216,15 @@ ConstellationPresentationFrame computeConstellationPresentationFrame({
   required double gap,
   required double minTarget,
   required bool rtl,
+  Rect? fittedViewport,
   bool cullToViewport = true,
   bool bare = false,
 }) {
   final viewportRect = Offset.zero & viewport;
+  // The graph fits scene-space bodies. Plates and overflow controls keep
+  // their measured pixel size, so fit those in the same safe rect here.
+  final placementBounds =
+      fittedViewport ?? (cullToViewport ? viewportRect : null);
   final paintOrder = nodesInPaintOrder.map((n) => n.id).toList(growable: false);
 
   final bodies = <GraphNodeId, Rect>{};
@@ -281,6 +286,12 @@ ConstellationPresentationFrame computeConstellationPresentationFrame({
           return a.id.compareTo(b.id);
         });
 
+  // At a fitted edge an otherwise free slot can straddle the safe rect.
+  // Slide the measured plate or chip inward before checking collisions.
+  Rect fitControl(Rect rect) => fittedViewport == null
+      ? rect
+      : fitFieldControlWithin(rect, fittedViewport);
+
   void placeLabels(Iterable<ConstellationFrameNodeInput> nodes) {
     for (final node in nodes) {
       final body = bodies[node.id]!;
@@ -289,10 +300,25 @@ ConstellationPresentationFrame computeConstellationPresentationFrame({
         _labelRectAbove(body, node.labelSize, gap),
         _labelRectEnd(body, node.labelSize, gap, rtl: rtl),
         _labelRectStart(body, node.labelSize, gap, rtl: rtl),
-      ];
+        // A wide name can meet the neighbouring body on both sides. Try
+        // the next row without covering that body or a higher-priority name.
+        if (detail == ConstellationDetailLevel.overview &&
+            node.priority <= 2) ...[
+          _labelRectAbove(
+            body,
+            node.labelSize,
+            node.labelSize.height + gap,
+          ),
+          _labelRectBelow(
+            body,
+            node.labelSize,
+            node.labelSize.height + gap,
+          ),
+        ],
+      ].map(fitControl);
       final placed = _firstFittingCandidate(
         candidates,
-        cullToViewport ? viewportRect : null,
+        placementBounds,
         occupied,
       );
       if (placed != null) {
@@ -343,13 +369,15 @@ ConstellationPresentationFrame computeConstellationPresentationFrame({
       _chipRectEnd(body, chip.size, gap, rtl: rtl),
       _chipRectStart(body, chip.size, gap, rtl: rtl),
       _chipRectAbove(body, chip.size, gap),
-    ];
+    ].map(fitControl);
     // Priority labels already occupy the collision grid. Keep expansion and
     // collapse controls available by searching further out, never by forcing
     // a chip onto occupied content (#459).
     Rect? place(Rect? within, _OccupiedGrid occupied) =>
         _firstFittingCandidate(candidates, within, occupied) ??
-        (detail == ConstellationDetailLevel.close || chip.expanded
+        (detail == ConstellationDetailLevel.close ||
+                chip.expanded ||
+                fittedViewport != null
             ? _firstFittingCandidate(
                 _outerChipCandidates(
                   body,
@@ -357,7 +385,7 @@ ConstellationPresentationFrame computeConstellationPresentationFrame({
                   gap,
                   rtl: rtl,
                   within: within,
-                ),
+                ).map(fitControl),
                 within,
                 occupied,
               )
@@ -371,7 +399,7 @@ ConstellationPresentationFrame computeConstellationPresentationFrame({
             ? place(viewportRect, occupied) ??
                   place(viewportRect, textAndControls)
             : null) ??
-        place(cullToViewport ? viewportRect : null, occupied);
+        place(placementBounds, occupied);
     if (placed == null) {
       continue;
     }

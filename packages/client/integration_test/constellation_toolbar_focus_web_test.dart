@@ -1,0 +1,269 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:integration_test/integration_test.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_body.dart';
+import 'package:tentura/features/settings/ui/bloc/settings_cubit.dart';
+import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/test_ids.dart';
+
+import '../test/support/field_toolbar_checks.dart';
+import 'constellation_interactive_flows_test.dart'
+    show reloadFieldWithTwoContacts;
+import 'support/e2e_test_helpers.dart';
+
+Future<void> _typeQuery(WidgetTester tester) async {
+  await tapAndSettle(tester, fieldSearchInput);
+  await IntegrationTestWidgetsFlutterBinding.instance.takeScreenshot(
+    'type-field-query',
+  );
+  await pumpUntil(
+    tester,
+    () => tester.widget<EditableText>(fieldSearchInput).controller.text == 'a',
+    label: 'Chrome typed into Field search',
+  );
+}
+
+Future<void> _undo(WidgetTester tester) async {
+  await IntegrationTestWidgetsFlutterBinding.instance.takeScreenshot(
+    'undo-field-edit',
+  );
+  await pumpSettleBounded(tester);
+}
+
+Map<String, Offset> _allPositions(WidgetTester tester) {
+  final snapshot = readConstellationCubit(
+    tester,
+  ).graphController.renderSnapshot;
+  return {
+    for (final id in snapshot.topology.nodesById.keys)
+      if (snapshot.resolvePosition(id) case final point?)
+        id: Offset(point.x, point.y),
+  };
+}
+
+const _small = Size(320, 568);
+const _wide = Size(1280, 800);
+
+Future<String> _reload(
+  WidgetTester tester,
+  Size size,
+  String locale, {
+  bool hints = false,
+}) async {
+  if (size == _small) {
+    final platform = tester.binding.platformDispatcher
+      ..textScaleFactorTestValue = 2;
+    addTearDown(platform.clearTextScaleFactorTestValue);
+  }
+  final (person, _) = await reloadFieldWithTwoContacts(tester, size, locale);
+  if (!hints) readConstellationCubit(tester).dismissFieldHoldHint();
+  await pumpSettleBounded(tester);
+  if (size == _small) {
+    expect(
+      MediaQuery.textScalerOf(
+        tester.element(find.byType(ConstellationBody)),
+      ).scale(10),
+      20,
+    );
+  }
+  return person.id;
+}
+
+void main() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  for (final (size, locale) in const [
+    (_small, kLocalePreferenceRu),
+    (Size(375, 667), kLocalePreferenceRu),
+    (_wide, kLocalePreferenceEn),
+  ]) {
+    testWidgets(
+      'Escape restores the search launcher before Tab after reload at $size $locale',
+      (tester) async {
+        await _reload(tester, size, locale);
+        final search = fieldButton('search');
+        await openFieldSearch(tester);
+        await typeFieldQuery(tester);
+        await escapeFieldPopup(tester, search);
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        expectFieldFocus(
+          tester,
+          fieldButton(size == _wide ? 'select' : 'view_mode'),
+        );
+      },
+    );
+    testWidgets(
+      'More resumes Tab after dismissing its menu or search at $size $locale',
+      (tester) async {
+        await _reload(tester, size, locale);
+        final more = fieldButton('more');
+        final create = fieldButton('create_here');
+        await tester.tap(fieldArrange);
+        await pumpSettleBounded(tester);
+        expect(more.hitTestable(), findsOneWidget);
+        await tester.tap(more);
+        await pumpSettleBounded(tester);
+        expect(
+          find.text(L10n.of(tester.element(more))!.constellationSearchPeople),
+          findsOneWidget,
+        );
+        await escapeFieldPopup(tester, more);
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        expectFieldFocus(tester, create);
+        await openFieldSearch(tester, fromMore: true);
+        await typeFieldQuery(tester);
+        await escapeFieldPopup(tester, more);
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        expectFieldFocus(tester, create);
+      },
+    );
+  }
+
+  testWidgets(
+    'Exit and Create keep their named touch slots on the smallest Russian phone after reload',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      addTearDown(semantics.dispose);
+      await _reload(tester, _small, kLocalePreferenceRu);
+      expectCompactFieldRow(tester);
+      final search = fieldButton('search');
+      final create = fieldButton('create_here');
+      final first = tester.getRect(search);
+      final fixed = tester.getRect(create);
+      await tester.tap(fieldArrange);
+      await pumpSettleBounded(tester);
+      expectCompactFieldRow(tester, arranging: true);
+      expect(tester.getRect(fieldExit), first);
+      expect(tester.getRect(create), fixed);
+      await tester.tap(fieldExit);
+      await pumpSettleBounded(tester);
+      expect(tester.getRect(search), first);
+      expect(tester.getRect(create), fixed);
+    },
+  );
+
+  for (final (size, locale) in const [
+    (_small, kLocalePreferenceRu),
+    (_wide, kLocalePreferenceEn),
+  ]) {
+    testWidgets(
+      'search undo preserves the saved drag until map undo at $size $locale',
+      (tester) async {
+        if (size == _small) {
+          final platform = tester.binding.platformDispatcher
+            ..textScaleFactorTestValue = 2;
+          addTearDown(platform.clearTextScaleFactorTestValue);
+        }
+        // Keep the dragged node in view at normal zoom, clear of the camera rail.
+        final (_, person) = await reloadFieldWithTwoContacts(
+          tester,
+          size,
+          locale,
+          secondAnchor: const Offset(0.9, 0.5),
+        );
+        final context = tester.element(find.byType(ConstellationBody));
+        expect(
+          MediaQuery.textScalerOf(context).scale(10),
+          size == _small ? 20 : 10,
+        );
+        final field = readConstellationCubit(tester)..dismissFieldHoldHint();
+        await pumpSettleBounded(tester);
+        await tester.tap(fieldArrange);
+        await pumpSettleBounded(tester);
+        await tester.tap(
+          find.byKey(TestIds.key(TestIds.constellationCenterOnMe)),
+        );
+        await pumpSettleBounded(tester);
+        final initial = _allPositions(tester);
+        expect(field.canUndoArrangement, isFalse);
+        var historyChanges = 0;
+        final subscription = field.arrangementHistoryChanges.listen(
+          (_) => historyChanges++,
+        );
+        addTearDown(subscription.cancel);
+        await dragFieldPerson(tester, person.graphNodeId);
+        await pumpUntil(
+          tester,
+          () =>
+              field.canUndoArrangement && !field.state.hasPendingPlacementWrite,
+          label: 'saved drag',
+        );
+        final moved = _allPositions(tester);
+        expect(moved, isNot(initial));
+        expect(historyChanges, greaterThan(0));
+        final savedHistory = historyChanges;
+        await tester.tap(fieldExit);
+        await pumpSettleBounded(tester);
+        await openFieldSearch(tester);
+        await _typeQuery(tester);
+        await _undo(tester);
+        expect(_allPositions(tester), moved);
+        expect(
+          historyChanges,
+          savedHistory,
+          reason: 'text editing must not mutate map undo history',
+        );
+        expect(field.canUndoArrangement, isTrue);
+        expect(field.canRedoArrangement, isFalse);
+        expect(
+          tester.widget<EditableText>(fieldSearchInput).controller.text,
+          isEmpty,
+        );
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await pumpSettleBounded(tester);
+        expect(fieldSearchInput, findsNothing);
+        await tester.tap(find.byType(InteractiveViewer));
+        await pumpSettleBounded(tester);
+        await _undo(tester);
+        await pumpUntil(
+          tester,
+          () =>
+              field.canRedoArrangement && !field.state.hasPendingPlacementWrite,
+          label: 'map undo',
+        );
+        expect(historyChanges, greaterThan(savedHistory));
+        expect(field.canUndoArrangement, isFalse);
+        expect(_allPositions(tester), initial);
+        await tester.tap(fieldArrange);
+        await pumpSettleBounded(tester);
+        await openFieldSearch(tester, fromMore: true);
+        await _typeQuery(tester);
+        final afterMapUndo = historyChanges;
+        await _undo(tester);
+        expect(
+          tester.widget<EditableText>(fieldSearchInput).controller.text,
+          isEmpty,
+        );
+        expect(historyChanges, afterMapUndo);
+        expect(_allPositions(tester), initial);
+        expect(field.canRedoArrangement, isTrue);
+      },
+    );
+  }
+
+  for (final expanded in [false, true]) {
+    testWidgets(
+      'the expanded group avoids the hint after reload at the ${expanded ? 'full' : 'peek'} detent',
+      (tester) async {
+        final peer = await _reload(
+          tester,
+          _small,
+          kLocalePreferenceRu,
+          hints: true,
+        );
+        final field = readConstellationCubit(tester);
+        for (var i = 0; i < 16; i++) {
+          await createPublishedBeacon(
+            title: uniqueRequestTitle('Field group $i'),
+          );
+        }
+        await field.load();
+        await pumpSettleBounded(tester);
+        await checkFieldCollapse(tester, field, peer, expanded: expanded);
+      },
+    );
+  }
+}

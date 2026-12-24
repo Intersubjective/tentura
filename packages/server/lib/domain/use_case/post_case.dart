@@ -8,10 +8,12 @@ import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura_server/consts/beacon_room_consts.dart';
 import 'package:tentura_server/domain/entity/beacon_kind.dart';
 import 'package:tentura_server/domain/entity/beacon_entity.dart';
+import 'package:tentura_server/domain/entity/beacon_room_record.dart';
 import 'package:tentura_server/domain/entity/post_draft_attachment.dart';
 import 'package:tentura_server/domain/entity/post_publish_result.dart';
 import 'package:tentura_server/domain/entity/post_summary.dart';
 import 'package:tentura_server/domain/exception.dart';
+import 'package:tentura_server/domain/policy/beacon_creation_policy.dart';
 import 'package:tentura_server/domain/port/beacon_repository_port.dart';
 import 'package:tentura_server/domain/port/post_lock_port.dart';
 
@@ -41,18 +43,37 @@ class PostCase {
   );
 
   PostCase({
-    required ForwardCase forwardCase,
-    required BeaconRoomCase roomCase,
-    required BeaconRepositoryPort beaconRepository,
-    required PostLockPort postLock,
-    required TransactionalAttentionCase attention,
+    required this._forwardCase,
+    required this._roomCase,
+    required this._beaconRepository,
+    required this._postLock,
+    required this._attention,
     BeaconCase? beaconCase,
   }) : _injectedBeaconCase = beaconCase,
-       _forwardCase = forwardCase,
-       _roomCase = roomCase,
-       _beaconRepository = beaconRepository,
-       _postLock = postLock,
-       _attention = attention;
+       _agentSend = null;
+
+  /// Bind attribution to one publication, never to the shared case. The app
+  /// and agent then use the same lock, recovery and delivery path.
+  PostCase.forAgentPublication(
+    PostCase source, {
+    required String grantId,
+    required String clientMessageId,
+    required Set<String> attachmentIds,
+  }) : _injectedBeaconCase = source._injectedBeaconCase,
+       _forwardCase = source._forwardCase,
+       _roomCase = source._roomCase,
+       _beaconRepository = source._beaconRepository,
+       _postLock = source._postLock,
+       _attention = source._attention,
+       _agentSend = (
+         grantId: grantId,
+         clientMessageId: clientMessageId,
+         attachmentIds: attachmentIds,
+       );
+
+  /// `attachmentIds` are the draft attachments the approved call covers.
+  final ({String grantId, String clientMessageId, Set<String> attachmentIds})?
+  _agentSend;
 
   /// Open Post conversations; the client chooses their ordering.
   Future<List<PostSummary>> myPosts(String viewerId) =>
@@ -92,7 +113,8 @@ class PostCase {
     BeaconForwardPolicyValue? forwardPolicy,
     int? lifetimeHours,
   }) async {
-    final post = await _postForPublication(
+    final agentSend = _agentSend;
+    final post = await postForPublication(
       authorId: authorId,
       beaconId: beaconId,
     );
@@ -103,18 +125,23 @@ class PostCase {
             lifetimeHours > BeaconPostLifetime.maxHours)) {
       throw const PostLifetimeInvalidException();
     }
+    // Refuse oversized text before either publication transaction can write.
+    final text = BeaconCreationPolicy.normalizeStandaloneDescription(
+      body,
+      kind: BeaconKind.post,
+    );
     final stampedInThisCall = post.status == BeaconStatus.draft;
     if (stampedInThisCall) {
       await _attention.runAction<void>(
         actorUserId: authorId,
         action: (_) async {
           await _postLock.lockForPostMutation(beaconId);
-          final current = await _postForPublication(
+          final current = await postForPublication(
             authorId: authorId,
             beaconId: beaconId,
           );
           if (current.status != BeaconStatus.draft) return;
-          await _publicationAttachments(beaconId, body);
+          await _publicationAttachments(beaconId, text);
           final resolvedForward = forwardPolicy ?? current.forwardPolicy;
           final draftLifetimeHours =
               lifetimeHours ??
@@ -152,7 +179,7 @@ class PostCase {
       actorUserId: authorId,
       action: (_) async {
         await _postLock.lockForPostDelivery(beaconId, senderId: authorId);
-        final current = await _postForPublication(
+        final current = await postForPublication(
           authorId: authorId,
           beaconId: beaconId,
         );
@@ -186,19 +213,38 @@ class PostCase {
         }
         // Read under the Post lock: an addition either committed before
         // this point and moves now, or sees a published Post and is refused.
-        final saved = await _publicationAttachments(beaconId, body);
-        final message = await _roomCase.createMessage(
-          beaconId: beaconId,
-          userId: authorId,
-          body: body,
-          explicitMentionUserIds: mentionUserIds,
-          explicitMentionOffsets: mentionOffsets,
-          explicitMentionLengths: mentionLengths,
-          savedAttachments: [for (final row in saved) row.upload],
-          suppressMentionNotifyFor: recipientIds.toSet(),
-        );
+        final saved = await _publicationAttachments(beaconId, text);
+        final String rootMessageId;
+        if (agentSend != null) {
+          // The approval covers exactly these files; another session may have
+          // changed the draft since.
+          if (saved.length != agentSend.attachmentIds.length ||
+              !saved.every((r) => agentSend.attachmentIds.contains(r.id))) {
+            throw const PostDraftChangedException();
+          }
+          rootMessageId = await _roomCase.createAgentMessage(
+            beaconId: beaconId,
+            userId: authorId,
+            body: text,
+            scope: RoomHistoryScope.discussion,
+            grantId: agentSend.grantId,
+            clientMessageId: agentSend.clientMessageId,
+            savedAttachments: [for (final row in saved) row.upload],
+          );
+        } else {
+          final message = await _roomCase.createMessage(
+            beaconId: beaconId,
+            userId: authorId,
+            body: text,
+            explicitMentionUserIds: mentionUserIds,
+            explicitMentionOffsets: mentionOffsets,
+            explicitMentionLengths: mentionLengths,
+            savedAttachments: [for (final row in saved) row.upload],
+            suppressMentionNotifyFor: recipientIds.toSet(),
+          );
+          rootMessageId = message['id']! as String;
+        }
         await _beaconRepository.deletePostDraftAttachments(beaconId);
-        final rootMessageId = message['id']! as String;
         await _beaconRepository.clearPostDraftComposerFields(beaconId);
         await _beaconRepository.setPostRootMessage(
           beaconId: beaconId,
@@ -214,13 +260,22 @@ class PostCase {
     );
   }
 
+  /// The files publishing the author's Post would send now.
+  Future<List<PostDraftAttachment>> publicationAttachments({
+    required String authorId,
+    required String beaconId,
+  }) async {
+    await postForPublication(authorId: authorId, beaconId: beaconId);
+    return _beaconRepository.postDraftAttachments(beaconId);
+  }
+
   /// Called with the Post lock held, before opening it or creating its root.
   Future<List<PostDraftAttachment>> _publicationAttachments(
     String beaconId,
     String body,
   ) async {
     final saved = await _beaconRepository.postDraftAttachments(beaconId);
-    if (body.trim().isEmpty && saved.isEmpty) {
+    if (body.isEmpty && saved.isEmpty) {
       throw const BeaconCreateException(
         description: 'A Post needs text or an attachment',
       );
@@ -231,12 +286,15 @@ class PostCase {
   /// Saves an upload on the author's Post draft, after its other
   /// attachments, up to the per-message attachment limit. The upload I/O
   /// runs before the transaction; a refused or failed save releases it.
+  /// [beforeCommit] settles the caller's own record of the save in the same
+  /// transaction; if it throws, nothing is saved.
   Future<String> addDraftAttachment({
     required String authorId,
     required String beaconId,
     required Stream<Uint8List> bytes,
     String? filename,
     String? mimeType,
+    Future<void> Function(String attachmentId)? beforeCommit,
   }) async {
     await _postDraft(authorId: authorId, beaconId: beaconId);
     final upload = await _roomCase.prepareMessageAttachment(
@@ -257,18 +315,18 @@ class PostCase {
           await _postDraft(authorId: authorId, beaconId: beaconId);
           final saved = await _beaconRepository.postDraftAttachments(beaconId);
           if (saved.length >= kMaxRoomMessageAttachments) {
-            throw const BeaconCreateException(
-              description: 'Maximum attachments per message reached',
-            );
+            throw const AttachmentLimitReachedException();
           }
-          return _beaconRepository.insertPostDraftAttachment(
+          final id = await _beaconRepository.insertPostDraftAttachment(
             beaconId: beaconId,
             upload: upload,
           );
+          await beforeCommit?.call(id);
+          return id;
         },
       );
     } catch (_) {
-      await _roomCase.discardUploadedAttachment(upload, userId: authorId);
+      await _roomCase.discardUnsavedAttachment(upload, userId: authorId);
       rethrow;
     }
     await _roomCase.scheduleAttachmentHash(upload);
@@ -303,18 +361,68 @@ class PostCase {
     await _roomCase.discardUploadedAttachment(removed.upload, userId: authorId);
   }
 
+  /// One attachment of the author's Post draft.
+  Future<PostDraftAttachment> draftAttachment({
+    required String authorId,
+    required String beaconId,
+    required String attachmentId,
+  }) async {
+    await _postDraft(authorId: authorId, beaconId: beaconId);
+    return (await _beaconRepository.postDraftAttachments(
+          beaconId,
+        )).where((row) => row.id == attachmentId).firstOrNull ??
+        (throw IdNotFoundException(
+          id: attachmentId,
+          description: 'Attachment not found',
+        ));
+  }
+
+  /// [draftAttachment] with its stored bytes.
+  Future<({PostDraftAttachment attachment, Uint8List bytes})>
+  draftAttachmentContent({
+    required String authorId,
+    required String beaconId,
+    required String attachmentId,
+  }) async {
+    final attachment = await draftAttachment(
+      authorId: authorId,
+      beaconId: beaconId,
+      attachmentId: attachmentId,
+    );
+    return (
+      attachment: attachment,
+      bytes: await _roomCase.uploadedAttachmentBytes(attachment.upload),
+    );
+  }
+
   /// The author's Post while it is still a draft; anything else is refused.
   Future<void> _postDraft({
     required String authorId,
     required String beaconId,
   }) async {
-    final post = await _postForPublication(
+    final post = await postForPublication(
       authorId: authorId,
       beaconId: beaconId,
     );
     if (post.status != BeaconStatus.draft) {
       throw const BeaconCreateException(description: 'Post is not a draft');
     }
+  }
+
+  /// Read omitted composer values under the caller's draft transaction.
+  Future<({BeaconForwardPolicyValue policy, int? hours})> draftSettings({
+    required String authorId,
+    required String beaconId,
+  }) async {
+    await _postLock.lockForPostMutation(beaconId);
+    final post = await postForPublication(
+      authorId: authorId,
+      beaconId: beaconId,
+    );
+    return (
+      policy: post.forwardPolicy,
+      hours: await _beaconRepository.postDraftLifetimeHours(beaconId),
+    );
   }
 
   /// Autosave until the owned Post's root message commits, including recovery
@@ -345,6 +453,11 @@ class PostCase {
         description: 'Post is not an editable draft',
       );
     }
+    final text = BeaconCreationPolicy.normalizeStandaloneDescription(
+      body,
+      kind: BeaconKind.post,
+      draft: true,
+    );
     await _attention.runAction<void>(
       actorUserId: authorId,
       action: (_) async {
@@ -362,7 +475,7 @@ class PostCase {
         await _beaconRepository.updatePostDraft(
           beaconId: beaconId,
           userId: authorId,
-          description: body,
+          description: text,
           forwardPolicy: forwardPolicy,
           lifetimeHours: lifetimeHours,
         );
@@ -375,7 +488,7 @@ class PostCase {
       beacon.status == BeaconStatus.draft ||
       (beacon.status == BeaconStatus.open && beacon.postRootMessageId == null);
 
-  Future<BeaconEntity> _postForPublication({
+  Future<BeaconEntity> postForPublication({
     required String authorId,
     required String beaconId,
   }) async {
@@ -404,6 +517,7 @@ class PostCase {
     return PostPublishResult(
       beaconId: beacon.id,
       rootMessageId: root,
+      alreadyPublished: true,
       expiresAt: expiresAt,
     );
   }
@@ -515,4 +629,9 @@ class PostCase {
       await action(beaconId: beaconId, userId: userId);
     },
   );
+}
+
+/// The draft's attachments differ from the ones an agent's call approved.
+final class PostDraftChangedException implements Exception {
+  const PostDraftChangedException();
 }

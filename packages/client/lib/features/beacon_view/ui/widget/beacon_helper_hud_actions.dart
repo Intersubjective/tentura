@@ -51,7 +51,7 @@ BeaconHelperHudActions buildBeaconHelperHudActions({
     return const BeaconHelperHudActions();
   }
 
-  if (state.isBeaconMine) {
+  if (!state.beaconContextLoaded || state.isBeaconMine) {
     return const BeaconHelperHudActions();
   }
 
@@ -76,7 +76,7 @@ BeaconHelperHudActions buildBeaconHelperHudActions({
     return const BeaconHelperHudActions();
   }
 
-  if (b.status == BeaconStatus.enoughHelp && !state.isHelpOffered) {
+  if (b.status == BeaconStatus.enoughHelp && state.canOfferHelp) {
     final primary = <BeaconHudActionSpec>[];
     if (onOfferHelp != null) {
       primary.add(
@@ -91,11 +91,7 @@ BeaconHelperHudActions buildBeaconHelperHudActions({
     return BeaconHelperHudActions(primary: primary);
   }
 
-  final canOfferHelp =
-      openFamily &&
-      !state.isHelpOffered &&
-      b.allowsNewHelpOfferAsNonAuthor &&
-      onOfferHelp != null;
+  final canOfferHelp = state.canOfferHelp && onOfferHelp != null;
 
   if (canOfferHelp) {
     final out = <BeaconHudActionSpec>[

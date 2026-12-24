@@ -17,6 +17,7 @@ class ConstellationFieldSnapshot {
     required this.requests,
     required this.peersCapped,
     required this.requestsCapped,
+    this.peerPopulation = 0,
     this.posts = const [],
     this.memberWebs = const [],
     this.directContactIds = const [],
@@ -24,6 +25,7 @@ class ConstellationFieldSnapshot {
     this.phantoms = const [],
     this.foreignPhantoms = const [],
     this.ties = const [],
+    this.ownTieIds = const {},
     ConstellationAnchorProjection? anchorProjection,
   }) : anchorProjection =
            anchorProjection ?? ConstellationAnchorProjection.empty;
@@ -34,6 +36,9 @@ class ConstellationFieldSnapshot {
   final List<ConstellationEdgeRecord> edges;
   final List<ConstellationRequestRecord> requests;
   final bool peersCapped;
+
+  /// Distinct peers before the Field budget is applied, excluding the viewer.
+  final int peerPopulation;
   final bool requestsCapped;
   final List<ConstellationPostRecord> posts;
   final List<ConstellationMemberWebRecord> memberWebs;
@@ -47,6 +52,7 @@ class ConstellationFieldSnapshot {
   final List<PhantomRecord> phantoms;
   final List<ForeignPhantomRecord> foreignPhantoms;
   final List<PhantomTie> ties;
+  final Set<String> ownTieIds;
   final ConstellationAnchorProjection anchorProjection;
 }
 
@@ -66,13 +72,18 @@ class PhantomRecord {
     required this.inviteCreatedAt,
     required this.createdAt,
     this.privateAvatarObjectKey,
+    this.emails = const [],
+    this.phones = const [],
     this.removalRequested = false,
     this.removalRequests = const [],
+    this.pendingLinkUserId,
   });
 
   final String id;
   final String displayName;
   final String? emoji;
+  final List<String> emails;
+  final List<String> phones;
   final List<String> ownTagIds;
   final PhantomPinState? pinState;
   final DateTime? inviteCreatedAt;
@@ -80,6 +91,9 @@ class PhantomRecord {
   final String? privateAvatarObjectKey;
   final bool removalRequested;
   final List<({String askerId, String askerDisplayName})> removalRequests;
+
+  /// The account a pending manual link waits for.
+  final String? pendingLinkUserId;
 
   bool get hasPrivateAvatar => privateAvatarObjectKey != null;
 
@@ -116,6 +130,7 @@ class ConstellationPostRecord {
     required this.expiresAt,
     required this.status,
     this.hasUnread = false,
+    this.coverThumb,
   });
 
   final String id;
@@ -126,6 +141,7 @@ class ConstellationPostRecord {
   final DateTime? expiresAt;
   final int status;
   final bool hasUnread;
+  final ImagePublicRecord? coverThumb;
 
   /// Members of the Post outside the viewer's visible peer set.
   final int hiddenReachCount;

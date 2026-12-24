@@ -12,6 +12,9 @@ import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/inbox/ui/widget/attention_mini_card.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../support/shared_activity_controls.dart';
+import '../../support/typography_expectations.dart';
+
 /// Ceiling asserted at 360 dp / 1.3x text (spec §9, overseer addition 4).
 /// Measured worst case (forward + 3-line note + 3 capability chips): see the
 /// journal entry for U14a; the constant leaves one line of headroom.
@@ -101,6 +104,66 @@ class _DismissHostState extends State<_DismissHost> {
 }
 
 void main() {
+  setUpAll(loadBundledBodyFont);
+
+  for (final (layout, width) in [('inline', 400.0), ('stacked', 360.0)]) {
+    testWidgets('the $layout mini-card uses a shared dismiss button', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      try {
+        var dismissals = 0;
+        const label = 'Dismiss help offer';
+        await tester.pumpWidget(
+          _host(
+            AttentionMiniCard(
+              receipt: _receipt(),
+              actor: _anna,
+              dismissLabel: label,
+              onDismiss: () => dismissals++,
+            ),
+            size: Size(width, 667),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final target = find.byKey(AttentionMiniCard.dismissKey);
+        final button = find.byKey(AttentionMiniCard.dismissButtonKey);
+        expectDismissTarget(tester, target);
+        expect(button, findsOneWidget);
+        final iconButton = tester.widget<IconButton>(button);
+        expect(iconButton.focusNode, isNotNull);
+        final tt = tester.element(button).tt;
+        expect(iconButton.color, tt.textFaint);
+
+        expectDismissSemantics(tester, label);
+
+        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        await mouse.addPointer(location: tester.getCenter(button));
+        addTearDown(mouse.removePointer);
+        await tester.pump();
+        expect(tester.widget<IconButton>(button).color, tt.text);
+
+        final sharedTargets = sharedDismiss.evaluate().length;
+        final sharedSize = sharedTargets == 1
+            ? tester.getSize(sharedDismiss)
+            : null;
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+        expect(dismissals, 1);
+        expect(
+          sharedTargets,
+          1,
+          reason: 'One TenturaDismissButton in the card',
+        );
+        expect(sharedSize!.width, greaterThanOrEqualTo(48));
+        expect(sharedSize.height, greaterThanOrEqualTo(48));
+      } finally {
+        semantics.dispose();
+      }
+    });
+  }
+
   testWidgets('forward kind renders event line, quoted note and chips', (
     tester,
   ) async {
@@ -119,7 +182,7 @@ void main() {
 
     expect(find.textContaining('Anna'), findsWidgets);
     expect(find.text('Ты же с этим возился, глянь'), findsOneWidget);
-    expect(find.byType(TenturaRelationChip), findsNothing);
+    expect(find.byType(TenturaToneChip), findsNothing);
     // Capability chips live inside the mini-card, under the note.
     final noteY = tester
         .getTopLeft(

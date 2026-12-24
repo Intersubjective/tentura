@@ -1,0 +1,23 @@
+{
+  "version": 2,
+  "owner": "G01",
+  "status": "current",
+  "name": "statementSubmit",
+  "request": {
+    "operationName": "StatementSubmit",
+    "query": "mutation StatementSubmit($subjectId: String!, $submissionKey: String!, $text: String!) {\n  statementSubmit(subjectId: $subjectId, submissionKey: $submissionKey, text: $text) {\n    statementId\n    revisionId\n    subjectId\n    receipt\n    submittedAt\n    expiresAt\n  }\n}\n",
+    "variables": {
+      "subjectId": "U000000000001",
+      "submissionKey": "example-1",
+      "text": "Example"
+    }
+  },
+  "responseShape": {
+    "statementId": "String!",
+    "revisionId": "String!",
+    "subjectId": "String!",
+    "receipt": "submitted",
+    "submittedAt": "String!",
+    "expiresAt": "String"
+  }
+}

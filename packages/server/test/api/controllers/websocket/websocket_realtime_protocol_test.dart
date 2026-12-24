@@ -37,6 +37,49 @@ const _accountId = 'Udddddddddddd';
 const _firstId = 'Ueeeeeeeeeeee';
 const _secondId = 'Uffffffffffff';
 
+/// Send an insert hint through the authenticated websocket handler and decode
+/// the paint that a receiving tab sees. Postgres tests supply the real lookup.
+Future<Map<String, dynamic>> roomInsertPaintFrame({
+  required RoomMessageSnapshotLookupPort lookup,
+  required String beaconId,
+  required String messageId,
+  required String authorId,
+  required String recipientId,
+}) async {
+  final dependencies = _Dependencies();
+  final handler = _EntityChangeHarness(
+    Env(),
+    dependencies,
+    roomMessageSnapshotLookup: lookup,
+  );
+  addTearDown(handler.disposeEntityChanges);
+  final session = _RecordingSession();
+  await dependencies.authenticate(handler, session, recipientId);
+  session.sent.clear();
+
+  await handler.fanOutEntityChange({
+    'entity': 'room_message',
+    'id': beaconId,
+    'event': 'insert',
+    'actor_user_id': authorId,
+    'message_id': messageId,
+    'user_ids': [recipientId],
+  });
+
+  expect(session.sent, hasLength(1));
+  final frame = jsonDecode(session.sent.single! as String) as Map;
+  expect(frame['type'], 'subscription');
+  expect(frame['path'], 'entity_changes');
+  final payload = frame['payload'] as Map;
+  expect(payload['entity'], 'room_message');
+  expect(payload['event'], 'insert');
+  expect(payload['message_id'], messageId);
+  final paint = payload['message'] as Map<String, dynamic>;
+  expect(paint['id'], messageId);
+  expect(paint['authorId'], authorId);
+  return paint;
+}
+
 /// Production authenticated-session fan-out of one `entity_changes`
 /// notification to two signed-in tabs of its single recipient. The room_seen
 /// PG test feeds it the real NOTIFY.
@@ -829,6 +872,34 @@ void main() {
       },
     );
 
+    test(
+      'a human message insert explicitly carries no assistant mark',
+      () async {
+        const id = 'Rmanual0001';
+        const beaconId = 'Bmanual0001';
+        final lookup = MockRoomMessageSnapshotLookupPort();
+        when(
+          lookup.findEligibleInsert(messageId: id, beaconId: beaconId),
+        ).thenAnswer(
+          (_) async => RoomMessageSnapshot(
+            id: id,
+            beaconId: beaconId,
+            authorId: _actorId,
+            body: 'Sent from the app.',
+            createdAt: DateTime.utc(2026, 12, 15, 12),
+          ),
+        );
+        final paint = await roomInsertPaintFrame(
+          lookup: lookup,
+          beaconId: beaconId,
+          messageId: id,
+          authorId: _actorId,
+          recipientId: _affectedId,
+        );
+        expect(paint, containsPair('viaAgent', false));
+      },
+    );
+
     test('plain paint frame carries null fact keys', () async {
       final dependencies = _Dependencies();
       when(
@@ -1470,6 +1541,7 @@ void main() {
         expect(unauthenticated.sent, isEmpty);
       },
       timeout: const Timeout(Duration(minutes: 1)),
+      tags: ['timing'],
     );
 
     test(
@@ -1505,6 +1577,7 @@ void main() {
         );
       },
       timeout: const Timeout(Duration(minutes: 2)),
+      tags: ['timing'],
     );
   });
 }
@@ -1572,17 +1645,20 @@ final class _Dependencies {
 
 final class _EntityChangeHarness extends WebsocketSessionHandlerBase
     with WebsocketPathEntityChanges {
-  _EntityChangeHarness(Env env, _Dependencies dependencies)
-    : super(
-        env,
-        Logger('EntityChangeHarness'),
-        dependencies.authCase,
-        dependencies.userPresenceCase,
-        dependencies.friendshipLookup,
-        dependencies.coParticipantLookup,
-        dependencies.roomMessageSnapshotLookup,
-        dependencies.qaRealtimeSocketGate,
-      );
+  _EntityChangeHarness(
+    Env env,
+    _Dependencies dependencies, {
+    RoomMessageSnapshotLookupPort? roomMessageSnapshotLookup,
+  }) : super(
+         env,
+         Logger('EntityChangeHarness'),
+         dependencies.authCase,
+         dependencies.userPresenceCase,
+         dependencies.friendshipLookup,
+         dependencies.coParticipantLookup,
+         roomMessageSnapshotLookup ?? dependencies.roomMessageSnapshotLookup,
+         dependencies.qaRealtimeSocketGate,
+       );
 }
 
 final class _RecordingSession extends WebSocketSession {

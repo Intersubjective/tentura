@@ -6,6 +6,7 @@ typedef ConnectedAssistant = ({
   AgentGrant grant,
   String? clientName,
   bool verified,
+  int preapprovalCount,
 });
 
 final class AgentGrantsCase {
@@ -15,6 +16,7 @@ final class AgentGrantsCase {
 
   Future<List<ConnectedAssistant>> list(String userId) async {
     final grants = await _repository.listGrants(userId, includeRevoked: true);
+    final counts = await _repository.livePreapprovalCounts(userId);
     final clients = <String, ({String? name, bool verified})?>{};
     final assistants = <ConnectedAssistant>[];
     for (final grant in grants) {
@@ -23,6 +25,7 @@ final class AgentGrantsCase {
           .readClientPresentation(clientId);
       assistants.add((
         grant: grant,
+        preapprovalCount: counts[grant.consent.id] ?? 0,
         clientName: client?.name,
         verified: client?.verified ?? false,
       ));
@@ -35,15 +38,18 @@ final class AgentGrantsCase {
     String id,
     List<String> scopes,
     AgentGrantPolicy policy,
+    String version,
   ) async {
     if (!await _repository.narrowGrant(
       userId: userId,
       grantId: id,
       scopes: scopes,
       policy: policy,
+      version: version,
     )) {
       throw const IdWrongException(
-        description: 'Grant is unavailable or its scopes cannot be widened',
+        description:
+            'Grant has changed, is unavailable or its scopes cannot be widened',
       );
     }
     return true;

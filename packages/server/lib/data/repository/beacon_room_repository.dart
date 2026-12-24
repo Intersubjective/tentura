@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math' show min;
 
@@ -41,13 +42,45 @@ import 'participant_activity_sql.dart';
 import '../mapper/coordination_row_mappers.dart';
 import 'offer_accepted_dismissal_repository.dart';
 import 'published_child_lookup.dart';
+import 'room_message_media_cleanup.dart';
 
 /// Beacon Room messages + participants — Postgres via Drift.
 @LazySingleton(as: BeaconRoomRepositoryPort)
-class BeaconRoomRepository implements BeaconRoomRepositoryPort {
+class BeaconRoomRepository implements RoomFileUploadReservationPort {
   const BeaconRoomRepository(this._db);
 
   final TenturaDb _db;
+
+  static const _fileReservation = #roomFileUploadReservation;
+
+  @override
+  Future<T> withReservedFilePath<T>(
+    String key,
+    Future<T> Function(String path) uploadAndPublish,
+  ) async {
+    final token = generateId('A');
+    final reserved = await _db
+        .customSelect(
+          r'SELECT public.reserve_room_file_upload($1, $2) AS reserved',
+          variables: [Variable<String>(key), Variable<String>(token)],
+        )
+        .getSingle();
+    if (!reserved.read<bool>('reserved')) {
+      return uploadAndPublish('$key/$token');
+    }
+
+    try {
+      return await runZoned(
+        () => uploadAndPublish(key),
+        zoneValues: {_fileReservation: (key: key, token: token)},
+      );
+    } finally {
+      await _db.customStatement(
+        r'DELETE FROM public.room_file_upload WHERE token = $1',
+        [token],
+      );
+    }
+  }
 
   @override
   Future<Map<String, String>> postRootExcerpts(
@@ -109,7 +142,7 @@ WHERE b.id = ANY($2::text[]) AND b.kind = 1
   }) => _messagePage(
     beaconId: beaconId,
     threadItemId: threadItemId,
-    before: before,
+    before: before == null ? null : (createdAt: before, id: null),
     messageId: messageId,
     limit: limit,
     hideBlockedAuthorsFor: hideBlockedAuthorsFor,
@@ -119,7 +152,7 @@ WHERE b.id = ANY($2::text[]) AND b.kind = 1
   _messagePage({
     required String beaconId,
     required String? threadItemId,
-    required DateTime? before,
+    required RoomMessageCursor? before,
     required String? messageId,
     required int limit,
     required String? hideBlockedAuthorsFor,
@@ -163,10 +196,20 @@ WHERE b.id = ANY($2::text[]) AND b.kind = 1
             messageFilter(m) &
             blockFilter(m),
       )
-      ..orderBy([(m) => OrderingTerm.desc(m.createdAt)])
+      ..orderBy([
+        (m) => OrderingTerm.desc(m.createdAt),
+        (m) => OrderingTerm.desc(m.id),
+      ])
       ..limit(limit);
     if (before != null) {
-      query.where((m) => m.createdAt.isSmallerThanValue(PgDateTime(before)));
+      final at = PgDateTime(before.createdAt);
+      final id = before.id;
+      query.where((m) {
+        final older = m.createdAt.isSmallerThanValue(at);
+        return id == null
+            ? older
+            : older | (m.createdAt.equals(at) & m.id.isSmallerThanValue(id));
+      });
     }
     return query;
   }
@@ -281,11 +324,60 @@ WHERE b.id = ANY($2::text[]) AND b.kind = 1
   /// Filters private notices before applying the page limit.
   // DORMANT(item-threads): thread-scoped reply-parent lookup filter; always null in production (General is thread_item_id IS NULL).
   // Rooms are General-only (guard: beacon_room_message_general_only_guard, DiscussionScopeDisabledException); thread_item_id is always NULL for new rows. Do not design for this path. See #192.
+  @override
   Future<List<Map<String, Object?>>> listMessagesEnriched({
     required String beaconId,
     required String viewerUserId,
     String? threadItemId,
     DateTime? before,
+    String? messageId,
+    int limit = 50,
+  }) => listMessageHistory(
+    beaconId: beaconId,
+    viewerUserId: viewerUserId,
+    threadItemId: threadItemId,
+    before: before == null ? null : (createdAt: before, id: null),
+    messageId: messageId,
+    limit: limit,
+  );
+
+  @override
+  Future<List<RoomLink>> roomLinks({
+    required String beaconId,
+    required String viewerId,
+    required RoomLinkKind kind,
+    required int limit,
+    String? after,
+  }) async {
+    final messages = _db.beaconRoomMessages;
+    final query = _db.selectOnly(messages)
+      ..addColumns([messages.id, messages.linkedPollingId])
+      ..where(messages.beaconId.equals(beaconId))
+      ..where(messages.threadItemId.isNull())
+      ..where(_canReadNotice(viewerId))
+      ..where(switch (kind) {
+        RoomLinkKind.poll => messages.linkedPollingId.isNotNull(),
+        RoomLinkKind.baton => CustomExpression<bool>(
+          'beacon_room_message.id IN (SELECT message_id FROM public.beacon_room_baton '
+          'WHERE status IN (${BatonStatus.collecting.smallintValue}, ${BatonStatus.taken.smallintValue}))',
+        ),
+      })
+      ..orderBy([OrderingTerm.asc(messages.id)])
+      ..limit(limit);
+    if (after != null) query.where(messages.id.isBiggerThanValue(after));
+    return [
+      for (final row in await query.get())
+        if (row.read(messages.id) case final String id)
+          (messageId: id, pollId: row.read(messages.linkedPollingId)),
+    ];
+  }
+
+  @override
+  Future<List<Map<String, Object?>>> listMessageHistory({
+    required String beaconId,
+    required String viewerUserId,
+    String? threadItemId,
+    RoomMessageCursor? before,
     String? messageId,
     int limit = 50,
   }) async {
@@ -680,6 +772,7 @@ JOIN public.beacon_fact_card_revision r
         'authorId': m.authorId ?? '',
         'body': m.body,
         'createdAt': m.createdAt.dateTime.toUtc().toIso8601String(),
+        'viaAgent': m.viaAgent,
         'editedAt': m.editedAt?.dateTime.toUtc().toIso8601String(),
         'semanticMarker': m.semanticMarker,
         'systemMessageKind': m.systemMessageKind,
@@ -1212,6 +1305,29 @@ ORDER BY tier, user_id
     return sum / count;
   }
 
+  static const _agentWrite = #roomAgentWrite;
+
+  @override
+  Future<T> withAgentMessageWrite<T>({
+    required String grantId,
+    required ({String id, bool isEdit}) target,
+    required Future<T> Function() write,
+  }) => runZoned(
+    write,
+    zoneValues: {
+      _agentWrite: (target: target, grant: UuidValue.fromString(grantId)),
+    },
+  );
+
+  UuidValue? _grantForWrite(String? id, {required bool isEdit}) =>
+      switch (Zone.current[_agentWrite]) {
+        (:final ({String id, bool isEdit}) target, :final UuidValue grant)
+            when target.id == id && target.isEdit == isEdit =>
+          grant,
+        _ => null,
+      };
+
+  @override
   Future<BeaconRoomMessageRecord> insertRoomMessage({
     required String beaconId,
     required String authorId,
@@ -1273,6 +1389,13 @@ ORDER BY tier, user_id
     required int? quotedFactRevisionSeq,
     required String? clientMessageId,
   }) async {
+    final grant = _grantForWrite(
+      linkedPollingId != null ||
+              semanticMarker == BeaconRoomSemanticMarker.baton
+          ? beaconId
+          : clientMessageId,
+      isEdit: false,
+    );
     if (quotedFactCardId != null || quotedFactRevisionSeq != null) {
       // Plan §8.5: one insert-select; yields a row only for a live fact of the
       // same beacon with an existing revision seq, in the General scope.
@@ -1283,10 +1406,10 @@ INSERT INTO public.beacon_room_message
   (id, beacon_id, author_id, body, reply_to_message_id, thread_item_id,
    linked_next_move_id, linked_polling_id, semantic_marker, system_payload,
    mentions, mention_spans, quoted_fact_card_id, quoted_fact_revision_seq,
-   client_message_id, created_at)
+   client_message_id, created_at, via_agent, via_agent_grant_id)
 SELECT \$1::text, \$2::text, \$3::text, \$4::text, \$5::text, \$6::text,
        \$7::text, \$8::text, \$9::smallint, \$10::jsonb, \$11::text[],
-       \$12::jsonb, r.fact_card_id, r.seq, \$15::text, now()
+       \$12::jsonb, r.fact_card_id, r.seq, \$15::text, now(), \$16::uuid IS NOT NULL, \$16::uuid
 FROM public.beacon_fact_card f
 JOIN public.beacon_fact_card_revision r
   ON r.fact_card_id = f.id AND r.seq = \$14::integer
@@ -1314,6 +1437,7 @@ RETURNING *
               Variable<String>(quotedFactCardId),
               Variable<int>(quotedFactRevisionSeq),
               Variable<String>(clientMessageId),
+              Variable<String>(grant?.uuid),
             ],
           )
           .get();
@@ -1331,6 +1455,8 @@ RETURNING *
         id: id,
         beaconId: beaconId,
         authorId: Value(authorId),
+        viaAgent: Value(grant != null),
+        viaAgentGrantId: Value(grant),
         body: Value(body),
         replyToMessageId: Value(replyToMessageId),
         threadItemId: Value(threadItemId),
@@ -1348,6 +1474,7 @@ RETURNING *
   }
 
   /// Creates a poll room message and returns the enriched row map for the GraphQL response.
+  @override
   Future<Map<String, Object?>> insertAndEnrichPollMessage({
     required String beaconId,
     required String authorId,
@@ -1393,11 +1520,16 @@ RETURNING *
     required List<String> mentions,
     required List<Map<String, Object?>> mentionSpans,
   }) async {
+    final grant = _grantForWrite(messageId, isEdit: true);
     await _db.managers.beaconRoomMessages
         .filter((m) => m.id.equals(messageId))
         .update(
           (o) => o(
             body: Value(newBody),
+            viaAgent: grant == null ? const Value.absent() : const Value(true),
+            viaAgentGrantId: grant == null
+                ? const Value.absent()
+                : Value(grant),
             editedAt: Value(PgDateTime(DateTime.timestamp())),
             mentions: Value(mentions),
             mentionSpans: Value(mentionSpans),
@@ -1405,11 +1537,11 @@ RETURNING *
         );
   }
 
-  Future<void> deleteRoomMessage({required String messageId}) => _db
-      .managers
-      .beaconRoomMessages
-      .filter((m) => m.id.equals(messageId))
-      .delete();
+  @override
+  Future<void> deleteRoomMessage({required String messageId}) =>
+      _db.withJoinedTransaction(
+        () => deleteRoomMessagesWithMedia(_db, r'm.id = $1', [messageId]),
+      );
 
   Future<BeaconParticipantRecord?> findParticipant({
     required String beaconId,
@@ -2321,6 +2453,51 @@ LEFT JOIN LATERAL (
     };
   }
 
+  @override
+  Future<void> recordPostFirstOpen({
+    required String beaconId,
+    required String userId,
+    required DateTime at,
+  }) => _db.withMutatingUser(userId, () async {
+    // Only the winning insert can publish. The activity query shares the
+    // statement's original snapshot, so it tests opened *before* this insert.
+    await _db.customStatement(
+      '''
+WITH first_seen AS (
+  INSERT INTO public.beacon_room_seen
+    (user_id, beacon_id, thread_item_id, last_seen_at)
+  VALUES (\$1, \$2, NULL, \$3::timestamptz)
+  ON CONFLICT (user_id, beacon_id) WHERE thread_item_id IS NULL DO NOTHING
+  RETURNING user_id, beacon_id
+), field_seen AS (
+  INSERT INTO public.beacon_field_seen (user_id, beacon_id)
+  SELECT user_id, beacon_id FROM first_seen
+  ON CONFLICT (user_id, beacon_id) DO NOTHING
+)
+SELECT public.emit_realtime_entity_change(
+  'participant', opened.beacon_id, 'update', ARRAY(
+    SELECT recipient.user_id
+    FROM unnest(public.realtime_room_recipients(opened.beacon_id))
+      AS recipient(user_id)
+    WHERE NOT EXISTS (
+      SELECT 1 FROM public.beacon_forward_edge e
+      WHERE e.beacon_id = opened.beacon_id
+        AND e.recipient_id = recipient.user_id AND e.recipient_rejected
+    )
+  )
+)
+FROM first_seen opened
+JOIN public.beacon_participant p USING (beacon_id, user_id)
+WHERE NOT EXISTS (
+  SELECT 1
+  FROM (${participantActivitySql(beaconIdsSql: r'ARRAY[$2]::text[]')}) activity
+  WHERE activity.user_id = opened.user_id AND activity.active_at IS NOT NULL
+)
+''',
+      [userId, beaconId, at.toUtc().toIso8601String()],
+    );
+  });
+
   // DORMANT(item-threads): item-thread seen upsert branch when threadItemId is non-null.
   // Rooms are General-only (guard: beacon_room_message_general_only_guard, DiscussionScopeDisabledException); thread_item_id is always NULL for new rows. Do not design for this path. See #192.
   @override
@@ -2572,6 +2749,7 @@ ORDER BY seen.last_seen_at DESC
               .getSingleOrNull())
           ?.toRecord();
 
+  @override
   Future<BeaconRoomMessageRecord?> getRoomMessageByLinkedPollingId(
     String pollingId,
   ) async =>
@@ -2645,6 +2823,8 @@ ORDER BY seen.last_seen_at DESC
                   expression: e.createdAt,
                   mode: OrderingMode.desc,
                 ),
+                // Events of one transaction share their time.
+                (e) => OrderingTerm.desc(e.id),
               ])
               ..limit(limit))
             .get();
@@ -2952,6 +3132,7 @@ WHERE author_id = \$1 AND created_at >= \$2
     return rows.read<int>('c');
   }
 
+  @override
   Future<int> countAttachmentsForMessage(String messageId) async {
     final rows = await (_db.select(
       _db.beaconRoomMessageAttachments,
@@ -2959,6 +3140,7 @@ WHERE author_id = \$1 AND created_at >= \$2
     return rows.length;
   }
 
+  @override
   Future<BeaconRoomMessageAttachmentRecord?> getRoomMessageAttachmentById(
     String attachmentId,
   ) async => (await (_db.select(
@@ -2991,6 +3173,7 @@ WHERE author_id = \$1 AND created_at >= \$2
         .isNotEmpty;
   }
 
+  @override
   Future<void> insertRoomMessageAttachmentImage({
     required String attachmentId,
     required String messageId,
@@ -3025,6 +3208,7 @@ WHERE author_id = \$1 AND created_at >= \$2
         );
   });
 
+  @override
   Future<void> insertRoomMessageAttachmentFile({
     required String attachmentId,
     required String messageId,
@@ -3042,6 +3226,29 @@ WHERE author_id = \$1 AND created_at >= \$2
       sizeBytes: sizeBytes,
     )) {
       return;
+    }
+    if (Zone.current[_fileReservation] case (
+      :final String key,
+      :final String token,
+    ) when key == storagePath) {
+      // Hold the same key lock as the collector until the reference commits.
+      // An expired upload must never publish a path the collector can remove.
+      await _db.customStatement(
+        r'SELECT public.lock_private_object_gc_key($1)',
+        [key],
+      );
+      final reservation = await _db
+          .customSelect(
+            'SELECT token FROM public.room_file_upload '
+            r'WHERE token = $1 AND expires_at > clock_timestamp()',
+            variables: [Variable<String>(token)],
+          )
+          .getSingleOrNull();
+      if (reservation == null) {
+        throw const BeaconCreateException(
+          description: 'File upload expired; please retry',
+        );
+      }
     }
     await _db
         .into(_db.beaconRoomMessageAttachments)

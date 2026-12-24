@@ -21,10 +21,9 @@ class ConstellationRearrangePreviewBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
     final tt = context.tt;
-    final theme = Theme.of(context);
     final summary = Text(
       l10n.constellationRearrangePreview(movingCount),
-      style: TenturaText.status(theme.colorScheme.onSecondaryContainer),
+      style: TenturaText.status(tt.text),
     );
     final actions = [
       TextButton(
@@ -38,38 +37,36 @@ class ConstellationRearrangePreviewBar extends StatelessWidget {
         child: Text(l10n.planEditApply),
       ),
     ];
-    return Material(
-      color: theme.colorScheme.secondaryContainer,
-      child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: tt.screenHPadding,
-          vertical: tt.tightGap,
-        ),
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            if (windowClassForWidth(constraints.maxWidth) ==
-                WindowClass.compact) {
-              return Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  summary,
-                  OverflowBar(
-                    alignment: MainAxisAlignment.end,
-                    overflowAlignment: OverflowBarAlignment.end,
-                    children: actions,
-                  ),
-                ],
-              );
-            }
-            return Row(
+    return TenturaTechCard(
+      floating: true,
+      padding: EdgeInsets.symmetric(
+        horizontal: tt.screenHPadding,
+        vertical: tt.tightGap,
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (windowClassForWidth(constraints.maxWidth) ==
+              WindowClass.compact) {
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(child: summary),
-                ...actions,
+                summary,
+                OverflowBar(
+                  alignment: MainAxisAlignment.end,
+                  overflowAlignment: OverflowBarAlignment.end,
+                  children: actions,
+                ),
               ],
             );
-          },
-        ),
+          }
+          return Row(
+            children: [
+              Expanded(child: summary),
+              ...actions,
+            ],
+          );
+        },
       ),
     );
   }

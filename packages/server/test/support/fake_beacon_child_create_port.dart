@@ -27,6 +27,7 @@ class FakeBeaconChildCreatePort implements BeaconChildCreatePort {
     Coordinates? coordinates,
     String? addressLabel,
     required bool draft,
+    List<String> factIds = const [],
   }) => throw UnimplementedError();
 
   @override

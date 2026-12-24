@@ -37,6 +37,17 @@ mixin TimestampsFields on Table {
   ).clientDefault(() => PgDateTime(DateTime.timestamp()))();
 }
 
+/// Windowed attention sources must use the transaction start, not app time.
+mixin TransactionTimestampsFields on Table {
+  late final createdAt = customType(
+    PgTypes.timestampWithTimezone,
+  ).withDefault(const CustomExpression('now()'))();
+
+  late final updatedAt = customType(
+    PgTypes.timestampWithTimezone,
+  ).withDefault(const CustomExpression('now()'))();
+}
+
 mixin TickerFields on Table {
   late final Column<int> ticker = integer()
       .check(ticker.isBiggerOrEqualValue(0))

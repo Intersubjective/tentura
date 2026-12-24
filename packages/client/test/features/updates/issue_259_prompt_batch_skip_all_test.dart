@@ -5,11 +5,8 @@
 // sheet when nothing is pending.
 
 import 'dart:async';
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:logging/logging.dart';
@@ -28,6 +25,7 @@ import 'package:tentura/features/updates/ui/bloc/updates_feed_cubit.dart';
 import 'package:tentura/features/updates/ui/widget/prompt_batch_sheet.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../support/typography_expectations.dart';
 import '../../support/attention_case_factory.dart';
 import '../../support/attention_repository_fake_base.dart';
 import '../../support/noop_attention_actor_profiles.dart';
@@ -107,18 +105,6 @@ final class _SkipSetup implements InviteAcceptedSetupPort {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-/// The app font (Inter), as in beacon_surface_tabs_360_labels_test: the test
-/// font's 1 em glyphs are far wider than any real label, so fit is measured
-/// with the font the app ships.
-Future<void> _loadInter() async {
-  final loader = FontLoader('Inter');
-  for (final weight in const ['Regular', 'Medium', 'SemiBold', 'Bold']) {
-    final bytes = File('fonts/Inter-$weight.ttf').readAsBytesSync();
-    loader.addFont(Future.value(ByteData.sublistView(bytes)));
-  }
-  await loader.load();
 }
 
 const _subjects = ['s1', 's2', 's3', 's4'];
@@ -285,7 +271,7 @@ void _expectWholeLine(WidgetTester tester, String text) {
 }
 
 void main() {
-  setUpAll(_loadInter);
+  setUpAll(loadBundledBodyFont);
 
   for (final locale in const [Locale('en'), Locale('ru')]) {
     final l10n = lookupL10n(locale);

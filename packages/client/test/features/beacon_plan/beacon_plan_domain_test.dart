@@ -12,6 +12,7 @@ import 'package:tentura/features/beacon_plan/domain/exception/beacon_plan_except
 import 'package:tentura/features/beacon_plan/ui/bloc/plan_state.dart';
 import 'package:tentura/features/beacon_plan/ui/util/plan_presenter.dart';
 import 'package:tentura/ui/l10n/l10n_en.dart';
+import 'package:tentura/ui/util/date_format.dart';
 
 import 'beacon_plan_test_support.dart';
 
@@ -352,7 +353,6 @@ void main() {
       PlanListNow() => 'now',
       PlanListStep(:final step) => step.id,
       PlanEditStep(:final step) => step.id,
-      _ => 'other',
     };
 
     test('Plan tab shows one header for a day stored out of order', () {
@@ -441,7 +441,7 @@ void main() {
             } else if (item is PlanEditStep) {
               expect(current, isNotNull, reason: 'a timed step has a header');
               expect(
-                PlanDays.isSameDayLocal(current!.day, item.step.startAt!),
+                isSameLocalDay(current!.day, item.step.startAt!),
                 isTrue,
                 reason: 'every step sits under the header of its local day',
               );

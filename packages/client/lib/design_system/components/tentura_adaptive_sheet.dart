@@ -2,26 +2,36 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 
 import '../tentura_tokens.dart';
 import '../tentura_window_class.dart';
 import 'tentura_modal_bottom_sheet_route.dart';
+import 'tentura_modal_keyboard.dart';
+import 'tentura_sheet_dismiss_guard.dart';
 import 'tentura_sheet_snack_bar_host.dart';
 
 /// Shows app-owned modal content as a bottom sheet on compact windows and as a
-/// centered constrained dialog on regular/expanded windows.
+/// centered constrained dialog on regular/expanded windows (or an end-edge
+/// pane when [wideEndSheet] is set). [surfaceKey] identifies the visible
+/// sheet bounds, not the modal barrier.
 ///
 /// Compact sheets use [TenturaModalBottomSheetRoute] so drag-to-dismiss goes
 /// through [Navigator.maybePop] and respects [TenturaSheetDismissGuard].
+/// Set [alwaysBottomSheet] when the feature needs a bottom sheet on wide windows.
 /// Set [limitCompactHeight] to apply [maxHeightFraction] to the compact sheet
 /// as well, including its drag handle.
+/// Set [useBottomSafeArea] to reserve bottom system padding on compact sheets
+/// when [useSafeArea] is enabled.
 ///
 /// Escape closes the topmost sheet through [Navigator.maybePop] even when
 /// keyboard focus is outside it (as can happen on the web), unless
 /// [isDismissible] is false. On close, keyboard focus returns to
 /// the control that opened the sheet; a text field that held focus is not
 /// refocused (#403).
+///
+/// [focusDialogOnOpen] moves focus to the first control in the wide dialog
+/// when its content does not already own focus. Leave it off for sheets that
+/// manage their own initial focus or intentionally start on the route scope.
 ///
 /// [showSnackBars] gives the route its own messenger above the modal barrier.
 /// Feedback sent from the calling page after a sheet closes can reach another
@@ -36,14 +46,20 @@ import 'tentura_sheet_snack_bar_host.dart';
 Future<T?> showTenturaAdaptiveSheet<T>({
   required BuildContext context,
   required WidgetBuilder builder,
+  RouteSettings? routeSettings,
   bool isScrollControlled = true,
   bool showDragHandle = true,
   bool useRootNavigator = false,
   bool useSafeArea = true,
+  bool useBottomSafeArea = false,
   bool enableDrag = true,
   bool isDismissible = true,
   bool showSnackBars = false,
+  bool focusDialogOnOpen = false,
   double? maxWidth,
+  bool wideEndSheet = false,
+  bool alwaysBottomSheet = false,
+  Key? surfaceKey,
   double maxHeightFraction = 0.9,
   bool limitCompactHeight = false,
 }) async {
@@ -52,15 +68,17 @@ Future<T?> showTenturaAdaptiveSheet<T>({
   final navigator = Navigator.of(context, rootNavigator: useRootNavigator);
   final snackBarOwner = showSnackBars ? ModalRoute.of(context) : null;
   final T? result;
-  if (windowClass == WindowClass.compact) {
+  if (windowClass == WindowClass.compact || alwaysBottomSheet) {
     final localizations = MaterialLocalizations.of(context);
     result = await navigator.push<T>(
       TenturaModalBottomSheetRoute<T>(
+        settings: routeSettings,
         builder: (sheetContext) => _AbsorbTapsWhileClosing(
-          child: _EscapeDismissesSheet(
+          child: TenturaModalKeyboard(
             child: builder(sheetContext),
           ),
         ),
+        surfaceKey: surfaceKey,
         capturedThemes: InheritedTheme.capture(
           from: context,
           to: navigator.context,
@@ -73,31 +91,46 @@ Future<T?> showTenturaAdaptiveSheet<T>({
         enableDrag: enableDrag,
         isDismissible: isDismissible,
         useSafeArea: useSafeArea,
+        useBottomSafeArea: useBottomSafeArea,
         barrierLabel: localizations.scrimLabel,
         modalBarrierColor: Theme.of(context).bottomSheetTheme.modalBarrierColor,
       ),
     );
   } else {
     result = await showDialog<T>(
+      routeSettings: routeSettings,
+      requestFocus: focusDialogOnOpen ? true : null,
       context: context,
       useRootNavigator: useRootNavigator,
       barrierDismissible: isDismissible,
       builder: (dialogContext) {
         final tt = dialogContext.tt;
         final size = MediaQuery.sizeOf(dialogContext);
-        final resolvedMaxWidth = maxWidth ?? tt.contentMaxWidth ?? size.width;
+        final resolvedMaxWidth =
+            maxWidth ??
+            tt.contentMaxWidth ??
+            (wideEndSheet
+                ? tt.applyWindowClass(windowClass).contentMaxWidth
+                : null) ??
+            size.width;
         final maxHeight = size.height * maxHeightFraction;
         final child = builder(dialogContext);
 
         final dialog = _AbsorbTapsWhileClosing(
           child: SafeArea(
             child: Dialog(
+              alignment: wideEndSheet ? AlignmentDirectional.centerEnd : null,
+              insetPadding: wideEndSheet ? EdgeInsets.zero : null,
               child: ConstrainedBox(
+                key: surfaceKey,
                 constraints: BoxConstraints(
                   maxWidth: resolvedMaxWidth,
-                  maxHeight: maxHeight,
+                  maxHeight: wideEndSheet ? size.height : maxHeight,
                 ),
-                child: _EscapeDismissesSheet(child: child),
+                child: TenturaModalKeyboard(
+                  focusOnOpen: focusDialogOnOpen,
+                  child: child,
+                ),
               ),
             ),
           ),
@@ -112,7 +145,7 @@ Future<T?> showTenturaAdaptiveSheet<T>({
     );
   }
   _shieldTapsAfterClose(navigator);
-  _restoreFocusAfterSheet(trigger);
+  restoreTenturaModalFocus(trigger, clearIfUnavailable: true);
   return result;
 }
 
@@ -222,119 +255,4 @@ class _RenderAbsorbTapsWhileClosing extends RenderProxyBox {
   bool hitTest(BoxHitTestResult result, {required Offset position}) => _closing
       ? size.contains(position)
       : super.hitTest(result, position: position);
-}
-
-/// Returns keyboard focus to [trigger] when it is a still-mounted control;
-/// otherwise clears focus, so a text field focused before the sheet does not
-/// grab keys (or reopen the soft keyboard) after it closes.
-void _restoreFocusAfterSheet(FocusNode? trigger) {
-  final triggerContext = trigger?.context;
-  if (trigger != null &&
-      trigger is! FocusScopeNode &&
-      triggerContext != null &&
-      triggerContext.mounted &&
-      trigger.canRequestFocus &&
-      triggerContext.findAncestorStateOfType<EditableTextState>() == null) {
-    trigger.requestFocus();
-    return;
-  }
-  FocusManager.instance.primaryFocus?.unfocus();
-}
-
-/// Closes the enclosing sheet route on Escape, including when a focused
-/// control's Scaffold consumes DismissIntent. Focused editors reach the same
-/// dismissal through the DismissIntent action.
-class _EscapeDismissesSheet extends StatefulWidget {
-  const _EscapeDismissesSheet({required this.child});
-
-  final Widget child;
-
-  @override
-  State<_EscapeDismissesSheet> createState() => _EscapeDismissesSheetState();
-}
-
-class _EscapeDismissesSheetState extends State<_EscapeDismissesSheet> {
-  ModalRoute<Object?>? _route;
-
-  @override
-  void initState() {
-    super.initState();
-    HardwareKeyboard.instance.addHandler(_onKey);
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _route = ModalRoute.of(context);
-  }
-
-  @override
-  void dispose() {
-    HardwareKeyboard.instance.removeHandler(_onKey);
-    super.dispose();
-  }
-
-  bool _onKey(KeyEvent event) {
-    if (FocusScope.of(context, createDependency: false).hasFocus) {
-      return false;
-    }
-    return _dismissOnEscape(event);
-  }
-
-  bool _dismissOnEscape(KeyEvent event) {
-    if (event is! KeyDownEvent ||
-        event.logicalKey != LogicalKeyboardKey.escape ||
-        (FocusScope.of(context, createDependency: false).hasFocus &&
-            FocusManager.instance.primaryFocus?.context
-                    ?.findAncestorStateOfType<EditableTextState>() !=
-                null)) {
-      return false;
-    }
-    return _dismiss();
-  }
-
-  bool _dismiss() {
-    final route = _route;
-    final navigator = route?.navigator;
-    if (!mounted ||
-        route == null ||
-        navigator == null ||
-        !route.isCurrent ||
-        !route.barrierDismissible) {
-      return false;
-    }
-    // A nested navigator's current route can still be covered by a route
-    // pushed on an enclosing navigator.
-    var enclosingRoute = ModalRoute.of(navigator.context);
-    while (enclosingRoute != null) {
-      if (!enclosingRoute.isCurrent) return false;
-      final enclosingNavigator = enclosingRoute.navigator;
-      if (enclosingNavigator == null) return false;
-      enclosingRoute = ModalRoute.of(enclosingNavigator.context);
-    }
-    unawaited(navigator.maybePop());
-    return true;
-  }
-
-  @override
-  Widget build(BuildContext context) => Focus(
-    canRequestFocus: false,
-    // Descendants such as menus get the first chance to consume Escape.
-    onKeyEvent: (_, event) => _dismissOnEscape(event)
-        ? KeyEventResult.handled
-        : KeyEventResult.ignored,
-    // Override the host Scaffold's DismissIntent and the modal default, so
-    // focused editors also respect the enclosing navigator's route order.
-    child: Actions(
-      actions: {
-        DismissIntent: CallbackAction<DismissIntent>(
-          onInvoke: (_) {
-            _dismiss();
-            return null;
-          },
-        ),
-      },
-      child: widget.child,
-    ),
-  );
 }

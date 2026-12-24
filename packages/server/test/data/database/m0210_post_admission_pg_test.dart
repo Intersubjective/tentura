@@ -420,6 +420,19 @@ VALUES ('$_request', '$_addressee', $_roleHelper, $_accessAdmitted),
           await _sharedContexts(writer, _addressee, _otherAddressee),
           [_request],
         );
+
+        // Keep the Request and the peer's admission live: only the viewer
+        // loses membership. A fresh read must no longer disclose the title.
+        await writer.execute('''
+UPDATE public.beacon_participant SET room_access = $_accessLeft
+WHERE beacon_id = '$_request' AND user_id = '$_addressee'
+''');
+        expect(await _isMember(writer, _request, _addressee), isFalse);
+        expect(await _isMember(writer, _request, _otherAddressee), isTrue);
+        expect(
+          await _sharedContexts(writer, _addressee, _otherAddressee),
+          isEmpty,
+        );
       });
     });
   });

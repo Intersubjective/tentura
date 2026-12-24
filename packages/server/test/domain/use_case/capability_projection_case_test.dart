@@ -635,14 +635,41 @@ void main() {
     expect(rows, isEmpty);
   });
 
-  group('profile surface cap and filter', () {
-    test('keeps at most 3 outcome tags in priority order', () async {
-      const bob = 'bob';
+  group('profile surface', () {
+    const bob = 'bob';
+    const dave = 'dave';
+
+    OwnEvidenceRow own(String slug, EvidenceChannel channel) => OwnEvidenceRow(
+      subjectUserId: carol,
+      tagSlug: slug,
+      channel: channel,
+    );
+
+    WitnessCellRow cell(
+      String slug, {
+      double outcome = 0,
+      double seed = 0,
+      String witness = bob,
+      String subject = carol,
+    }) => WitnessCellRow(
+      observerUserId: witness,
+      subjectUserId: subject,
+      tagSlug: slug,
+      eOut: outcome,
+      eSeed: seed,
+      m: 1.0,
+    );
+
+    void stubEvidence({
+      List<OwnEvidenceRow> personal = const [],
+      List<WitnessCellRow> cells = const [],
+    }) {
       when(
         witnessWindow.cachedWindow(egoId: ego, normalizedContext: ctx),
       ).thenAnswer(
         (_) async => [
-          const WitnessWeight(witnessUserId: bob, m: 1.0, admitted: true),
+          for (final id in cells.map((c) => c.observerUserId).toSet())
+            WitnessWeight(witnessUserId: id, m: 1.0, admitted: true),
         ],
       );
       when(
@@ -651,121 +678,326 @@ void main() {
           tagSlugs: anyNamed('tagSlugs'),
           admittedWitnesses: anyNamed('admittedWitnesses'),
         ),
-      ).thenAnswer(
-        (_) async => [
-          const WitnessCellRow(
-            observerUserId: bob,
-            subjectUserId: carol,
-            tagSlug: 'alpha',
-            eOut: 0.50,
-            eSeed: 0,
-            m: 1.0,
-          ),
-          const WitnessCellRow(
-            observerUserId: bob,
-            subjectUserId: carol,
-            tagSlug: 'beta',
-            eOut: 0.40,
-            eSeed: 0,
-            m: 1.0,
-          ),
-          const WitnessCellRow(
-            observerUserId: bob,
-            subjectUserId: carol,
-            tagSlug: 'gamma',
-            eOut: 0.35,
-            eSeed: 0,
-            m: 1.0,
-          ),
-          const WitnessCellRow(
-            observerUserId: bob,
-            subjectUserId: carol,
-            tagSlug: 'delta',
-            eOut: 0.31,
-            eSeed: 0,
-            m: 1.0,
-          ),
-          const WitnessCellRow(
-            observerUserId: bob,
-            subjectUserId: carol,
-            tagSlug: 'seed_only',
-            eOut: 0,
-            eSeed: 0.30,
-            m: 1.0,
-          ),
-        ],
-      );
+      ).thenAnswer((invocation) async {
+        // Like the real port, only return cells for the requested witnesses.
+        final admitted = invocation.namedArguments[#admittedWitnesses]
+            as List<WitnessWeight>;
+        final ids = admitted.map((w) => w.witnessUserId).toSet();
+        return cells.where((c) => ids.contains(c.observerUserId)).toList();
+      });
       when(
         ownEvidencePort.fetchOwnEvidence(
           egoId: ego,
           subjectIds: anyNamed('subjectIds'),
           tagSlugs: anyNamed('tagSlugs'),
         ),
-      ).thenAnswer(
-        (_) async => [
-          const OwnEvidenceRow(
-            subjectUserId: carol,
-            tagSlug: 'own_tag',
-            channel: EvidenceChannel.outcome,
-          ),
-          const OwnEvidenceRow(
-            subjectUserId: carol,
-            tagSlug: 'routing_tag',
-            channel: EvidenceChannel.seed,
-          ),
+      ).thenAnswer((_) async => personal);
+    }
+
+    Future<List<(String, ProjectionTier)>> profile() async {
+      final rows = await case_.subjectiveTags(actorId: ego, targetId: carol);
+      expect(rows.map((r) => r.subjectUserId), everyElement(carol));
+      return rows.map((r) => (r.tagSlug, r.tier)).toList();
+    }
+
+    test('subjectiveTags ranks both outcome tiers before both routing tiers',
+        () async {
+      stubEvidence(
+        personal: [
+          own('pets', EvidenceChannel.seed),
+          own('transport', EvidenceChannel.outcome),
+        ],
+        cells: [
+          cell('calls', outcome: kCapThetaOut - 0.01, seed: kCapThetaSeed),
+          cell('storage', outcome: kCapThetaOut),
         ],
       );
 
-      final profileRows = await case_.project(
+      expect(await profile(), [
+        ('transport', ProjectionTier.ownOutcome),
+        ('storage', ProjectionTier.networkOutcome),
+        ('pets', ProjectionTier.ownRouting),
+        ('calls', ProjectionTier.networkSeed),
+      ]);
+    });
+
+    test('orders network outcomes by descending score, ties and own '
+        'routing by slug', () async {
+      stubEvidence(
+        personal: [
+          own('zeta', EvidenceChannel.seed),
+          own('eta', EvidenceChannel.seed),
+        ],
+        cells: [
+          cell('beta', outcome: 0.40),
+          cell('gamma', outcome: 0.50),
+          cell('alpha', outcome: 0.50),
+        ],
+      );
+
+      final rows = await case_.project(
         egoId: ego,
         subjectIds: [carol],
-        tagSlugs: [
-          'own_tag',
-          'routing_tag',
-          'alpha',
-          'beta',
-          'gamma',
-          'delta',
-          'seed_only',
-        ],
+        tagSlugs: ['beta', 'gamma', 'alpha', 'zeta', 'eta'],
         normalizedContext: ctx,
         surface: ProjectionSurface.profile,
       );
+      expect(rows.map((r) => (r.tagSlug, r.tier)), [
+        ('alpha', ProjectionTier.networkOutcome),
+        ('gamma', ProjectionTier.networkOutcome),
+        ('beta', ProjectionTier.networkOutcome),
+        ('eta', ProjectionTier.ownRouting),
+        ('zeta', ProjectionTier.ownRouting),
+      ]);
+    });
 
-      expect(profileRows, hasLength(kCapMaxTagsPerSubjectBeacon));
-      expect(
-        profileRows.map((r) => r.tagSlug).toList(),
-        ['own_tag', 'alpha', 'beta'],
-      );
-      expect(profileRows.every((r) => r.tier == ProjectionTier.ownOutcome ||
-          r.tier == ProjectionTier.networkOutcome), isTrue);
-
-      final bandRows = await case_.project(
-        egoId: ego,
-        subjectIds: [carol],
-        tagSlugs: [
-          'own_tag',
-          'routing_tag',
-          'alpha',
-          'beta',
-          'gamma',
-          'delta',
-          'seed_only',
+    test('fills six slots in priority order, retaining the strongest '
+        'outcomes and leaving the forward band uncapped', () async {
+      stubEvidence(
+        personal: [
+          own('own_tag', EvidenceChannel.outcome),
+          own('routing_tag', EvidenceChannel.seed),
         ],
-        normalizedContext: ctx,
-        surface: ProjectionSurface.forwardBand,
+        cells: [
+          cell('alpha', outcome: 0.50),
+          cell('beta', outcome: 0.40),
+          cell('gamma', outcome: 0.35),
+          cell('delta', outcome: 0.31),
+          cell('seed_only', seed: 0.30),
+        ],
       );
 
+      Future<List<ScoredProjection>> project(ProjectionSurface surface) =>
+          case_.project(
+            egoId: ego,
+            subjectIds: [carol],
+            tagSlugs: [
+              'own_tag',
+              'routing_tag',
+              'alpha',
+              'beta',
+              'gamma',
+              'delta',
+              'seed_only',
+            ],
+            normalizedContext: ctx,
+            surface: surface,
+          );
+
+      final bandRows = await project(ProjectionSurface.forwardBand);
+      expect(bandRows, hasLength(7));
       expect(
-        bandRows.any((r) => r.tier == ProjectionTier.ownRouting),
-        isTrue,
+        bandRows.map((r) => r.tier),
+        containsAll([ProjectionTier.ownRouting, ProjectionTier.networkSeed]),
       );
-      expect(
-        bandRows.any((r) => r.tier == ProjectionTier.networkSeed),
-        isTrue,
-      );
+      final profileRows = await project(ProjectionSurface.profile);
+      expect(profileRows, hasLength(6));
+      expect(profileRows.map((r) => (r.tagSlug, r.tier)), [
+        ('own_tag', ProjectionTier.ownOutcome),
+        ('alpha', ProjectionTier.networkOutcome),
+        ('beta', ProjectionTier.networkOutcome),
+        ('gamma', ProjectionTier.networkOutcome),
+        ('delta', ProjectionTier.networkOutcome),
+        ('routing_tag', ProjectionTier.ownRouting),
+      ]);
       expect(bandRows.length, greaterThan(profileRows.length));
     });
+
+    test('caps each subject separately after tier ordering while the '
+        'forward band keeps all eight tags per subject', () async {
+      const other = 'other_subject';
+      stubEvidence(
+        personal: [
+          own('tools', EvidenceChannel.seed),
+          own('writing', EvidenceChannel.outcome),
+          own('repair', EvidenceChannel.seed),
+          own('transport', EvidenceChannel.outcome),
+        ],
+        cells: [
+          cell('food', seed: 0.50),
+          cell('calls', seed: 0.30),
+          cell('pets', outcome: 0.40),
+          cell('storage', outcome: 0.50),
+          // Two seeds fit for this subject, chosen by slug rather than score.
+          cell('writing', subject: other, seed: 0.70),
+          cell('tools', subject: other, seed: 0.60),
+          cell('food', subject: other, seed: 0.50),
+          cell('calls', subject: other, seed: 0.30),
+          cell('storage', subject: other, outcome: 0.35),
+          cell('pets', subject: other, outcome: 0.40),
+          cell('repair', subject: other, outcome: 0.45),
+          cell('transport', subject: other, outcome: 0.50),
+        ],
+      );
+
+      Future<List<ScoredProjection>> project(ProjectionSurface surface) =>
+          case_.project(
+            egoId: ego,
+            subjectIds: [carol, other],
+            tagSlugs: [
+              'calls',
+              'food',
+              'pets',
+              'repair',
+              'storage',
+              'tools',
+              'transport',
+              'writing',
+            ],
+            normalizedContext: ctx,
+            surface: surface,
+          );
+
+      const carolTopSix = [
+        ('transport', ProjectionTier.ownOutcome),
+        ('writing', ProjectionTier.ownOutcome),
+        ('storage', ProjectionTier.networkOutcome),
+        ('pets', ProjectionTier.networkOutcome),
+        ('repair', ProjectionTier.ownRouting),
+        ('tools', ProjectionTier.ownRouting),
+      ];
+      const otherTopSix = [
+        ('transport', ProjectionTier.networkOutcome),
+        ('repair', ProjectionTier.networkOutcome),
+        ('pets', ProjectionTier.networkOutcome),
+        ('storage', ProjectionTier.networkOutcome),
+        ('calls', ProjectionTier.networkSeed),
+        ('food', ProjectionTier.networkSeed),
+      ];
+      Iterable<(String, ProjectionTier)> tagsFor(
+        List<ScoredProjection> rows,
+        String subject,
+      ) => rows
+          .where((r) => r.subjectUserId == subject)
+          .map((r) => (r.tagSlug, r.tier));
+
+      final band = await project(ProjectionSurface.forwardBand);
+      expect(
+        tagsFor(band, carol),
+        unorderedEquals([
+          ...carolTopSix,
+          ('calls', ProjectionTier.networkSeed),
+          ('food', ProjectionTier.networkSeed),
+        ]),
+      );
+      expect(
+        tagsFor(band, other),
+        unorderedEquals([
+          ...otherTopSix,
+          ('tools', ProjectionTier.networkSeed),
+          ('writing', ProjectionTier.networkSeed),
+        ]),
+      );
+
+      final rows = await project(ProjectionSurface.profile);
+      expect(tagsFor(rows, carol), carolTopSix);
+      expect(tagsFor(rows, other), otherTopSix);
+    });
+
+    test('routing mutes hide both network channels but preserve own '
+        'outcomes and forwards', () async {
+      stubEvidence(
+        personal: [
+          own('transport', EvidenceChannel.outcome),
+          own('tools', EvidenceChannel.seed),
+        ],
+        cells: [
+          cell('pets', outcome: 0.40, seed: 0.35),
+          cell('food', seed: 0.35),
+          cell('tools', outcome: 0.40),
+          cell('calls', seed: 0.35),
+        ],
+      );
+      when(routingMute.mutedSlugsFor(subjectIds: [carol])).thenAnswer(
+        (_) async => {carol: {'pets', 'food', 'transport', 'tools'}},
+      );
+
+      expect(await profile(), [
+        ('transport', ProjectionTier.ownOutcome),
+        ('tools', ProjectionTier.ownRouting),
+        ('calls', ProjectionTier.networkSeed),
+      ]);
+    });
+
+    test('tombstones suppress all four sources without hiding other seeds',
+        () async {
+      stubEvidence(
+        personal: [
+          own('transport', EvidenceChannel.outcome),
+          own('tools', EvidenceChannel.seed),
+        ],
+        cells: [
+          cell('tools', seed: 0.35),
+          cell('pets', outcome: 0.40),
+          cell('food', seed: 0.35),
+          cell('calls', seed: 0.35),
+        ],
+      );
+      when(
+        ownEvidencePort.fetchTombstones(egoId: ego, subjectIds: [carol]),
+      ).thenAnswer(
+        (_) async => [
+          for (final slug in ['transport', 'tools', 'pets', 'food'])
+            TombstoneRef(subjectUserId: carol, tagSlug: slug),
+        ],
+      );
+
+      expect(await profile(), [('calls', ProjectionTier.networkSeed)]);
+    });
+
+    for (final pair in [(ego, bob), (bob, carol)]) {
+      test('a block between $pair removes only the blocked witness', () async {
+        stubEvidence(
+          cells: [
+            cell('pets', outcome: 0.40),
+            cell('food', seed: 0.35),
+            cell('calls', seed: 0.35, witness: dave),
+          ],
+        );
+        when(
+          pairBlockQuery.blockedPairsAmong(userIds: anyNamed('userIds')),
+        ).thenAnswer((invocation) async {
+          final ids = invocation.namedArguments[#userIds] as Set<String>;
+          return {if (ids.containsAll([pair.$1, pair.$2])) pair};
+        });
+
+        expect(await profile(), [('calls', ProjectionTier.networkSeed)]);
+      });
+    }
+
+    for (final blocked in [true, false]) {
+      final reason = blocked ? 'blocked' : 'not mutually visible';
+      test('a $reason profile hides routing tags without reading evidence '
+          'until access is granted', () async {
+        stubEvidence(
+          personal: [own('transport', EvidenceChannel.seed)],
+          cells: [cell('calls', seed: 0.35)],
+        );
+        if (blocked) {
+          when(userBlock.isBlockedPair(a: ego, b: carol))
+              .thenAnswer((_) async => true);
+        } else {
+          when(
+            personVisibility.mutuallyVisiblePeerIds(
+              viewerId: ego,
+              peerIds: [carol],
+              context: ctx,
+            ),
+          ).thenAnswer((_) async => <String>{});
+        }
+
+        expect(await profile(), isEmpty);
+        verifyZeroInteractions(witnessWindow);
+        verifyZeroInteractions(cellPort);
+        verifyZeroInteractions(ownEvidencePort);
+
+        stubPermissiveTargetAuth();
+        expect(await profile(), [
+          ('transport', ProjectionTier.ownRouting),
+          ('calls', ProjectionTier.networkSeed),
+        ]);
+      });
+    }
   });
 
   test('own outcome evidence overrides network outcome on same tag', () async {

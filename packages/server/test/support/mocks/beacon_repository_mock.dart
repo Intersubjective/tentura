@@ -372,6 +372,14 @@ class BeaconRepositoryMock implements BeaconRepositoryPort {
   ) async => const [];
 
   @override
+  Future<({String body, List<UploadedRoomAttachment> attachments})> postContent(
+    String beaconId,
+  ) async => (
+    body: storageById[beaconId]?.description ?? '',
+    attachments: const <UploadedRoomAttachment>[],
+  );
+
+  @override
   Future<String> insertPostDraftAttachment({
     required String beaconId,
     required UploadedRoomAttachment upload,

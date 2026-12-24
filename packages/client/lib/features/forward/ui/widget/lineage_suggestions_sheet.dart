@@ -112,23 +112,9 @@ class _PreviewBody extends StatelessWidget {
       );
     }
     if (state.rows.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.history,
-              size: context.tt.iconSize * 2,
-              color: context.tt.textMuted,
-            ),
-            SizedBox(height: context.tt.rowGap),
-            Text(
-              l10n.beaconLineagePreviewEmpty,
-              textAlign: TextAlign.center,
-              style: TenturaText.bodySmall(context.tt.textMuted),
-            ),
-          ],
-        ),
+      return TenturaEmptyState(
+        icon: Icons.history,
+        title: l10n.beaconLineagePreviewEmpty,
       );
     }
     return ListView.separated(

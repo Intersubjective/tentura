@@ -174,6 +174,7 @@ HelpOfferWithCoordinationRow _row({
   offerKind: 0,
   isDirectAuthorForward: false,
   authorSeenAt: null,
+  backupDecisionPending: null,
 );
 
 void main() {

@@ -148,7 +148,9 @@ void main() {
       await tester.tap(_toggle);
       await tester.pumpAndSettle();
       final l10n = L10n.of(tester.element(_toggle))!;
-      await tester.tap(find.widgetWithText(TextButton, l10n.removeFromMyField));
+      await tester.tap(
+        find.widgetWithText(FilledButton, l10n.removeFromMyField),
+      );
       await tester.pumpAndSettle();
 
       expect(h.trust.likes.amounts, [0]);

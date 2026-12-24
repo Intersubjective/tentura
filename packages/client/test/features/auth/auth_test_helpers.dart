@@ -84,6 +84,18 @@ class TestSettingsRepository implements SettingsRepositoryPort {
   final List<String>? order;
 
   @override
+  Future<bool> getMapsAndLocationEnabled() async => false;
+
+  @override
+  Future<void> setMapsAndLocationEnabled(bool value) async {}
+
+  @override
+  Future<bool> getPushNotificationsEnabled() async => false;
+
+  @override
+  Future<void> setPushNotificationsEnabled(bool value) async {}
+
+  @override
   Future<String?> getAppId() async => null;
 
   @override
@@ -122,6 +134,17 @@ class TestSettingsRepository implements SettingsRepositoryPort {
 
   @override
   Future<void> setNotificationPromptDismissed(bool value) async {}
+
+  bool _assistantConnectionHintDismissed = false;
+
+  @override
+  Future<bool> getAssistantConnectionHintDismissed() async =>
+      _assistantConnectionHintDismissed;
+
+  @override
+  Future<void> setAssistantConnectionHintDismissed(bool value) async {
+    _assistantConnectionHintDismissed = value;
+  }
 }
 
 AuthCase buildTestAuthCase(

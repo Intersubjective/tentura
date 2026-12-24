@@ -259,33 +259,15 @@ class _InviteAcceptedSetupSheetState extends State<InviteAcceptedSetupSheet>
                       }
                       _headerDragDistance = 0;
                     },
-                    child: Padding(
-                      padding: EdgeInsets.only(
-                        left: tt.tightGap,
-                        right: tt.tightGap,
-                        top: tt.rowGap,
+                    child: TenturaSheetHeader(
+                      title: l10n.inviteAcceptedSetupTitle,
+                      leading: Icon(
+                        Icons.drag_handle_outlined,
+                        color: tt.textMuted,
                       ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.drag_handle_outlined,
-                            color: tt.textMuted,
-                          ),
-                          SizedBox(width: tt.tightGap),
-                          Expanded(
-                            child: Text(
-                              l10n.inviteAcceptedSetupTitle,
-                              style: TenturaText.title(colors.onSurface),
-                            ),
-                          ),
-                          IconButton(
-                            key: TestIds.key(TestIds.inviteAcceptedSetupClose),
-                            tooltip: l10n.buttonClose,
-                            onPressed: _busy ? null : _requestClose,
-                            icon: const Icon(Icons.close_outlined),
-                          ),
-                        ],
-                      ),
+                      closeKey: TestIds.key(TestIds.inviteAcceptedSetupClose),
+                      closeEnabled: !_busy,
+                      onClose: _requestClose,
                     ),
                   ),
                   Flexible(

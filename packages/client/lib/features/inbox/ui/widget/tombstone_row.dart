@@ -99,7 +99,7 @@ class TombstoneRow extends StatelessWidget {
     final localCreatedAt = receipt.createdAt.toLocal();
     // #189: the card's short age, so a tombstone and the card beside it
     // read the same way; both follow the shared clock (#532).
-    String age() => cardRelativeAge(
+    String age() => relativeOrDate(
       when: receipt.createdAt,
       now: RelativeTimestampTicker.now(),
       l10n: l10n,
@@ -163,15 +163,8 @@ class TombstoneRow extends StatelessWidget {
                               SizedBox(width: tt.iconTextGap),
                               Padding(
                                 padding: EdgeInsets.only(top: tt.tightGap),
-                                child: DecoratedBox(
+                                child: const TenturaUnreadDot(
                                   key: TombstoneRow.unreadDotKey,
-                                  decoration: BoxDecoration(
-                                    color: tt.info,
-                                    shape: BoxShape.circle,
-                                  ),
-                                  child: SizedBox.square(
-                                    dimension: tt.unreadDotSize,
-                                  ),
                                 ),
                               ),
                             ],
@@ -251,7 +244,8 @@ class TombstoneRow extends StatelessWidget {
                 SizedBox(width: tt.tightGap),
                 Transform.translate(
                   offset: Offset(0, -tt.cardPadding.top / 2),
-                  child: _DismissControl(
+                  child: TenturaDismissButton(
+                    key: dismissKey,
                     label: l10n.attentionEventDismiss,
                     onPressed: onDismiss,
                   ),
@@ -285,36 +279,6 @@ class _NoForwarderGlyph extends StatelessWidget {
           Icons.campaign_outlined,
           size: tt.iconSize * 0.8,
           color: tt.textMuted,
-        ),
-      ),
-    );
-  }
-}
-
-class _DismissControl extends StatelessWidget {
-  const _DismissControl({required this.label, required this.onPressed});
-
-  final String label;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final tt = context.tt;
-    return SizedBox(
-      key: TombstoneRow.dismissKey,
-      width: kMinInteractiveDimension,
-      height: kMinInteractiveDimension,
-      // #416: the icon label is the one announcement; the tooltip is for
-      // the mouse only.
-      child: Tooltip(
-        message: label,
-        excludeFromSemantics: true,
-        child: IconButton(
-          onPressed: onPressed,
-          iconSize: tt.iconSize,
-          padding: EdgeInsets.zero,
-          color: tt.textFaint,
-          icon: Icon(Icons.close, semanticLabel: label),
         ),
       ),
     );

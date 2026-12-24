@@ -4,13 +4,13 @@ import 'tentura_sheet_snack_bar_host.dart';
 
 /// Modal bottom sheet route that dismisses via [Navigator.maybePop].
 ///
-/// Stock [showModalBottomSheet] calls [Navigator.pop] from the sheet's
-/// `onClosing` (drag / handle), which bypasses [PopScope] and
-/// [TenturaSheetDismissGuard]. This route keeps drag enabled while still
-/// honoring `canPop: false`.
+/// Stock [showModalBottomSheet] calls [Navigator.pop] when a drag closes the
+/// sheet. This route keeps drag enabled and honors dismissal guards registered
+/// with [PopScope].
 class TenturaModalBottomSheetRoute<T> extends PopupRoute<T> {
   TenturaModalBottomSheetRoute({
     required this.builder,
+    this.surfaceKey,
     this.capturedThemes,
     this.isScrollControlled = true,
     this.scrollControlDisabledMaxHeightRatio = 9.0 / 16.0,
@@ -19,6 +19,7 @@ class TenturaModalBottomSheetRoute<T> extends PopupRoute<T> {
     this.enableDrag = true,
     this.isDismissible = true,
     this.useSafeArea = true,
+    this.useBottomSafeArea = false,
     this.showSnackBars = false,
     this.snackBarOwner,
     this.barrierLabel,
@@ -27,6 +28,7 @@ class TenturaModalBottomSheetRoute<T> extends PopupRoute<T> {
   });
 
   final WidgetBuilder builder;
+  final Key? surfaceKey;
   final CapturedThemes? capturedThemes;
   final bool isScrollControlled;
   final double scrollControlDisabledMaxHeightRatio;
@@ -35,6 +37,7 @@ class TenturaModalBottomSheetRoute<T> extends PopupRoute<T> {
   final bool enableDrag;
   final bool isDismissible;
   final bool useSafeArea;
+  final bool useBottomSafeArea;
   final bool showSnackBars;
   final ModalRoute<dynamic>? snackBarOwner;
   final Color? modalBarrierColor;
@@ -58,7 +61,10 @@ class TenturaModalBottomSheetRoute<T> extends PopupRoute<T> {
 
   @override
   AnimationController createAnimationController() {
-    assert(_animationController == null);
+    assert(
+      _animationController == null,
+      'The bottom sheet animation controller must be created once per route.',
+    );
     _animationController = BottomSheet.createAnimationController(navigator!);
     return _animationController!;
   }
@@ -70,6 +76,7 @@ class TenturaModalBottomSheetRoute<T> extends PopupRoute<T> {
     Animation<double> secondaryAnimation,
   ) {
     final sheet = BottomSheet(
+      key: surfaceKey,
       animationController: _animationController,
       enableDrag: enableDrag,
       showDragHandle: showDragHandle,
@@ -81,8 +88,8 @@ class TenturaModalBottomSheetRoute<T> extends PopupRoute<T> {
       builder: builder,
     );
 
-    Widget content = useSafeArea
-        ? SafeArea(bottom: false, child: sheet)
+    var content = useSafeArea
+        ? SafeArea(bottom: useBottomSafeArea, child: sheet)
         : MediaQuery.removePadding(
             context: context,
             removeTop: true,

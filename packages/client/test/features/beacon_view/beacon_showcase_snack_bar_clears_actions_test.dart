@@ -5,7 +5,6 @@ import 'package:tentura_root/domain/entity/beacon_access.dart';
 
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/beacon_lobby/domain/use_case/beacon_lobby_case.dart';
-import 'package:tentura/features/beacon_view/ui/widget/beacon_hud_action_button.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_showcase_surface.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 
@@ -62,22 +61,26 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Finder pageAction(String label) => find.descendant(
+  Finder pageAction(Type button, String label) => find.descendant(
     of: find.byType(BeaconShowcaseSurface),
-    matching: find.widgetWithText(BeaconHudActionButton, label),
+    matching: find.widgetWithText(button, label),
   );
 
   for (final (name, size) in [
     ('phone', kBeaconViewHarnessCompact),
     ('desktop', kBeaconViewHarnessExpanded),
   ]) {
-    testWidgets('$name: the Help offered nudge sits above the page Forward '
-        'and Offer help buttons', (tester) async {
+    testWidgets('$name: the Help offered nudge leaves the page Forward '
+        'and Offer help buttons reachable', (tester) async {
       await pumpShowcase(tester, size: size);
       expect(find.byType(BeaconShowcaseSurface), findsOneWidget);
-      // Precondition: the page's own bottom actions are showing.
-      expect(pageAction('Forward'), findsOneWidget);
-      expect(pageAction('Offer help'), findsOneWidget);
+      final buttons = [
+        pageAction(TextButton, 'Forward'),
+        pageAction(FilledButton, 'Offer help'),
+      ];
+      for (final button in buttons) {
+        expect(button, findsOneWidget);
+      }
 
       // Shown as the help-offer flow shows it: a bar with its own Forward.
       showSnackBar(
@@ -88,16 +91,19 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 750));
 
-      expectSnackBarClearsButton(
-        tester,
-        message: nudge,
-        button: pageAction('Forward'),
-      );
-      expectSnackBarClearsButton(
-        tester,
-        message: nudge,
-        button: pageAction('Offer help'),
-      );
+      if (size == kBeaconViewHarnessCompact) {
+        for (final button in buttons) {
+          expectSnackBarClearsButton(tester, message: nudge, button: button);
+        }
+      } else {
+        // Desktop actions are inline, not at the bottom of the viewport.
+        expectSnackBarAtDefaultPlacement(tester, message: nudge);
+        final bar = visibleSnackBarRect(tester);
+        for (final button in buttons) {
+          expect(bar.overlaps(tester.getRect(button)), isFalse);
+          expect(button.hitTestable(), findsOneWidget);
+        }
+      }
     });
   }
 }

@@ -424,11 +424,13 @@ final class AttentionRepository implements AttentionRepositoryPort {
     if (source.first == 'phantomJoined') {
       return PersonJoinedNotice(phantomId: phantomId);
     }
-    final name = decoded['displayName'];
+    String? name(Object? value) =>
+        value is String && value.trim().isNotEmpty ? value : null;
     return PersonMergedNotice(
       phantomId: phantomId,
       mergeId: source.last,
-      displayName: name is String && name.trim().isNotEmpty ? name : null,
+      displayName: name(decoded['displayName']),
+      linkedDisplayName: name(decoded['linkedDisplayName']),
     );
   }
 

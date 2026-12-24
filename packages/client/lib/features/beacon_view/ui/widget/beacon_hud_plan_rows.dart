@@ -5,6 +5,7 @@ import 'package:tentura/domain/coordination/beacon_you_plan_slots.dart';
 import 'package:tentura/features/beacon_plan/domain/entity/beacon_plan.dart';
 import 'package:tentura/features/beacon_plan/ui/util/plan_presenter.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/util/date_format.dart';
 import 'package:tentura/ui/util/relative_time.dart';
 import 'package:tentura/ui/widget/beacon_hud_metadata_composer.dart';
 import 'package:tentura/ui/widget/beacon_hud_metadata_table.dart';
@@ -173,7 +174,7 @@ BeaconHudPlanRows buildBeaconHudPlanRows(
 
 /// `10:00` today, `сб, 12 окт. 10:00` on another day (viewer's zone).
 String planHudTime(DateTime t, DateTime now, String localeName) =>
-    PlanDays.isSameDayLocal(t, now)
+    isSameLocalDay(t, now)
     ? planTime(t, localeName)
     : planDayTime(t, localeName);
 
@@ -294,7 +295,7 @@ class _StepBody extends StatelessWidget {
           children: [
             TextSpan(
               text: '$label  ',
-              style: TenturaText.typeLabel(tt.textMuted),
+              style: TenturaText.eyebrow(tt.textMuted),
             ),
             TextSpan(
               text: state.title,
@@ -401,7 +402,7 @@ class _PendingBody extends StatelessWidget {
             children: [
               TextSpan(
                 text: '$label  ',
-                style: TenturaText.typeLabel(tt.textMuted),
+                style: TenturaText.eyebrow(tt.textMuted),
               ),
               TextSpan(text: text(), style: TenturaText.hudBodySmall(tt.info)),
             ],
@@ -440,6 +441,29 @@ class _PendingBody extends StatelessWidget {
   }
 }
 
+/// Uses the same HUD row frame as the plan's actionable rows.
+Widget beaconHudStatusRow({
+  required Widget head,
+  String? label,
+  String? semanticsLabel,
+  Widget? leading,
+  Widget? trailing,
+  Widget? supporting,
+  String? subline,
+  VoidCallback? onTap,
+  Key? key,
+}) => _PlanRowFrame(
+  head: head,
+  label: label,
+  semanticsLabel: semanticsLabel,
+  leading: leading,
+  trailing: trailing,
+  supporting: supporting,
+  subline: subline,
+  onTap: onTap,
+  key: key,
+);
+
 /// Head line (tappable when [onOpen] is set), optional muted subline and a
 /// wrap of actions. Actions stay outside the tap target so each keeps its
 /// own semantics.
@@ -451,9 +475,22 @@ class _PlanRowFrame extends StatelessWidget {
     this.actions = const [],
     this.onOpen,
     this.openSemantics,
+    this.label,
+    this.semanticsLabel,
+    this.leading,
+    this.trailing,
+    this.supporting,
+    this.onTap,
+    super.key,
   });
 
   final Widget head;
+  final String? label;
+  final String? semanticsLabel;
+  final Widget? leading;
+  final Widget? trailing;
+  final Widget? supporting;
+  final VoidCallback? onTap;
   final String? subline;
   final Color? sublineColor;
   final List<Widget> actions;
@@ -463,46 +500,48 @@ class _PlanRowFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
-    Widget text = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        head,
-        if (subline != null)
-          Text(
-            subline!,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TenturaText.bodySmall(sublineColor ?? tt.textMuted),
-          ),
-      ],
-    );
-    if (onOpen != null) {
-      text = Semantics(
+    final label = this.label;
+    final open = onOpen;
+    var title = label == null
+        ? head
+        : Text(label, style: Theme.of(context).textTheme.titleSmall);
+    if (open != null) {
+      title = Semantics(
         button: true,
         hint: openSemantics,
         child: InkWell(
-          onTap: onOpen,
+          onTap: open,
           borderRadius: BorderRadius.circular(tt.buttonRadius),
-          child: SizedBox(width: double.infinity, child: text),
+          child: SizedBox(width: double.infinity, child: title),
         ),
       );
     }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        text,
-        if (actions.isNotEmpty)
-          Padding(
-            padding: EdgeInsets.only(top: tt.tightGap),
-            child: Wrap(
-              spacing: tt.rowGap,
-              runSpacing: tt.tightGap,
-              children: actions,
+    final details = <Widget>[
+      if (subline case final value?)
+        Text(
+          value,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TenturaText.bodySmall(sublineColor ?? tt.textMuted),
+        ),
+      ?supporting,
+      if (actions.isNotEmpty)
+        Wrap(spacing: tt.rowGap, runSpacing: tt.tightGap, children: actions),
+    ];
+    return TenturaListRow(
+      title: title,
+      semanticsLabel: semanticsLabel,
+      subtitle: label == null ? null : head,
+      supporting: details.isEmpty
+          ? null
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: details,
             ),
-          ),
-      ],
+      leading: leading,
+      trailing: trailing,
+      onTap: onTap,
+      inset: TenturaListRowInset.none,
     );
   }
 }
@@ -526,7 +565,7 @@ class _LabeledText extends StatelessWidget {
         children: [
           TextSpan(
             text: '$label  ',
-            style: TenturaText.typeLabel(tt.textMuted),
+            style: TenturaText.eyebrow(tt.textMuted),
           ),
           TextSpan(text: text, style: TenturaText.hudBodySmall(color)),
         ],

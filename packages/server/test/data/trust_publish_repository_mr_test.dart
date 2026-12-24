@@ -1,6 +1,8 @@
 @Tags(['pg', 'mr'])
 library;
 
+import 'dart:convert';
+
 import 'package:drift/drift.dart' show Variable;
 import 'package:postgres/postgres.dart';
 import 'package:test/test.dart';
@@ -11,6 +13,7 @@ import 'package:tentura_server/data/database/tentura_db.dart'
 import 'package:tentura_server/data/repository/trust_publish_repository.dart';
 
 import '../support/disposable_pg_target.dart';
+import '../support/pg_notification_recorder.dart';
 
 const _alice = 'Ua3pubalice01';
 const _bob = 'Ua3pubbob0001';
@@ -107,6 +110,134 @@ SET owner = NULL, lease_until = 'epoch' WHERE id = 1
     },
     skip: skipReason,
   );
+
+  group('Relationship hints from trust publication', () {
+    late PgNotificationRecorder recorder;
+
+    Future<List<Map<String, dynamic>>> takeRelationships() async {
+      await recorder.flush(
+        sendBarrier: (token) => writer.execute(
+          Sql.named("SELECT pg_notify('entity_changes', @payload)"),
+          parameters: {
+            'payload': jsonEncode({'entity': 'barrier', 'id': token}),
+          },
+        ),
+      );
+      final events = recorder.messages
+          .where((message) => message['entity'] == 'relationship')
+          .toList();
+      recorder.messages.clear();
+      return events;
+    }
+
+    setUp(() async {
+      final listener = await Connection.open(
+        target.databaseEnv.pgEndpoint,
+        settings: target.databaseEnv.pgEndpointSettings,
+      );
+      addTearDown(listener.close);
+      await listener.execute('LISTEN entity_changes');
+      recorder = PgNotificationRecorder(listener.channels['entity_changes']);
+      addTearDown(recorder.cancel);
+    });
+
+    for (final (published, eventCount) in [(0.0, 1), (0.5, 0)]) {
+      test(
+        'acknowledging 0.5 after $published emits $eventCount hints',
+        () async {
+          await _setEdge(db, target: 0.5, prev: published);
+          final token = (await repo.acquireLease('me'))!;
+          final rows = await repo.readBatch(200);
+          expect(rows.single.target, 0.5);
+          await repo.publish(rows.single);
+          await repo.sync();
+          await takeRelationships();
+
+          await repo.ack(token, rows);
+
+          expect(await _prevSent(db), 0.5);
+          expect(await _queueCount(db), 0);
+          final events = await takeRelationships();
+          if (eventCount == 0) {
+            expect(events, isEmpty);
+          } else {
+            _expectRelationshipUpdate(events);
+          }
+        },
+      );
+    }
+
+    test(
+      'acknowledging a zero target announces the update before the deletion',
+      () async {
+        await _setEdge(db, target: 0, prev: 0.5);
+        final token = (await repo.acquireLease('me'))!;
+        final rows = await repo.readBatch(200);
+        expect(rows.single.target, 0);
+        await repo.publish(rows.single);
+        await repo.sync();
+        await takeRelationships();
+
+        await repo.ack(token, rows);
+
+        expect(await _edgeRowCount(db), 0);
+        expect(await _queueCount(db), 0);
+        final events = await takeRelationships();
+        expect(events.map((event) => event['event']), ['update', 'delete']);
+        for (final event in events) {
+          expect(event['id'], _alice);
+          expect(event['user_ids'], unorderedEquals(_ids));
+        }
+      },
+    );
+
+    test(
+      'material same-sign trust is announced only at acknowledgement',
+      () async {
+        await db.customStatement(r'''
+INSERT INTO public.user_trust_edge (subject, object, trust_w, target_w, prev_sent_weight)
+VALUES ($1, $2, 0.2, 0.2, 0.2)
+''', _ids);
+        await db.customStatement(r'''
+INSERT INTO public.trust_evidence
+  (id, source_key, subject_user_id, object_user_id, kind, count)
+VALUES ('Epubhelp0001', 'publisher-helped', $1, $2, 2, 1)
+''', _ids);
+        await takeRelationships();
+
+        await db.customStatement(
+          r'SELECT public.trust_project_pair($1, $2)',
+          _ids,
+        );
+        final projectionEvents = await takeRelationships();
+        expect(await _queueCount(db), 1);
+        expect(await _prevSent(db), 0.2);
+
+        final token = (await repo.acquireLease('me'))!;
+        final rows = await repo.readBatch(200);
+        expect((rows.single.subject, rows.single.object), (_alice, _bob));
+        expect(rows.single.target, closeTo(0.5, 0.001));
+        await repo.publish(rows.single);
+        await repo.sync();
+        final publishEvents = await takeRelationships();
+        await repo.ack(token, rows);
+
+        expect(await _prevSent(db), rows.single.target);
+        expect(await _queueCount(db), 0);
+        _expectRelationshipUpdate(await takeRelationships());
+        expect(
+          projectionEvents,
+          isEmpty,
+          reason: 'Projection must not announce unpublished trust',
+        );
+        expect(
+          publishEvents,
+          isEmpty,
+          reason: 'Publication is announced by ack',
+        );
+      },
+    );
+  }, skip: skipReason);
 
   test(
     'target changed between read and ack keeps the queue row; next run '
@@ -281,6 +412,13 @@ UPDATE public.trust_cutover_state SET status = 'pending' WHERE id = 1
   );
 }
 
+void _expectRelationshipUpdate(List<Map<String, dynamic>> events) {
+  expect(events, hasLength(1));
+  expect(events.single['event'], 'update');
+  expect(events.single['id'], _alice);
+  expect(events.single['user_ids'], unorderedEquals(_ids));
+}
+
 Future<void> _setEdge(
   TenturaDb db, {
   required double target,
@@ -303,44 +441,64 @@ ON CONFLICT DO NOTHING
   );
 }
 
-Future<int> _queueCount(TenturaDb db) async => (await db.customSelect(
-  r'''
+Future<int> _queueCount(TenturaDb db) async =>
+    (await db
+            .customSelect(
+              r'''
 SELECT count(*)::int AS c FROM public.trust_publish_queue
 WHERE subject_user_id = $1 AND object_user_id = $2
 ''',
-  variables: [Variable<String>(_alice), Variable<String>(_bob)],
-).getSingle()).read<int>('c');
+              variables: [Variable<String>(_alice), Variable<String>(_bob)],
+            )
+            .getSingle())
+        .read<int>('c');
 
-Future<int> _edgeRowCount(TenturaDb db) async => (await db.customSelect(
-  r'''
+Future<int> _edgeRowCount(TenturaDb db) async =>
+    (await db
+            .customSelect(
+              r'''
 SELECT count(*)::int AS c FROM public.user_trust_edge
 WHERE subject = $1 AND object = $2
 ''',
-  variables: [Variable<String>(_alice), Variable<String>(_bob)],
-).getSingle()).read<int>('c');
+              variables: [Variable<String>(_alice), Variable<String>(_bob)],
+            )
+            .getSingle())
+        .read<int>('c');
 
-Future<double> _prevSent(TenturaDb db) async => (await db.customSelect(
-  r'''
+Future<double> _prevSent(TenturaDb db) async =>
+    (await db
+            .customSelect(
+              r'''
 SELECT prev_sent_weight FROM public.user_trust_edge
 WHERE subject = $1 AND object = $2
 ''',
-  variables: [Variable<String>(_alice), Variable<String>(_bob)],
-).getSingle()).read<double>('prev_sent_weight');
+              variables: [Variable<String>(_alice), Variable<String>(_bob)],
+            )
+            .getSingle())
+        .read<double>('prev_sent_weight');
 
-Future<BigInt> _epoch(TenturaDb db) async => (await db
-    .customSelect(r'SELECT epoch FROM public.mr_publish_epoch WHERE id = true')
-    .getSingle()).read<BigInt>('epoch');
+Future<BigInt> _epoch(TenturaDb db) async =>
+    (await db
+            .customSelect(
+              r'SELECT epoch FROM public.mr_publish_epoch WHERE id = true',
+            )
+            .getSingle())
+        .read<BigInt>('epoch');
 
 /// `mr_edgelist()` is the only read API; match on the serialized row.
-Future<int> _mrEdgeCount(TenturaDb db) async => (await db.customSelect(
-  r'''
+Future<int> _mrEdgeCount(TenturaDb db) async =>
+    (await db
+            .customSelect(
+              r'''
 SELECT count(*)::int AS c
 FROM mr_edgelist() e
 WHERE to_jsonb(e)::text LIKE '%' || $1 || '%'
   AND to_jsonb(e)::text LIKE '%' || $2 || '%'
 ''',
-  variables: [Variable<String>(_alice), Variable<String>(_bob)],
-).getSingle()).read<int>('c');
+              variables: [Variable<String>(_alice), Variable<String>(_bob)],
+            )
+            .getSingle())
+        .read<int>('c');
 
 Future<void> _cleanup(TenturaDb db) async {
   await db.customStatement(

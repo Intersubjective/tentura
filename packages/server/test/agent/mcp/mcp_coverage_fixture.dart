@@ -1,0 +1,408 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:test/test.dart';
+
+typedef InventoryJson = Map<String, Object?>;
+
+const repoRoot = '../..';
+const plans = '$repoRoot/docs/plans';
+const checker = 'tool/check_mcp_coverage.dart';
+const statuses = {'full', 'partial', 'missing', 'excluded'};
+
+/// Check the exact additive Baton, Activity and personal control contracts
+/// before comparing with snapshots from before those actions. Keep every earlier field and
+/// legacy call pinned.
+InventoryJson beforeBatonActions(String name, Object? tool) {
+  if (tool is! InventoryJson) fail('Missing schema for $name');
+  final current = _beforePersonalControls(
+    name,
+    _beforeActivityTargets(name, tool),
+  );
+  if (name != 'tentura_discussion_act') return current;
+  if (current case {
+    'inputSchema':
+        final InventoryJson input && {'properties': final InventoryJson fields},
+    'outputSchema':
+        final InventoryJson output &&
+        {'properties': final InventoryJson results},
+  }) {
+    const id = {'type': 'string', 'minLength': 1};
+    final properties = {...fields};
+    expect(properties.remove('reply_to_message_id'), id);
+    expect(properties.remove('body'), {'type': 'string', 'maxLength': 4000});
+    expect(properties.remove('candidates'), {
+      'type': 'array',
+      'minItems': 1,
+      'maxItems': 12,
+      'items': {
+        'type': 'object',
+        'properties': {
+          'user_id': id,
+          'tier': {'type': 'integer', 'minimum': 1, 'maximum': 3, 'default': 1},
+        },
+        'required': ['user_id'],
+        'additionalProperties': false,
+      },
+    });
+    final priorResults = {...results};
+    expect(priorResults.remove('baton_id'), id);
+    if (fields['action']
+        case final InventoryJson action &&
+            {'enum': final List<Object?> values}) {
+      final actions = [...values];
+      for (final added in ['baton_create', 'baton_update', 'baton_cancel']) {
+        expect(actions.remove(added), isTrue, reason: added);
+      }
+      properties['action'] = {...action, 'enum': actions};
+      return {
+        ...current,
+        'inputSchema': {...input, 'properties': properties},
+        'outputSchema': {...output, 'properties': priorResults},
+      };
+    }
+  }
+  fail('Expected the discussion action schemas');
+}
+
+/// Restore the schemas from before a block could cascade and a Post could show
+/// the caller's own pin, after checking exactly those two additions.
+InventoryJson _beforePersonalControls(String name, InventoryJson tool) {
+  final (schema, field, addition) = switch (name) {
+    'tentura_block' => (
+      'inputSchema',
+      'cascade',
+      const {
+        'type': 'boolean',
+        'description':
+            'Also block people who joined through this person. '
+            'Preview it with tentura_block_preview first.',
+      },
+    ),
+    'tentura_post_get' => (
+      'outputSchema',
+      'pinnedAt',
+      const {
+        'type': ['string', 'null'],
+      },
+    ),
+    _ => (null, null, null),
+  };
+  if (schema == null) return tool;
+  if (tool[schema]
+      case final InventoryJson current &&
+          {
+            'properties': final InventoryJson properties,
+          }) {
+    final original = {...properties};
+    expect(original.remove(field), addition, reason: name);
+    return {
+      ...tool,
+      schema: {
+        for (final MapEntry(:key, :value) in current.entries)
+          if (key != 'properties')
+            key: value
+          else if (original.isNotEmpty)
+            key: original,
+      },
+    };
+  }
+  fail('Expected the $name $schema');
+}
+
+/// Restore the pre-T01 `tentura_request_state` schemas after checking the
+/// additive `activity` section, its paging fields and advertised outputs.
+InventoryJson _beforeActivityTargets(String name, InventoryJson tool) {
+  if (name != 'tentura_request_state') return tool;
+  if (tool case {
+    'inputSchema':
+        final InventoryJson input && {'properties': final InventoryJson fields},
+    'outputSchema':
+        final InventoryJson output &&
+        {'properties': final InventoryJson results},
+  }) {
+    const pageLimit = {'type': 'integer', 'minimum': 1, 'maximum': 100};
+    final properties = {...fields};
+    expect(properties.remove('activity_cursor'), {'type': 'string'});
+    expect(properties.remove('activity_limit'), pageLimit);
+    if (fields['expand']
+        case final InventoryJson expand &&
+            {
+              'items':
+                  final InventoryJson items &&
+                  {
+                    'enum': final List<Object?> values,
+                  },
+            }) {
+      final sections = [...values];
+      expect(sections.remove('activity'), isTrue);
+      properties['expand'] = {
+        ...expand,
+        'items': {...items, 'enum': sections},
+      };
+      final priorResults = {...results};
+      for (final section in [
+        'requirements',
+        'media',
+        'timing',
+        'obligations',
+        'links',
+        'activity',
+      ]) {
+        expect(
+          priorResults.remove(section),
+          {'type': 'object'},
+          reason: section,
+        );
+      }
+      expect(priorResults.remove('permissions'), {'type': 'array'});
+      expect(priorResults, isEmpty);
+      return {
+        ...tool,
+        'inputSchema': {...input, 'properties': properties},
+        'outputSchema': {...output}..remove('properties'),
+      };
+    }
+  }
+  fail('Expected the Request state schemas');
+}
+
+String coverageArtifact(String extension) {
+  final file = File('$plans/mcp-coverage.$extension');
+  expect(file.existsSync(), isTrue, reason: 'No published ${file.path}');
+  return file.readAsStringSync();
+}
+
+InventoryJson readInventory() =>
+    jsonDecode(coverageArtifact('json')) as InventoryJson;
+
+List<InventoryJson> inventoryRows(InventoryJson inventory) {
+  final rows = (inventory['rows']! as List).cast<InventoryJson>();
+  expect(rows, isNotEmpty, reason: 'No actions inventoried');
+  return rows;
+}
+
+List<String> names(InventoryJson row, String key) =>
+    (row[key]! as List).cast<String>();
+
+Map<String, int> statusCounts(List<InventoryJson> rows) => {
+  for (final status in statuses)
+    status: rows.where((row) => row['status'] == status).length,
+};
+
+File scratchFile(String name) {
+  final dir = Directory.systemTemp.createTempSync('coverage-test-');
+  addTearDown(() => dir.deleteSync(recursive: true));
+  return File('${dir.path}/$name');
+}
+
+Future<ProcessResult> checkCoverage({
+  bool staticOnly = false,
+  InventoryJson? manifest,
+  String? clientLib,
+  String? router,
+}) async {
+  expect(
+    File(checker).existsSync(),
+    isTrue,
+    reason: 'No runnable coverage audit at $checker',
+  );
+  final copy = manifest == null
+      ? null
+      : (scratchFile('mcp-coverage.json')
+          ..writeAsStringSync(jsonEncode(manifest)));
+  return Process.run(Platform.resolvedExecutable, [
+    checker,
+    if (staticOnly) '--static-only',
+    if (copy != null) '--manifest=${copy.path}',
+    if (clientLib != null) '--client-lib=$clientLib',
+    if (router != null) '--router=$router',
+  ]);
+}
+
+void expectRejected(ProcessResult result, String item) {
+  final output = '${result.stdout}\n${result.stderr}';
+  expect(
+    result.exitCode,
+    isNot(0),
+    reason: 'Accepted omission of $item: $output',
+  );
+  expect(output, contains(item));
+}
+
+/// Why a check of git history cannot run here, or null when it can.
+///
+/// The Pipeline checks out one commit (actions/checkout, depth 1), so the
+/// audit's baseline commit and the inventory's landing commit are absent
+/// there. Only a shallow clone under CI skips; a local run with the history
+/// stays strict and fails on an unknown baseline.
+final String? shallowCiHistorySkip = () {
+  if (Platform.environment['CI'] != 'true') return null;
+  final shallow = Process.runSync('git', [
+    'rev-parse',
+    '--is-shallow-repository',
+  ], workingDirectory: repoRoot);
+  return shallow.exitCode == 0 && '${shallow.stdout}'.trim() == 'true'
+      ? 'Shallow CI checkout: no history for the audit baseline commit'
+      : null;
+}();
+
+/// Commit the audit was taken at, as recorded in the report.
+String baselineCommit() {
+  final match = RegExp(
+    r'baseline[^\n]*?\b([0-9a-f]{7,40})\b',
+    caseSensitive: false,
+  ).firstMatch(coverageArtifact('md'));
+  expect(match, isNotNull, reason: 'Report records no baseline commit');
+  final commit = match![1]!;
+  final verify = Process.runSync('git', [
+    'rev-parse',
+    '--verify',
+    '$commit^{commit}',
+  ], workingDirectory: repoRoot);
+  expect(verify.exitCode, 0, reason: 'Unknown baseline commit $commit');
+  return commit;
+}
+
+/// Files changed under [paths] between the baseline and the working tree
+/// (HEAD plus any uncommitted edits).
+List<String> changedSinceBaseline(List<String> paths) {
+  final baseline = baselineCommit();
+  final diff = Process.runSync('git', [
+    'diff',
+    '--name-only',
+    baseline,
+    '--',
+    ...paths,
+  ], workingDirectory: repoRoot);
+  expect(diff.exitCode, 0, reason: '${diff.stderr}');
+  final untracked = Process.runSync('git', [
+    'ls-files',
+    '--others',
+    '--exclude-standard',
+    '--',
+    ...paths,
+  ], workingDirectory: repoRoot);
+  expect(untracked.exitCode, 0, reason: '${untracked.stderr}');
+  return '${diff.stdout}\n${untracked.stdout}'
+      .split('\n')
+      .where((line) => line.trim().isNotEmpty)
+      .toList();
+}
+
+const surfaces = {'GraphQL', 'non-GQL', 'REST/media', 'MCP-only'};
+
+/// Text fields every row must carry, plus the ones its surface and status
+/// make mandatory.
+List<String> requiredTextFields(InventoryJson row) => [
+  'id',
+  'action',
+  'surface',
+  'status',
+  'uiEntry',
+  'transport',
+  'liveHandler',
+  'authorization',
+  'inputSchema',
+  'outputSchema',
+  'testPath',
+  if (row['surface'] == 'GraphQL') 'operation',
+  if (row['surface'] == 'REST/media') 'route',
+  if (row['status'] == 'excluded') 'exclusion',
+  if (row['status'] == 'missing' || row['status'] == 'partial') 'owner',
+];
+
+/// List fields every row must carry: tool names and the grants that see them.
+const requiredListFields = ['tools', 'visibleUnder'];
+
+// Action and restriction descriptors live in docs/plans/mcp-coverage.json
+// beside the rows, so the audit, the tests and the guides read one source:
+//
+//   "reasonCodes":  ["confirmation_required", ...]  closed set of refusal codes
+//   "restrictions": ["scope", "confirmation", ...]   closed set of restrictions
+//   "actions": {
+//     "<production tool>": {
+//       "kind": "read" | "private" | "destructive" | "outward",
+//       "scopes": [<grant scopes from "grants">],
+//       "restrictions": [<names from "restrictions">],
+//       "reasonCodes": [<codes from "reasonCodes">]
+//     }
+//   }
+//
+// A restriction names a guard the shared call path enforces before an
+// effect: the grant scope, confirmation, the outward budget, recipient
+// admission or operation replay.
+
+/// Action kinds a production tool may declare. Each matches one combination
+/// of the MCP annotations advertised in tools/list.
+const actionKinds = {'read', 'private', 'destructive', 'outward'};
+
+/// Restrictions the shared tool-call path enforces, whichever tool is called.
+/// The documented "restrictions" set must hold at least these.
+const sharedRestrictions = {
+  'scope',
+  'confirmation',
+  'outward_budget',
+  'replay',
+};
+
+/// The refusal codes the shared MCP tool-call path itself returns, whichever
+/// tool is called.
+const toolCallReasonCodes = {
+  'confirmation_required',
+  'confirmation_refused',
+  'operation_id_reused',
+  'operation_in_progress',
+  'rate_limited',
+  'credential_conflict',
+  'invalid_withdraw_reason',
+};
+
+/// The action kind implied by a tool's annotations.
+String actionKindFor({
+  required bool readOnlyHint,
+  required bool openWorldHint,
+  required bool destructiveHint,
+}) {
+  if (readOnlyHint) return 'read';
+  if (destructiveHint) return 'destructive';
+  if (openWorldHint) return 'outward';
+  return 'private';
+}
+
+/// One bounded descriptor per production tool, keyed by tool name.
+Map<String, InventoryJson> actionDescriptors(InventoryJson inventory) {
+  final actions = inventory['actions'];
+  expect(
+    actions,
+    isA<Map<String, Object?>>(),
+    reason:
+        'mcp-coverage.json has no "actions" object mapping each production '
+        'tool to its action descriptor',
+  );
+  return (actions! as Map<String, Object?>).map(
+    (name, descriptor) => MapEntry(name, descriptor! as InventoryJson),
+  );
+}
+
+Set<String> _documentedSet(InventoryJson inventory, String key) {
+  final values = inventory[key];
+  expect(
+    values,
+    isA<List<Object?>>(),
+    reason: 'mcp-coverage.json has no "$key" list',
+  );
+  return (values! as List<Object?>).cast<String>().toSet();
+}
+
+/// The documented closed set of refusal reason codes.
+Set<String> documentedReasonCodes(InventoryJson inventory) =>
+    _documentedSet(inventory, 'reasonCodes');
+
+/// The documented closed set of restriction names.
+Set<String> documentedRestrictions(InventoryJson inventory) =>
+    _documentedSet(inventory, 'restrictions');
+
+/// The grant scopes the inventory knows.
+Set<String> inventoryGrants(InventoryJson inventory) =>
+    _documentedSet(inventory, 'grants');

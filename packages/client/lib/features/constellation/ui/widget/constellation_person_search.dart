@@ -16,6 +16,7 @@ import 'package:tentura/ui/widget/semantics_free_tooltip.dart';
 import '../../domain/constellation_people.dart';
 import '../../domain/entity/constellation_field_search_result.dart';
 import '../bloc/constellation_cubit.dart';
+import '../util/field_search_edit_shortcuts.dart';
 
 /// Most people a name search lists at once; typing narrows it further.
 const kConstellationPersonSearchLimit = 200;
@@ -46,14 +47,6 @@ class _FieldSearchViewState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void clearBelowMinLength() {
-    inFlightQuery = null;
-    resolvedQuery = null;
-    resolvedResults = emptyConstellationFieldSearchResult;
-    searchError = null;
-    notifyListeners();
-  }
-
   void completeSuccess(String query, ConstellationFieldSearchResult results) {
     resolvedQuery = query;
     inFlightQuery = null;
@@ -74,7 +67,10 @@ class _FieldSearchViewState extends ChangeNotifier {
 /// Field search (#255): people, Requests and Posts via `fieldSearch`, with
 /// local people matching as an offline fallback (#253).
 class ConstellationPersonSearchButton extends StatefulWidget {
-  const ConstellationPersonSearchButton({super.key});
+  const ConstellationPersonSearchButton({this.anchorBuilder, super.key});
+
+  /// While arranging, More is the anchor instead of a separate search button.
+  final IconButton Function(VoidCallback open, FocusNode focus)? anchorBuilder;
 
   @override
   State<ConstellationPersonSearchButton> createState() =>
@@ -84,84 +80,60 @@ class ConstellationPersonSearchButton extends StatefulWidget {
 class _ConstellationPersonSearchButtonState
     extends State<ConstellationPersonSearchButton> {
   Timer? _debounce;
-  int _searchSession = 0;
+  int _searchGeneration = 0;
   final _viewState = _FieldSearchViewState();
   final _controller = SearchController();
-  SearchController? _searchTextController;
-  ConstellationCubit? _searchCubit;
+  final _opener = FocusNode();
+  var _query = '';
+
+  KeyEventResult _searchShortcut(KeyEvent event) =>
+      handleFieldSearchEditShortcut(event, _controller);
 
   @override
   void dispose() {
     _debounce?.cancel();
-    _detachSearchTextListener();
+    if (kIsWeb) {
+      FocusManager.instance.removeEarlyKeyEventHandler(_searchShortcut);
+    }
+    _opener.dispose();
     _controller.dispose();
     _viewState.dispose();
     super.dispose();
   }
 
-  void _detachSearchTextListener() {
-    _searchTextController?.removeListener(_onSearchQueryTextChanged);
-    _searchTextController = null;
-    _searchCubit = null;
-  }
-
   void _onSearchQueryTextChanged() {
-    final cubit = _searchCubit;
-    final controller = _searchTextController;
-    if (cubit == null || controller == null) {
-      return;
-    }
-    _scheduleSearch(cubit, controller.text.trim());
-  }
-
-  void _attachSearchTextListener(
-    SearchController controller,
-    ConstellationCubit cubit,
-  ) {
-    if (identical(_searchTextController, controller) &&
-        identical(_searchCubit, cubit)) {
-      return;
-    }
-    _detachSearchTextListener();
-    _searchTextController = controller;
-    _searchCubit = cubit;
-    controller.addListener(_onSearchQueryTextChanged);
-    _scheduleSearch(cubit, controller.text.trim());
+    final query = _controller.value.committedSearchText?.trim();
+    if (query == null || query == _query) return;
+    _query = query;
+    _scheduleSearch(context.read<ConstellationCubit>(), query);
   }
 
   void _resetSearchSession() {
     _debounce?.cancel();
     _debounce = null;
-    _searchSession++;
-    _detachSearchTextListener();
-    if (!mounted) {
-      _viewState.reset();
-      return;
-    }
+    _searchGeneration++;
+    _query = '';
+    _controller.removeListener(_onSearchQueryTextChanged);
     _viewState.reset();
   }
 
   void _scheduleSearch(ConstellationCubit cubit, String query) {
     _debounce?.cancel();
-    if (query.length < _fieldSearchMinLength) {
-      _viewState.clearBelowMinLength();
+    final generation = ++_searchGeneration;
+    if (cubit.fieldSearchCase == null || query.length < _fieldSearchMinLength) {
+      _viewState.reset();
       return;
     }
-    final session = _searchSession;
     _viewState.beginQuery(query);
     _debounce = Timer(_fieldSearchDebounce, () async {
       try {
         final results = await cubit.searchField(query);
-        if (!mounted ||
-            session != _searchSession ||
-            _viewState.inFlightQuery != query) {
+        if (!mounted || generation != _searchGeneration) {
           return;
         }
         _viewState.completeSuccess(query, results);
       } on Object catch (error) {
-        if (!mounted ||
-            session != _searchSession ||
-            _viewState.inFlightQuery != query) {
+        if (!mounted || generation != _searchGeneration) {
           return;
         }
         _viewState.completeError(query, error);
@@ -299,11 +271,10 @@ class _ConstellationPersonSearchButtonState
     BuildContext context,
     ConstellationCubit cubit,
     SearchController controller,
+    String query,
   ) {
     final l10n = L10n.of(context)!;
     final tt = context.tt;
-    final raw = controller.text;
-    final query = raw.trim();
     final viewerId = cubit.viewerId;
     final results = _viewState.resolvedResults;
     final noteSubjects = _viewState.resolvedQuery == query
@@ -321,13 +292,15 @@ class _ConstellationPersonSearchButtonState
             notePhantomIds.contains(phantom.id))
           ListTile(
             key: Key('constellation.field_search.phantom.${phantom.id}'),
-            leading: phantom.privateAvatarObjectKey == null
-                ? null
-                : PrivatePersonAvatar(
-                    objectKey: phantom.privateAvatarObjectKey,
-                    size: tt.metadataAvatarSize,
-                    fallback: const Icon(Icons.person_outline),
-                  ),
+            leading: PrivatePersonAvatar.phantom(
+              objectKey: phantom.privateAvatarObjectKey,
+              size: tt.metadataAvatarSize,
+              displayName: phantom.displayName,
+              emoji: switch (phantom) {
+                Phantom(:final emoji) => emoji,
+                SharedPhantom() => null,
+              },
+            ),
             title: Text(phantom.displayName, overflow: TextOverflow.ellipsis),
             subtitle: Text(l10n.constellationPhantomStatus),
             onTap: () {
@@ -347,7 +320,7 @@ class _ConstellationPersonSearchButtonState
     ];
 
     if (cubit.fieldSearchCase == null) {
-      final localPeople = _localPeopleMatches(cubit, raw, viewerId: viewerId);
+      final localPeople = _localPeopleMatches(cubit, query, viewerId: viewerId);
       return [
         if (localPeople.isNotEmpty || phantomSuggestions.isEmpty)
           ..._localPeopleSuggestions(context, cubit, controller, localPeople),
@@ -399,7 +372,7 @@ class _ConstellationPersonSearchButtonState
           ConstellationFieldSearchPersonHit(id: person.id),
     ];
     final localPeople = useOfflinePeople
-        ? _localPeopleMatches(cubit, raw, viewerId: viewerId)
+        ? _localPeopleMatches(cubit, query, viewerId: viewerId)
         : const <ConstellationFieldPerson>[];
 
     final widgets = <Widget>[];
@@ -439,22 +412,20 @@ class _ConstellationPersonSearchButtonState
         ),
       );
       for (final hit in serverPeopleFiltered) {
+        final name = _personLabel(
+          cubit,
+          hit.id,
+          fallback: hit.displayName ?? hit.handle,
+        );
         widgets.add(
           ListTile(
             key: Key('constellation.field_search.person.${hit.id}'),
-            leading: PrivatePersonAvatar(
+            leading: PrivatePersonAvatar.phantom(
               objectKey: cubit.privateAvatarObjectKeyForPerson(hit.id),
               size: tt.metadataAvatarSize,
-              fallback: Icon(Icons.person_outline, size: tt.iconSize),
+              displayName: name,
             ),
-            title: Text(
-              _personLabel(
-                cubit,
-                hit.id,
-                fallback: hit.displayName ?? hit.handle,
-              ),
-              overflow: TextOverflow.ellipsis,
-            ),
+            title: Text(name, overflow: TextOverflow.ellipsis),
             onTap: () {
               controller.closeView(null);
               WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -571,69 +542,101 @@ class _ConstellationPersonSearchButtonState
     final l10n = L10n.of(context)!;
     final tt = context.tt;
     final cubit = context.read<ConstellationCubit>();
-    return SearchAnchor(
-      key: TestIds.key(TestIds.constellationFieldSearch),
-      searchController: _controller,
-      viewHintText: l10n.constellationFieldSearchHint,
-      viewOnOpen: _resetSearchSession,
-      viewOnClose: _resetSearchSession,
-      viewTrailing: [
-        ValueListenableBuilder(
-          valueListenable: _controller,
-          builder: (context, value, _) => value.text.isEmpty
-              ? const SizedBox.shrink()
-              : IconButton(
-                  icon: const Icon(Icons.close),
-                  tooltip: MaterialLocalizations.of(context).clearButtonTooltip,
-                  onPressed: () {
-                    _controller.clear();
-                    cubit.clearFieldSearchBeaconPick();
-                  },
+    final more = widget.anchorBuilder?.call(_controller.openView, _opener);
+    // SearchAnchor adds its own tap gesture. Expose just the button's action
+    // so an assistive tap on More also opens the menu, not search directly.
+    return Semantics(
+      container: true,
+      button: true,
+      excludeSemantics: true,
+      onTap: more?.onPressed ?? _controller.openView,
+      label: more == null
+          ? l10n.constellationSearchPeople
+          : MaterialLocalizations.of(context).moreButtonTooltip,
+      child: SearchAnchor(
+        key: TestIds.key(TestIds.constellationFieldSearch),
+        searchController: _controller,
+        viewHintText: l10n.constellationFieldSearchHint,
+        viewOnOpen: () {
+          if (kIsWeb) {
+            FocusManager.instance.addEarlyKeyEventHandler(_searchShortcut);
+          }
+          _controller.clear();
+          _controller.addListener(_onSearchQueryTextChanged);
+        },
+        viewOnClose: () {
+          if (kIsWeb) {
+            FocusManager.instance.removeEarlyKeyEventHandler(_searchShortcut);
+          }
+          _resetSearchSession();
+          // SearchAnchor unfocuses its route in a post-frame callback on pop.
+          unawaited(
+            WidgetsBinding.instance.endOfFrame.then((_) {
+              if (mounted) _opener.requestFocus();
+            }),
+          );
+        },
+        viewTrailing: [
+          ValueListenableBuilder(
+            valueListenable: _controller,
+            builder: (context, value, _) => value.text.isEmpty
+                ? const SizedBox.shrink()
+                : IconButton(
+                    icon: const Icon(Icons.close),
+                    tooltip: MaterialLocalizations.of(
+                      context,
+                    ).clearButtonTooltip,
+                    onPressed: () {
+                      _controller.clear();
+                      cubit.clearFieldSearchBeaconPick();
+                    },
+                  ),
+          ),
+        ],
+        builder: (context, controller) =>
+            more ??
+            SemanticsFreeTooltip(
+              message: l10n.constellationSearchPeople,
+              child: IconButton(
+                key: const Key('constellation.app_bar.search'),
+                focusNode: _opener,
+                icon: Icon(
+                  Icons.person_search_outlined,
+                  color: tt.icon,
+                  semanticLabel: l10n.constellationSearchPeople,
                 ),
-        ),
-      ],
-      builder: (context, controller) => SemanticsFreeTooltip(
-        message: l10n.constellationSearchPeople,
-        child: IconButton(
-          key: const Key('constellation.app_bar.search'),
-          icon: Icon(
-            Icons.person_search_outlined,
-            semanticLabel: l10n.constellationSearchPeople,
+                constraints: BoxConstraints(
+                  minWidth: tt.buttonHeight,
+                  minHeight: tt.buttonHeight,
+                ),
+                onPressed: controller.openView,
+              ),
+            ),
+        // SearchAnchor refreshes on text changes only. Keep the rows lazy so
+        // the same list can refresh on a commit with unchanged text, too.
+        suggestionsBuilder: (viewContext, controller) sync* {
+          yield* _fieldSearchSuggestionRows(
+            viewContext,
+            cubit,
+            controller,
+            controller.value.committedSearchText?.trim() ?? _query,
+          );
+        },
+        viewBuilder: (suggestions) => ListenableBuilder(
+          listenable: _viewState,
+          builder: (context, _) => MediaQuery.removePadding(
+            context: context,
+            removeTop: true,
+            child: ListView(
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.viewInsetsOf(context).bottom,
+              ),
+              shrinkWrap: SearchViewTheme.of(context).shrinkWrap ?? false,
+              children: suggestions.toList(),
+            ),
           ),
-          constraints: BoxConstraints(
-            minWidth: tt.buttonHeight,
-            minHeight: tt.buttonHeight,
-          ),
-          onPressed: controller.openView,
         ),
       ),
-      suggestionsBuilder: (viewContext, controller) {
-        final query = controller.text.trim();
-        final useLiveSearch =
-            cubit.fieldSearchCase != null &&
-            query.length >= _fieldSearchMinLength;
-        if (!useLiveSearch) {
-          return _fieldSearchSuggestionRows(viewContext, cubit, controller);
-        }
-        _attachSearchTextListener(controller, cubit);
-        return [
-          ListenableBuilder(
-            listenable: _viewState,
-            builder: (context, _) {
-              final rows = _fieldSearchSuggestionRows(
-                viewContext,
-                cubit,
-                controller,
-              );
-              return Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: rows,
-              );
-            },
-          ),
-        ];
-      },
     );
   }
 }

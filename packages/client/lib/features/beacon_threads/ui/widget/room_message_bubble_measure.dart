@@ -24,10 +24,10 @@ const double kReactionChipEmojiGap = 4;
 /// Ring paint can extend past the stack width ([clipBehavior: Clip.none]).
 const double kReactorAvatarStripRingAllowance = 4;
 
-/// Reactor avatar strip layout (mirrors `_ReactorAvatarStrip`).
+/// Shared pile metrics for rendering and measuring reaction chips.
 const double kReactorAvatarStripSize = 16;
 const double kReactorAvatarStripOverlap = 4;
-const double kReactorAvatarStripMaxVisible = 3;
+const int kReactorAvatarStripMaxVisible = 3;
 
 /// Width of the overlapping reactor avatar strip for [reactorCount] profiles.
 double reactorAvatarStripWidth(int reactorCount) {
@@ -36,10 +36,10 @@ double reactorAvatarStripWidth(int reactorCount) {
   }
   const step = kReactorAvatarStripSize - kReactorAvatarStripOverlap;
   final overflow = reactorCount > kReactorAvatarStripMaxVisible
-      ? reactorCount - kReactorAvatarStripMaxVisible.toInt()
+      ? reactorCount - kReactorAvatarStripMaxVisible
       : 0;
   final visible = reactorCount > kReactorAvatarStripMaxVisible
-      ? kReactorAvatarStripMaxVisible.toInt()
+      ? kReactorAvatarStripMaxVisible
       : reactorCount;
   final extraSlots = overflow > 0 ? 1 : 0;
   return (kReactorAvatarStripSize +

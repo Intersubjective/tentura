@@ -4,7 +4,8 @@ import 'package:tentura_server/domain/exception.dart';
 /// this protocol without changing the key or introducing another hide store.
 enum FieldTargetKind {
   request(0),
-  post(1);
+  post(1),
+  person(2);
 
   const FieldTargetKind(this.value);
   final int value;
@@ -12,6 +13,7 @@ enum FieldTargetKind {
   static FieldTargetKind parse(int value) => switch (value) {
     0 => request,
     1 => post,
+    2 => person,
     _ => throw IdWrongException(id: 'Field target kind $value'),
   };
 }

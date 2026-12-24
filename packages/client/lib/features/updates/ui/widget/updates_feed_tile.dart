@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/attention/attention_dismissible_membership.dart';
 import 'package:tentura/domain/attention/entity/attention_feed.dart';
@@ -17,6 +18,7 @@ import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/util/relative_time.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
+import 'package:tentura/ui/widget/show_anchored_popup_menu.dart';
 
 class UpdatesFeedGlyph {
   const UpdatesFeedGlyph({required this.icon, required this.color});
@@ -133,14 +135,12 @@ class UpdatesFeedTile extends StatefulWidget {
   /// Name of the partner a pair «took it» receipt names, when known.
   final String? partnerName;
 
-  /// #476: the row sits in the Activity list, beside tombstones and Request
-  /// cards. It then reads their short card age («7m», #189) and ends in their
-  /// × ([onDismiss]) instead of the Updates screen's «7m ago» and ⋮. Mark
-  /// seen/unseen stays on long-press, secondary tap and the hover eye.
+  /// Activity puts the short age in the metadata and keeps its row action
+  /// separate from the History overflow. Mark seen/unseen stays on long-press,
+  /// secondary tap and the hover eye.
   final bool activityRow;
 
-  /// The trailing × in [activityRow] mode. Null: no trailing control (a live
-  /// obligation, whose way out is «Mark done»).
+  /// The trailing × in Activity. A live obligation has a chevron instead.
   final VoidCallback? onDismiss;
 
   /// Whether the row sits on the Unread view. Dot membership is the same
@@ -182,41 +182,27 @@ class _UpdatesFeedTileState extends State<UpdatesFeedTile> {
 
   void _markUnseen() => widget.onMarkUnseen();
 
-  void _showMarkMenu() {
+  List<PopupMenuEntry<void>> _buildMarkMenu(BuildContext context) {
     final l10n = L10n.of(context)!;
-    final box = context.findRenderObject() as RenderBox?;
-    if (box == null) return;
-    final overlay =
-        Overlay.of(context).context.findRenderObject()! as RenderBox;
-    final origin = box.localToGlobal(Offset.zero, ancestor: overlay);
-    final position = RelativeRect.fromLTRB(
-      origin.dx,
-      origin.dy,
-      overlay.size.width - origin.dx - box.size.width,
-      overlay.size.height - origin.dy - box.size.height,
-    );
+    final isUnread = _isUnread;
+    return [
+      if (_canDismissRead)
+        PopupMenuItem<void>(
+          onTap: _markSeen,
+          child: Text(l10n.attentionEventDismiss),
+        ),
+      PopupMenuItem<void>(
+        onTap: isUnread ? _markSeen : _markUnseen,
+        child: Text(isUnread ? l10n.updatesMarkSeen : l10n.updatesMarkUnseen),
+      ),
+    ];
+  }
+
+  void _showMarkMenu() {
     unawaited(
-      showMenu<void>(
-        context: context,
-        position: position,
-        items: [
-          if (_isUnread)
-            PopupMenuItem<void>(
-              onTap: _markSeen,
-              child: Text(l10n.updatesMarkSeen),
-            )
-          else ...[
-            if (_canDismissRead)
-              PopupMenuItem<void>(
-                onTap: _markSeen,
-                child: Text(l10n.attentionEventDismiss),
-              ),
-            PopupMenuItem<void>(
-              onTap: _markUnseen,
-              child: Text(l10n.updatesMarkUnseen),
-            ),
-          ],
-        ],
+      showAnchoredPopupMenu<void>(
+        anchorContext: context,
+        items: _buildMarkMenu(context),
       ),
     );
   }
@@ -252,10 +238,13 @@ class _UpdatesFeedTileState extends State<UpdatesFeedTile> {
     // feed stays open (#532); only the age label rebuilds on a tick.
     String ageLabel() {
       final now = RelativeTimestampTicker.now();
-      return cardRelativeAge(
+      return relativeOrDate(
         when: widget.receipt.createdAt,
         now: now,
         l10n: l10n,
+        style: widget.activityRow
+            ? RelativeTimeStyle.compact
+            : RelativeTimeStyle.ago,
       );
     }
 
@@ -282,7 +271,14 @@ class _UpdatesFeedTileState extends State<UpdatesFeedTile> {
         ? null
         : profileWithContactOverlay(widget.actor!);
     final shownName = profile?.shownName.trim() ?? '';
-    final headline = copy.headline;
+    final activityInvite =
+        widget.activityRow &&
+        isInviteAcceptedPresentationKey(widget.receipt.presentationKey);
+    final headline = activityInvite
+        ? shownName.isEmpty
+              ? l10n.updatesFallbackTitleInviteAccepted
+              : l10n.attentionCardInviteAccepted(shownName)
+        : copy.headline;
     // Skip the prefix when the headline already leads with the name, or the
     // row reads "Name · Name · …" (UI review #203).
     final isBaton =
@@ -316,149 +312,273 @@ class _UpdatesFeedTileState extends State<UpdatesFeedTile> {
               presentationPayloadJson: widget.receipt.presentationPayloadJson,
             ));
 
-    final leading = profile != null
-        ? _LeadingAvatar(profile: profile, showDot: _showDot)
-        : _LeadingGlyph(glyph: glyph, unread: isUnread, showDot: _showDot);
-
-    final bodyColumn = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text.rich(
-                TextSpan(
-                  style: TenturaText.titleSmall(tt.text).copyWith(
-                    fontWeight: isUnread ? FontWeight.w600 : FontWeight.w500,
-                  ),
-                  children: [
-                    if (showActorNamePrefix) ...[
-                      TextSpan(text: shownName),
-                      TextSpan(
-                        text: ' · ',
-                        style: TenturaText.bodySmall(tt.textFaint),
-                      ),
-                    ],
-                    TextSpan(text: headline),
-                  ],
-                ),
-                // Never cut: a name plus a short event («предложил(а)
-                // помощь») can need three lines on a 375 px phone in
-                // Russian, and two cut the event after the name (#736,
-                // #700). The server caps the name, so the line stays short.
-                // No maxLines and no overflow: it wraps as far as it needs.
-                softWrap: true,
-              ),
-            ),
-            SizedBox(width: tt.iconTextGap),
-            Tooltip(
-              message: absoluteTime,
-              child: RelativeTimestampTicker(
-                builder: (_) => Text(
-                  ageLabel(),
-                  style: TenturaText.withTabular(
-                    TenturaText.bodySmall(tt.textMuted),
-                  ),
-                  semanticsLabel: ageSpoken(),
-                ),
-              ),
-            ),
-          ],
-        ),
-        if (requestLine != null)
-          Text(
-            requestLine,
-            key: UpdatesFeedTile.requestTitleKey,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TenturaText.bodySmall(tt.textMuted),
-          ),
-        if (copy.body.isNotEmpty)
-          Text(
-            copy.body,
-            // The author's reason (#601, #381) or a fixed sentence of advice is
-            // read whole, not cut after two lines behind the Request title.
-            maxLines: carriesReason ? _reasonBodyMaxLines : 2,
-            overflow: TextOverflow.ellipsis,
-            style: TenturaText.bodySmall(tt.textMuted),
-          ),
-        ?rowAction,
-      ],
-    );
-
-    return Semantics(
-      identifier: TestIds.updatesReceipt(widget.receipt.id),
-      label: showActorNamePrefix ? '$shownName · $headline' : headline,
-      button: true,
-      child: Material(
-        color: Colors.transparent,
-        child: Padding(
-          padding: tt.listRowPadding,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Semantics(
-                key: ValueKey(
-                  TestIds.updatesReceiptReadState(
-                    widget.receipt.id,
-                    seen: widget.receipt.isSeen,
-                  ),
-                ),
-                container: true,
-                explicitChildNodes: true,
-                identifier: TestIds.updatesReceiptReadState(
-                  widget.receipt.id,
-                  seen: widget.receipt.isSeen,
-                ),
-                child: leading,
-              ),
-              SizedBox(width: tt.avatarTextGap),
-              Expanded(
-                child: _UpdatesFeedRowInteraction(
-                  hovering: _hovering,
-                  onHoverChanged: (hover) {
-                    if (_hovering != hover) setState(() => _hovering = hover);
-                  },
-                  isUnread: isUnread,
-                  markSeenLabel: l10n.updatesMarkSeen,
-                  markUnseenLabel: l10n.updatesMarkUnseen,
-                  onPrimaryTap: widget.onTap,
-                  onMarkSeen: _markSeen,
-                  onMarkUnseen: _markUnseen,
-                  onShowMarkMenu: _showMarkMenu,
-                  showHoverMore: !widget.activityRow,
-                  overlayColor: WidgetStateProperty.resolveWith((states) {
-                    if (states.contains(WidgetState.pressed)) {
-                      return scheme.onSurface.withValues(alpha: 0.06);
-                    }
-                    if (states.contains(WidgetState.hovered)) {
-                      return scheme.onSurface.withValues(alpha: 0.03);
-                    }
-                    return null;
-                  }),
-                  child: bodyColumn,
-                ),
-              ),
-              if (widget.onDismiss != null)
-                _ActivityDismissControl(
-                  label: l10n.attentionEventDismiss,
-                  onPressed: widget.onDismiss!,
-                )
-              else if (!widget.activityRow)
-                _UpdatesFeedRowOverflow(
-                  isUnread: isUnread,
-                  dismissReadLabel: _canDismissRead
-                      ? l10n.attentionEventDismiss
-                      : null,
-                  markSeenLabel: l10n.updatesMarkSeen,
-                  markUnseenLabel: l10n.updatesMarkUnseen,
-                  onMarkSeen: _markSeen,
-                  onMarkUnseen: _markUnseen,
-                ),
-            ],
-          ),
+    final slotSize = widget.activityRow
+        ? tt.activityActorAvatarSize
+        : tt.avatarSize;
+    final leading = Semantics(
+      key: ValueKey(
+        TestIds.updatesReceiptReadState(
+          widget.receipt.id,
+          seen: widget.receipt.isSeen,
         ),
       ),
+      container: true,
+      explicitChildNodes: true,
+      identifier: TestIds.updatesReceiptReadState(
+        widget.receipt.id,
+        seen: widget.receipt.isSeen,
+      ),
+      child: profile != null
+          ? _LeadingAvatar(profile: profile, showDot: _showDot, size: slotSize)
+          : _LeadingGlyph(
+              glyph: glyph,
+              unread: isUnread,
+              showDot: _showDot,
+              size: slotSize,
+            ),
+    );
+    final headlineText = Text.rich(
+      TextSpan(
+        style:
+            (widget.activityRow
+                    ? TenturaText.bodyMedium(tt.text)
+                    : TenturaText.titleSmall(tt.text))
+                .copyWith(
+                  fontWeight: isUnread ? FontWeight.w600 : FontWeight.w500,
+                ),
+        children: [
+          if (showActorNamePrefix) ...[
+            TextSpan(text: shownName),
+            TextSpan(
+              text: ' · ',
+              style: TenturaText.bodySmall(tt.textFaint),
+            ),
+          ],
+          TextSpan(text: headline),
+        ],
+      ),
+      // A long name and a localized event must still read in full (#700).
+      softWrap: true,
+    );
+    final age = Tooltip(
+      message: absoluteTime,
+      child: RelativeTimestampTicker(
+        builder: (_) {
+          final label = ageLabel();
+          if (widget.activityRow) {
+            return TenturaMetaText(
+              label,
+              tabular: true,
+              semanticsLabel: ageSpoken(),
+            );
+          }
+          return Text(
+            label,
+            style: TenturaText.withTabular(TenturaText.bodySmall(tt.textMuted)),
+            textAlign: TextAlign.end,
+            semanticsLabel: ageSpoken(),
+          );
+        },
+      ),
+    );
+    Widget interaction(Widget child, {double? toolbarEnd}) =>
+        _UpdatesFeedRowInteraction(
+          hovering: _hovering,
+          onHoverChanged: (hover) {
+            if (_hovering != hover) setState(() => _hovering = hover);
+          },
+          isUnread: isUnread,
+          markSeenLabel: l10n.updatesMarkSeen,
+          markUnseenLabel: l10n.updatesMarkUnseen,
+          onPrimaryTap: widget.onTap,
+          onMarkSeen: _markSeen,
+          onMarkUnseen: _markUnseen,
+          onShowMarkMenu: _showMarkMenu,
+          showHoverMore: !widget.activityRow,
+          toolbarEnd: toolbarEnd ?? TenturaSpacing.photoGap,
+          overlayColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.pressed)) {
+              return scheme.onSurface.withValues(alpha: 0.06);
+            }
+            if (states.contains(WidgetState.hovered)) {
+              return scheme.onSurface.withValues(alpha: 0.03);
+            }
+            return null;
+          }),
+          child: child,
+        );
+
+    final dismiss = widget.onDismiss;
+    final rowLabel = showActorNamePrefix ? '$shownName · $headline' : headline;
+    final Widget row;
+    if (widget.activityRow) {
+      final pending = dismiss == null && widget.receipt.isLiveObligation;
+      final authorId = widget.receipt.beaconAuthorId;
+      final imageId = widget.receipt.beaconImageId;
+      final showPhoto =
+          authorId != null &&
+          authorId.isNotEmpty &&
+          imageId != null &&
+          imageId.isNotEmpty;
+      final subject = requestLine ?? copy.body;
+      final decisionOrAge = pending
+          ? Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: Text(
+                    l10n.activityWaitingForYourAnswer,
+                    style: TenturaText.bodySmall(tt.attention),
+                  ),
+                ),
+                SizedBox(width: tt.tightGap),
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: tt.attention,
+                    shape: BoxShape.circle,
+                  ),
+                  child: const SizedBox.square(
+                    dimension: TenturaSpacing.statusPillDot,
+                  ),
+                ),
+              ],
+            )
+          : age;
+      final extraMeta =
+          !activityInvite && requestLine != null && copy.body.isNotEmpty;
+      final meta = activityInvite || extraMeta
+          ? Wrap(
+              spacing: tt.tightGap,
+              children: [
+                if (activityInvite)
+                  TenturaMetaText('${l10n.activityInviteAcceptedMeta} ·'),
+                decisionOrAge,
+                if (extraMeta) TenturaMetaText('· ${copy.body}', maxLines: 2),
+              ],
+            )
+          : decisionOrAge;
+      row = interaction(
+        TenturaListRow(
+          leading: leading,
+          title: headlineText,
+          verticalPadding: tt.iconTextGap,
+          subtitle: !activityInvite && subject.isNotEmpty
+              ? Text(
+                  subject,
+                  key: requestLine == null
+                      ? null
+                      : UpdatesFeedTile.requestTitleKey,
+                  style: TenturaText.titleSmall(
+                    tt.text,
+                  ).copyWith(fontWeight: FontWeight.w600),
+                  maxLines: carriesReason ? _reasonBodyMaxLines : 2,
+                  overflow: TextOverflow.ellipsis,
+                )
+              : null,
+          supporting: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [meta, ?rowAction],
+          ),
+          trailing: showPhoto || dismiss != null || pending
+              ? Padding(
+                  padding: EdgeInsetsDirectional.only(start: tt.tightGap),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (showPhoto)
+                        SizedBox.square(
+                          dimension: tt.activityRowThumbnailSize,
+                          child: TenturaPhoto.network(
+                            url: serverImageUrl(
+                              authorId: authorId,
+                              imageId: imageId,
+                            ),
+                            radius: tt.buttonRadius,
+                          ),
+                        ),
+                      if (dismiss != null)
+                        TenturaDismissButton(
+                          label: l10n.activityDismissRowLabel(rowLabel),
+                          onPressed: dismiss,
+                        )
+                      else if (pending)
+                        SizedBox.square(
+                          dimension: kMinInteractiveDimension,
+                          child: Icon(
+                            Icons.chevron_right,
+                            size: tt.iconSize,
+                            color: tt.textMuted,
+                          ),
+                        ),
+                    ],
+                  ),
+                )
+              : null,
+        ),
+        toolbarEnd:
+            tt.screenHPadding +
+            tt.tightGap +
+            (showPhoto ? tt.activityRowThumbnailSize : 0) +
+            (dismiss != null || pending ? kMinInteractiveDimension : 0),
+      );
+    } else {
+      row = Padding(
+        padding: tt.listRowPadding,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            leading,
+            SizedBox(width: tt.avatarTextGap),
+            Expanded(
+              child: interaction(
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(flex: 2, child: headlineText),
+                        SizedBox(width: tt.iconTextGap),
+                        Flexible(child: age),
+                      ],
+                    ),
+                    if (requestLine != null)
+                      Text(
+                        requestLine,
+                        key: UpdatesFeedTile.requestTitleKey,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TenturaText.bodySmall(tt.textMuted),
+                      ),
+                    if (copy.body.isNotEmpty)
+                      Text(
+                        copy.body,
+                        // Reasons and fixed sentences of advice read in full.
+                        maxLines: carriesReason ? _reasonBodyMaxLines : 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TenturaText.bodySmall(tt.textMuted),
+                      ),
+                    ?rowAction,
+                  ],
+                ),
+              ),
+            ),
+            if (dismiss != null)
+              TenturaDismissButton(
+                label: l10n.attentionEventDismiss,
+                onPressed: dismiss,
+              )
+            else
+              _UpdatesFeedRowOverflow(itemBuilder: _buildMarkMenu),
+          ],
+        ),
+      );
+    }
+    return Semantics(
+      identifier: TestIds.updatesReceipt(widget.receipt.id),
+      label: rowLabel,
+      button: true,
+      child: Material(color: Colors.transparent, child: row),
     );
   }
 }
@@ -477,7 +597,8 @@ class _UpdatesFeedRowInteraction extends StatelessWidget {
     required this.onMarkUnseen,
     required this.onShowMarkMenu,
     required this.overlayColor,
-    this.showHoverMore = true,
+    required this.showHoverMore,
+    required this.toolbarEnd,
   });
 
   final Widget child;
@@ -492,6 +613,7 @@ class _UpdatesFeedRowInteraction extends StatelessWidget {
   final VoidCallback onShowMarkMenu;
   final WidgetStateProperty<Color?> overlayColor;
   final bool showHoverMore;
+  final double toolbarEnd;
 
   static const _touchOrStylus = {
     PointerDeviceKind.touch,
@@ -543,9 +665,9 @@ class _UpdatesFeedRowInteraction extends StatelessWidget {
         children: [
           content,
           if (hovering)
-            Positioned(
+            PositionedDirectional(
               top: 0,
-              right: 4,
+              end: toolbarEnd,
               child: _UpdatesFeedRowHoverToolbar(
                 isUnread: isUnread,
                 markSeenLabel: markSeenLabel,
@@ -611,7 +733,7 @@ class _UpdatesFeedRowHoverToolbar extends StatelessWidget {
                 minWidth: kMinInteractiveDimension,
                 minHeight: kMinInteractiveDimension,
               ),
-              tooltip: markUnseenLabel,
+              tooltip: L10n.of(context)!.updatesRowMenuTooltip,
               icon: const Icon(Icons.more_horiz),
               onPressed: onMore,
             ),
@@ -622,24 +744,9 @@ class _UpdatesFeedRowHoverToolbar extends StatelessWidget {
 }
 
 class _UpdatesFeedRowOverflow extends StatelessWidget {
-  const _UpdatesFeedRowOverflow({
-    required this.isUnread,
-    required this.markSeenLabel,
-    required this.markUnseenLabel,
-    required this.onMarkSeen,
-    required this.onMarkUnseen,
-    this.dismissReadLabel,
-  });
+  const _UpdatesFeedRowOverflow({required this.itemBuilder});
 
-  final bool isUnread;
-
-  /// #711: set on a read row that is still on Unread; it then offers the
-  /// clear ([onMarkSeen]) beside "Mark unread".
-  final String? dismissReadLabel;
-  final String markSeenLabel;
-  final String markUnseenLabel;
-  final VoidCallback onMarkSeen;
-  final VoidCallback onMarkUnseen;
+  final PopupMenuItemBuilder<void> itemBuilder;
 
   @override
   Widget build(BuildContext context) {
@@ -653,54 +760,7 @@ class _UpdatesFeedRowOverflow extends StatelessWidget {
         minHeight: kMinInteractiveDimension,
       ),
       icon: const Icon(Icons.more_vert),
-      itemBuilder: (context) => [
-        if (isUnread)
-          PopupMenuItem<void>(
-            onTap: onMarkSeen,
-            child: Text(markSeenLabel),
-          )
-        else ...[
-          if (dismissReadLabel != null)
-            PopupMenuItem<void>(
-              onTap: onMarkSeen,
-              child: Text(dismissReadLabel!),
-            ),
-          PopupMenuItem<void>(
-            onTap: onMarkUnseen,
-            child: Text(markUnseenLabel),
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-/// #476: the same × the Activity tombstones and cards wear (48 dp target).
-class _ActivityDismissControl extends StatelessWidget {
-  const _ActivityDismissControl({required this.label, required this.onPressed});
-
-  final String label;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final tt = context.tt;
-    return SizedBox(
-      width: kMinInteractiveDimension,
-      height: kMinInteractiveDimension,
-      // #416: the icon label is the one announcement; the tooltip is for
-      // the mouse only.
-      child: Tooltip(
-        message: label,
-        excludeFromSemantics: true,
-        child: IconButton(
-          onPressed: onPressed,
-          iconSize: tt.iconSize,
-          padding: EdgeInsets.zero,
-          color: tt.textFaint,
-          icon: Icon(Icons.close, semanticLabel: label),
-        ),
-      ),
+      itemBuilder: itemBuilder,
     );
   }
 }
@@ -710,9 +770,11 @@ class _LeadingGlyph extends StatelessWidget {
     required this.glyph,
     required this.unread,
     required this.showDot,
+    required this.size,
   });
 
   final UpdatesFeedGlyph glyph;
+  final double size;
   final bool unread;
   final bool showDot;
 
@@ -720,7 +782,7 @@ class _LeadingGlyph extends StatelessWidget {
   Widget build(BuildContext context) {
     final tt = context.tt;
     return SizedBox.square(
-      dimension: tt.avatarSize,
+      dimension: size,
       child: Stack(
         clipBehavior: Clip.none,
         children: [
@@ -734,17 +796,12 @@ class _LeadingGlyph extends StatelessWidget {
             ),
           ),
           if (showDot)
-            Positioned(
-              right: 0,
+            PositionedDirectional(
+              end: 0,
               top: 0,
-              child: DecoratedBox(
+              child: TenturaUnreadDot(
                 key: UpdatesFeedTile.unreadDotKey,
-                decoration: BoxDecoration(
-                  color: tt.info,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: tt.bg, width: tt.tightGap),
-                ),
-                child: SizedBox.square(dimension: tt.unreadDotSize),
+                ringColor: tt.bg,
               ),
             ),
         ],
@@ -754,35 +811,36 @@ class _LeadingGlyph extends StatelessWidget {
 }
 
 class _LeadingAvatar extends StatelessWidget {
-  const _LeadingAvatar({required this.profile, required this.showDot});
+  const _LeadingAvatar({
+    required this.profile,
+    required this.showDot,
+    required this.size,
+  });
 
   final Profile profile;
+  final double size;
   final bool showDot;
 
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
     return SizedBox.square(
-      dimension: tt.avatarSize,
+      dimension: size,
       child: Stack(
         clipBehavior: Clip.none,
         children: [
           TenturaAvatar.medium(
             profile: profile,
+            size: size,
             onTap: () => context.read<ScreenCubit>().showProfile(profile.id),
           ),
           if (showDot)
-            Positioned(
-              right: 0,
+            PositionedDirectional(
+              end: 0,
               top: 0,
-              child: DecoratedBox(
+              child: TenturaUnreadDot(
                 key: UpdatesFeedTile.unreadDotKey,
-                decoration: BoxDecoration(
-                  color: tt.info,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: tt.bg, width: tt.tightGap),
-                ),
-                child: SizedBox.square(dimension: tt.unreadDotSize),
+                ringColor: tt.bg,
               ),
             ),
         ],

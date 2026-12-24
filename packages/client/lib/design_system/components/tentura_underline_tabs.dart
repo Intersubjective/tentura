@@ -1,8 +1,8 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
 import 'tentura_count_badge.dart';
+import '../tentura_radii.dart';
+import '../tentura_spacing.dart';
 import '../tentura_text.dart';
 import '../tentura_tokens.dart';
 
@@ -15,7 +15,7 @@ enum _TabLabelMode { iconAndLabel, labelOnly, iconOnly }
 /// so the 48px pinned beacon bar stays valid across WindowClass.
 const double _kTabIconSize = 20;
 
-/// Underline tab row: full-width bottom border; active tab 2px sky underline.
+/// Underline tab row with a full-width divider and a label-width underline.
 ///
 /// Optional [attentionIndex] + [attentionActive] pulse a soft highlight on that
 /// tab (respects [MediaQuery.disableAnimationsOf] with a static highlight).
@@ -31,7 +31,7 @@ class TenturaUnderlineTabs extends StatefulWidget {
     required this.onChanged,
     this.icons,
     this.badges,
-    this.badgeBackgroundColors,
+    this.attentionBadgeTabs = const {},
     this.secondaryBadges,
     this.dots,
     this.dotSemanticsLabel,
@@ -40,6 +40,7 @@ class TenturaUnderlineTabs extends StatefulWidget {
     this.attentionActive = false,
     this.countStyle = TenturaTabCountStyle.badge,
     this.compactIconTabs = const {},
+    this.wrapLabels = false,
     super.key,
   });
 
@@ -52,12 +53,11 @@ class TenturaUnderlineTabs extends StatefulWidget {
 
   final List<int?>? badges;
 
-  /// Optional per-tab primary badge fill. Same length as [tabs] when non-null;
-  /// null entry uses [TenturaTokens.info].
-  final List<Color?>? badgeBackgroundColors;
+  /// Tabs whose primary badge counts decisions awaiting the viewer.
+  final Set<int> attentionBadgeTabs;
 
-  /// Optional per-tab second count (e.g. warn-styled chip). Same length as
-  /// [tabs] when non-null; entries null or <=0 are hidden.
+  /// Optional per-tab second count. Same length as [tabs] when non-null;
+  /// entries null or <=0 are hidden.
   final List<int?>? secondaryBadges;
 
   /// Optional per-tab attention dot (something to look at, no count). Same
@@ -76,12 +76,15 @@ class TenturaUnderlineTabs extends StatefulWidget {
   /// When true (with a valid [attentionIndex]), show pulse or static highlight.
   final bool attentionActive;
 
-  /// How [badges] / [secondaryBadges] render. Default [badge] keeps Beacon chips.
+  /// How [badges] and [secondaryBadges] render. Defaults to [TenturaTabCountStyle.badge].
   final TenturaTabCountStyle countStyle;
 
   /// Indices rendered at a fixed compact width, icon-only, outside the
   /// equal-width distribution — for a secondary tab at the row's end.
   final Set<int> compactIconTabs;
+
+  /// Allow scope labels in narrow sheets to use multiple lines.
+  final bool wrapLabels;
 
   @override
   State<TenturaUnderlineTabs> createState() => _TenturaUnderlineTabsState();
@@ -122,7 +125,7 @@ class _TenturaUnderlineTabsState extends State<TenturaUnderlineTabs>
       duration: const Duration(milliseconds: 850),
     );
     if (!_attentionController!.isAnimating) {
-      unawaited(_attentionController!.repeat(reverse: true));
+      _attentionController!.repeat(reverse: true);
     }
   }
 
@@ -152,7 +155,7 @@ class _TenturaUnderlineTabsState extends State<TenturaUnderlineTabs>
   /// does (#609: «Обсуждение» with its icon is wider than a quarter of a
   /// phone, so the row keeps its words and drops the icons first). Badges
   /// are ignored so count chips do not flip the whole row between modes.
-  /// [compactIconTabs] are excluded — they are always icon-only.
+  /// [TenturaUnderlineTabs.compactIconTabs] are always icon-only.
   _TabLabelMode _labelMode(BuildContext context, double maxWidth) {
     final icons = widget.icons;
     if (icons == null || icons.isEmpty || widget.tabs.isEmpty) {
@@ -168,22 +171,13 @@ class _TenturaUnderlineTabsState extends State<TenturaUnderlineTabs>
     final tt = context.tt;
     final fixedTotal = compactCount * tt.tabCompactWidth;
     final slotWidth = (maxWidth - fixedTotal) / flexCount;
-    final textScaler = MediaQuery.textScalerOf(context);
-    final style = TenturaText.tabLabel(tt.text);
-
     var widestLabel = 0.0;
     for (var i = 0; i < n; i++) {
       if (compact.contains(i)) {
         continue;
       }
-      final painter = TextPainter(
-        text: TextSpan(text: widget.tabs[i], style: style),
-        textDirection: Directionality.of(context),
-        textScaler: textScaler,
-        maxLines: 1,
-      )..layout();
-      if (painter.width > widestLabel) widestLabel = painter.width;
-      painter.dispose();
+      final width = _labelWidth(context, i);
+      if (width > widestLabel) widestLabel = width;
     }
     if (_kTabIconSize + tt.iconTextGap + widestLabel <= slotWidth) {
       return _TabLabelMode.iconAndLabel;
@@ -204,6 +198,15 @@ class _TenturaUnderlineTabsState extends State<TenturaUnderlineTabs>
     painter.dispose();
     return width;
   }
+
+  double _labelWidth(BuildContext context, int index) => _textWidth(
+    context,
+    widget.tabs[index],
+    TenturaText.tabLabel(
+      context.tt.text,
+      selected: index == widget.selectedIndex,
+    ),
+  );
 
   double _countWidth(BuildContext context, int count) {
     final tt = context.tt;
@@ -227,13 +230,7 @@ class _TenturaUnderlineTabsState extends State<TenturaUnderlineTabs>
     final showLabel = mode != _TabLabelMode.iconOnly;
     var width = 0.0;
     if (showIcon) width += _kTabIconSize + (showLabel ? tt.iconTextGap : 0);
-    if (showLabel) {
-      width += _textWidth(
-        context,
-        widget.tabs[i],
-        TenturaText.tabLabel(tt.text),
-      );
-    }
+    if (showLabel) width += _labelWidth(context, i);
     final badge = widget.badges != null && i < widget.badges!.length
         ? widget.badges![i]
         : null;
@@ -307,7 +304,7 @@ class _TenturaUnderlineTabsState extends State<TenturaUnderlineTabs>
     return DecoratedBox(
       decoration: BoxDecoration(
         border: Border(
-          bottom: BorderSide(color: tt.border),
+          bottom: BorderSide(color: tt.divider),
         ),
       ),
       child: LayoutBuilder(
@@ -317,6 +314,9 @@ class _TenturaUnderlineTabsState extends State<TenturaUnderlineTabs>
               : _TabLabelMode.iconAndLabel;
           final flexes = _contentFlexes(context, constraints.maxWidth, mode);
           return Row(
+            crossAxisAlignment: widget.wrapLabels
+                ? CrossAxisAlignment.end
+                : CrossAxisAlignment.center,
             children: [
               for (var i = 0; i < widget.tabs.length; i++)
                 if (widget.compactIconTabs.contains(i))
@@ -368,11 +368,6 @@ class _TenturaUnderlineTabsState extends State<TenturaUnderlineTabs>
         widget.secondaryBadges != null && index < widget.secondaryBadges!.length
         ? widget.secondaryBadges![index]
         : null;
-    final badgeBackground =
-        widget.badgeBackgroundColors != null &&
-            index < widget.badgeBackgroundColors!.length
-        ? widget.badgeBackgroundColors![index]
-        : null;
     final icon =
         showIcon && widget.icons != null && index < widget.icons!.length
         ? widget.icons![index]
@@ -394,6 +389,7 @@ class _TenturaUnderlineTabsState extends State<TenturaUnderlineTabs>
       label: widget.tabs[index],
       icon: icon,
       showLabel: showLabel,
+      wrapLabel: widget.wrapLabels,
       badgeOverlay: badgeOverlay,
       semanticsIdentifier:
           widget.tabIds != null && index < widget.tabIds!.length
@@ -402,7 +398,7 @@ class _TenturaUnderlineTabsState extends State<TenturaUnderlineTabs>
       selected: index == widget.selectedIndex,
       onTap: () => widget.onChanged(index),
       badge: badge,
-      badgeBackgroundColor: badgeBackground,
+      attentionBadge: widget.attentionBadgeTabs.contains(index),
       secondaryBadge: secondaryBadge,
       dot: dot,
       dotSemanticsLabel: widget.dotSemanticsLabel,
@@ -434,10 +430,11 @@ class _TabCell extends StatelessWidget {
     required this.selected,
     required this.onTap,
     required this.showLabel,
+    required this.wrapLabel,
     this.badgeOverlay = false,
     this.icon,
     this.badge,
-    this.badgeBackgroundColor,
+    this.attentionBadge = false,
     this.secondaryBadge,
     this.dot = false,
     this.dotSemanticsLabel,
@@ -449,12 +446,13 @@ class _TabCell extends StatelessWidget {
   final String label;
   final IconData? icon;
   final bool showLabel;
+  final bool wrapLabel;
   final bool badgeOverlay;
   final String? semanticsIdentifier;
   final bool selected;
   final VoidCallback onTap;
   final int? badge;
-  final Color? badgeBackgroundColor;
+  final bool attentionBadge;
   final int? secondaryBadge;
   final bool dot;
   final String? dotSemanticsLabel;
@@ -465,9 +463,7 @@ class _TabCell extends StatelessWidget {
   Widget build(BuildContext context) {
     final tt = context.tt;
     final scheme = Theme.of(context).colorScheme;
-    final active = tt.info;
-    final inactive = tt.textMuted;
-    final color = selected ? active : inactive;
+    final color = selected ? scheme.primary : scheme.onSurfaceVariant;
     final hasPrimaryBadge = badge != null && badge! > 0;
     final hasSecondaryBadge = secondaryBadge != null && secondaryBadge! > 0;
     final hasAnyBadge = hasPrimaryBadge || hasSecondaryBadge;
@@ -479,9 +475,9 @@ class _TabCell extends StatelessWidget {
       iconWidget = Icon(icon, size: _kTabIconSize, color: color);
       if (badgeOverlay && (hasPrimaryBadge || hasSecondaryBadge)) {
         final overlayCount = hasPrimaryBadge ? badge! : secondaryBadge!;
-        final overlayColor = hasPrimaryBadge
-            ? (badgeBackgroundColor ?? tt.info)
-            : tt.warn;
+        final countPill = hasPrimaryBadge && attentionBadge
+            ? TenturaCountBadge.attention(count: overlayCount)
+            : TenturaCountBadge.neutral(count: overlayCount);
         iconWidget = Stack(
           clipBehavior: Clip.none,
           children: [
@@ -489,10 +485,7 @@ class _TabCell extends StatelessWidget {
             Positioned(
               top: -6,
               right: -10,
-              child: TenturaCountBadge(
-                count: overlayCount,
-                backgroundColor: overlayColor,
-              ),
+              child: countPill,
             ),
           ],
         );
@@ -509,7 +502,7 @@ class _TabCell extends StatelessWidget {
                 dimension: tt.unreadDotSize,
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    color: tt.info,
+                    color: tt.neutralCounter,
                     shape: BoxShape.circle,
                   ),
                 ),
@@ -527,84 +520,86 @@ class _TabCell extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (hasPrimaryBadge)
-                  countStyle == TenturaTabCountStyle.plainText
-                      ? Text(
-                          '${badge!}',
-                          style: TenturaText.withTabular(
-                            TenturaText.bodySmall(color),
-                          ),
-                        )
-                      : TenturaCountBadge(
-                          count: badge!,
-                          backgroundColor: badgeBackgroundColor ?? tt.info,
-                        ),
+                  if (countStyle == TenturaTabCountStyle.plainText)
+                    Text(
+                      '${badge!}',
+                      style: TenturaText.withTabular(
+                        TenturaText.bodySmall(color),
+                      ),
+                    )
+                  else if (attentionBadge)
+                    TenturaCountBadge.attention(count: badge!)
+                  else
+                    TenturaCountBadge.neutral(count: badge!),
                 if (hasPrimaryBadge && hasSecondaryBadge)
                   SizedBox(width: tt.tightGap),
                 if (hasSecondaryBadge)
-                  countStyle == TenturaTabCountStyle.plainText
-                      ? Text(
-                          '${secondaryBadge!}',
-                          style: TenturaText.withTabular(
-                            TenturaText.bodySmall(tt.warn),
-                          ),
-                        )
-                      : TenturaCountBadge(
-                          count: secondaryBadge!,
-                          backgroundColor: tt.warn,
-                        ),
+                  if (countStyle == TenturaTabCountStyle.plainText)
+                    Text(
+                      '${secondaryBadge!}',
+                      style: TenturaText.withTabular(
+                        TenturaText.bodySmall(tt.textMuted),
+                      ),
+                    )
+                  else
+                    TenturaCountBadge.neutral(count: secondaryBadge!),
               ],
             ),
           )
         : null;
 
-    Widget content = Padding(
-      padding: EdgeInsets.symmetric(vertical: tt.rowGap),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
+    const indicatorSpace = 6 + TenturaSpacing.tabIndicatorHeight;
+
+    // Let the rendered label (or icon in compact mode) size the indicator.
+    // Keep the indicator out of the Row's height so icons and counts align
+    // with the label in both selected and inactive tabs.
+    Widget withIndicator(Widget child) => selected
+        ? Stack(
+            clipBehavior: Clip.none,
             children: [
-              Expanded(
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    if (iconWidget != null) ...[
-                      iconWidget,
-                      if (showLabel) SizedBox(width: tt.iconTextGap),
-                    ],
-                    if (showLabel)
-                      Flexible(
-                        child: Text(
-                          label,
-                          maxLines: 1,
-                          softWrap: false,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.center,
-                          style: TenturaText.tabLabel(color),
-                        ),
-                      ),
-                    ?inlineBadges,
-                    ?dotWidget,
-                  ],
+              child,
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: -indicatorSpace,
+                height: TenturaSpacing.tabIndicatorHeight,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: scheme.primary,
+                    borderRadius: TenturaRadii.tabIndicator,
+                  ),
                 ),
               ),
             ],
-          ),
-          const SizedBox(height: 6),
-          // Full slot width: with a height alone the indicator laid out at
-          // zero width and the active tab was told apart by colour only.
-          SizedBox(
-            height: 2,
-            width: double.infinity,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: selected ? active : Colors.transparent,
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(1),
+          )
+        : child;
+
+    Widget content = Padding(
+      padding: const EdgeInsets.symmetric(vertical: indicatorSpace),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          if (iconWidget != null) ...[
+            if (showLabel) iconWidget else withIndicator(iconWidget),
+            if (showLabel) SizedBox(width: tt.iconTextGap),
+          ],
+          if (showLabel)
+            Flexible(
+              child: withIndicator(
+                Text(
+                  label,
+                  maxLines: wrapLabel ? null : 1,
+                  softWrap: wrapLabel,
+                  overflow: wrapLabel
+                      ? TextOverflow.clip
+                      : TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: TenturaText.tabLabel(color, selected: selected),
                 ),
               ),
             ),
-          ),
+          ?inlineBadges,
+          ?dotWidget,
         ],
       ),
     );
@@ -625,6 +620,7 @@ class _TabCell extends StatelessWidget {
         child: InkWell(
           onTap: onTap,
           child: Stack(
+            alignment: Alignment.center,
             clipBehavior: Clip.none,
             children: [
               if (showAttention)

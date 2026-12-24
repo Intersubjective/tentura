@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
 
+import 'package:tentura/design_system/components/tentura_sheet_header.dart';
 import 'package:tentura/design_system/tentura_responsive_scope.dart';
 import 'package:tentura/design_system/tentura_theme.dart';
 import 'package:tentura/domain/entity/profile.dart';
@@ -15,6 +16,9 @@ import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura_root/domain/enums.dart';
+
+import 'support/chat_surface_finders.dart';
+import 'support/room_body_harness.dart';
 
 class _FakePlatformRepository implements PlatformRepositoryPort {
   @override
@@ -280,4 +284,49 @@ void main() {
     await gesture.up();
     await tester.pump(const Duration(milliseconds: 400));
   });
+
+  for (final touch in [true, false]) {
+    testWidgets(
+      '${touch ? 'Long-press' : 'Secondary click'} opens one message actions sheet',
+      (
+        tester,
+      ) async {
+        final message = _plainMessage();
+        await pumpBeaconRoomBody(
+          tester,
+          roomState: roomBodyState(messages: [message]),
+          enableComposer: false,
+        );
+        await pumpUntilViewportDone(tester);
+        await tester.pumpAndSettle();
+        final bubble = messageBubble(message.id);
+        if (touch) {
+          await tester.longPress(bubble);
+        } else {
+          await tester.tapAt(
+            tester.getCenter(bubble),
+            kind: PointerDeviceKind.mouse,
+            buttons: kSecondaryMouseButton,
+          );
+        }
+        await tester.pumpAndSettle();
+        final title = lookupL10n(
+          const Locale('en'),
+        ).beaconRoomMessageActionsTitle;
+        expect(find.text(title), findsOneWidget);
+        expect(find.byType(TenturaSheetHeader), findsOneWidget);
+        tester.state<NavigatorState>(find.byType(Navigator)).pop();
+        await tester.pumpAndSettle();
+        expect(
+          find.text(title),
+          findsNothing,
+          reason: 'one dismissal returns to the room',
+        );
+        expect(bubble.hitTestable(), findsOneWidget);
+      },
+      variant: TargetPlatformVariant({
+        if (touch) TargetPlatform.android else TargetPlatform.macOS,
+      }),
+    );
+  }
 }

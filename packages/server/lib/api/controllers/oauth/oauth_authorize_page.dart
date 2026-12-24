@@ -172,19 +172,43 @@ String _renderConsent(
       ? (ru ? 'Проверенный клиент' : 'Verified client')
       : (ru ? 'Непроверенный клиент' : 'Unverified client');
   final proof = '$tx${_hidden('csrf', consent.csrf)}';
+  // A restricted resource may request all its own scopes without full access.
+  final fullAccess = _scopeDescriptions.keys.every(consent.scopes.contains);
+  final (heading, authority) = switch ((fullAccess, ru)) {
+    (true, false) => (
+      'Full access requested',
+      'The assistant can act on your behalf across Tentura if you approve all requested permissions.',
+    ),
+    (true, true) => (
+      'Запрошен полный доступ',
+      'Помощник сможет действовать от вашего имени в Tentura, если вы одобрите все запрошенные разрешения.',
+    ),
+    (false, false) => (
+      'Limited access requested',
+      'The assistant can act on your behalf only within the permissions you approve.',
+    ),
+    (false, true) => (
+      'Запрошен ограниченный доступ',
+      'Помощник сможет действовать от вашего имени только в пределах разрешений, которые вы одобрите.',
+    ),
+  };
   final checkboxes = consent.scopes
       .map((scope) {
-        final escaped = _escape.convert(scope);
+        final checked = scope == _discussionReadScope ? '' : ' checked';
+        final label = _escape.convert(_scopeDescription(scope, ru: ru));
         return '<label class="scope"><input type="checkbox" name="scope" '
-            'value="$escaped" checked> $escaped</label>';
+            'value="${_escape.convert(scope)}"$checked> $label</label>';
       })
       .join('\n');
   final receipts = consent.scopes.contains('tentura.read')
       ? (ru
             ? '<p><code>tentura.read</code> включает подтверждение получения '
-                  'уведомлений о внимании. Это действие изменяет данные.</p>'
+                  'уведомлений о внимании, а также отметки о просмотре, '
+                  'очистку и восстановление ваших уведомлений и карточек. Эти '
+                  'действия изменяют данные.</p>'
             : '<p><code>tentura.read</code> includes acknowledging attention '
-                  'receipts, which writes data.</p>')
+                  'receipts, and marking your notifications and cards seen, '
+                  'clearing them or restoring them. This writes data.</p>')
       : '';
   final confirm = AgentConfirmMode.values.map(
     (mode) => (
@@ -210,24 +234,25 @@ String _renderConsent(
     ),
   );
   final terms = ru
-      ? 'Помощник действует от вашего имени и может делать всё, что вы можете. '
-            'Всё, что он читает, включая сообщения других участников в ваших '
-            'обсуждениях, передаётся вашему провайдеру ИИ. Текст от других '
+      ? 'Всё, что он читает, передаётся вашему провайдеру ИИ. Текст от других '
             'людей может попытаться манипулировать помощником. Вы отвечаете '
             'за его действия. Вы можете ограничить или отозвать доступ в любое '
             'время в разделе «Входы и доступы» в настройках.'
-      : 'The assistant acts as you and can do what you can. What it reads, '
-            'including other members’ messages in your discussions, goes to '
-            'your AI provider. Text from others can try to manipulate it. '
+      : 'What it reads goes to your AI provider. Text from others can try to manipulate it. '
             'You are responsible for what it does. You can narrow or revoke '
             'access at any time in Settings → Sign-ins and access.';
+  final legal = ru
+      ? 'Разрешая доступ, вы принимаете <a href="$kPathAiAssistantTerms">условия для ИИ-помощников</a>. '
+            '<a href="$kPathPrivacyPolicy">Политика конфиденциальности</a>.'
+      : 'By allowing this connection, you accept the <a href="$kPathAiAssistantTerms">AI assistant terms</a>. '
+            '<a href="$kPathPrivacyPolicy">Privacy policy</a>.';
   final outwardBudget = kDefaultAgentDailyOutwardBudget.toString();
   return '''
 <p><strong>$name</strong> · $verification</p>
-<h2>${ru ? 'Полный доступ, как у вас' : 'Full access, same as you'}</h2>
+<h2>$heading</h2>
 <form method="post" action="$oauthDecisionPath">
   $proof
-  <details>
+  <details open>
     <summary>${ru ? 'Разрешения' : 'Permissions'}</summary>
     $checkboxes
     $receipts
@@ -235,7 +260,8 @@ String _renderConsent(
   ${_select('confirm_mode', ru ? 'Подтверждение действий' : 'Confirm actions', confirm, AgentConfirmMode.negativeOnly.value)}
   ${_select('admission_mode', ru ? 'Приём участников' : 'Request admission', admission, AgentAdmissionMode.any.value)}
   ${_select('daily_outward_budget', ru ? 'Лимит внешних действий в день' : 'Daily outward action budget', [(outwardBudget, outwardBudget), ('unlimited', ru ? 'Без ограничения' : 'Unlimited')], outwardBudget)}
-  <p>$terms</p>
+  <p>$authority $terms</p>
+  <p>$legal</p>
   <button class="primary" name="decision" value="approve">${ru ? 'Разрешить' : 'Allow'}</button>
   <button name="decision" value="deny">${ru ? 'Отказать' : 'Deny'}</button>
 </form>
@@ -245,6 +271,69 @@ String _renderConsent(
 </form>
 ''';
 }
+
+const _discussionReadScope = 'discussions.read';
+
+String _scopeDescription(String scope, {required bool ru}) {
+  final descriptions = _scopeDescriptions[scope];
+  if (descriptions == null) return scope;
+  final (russian, english) = descriptions;
+  return ru ? russian : english;
+}
+
+const _scopeDescriptions = <String, (String, String)>{
+  'tentura.read': (
+    'Читать ваш профиль, данные о вашем поле и людях на нём, запросы и '
+        'активность, включая тексты предложений помощи, личные заметки и оценки кандидатов. '
+        'Проверять, принадлежат ли указанные адреса электронной почты '
+        'аккаунтам Tentura, которые можно найти по почте.',
+    'Read your profile, your Field and the people on it, Requests and '
+        'activity, including help-offer text, private notes and candidate assessments. '
+        'Check whether given email addresses belong to Tentura accounts '
+        'that can be found by email.',
+  ),
+  'profile.write': (
+    'Менять ваше имя, описание профиля, имя пользователя и настройки поиска по почте.',
+    'Change your display name, bio, username and whether people can find you by email.',
+  ),
+  _discussionReadScope: (
+    'Читать сообщения других участников в доступных вам обсуждениях и разделе «Вопросы».',
+    'Read other members’ messages in discussions and Questions you can access.',
+  ),
+  'discussions.write': (
+    'Писать, менять и удалять ваши сообщения, задавать вопросы, реагировать, '
+        'голосовать, участвовать в координации и отмечать обсуждения прочитанными.',
+    'Post, edit and delete your messages, ask questions, react, vote in polls, '
+        'take part in coordination and mark discussions as read.',
+  ),
+  'people.write': (
+    'Добавлять, менять и удалять записи о людях, которых ещё нет в Tentura, '
+        'и менять ваши контакты, заметки, фото, связи и теги.',
+    'Add, update or remove records for people not yet on Tentura and '
+        'manage your contacts, private notes, photos, ties and tags.',
+  ),
+  'field.write': (
+    'Менять расположение людей, закрепления и магниты тегов на вашем поле '
+        'и восстанавливать сохранённое расположение.',
+    'Change pins, tag magnets and the layout of your Field, or restore a saved layout.',
+  ),
+  'requests.write': (
+    'Создавать, менять, публиковать, отменять, закрывать и переоткрывать ваши запросы, '
+        'делиться запросами, предлагать или отзывать помощь и отвечать «Не могу помочь».',
+    'Create, edit, publish, cancel, close or reopen your Requests, share Requests, '
+        'offer or withdraw help, and say you can’t help.',
+  ),
+  'admission.write': (
+    'Предварительно одобрять участников, принимать или отклонять предложения '
+        'помощи, оставлять людей в резерве и удалять участников из ваших запросов.',
+    'Pre-approve helpers, accept or decline offers, place helpers on standby '
+        'and remove participants from your Requests.',
+  ),
+  'trust.write': (
+    'Устанавливать и разрывать связи доверия, блокировать и разблокировать людей.',
+    'Connect with or disconnect from people, or block and unblock them.',
+  ),
+};
 
 const _escape = HtmlEscape();
 

@@ -240,6 +240,7 @@ Future<void> expectTestSupportRepositoryBindings(GetIt testOnly) async {
     PollingActRepositoryPort: 'PollingActRepositoryMock',
     PollingRepositoryPort: 'PollingRepositoryMock',
     RoutingMutePort: 'RoutingMuteRepositoryMock',
+    ScopedPeopleTagsRepositoryPort: 'PeopleTagsRepositoryMock',
     TaskRepositoryPort: 'TaskRepositoryMock',
   };
   final testOnlyTypes = {

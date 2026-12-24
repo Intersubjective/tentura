@@ -59,6 +59,19 @@ void main() {
 
   tearDown(() => GetIt.I.reset());
 
+  test('only stale transitions are added to expected domain errors', () async {
+    for (final code in ['1506', '1599', '1700', '1505']) {
+      final event = SentryEvent(
+        throwable: RemoteApiException('domain error', code: code),
+      );
+      expect(
+        await _runBeforeSend(event),
+        code == '1505' ? isNull : isNotNull,
+        reason: 'SetBeaconStatus domain error $code',
+      );
+    }
+  });
+
   group('expected offline errors are not Sentry issues', () {
     test('"No Internet connection" text is benign', () {
       expect(isBenignSentryExceptionText('No Internet connection'), isTrue);

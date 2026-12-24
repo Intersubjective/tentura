@@ -7,20 +7,15 @@ import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/presenter/beacon_phase_presenter.dart';
-import 'package:tentura/ui/util/ui_utils.dart';
 import 'package:tentura/ui/widget/beacon_identity_tile.dart';
 import 'package:tentura/ui/widget/self_aware_profile_avatar.dart';
 import 'package:tentura/ui/widget/self_user_highlight.dart';
 
 /// List-card layout tokens (inbox + My Work).
-/// Cards sit on the list's own edge — the keyline section headers, status
-/// lines and empty states already use. An inset of their own put card borders
-/// 8 px inside every header above them.
-const double kBeaconCardShellHorizontalMargin = 0;
 const double kBeaconCardBodyMinHeight = 104;
 const double kBeaconCardHeaderIconSize = 40;
-const double kBeaconCardMenuSlotWidth = 32;
-const double kBeaconCardMenuSlotHeight = 40;
+const double kBeaconCardMenuSlotWidth = kMinInteractiveDimension;
+const double kBeaconCardMenuSlotHeight = kMinInteractiveDimension;
 const double _kBeaconCardMinInlineTextWidth = 24;
 
 /// Visual tie-in under the small metadata avatar; matches forwarder note bars.
@@ -72,24 +67,21 @@ Widget beaconCardMetadataStripSeparator(ThemeData theme) {
 
 /// Surface, shape, and optional tap target for beacon list cards.
 ///
-/// Uses Material with ColorScheme.surfaceContainer (or [muted] / [color] overrides),
-/// 8px corners, and light elevation — same for inbox and My Work. When [onTap]
-/// is non-null, wraps [child] in [InkWell] for the ripple.
-///
-/// Put buttons and other controls in [footer] so they sit **outside** the
-/// [InkWell] and do not compete with the card tap (nested [InkWell] + Material
-/// buttons can otherwise both fire).
-class BeaconCardShell extends StatelessWidget {
+/// The body owns the tap target; its state layer tints the whole surface.
+/// Footer controls remain outside that target and handle their own input.
+class BeaconCardShell extends StatefulWidget {
   const BeaconCardShell({
     required this.child,
     this.onTap,
     this.marker,
     this.footer,
+    this.decisionPane,
     this.muted = false,
     this.selected = false,
+    this.attention = false,
     this.color,
 
-    /// When null, uses [kPaddingAllS] (no footer) or tight top/sides padding (with footer).
+    /// Overrides the body padding. By default the content shares the card inset.
     this.padding,
     this.bodyMinHeight = kBeaconCardBodyMinHeight,
 
@@ -107,10 +99,18 @@ class BeaconCardShell extends StatelessWidget {
 
   /// Placed below [child], outside the card [InkWell] when [onTap] is set.
   final Widget? footer;
+
+  /// A decision and its preview, beside the body at card widths of 720+.
+  final Widget? decisionPane;
+
+  /// Retained for existing callers; muting no longer changes the surface.
   final bool muted;
 
-  /// Master–detail selection chrome (Inbox expanded list). Does not shift layout.
+  /// Master–detail selection chrome. Does not shift layout.
   final bool selected;
+
+  /// Uses the attention surface and its matching default content color.
+  final bool attention;
   final Color? color;
   final EdgeInsetsGeometry? padding;
 
@@ -121,109 +121,186 @@ class BeaconCardShell extends StatelessWidget {
   final String? tapSemanticsLabel;
 
   @override
+  State<BeaconCardShell> createState() => _BeaconCardShellState();
+}
+
+class _BeaconCardShellState extends State<BeaconCardShell> {
+  final _states = WidgetStatesController();
+
+  @override
+  void initState() {
+    super.initState();
+    FocusManager.instance.addHighlightModeListener(_highlightModeChanged);
+  }
+
+  @override
+  void didUpdateWidget(BeaconCardShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.onTap == null && widget.onTap != null) {
+      // A newly mounted InkWell has no active interaction to restore.
+      _states.value = <WidgetState>{};
+    }
+  }
+
+  @override
+  void dispose() {
+    FocusManager.instance.removeHighlightModeListener(_highlightModeChanged);
+    _states.dispose();
+    super.dispose();
+  }
+
+  void _highlightModeChanged(FocusHighlightMode mode) {
+    if (widget.onTap != null && _states.value.contains(WidgetState.focused)) {
+      setState(() {});
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final tt = context.tt;
-    final hasFooter = footer != null;
-    final hasSupportingContent = marker != null || hasFooter;
-    final mainPadding =
-        padding ??
-        (hasSupportingContent
-            ? const EdgeInsets.fromLTRB(
-                kSpacingSmall,
-                kSpacingSmall,
-                kSpacingSmall,
-                0,
-              )
-            : kPaddingAllS);
-    final paddedMain = Padding(
-      padding: mainPadding,
+    final theme = Theme.of(context);
+    final marker = widget.marker;
+    final footer = widget.footer;
+    final onTap = widget.onTap;
+    final direction = Directionality.of(context);
+    final inset = tt.cardPadding;
+    final isLtr = direction == TextDirection.ltr;
+    final start = isLtr ? inset.left : inset.right;
+    final end = isLtr ? inset.right : inset.left;
+    final decisionPane = widget.decisionPane;
+    final hasSupportingContent =
+        marker != null || footer != null || decisionPane != null;
+    final body = Padding(
+      padding:
+          widget.padding ??
+          EdgeInsetsDirectional.fromSTEB(
+            start,
+            inset.top,
+            end,
+            hasSupportingContent ? 0 : inset.bottom,
+          ),
       child: ConstrainedBox(
-        constraints: BoxConstraints(minHeight: bodyMinHeight),
-        child: child,
+        constraints: BoxConstraints(minHeight: widget.bodyMinHeight),
+        child: widget.child,
       ),
     );
+    Widget support(Widget child, {required bool last}) => Padding(
+      padding: EdgeInsetsDirectional.fromSTEB(
+        start,
+        tt.rowGap,
+        end,
+        last ? inset.bottom : 0,
+      ),
+      child: child,
+    );
 
-    final bg =
-        color ??
-        (muted
-            ? scheme.surfaceContainerHighest.withValues(alpha: 0.45)
-            : tt.surface);
-
-    final r = tt.cardRadius;
-    final inkRadius = hasSupportingContent
-        ? BorderRadius.only(
-            topLeft: Radius.circular(r),
-            topRight: Radius.circular(r),
-          )
-        : BorderRadius.circular(r);
-
-    final body = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (onTap != null)
-          Semantics(
-            button: true,
-            selected: selected,
-            label:
-                tapSemanticsLabel ??
+    final tappableBody = Semantics(
+      selected: widget.selected,
+      button: onTap != null ? true : null,
+      label: onTap == null
+          ? null
+          : widget.tapSemanticsLabel ??
                 L10n.of(context)?.openBeacon ??
                 'Open request',
-            child: MouseRegion(
-              cursor: SystemMouseCursors.click,
-              child: InkWell(
-                onTap: onTap,
-                borderRadius: inkRadius,
-                child: paddedMain,
+      child: onTap == null
+          ? body
+          : InkWell(
+              onTap: onTap,
+              mouseCursor: SystemMouseCursors.click,
+              statesController: _states,
+              overlayColor: const WidgetStatePropertyAll(
+                Colors.transparent,
+              ),
+              splashFactory: NoSplash.splashFactory,
+              child: body,
+            ),
+    );
+
+    final content = Stack(
+      children: [
+        if (onTap != null)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: ValueListenableBuilder<Set<WidgetState>>(
+                valueListenable: _states,
+                builder: (context, states, _) {
+                  final color = states.contains(WidgetState.pressed)
+                      ? theme.highlightColor
+                      : states.contains(WidgetState.focused) &&
+                            FocusManager.instance.highlightMode ==
+                                FocusHighlightMode.traditional
+                      ? theme.focusColor
+                      : states.contains(WidgetState.hovered)
+                      ? theme.hoverColor
+                      : null;
+                  return color == null
+                      ? const SizedBox.shrink()
+                      : Ink(
+                          decoration: BoxDecoration(
+                            color: color,
+                            borderRadius: BorderRadius.circular(tt.cardRadius),
+                          ),
+                        );
+                },
               ),
             ),
-          )
-        else
-          Semantics(
-            selected: selected,
-            child: paddedMain,
           ),
-        if (marker != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              kSpacingSmall,
-              kSpacingSmall,
-              kSpacingSmall,
-              0,
-            ),
-            child: marker,
-          ),
-        if (footer != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              kSpacingSmall,
-              kSpacingSmall,
-              kSpacingSmall,
-              kSpacingSmall,
-            ),
-            child: footer,
-          ),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (decisionPane == null)
+              tappableBody
+            else
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final last = marker == null && footer == null;
+                  if (constraints.maxWidth < 720) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        tappableBody,
+                        support(decisionPane, last: last),
+                      ],
+                    );
+                  }
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(flex: 3, child: tappableBody),
+                      Expanded(
+                        flex: 2,
+                        child: Padding(
+                          padding: EdgeInsetsDirectional.only(
+                            top: inset.top,
+                            end: end,
+                            bottom: last ? inset.bottom : 0,
+                          ),
+                          child: decisionPane,
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            if (marker != null) support(marker, last: footer == null),
+            if (footer != null) support(footer, last: true),
+          ],
+        ),
       ],
     );
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: kBeaconCardShellHorizontalMargin,
-      ),
-      child: Material(
-        color: bg,
-        shadowColor: Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(r),
-          side: BorderSide(
-            color: selected ? scheme.primary : tt.border,
-            width: selected ? 2 : 1,
-          ),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: body,
-      ),
+    if (widget.attention) {
+      return TenturaTechCard.attention(
+        padding: EdgeInsets.zero,
+        surfaceOverride: widget.color,
+        child: content,
+      );
+    }
+    return TenturaTechCard(
+      padding: EdgeInsets.zero,
+      surfaceOverride: widget.color ?? (widget.selected ? tt.selection : null),
+      child: content,
     );
   }
 }
@@ -258,7 +335,8 @@ class BeaconCardMetadataBlock extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final metaAvatar = context.tt.metadataAvatarSize;
+    final tt = context.tt;
+    final metaAvatar = tt.metadataAvatarSize;
     final updated = updatedLine?.trim() ?? '';
 
     Widget authorLine() {
@@ -292,7 +370,7 @@ class BeaconCardMetadataBlock extends StatelessWidget {
         final omitFixedChrome =
             constraints.maxWidth.isFinite &&
             constraints.maxWidth <
-                metaAvatar + 6 + _kBeaconCardMinInlineTextWidth;
+                metaAvatar + tt.iconTextGap + _kBeaconCardMinInlineTextWidth;
 
         if (omitFixedChrome) {
           return Column(
@@ -301,7 +379,7 @@ class BeaconCardMetadataBlock extends StatelessWidget {
             children: [
               authorLine(),
               if (updated.isNotEmpty) ...[
-                const SizedBox(height: 4),
+                SizedBox(height: tt.tightGap),
                 updatedText(),
               ],
             ],
@@ -317,14 +395,14 @@ class BeaconCardMetadataBlock extends StatelessWidget {
                 SelfAwareAvatar.small(
                   profile: author,
                 ),
-                const SizedBox(width: 6),
+                SizedBox(width: tt.iconTextGap),
                 Expanded(
                   child: authorLine(),
                 ),
               ],
             ),
             if (updated.isNotEmpty) ...[
-              const SizedBox(height: 4),
+              SizedBox(height: tt.tightGap),
               Row(
                 children: [
                   SizedBox(
@@ -342,7 +420,7 @@ class BeaconCardMetadataBlock extends StatelessWidget {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 6),
+                  SizedBox(width: tt.iconTextGap),
                   Expanded(
                     child: updatedText(),
                   ),
@@ -489,7 +567,6 @@ class BeaconCardHeaderRow extends StatelessWidget {
         slot2: status.slot2,
         slot1Tone: status.slot1Tone,
         slot2Tone: status.slot2Tone,
-        maxLines: null,
         overflow: TextOverflow.visible,
       );
       final statusIdentifier = statusSemanticsIdentifier;
@@ -516,7 +593,7 @@ class BeaconCardHeaderRow extends StatelessWidget {
             constraints.maxWidth.isFinite &&
             constraints.maxWidth <
                 identitySize +
-                    kSpacingSmall +
+                    TenturaSpacing.iconTextGap +
                     kBeaconCardMenuSlotWidth +
                     _kBeaconCardMinInlineTextWidth;
 
@@ -525,7 +602,7 @@ class BeaconCardHeaderRow extends StatelessWidget {
               constraints.maxWidth.isFinite &&
               constraints.maxWidth >=
                   kBeaconCardMenuSlotWidth +
-                      kSpacingSmall +
+                      TenturaSpacing.iconTextGap +
                       _kBeaconCardMinInlineTextWidth;
 
           return Row(
@@ -533,12 +610,12 @@ class BeaconCardHeaderRow extends StatelessWidget {
             children: [
               Expanded(child: titleColumn),
               if (showMenu) ...[
-                const SizedBox(width: kSpacingSmall),
+                const SizedBox(width: TenturaSpacing.iconTextGap),
                 SizedBox(
                   width: kBeaconCardMenuSlotWidth,
                   height: kBeaconCardMenuSlotHeight,
                   child: Align(
-                    alignment: Alignment.topRight,
+                    alignment: AlignmentDirectional.topEnd,
                     child: menu,
                   ),
                 ),
@@ -556,81 +633,19 @@ class BeaconCardHeaderRow extends StatelessWidget {
                   size: identitySize,
                   semanticsIncludeTitle: false,
                 ),
-            const SizedBox(width: kSpacingSmall),
+            const SizedBox(width: TenturaSpacing.iconTextGap),
             Expanded(child: titleColumn),
             SizedBox(
               width: kBeaconCardMenuSlotWidth,
               height: kBeaconCardMenuSlotHeight,
               child: Align(
-                alignment: Alignment.topRight,
+                alignment: AlignmentDirectional.topEnd,
                 child: menu,
               ),
             ),
           ],
         );
       },
-    );
-  }
-}
-
-/// Uppercase rounded status chip (My Work pills + inbox lifecycle/coordination).
-class BeaconCardPill extends StatelessWidget {
-  const BeaconCardPill({
-    required this.label,
-    this.emphasized = false,
-    this.backgroundColor,
-    this.foregroundColor,
-    this.onTap,
-    super.key,
-  });
-
-  final String label;
-  final bool emphasized;
-  final Color? backgroundColor;
-  final Color? foregroundColor;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final bg =
-        backgroundColor ??
-        (emphasized ? scheme.primaryContainer : scheme.surfaceContainerHigh);
-    final fg =
-        foregroundColor ??
-        (emphasized ? scheme.onPrimaryContainer : scheme.onSurfaceVariant);
-    final radius = BorderRadius.circular(999);
-    final textStyle = Theme.of(context).textTheme.labelSmall?.copyWith(
-      fontWeight: FontWeight.w700,
-      letterSpacing: 0.2,
-      color: fg,
-    );
-    final content = Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      child: Text(
-        label.toUpperCase(),
-        style: textStyle,
-      ),
-    );
-
-    if (onTap == null) {
-      return Container(
-        decoration: BoxDecoration(
-          color: bg,
-          borderRadius: radius,
-        ),
-        child: content,
-      );
-    }
-
-    return Material(
-      color: bg,
-      borderRadius: radius,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: radius,
-        child: content,
-      ),
     );
   }
 }
@@ -644,12 +659,16 @@ class BeaconCardMetaItem extends StatelessWidget {
     required this.icon,
     required this.child,
     this.mainAxisSize = MainAxisSize.min,
+    this.wrapText = false,
+    this.iconSize,
     super.key,
   });
 
   final IconData icon;
   final Widget child;
   final MainAxisSize mainAxisSize;
+  final bool wrapText;
+  final double? iconSize;
 
   @override
   Widget build(BuildContext context) {
@@ -657,9 +676,16 @@ class BeaconCardMetaItem extends StatelessWidget {
     return Row(
       mainAxisSize: mainAxisSize,
       children: [
-        Icon(icon, size: 16, color: scheme.onSurfaceVariant),
-        const SizedBox(width: 4),
-        if (mainAxisSize == MainAxisSize.max) Flexible(child: child) else child,
+        Icon(
+          icon,
+          size: iconSize ?? (wrapText ? context.tt.inlineMetaIconSize : 16),
+          color: scheme.onSurfaceVariant,
+        ),
+        SizedBox(width: context.tt.iconTextGap),
+        if (wrapText || mainAxisSize == MainAxisSize.max)
+          Flexible(child: child)
+        else
+          child,
       ],
     );
   }
@@ -668,38 +694,4 @@ class BeaconCardMetaItem extends StatelessWidget {
 String beaconCardCategoryLabel(Beacon beacon, L10n l10n) {
   final c = beacon.context.trim();
   return c.isEmpty ? l10n.inboxCategoryGeneral : c;
-}
-
-/// Topic / category line (icon + label) for beacon card headers.
-///
-/// Use as `BeaconCardAuthorSubline.category`, wrapped in `Flexible` by that
-/// widget so the label can ellipsize when space is tight.
-class BeaconCardCategoryMeta extends StatelessWidget {
-  const BeaconCardCategoryMeta({required this.beacon, super.key});
-
-  final Beacon beacon;
-
-  @override
-  Widget build(BuildContext context) {
-    if (!kShowBeaconCardContextCategory) {
-      return const SizedBox.shrink();
-    }
-    final l10n = L10n.of(context)!;
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return BeaconCardMetaItem(
-      icon: Icons.topic_outlined,
-      mainAxisSize: MainAxisSize.max,
-      child: Expanded(
-        child: Text(
-          beaconCardCategoryLabel(beacon, l10n),
-          style: theme.textTheme.labelSmall?.copyWith(
-            color: scheme.onSurfaceVariant,
-          ),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-      ),
-    );
-  }
 }

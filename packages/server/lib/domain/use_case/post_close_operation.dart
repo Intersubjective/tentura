@@ -64,9 +64,13 @@ final class PostCloseOperation {
   }
 
   /// Closes [postId] because its `expires_at` passed; the system is the actor.
-  Future<void> expire({required String postId}) async {
+  /// Dev QA may treat the Post as already due, but only for its own author.
+  Future<void> expire({
+    required String postId,
+    String? requiredAuthorId,
+  }) async {
     await _close(
-      await _requireOpenPost(postId),
+      await _requireOpenPost(postId, requiredAuthorId: requiredAuthorId),
       noticeReason: PostClosedNoticeReason.expired,
       actorId: null,
     );
@@ -85,8 +89,17 @@ final class PostCloseOperation {
     );
   }
 
-  Future<BeaconEntity> _requireOpenPost(String postId) async {
+  Future<BeaconEntity> _requireOpenPost(
+    String postId, {
+    String? requiredAuthorId,
+  }) async {
     final post = await _beacons.getBeaconById(beaconId: postId);
+    if (requiredAuthorId != null) {
+      if (post.kind != BeaconKind.post) throw IdNotFoundException(id: postId);
+      if (post.author.id != requiredAuthorId) {
+        throw const PostCloseForbiddenException();
+      }
+    }
     if (post.kind != BeaconKind.post || post.status != BeaconStatus.open) {
       throw const PostNotOpenException();
     }

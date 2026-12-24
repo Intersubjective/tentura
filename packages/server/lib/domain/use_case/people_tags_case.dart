@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
 import 'package:injectable/injectable.dart';
+import 'package:uuid/uuid.dart';
 import 'package:tentura_root/domain/entity/person_auto_tag_kind.dart';
 
 import 'package:tentura_server/consts/people_tag_consts.dart';
@@ -124,22 +125,53 @@ final class PeopleTagsCase extends UseCaseBase {
     );
   }
 
+  /// Preflight an assistant batch using the app's tag field constraints.
+  void validateFields({String? name, String? glyph, int? color}) {
+    if (name != null) _validName(name);
+    if (glyph != null) _validGlyph(glyph);
+    if (color != null) _validColor(color);
+  }
+
+  Future<PersonTag> restoreByHandle({
+    required ScopedPeopleTagsRepositoryPort repository,
+    required String ownerId,
+    required String handle,
+    required String clientOpId,
+  }) {
+    if (!Uuid.isValidUUID(fromString: handle)) throw _invalidTag();
+    return repository.restoreApply(
+      ownerId: ownerId,
+      handle: handle,
+      clientOpId: clientOpId,
+      fingerprint: _fingerprint('restore-apply', [handle]),
+    );
+  }
+
   /// [ops] are `{tagId, personId, op: add|remove|keep, source}`.
   /// `keep` converts an inherited membership to a manual one.
   Future<void> applyMembers({
     required String ownerId,
     required List<Map<String, dynamic>> ops,
     required String clientOpId,
+  }) => applyMemberOps(
+    ownerId: ownerId,
+    ops: [for (final op in ops) _parseOp(ownerId, op)],
+    clientOpId: clientOpId,
+  );
+
+  Future<void> applyMemberOps({
+    required String ownerId,
+    required List<PersonTagMemberOp> ops,
+    required String clientOpId,
   }) {
     if (ops.length > kPersonTagMaxOpsPerCall) throw _invalidTag();
-    final parsed = [for (final o in ops) _parseOp(ownerId, o)];
     return _tags.applyMembers(
       ownerId: ownerId,
       clientOpId: clientOpId,
       fingerprint: _fingerprint('members', [
-        for (final o in parsed) [o.tagId, o.personId, o.add, o.source, o.keep],
+        for (final o in ops) [o.tagId, o.personId, o.add, o.source, o.keep],
       ]),
-      ops: parsed,
+      ops: ops,
     );
   }
 

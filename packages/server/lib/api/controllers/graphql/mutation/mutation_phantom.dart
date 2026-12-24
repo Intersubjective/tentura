@@ -9,6 +9,7 @@ import 'package:tentura_server/domain/use_case/phantom_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_forward_delivery_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_merge_case.dart';
 
+import '../../phantom_import_input.dart';
 import '../custom_types.dart';
 import '../gql_nodel_base.dart';
 import '../input/_input_types.dart';
@@ -20,6 +21,7 @@ final class MutationPhantom extends GqlNodeBase {
 
   static final _id = InputFieldString(fieldName: 'id');
   static final _name = InputFieldString(fieldName: 'name');
+  static final _preapprove = InputFieldBool(fieldName: 'preapprove');
   static final _keepContacts = InputFieldBool(fieldName: 'keepContacts');
   static final _clientOpId = InputFieldString(fieldName: 'clientOpId');
   static final _emoji = InputFieldString(fieldName: 'emoji');
@@ -46,6 +48,17 @@ final class MutationPhantom extends GqlNodeBase {
                   field('rowIndex', graphQLInt.nonNullable()),
                   field('id', graphQLString.nonNullable()),
                   field('alreadyOnTentura', graphQLBoolean),
+                ]))
+              .nonNullable(),
+        ).nonNullable(),
+      ),
+      field(
+        'existing',
+        GraphQLListType(
+          (GraphQLObjectType('PhantomImportExisting', null)
+                ..fields.addAll([
+                  field('rowIndex', graphQLInt.nonNullable()),
+                  field('id', graphQLString.nonNullable()),
                 ]))
               .nonNullable(),
         ).nonNullable(),
@@ -97,9 +110,9 @@ final class MutationPhantom extends GqlNodeBase {
             description: 'Invalid import operation ID',
           );
         }
-        final result = await _case.createBatch(
+        final result = await _case.importRows(
           ownerId: ownerId,
-          contacts: _readContacts(args[_importRows.name]),
+          contacts: readPhantomImportRows(args[_importRows.name]),
           keepContacts: _keepContacts.fromArgsNonNullable(args),
           clientOpId: clientOpId,
         );
@@ -111,6 +124,10 @@ final class MutationPhantom extends GqlNodeBase {
                 'id': row.id,
                 'alreadyOnTentura': row.alreadyOnTentura,
               },
+          ],
+          'existing': [
+            for (final row in result.existing)
+              {'rowIndex': row.rowIndex, 'id': row.id},
           ],
           'refused': [
             for (final row in result.refused)
@@ -220,10 +237,16 @@ final class MutationPhantom extends GqlNodeBase {
     GraphQLObjectField(
       'beaconForwardToPhantom',
       graphQLString.nonNullable(),
-      arguments: [_beaconId.field, _phantomId.field, _note.fieldNullable],
+      arguments: [
+        _beaconId.field,
+        _phantomId.field,
+        _note.fieldNullable,
+        _preapprove.fieldNullable,
+      ],
       resolve: (_, args) async {
         final beaconId = _beaconId.fromArgsNonNullable(args);
         final code = await _case.forwardRequest(
+          preapprove: _preapprove.fromArgsNonNullable(args),
           ownerId: getCredentials(args).sub,
           phantomId: _phantomId.fromArgsNonNullable(args),
           beaconId: beaconId,
@@ -304,43 +327,6 @@ final class MutationPhantom extends GqlNodeBase {
     _ => throw ConstellationException(
       constellationCode: ConstellationExceptionCode.invalidCoordinates,
     ),
-  };
-
-  static List<PhantomImportContact> _readContacts(Object? value) {
-    if (value is! List<Object?>) {
-      throw const IdWrongException(description: 'Expected a list of contacts');
-    }
-    if (value.length > kContactImportMaxRows) {
-      throw const IdWrongException(
-        description:
-            'A maximum of $kContactImportMaxRows contacts is allowed per import',
-      );
-    }
-    return [for (final row in value) _readContact(row)];
-  }
-
-  static PhantomImportContact _readContact(Object? row) {
-    if (row
-        case final Map<String, Object?> fields && {'name': final String name}) {
-      return (
-        name: name,
-        emails: _contactValues(fields['emails']),
-        phones: _contactValues(fields['phones']),
-      );
-    }
-    throw const IdWrongException(description: 'Invalid contact row');
-  }
-
-  static List<String> _contactValues(Object? values) => switch (values) {
-    null => const [],
-    final List<Object?> items => [
-      for (final item in items)
-        if (item is String)
-          item
-        else
-          throw const IdWrongException(description: 'Invalid contact detail'),
-    ],
-    _ => throw const IdWrongException(description: 'Invalid contact detail'),
   };
 }
 

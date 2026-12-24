@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The custom-lint gate must reject an analyzer plugin setup failure even when
-# dart analyze exits successfully and reports no custom-rule violations.
+# dart analyze exits successfully and each rule is at its baseline.
 # Run the real gate in a scratch checkout with a deterministic analyzer stub;
 # no network, installed plugin cache, codegen, or local package changes are needed.
 set -euo pipefail
@@ -29,10 +29,13 @@ for package in "${packages[@]}"; do
     calls="$case_dir/calls.log"
     mkdir -p "$root/scripts" "$root/$package" "$bin"
     cp "$REAL_ROOT/scripts/check-custom-lints.sh" "$root/scripts/"
-    # Both at-baseline and below-baseline clean runs must remain successful.
-    # A fix that simply rejects zero counts cannot satisfy these paired cases.
-    printf 'packages/client %s\npackages/server %s\n' "$baseline" "$baseline" \
-      >"$root/scripts/custom-lint-baseline.txt"
+    # No rule needs a line at zero. With existing debt, exercise the same
+    # diagnostic count in the healthy and failed runs.
+    printf '# Custom lint counts by package and rule\n' >"$root/scripts/custom-lint-baseline.txt"
+    if ((baseline)); then
+      printf '%s no_raw_graphql_in_dart %s\n' "$package" "$baseline" \
+        >>"$root/scripts/custom-lint-baseline.txt"
+    fi
 
     # Pretend codegen is complete so the only Dart operation is analysis.
     mkdir -p "$root/$package/lib/ui/l10n" "$root/$package/lib/app/router" \
@@ -73,34 +76,36 @@ DART
     chmod +x "$bin/dart"
 
     # The analyzer exit, summary, diagnostics count, baseline and filesystem are
-    # identical in the two runs. Only the plugin setup failure changes. Clean
+    # identical in the two runs. Only the plugin setup failure changes. Healthy
     # runs before and after the failure distinguish it from unrelated gate errors
     # without requiring the implementation to echo any particular diagnostic.
     for setup in healthy failed healthy violations; do
       : >"$calls"
       status=0
-      violations=0
+      violations="$baseline"
       plugin_setup="$setup"
       if [[ "$setup" == violations ]]; then
         violations=$((baseline + 1))
         plugin_setup=healthy
       fi
-      env PATH="$bin:$PATH" CALL_LOG="$calls" PLUGIN_SETUP="$plugin_setup" \
+      env -u TENTURA_ANALYZER_OUTPUT -u TENTURA_ANALYZER_STATUS \
+        PATH="$bin:$PATH" CALL_LOG="$calls" PLUGIN_SETUP="$plugin_setup" \
         CUSTOM_VIOLATIONS="$violations" \
         ANALYZER_FAILURE_FIXTURE="$FAILURE_FIXTURE" \
         bash "$root/scripts/check-custom-lints.sh" "$package" >"$output" 2>&1 \
         || status=$?
 
-      # Guard against a red result caused by a broken fixture or unrelated failure.
+      # A rejection before analysis cannot prove that plugin failure was detected.
       if [[ ! -f "$calls" ]] || \
         ! grep -Fxq "analyze|cwd=$root/$package|exit=0" "$calls"; then
-        echo "FAIL: analyzer fixture did not run successfully at the package root" >&2
+        echo "FAIL: the gate did not reach analysis for $package (baseline=$baseline, case=$setup, exit=$status)" >&2
         cat "$output" >&2
-        exit 1
+        failures=$((failures + 1))
+        continue
       fi
       if [[ "$setup" == healthy ]]; then
-        if [[ "$status" != 0 ]]; then
-          echo "FAIL: $package must accept healthy plugin setup with zero violations (baseline=$baseline, exit=$status)" >&2
+        if [[ "$status" != 0 ]] || ! grep -Fxq "check-custom-lints: $package OK" "$output"; then
+          echo "FAIL: $package must accept healthy plugin setup at baseline (baseline=$baseline, exit=$status)" >&2
           cat "$output" >&2
           failures=$((failures + 1))
         fi
@@ -115,7 +120,7 @@ DART
         continue
       fi
       if [[ "$status" == 0 ]]; then
-        echo "FAIL: $package must reject plugin setup failure despite analyzer exit 0 and zero custom violations (baseline=$baseline)" >&2
+        echo "FAIL: $package must reject plugin setup failure despite analyzer exit 0 and matching custom-rule counts (baseline=$baseline)" >&2
         cat "$output" >&2
         failures=$((failures + 1))
       fi
@@ -131,4 +136,4 @@ if ((failures)); then
   echo "Plugin initialization regression assertions failed: $failures" >&2
   exit 1
 fi
-echo 'OK: custom-lint gate rejects plugin setup failures and excessive custom violations while accepting healthy zero-count runs'
+echo 'OK: custom-lint gate rejects plugin setup failures and excessive custom violations while accepting healthy at-baseline runs'

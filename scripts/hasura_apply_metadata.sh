@@ -64,5 +64,15 @@ if echo "$body" | jq -e '.is_consistent == false' >/dev/null 2>&1; then
   exit 1
 fi
 
+consistency="$(curl -fsS --max-time "$MAX_TIME" "${HASURA_URL%/}/v1/metadata" \
+  -H "X-Hasura-Admin-Secret: ${ADMIN_SECRET}" \
+  -H "Content-Type: application/json" \
+  -d '{"type":"get_inconsistent_metadata","args":{}}')"
+if ! jq -e '.is_consistent == true' >/dev/null <<< "$consistency"; then
+  echo 'error: Hasura metadata is inconsistent:' >&2
+  printf '%s\n' "$consistency" >&2
+  exit 1
+fi
+
 echo "Hasura metadata applied OK (${HASURA_URL})"
 echo "$body" | jq . 2>/dev/null || echo "$body"

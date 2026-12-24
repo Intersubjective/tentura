@@ -22,19 +22,28 @@ typedef PhantomMergeTarget = ({
   String userId,
 });
 
+typedef PhantomMergeInvitation = ({
+  PhantomMergeOrigin origin,
+  String? deferredConnectionInviteId,
+});
+
+/// An invitation starts a merge. A follow-up has no invitation and is keyed
+/// by the ID of the merge whose labels should be copied.
 typedef PhantomMergeJobLease = ({
   String id,
   PhantomMergeTarget target,
-  PhantomMergeOrigin origin,
-  String? deferredConnectionInviteId,
+  PhantomMergeInvitation? invitation,
   String leaseOwner,
   int attempts,
   bool exhausted,
 });
 
+/// `acknowledged` holds when the account has acknowledged every listed
+/// owner and proposal.
 typedef PhantomJoinerReview = ({
   List<({String id, String title})> owners,
   List<({String id, String ownerTitle})> pendingProposals,
+  bool acknowledged,
 });
 
 abstract interface class PhantomMergeRepositoryPort {
@@ -55,6 +64,8 @@ abstract interface class PhantomMergeRepositoryPort {
   );
 
   /// Persists the guarded merge, its undo record and owner attention event.
+  /// A manual merge confirms the entry's pending link proposal; any other
+  /// merge withdraws it.
   Future<String> merge(
     OwnerGraphScope scope,
     PhantomMergeTarget target, {
@@ -62,23 +73,57 @@ abstract interface class PhantomMergeRepositoryPort {
     required String displayName,
   });
 
-  Future<List<({String id, String ownerId})>> pendingLinkProposals(
-    String userId,
-  );
+  /// Stores a pending link proposal for the guarded entry, replacing the
+  /// entry's earlier pending proposal.
+  Future<void> propose(OwnerGraphScope scope, PhantomMergeTarget target);
+
+  /// Withdraws the entry's pending link proposal, if it has one.
+  Future<bool> withdrawLinkProposal(
+    OwnerGraphScope scope, {
+    required String ownerId,
+    required String phantomId,
+  });
+
+  Future<List<String>> pendingLinkProposalIds(String userId);
 
   Future<PhantomJoinerReview> joinerReview(String userId);
 
-  /// Applies an answer only while the proposal is pending for this account.
-  Future<bool> answerLinkProposal({
-    required String id,
-    required String userId,
-    required bool confirm,
+  /// Replaces what the account acknowledged of its joiner review.
+  Future<void> acknowledgeJoinerReview(
+    String userId, {
+    required Set<String> proposalIds,
+    required Set<String> ownerIds,
+    bool dismissProposals = false,
   });
 
-  /// Rejects all pending proposals for [userId] and marks the affected entries.
-  /// If any pending proposal is outside [scope], returns those owners without
-  /// writing so the caller can acquire the full scope and try again.
-  Future<Set<String>> rejectLinkProposalsForRemoval(
+  /// The owner of a pending proposal [userId] may answer, or null.
+  Future<String?> linkProposalOwner({
+    required String id,
+    required String userId,
+  });
+
+  /// Locks a pending proposal [userId] may answer. A proposal stored before
+  /// manual links waited for an answer already has its merge.
+  Future<({PhantomMergeTarget target, String? mergeId})?> lockLinkProposal(
+    OwnerGraphScope scope, {
+    required String ownerId,
+    required String id,
+    required String userId,
+  });
+
+  /// Records the answer to a proposal locked in [scope] that needs no merge.
+  Future<void> settleLinkProposal(
+    OwnerGraphScope scope, {
+    required String ownerId,
+    required String id,
+    required bool confirmed,
+  });
+
+  /// Rejects all pending proposals for [userId], undoes every current merge
+  /// into it and marks the affected entries. If any of them belongs to an
+  /// owner outside [scope], returns those owners without writing so the
+  /// caller can acquire the full scope and try again.
+  Future<Set<String>> removeFromMaps(
     OwnerGraphScope scope, {
     required String userId,
   });
@@ -117,6 +162,12 @@ abstract interface class PhantomMergeRepositoryPort {
   });
 
   Future<bool> lockClaim(OwnerGraphScope scope, PhantomMergeJobLease job);
+
+  Future<void> copyLabels(
+    OwnerGraphScope scope,
+    PhantomMergeTarget target, {
+    required String mergeId,
+  });
 
   Future<void> completeDeferredConnection(
     OwnerGraphScope scope,

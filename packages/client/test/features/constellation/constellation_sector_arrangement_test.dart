@@ -2,8 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/features/constellation/domain/constellation_consts.dart';
-import 'package:tentura/features/constellation/domain/constellation_sector_arrangement.dart';
-import 'package:tentura/features/constellation/domain/layout/layout_geometry.dart';
+import 'package:tentura_root/domain/constellation/constellation_sector_arrangement.dart';
+import 'package:tentura_root/domain/constellation/layout/layout_geometry.dart';
 
 // «Arrange in a sector» (#644): the selected nodes go evenly into rings in
 // the band of a sector, from its inner radius to its outer one, around any

@@ -1,3 +1,10 @@
-# Budget snapshot from 362bf5dfc0e0c68c7dd7c18877a32d0499692b08:scripts/custom-lint-baseline.txt
-packages/client 24
-packages/server 0
+# Budget snapshot from bebbea39e:scripts/custom-lint-baseline.txt (per rule).
+# The per-package total was 24 at 362bf5dfc; f6gj.2-4 then introduced
+# no_parallel_design_system_widget, no_raw_overlay_in_features and
+# no_raw_image_or_avatar_in_features with their existing debt.
+# An omitted rule has a budget of zero; the server has none.
+packages/client no_raw_border_radius 6
+packages/client no_raw_edge_insets 15
+packages/client no_parallel_design_system_widget 7
+packages/client no_raw_overlay_in_features 12
+packages/client no_raw_image_or_avatar_in_features 10

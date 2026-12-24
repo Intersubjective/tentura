@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
@@ -8,6 +7,7 @@ import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/ui/widget/self_aware_profile_avatar.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/util/date_format.dart';
 import 'package:tentura/ui/widget/beacon_requirements_bar.dart';
 import 'package:tentura/ui/widget/self_user_highlight.dart';
 
@@ -42,9 +42,8 @@ class CompactBeaconContextStrip extends StatelessWidget {
     final end = beacon.endAt;
     var dateRange = '';
     if (start != null || end != null) {
-      final fmt = DateFormat.MMMd(locale);
-      final a = start != null ? fmt.format(start.toLocal()) : '';
-      final b = end != null ? fmt.format(end.toLocal()) : '';
+      final a = start != null ? formatShortDate(start, locale: locale) : '';
+      final b = end != null ? formatShortDate(end, locale: locale) : '';
       if (a.isNotEmpty && b.isNotEmpty) {
         dateRange = '$a—$b';
       } else {
@@ -66,7 +65,11 @@ class CompactBeaconContextStrip extends StatelessWidget {
       child: BlocBuilder<ProfileCubit, ProfileState>(
         buildWhen: (p, c) => p.profile.id != c.profile.id,
         builder: (context, state) {
-          final authorLine = _authorLabel(l10n, beacon.author, state.profile.id);
+          final authorLine = _authorLabel(
+            l10n,
+            beacon.author,
+            state.profile.id,
+          );
           final buffer = StringBuffer()..write(authorLine);
           if (kShowBeaconCardContextCategory) {
             final contextLabel = beacon.context.isNotEmpty

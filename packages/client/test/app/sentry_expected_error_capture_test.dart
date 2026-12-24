@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -58,8 +59,7 @@ void main() {
     options
       ..dsn = 'https://public@example.invalid/1'
       ..transport = transport
-      ..tracesSampleRate = 0
-      ..enableLogs = false;
+      ..tracesSampleRate = 1;
     // `options:` is the only way to hand Sentry.init a SentryFlutterOptions.
     // ignore: invalid_use_of_internal_member
     await Sentry.init((_) {}, options: options);
@@ -73,6 +73,45 @@ void main() {
     await Sentry.close();
     await GetIt.I.reset();
   });
+
+  test('Sentry defaults disable PII and logs and sample 10% of traces', () {
+    final options = SentryFlutterOptions();
+    configureSentryOptions(options);
+    expect(options.sendDefaultPii, isFalse);
+    expect(options.enableLogs, isFalse);
+    expect(options.tracesSampleRate, 0.1);
+  });
+
+  test(
+    'Sentry error and trace envelopes exclude explicit user email and IP',
+    () async {
+      const email = 'alice@example.invalid';
+      const ip = '192.0.2.10';
+      const accountId = 'Uaccount1234';
+      await Sentry.configureScope(
+        (scope) => scope.setUser(
+          SentryUser(
+            id: accountId,
+            email: email,
+            ipAddress: ip,
+          ),
+        ),
+      );
+
+      await Sentry.captureException(StateError(_sentinel));
+      await Sentry.startTransaction('test route', 'navigation').finish();
+
+      expect(transport.events.whereType<SentryTransaction>(), hasLength(1));
+      expect(transport.events, hasLength(2));
+      for (final event in transport.events) {
+        expect(event.user?.id, accountId);
+        expect(
+          jsonEncode(event.toJson()),
+          isNot(anyOf(contains(email), contains(ip), contains('{{auto}}'))),
+        );
+      }
+    },
+  );
 
   /// Reports a real failure through the same seam and waits until Sentry has
   /// delivered it, so that everything reported before it has been processed.

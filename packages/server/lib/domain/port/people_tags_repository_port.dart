@@ -100,13 +100,35 @@ abstract interface class PeopleTagsRepositoryPort {
   });
 }
 
+typedef AppliedTagIds = ({List<String> created, List<String> affected});
+
 abstract interface class ScopedPeopleTagsRepositoryPort
     implements PeopleTagsRepositoryPort {
-  /// Adds newly imported people to the owner's Imported tag in the same
-  /// transaction that created them.
+  /// Captures the old state and completes the caller's write in one owner
+  /// transaction. [write] returns the newly created and affected tag IDs.
+  Future<T> withApplyUndo<T>({
+    required String ownerId,
+    required Set<String> existingIds,
+    required Future<AppliedTagIds> Function() write,
+    required Future<T> Function(String handle, AppliedTagIds ids) complete,
+  });
+
+  Future<PersonTag> restoreApply({
+    required String ownerId,
+    required String handle,
+    required String clientOpId,
+    required String fingerprint,
+  });
+
+  Future<void> requireOwnedTags(String ownerId, Iterable<String> ids);
+
+  /// Adds newly imported people to their requested tags in the same
+  /// transaction that created them and, with [importedTag], to the owner's
+  /// Imported tag.
   Future<void> addImportedPhantoms(
     OwnerGraphScope scope, {
     required String ownerId,
-    required List<String> phantomIds,
+    required Map<String, List<String>> tagsByPhantom,
+    bool importedTag = true,
   });
 }

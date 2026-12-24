@@ -30,17 +30,20 @@ final _grantType = GraphQLObjectType('AgentGrant', null)
     field('clientName', graphQLString),
     field('verified', graphQLBoolean.nonNullable()),
     field('scopes', GraphQLListType(graphQLString.nonNullable())),
+    field('version', graphQLString.nonNullable()),
     field('policy', _policyType.nonNullable()),
     field('createdAt', graphQLString.nonNullable()),
     field('lastUsedAt', graphQLString),
     field('revoked', graphQLBoolean.nonNullable()),
     field('revokedAt', graphQLString),
+    field('preapprovalCount', graphQLInt.nonNullable()),
   ]);
 
 final class AgentGrantFields extends GqlNodeBase {
   const AgentGrantFields();
 
   static final _id = InputFieldString(fieldName: 'id');
+  static final _version = InputFieldString(fieldName: 'version');
   static final _scopes = InputFieldStringList(fieldName: 'scopes');
   static final _policy = GraphQLFieldInput(
     'policy',
@@ -62,7 +65,7 @@ final class AgentGrantFields extends GqlNodeBase {
   GraphQLObjectField<dynamic, dynamic> get update => GraphQLObjectField(
     'agentGrantUpdate',
     graphQLBoolean.nonNullable(),
-    arguments: [_id.field, _scopes.field, _policy],
+    arguments: [_id.field, _scopes.field, _policy, _version.field],
     resolve: (_, args) {
       final userId = getCredentials(args).sub;
       final id = _grantId(args);
@@ -71,7 +74,13 @@ final class AgentGrantFields extends GqlNodeBase {
       if (scopes == null || policy == null) {
         throw GraphQLException.fromMessage('Invalid grant scopes or policy.');
       }
-      return _case.update(userId, id, scopes.toSet().toList(), policy);
+      return _case.update(
+        userId,
+        id,
+        scopes.toSet().toList(),
+        policy,
+        _version.fromArgsNonNullable(args),
+      );
     },
   );
 
@@ -111,7 +120,9 @@ Map<String, Object?> _present(ConnectedAssistant assistant) {
     'id': grant.consent.id,
     'clientName': assistant.clientName,
     'verified': assistant.verified,
+    'preapprovalCount': assistant.preapprovalCount,
     'scopes': grant.consent.scopes,
+    'version': grant.version,
     'policy': {
       'confirmMode': policy.confirmMode.value,
       'admissionMode': policy.admissionMode.value,

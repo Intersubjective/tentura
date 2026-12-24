@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../tentura_text.dart';
 import '../tentura_tokens.dart';
 
-/// Bordered compact command: white bg, sky border and text, height ~40.
+/// Outlined command with an optional leading icon and selected state.
 class TenturaCommandButton extends StatelessWidget {
   const TenturaCommandButton({
     required this.label,
@@ -25,43 +24,25 @@ class TenturaCommandButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
-    final color = tt.info;
-    final minHeight = minInteractive ? kMinInteractiveDimension : 40.0;
+    final color = Theme.of(context).colorScheme.primary;
+    final icon = this.icon;
     return OutlinedButton(
       onPressed: onPressed,
       style: OutlinedButton.styleFrom(
-        minimumSize: Size(0, minHeight),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        side: BorderSide(
-          color: selected ? color : tt.skyBorder,
-          width: selected ? 2 : 1,
-        ),
-        foregroundColor: color,
+        minimumSize: minInteractive
+            ? const Size(0, kMinInteractiveDimension)
+            : null,
+        side: selected ? BorderSide(color: color, width: 2) : null,
         backgroundColor: selected ? color.withValues(alpha: 0.08) : null,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(tt.buttonRadius),
-        ),
       ),
       child: icon == null
-          ? Text(
-              label,
-              style: TenturaText.command(color),
-            )
+          ? Text(label)
           : Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                IconTheme(
-                  data: IconThemeData(size: 14, color: color),
-                  child: icon!,
-                ),
-                const SizedBox(width: 6),
-                Flexible(
-                  child: Text(
-                    label,
-                    style: TenturaText.command(color),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
+                icon,
+                SizedBox(width: tt.iconTextGap),
+                Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
               ],
             ),
     );

@@ -7,8 +7,11 @@ import 'package:tentura/domain/exception/credential_exception.dart';
 import 'package:tentura/domain/port/platform_repository_port.dart';
 import 'package:tentura/ui/effect/ui_effect.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
+import 'package:tentura/ui/message/common_messages.dart';
+import 'package:tentura/ui/util/copy_text_to_clipboard.dart';
 
 import '../../domain/entity/agent_grant.dart';
+import '../../domain/entity/agent_operation.dart';
 import '../../domain/use_case/credentials_case.dart';
 import 'credentials_state.dart';
 
@@ -110,8 +113,12 @@ class CredentialsCubit extends Cubit<CredentialsState> {
   ) => _mutateGrant(id, (grant) async {
     final updated = change(grant);
     if (updated == grant) return;
-    await _case.updateAgentGrant(updated);
-    _replaceGrant(updated);
+    try {
+      await _case.updateAgentGrant(updated);
+    } finally {
+      // Both a successful edit and a stale rejection require a fresh version.
+      await _fetchAgentGrants();
+    }
   });
 
   Future<bool> revokeAgentGrant(String id) => _mutateGrant(id, (grant) async {
@@ -156,6 +163,16 @@ class CredentialsCubit extends Cubit<CredentialsState> {
     );
   }
 
+  Future<AgentOperationPage> fetchAgentOperations(
+    String grantId, {
+    String? cursor,
+  }) => _grantLock.synchronized(
+    () => _case.fetchAgentOperations(grantId, cursor: cursor),
+  );
+
+  Future<void> undoAgentOperation(String id) =>
+      _grantLock.synchronized(() => _case.undoAgentOperation(id));
+
   Future<void> remove(String id) async {
     emit(state.copyWith(status: StateStatus.isLoading));
     try {
@@ -199,6 +216,20 @@ class CredentialsCubit extends Cubit<CredentialsState> {
       emit(state.copyWith(status: StateStatus.isSuccess));
     } catch (e) {
       _emitSnackError(_case.mapLinkError(e));
+    }
+  }
+
+  Future<void> copyAssistantConnector(String url) async {
+    if (await copyTextToClipboard(url) && !isClosed) {
+      _effects.emit(const ShowMessage(ClipboardCopiedMessage()));
+    }
+  }
+
+  Future<void> openAssistantGuide(Uri guide) async {
+    try {
+      await _platformRepository.launchUserLink(guide);
+    } on Exception catch (error) {
+      if (!isClosed) _effects.emit(ShowError(error));
     }
   }
 

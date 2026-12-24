@@ -30,6 +30,7 @@ class CoordinationRepositoryMock implements CoordinationRepositoryPort {
     required String offerUserId,
     required String confirmingAuthorId,
     required String actorUserId,
+    bool preapprovedShare = false,
   }) => Future.value(_openStatus);
 
   @override

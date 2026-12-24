@@ -9,6 +9,11 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
+import {
+  assistantPage, isPackaged, landingFile, pageAssets, parsePage,
+  readLandingFile, scriptFiles, tarFiles,
+} from './fixtures/static_landing_page.mjs';
+
 const landingRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const repoRoot = join(landingRoot, '..', '..');
 const pipeline = readFileSync(
@@ -59,3 +64,18 @@ test('index.html script sources are in the CI tar list', () => {
     );
   }
 });
+
+for (const workflow of ['pipeline.yml', 'pipeline-prod.yml']) {
+  test(`${workflow} packages the assistant connection page and its dependencies`, () => {
+    const files = tarFiles(workflow);
+    assert.ok(files.has(assistantPage), `${workflow} must ship ${assistantPage}`);
+    const page = parsePage(readLandingFile(assistantPage));
+    const required = new Set(pageAssets(page).map((ref) => landingFile(ref)));
+    for (const file of scriptFiles(page).keys()) {
+      if (!file.startsWith('<inline script ')) required.add(file);
+    }
+    for (const file of required) {
+      assert.ok(isPackaged(files, file), `${workflow} must ship ${file}`);
+    }
+  });
+}

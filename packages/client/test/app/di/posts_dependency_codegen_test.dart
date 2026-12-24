@@ -4,7 +4,7 @@ import 'package:test/test.dart';
 
 void main() {
   test(
-    'client DI regeneration resolves the dependencies of PostsCase',
+    'client DI regeneration resolves the dependencies of PostsCase and BeaconViewCase',
     () async {
       final result = await Process.run('dart', [
         'run',
@@ -24,13 +24,15 @@ void main() {
         contains('injectable_generator:injectable_config_builder on'),
         reason: 'Injectable must run before its diagnostics can be checked.',
       );
-      final unresolvedPostsDependencies = output
+      final unresolvedDependencies = output
           .split('\n')
           .where(
             (line) =>
-                line.contains('[PostsCase]') && line.contains('depends on'),
+                (line.contains('[PostsCase]') ||
+                    line.contains('[BeaconViewCase]')) &&
+                line.contains('depends on'),
           );
-      expect(unresolvedPostsDependencies, isEmpty, reason: output);
+      expect(unresolvedDependencies, isEmpty, reason: output);
     },
     timeout: const Timeout(Duration(minutes: 5)),
   );

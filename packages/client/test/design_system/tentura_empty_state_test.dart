@@ -13,6 +13,23 @@ Future<void> _pump(WidgetTester tester, Widget child) async {
   await tester.pumpAndSettle();
 }
 
+// A constructor tear-off lets the baseline report missing slots while the
+// existing constructor still has its original signature.
+Widget _emptyStateWithSlots(Map<Symbol, Object?> slots) {
+  try {
+    return Function.apply(TenturaEmptyState.new, const [], {
+          #icon: Icons.people_outline,
+          #title: 'No people yet',
+          ...slots,
+        })
+        as Widget;
+  } on NoSuchMethodError {
+    fail(
+      'TenturaEmptyState does not accept the requested slots: ${slots.keys}',
+    );
+  }
+}
+
 void main() {
   testWidgets('shows icon, title and the full explanation', (tester) async {
     const body =
@@ -54,6 +71,91 @@ void main() {
       tester.getSize(find.byKey(TenturaEmptyState.actionKey)).height,
       greaterThanOrEqualTo(40),
     );
+  });
+
+  group('Empty state optional slots', () {
+    testWidgets('primary action shows its icon only when supplied', (
+      tester,
+    ) async {
+      var taps = 0;
+      final action = <Symbol, Object?>{
+        #actionLabel: 'Add person',
+        #onAction: () => taps++,
+      };
+      final button = find.byKey(TenturaEmptyState.actionKey);
+      Finder inside(Finder matching) =>
+          find.descendant(of: button, matching: matching);
+
+      await _pump(tester, _emptyStateWithSlots(action));
+      expect(button, findsOneWidget);
+      expect(inside(find.byType(Icon)), findsNothing);
+
+      await _pump(
+        tester,
+        _emptyStateWithSlots({
+          ...action,
+          #actionIcon: Icons.person_add_alt_1,
+        }),
+      );
+      expect(inside(find.byIcon(Icons.person_add_alt_1)), findsOneWidget);
+      await tester.tap(button);
+      expect(taps, 1);
+    });
+
+    testWidgets('secondary text action calls only its own callback', (
+      tester,
+    ) async {
+      var primaryTaps = 0;
+      var secondaryTaps = 0;
+      const label = 'Go back';
+      final primary = <Symbol, Object?>{
+        #actionLabel: 'Retry',
+        #onAction: () => primaryTaps++,
+      };
+      void onSecondary() => secondaryTaps++;
+
+      await _pump(
+        tester,
+        _emptyStateWithSlots({
+          ...primary,
+          #secondaryActionLabel: label,
+          #onSecondaryAction: onSecondary,
+        }),
+      );
+      final secondary = find.widgetWithText(TenturaTextAction, label);
+      expect(secondary, findsOneWidget);
+      expect(find.byType(TenturaTextAction), findsOneWidget);
+      await tester.tap(secondary);
+      expect(secondaryTaps, 1);
+      expect(primaryTaps, 0);
+
+      for (final incomplete in <Map<Symbol, Object?>>[
+        {#secondaryActionLabel: label, #onSecondaryAction: null},
+        {#secondaryActionLabel: null, #onSecondaryAction: onSecondary},
+      ]) {
+        await _pump(tester, _emptyStateWithSlots({...primary, ...incomplete}));
+        expect(find.byType(TenturaTextAction), findsNothing);
+        expect(find.byKey(TenturaEmptyState.actionKey), findsOneWidget);
+      }
+    });
+
+    testWidgets('glyph uses the faint neutral and danger theme colours', (
+      tester,
+    ) async {
+      final glyph = find.byIcon(Icons.people_outline);
+
+      await _pump(tester, _emptyStateWithSlots(const {}));
+      expect(
+        tester.widget<Icon>(glyph).color,
+        tester.element(glyph).tt.textFaint,
+      );
+
+      await _pump(
+        tester,
+        _emptyStateWithSlots({#iconTone: TenturaTone.danger}),
+      );
+      expect(tester.widget<Icon>(glyph).color, tester.element(glyph).tt.danger);
+    });
   });
 
   testWidgets('keeps a readable measure on wide screens', (tester) async {

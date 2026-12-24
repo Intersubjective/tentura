@@ -9,6 +9,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
+import 'package:tentura/data/service/remote_api_client/credentials.dart';
 import 'package:tentura/data/service/remote_api_service.dart';
 import 'package:tentura/env.dart';
 
@@ -26,6 +27,7 @@ Map<String, dynamic> wireCodeError(int code) => {
 /// recorded in [sent].
 /// [responseFor] can route by variables and delay individual HTTP responses
 /// when a test needs to control concurrent requests' completion order.
+/// [httpStatusFor] can fail a request before any GraphQL data is returned.
 /// [selectResponse] can restrict a fixture to the selections in the HTTP
 /// request before it is serialized into the response.
 /// [errorFor] can reject a read based on its variables or the test's current
@@ -38,7 +40,11 @@ Future<void> withRemoteWire(
   Map<String, Map<String, dynamic>> errors = const {},
   Future<Map<String, dynamic>> Function(WireSent request)? responseFor,
   FutureOr<Map<String, dynamic>?> Function(WireSent request)? errorFor,
+  int Function(WireSent request)? httpStatusFor,
+  String sessionSubject = 'Uviewer000001',
   List<String>? requestPaths,
+  bool useSeedAuth = false,
+  void Function(Future<void> Function())? deferClose,
   Map<String, dynamic> Function(String query, Map<String, dynamic> data)?
   selectResponse,
 }) => http.runWithClient(
@@ -47,18 +53,31 @@ Future<void> withRemoteWire(
       const Env(),
       const WebSocketClientRealtimeSocketFactory(),
     );
+    deferClose?.call(remote.close);
     try {
-      await remote.setSessionAuth();
+      if (useSeedAuth) {
+        // Web cookie auth uses window.fetch directly, outside this HTTP mock.
+        await remote.setAuth(
+          seed: base64Encode(List.filled(32, 0)),
+          authTokenFetcher: (_, _) async => Credentials(
+            userId: 'Uviewer000001',
+            accessToken: 'test-token',
+            expiresAt: DateTime.timestamp().add(const Duration(hours: 1)),
+          ),
+        );
+      } else {
+        await remote.setSessionAuth();
+      }
       await body(remote);
     } finally {
-      await remote.close();
+      if (deferClose == null) await remote.close();
     }
   },
   () => MockClient((request) async {
     if (request.url.path.endsWith('/session/access-token')) {
       return http.Response(
         jsonEncode({
-          'subject': 'Uviewer000001',
+          'subject': sessionSubject,
           'access_token': 'test-token',
           'expires_in': 3600,
         }),
@@ -75,6 +94,8 @@ Future<void> withRemoteWire(
     );
     sent.add(wireRequest);
     requestPaths?.add(request.url.path);
+    final status = httpStatusFor?.call(wireRequest) ?? 200;
+    if (status != 200) return http.Response('Service unavailable', status);
     final error = errors[name] ?? await errorFor?.call(wireRequest);
     final data = error != null
         ? null

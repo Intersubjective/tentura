@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:tentura/data/service/network_reachability.dart';
 import 'package:tentura/domain/entity/realtime/realtime_connection_status.dart';
-import 'package:tentura/design_system/tentura_theme.dart';
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/ui/bloc/realtime_status_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 import 'package:tentura/ui/widget/realtime_status_presenter.dart';
 
+import '../../support/notice_expectations.dart';
 import '../../support/phone_surface.dart';
 import '../../support/test_realtime_sync.dart';
 
@@ -44,6 +46,59 @@ Future<void> _pumpPresenter(
 }
 
 void main() {
+  for (final recovered in [false, true]) {
+    testWidgets(
+      '${recovered ? 'back online' : 'offline'} announces a full-width shared status bar',
+      (tester) async {
+        await usePhoneSurface(tester);
+        final realtime = buildTestRealtimeSync();
+        addTearDown(realtime.port.dispose);
+        final reachability = NetworkReachability.forTesting();
+        addTearDown(reachability.dispose);
+        final cubit = RealtimeStatusCubit.forTesting(
+          realtime.case_,
+          pausedDelay: kRealtimePausedNoticeDelay,
+          offlineBannerDelay: Duration.zero,
+          reachability: reachability,
+        );
+        addTearDown(cubit.close);
+        await _pumpPresenter(tester, cubit);
+        reachability.reportTransportFailure();
+        await tester.pump();
+        if (recovered) {
+          reachability.reportSuccess();
+          await tester.pump();
+        }
+
+        final l10n = lookupL10n(const Locale('ru'));
+        final copy = recovered
+            ? l10n.connectivityBackOnlineBanner
+            : l10n.connectivityOfflineBanner;
+        final message = find.text(copy);
+        expect(message, findsOneWidget);
+        expectNoticeMessageSemantics(copy);
+        final notice = find.ancestor(of: message, matching: findNotice());
+        expect(notice, findsOneWidget);
+        expectNoticeWrapper(notice, message: message, wrapper: null);
+        expect(
+          tester.widget<TenturaNotice>(notice).tone,
+          recovered ? TenturaTone.good : TenturaTone.warn,
+        );
+        expectNoticeBar(tester, notice);
+        var node = tester.getSemantics(message);
+        while (!node.getSemanticsData().flagsCollection.isLiveRegion &&
+            node.parent != null) {
+          node = node.parent!;
+        }
+        expect(node.getSemanticsData().flagsCollection.isLiveRegion, isTrue);
+        if (recovered) {
+          await tester.pump(kBackOnlineBannerDuration);
+          expect(message, findsNothing);
+        }
+      },
+    );
+  }
+
   testWidgets('paused notice is a snack that does not move the child (#1061)', (
     tester,
   ) async {

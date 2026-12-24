@@ -28,6 +28,8 @@ Tentura uses three Sentry projects: **server**, **client** (this ADR), and **lan
 
 8. **Distributed tracing — partially implemented (2026-06 verify).** GraphQL HTTP clients use `SentryHttpClient` when `SENTRY_DSN` is set (`build_client.dart`); `tracePropagationTargets` includes the API origin and V1/V2 GraphQL paths (`sentry_init.dart`). End-to-end trace correlation still depends on server Sentry accepting `sentry-trace` / `baggage` (see ADR 0007) and CORS — treat Issues as minified + optionally linked spans until verified in staging.
 
+9. **Privacy and sampling**: Default PII is disabled. Error and transaction payloads omit user email and IP; the account ID can remain. The trace sample rate is 10%. Standalone Sentry logs are disabled (0%); the breadcrumb bridge is unchanged.
+
 ## Consequences
 
 - Deployed WASM builds report to the **client** Sentry project when `CLIENT_SENTRY_DSN` is set; without it, Sentry is fully disabled (no SDK overhead from empty DSN init).

@@ -21,6 +21,7 @@
 //   helper, live Request:         14 requests, 3 round trips
 // Since then the "Seen by" lookup (#766) joins the Request's own round: one
 // more request in every case (18 / 16 / 16 / 15), no more round trips.
+// A live helper also reads their own offer independently in round 3.
 // Helper live at 390×844 sends that same chain; the frame overflows a
 // helper-only row there, so the pin is the 1280×900 open.
 // Round 1 is the kind gate (Request or Post?), round 2 the Request itself
@@ -298,7 +299,7 @@ void main() {
     }
 
     testWidgets(
-      'a helper on a live Request sees it in three round trips and 15 requests',
+      'a helper’s own offer joins the live Request access round',
       (tester) async {
         final opened = await _openRoute(
           tester,
@@ -316,6 +317,7 @@ void main() {
           calls: 15,
           roundsBefore: 3,
           callsBefore: 14,
+          independentOwnOffer: true,
         );
       },
     );

@@ -131,6 +131,8 @@ ORDER BY page.activity_at DESC, page.id DESC
     required String viewerId,
     required String context,
     required List<String> words,
+    int offset = 0,
+    int limit = 20,
   }) => _database.withConnectionScope(
     () async {
       // As in the Field snapshot reader, fill visibility before READ ONLY, then
@@ -151,8 +153,9 @@ ORDER BY page.activity_at DESC, page.id DESC
           Variable.withString(context),
           Variable(TypedValue(Type.textArray, words)),
         ];
-        final people = await _database.customSelect(
-          '''
+        final people = await _database
+            .customSelect(
+              '''
 WITH $fieldPopulationCtesSql, profiles AS (
   SELECT u.id, u.display_name, contact.contact_name,
     CASE WHEN u.id = \$1 OR u.id IN (SELECT id FROM visible UNION SELECT id FROM bond UNION SELECT id FROM temporary)
@@ -165,10 +168,15 @@ WITH $fieldPopulationCtesSql, profiles AS (
 SELECT id, display_name, handle FROM profiles
 WHERE ${_matches("concat_ws(' ', display_name, handle, contact_name)")}
 ORDER BY lower(display_name), id
-LIMIT 20
+LIMIT \$4 OFFSET \$5
 ''',
-          variables: variables,
-        ).get();
+              variables: [
+                ...variables,
+                Variable.withInt(limit),
+                Variable.withInt(offset),
+              ],
+            )
+            .get();
         final statuses = constellationFieldBeaconStatuses(
           showClosed: true,
         ).toList()..sort();
@@ -177,10 +185,10 @@ LIMIT 20
               '''
 WITH visible AS MATERIALIZED (
   SELECT unnest(public.person_visible_peer_ids_tx(\$1, \$2)) AS id
-), candidates AS MATERIALIZED (
+), eligible AS (
   SELECT b.id, b.user_id AS author_id, b.kind::int, b.title, b.status::int,
     $constellationLastActivitySql AS activity_at,
-    b.expires_at,
+    b.expires_at, b.field_content_revision,
     left(COALESCE(root.body, ''), $kConstellationPostExcerptLength) AS root_excerpt
   FROM public.beacon b
   LEFT JOIN public.beacon_room_message root
@@ -201,22 +209,31 @@ WITH visible AS MATERIALIZED (
                    WHERE p.beacon_id = b.id AND p.user_id = \$1 AND p.role = 6 AND p.room_access = 3)
       ))
     )
-    AND ${_matches("CASE WHEN b.kind = 0 THEN b.title ELSE left(COALESCE(root.body, ''), $kConstellationPostExcerptLength) END")}
+), matches AS (
+  SELECT e.*, ${_matches('CASE WHEN e.kind = 0 THEN e.title ELSE e.root_excerpt END')} AS literal_hit
+  FROM eligible e
+), candidates AS MATERIALIZED (
+  SELECT m.* FROM matches m
+  LEFT JOIN ($fieldContentMatchesSql) l
+    ON l.beacon_id = m.id AND l.source_revision = m.field_content_revision
+  WHERE m.literal_hit OR l.beacon_id IS NOT NULL
 ), readable AS MATERIALIZED (
   SELECT public.beacon_readable_ids(\$1, ARRAY(SELECT id FROM candidates)) AS id
 ), ranked AS (
-  SELECT c.*, row_number() OVER (PARTITION BY kind ORDER BY activity_at DESC, c.id) AS rank
+  SELECT c.*, row_number() OVER (PARTITION BY kind ORDER BY literal_hit DESC, activity_at DESC, c.id) AS rank
   FROM candidates c WHERE c.id IN (SELECT id FROM readable)
 )
 SELECT id, author_id, kind, title, status, root_excerpt,
        activity_at::text AS activity_at, expires_at::text AS expires_at,
        public.field_item_hidden(\$1, kind, id) AS hidden
-FROM ranked WHERE rank <= 20
+FROM ranked WHERE rank > \$5 AND rank <= \$6
 ORDER BY kind, rank
 ''',
               variables: [
                 ...variables,
                 Variable(TypedValue(Type.integerArray, statuses)),
+                Variable.withInt(offset),
+                Variable.withInt(offset + limit),
               ],
             )
             .get();

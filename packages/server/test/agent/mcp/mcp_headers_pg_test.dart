@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:test/test.dart';
 
 import '../../../tool/mcp_conformance/probe.dart';
+import '../../support/log_capture.dart';
 import 'mcp_pg_fixture.dart';
 import 'mcp_transport_fixture.dart';
 
@@ -76,8 +77,24 @@ Future<void> main() {
         () async {
           final harness = fixture();
           final token = (await harness.issue()).access;
+          final capture = LogCapture('McpStubController');
+          addTearDown(capture.cancel);
           final initialize = await harness.probe.sendInitialize(token);
           expect(requireResult(initialize)['protocolVersion'], '2025-11-25');
+          expect(capture.records, hasLength(1));
+          const prefix = 'MCP initialize ';
+          final message = capture.records.single.message;
+          expect(message, startsWith(prefix));
+          expect(jsonDecode(message.substring(prefix.length)), {
+            'requestedProtocolVersion': legacyRevision,
+            'headerProtocolVersion': null,
+            'clientName': 'Tentura conformance',
+            'clientVersion': '1.0',
+            'elicitation': null,
+            'oauthClientId': harness.oauth.clientId,
+            'respondedProtocolVersion': legacyRevision,
+          });
+          expect(logRecordText(capture.records.single), isNot(contains(token)));
 
           final unsupported = await harness.probe.post(
             'ping',

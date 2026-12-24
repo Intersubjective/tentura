@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
@@ -10,7 +8,6 @@ import 'package:tentura/domain/util/beacon_pinned_facts.dart';
 import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_state.dart';
 import 'package:tentura/features/beacon_view/ui/presenter/beacon_hud_author_action.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_details_facts_access_row.dart';
-import 'package:tentura/features/beacon_view/ui/widget/beacon_view_details_sheet.dart';
 import 'package:tentura/features/closure/domain/entity/closure_member.dart';
 import 'package:tentura/features/closure/ui/widget/closure_result_card.dart';
 import 'package:tentura/features/beacon_view/ui/widget/closure_help_path_block.dart';
@@ -41,9 +38,10 @@ class BeaconOperationalHeaderCard extends StatelessWidget {
     this.onEditNowLine,
     this.onOpenItemDiscussion,
     this.onOpenPinnedFacts,
-    this.onForward,
+    this.onCloseRequest,
     this.onOpenClosureReview,
     this.showHudRows = true,
+    this.offerReviewInOverview = false,
     super.key,
   });
 
@@ -52,8 +50,9 @@ class BeaconOperationalHeaderCard extends StatelessWidget {
   /// False in the HUD, where the pinned block above shows YOU / NEXT STEP
   /// and the counters (facts included), OUTCOME replaces the closed banner,
   /// and People carries the author; the card then keeps only the access
-  /// banners and actions, and leaves Details to the HUD's ABOUT section.
+  /// banners and actions.
   final bool showHudRows;
+  final bool offerReviewInOverview;
 
   final VoidCallback onAuthorTap;
 
@@ -66,9 +65,7 @@ class BeaconOperationalHeaderCard extends StatelessWidget {
   final VoidCallback? onWatch;
   final VoidCallback? onStopWatching;
 
-  /// Forward CTA — independent of the author/helper primary action; shown
-  /// whenever the beacon allows forward, alongside whatever else is showing.
-  final VoidCallback? onForward;
+  final VoidCallback? onCloseRequest;
 
   /// Switches to the People lens (tab index 1).
   final VoidCallback? onSwitchToPeopleTab;
@@ -89,9 +86,18 @@ class BeaconOperationalHeaderCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
     final tt = context.tt;
-    final authorSpec = state.isBeaconMine && onAuthorHudAction != null
+    final derivedAuthorSpec = state.isBeaconMine && onAuthorHudAction != null
         ? deriveBeaconHudAuthorActSpec(l10n: l10n, state: state)
         : null;
+    final authorSpec =
+        (offerReviewInOverview &&
+                derivedAuthorSpec?.action ==
+                    BeaconHudAuthorAction.reviewOffers) ||
+            (onCloseRequest != null &&
+                derivedAuthorSpec?.action ==
+                    BeaconHudAuthorAction.wrapUpForReview)
+        ? null
+        : derivedAuthorSpec;
     final showPostOriginCard =
         state.isPostOriginParticipant && onLeavePostChat != null;
     final helperActions = authorSpec == null && !showPostOriginCard
@@ -105,7 +111,6 @@ class BeaconOperationalHeaderCard extends StatelessWidget {
             onOpenClosureReview: onOpenClosureReview,
           )
         : const BeaconHelperHudActions();
-    final showForwardCta = state.beacon.viewerCanForward && onForward != null;
     final hasOtherAction = authorSpec != null || helperActions.hasActions;
 
     return Padding(
@@ -161,6 +166,7 @@ class BeaconOperationalHeaderCard extends StatelessWidget {
                 rowWidth: rowWidth,
                 state: state,
                 onEditNowLine: onEditNowLine,
+                offerReviewInOverview: offerReviewInOverview,
                 onReviewAuthorOffers: onAuthorHudAction == null
                     ? null
                     : () => onAuthorHudAction!(
@@ -180,8 +186,6 @@ class BeaconOperationalHeaderCard extends StatelessWidget {
           ],
           if (showHudRows) ...[
             BeaconDetailsFactsAccessRow(
-              showDetails:
-                  showHudRows && beaconViewHasDetailsContent(state.beacon),
               factsCount: activePinnedFacts(state.factCards).length,
               factsNewCount: pinnedFactsNewCount(
                 facts: state.factCards,
@@ -189,14 +193,16 @@ class BeaconOperationalHeaderCard extends StatelessWidget {
                 viewerUserId: state.myProfile.id,
               ),
               canAddFacts: state.canCoordinateInBeaconRoom,
-              onOpenDetails: () => unawaited(
-                showBeaconViewDetailsSheet(context, beacon: state.beacon),
-              ),
               onOpenFacts: onOpenPinnedFacts,
             ),
             const SizedBox(height: kBeaconHudRowGap),
           ],
-          if (hasOtherAction || showForwardCta) ...[
+          if (onCloseRequest != null)
+            OutlinedButton(
+              onPressed: onCloseRequest,
+              child: Text(l10n.requestCloseAction),
+            ),
+          if (hasOtherAction) ...[
             const SizedBox(height: 10),
             if (authorSpec != null)
               BeaconHudAuthorActBlock(
@@ -207,15 +213,6 @@ class BeaconOperationalHeaderCard extends StatelessWidget {
               )
             else if (helperActions.hasActions)
               _HudActionStack(actions: helperActions),
-            if (showForwardCta) ...[
-              if (hasOtherAction) const SizedBox(height: kBeaconHudRowGap),
-              BeaconHudActionButton(
-                icon: Icons.send,
-                label: l10n.labelForward,
-                onPressed: onForward,
-                filled: !hasOtherAction,
-              ),
-            ],
             const SizedBox(height: 10),
           ],
           Divider(height: 1, color: tt.border),
@@ -284,18 +281,17 @@ class _HudActionRail extends StatelessWidget {
   Widget build(BuildContext context) {
     if (actions.isEmpty) return const SizedBox.shrink();
     final wide = context.windowClass != WindowClass.compact;
+    Widget button(BeaconHudActionSpec spec) => BeaconHudActionButton(
+      icon: spec.icon,
+      label: spec.label,
+      onPressed: spec.onPressed,
+      filled: spec.filled,
+    );
     return Row(
-      // Default cross-axis is center. Avoid stretch: header sits in a sliver with
-      // unbounded height, and stretch would pass infinite extent to children.
       children: [
-        for (var i = 0; i < actions.length; i++) ...[
-          if (i != 0) const SizedBox(width: 8),
-          if (wide)
-            _HudActionButton(spec: actions[i])
-          else
-            Expanded(
-              child: _HudActionButton(spec: actions[i]),
-            ),
+        for (final (index, action) in actions.indexed) ...[
+          if (index != 0) SizedBox(width: context.tt.iconTextGap),
+          if (wide) button(action) else Expanded(child: button(action)),
         ],
       ],
     );
@@ -310,51 +306,6 @@ class _HudActionStack extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return _HudActionRail(actions: actions.primary);
-  }
-}
-
-class _HudActionButton extends StatelessWidget {
-  const _HudActionButton({required this.spec});
-
-  final BeaconHudActionSpec spec;
-
-  @override
-  Widget build(BuildContext context) {
-    return BeaconHudActionButton(
-      icon: spec.icon,
-      label: spec.label,
-      onPressed: spec.onPressed,
-      filled: spec.filled,
-    );
-  }
-}
-
-/// Read-only lifecycle pill (legacy beacon detail strip).
-class BeaconCardPillReadOnly extends StatelessWidget {
-  const BeaconCardPillReadOnly({required this.l10n, super.key});
-
-  final L10n l10n;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: TenturaSpacing.cardPadding,
-        vertical: TenturaSpacing.iconText,
-      ),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(TenturaRadii.avatar),
-      ),
-      child: Text(
-        l10n.beaconCtaReadOnly,
-        style: theme.textTheme.labelMedium?.copyWith(
-          color: theme.colorScheme.onSurfaceVariant,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
-    );
   }
 }
 

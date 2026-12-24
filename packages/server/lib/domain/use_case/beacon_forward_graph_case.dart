@@ -118,9 +118,14 @@ final class BeaconForwardGraphCase extends UseCaseBase {
         for (final e in visible)
           _edgeToResult(
             e,
+            viewerId: currentUserId,
             forwardedOn: forwardedOnIds.contains(e.edge.id),
             // Read and «can't make it» states are private to the author and
             // the sender of that edge.
+            isAuthor: currentUserId == authorId,
+            isAuthorShareRecipient:
+                currentUserId == e.edge.recipientId &&
+                e.edge.senderId == authorId,
             showPrivate:
                 currentUserId == authorId || currentUserId == e.edge.senderId,
           ),
@@ -153,7 +158,10 @@ final class BeaconForwardGraphCase extends UseCaseBase {
 
   static ForwardTreeEdgeResult _edgeToResult(
     ForwardTreeEdge e, {
+    required String viewerId,
     required bool forwardedOn,
+    required bool isAuthor,
+    required bool isAuthorShareRecipient,
     required bool showPrivate,
   }) => ForwardTreeEdgeResult(
     id: e.edge.id,
@@ -167,6 +175,18 @@ final class BeaconForwardGraphCase extends UseCaseBase {
     recipient: e.recipient,
     forwardedOn: forwardedOn,
     offerStatus: e.recipientOffer,
+    preapprovedAt: isAuthor ? e.preapprovedAt : null,
+    preapprovalConsumedAt: isAuthor ? e.preapprovalConsumedAt : null,
+    preapprovalRevokedAt: isAuthor ? e.preapprovalRevokedAt : null,
+    recipientPreapproved: isAuthorShareRecipient
+        ? e.preapprovedAt != null && e.preapprovalRevokedAt == null
+        : null,
+    note:
+        e.sender.userId != null &&
+            e.recipient.userId != null &&
+            (viewerId == e.sender.userId || viewerId == e.recipient.userId)
+        ? e.edge.note
+        : null,
     readAt: showPrivate ? e.edge.recipientReadAt : null,
     declinedInvite: showPrivate ? e.recipientDeclined : null,
   );

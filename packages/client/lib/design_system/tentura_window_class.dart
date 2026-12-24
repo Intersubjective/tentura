@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// Width-based layout class. Typography stays fixed; only `TenturaTokens` density
-/// fields change per class.
+/// Width-based layout class for density and responsive title sizes.
 enum WindowClass {
   compact,
   regular,

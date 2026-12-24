@@ -2,8 +2,8 @@ import 'dart:math' as math;
 
 import 'package:tentura_root/domain/constellation/constellation_path_resolution.dart';
 
-import '../constellation_sector_arrangement.dart';
-import 'layout_geometry.dart';
+import 'package:tentura_root/domain/constellation/constellation_sector_arrangement.dart';
+import 'package:tentura_root/domain/constellation/layout/layout_geometry.dart';
 
 /// Distance between neighbouring dots inside one overview cluster.
 const double kConstellationCommunitySpacing = 36;

@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:get_it/get_it.dart';
 import 'package:http/http.dart' as http;
 import 'package:image/image.dart' as img;
 import 'package:image_cropper/image_cropper.dart';
@@ -8,6 +9,7 @@ import 'package:injectable/injectable.dart';
 import 'package:image_picker/image_picker.dart';
 
 import 'package:tentura/consts.dart';
+import 'package:tentura/data/service/remote_api_service.dart';
 import 'package:tentura/domain/entity/image_picked.dart';
 import 'package:tentura/domain/exception/private_photo_pick_exception.dart';
 import 'package:tentura/domain/port/beacon_image_port.dart';
@@ -86,7 +88,12 @@ class ImageRepository implements BeaconImagePort {
     }
   }
 
+  @override
   Future<Uint8List> fetchImageBytes(String url) async {
+    final uploadedUri = uploadedImageDownloadUri(url);
+    if (uploadedUri != null) {
+      return GetIt.I<RemoteApiService>().fetchAuthenticatedBytes(uploadedUri);
+    }
     final response = await http.get(Uri.parse(url));
     if (response.statusCode != 200) {
       throw FormatException('Failed to load image (${response.statusCode})');
@@ -116,21 +123,19 @@ class ImageRepository implements BeaconImagePort {
     }
   }
 
-  Future<List<ImagePicked>> pickMultipleImages() async {
-    final maxDimension = kImageMaxDimension.toDouble();
-    final xFiles = await _imagePicker.pickMultiImage(
+  /// Attachment validation needs the original bytes, before any conversion.
+  @override
+  Future<List<ImagePicked>> pickMultipleImages() => _pickGalleryImages();
+
+  Future<List<ImagePicked>> _pickGalleryImages({double? maxDimension}) async {
+    final files = await _imagePicker.pickMultiImage(
       maxHeight: maxDimension,
       maxWidth: maxDimension,
     );
-    final results = <ImagePicked>[];
-    for (final xFile in xFiles) {
-      results.add(await _xFileToPicked(xFile));
-    }
-    return results;
-  }
-
-  Future<ImagePicked> _xFileToPicked(XFile xFile) async {
-    return _pickedFromBytes(await xFile.readAsBytes(), xFile.name);
+    return [
+      for (final file in files)
+        ImagePicked(bytes: await file.readAsBytes(), fileName: file.name),
+    ];
   }
 
   Future<ImagePicked> _croppedFileToPicked(CroppedFile croppedFile) async {
@@ -143,39 +148,41 @@ class ImageRepository implements BeaconImagePort {
     } else {
       raw = await croppedFile.readAsBytes();
     }
-    return _pickedFromBytes(raw, _kCroppedAvatarFileName);
+    return ImagePicked(bytes: raw, fileName: _kCroppedAvatarFileName);
+  }
+}
+
+/// The Request editor still uses size-limited, JPEG-normalized gallery photos.
+final class BeaconImageRepository implements BeaconImagePort {
+  const BeaconImageRepository(this._images);
+
+  final ImageRepository _images;
+
+  @override
+  Future<List<ImagePicked>> pickMultipleImages() async {
+    final images = await _images._pickGalleryImages(
+      maxDimension: kImageMaxDimension.toDouble(),
+    );
+    return [
+      for (final image in images)
+        if (_normalize(image) case final normalized?) normalized,
+    ];
   }
 
-  Future<ImagePicked> _pickedFromBytes(
-    Uint8List rawBytes,
-    String fileName,
-  ) async {
+  @override
+  Future<Uint8List> fetchImageBytes(String url) => _images.fetchImageBytes(url);
+
+  static ImagePicked? _normalize(ImagePicked image) {
+    final ImagePicked(bytes: rawBytes, :fileName) = image;
     final name = fileName.toLowerCase();
-    final Uint8List bytes;
-
-    if (name.endsWith('.jpg') || name.endsWith('.jpeg')) {
-      bytes = rawBytes;
-    } else if (name.endsWith('.png')) {
-      bytes = img.encodeJpg(
-        img.decodePng(rawBytes) ??
-            (throw const FormatException('Cant decode image')),
-      );
-    } else if (name.endsWith('.webp')) {
-      bytes = img.encodeJpg(
-        img.decodeWebP(rawBytes) ??
-            (throw const FormatException('Cant decode image')),
-      );
-    } else {
-      bytes = img.encodeJpg(
-        img.decodeImage(rawBytes) ??
-            (throw const FormatException('Cant decode image')),
-      );
-    }
-
-    return ImagePicked(
-      bytes: bytes,
-      fileName: fileName,
-    );
+    if (name.endsWith('.jpg') || name.endsWith('.jpeg')) return image;
+    final decoded = switch (name) {
+      _ when name.endsWith('.png') => img.decodePng(rawBytes),
+      _ when name.endsWith('.webp') => img.decodeWebP(rawBytes),
+      _ => img.decodeImage(rawBytes),
+    };
+    if (decoded == null) return null;
+    return image.copyWith(bytes: img.encodeJpg(decoded));
   }
 }
 

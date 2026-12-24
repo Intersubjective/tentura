@@ -63,6 +63,8 @@ class SettingsCubit extends Cubit<SettingsState> {
       effects: effects,
       state: SettingsState(
         introEnabled: isIntroEnabled,
+        assistantConnectionHintDismissed: await settingsRepository
+            .getAssistantConnectionHintDismissed(),
         visibleVersion: AppBuildInfo.formatVisibleVersionLabel(
           await bootStep(
             'app_version',
@@ -123,6 +125,18 @@ class SettingsCubit extends Cubit<SettingsState> {
 
   //
   //
+  Future<void> dismissAssistantConnectionHint() async {
+    if (state.assistantConnectionHintDismissed) return;
+    emit(state.copyWith(assistantConnectionHintDismissed: true));
+    try {
+      await _settingsRepository.setAssistantConnectionHintDismissed(true);
+    } on Exception catch (error) {
+      if (isClosed) return;
+      emit(state.copyWith(assistantConnectionHintDismissed: false));
+      _effects.emit(ShowError(error));
+    }
+  }
+
   Future<void> setThemeMode(ThemeMode themeMode) async {
     try {
       await _settingsRepository.setThemeMode(themeMode.name);

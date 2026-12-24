@@ -182,21 +182,34 @@ final class PersonTagSnapshot {
 final class PersonTagMembers {
   const PersonTagMembers({
     required this.tagId,
-    required this.personIds,
+    required this.members,
     this.inherited = const [],
   });
 
   final String tagId;
-  final List<String> personIds;
+
+  /// Each member with the source of their membership, ordered by person ID.
+  final List<PersonTagMember> members;
 
   /// Members who joined by inheriting the tag from their inviter.
   final List<PersonTagInherited> inherited;
 
+  List<String> get personIds => [for (final m in members) m.personId];
+
   Map<String, dynamic> toJson() => {
     'tagId': tagId,
     'personIds': personIds,
+    'members': [for (final m in members) m.toJson()],
     'inherited': [for (final i in inherited) i.toJson()],
   };
+}
+
+/// One tag membership and how it was made (manual, from an automatic tag,
+/// inherited, ...: the `kPersonTagSource*` values).
+typedef PersonTagMember = ({String personId, int source});
+
+extension PersonTagMemberJson on PersonTagMember {
+  Map<String, dynamic> toJson() => {'personId': personId, 'source': source};
 }
 
 /// A member put in a tag automatically, with their direct inviter (null when

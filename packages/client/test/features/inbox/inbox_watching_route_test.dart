@@ -464,13 +464,78 @@ void main() {
     expect(find.textContaining('decline'), findsNothing);
   });
 
+  for (final (locale, hint) in [
+    (
+      const Locale('en'),
+      'Choose Follow on a Request to keep up with its updates here without offering help.',
+    ),
+    (
+      const Locale('ru'),
+      'Выберите «Следить» на запросе, чтобы видеть здесь его обновления, не предлагая помощь.',
+    ),
+  ]) {
+    testWidgets(
+      'Watching empty hint is device-neutral in ${locale.languageCode}',
+      (tester) async {
+        final cubit = _TestInboxCubit(
+          const InboxState(
+            projectionLoaded: true,
+            currentUserId: 'viewer',
+          ),
+        );
+        unawaited(cubit.close());
+
+        final router = _HarnessRouter();
+        await tester.pumpWidget(
+          RouterScope(
+            controller: router,
+            stateHash: 0,
+            inheritableObserversBuilder: () => const [],
+            child: StackRouterScope(
+              controller: router,
+              stateHash: 0,
+              child: MaterialApp(
+                locale: locale,
+                theme: TenturaTheme.light(),
+                localizationsDelegates: L10n.localizationsDelegates,
+                supportedLocales: L10n.supportedLocales,
+                home: TenturaResponsiveScope(
+                  child: MultiBlocProvider(
+                    providers: [
+                      BlocProvider<InboxCubit>.value(value: cubit),
+                      BlocProvider<ProfileCubit>.value(
+                        value: _TestProfileCubit(),
+                      ),
+                      BlocProvider(create: (_) => ScreenCubit.local()),
+                    ],
+                    child: const InboxWatchingScreen(),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        expect(
+          find.descendant(
+            of: find.byType(TenturaEmptyState),
+            matching: find.text(hint),
+          ),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   test(
     'ForwardLocationMessage pushes Watching with highlight beacon',
     () async {
       final navigator = registerFakeAppNavigator();
 
       const message = ForwardLocationMessage(beaconId: 'B-forward');
-      message.onPressed?.call();
+      message.onPressed.call();
       await Future<void>.delayed(Duration.zero);
 
       // Reset to Home > Activity, then Watching with the Request highlighted

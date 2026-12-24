@@ -60,6 +60,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura_root/domain/entity/beacon_hierarchy_capabilities.dart';
 
 import '../../domain/use_case/fake_beacon_hierarchy_ports.dart';
+import '../../support/attention_case_factory.dart';
 import '../../support/beacon_create_case_factory.dart';
 import '../../support/phone_surface.dart';
 import '../../support/production_receipt_transport.dart';
@@ -548,6 +549,7 @@ Future<_Session> _openRequestView(
         env: const Env(),
         logger: Logger('test'),
         presenceRepository: quietTestPresenceRepository(),
+        attentionCase: buildAttentionCase(),
       );
       final cubit = BeaconViewCubit(
         id: _beaconId,
@@ -778,6 +780,13 @@ void main() {
           expect(session.cubit.state.canCoordinateInBeaconRoom, isTrue);
           await tester.runAsync(() async {
             server.invalidate();
+            // The one mark must exist however slow the machine is; the
+            // fixed pause after it only gives a duplicate room to appear.
+            await _until(
+              () => server.marks.any(
+                (mark) => mark.viewer == id && mark.revision == 1,
+              ),
+            );
             await Future<void>.delayed(const Duration(milliseconds: 600));
           });
           await tester.pumpAndSettle();
@@ -838,9 +847,16 @@ void main() {
             server: server,
           );
           helpers.add(helper.cubit);
-          await tester.runAsync(
-            () => Future<void>.delayed(const Duration(milliseconds: 600)),
-          );
+          await tester.runAsync(() async {
+            await _until(
+              () => server.marks.any(
+                (mark) => mark.viewer == viewer && mark.revision == 1,
+              ),
+            );
+            // Room for a duplicate mark or an early author read to show up;
+            // the checks below hold however slow the machine is.
+            await Future<void>.delayed(const Duration(milliseconds: 600));
+          });
           await tester.pumpAndSettle();
           expect(
             server.marks.where(
@@ -943,8 +959,12 @@ void main() {
           await _until(
             () => author.cubit.state.latestUpdateReaders.length == 1,
           );
+          final readsBeforeRefresh = server.readerRequestsByViewer[_authorId]!;
           server.invalidate();
-          await Future<void>.delayed(const Duration(milliseconds: 600));
+          await _until(
+            () =>
+                server.readerRequestsByViewer[_authorId]! > readsBeforeRefresh,
+          );
         });
         await tester.pumpAndSettle();
         expect(_text('Видели: 1'), findsOneWidget);

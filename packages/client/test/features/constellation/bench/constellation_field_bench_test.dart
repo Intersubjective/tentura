@@ -9,7 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/features/constellation/domain/constellation_anchor_composition.dart';
 import 'package:tentura/features/constellation/domain/constellation_filters.dart';
-import 'package:tentura/features/constellation/domain/constellation_layout.dart';
+import 'package:tentura_root/domain/constellation/constellation_layout.dart';
 
 import '../fixtures/constellation_reference_fixture.dart';
 import '../fixtures/synthetic_field.dart';

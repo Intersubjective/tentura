@@ -71,6 +71,9 @@ base class WebsocketSessionHandlerBase {
   /// Per session: peer user ids this client wants presence updates for.
   final _presencePeerIdsBySession = <WebSocketSession, Set<String>>{};
 
+  /// A later status read supersedes an in-flight one for the same peer.
+  final _pendingPresenceReads = <String, Object>{};
+
   /// Per user: the last queued presence write on this worker. Writes for one
   /// user run one after another, so an "online" and an "offline" from this
   /// isolate land in the order they were made (#533).
@@ -196,14 +199,12 @@ base class WebsocketSessionHandlerBase {
   ) async {
     getJwtBySession(session);
     setPresenceWatchPeers(session, peerIds.toSet());
-    final events = <Map<String, dynamic>>[];
-    for (final id in peerIds) {
-      final entity = await userPresenceCase.get(id) ?? _defaultPresence(id);
-      events.add(_presenceEventJson(entity));
-    }
-    if (events.isEmpty) {
-      return;
-    }
+    if (peerIds.isEmpty) return;
+    final rows = await userPresenceCase.getMany(peerIds);
+    final events = [
+      for (final id in peerIds)
+        _presenceEventJson(rows[id] ?? _defaultPresence(id)),
+    ];
     session.send(
       jsonEncode({
         'type': 'subscription',
@@ -233,13 +234,74 @@ base class WebsocketSessionHandlerBase {
   /// a live socket of theirs, this worker puts "online" back and announces
   /// that instead of showing a live person as gone (#533).
   Future<void> fanOutPresenceLocally(String userId) async {
-    final watchers = _sessionsWatchingUser(userId).toList();
-    final hasLocalSession = hasSessionsForUser(userId);
-    if (watchers.isEmpty && !hasLocalSession) return;
-    final entity =
-        await userPresenceCase.get(userId) ?? _defaultPresence(userId);
+    if (!hasSessionsForUser(userId) && _sessionsWatchingUser(userId).isEmpty) {
+      return;
+    }
+    await _refreshPresence({userId});
+  }
+
+  /// Recover missed NOTIFYs from one snapshot of all locally relevant users.
+  Future<void> recoverLocalPresence() =>
+      _refreshPresence(locallyRelevantPresenceUserIds);
+
+  Future<void> _refreshPresence(Set<String> ids) async {
+    if (ids.isEmpty) return;
+    await _dropHiddenWatches(ids);
+    // Reads can finish out of order. Never send a stale snapshot after a
+    // newer read, including when a live update overlaps listener recovery.
+    final read = Object();
+    for (final id in ids) {
+      _pendingPresenceReads[id] = read;
+    }
+    try {
+      final rows = ids.length == 1
+          ? {ids.single: await userPresenceCase.get(ids.single)}
+          : await userPresenceCase.getMany(ids.toList());
+      await Future.wait([
+        for (final id in ids)
+          if (_pendingPresenceReads[id] == read) _deliverPresence(id, rows[id]),
+      ]);
+    } finally {
+      for (final id in ids) {
+        if (_pendingPresenceReads[id] == read) _pendingPresenceReads.remove(id);
+      }
+    }
+  }
+
+  /// Lost access ends the watch until a new subscription passes the same gate.
+  Future<void> _dropHiddenWatches(Set<String> userIds) async {
+    // Each subscription installs a new set, so the set identifies it.
+    final checked = {..._presencePeerIdsBySession};
+    final watches = {
+      for (final MapEntry(key: session, value: peerIds) in checked.entries)
+        if (_sessions[session]?.jwt.sub case final viewerId?)
+          for (final peerId in peerIds)
+            if (userIds.contains(peerId)) (viewerId, peerId),
+    };
+    if (watches.isEmpty) return;
+    var resubscribed = false;
+    for (final (viewerId, peerId) in await userPresenceCase.hiddenWatches(
+      watches,
+    )) {
+      for (final session in getSessionsByUserId(viewerId)) {
+        final peerIds = _presencePeerIdsBySession[session];
+        if (peerIds == null || !peerIds.contains(peerId)) continue;
+        if (identical(peerIds, checked[session])) {
+          peerIds.remove(peerId);
+        } else {
+          resubscribed = true;
+        }
+      }
+    }
+    // A subscription made during the read passed its own gate, which may be
+    // newer or older than this answer: ask again instead of guessing.
+    if (resubscribed) await _dropHiddenWatches(userIds);
+  }
+
+  Future<void> _deliverPresence(String userId, UserPresenceEntity? row) async {
+    final entity = row ?? _defaultPresence(userId);
     if (entity.status == UserPresenceStatus.offline &&
-        hasLocalSession &&
+        hasSessionsForUser(userId) &&
         await _repairOnline(userId)) {
       await broadcastPresenceForUser(userId);
       return;

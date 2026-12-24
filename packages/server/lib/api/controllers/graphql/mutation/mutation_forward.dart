@@ -20,6 +20,7 @@ final class MutationForward extends GqlNodeBase {
   final _perRecipientNotes = InputFieldString(fieldName: 'perRecipientNotes');
   final _offerId = InputFieldString(fieldName: 'offeredForwardId');
   final _offerMergeId = InputFieldString(fieldName: 'offeredForwardMergeId');
+  static final _preapprove = InputFieldBool(fieldName: 'preapprove');
   final _message = InputFieldString(fieldName: 'message');
 
   static final _reasons = GraphQLFieldInput(
@@ -37,6 +38,7 @@ final class MutationForward extends GqlNodeBase {
   List<GraphQLObjectField<dynamic, dynamic>> get all => [
     forward,
     forwardCancel,
+    forwardPreapprovalRevoke,
     forwardUpdate,
     cantHelp,
     forwardMarkRead,
@@ -63,6 +65,17 @@ final class MutationForward extends GqlNodeBase {
         resolve: (_, args) => _forwardCase.markForwardRead(
           beaconId: InputFieldId.fromArgsNonNullable(args),
           userId: getCredentials(args).sub,
+        ),
+      );
+
+  GraphQLObjectField<dynamic, dynamic> get forwardPreapprovalRevoke =>
+      GraphQLObjectField(
+        'beaconForwardPreapprovalRevoke',
+        graphQLBoolean.nonNullable(),
+        arguments: [InputFieldId.field],
+        resolve: (_, args) => _forwardCase.revokePreapproval(
+          edgeId: InputFieldId.fromArgsNonNullable(args),
+          senderId: getCredentials(args).sub,
         ),
       );
 
@@ -100,6 +113,7 @@ final class MutationForward extends GqlNodeBase {
       InputFieldRecipientIds.field,
       _note.fieldNullable,
       _perRecipientNotes.fieldNullable,
+      _preapprove.fieldNullable,
       _context.fieldNullable,
       _parentEdgeId.fieldNullable,
       InputFieldAttributionParentEdgeIds.field,
@@ -113,9 +127,13 @@ final class MutationForward extends GqlNodeBase {
       final senderId = getCredentials(args).sub;
       final beaconId = InputFieldId.fromArgsNonNullable(args);
       final recipientIds = InputFieldRecipientIds.fromArgs(args);
+      final preapprove = _preapprove.fromArgsNonNullable(args);
       final offeredForwardId = _offerId.fromArgs(args);
       final mergeId = _offerMergeId.fromArgs(args);
       if (offeredForwardId != null) {
+        if (preapprove) {
+          throw ArgumentError('Saved forwards cannot change pre-approval');
+        }
         if (recipientIds.length > 1 || mergeId == null || mergeId.isEmpty) {
           throw ArgumentError(
             'A saved offer requires a merge id and accepts at most one recipient',
@@ -160,6 +178,7 @@ final class MutationForward extends GqlNodeBase {
             senderId: senderId,
             beaconId: beaconId,
             recipientIds: recipientIds,
+            preapprove: preapprove,
             sharedNote: _note.fromArgs(args) ?? '',
             context: _context.fromArgs(args),
             parentEdgeId: _parentEdgeId.fromArgs(args),

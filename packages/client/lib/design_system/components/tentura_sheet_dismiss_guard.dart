@@ -67,8 +67,8 @@ class TenturaSheetDismissGuard extends StatefulWidget {
       Navigator.of(context).pop();
       return;
     }
-    final l10n = L10n.of(context)!;
-    final copy = discardCopy ?? TenturaSheetDiscardCopy.composer(l10n);
+    final copy =
+        discardCopy ?? TenturaSheetDiscardCopy.composer(L10n.of(context)!);
     final confirmed = await TenturaConfirmDialog.show(
       context: context,
       title: copy.title,

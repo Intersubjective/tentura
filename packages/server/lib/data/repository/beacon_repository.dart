@@ -12,11 +12,9 @@ import 'copied_fact_image_cleanup.dart';
 import 'package:tentura_server/consts.dart'
     show
         kAvatarPlaceholderUrl,
-        kImageExt,
-        kImageServer,
-        kImagesPath,
         kTitleMaxLength,
-        kTitleMinLength;
+        kTitleMinLength,
+        uploadedImageUrl;
 import 'package:tentura_server/consts/beacon_activity_event_consts.dart';
 import 'package:tentura_server/consts/beacon_fact_card_consts.dart';
 import 'package:tentura_server/consts/beacon_hierarchy_consts.dart';
@@ -98,12 +96,17 @@ class BeaconRepository implements BeaconRepositoryPort {
           // `post_my_posts` reports a mute's expiry only, which is null both
           // for «no mute» and for «muted for good»; the row tells them apart.
           '''
-SELECT posts.*, cover.image_id::text AS root_image_id,
-       cover.author_id AS root_image_author_id,
+SELECT posts.*, photos.image_ids, photos.image_authors, photos.root_image_count,
        COALESCE(posts.last_message_id = b.post_root_message_id, false)
          AS last_message_is_root,
        members.participant_count, members.not_opened_count,
        members.preview_participants,
+       (SELECT count(*)::int FROM public.beacon_room_message m
+        WHERE b.status <> 3 AND m.beacon_id = b.id AND m.thread_item_id IS NULL
+          AND m.id IS DISTINCT FROM b.post_root_message_id
+          AND m.system_message_kind IS NULL
+          AND (m.semantic_marker IS NULL OR m.semantic_marker NOT IN (2, 3, 10, 11, 20))
+       ) AS reply_count,
        (SELECT count(*)::int FROM public.beacon_forward_edge e
         WHERE e.beacon_id = posts.id AND e.sender_id = \$1
           AND e.recipient_rejected) AS my_declined_forward_count,
@@ -154,7 +157,9 @@ LEFT JOIN LATERAL (
   LIMIT 1
 ) forwarder ON true
 LEFT JOIN LATERAL (
-  SELECT i.id AS image_id, i.author_id
+  SELECT count(*)::int AS root_image_count,
+         COALESCE((array_agg(i.id::text ORDER BY a.position, a.id))[1:3], '{}') AS image_ids,
+         COALESCE((array_agg(i.author_id::text ORDER BY a.position, a.id))[1:3], '{}') AS image_authors
   FROM (
     SELECT a.id, a.image_id, a.position
     FROM public.beacon_room_message_attachment a
@@ -165,9 +170,7 @@ LEFT JOIN LATERAL (
     WHERE b.status = 3 AND a.beacon_id = b.id AND a.kind = 1
   ) a
   JOIN public.image i ON i.id = a.image_id
-  ORDER BY a.position, a.id
-  LIMIT 1
-) cover ON true
+) photos ON true
 ${beaconId == null ? '' : r'WHERE posts.id = $2'}''',
           variables: [
             Variable<String>(viewerId),
@@ -182,6 +185,12 @@ ${beaconId == null ? '' : r'WHERE posts.id = $2'}''',
           .toUtc();
       final authorId = row.read<String>('author_id');
       final imageId = row.readNullable<String>('author_image_id');
+      final ids = row.readWithType(PgTypes.textArray, 'image_ids');
+      final authors = row.readWithType(PgTypes.textArray, 'image_authors');
+      final urls = [
+        for (final (index, id) in ids.indexed)
+          uploadedImageUrl(authors[index], id),
+      ];
       return PostSummary(
         participantCount: row.read<int>('participant_count'),
         notOpenedCount: row.read<int>('not_opened_count'),
@@ -196,10 +205,10 @@ ${beaconId == null ? '' : r'WHERE posts.id = $2'}''',
         forwardedByName: row.readNullable<String>('forwarded_by_name'),
         authorAvatar: imageId == null
             ? kAvatarPlaceholderUrl
-            : '$kImageServer/$kImagesPath/$authorId/$imageId.$kImageExt',
-        rootImageUrl: row.readNullable<String>('root_image_id') == null
-            ? null
-            : '$kImageServer/$kImagesPath/${row.read<String>('root_image_author_id')}/${row.read<String>('root_image_id')}.$kImageExt',
+            : uploadedImageUrl(authorId, imageId),
+        rootImageUrl: urls.firstOrNull,
+        rootImageUrls: urls,
+        rootImageCount: row.read<int>('root_image_count'),
         rootExcerpt: row.readNullable<String>('root_excerpt'),
         lastMessageExcerpt: row.readNullable<String>('last_message_excerpt'),
         lastMessageIsRoot: row.read<bool>('last_message_is_root'),
@@ -209,6 +218,7 @@ ${beaconId == null ? '' : r'WHERE posts.id = $2'}''',
         mutedUntil: timestamp('muted_until'),
         mutedForever: row.read<bool>('muted_forever'),
         unreadCount: row.read<int>('unread_count'),
+        replyCount: row.read<int>('reply_count'),
         isAuthor: row.read<bool>('is_author'),
         status: BeaconStatus.fromSmallint(row.read<int>('status')),
         expiresAt: timestamp('expires_at'),
@@ -921,6 +931,52 @@ WHERE id = $1 AND kind = 1''',
   }
 
   @override
+  Future<({String body, List<UploadedRoomAttachment> attachments})> postContent(
+    String beaconId,
+  ) async {
+    // Publishing moves the text and the attachments to the root message and
+    // clears the draft's.
+    final post = await _database
+        .customSelect(
+          r'''
+SELECT COALESCE(root.body, b.description) AS body
+FROM public.beacon b
+LEFT JOIN public.beacon_room_message root ON root.id = b.post_root_message_id
+WHERE b.id = $1 AND b.kind = 1''',
+          variables: [Variable<String>(beaconId)],
+        )
+        .getSingle();
+    final attachments = await _database
+        .customSelect(
+          '''
+SELECT $_draftAttachmentColumns
+FROM (
+  SELECT a.id, a.image_id, a.file_url, a.mime, a.size_bytes, a.file_name,
+         a.position
+  FROM public.beacon b
+  JOIN public.beacon_room_message_attachment a
+    ON a.message_id = b.post_root_message_id
+  WHERE b.id = \$1
+  UNION ALL
+  SELECT a.id, a.image_id, a.file_url, a.mime, a.size_bytes, a.file_name,
+         a.position
+  FROM public.post_draft_attachment a
+  WHERE a.beacon_id = \$1
+) a
+WHERE image_id IS NOT NULL OR file_url IS NOT NULL
+ORDER BY position, id''',
+          variables: [Variable<String>(beaconId)],
+        )
+        .get();
+    return (
+      body: post.read<String>('body'),
+      attachments: [
+        for (final row in attachments) _draftAttachment(row).upload,
+      ],
+    );
+  }
+
+  @override
   Future<String> insertPostDraftAttachment({
     required String beaconId,
     required UploadedRoomAttachment upload,
@@ -1395,6 +1451,29 @@ WHERE user_id = $1 AND created_at >= $2
         .get();
   }
 
+  /// Current text of the copied facts that publication announces.
+  Future<List<String>> copiedFactTextsForPublication(String beaconId) async => [
+    for (final row in await _copiedFactsForPublication(beaconId))
+      row.read<String>('fact_text'),
+  ];
+
+  Future<List<QueryRow>> _copiedFactsForPublication(String beaconId) =>
+      _database
+          .customSelect(
+            '''
+SELECT f.id, f.fact_text
+FROM public.beacon_fact_card f
+JOIN public.beacon_fact_card_revision r
+  ON r.fact_card_id = f.id AND r.seq = 1
+WHERE f.beacon_id = \$1::text
+  AND f.origin_fact_card_id IS NOT NULL
+  AND f.status <> ${BeaconFactCardStatusBits.removed}
+ORDER BY r.created_at, f.id
+''',
+            variables: [Variable<String>(beaconId)],
+          )
+          .get();
+
   /// One «facts brought» line (marker 20) by [actorId] for the beacon's live
   /// copied facts, and one `factPinned` event per fact pointing at it — the
   /// announcement a copy into a published beacon writes at once. Facts
@@ -1404,21 +1483,7 @@ WHERE user_id = $1 AND created_at >= $2
     required String beaconId,
     required String actorId,
   }) async {
-    final facts = await _database
-        .customSelect(
-          '''
-SELECT f.id
-FROM public.beacon_fact_card f
-JOIN public.beacon_fact_card_revision r
-  ON r.fact_card_id = f.id AND r.seq = 1
-WHERE f.beacon_id = \$1::text
-  AND f.origin_fact_card_id IS NOT NULL
-  AND f.status <> ${BeaconFactCardStatusBits.removed}
-ORDER BY r.created_at, f.id
-''',
-          variables: [Variable<String>(beaconId)],
-        )
-        .get();
+    final facts = await _copiedFactsForPublication(beaconId);
     if (facts.isEmpty) return;
     final factIds = [for (final r in facts) r.read<String>('id')];
     await _database.customUpdate(
@@ -1766,7 +1831,7 @@ List<PostParticipantPreview> _parseParticipantPreviews(String json) {
             displayName: name,
             avatar: imageId == null
                 ? kAvatarPlaceholderUrl
-                : '$kImageServer/$kImagesPath/$id/$imageId.$kImageExt',
+                : uploadedImageUrl(id, imageId),
           ),
         _ => throw const FormatException('Invalid Post participant preview'),
       },

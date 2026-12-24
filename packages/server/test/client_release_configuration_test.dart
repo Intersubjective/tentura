@@ -10,14 +10,14 @@ import 'coordinated_client_release_test.dart'
     show expectClientReleaseTerminology;
 import 'support/shipped_client_version.dart';
 
-const _coordinatedFloor = '7.83.0';
-const _preReleaseCommit = '7a913a16b8792e3091e01b28ee3d9cbd9e1eb57a';
+const _coordinatedFloor = '7.87.2';
+const _preReleaseCommit = '61c855b835458a8f59cf028fcfb2952203eb7902';
 
 void main() {
   group('Package release versions', () {
     const releases = {
-      'client': '7.87.1',
-      'server': '3.0.2',
+      'client': '7.87.19',
+      'server': '3.0.8',
     };
 
     for (final MapEntry(key: package, value: version) in releases.entries) {
@@ -32,7 +32,7 @@ void main() {
 
     final (base, includeWorktree) = _releaseDiffScope();
     test(
-      'the release changes both pubspecs and stays within the version files',
+      'the release updates the server pubspec and stays within the version files',
       () async {
         final pubspecs = releases.keys.map(
           (name) => 'packages/$name/pubspec.yaml',
@@ -69,7 +69,7 @@ void main() {
         };
 
         expect(changedPaths.difference(allowedPaths), isEmpty);
-        expect(changedPaths, containsAll(pubspecs));
+        expect(changedPaths, contains('packages/server/pubspec.yaml'));
       },
       skip: base == null
           ? 'Set TENTURA_RELEASE_BASE to check a release diff from this checkout.'

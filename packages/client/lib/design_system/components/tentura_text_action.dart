@@ -3,8 +3,9 @@ import 'package:flutter/material.dart';
 import '../tentura_text.dart';
 import '../tentura_tokens.dart';
 import '../tentura_tone.dart';
+import 'tentura_status_text.dart';
 
-/// Inline text action with optional leading icon; expanded tap target.
+/// Inline text action with optional leading icon; 48 dp minimum tap target.
 class TenturaTextAction extends StatelessWidget {
   const TenturaTextAction({
     required this.label,
@@ -13,8 +14,10 @@ class TenturaTextAction extends StatelessWidget {
     this.tone = TenturaTone.info,
     this.icon,
     this.semanticsIdentifier,
+    this.semanticsLabel,
     this.flushStart = false,
     this.minInteractive = false,
+    this.inActionRow = false,
   });
 
   final String label;
@@ -23,20 +26,35 @@ class TenturaTextAction extends StatelessWidget {
   final Widget? icon;
   final String? semanticsIdentifier;
 
+  /// A more descriptive spoken name when the visible label is abbreviated.
+  final String? semanticsLabel;
+
   /// Zero start padding so the label aligns with body text above it.
   final bool flushStart;
 
   /// When true, uses [kMinInteractiveDimension] (48) instead of the dense 44
-  /// minimum — for obligation / nested-card actions that must meet a11y floors.
+  /// visual minimum. The padded touch target is at least 48 either way.
   final bool minInteractive;
+
+  /// Laid out beside theme buttons in a wrapping action row (a card footer):
+  /// the visual minimum is the theme button height, so the row's buttons
+  /// share one height (the padded tap target stays 48), and a long label
+  /// wraps onto more lines instead of being cut.
+  final bool inActionRow;
 
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
     // A disabled action must look disabled (#258): the label's own style
     // fixes its colour, so TextButton's disabled foreground never reached it.
-    final color = onPressed == null ? tt.textFaint : _toneToColor(tt, tone);
-    final minSide = minInteractive ? kMinInteractiveDimension : 44.0;
+    final color = onPressed == null ? tt.textFaint : tenturaToneColor(tt, tone);
+    final minSide = minInteractive
+        ? kMinInteractiveDimension
+        : inActionRow
+        ? tt.buttonHeight
+        : 44.0;
+    final maxLines = inActionRow ? null : 1;
+    final overflow = inActionRow ? null : TextOverflow.ellipsis;
     final button = TextButton(
       onPressed: onPressed,
       style: TextButton.styleFrom(
@@ -44,7 +62,7 @@ class TenturaTextAction extends StatelessWidget {
             ? const EdgeInsetsDirectional.only(end: 12, top: 10, bottom: 10)
             : const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         minimumSize: Size(minSide, minSide),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        tapTargetSize: MaterialTapTargetSize.padded,
         foregroundColor: color,
         disabledForegroundColor: color,
         alignment: flushStart
@@ -54,9 +72,10 @@ class TenturaTextAction extends StatelessWidget {
       child: icon == null
           ? Text(
               label,
+              semanticsLabel: semanticsLabel,
               style: TenturaText.command(color),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+              maxLines: maxLines,
+              overflow: overflow,
             )
           : Row(
               mainAxisSize: MainAxisSize.min,
@@ -69,9 +88,10 @@ class TenturaTextAction extends StatelessWidget {
                 Flexible(
                   child: Text(
                     label,
+                    semanticsLabel: semanticsLabel,
                     style: TenturaText.command(color),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                    maxLines: maxLines,
+                    overflow: overflow,
                   ),
                 ),
               ],
@@ -86,15 +106,5 @@ class TenturaTextAction extends StatelessWidget {
             enabled: onPressed != null,
             child: button,
           );
-  }
-
-  static Color _toneToColor(TenturaTokens tt, TenturaTone tone) {
-    return switch (tone) {
-      TenturaTone.neutral => tt.textMuted,
-      TenturaTone.info => tt.info,
-      TenturaTone.good => tt.good,
-      TenturaTone.warn => tt.warn,
-      TenturaTone.danger => tt.danger,
-    };
   }
 }

@@ -80,6 +80,9 @@ class RoomCapabilities {
       threadOwnMessageEdit = true,
       authorMark = true;
 
+  /// The Questions preset allows editing one’s own messages in the thread.
+  bool get isQuestions => this == const RoomCapabilities.questions();
+
   final bool facts;
   final bool blocker;
   final bool plan;
@@ -152,6 +155,7 @@ class RoomPostRootPin {
   const RoomPostRootPin({
     required this.messageId,
     required this.excerpt,
+    this.replyCount,
     this.forwardedBy = '',
     this.forwardNote = '',
     this.startedBy = '',
@@ -159,6 +163,9 @@ class RoomPostRootPin {
 
   final String messageId;
   final String excerpt;
+
+  /// The server total used by the Posts list, when the summary is loaded.
+  final int? replyCount;
   final String forwardedBy;
   final String forwardNote;
   final String startedBy;

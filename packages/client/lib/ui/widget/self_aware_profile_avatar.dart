@@ -31,7 +31,7 @@ class SelfAwareAvatar extends StatelessWidget {
     this.boxFit = BoxFit.cover,
     this.onTap,
   }) : sizeBucket = TenturaAvatarSize.big,
-       size = kTenturaAvatarBigSize;
+       size = null;
 
   const SelfAwareAvatar.medium({
     required this.profile,

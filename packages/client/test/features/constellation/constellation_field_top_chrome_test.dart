@@ -92,11 +92,9 @@ void main() {
         surface: body,
         ownTags: _manyRuTags(30),
       );
-      final tt = TenturaTheme.light().extension<TenturaTokens>()!;
-      final maxRow = tt.buttonHeight + 2 * tt.tightGap;
       expect(
         tester.getSize(find.byType(ConstellationTagRow)).height,
-        lessThanOrEqualTo(maxRow + 0.5),
+        inInclusiveRange(kMinInteractiveDimension, 52),
       );
       expect(tester.takeException(), isNull);
     });
@@ -110,11 +108,9 @@ void main() {
         surface: body,
         ownTags: _manyRuTags(30),
       );
-      final tt = TenturaTheme.light().extension<TenturaTokens>()!;
-      final maxRow = tt.buttonHeight + 2 * tt.tightGap;
       expect(
         tester.getSize(find.byType(ConstellationTagRow)).height,
-        lessThanOrEqualTo(maxRow + 0.5),
+        inInclusiveRange(kMinInteractiveDimension, 52),
       );
     });
 

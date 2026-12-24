@@ -10,7 +10,9 @@ import 'package:tentura/domain/exception/parallel_wait_failure.dart';
 import 'package:tentura/domain/exception/server_exception.dart';
 import 'package:tentura/features/auth/domain/exception.dart';
 import 'package:tentura/features/beacon_plan/domain/exception/beacon_plan_exceptions.dart';
+import 'package:tentura/features/beacon_threads/domain/exception/beacon_fact_already_pinned_exception.dart';
 import 'package:tentura/features/beacon_threads/domain/exception/beacon_fact_card_exceptions.dart';
+import 'package:tentura/features/beacon_threads/domain/exception/now_line_changed_exception.dart';
 import 'package:tentura/features/beacon/domain/beacon_hierarchy_exception.dart';
 import 'package:tentura/features/beacon_lobby/domain/exception/beacon_lobby_exception.dart';
 import 'package:tentura/features/beacon_threads/domain/exception/baton_exceptions.dart';
@@ -60,6 +62,12 @@ Exception mapRemoteFailure(Object? error) {
     return error;
   }
   if (error is BeaconFactCardException) {
+    return error;
+  }
+  if (error is BeaconFactAlreadyPinnedException) {
+    return error;
+  }
+  if (error is NowLineChangedException) {
     return error;
   }
   if (error is AuthSessionLostException) {
@@ -162,7 +170,9 @@ Exception mapRemoteFailure(Object? error) {
   // A request timeout is not «no internet»: the server may have received the
   // request and carried it out (#513: a slow RoomMessageCreate was saved,
   // shown as offline, and Retry posted it twice).
-  if (error is TimeoutException || message.contains('timeoutexception')) {
+  if (error is TimeoutException ||
+      message.contains('timeoutexception') ||
+      message.contains('connection reset')) {
     return const RequestTimeoutException();
   }
   // Only errors that actually look like a transport/connectivity failure
@@ -236,7 +246,6 @@ bool _looksLikeConnectivityFailure(String message) {
     'failed host lookup',
     'connection refused',
     'connection closed',
-    'connection reset',
     'connection terminated',
     'connection attempt failed',
     'connection timed out',
@@ -320,12 +329,11 @@ bool _isRetryLaterCode(Object? code) =>
 
 RemoteApiRetryLaterException? _retryLater(List<GraphQLError> errors) {
   for (final error in errors) {
+    if (!_isRetryLaterCode(error.extensions?['code'])) continue;
     final delay = error.extensions?['retryAfterMs'];
-    if (_isRetryLaterCode(error.extensions?['code']) &&
-        delay is int &&
-        delay > 0) {
-      return RemoteApiRetryLaterException(Duration(milliseconds: delay));
-    }
+    return RemoteApiRetryLaterException(
+      delay is int && delay > 0 ? Duration(milliseconds: delay) : Duration.zero,
+    );
   }
   return null;
 }

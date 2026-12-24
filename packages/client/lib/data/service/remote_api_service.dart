@@ -87,9 +87,13 @@ extension LinkResponse<TData, TVars>
   Future<OperationResponse<TData, TVars>> firstLinkResponse({
     required String label,
   }) => firstWhere(
-    (response) => response.dataSource == DataSource.Link,
-    // Cache data is not an authoritative answer. In particular, disposal
-    // may finish a request before any Link response reaches its consumer.
+    // Ferry reports typed-link failures (including decoding invalid response
+    // data) with DataSource.None. They are terminal answers, not cache data
+    // to skip while waiting for a Link response that will never arrive.
+    (response) =>
+        response.dataSource == DataSource.Link ||
+        (response.dataSource == DataSource.None &&
+            response.linkException != null),
     orElse: () => throw GraphQLNoDataException(label: label),
   );
 }

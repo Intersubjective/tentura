@@ -798,6 +798,27 @@ class SinceSnapshotTest(unittest.TestCase):
         # The real index is untouched: the new files stay untracked.
         self.assertIn("?? packages/client/test/c_test.dart", self.git("status", "--short"))
 
+    def test_snapshot_sees_a_same_size_edit_made_as_the_index_was_written(self):
+        # Only size and mtime count (no ctime / inode), so the edit below keeps
+        # every stat field the index recorded for the file.
+        self.git("config", "core.checkStat", "minimal")
+        self.git("config", "core.trustctime", "false")
+        source = self.repo / CLIENT / "lib/a.dart"
+        source.write_text("library; // 1\n")
+        # Older than the index write, so Git records the entry as is (an entry
+        # as new as the index would be smudged to force a re-read).
+        recorded = (source.stat().st_mtime_ns // 10**9 - 60) * 10**9
+        os.utime(source, ns=(recorded, recorded))
+        self.git("add", "-A")
+        self.git("commit", "-qm", "one")
+        # Same size and mtime, as if written in the second the index was: only
+        # Git's racily-clean check (file mtime >= index mtime) re-reads it.
+        source.write_text("library; // 2\n")
+        os.utime(source, ns=(recorded, recorded))
+        os.utime(self.repo / ".git/index", ns=(recorded, recorded))
+        [snapshot] = self.cli("--snapshot")
+        self.assertEqual(self.git("show", f"{snapshot}:{CLIENT}/lib/a.dart"), "library; // 2")
+
     def test_since_lists_both_paths_of_a_move(self):
         snapshot = self.cli("--snapshot")[0]
         # A test still importing the old path must be selected.
@@ -866,6 +887,7 @@ class SinceSnapshotTest(unittest.TestCase):
         bwrap = shutil.which("bwrap")
         if bwrap:
             mount = [bwrap, "--die-with-parent", "--bind", "/", "/",
+                     "--dev-bind", "/dev", "/dev",
                      "--ro-bind", str(git_dir), str(git_dir), "--"]
             probe = subprocess.run(
                 [*mount, sys.executable, "-c",
@@ -887,7 +909,524 @@ class SinceSnapshotTest(unittest.TestCase):
         return []
 
 
+DECLARED = f"{SERVER}/test/release_checks_test.dart"
+# A test that stages other suites and repo files at runtime. Without its
+# declaration it is a source reader of all of test/ ('test/$name' is cut at
+# the interpolation) and a repo-files test; with it, exactly what it lists.
+DECLARED_FILES = {
+    f"{SERVER}/lib/env.dart": "",
+    f"{SERVER}/lib/floor.dart": "import 'env.dart';\n",
+    f"{SERVER}/lib/other.dart": "",
+    f"{SERVER}/test/staged_suite_test.dart": "import 'package:tentura_server/floor.dart';\n",
+    f"{SERVER}/test/other_test.dart": "import 'package:tentura_server/other.dart';\n",
+    f"{SERVER}/test/plain_reader_test.dart": "import 'dart:io';\nfinal t = File('test/$name');\n",
+    # A staged suite that is itself a reader of test/: in the staged release
+    # it reads the staged copies, so its reads do not carry over.
+    f"{SERVER}/test/staged_reader_test.dart": "import 'dart:io';\nfinal t = File('test/$name');\n",
+    f"{SERVER}/test/docs_test.dart": "@Tags(['repo-files'])\nlibrary;\n",
+    DECLARED: (
+        "@Tags(['repo-files'])\nlibrary;\n"
+        "// affected-tests-input: packages/server/test/staged_suite_test.dart\n"
+        "// affected-tests-input: packages/server/test/staged_reader_test.dart\n"
+        "// affected-tests-input: packages/client/pubspec.yaml\n"
+        "//   affected-tests-input:   scripts/\n"
+        "import 'dart:io';\nfinal t = File('test/$name');\n"
+    ),
+    f"{CLIENT}/pubspec.yaml": "name: tentura\n",
+    "scripts/release.sh": "",
+    "docs/x.md": "",
+}
+
+
+class DeclaredInputsTest(unittest.TestCase):
+    """`// affected-tests-input: <path>` lines replace the reader and
+    repo-files guesses for the test that carries them."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.root = Path(self._tmp.name)
+
+    def graph(self, files=DECLARED_FILES):
+        for path, text in files.items():
+            (self.root / path).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / path).write_text(text)
+        return Graph(self.root)
+
+    def names(self, graph, *changed):
+        sel = select(graph, SERVER, list(changed), absent, absent)
+        return sorted(Path(t).name for t in sel.tests)
+
+    def test_unrelated_test_change_does_not_select_the_declared_test(self):
+        # The two readers read all of test/; the declared test reads only what
+        # it lists, and a listed suite selected as a reader does not carry it.
+        self.assertEqual(
+            self.names(self.graph(), f"{SERVER}/test/other_test.dart"),
+            ["other_test.dart", "plain_reader_test.dart", "staged_reader_test.dart"],
+        )
+
+    def test_change_reaching_a_declared_dart_input_selects_it(self):
+        graph = self.graph()
+        self.assertEqual(
+            self.names(graph, f"{SERVER}/lib/env.dart"),
+            ["release_checks_test.dart", "staged_suite_test.dart"],
+        )
+        self.assertEqual(
+            self.names(graph, f"{SERVER}/test/staged_reader_test.dart"),
+            ["plain_reader_test.dart", "release_checks_test.dart", "staged_reader_test.dart"],
+        )
+
+    def test_declared_paths_and_directories_select_it_and_repo_files_does_not(self):
+        graph = self.graph()
+        for path in (f"{CLIENT}/pubspec.yaml", "scripts/release.sh"):
+            with self.subTest(path=path):
+                self.assertEqual(
+                    self.names(graph, path), ["docs_test.dart", "release_checks_test.dart"]
+                )
+        self.assertEqual(self.names(graph, "docs/x.md"), ["docs_test.dart"])
+
+    def test_declared_test_is_no_source_reader(self):
+        graph = self.graph()
+        self.assertEqual(
+            sorted(Path(f).name for f in graph.source_readers(SERVER)),
+            ["plain_reader_test.dart", "staged_reader_test.dart"],
+        )
+        self.assertEqual(
+            graph.declared_inputs[DECLARED],
+            (
+                f"{SERVER}/test/staged_suite_test.dart",
+                f"{SERVER}/test/staged_reader_test.dart",
+                f"{CLIENT}/pubspec.yaml",
+                "scripts/",
+            ),
+        )
+
+    def test_missing_declared_path_voids_the_declaration(self):
+        files = {
+            **DECLARED_FILES,
+            DECLARED: DECLARED_FILES[DECLARED].replace("scripts/", "scripts/gone/"),
+        }
+        graph = self.graph(files)
+        self.assertNotIn(DECLARED, graph.declared_inputs)
+        self.assertEqual(graph.invalid_declarations, {DECLARED: ["scripts/gone/"]})
+        sel = select(graph, SERVER, [f"{SERVER}/test/other_test.dart"], absent, absent)
+        self.assertIn(DECLARED, sel.tests)
+        self.assertTrue(any("affected-tests-input" in note for note in sel.notes), sel.notes)
+        self.assertIn("release_checks_test.dart", self.names(graph, "docs/x.md"))
+
+    def test_whole_package_fallback_still_selects_it(self):
+        sel = select(self.graph(), SERVER, ["pubspec.lock"], absent, absent)
+        self.assertIn(DECLARED, sel.tests)
+
+    def with_entry(self, old, new):
+        return {**DECLARED_FILES, DECLARED: DECLARED_FILES[DECLARED].replace(old, new)}
+
+    def assert_voided(self, graph):
+        # The guesses apply again: a reader of all of test/.
+        self.assertNotIn(DECLARED, graph.declared_inputs)
+        self.assertIn(DECLARED, graph.invalid_declarations)
+        self.assertIn(
+            "release_checks_test.dart", self.names(graph, f"{SERVER}/test/other_test.dart")
+        )
+
+    def test_noncanonical_declared_path_voids_the_list(self):
+        # Matching compares repo-relative strings, so only the canonical
+        # spelling of an existing path can be listed.
+        for entry in (
+            "./packages/client/pubspec.yaml",
+            "packages//client/pubspec.yaml",
+            "packages/client/../client/pubspec.yaml",
+            "packages/client/pubspec.yaml/",
+            "scripts//",
+        ):
+            with self.subTest(entry=entry), tempfile.TemporaryDirectory() as tmp:
+                self.root = Path(tmp)
+                self.assert_voided(self.graph(self.with_entry("packages/client/pubspec.yaml", entry)
+                                              if "pubspec" in entry else self.with_entry("scripts/", entry)))
+        self.root = Path(self._tmp.name)
+        graph = self.graph(self.with_entry("packages/client/pubspec.yaml", str(self.root / "docs/x.md")))
+        self.assert_voided(graph)
+
+    def test_symlinked_declared_path_voids_the_list(self):
+        cases = {
+            # The listed file is a link: its target's changes are not listed.
+            "file": ("scripts/", "scripts/link.sh", lambda r: (r / "scripts/link.sh").symlink_to(r / "docs/x.md")),
+            # A listed directory holds a link.
+            "inside": ("scripts/", "scripts/", lambda r: (r / "scripts/docs").symlink_to(r / "docs")),
+            # The listed path goes through a linked directory.
+            "parent": ("scripts/", "linked/release.sh", lambda r: (r / "linked").symlink_to(r / "scripts")),
+        }
+        for name, (old, new, link) in cases.items():
+            with self.subTest(case=name), tempfile.TemporaryDirectory() as tmp:
+                self.root = Path(tmp)
+                for path, text in DECLARED_FILES.items():
+                    (self.root / path).parent.mkdir(parents=True, exist_ok=True)
+                    (self.root / path).write_text(text)
+                link(self.root)
+                self.assert_voided(self.graph(self.with_entry(old, new)))
+
+    def test_git_ignored_venv_and_node_modules_links_keep_the_list(self):
+        # The main checkout has scripts/*/.venv and node_modules links that git
+        # ignores; they voided the release suite's list on every landing gate.
+        # A change can never be behind them unless they point elsewhere in the
+        # repository.
+        def tree(extra_link, *, absolute_lib64=False):
+            for path, text in DECLARED_FILES.items():
+                (self.root / path).parent.mkdir(parents=True, exist_ok=True)
+                (self.root / path).write_text(text)
+            subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
+            (self.root / ".gitignore").write_text(".venv/\nnode_modules/\n")
+            venv = self.root / "scripts/tool/.venv"
+            (venv / "lib").mkdir(parents=True)
+            lib64_target = (venv / "lib").absolute() if absolute_lib64 else "lib"
+            (venv / "lib64").symlink_to(lib64_target)
+            (venv / "bin").mkdir()
+            (venv / "bin/python3").symlink_to(sys.executable)
+            bin_dir = self.root / "scripts/e2e/node_modules/.bin"
+            bin_dir.mkdir(parents=True)
+            (bin_dir.parent / "pw").mkdir()
+            (bin_dir / "pw").symlink_to("../pw")
+            if extra_link:
+                extra_link(self.root)
+            return Graph(self.root)
+
+        for absolute in (False, True):
+            with self.subTest(absolute_lib64=absolute), tempfile.TemporaryDirectory() as tmp:
+                self.root = Path(tmp)
+                graph = tree(None, absolute_lib64=absolute)
+                self.assertEqual(graph.invalid_declarations, {})
+                self.assertIn("scripts/", graph.declared_inputs[DECLARED])
+                self.assertNotIn(
+                    "release_checks_test.dart", self.names(graph, f"{SERVER}/test/other_test.dart")
+                )
+
+        def through_tracked(r):
+            # An ignored venv link whose first hop is a tracked link elsewhere
+            # in the repository; only the final target is outside it.
+            (r / "docs/ext").symlink_to(sys.executable)
+            subprocess.run(["git", "add", "docs/ext"], cwd=r, check=True)
+            (r / "scripts/tool/.venv/bin/py").symlink_to(r / "docs/ext")
+
+        def tracked_inside(r):
+            (r / "scripts/inside").symlink_to(r / "scripts/release.sh")
+            subprocess.run(["git", "add", "scripts/inside"], cwd=r, check=True)
+
+        def ignored_outside_tree(r):
+            # Ignored by its own pattern, but not inside a .venv/node_modules tree.
+            (r / ".gitignore").write_text(".venv/\nnode_modules/\nlocal-link\n")
+            (r / "scripts/local-link").symlink_to(sys.executable)
+
+        outside = tempfile.TemporaryDirectory()
+        self.addCleanup(outside.cleanup)
+
+        def dotdot_through_dir_link(r):
+            # «<outside>/up/../docs/x.md» with up -> <repo>/scripts: the kernel
+            # reaches the tracked <repo>/docs/x.md, while a lexical `..`
+            # (normpath) lands outside the repository.
+            up = Path(outside.name) / f"up-{r.name}"
+            up.symlink_to(r / "scripts")
+            (r / "scripts/tool/.venv/bin/doc").symlink_to(f"{up}/../docs/x.md")
+
+        def force_added_in_venv(r):
+            # Tracked despite the ignore rule: a change to it is a changed path.
+            (r / "scripts/tool/.venv/bin/tracked").symlink_to(sys.executable)
+            subprocess.run(["git", "add", "-f", "scripts/tool/.venv/bin/tracked"], cwd=r, check=True)
+
+        cases = {
+            "dotdot-through-directory-link": dotdot_through_dir_link,
+            "force-added-inside-venv": force_added_in_venv,
+            # Ignored, but its target is in the repository outside the list.
+            "ignored-to-repo": lambda r: (r / "scripts/tool/.venv/docs").symlink_to(r / "docs"),
+            # Ignored, ends outside the repository, but crosses a tracked link.
+            "ignored-through-tracked": through_tracked,
+            # Ignored, but its parent hop leaves the venv inside the repository.
+            "ignored-via-parent": lambda r: (r / "scripts/tool/.venv/up").symlink_to("../../release.sh"),
+            # Not ignored (tracked).
+            "tracked-inside": tracked_inside,
+            "ignored-outside-venv-or-node-modules": ignored_outside_tree,
+        }
+        for name, link in cases.items():
+            with self.subTest(case=name), tempfile.TemporaryDirectory() as tmp:
+                self.root = Path(tmp)
+                self.assert_voided(tree(link))
+        self.root = Path(self._tmp.name)
+
+    def test_listed_directory_matches_itself_with_or_without_slash(self):
+        graph = self.graph(self.with_entry("scripts/", "scripts"))
+        self.assertIn("scripts/", graph.declared_inputs[DECLARED])
+        for path in ("scripts", "scripts/release.sh"):
+            with self.subTest(path=path):
+                self.assertIn("release_checks_test.dart", self.names(graph, path))
+        self.assertNotIn("release_checks_test.dart", self.names(graph, "scripts2/x.sh"))
+
+
+ASSET_READER = f"{SERVER}/lib/guide.dart"
+ASSET_FILES = {
+    ASSET_READER: (
+        "// affected-tests-input: packages/server/assets/guide/\n"
+        "import 'dart:io';\nfinal d = Directory('assets/guide/');\n"
+    ),
+    f"{SERVER}/lib/router.dart": "import 'guide.dart';\n",
+    f"{SERVER}/lib/other.dart": "",
+    f"{SERVER}/test/router_test.dart": "import 'package:tentura_server/router.dart';\n",
+    f"{SERVER}/test/other_test.dart": "import 'package:tentura_server/other.dart';\n",
+    # Reads the files directly, without importing the reader.
+    f"{SERVER}/test/guide_files_test.dart": "import 'dart:io';\nfinal f = File('assets/guide/en/a.md');\n",
+    # Names one asset by its file name only.
+    f"{SERVER}/test/topic_test.dart": "const topic = 'b.md';\n",
+    f"{SERVER}/assets/guide/en/a.md": "a\n",
+    f"{SERVER}/assets/guide/en/b.md": "b\n",
+    f"{SERVER}/assets/logo.png": "",
+}
+
+
+class AssetInputsTest(unittest.TestCase):
+    """A lib file declaring the asset it reads narrows an asset change from the
+    whole package to the declaring file's importers and the files naming it."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.root = Path(self._tmp.name)
+
+    def select(self, files, *changed):
+        for path, text in files.items():
+            (self.root / path).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / path).write_text(text)
+        return select(Graph(self.root), SERVER, list(changed), absent, absent)
+
+    def names(self, sel):
+        return sorted(Path(t).name for t in sel.tests)
+
+    def test_declared_asset_selects_importers_of_the_reader_and_files_naming_it(self):
+        sel = self.select(ASSET_FILES, f"{SERVER}/assets/guide/en/a.md")
+        self.assertEqual(sel.fallbacks, [])
+        self.assertEqual(self.names(sel), ["guide_files_test.dart", "router_test.dart"])
+
+    def test_file_naming_the_changed_asset_is_selected(self):
+        sel = self.select(ASSET_FILES, f"{SERVER}/assets/guide/en/b.md")
+        self.assertEqual(
+            self.names(sel), ["guide_files_test.dart", "router_test.dart", "topic_test.dart"]
+        )
+
+    def test_git_ls_files_glob_pattern_selects_the_whole_package(self):
+        files = dict(ASSET_FILES)
+        files[f"{SERVER}/test/glob_reader_test.dart"] = (
+            "import 'dart:io';\n"
+            "final _ = Process.run('git', ['ls-files', 'assets/**/*.md']);\n"
+        )
+        sel = self.select(files, f"{SERVER}/assets/guide/en/a.md")
+        self.assertEqual(sel.fallbacks, ["assets/guide/en/a.md"])
+
+    def test_wildcard_asset_declaration_selects_the_whole_package(self):
+        files = dict(ASSET_FILES)
+        files[ASSET_READER] = (
+            "// affected-tests-input: packages/server/assets/**/*.md\n"
+            "import 'dart:io';\nfinal d = Directory('assets/guide/');\n"
+        )
+        sel = self.select(files, f"{SERVER}/assets/guide/en/a.md")
+        self.assertEqual(sel.fallbacks, ["assets/guide/en/a.md"])
+
+    def test_undeclared_asset_selects_the_whole_package(self):
+        sel = self.select(
+            ASSET_FILES, f"{SERVER}/assets/guide/en/a.md", f"{SERVER}/assets/logo.png"
+        )
+        # Narrowing is all or nothing across the changed assets.
+        self.assertEqual(sel.fallbacks, ["assets/guide/en/a.md", "assets/logo.png"])
+        self.assertIn(f"{SERVER}/test/other_test.dart", sel.tests)
+
+    def test_unusable_asset_declaration_keeps_every_asset_whole_package(self):
+        for bad in (
+            "packages/server/assets/gone/",
+            "packages/server/assets/./guide/",
+            "packages/server/lib/other.dart",
+        ):
+            with self.subTest(bad=bad):
+                files = dict(ASSET_FILES)
+                files[f"{SERVER}/lib/other.dart"] = f"// affected-tests-input: {bad}\n"
+                sel = self.select(files, f"{SERVER}/assets/guide/en/a.md")
+                self.assertEqual(sel.fallbacks, ["assets/guide/en/a.md"])
+
+    def test_symlinked_asset_directory_keeps_the_whole_package(self):
+        files = dict(ASSET_FILES)
+        sel = self.select(files)  # write the tree
+        (self.root / SERVER / "assets/guide/link").symlink_to(self.root / SERVER / "lib")
+        sel = self.select(files, f"{SERVER}/assets/guide/en/a.md")
+        self.assertEqual(sel.fallbacks, ["assets/guide/en/a.md"])
+
+    def test_independent_reader_of_the_assets_root_keeps_the_whole_package(self):
+        for literal in ("assets", "assets/", "$root/assets/$dir", "assets/gu"):
+            with self.subTest(literal=literal):
+                files = dict(ASSET_FILES)
+                files[f"{SERVER}/test/scan_assets_test.dart"] = (
+                    "import 'dart:io';\n"
+                    f"final d = Directory('{literal}').listSync(recursive: true);\n"
+                )
+                sel = self.select(files, f"{SERVER}/assets/guide/en/a.md")
+                self.assertEqual(sel.fallbacks, ["assets/guide/en/a.md"])
+
+    def test_sibling_asset_or_unrelated_word_does_not_block(self):
+        files = dict(ASSET_FILES)
+        files[f"{SERVER}/test/logo_test.dart"] = (
+            "final a = 'assets/logo.png';\nconst c = 'app-assets-v1';\n"
+            "// Directory('assets') in a comment\n"
+        )
+        sel = self.select(files, f"{SERVER}/assets/guide/en/a.md")
+        self.assertEqual(sel.fallbacks, [])
+        self.assertNotIn(f"{SERVER}/test/logo_test.dart", sel.tests)
+
+    def test_stale_declaration_keeps_the_whole_package(self):
+        # The reader builds the path without spelling the declared folder.
+        files = dict(ASSET_FILES)
+        files[ASSET_READER] = (
+            "// affected-tests-input: packages/server/assets/guide/\n"
+            "import 'dart:io';\nfinal d = Directory(['assets', 'gu' 'ide'].join('/'));\n"
+        )
+        sel = self.select(files, f"{SERVER}/assets/guide/en/a.md")
+        self.assertEqual(sel.fallbacks, ["assets/guide/en/a.md"])
+
+    def test_malformed_marker_next_to_a_valid_one_keeps_the_whole_package(self):
+        for bad in (
+            "// affected-tests-input:",
+            "// affected-tests-input: packages/server/assets/guide/ // see above",
+            "final x = 1; // affected-tests-input: packages/server/assets/guide/",
+        ):
+            with self.subTest(bad=bad):
+                files = dict(ASSET_FILES)
+                files[ASSET_READER] = files[ASSET_READER] + bad + "\n"
+                sel = self.select(files, f"{SERVER}/assets/guide/en/a.md")
+                self.assertEqual(sel.fallbacks, ["assets/guide/en/a.md"])
+
+    def test_test_with_a_malformed_marker_is_selected_by_every_change(self):
+        # Its valid line (lib/other.dart) must not be lost: the test is
+        # selected for a change to other.dart, and for any other change.
+        files = dict(ASSET_FILES)
+        files[f"{SERVER}/test/declared_test.dart"] = (
+            "// affected-tests-input: packages/server/lib/other.dart\n"
+            "// affected-tests-input: packages/server/lib/router.dart trailing\n"
+        )
+        declared = f"{SERVER}/test/declared_test.dart"
+        for changed in (
+            f"{SERVER}/lib/other.dart",
+            f"{SERVER}/lib/router.dart",
+            f"{SERVER}/test/topic_test.dart",
+        ):
+            with self.subTest(changed=changed):
+                self.assertIn(declared, self.select(files, changed).tests)
+
+    def test_every_declaration_must_be_safe_when_several_change(self):
+        files = dict(ASSET_FILES)
+        files[f"{SERVER}/lib/logo.dart"] = (
+            "// affected-tests-input: packages/server/assets/logo/\n"
+            "final d = 'assets/logo/';\n"
+        )
+        files[f"{SERVER}/assets/logo/a.png"] = ""
+        files[f"{SERVER}/test/partial_test.dart"] = "final d = 'assets/gu';\n"
+        both = (f"{SERVER}/assets/guide/en/a.md", f"{SERVER}/assets/logo/a.png")
+        for changed in (both[:1], both):
+            with self.subTest(changed=changed):
+                sel = self.select(files, *changed)
+                self.assertEqual(sel.fallbacks, [c[len(SERVER) + 1:] for c in changed])
+        # Without the partial spelling the two declarations narrow together.
+        del files[f"{SERVER}/test/partial_test.dart"]
+        (self.root / SERVER / "test/partial_test.dart").unlink()
+        sel = self.select(files, *both)
+        self.assertEqual(sel.fallbacks, [])
+
+    def test_dot_segments_do_not_hide_a_reader(self):
+        for literal in ("./assets", "assets/./$dir", "./assets/./", "$root/./assets"):
+            with self.subTest(literal=literal):
+                files = dict(ASSET_FILES)
+                files[f"{SERVER}/test/scan_assets_test.dart"] = f"final d = '{literal}';\n"
+                sel = self.select(files, f"{SERVER}/assets/guide/en/a.md")
+                self.assertEqual(sel.fallbacks, ["assets/guide/en/a.md"])
+
+    def test_split_literal_is_the_documented_limit(self):
+        # Accepted limit (module docstring): a path assembled from string
+        # pieces is not seen; CI's package-level selection still runs it.
+        files = dict(ASSET_FILES)
+        files[f"{SERVER}/test/split_test.dart"] = (
+            "import 'dart:io';\nfinal d = Directory('as' 'sets').listSync(recursive: true);\n"
+        )
+        sel = self.select(files, f"{SERVER}/assets/guide/en/a.md")
+        self.assertEqual(sel.fallbacks, [])
+        self.assertNotIn(f"{SERVER}/test/split_test.dart", sel.tests)
+
+    def test_test_running_the_program_is_selected(self):
+        for launch in (
+            "Process.start(Platform.resolvedExecutable, ['run', 'bin/server.dart'])",
+            "Process.run('dart', ['run', './bin/server.dart'])",
+            "Process.run('dart', [Platform.script.resolve('../bin/server.dart').path])",
+            "Process.run('dart', [p.join(root, 'bin', 'server.dart')])",
+            "Process.run('dart', ['run', 'bin/utils/tool.dart'])",
+            "Process.run('dart', [p.join(root, 'bin', 'tentura.dart')])",
+            r"Process.run('dart', ['run', 'bin/\$entrypoint'])",
+            "Process.run('bash', ['-c', 'dart run bin/tentura.dart'])",
+        ):
+            with self.subTest(launch=launch):
+                files = dict(ASSET_FILES)
+                files[f"{SERVER}/bin/server.dart"] = (
+                    "import 'package:tentura_server/router.dart';\n"
+                )
+                files[f"{SERVER}/bin/tentura.dart"] = (
+                    "import 'package:tentura_server/router.dart';\n"
+                )
+                files[f"{SERVER}/test/process_test.dart"] = (
+                    f"import 'dart:io';\nfinal p = {launch};\n"
+                )
+                sel = self.select(files, f"{SERVER}/assets/guide/en/a.md")
+                self.assertEqual(sel.fallbacks, [])
+                self.assertIn(f"{SERVER}/test/process_test.dart", sel.tests)
+                self.assertNotIn(f"{SERVER}/test/other_test.dart", sel.tests)
+
+    def test_declaration_in_a_test_file_does_not_narrow_assets(self):
+        files = dict(ASSET_FILES)
+        files[ASSET_READER] = "import 'dart:io';\nfinal d = Directory('assets/guide/');\n"
+        files[f"{SERVER}/test/guide_files_test.dart"] = (
+            "// affected-tests-input: packages/server/assets/guide/\n"
+        )
+        sel = self.select(files, f"{SERVER}/assets/guide/en/a.md")
+        self.assertEqual(sel.fallbacks, ["assets/guide/en/a.md"])
+
+
 class RealTreeTest(unittest.TestCase):
+    def test_agent_guide_change_selects_its_readers_not_the_package(self):
+        graph = Graph(REPO)
+        self.assertEqual(graph.invalid_asset_declarations, {})
+        sel = select(
+            graph, SERVER, [f"{SERVER}/assets/agent_guide/en/requests.md"],
+            lambda _p: None, lambda _p: None,
+        )
+        self.assertEqual(sel.fallbacks, [])
+        for suite in (
+            "agent/mcp/agent_guide_files_test.dart",
+            "agent/mcp/mcp_agent_guide_pg_test.dart",
+            # Run the real server (bin/tentura.dart), which reads the guide.
+            "agent/mcp/mcp_bearer_pg_test.dart",
+            "app/contact_match_key_startup_pg_test.dart",
+        ):
+            self.assertIn(f"{SERVER}/test/{suite}", sel.tests, suite)
+        self.assertLess(len(sel.tests), len(graph.tests(SERVER)))
+
+    def test_real_declarations_name_existing_paths(self):
+        graph = Graph(REPO)
+        self.assertEqual(graph.invalid_declarations, {})
+        release = f"{SERVER}/test/compatible_client_release_checks_test.dart"
+        self.assertIn(release, graph.declared_inputs)
+        # The suites it runs in its staged release are listed, so a change
+        # reaching one of them through imports selects it.
+        for suite in (
+            "client_release_alignment_test.dart",
+            "client_release_configuration_test.dart",
+            "client_release_cutover_test.dart",
+            "coordinated_client_release_test.dart",
+            "release_assertion_discovery_test.dart",
+        ):
+            self.assertIn(f"{SERVER}/test/{suite}", graph.declared_inputs[release], suite)
+        env = f"{SERVER}/lib/env.dart"
+        sel = select(graph, SERVER, [env], lambda _p: None, lambda p: (REPO / p).read_text())
+        self.assertIn(release, sel.tests)
+
     def test_cli_runs_on_the_real_tree(self):
         out = subprocess.run(
             [sys.executable, str(SCRIPT), CLIENT],

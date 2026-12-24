@@ -4,6 +4,7 @@ import 'package:logging/logging.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'package:tentura/data/repository/presence_repository.dart';
+import 'package:tentura/domain/attention/attention_case.dart';
 import 'package:tentura/data/service/user_presence_service.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/beacon_fact_card.dart';
@@ -13,6 +14,7 @@ import 'package:tentura/domain/entity/beacon_room_state.dart';
 import 'package:tentura/domain/entity/repository_event.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/features/beacon_view/domain/help_offer_row_record.dart';
 import 'package:tentura/domain/entity/room_pending_upload.dart';
 import 'package:tentura/features/beacon/data/repository/beacon_repository.dart';
 import 'package:tentura/features/beacon_threads/data/repository/beacon_activity_event_repository.dart';
@@ -40,32 +42,10 @@ import 'package:tentura/features/my_work/data/repository/archive_repository.dart
 import 'package:tentura/features/polling/data/repository/polling_repository.dart';
 import 'package:tentura/domain/use_case/realtime_sync_case.dart';
 
+import '../../support/attention_case_factory.dart';
 import '../../support/test_realtime_sync.dart';
 
-typedef FakeHelpOfferCoordinationRow = ({
-  String beaconId,
-  String userId,
-  Profile user,
-  String message,
-  String? helpType,
-  String? roleLabel,
-  int status,
-  String? withdrawReason,
-  DateTime createdAt,
-  DateTime updatedAt,
-  DateTime? editedAt,
-  int? responseType,
-  DateTime? responseUpdatedAt,
-  String? responseAuthorUserId,
-  int? roomAccess,
-  int? admissionAction,
-  String? lastDeclineReason,
-  String? lastRemoveReason,
-  int stakeState,
-  int offerKind,
-  bool isDirectAuthorForward,
-  String? authorSeenAt,
-});
+typedef FakeHelpOfferCoordinationRow = HelpOfferRowRecord;
 
 Never _throwTestError(Object error) {
   if (error is Exception) {
@@ -290,6 +270,11 @@ class FakeBeaconViewCoordinationRepository implements CoordinationRepository {
     if (enrichmentError != null) _throwTestError(enrichmentError!);
     return rows;
   }
+
+  @override
+  Future<FakeHelpOfferCoordinationRow?> fetchMyHelpOffer({
+    required String beaconId,
+  }) async => null;
 
   @override
   Future<({BeaconStatus status, DateTime? updatedAt})> setBeaconStatus({
@@ -628,7 +613,7 @@ class FakeBeaconViewPollingRepository implements PollingRepository {
 
 BeaconThreadsCase buildTestBeaconThreadsCaseForView(
   RoomReadWatermarkStore watermark, {
-  FakeBeaconViewRoomRepository? room,
+  BeaconThreadsRepository? room,
 }) => BeaconThreadsCase(
   room ?? FakeBeaconViewRoomRepository(),
   FakeBeaconViewFactCardRepository(),
@@ -639,18 +624,19 @@ BeaconThreadsCase buildTestBeaconThreadsCaseForView(
 );
 
 BeaconViewCase buildTestBeaconViewCase({
-  FakeBeaconViewForwardRepository? forward,
+  ForwardRepository? forward,
   RoomReadWatermarkStore? watermarkStore,
   BeaconRepository? beaconRepo,
   ClosureRepository? closureRepo,
-  FakeBeaconViewCoordinationRepository? coordinationRepo,
+  CoordinationRepository? coordinationRepo,
   FakeBeaconDisplayRepository? displayRepo,
   FakeBeaconViewFactCardRepository? factCardsRepo,
   FakeBeaconViewActivityEventRepository? activityEventsRepo,
-  FakeBeaconViewRoomRepository? roomRepo,
+  BeaconThreadsRepository? roomRepo,
   FakeBeaconViewInboxRepository? inboxRepo,
   RealtimeSyncCase? realtimeSyncCase,
   PresenceRepository? presenceRepository,
+  AttentionCase? attentionCase,
 }) {
   final forwardRepo = forward ?? FakeBeaconViewForwardRepository();
   final watermark = watermarkStore ?? RoomReadWatermarkStore.testing();
@@ -678,6 +664,7 @@ BeaconViewCase buildTestBeaconViewCase({
     env: const Env(),
     logger: Logger('test'),
     presenceRepository: presenceRepository ?? quietTestPresenceRepository(),
+    attentionCase: attentionCase ?? buildAttentionCase(),
   );
 }
 

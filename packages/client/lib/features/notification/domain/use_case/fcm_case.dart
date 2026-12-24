@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:uuid/uuid.dart';
 import 'package:injectable/injectable.dart';
+import 'package:synchronized/synchronized.dart';
 
 import 'package:tentura/features/settings/domain/port/settings_repository_port.dart';
 
@@ -27,6 +28,17 @@ class FcmCase {
 
   final SettingsRepositoryPort _settingsRepository;
 
+  final _registrationLock = Lock();
+
+  Future<bool> isPushEnabled() =>
+      _settingsRepository.getPushNotificationsEnabled();
+
+  Future<void> setPushEnabled(bool enabled) =>
+      _registrationLock.synchronized(() async {
+        await _settingsRepository.setPushNotificationsEnabled(enabled);
+        if (!enabled) await _unregisterCurrentDevice();
+      });
+
   /// Re-confirm registration with the server on this cadence even when the
   /// cached record still matches — our defense against the server silently
   /// losing the row (a rejected write, a credential rotation, a prune job,
@@ -36,7 +48,8 @@ class FcmCase {
   Stream<String> get onTokenRefresh => _fcmLocalRepository.onTokenRefresh;
 
   ///
-  Future<NotificationPermissions> requestPermission() {
+  Future<NotificationPermissions> requestPermission() async {
+    if (!await isPushEnabled()) return const NotificationPermissions();
     fcmLog('FcmCase: requestPermission');
     return _fcmLocalRepository.requestPermission();
   }
@@ -60,17 +73,18 @@ class FcmCase {
     required String platform,
     String? token,
     bool forceRegister = false,
-  }) async {
+  }) => _registrationLock.synchronized(() async {
+    if (!await isPushEnabled()) return null;
     fcmLog(
       'FcmCase: syncTokenForAccount accountId=$accountId '
       'forceRegister=$forceRegister',
     );
-    token ??= await _fcmLocalRepository.getToken();
-    if (token == null || token.isEmpty) {
+    final resolvedToken = token ?? await _fcmLocalRepository.getToken();
+    if (resolvedToken == null || resolvedToken.isEmpty) {
       fcmLog('FcmCase: no FCM token from platform');
       return null;
     }
-    fcmLog('FcmCase: token ${fcmTokenFingerprint(token)}');
+    fcmLog('FcmCase: token ${fcmTokenFingerprint(resolvedToken)}');
 
     final appId = await _ensureAppId();
 
@@ -80,7 +94,7 @@ class FcmCase {
           last.matches(
             accountId: accountId,
             appId: appId,
-            token: token,
+            token: resolvedToken,
           ) &&
           !last.isStaleAt(DateTime.now(), _registrationTtl)) {
         fcmLog('FcmCase: registration unchanged, skip server call');
@@ -91,7 +105,7 @@ class FcmCase {
     fcmLog('FcmCase: calling server fcmTokenRegister');
     await _fcmRemoteRepository.registerToken(
       appId: appId,
-      token: token,
+      token: resolvedToken,
       platform: platform,
     );
     fcmLog('FcmCase: server fcmTokenRegister OK');
@@ -100,17 +114,20 @@ class FcmCase {
       LastFcmRegistration(
         accountId: accountId,
         appId: appId,
-        token: token,
+        token: resolvedToken,
         registeredAt: DateTime.now(),
       ),
     );
     fcmLog('FcmCase: updated LastFcmRegistration');
     return appId;
-  }
+  });
 
   ///
   /// Best-effort: removes this device's row on the server. Must not throw.
-  Future<void> unregisterCurrentDevice() async {
+  Future<void> unregisterCurrentDevice() =>
+      _registrationLock.synchronized(_unregisterCurrentDevice);
+
+  Future<void> _unregisterCurrentDevice() async {
     final appId = await _settingsRepository.getAppId();
     if (appId == null) {
       fcmLog('FcmCase: unregister skipped (no appId)');
@@ -137,7 +154,7 @@ class FcmCase {
     // registration state still loads.
     String? token;
     try {
-      token = await _fcmLocalRepository.getToken();
+      if (await isPushEnabled()) token = await _fcmLocalRepository.getToken();
     } catch (e) {
       fcmLog('FcmCase: getToken failed for registration info: $e');
     }

@@ -257,8 +257,20 @@ void main() {
           reason: 'the changed field reached the cubit while Text was hidden',
         );
 
+        final scrollable = find.descendant(
+          of: find.byKey(
+            const PageStorageKey<String>('constellation.text.list'),
+          ),
+          matching: find.byType(Scrollable),
+        );
         final rebuilds = await _pinButtonRebuildsDuring(() async {
           cubit.setViewMode(ConstellationViewMode.text);
+          await tester.pumpAndSettle();
+          await tester.scrollUntilVisible(
+            find.text('Need g'),
+            120,
+            scrollable: scrollable,
+          );
           await tester.pumpAndSettle();
         });
 
@@ -268,9 +280,17 @@ void main() {
           reason: 'positive control: the new tile for person g builds a button',
         );
         expect(find.text('Need g'), findsWidgets);
+        await tester.scrollUntilVisible(
+          find.text('Need a'),
+          -120,
+          scrollable: scrollable,
+        );
+        await tester.pumpAndSettle();
         expect(find.text('Need b'), findsNothing);
         for (final id in ['a', 'c', 'd', 'e', 'f', 'g']) {
-          expect(find.text('Need $id'), findsWidgets);
+          final row = find.text('Need $id');
+          await tester.scrollUntilVisible(row, 120, scrollable: scrollable);
+          expect(row, findsWidgets);
         }
         final buttons = tester.widgetList<ConstellationAnchorTargetButton>(
           find.byType(ConstellationAnchorTargetButton),

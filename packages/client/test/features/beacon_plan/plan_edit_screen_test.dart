@@ -13,7 +13,6 @@ import 'package:tentura/features/beacon_plan/domain/entity/beacon_plan.dart';
 import 'package:tentura/features/beacon_plan/ui/bloc/plan_edit_cubit.dart';
 import 'package:tentura/features/beacon_plan/ui/screen/plan_edit_screen.dart';
 import 'package:tentura/features/beacon_plan/ui/util/plan_presenter.dart';
-import 'package:tentura/features/beacon_plan/ui/widget/plan_step_row.dart';
 import 'package:tentura/features/beacon_plan/ui/widget/plan_step_edit_sheet.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/focus_flash_highlight.dart';
@@ -94,6 +93,7 @@ Future<PlanEditCubit> _pump(
   return cubit;
 }
 
+final _dayHeadings = find.byType(TenturaSectionHeader);
 final _handles = find.bySemanticsLabel(RegExp('Drag to reorder'));
 
 Finder _row(String id) => find.text('Step $id');
@@ -125,13 +125,21 @@ void main() {
     ) async {
       await _pump(tester);
 
-      final headers = find.byType(PlanDayHeader);
+      final labels = ['MON, OCT 12', 'TUE, OCT 13'];
+      for (final label in labels) {
+        expect(find.text(label), findsOneWidget);
+      }
+      final headers = _dayHeadings;
       expect(headers, findsNWidgets(2));
       final first = tester.getTopLeft(headers.at(0)).dy;
       final second = tester.getTopLeft(headers.at(1)).dy;
       expect(first, lessThan(second));
-      expect(tester.widget<PlanDayHeader>(headers.at(0)).day.day, 12);
-      expect(tester.widget<PlanDayHeader>(headers.at(1)).day.day, 13);
+      for (final (index, label) in labels.indexed) {
+        expect(
+          find.descendant(of: headers.at(index), matching: find.text(label)),
+          findsOneWidget,
+        );
+      }
       // Day one's steps are above the second header, day two's below it.
       expect(tester.getTopLeft(_row('B')).dy, lessThan(second));
       expect(tester.getTopLeft(_row('C')).dy, greaterThan(second));
@@ -151,7 +159,7 @@ void main() {
         'lands it there', (tester) async {
       final semantics = tester.ensureSemantics();
       final cubit = await _pump(tester);
-      expect(find.byType(PlanDayHeader), findsNWidgets(2));
+      expect(_dayHeadings, findsNWidgets(2));
 
       final handle = tester.getCenter(_handles);
       final target = tester.getCenter(_row('D')).dy - 8;
@@ -171,7 +179,8 @@ void main() {
     testWidgets('editing a step to another day re-renders it under that '
         "day's header", (tester) async {
       final cubit = await _pump(tester);
-      final before = tester.getTopLeft(find.byType(PlanDayHeader).at(1)).dy;
+      expect(_dayHeadings, findsNWidgets(2));
+      final before = tester.getTopLeft(_dayHeadings.at(1)).dy;
       expect(tester.getTopLeft(_row('A')).dy, lessThan(before));
 
       final a = cubit.state.steps.firstWhere((s) => s.id == 'A');
@@ -180,8 +189,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.byType(PlanDayHeader), findsNWidgets(2));
-      final second = tester.getTopLeft(find.byType(PlanDayHeader).at(1)).dy;
+      expect(_dayHeadings, findsNWidgets(2));
+      final second = tester.getTopLeft(_dayHeadings.at(1)).dy;
       expect(tester.getTopLeft(_row('A')).dy, greaterThan(second));
       expect(tester.getTopLeft(_row('B')).dy, lessThan(second));
     });
@@ -201,8 +210,9 @@ void main() {
       await _pump(tester);
 
       expect(_dayAdds, findsNWidgets(2));
-      final firstDay = tester.getTopLeft(find.byType(PlanDayHeader).at(0)).dy;
-      final secondDay = tester.getTopLeft(find.byType(PlanDayHeader).at(1)).dy;
+      expect(_dayHeadings, findsNWidgets(2));
+      final firstDay = tester.getTopLeft(_dayHeadings.at(0)).dy;
+      final secondDay = tester.getTopLeft(_dayHeadings.at(1)).dy;
       expect(tester.getTopLeft(_dayAdds.at(0)).dy, greaterThan(firstDay));
       expect(tester.getTopLeft(_dayAdds.at(0)).dy, lessThan(secondDay));
       expect(tester.getTopLeft(_dayAdds.at(1)).dy, greaterThan(secondDay));
@@ -263,7 +273,8 @@ void main() {
         _stepByTitle(cubit, 'Second day step').startAt,
         DateTime(2026, 10, 13, 10).toUtc(),
       );
-      final headers = find.byType(PlanDayHeader);
+      final headers = _dayHeadings;
+      expect(headers, findsNWidgets(2));
       expect(
         tester.getTopLeft(find.text('Second day step')).dy,
         greaterThan(tester.getTopLeft(headers.at(1)).dy),
@@ -282,7 +293,7 @@ void main() {
         _stepByTitle(cubit, 'Fresh step').startAt,
         DateTime(2026, 10, 12, 11, 30).toUtc(),
       );
-      final headers = find.byType(PlanDayHeader);
+      final headers = _dayHeadings;
       expect(headers, findsNWidgets(2));
       final fresh = tester.getTopLeft(find.text('Fresh step')).dy;
       expect(fresh, greaterThan(tester.getTopLeft(headers.at(0)).dy));
@@ -318,7 +329,7 @@ void main() {
     ) async {
       await _pump(tester, plan: planOf(PlanLimits.maxSteps), size: tall);
 
-      expect(find.byType(PlanDayHeader), findsNWidgets(2));
+      expect(_dayHeadings, findsNWidgets(2));
       expect(_dayAdds, findsNWidgets(2));
       for (var i = 0; i < 2; i++) {
         expect(_isDisabled(tester, _dayAdds.at(i)), isTrue, reason: 'day $i');

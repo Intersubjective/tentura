@@ -4,8 +4,6 @@ import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:flutter/material.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
-import 'package:tentura/domain/entity/beacon.dart';
-import 'package:tentura/domain/entity/beacon_schedule.dart';
 import 'package:tentura/features/beacon/ui/widget/beacon_lineage_parent_link.dart';
 import 'package:tentura/features/beacon_lobby/ui/widget/beacon_lobby_entry_row.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/room_message_trailing_meta_layout.dart';
@@ -13,32 +11,31 @@ import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_cubit.dart';
 import 'package:tentura/features/beacon_view/ui/util/beacon_lobby_standing.dart';
 import 'package:tentura/features/beacon_view/ui/util/beacon_request_modes.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_anchor_status.dart';
-import 'package:tentura/features/beacon_view/ui/widget/beacon_definition_body.dart';
+import 'package:tentura/features/beacon_view/ui/widget/beacon_view_app_bar_title.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_helper_hud_actions.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_hud_action_button.dart';
+import 'package:tentura/features/beacon_view/ui/widget/beacon_hud_sections.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_my_invite_banner.dart';
+import 'package:tentura/features/beacon_view/ui/dialog/beacon_view_offer_help_flow.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_view_app_bar_overflow.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_view_forward_overflow.dart';
 import 'package:tentura/features/beacon_view/ui/widget/closed_request_banner.dart';
 import 'package:tentura/features/beacon_view/ui/widget/closure_help_path_block.dart';
 import 'package:tentura/features/beacon_view/ui/widget/declined_offer_notice.dart';
 import 'package:tentura/features/beacon_view/ui/widget/request_access_reason_banner.dart';
-import 'package:tentura/features/capability/ui/widget/capability_requirement_tags.dart';
 import 'package:tentura/features/closure/domain/entity/closure_member.dart';
 import 'package:tentura/features/closure/ui/widget/closure_result_card.dart';
 import 'package:tentura/features/inbox/domain/entity/inbox_provenance.dart';
 import 'package:tentura/features/inbox/domain/enum.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
-import 'package:tentura/ui/util/beacon_location_actions.dart';
-import 'package:tentura/ui/util/schedule_date_format.dart';
 import 'package:tentura/ui/util/snack_bar_clearance.dart';
 import 'package:tentura/ui/widget/tentura_selection_area.dart';
 import 'package:tentura/ui/widget/url_link_annotations.dart';
 
 /// Showcase face of the Request (#159, #104): for people who are not inside
 /// yet. Content first (cover, title, who asks, how it reached you, the
-/// pitch), with the team strip and the one big action pinned at the bottom.
+/// pitch), with actions inline on wide screens and pinned on narrow screens.
 /// No Now / Chat / People tabs: those come with the HUD once let in.
 class BeaconShowcaseSurface extends StatelessWidget {
   const BeaconShowcaseSurface({
@@ -62,156 +59,139 @@ class BeaconShowcaseSurface extends StatelessWidget {
         final tt = context.tt;
         final beacon = state.beacon;
         final lineageParent = beacon.lineageParentBeaconId;
+        final inlineActions = context.windowClass == WindowClass.expanded;
+        final team = beaconShowcaseTeamFromState(state);
+        final offerPending =
+            !isPreview &&
+            state.isRoomAdmissionBlocked &&
+            !state.coordinationDeniesRoomAdmission;
+        final actions = _ShowcaseBottomPanel(
+          state: state,
+          beaconViewCubit: beaconViewCubit,
+          isPreview: isPreview,
+          offerPending: offerPending,
+          inline: inlineActions,
+        );
+        final scroll = SingleChildScrollView(
+          padding: EdgeInsetsDirectional.fromSTEB(
+            tt.screenHPadding,
+            tt.rowGap,
+            tt.screenHPadding,
+            tt.sectionGap,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (lineageParent != null && lineageParent.isNotEmpty)
+                BeaconLineageParentLink(parentBeaconId: lineageParent),
+              ClosedRequestBanner(beacon: beacon),
+              if (beacon.status == BeaconStatus.closed)
+                ClosureHelpPathBlock(
+                  beaconId: beacon.id,
+                  admittedHelpers: state.admittedHelpersLoaded
+                      ? state.admittedHelperRoster
+                      : beacon.admittedHelperUsers,
+                ),
+              // #758: a helper who withdrew or was removed is no longer
+              // a member, so a closed Request shows them the showcase;
+              // their result card lives here. The card renders nothing
+              // when the server has no result for them.
+              if (beacon.status == BeaconStatus.closed &&
+                  !state.isBeaconMine &&
+                  state.viewerOfferedHelp)
+                Padding(
+                  padding: EdgeInsets.only(bottom: tt.cardGap),
+                  child: ClosureResultCard(
+                    beaconId: beacon.id,
+                    viewerId: state.myProfile.id,
+                    author: ClosureMember(
+                      id: beacon.author.id,
+                      displayName: beacon.author.shownName,
+                    ),
+                  ),
+                ),
+              BeaconDetailHeader(
+                beacon: beacon,
+                phaseStatus: beaconViewStatusSlots(
+                  L10n.of(context)!,
+                  state,
+                ).presentation,
+                showAuthor: true,
+                onAuthorTap: isPreview
+                    ? null
+                    : () => screenCubit.showProfile(beacon.author.id),
+              ),
+              _ViaLine(
+                provenance: state.forwardProvenance.withoutViewer(
+                  state.myProfile.id,
+                ),
+              ),
+              RequestAccessReasonBanner(
+                beacon: beacon,
+              ),
+              if (beacon.description.trim().isNotEmpty) ...[
+                SizedBox(height: tt.rowGap),
+                BeaconHudEssenceSection(
+                  beacon: beacon,
+                  descriptionBody: BeaconShowcaseDescription(
+                    text: beacon.description,
+                  ),
+                ),
+              ],
+              SizedBox(height: tt.rowGap),
+              BeaconShowcaseTeamStrip(
+                team: team,
+                finished: beacon.status.isFinished,
+                suppressEmptyCaption: offerPending,
+                onTap: team.isEmpty
+                    ? null
+                    : () => unawaited(
+                        showBeaconShowcaseTeamSheet(
+                          context,
+                          team: team,
+                          onOpenProfile: isPreview
+                              ? null
+                              : screenCubit.showProfile,
+                          finished: beacon.status.isFinished,
+                        ),
+                      ),
+              ),
+              // Request Questions (#526, D1): ask the author before
+              // offering help. Shown only when the server policy lets
+              // this viewer read it (never to discovery-only readers).
+              if (beacon.isRequest && !isPreview)
+                BeaconLobbyEntryRow(
+                  beaconId: beacon.id,
+                  isAuthor: state.isBeaconMine,
+                  standing: beaconLobbyStanding(state),
+                  prominent: true,
+                ),
+              if (state.myDeclinedHelpOffer case final declined?) ...[
+                SizedBox(height: tt.cardGap),
+                DeclinedOfferNotice(
+                  reason: declined.lastDeclineReason,
+                  canOfferAgain:
+                      beacon.status.isOpenFamily &&
+                      beacon.allowsNewHelpOfferAsNonAuthor,
+                ),
+              ],
+              if (inlineActions) ...[
+                SizedBox(height: tt.sectionGap),
+                actions,
+              ],
+            ],
+          ),
+        );
+        if (inlineActions) return scroll;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Expanded(
-              child: SingleChildScrollView(
-                padding: EdgeInsets.fromLTRB(
-                  tt.screenHPadding,
-                  tt.rowGap,
-                  tt.screenHPadding,
-                  tt.sectionGap,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (lineageParent != null && lineageParent.isNotEmpty)
-                      BeaconLineageParentLink(parentBeaconId: lineageParent),
-                    ClosedRequestBanner(beacon: beacon),
-                    if (beacon.status == BeaconStatus.closed)
-                      ClosureHelpPathBlock(
-                        beaconId: beacon.id,
-                        admittedHelpers: state.admittedHelpersLoaded
-                            ? state.admittedHelperRoster
-                            : beacon.admittedHelperUsers,
-                      ),
-                    // #758: a helper who withdrew or was removed is no longer
-                    // a member, so a closed Request shows them the showcase;
-                    // their result card lives here. The card renders nothing
-                    // when the server has no result for them.
-                    if (beacon.status == BeaconStatus.closed &&
-                        !state.isBeaconMine &&
-                        state.viewerOfferedHelp)
-                      Padding(
-                        padding: EdgeInsets.only(bottom: tt.cardGap),
-                        child: ClosureResultCard(
-                          beaconId: beacon.id,
-                          viewerId: state.myProfile.id,
-                          author: ClosureMember(
-                            id: beacon.author.id,
-                            displayName: beacon.author.shownName,
-                          ),
-                        ),
-                      ),
-                    if (beacon.hasPicture) ...[
-                      BeaconDefinitionMediaBand(beacon: beacon),
-                      SizedBox(height: tt.rowGap),
-                    ],
-                    Text(
-                      beacon.title,
-                      style: TenturaText.titleLarge(tt.text),
-                    ),
-                    SizedBox(height: tt.tightGap),
-                    _AuthorAndStatus(
-                      state: state,
-                      onAuthorTap: isPreview
-                          ? null
-                          : () => screenCubit.showProfile(beacon.author.id),
-                    ),
-                    _ViaLine(
-                      provenance: state.forwardProvenance.withoutViewer(
-                        state.myProfile.id,
-                      ),
-                    ),
-                    RequestAccessReasonBanner(
-                      beacon: beacon,
-                    ),
-                    SizedBox(height: tt.rowGap),
-                    BeaconShowcaseDescription(text: beacon.description),
-                    _ShowcaseFacts(beacon: beacon),
-                    // Request Questions (#526, D1): ask the author before
-                    // offering help. Shown only when the server policy lets
-                    // this viewer read it (never to discovery-only readers).
-                    if (beacon.isRequest && !isPreview)
-                      BeaconLobbyEntryRow(
-                        beaconId: beacon.id,
-                        isAuthor: state.isBeaconMine,
-                        standing: beaconLobbyStanding(state),
-                        prominent: true,
-                      ),
-                    if (state.myDeclinedHelpOffer case final declined?) ...[
-                      SizedBox(height: tt.cardGap),
-                      DeclinedOfferNotice(
-                        reason: declined.lastDeclineReason,
-                        canOfferAgain:
-                            beacon.status.isOpenFamily &&
-                            beacon.allowsNewHelpOfferAsNonAuthor,
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-            // Notice bars (e.g. the «Offer sent» receipt) float above this
-            // panel instead of covering Offer help / Forward (#406, #605).
-            SnackBarClearance(
-              child: _ShowcaseBottomPanel(
-                state: state,
-                beaconViewCubit: beaconViewCubit,
-                screenCubit: screenCubit,
-                isPreview: isPreview,
-              ),
-            ),
+            Expanded(child: scroll),
+            // Notice bars float above the pinned actions (#406, #605).
+            SnackBarClearance(child: actions),
           ],
         );
       },
-    );
-  }
-}
-
-class _AuthorAndStatus extends StatelessWidget {
-  const _AuthorAndStatus({required this.state, this.onAuthorTap});
-
-  final BeaconViewState state;
-  final VoidCallback? onAuthorTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = L10n.of(context)!;
-    final tt = context.tt;
-    final author = state.beacon.author;
-    final status = beaconViewStatusSlots(l10n, state).presentation;
-    return InkWell(
-      onTap: onAuthorTap,
-      borderRadius: BorderRadius.circular(tt.buttonRadius),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: kMinInteractiveDimension),
-        child: Row(
-          children: [
-            TenturaAvatar(profile: author, sizeBucket: TenturaAvatarSize.small),
-            SizedBox(width: tt.avatarTextGap),
-            Flexible(
-              child: Text(
-                author.shownName,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TenturaText.bodySmall(tt.text),
-              ),
-            ),
-            Text(' · ', style: TenturaText.bodySmall(tt.textMuted)),
-            Flexible(
-              child: TenturaStatusLine(
-                slot1: status.slot1,
-                slot2: status.slot2,
-                slot1Tone: status.slot1Tone,
-                slot2Tone: status.slot2Tone,
-                maxLines: 1,
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }
@@ -336,108 +316,28 @@ class _BeaconShowcaseDescriptionState extends State<BeaconShowcaseDescription> {
   }
 }
 
-/// Needs, schedule and place: what helping would actually involve.
-class _ShowcaseFacts extends StatelessWidget {
-  const _ShowcaseFacts({required this.beacon});
-
-  final Beacon beacon;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = L10n.of(context)!;
-    final tt = context.tt;
-    final tags = resolveCapabilityRequirementTags(beacon.needs);
-    final hasPlace = beacon.coordinates?.isNotEmpty ?? false;
-    if (tags.isEmpty && !beacon.hasScheduleDates && !hasPlace) {
-      return const SizedBox.shrink();
-    }
-    final muted = TenturaText.bodySmall(tt.textMuted);
-    return Padding(
-      padding: EdgeInsets.only(top: tt.rowGap),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (tags.isNotEmpty)
-            CapabilityRequirementTags(
-              tags: tags,
-              showHeading: false,
-              labelStyle: muted,
-            ),
-          if (beacon.hasScheduleDates)
-            _FactRow(
-              icon: Icons.event_outlined,
-              text: formatScheduleSummary(
-                beacon.startAt,
-                beacon.endAt,
-                deadlineDate: beacon.deadlineDate,
-                l10n: l10n,
-                now: DateTime.now(),
-              ),
-            ),
-          if (hasPlace)
-            _FactRow(
-              icon: Icons.location_on_outlined,
-              text: beaconHudLocationDisplayLabel(beacon, l10n),
-              onTap: () =>
-                  unawaited(showBeaconLocationActions(context, beacon)),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _FactRow extends StatelessWidget {
-  const _FactRow({required this.icon, required this.text, this.onTap});
-
-  final IconData icon;
-  final String text;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final tt = context.tt;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(tt.buttonRadius),
-      child: Padding(
-        padding: EdgeInsets.symmetric(vertical: tt.tightGap),
-        child: Row(
-          children: [
-            Icon(icon, size: tt.iconSize, color: tt.textMuted),
-            SizedBox(width: tt.iconTextGap),
-            Expanded(
-              child: Text(text, style: TenturaText.bodySmall(tt.textMuted)),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Pinned bottom: "In on it" strip, then the one big action and the
+/// Showcase actions: "In on it" strip, then the one big action and the
 /// secondary row.
 class _ShowcaseBottomPanel extends StatelessWidget {
   const _ShowcaseBottomPanel({
     required this.state,
     required this.beaconViewCubit,
-    required this.screenCubit,
     required this.isPreview,
+    required this.offerPending,
+    required this.inline,
   });
 
   final BeaconViewState state;
   final BeaconViewCubit beaconViewCubit;
-  final ScreenCubit screenCubit;
   final bool isPreview;
+  final bool offerPending;
+  final bool inline;
 
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
     final tt = context.tt;
-    final scheme = Theme.of(context).colorScheme;
     final beacon = state.beacon;
-    final team = beaconShowcaseTeamFromState(state);
 
     VoidCallback? live(VoidCallback? action) => isPreview ? null : action;
 
@@ -447,29 +347,31 @@ class _ShowcaseBottomPanel extends StatelessWidget {
             l10n: l10n,
             state: state,
             onOfferHelp: () => unawaited(
-              beaconViewRunInitialHelpOfferDialog(
+              beaconViewRunOfferHelpDialog(
                 context,
                 beaconViewCubit,
                 l10n,
               ),
             ),
             onEditHelpOffer: () => unawaited(
-              beaconViewRunEditHelpOfferDialog(context, beaconViewCubit, l10n),
+              beaconViewRunOfferHelpDialog(
+                context,
+                beaconViewCubit,
+                l10n,
+                edit: true,
+              ),
             ),
             onWatch: () => unawaited(beaconViewCubit.moveToWatching()),
             onStopWatching: () => unawaited(beaconViewCubit.stopWatching()),
           ).primary;
     final primary = actions.where((a) => a.filled).toList();
-    final offerPending =
-        !isPreview &&
-        state.isRoomAdmissionBlocked &&
-        !state.coordinationDeniesRoomAdmission;
     final secondary = [
       ...actions.where((a) => !a.filled),
-      if (beacon.viewerCanForward)
+      if (!state.isBeaconMine && beacon.viewerCanForward)
         BeaconHudActionSpec(
           icon: Icons.send,
           label: l10n.labelForward,
+          filled: false,
           onPressed: live(
             () => unawaited(
               beaconViewOpenForwardThenMaybeNudgeOfferHelp(
@@ -479,9 +381,6 @@ class _ShowcaseBottomPanel extends StatelessWidget {
               ),
             ),
           ),
-          // #527: a waiting offer never gets a filled Forward: forwarding
-          // is not the helper's next step.
-          filled: primary.isEmpty && !offerPending,
         ),
     ];
     // Closed or cancelled: the team is past tense and an unanswered offer is
@@ -503,134 +402,122 @@ class _ShowcaseBottomPanel extends StatelessWidget {
         beacon.status == BeaconStatus.reviewOpen &&
         primary.isEmpty;
 
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        border: Border(top: BorderSide(color: tt.borderSubtle)),
-      ),
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            tt.screenHPadding,
-            tt.rowGap,
-            tt.screenHPadding,
-            tt.rowGap,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+    final ordinaryActions = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (primary.isNotEmpty) ...[
+          SizedBox(height: tt.rowGap),
+          for (final a in primary)
+            BeaconHudActionButton(
+              icon: a.icon,
+              label: a.label,
+              onPressed: a.onPressed,
+              filled: true,
+            ),
+        ],
+        if (secondary.isNotEmpty) ...[
+          SizedBox(height: tt.tightGap),
+          Row(
             children: [
-              BeaconShowcaseTeamStrip(
-                team: team,
-                finished: finished,
-                suppressEmptyCaption: offerPending && team.isEmpty,
-                onTap: team.isEmpty
-                    ? null
-                    : () => unawaited(
-                        showBeaconShowcaseTeamSheet(
-                          context,
-                          team: team,
-                          finished: finished,
-                          onOpenProfile: isPreview
-                              ? null
-                              : screenCubit.showProfile,
-                        ),
-                      ),
-              ),
-              // #664: an invited member answers the author's invite here,
-              // above Offer help, as on the Activity invite card.
-              if (!isPreview)
-                BeaconMyInviteBanner(
-                  key: ValueKey('BeaconMyInviteBanner.${beacon.id}'),
-                  beaconId: beacon.id,
-                  onAnswered: beaconViewCubit.refreshAfterInviteAnswer,
-                ),
-              if (!isPreview && declined != null) ...[
-                SizedBox(height: tt.tightGap),
-                Text(
-                  declined,
-                  key: const Key('beaconShowcaseDeclined'),
-                  style: TenturaText.bodySmall(tt.textMuted),
-                ),
-              ],
-              if (offerPending) ...[
-                SizedBox(height: tt.tightGap),
-                Text(
-                  beaconShowcaseOfferPendingText(l10n, state),
-                  key: const Key('beaconShowcaseOfferPending'),
-                  style: TenturaText.bodySmall(
-                    finished ? tt.textMuted : tt.info,
+              for (var i = 0; i < secondary.length; i++) ...[
+                if (i > 0) SizedBox(width: tt.rowGap),
+                Expanded(
+                  child: TenturaTextAction(
+                    icon: Icon(secondary[i].icon),
+                    label: secondary[i].label,
+                    onPressed: secondary[i].onPressed,
+                    minInteractive: true,
                   ),
-                ),
-                // #527: what happens next stays on the page (the receipt
-                // snack is gone in seconds).
-                if (offerNext != null)
-                  Text(
-                    offerNext,
-                    key: const Key('beaconShowcaseOfferNext'),
-                    style: TenturaText.bodySmall(tt.textMuted),
-                  ),
-                // #527: the helper's own words, so the page shows what they
-                // offered while it waits.
-                if (offerQuote != null) _OfferQuote(text: offerQuote),
-                if (canWithdraw)
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: TextButton(
-                      key: const Key('beaconShowcaseWithdrawOffer'),
-                      onPressed: () => unawaited(
-                        beaconViewRunWithdrawHelpOfferDialog(
-                          context,
-                          beaconViewCubit,
-                          l10n,
-                        ),
-                      ),
-                      child: Text(l10n.beaconShowcaseWithdrawOffer),
-                    ),
-                  ),
-              ],
-              if (inFinalCheck) ...[
-                SizedBox(height: tt.rowGap),
-                Text(
-                  l10n.beaconShowcaseFinalCheckNotice,
-                  key: const Key('beaconShowcaseFinalCheckNotice'),
-                  style: TenturaText.bodySmall(tt.textMuted),
-                ),
-              ],
-              if (primary.isNotEmpty) ...[
-                SizedBox(height: tt.rowGap),
-                for (final a in primary)
-                  BeaconHudActionButton(
-                    icon: a.icon,
-                    label: a.label,
-                    onPressed: a.onPressed,
-                    filled: true,
-                  ),
-              ],
-              if (secondary.isNotEmpty) ...[
-                SizedBox(height: tt.tightGap),
-                Row(
-                  children: [
-                    for (var i = 0; i < secondary.length; i++) ...[
-                      if (i > 0) SizedBox(width: tt.rowGap),
-                      Expanded(
-                        child: BeaconHudActionButton(
-                          icon: secondary[i].icon,
-                          label: secondary[i].label,
-                          onPressed: secondary[i].onPressed,
-                          filled: secondary[i].filled,
-                        ),
-                      ),
-                    ],
-                  ],
                 ),
               ],
             ],
           ),
-        ),
+        ],
+      ],
+    );
+    final content = Padding(
+      padding: EdgeInsetsDirectional.symmetric(
+        horizontal: tt.screenHPadding,
+        vertical: tt.rowGap,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (!isPreview && declined != null) ...[
+            SizedBox(height: tt.tightGap),
+            Text(
+              declined,
+              key: const Key('beaconShowcaseDeclined'),
+              style: TenturaText.bodySmall(tt.textMuted),
+            ),
+          ],
+          if (offerPending) ...[
+            SizedBox(height: tt.tightGap),
+            Text(
+              beaconShowcaseOfferPendingText(l10n, state),
+              key: const Key('beaconShowcaseOfferPending'),
+              style: TenturaText.bodySmall(
+                finished ? tt.textMuted : tt.info,
+              ),
+            ),
+            // #527: what happens next stays on the page (the receipt
+            // snack is gone in seconds).
+            if (offerNext != null)
+              Text(
+                offerNext,
+                key: const Key('beaconShowcaseOfferNext'),
+                style: TenturaText.bodySmall(tt.textMuted),
+              ),
+            // #527: the helper's own words, so the page shows what they
+            // offered while it waits.
+            if (offerQuote != null) _OfferQuote(text: offerQuote),
+            if (canWithdraw)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton(
+                  key: const Key('beaconShowcaseWithdrawOffer'),
+                  onPressed: () => unawaited(
+                    beaconViewRunWithdrawHelpOfferDialog(
+                      context,
+                      beaconViewCubit,
+                      l10n,
+                    ),
+                  ),
+                  child: Text(l10n.beaconShowcaseWithdrawOffer),
+                ),
+              ),
+          ],
+          if (inFinalCheck) ...[
+            SizedBox(height: tt.rowGap),
+            Text(
+              l10n.beaconShowcaseFinalCheckNotice,
+              key: const Key('beaconShowcaseFinalCheckNotice'),
+              style: TenturaText.bodySmall(tt.textMuted),
+            ),
+          ],
+          if (isPreview)
+            ordinaryActions
+          else
+            BeaconMyInviteBanner(
+              key: ValueKey('BeaconMyInviteBanner.${beacon.id}'),
+              beaconId: beacon.id,
+              onAnswered: beaconViewCubit.refreshAfterInviteAnswer,
+              whenNoInvite: ordinaryActions,
+            ),
+        ],
       ),
     );
+    return inline
+        ? TenturaTechCardStatic(padding: EdgeInsets.zero, child: content)
+        : DecoratedBox(
+            decoration: BoxDecoration(
+              color: tt.card,
+              border: Border(top: BorderSide(color: tt.borderSubtle)),
+            ),
+            child: SafeArea(top: false, child: content),
+          );
   }
 
   /// What an outsider would be offered, shown inert to the previewing author.
@@ -809,52 +696,30 @@ class BeaconShowcaseTeamStrip extends StatelessWidget {
       suppressEmptyInvite: suppressEmptyCaption,
     );
 
-    return InkWell(
+    return TenturaListRow(
+      inset: TenturaListRowInset.none,
       onTap: onTap,
-      borderRadius: BorderRadius.circular(tt.buttonRadius),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: kMinInteractiveDimension),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              children: [
-                Text(
-                  finished
-                      ? l10n.beaconShowcaseTeamLabelClosed
-                      : l10n.beaconShowcaseTeamLabel,
-                  style: TenturaText.typeLabel(tt.textMuted),
-                ),
-                SizedBox(width: tt.rowGap),
-                if (faces.isNotEmpty)
-                  TenturaAvatarStack(
-                    profiles: faces,
-                    max: maxFaces,
-                  ),
-                if (extra > 0) ...[
-                  SizedBox(width: tt.tightGap),
-                  Text(
-                    '+$extra',
-                    style: TenturaText.status(tt.textMuted),
-                  ),
-                ],
-              ],
-            ),
-            if (caption.isNotEmpty) ...[
-              SizedBox(height: tt.tightGap),
-              Text(
-                caption,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TenturaText.bodySmall(
-                  team.acquaintances.isNotEmpty ? tt.text : tt.textMuted,
-                ),
-              ),
-            ],
-          ],
-        ),
+      title: Text(
+        finished
+            ? l10n.beaconShowcaseTeamLabelClosed
+            : l10n.beaconShowcaseTeamLabel,
+        style: TenturaText.titleSmall(tt.text),
       ),
+      subtitle: caption.isEmpty
+          ? null
+          : Text(
+              caption,
+              style: TenturaText.bodySmall(
+                team.acquaintances.isNotEmpty ? tt.text : tt.textMuted,
+              ),
+            ),
+      trailing: team.isEmpty
+          ? null
+          : TenturaAvatarStack(
+              profiles: faces,
+              max: maxFaces,
+              overflowCount: extra,
+            ),
     );
   }
 }
@@ -871,7 +736,7 @@ String beaconShowcaseTeamCaption(
     if (!finished && suppressEmptyInvite) return '';
     return finished
         ? l10n.beaconShowcaseTeamEmptyClosed
-        : l10n.beaconShowcaseTeamEmpty;
+        : l10n.requestHelpersBeFirst;
   }
   final known = team.acquaintances;
   if (known.isEmpty) {

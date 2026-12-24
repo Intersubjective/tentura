@@ -27,7 +27,7 @@ final class ConstellationInvalidCoordinatesException
   static const codeNumber = 1701;
 }
 
-/// Unsupported [ConstellationAnchorPosition.coordinateSpaceVersion].
+/// Unsupported `ConstellationAnchorPosition.coordinateSpaceVersion`.
 final class ConstellationUnsupportedCoordinateSpaceException
     extends ConstellationException {
   const ConstellationUnsupportedCoordinateSpaceException([

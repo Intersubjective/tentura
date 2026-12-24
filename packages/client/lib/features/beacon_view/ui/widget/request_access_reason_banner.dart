@@ -23,31 +23,13 @@ class RequestAccessReasonBanner extends StatelessWidget {
     if (!requestAccessViaRelated(beacon)) return const SizedBox.shrink();
 
     final l10n = L10n.of(context)!;
-    final tt = context.tt;
-    final scheme = Theme.of(context).colorScheme;
-
     return Padding(
-      padding: EdgeInsets.only(bottom: tt.cardGap),
-      child: TenturaTechCard(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(
-              Icons.info_outline,
-              size: tt.iconSize,
-              color: scheme.onSurfaceVariant,
-            ),
-            SizedBox(width: tt.iconTextGap),
-            Expanded(
-              child: Text(
-                l10n.requestAccessViaRelatedRequest,
-                key: bodyTextKey,
-                maxLines: 5,
-                style: TenturaText.bodySmall(scheme.onSurfaceVariant),
-              ),
-            ),
-          ],
-        ),
+      padding: EdgeInsets.only(bottom: context.tt.cardGap),
+      child: TenturaNotice.card(
+        icon: Icons.info_outline,
+        message: l10n.requestAccessViaRelatedRequest,
+        messageKey: bodyTextKey,
+        messageMaxLines: 5,
       ),
     );
   }

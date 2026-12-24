@@ -82,6 +82,96 @@ class TestCleanupLanes(unittest.TestCase):
                         cwd=self.repo.root / "packages/server",
                     )
 
+    def test_multi_connection_run_over_a_directory_compiles_only_tagged_files(self):
+        server = self.repo.root / "packages/server"
+        (server / "test/nested").mkdir()
+        (server / "test/nested/other_multi_test.dart").write_text(
+            "@Tags(['pg', 'multi-connection'])\nlibrary;\n"
+        )
+        (server / "test/nested/plain_test.dart").write_text("library;\n")
+        argv = self.repo.root / "dart-argv"
+        self.repo.write_command(
+            "dart", f'#!/bin/sh\nprintf "%s\\n" "$@" > {argv}\n'
+        )
+        for paths, expected in (
+            (["test/nested"], ["test/nested/other_multi_test.dart"]),
+            (["test"], ["test/multi_test.dart", "test/nested/other_multi_test.dart"]),
+            ([], ["test/multi_test.dart", "test/nested/other_multi_test.dart"]),
+        ):
+            with self.subTest(paths=paths):
+                worker, log = self.repo.start(
+                    "multi-select", "bash", str(self.repo.root / WRAPPER),
+                    "--timeout", "8s", "--", "dart", "test", "--tags",
+                    "multi-connection", "--exclude-tags", "mr", "-j", "1", *paths,
+                    cwd=server,
+                )
+                self.assertEqual(worker.wait(timeout=12), 0, log.read_text())
+                files = [a for a in argv.read_text().split() if a.endswith(".dart")]
+                self.assertEqual(sorted(files), expected)
+
+    def test_scoped_multi_connection_run_selects_files_independent_of_flag_order(self):
+        server = self.repo.root / "packages/server"
+        agent = server / "test/agent"
+        agent.mkdir()
+        (agent / "concurrent_test.dart").write_text(
+            "@Tags(['pg', 'multi-connection'])\nlibrary;\n"
+        )
+        (agent / "ordinary_test.dart").write_text("@Tags(['pg'])\nlibrary;\n")
+        argv = self.repo.root / "dart-argv"
+        self.repo.write_command(
+            "dart", '#!/bin/sh\nprintf "%s\\n" "$@" > "$LANE_TEST_FIXTURES/dart-argv"\n'
+        )
+
+        worker, log = self.repo.start(
+            "scoped-multi-select", "bash", str(self.repo.root / WRAPPER),
+            "--no-lock", "--timeout", "8s", "--", "dart", "test",
+            "-j", "1", "--tags", "multi-connection", "--exclude-tags", "mr",
+            "test/agent", cwd=server,
+        )
+
+        self.assertEqual(worker.wait(timeout=12), 0, log.read_text())
+        args = argv.read_text().splitlines()
+        self.assertEqual(args[0], "test")
+        self.assertEqual(args[args.index("-j") + 1], "1")
+        self.assertEqual(args[args.index("--tags") + 1], "multi-connection")
+        self.assertIn("mr", args[args.index("--exclude-tags") + 1].split(" || "))
+        # Exclude both untagged suites in the directory and tagged suites outside it.
+        self.assertEqual(
+            [arg for arg in args if arg.startswith("test/")],
+            ["test/agent/concurrent_test.dart"],
+            f"Dart received these arguments: {args}",
+        )
+
+    def test_ci_pool_one_pg_step_compiles_tagged_files_in_batches(self):
+        # CI's step-1 command, verbatim: one compiler for the whole pg
+        # inventory keeps every kernel and fills a RAM-backed TMPDIR.
+        server = self.repo.root / "packages/server"
+        calls = self.repo.root / "dart-calls"
+        self.repo.write_command(
+            "dart",
+            "#!/bin/sh\n"
+            f'{{ echo "pool=$TENTURA_TEST_PG_POOL_SIZE"; printf "%s\\n" "$@"; '
+            f"echo ---; }} >> {calls}\n",
+        )
+        worker, log = self.repo.start(
+            "pool-one", "bash", str(self.repo.root / WRAPPER), "--timeout", "8s",
+            "--", "env", "TENTURA_TEST_PG_POOL_SIZE=1", "dart", "test",
+            "--tags", "pg", "--exclude-tags", "mr,multi-connection",
+            cwd=server, env={"TENTURA_TEST_CHUNK": "2"},
+        )
+        self.assertEqual(worker.wait(timeout=12), 0, log.read_text())
+        batches = [b.split() for b in calls.read_text().split("---") if b.strip()]
+        self.assertEqual(len(batches), 2, log.read_text())
+        for batch in batches:
+            self.assertEqual(batch[0], "pool=1")
+            self.assertIn("--tags", batch)
+            self.assertEqual(batch[batch.index("--tags") + 1], "pg")
+        files = [a for b in batches for a in b if a.endswith(".dart")]
+        self.assertEqual(sorted(files), [
+            "test/mr_test.dart", "test/multi_test.dart",
+            "test/pg_test.dart", "test/rss_test.dart",
+        ])
+
     def test_cleanup_reaps_only_orphans_from_its_own_lane(self):
         executable = self.repo.root / "process-fixture"
         subprocess.run(["cc", "-O2", "-Wall", "-Wextra", "-Werror",

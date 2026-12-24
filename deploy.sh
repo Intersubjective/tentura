@@ -1,7 +1,6 @@
 #!/bin/bash
 # Deployment script for VPS server
-# Usage: ./deploy.sh [archive-path]
-#   archive-path: Path to web archive (default: /tmp/web-*.tar.gz)
+# Usage: ./deploy.sh <archive-path> <40-character lowercase commit SHA>
 #
 # Environment variables:
 #   DEPLOY_DIR      - deployment directory (default: /opt/tentura)
@@ -12,13 +11,24 @@
 #   LANDING_DIR     - static landing directory (default: ./landing)
 #   LANDING_ARCHIVE - explicit path to landing tarball (CI sets this; avoids
 #                     picking a stale /tmp/landing-*.tar.gz from manual uploads)
+#   STORAGE_CUTOVER_BUCKET_URL, STORAGE_CUTOVER_CDN_URL
+#                   - unsigned URLs for the same private object (env or .env)
 #   HASURA_APPLY_IMAGE - image with bash+curl+jq for metadata apply
 #                        (default: badouralix/curl-jq:ubuntu)
 #
-# Stage the web archive and prepare the landing root before restarting the stack.
-# Publish the staged web archive while the stack is stopped.
+# The database and MeritRank stay in the original project. Alternate app
+# projects so the candidate can be checked before the public proxy is switched.
+# Requires python3 (standard library only) for Docker JSON and CIDR validation.
 
 set -euo pipefail
+
+if [[ $# -ne 2 || ! "$2" =~ ^[0-9a-f]{40}$ ]]; then
+  echo 'Error: usage: deploy.sh <web-archive> <40-character lowercase git commit SHA>' >&2
+  exit 1
+fi
+ARCHIVE_PATH="$(realpath -m -- "$1")"
+DEPLOY_SHA="$2"
+SERVER_IMAGE="ghcr.io/intersubjective/tentura:sha-$DEPLOY_SHA"
 
 # Best-effort /tmp cleanup — never fail deploy if another user's file is left behind.
 cleanup_tmp_archive() {
@@ -67,29 +77,58 @@ read_hasura_admin_secret() {
   HASURA_GRAPHQL_ADMIN_SECRET="${HASURA_GRAPHQL_ADMIN_SECRET%\'}"
 }
 
-resolve_backend_network() {
-  local cid network
-  cid="$(docker compose "${COMPOSE_ARGS[@]}" ps -q hasura 2>/dev/null | head -1 || true)"
-  if [[ -z "$cid" ]]; then
-    cid="$(docker compose "${COMPOSE_ARGS[@]}" ps -q tentura 2>/dev/null | head -1 || true)"
+probe_storage_cutover() {
+  local endpoint="$1" setting="STORAGE_CUTOVER_${1^^}_URL" url code expected='403'
+  if [[ -v "$setting" ]]; then
+    url="${!setting}"
+  else
+    # Read just this setting; do not execute the host's Compose .env file.
+    url="$(grep -m1 "^$setting=" .env 2>/dev/null || true)"
+    url="${url#*=}"
+    case "$url" in
+      \"*\"|\'*\') url="${url:1:-1}" ;;
+    esac
   fi
-  if [[ -z "$cid" ]]; then
-    echo "Error: could not resolve backend network (no running hasura/tentura container)" >&2
-    exit 1
+  local warning="Warning: withholding privacy.html: storage cutover not verified ($endpoint check)"
+  if [[ -z "$url" ]]; then
+    echo "$warning: $setting is unset" >&2
+    return 1
   fi
-  network="$(docker inspect "$cid" -f '{{range $k,$v := .NetworkSettings.Networks}}{{println $k}}{{end}}' \
-    | grep backend | head -1 || true)"
-  if [[ -z "$network" ]]; then
-    echo "Error: could not find *backend* network on container $cid" >&2
-    exit 1
+  if ! python3 - "$url" <<'PYURL'
+import sys
+from urllib.parse import parse_qsl, urlsplit
+
+try:
+    url = urlsplit(sys.argv[1])
+    keys = {key.lower() for key, _ in parse_qsl(url.query, keep_blank_values=True)}
+    valid = (url.scheme in ('http', 'https') and url.hostname and url.username is None
+             and not keys.intersection({'x-amz-credential', 'x-amz-signature'}))
+except ValueError:
+    valid = False
+sys.exit(not valid)
+PYURL
+  then
+    echo "$warning: $setting must be an unsigned HTTP(S) URL without credentials" >&2
+    return 1
   fi
-  BACKEND_NETWORK="$network"
+  # Ignore curlrc and do not follow redirects: only the configured URL's
+  # own response can verify the cutover. Discard any object bytes.
+  if ! code="$(curl --disable --globoff --disallow-username-in-url --proto '=http,https' \
+    --silent --connect-timeout 4 --max-time 10 --output /dev/null --write-out '%{http_code}' "$url")"; then
+    echo "$warning: anonymous GET could not be completed" >&2
+    return 1
+  fi
+  if [[ "$code" == 403 || ( "$endpoint" == cdn && "$code" == 404 ) ]]; then
+    return 0
+  fi
+  [[ "$endpoint" != cdn ]] || expected='403 or 404'
+  echo "$warning: anonymous URL did not return $expected (HTTP $code)" >&2
+  return 1
 }
 
 apply_hasura_metadata() {
   local metadata_file="$PWD/hasura/metadata.json"
   local apply_script="$PWD/scripts/hasura_apply_metadata.sh"
-  local apply_image="${HASURA_APPLY_IMAGE:-badouralix/curl-jq:ubuntu}"
   local attempt output exit_code
 
   mkdir -p hasura scripts
@@ -105,10 +144,6 @@ apply_hasura_metadata() {
   fi
 
   read_hasura_admin_secret
-  resolve_backend_network
-
-  echo "Pulling Hasura metadata apply image ($apply_image)..."
-  docker pull "$apply_image"
 
   # Right after `docker compose up` recreates the backend network from
   # scratch, Hasura's own outbound DNS resolution of sibling container names
@@ -119,17 +154,17 @@ apply_hasura_metadata() {
   # healthcheck had already reported healthy. Give it more time to settle.
   local max_attempts=8
   local retry_delay=8
-  echo "Applying Hasura metadata via network $BACKEND_NETWORK..."
+  echo "Applying Hasura metadata via network ${CANDIDATE}_backend..."
   for attempt in $(seq 1 "$max_attempts"); do
     set +e
     output="$(docker run --rm \
-      --network "$BACKEND_NETWORK" \
+      --network "${CANDIDATE}_backend" \
       -v "$metadata_file:/data/metadata.json:ro" \
       -v "$apply_script:/apply.sh:ro" \
-      -e "HASURA_URL=http://hasura:8080" \
+      -e "HASURA_URL=http://${CANDIDATE}-hasura:8080" \
       -e "HASURA_GRAPHQL_ADMIN_SECRET=${HASURA_GRAPHQL_ADMIN_SECRET}" \
       -e "METADATA_FILE=/data/metadata.json" \
-      "$apply_image" \
+      "$CHECK_IMAGE" \
       bash /apply.sh 2>&1)"
     exit_code=$?
     set -e
@@ -158,7 +193,7 @@ apply_hasura_metadata() {
 }
 
 # Configuration
-DEPLOY_DIR="${DEPLOY_DIR:-/opt/tentura}"
+DEPLOY_DIR="$(realpath -m -- "${DEPLOY_DIR:-/opt/tentura}")"
 COMPOSE_FILE="${COMPOSE_FILE:-compose.prod.yaml}"
 OVERRIDE_FILE="${OVERRIDE_FILE:-compose.override.yaml}"
 WEB_DIR="${WEB_DIR:-./web}"
@@ -177,136 +212,416 @@ if ! flock -w 1800 9; then
   exit 1
 fi
 
-# Determine archive path
-if [ $# -ge 1 ]; then
-  ARCHIVE_PATH="$1"
-elif [ -n "$(ls /tmp/web-*.tar.gz 2>/dev/null | head -1)" ]; then
-  ARCHIVE_PATH="$(ls /tmp/web-*.tar.gz | head -1)"
-else
-  echo "Error: No web archive found. Please provide archive path or place it in /tmp/web-*.tar.gz" >&2
-  exit 1
-fi
+publish_web() {
+  # Keep the bind-mounted web directory in place. Root synchronization must
+  # not remove app-assets; retention runs separately after entry publication.
+  # Landing fonts are installed before stale root assets disappear. Entry
+  # files become visible only after all payloads are ready.
+  mkdir -p "$WEB_DIR/app-assets"
+  for version_dir in "$WEB_STAGE"/app-assets/*; do
+    [[ -d "$version_dir" ]] || continue
+    version_target="$WEB_DIR/app-assets/${version_dir##*/}"
+    if [[ -d "$version_target" ]]; then
+      cp -a --remove-destination "$version_dir/." "$version_target/"
+    else
+      mv "$version_dir" "$version_target"
+    fi
+  done
+  WEB_ENTRY_FILES=(flutter_bootstrap.js tentura-app-cache-sw.js firebase-messaging-sw.js
+    google_maps_config.js manifest.json wasm-preload-manifest.json version.json index.html)
+  WEB_EXCLUDES=(-path "$WEB_DIR/app-assets")
+  STAGE_EXCLUDES=(-name app-assets)
+  for entry in "${WEB_ENTRY_FILES[@]}"; do
+    WEB_EXCLUDES+=(-o -path "$WEB_DIR/$entry")
+    STAGE_EXCLUDES+=(-o -name "$entry")
+  done
+  # Finish discovery before deleting directories, so find never traverses a
+  # directory while we remove it. Excluded version trees are not traversed.
+  mapfile -d '' -t WEB_ROOT_PATHS < <(
+    find "$WEB_DIR" -mindepth 1 \( "${WEB_EXCLUDES[@]}" \) -prune -o -print0
+  )
+  for root_path in "${WEB_ROOT_PATHS[@]}"; do
+    relative_path="${root_path#"$WEB_DIR/"}"
+    if [[ ! -e "$WEB_STAGE/$relative_path" && ! -L "$WEB_STAGE/$relative_path" ]]; then
+      rm -rf -- "$root_path"
+    fi
+  done
+  while IFS= read -r -d '' staged_path; do
+    cp -a --remove-destination "$staged_path" "$WEB_DIR/"
+  done < <(find "$WEB_STAGE" -mindepth 1 -maxdepth 1 \( "${STAGE_EXCLUDES[@]}" \) -prune -o -print0)
+  for entry in "${WEB_ENTRY_FILES[@]}"; do
+    if [[ -f "$WEB_STAGE/$entry" ]]; then
+      mv -f "$WEB_STAGE/$entry" "$WEB_DIR/$entry"
+    else
+      rm -f "$WEB_DIR/$entry"
+    fi
+  done
+  echo 'Web archive published successfully'
 
-# Verify archive exists
-if [ ! -f "$ARCHIVE_PATH" ]; then
+}
+
+# Keep the persistent services where they are, including on the first deploy
+# from the original single Compose project. Override DEPLOY_INFRA_PROJECT
+# on hosts that bootstrapped Compose under a different project name.
+INFRA_PROJECT="${DEPLOY_INFRA_PROJECT:-tentura}"
+CHECK_IMAGE="${HASURA_APPLY_IMAGE:-badouralix/curl-jq:ubuntu}"
+SLOTS="$DEPLOY_DIR/.deploy-slots"
+ACTIVE_FILE="$DEPLOY_DIR/.deploy-active"
+TX="$DEPLOY_DIR/.deploy-pending"
+COMPOSE_ARGS=(-f "$COMPOSE_FILE")
+if [[ -f "$OVERRIDE_FILE" ]]; then
+  COMPOSE_ARGS+=(-f "$OVERRIDE_FILE")
+fi
+WEB_DIR="$(realpath -m -- "$WEB_DIR")"
+LANDING_DIR="$(realpath -m -- "$LANDING_DIR")"
+export DEPLOY_WEB_ROOT="$WEB_DIR" DEPLOY_LANDING_ROOT="$LANDING_DIR"
+
+compose_project() {
+  local project="$1"
+  shift
+  local args=("${COMPOSE_ARGS[@]}")
+  if [[ "$project" != "$INFRA_PROJECT" ]]; then
+    args+=(-f "$SLOTS/$project.yaml")
+  fi
+  docker compose -p "$project" "${args[@]}" "$@"
+}
+
+active_project() {
+  if [[ -f "$ACTIVE_FILE" ]]; then cat "$ACTIVE_FILE"; else printf '%s\n' "$INFRA_PROJECT"; fi
+}
+
+# Use hard links for the snapshot: publication replaces files rather than
+# writing through existing inodes. Keep the directory itself for bind mounts.
+restore_tree() {
+  local snapshot="$1" target="$2"
+  mkdir -p "$target" &&
+    find "$target" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} + &&
+    cp -al "$snapshot/." "$target/"
+}
+
+recover_deploy() {
+  [[ -d "$TX" ]] || return 0
+  if [[ ! -f "$TX/candidate" ]]; then
+    rm -rf -- "$TX"
+    return
+  fi
+  local candidate previous proxy
+  read -r candidate previous < "$TX/candidate" || return
+  if [[ "$(active_project)" == "$candidate" ]]; then
+    # The switch was committed. Finish retirement rather than roll it back.
+    compose_project "$previous" rm --stop --force proxy hasura tentura || return
+    if [[ -f "$TX/deploy.log" ]]; then
+      mv -f "$TX/deploy.log" "$DEPLOY_DIR/deploy.log" || return
+    fi
+  else
+    if [[ -f "$TX/started" ]]; then
+      if [[ -n "$(docker inspect --format '{{.Name}}' "$candidate-preview" 2>/dev/null)" ]]; then
+        docker rm -f "$candidate-preview" >/dev/null || return
+      fi
+      compose_project "$candidate" down || return
+    fi
+    if [[ -f "$TX/switch" ]]; then
+      restore_tree "$TX/web-before" "$WEB_DIR" || return
+      restore_tree "$TX/landing-before" "$LANDING_DIR" || return
+      proxy="$(compose_project "$previous" ps -a -q proxy)" || return
+      if [[ -n "$proxy" ]]; then
+        compose_project "$previous" start proxy || return
+      fi
+    fi
+  fi
+  # Removing the marker first makes an interrupted cleanup safe to retry.
+  rm -f -- "$TX/candidate" && rm -rf -- "$TX"
+}
+
+finish_deploy() {
+  local status=$?
+  if ! recover_deploy; then
+    echo 'Error: could not finish deploy recovery; rerun deploy to retry recovery' >&2
+    exit 1
+  fi
+  exit "$status"
+}
+
+if [[ ! -f "$ARCHIVE_PATH" ]]; then
   echo "Error: Archive not found: $ARCHIVE_PATH" >&2
   exit 1
 fi
+recover_deploy
+PREVIOUS="$(active_project)"
+case "$PREVIOUS" in
+  "$INFRA_PROJECT"|"$INFRA_PROJECT-green") CANDIDATE="$INFRA_PROJECT-blue" ;;
+  "$INFRA_PROJECT-blue") CANDIDATE="$INFRA_PROJECT-green" ;;
+  *) echo "Error: unrecognized active deployment project: $PREVIOUS" >&2; exit 1 ;;
+esac
+mkdir -p "$SLOTS" "$TX"
+printf '%s %s\n' "$CANDIDATE" "$PREVIOUS" > "$TX/candidate.tmp"
+mv "$TX/candidate.tmp" "$TX/candidate"
+trap finish_deploy EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
-echo "Deploying from archive: $ARCHIVE_PATH"
-
-# Ensure web directory exists
-mkdir -p "$WEB_DIR"
-
-# Stage the complete archive without exposing its entry-file enumeration order.
-WEB_STAGE="$(mktemp -d "$DEPLOY_DIR/.web-stage.XXXXXX")"
-trap 'rm -rf "$WEB_STAGE"' EXIT
-tar -xzf "$ARCHIVE_PATH" -C "$WEB_STAGE/"
+WEB_STAGE="$TX/web-stage"
+LANDING_STAGE="$TX/landing-stage"
+mkdir -p "$WEB_STAGE" "$LANDING_STAGE"
+ARCHIVE_HASH="$(sha256sum < "$ARCHIVE_PATH")"
+ARCHIVE_HASH="${ARCHIVE_HASH%% *}"
+tar -xzf "$ARCHIVE_PATH" -C "$WEB_STAGE"
 if [[ ! -d "$WEB_STAGE/app-assets" || ! -f "$WEB_STAGE/index.html" || ! -f "$WEB_STAGE/flutter_bootstrap.js" ]]; then
   echo 'Error: web archive is missing versioned assets or entry files' >&2
   exit 1
 fi
-
-# Extract landing archive (optional) — static landing served at {$LANDING_ROOT}.
-# Prefer LANDING_ARCHIVE from CI; fallback only when unset (e.g. manual deploy).
-if [ -z "${LANDING_ARCHIVE:-}" ]; then
+if [[ -z "${LANDING_ARCHIVE:-}" ]]; then
   LANDING_ARCHIVE="$(ls /tmp/landing-dev.tar.gz /tmp/landing-*.tar.gz 2>/dev/null | head -1 || true)"
 fi
-if [ -n "$LANDING_ARCHIVE" ] && [ -f "$LANDING_ARCHIVE" ]; then
-  echo "Extracting landing archive to $LANDING_DIR from $LANDING_ARCHIVE..."
-  mkdir -p "$LANDING_DIR"
-  tar -xzf "$LANDING_ARCHIVE" -C "$LANDING_DIR/"
-  echo "Landing archive extracted successfully"
-  cleanup_tmp_archive "$LANDING_ARCHIVE"
-else
-  echo "No landing archive found; skipping landing extraction"
+if [[ -n "$LANDING_ARCHIVE" && -f "$LANDING_ARCHIVE" ]]; then
+  tar -xzf "$LANDING_ARCHIVE" -C "$LANDING_STAGE"
 fi
 
-# Never serve an empty landing root (Risk #4 — bare 404 on dev.tentura.io).
-mkdir -p "$LANDING_DIR"
-if [ -z "$(find "$LANDING_DIR" -mindepth 1 -maxdepth 1 2>/dev/null | head -1)" ]; then
-  echo "Landing dir empty; writing placeholder index.html"
+FRONTEND_NETWORK="${CANDIDATE}_frontend"
+
+# The final overlay wins over local tags and container names. The database
+# network adds only DB access; the app uses slot-specific names for its peers.
+write_slot() {
+  local api_environment=
+  if [[ -n "${2:-}" ]]; then
+    api_environment=$'    environment:\n'"      TRUSTED_PROXY_CIDRS: $2"
+  fi
+  cat > "$SLOTS/$CANDIDATE.yaml.tmp" <<EOF
+services:
+  proxy:
+    container_name: $CANDIDATE-proxy
+    environment:
+      TENTURA_UPSTREAM: $CANDIDATE-api-frontend:2080
+      HASURA_UPSTREAM: $CANDIDATE-hasura:8080
+      APP_ROOT: /srv/web
+      LANDING_ROOT: /srv/landing
+    networks:
+      database: {}
+    healthcheck:
+      test: [CMD, wget, -q, --spider, 'http://127.0.0.1:8082/']
+      interval: 2s
+      timeout: 2s
+      retries: 5
+    volumes:
+      - \${DEPLOY_WEB_ROOT}:/srv/web:ro
+      - \${DEPLOY_LANDING_ROOT}:/srv/landing:ro
+  tentura:
+    container_name: $CANDIDATE-api
+    image: $1
+$api_environment
+    networks:
+      frontend:
+        aliases: [$CANDIDATE-api-frontend]
+      database: {}
+  hasura:
+    container_name: $CANDIDATE-hasura
+    environment:
+      TENTURA_GRAPHQL_URL: http://$CANDIDATE-api:2080/api/v2/graphql
+    networks:
+      database: {}
+networks:
+  backend:
+    name: ${CANDIDATE}_backend
+  frontend:
+    name: $FRONTEND_NETWORK
+  database:
+    name: ${CANDIDATE}_data
+    external: true
+volumes:
+  caddy_data:
+    name: ${INFRA_PROJECT}_caddy_data
+  caddy_config:
+    name: ${INFRA_PROJECT}_caddy_config
+EOF
+  mv -f "$SLOTS/$CANDIDATE.yaml.tmp" "$SLOTS/$CANDIDATE.yaml"
+}
+
+write_slot "$SERVER_IMAGE"
+compose_project "$CANDIDATE" pull proxy hasura tentura
+docker pull "$CHECK_IMAGE"
+REPO_DIGEST="$(docker image inspect --format '{{index .RepoDigests 0}}' "$SERVER_IMAGE")"
+if [[ ! "$REPO_DIGEST" =~ ^ghcr\.io/intersubjective/tentura@(sha256:[0-9a-f]{64})$ ]]; then
+  echo 'Error: could not resolve the pulled server image digest' >&2
+  exit 1
+fi
+SERVER_DIGEST="${BASH_REMATCH[1]}"
+
+# Bootstrap only if needed. Do not recreate Postgres or MeritRank during an
+# app deploy. Candidate Hasura and Tentura use the same persistent database.
+compose_project "$INFRA_PROJECT" up -d --wait --wait-timeout 300 --no-recreate postgres
+# Do not join the original backend: Compose would advertise the candidate's
+# `tentura` and `hasura` aliases to the still-serving legacy proxy. Give each
+# slot its own DB bridge and attach only the shared infrastructure services.
+DATA_NETWORK="${CANDIDATE}_data"
+if ! docker network inspect "$DATA_NETWORK" >/dev/null 2>&1; then
+  docker network create --internal "$DATA_NETWORK" >/dev/null
+fi
+attach_infra() {
+  local service="$1" cid peers
+  cid="$(compose_project "$INFRA_PROJECT" ps -q "$service")"
+  if [[ -z "$cid" ]]; then
+    if [[ "$service" == postgres ]]; then
+      echo 'Error: could not locate the running Postgres container' >&2
+      return 1
+    fi
+    return 0
+  fi
+  peers="$(docker network inspect --format '{{range $id, $_ := .Containers}}{{println $id}}{{end}}' "$DATA_NETWORK")"
+  if ! grep -Fq "$cid" <<< "$peers"; then
+    docker network connect --alias "$service" "$DATA_NETWORK" "$cid"
+  fi
+}
+attach_infra postgres
+attach_infra pgadmin
+touch "$TX/started"
+
+# Let Compose provision the slot bridges with its configured IPAM, without
+# starting the API or binding the public ports. The preview uses the same
+# frontend-only upstream alias and can serve the later browser smoke check.
+PREVIEW="$CANDIDATE-preview"
+compose_project "$CANDIDATE" run --detach --no-deps --name "$PREVIEW" \
+  -e SERVER_NAME=http://:8081 -e TENTURA_CADDY_TLS=tentura_preview \
+  -v "$WEB_STAGE:/srv/web:ro" -v "$LANDING_STAGE:/srv/landing:ro" proxy >/dev/null
+if ! ipam="$(docker network inspect --format '{{json .IPAM.Config}}' "$FRONTEND_NETWORK")" ||
+   ! frontend_cidr="$(python3 -c '
+import ipaddress, json, sys
+for entry in json.load(sys.stdin) or []:
+    if entry.get("Subnet"):
+        network = ipaddress.ip_network(entry["Subnet"])
+        if network.version == 4:
+            print(network)
+            break
+else:
+    sys.exit(1)
+' <<< "$ipam")"; then
+  echo "Error: could not determine the IPv4 subnet of $FRONTEND_NETWORK" >&2
+  exit 1
+fi
+
+# Resolve .env and any overrides as Compose sees them, then save the computed
+# value in the slot overlay so restarts use the same trust configuration.
+proxy_cidrs="$(compose_project "$CANDIDATE" config --format json | python3 -c '
+import json, sys
+api = json.load(sys.stdin)["services"]["tentura"]
+configured = (api.get("environment", {}).get("TRUSTED_PROXY_CIDRS") or "").strip()
+print(json.dumps(",".join(filter(None, (sys.argv[1], configured)))))
+' "$frontend_cidr")"
+write_slot "$REPO_DIGEST" "$proxy_cidrs"
+if ! compose_project "$CANDIDATE" up -d --wait --wait-timeout 300 --no-deps tentura hasura; then
+  echo 'Error: candidate startup failed (check server /health and Hasura readiness)' >&2
+  exit 1
+fi
+
+# Check the private Caddy peer before touching the public deployment. The
+# public proxy uses the same frontend bridge and frontend-only API alias.
+if ! peer="$(docker inspect --format "{{with index .NetworkSettings.Networks \"$FRONTEND_NETWORK\"}}{{.IPAddress}}{{end}}" "$PREVIEW")" ||
+   ! python3 - "$peer" "$proxy_cidrs" <<'PY'
+import ipaddress, json, sys
+
+def network(entry):
+    cidr = ipaddress.ip_network(entry.strip(), strict=False)
+    if cidr.version == 6 and cidr.prefixlen >= 96 and cidr.network_address.ipv4_mapped:
+        return ipaddress.IPv4Network((cidr.network_address.ipv4_mapped, cidr.prefixlen - 96))
+    return cidr
+
+try:
+    peer = ipaddress.IPv4Address(sys.argv[1])
+    networks = [network(entry) for entry in json.loads(sys.argv[2]).split(",")]
+except ValueError:
+    sys.exit(1)
+sys.exit(not any(peer in cidr for cidr in networks))
+PY
+then
+  echo "Error: candidate Caddy peer on $FRONTEND_NETWORK is not trusted by TRUSTED_PROXY_CIDRS" >&2
+  exit 1
+fi
+
+# Check the candidate directly, not the healthy server already behind the
+# public proxy. The temporary smoke proxy publishes no host ports.
+http_check() {
+  docker run --rm --network "${CANDIDATE}_backend" "$CHECK_IMAGE" curl \
+    --silent --show-error --max-time 10 --retry 5 --retry-connrefused --retry-delay 1 \
+    --output "$2" --write-out '%{http_code}' "$1"
+}
+if ! code="$(http_check "http://$CANDIDATE-api:2080/health" /dev/null)" || [[ "$code" != 200 ]]; then
+  echo 'Error: candidate server /health check failed' >&2
+  exit 1
+fi
+apply_hasura_metadata
+
+# The archive's bootstrap query parameter is the build ID served to browsers.
+bootstrap_refs() {
+  grep -oE 'flutter_bootstrap\.js\?v=[A-Za-z0-9._-]+'
+}
+BOOTSTRAP_REF="$(bootstrap_refs < "$WEB_STAGE/index.html" | sed -n '1p')" || true
+if ! response="$(http_check "http://$PREVIEW:8081/index.html" -)" ||
+   [[ "${response: -3}" != 200 || -z "$BOOTSTRAP_REF" ]] ||
+   ! grep -Fxq "$BOOTSTRAP_REF" < <(bootstrap_refs <<< "${response:0:-3}"); then
+  echo 'Error: browser smoke check failed (expected HTTP 200 and the new build version)' >&2
+  exit 1
+fi
+
+# Route smoke through the same private proxy: the Tentura-owned /api/v2/* routes
+# must reach the API, not the Hasura /api/* catch-all (a Caddy upgrade once
+# reordered the routes and sent every v2 request to Hasura, which answers 404).
+# An unauthenticated {__typename} query is answered by the Tentura GraphQL
+# endpoint only.
+http_post_check() {
+  docker run --rm --network "${CANDIDATE}_backend" "$CHECK_IMAGE" curl \
+    --silent --show-error --max-time 10 --retry 5 --retry-connrefused --retry-delay 1 \
+    --request POST --header 'content-type: application/json' --data "$2" \
+    --output - --write-out '%{http_code}' "$1"
+}
+if ! response="$(http_post_check "http://$PREVIEW:8081/api/v2/graphql" '{"query":"{__typename}"}')" ||
+   [[ "${response: -3}" != 200 ]] ||
+   ! grep -Fq '"__typename":"Query"' <<< "${response:0:-3}"; then
+  echo 'Error: API route smoke check failed (POST /api/v2/graphql must reach Tentura, not Hasura)' >&2
+  exit 1
+fi
+docker rm -f "$PREVIEW" >/dev/null
+
+# Only gate the staged policy. The existing landing copy remains untouched
+# if either probe fails, and the rest of the archive can still go live.
+if [[ -e "$LANDING_STAGE/privacy.html" || -L "$LANDING_STAGE/privacy.html" ]]; then
+  privacy_verified=true
+  probe_storage_cutover bucket || privacy_verified=false
+  probe_storage_cutover cdn || privacy_verified=false
+  if [[ "$privacy_verified" == false ]]; then
+    rm -f -- "$LANDING_STAGE/privacy.html"
+  fi
+fi
+
+# Prepare recovery and the audit record before making any public changes.
+mkdir -p "$WEB_DIR" "$LANDING_DIR" "$TX/web-before" "$TX/landing-before"
+cp -al "$WEB_DIR/." "$TX/web-before/"
+cp -al "$LANDING_DIR/." "$TX/landing-before/"
+if [[ -f deploy.log ]]; then cp deploy.log "$TX/deploy.log"; fi
+printf 'commit=%s image=%s web_sha256=%s\n' "$DEPLOY_SHA" "$SERVER_DIGEST" "$ARCHIVE_HASH" >> "$TX/deploy.log"
+touch "$TX/switch"
+if [[ -n "$(compose_project "$PREVIOUS" ps -a -q proxy)" ]]; then
+  compose_project "$PREVIOUS" stop proxy
+fi
+cp -a --remove-destination "$LANDING_STAGE/." "$LANDING_DIR/"
+if [[ -z "$(find "$LANDING_DIR" -mindepth 1 -maxdepth 1 -print -quit)" ]]; then
   cat > "$LANDING_DIR/index.html" <<'EOF'
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8"><title>Tentura</title></head>
 <body><p>Landing is being deployed. Please try again shortly.</p></body></html>
 EOF
 fi
+publish_web
+compose_project "$CANDIDATE" up -d --wait --wait-timeout 300 --no-deps proxy
 
-# Build compose arguments (append override file if it exists)
-COMPOSE_ARGS=(-f "$COMPOSE_FILE")
-if [ -f "$OVERRIDE_FILE" ]; then
-  echo "Using override file: $OVERRIDE_FILE"
-  COMPOSE_ARGS+=(-f "$OVERRIDE_FILE")
-fi
-
-# Pull latest Docker images
-echo "Pulling latest images..."
-docker compose "${COMPOSE_ARGS[@]}" pull
-
-# Stop existing containers
-echo "Stopping existing containers..."
-docker compose "${COMPOSE_ARGS[@]}" down
-
-# Keep the bind-mounted web directory in place. Root synchronization must
-# not remove app-assets; retention runs separately after entry publication.
-# Landing fonts are installed before stale root assets disappear. Entry
-# files become visible only after all payloads are ready.
-mkdir -p "$WEB_DIR/app-assets"
-for version_dir in "$WEB_STAGE"/app-assets/*; do
-  [[ -d "$version_dir" ]] || continue
-  version_target="$WEB_DIR/app-assets/${version_dir##*/}"
-  if [[ -d "$version_target" ]]; then
-    cp -a "$version_dir/." "$version_target/"
-  else
-    mv "$version_dir" "$version_target"
-  fi
-done
-WEB_ENTRY_FILES=(flutter_bootstrap.js tentura-app-cache-sw.js firebase-messaging-sw.js
-  google_maps_config.js manifest.json wasm-preload-manifest.json version.json index.html)
-WEB_EXCLUDES=(-path "$WEB_DIR/app-assets")
-STAGE_EXCLUDES=(-name app-assets)
-for entry in "${WEB_ENTRY_FILES[@]}"; do
-  WEB_EXCLUDES+=(-o -path "$WEB_DIR/$entry")
-  STAGE_EXCLUDES+=(-o -name "$entry")
-done
-# Finish discovery before deleting directories, so find never traverses a
-# directory while we remove it. Excluded version trees are not traversed.
-mapfile -d '' -t WEB_ROOT_PATHS < <(
-  find "$WEB_DIR" -mindepth 1 \( "${WEB_EXCLUDES[@]}" \) -prune -o -print0
-)
-for root_path in "${WEB_ROOT_PATHS[@]}"; do
-  relative_path="${root_path#"$WEB_DIR/"}"
-  if [[ ! -e "$WEB_STAGE/$relative_path" && ! -L "$WEB_STAGE/$relative_path" ]]; then
-    rm -rf -- "$root_path"
-  fi
-done
-while IFS= read -r -d '' staged_path; do
-  cp -a "$staged_path" "$WEB_DIR/"
-done < <(find "$WEB_STAGE" -mindepth 1 -maxdepth 1 \( "${STAGE_EXCLUDES[@]}" \) -prune -o -print0)
-for entry in "${WEB_ENTRY_FILES[@]}"; do
-  if [[ -f "$WEB_STAGE/$entry" ]]; then
-    mv -f "$WEB_STAGE/$entry" "$WEB_DIR/$entry"
-  else
-    rm -f "$WEB_DIR/$entry"
-  fi
-done
-echo 'Web archive published successfully'
-
-# The API can announce the new client version as soon as the proxy starts.
-echo "Starting containers (waiting for healthchecks)..."
-docker compose "${COMPOSE_ARGS[@]}" up -d --wait --wait-timeout 300
-
-apply_hasura_metadata
-
+# Atomically select the serving slot. Recovery now finishes retirement, even
+# if the deploy is interrupted before removing the old app containers.
+printf '%s\n' "$CANDIDATE" > "$TX/active"
+mv -f "$TX/active" "$ACTIVE_FILE"
+recover_deploy
 prune_app_assets
 cleanup_tmp_archive "$ARCHIVE_PATH"
-
-# Each pull of a :latest tag leaves the previous image untagged (13 GB of them
-# on dev by 2026-11-01). Running containers use the new images, so drop those.
-docker image prune -f >/dev/null || echo "Warning: docker image prune failed (non-fatal)" >&2
-
-# Show status
-echo ""
-echo "Deployment complete. Container status:"
-docker compose "${COMPOSE_ARGS[@]}" ps
+if [[ -n "$LANDING_ARCHIVE" && -f "$LANDING_ARCHIVE" ]]; then
+  cleanup_tmp_archive "$LANDING_ARCHIVE"
+fi
+docker image prune -f >/dev/null || echo 'Warning: docker image prune failed (non-fatal)' >&2
+echo 'Deployment complete. Container status:'
+compose_project "$CANDIDATE" ps

@@ -41,6 +41,20 @@ class TenturaTopBarControl extends StatelessWidget {
     Theme.of(context).colorScheme.onSurfaceVariant,
   ).copyWith(fontWeight: FontWeight.w600);
 
+  /// Use the icon form when the toolbar cannot reserve the label's width.
+  TenturaTopBarControl fitWidth(BuildContext context, double width) =>
+      collapsed || expandedWidth(context, label) <= width
+      ? this
+      : TenturaTopBarControl(
+          key: key,
+          label: label,
+          icon: icon,
+          tooltip: tooltip,
+          onPressed: onPressed,
+          collapsed: true,
+          trailingIcon: trailingIcon,
+        );
+
   /// Width of the labelled form for [label].
   static double expandedWidth(BuildContext context, String label) {
     final tt = context.tt;

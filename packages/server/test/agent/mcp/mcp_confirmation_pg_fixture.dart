@@ -36,7 +36,15 @@ final class ConfirmationPgFixture {
   final Map<String, String> outwardTextFields;
   OAuthAuthorizeFixture oauth;
   late McpProbe probe;
-  DateTime now = DateTime.now();
+  DateTime? _fixedNow;
+
+  /// The time [call] runs at: the real time, until a test sets another one.
+  /// Reads through other fixtures run at the real time, and the burst limit
+  /// refuses a call from an earlier minute than the grant's last one, so a
+  /// clock frozen by default would fail a test that crosses a minute boundary.
+  DateTime get now => _fixedNow ?? DateTime.now();
+  set now(DateTime value) => _fixedNow = value;
+
   int toolInvocations = 0;
   void Function()? beforeOutwardEffect;
 
@@ -46,6 +54,9 @@ final class ConfirmationPgFixture {
     int connections = 1,
     String? contactMatchHmacKeys,
     Map<String, String> outwardTextFields = const {},
+    // Scope the suite to its own group, so several suites can share one
+    // entrypoint (a parity regression file) without sharing setUpAll.
+    bool grouped = false,
   }) async {
     final target = DisposablePgTarget.fromNamedEnvironment(
       envVarName: 'TENTURA_MCP_CONFIRM_${name.toUpperCase()}_TEST_DB',
@@ -56,35 +67,43 @@ final class ConfirmationPgFixture {
       test('Postgres unavailable', () {}, skip: skip);
       return;
     }
-    late ConfirmationPgFixture fixture;
-    setUpAll(() async {
-      final oauth = await startTokenFixture(
-        target,
-        maxConnectionCount: connections,
-        contactMatchHmacKeys: contactMatchHmacKeys,
-      );
-      await oauth.query('''
+    void declare() {
+      late ConfirmationPgFixture fixture;
+      setUpAll(() async {
+        final oauth = await startTokenFixture(
+          target,
+          maxConnectionCount: connections,
+          contactMatchHmacKeys: contactMatchHmacKeys,
+        );
+        await oauth.query('''
 CREATE TABLE public.test_mcp_confirmation_effect (
   tool text NOT NULL,
   contact text NOT NULL
 )
 ''');
-      fixture = ConfirmationPgFixture(
-        oauth,
-        outwardTextFields: outwardTextFields,
-      );
-    });
-    setUp(() async {
-      await fixture.oauth.reset();
-      await fixture.oauth.query(
-        'DELETE FROM public.test_mcp_confirmation_effect',
-      );
-      fixture
-        ..toolInvocations = 0
-        ..beforeOutwardEffect = null
-        ..now = DateTime.now();
-    });
-    tests(() => fixture);
+        fixture = ConfirmationPgFixture(
+          oauth,
+          outwardTextFields: outwardTextFields,
+        );
+      });
+      setUp(() async {
+        await fixture.oauth.reset();
+        await fixture.oauth.query(
+          'DELETE FROM public.test_mcp_confirmation_effect',
+        );
+        fixture
+          ..toolInvocations = 0
+          ..beforeOutwardEffect = null
+          .._fixedNow = null;
+      });
+      tests(() => fixture);
+    }
+
+    if (grouped) {
+      group(name, declare);
+    } else {
+      declare();
+    }
   }
 
   Future<void> restartApi() async {
@@ -92,71 +111,88 @@ CREATE TABLE public.test_mcp_confirmation_effect (
     probe = newProbe(oauth);
   }
 
-  McpProbe newProbe(OAuthAuthorizeFixture instance) => createMcpProbe(
+  McpProbe newProbe(
+    OAuthAuthorizeFixture instance, {
+    Future<void>? beforeEffect,
+  }) => createMcpProbe(
     instance.api,
     Uri.parse(instance.origin),
-    requestContext: {
+    requestContext: registryContext(
+      outwardTextFields: outwardTextFields,
+      recordEffect: (name, text) async {
+        toolInvocations++;
+        if (beforeEffect != null) await beforeEffect;
+        if (name == outwardTool) beforeOutwardEffect?.call();
+        await oauth.query(
+          'INSERT INTO public.test_mcp_confirmation_effect (tool, contact) '
+          'VALUES (@tool, @contact)',
+          {'tool': name, 'contact': text},
+        );
+      },
+    ),
+  );
+
+  static Map<String, Object> registryContext({
+    required Future<void> Function(String tool, Object? text) recordEffect,
+    Map<String, String> outwardTextFields = const {},
+  }) {
+    McpTool tool(
+      String name,
+      String title, {
+      required bool negative,
+      String textField = 'contact',
+    }) => (
+      title: title,
+      requiredScopes: const ['people.write'],
+      readOnlyHint: false,
+      openWorldHint: true,
+      destructiveHint: negative,
+      inputSchema: {
+        'type': 'object',
+        'properties': {
+          textField: const {'type': 'string'},
+        },
+        'required': [textField],
+      },
+      outputSchema: const {
+        'type': 'object',
+        'properties': {
+          'performed_count': {'type': 'integer'},
+        },
+        'required': ['performed_count'],
+      },
+      invoke: (args) async {
+        await recordEffect(name, args[textField]);
+        return {'performed_count': 1};
+      },
+    );
+
+    return {
       ...mcpRegistryContext(),
       'tentura.test.mcpTools': <String, McpTool>{
-        negativeTool: _tool(negativeTool, 'Remove contact', negative: true),
-        otherNegativeTool: _tool(
+        negativeTool: tool(negativeTool, 'Remove contact', negative: true),
+        otherNegativeTool: tool(
           otherNegativeTool,
           'Block contact',
           negative: true,
         ),
-        outwardTool: _tool(outwardTool, 'Send invitation', negative: false),
+        outwardTool: tool(outwardTool, 'Send invitation', negative: false),
         for (final MapEntry(key: name, value: field)
             in outwardTextFields.entries)
-          name: _tool(
+          name: tool(
             name,
             'Send outward text',
             negative: false,
             textField: field,
           ),
       },
-    },
-  );
-
-  McpTool _tool(
-    String name,
-    String title, {
-    required bool negative,
-    String textField = 'contact',
-  }) => (
-    title: title,
-    requiredScopes: const ['people.write'],
-    readOnlyHint: false,
-    openWorldHint: true,
-    destructiveHint: negative,
-    inputSchema: {
-      'type': 'object',
-      'properties': {
-        textField: const {'type': 'string'},
-      },
-      'required': [textField],
-    },
-    outputSchema: const {
-      'type': 'object',
-      'properties': {
-        'performed_count': {'type': 'integer'},
-      },
-      'required': ['performed_count'],
-    },
-    invoke: (args) async {
-      toolInvocations++;
-      if (name == outwardTool) beforeOutwardEffect?.call();
-      await oauth.query(
-        'INSERT INTO public.test_mcp_confirmation_effect (tool, contact) '
-        'VALUES (@tool, @contact)',
-        {'tool': name, 'contact': args[textField]},
-      );
-      return {'performed_count': 1};
-    },
-  );
+    };
+  }
 
   Future<ConfirmationGrant> issue({
     AgentConfirmMode mode = AgentConfirmMode.negativeOnly,
     String state = 'confirmation-grant',
+    List<String> scopes = tokenScopes,
   }) async {
     final browser = await oauth.session();
     final consent = await oauth.consent(browser, state: state);
@@ -164,7 +200,7 @@ CREATE TABLE public.test_mcp_confirmation_effect (
       tx: consent.tx,
       session: browser,
       csrf: consent.csrf,
-      scopes: tokenScopes,
+      scopes: scopes,
       originHeader: oauth.origin,
     );
     expect(response.statusCode, 302, reason: await response.readAsString());

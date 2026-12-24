@@ -10,17 +10,20 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/navigation/app_navigator.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/widget/semantics_free_tooltip.dart';
+import 'package:tentura/ui/widget/show_anchored_popup_menu.dart';
 
 import '../bloc/constellation_composer_cubit.dart';
 import '../bloc/constellation_cubit.dart';
 import '../bloc/constellation_selection_cubit.dart';
 import 'constellation_create_entry.dart';
 import 'constellation_filter_bar.dart';
+import 'constellation_layout_history_sheet.dart';
+import 'constellation_no_contacts.dart';
 import 'constellation_person_search.dart';
 import 'constellation_selection_layers.dart';
+import 'constellation_suggested_tie.dart';
 
-/// Largest system text scale at which the phone title may still be scaled
-/// down to fit (#659); above it the title keeps the reader's size.
+/// Default limit for fitting the phone title to the available space (#659).
 const double _kTitleShrinkMaxTextScale = 1.05;
 
 /// App-bar row for the constellation field: title, optional legend, filters,
@@ -46,6 +49,9 @@ class ConstellationAppBarRow extends StatelessWidget {
     return BlocBuilder<ConstellationCubit, ConstellationState>(
       buildWhen: (previous, current) =>
           previous.isComposing != current.isComposing ||
+          previous.field?.peers != current.field?.peers ||
+          previous.field?.phantoms.isEmpty != current.field?.phantoms.isEmpty ||
+          previous.tagView != current.tagView ||
           previous.placementPhase != current.placementPhase ||
           previous.viewMode != current.viewMode ||
           previous.filterCapabilitySlugs != current.filterCapabilitySlugs ||
@@ -59,64 +65,28 @@ class ConstellationAppBarRow extends StatelessWidget {
         final showLegend = state.viewMode == ConstellationViewMode.map;
         final composer = maybeConstellationComposer(context);
         final selectionCubit = maybeConstellationSelection(context);
-        if (selectionCubit != null) {
-          return BlocBuilder<
-            ConstellationSelectionCubit,
-            ConstellationMultiSelection
-          >(
-            bloc: selectionCubit,
-            buildWhen: (prev, curr) => prev.arranging != curr.arranging,
-            builder: (context, selectionState) {
-              if (selectionState.arranging) {
-                return Row(
-                  children: [
-                    IconButton(
-                      key: const Key('constellation.arranging.close'),
-                      tooltip: MaterialLocalizations.of(
-                        context,
-                      ).closeButtonTooltip,
-                      onPressed: selectionCubit.exitArranging,
-                      icon: const Icon(Icons.close),
-                    ),
-                    Expanded(
-                      child: Text(
-                        l10n.constellationArrangingTitle,
-                        style: theme.textTheme.titleLarge,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    TextButton(
-                      key: const Key('constellation.arranging.done'),
-                      onPressed: selectionCubit.exitArranging,
-                      child: Text(l10n.constellationSelectionDone),
-                    ),
-                  ],
-                );
-              }
-              return _defaultAppBarRow(
-                context,
-                l10n: l10n,
-                tt: tt,
-                theme: theme,
-                state: state,
-                cubit: cubit,
-                showLegend: showLegend,
-                composer: composer,
-                selectionCubit: selectionCubit,
-              );
-            },
-          );
-        }
-        return _defaultAppBarRow(
-          context,
-          l10n: l10n,
-          tt: tt,
-          theme: theme,
-          state: state,
-          cubit: cubit,
-          showLegend: showLegend,
-          composer: composer,
-          selectionCubit: null,
+        Widget bar() => LayoutBuilder(
+          builder: (context, constraints) => _defaultAppBarRow(
+            context,
+            constraints: constraints,
+            l10n: l10n,
+            tt: tt,
+            theme: theme,
+            state: state,
+            cubit: cubit,
+            showLegend: showLegend,
+            composer: composer,
+            selectionCubit: selectionCubit,
+          ),
+        );
+        if (selectionCubit == null) return bar();
+        return BlocBuilder<
+          ConstellationSelectionCubit,
+          ConstellationMultiSelection
+        >(
+          bloc: selectionCubit,
+          buildWhen: (prev, curr) => prev.arranging != curr.arranging,
+          builder: (_, _) => bar(),
         );
       },
     );
@@ -124,6 +94,7 @@ class ConstellationAppBarRow extends StatelessWidget {
 
   Widget _defaultAppBarRow(
     BuildContext context, {
+    required BoxConstraints constraints,
     required L10n l10n,
     required TenturaTokens tt,
     required ThemeData theme,
@@ -160,12 +131,67 @@ class ConstellationAppBarRow extends StatelessWidget {
       );
     }
 
+    final arranging = selectionCubit?.state.arranging ?? false;
+    // A Field pane can be narrower than the window that hosts it.
+    final compact =
+        context.windowClass == WindowClass.compact ||
+        windowClassForWidth(constraints.maxWidth) == WindowClass.compact;
+    final title = arranging
+        ? l10n.constellationArrangingTitle
+        : l10n.constellationTitle;
+    final close = MaterialLocalizations.of(context).closeButtonTooltip;
+    Widget launcher({bool iconOnly = false}) {
+      if (selectionCubit != null && arranging) {
+        return Semantics(
+          key: const Key('constellation.arranging.done'),
+          child: iconOnly
+              ? IconButton(
+                  key: const Key('constellation.arranging.close'),
+                  tooltip: close,
+                  onPressed: selectionCubit.exitArranging,
+                  icon: Icon(
+                    Icons.close,
+                    color: tt.icon,
+                    semanticLabel: close,
+                  ),
+                )
+              : TextButton(
+                  key: const Key('constellation.arranging.close'),
+                  onPressed: selectionCubit.exitArranging,
+                  child: Text(l10n.constellationSelectionDone),
+                ),
+        );
+      }
+      return Visibility(
+        visible: showLegend,
+        maintainSize: true,
+        maintainAnimation: true,
+        maintainState: true,
+        child: const ConstellationPersonSearchButton(),
+      );
+    }
+
+    Widget more({bool showCreate = false}) => _ConstellationOverflowMenu(
+      compact: compact,
+      showMapActions: showLegend,
+      showCreate: showCreate,
+      arranging: arranging,
+      peopleTagsEnabled: peopleTagsEnabled,
+      legendExpanded: legendExpanded,
+      onToggleLegend: onToggleLegend,
+    );
+
     final createButton = composer == null
         ? null
         : PopupMenuButton<ConstellationCreateAction>(
             key: const Key('constellation.app_bar.create_here'),
             tooltip: l10n.constellationCreateHere,
-            icon: const Icon(Icons.add),
+            icon: Icon(
+              Icons.add,
+              color: theme.colorScheme.primary,
+              semanticLabel: l10n.constellationCreateHere,
+            ),
+            requestFocus: true,
             popUpAnimationStyle: AnimationStyle.noAnimation,
             itemBuilder: (_) => constellationCreateMenuItems(
               l10n,
@@ -180,70 +206,76 @@ class ConstellationAppBarRow extends StatelessWidget {
               ),
             ),
           );
-    if (context.windowClass == WindowClass.compact) {
-      return LayoutBuilder(
-        builder: (context, constraints) {
-          final textScaler = MediaQuery.textScalerOf(context);
-          final titleStyle = theme.textTheme.titleLarge;
-          // Reserve the title and the five touch targets (search, both
-          // view modes, create and overflow) before showing create inline.
-          final showCreateInline =
-              createButton != null &&
-              cubit.phantomsEnabled &&
-              constraints.maxWidth >=
-                  5 * kMinInteractiveDimension +
-                      _measureTextWidth(
-                        l10n.constellationTitle,
-                        titleStyle,
-                        textScaler,
-                        Directionality.of(context),
-                      );
-          return Row(
-            children: [
-              // Never cut to "F…": a title that does not fit is scaled down
-              // whole instead — but only at the default text size. Under a
-              // larger system text size shrinking it would undo the reader's
-              // choice, so it keeps that size and ellipsizes.
-              Expanded(
-                child: textScaler.scale(1) > _kTitleShrinkMaxTextScale
-                    ? Text(
-                        l10n.constellationTitle,
-                        style: titleStyle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      )
-                    : FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: AlignmentDirectional.centerStart,
-                        child: Text(
-                          l10n.constellationTitle,
-                          style: titleStyle,
-                          maxLines: 1,
-                        ),
-                      ),
-              ),
-              Visibility(
-                visible: showLegend,
-                maintainSize: true,
-                maintainAnimation: true,
-                maintainState: true,
-                child: const ConstellationPersonSearchButton(),
-              ),
-              // Not Flexible: the toggle keeps its own (icon-only) size.
-              _ConstellationViewModeToggle(
-                viewMode: state.viewMode,
-                onChanged: cubit.setViewMode,
-              ),
-              if (showCreateInline) createButton,
-              _ConstellationOverflowMenu(
-                showMapActions: showLegend,
-                showCreate: createButton != null && !showCreateInline,
-                legendExpanded: legendExpanded,
-                onToggleLegend: onToggleLegend,
-              ),
-            ],
-          );
-        },
+    if (compact) {
+      final textScaler = MediaQuery.textScalerOf(context);
+      final titleStyle = theme.textTheme.titleLarge;
+      // Keep Create beside the other actions when the notice invites
+      // adding people. One view switch leaves room for the Field title.
+      final noAccounts = ConstellationNoContactsBanner.showsNoAccounts(
+        state,
+        cubit.viewerId,
+      );
+      final singleSwitch =
+          noAccounts ||
+          constraints.maxWidth <
+              (createButton == null ? 5 : 6) * kMinInteractiveDimension;
+      final showCreateInline =
+          createButton != null &&
+          (singleSwitch ||
+              arranging ||
+              (cubit.phantomsEnabled &&
+                  constraints.maxWidth >=
+                      5 * kMinInteractiveDimension +
+                          _measureTextWidth(
+                            title,
+                            titleStyle,
+                            textScaler,
+                            Directionality.of(context),
+                          )));
+      return Row(
+        children: [
+          // Preserve enlarged type unless the five-action onboarding row
+          // needs to fit the short Field title whole.
+          Expanded(
+            child:
+                textScaler.scale(1) > _kTitleShrinkMaxTextScale &&
+                    (!noAccounts || arranging)
+                ? Text(
+                    title,
+                    style: titleStyle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  )
+                : FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text(
+                      title,
+                      style: titleStyle,
+                      maxLines: 1,
+                    ),
+                  ),
+          ),
+          launcher(
+            iconOnly:
+                singleSwitch ||
+                showCreateInline ||
+                textScaler.scale(1) > _kTitleShrinkMaxTextScale,
+          ),
+          // A Row gives non-flex children unbounded width. Budget exactly
+          // the touch targets used in the fit calculation above, rather
+          // than inheriting the segmented button's intrinsic padding.
+          SizedBox(
+            width: (singleSwitch ? 1 : 2) * kMinInteractiveDimension,
+            child: _ConstellationViewModeToggle(
+              viewMode: state.viewMode,
+              singleSwitch: singleSwitch,
+              onChanged: cubit.setViewMode,
+            ),
+          ),
+          more(showCreate: createButton != null && !showCreateInline),
+          if (showCreateInline) createButton,
+        ],
       );
     }
 
@@ -254,7 +286,7 @@ class ConstellationAppBarRow extends StatelessWidget {
       children: [
         Expanded(
           child: Text(
-            l10n.constellationTitle,
+            title,
             style: theme.textTheme.titleLarge,
             overflow: TextOverflow.ellipsis,
           ),
@@ -273,7 +305,11 @@ class ConstellationAppBarRow extends StatelessWidget {
             child: IconButton(
               key: const Key('constellation.app_bar.legend'),
               onPressed: onToggleLegend,
-              icon: Icon(Icons.legend_toggle, semanticLabel: legendLabel),
+              icon: Icon(
+                Icons.legend_toggle,
+                color: tt.icon,
+                semanticLabel: legendLabel,
+              ),
               constraints: BoxConstraints(
                 minWidth: tt.buttonHeight,
                 minHeight: tt.buttonHeight,
@@ -281,15 +317,7 @@ class ConstellationAppBarRow extends StatelessWidget {
             ),
           ),
         ),
-        // The list has its own search field; the map's sits in the same
-        // fixed-slot pattern as the legend.
-        Visibility(
-          visible: showLegend,
-          maintainSize: true,
-          maintainAnimation: true,
-          maintainState: true,
-          child: const ConstellationPersonSearchButton(),
-        ),
+        launcher(),
         // Multi-select (#642) works on the map only.
         Visibility(
           visible: showLegend,
@@ -298,6 +326,8 @@ class ConstellationAppBarRow extends StatelessWidget {
           maintainState: true,
           child: const ConstellationSelectionToggle(),
         ),
+        // People tags lives in More, so the wide bar has one overflow menu.
+        if (arranging || cubit.phantomsEnabled || peopleTagsEnabled) more(),
         ?createButton,
         SemanticsFreeTooltip(
           message: l10n.constellationFiltersOpen,
@@ -312,6 +342,7 @@ class ConstellationAppBarRow extends StatelessWidget {
               smallSize: tt.tightGap,
               child: Icon(
                 Icons.tune,
+                color: tt.icon,
                 semanticLabel: l10n.constellationFiltersOpen,
               ),
             ),
@@ -321,19 +352,6 @@ class ConstellationAppBarRow extends StatelessWidget {
             ),
           ),
         ),
-        if (peopleTagsEnabled)
-          PopupMenuButton<void>(
-            key: const Key('constellation.app_bar.menu'),
-            popUpAnimationStyle: AnimationStyle.noAnimation,
-            itemBuilder: (_) => [
-              PopupMenuItem<void>(
-                key: const Key('constellation.app_bar.people_tags'),
-                onTap: () =>
-                    unawaited(GetIt.I<AppNavigator>().openPeopleTags()),
-                child: Text(l10n.peopleTagsScreenTitle),
-              ),
-            ],
-          ),
         Flexible(
           child: _ConstellationViewModeToggle(
             viewMode: state.viewMode,
@@ -349,18 +367,37 @@ class _ConstellationViewModeToggle extends StatelessWidget {
   const _ConstellationViewModeToggle({
     required this.viewMode,
     required this.onChanged,
+    this.singleSwitch = false,
   });
 
   final ConstellationViewMode viewMode;
+  final bool singleSwitch;
   final ValueChanged<ConstellationViewMode> onChanged;
 
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
-    final theme = Theme.of(context);
     final mapLabel = l10n.constellationViewModeMap;
     final textLabel = l10n.constellationViewModeList;
 
+    if (singleSwitch) {
+      final toList = viewMode == ConstellationViewMode.map;
+      final label = toList ? textLabel : mapLabel;
+      return SemanticsFreeTooltip(
+        message: label,
+        child: IconButton(
+          key: const Key('constellation.app_bar.view_mode'),
+          icon: Icon(
+            toList ? Icons.view_list_outlined : TenturaIcons.graph,
+            color: context.tt.icon,
+            semanticLabel: label,
+          ),
+          onPressed: () => onChanged(
+            toList ? ConstellationViewMode.text : ConstellationViewMode.map,
+          ),
+        ),
+      );
+    }
     return LayoutBuilder(
       builder: (context, constraints) {
         final showLabels = _labelsFit(
@@ -377,10 +414,9 @@ class _ConstellationViewModeToggle extends StatelessWidget {
           key: const Key('constellation.app_bar.view_mode'),
           showSelectedIcon: false,
           // Full 48 dp touch targets on every platform (#659).
-          style: ButtonStyle(
+          style: const ButtonStyle(
             visualDensity: VisualDensity.standard,
             tapTargetSize: MaterialTapTargetSize.padded,
-            textStyle: WidgetStatePropertyAll(theme.textTheme.labelMedium),
           ),
           segments: [
             ButtonSegment(
@@ -430,7 +466,9 @@ class _ConstellationViewModeToggle extends StatelessWidget {
     if (!maxWidth.isFinite || maxWidth <= 0) {
       return false;
     }
-    final style = Theme.of(context).textTheme.labelMedium ?? const TextStyle();
+    final style =
+        SegmentedButtonTheme.of(context).style?.textStyle?.resolve({}) ??
+        Theme.of(context).textTheme.labelLarge;
     final iconSize = IconTheme.of(context).size ?? 24;
     final gap = context.tt.iconTextGap;
     final textScaler = MediaQuery.textScalerOf(context);
@@ -466,30 +504,92 @@ double _measureTextWidth(
   return width;
 }
 
-enum _ConstellationOverflowAction { legend, select, createHere, filters }
+void _openPeopleTags() => unawaited(GetIt.I<AppNavigator>().openPeopleTags());
 
-/// The phone bar's overflow menu (#659): legend, select several, create here
-/// and filters. Its icon carries the active-filters badge.
-class _ConstellationOverflowMenu extends StatelessWidget {
+enum _ConstellationOverflowAction {
+  search,
+  suggestTie,
+  legend,
+  select,
+  arrange,
+  layouts,
+  createHere,
+  filters,
+  zoomIn,
+  zoomOut,
+  peopleTags,
+}
+
+/// The Field overflow menu, shared by compact and wide bars.
+class _ConstellationOverflowMenu extends StatefulWidget {
   const _ConstellationOverflowMenu({
     required this.showMapActions,
+    required this.compact,
+    required this.arranging,
     required this.showCreate,
     required this.legendExpanded,
     required this.onToggleLegend,
+    this.peopleTagsEnabled = false,
   });
 
   final bool showMapActions;
+  final bool compact;
+  final bool peopleTagsEnabled;
   final bool showCreate;
   final bool legendExpanded;
   final VoidCallback onToggleLegend;
 
+  final bool arranging;
+
+  @override
+  State<_ConstellationOverflowMenu> createState() =>
+      _ConstellationOverflowMenuState();
+}
+
+class _ConstellationOverflowMenuState
+    extends State<_ConstellationOverflowMenu> {
+  final _focus = FocusNode();
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
+    final cubit = context.read<ConstellationCubit>();
+    final label = MaterialLocalizations.of(context).moreButtonTooltip;
+    IconButton button(VoidCallback? search, FocusNode focus) => IconButton(
+      key: const Key('constellation.app_bar.more'),
+      tooltip: label,
+      focusNode: focus,
+      icon: Badge(
+        isLabelVisible: cubit.hasActiveFilters,
+        smallSize: context.tt.tightGap,
+        child: Icon(
+          Icons.more_vert,
+          color: context.tt.icon,
+          semanticLabel: label,
+        ),
+      ),
+      onPressed: () => unawaited(_open(context, search, focus)),
+    );
+    return widget.arranging
+        ? ConstellationPersonSearchButton(anchorBuilder: button)
+        : button(null, _focus);
+  }
+
+  Future<void> _open(
+    BuildContext context,
+    VoidCallback? search,
+    FocusNode focus,
+  ) async {
     final l10n = L10n.of(context)!;
     final tt = context.tt;
     final cubit = context.read<ConstellationCubit>();
     final composer = maybeConstellationComposer(context);
-    final selection = showMapActions
+    final selection = widget.showMapActions
         ? maybeConstellationSelection(context)
         : null;
 
@@ -501,7 +601,9 @@ class _ConstellationOverflowMenu extends StatelessWidget {
       bool badge = false,
       bool? checked,
     }) {
-      final color = Theme.of(menuContext).colorScheme.onSurface;
+      final color = action == _ConstellationOverflowAction.createHere
+          ? Theme.of(menuContext).colorScheme.primary
+          : tt.icon;
       return PopupMenuItem(
         key: Key('constellation.app_bar.more.${action.name}'),
         value: action,
@@ -526,64 +628,125 @@ class _ConstellationOverflowMenu extends StatelessWidget {
       );
     }
 
-    return PopupMenuButton<_ConstellationOverflowAction>(
-      key: const Key('constellation.app_bar.more'),
-      icon: Badge(
-        isLabelVisible: cubit.hasActiveFilters,
-        smallSize: tt.tightGap,
-        child: const Icon(Icons.more_vert),
-      ),
-      constraints: BoxConstraints(
-        minWidth: tt.buttonHeight,
-        minHeight: tt.buttonHeight,
-      ),
-      popUpAnimationStyle: AnimationStyle.noAnimation,
-      itemBuilder: (menuContext) => [
-        if (showMapActions)
+    final action = await showAnchoredPopupMenu<_ConstellationOverflowAction>(
+      anchorContext: context,
+      items: [
+        if (search != null)
           item(
-            menuContext,
-            action: _ConstellationOverflowAction.legend,
-            icon: Icons.legend_toggle,
-            label: legendExpanded
-                ? l10n.graphLegendClose
-                : l10n.graphLegendOpen,
+            context,
+            action: _ConstellationOverflowAction.search,
+            icon: Icons.person_search_outlined,
+            label: l10n.constellationSearchPeople,
           ),
-        if (selection != null && cubit.canArrange)
+        if (cubit.phantomsEnabled)
           item(
-            menuContext,
-            action: _ConstellationOverflowAction.select,
-            icon: Icons.select_all,
-            label: l10n.constellationArrangeEntry,
-            checked: selection.state.arranging,
+            context,
+            action: _ConstellationOverflowAction.suggestTie,
+            icon: Icons.link,
+            label: l10n.suggestedTieAction,
           ),
-        if (showCreate)
+        if (widget.compact) ...[
           item(
-            menuContext,
-            action: _ConstellationOverflowAction.createHere,
-            icon: Icons.add,
-            label: l10n.constellationCreateHere,
+            context,
+            action: _ConstellationOverflowAction.filters,
+            icon: Icons.tune,
+            label: l10n.constellationFiltersOpen,
+            badge: cubit.hasActiveFilters,
           ),
-        item(
-          menuContext,
-          action: _ConstellationOverflowAction.filters,
-          icon: Icons.tune,
-          label: l10n.constellationFiltersOpen,
-          badge: cubit.hasActiveFilters,
-        ),
+          if (selection != null && cubit.canArrange)
+            item(
+              context,
+              action: _ConstellationOverflowAction.select,
+              icon: Icons.select_all,
+              label: l10n.constellationSelectMany,
+              checked: selection.state.selecting,
+            ),
+          if (widget.showCreate)
+            item(
+              context,
+              action: _ConstellationOverflowAction.createHere,
+              icon: Icons.add,
+              label: l10n.constellationCreateHere,
+            ),
+          if (widget.showMapActions) ...[
+            item(
+              context,
+              action: _ConstellationOverflowAction.layouts,
+              icon: Icons.history,
+              label: l10n.constellationLayoutHistory,
+            ),
+            item(
+              context,
+              action: _ConstellationOverflowAction.zoomIn,
+              icon: Icons.zoom_in,
+              label: l10n.constellationZoomIn,
+            ),
+            item(
+              context,
+              action: _ConstellationOverflowAction.zoomOut,
+              icon: Icons.zoom_out,
+              label: l10n.constellationZoomOut,
+            ),
+            item(
+              context,
+              action: _ConstellationOverflowAction.legend,
+              icon: Icons.legend_toggle,
+              label: widget.legendExpanded
+                  ? l10n.graphLegendClose
+                  : l10n.graphLegendOpen,
+            ),
+            if (selection != null && cubit.canArrange && !widget.arranging)
+              item(
+                context,
+                action: _ConstellationOverflowAction.arrange,
+                icon: Icons.open_with,
+                label: l10n.constellationArrangeEntry,
+              ),
+          ],
+        ],
+        // Both bars, in Map and List.
+        if (widget.peopleTagsEnabled)
+          item(
+            context,
+            action: _ConstellationOverflowAction.peopleTags,
+            icon: Icons.label_outline,
+            label: l10n.peopleTagsScreenTitle,
+          ),
       ],
-      onSelected: (action) {
-        switch (action) {
-          case _ConstellationOverflowAction.legend:
-            onToggleLegend();
-          case _ConstellationOverflowAction.select:
-            selection?.enterArranging();
-          case _ConstellationOverflowAction.createHere:
-            unawaited(_offerCreate(context, cubit: cubit, composer: composer));
-          case _ConstellationOverflowAction.filters:
-            unawaited(showConstellationFilterSheet(context, cubit: cubit));
-        }
-      },
     );
+    if (!context.mounted) return;
+    switch (action) {
+      case null:
+        await WidgetsBinding.instance.endOfFrame;
+        if (context.mounted) focus.requestFocus();
+      case _ConstellationOverflowAction.search:
+        search?.call();
+      case _ConstellationOverflowAction.suggestTie:
+        await suggestFieldTie(
+          context,
+          cubit,
+          fromId: cubit.viewerId,
+          fromName: cubit.viewer.shownName,
+        );
+      case _ConstellationOverflowAction.layouts:
+        await showConstellationLayoutHistorySheet(context, cubit: cubit);
+      case _ConstellationOverflowAction.zoomIn:
+        cubit.graphController.zoomIn();
+      case _ConstellationOverflowAction.zoomOut:
+        cubit.graphController.zoomOut();
+      case _ConstellationOverflowAction.legend:
+        widget.onToggleLegend();
+      case _ConstellationOverflowAction.select:
+        selection?.enterArranging(selecting: true);
+      case _ConstellationOverflowAction.arrange:
+        selection?.enterArranging();
+      case _ConstellationOverflowAction.createHere:
+        await _offerCreate(context, cubit: cubit, composer: composer);
+      case _ConstellationOverflowAction.filters:
+        await showConstellationFilterSheet(context, cubit: cubit);
+      case _ConstellationOverflowAction.peopleTags:
+        _openPeopleTags();
+    }
   }
 
   /// The kind menu, anchored at this button; the composer starts at the

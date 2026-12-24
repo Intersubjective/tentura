@@ -3,6 +3,16 @@ import 'package:tentura_server/domain/entity/beacon_room_record.dart';
 import 'package:tentura_server/domain/entity/beacon_activity_event_record.dart';
 import 'package:tentura_server/domain/entity/room_read_watermark_record.dart';
 
+/// Reserves a reusable room file path through publication. If the collector
+/// already claimed the path, the upload receives a fresh path instead.
+abstract interface class RoomFileUploadReservationPort
+    implements BeaconRoomRepositoryPort {
+  Future<T> withReservedFilePath<T>(
+    String key,
+    Future<T> Function(String path) uploadAndPublish,
+  );
+}
+
 abstract class BeaconRoomRepositoryPort {
   Future<Map<String, String>> attachmentsJsonByMessageIds(
     Iterable<String> messageIds,
@@ -25,6 +35,9 @@ abstract class BeaconRoomRepositoryPort {
     required Duration window,
   });
 
+  /// Delete an authorized message and retire unreferenced media atomically,
+  /// joining the caller's transaction when open. Post roots use their parent
+  /// lifecycle.
   Future<void> deleteRoomMessage({required String messageId});
 
   Future<BeaconParticipantRecord?> findParticipant({
@@ -120,6 +133,14 @@ abstract class BeaconRoomRepositoryPort {
     required String viewerUserId,
   });
 
+  /// Attribute only the targeted room write: the client send key for an
+  /// insert, the room ID for a poll or Baton, or the message ID for an edit.
+  Future<T> withAgentMessageWrite<T>({
+    required String grantId,
+    required ({String id, bool isEdit}) target,
+    required Future<T> Function() write,
+  });
+
   // DORMANT(item-threads): threadItemId on room-message port methods; always null in production (General is thread_item_id IS NULL).
   // Rooms are General-only (guard: beacon_room_message_general_only_guard, DiscussionScopeDisabledException); thread_item_id is always NULL for new rows. Do not design for this path. See #192.
   Future<BeaconRoomMessageRecord> insertRoomMessage({
@@ -212,6 +233,24 @@ abstract class BeaconRoomRepositoryPort {
     String beaconId,
   );
 
+  /// Discussion messages that carry an active Baton or a Poll, by message id.
+  Future<List<RoomLink>> roomLinks({
+    required String beaconId,
+    required String viewerId,
+    required RoomLinkKind kind,
+    required int limit,
+    String? after,
+  });
+
+  Future<List<Map<String, Object?>>> listMessageHistory({
+    required String beaconId,
+    required String viewerUserId,
+    String? threadItemId,
+    RoomMessageCursor? before,
+    String? messageId,
+    int limit = 50,
+  });
+
   Future<List<Map<String, Object?>>> listMessagesEnriched({
     required String beaconId,
     required String viewerUserId,
@@ -247,6 +286,15 @@ abstract class BeaconRoomRepositoryPort {
   /// update, newest first. The update's author is not listed; a Request
   /// without an update has no readers.
   Future<List<RoomReadWatermarkRecord>> latestUpdateReaders(String beaconId);
+
+  /// Records a Post recipient's first General fetch, at the newest message
+  /// on the returned page. Leaves an existing watermark alone and publishes
+  /// a participant update only if the recipient was not already opened.
+  Future<void> recordPostFirstOpen({
+    required String beaconId,
+    required String userId,
+    required DateTime at,
+  });
 
   Future<DateTime> markBeaconRoomSeen({
     required String userId,

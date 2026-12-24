@@ -9,6 +9,7 @@ import 'package:tentura_server/domain/port/image_object_gc_port.dart';
 import 'package:tentura_server/domain/port/image_repository_port.dart';
 import 'package:tentura_server/domain/port/upload_quota_repository_port.dart';
 import 'package:tentura_server/domain/room/room_attachment_storage_key.dart';
+import 'package:tentura_server/domain/util/image_object_key.dart';
 import 'package:tentura_server/utils/id.dart';
 import 'package:tentura_server/utils/read_uint8_stream_with_limit.dart';
 
@@ -51,7 +52,7 @@ class ImageRepository implements ImageRepositoryPort {
         .filter((e) => e.id(UuidValue.fromString(id)))
         .getSingle();
     return _remoteStorageService.getObject(
-      _getImagePath(authorId: image.authorId, imageId: id),
+      imageObjectKey(image.authorId, id),
     );
   }
 
@@ -74,7 +75,7 @@ class ImageRepository implements ImageRepositoryPort {
     final imageId = imageModel.id.uuid;
     try {
       await _remoteStorageService.putObject(
-        _getImagePath(authorId: authorId, imageId: imageId),
+        imageObjectKey(authorId, imageId),
         Stream.value(buffered),
       );
     } catch (_) {
@@ -130,7 +131,7 @@ class ImageRepository implements ImageRepositoryPort {
         .filter((e) => e.id(UuidValue.fromString(imageId)))
         .delete();
     await _remoteStorageService.removeObject(
-      _getImagePath(authorId: authorId, imageId: imageId),
+      imageObjectKey(authorId, imageId),
     );
   }
 
@@ -139,7 +140,7 @@ class ImageRepository implements ImageRepositoryPort {
     required String imageId,
     required String authorId,
   }) => _database.customUpdate(
-    r'DELETE FROM public.image WHERE id = $1::uuid AND author_id = $2',
+    r'DELETE FROM public.image WHERE id = $1::uuid AND owner_id = $2',
     variables: [Variable<String>(imageId), Variable<String>(authorId)],
     updateKind: UpdateKind.delete,
   );
@@ -160,7 +161,7 @@ class ImageRepository implements ImageRepositoryPort {
   Future<List<String>> listOwnedIds({required String authorId}) async {
     final rows = await _database
         .customSelect(
-          r'SELECT id FROM public.image WHERE author_id = $1',
+          r'SELECT id FROM public.image WHERE owner_id = $1',
           variables: [Variable<String>(authorId)],
         )
         .get();
@@ -198,9 +199,4 @@ class ImageRepository implements ImageRepositoryPort {
     final value = row.data[column];
     return value is UuidValue ? value.uuid : value.toString();
   }
-
-  static String _getImagePath({
-    required String authorId,
-    required String imageId,
-  }) => '$kImagesPath/$authorId/$imageId.$kImageExt';
 }

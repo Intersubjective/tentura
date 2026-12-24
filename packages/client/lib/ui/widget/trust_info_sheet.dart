@@ -8,9 +8,6 @@ import 'package:tentura/features/graph/ui/widget/graph_legend_mode.dart';
 Future<void> showTrustInfoSheet(BuildContext context) =>
     showTenturaAdaptiveSheet<void>(
       context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      useSafeArea: true,
       builder: (ctx) {
         final l10n = L10n.of(ctx)!;
         final tt = ctx.tt;

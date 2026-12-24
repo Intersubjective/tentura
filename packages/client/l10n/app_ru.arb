@@ -1,5 +1,32 @@
 {
+  "requestHelpersLabel": "Помощники",
+  "requestReachLabel": "Охват",
+  "requestStepNotSet": "Не задан",
+  "requestReachForwardedTo": "{count, plural, one{Отправлено {count} человеку} few{Отправлено {count} людям} many{Отправлено {count} людям} other{Отправлено {count} людям}}",
+  "requestReachNotSent": "Ещё никому не отправлен",
+  "requestReachLiveInField": "Виден в Поле",
+  "requestPinnedFacts": "Закреплено · {count}",
+  "requestHelpersNoneYet": "Пока нет — примите отклик",
+  "requestYouBackupOffers": "{count, plural, one{{count} резервный отклик} few{{count} резервных отклика} many{{count} резервных откликов} other{{count} резервного отклика}}",
+  "requestYouBatonAsks": "{count, plural, one{{count} просьба в обсуждении} few{{count} просьбы в обсуждении} many{{count} просьб в обсуждении} other{{count} просьбы в обсуждении}}",
+  "requestCloseAction": "Закрыть запрос…",
+  "requestFinalCheckLoadFailed": "Не удалось загрузить итоги",
   "@@locale": "ru",
+  "requestOfferToReviewEyebrow": "{count, plural, one{Отклик на рассмотрении · {count}} other{Отклики на рассмотрении · {count}}}",
+  "requestOffersMoreReviewAll": "Ещё {count} · Все отклики",
+  "requestOfferAdmissionNote": "После принятия человек попадёт в обсуждение запроса",
+  "requestOfferNoLongerAvailable": "Отклик отозван",
+  "requestOfferAlreadyDecided": "На этот отклик уже ответили",
+  "requestOfferDecisionClosed": "Запрос больше не принимает отклики",
+  "requestOfferNext": "Следующий отклик",
+  "requestOffersReadFailed": "Не удалось загрузить отклики",
+  "requestOffersToReviewSection": "Отклики",
+  "requestHelpersSection": "Помощники",
+  "requestShowAll": "Показать все",
+  "requestShowInField": "Показать в Поле",
+  "requestHelpersReadFailed": "Не удалось обновить список помощников",
+  "requestForwardsReadFailed": "Не удалось загрузить пересылки",
+  "requestBackupOfferAttentionFailed": "Не удалось проверить, какие резервные отклики ждут ответа",
   "appTitle": "Тентура",
   "@appTitle": {
     "context": "App"
@@ -173,9 +200,14 @@
   "@invitationSingleUseBody": {
     "context": "Contacts"
   },
-  "invitationPendingWaiting": "Ожидает",
-  "@invitationPendingWaiting": {
-    "context": "FriendsScreen"
+  "invitePendingCreatedAgo": "Ссылка-приглашение создана {age}",
+  "@invitePendingCreatedAgo": {
+    "description": "Creation age of a pending invitation link",
+    "placeholders": {"age": {"type": "String"}}
+  },
+  "inviteEditName": "Изменить имя",
+  "@inviteEditName": {
+    "description": "Menu action to rename a pending invitation"
   },
   "invitationAddresseeEditTitle": "Изменить имя в приглашении",
   "@invitationAddresseeEditTitle": {
@@ -337,6 +369,10 @@
   "@invitationsSectionSubtitle": {
     "context": "FriendsScreen"
   },
+  "peopleDetailHintTitle": "Выберите человека",
+  "peopleDetailHintBody": "Здесь появятся профиль и действия",
+  "peopleRootSubtitle": "{trusted} {trusted, plural, one{доверенный} few{доверенных} many{доверенных} other{доверенного}} · {newCount} {newCount, plural, one{новый} few{новых} many{новых} other{нового}}",
+  "friendsHowTrustWorks": "Как устроено доверие",
   "friendsTitle": "Доверенные",
   "@friendsTitle": {
     "context": "FriendsScreen"
@@ -351,6 +387,10 @@
   },
   "friendsPeopleSectionNew": "Новые",
   "@friendsPeopleSectionNew": {
+    "context": "FriendsScreen"
+  },
+  "friendsPeopleSectionTrusted": "Доверенные",
+  "@friendsPeopleSectionTrusted": {
     "context": "FriendsScreen"
   },
   "friendsPeopleNewReasonInvite": "Принял ваше приглашение · {relative}",
@@ -371,7 +411,7 @@
       }
     }
   },
-  "friendsPeopleNewReasonMutual": "Взаимное доверие · с {relative}",
+  "friendsPeopleNewReasonMutual": "Взаимное доверие · {relative}",
   "@friendsPeopleNewReasonMutual": {
     "context": "FriendsScreen",
     "placeholders": {
@@ -485,19 +525,19 @@
   },
   "confirmInvitationRemovalTitle": "Удалить приглашение?",
   "@confirmInvitationRemovalTitle": {
-    "context": "InvitationRemoveDialog"
+    "context": "Pending invite removal confirmation"
   },
   "confirmInvitationRemovalBody": "Ссылка перестанет работать.",
   "@confirmInvitationRemovalBody": {
-    "context": "InvitationRemoveDialog"
+    "context": "Pending invite removal confirmation"
   },
   "buttonRemoveInvite": "Удалить",
   "@buttonRemoveInvite": {
-    "context": "InvitationRemoveDialog: destructive action; same verb as confirmInvitationRemovalTitle"
+    "context": "Pending invite removal confirmation: destructive action; same verb as confirmInvitationRemovalTitle"
   },
   "buttonKeepInvite": "Оставить приглашение",
   "@buttonKeepInvite": {
-    "context": "InvitationRemoveDialog"
+    "context": "Pending invite removal confirmation"
   },
   "confirmBeaconRemoval": "Вы уверены, что хотите удалить этот запрос?",
   "@confirmBeaconRemoval": {
@@ -505,7 +545,7 @@
   },
   "confirmBeaconClose": "Вы уверены, что хотите закрыть этот запрос?",
   "@confirmBeaconClose": {
-    "context": "BeaconCloseConfirmDialog"
+    "context": "My Work Request close confirmation"
   },
   "beaconsTitle": "Запросы",
   "@beaconsTitle": {
@@ -756,6 +796,13 @@
     "context": "BeaconCreateScreen"
   },
   "beaconCopyOfTitle": "Копия: {title}",
+  "copyExistingAction": "Скопировать существующий",
+  "copySourcePickerTitle": "Выберите источник",
+  "copySourcePickerMyActive": "Мои активные",
+  "copySourcePickerFromOthers": "От других",
+  "copySourcePickerArchive": "Архив",
+  "copySourcePickerNoRequests": "Нет запросов для копирования",
+  "copySourcePickerNoPosts": "Нет постов для копирования",
   "beaconCopiedFromBanner": "Скопировано из «{title}»",
   "beaconCreateLeaveTitle": "Сохранить черновик?",
   "beaconCreateLeaveBody": "Его можно будет дописать позже в черновиках.",
@@ -783,11 +830,11 @@
   },
   "confirmBeaconPublishing": "Вы уверены, что хотите опубликовать этот запрос?",
   "@confirmBeaconPublishing": {
-    "context": "BeaconPublishDialog"
+    "context": "Request publication confirmation"
   },
   "confirmBeaconPublishingHint": "После публикации запроса изменения будут невозможны. Вы уверены, что хотите опубликовать этот запрос?",
   "@confirmBeaconPublishingHint": {
-    "context": "BeaconPublishDialog"
+    "context": "Request publication confirmation"
   },
   "submitComplaint": "Отправить жалобу",
   "@submitComplaint": {
@@ -877,7 +924,7 @@
   },
   "topicRemovalMessage": "Тема {contextName} будет удалена из вашего списка!",
   "@topicRemovalMessage": {
-    "context": "ContextRemoveDialog",
+    "context": "Topic removal confirmation",
     "placeholders": {
       "contextName": {
         "type": "String"
@@ -890,13 +937,14 @@
   },
   "confirmFriendRemoval": "Перестать доверять пользователю {profileTitle}?",
   "@confirmFriendRemoval": {
-    "context": "FriendRemoveDialog",
+    "context": "Stop trusting confirmation",
     "placeholders": {
       "profileTitle": {
         "type": "String"
       }
     }
   },
+  "confirmMapInvite": "Примите приглашение, и вы будете на карте пользователя {name}.",
   "confirmFriendAccept": "Принять приглашение в друзья?",
   "@confirmFriendAccept": {
     "context": "FriendAcceptInvitationDialog"
@@ -923,8 +971,8 @@
   "inviteLapsedTitle": "Запрос закрыт",
   "inviteLapsedExistingBody": "{name} пригласил вас в запрос «{requestTitle}», но он уже закрыт.",
   "inviteLapsedSignupBody": "{name} пригласил вас в запрос «{requestTitle}», но он уже закрыт. Вам по-прежнему рады в Тентуре, и теперь вы на связи с {name}.",
-  "tapToChooseLocation": "Нажмите, чтобы выбрать место",
-  "@tapToChooseLocation": {
+  "chooseLocationTitle": "Выбор места",
+  "@chooseLocationTitle": {
     "context": "ChooseLocationDialog"
   },
   "chooseLocationMapLoading": "Загрузка карты…",
@@ -943,7 +991,7 @@
   "@chooseLocationSearchFailed": {
     "context": "ChooseLocationDialog"
   },
-  "chooseLocationSearchUnavailable": "Поиск адреса сейчас недоступен. Нажмите на карту, чтобы поставить метку.",
+  "chooseLocationSearchUnavailable": "Поиск адреса сейчас недоступен. Можно поставить метку на карте.",
   "@chooseLocationSearchUnavailable": {
     "context": "ChooseLocationDialog"
   },
@@ -1275,10 +1323,6 @@
   "@constellationNeedUnspecified": {
     "context": "ConstellationRequestLabel"
   },
-  "constellationUnspecified": "Не указано",
-  "@constellationUnspecified": {
-    "context": "ConstellationRequestPreviewSheet"
-  },
   "constellationCoverageBackupsWelcome": "Резервная помощь приветствуется",
   "@constellationCoverageBackupsWelcome": {
     "context": "ConstellationRequestLabel"
@@ -1348,6 +1392,9 @@
   "@constellationPersonHideRequests": {
     "context": "GraphPersonContextPanel"
   },
+  "constellationPersonSharedTitle": "Общие запросы",
+  "constellationPersonSharedCaption": "Запросы, в которых вы участвуете вместе. Предложения помощи, пересылки и общие посты здесь не показаны.",
+  "constellationPersonSharedMore": "Общих запросов может быть больше. Открыть профиль",
   "constellationPersonItemsActive": "Активные",
   "constellationPersonItemsClosed": "Закрытые",
   "constellationPersonItemsHidden": "Скрытые",
@@ -1368,6 +1415,10 @@
   "constellationForwardTreeReplay": "Повторить",
   "constellationForwardTreeArrangeAsTree": "Расположить как дерево",
   "constellationForwardTreeRestoreLayout": "Восстановить расположение",
+  "constellationLayersOff": "Все слои выключены",
+  "@constellationLayersOff": {
+    "context": "ConstellationTextView"
+  },
   "constellationEmptyFiltered": "Нет запросов по этим фильтрам",
   "@constellationEmptyFiltered": {
     "context": "ConstellationFilterBar"
@@ -1626,7 +1677,11 @@
   },
   "profileOverflowEdit": "Редактировать профиль",
   "@profileOverflowEdit": {
-    "context": "ProfileAppBar"
+    "context": "ProfileBody"
+  },
+  "profileBioEmptyPrompt": "Расскажите немного о себе",
+  "@profileBioEmptyPrompt": {
+    "context": "ProfileBody"
   },
   "tooltipShareCode": "Показать QR-код и ссылку",
   "@tooltipShareCode": {
@@ -1644,6 +1699,7 @@
   "@tooltipNextImage": {
     "context": "Tooltip"
   },
+  "photoCollageMore": "Ещё {count} фото",
   "tooltipClearLocation": "Очистить место",
   "@tooltipClearLocation": {
     "context": "Tooltip"
@@ -1735,11 +1791,19 @@
   "@profileSharedBeaconsCoHelpOfferedSection": {
     "context": "Profile — co-helped beacons section header"
   },
+  "profileSharedSeeAll": "Все",
+  "@profileSharedSeeAll": {
+    "context": "Profile — opens the full list of involved Requests"
+  },
+  "profileMutualTrustRetry": "Повторить",
+  "@profileMutualTrustRetry": {
+    "context": "Profile — retry loading mutual trust"
+  },
   "showMutualFriends": "Показать взаимное доверие",
   "@showMutualFriends": {
     "context": "Profile"
   },
-  "noMutualFriends": "Нет взаимного доверия",
+  "noMutualFriends": "Пока нет взаимного доверия",
   "@noMutualFriends": {
     "context": "Profile"
   },
@@ -1962,6 +2026,14 @@
   "@settingsSectionApp": {
     "context": "SettingsScreen"
   },
+  "settingsPrivacyPolicy": "Политика конфиденциальности",
+  "@settingsPrivacyPolicy": {
+    "context": "SettingsScreen"
+  },
+  "settingsAiAssistantTerms": "Условия для ИИ-помощников",
+  "@settingsAiAssistantTerms": {
+    "context": "SettingsScreen"
+  },
   "settingsSectionDanger": "Опасная зона",
   "@settingsSectionDanger": {
     "context": "SettingsScreen"
@@ -2029,11 +2101,41 @@
   },
   "signInsAndAccess": "Входы и доступы",
   "connectedAssistants": "Подключённые ассистенты",
+  "assistantConnectionGuide": "Как подключить ассистента",
+  "assistantConnectionHint": "В разделе «Входы и доступы» можно подключить ассистента.",
   "assistantGrantEmpty": "Нет активных ассистентов",
   "assistantGrantConnect": "Подключите ассистента, указав в его настройках адрес подключения: {url}",
+  "assistantOnboardingTitle": "Приведите свою сеть в Тентуру",
+  "assistantOnboardingExplanation": "Подключите ИИ-ассистента, и он предложит, кого пригласить, и подготовит личные приглашения на вашу проверку.",
+  "assistantOnboardingShowSteps": "Показать шаги",
+  "assistantOnboardingLater": "Позже",
+  "assistantOnboardingChoose": "Выберите ассистента",
+  "assistantOnboardingClaude": "Claude",
+  "assistantOnboardingClaudeCode": "Claude Code",
+  "assistantOnboardingUnlisted": "Моего ассистента нет в списке",
+  "assistantOnboardingClaudeSteps": "1. Откройте «Настройки», затем «Коннекторы» и выберите «Добавить свой коннектор».\n2. Вставьте адрес подключения: {url}\n3. Войдите в Тентуру и подтвердите доступ.",
+  "assistantOnboardingClaudeCodeSteps": "1. В терминале выполните: claude mcp add --transport http {server} {url}\n2. В Claude Code выполните /mcp и войдите в Тентуру.\n3. Подтвердите доступ.",
+  "assistantOnboardingUnlistedGuidance": "Скопируйте запрос ниже и настройте всё вручную.",
+  "assistantOnboardingConnected": "Уже подключён: {name}",
+  "assistantOnboardingPrompt": "Помоги мне пригласить людей в Тентуру для дела, которым мы уже занимаемся. По моей переписке предложи первый круг участников и подготовь личные приглашения без отправки. Помоги организовать тех, кого я приглашу, и начать совместную работу.",
+  "assistantOnboardingCopy": "Скопировать запрос",
+  "assistantOnboardingManual": "Настроить вручную",
   "assistantGrantUnnamed": "Ассистент без названия",
   "assistantGrantVerified": "Проверен",
   "assistantGrantUnverified": "Не проверен",
+  "helpTagVisibilityForward": "Те, кому видны ваш профиль и этот запрос, увидят, что его переслали именно вы.",
+  "helpTagVisibilityConfirmation": "Те, кому видны твой профиль и этот запрос, увидят, что помощь подтвердил именно ты.",
+  "helpTagVisibilityConfirmationAnonymous": "Твоё имя не будет видно в подтверждении помощи.",
+  "closureAttributionShowName": "Показать моё имя",
+  "closureAttributionAnonymous": "Анонимно",
+  "helpTagVisibilityLink": "Кто это видит",
+  "helpTagVisibilityPerson": "Те, кому виден ваш профиль, увидят ваше имя.",
+  "helpTagVisibilityBeacon": "Запрос виден только тем, у кого есть доступ к его содержанию.",
+  "helpTagVisibilityFallback": "Вместо скрытого имени будет «кто-то из вашей сети», а вместо скрытого запроса — «запрос, к которому у вас нет доступа».",
+  "forwardPreapproveOption": "Принять, когда предложат помощь",
+  "forwardPreapproved": "Предварительно одобрено",
+  "forwardPreapprovalRevoke": "Отозвать предварительное одобрение",
+  "assistantGrantPreapprovalCount": "{count, plural, one{{count} действующее предварительное одобрение} few{{count} действующих предварительных одобрения} other{{count} действующих предварительных одобрений}}",
   "assistantGrantRevoked": "Отозванные",
   "assistantGrantPermissions": "Разрешения",
   "assistantGrantConfirmation": "Подтверждение",
@@ -2050,6 +2152,15 @@
   "assistantGrantRevoke": "Отозвать",
   "assistantGrantRevokeTitle": "Отозвать доступ ассистента?",
   "assistantGrantRevokeBody": "Ассистент потеряет доступ к вашей учётной записи.",
+  "assistantActivityTitle": "Действия",
+  "assistantActivityEmpty": "Действий пока нет",
+  "assistantActivityCannotUndo": "Нельзя отменить",
+  "assistantActivityUndone": "Отменено",
+  "assistantActivityRemovedPerson": "Удалённый человек",
+  "assistantActivityShowMore": "Показать ещё",
+  "assistantActivityUnnamedEffect": "Элемент без названия",
+  "assistantActivityUndo": "Отменить",
+  "assistantActivityUndoTitle": "Отменить это действие?",
   "assistantGrantScopeRead": "Читать данные в Тентуре",
   "assistantGrantScopeProfile": "Редактировать профиль",
   "assistantGrantScopeDiscussionsRead": "Читать обсуждения",
@@ -2285,7 +2396,7 @@
   "@inboxWatchingEmptyCalm": {
     "context": "InboxScreen"
   },
-  "inboxWatchingEmptyHint": "Нажмите «Следить» на запросе, чтобы видеть здесь его обновления, не предлагая помощь.",
+  "inboxWatchingEmptyHint": "Выберите «Следить» на запросе, чтобы видеть здесь его обновления, не предлагая помощь.",
   "@inboxWatchingEmptyHint": {
     "context": "InboxScreen"
   },
@@ -2304,15 +2415,32 @@
     },
     "description": "Accessibility label for the My Work nav icon obligation count badge"
   },
-  "activityPromptCollapsedBatch": "{count, plural, one{1 человек присоединился по вашим приглашениям — настройте доступ} few{{count} человека присоединились по вашим приглашениям — настройте доступ} many{{count} человек присоединились по вашим приглашениям — настройте доступ} other{{count} человек присоединились по вашим приглашениям — настройте доступ}}",
-  "@activityPromptCollapsedBatch": {
-    "context": "UpdatesFeedPane",
+  "activityPromptCollapsedTitle": "{count, plural, one{Настройте доступ для {count} человека} few{Настройте доступ для {count} человек} many{Настройте доступ для {count} человек} other{Настройте доступ для {count} человека}}",
+  "@activityPromptCollapsedTitle": {
     "placeholders": {
       "count": {
         "type": "int"
       }
     }
   },
+  "activityPromptCollapsedMeta": "По вашим приглашениям",
+  "activityPromptSingleTitle": "{name} теперь с нами по вашему приглашению",
+  "@activityPromptSingleTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "activityPromptSingleMeta": "Настройте, что увидит {name}",
+  "@activityPromptSingleMeta": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "activityPromptSetupAccess": "Настроить доступ",
   "inboxTabRejectedEmpty": "Нет убранных запросов и постов",
   "@inboxTabRejectedEmpty": {
     "context": "InboxScreen"
@@ -2381,12 +2509,21 @@
   "@actionWatch": {
     "context": "InboxItemTile"
   },
+  "actionWatchExplanation": "Следите за обновлениями, не предлагая помощь",
+  "@actionWatchExplanation": {
+    "context": "BeaconOverflowMenu"
+  },
+  "followForwarderDisclosure": "Тот, кто переслал вам запрос, увидит статус «{status}».",
+  "@followForwarderDisclosure": {
+    "context": "BeaconViewScreen",
+    "placeholders": {
+      "status": {
+        "type": "String"
+      }
+    }
+  },
   "inboxProvenanceCollapse": "Свернуть",
   "@inboxProvenanceCollapse": {
-    "context": "InboxItemTile"
-  },
-  "inboxCardOpenBeacon": "Переслать",
-  "@inboxCardOpenBeacon": {
     "context": "InboxItemTile"
   },
   "inboxDeadlineEnded": "Завершён",
@@ -2723,6 +2860,8 @@
   "@shareDialogShowQr": {
     "context": "ShareCodeDialog on wider windows: reveals the QR code hidden behind the link"
   },
+  "forwardInviteDiscardTitle": "Ссылкой не поделились — удалить её?",
+  "forwardInviteDiscardConfirm": "Удалить",
   "forwardInviteCreatedHint": "Приглашение создано — найдёте его во вкладке «Приглашения»",
   "@forwardInviteCreatedHint": {
     "context": "ForwardBeaconScreen"
@@ -2792,23 +2931,37 @@
   "@forwardScopeInvolvedHintPost": {
     "context": "ForwardBeaconScreen"
   },
-  "myWorkFilterAll": "Все",
-  "@myWorkFilterAll": {
-    "context": "MyWorkScreen"
+  "myWorkSummaryNeedsYou": "{count, plural, one{{count} запрос требует внимания} few{{count} запроса требуют внимания} many{{count} запросов требуют внимания} other{{count} запроса требуют внимания}}",
+  "@myWorkSummaryNeedsYou": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
-  "myWorkFilterAuthored": "Мои",
-  "@myWorkFilterAuthored": {
-    "context": "MyWorkScreen"
+  "myWorkSummaryInProgress": "{count, plural, one{{count} запрос в работе} few{{count} запроса в работе} many{{count} запросов в работе} other{{count} запроса в работе}}",
+  "@myWorkSummaryInProgress": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
-  "myWorkFilterHelpOffered": "Помощь предложена",
-  "@myWorkFilterHelpOffered": {
-    "context": "MyWorkScreen"
+  "myWorkSummaryFinished": "{count, plural, one{{count} запрос завершён} few{{count} запроса завершено} many{{count} запросов завершено} other{{count} запроса завершено}}",
+  "@myWorkSummaryFinished": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
-  "myWorkFilterHelpOfferedChip": "Помогаю",
-  "@myWorkFilterHelpOfferedChip": {
-    "context": "MyWorkScreen",
-    "description": "Короткая подпись фильтра в верхней панели на узких экранах (#1107); в меню — myWorkFilterHelpOffered."
-  },
+  "myWorkFilterHelping": "Помогаю",
+  "myWorkFilterCreatedByMe": "Созданы мной",
+  "myWorkFilterAllRequests": "Все запросы",
+  "myWorkFilterSortTitle": "Фильтры и сортировка",
+  "myWorkSortSectionLabel": "Сортировка",
+  "myWorkShowSectionLabel": "Показать",
+  "myWorkScopeNone": "Без ограничения",
   "myWorkFilterArchived": "Архив",
   "@myWorkFilterArchived": {
     "context": "MyWorkScreen"
@@ -2833,10 +2986,6 @@
   "@myWorkSortAlphabetical": {
     "context": "MyWorkScreen"
   },
-  "myWorkSortMenuTooltip": "Изменить сортировку",
-  "@myWorkSortMenuTooltip": {
-    "context": "MyWorkScreen"
-  },
   "myWorkFilterMenuTooltip": "Фильтр списка",
   "@myWorkFilterMenuTooltip": {
     "context": "MyWorkScreen"
@@ -2857,13 +3006,16 @@
   "@myWorkEmptyArchived": {
     "context": "MyWorkScreen"
   },
-  "myWorkShowingArchived": "Показаны архивные запросы",
-  "@myWorkShowingArchived": {
-    "context": "MyWorkScreen"
-  },
-  "myWorkShowActive": "Показать активные",
-  "@myWorkShowActive": {
-    "context": "MyWorkScreen"
+  "myWorkOpenChat": "Открыть обсуждение",
+  "myWorkViewOffer": "Посмотреть предложение",
+  "myWorkOfferSentWaiting": "Предложение отправлено · Ожидается ответ от {name}",
+  "myWorkEditedAgo": "Изменено {age}",
+  "myWorkArchivedMessage": "Запрос перенесён в архив",
+  "myWorkArchivedAuthoredRole": "Ваш запрос",
+  "myWorkArchivedHelpingRole": "Вы помогали",
+  "myWorkArchivedIntro": "Архивные запросы скрыты из рабочего списка.",
+  "@myWorkArchivedIntro": {
+    "description": "Muted introduction above the archived Requests list."
   },
   "myWorkEmptyAuthoredBody": "Здесь появятся запросы, которые вы создадите.",
   "@myWorkEmptyAuthoredBody": {
@@ -2910,21 +3062,9 @@
   "@myWorkEmptyActiveCreateCta": {
     "context": "MyWorkScreen"
   },
-  "myWorkEmptyActiveInboxCta": "Перейти в активность",
-  "@myWorkEmptyActiveInboxCta": {
-    "context": "MyWorkScreen"
-  },
+  "myWorkEmptyBrowsePosts": "Посмотреть посты",
   "myWorkEmptyDraftsShortcut": "Черновики ({count})",
   "@myWorkEmptyDraftsShortcut": {
-    "context": "MyWorkScreen",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "myWorkEmptyArchiveShortcut": "Архив ({count})",
-  "@myWorkEmptyArchiveShortcut": {
     "context": "MyWorkScreen",
     "placeholders": {
       "count": {
@@ -3273,7 +3413,7 @@
   "@beaconTimingNoneHint": {
     "description": "Helper subtitle for the no-date timing mode"
   },
-  "beaconTimingPickDate": "Нажмите, чтобы выбрать",
+  "beaconTimingPickDate": "Выберите дату",
   "@beaconTimingPickDate": {
     "description": "Hint on the timing picker field before a date is chosen"
   },
@@ -3282,6 +3422,37 @@
     "description": "Screen reader label for beacon location on My Work card",
     "placeholders": {
       "place": {
+        "type": "String"
+      }
+    }
+  },
+  "myWorkMoreDecisions": "Ещё {count}",
+  "@myWorkMoreDecisions": {"placeholders": {"count": {"type": "int"}}},
+  "myWorkReviewOffer": "Проверить предложение",
+  "myWorkNoOffersYet": "Пока нет предложений",
+  "myWorkReviewOffers": "Проверить предложения ({count})",
+  "@myWorkReviewOffers": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "myWorkMoreOffers": "{count, plural, one{+{count} предложение} few{+{count} предложения} many{+{count} предложений} other{+{count} предложения}}",
+  "@myWorkMoreOffers": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "myWorkOfferedHelpLine": "{name} предложил(а) помощь · {age}",
+  "@myWorkOfferedHelpLine": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "age": {
         "type": "String"
       }
     }
@@ -3306,6 +3477,9 @@
   "@myWorkObligationOfferMissing": {
     "context": "MyWorkScreen"
   },
+  "activityDismissRowLabel": "Скрыть: {headline}",
+  "activityWaitingForYourAnswer": "ожидает ваш ответ",
+  "activityInviteAcceptedMeta": "Теперь вы на связи",
   "activityForwardOutcomeHelping": "Вы предложили помощь",
   "@activityForwardOutcomeHelping": {
     "context": "InboxScreen"
@@ -3362,6 +3536,8 @@
   "@activityForYouTitle": {
     "context": "InboxScreen"
   },
+  "activitySubtitleForYou": "{count, plural, one{{count} запись для вас} few{{count} записи для вас} many{{count} записей для вас} other{{count} записи для вас}}",
+  "activitySubtitleUpdates": "{count, plural, one{{count} обновление} few{{count} обновления} many{{count} обновлений} other{{count} обновления}}",
   "activityNewItemsPill": "{count, plural, one{{count} новое} few{{count} новых} many{{count} новых} other{{count} новых}} ↑",
   "@activityNewItemsPill": {
     "context": "InboxScreen",
@@ -3388,15 +3564,6 @@
   "@notificationHistoryScreenTitle": {
     "description": "Заголовок экрана истории уведомлений (#1067)",
     "context": "UpdatesScreen"
-  },
-  "activityWatchingDigest": "{count, plural, one{Обновился {count} запрос, за которым вы следите} few{Обновились {count} запроса, за которыми вы следите} many{Обновились {count} запросов, за которыми вы следите} other{Обновились {count} запроса, за которыми вы следите}}",
-  "@activityWatchingDigest": {
-    "context": "InboxScreen",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
   },
   "activityEventMore": "{count, plural, one{ещё {count}} few{ещё {count}} many{ещё {count}} other{ещё {count}}}",
   "@activityEventMore": {
@@ -3498,6 +3665,8 @@
   "@beaconViewUnavailableBody": {
     "context": "BeaconViewScreen"
   },
+  "postViewUnavailableTitle": "Пост недоступен",
+  "postViewUnavailableBody": "Не удалось загрузить этот пост. Возможно, он удалён или у вашего аккаунта нет доступа.",
   "beaconViewLoadErrorBody": "При загрузке запроса произошла ошибка. Проверьте подключение и повторите попытку.",
   "@beaconViewLoadErrorBody": {
     "context": "BeaconViewScreen"
@@ -3875,10 +4044,16 @@
   "labelBeaconTabLog": "Журнал",
   "labelBeaconTabNow": "Обзор",
   "labelBeaconTabChat": "Обсуждение",
+  "requestDiscussionPaneTitle": "Обсуждение",
+  "requestDiscussionOnlyYou": "Пока только вы",
+  "requestQuestionsAudience": "Доступ к запросу не всегда даёт доступ к вопросам",
+  "requestQuestionsEmptyTitle": "Вопросов пока нет",
+  "requestQuestionsEmptyBody": "Вопросы и ответы здесь видны только тем, у кого есть доступ к вопросам.",
+  "requestChildRequestsNone": "пока нет",
+  "requestChildRequestsCreate": "Создать",
   "beaconChildRequestsTitle": "Дочерние запросы",
   "beaconCreateChildRequest": "Создать дочерний запрос",
   "beaconChildCommandConflict": "Не удалось отправить запрос. Попробуйте ещё раз.",
-  "beaconChildRequestsEmpty": "Дочерних запросов пока нет",
   "beaconChildRequestsActiveTitle": "Активные",
   "beaconChildRequestsFinishedTitle": "Завершённые",
   "beaconChildRequestsDeletedTitle": "Удалённые",
@@ -4043,7 +4218,6 @@
   "@myWorkUnarchive": {
     "context": "MyWorkScreen"
   },
-  "beaconPeopleLensActiveHelpersHeading": "Активные помощники",
   "beaconPeopleLensWillingToHelpHeading": "Готовы помочь",
   "beaconPeopleLensNotFittingHeading": "Отклонённые предложения",
   "beaconHudActMarkEnoughHelp": "Помощи хватает",
@@ -4062,7 +4236,7 @@
   "beaconHudConfirmCloseNowBlockedBody": "«Закрыть сейчас» станет доступно, когда все нужные участники отметят итоги или пропустят этот шаг.",
   "beaconHudConfirmCloseNowAction": "Закрыть сейчас",
   "beaconHudConfirmChangeLaterInStatus": "Изменить позже в «Статус запроса»",
-  "beaconStatusSheetAdvancedHint": "Расширенные изменения; большинству авторов достаточно кнопки выше.",
+  "beaconStatusSheetAdvancedHint": "Расширенные изменения. Для обычных изменений используйте основное действие в запросе.",
   "beaconStatusRowOutcomeDraft": "Черновик до публикации",
   "beaconStatusRowOutcomeOpen": "Запрос принимает новые предложения",
   "beaconStatusRowOutcomeMoreHelp": "Просит сеть о дополнительных откликах",
@@ -4092,7 +4266,6 @@
   "beaconHudNeedsResponse": "Нужен ответ",
   "beaconHudWaitingForReviews": "Ждём итогов от участников",
   "beaconCtaEditHelpOffer": "Изменить предложение помощи",
-  "beaconCtaReadOnly": "Только просмотр",
   "beaconHeaderWatch": "Следить",
   "beaconHeaderStopWatching": "Не следить",
   "beaconHeaderUpdateHelpOffer": "Изменить предложение помощи",
@@ -4153,7 +4326,7 @@
   },
   "helpOfferDirectForwardChip": "Вы переслали лично",
   "@helpOfferDirectForwardChip": {
-    "description": "Чип на вкладке Люди, когда автор переслал запрос этому помощнику лично"
+    "description": "Подпись к предложению помощи, когда автор переслал запрос этому помощнику лично"
   },
   "helpOffersBackupGroupTitle": "На подхвате",
   "@helpOffersBackupGroupTitle": {
@@ -4251,17 +4424,12 @@
   },
   "helpOffersTabActionEdit": "Правка",
   "helpOffersTabActionWithdraw": "Снять",
-  "beaconRoomMessageHint": "Напишите сообщение…",
+  "beaconRoomMessageHint": "Сообщение…",
   "beaconRoomMessageReadOnlyHint": "Это обсуждение доступно только для чтения",
   "@beaconRoomMessageReadOnlyHint": {
     "context": "Disabled composer placeholder when the request discussion no longer accepts ordinary writes"
   },
   "beaconRoomOpen": "Обсуждение",
-  "beaconRoomBackToChat": "К обсуждению",
-  "@beaconRoomBackToChat": {
-    "context": "BeaconViewScreen",
-    "description": "Возврат из вложенного обсуждения элемента в основной чат."
-  },
   "beaconFactsSheetTitle": "Закреплённые факты",
   "beaconFactsSheetEmpty": "Пока нет закреплённых фактов.",
   "beaconFactsAddFact": "Добавить факт",
@@ -4603,6 +4771,7 @@
   "beaconActivityParticipantLeft": "Участник вышел из обсуждения",
   "beaconActivityCoordinationFallback": "Обновление обсуждения",
   "beaconRoomMessageActionsTitle": "Действия с сообщением",
+  "roomMessageActionsFor": "Действия с ответом: {name}",
   "beaconRoomReactionAddTooltip": "Добавить реакцию",
   "beaconRoomReactionMeaningLove": "Нравится",
   "beaconRoomReactionMeaningThanks": "Спасибо",
@@ -4640,6 +4809,7 @@
   "beaconRoomDeleteMessageConfirmTitle": "Удалить сообщение?",
   "beaconRoomDeleteMessageConfirmBody": "Это сообщение будет удалено без возможности восстановления.",
   "beaconRoomDeleteMessageConfirmAction": "Удалить",
+  "beaconRoomMessageViaAssistant": "через ассистента",
   "beaconRoomMessageEdited": "Изменено",
   "beaconRoomMessageEditedAt": "Изменено в {time}",
   "beaconPeopleParticipantUpdated": "Обновлено {when}",
@@ -4746,6 +4916,11 @@
       }
     }
   },
+  "beaconRoomAttachmentInvalidImage": "Не удалось декодировать изображение.",
+  "beaconRoomAttachmentEmptyFile": "Этот файл пуст.",
+  "beaconRoomSendAttachmentsIncomplete": "Сообщение отправлено, но не все вложения загрузились.",
+  "beaconRoomSendUploading": "Загрузка вложений…",
+  "beaconRoomSendFailed": "Не отправлено.",
   "beaconRoomAttachmentTooLarge": "Каждый файл не больше {maxMb} МБ.",
   "@beaconRoomAttachmentTooLarge": {
     "placeholders": {
@@ -4759,6 +4934,7 @@
   "profileTrustNotYet": "Вы пока не доверяете этому человеку",
   "profileReachOpen": "Вы видите друг друга",
   "profileReachClosed": "Пока не видите друг друга",
+  "profileConnectionDetails": "Как вы связаны",
   "profileReachInfoTitle": "Кто кого видит",
   "profileReachReasonMutualTrust": "Потому что вы доверяете друг другу.",
   "profileReachReasonMeritRank": "Через сеть доверия: каждый из вас связан с другим — напрямую или через тех, кому доверяет.",
@@ -4768,8 +4944,30 @@
   "profileReachSubjectOnly": "Вы пока не видите этого человека — запрос ему не отправить",
   "profileReachViewerOnly": "Этот человек пока не видит вас — запрос ему не отправить",
   "profileReachSharedContext": "Видите друг друга, пока оба участвуете в общем запросе",
-  "profileYourTagsFor": "Ваши теги для {name}",
-  "@profileYourTagsFor": {
+  "profilePrivateTagsTitle": "Ваши личные метки",
+  "profilePrivateTagsHint": "Видите только вы",
+  "profileCanHelpWith": "Может помочь с",
+  "profileHelpTierOwnOutcomeLabel": "Вы подтвердили",
+  "profileHelpTierOwnOutcomeSentence": "Вы подтвердили, что этот человек помог с этим в запросе.",
+  "profileHelpTierNetworkOutcomeLabel": "Сеть подтвердила",
+  "profileHelpTierNetworkOutcomeSentence": "Кто-то из вашей сети подтвердил, что этот человек помог с этим в запросе.",
+  "profileHelpTierOwnRoutingLabel": "Вы переслали",
+  "profileHelpTierOwnRoutingSentence": "Вы выбрали этого человека, когда пересылали запрос с такой просьбой о помощи.",
+  "profileHelpTierNetworkSeedLabel": "Сеть предложила",
+  "profileHelpTierNetworkSeedSentence": "Кто-то из вашей сети выбрал этого человека, когда решал, кому переслать запрос с такой просьбой о помощи.",
+  "profileHelpEvidencePrivacy": "Это ваш личный взгляд, основанный на вашем опыте и мнении людей, которым вы доверяете.",
+  "profileHelpEvidenceDetails": "Подробнее",
+  "profileHelpEvidenceOutcome": "Подтверждение после запроса «{title}»",
+  "profileHelpEvidenceOutcomeWithoutRequest": "Подтверждение оказанной помощи",
+  "profileHelpEvidenceForward": "Направили вас к этому человеку за помощью: {tag}",
+  "profileHelpEvidenceSeed": "Этого человека выбрали люди из вашей сети",
+  "profileHelpEvidenceHiddenActor": "Кто-то из вашей сети",
+  "profileHelpEvidenceHiddenRequest": "Недоступный вам запрос",
+  "profileHelpEvidenceEmpty": "Пока нет подтверждений и рекомендаций",
+  "profileTagSuggestionHint": "Выберите метки, чтобы добавить",
+  "profilePrivateTagsAdd": "+ Добавить метку",
+  "capabilityEditorTitle": "Ваши теги для {name}",
+  "@capabilityEditorTitle": {
     "placeholders": {
       "name": {
         "type": "String"
@@ -4784,6 +4982,8 @@
       }
     }
   },
+  "phantomCapabilityTagsHeading": "Теги навыков",
+  "phantomCapabilityTagsDisclosure": "Пока человека нет в Тентуре, эти теги видны только вам.",
   "profileEditLabels": "Изменить",
   "capabilitySearchLabel": "Поиск",
   "@capabilitySearchLabel": {
@@ -4795,7 +4995,7 @@
   },
   "capabilitySearchEmpty": "Ничего не найдено",
   "@capabilitySearchEmpty": {
-    "description": "Показывается в выборе навыков, когда поиск ничего не нашёл (#741)."
+    "description": "Показывается в окне выбора, когда поиск ничего не нашёл."
   },
   "capabilityCueMyLabels": "Мои теги: {tags}",
   "@capabilityCueMyLabels": {
@@ -5102,7 +5302,7 @@
   "beaconPhaseOffersAwaitingAuthor": "Ждут автора",
   "beaconPhaseCoordinating": "Согласование",
   "beaconPhaseLookingForHelpers": "Ищем помощь",
-  "beaconPhaseDraftNotPosted": "Черновик",
+  "beaconPhaseDraftNotPosted": "Черновик · не опубликован",
   "beaconPhaseOpen": "Открыт",
   "beaconPhaseClosed": "Закрыт",
   "beaconPhaseCancelled": "Отменён",
@@ -5110,8 +5310,8 @@
   "beaconPhaseNoOffersYet": "нет предложений",
   "beaconPhaseSomeDeclined": "отказались: {declined} из {total}",
   "beaconPhaseAllDeclined": "отказались: {declined} из {total} — перешлите кому-то ещё",
-  "beaconPhaseActiveToday": "акт. сегодня",
-  "beaconPhaseQuietForDays": "неакт. {days} д",
+  "beaconPhaseActiveToday": "активно сегодня",
+  "beaconPhaseQuietForDays": "{days, plural, one{нет активности {days} день} few{нет активности {days} дня} other{нет активности {days} дней}}",
   "beaconYouBlockedGeneric": "Нужно снять блок",
   "beaconYouBlockedSemantics": "Блок поставил {name}, {elapsed} назад",
   "beaconPhaseCtaResolveBlocker": "Снять блок",
@@ -5628,7 +5828,7 @@
   "attentionCardA11yRequest": "Запрос «{title}», от {author}",
   "attentionCardA11yEvents": "{count, plural, one{{count} новое событие} few{{count} новых события} many{{count} новых событий} other{{count} новых событий}}",
   "attentionCardMoreForwarded": "{count, plural, one{Переслали ещё {count}} few{Переслали ещё {count}} many{Переслали ещё {count}} other{Переслали ещё {count}}}",
-  "inboxDismissAll": "Убрать всё",
+  "inboxDismissAllMenuItem": "Скрыть все обновления",
   "inboxDismissAllCleared": "Убрано: {count}",
   "inboxDismissAllNothing": "Убирать нечего",
   "inboxDismissAllPartial": "Убрано: {count}. Осталось ещё.",
@@ -5640,6 +5840,7 @@
   "forYouEmptyNothingHere": "Здесь пока ничего нет",
   "forYouEmptyNothingHereHint": "Здесь появятся запросы, пересланные вам",
   "forYouEmptyNothingNew": "Вы всё разобрали",
+  "forYouEmptyNoNewUpdates": "Нет новых обновлений",
   "forYouEmptyNothingNewHint": "Вы убрали всё, что можно убрать. То, что ждёт вашего решения, остаётся выше.",
   "forYouEmptyNoMatch": "Ничего не подходит под этот фильтр",
   "forYouEmptyNoMatchHint": "Попробуйте другой фильтр, чтобы увидеть остальное.",
@@ -5748,21 +5949,41 @@
   "postRowMentioned": "Пост · вас упомянули",
   "postRowFirstResponses": "На ваш пост откликнулись",
   "postExpiringPushTitle": "Пост скоро закроется",
+  "postRowRepliesOnYourPost": "{count, plural, one{{count} ответ на ваш пост} few{{count} ответа на ваш пост} many{{count} ответов на ваш пост} other{{count} ответа на ваш пост}}",
+  "activityActorPair": "{first} и {second}",
+  "activityActorsAndMore": "{more, plural, =0{{names}} one{{names} и ещё {more} ответ} few{{names} и ещё {more} ответа} many{{names} и ещё {more} ответов} other{{names} и ещё {more} ответа}}",
   "postRowMoreMessages": "и ещё {count, plural, one{1 сообщение} few{{count} сообщения} many{{count} сообщений} other{{count} сообщения}}",
   "activityTabConversations": "Посты",
   "postsTabArchive": "Архив",
-  "postsTabEmpty": "Здесь будут посты, которые вы начали или в которые вас позвали",
-  "postsTabSelectConversation": "Выберите пост, чтобы открыть его здесь",
+  "postsEmptyActiveTitle": "Нет активных постов",
+  "postsEmptyActiveBody": "Поделитесь чем-нибудь с людьми, которым доверяете. Посты доступны до 3 дней.",
+  "postsEmptyMineTitle": "У вас пока нет постов",
+  "postsEmptyDraftsTitle": "Нет черновиков",
+  "postsEmptyDraftsBody": "Здесь появятся посты, сохранённые без публикации.",
+  "postsEmptyArchivedTitle": "Нет архивных постов",
+  "postsEmptyArchivedBody": "Здесь появятся посты, срок которых истёк.",
+  "postDraftEyebrow": "Черновик",
+  "postDraftEdited": "Изменён {age}",
+  "postDraftUntitled": "Черновик без названия",
+  "postDraftContinue": "Продолжить",
+  "postArchivedTag": "в архиве",
+  "postCardEndedOn": "Завершён {date}",
+  "postCardView": "Посмотреть",
   "postsTabNewPost": "Новый пост",
+  "postCardOpen": "Открыть",
+  "postCardAddressedToYou": "вам",
+  "postCardForwardedVia": "через {name}",
+  "postCardReplies": "{count, plural, one{{count} ответ} few{{count} ответа} many{{count} ответов} other{{count} ответа}}",
+  "postCardNewReplies": "{count, plural, one{{count} новый} other{{count} новых}}",
+  "postRemainingSpokenDays": "{count, plural, one{остался {count} день} few{осталось {count} дня} many{осталось {count} дней} other{осталось {count} дня}}",
+  "postRemainingSpokenHours": "{count, plural, one{остался {count} час} few{осталось {count} часа} many{осталось {count} часов} other{осталось {count} часа}}",
+  "postRemainingSpokenMinutes": "{count, plural, one{осталась {count} минута} few{осталось {count} минуты} many{осталось {count} минут} other{осталось {count} минуты}}",
   "postConversationYours": "Ваш пост",
-  "postConversationAddressed": "{author} · вам",
-  "postConversationForwarded": "{author} · через {sender}",
   "postConversationMuted": "Звук выключен",
   "postConversationOnlyYou": "Только вы",
   "postConversationPeople": "{count, plural, one{{count} человек} few{{count} человека} many{{count} человек} other{{count} человека}}",
   "postConversationNotOpened": "{count, plural, one{{count} не открыл} few{{count} не открыли} many{{count} не открыли} other{{count} не открыли}}",
   "postConversationDeclined": "{count, plural, one{{count} отказался} few{{count} отказались} many{{count} отказались} other{{count} отказались}}",
-  "postConversationParticipantsSemantics": "Участники поста",
   "postMenuParticipants": "Участники",
   "postMenuAllowForwarding": "Разрешить пересылку",
   "postMenuDelete": "Удалить пост",
@@ -5809,15 +6030,7 @@
       }
     }
   },
-  "postParticipantsTitle": "Участники · {count}",
-  "@postParticipantsTitle": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "postParticipantAuthor": "автор",
+  "postParticipantAuthor": "Автор",
   "postParticipantsInConversation": "В ПОСТЕ · {count}",
   "@postParticipantsInConversation": {
     "placeholders": {
@@ -5878,28 +6091,6 @@
   },
   "postComposerReplyHint": "Ответить…",
   "postRepliesSection": "Ответы",
-  "postCardMetaCanShare": "{peopleCount, plural, one{{peopleCount} человек} few{{peopleCount} человека} many{{peopleCount} человек} other{{peopleCount} человека}} · {replyCount, plural, one{{replyCount} ответ} few{{replyCount} ответа} many{{replyCount} ответов} other{{replyCount} ответа}} · можно делиться",
-  "@postCardMetaCanShare": {
-    "placeholders": {
-      "peopleCount": {
-        "type": "int"
-      },
-      "replyCount": {
-        "type": "int"
-      }
-    }
-  },
-  "postCardMetaInviteOnly": "{peopleCount, plural, one{{peopleCount} человек} few{{peopleCount} человека} many{{peopleCount} человек} other{{peopleCount} человека}} · {replyCount, plural, one{{replyCount} ответ} few{{replyCount} ответа} many{{replyCount} ответов} other{{replyCount} ответа}} · только приглашённые",
-  "@postCardMetaInviteOnly": {
-    "placeholders": {
-      "peopleCount": {
-        "type": "int"
-      },
-      "replyCount": {
-        "type": "int"
-      }
-    }
-  },
   "postCreateSendToCount": "Отправить ({count})",
   "beaconCreateSendToCount": "Отправить ({count})",
   "beaconCreateRecipientNoteHint": "Добавьте заметку для этого человека (необязательно)",
@@ -5930,27 +6121,26 @@
   "postOriginCardBody": "Вы в чате. Чтобы участвовать в деле — предложите помощь.",
   "postOriginLeaveChat": "Выйти из чата",
   "postOriginPeopleSection": "ИЗ ПОСТА · {count}",
-  "postHeaderAuthorMembers": "{author} · {members}",
-  "@postHeaderAuthorMembers": {
-    "placeholders": {
-      "author": {
-        "type": "String"
-      },
-      "members": {
-        "type": "String"
-      }
-    }
-  },
-  "postHeaderMembers": "{count, plural, one{{count} участник} few{{count} участника} many{{count} участников} other{{count} участника}}",
-  "@postHeaderMembers": {
+  "postHeaderOpenInfo": "Открыть сведения о посте",
+  "postScreenTitle": "Пост",
+  "postMenuDetails": "О посте",
+  "postYourPostLabel": "Ваш пост",
+  "postRootPeopleCanForward": "{count, plural, one{{count} участник} few{{count} участника} many{{count} участников} other{{count} участника}} · можно пересылать",
+  "@postRootPeopleCanForward": {
     "placeholders": {
       "count": {
         "type": "int"
       }
     }
   },
-  "postHeaderOpenInfo": "Открыть сведения о посте",
-  "postMenuInfo": "О посте",
+  "postRootPeopleInviteOnly": "{count, plural, one{{count} участник} few{{count} участника} many{{count} участников} other{{count} участника}} · только по приглашению",
+  "@postRootPeopleInviteOnly": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "postMenuUnmuteUntil": "Включить звук · заглушено до {time}",
   "@postMenuUnmuteUntil": {
     "placeholders": {
@@ -5960,8 +6150,8 @@
     }
   },
   "postMenuUnmuteForever": "Включить звук · заглушено навсегда",
-  "postInfoForwardingOpen": "Можно пересылать: любой участник может позвать других",
-  "postInfoForwardingClosed": "Пересылать может только автор",
+  "postInfoForwardingOpen": "Участники могут пересылать этот пост другим людям.",
+  "postInfoForwardingClosed": "Только автор может позвать людей.",
   "postInfoMutedUntil": "Звук выключен до {time}",
   "@postInfoMutedUntil": {
     "placeholders": {
@@ -5980,8 +6170,6 @@
   "postInfoFactsHeading": "Факты",
   "postCreateForwardingOnHint": "Любой участник сможет переслать дальше. После отправки выключить будет нельзя.",
   "postCreateForwardingOffHint": "Участвуют только те, кого вы позвали. Разрешить пересылку можно будет позже.",
-  "beaconHudStepLabel": "СЛЕДУЮЩИЙ ШАГ",
-  "beaconHudStepEmptyEditable": "Следующий шаг не задан. Нажмите карандаш, чтобы указать",
   "beaconHudCounterSeenBy": "Видели: {count}",
   "@beaconHudCounterSeenBy": {
     "placeholders": {
@@ -5992,13 +6180,10 @@
   },
   "beaconHudUpdateSeenByTitle": "Видели",
   "beaconHudStepAttribution": "{name} · {when}",
-  "beaconHudCounterHelpers": "{count, plural, =0{Пока нет помощников} one{{count} помощник} few{{count} помощника} many{{count} помощников} other{{count} помощника}}",
   "beaconHudCounterSubrequests": "{count, plural, =1{1 подзапрос} few{{count} подзапроса} other{{count} подзапросов}}",
-  "beaconHudCounterFacts": "{count, plural, =1{1 закреплённый факт} few{{count} закреплённых факта} other{{count} закреплённых фактов}}",
   "beaconHudEssenceLabel": "Суть",
   "beaconHudEssenceMore": "Подробнее",
   "beaconHudCounterHelpersShort": "{count, plural, =0{Пока нет помощников} one{{count} помощник} few{{count} помощника} many{{count} помощников} other{{count} помощника}}",
-  "beaconHudCounterFactsShort": "{count, plural, one{{count} факт} few{{count} факта} many{{count} фактов} other{{count} факта}}",
   "beaconOutcomeSection": "Итог",
   "beaconOutcomeClosed": "Завершён",
   "beaconOutcomeCancelled": "Отменён",
@@ -6009,8 +6194,8 @@
   "beaconShowcaseViaMore": "Переслал(а) {name} и ещё {count}",
   "beaconShowcaseReadMore": "Читать дальше",
   "beaconShowcaseShowLess": "Свернуть",
-  "beaconShowcaseTeamLabel": "ПОМОГАЮТ",
-  "beaconShowcaseTeamEmpty": "Пока никого. Будьте первым",
+  "beaconShowcaseTeamLabel": "Помощники",
+  "requestHelpersBeFirst": "Пока никого — вы можете стать первым",
   "beaconShowcaseTeamNoAcquaintances": "{count, plural, =1{Помогает 1 человек} few{Помогают {count} человека} other{Помогают {count} человек}}",
   "beaconShowcaseAcquaintances": "Ваши знакомые: {names}",
   "beaconShowcaseAcquaintancesMore": "Ваши знакомые: {names} и ещё {count}",
@@ -6247,7 +6432,8 @@
   "postBudAction": "Оформить запрос",
   "postBudInviteTitle": "Кого позвать",
   "postBudInviteExplanation": "Позванные получат приглашение в запрос и сами решат, участвовать ли.",
-  "postBudInvitePrivacyHint": "Те, кого вы не отметите, не узнают об этом запросе. Пост останется без изменений.",
+  "postBudInvitePrivacyHint": "Те, кого вы не отметите, не узнают о запросе. Пост останется как есть: открытым.",
+  "postBudInvitePrivacyHintClosingPost": "Те, кого вы не отметите, не узнают о запросе. Пост закроется после создания запроса.",
   "postBudInviteManyWarning": "Каждый отмеченный получит запрос. Отмечено: {count}",
   "@postBudInviteManyWarning": {
     "placeholders": {
@@ -6258,6 +6444,7 @@
   },
   "postBudInviteNoteHint": "Почему зовёте (необязательно)",
   "postBudClosePost": "Закрыть пост и продолжить в запросе",
+  "postCloseForbiddenError": "Закрыть пост может только его автор",
   "postBudDiscoverableWarning": "Пост видели только его участники. Если сделать запрос видимым для всех, его увидят и другие.",
   "postBudForwardingWarning": "В посте пересылка была выключена. Запрос можно пересылать.",
   "postBudNotInvitedSnack": "Не удалось позвать: {names}",
@@ -6306,6 +6493,7 @@
   "roomPostExpiredNotice": "Срок поста истёк. Пост в архиве.",
   "roomPostClosedByAuthorNotice": "Автор завершил пост. Пост в архиве.",
   "postArchivedComposerHint": "Пост в архиве — писать нельзя. Продолжить разговор можно в запросе.",
+  "postExpiredComposerNotice": "Срок действия поста истёк. Ответы доступны только для чтения.",
   "inviteCardTitle": "{name} зовёт вас помочь",
   "@inviteCardTitle": {
     "placeholders": {
@@ -6315,6 +6503,7 @@
     }
   },
   "inviteAccept": "Принять",
+  "inviteJoinAsHelper": "Присоединиться как помощник",
   "inviteDecline": "Не смогу",
   "beaconGrewFromPost": "Вырос из поста",
   "inviteAction": "Позвать",
@@ -6507,15 +6696,18 @@
   "closureHelperTitle": "Итоги",
   "closureHelperOpenReview": "Открыть итоги",
   "beaconHudActEffectSumUp": "Отметьте, как справился каждый помощник, и закройте запрос",
+  "setupChipLabel": "Завершить настройку: {count, plural, one{остался {count} выбор} few{осталось {count} выбора} many{осталось {count} выборов} other{осталось {count} выбора}}",
+  "setupSheetTitle": "Завершить настройку",
+  "setupNotificationsBlocked": "Уведомления заблокированы на этом устройстве.",
+  "setupNotificationsUnsupported": "Это устройство не поддерживает уведомления.",
   "notificationPromptTitle": "Включить уведомления?",
-  "notificationPromptBody": "Мы сообщим вам, когда вам отправят запрос, ответят в вашем чате или примут ваше предложение помощи. Нажмите «Включить», а когда браузер спросит, выберите «Разрешить».",
+  "notificationPromptBody": "Мы сообщим вам, когда вам отправят запрос, ответят в вашем чате или примут ваше предложение помощи. Нажмите «Включить» и следуйте подсказкам в запросе разрешения на вашем устройстве.",
   "notificationPromptAllow": "Включить",
   "notificationPromptDismiss": "Не сейчас",
   "notificationPermissionDeviceTitle": "Уведомления на этом устройстве",
-  "notificationPermissionDeviceOff": "Пока не включены. Нажмите «Включить», а когда браузер спросит, выберите «Разрешить».",
+  "notificationPermissionDeviceOff": "Пока не включены. Нажмите «Включить» и следуйте подсказкам в запросе разрешения на вашем устройстве.",
   "notificationPermissionBlocked": "Заблокированы в этом браузере. Чтобы разрешить, откройте настройки сайта (значок слева от адресной строки) и разрешите уведомления.",
   "notificationPermissionBlockedApp": "Заблокированы для этого приложения. Чтобы разрешить, включите уведомления для Тентуры в настройках устройства (на компьютере: меню приложения › Сведения о приложении).",
-  "beaconLiveSentToNobodyHint": "Запрос виден в «Поле», но пока никому не отправлен. Перешлите его кому-нибудь.",
   "avatarOpenProfile": "{name}, открыть профиль",
   "@avatarOpenProfile": {
     "placeholders": {
@@ -6630,6 +6822,7 @@
   "declineRemainingOffersNote": "Отклоняются только предложения, которые ещё ждут вашего ответа. Принятые помощники остаются, запасные предложения сохраняются. Причину каждый увидит только сам.",
   "declineRemainingOffersDefaultReason": "Спасибо! Помощи уже достаточно.",
   "declineRemainingOffersConfirm": "Отклонить все",
+  "helpOfferSheetClose": "Закрыть",
   "helpOfferAcceptSharedChatHint": "Принятые помощники попадают в общее обсуждение запроса. Личных чатов нет.",
   "constellationViewModeList": "Список",
   "constellationSearchPeople": "Найти человека на поле",
@@ -6656,6 +6849,7 @@
   "constellationResetPositions": "Сбросить позиции",
   "constellationResetPositionsTitle": "Сбросить все позиции?",
   "constellationResetPositionsBody": "Все люди, запросы и посты, которые вы переместили на поле, вернутся на свои автоматические места — в том числе скрытые фильтрами и те, что за краем экрана, — на всех ваших устройствах.",
+  "constellationAutomaticLayout": "Автоматическая расстановка",
   "constellationArrange": "Расставить",
   "constellationUndo": "Отменить",
   "constellationHideFromField": "Скрыть с «Поля»",
@@ -6678,7 +6872,7 @@
   "constellationTrustContactOnly": "Вы доверяете · Вне вашего видимого поля",
   "constellationTrustContactOnlyHint": "Вы доверяете этому человеку, но контакт вне вашего видимого поля.",
   "constellationPresenceOnline": "Сейчас в сети",
-  "constellationPresenceOnlineHint": "Мягкое зелёное свечение вокруг друга значит, что он сейчас в сети.",
+  "constellationPresenceOnlineHint": "Мягкое зелёное свечение означает, что человек в сети. Статус «В сети» также виден в текстовом виде и в карточке человека.",
   "constellationFieldNewChip": "Новый",
   "constellationFieldNewLegend": "Новый на вашем поле",
   "constellationFieldNewLegendHint": "Человек, который появился на вашем поле за последнюю неделю и которого вы ещё не открывали.",
@@ -6758,11 +6952,16 @@
   "personCreateClipboardDenied": "Не удалось скопировать ссылку. Выделите её ниже, чтобы скопировать вручную.",
   "personCreateInviteFailed": "{name} уже на карте. Пригласить можно позже из её карточки.",
   "personCreateInviteLabel": "Текст приглашения",
-  "personCreateCopyInvite": "Скопировать ссылку-приглашение",
+  "personCreateCopyInvite": "Копировать ссылку",
   "personCreateInviteText": "Привет, {name}! Ты теперь на моей карте в Тентуре. Присоединяйся, чтобы мы могли обращаться друг к другу за помощью.",
   "personCreateOutsideField": "Выберите точку ближе к центру Поля.",
   "personCreateCheckField": "Не удалось подтвердить сохранение. Проверьте Поле, прежде чем добавлять этого человека снова.",
   "constellationPhantomStatus": "Ещё не в Тентуре",
+  "suggestedTieHeading": "Связи",
+  "suggestedTieExisting": "Уже есть связь",
+  "suggestedTieDuplicate": "У вас уже есть такая связь",
+  "suggestedTieDelete": "Удалить связь",
+  "suggestedTieDeleteError": "Не удалось удалить связь. Попробуйте ещё раз.",
   "suggestedTieAction": "Предложить связь",
   "suggestedTieSheetTitle": "Предложить связь",
   "suggestedTieChoosePerson": "Выберите, с кем установить связь",
@@ -6775,6 +6974,7 @@
   "peopleWithoutAccounts": "Ещё не в Тентуре",
   "personInviteNotSent": "Приглашение не отправлено",
   "personCopyLink": "Скопировать ссылку",
+  "personCopyLinkFor": "Скопировать ссылку-приглашение для {name}",
   "personPanelInviteAge": "приглашение отправлено {days, plural, =0{сегодня} one{{days} день назад} few{{days} дня назад} many{{days} дней назад} other{{days} дня назад}}",
   "personNoteLabel": "Личная заметка",
   "personNoteAddHint": "Добавить заметку",
@@ -6792,6 +6992,7 @@
   "linkedPersonForwardNow": "Переслать сейчас",
   "linkedPersonForwardQuestion": "Переслать «{title}» для {name} сейчас?",
   "personPanelNewLink": "Новая ссылка",
+  "personPanelNewLinkWarning": "Старая ссылка больше не будет работать.",
   "sharedPlaceholderAttribution": "{count, plural, =0{Добавили — {owners}} one{Добавили — {owners} и ещё {count} человек} few{Добавили — {owners} и ещё {count} человека} other{Добавили — {owners} и ещё {count} человек}}",
   "sharedPlaceholderReport": "Пожаловаться",
   "sharedPlaceholderHiddenTitle": "Скрытые записи «ещё не в Тентуре»",
@@ -6800,14 +7001,18 @@
   "personPanelNamedRemovalRequest": "{asker} попросил(а) удалить «{name}» с вашей карты",
   "personPanelRemovalRequested": "Кто-то попросил удалить эту запись",
   "joinerReviewOwners": "{count, plural, one{У {count} человека вы уже были на карте} few{У {count} человек вы уже были на карте} many{У {count} человек вы уже были на карте} other{У {count} человек вы уже были на карте}}",
+  "joinerReviewInviteAccepted": "Приглашение принято. Вы на карте пользователя {name}.",
   "joinerReviewQuestion": "Это вы?",
   "joinerReviewOpen": "Проверить совпадения на картах",
   "joinerReviewConfirm": "Это я",
   "joinerReviewReject": "Не я",
   "joinerReviewContinue": "Продолжить",
   "joinerReviewRemove": "Убрать меня со всех карт",
+  "joinerReviewRemoveEffect": "Ваш профиль будет отвязан от записей на чужих картах. Все неподтверждённые совпадения будут отклонены.",
+  "joinerReviewRemovalSent": "Запрос на удаление отправлен.",
   "personPanelLinkExisting": "Этот человек уже в Тентуре…",
   "personLinkMerged": "Запись «{name}» связана с аккаунтом в Тентуре",
+  "personLinkMergedWithAccount": "«{name}» теперь «{accountName}»",
   "personLinkUnlink": "Разъединить",
   "personLinkUnlinkConfirmation": "Связь человека с аккаунтом будет удалена.",
   "personLinkUnlinkTitle": "Разъединить человека и аккаунт?",
@@ -6844,18 +7049,25 @@
   "constellationArrangeSector": "Расставить сектором",
   "constellationArrangeNeedsTwo": "Выберите хотя бы два объекта: людей, запросы или посты",
   "constellationArrangeTooMany": "За один раз можно расставить не больше {max}",
-  "constellationArrangeEditHint": "Перетащите сектор или его центр, чтобы сдвинуть; стрелки на внутреннем и внешнем краю — чтобы задать радиусы; углы — чтобы расширить; крайнюю внешнюю точку — чтобы повернуть.",
+  "constellationArrangeEditHint": "Перетащите сектор, чтобы сдвинуть его. Ничего не сдвинется, пока вы не нажмёте «Расставить».",
   "constellationArrangeSkipped": "{count, plural, one{{count} выбранный объект нельзя расставить — он останется на месте} few{{count} выбранных объекта нельзя расставить — они останутся на месте} many{{count} выбранных объектов нельзя расставить — они останутся на месте} other{{count} выбранного объекта нельзя расставить — они останутся на месте}}",
   "constellationArrangeOffField": "Часть мест выходит за край поля — эти объекты встанут у края поля.",
-  "constellationArrangeCentre": "Центр сектора",
-  "constellationArrangeRadius": "Внутренний радиус",
-  "constellationArrangeOuterRadius": "Внешний радиус",
-  "constellationArrangeStartEdge": "Начальный край сектора",
-  "constellationArrangeEndEdge": "Конечный край сектора",
-  "constellationArrangeDirection": "Направление сектора",
+  "constellationArrangeFormationSector": "Сектор",
+  "constellationArrangeFormationRow": "Ряд",
+  "constellationArrangeFormationGrid": "Сетка",
+  "constellationArrangeFormationCircle": "Круг",
+  "constellationArrangeCollision": "Часть мест стоит теснее, чем нужно объекту, — эти объекты наложатся друг на друга.",
+  "constellationArrangeSizeUp": "Увеличить сектор",
+  "constellationArrangeSizeDown": "Уменьшить сектор",
+  "constellationArrangeMoveLeft": "Сдвинуть сектор влево",
+  "constellationArrangeMoveRight": "Сдвинуть сектор вправо",
+  "constellationArrangeMoveUp": "Сдвинуть сектор вверх",
+  "constellationArrangeMoveDown": "Сдвинуть сектор вниз",
+  "constellationArrangeCancelled": "Расстановка отменена: один из выбранных объектов больше в ней не участвует.",
   "constellationArrangeRotateLeft": "Повернуть против часовой стрелки",
   "constellationArrangeRotateRight": "Повернуть по часовой стрелке",
   "constellationArrangeWidth": "Ширина сектора",
+  "constellationArrangeFailed": "Не удалось расставить объекты. Проверьте расположение и попробуйте снова.",
   "constellationArrangeApply": "Расставить",
   "forwardStatusCancelled": "Пересылка отменена",
   "@forwardStatusCancelled": {
@@ -6942,13 +7154,15 @@
   "graphLegendConstellationMutualTrustHint": "Видно, пока выбран человек: двойная линия соединяет его с каждым на «Поле», с кем у него взаимное доверие.",
   "peopleTagsUndo": "Отменить",
   "peopleTagsAddToTag": "В тег…",
+  "peopleTagsEmpty": "Тегов пока нет",
   "peopleTagsNewTag": "+ Тег",
   "peopleTagsSuggestionTitle": "{names} — добавить в тег?",
   "peopleTagsSuggestionNotNow": "Не сейчас",
   "peopleTagsSuggestionAdd": "Добавить",
   "peopleTagsDontSuggest": "Больше не предлагать",
   "peopleTagsSuggestEnable": "Предлагать теги",
-  "peopleTagsFromParticipants": "Тег из участников",
+  "peopleTagsFromParticipants": "Отметить участников",
+  "peopleTagsParticipantsExplanation": "Личный тег будет создан и добавлен всем остальным участникам этого запроса. Его будете видеть только вы. Никто не получит уведомление.",
   "peopleTagsEditorTitle": "Новый тег",
   "peopleTagsEditorName": "Название",
   "peopleTagsEditorGlyph": "Буква или эмодзи",
@@ -6963,6 +7177,11 @@
   "peopleTagsColorPink": "Розовый",
   "constellationTagRowAdd": "+ Тег",
   "constellationTagHullDragHint": "Нажмите и удерживайте пустое место внутри, чтобы переместить весь тег",
+  "constellationTagHullSelectVisible": "Выбрать видимых участников",
+  "constellationTagHullFilter": "Фильтр",
+  "constellationTagHullMembership": "Участники",
+  "constellationTagHullMove": "Переместить область",
+  "constellationTagHullMagnet": "Магнит",
   "constellationTagHullMoveArea": "Переместить область «{tagName}»",
   "constellationTagAllTags": "Все теги",
   "constellationTagAllTagsSelected": "Все теги, выбрано: {count}",
@@ -7001,6 +7220,7 @@
   "peopleTagsMoveUp": "Выше",
   "peopleTagsMoveDown": "Ниже",
   "peopleTagsDelete": "Удалить тег",
+  "peopleTagsDeleteConfirm": "Тег будет удалён. В нём {count, plural, one{{count} человек} few{{count} человека} many{{count} человек} other{{count} человека}}.",
   "peopleTagsDeleted": "Тег удалён",
   "peopleTagsEditTitle": "Изменить тег",
   "peopleTagsAddPeople": "Добавить людей…",
@@ -7028,8 +7248,14 @@
   "constellationTidyUp": "Причесать",
   "constellationSaveFavourite": "Сохранить как любимую",
   "constellationRestoreFavourite": "Вернуть любимую",
+  "constellationZoomIn": "Приблизить",
+  "constellationZoomOut": "Отдалить",
   "constellationLayoutHistory": "История расстановок",
   "constellationFavouriteLayout": "Любимая раскладка",
+  "constellationReplaceFavouriteTitle": "Заменить любимую раскладку текущей?",
+  "constellationReplaceFavouriteConfirm": "Заменить",
+  "constellationFavouriteSaveFailed": "Не удалось сохранить любимую раскладку. Попробуйте ещё раз.",
+  "constellationFavouriteSaveUncertain": "Любимая раскладка, возможно, сохранена, но проверить не удалось. Откройте историю расстановок.",
   "constellationRestoreLayout": "Восстановить эту",
   "constellationGather": "Собрать кучкой",
   "updatesAuthorInviteReceived": "Приглашение помочь",
@@ -7087,8 +7313,13 @@
   "postsFilterActive": "Активные",
   "postsFilterAuthored": "Мои",
   "postsFilterDrafts": "Черновики",
-  "postsDraftsCount": "Черновики: {count}",
-  "@postsDraftsCount": {"placeholders": {"count": {"type": "int"}}},
+  "postsSummaryActive": "{count, plural, one{{count} активный} few{{count} активных} many{{count} активных} other{{count} активных}} · каждый до 3 дней",
+  "@postsSummaryActive": {"placeholders": {"count": {"type": "int"}}},
+  "postsSummaryDrafts": "{count, plural, one{{count} черновик} few{{count} черновика} many{{count} черновиков} other{{count} черновика}}",
+  "@postsSummaryDrafts": {"placeholders": {"count": {"type": "int"}}},
+  "postsSummaryMine": "{count, plural, one{{count} ваш пост} few{{count} ваших поста} many{{count} ваших постов} other{{count} вашего поста}}",
+  "@postsSummaryMine": {"placeholders": {"count": {"type": "int"}}},
+  "postsSummaryArchived": "Только для чтения по истечении срока",
   "beaconRoomFactsBroughtOneFromRequest": "{actor} принёс(ла) факт из другого запроса",
   "@beaconRoomFactsBroughtOneFromRequest": {"placeholders": {"actor": {"type": "String"}}},
   "beaconRoomFactsBroughtOneFromPost": "{actor} принёс(ла) факт из другого поста",
@@ -7158,5 +7389,18 @@
   "updatesClosureCancelledByHeadline": "{name} отменил(а) подведение итогов",
   "updatesRequestStaleQuietBody": "{days, plural, one{{days} день} few{{days} дня} many{{days} дней} other{{days} дня}} без движения. Закройте, продлите или напишите новости",
   "updatesRequestStaleDeadlineBody": "Срок прошёл {date}. Закройте или продлите запрос",
-  "postRowMentionedBy": "{name} упоминает вас"
+  "postRowMentionedBy": "{name} упоминает вас",
+  "settingsPushChoice": "Разрешить push-уведомления на этом устройстве",
+  "settingsMapsChoice": "Разрешить карты и геолокацию",
+  "mapsConsentBody": "Разрешите Тентуре загружать Карты Google и запрашивать геолокацию устройства. Это можно отключить в настройках.",
+  "mapsConsentAllow": "Разрешить",
+  "mapsConsentDecline": "Не сейчас",
+  "postRoomEmptyRepliesHint": "Напишите первый ответ ниже.",
+  "postInfoAboutHeading": "Об этом посте",
+  "postInfoNoFacts": "Фактов пока нет",
+  "postInfoActionFieldHint": "Показать этот пост на поле",
+  "postInfoLifetimeExpires": "{left} · до {date}",
+  "postInfoLifetimeExpired": "В архиве · срок истёк {date}",
+  "profileUnavailableTitle": "Профиль недоступен",
+  "profileUnavailableBody": "Не удалось открыть этот профиль."
 }

@@ -160,6 +160,11 @@ Future<void> main() async {
         await fixtures.verifyEmail(account: _owner);
         await api.expectImportedEmail(matched: true);
 
+        // A fresh creation runs account discovery; a duplicate only returns its id.
+        await fixtures.writer.execute(
+          Sql.named('DELETE FROM public.phantom WHERE owner_id = @asker'),
+          parameters: {'asker': _asker},
+        );
         await fixtures.block(blocker, blocked);
 
         await api.expectImportedEmail(matched: false);

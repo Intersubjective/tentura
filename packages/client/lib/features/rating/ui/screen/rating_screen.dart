@@ -275,7 +275,7 @@ class _RatingHeatmapHeader extends StatelessWidget {
         decoration: BoxDecoration(
           color: colorScheme.surfaceContainer,
           border: Border(
-            bottom: BorderSide(color: colorScheme.outlineVariant),
+            bottom: BorderSide(color: tt.divider),
           ),
         ),
         child: Row(

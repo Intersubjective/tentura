@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tentura/features/constellation/domain/layout/layout_geometry.dart';
-import 'package:tentura/features/constellation/domain/layout/spatial_index.dart';
+import 'package:tentura_root/domain/constellation/layout/layout_geometry.dart';
+import 'package:tentura_root/domain/constellation/layout/spatial_index.dart';
 
 LRect _r(double l, double t, double r, double b) =>
     (left: l, top: t, right: r, bottom: b);

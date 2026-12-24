@@ -13,7 +13,9 @@ import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/beacon_view/ui/widget/request_access_reason_banner.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../support/notice_expectations.dart';
 import '../../support/phone_surface.dart';
+import '../../support/typography_expectations.dart';
 import 'interactive_descendants.dart';
 
 const _bannerText =
@@ -46,11 +48,13 @@ Future<void> _pumpBannerPhone(
   WidgetTester tester, {
   required Locale locale,
   required Beacon beacon,
+  TransitionBuilder? builder,
 }) async {
   await usePhoneSurface(tester);
   await tester.pumpWidget(
     MaterialApp(
       locale: locale,
+      builder: builder,
       theme: TenturaTheme.light(),
       localizationsDelegates: L10n.localizationsDelegates,
       supportedLocales: L10n.supportedLocales,
@@ -132,6 +136,71 @@ bool _declaresParentActionKey() {
 }
 
 void main() {
+  testWidgets(
+    'related Request access shows a neutral card notice on a Russian phone',
+    (
+      tester,
+    ) async {
+      await tester.runAsync(loadBundledBodyFont);
+      const locale = Locale('ru');
+      final message = find.byKey(RequestAccessReasonBanner.bodyTextKey);
+
+      for (final (level, reasons) in [
+        (BeaconAccessLevel.member, 64),
+        (BeaconAccessLevel.author, 0),
+        (null, 64),
+        (BeaconAccessLevel.observer, 8),
+        (BeaconAccessLevel.observer, 16 | 64),
+      ]) {
+        // Reuse the same host to catch notices left behind by a role change.
+        await _pumpBannerPhone(
+          tester,
+          locale: locale,
+          beacon: _beacon(
+            accessLevel: BeaconAccessLevel.observer,
+            accessReasons: 64,
+          ),
+          builder: noticePhoneMediaQuery,
+        );
+        expect(find.text(_relatedRussian), findsOneWidget);
+        await _pumpBannerPhone(
+          tester,
+          locale: locale,
+          beacon: _beacon(accessLevel: level, accessReasons: reasons),
+          builder: noticePhoneMediaQuery,
+        );
+        expect(
+          findNotice(),
+          findsNothing,
+          reason: 'Access $level, reasons $reasons',
+        );
+        expect(message, findsNothing);
+        expect(find.text(_relatedRussian), findsNothing);
+      }
+
+      await _pumpBannerPhone(
+        tester,
+        locale: locale,
+        beacon: _beacon(
+          accessLevel: BeaconAccessLevel.observer,
+          accessReasons: 64,
+        ),
+        builder: noticePhoneMediaQuery,
+      );
+      expect(find.text(_relatedRussian), findsOneWidget);
+      expect(tester.widget<Text>(message).maxLines, 5);
+      expectNoticeCopyFits(tester, find.byType(RequestAccessReasonBanner));
+      await _expectInformationalBanner(tester);
+      expectWrappedNotice(
+        tester,
+        message: message,
+        wrapper: TenturaTechCard,
+        tone: TenturaTone.neutral,
+        icon: Icons.info_outline,
+      );
+    },
+  );
+
   testWidgets('detects an action alongside the explanation text', (
     tester,
   ) async {
@@ -188,16 +257,19 @@ void main() {
       _beacon(accessLevel: BeaconAccessLevel.member, accessReasons: 64),
     );
     expect(find.text(_bannerText), findsNothing);
+    expect(findNotice(), findsNothing);
   });
 
   testWidgets('hidden for author', (tester) async {
     await _pumpBanner(tester, _beacon(accessLevel: BeaconAccessLevel.author));
     expect(find.text(_bannerText), findsNothing);
+    expect(findNotice(), findsNothing);
   });
 
   testWidgets('hidden without a server access level', (tester) async {
     await _pumpBanner(tester, _beacon(accessLevel: null, accessReasons: 64));
     expect(find.text(_bannerText), findsNothing);
+    expect(findNotice(), findsNothing);
   });
 
   testWidgets('hidden for forwarded-only observer', (tester) async {
@@ -206,6 +278,7 @@ void main() {
       _beacon(accessLevel: BeaconAccessLevel.observer, accessReasons: 8),
     );
     expect(find.text(_bannerText), findsNothing);
+    expect(findNotice(), findsNothing);
   });
 
   testWidgets('applied takes priority over context', (tester) async {
@@ -214,6 +287,7 @@ void main() {
       _beacon(accessLevel: BeaconAccessLevel.observer, accessReasons: 16 | 64),
     );
     expect(find.text(_bannerText), findsNothing);
+    expect(findNotice(), findsNothing);
   });
 
   testWidgets('context takes priority over discovered', (tester) async {

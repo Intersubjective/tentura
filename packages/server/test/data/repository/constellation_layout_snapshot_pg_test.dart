@@ -12,13 +12,17 @@ import 'package:test/test.dart';
 
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 import 'package:tentura_server/api/controllers/graphql/input/_input_types.dart';
+import 'package:tentura_server/api/controllers/graphql/mappers/constellation_gql_maps.dart';
 import 'package:tentura_server/api/controllers/graphql/mutation/mutation_constellation_layout_snapshot.dart';
 import 'package:tentura_server/api/controllers/graphql/query/query_constellation_layout_snapshots.dart';
 import 'package:tentura_server/data/database/tentura_db.dart'
     hide ConstellationAnchor, isNotNull, isNull;
 import 'package:tentura_server/data/repository/constellation_anchor_repository.dart';
 import 'package:tentura_server/data/repository/constellation_layout_snapshot_repository.dart';
+import 'package:tentura_server/data/repository/constellation_tag_magnet_repository.dart';
+import 'package:tentura_server/data/repository/owner_graph_unit_of_work.dart';
 import 'package:tentura_server/domain/entity/constellation_layout_snapshot.dart';
+import 'package:tentura_server/domain/entity/constellation_tag_magnet.dart';
 import 'package:tentura_server/domain/entity/jwt_entity.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/exception_codes.dart';
@@ -210,6 +214,246 @@ VALUES ('$id', '$id', 'pk-$id') ON CONFLICT (id) DO NOTHING
     await pin(personB, 2, 2);
     await settle();
     hints.clear();
+  });
+
+  group('Layout snapshot magnets', () {
+    late ConstellationTagMagnetRepository magnets;
+    var op = 0;
+
+    Future<void> ownerSql(String sql) => OwnerGraphUnitOfWork(db).run(
+      {viewer},
+      viewer,
+      (_) => db.customStatement(sql),
+    );
+
+    setUp(() async {
+      magnets = ConstellationTagMagnetRepository(db);
+      await ownerSql('''
+INSERT INTO public.person_tag (id, owner_id, name, glyph, color, ord)
+VALUES ('T1', '$viewer', 'One', 'A', 0, 0),
+       ('T2', '$viewer', 'Two', 'B', 1, 1),
+       ('T3', '$viewer', 'Three', 'C', 2, 2)
+''');
+      addTearDown(
+        () => ownerSql(
+          "DELETE FROM public.person_tag WHERE owner_id = '$viewer'",
+        ),
+      );
+    });
+
+    Future<ConstellationTagMagnet> place(String tag, double x, double y) =>
+        magnets.upsert(
+          viewerId: viewer,
+          tagId: tag,
+          xUnits: x,
+          yUnits: y,
+          clientOpId: 'place-${op++}',
+        );
+
+    Future<Map<String, (double, double)>> livePositions() async => {
+      for (final m in await magnets.list(viewer)) m.tagId: (m.xUnits, m.yUnits),
+    };
+
+    const savedMagnets = [
+      {'tagId': 'T1', 'xUnits': 10.0, 'yUnits': -5.0},
+      {'tagId': 'T2', 'xUnits': -20.0, 'yUnits': 30.0},
+    ];
+
+    test('list preserves both saved positions for every wire reason', () async {
+      const reasons = ConstellationLayoutSnapshotReason.values;
+      expect(reasons.map((r) => r.name), [
+        'manual',
+        'restore',
+        'reset',
+        'rebuild',
+      ]);
+      await place('T1', 10, -5);
+      await place('T2', -20, 30);
+      final ids = <String, int>{};
+      for (final reason in reasons) {
+        final saved = await snapshots.save(
+          viewerId: viewer,
+          kind: ConstellationLayoutSnapshotKind.history,
+          reason: reason,
+          clientOpId: 'save-${reason.name}',
+        );
+        ids[saved.id] = reason.index;
+      }
+      await place('T1', 35, 35);
+      await place('T3', 4, 8);
+
+      final listed = await snapshots.list(viewer);
+      expect(listed.map((s) => s.id), unorderedEquals(ids.keys));
+      for (final snapshot in listed) {
+        final wire = constellationLayoutSnapshotToGqlMap(snapshot);
+        expect(wire['reason'], ids[snapshot.id]);
+        expect(wire['magnets'], unorderedEquals(savedMagnets));
+      }
+    });
+
+    test('a save without magnets stores an explicit empty section', () async {
+      final saved = await saveHistory('empty');
+      // Read the whole row as JSON so an absent section is an assertion
+      // failure, not a reference to a nonexistent column on an older schema.
+      final row = await db
+          .customSelect(
+            'SELECT to_jsonb(s)::text AS payload '
+            'FROM public.constellation_layout_snapshot s '
+            "WHERE id = '${saved.id}'",
+          )
+          .getSingle();
+      final stored =
+          jsonDecode(row.read<String>('payload')) as Map<String, dynamic>;
+      expect(stored, containsPair('magnets', isEmpty));
+    });
+
+    test(
+      'restore moves anchors and magnets together and advances the revision',
+      () async {
+        await place('T1', 10, -5);
+        final saved = await saveHistory('before-moves');
+        final moved = await place('T1', 35, 35);
+        await pin(personA, 8, 9);
+        expect((await pinned())[personA], (8.0, 9.0));
+        expect(await livePositions(), {'T1': (35.0, 35.0)});
+
+        await restore(saved.id, 'restore-both');
+
+        expect(await pinned(), {personA: (1.0, 1.0), personB: (2.0, 2.0)});
+        expect(await livePositions(), {'T1': (10.0, -5.0)});
+        expect(
+          (await magnets.list(viewer)).single.revision,
+          greaterThan(moved.revision),
+        );
+      },
+    );
+
+    for (final empty in [true, false]) {
+      test(
+        'restore removes later magnets from a previously ${empty ? 'empty' : 'populated'} layout',
+        () async {
+          if (!empty) await place('T1', 10, -5);
+          final saved = await saveHistory('before-new-tag');
+          await place('T3', 4, 8);
+          expect(await livePositions(), contains('T3'));
+
+          await restore(saved.id, 'remove-new-tag');
+
+          expect(await livePositions(), {if (!empty) 'T1': (10.0, -5.0)});
+        },
+      );
+    }
+
+    test(
+      'an anchors-only restore preserves live magnets and captures them for undo',
+      () async {
+        await place('T1', 35, 35);
+        await ownerSql('''
+INSERT INTO public.constellation_layout_snapshot
+  (id, viewer_id, kind, reason, anchors, anchor_count, client_op_id)
+VALUES ('LS_old', '$viewer', 1, 0,
+  '[{"targetKind":"person","targetId":"$personA","x":1,"y":1,"coordinateSpaceVersion":1},
+    {"targetKind":"person","targetId":"$personB","x":2,"y":2,"coordinateSpaceVersion":1}]',
+  2, 'old-save')
+''');
+        await pin(personA, 8, 9);
+        await pin(personNew, -1, 7);
+        await place('T1', 10, -5);
+        await place('T2', -20, 30);
+        final before = await magnets.list(viewer);
+        expect(before, hasLength(2));
+
+        await restore('LS_old', 'restore-old');
+
+        expect(await pinned(), {personA: (1.0, 1.0), personB: (2.0, 2.0)});
+        // Live magnet equality includes the revision as well as both units.
+        expect(await magnets.list(viewer), before);
+        final useCase = ConstellationLayoutSnapshotCase(
+          snapshots,
+          env: target.databaseEnv,
+          logger: Logger('LayoutSnapshotMagnetsTest'),
+        );
+        final graphQL = GraphQL(
+          graphQLSchema(
+            queryType: objectType(
+              'Query',
+              fields: QueryConstellationLayoutSnapshots(
+                constellationLayoutSnapshotCase: useCase,
+              ).all,
+            ),
+          ),
+        );
+        final data =
+            await graphQL.parseAndExecute(
+                  '''
+query {
+  constellationLayoutSnapshots {
+    id reason magnets { tagId xUnits yUnits }
+  }
+}
+''',
+                  globalVariables: {
+                    kGlobalInputQueryJwt: const JwtEntity(sub: viewer),
+                  },
+                )
+                as Map<String, dynamic>;
+        final listed = (data['constellationLayoutSnapshots'] as List)
+            .cast<Map<String, dynamic>>();
+        final old = listed.singleWhere((s) => s['id'] == 'LS_old');
+        final undo = listed.singleWhere((s) => s['reason'] == 1);
+        expect(
+          old['magnets'],
+          isA<List<Object?>>().having((m) => m, 'positions', isEmpty),
+        );
+        expect(undo['magnets'], unorderedEquals(savedMagnets));
+      },
+    );
+
+    test(
+      'restore skips a deleted tag but restores the remaining layout',
+      () async {
+        await place('T1', 10, -5);
+        await place('T2', -20, 30);
+        final saved = await saveHistory('before-delete');
+        await ownerSql("DELETE FROM public.person_tag WHERE id = 'T2'");
+        await place('T1', 35, 35);
+        await pin(personA, 8, 9);
+
+        await restore(saved.id, 'after-delete');
+
+        expect(await pinned(), {personA: (1.0, 1.0), personB: (2.0, 2.0)});
+        expect(await livePositions(), {'T1': (10.0, -5.0)});
+      },
+    );
+
+    test(
+      'restoring a favourite copies history magnets, not live ones',
+      () async {
+        await place('T1', 10, -5);
+        await place('T2', -20, 30);
+        final history = await saveHistory('source');
+        await place('T1', 35, 35);
+        await place('T3', 4, 8);
+
+        await snapshots.restoreFavourite(
+          viewerId: viewer,
+          snapshotId: history.id,
+          clientOpId: 'make-favourite',
+        );
+
+        final listed = await snapshots.list(viewer);
+        final favourite = listed.singleWhere((s) => s.kind.index == 0);
+        expect(
+          constellationLayoutSnapshotToGqlMap(favourite)['magnets'],
+          unorderedEquals(savedMagnets),
+        );
+        expect(await livePositions(), {
+          'T1': (35.0, 35.0),
+          'T2': (-20.0, 30.0),
+          'T3': (4.0, 8.0),
+        });
+      },
+    );
   });
 
   group('saving and listing', () {
@@ -561,6 +805,21 @@ VALUES ('$id', '$id', 'pk-$id') ON CONFLICT (id) DO NOTHING
           isEmpty,
         );
         expect(await pinned(), livePositions);
+      },
+    );
+
+    test(
+      'clearing the favourite keeps its layout as a history entry',
+      () async {
+        final favourite = await saveThenMove();
+
+        await restoreFavourite('', 'op1');
+
+        final demoted = (await snapshots.list(
+          viewer,
+        )).singleWhere((snapshot) => snapshot.id == favourite.id);
+        expect(demoted.kind, isNot(favouriteKind));
+        expect(positionsOf(demoted), savedPositions);
       },
     );
 

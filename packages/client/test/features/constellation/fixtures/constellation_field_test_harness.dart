@@ -8,6 +8,7 @@ import 'package:tentura/features/constellation/ui/util/constellation_presentatio
 import 'package:tentura/features/constellation/ui/widget/constellation_body.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_no_contacts.dart';
 import 'package:tentura/features/graph/domain/entity/node_details.dart';
+import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 
 /// Field body widget tests after #938 touch node-drag lock.
@@ -91,6 +92,17 @@ Future<void> tapConstellationArrangeOverflowAction(
   String label,
 ) async {
   await openConstellationArrangeOverflowMenu(tester);
+  final l10n = L10n.of(tester.element(find.byType(ConstellationBody)))!;
+  if ([
+    l10n.constellationTidyUp,
+    l10n.constellationRearrange,
+    l10n.constellationRearrangeEveryone,
+  ].contains(label)) {
+    final automatic = find.text(l10n.constellationAutomaticLayout);
+    await tester.ensureVisible(automatic);
+    await tester.tap(automatic);
+    await tester.pumpAndSettle();
+  }
   final action = find.text(label);
   expect(action, findsOneWidget, reason: 'overflow menu shows $label');
   await tester.ensureVisible(action);

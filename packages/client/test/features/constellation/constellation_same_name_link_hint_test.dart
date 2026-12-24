@@ -10,6 +10,7 @@ import 'package:get_it/get_it.dart';
 import 'package:gql/ast.dart';
 import 'package:gql/language.dart';
 import 'package:logging/logging.dart';
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/constellation/data/repository/constellation_repository.dart';
@@ -20,6 +21,7 @@ import 'package:tentura/features/graph/ui/widget/adaptive_context_overlay.dart';
 import 'package:tentura/features/phantoms/data/repository/phantom_repository.dart';
 import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.dart';
 import 'package:tentura/ui/test_ids.dart';
+import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/fake_clock_port.dart';
 import '../../support/fake_wake_up_port.dart';
@@ -78,6 +80,20 @@ void main() {
       tester,
     ) async {
       await _withField(tester, (_, wire) async {
+        final proposal = _text(
+          lookupL10n(
+            const Locale('en'),
+          ).personLinkHint(_privateName, _fieldName),
+        );
+        expect(proposal, findsOneWidget);
+        final techCardCount = find
+            .ancestor(of: proposal, matching: find.byType(TenturaTechCard))
+            .evaluate()
+            .length;
+        final materialCardCount = find
+            .ancestor(of: proposal, matching: find.byType(Card))
+            .evaluate()
+            .length;
         expect(wire.writes, isEmpty);
         final action = _text(_link);
         expect(action, findsOneWidget);
@@ -87,6 +103,11 @@ void main() {
           {'operationName': _linkMutation, 'variables': _pair},
         ]);
         expect(tester.takeException(), isNull);
+        expect(
+          [techCardCount, materialCardCount],
+          [1, 0],
+          reason: 'One TechCard per link proposal, without a Material Card',
+        );
       }, hasHint: true);
     });
 
@@ -96,6 +117,20 @@ void main() {
         tester,
       ) async {
         await _withField(tester, (_, wire) async {
+          final proposal = _text(
+            lookupL10n(
+              const Locale('en'),
+            ).personLinkHint(_privateName, _fieldName),
+          );
+          expect(proposal, findsOneWidget);
+          final techCardCount = find
+              .ancestor(of: proposal, matching: find.byType(TenturaTechCard))
+              .evaluate()
+              .length;
+          final materialCardCount = find
+              .ancestor(of: proposal, matching: find.byType(Card))
+              .evaluate()
+              .length;
           expect(wire.writes, isEmpty);
           final action = _text(_dismiss);
           expect(action, findsOneWidget);
@@ -106,9 +141,15 @@ void main() {
           ]);
           expect(_text(_link), findsNothing);
           expect(_text(_dismiss), findsNothing);
+          expect(proposal, findsNothing);
           expect(_node(_fieldId), findsOneWidget);
           expect(_node('fh:$_privateId'), findsOneWidget);
           expect(tester.takeException(), isNull);
+          expect(
+            [techCardCount, materialCardCount],
+            [1, 0],
+            reason: 'One TechCard per link proposal, without a Material Card',
+          );
         }, hasHint: true);
       },
     );

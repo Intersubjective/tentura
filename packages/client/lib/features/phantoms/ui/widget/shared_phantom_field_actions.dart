@@ -17,8 +17,7 @@ Future<void> hideSharedPhantomFromField(
   VoidCallback? onClose,
 }) async {
   final l10n = L10n.of(context)!;
-  final messenger =
-      ScaffoldMessenger.maybeOf(context) ?? snackbarKey.currentState;
+  final messenger = resolveSnackBarMessenger(context);
   final undoLabel = l10n.peopleTagsUndo;
   final hiddenSnackText = l10n.constellationHiddenFromFieldSnack;
   final actions = PhantomActions();

@@ -1,10 +1,17 @@
 @Tags(['pg'])
 library;
 
+import 'dart:convert';
+
 import 'package:logging/logging.dart';
 import 'package:mockito/mockito.dart';
 import 'package:postgres/postgres.dart';
+import 'package:shelf_plus/shelf_plus.dart' show Request;
 import 'package:test/test.dart';
+
+import 'package:tentura_server/app/di.dart';
+import 'package:tentura_server/data/database/contact_match_storage.dart';
+import 'package:tentura_server/data/database/migration/_migrations.dart';
 
 import 'package:tentura_server/data/database/tentura_db.dart'
     hide isNotNull, isNull;
@@ -20,16 +27,27 @@ import 'package:tentura_server/data/repository/mutating_unit_of_work.dart';
 import 'package:tentura_server/data/repository/person_capability_event_repository.dart';
 import 'package:tentura_server/data/repository/trust_ledger_repository.dart';
 import 'package:tentura_server/domain/port/forward_attribution_repository_port.dart';
+import 'package:tentura_server/domain/port/phantom_merge_repository_port.dart';
 import 'package:tentura_server/domain/port/person_visibility_repository_port.dart';
+import 'package:tentura_server/domain/use_case/auth_case.dart';
 import 'package:tentura_server/domain/use_case/capability_case.dart';
 import 'package:tentura_server/domain/use_case/contact_resolution_sweep_case.dart';
 import 'package:tentura_server/domain/use_case/forward_case.dart';
 import 'package:tentura_server/domain/use_case/help_offer_case.dart';
+import 'package:tentura_server/domain/use_case/phantom_merge_case.dart';
+import 'package:tentura_server/domain/use_case/task_worker_case.dart';
 import 'package:tentura_server/domain/use_case/transactional_attention_case.dart';
+import 'package:tentura_server/env.dart';
 
+import '../../../tool/mcp_conformance/probe.dart';
+import '../../agent/authorize/oauth_authorize_pg_fixture.dart';
+import '../../agent/mcp/mcp_people_read_pg_fixture.dart' show readToolOutput;
+import '../../agent/mcp/mcp_transport_fixture.dart';
+import '../../agent/token/oauth_token_pg_fixture.dart';
 import '../../support/disposable_pg_target.dart';
 import '../../support/fake_beacon_access_guard.dart';
 import '../../support/fake_user_block_repository.dart';
+import '../../support/pg_test_public_keys.dart';
 
 /// B2: the writers of the contact-resolution transition table
 /// (`docs/plans/episode-closure-architecture.md` § 6). Declining is covered in
@@ -341,6 +359,15 @@ WHERE id = '$edgeId'
       skip: skipReason,
     );
   });
+
+  final discoverabilityTarget = DisposablePgTarget.fromNamedEnvironment(
+    envVarName: 'TENTURA_EMAIL_DISCOVERABILITY_PG_TEST_DB',
+    defaultNamePrefix: 'tentura_test_email_discoverability',
+  );
+  _emailDiscoverabilityGroup(
+    discoverabilityTarget,
+    await pgSkipReason(discoverabilityTarget),
+  );
 }
 
 Future<void> _resetFixture(Connection writer) async {
@@ -419,3 +446,395 @@ class _AllVisiblePeers extends Fake implements PersonVisibilityRepositoryPort {
 
 class _NoopForwardAttribution extends Fake
     implements ForwardAttributionRepositoryPort {}
+
+// "Already on Tentura" resolution of an imported or typed email to a
+// discoverable account. The seeded accounts verified their email before the
+// server stored a keyed match digest for it: their verified-contact row has
+// no digest, and only some of them ever saved the discoverability setting.
+// The setting reads ON unless the account turned it off, so every entry point
+// that answers "is this email on Tentura?" must match them, and must still
+// answer only yes/no, never which account.
+const _discoverKeyConfig = '1:email-discoverability-test-key';
+const _discoverCaller = 'U1e9ac0000001';
+const _noRowAccount = 'U1e9ac0000002';
+const _offAccount = 'U1e9ac0000003';
+const _digestAccount = 'U1e9ac0000004';
+const _explicitOnAccount = 'U1e9ac0000005';
+const _togglingAccount = 'U1e9ac0000006';
+const _noRowEmail = 'legacy.default@example.com';
+const _offEmail = 'legacy.optedout@example.com';
+const _digestEmail = 'current.account@example.com';
+const _explicitOnEmail = 'legacy.explicit@example.com';
+const _togglingEmail = 'legacy.toggling@example.com';
+const _unknownEmail = 'nobody.here@example.com';
+const _discoverAccountIds = [
+  _noRowAccount,
+  _offAccount,
+  _digestAccount,
+  _explicitOnAccount,
+  _togglingAccount,
+];
+
+void _emailDiscoverabilityGroup(DisposablePgTarget target, Object? skip) {
+  group('Already on Tentura for accounts whose verified email has no stored '
+      'match digest', () {
+    late OAuthAuthorizeFixture db;
+
+    Future<Map<String, Object?>> graphql(
+      String query, {
+      Map<String, Object?> variables = const {},
+      String as = _discoverCaller,
+    }) async {
+      final token = getIt<AuthCase>().issueAccessToken(as).rawToken;
+      final response = await db.api(
+        Request(
+          'POST',
+          Uri.parse(db.origin).resolve('/api/v2/graphql'),
+          headers: {
+            'content-type': 'application/json',
+            'authorization': 'Bearer $token',
+          },
+          body: jsonEncode({'query': query, 'variables': variables}),
+        ),
+      );
+      final body = await response.readAsString();
+      expect(response.statusCode, 200, reason: body);
+      final reply = jsonDecode(body) as Map<String, Object?>;
+      expect(reply['errors'], isNull, reason: body);
+      return reply['data']! as Map<String, Object?>;
+    }
+
+    Future<bool?> appCheck(String email) async {
+      final data = await graphql(
+        r'mutation Check($value: String!) {'
+        r' contactCheck(kind: "email", value: $value) { alreadyOnTentura } }',
+        variables: {'value': email},
+      );
+      return (data['contactCheck']! as Map<String, Object?>)['alreadyOnTentura']
+          as bool?;
+    }
+
+    Future<void> setDiscoverability(String account, {required bool on}) async {
+      final data = await graphql(
+        r'mutation Set($enabled: Boolean!) {'
+        r' emailDiscoverabilitySet(enabled: $enabled) }',
+        variables: {'enabled': on},
+        as: account,
+      );
+      expect(data['emailDiscoverabilitySet'], on);
+    }
+
+    Future<(Map<int, Object?>, String)> appImport(
+      List<(String, String)> rows,
+    ) async {
+      final data = await graphql(
+        r'mutation Import($rows: [v2_PhantomImportContactInput!]!) {'
+        r' phantomCreateBatch(rows: $rows, keepContacts: false) {'
+        ' created { rowIndex id alreadyOnTentura } refused { rowIndex } } }',
+        variables: {
+          'rows': [
+            for (final (name, email) in rows)
+              {
+                'name': name,
+                'emails': [email],
+              },
+          ],
+        },
+      );
+      final result = data['phantomCreateBatch']! as Map<String, Object?>;
+      expect(result['refused'], isEmpty);
+      return (
+        {
+          for (final row
+              in (result['created']! as List<Object?>)
+                  .cast<Map<String, Object?>>())
+            row['rowIndex']! as int: row['alreadyOnTentura'],
+        },
+        jsonEncode(result),
+      );
+    }
+
+    late McpProbe probe;
+    late String mcpToken;
+
+    /// The answer per email (looked up by email, not by position) plus the
+    /// raw body for the no-account-reveal check.
+    Future<(Map<String, Object?>, String)> mcpCheck(List<String> emails) async {
+      final response = await probe.post(
+        'tools/call',
+        token: mcpToken,
+        revision: legacyRevision,
+        params: {
+          'name': 'tentura_contacts_check',
+          'arguments': {'emails': emails},
+        },
+      );
+      final results = (readToolOutput(response)['results']! as List<Object?>)
+          .cast<Map<String, Object?>>();
+      return (
+        {for (final row in results) row['email']! as String: row['result']},
+        response.body,
+      );
+    }
+
+    setUpAll(() async {
+      db = await startTokenFixture(
+        target,
+        contactMatchHmacKeys: _discoverKeyConfig,
+      );
+      await _seedDiscoverabilityAccounts(db);
+      await _runServerUpgradeWork(db);
+      probe = createMcpProbe(
+        db.api,
+        Uri.parse(db.origin),
+        requestContext: const {},
+      );
+      final code = await db.approveCode(
+        browserSession: await db.session(user: _discoverCaller),
+        scopes: ['tentura.read'],
+      );
+      mcpToken = (await expectIssuedTokens(await db.redeem(code))).access;
+    });
+
+    setUp(() async {
+      // Every test starts with an unused daily quota, no cached answers and
+      // no placeholders.
+      await db.query(
+        'TRUNCATE public.contact_check_usage, public.contact_check_cache',
+      );
+      await db.query(
+        'DELETE FROM public.phantom WHERE owner_id = @owner',
+        {'owner': _discoverCaller},
+      );
+    });
+
+    group('in the app email check', () {
+      test(
+        'reports an account that never saved the setting as on Tentura',
+        () async {
+          expect(await appCheck(_noRowEmail), isTrue);
+        },
+      );
+
+      test(
+        'reports an account that explicitly turned the setting on '
+        'as on Tentura',
+        () async {
+          expect(await appCheck(_explicitOnEmail), isTrue);
+        },
+      );
+
+      test('matches an email typed with other case and spaces', () async {
+        expect(await appCheck('  Current.Account@EXAMPLE.com '), isTrue);
+        expect(await appCheck('  Legacy.Default@EXAMPLE.com '), isTrue);
+      });
+
+      test('does not match an account that turned the setting off', () async {
+        expect(await appCheck(_offEmail), isFalse);
+      });
+
+      test(
+        'matches an account whose email digest was written at verification, '
+        'and not an email nobody verified',
+        () async {
+          expect(await appCheck(_digestEmail), isTrue);
+          expect(await appCheck(_unknownEmail), isFalse);
+        },
+      );
+    });
+
+    test(
+      'app contact import flags discoverable accounts as on Tentura, '
+      'an opted-out or unknown email as not, without naming any account',
+      () async {
+        final (flags, body) = await appImport([
+          ('Default friend', _noRowEmail),
+          ('Opted-out friend', _offEmail),
+          ('Digest friend', _digestEmail),
+          ('Stranger', _unknownEmail),
+          ('Explicit friend', _explicitOnEmail),
+        ]);
+        expect(flags, {0: true, 1: false, 2: true, 3: false, 4: true});
+        for (final id in _discoverAccountIds) {
+          expect(body, isNot(contains(id)));
+        }
+        final linked = await db.query(
+          'SELECT count(*)::int FROM public.phantom '
+          'WHERE owner_id = @owner AND merged_user_id IS NOT NULL',
+          {'owner': _discoverCaller},
+        );
+        expect(
+          linked.single.single,
+          0,
+          reason: 'A match only flags the placeholder; it never links it.',
+        );
+      },
+    );
+
+    test(
+      'MCP contacts check answers on_tentura or not_found per email '
+      'and never names the matched account',
+      () async {
+        final (answers, body) = await mcpCheck(const [
+          _noRowEmail,
+          _offEmail,
+          _digestEmail,
+          _unknownEmail,
+          _explicitOnEmail,
+        ]);
+        expect(answers, {
+          _noRowEmail: 'on_tentura',
+          _offEmail: 'not_found',
+          _digestEmail: 'on_tentura',
+          _unknownEmail: 'not_found',
+          _explicitOnEmail: 'on_tentura',
+        });
+        for (final id in _discoverAccountIds) {
+          expect(body, isNot(contains(id)));
+        }
+      },
+    );
+
+    test(
+      'a repeated MCP check follows the account turning the setting off '
+      'and on again instead of replaying the earlier answer',
+      () async {
+        expect((await mcpCheck(const [_togglingEmail])).$1, {
+          _togglingEmail: 'on_tentura',
+        });
+        await setDiscoverability(_togglingAccount, on: false);
+        expect((await mcpCheck(const [_togglingEmail])).$1, {
+          _togglingEmail: 'not_found',
+        });
+        expect(await appCheck(_togglingEmail), isFalse);
+        await setDiscoverability(_togglingAccount, on: true);
+        expect((await mcpCheck(const [_togglingEmail])).$1, {
+          _togglingEmail: 'on_tentura',
+        });
+        expect(await appCheck(_togglingEmail), isTrue);
+      },
+    );
+
+    test(
+      'an account stays on Tentura after its placeholder was merged into it '
+      'and then unlinked',
+      () async {
+        final (_, body) = await appImport([('Default friend', _noRowEmail)]);
+        final created =
+            ((jsonDecode(body) as Map<String, Object?>)['created']!
+                        as List<Object?>)
+                    .single!
+                as Map<String, Object?>;
+        final placeholder = created['id']! as String;
+
+        // The account opens the owner's invite: the placeholder merges.
+        final merged = await getIt<PhantomMergeCase>().merge(
+          ownerId: _discoverCaller,
+          phantomId: placeholder,
+          userId: _noRowAccount,
+          origin: PhantomMergeOrigin.inviteExisting.code,
+        );
+        expect(merged, isA<PhantomMerged>());
+        // The owner unlinks it again.
+        final undone = await graphql(
+          r'mutation Undo($phantomId: String!) {'
+          r' phantomUnmerge(phantomId: $phantomId) }',
+          variables: {'phantomId': placeholder},
+        );
+        expect(undone['phantomUnmerge'], isTrue);
+        final row = await db.query(
+          'SELECT merged_user_id FROM public.phantom WHERE id = @id',
+          {'id': placeholder},
+        );
+        expect(row.single.single, isNull);
+
+        expect(await appCheck(_noRowEmail), isTrue);
+        expect((await mcpCheck(const [_noRowEmail])).$1, {
+          _noRowEmail: 'on_tentura',
+        });
+        // Re-importing the email finds the owner's unlinked placeholder
+        // instead of creating a second one.
+        final again = await graphql(
+          r'mutation Import($rows: [v2_PhantomImportContactInput!]!) {'
+          r' phantomCreateBatch(rows: $rows, keepContacts: false) {'
+          ' created { rowIndex } existing { rowIndex id } } }',
+          variables: {
+            'rows': [
+              {
+                'name': 'Default again',
+                'emails': [_noRowEmail],
+              },
+            ],
+          },
+        );
+        expect(again['phantomCreateBatch'], {
+          'created': isEmpty,
+          'existing': [
+            {'rowIndex': 0, 'id': placeholder},
+          ],
+        });
+      },
+    );
+  }, skip: skip);
+}
+
+/// Replays what a deployed server does on the database when it starts after
+/// an upgrade — schema migrations, the boot-time contact-key check, then one
+/// round of the background task worker — so the assertions hold whichever of
+/// those steps (or the lookup itself) makes these accounts matchable.
+Future<void> _runServerUpgradeWork(OAuthAuthorizeFixture db) async {
+  await migrateDbSchema(db.writer);
+  await checkStoredContactMatchKeys(
+    db.writer,
+    getIt<Env>().contactMatchKeyRing,
+  );
+  final worker = await getIt.getAsync<TaskWorkerCase>();
+  await worker.tick().timeout(const Duration(seconds: 30));
+}
+
+/// Accounts whose verified email has no match digest (one never saved the
+/// setting, one turned it off, one turned it on, one toggles it during a
+/// test) and one whose digest was written at verification (setting ON).
+Future<void> _seedDiscoverabilityAccounts(OAuthAuthorizeFixture db) async {
+  String key(int n) => pgTestPublicKey('email-discover', n);
+  await db.query('''
+INSERT INTO public."user" (id, display_name, public_key)
+VALUES ('$_discoverCaller', 'Caller', '${key(1)}'),
+       ('$_noRowAccount', 'Never saved', '${key(2)}'),
+       ('$_offAccount', 'Turned off', '${key(3)}'),
+       ('$_digestAccount', 'Digest account', '${key(4)}'),
+       ('$_explicitOnAccount', 'Turned on', '${key(5)}'),
+       ('$_togglingAccount', 'Toggling', '${key(6)}')
+''');
+  await db.query('''
+INSERT INTO public.account_verified_contact
+  (id, account_id, kind, value, last_source, match_hmac, hmac_key_version)
+VALUES
+  ('legacy-on', '$_noRowAccount', 'email', '$_noRowEmail', 'email_otp', NULL, NULL),
+  ('legacy-off', '$_offAccount', 'email', '$_offEmail', 'email_otp', NULL, NULL),
+  ('legacy-explicit', '$_explicitOnAccount', 'email', '$_explicitOnEmail', 'email_otp', NULL, NULL),
+  ('legacy-toggling', '$_togglingAccount', 'email', '$_togglingEmail', 'email_otp', NULL, NULL)
+''');
+  final hash = getIt<Env>().contactMatchKeyRing.hashNormalizedEmailForWrite(
+    _digestEmail,
+  );
+  await db.query(
+    '''
+INSERT INTO public.account_verified_contact
+  (id, account_id, kind, value, last_source, match_hmac, hmac_key_version)
+VALUES ('current', @id, 'email', @email, 'email_otp',
+        decode(@hash, 'hex'), @version)
+''',
+    {
+      'id': _digestAccount,
+      'email': _digestEmail,
+      'hash': hash.digest.toString(),
+      'version': hash.version,
+    },
+  );
+  await db.query('''
+INSERT INTO public.user_privacy_setting (user_id, enabled)
+VALUES ('$_offAccount', false), ('$_digestAccount', true),
+       ('$_explicitOnAccount', true)
+''');
+}

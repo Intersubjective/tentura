@@ -18,6 +18,7 @@ import '../../domain/exception.dart';
 import '../../domain/port/phantom_repository_port.dart';
 import '../gql/_g/forward_request_to_placeholder.req.gql.dart';
 import '../gql/_g/joiner_review.req.gql.dart';
+import '../gql/_g/joiner_review_acknowledge.req.gql.dart';
 import '../gql/_g/my_effective_limits.req.gql.dart';
 import '../gql/_g/phantom_add_to_my_map.req.gql.dart';
 import '../gql/_g/phantom_create.req.gql.dart';
@@ -35,6 +36,7 @@ import '../gql/_g/phantom_link_proposal_answer.req.gql.dart';
 import '../gql/_g/phantom_link_proposal_remove_me.req.gql.dart';
 import '../gql/_g/phantom_request_removal.req.gql.dart';
 import '../gql/_g/phantom_tie_create.req.gql.dart';
+import '../gql/_g/phantom_tie_delete.req.gql.dart';
 import '../gql/_g/phantom_unmerge.req.gql.dart';
 import '../gql/_g/phantom_update.req.gql.dart';
 
@@ -103,6 +105,14 @@ final class PhantomRepository implements PhantomRepositoryPort {
             row.rowIndex,
             row.id,
             alreadyOnTentura: row.alreadyOnTentura,
+          ),
+        // The server matched these rows to people already on the map.
+        for (final row in result.existing)
+          PhantomImportCreated(
+            row.rowIndex,
+            row.id,
+            alreadyOnTentura: null,
+            alreadyExisted: true,
           ),
         for (final row in result.refused)
           if (row.message == kContactImportRetryMessage)
@@ -289,8 +299,19 @@ final class PhantomRepository implements PhantomRepositoryPort {
       pendingProposals: review.pendingProposals.map(
         (row) => (id: row.id, ownerTitle: row.ownerTitle),
       ),
+      acknowledged: review.acknowledged,
     );
   }
+
+  @override
+  Future<void> acknowledgeJoinerReview(JoinerReview review) => _write(
+    GJoinerReviewAcknowledgeReq(
+      (builder) => builder.vars
+        ..proposalIds.replace(review.pendingProposals.map((row) => row.id))
+        ..ownerIds.replace(review.owners.map((row) => row.id)),
+    ),
+    (data) => data.joinerReviewAcknowledge,
+  );
 
   @override
   Future<void> answerLinkProposal({
@@ -309,6 +330,12 @@ final class PhantomRepository implements PhantomRepositoryPort {
   Future<void> removeFromMaps() => _write(
     GPhantomLinkProposalRemoveMeReq(),
     (data) => data.phantomLinkProposalRemoveMe,
+  );
+
+  @override
+  Future<void> deleteTie(String id) => _write(
+    GPhantomTieDeleteReq((builder) => builder.vars.id = id),
+    (data) => data.phantomTieDelete,
   );
 
   @override
@@ -337,6 +364,9 @@ final class PhantomRepository implements PhantomRepositoryPort {
           .firstLinkResponse(label: label);
       return select(response.dataOrThrow(label: label));
     } on RemoteApiException catch (error) {
+      if (request is GPhantomTieCreateReq && error.code == '1003') {
+        throw PhantomTieDuplicateException(error);
+      }
       if (error.code == '1006') throw PhantomCapReachedException(error);
       if (error.code == '1007') throw const PhantomJoiningException();
       rethrow;

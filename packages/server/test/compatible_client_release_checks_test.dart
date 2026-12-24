@@ -1,6 +1,34 @@
 @Tags(['repo-files'])
 library;
 
+// What this suite stages and runs at runtime, for scripts/affected_tests.py
+// (keep it in step with setUp and the suites passed to expectReleaseCheckExit
+// below; a path that no longer exists voids the list).
+// affected-tests-input: packages/server/test/client_release_alignment_test.dart
+// affected-tests-input: packages/server/test/client_release_configuration_test.dart
+// affected-tests-input: packages/server/test/client_release_cutover_test.dart
+// affected-tests-input: packages/server/test/coordinated_client_release_test.dart
+// affected-tests-input: packages/server/test/release_assertion_discovery_test.dart
+// affected-tests-input: packages/server/test/support/client_floor_probe.dart
+// affected-tests-input: packages/server/test/support/fixtures/server_release_history.pack
+// affected-tests-input: packages/server/test/support/shipped_client_version.dart
+// affected-tests-input: packages/client/test/hook/client_release_version_test.dart
+// affected-tests-input: packages/client/test/hook/web_bootstrap_build_time_version_test.dart
+// affected-tests-input: packages/server/pubspec.yaml
+// affected-tests-input: packages/server/dart_test.yaml
+// affected-tests-input: packages/client/pubspec.yaml
+// affected-tests-input: packages/client/dart_test.yaml
+// affected-tests-input: packages/client/hook/
+// affected-tests-input: packages/client/l10n/
+// affected-tests-input: packages/client/lib/
+// affected-tests-input: packages/client/tool/
+// affected-tests-input: packages/client/web/
+// affected-tests-input: .env.example
+// affected-tests-input: deploy.sh
+// affected-tests-input: scripts/affected_tests.py
+// affected-tests-input: scripts/bump_client_version.sh
+// affected-tests-input: scripts/lib/
+
 import 'dart:convert';
 import 'dart:io';
 
@@ -171,8 +199,11 @@ void main() {
     Map<String, String>? environment,
     int expectedExitCode = 0,
     bool boundProcess = false,
+    Directory? checkout,
   }) async {
-    final releasePackage = release.uri.resolve('packages/$package/');
+    final releasePackage = (checkout ?? release).uri.resolve(
+      'packages/$package/',
+    );
     final testFile = 'test/$testPath';
     final fixtureTest = File.fromUri(releasePackage.resolve(testFile));
     fixtureTest.parent.createSync(recursive: true);
@@ -231,6 +262,97 @@ void main() {
       );
     }
   }
+
+  test(
+    'release checks accept an unbumped lane change and its pushed patch',
+    () async {
+      Future<String> runCommand(String command, List<String> args) async {
+        final result = await Process.run(
+          'timeout',
+          ['--kill-after=2s', '10s', command, ...args],
+          workingDirectory: release.path,
+          environment: {
+            'GIT_CONFIG_NOSYSTEM': '1',
+            'GIT_CONFIG_GLOBAL': '/dev/null',
+            'GIT_AUTHOR_NAME': 'Fixture',
+            'GIT_AUTHOR_EMAIL': 'fixture@example.invalid',
+            'GIT_COMMITTER_NAME': 'Fixture',
+            'GIT_COMMITTER_EMAIL': 'fixture@example.invalid',
+          },
+        );
+        expect(
+          result.exitCode,
+          0,
+          reason: '${result.stdout}\n${result.stderr}',
+        );
+        return (result.stdout as String).trim();
+      }
+
+      // Use physical files for Git and for the script's writes. The other
+      // release checks use symlinks to read shared inputs from the checkout.
+      for (final (directory, files) in [
+        ('packages/client/lib', <String>[]),
+        ('packages/client/web', ['index.html', 'manifest.json']),
+        ('scripts', ['bump_client_version.sh']),
+      ]) {
+        Link(stagedFile(directory).path).deleteSync();
+        Directory(stagedFile(directory).path).createSync();
+        for (final file in files) {
+          final path = '$directory/$file';
+          File.fromUri(repo.uri.resolve(path)).copySync(stagedFile(path).path);
+        }
+      }
+      final pubspec = stagedFile(_clientPubspecPath);
+      final original = pubspec.readAsStringSync();
+      final version = Pubspec.parse(original).version!;
+      final patch = Version(version.major, version.minor, version.patch + 1);
+      final library = stagedFile('packages/client/lib/value.dart')
+        ..writeAsStringSync('const value = 1;\n');
+      await runCommand('git', ['init', '-q', '-b', 'lane-client']);
+      await runCommand('git', [
+        'add',
+        '.env.example',
+        'packages/client',
+        'packages/server/lib/env.dart',
+        'scripts/bump_client_version.sh',
+      ]);
+      await runCommand('git', ['commit', '-qm', 'tentura-fixture: Lane base']);
+      final base = await runCommand('git', [
+        'log',
+        '-1',
+        '--format=%H',
+        '--grep=^tentura-',
+      ]);
+      library.writeAsStringSync('const value = 2;\n');
+      await runCommand('git', ['commit', '-qam', 'Change the client library']);
+      expect(
+        await runCommand('git', ['show', '$base:$_clientPubspecPath']),
+        original.trim(),
+      );
+      expect(pubspec.readAsStringSync(), original);
+
+      const trackers = 'client_version_trackers_agreement_test.dart';
+      for (final testPath in [
+        trackers,
+        'client_release_version_agreement_test.dart',
+        'min_client_version_gate_test.dart',
+      ]) {
+        await expectReleaseCheckExit('server', testPath, boundProcess: true);
+      }
+      expect(pubspec.readAsStringSync(), original);
+      expect(
+        await runCommand('bash', [
+          'scripts/bump_client_version.sh',
+          '--push',
+          base,
+        ]),
+        '$version -> $patch',
+      );
+      expect(Pubspec.parse(pubspec.readAsStringSync()).version, patch);
+      await expectReleaseCheckExit('server', trackers, boundProcess: true);
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
 
   group('release checks follow the declared client version', () {
     final baseline = Version(7, 78, 0);
@@ -456,6 +578,99 @@ void main() {
       await expectConfiguration(exitCode: 1);
     });
   });
+
+  test(
+    'the server release diff check passes at the release commit without an override',
+    () async {
+      const suite = 'client_release_configuration_test.dart';
+      const subject = 'tentura-7hjc.39: Ship S3 (people): server version 3.0.4';
+      Future<String> git(Directory cwd, List<String> args) async {
+        final result = await Process.run(
+          'timeout',
+          ['--kill-after=2s', '20s', 'git', ...args],
+          workingDirectory: cwd.path,
+        );
+        expect(result.exitCode, 0, reason: 'git $args: ${result.stderr}');
+        return (result.stdout as String).trim();
+      }
+
+      final shallow = await git(repo, ['rev-parse', '--is-shallow-repository']);
+      final String releaseCommit;
+      final Directory checkout;
+      if (shallow == 'true') {
+        // Offline replay for CI's depth-one checkouts. The pack contains the
+        // actual two commit objects and the trees/blobs on their changed paths.
+        // To regenerate, list the release and its parent plus `git rev-parse
+        // REV:PATH` for each changed file and each ancestor tree (including
+        // `REV:` for the root); pipe the unique IDs to `git pack-objects --stdout`.
+        releaseCommit = '916fb26e31187a820d860795bfa4d05aa497422c';
+        checkout = release;
+        await git(checkout, ['init', '--quiet', '--object-format=sha1']);
+        final pack = File.fromUri(
+          sourcePackages.resolve(
+            'server/test/support/fixtures/server_release_history.pack',
+          ),
+        ).copySync(stagedFile('.git/objects/pack/release.pack').path);
+        await git(checkout, ['index-pack', pack.path]);
+        await git(checkout, [
+          'update-ref',
+          '--no-deref',
+          'HEAD',
+          releaseCommit,
+        ]);
+        const dependency = 'server/test/$_serverTest';
+        File.fromUri(sourcePackages.resolve(dependency)).copySync(
+          stagedFile('packages/$dependency').path,
+        );
+      } else {
+        final matches = await git(repo, [
+          'log',
+          '--format=%H%x09%s',
+          '--fixed-strings',
+          '--grep=$subject',
+        ]);
+        final match = matches
+            .split('\n')
+            .where((line) => line.endsWith('\t$subject'))
+            .firstOrNull;
+        expect(match, isNotNull, reason: 'Missing release: $subject');
+        releaseCommit = match!.split('\t').first;
+        checkout = Directory.fromUri(release.uri.resolve('history/'));
+        await git(repo, [
+          'clone',
+          '--quiet',
+          '--shared',
+          '--no-checkout',
+          repo.path,
+          checkout.path,
+        ]);
+        await git(checkout, ['checkout', '--quiet', '--detach', releaseCommit]);
+      }
+
+      expect(
+        await git(checkout, ['show', '-s', '--format=%s', 'HEAD']),
+        subject,
+      );
+      final firstParent = await git(checkout, ['rev-parse', 'HEAD^1']);
+      await expectReleaseCheckExit(
+        'server',
+        suite,
+        testNamePattern:
+            r'^Package release versions the release updates the server pubspec and stays within the version files$',
+        environment: releaseEnvironment()..remove('TENTURA_RELEASE_BASE'),
+        boundProcess: true,
+        checkout: checkout,
+      );
+
+      final source = File.fromUri(sourcePackages.resolve('server/test/$suite'));
+      expect(
+        source.readAsStringSync(),
+        contains("_preReleaseCommit = '$firstParent';"),
+        reason: 'The default release base must be the full first-parent SHA.',
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
 
   test(
     'the client pubspec must match the pinned version in ordinary and release checks',

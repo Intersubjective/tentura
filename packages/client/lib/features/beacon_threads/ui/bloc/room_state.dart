@@ -6,9 +6,12 @@ import 'package:tentura/domain/entity/beacon_room_consts.dart';
 import 'package:tentura/domain/entity/beacon_room_state.dart';
 import 'package:tentura/domain/entity/coordination_item.dart';
 import 'package:tentura/domain/entity/quoted_fact.dart';
+import 'package:tentura/domain/entity/room_baton_data.dart';
 import 'package:tentura/domain/entity/room_message.dart';
 import 'package:tentura/domain/entity/room_read_watermark.dart';
 import 'package:tentura/ui/bloc/state_base.dart';
+
+import '../../domain/use_case/room_send_outbox.dart';
 
 part 'room_state.freezed.dart';
 
@@ -110,10 +113,21 @@ abstract class RoomState extends StateBase with _$RoomState {
     /// the text and offers Retry, which reuses the send's idempotency key, so
     /// it can not post the message twice (#654).
     @Default(false) bool sendUnconfirmed,
+    RoomOutboxView? outbox,
     Object? loadError,
   }) = _RoomState;
 
   const RoomState._();
+
+  int get outstandingBatonAsks => {
+    for (final message in messages)
+      if (message.baton case RoomBatonCandidateData(
+        :final id,
+        status: RoomBatonStatus.collecting,
+        myResponse: RoomBatonResponse.waiting,
+      ))
+        id,
+  }.length;
 
   bool get hasError => loadError != null;
 

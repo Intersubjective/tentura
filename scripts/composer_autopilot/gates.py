@@ -131,10 +131,12 @@ def run_server_tests(
     timeout_seconds: float,
     scope: str | None = None,
 ) -> VerifierVerdict:
-    cwd = repo / PACKAGE_DIRS["server"]
+    # Through the profile runner, never a bare `dart test`: it excludes the
+    # `timing` tag (wall-clock-sensitive tests run only in timing-sweep) and
+    # perf/load, and goes through the test-cleanup wrapper.
     cap = capture_dir / "server_tests.log"
-    cmd = "dart test" if scope is None else f"dart test {scope}"
-    rc, out = _run_cmd(cmd, cwd, cap, timeout_seconds=timeout_seconds)
+    cmd = f"scripts/run_tests.sh server-files {scope or 'test'}"
+    rc, out = _run_cmd(cmd, repo, cap, timeout_seconds=timeout_seconds)
     return _verdict_from_rc("server_tests", rc, out, cap, label="server tests")
 
 
@@ -145,10 +147,10 @@ def run_client_tests(
     timeout_seconds: float,
     scope: str | None = None,
 ) -> VerifierVerdict:
-    cwd = repo / PACKAGE_DIRS["client"]
+    # Through the profile runner (see run_server_tests).
     cap = capture_dir / "client_tests.log"
-    cmd = "flutter test" if scope is None else f"flutter test {scope}"
-    rc, out = _run_cmd(cmd, cwd, cap, timeout_seconds=timeout_seconds)
+    cmd = f"scripts/run_tests.sh client-files {scope or 'test'}"
+    rc, out = _run_cmd(cmd, repo, cap, timeout_seconds=timeout_seconds)
     return _verdict_from_rc("client_tests", rc, out, cap, label="client tests")
 
 

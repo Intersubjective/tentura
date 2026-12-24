@@ -8,22 +8,29 @@ import 'package:tentura_root/consts.dart' show kTitleMaxLength, kTitleMinLength;
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 import 'package:tentura_root/domain/contact_import_limits.dart';
 
+import 'package:tentura_server/domain/capability/capability_slug_validation.dart';
+import 'package:tentura_server/domain/entity/person_subject.dart';
+import 'package:tentura_server/domain/entity/phantom_invite.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/entity/phantom_pending_forward.dart';
 import 'package:tentura_server/domain/forward/forward_constants.dart';
+import 'package:tentura_server/domain/port/agent_operation_port.dart';
 import 'package:tentura_server/domain/port/effective_limits_service.dart';
 import 'package:tentura_server/domain/port/lock_step_hook.dart';
 import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
 import 'package:tentura_server/domain/port/people_tags_repository_port.dart';
+import 'package:tentura_server/domain/port/person_note_repository_port.dart';
 import 'package:tentura_server/domain/port/phantom_pending_forward_repository_port.dart';
 import 'package:tentura_server/domain/port/phantom_repository_port.dart';
 import 'package:tentura_server/domain/port/post_lock_port.dart';
 import 'package:tentura_server/domain/util/email_auth_util.dart';
 import 'package:tentura_server/utils/id.dart';
 
+import 'agent_people_import.dart';
 import 'contact_case.dart';
 import 'contact_check_case.dart';
 import 'forward_case.dart';
+import 'person_note_case.dart';
 
 const kPhantomRemovalRequestLimit = 5;
 
@@ -32,7 +39,25 @@ typedef PhantomImportContact = ({
   List<String> emails,
   List<String> phones,
 });
+
+final class PhantomImportRow {
+  const PhantomImportRow(
+    this.contact, {
+    this.emoji,
+    this.note,
+    this.tagIds = const [],
+    this.capabilities = const [],
+  });
+
+  final PhantomImportContact contact;
+  final String? emoji;
+  final String? note;
+  final List<String> tagIds;
+  final List<String> capabilities;
+}
+
 typedef PhantomImportResult = ({
+  List<({int rowIndex, String id})> existing,
   List<({int rowIndex, String id, bool? alreadyOnTentura})> created,
   List<({int rowIndex, PhantomImportRefusal reason})> refused,
 });
@@ -47,13 +72,17 @@ enum PhantomImportRefusal {
 
 typedef _ImportRow = ({
   int index,
+  String? emoji,
+  String? note,
+  List<String> tagIds,
+  List<String> capabilities,
   String name,
   List<String> emails,
   List<String> phones,
 });
 
 typedef _ImportChunkResult = ({
-  List<PhantomImportedContact> created,
+  PhantomImportChunk chunk,
   DateTime startedAt,
   bool reachedDailyLimit,
 });
@@ -67,6 +96,7 @@ final class PhantomCase {
     this._forwardCase,
     this._pendingForwards,
     this._peopleTags,
+    this._notes,
     this._contactChecks,
     this._limits, {
     this._lockStepHook,
@@ -78,6 +108,7 @@ final class PhantomCase {
   final ForwardCase _forwardCase;
   final PhantomPendingForwardRepositoryPort _pendingForwards;
   final ScopedPeopleTagsRepositoryPort _peopleTags;
+  final PersonNoteRepositoryPort _notes;
   final ContactCheckCase _contactChecks;
   final EffectiveLimitsService _limits;
   final LockStepHook? _lockStepHook;
@@ -133,9 +164,17 @@ final class PhantomCase {
   Future<String> inviteFromShared({
     required String viewerId,
     required String id,
+  }) async => (await prepareSharedInvite(viewerId: viewerId, id: id)).code;
+
+  Future<({String id, String code})> prepareSharedInvite({
+    required String viewerId,
+    required String id,
   }) => _withSharedSource(viewerId, id, (scope, name) async {
     final copyId = await _copyToMap(scope, viewerId, id, name);
-    return saveInvite(ownerId: viewerId, id: copyId, rotate: false);
+    return (
+      id: copyId,
+      code: await saveInvite(ownerId: viewerId, id: copyId, rotate: false),
+    );
   });
 
   Future<bool> requestRemoval({required String viewerId, required String id}) =>
@@ -191,19 +230,31 @@ final class PhantomCase {
     String viewerId,
     String id,
     Future<T> Function(OwnerGraphScope, String) action,
+  ) => withSharedOwners(viewerId, id, (scope, owner) async {
+    final name = await _repository.readSharedName(
+      scope,
+      viewerId: viewerId,
+      sourceOwnerId: owner,
+      id: id,
+    );
+    if (name == null) throw const IdNotFoundException();
+    return action(scope, name);
+  });
+
+  /// Enclose a shared action and its operation receipt in one transaction.
+  /// The action still checks visibility under both locks in _withSharedSource.
+  Future<T> withSharedOwners<T>(
+    String viewerId,
+    String id,
+    Future<T> Function(OwnerGraphScope, String) action,
   ) async {
     final owner = await _repository.findForeignOwner(viewerId, id);
     if (owner == null) throw const IdNotFoundException();
-    return _ownerGraph.run({viewerId, owner}, viewerId, (scope) async {
-      final name = await _repository.readSharedName(
-        scope,
-        viewerId: viewerId,
-        sourceOwnerId: owner,
-        id: id,
-      );
-      if (name == null) throw const IdNotFoundException();
-      return action(scope, name);
-    });
+    return _ownerGraph.run(
+      {viewerId, owner},
+      viewerId,
+      (scope) => action(scope, owner),
+    );
   }
 
   /// Reusing a client operation ID with the same rows resumes after the last
@@ -213,15 +264,49 @@ final class PhantomCase {
     required List<PhantomImportContact> contacts,
     required bool keepContacts,
     required String? clientOpId,
+  }) => importRows(
+    ownerId: ownerId,
+    contacts: contacts.map(PhantomImportRow.new).toList(),
+    keepContacts: keepContacts,
+    clientOpId: clientOpId,
+  );
+
+  Future<
+    ({
+      List<_ImportRow> rows,
+      List<({int rowIndex, PhantomImportRefusal reason})> refused,
+      PhantomImportKey? key,
+    })
+  >
+  _prepareImport({
+    required String ownerId,
+    required List<PhantomImportRow> contacts,
+    required bool keepContacts,
+    String? operationId,
   }) async {
-    const chunkSize = 20;
     final rows = <_ImportRow>[];
     final refused = <({int rowIndex, PhantomImportRefusal reason})>[];
-    final payload = clientOpId == null ? null : <Object?>[keepContacts];
-    for (final (index, contact) in contacts.indexed) {
+    final payload = operationId == null ? null : <Object?>[keepContacts];
+    final tagIds = {for (final row in contacts) ...row.tagIds};
+    if (tagIds.isNotEmpty) await _peopleTags.requireOwnedTags(ownerId, tagIds);
+    for (final (index, row) in contacts.indexed) {
+      final contact = row.contact;
+      _validateEmoji(row.emoji);
+      if (row.note case final note?) PersonNoteCase.validateBody(note);
+      final capabilities = validateCapabilitySlugPayload(row.capabilities);
       final trimmedName = contact.name.trim();
       final emails = contact.emails.map(normalizeAuthEmail).toList();
-      payload?.add([trimmedName, emails, contact.phones]);
+      // Preserve the digest of requests made before private details existed.
+      payload?.add([
+        trimmedName,
+        emails,
+        contact.phones,
+        if (row.emoji != null ||
+            row.note != null ||
+            row.tagIds.isNotEmpty ||
+            row.capabilities.isNotEmpty)
+          [row.emoji, row.note, row.tagIds, row.capabilities],
+      ]);
       final name = String.fromCharCodes(
         trimmedName.runes.take(kTitleMaxLength),
       );
@@ -252,6 +337,10 @@ final class PhantomCase {
       }
       rows.add((
         index: index,
+        emoji: row.emoji,
+        note: row.note,
+        tagIds: row.tagIds,
+        capabilities: capabilities,
         name: name,
         emails: _limitedDetails(emails),
         phones: keepContacts
@@ -262,60 +351,240 @@ final class PhantomCase {
       ));
     }
 
-    final created = <({int rowIndex, String id, bool? alreadyOnTentura})>[];
     PhantomImportKey? key;
-    if (clientOpId != null) {
+    if (operationId != null) {
       // Raw input limits can refuse rows whose normalized values still match.
       final encoded = jsonEncode([
         payload,
         for (final row in refused) [row.rowIndex, row.reason.name],
       ]);
       key = (
-        id: clientOpId,
+        id: operationId,
         digest: sha256.convert(utf8.encode(encoded)).toString(),
       );
     }
+    return (rows: rows, refused: refused, key: key);
+  }
+
+  Future<PhantomImportResult> importRows({
+    required String ownerId,
+    required List<PhantomImportRow> contacts,
+    required bool keepContacts,
+    String? clientOpId,
+  }) async {
+    const chunkSize = 20;
+    final (:rows, :refused, :key) = await _prepareImport(
+      ownerId: ownerId,
+      contacts: contacts,
+      keepContacts: keepContacts,
+      operationId: clientOpId,
+    );
+    final existing = <({int rowIndex, String id})>[];
+    final created = <({int rowIndex, String id, bool? alreadyOnTentura})>[];
     DateTime? startedAt;
     for (
       var offset = 0;
       offset < rows.length || (offset == 0 && key != null);
       offset += chunkSize
     ) {
+      final chunkIndex = offset ~/ chunkSize;
       final chunk = rows.sublist(offset, min(offset + chunkSize, rows.length));
       final result = await _importChunk(
         ownerId,
         chunk,
         key: key,
         startedAt: startedAt,
-        chunkIndex: offset ~/ chunkSize,
+        chunkIndex: chunkIndex,
         keepContacts: keepContacts,
       );
       startedAt = result?.startedAt;
       if (result?.reachedDailyLimit ?? false) {
         _contactChecks.logDailyLimit(ownerId);
       }
-      final imported = result?.created ?? const [];
-      created.addAll([
-        for (final (index, row) in imported.indexed)
-          (
-            rowIndex: chunk[index].index,
-            id: row.id,
-            alreadyOnTentura: row.alreadyOnTentura,
-          ),
-      ]);
-      if (imported.length < chunk.length) {
-        final reason = result == null
-            ? PhantomImportRefusal.retryable
-            : PhantomImportRefusal.capReached;
+      if (result == null) {
         refused.addAll([
-          for (final row in rows.skip(offset + imported.length))
-            (rowIndex: row.index, reason: reason),
+          for (final row in rows.skip(offset))
+            (rowIndex: row.index, reason: PhantomImportRefusal.retryable),
         ]);
         break;
       }
+      final saved = result.chunk.created.iterator;
+      for (final (index, row) in chunk.indexed) {
+        if (result.chunk.existing[index] case final id?) {
+          existing.add((rowIndex: row.index, id: id));
+        } else if (saved.moveNext()) {
+          created.add((
+            rowIndex: row.index,
+            id: saved.current.id,
+            alreadyOnTentura: saved.current.alreadyOnTentura,
+          ));
+        } else {
+          refused.add((
+            rowIndex: row.index,
+            reason: PhantomImportRefusal.capReached,
+          ));
+        }
+      }
     }
     refused.sort((a, b) => a.rowIndex.compareTo(b.rowIndex));
-    return (created: created, refused: refused);
+    return (created: created, existing: existing, refused: refused);
+  }
+
+  Future<ImportLimits> _importLimits(
+    OwnerGraphScope scope,
+    String ownerId,
+  ) async {
+    final limits = await _limits.forOwner(ownerId);
+    return (
+      cap: limits.activePhantomCap,
+      remaining: await _repository.remainingActiveCapacity(
+        scope,
+        ownerId,
+        cap: limits.activePhantomCap,
+      ),
+      daily: limits.contactCheckDaily,
+    );
+  }
+
+  /// Preview and write resolve against one locked owner snapshot. The receipt,
+  /// bindings, private details and effects commit together, including when all
+  /// rows conflict and there are no entity effects to record.
+  Future<AgentPeopleImport> resolvePeople({
+    required String ownerId,
+    required List<PhantomImportRow> contacts,
+    required Map<int, String> clientKeys,
+    required AgentOperationPort operations,
+    required AgentOperationKey key,
+    AgentOperationAcquired? claim,
+  }) async {
+    final prepared = await _prepareImport(
+      ownerId: ownerId,
+      contacts: contacts,
+      keepContacts: true,
+    );
+    if (prepared.refused.isNotEmpty) {
+      throw const IdWrongException(description: 'Invalid contact row');
+    }
+    // Older versions committed chunks of this same operation independently.
+    // Resume only its uncommitted suffix, even for name-only contacts.
+    final previous = claim != null && claim.completedChunks.isNotEmpty
+        ? await operations.effects(key)
+        : const <AgentOperationEffect>[];
+    final rows = prepared.rows.skip(previous.length).toList();
+    final selection = [
+      for (final row in rows)
+        (
+          keyDigest: switch (clientKeys[row.index]) {
+            final value? =>
+              sha256
+                  .convert(utf8.encode(jsonEncode([ownerId, value])))
+                  .toString(),
+            null => null,
+          },
+          emails: row.emails,
+        ),
+    ];
+    var reachedDailyLimit = false;
+    final result = await _ownerGraph.run({ownerId}, ownerId, (scope) async {
+      final limits = await _importLimits(scope, ownerId);
+      final saved = await _repository.findImportMatches(
+        scope,
+        ownerId,
+        {for (final row in selection) ?row.keyDigest},
+        {for (final row in selection) ...row.emails},
+      );
+      final plan = AgentPeopleImport.resolve(
+        selection,
+        saved,
+        limits.remaining,
+      );
+      if (claim == null) return AgentPeopleImport(plan, limits);
+      final bound = {for (final person in saved) ?person.keyDigest};
+      final tags = <String, List<String>>{};
+      for (final (i, outcome) in plan.indexed) {
+        final row = rows[i];
+        if (outcome case NewPerson(:final id)) {
+          // Like the app import, a new person's emails spend contact checks.
+          final inserted = await _insertImportedPerson(
+            scope,
+            ownerId,
+            row,
+            id,
+            keepContacts: true,
+            checkEmails: true,
+          );
+          reachedDailyLimit |= inserted.reachedDailyLimit;
+          if (inserted.contact.alreadyOnTentura ?? false) {
+            plan[i] = NewPerson.saved(id, onTentura: true);
+          }
+          tags[id] = row.tagIds;
+          // Each saved person can take a while; keep the claim alive so the
+          // completion below still holds it.
+          await operations.renewLease(key, claim.fence);
+        }
+        if (outcome case NewPerson(:final id) || ExistingPerson(:final id)) {
+          final digest = selection[i].keyDigest;
+          if (digest != null && bound.add(digest)) {
+            await _repository.bindImportKey(scope, ownerId, id, digest);
+          }
+        }
+      }
+      if (tags.isNotEmpty) {
+        // Only the tags the caller asked for: no implicit Imported tag.
+        await _peopleTags.addImportedPhantoms(
+          scope,
+          ownerId: ownerId,
+          tagsByPhantom: tags,
+          importedTag: false,
+        );
+      }
+      final result = AgentPeopleImport(
+        [
+          for (final effect in previous)
+            if (effect.outcome == AgentEffectOutcome.created)
+              NewPerson.saved(effect.entityId)
+            else
+              ExistingPerson(effect.entityId),
+          ...plan,
+        ],
+        (
+          cap: limits.cap,
+          remaining: limits.remaining - tags.length,
+          daily: limits.daily,
+        ),
+      );
+      await operations.complete(
+        key,
+        claim.fence,
+        result.receipt,
+        effects: result.effects.skip(previous.length).toList(),
+        chunkIndex: claim.completedChunks.length,
+      );
+      return result;
+    });
+    if (reachedDailyLimit) _contactChecks.logDailyLimit(ownerId);
+    return result;
+  }
+
+  Future<AgentPeopleImport> replayPeople(
+    String ownerId,
+    AgentOperationResult receipt,
+    List<AgentOperationEffect> effects,
+  ) async {
+    final limits = switch (receipt.fields) {
+      {
+        'active_phantom_cap_count': final int cap,
+        'active_phantom_remaining_count': final int remaining,
+        'contact_check_daily_count': final int daily,
+      } =>
+        (cap: cap, remaining: remaining, daily: daily),
+      _ => await _ownerGraph.run(
+        {ownerId},
+        ownerId,
+        (scope) => _importLimits(scope, ownerId),
+      ),
+    };
+    return AgentPeopleImport.replay(receipt, effects, limits);
   }
 
   List<String> _limitedDetails(Iterable<String> values) {
@@ -325,6 +594,75 @@ final class PhantomCase {
       if (unique.length == kContactImportMaxDetailsPerKind) break;
     }
     return unique.toList();
+  }
+
+  Future<({PhantomImportedContact contact, bool reachedDailyLimit})>
+  _insertImportedPerson(
+    OwnerGraphScope scope,
+    String ownerId,
+    _ImportRow row,
+    String id, {
+    required bool keepContacts,
+    required bool checkEmails,
+  }) async {
+    await _repository.insert(
+      scope,
+      ownerId: ownerId,
+      id: id,
+      name: row.name,
+      emoji: row.emoji,
+    );
+    if (row.note case final note?) {
+      await _notes.upsert(scope, ownerId, PersonSubject.phantom(id), note);
+    }
+    if (row.capabilities.isNotEmpty) {
+      await _repository.replaceCapabilityLabels(
+        scope,
+        ownerId: ownerId,
+        id: id,
+        slugs: row.capabilities,
+      );
+    }
+    // A cache hit can follow an unanswered email. Persist the exact
+    // checked set as well as the prefix recognized by older servers.
+    var reachedDailyLimit = false;
+    var checkedEmailCount = 0;
+    var checkedEmailMask = 0;
+    var anyEmailMatched = false;
+    for (var i = 0; i < row.emails.length || i < row.phones.length; i++) {
+      final email = i < row.emails.length ? row.emails[i] : null;
+      await _repository.saveImportedContactPoints(
+        scope,
+        ownerId: ownerId,
+        id: id,
+        email: email == null ? null : (normalized: email, keep: keepContacts),
+        keptPhone: i < row.phones.length ? row.phones[i] : null,
+      );
+      if (email == null || !checkEmails) continue;
+      final check = await _contactChecks.checkImportedEmail(
+        ownerId,
+        email,
+      );
+      if (check == null) continue;
+      if (checkedEmailCount == i) checkedEmailCount++;
+      checkedEmailMask |= 1 << i;
+      anyEmailMatched |= check.alreadyOnTentura;
+      reachedDailyLimit |= check.reachedDailyLimit;
+    }
+    return (
+      contact: (
+        id: id,
+        checkedEmailCount: checkedEmailCount,
+        checkedEmailMask: checkedEmailMask,
+        alreadyOnTentura: anyEmailMatched
+            ? true
+            : (checkedEmailMask != 0 &&
+                      checkedEmailMask == (1 << row.emails.length) - 1
+                  ? false
+                  : null),
+      ),
+      reachedDailyLimit: reachedDailyLimit,
+    );
   }
 
   Future<_ImportChunkResult?> _importChunk(
@@ -362,8 +700,12 @@ final class PhantomCase {
           // Revalidate positive matches against current visibility. A replay
           // must never turn a saved miss or an unchecked row into a match.
           // Legacy chunks have no check counts and revalidate the whole row.
+          final newRows = [
+            for (final (i, row) in rows.indexed)
+              if (!prior.existing.containsKey(i)) row,
+          ];
           final created = [
-            for (final (index, row) in prior.indexed)
+            for (final (index, row) in prior.created.indexed)
               (
                 id: row.id,
                 checkedEmailCount: row.checkedEmailCount,
@@ -373,12 +715,13 @@ final class PhantomCase {
                         ownerId,
                         switch ((row.checkedEmailMask, row.checkedEmailCount)) {
                           (final mask?, _) => [
-                            for (final (i, email) in rows[index].emails.indexed)
+                            for (final (i, email)
+                                in newRows[index].emails.indexed)
                               if (mask & (1 << i) != 0) email,
                           ],
                           (_, final count?) =>
-                            rows[index].emails.take(count).toList(),
-                          _ => rows[index].emails,
+                            newRows[index].emails.take(count).toList(),
+                          _ => newRows[index].emails,
                         },
                       )
                     : row.alreadyOnTentura,
@@ -386,7 +729,7 @@ final class PhantomCase {
           ];
           readyToCommit = true;
           return (
-            created: created,
+            chunk: (created: created, existing: prior.existing),
             startedAt: operationStart,
             reachedDailyLimit: false,
           );
@@ -400,62 +743,43 @@ final class PhantomCase {
         cap: limits.activePhantomCap,
       );
       final created = <PhantomImportedContact>[];
+      final existing = <int, String>{};
+      final tagsByPhantom = <String, List<String>>{};
       var reachedDailyLimit = false;
-      for (final row in rows.take(remaining)) {
-        final id = generateId('PH');
-        await _repository.insert(
-          scope,
-          ownerId: ownerId,
-          id: id,
-          name: row.name,
-          emoji: null,
-        );
-        // A cache hit can follow an unanswered email. Persist the exact
-        // checked set as well as the prefix recognized by older servers.
-        var checkedEmailCount = 0;
-        var checkedEmailMask = 0;
-        var anyEmailMatched = false;
-        for (var i = 0; i < row.emails.length || i < row.phones.length; i++) {
-          final email = i < row.emails.length ? row.emails[i] : null;
-          await _repository.saveImportedContactPoints(
+      for (final (index, row) in rows.indexed) {
+        if (row.emails.isNotEmpty) {
+          final match = await _repository.findImportedPerson(
             scope,
-            ownerId: ownerId,
-            id: id,
-            email: email == null
-                ? null
-                : (normalized: email, keep: keepContacts),
-            keptPhone: i < row.phones.length ? row.phones[i] : null,
-          );
-          if (email == null) continue;
-          final check = await _contactChecks.checkImportedEmail(
             ownerId,
-            email,
+            row.emails,
           );
-          if (check == null) continue;
-          if (checkedEmailCount == i) checkedEmailCount++;
-          checkedEmailMask |= 1 << i;
-          anyEmailMatched |= check.alreadyOnTentura;
-          reachedDailyLimit |= check.reachedDailyLimit;
+          if (match != null) {
+            existing[index] = match;
+            continue;
+          }
         }
-        created.add((
-          id: id,
-          checkedEmailCount: checkedEmailCount,
-          checkedEmailMask: checkedEmailMask,
-          alreadyOnTentura: anyEmailMatched
-              ? true
-              : (checkedEmailMask != 0 &&
-                        checkedEmailMask == (1 << row.emails.length) - 1
-                    ? false
-                    : null),
-        ));
+        if (created.length >= remaining) continue;
+        final id = generateId('PH');
+        final saved = await _insertImportedPerson(
+          scope,
+          ownerId,
+          row,
+          id,
+          keepContacts: keepContacts,
+          checkEmails: true,
+        );
+        tagsByPhantom[id] = row.tagIds;
+        created.add(saved.contact);
+        reachedDailyLimit |= saved.reachedDailyLimit;
       }
       if (created.isNotEmpty) {
         await _peopleTags.addImportedPhantoms(
           scope,
           ownerId: ownerId,
-          phantomIds: [for (final row in created) row.id],
+          tagsByPhantom: tagsByPhantom,
         );
       }
+      final chunk = (created: created, existing: existing);
       if (key != null) {
         await _repository.recordImportedChunk(
           scope,
@@ -463,12 +787,12 @@ final class PhantomCase {
           key,
           chunkIndex,
           operationStart,
-          created,
+          chunk,
         );
       }
       readyToCommit = true;
       return (
-        created: created,
+        chunk: chunk,
         startedAt: operationStart,
         reachedDailyLimit: reachedDailyLimit,
       );
@@ -488,6 +812,89 @@ final class PhantomCase {
     }
   }
 
+  /// Append contact points without looking up accounts or spending checks.
+  Future<void> phantomContactsSet({
+    required String ownerId,
+    required String id,
+    required List<String> emails,
+    required bool keepContacts,
+  }) {
+    final normalized = emails.map(normalizeAuthEmail).toSet();
+    if (normalized.length > kContactImportMaxDetailsPerKind ||
+        normalized.any(
+          (email) =>
+              email.length > kContactImportMaxEmailLength ||
+              !isValidAuthEmailFormat(email),
+        )) {
+      throw const IdWrongException(
+        description: 'Invalid email contact details',
+      );
+    }
+    return _ownerGraph.run({ownerId}, ownerId, (scope) async {
+      if (await _repository.lockOwnedProfile(scope, ownerId, id) == null) {
+        throw IdNotFoundException(id: id);
+      }
+      for (final email in normalized) {
+        final existing = await _repository.findImportedPerson(
+          scope,
+          ownerId,
+          [email],
+          phantomId: id,
+        );
+        if (existing != null) continue;
+        await _repository.saveImportedContactPoints(
+          scope,
+          ownerId: ownerId,
+          id: id,
+          email: (normalized: email, keep: keepContacts),
+          keptPhone: null,
+        );
+      }
+    });
+  }
+
+  Future<List<String>> capabilityLabels({
+    required String ownerId,
+    required String id,
+  }) async =>
+      await _repository.capabilityLabels(ownerId, id) ??
+      (throw const IdNotFoundException());
+
+  Future<bool> setCapabilityLabels({
+    required String ownerId,
+    required String id,
+    required List<String> slugs,
+  }) {
+    final validated = validateCapabilitySlugPayload(slugs);
+    return _ownerGraph.run({ownerId}, ownerId, (scope) async {
+      final found = await _repository.replaceCapabilityLabels(
+        scope,
+        ownerId: ownerId,
+        id: id,
+        slugs: validated,
+      );
+      if (!found) throw const IdNotFoundException();
+      return true;
+    });
+  }
+
+  /// Unlike a full profile replacement, omitted fields keep their locked values.
+  Future<bool> patchProfile({
+    required String ownerId,
+    required String id,
+    String? name,
+    String? emoji,
+  }) => _ownerGraph.run({ownerId}, ownerId, (scope) async {
+    final current = await _repository.lockOwnedProfile(scope, ownerId, id);
+    if (current == null) throw IdNotFoundException(id: id);
+    return update(
+      ownerId: ownerId,
+      id: id,
+      name: name ?? current.name,
+      emoji: emoji ?? current.emoji,
+    );
+  });
+
   Future<bool> update({
     required String ownerId,
     required String id,
@@ -506,6 +913,86 @@ final class PhantomCase {
       );
       if (!found) throw IdNotFoundException(id: id);
       return true;
+    });
+  }
+
+  Future<List<PhantomInvite>> phantomInviteEnsureBatch({
+    required String ownerId,
+    required List<String> ids,
+    String? requestId,
+    bool createMissing = true,
+  }) {
+    if (ids.isEmpty ||
+        ids.length > kPhantomInviteBatchLimit ||
+        ids.toSet().length != ids.length) {
+      throw const IdWrongException(
+        description: 'Expected 1 to $kPhantomInviteBatchLimit distinct people',
+      );
+    }
+    return _ownerGraph.run({ownerId}, ownerId, (scope) async {
+      // A new draft for a Request queues its share, so the link opens it and
+      // the person receives it on signup. Same lock order as [shareRequest].
+      var share = createMissing ? requestId : null;
+      if (share != null) await _postLock.lockForPostMutation(share);
+      // The caller's own unpublished draft is never queued or attached: the
+      // person gets the plain link and nothing is delivered after publishing.
+      if (share != null &&
+          await _forwardCase.isOwnDraftRequest(
+            beaconId: share,
+            senderId: ownerId,
+          )) {
+        share = null;
+      }
+      final invites = await _repository.ensureInvites(
+        scope,
+        ownerId: ownerId,
+        ids: ids,
+        requestId: requestId,
+        createMissing: createMissing,
+      );
+      final unshared = [
+        for (final invite in invites)
+          if (invite.code != null && invite.share == null) invite.phantomId,
+      ];
+      if (share == null || unshared.isEmpty) return invites;
+      final parentEdgeId = await _forwardCase.checkPhantomForward(
+        beaconId: share,
+        senderId: ownerId,
+      );
+      for (final id in unshared) {
+        await _pendingForwards.record(
+          scope,
+          id: generateId('PF'),
+          phantomId: id,
+          senderId: ownerId,
+          beaconId: share,
+          parentForwardEdgeId: parentEdgeId,
+          note: '',
+        );
+      }
+      final created = {
+        for (final invite in invites)
+          if (invite.created) invite.phantomId,
+      };
+      return [
+        for (final invite in await _repository.ensureInvites(
+          scope,
+          ownerId: ownerId,
+          ids: ids,
+          requestId: share,
+          createMissing: false,
+        ))
+          if (invite.code case final code?)
+            PhantomInvite.ready(
+              invite.phantomId,
+              code,
+              created: created.contains(invite.phantomId),
+              share: invite.share,
+              shareQueued: unshared.contains(invite.phantomId),
+            )
+          else
+            invite,
+      ];
     });
   }
 
@@ -600,6 +1087,22 @@ final class PhantomCase {
     required String phantomId,
     required String beaconId,
     required String note,
+    bool preapprove = false,
+  }) async => (await shareRequest(
+    ownerId: ownerId,
+    phantomId: phantomId,
+    beaconId: beaconId,
+    note: note,
+    preapprove: preapprove,
+  )).code;
+
+  Future<({String code, bool changed, String pendingId})> shareRequest({
+    required String ownerId,
+    required String phantomId,
+    required String beaconId,
+    required String note,
+    bool preapprove = false,
+    AgentOperationKey? agentOperation,
   }) {
     if (note.runes.length > kForwardNoteMaxLength) {
       throw const PayloadTooLargeException(
@@ -608,11 +1111,14 @@ final class PhantomCase {
       );
     }
     final id = generateId('PF');
+    final approval = preapprove ? agentOperation : null;
     return _withInviteLocks(
       ownerId,
       phantomId,
       (scope) async {
         final parentEdgeId = await _forwardCase.checkPhantomForward(
+          preapprove: preapprove,
+          agentOperation: approval,
           beaconId: beaconId,
           senderId: ownerId,
         );
@@ -622,8 +1128,10 @@ final class PhantomCase {
           id: phantomId,
           rotate: false,
         );
-        await _pendingForwards.record(
+        final changed = await _pendingForwards.record(
           scope,
+          preapprove: preapprove,
+          agentOperation: approval,
           id: id,
           phantomId: phantomId,
           senderId: ownerId,
@@ -631,7 +1139,7 @@ final class PhantomCase {
           parentForwardEdgeId: parentEdgeId,
           note: note,
         );
-        return code;
+        return (code: code, changed: changed, pendingId: id);
       },
       forwardBeaconId: beaconId,
     );

@@ -2,7 +2,9 @@ import 'package:tentura_server/domain/capability/capability_evidence_models.dart
 import 'package:tentura_server/domain/use_case/capability_projection_case.dart';
 import 'package:tentura_server/domain/use_case/capability_routing_case.dart';
 import 'package:tentura_server/domain/use_case/forward_band_case.dart';
+import 'package:tentura_server/env.dart';
 
+import '../../tag_evidence_json.dart';
 import '../custom_types.dart';
 import '../gql_nodel_base.dart';
 import '../input/_input_types.dart';
@@ -22,15 +24,22 @@ final class QueryCapabilityProjection extends GqlNodeBase {
   final ForwardBandCase _forwardBandCase;
   final CapabilityRoutingCase _capabilityRoutingCase;
 
+  late final _tagEvidenceCursor = TagEvidenceCursorCodec(
+    GetIt.I<Env>().privateKey.seed,
+  );
+  static const _tagEvidenceScope = 'graphql';
+
   static final _targetId = InputFieldString(fieldName: 'targetId');
   static final _beaconId = InputFieldString(fieldName: 'beaconId');
   static final _context = InputFieldString(fieldName: 'context');
   static final _slug = InputFieldString(fieldName: 'slug');
+  static final _cursor = InputFieldString(fieldName: 'cursor');
 
   List<GraphQLObjectField<dynamic, dynamic>> get all => [
         subjectiveTags,
         forwardContext,
         tagExplanation,
+        capabilityTagEvidence,
         myRoutingTags,
       ];
 
@@ -80,6 +89,34 @@ final class QueryCapabilityProjection extends GqlNodeBase {
         },
       );
 
+  GraphQLObjectField<dynamic, dynamic> get capabilityTagEvidence =>
+      GraphQLObjectField(
+        'capabilityTagEvidence',
+        gqlTypeTagEvidencePage.nonNullable(),
+        arguments: [_targetId.field, _slug.field, _cursor.fieldNullable],
+        resolve: (_, args) async {
+          final cursor = _cursor.fromArgs(args);
+          final page = await _capabilityProjectionCase.tagEvidence(
+            actorId: getCredentials(args).sub,
+            targetId: _targetId.fromArgsNonNullable(args),
+            slug: _slug.fromArgsNonNullable(args),
+            cursor: cursor == null
+                ? null
+                : _tagEvidenceCursor.decode(cursor, scope: _tagEvidenceScope),
+          );
+          return {
+            'events': page.events.map(tagEvidenceEventJson).toList(),
+            'nextCursor': switch (page.nextCursor) {
+              final c? => _tagEvidenceCursor.encode(
+                c,
+                scope: _tagEvidenceScope,
+              ),
+              null => null,
+            },
+          };
+        },
+      );
+
   GraphQLObjectField<dynamic, dynamic> get myRoutingTags =>
       GraphQLObjectField(
         'myRoutingTags',
@@ -104,6 +141,7 @@ final class QueryCapabilityProjection extends GqlNodeBase {
         'subjectUserId': row.subjectUserId,
         'tagSlug': row.tagSlug,
         'tier': row.tier.name,
+        'explanationKey': row.tier.explanationKey,
       };
 
   static Map<String, dynamic> _forwardBandRowToGql(ForwardBandRow row) => {

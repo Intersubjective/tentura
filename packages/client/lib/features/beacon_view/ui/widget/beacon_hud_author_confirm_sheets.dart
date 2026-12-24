@@ -3,74 +3,20 @@ import 'package:flutter/material.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
-import 'package:tentura/ui/widget/one_node_button.dart';
 
 /// Lightweight confirm before marking enough help from the author HUD.
 Future<bool> showBeaconHudMarkEnoughHelpConfirmSheet({
   required BuildContext context,
-}) async {
+}) {
   final l10n = L10n.of(context)!;
-  var confirmed = false;
-  await showTenturaAdaptiveSheet<void>(
+  return _showAuthorConfirmSheet(
     context: context,
-    builder: (ctx) {
-      final tt = ctx.tt;
-      void confirm() {
-        confirmed = true;
-        Navigator.of(ctx).pop();
-      }
-
-      return SafeArea(
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            tt.screenHPadding,
-            tt.rowGap,
-            tt.screenHPadding,
-            tt.sectionGap + MediaQuery.paddingOf(ctx).bottom,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                l10n.beaconHudConfirmMarkEnoughHelpTitle,
-                style: Theme.of(ctx).textTheme.titleMedium,
-              ),
-              SizedBox(height: tt.rowGap),
-              Text(
-                l10n.beaconHudConfirmMarkEnoughHelpBody,
-                style: TenturaText.body(Theme.of(ctx).colorScheme.onSurface),
-              ),
-              SizedBox(height: tt.sectionGap),
-              // #723: one node carries the name, the tap and the identifier.
-              OneNodeButton(
-                identifier: TestIds.beaconHudMarkEnoughHelpConfirm,
-                enabled: true,
-                label: l10n.beaconHudConfirmMarkEnoughHelpAction,
-                onTap: confirm,
-                child: FilledButton(
-                  key: TestIds.key(TestIds.beaconHudMarkEnoughHelpConfirm),
-                  onPressed: confirm,
-                  child: Text(l10n.beaconHudConfirmMarkEnoughHelpAction),
-                ),
-              ),
-              TextButton(
-                onPressed: () => Navigator.of(ctx).pop(),
-                child: Text(l10n.buttonCancel),
-              ),
-              SizedBox(height: tt.tightGap),
-              Text(
-                l10n.beaconHudConfirmChangeLaterInStatus,
-                style: TenturaText.bodySmall(tt.textMuted),
-                textAlign: TextAlign.center,
-              ),
-            ],
-          ),
-        ),
-      );
-    },
+    title: l10n.beaconHudConfirmMarkEnoughHelpTitle,
+    body: [l10n.beaconHudConfirmMarkEnoughHelpBody],
+    action: l10n.beaconHudConfirmMarkEnoughHelpAction,
+    actionId: TestIds.beaconHudMarkEnoughHelpConfirm,
+    footnote: l10n.beaconHudConfirmChangeLaterInStatus,
   );
-  return confirmed;
 }
 
 /// Shared close-now confirm for every author close entry (HUD, status sheet,
@@ -112,6 +58,7 @@ Future<bool> _showAuthorConfirmSheet({
   required List<String> body,
   required String action,
   String? actionId,
+  String? footnote,
   bool enabled = true,
 }) async {
   final l10n = L10n.of(context)!;
@@ -139,23 +86,27 @@ Future<bool> _showAuthorConfirmSheet({
                 Text(paragraph, style: bodyStyle),
               ],
               SizedBox(height: tt.sectionGap),
-              Semantics(
-                identifier: actionId,
-                child: FilledButton(
-                  key: actionId == null ? null : TestIds.key(actionId),
-                  onPressed: enabled
-                      ? () {
-                          confirmed = true;
-                          Navigator.of(ctx).pop();
-                        }
-                      : null,
-                  child: Text(action),
+              TenturaSheetActions(
+                cancelLabel: l10n.buttonCancel,
+                onCancel: () => Navigator.of(ctx).pop(),
+                primaryLabel: action,
+                primaryKey: actionId == null ? null : TestIds.key(actionId),
+                primaryIdentifier: actionId,
+                onPrimary: enabled
+                    ? () {
+                        confirmed = true;
+                        Navigator.of(ctx).pop();
+                      }
+                    : null,
+              ),
+              if (footnote != null) ...[
+                SizedBox(height: tt.tightGap),
+                Text(
+                  footnote,
+                  style: TenturaText.bodySmall(tt.textMuted),
+                  textAlign: TextAlign.center,
                 ),
-              ),
-              TextButton(
-                onPressed: () => Navigator.of(ctx).pop(),
-                child: Text(l10n.buttonCancel),
-              ),
+              ],
             ],
           ),
         ),

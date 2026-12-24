@@ -1,5 +1,6 @@
 import 'package:injectable/injectable.dart';
 
+import 'package:tentura_server/domain/capability/capability_evidence_models.dart';
 import 'package:tentura_server/domain/closure/closure_entities.dart';
 import 'package:tentura_server/domain/closure/closure_outcome.dart';
 import 'package:tentura_server/domain/closure/membership_reducer.dart';
@@ -52,6 +53,10 @@ class ClosureRepositoryMock implements ClosureRepositoryPort {
 
   @override
   Future<void> expireLiveEpoch(String beaconId) async {}
+
+  @override
+  Future<bool> ageLiveEpoch(String beaconId, Duration minimumAge) async =>
+      false;
 
   @override
   Future<String> seedQaRequestWithHelpers({
@@ -257,9 +262,27 @@ class ClosureRepositoryMock implements ClosureRepositoryPort {
   }) async {}
 
   @override
+  Future<Set<String>> otherAcknowledgementTags({
+    required String beaconId,
+    required int epoch,
+    required String subjectId,
+    required String evaluatorId,
+  }) async => {};
+
+  @override
+  Future<void> replaceAcknowledgements({
+    required String beaconId,
+    required int epoch,
+    required String subjectId,
+    required String evaluatorId,
+    required Set<String> slugs,
+    required ConfirmationAttribution attribution,
+  }) async {}
+
+  @override
   Future<void> insertCloseAcknowledgements({
     required String beaconId,
-    required String authorId,
+    required int epoch,
     required Set<String> helperIds,
   }) async {}
 }

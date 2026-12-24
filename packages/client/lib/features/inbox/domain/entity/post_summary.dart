@@ -15,6 +15,8 @@ final class PostSummary {
     this.authorAvatar = '',
     this.forwardedByName,
     this.rootImageUrl,
+    this.rootImageUrls = const [],
+    this.rootImageCount = 0,
     this.rootExcerpt = '',
     this.lastMessageExcerpt,
     this.lastMessageIsRoot = false,
@@ -22,6 +24,7 @@ final class PostSummary {
     this.mutedUntil,
     this.mutedForever = false,
     this.unreadCount = 0,
+    this.replyCount = 0,
     this.participantCount = 0,
     this.notOpenedCount = 0,
     this.myDeclinedForwardCount = 0,
@@ -39,6 +42,11 @@ final class PostSummary {
 
   /// First image attached to the Post root message, in attachment order.
   final String? rootImageUrl;
+
+  /// Up to three attachments in order, and the total before truncation.
+  final List<String> rootImageUrls;
+  final int rootImageCount;
+
   final String rootExcerpt;
   final String? lastMessageExcerpt;
 
@@ -51,6 +59,9 @@ final class PostSummary {
   /// Muted with no expiry ([mutedUntil] is null then).
   final bool mutedForever;
   final int unreadCount;
+
+  /// Visible discussion replies, excluding the opening message.
+  final int replyCount;
 
   /// Admitted members except the viewer (MyPosts participantCount).
   final int participantCount;

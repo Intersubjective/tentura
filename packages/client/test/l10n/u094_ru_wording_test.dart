@@ -14,10 +14,10 @@ void main() {
   group('U094 RU plain wording', () {
     test('request page', () {
       expect(ru.labelBeaconTabNow, 'Обзор');
-      expect(ru.beaconHudStepLabel, 'СЛЕДУЮЩИЙ ШАГ');
+      expect(ru.beaconHudEditCurrentLineTitle, 'Следующий шаг');
       expect(ru.beaconHudNoCurrentLine, 'Следующего шага пока нет');
       expect(ru.beaconFactsRowLabel, 'Адрес и подробности');
-      expect(ru.beaconShowcaseTeamLabel, 'ПОМОГАЮТ');
+      expect(ru.beaconShowcaseTeamLabel, 'Помощники');
     });
 
     test('Activity tab for things that need your answer', () {
@@ -81,7 +81,7 @@ void main() {
         r'Не подходят|Предложил |Выбыл|^ШАГ$|^Нужна помощь$',
       );
       final values = <String>[
-        ru.beaconHudStepLabel,
+        ru.beaconHudEditCurrentLineTitle,
         ru.beaconFactsRowLabel,
         ru.beaconShowcaseTeamLabel,
         ru.beaconPeopleLensNotFittingHeading,

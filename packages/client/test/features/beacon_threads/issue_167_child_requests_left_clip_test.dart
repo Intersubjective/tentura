@@ -29,7 +29,8 @@ class _NoopImageRepo implements ImageRepository {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-class _FakeBeaconViewCubit extends Cubit<BeaconViewState> implements BeaconViewCubit {
+class _FakeBeaconViewCubit extends Cubit<BeaconViewState>
+    implements BeaconViewCubit {
   _FakeBeaconViewCubit(BeaconViewState initial) : super(initial);
 
   @override
@@ -49,6 +50,8 @@ BeaconViewState _authorBeaconState() {
       status: BeaconStatus.open,
     ),
     myProfile: author,
+    offersRead: BeaconContextSlice.loadedEmpty,
+    membershipRead: BeaconContextSlice.loadedEmpty,
     roomParticipantsLoaded: true,
   );
 }
@@ -179,11 +182,11 @@ void main() {
       await tester.pumpAndSettle();
 
       final l10n = await L10n.delegate.load(const Locale('ru'));
-      final titleFinder = find.text(l10n.beaconChildRequestsTitle);
-      final emptyFinder = find.text(l10n.beaconChildRequestsEmpty);
+      final titleFinder = find.text(
+        '${l10n.beaconChildRequestsTitle} · ${l10n.requestChildRequestsNone}',
+      );
 
       expect(titleFinder, findsOneWidget);
-      expect(emptyFinder, findsOneWidget);
       expect(find.byType(BeaconChildRequestsSection), findsOneWidget);
       expect(find.byType(BeaconOperationalHeaderCard), findsOneWidget);
 
@@ -194,13 +197,7 @@ void main() {
         tester: tester,
         textFinder: titleFinder,
         minLeftInset: minInset,
-        label: 'beaconChildRequestsTitle',
-      );
-      _expectNoHorizontalClipOnText(
-        tester: tester,
-        textFinder: emptyFinder,
-        minLeftInset: minInset,
-        label: 'beaconChildRequestsEmpty',
+        label: 'Child requests empty row',
       );
 
       // The section sits on the screen column edge shared by the other Now
@@ -217,8 +214,7 @@ void main() {
       expect(
         titleInset,
         closeTo(headerInset, 1),
-        reason:
-            'child-requests header should sit on the screen column edge',
+        reason: 'child-requests header should sit on the screen column edge',
       );
     },
   );
@@ -263,16 +259,15 @@ void main() {
     await tester.pumpAndSettle();
 
     final l10n = await L10n.delegate.load(const Locale('ru'));
-    final label = tester.renderObject<RenderParagraph>(
-      find.text(l10n.beaconCreateChildRequest),
-    );
-    expect(label.didExceedMaxLines, isFalse);
-    expect(
-      tester.renderObject<RenderParagraph>(
-        find.text(l10n.beaconChildRequestsTitle),
-      ).didExceedMaxLines,
-      isFalse,
-    );
+    for (final copy in [
+      l10n.requestChildRequestsCreate,
+      '${l10n.beaconChildRequestsTitle} · ${l10n.requestChildRequestsNone}',
+    ]) {
+      final paragraph = tester.renderObject<RenderParagraph>(
+        find.descendant(of: find.text(copy), matching: find.byType(RichText)),
+      );
+      expect(paragraph.didExceedMaxLines, isFalse, reason: copy);
+    }
     expect(tester.takeException(), isNull);
   });
 }

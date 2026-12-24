@@ -5,6 +5,7 @@ import 'package:tentura/data/service/remote_api_service.dart';
 import 'package:tentura/domain/exception/server_exception.dart';
 
 import '../../domain/entity/agent_grant.dart';
+import '../../domain/entity/agent_operation.dart';
 import '../../domain/port/agent_grant_repository_port.dart';
 import '../gql/_g/agent_grants.req.gql.dart';
 
@@ -26,6 +27,7 @@ class AgentGrantRepository implements AgentGrantRepositoryPort {
       final lastUsed = grant.lastUsedAt;
       return AgentGrant(
         id: grant.id,
+        version: grant.version,
         clientName: grant.clientName,
         verified: grant.verified,
         scopes: grant.scopes?.toList() ?? const [],
@@ -40,6 +42,7 @@ class AgentGrantRepository implements AgentGrantRepositoryPort {
         ),
         lastUsedAt: lastUsed == null ? null : DateTime.parse(lastUsed),
         revoked: grant.revoked,
+        preapprovalCount: grant.preapprovalCount,
       );
     }).toList();
   }
@@ -52,6 +55,7 @@ class AgentGrantRepository implements AgentGrantRepositoryPort {
           GAgentGrantUpdateReq(
             (request) => request.vars
               ..id = grant.id
+              ..version = grant.version
               ..scopes.replace(grant.scopes)
               ..confirmMode = grant.policy.confirmMode.wireValue
               ..admissionMode = grant.policy.admissionMode.wireValue
@@ -71,6 +75,57 @@ class AgentGrantRepository implements AgentGrantRepositoryPort {
         .request(GAgentGrantRevokeReq((request) => request.vars.id = id))
         .firstLinkResponse(label: label);
     if (!response.dataOrThrow(label: label).agentGrantRevoke) {
+      throw const ServerUnknownException();
+    }
+  }
+
+  @override
+  Future<AgentOperationPage> fetchOperations(
+    String grantId, {
+    String? cursor,
+  }) async {
+    const label = 'AgentOperations';
+    final response = await _remote
+        .request(
+          GAgentOperationsReq(
+            (request) => request.vars
+              ..grantId = grantId
+              ..cursor = cursor,
+          ),
+        )
+        .firstLinkResponse(label: label);
+    final page = response.dataOrThrow(label: label).agentOperations;
+    return (
+      nextCursor: page.nextCursor,
+      items: List<AgentOperation>.unmodifiable([
+        for (final item in page.items)
+          AgentOperation(
+            id: item.id,
+            createdAt: DateTime.parse(item.createdAt),
+            effects: List.unmodifiable([
+              for (final effect in item.effects)
+                if (effect.removed)
+                  const AgentOperationEffect.removedPerson()
+                else
+                  AgentOperationEffect(effect.name),
+            ]),
+            undoStatus: switch ((item.undone, item.undoable)) {
+              (true, _) => AgentOperationUndoStatus.undone,
+              (false, true) => AgentOperationUndoStatus.available,
+              (false, false) => AgentOperationUndoStatus.unavailable,
+            },
+          ),
+      ]),
+    );
+  }
+
+  @override
+  Future<void> undoOperation(String id) async {
+    const label = 'AgentOperationUndo';
+    final response = await _remote
+        .request(GAgentOperationUndoReq((request) => request.vars.id = id))
+        .firstLinkResponse(label: label);
+    if (!response.dataOrThrow(label: label).agentOperationUndo) {
       throw const ServerUnknownException();
     }
   }

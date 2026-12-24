@@ -3,12 +3,13 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/constellation/domain/constellation_minimap.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_body.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_minimap.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_anchor_projection.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_field.dart';
-import 'package:tentura/features/constellation/domain/layout/layout_geometry.dart';
+import 'package:tentura_root/domain/constellation/layout/layout_geometry.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
 import 'package:tentura/features/constellation/ui/util/constellation_presentation_frame.dart';
 import 'package:tentura/features/constellation/ui/util/constellation_tap_resolver.dart';
@@ -16,6 +17,7 @@ import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 
 import '../../support/phone_surface.dart';
+import 'fixtures/floating_field_test_harness.dart';
 import 'fixtures/constellation_reference_fixture.dart';
 
 const _surface = Size(1200, 900);
@@ -125,6 +127,7 @@ final class _Mounted {
     Size size = _surface,
     Locale locale = const Locale('en'),
     bool layoutPositionsOnly = false,
+    ThemeData? theme,
   }) async {
     final cubit = await loadReferenceCubit(field: _field(people ?? _everyone));
     final holder = ConstellationPresentationFrameHolder();
@@ -134,6 +137,7 @@ final class _Mounted {
       cubit,
       size: size,
       locale: locale,
+      theme: theme,
       presentationFrameHolder: holder,
       disableAnimations: true,
     );
@@ -258,6 +262,77 @@ final class _Pixels {
 }
 
 void main() {
+  group(floatingFieldTestGroup, () {
+    for (final brightness in Brightness.values) {
+      for (final size in floatingFieldSurfaces) {
+        testWidgets(
+          'minimap keeps its bounds and paints a primary viewer dot (${brightness.name}, ${size.width})',
+          (tester) async {
+            final mounted = await _Mounted.mount(
+              tester,
+              size: size,
+              theme: floatingFieldTheme(brightness),
+            );
+            final map = find.byKey(_map);
+            final context = tester.element(map);
+            final paint = find.descendant(
+              of: map,
+              matching: find.byType(CustomPaint),
+            );
+            expect(tester.getSize(map), const Size.square(104));
+            final dot = mounted.projection.worldToMinimap(
+              _lPoint(mounted.worldViewer),
+            );
+            final canvas = TestRecordingCanvas();
+            tester
+                .widget<CustomPaint>(paint)
+                .painter!
+                .paint(canvas, tester.getSize(paint));
+            final viewerColours = [
+              for (final call in canvas.invocations)
+                if (call.invocation.memberName == #drawCircle &&
+                    call.invocation.positionalArguments[0] ==
+                        Offset(dot.x, dot.y))
+                  (call.invocation.positionalArguments[2] as Paint).color
+                      .toARGB32(),
+            ];
+            final surfaces = floatingSurfaces(
+              floatingControlSurfaces(
+                find.byKey(const Key('constellation.minimap.surface')),
+              ),
+            );
+            final border = Border.all(
+              color: context.fieldColors.labelPlateHairline,
+            );
+            const radius = BorderRadius.all(Radius.circular(16));
+            expect(
+              [
+                viewerColours,
+                surfaces.map((s) => s.fill),
+                surfaces.map((s) => s.outline),
+                surfaces.map((s) => s.shadows),
+              ],
+              [
+                [Theme.of(context).colorScheme.primary.toARGB32()],
+                contains(context.tt.card),
+                anyOf(
+                  contains((border, radius)),
+                  contains(
+                    RoundedRectangleBorder(
+                      borderRadius: radius,
+                      side: border.top,
+                    ),
+                  ),
+                ),
+                paintsFloatingShadow(brightness),
+              ],
+            );
+          },
+        );
+      }
+    }
+  });
+
   for (final (name, scale, from, level) in [
     ('district', 0.6, null, ConstellationDetailLevel.district),
     ('overview', 0.35, null, ConstellationDetailLevel.overview),
@@ -569,8 +644,7 @@ void main() {
     });
 
     testWidgets(
-      'four corner people: dot centres stay inside inset; viewer uses '
-      'tertiary; frame inside border after fit-all',
+      'corner dots, viewer ink and viewport frame stay inside the minimap',
       (tester) async {
         await usePhoneSurface(tester);
         final m = await _Mounted.mount(
@@ -593,9 +667,7 @@ void main() {
 
         final origin = tester.getTopLeft(find.byKey(_map));
         const inset = kConstellationMinimapInset;
-        final scheme = Theme.of(
-          tester.element(find.byKey(_map)),
-        ).colorScheme;
+        final field = tester.element(find.byKey(_map)).fieldColors;
         final capture = await _Pixels.capture(tester);
 
         int c8(double ch) => (ch * 255.0).round().clamp(0, 255);
@@ -620,7 +692,7 @@ void main() {
           final screen = origin + Offset(dot.x, dot.y);
           final px = capture._at(screen);
           expect(
-            isNearColor(px, scheme.tertiary) || isNearColor(px, scheme.primary),
+            isNearColor(px, field.minimapDot),
             isTrue,
             reason: 'expected person dot ink at ($id) $screen',
           );
@@ -630,10 +702,10 @@ void main() {
         expect(
           isNearColor(
             capture._at(origin + Offset(viewerDot.x, viewerDot.y)),
-            scheme.tertiary,
+            field.minimapViewer,
           ),
           isTrue,
-          reason: 'viewer should paint with tertiary',
+          reason: 'viewer should paint with the minimap viewer colour',
         );
 
         final frame = _within(tester, find.byKey(_frameKey), find.byKey(_map));

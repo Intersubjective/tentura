@@ -75,10 +75,6 @@ void main() {
     expect(groups[0].cards.map((c) => c.beaconId), ['n']);
     expect(groups[1].cards.map((c) => c.beaconId), ['p']);
     expect(groups[2].cards.map((c) => c.beaconId), ['f']);
-    expect(
-      myWorkNeedsYouObligationReceiptCount(groups[0].cards, attention),
-      2,
-    );
   });
 
   test('finished card with live obligation lands in Needs you only', () {

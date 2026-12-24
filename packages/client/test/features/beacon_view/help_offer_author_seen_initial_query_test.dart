@@ -33,6 +33,7 @@ FakeHelpOfferCoordinationRow _seenOfferRow(DateTime authorSeenAt) => (
   offerKind: 0,
   isDirectAuthorForward: false,
   authorSeenAt: authorSeenAt.toUtc().toIso8601String(),
+  backupDecisionPending: null,
 );
 
 void main() {

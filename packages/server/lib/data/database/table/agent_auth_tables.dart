@@ -54,6 +54,7 @@ class AgentGrants extends Table {
   late final resource = text().references(OAuthResources, #uri)();
   late final scopes = customType(PgTypes.textArray)();
   late final policy = customType(PgTypes.jsonb)();
+  late final version = customType(PgTypes.uuid).withDefault(genRandomUuid())();
   late final label = text()();
   late final termsVersion = text()();
   late final createdAt = customType(

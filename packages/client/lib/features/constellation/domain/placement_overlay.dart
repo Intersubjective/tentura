@@ -16,13 +16,14 @@ PlacementCue? _cueFor(PlacementSlot slot, DateTime now) =>
         slot.attempts >= 3 ? PlacementCue.notSaved : null,
       PlacementSlotStatus.inFlight =>
         // A discarded write is told at once: the user has already decided.
+        slot.arrangement ||
         slot.discardOnSettle ||
                 (slot.inFlightSince != null &&
                     now.difference(slot.inFlightSince!) >
                         kPlacementSavingCueDelay)
             ? PlacementCue.saving
             : null,
-      PlacementSlotStatus.queued => null,
+      PlacementSlotStatus.queued => slot.arrangement ? PlacementCue.saving : null,
     };
 
 /// The cue per target, and how long until an in-flight write earns its cue.
@@ -76,7 +77,11 @@ desiredAnchorProjection(
       }
     }
 
-    final op = (state.latestPending ?? state.inFlight)?.op;
+    // A refused shape destination remains available for Retry, but the
+    // marker belongs at the confirmed (possibly remotely moved) position.
+    final latest = state.latestPending ?? state.inFlight;
+    if (latest != null && latest.arrangement && latest.status == PlacementSlotStatus.rejected) continue;
+    final op = latest?.op;
     switch (op) {
       case PlacementUpsert():
         final previous = anchors[op.target];

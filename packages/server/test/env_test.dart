@@ -7,7 +7,21 @@ import 'package:test/test.dart';
 
 import 'package:tentura_server/env.dart';
 
+import 'support/image_upload_acl_probe.dart';
+
 void main() {
+  for (final endpoint in ['nyc3.digitaloceanspaces.com', 'minio:9000']) {
+    test('uploads default to non-public ACLs on $endpoint', () async {
+      final acls = await readDefaultImageAcl([endpoint]);
+      expect(acls.single, anyOf('private', isNull));
+    }, timeout: const Timeout(Duration(minutes: 1)));
+  }
+
+  test('defaults to the published assistant addendum version', () {
+    final env = Env(agentTermsVersion: '');
+    expect(env.agentTermsVersion, '2026-12-16-r6');
+  });
+
   group('Auth revocation cache TTL', () {
     test('defaults to at most 30 seconds in production', () async {
       final result = await _readRevocationCacheTtl(Environment.prod);

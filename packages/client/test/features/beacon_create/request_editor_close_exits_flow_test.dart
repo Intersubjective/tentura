@@ -13,6 +13,7 @@ import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/invitation_entity.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/entity/repository_event.dart';
+import 'package:tentura/domain/port/unsaved_changes_guard_port.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/beacon_create/ui/bloc/beacon_create_cubit.dart';
 import 'package:tentura/features/beacon_create/ui/screen/beacon_create_screen.dart';
@@ -163,6 +164,23 @@ class _DraftStore extends FakeBeaconWritePort {
   }
 }
 
+class _LeaveGuard implements UnsavedChangesGuardPort {
+  final _dirty = <Object>{};
+  bool get dirty => _dirty.isNotEmpty;
+
+  @override
+  void setDirty(Object owner, bool dirty) {
+    if (dirty) {
+      _dirty.add(owner);
+    } else {
+      _dirty.remove(owner);
+    }
+  }
+
+  @override
+  void resetForTest() => _dirty.clear();
+}
+
 const _title = 'Need a piano moved';
 const _description = 'Two flights of stairs, this weekend.';
 
@@ -203,6 +221,7 @@ void main() {
     WidgetTester tester, {
     String initialTab = '',
     String draftId = '',
+    String editId = '',
     BeaconCreateCubit? cubit,
     Locale locale = const Locale('en'),
   }) async {
@@ -237,6 +256,7 @@ void main() {
                       child: BeaconCreateScreen(
                         initialTab: initialTab,
                         draftId: draftId,
+                        editId: editId,
                       ),
                     ),
                   ),
@@ -269,6 +289,143 @@ void main() {
     await tester.enterText(find.byType(TextFormField).at(1), _description);
     await tester.pump();
   }
+
+  group('Request exit follows the last successful draft save', () {
+    Future<_LeaveGuard> openAndSave(WidgetTester tester) async {
+      final guard = _LeaveGuard();
+      GetIt.I.registerSingleton<UnsavedChangesGuardPort>(guard);
+      await openEditor(tester);
+      await typeIntoForm(tester);
+      expect(guard.dirty, isTrue);
+      await createCubit.saveDraft(context: '', showMessage: false);
+      await tester.pump();
+      expect(store.createdFields.single.description, _description);
+      return guard;
+    }
+
+    for (final (label, systemBack) in [('toolbar', false), ('system', true)]) {
+      testWidgets('a saved draft exits on $label Back without asking again', (
+        tester,
+      ) async {
+        final guard = await openAndSave(tester);
+        final dirtyAfterSave = guard.dirty;
+        if (systemBack) {
+          await tester.binding.handlePopRoute();
+        } else {
+          await tester.tap(topBarIcon(Icons.arrow_back));
+        }
+        await _settle(tester);
+        await _drainAutosave(tester);
+
+        expect(dirtyAfterSave, isFalse, reason: 'browser guard after save');
+        expect(find.byType(TenturaConfirmDialog), findsNothing);
+        expect(find.text('open-editor'), findsOneWidget);
+      });
+    }
+
+    testWidgets(
+      'Back leaves an edit of a live Request and keeps a saved draft',
+      (
+        tester,
+      ) async {
+        const liveId = 'published-request';
+        store.beacon = Beacon.empty.copyWith(
+          id: liveId,
+          title: _title,
+          description: _description,
+          status: BeaconStatus.open,
+        );
+        final editing = BeaconCreateCubit(
+          beaconCreateCase: buildBeaconCreateCase(beacons: store),
+          effects: FakeUiEffectPort(),
+          editBeaconIdToLoad: liveId,
+        );
+        addTearDown(editing.close);
+        await openEditor(tester, editId: liveId, cubit: editing);
+        expect(find.text('Save changes'), findsOneWidget);
+        expect(find.text(_description), findsOneWidget);
+        await tester.enterText(
+          find.byType(TextFormField).at(1),
+          'Uncommitted live edit',
+        );
+        await tester.pump();
+        await tester.tap(topBarIcon(Icons.arrow_back));
+        await _settle(tester);
+        expect(find.byType(TenturaConfirmDialog), findsNothing);
+        expect(find.text('open-editor'), findsOneWidget);
+        expect(store.beacon.description, _description);
+        expect(store.updatedFields, isEmpty);
+
+        await openAndSave(tester);
+        await tester.tap(topBarIcon(Icons.arrow_back));
+        await _settle(tester);
+        await _drainAutosave(tester);
+        expect(find.byType(TenturaConfirmDialog), findsNothing);
+        expect(find.text('open-editor'), findsOneWidget);
+        expect(store.createdFields.single.description, _description);
+      },
+    );
+
+    testWidgets('a later edit asks once and becomes the baseline when kept', (
+      tester,
+    ) async {
+      final guard = await openAndSave(tester);
+      const revised = 'Three flights of stairs, next weekend.';
+      await tester.enterText(find.byType(TextFormField).at(1), revised);
+      await tester.pump();
+      expect(guard.dirty, isTrue);
+
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byType(TenturaConfirmDialog), findsOneWidget);
+      expect(find.text('Keep this draft?'), findsOneWidget);
+      await tester.tap(find.text('Keep draft'));
+      await _settle(tester);
+      expect(find.byType(TenturaConfirmDialog), findsNothing);
+      expect(find.text('open-editor'), findsOneWidget);
+      expect(store.beacon.description, revised);
+      expect(guard.dirty, isFalse);
+
+      final savedId = createCubit.state.draftId!;
+      final reopened = BeaconCreateCubit(
+        beaconCreateCase: buildBeaconCreateCase(beacons: store),
+        effects: FakeUiEffectPort(),
+        draftBeaconIdToLoad: savedId,
+      );
+      addTearDown(reopened.close);
+      await openEditor(tester, draftId: savedId, cubit: reopened);
+      expect(find.text(revised), findsOneWidget);
+      await tester.tap(topBarIcon(Icons.arrow_back));
+      await _settle(tester);
+      await _drainAutosave(tester);
+      expect(find.byType(TenturaConfirmDialog), findsNothing);
+      expect(find.text('open-editor'), findsOneWidget);
+    });
+
+    testWidgets('a refused update keeps the editor and browser guard dirty', (
+      tester,
+    ) async {
+      final guard = await openAndSave(tester);
+      const revised = 'Bring a trolley for the stairs.';
+      await tester.enterText(find.byType(TextFormField).at(1), revised);
+      await tester.pump();
+      store.updateDraftError = Exception('draft write refused');
+      await createCubit.saveDraft(context: '', showMessage: false);
+      await tester.pump();
+      expect(store.beacon.description, _description);
+      final dirtyAfterFailure = createCubit.hasUnpersistedEdits;
+      final guardAfterFailure = guard.dirty;
+
+      await tester.tap(topBarIcon(Icons.arrow_back));
+      await _settle(tester);
+      await _drainAutosave(tester);
+      expect(find.byType(TenturaConfirmDialog), findsOneWidget);
+      expect(find.text(revised), findsOneWidget);
+      expect(dirtyAfterFailure, isTrue);
+      expect(guardAfterFailure, isTrue);
+    });
+  });
 
   group('Request editor «✕» on the recipients step', () {
     testWidgets(
@@ -502,6 +659,11 @@ void main() {
       expect(savedId, isNotNull);
       expect(store.deletedIds, isEmpty);
 
+      await tester.enterText(
+        find.byType(TextFormField).at(1),
+        'Bring one more trolley.',
+      );
+      await tester.pump();
       await tester.tap(topBarIcon(Icons.arrow_back));
       await _settle(tester);
       await tester.tap(find.text('Discard'));
@@ -715,7 +877,7 @@ void main() {
       await tester.tap(find.text('Delete request'));
       await _settle(tester);
       expect(find.text('Delete draft?'), findsOneWidget);
-      await tester.tap(find.widgetWithText(TextButton, 'Delete'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
       await _settle(tester);
     }
 
@@ -749,7 +911,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('Delete draft?'), findsOneWidget);
       expect(writes(), writesBeforeDelete, reason: 'edit still pending');
-      await tester.tap(find.widgetWithText(TextButton, 'Delete'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
       await _settle(tester);
       expect(store.deletedIds, [savedId]);
       await _drainAutosave(tester);

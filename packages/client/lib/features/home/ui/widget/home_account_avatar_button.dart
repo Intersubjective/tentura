@@ -48,7 +48,10 @@ class HomeAccountAvatarButton extends StatelessWidget {
         onPressed:
             onPressed ??
             () => unawaited(GetIt.I<AppNavigator>().openMyProfile()),
-        icon: Icon(selected ? Icons.person : Icons.person_outline),
+        icon: Icon(
+          selected ? Icons.person : Icons.person_outline,
+          semanticLabel: L10n.of(context)!.profile,
+        ),
       );
     }
     return BlocSelector<ProfileCubit, ProfileState, Profile>(
@@ -59,9 +62,7 @@ class HomeAccountAvatarButton extends StatelessWidget {
       // follows the app language.
       builder: (context, profile) {
         final l10n = L10n.of(context)!;
-        final tooltip = profile.shownName.trim().isEmpty
-            ? l10n.profile
-            : profile.shownName;
+        final tooltip = profile.shownNameOr(l10n.profile);
         return MenuAnchor(
           menuChildren: buildAccountMenuChildren(context),
           builder: (context, controller, _) {
@@ -79,6 +80,7 @@ class HomeAccountAvatarButton extends StatelessWidget {
 
             return Semantics(
               button: true,
+              onTap: openMenu,
               label: tooltip,
               hint: l10n.semanticsAccountMenuHint,
               expanded: controller.isOpen,

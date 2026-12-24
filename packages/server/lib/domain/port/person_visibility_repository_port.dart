@@ -1,3 +1,20 @@
+import 'statement_repository_port.dart';
+
+export 'statement_repository_port.dart' show StatementCandidate;
+
+typedef SharedContext = ({String beaconId, String title});
+
+/// Half-open UTF-16 offsets into the original revision, not the folded tokens.
+typedef StatementHighlight = ({int start, int end, String kind});
+
+typedef StatementSearchHit = ({
+  VisibleStatementRevision statement,
+  int matchedTerms,
+  int totalTerms,
+  bool exactPhrase,
+  List<StatementHighlight> highlights,
+});
+
 abstract class PersonVisibilityRepositoryPort {
   /// Peers in [peerIds] that are mutually visible to [viewerId] in [context],
   /// using the canonical `person_visibility_peers` SQL projection.
@@ -8,6 +25,41 @@ abstract class PersonVisibilityRepositoryPort {
     required String viewerId,
     required Iterable<String> peerIds,
     required String context,
+  });
+
+  /// Approved attributions visible to both subject and seeker.
+  Future<List<VisibleStatementRevision>> discoverStatements({
+    required String viewerId,
+    required String context,
+    required List<StatementCandidate> candidates,
+  });
+
+  /// One hit per discoverable revision matching any distinct query term.
+  Future<List<StatementSearchHit>> searchStatements({
+    required String viewerId,
+    required String context,
+    required String query,
+  });
+
+  /// The author retains access to their submissions even after a block.
+  Future<List<VisibleStatementRevision>> readOwnedStatements({
+    required String viewerId,
+    required String context,
+    required List<StatementCandidate> candidates,
+  });
+
+  /// A publisher manages their own descriptions without a self check.
+  Future<List<VisibleStatementRevision>> readSelfDescriptions({
+    required String viewerId,
+    required String context,
+    required List<StatementCandidate> candidates,
+  });
+
+  /// Only the subject can review a currently visible author.
+  Future<List<VisibleStatementRevision>> readStatementsForReview({
+    required String viewerId,
+    required String context,
+    required List<StatementCandidate> candidates,
   });
 
   /// Peers sharing an active request (open / reviewOpen / needsMoreHelp /
@@ -23,7 +75,24 @@ abstract class PersonVisibilityRepositoryPort {
   });
 
   /// Active requests shared by [viewerId] and [peerId] (at most 20).
-  Future<List<({String beaconId, String title})>> sharedContexts({
+  Future<List<SharedContext>> sharedContexts({
+    required String viewerId,
+    required String peerId,
+  });
+
+  Future<Map<String, List<SharedContext>>> sharedContextsBatch({
+    required String viewerId,
+    required List<String> peerIds,
+  });
+
+  /// Only the viewer's own block is disclosable, never the reverse.
+  Future<bool> blockedByViewer({
+    required String viewerId,
+    required String peerId,
+  });
+
+  /// Bounded, visible reciprocal connections common to both people.
+  Future<List<String>> mutualConnectionIds({
     required String viewerId,
     required String peerId,
   });

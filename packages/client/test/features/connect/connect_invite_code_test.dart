@@ -21,6 +21,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import '../../data/service/_session_account_test_harness.dart';
 import '../../support/fake_app_navigator.dart';
 import '../../support/phone_surface.dart';
+import '../../support/typography_expectations.dart';
 
 const _viewer = 'U325f01f7d5b8';
 const _inviter = 'U96e2e7582017';
@@ -72,6 +73,7 @@ const _translations = [
 ];
 
 void main() {
+  setUpAll(loadBundledBodyFont);
   group('Request invite admission', () {
     testWidgets(
       'the Russian phone dialog returns the chosen action and Connect follows admission',

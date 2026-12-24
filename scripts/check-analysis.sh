@@ -11,12 +11,21 @@
 #     diagnostics `flutter analyze` reports (verified identical on
 #     packages/client: 1926 = 1926 once the custom-rule hits are removed).
 #
-# Usage: scripts/check-analysis.sh <package-dir>
+# Usage: scripts/check-analysis.sh [<package-dir>]
+# Without an argument, check the shared root code and both package gates.
 
 set -euo pipefail
 
-PKG="${1:?usage: check-analysis.sh <package-dir>}"
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+if (( $# == 0 )); then
+  (cd "$REPO_ROOT" && dart analyze lib test)
+  for pkg in packages/client packages/server; do
+    bash "${BASH_SOURCE[0]}" "$pkg"
+  done
+  exit 0
+fi
+
+PKG="${1:?usage: check-analysis.sh <package-dir>}"
 
 out="$(mktemp)"
 trap 'rm -f "$out"' EXIT

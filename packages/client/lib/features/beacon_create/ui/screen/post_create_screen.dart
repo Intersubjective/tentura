@@ -21,7 +21,9 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/pending_attachments.dart';
 
 import '../bloc/beacon_create_cubit.dart';
-import 'beacon_create_screen.dart' show popCreateAndOpenLiveBeacon;
+import '../widget/copy_existing_action.dart';
+import 'beacon_create_screen.dart'
+    show popCreateAndOpenLiveBeacon, syncDraftIdToBrowserUrl;
 import 'package:tentura/features/beacon_threads/ui/widget/post_root_pin_card.dart';
 import 'package:tentura/features/post_view/ui/post_remaining_label.dart';
 
@@ -38,16 +40,21 @@ class PostCreateScreen extends StatefulWidget implements AutoRouteWrapper {
     this.initialRecipientIds = const <String>{},
     this.onRecipientsChanged,
     this.onPublished,
+    @QueryParam(kQueryBeaconForkFrom) this.forkSourceId = '',
     super.key,
   });
 
   /// Server draft id when reopening after reload (#1117).
   final String draftId;
 
+  /// The Post this composer copies (#493); the server copy is made only at
+  /// the first edit or save.
+  final String forkSourceId;
+
   /// Optional profile-route recipient to preselect.
   final String forwardToUserId;
 
-  /// Recipients preselected by the map composer's radius selection.
+  /// Recipients explicitly picked in the map composer.
   final Set<String> initialRecipientIds;
 
   final void Function(Set<String>, Map<String, String>)? onRecipientsChanged;
@@ -64,11 +71,15 @@ class PostCreateScreen extends StatefulWidget implements AutoRouteWrapper {
 
   @override
   Widget wrappedRoute(BuildContext context) => MultiBlocProvider(
+    // The router reuses this page when the screen is pushed over itself to
+    // copy a source; the key gives that copy its own cubits and state.
+    key: ValueKey(forkSourceId),
     providers: [
       BlocProvider(
         create: (_) => BeaconCreateCubit(
           kind: BeaconKind.post,
           draftBeaconIdToLoad: draftId.isEmpty ? null : draftId,
+          forkSourceIdToLoad: forkSourceId.isEmpty ? null : forkSourceId,
         ),
       ),
       BlocProvider(
@@ -90,6 +101,8 @@ class PostCreateScreen extends StatefulWidget implements AutoRouteWrapper {
 class _PostCreateScreenState extends State<PostCreateScreen>
     with PendingAttachmentsMixin, WidgetsBindingObserver {
   late final BeaconCreateCubit _createCubit;
+
+  static final _bodyCounterFrom = (kBeaconDescriptionMaxLength * 0.8).ceil();
 
   final _text = TextEditingController();
   late final _textFocus = FocusNode(onKeyEvent: _onTextKey);
@@ -149,7 +162,10 @@ class _PostCreateScreenState extends State<PostCreateScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     if (GetIt.I.isRegistered<UnsavedChangesGuardPort>()) {
-      GetIt.I<UnsavedChangesGuardPort>().setDirty(this, false);
+      final guard = GetIt.I<UnsavedChangesGuardPort>()..setDirty(this, false);
+      if (guard case final DraftRouteLeaveGuard draftGuard) {
+        draftGuard.setDraftRouteSave(this, null);
+      }
     }
     _text.removeListener(_onTextOrAttachmentChanged);
     _text.dispose();
@@ -159,32 +175,10 @@ class _PostCreateScreenState extends State<PostCreateScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.hidden && _hasContent) {
+    // Only real edits: hiding an untouched copy must not create its draft.
+    if (state == AppLifecycleState.hidden && _createCubit.hasUnpersistedEdits) {
       unawaited(_createCubit.flushPostDraft());
     }
-  }
-
-  void _syncDraftIdToBrowserUrl(String draftId) {
-    if (draftId.isEmpty || !mounted) return;
-    final router = context.router;
-    final String currentUrl;
-    try {
-      currentUrl = router.currentUrl;
-    } on Object {
-      return;
-    }
-    if (currentUrl.isEmpty) return;
-    final uri = Uri.parse(currentUrl);
-    if (uri.queryParameters[kQueryBeaconDraftId] == draftId) return;
-    final query = Map<String, String>.from(uri.queryParameters)
-      ..[kQueryBeaconDraftId] = draftId;
-    router.markUrlStateForReplace();
-    unawaited(
-      SystemNavigator.routeInformationUpdated(
-        uri: uri.replace(queryParameters: query),
-        replace: true,
-      ),
-    );
   }
 
   void _onTextOrAttachmentChanged() {
@@ -195,10 +189,19 @@ class _PostCreateScreenState extends State<PostCreateScreen>
 
   void _updateUnsavedLeaveGuard() {
     if (!GetIt.I.isRegistered<UnsavedChangesGuardPort>()) return;
-    GetIt.I<UnsavedChangesGuardPort>().setDirty(
-      this,
-      _createCubit.hasUnpersistedEdits,
-    );
+    final guard = GetIt.I<UnsavedChangesGuardPort>()
+      ..setDirty(this, _createCubit.hasUnpersistedEdits);
+    if (guard case final DraftRouteLeaveGuard draftGuard) {
+      draftGuard.setDraftRouteSave(
+        this,
+        _createCubit.hasUnpersistedEdits
+            ? () async {
+                await _createCubit.flushPostDraft();
+                return !_createCubit.hasUnpersistedEdits;
+              }
+            : null,
+      );
+    }
   }
 
   void _reportContent() {
@@ -245,7 +248,7 @@ class _PostCreateScreenState extends State<PostCreateScreen>
     if (_leaveInProgress) return;
     _leaveInProgress = true;
     try {
-      if (!_createCubit.state.isLive) {
+      if (_createCubit.hasUnpersistedEdits) {
         if (_hasContent) {
           final l10n = L10n.of(context)!;
           final discard = await TenturaConfirmDialog.show(
@@ -335,7 +338,7 @@ class _PostCreateScreenState extends State<PostCreateScreen>
             listener: (context, state) {
               final id = state.draftId;
               if (id != null && id.isNotEmpty) {
-                _syncDraftIdToBrowserUrl(id);
+                syncDraftIdToBrowserUrl(context.router, id);
               }
               _syncComposer(state);
             },
@@ -435,6 +438,8 @@ class _PostCreateScreenState extends State<PostCreateScreen>
   Widget _formStep(BuildContext context, L10n l10n, {required bool busy}) {
     final tt = context.tt;
     final canAttach = !busy && remainingAttachmentSlots > 0;
+    final canPaste = supportsImagePaste;
+    final count = BeaconCreateCubit.postBodyLength(_text.text);
     final profile = context.read<ProfileCubit>().state.profile;
     final pin = RoomPostRootPin(messageId: '', excerpt: _text.text.trim());
     return ListView(
@@ -443,6 +448,13 @@ class _PostCreateScreenState extends State<PostCreateScreen>
         vertical: tt.sectionGap,
       ),
       children: [
+        if (_createCubit.state.isBlankNew)
+          CopyExistingAction(
+            kind: BeaconKind.post,
+            onSelected: (context, sourceId) => context.router.root.push(
+              PostCreateRoute(forkSourceId: sourceId),
+            ),
+          ),
         PostRootPinCard(
           pin: pin,
           collapsed: false,
@@ -460,11 +472,15 @@ class _PostCreateScreenState extends State<PostCreateScreen>
             maxLines: null,
             keyboardType: TextInputType.multiline,
             textCapitalization: TextCapitalization.sentences,
-            decoration: InputDecoration(
-              hintText: l10n.postCreateTextHint,
-              border: InputBorder.none,
-              filled: false,
-            ),
+            decoration:
+                tenturaFormFieldDecoration(
+                  context,
+                  hintText: l10n.postCreateTextHint,
+                ).copyWith(
+                  counterText: count >= _bodyCounterFrom
+                      ? '$count/$kBeaconDescriptionMaxLength'
+                      : '',
+                ),
           ),
         ),
         SizedBox(height: tt.rowGap),
@@ -506,12 +522,17 @@ class _PostCreateScreenState extends State<PostCreateScreen>
               icon: const Icon(Icons.attach_file_rounded),
               label: Text(l10n.beaconRoomAttachPickFiles),
             ),
-            TextButton.icon(
-              onPressed: canAttach
-                  ? () => unawaited(pasteImageAttachment())
-                  : null,
-              icon: const Icon(Icons.content_paste_rounded),
-              label: Text(l10n.beaconRoomAttachPasteImage),
+            Tooltip(
+              message: canPaste
+                  ? ''
+                  : l10n.beaconRoomAttachPasteImageUnsupported,
+              child: TextButton.icon(
+                onPressed: canAttach && canPaste
+                    ? () => unawaited(pasteImageAttachment())
+                    : null,
+                icon: const Icon(Icons.content_paste_rounded),
+                label: Text(l10n.beaconRoomAttachPasteImage),
+              ),
             ),
           ],
         ),
@@ -544,10 +565,12 @@ class _PostCreateScreenState extends State<PostCreateScreen>
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: Text(l10n.postCreateAllowForwarding),
-          subtitle: Text(
-            _forwardable
-                ? l10n.postCreateForwardingOnHint
-                : l10n.postCreateForwardingOffHint,
+          subtitle: ExcludeSemantics(
+            child: Text(
+              _forwardable
+                  ? l10n.postCreateForwardingOnHint
+                  : l10n.postCreateForwardingOffHint,
+            ),
           ),
           value: _forwardable,
           onChanged: busy
@@ -609,9 +632,23 @@ class _PostCreateScreenState extends State<PostCreateScreen>
           copyProfile: ForwardTargetProfile.post,
           recipientNoteHint: l10n.beaconCreateRecipientNoteHint,
           onSendPressed: () => unawaited(_send()),
-          header: PostRootDraftPreviewCard(
-            excerpt: _text.text.trim(),
-            onTap: _showForm,
+          header: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              PostRootDraftPreviewCard(
+                excerpt: _text.text.trim(),
+                onTap: _showForm,
+              ),
+              if (_createCubit.descriptionTooLong)
+                InputDecorator(
+                  decoration: tenturaFormFieldDecoration(
+                    context,
+                    errorText: l10n.beaconDescriptionTooLong(
+                      kBeaconDescriptionMaxLength,
+                    ),
+                  ),
+                ),
+            ],
           ),
         ),
       ),

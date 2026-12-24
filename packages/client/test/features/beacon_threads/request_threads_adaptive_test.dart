@@ -175,6 +175,9 @@ class _HarnessBeaconViewCubit extends Mock implements BeaconViewCubit {
   Future<void> reportPeopleSurfaceViewed() async {}
 
   @override
+  Future<void> prefetchPeopleForwards() async {}
+
+  @override
   Future<void> close() async {
     await _controller.close();
   }
@@ -344,9 +347,11 @@ BeaconViewState _authorBeaconState({
   ),
   myProfile: const Profile(id: _kAuthorId, displayName: 'Author'),
   firstLoadDone: beaconContentLoaded,
-  load: beaconContentLoaded
-      ? BeaconViewLoad.contentRead
-      : BeaconViewLoad.loading,
+  load: beaconContentLoaded ? BeaconViewLoad.ready : BeaconViewLoad.loading,
+  offersRead: beaconContentLoaded
+      ? BeaconContextSlice.loadedEmpty
+      : BeaconContextSlice.unresolved,
+  membershipRead: BeaconContextSlice.loaded,
   roomParticipantsLoaded: true,
   roomParticipants: [
     BeaconParticipant(
@@ -378,7 +383,7 @@ BeaconViewState _itemOnlyParticipantState({
     ),
     myProfile: Profile(id: participantId, displayName: 'Participant'),
     firstLoadDone: true,
-    load: BeaconViewLoad.contentRead,
+    load: BeaconViewLoad.ready,
     roomParticipantsLoaded: true,
     roomParticipants: [
       BeaconParticipant(
@@ -481,8 +486,9 @@ Future<_Harness> _pumpHarness(
       BlocProvider<ThreadsCubit>.value(value: threadsCubit),
       BlocProvider<ThreadHostCubit>.value(value: harnessHost),
       BlocProvider<BeaconHierarchyCubit>(
-        create: (_) =>
-            harnessHierarchy = createBeaconViewHarnessHierarchyCubit(_kBeaconId),
+        create: (_) => harnessHierarchy = createBeaconViewHarnessHierarchyCubit(
+          _kBeaconId,
+        ),
       ),
       BlocProvider<ProfileCubit>.value(
         value: _MockProfileCubit(beaconState.myProfile),
@@ -791,7 +797,7 @@ void main() {
 
       expect(host.state.openThreadId, RequestThread.generalId);
       expect(find.byType(ThreadDetail), findsOneWidget);
-      expect(find.byType(ThreadDetailColumnChrome), findsNothing);
+      expect(find.byTooltip('Back to Discussion'), findsNothing);
       expect(find.byType(NavigationRail), findsOneWidget);
 
       await tester.tap(find.byKey(TestIds.key(TestIds.beaconTabPeople)));
@@ -864,6 +870,9 @@ void main() {
       );
       late final BeaconHierarchyCubit harnessHierarchy;
 
+      await tester.binding.setSurfaceSize(_kCompact);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
       await tester.pumpPeopleTagsWidget(
         StackRouterScope(
           controller: router,
@@ -910,6 +919,7 @@ void main() {
       await _tapChatTab(tester);
       expect(find.byType(ThreadDetail), findsOneWidget);
 
+      await tester.binding.setSurfaceSize(_kExpanded);
       mediaKey.currentState!.resize(_kExpanded);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
@@ -917,6 +927,7 @@ void main() {
       expect(router.pushCount, 0);
       expect(router.popCount, 0);
       expect(find.byType(ThreadDetail), findsOneWidget);
+      expect(find.byKey(TestIds.key(TestIds.beaconTabRoom)), findsNothing);
       expect(_tabs(tester).selectedIndex, 0);
     });
 

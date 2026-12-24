@@ -97,6 +97,8 @@ const RU = {
   '{name} shared a post with you': '{name} делится с вами постом',
   'Accept the invite in the app to open the post.':
     'Примите приглашение в приложении, чтобы открыть пост.',
+  "Accept the invitation and you'll be on {name}'s map.":
+    'Примите приглашение, и вы будете на карте пользователя {name}.',
   '{name} wants to connect': '{name} хочет добавить вас в свою сеть',
   'Accept the invite in the app to become friends.':
     'Примите приглашение в приложении, чтобы стать друзьями.',
@@ -117,6 +119,9 @@ const RU = {
   'Tentura — invite-only': 'Tentura — только по приглашению',
   'Sign in to Tentura': 'Вход в Tentura',
   'Private coordination network': 'Закрытая сеть для координации',
+  'Privacy policy': 'Политика конфиденциальности',
+  'AI assistant terms': 'Условия для ИИ-помощников',
+  'Connect an AI assistant': 'Подключить ИИ-ассистента',
   'For privacy requests, email': 'По вопросам конфиденциальности пишите на',
   // QA-only test login (dev/staging)
   'Test login': 'Тестовый вход',
@@ -711,7 +716,7 @@ function renderOpenAppPrompt({ openProductUrl, track, storage }) {
   );
   openApp.addEventListener('click', () => {
     markOnboardingDone(storage);
-    track('onboarding_done', { nameOnly: true });
+    track('onboarding_done');
   });
   return el(
     'div',
@@ -756,7 +761,7 @@ function renderNameStep({ prefill, track, onDone }) {
   );
   continueWithoutName.hidden = true;
   continueWithoutName.addEventListener('click', () => {
-    track('signup_name_skipped', { reason: 'save_failed' });
+    track('signup_name_skipped');
     onDone();
   });
 
@@ -782,7 +787,7 @@ function renderNameStep({ prefill, track, onDone }) {
       const nameChanged = name !== prefill;
       await saveDisplayName(nameChanged ? name : undefined, discoverability);
       if (!nameChanged) {
-        track('signup_name_skipped', { reason: 'unchanged' });
+        track('signup_name_skipped');
       } else {
         track('signup_name_saved');
       }
@@ -909,7 +914,7 @@ function renderOnboardingPager({ track, openProductUrl, storage }) {
   skip.addEventListener('click', () => {
     markOnboardingDone(storage);
     finishPagerHistory();
-    track('onboarding_skipped', { page: page + 1 });
+    track('onboarding_skipped');
     location.assign(openProductUrl());
   });
 
@@ -948,7 +953,7 @@ function renderOnboardingPager({ track, openProductUrl, storage }) {
     ) {
       (isLast ? openApp : next).focus();
     }
-    track('onboarding_view', { page: page + 1 });
+    track('onboarding_view');
   };
 
   back.addEventListener('click', () => {

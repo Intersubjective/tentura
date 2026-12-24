@@ -4,6 +4,7 @@ import 'package:sentry_flutter/sentry_flutter.dart';
 
 import 'package:tentura/data/service/remote_api_client/exception.dart';
 import 'package:tentura/domain/exception/generic_exception.dart';
+import 'package:tentura/domain/exception/server_error_copy.dart';
 import 'package:tentura/domain/exception/user_input_exception.dart';
 import 'package:tentura/features/auth/domain/exception.dart';
 import 'package:tentura/features/beacon_lobby/domain/exception/beacon_lobby_exception.dart';
@@ -54,10 +55,16 @@ bool isBenignSentryThrowable(Object? error) {
   return isBenignSentryExceptionText(error.toString());
 }
 
-// Closed Request, room access, Questions access and admission backoff.
+// Closed or stale Request, room access, Questions access and admission backoff.
 // Only known business rejections: unfamiliar codes must still report.
-bool _isExpectedDomainCode(String? code) =>
-    const {'1500', '1102', '1338', '1347', '1704'}.contains(code?.trim());
+bool _isExpectedDomainCode(String? code) => const {
+  '1500',
+  kStaleBeaconStatusCode,
+  '1102',
+  '1338',
+  '1347',
+  '1704',
+}.contains(code?.trim());
 
 /// Flutter web: a pointer packet hit-tests a render box before first layout.
 ///

@@ -111,32 +111,39 @@ class _EmojiPickerButtonState extends State<EmojiPickerButton> {
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
     final theme = Theme.of(context);
-    return OverlayPortal(
-      controller: _popover,
-      overlayChildBuilder: _buildPopover,
-      child: CompositedTransformTarget(
-        link: _link,
-        child: TapRegion(
-          groupId: _tapGroup,
-          // #723: one node carries the name, the tap and the identifier.
-          child: OneNodeButton(
-            identifier: TestIds.roomEmojiButton,
-            enabled: widget.enabled,
-            label: l10n.composerEmojiButtonTooltip,
-            expanded: _popover.isShowing,
-            onTap: widget.enabled ? _toggle : null,
-            child: IconButton(
-              key: TestIds.key(TestIds.roomEmojiButton),
-              tooltip: l10n.composerEmojiButtonTooltip,
-              onPressed: widget.enabled ? _toggle : null,
-              isSelected: _popover.isShowing,
-              icon: Icon(
-                Icons.emoji_emotions_outlined,
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-              selectedIcon: Icon(
-                Icons.emoji_emotions,
-                color: theme.colorScheme.primary,
+    // Keep the portal's traversal anchor in its own semantics subtree.
+    // InputDecorator otherwise groups it as a suffix sibling and re-clips the
+    // button against that sibling's bounds while a route is moving.
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
+      child: OverlayPortal(
+        controller: _popover,
+        overlayChildBuilder: _buildPopover,
+        child: CompositedTransformTarget(
+          link: _link,
+          child: TapRegion(
+            groupId: _tapGroup,
+            // #723: one node carries the name, the tap and the identifier.
+            child: OneNodeButton(
+              identifier: TestIds.roomEmojiButton,
+              enabled: widget.enabled,
+              label: l10n.composerEmojiButtonTooltip,
+              expanded: _popover.isShowing,
+              onTap: widget.enabled ? _toggle : null,
+              child: IconButton(
+                key: TestIds.key(TestIds.roomEmojiButton),
+                tooltip: l10n.composerEmojiButtonTooltip,
+                onPressed: widget.enabled ? _toggle : null,
+                isSelected: _popover.isShowing,
+                icon: Icon(
+                  Icons.emoji_emotions_outlined,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+                selectedIcon: Icon(
+                  Icons.emoji_emotions,
+                  color: theme.colorScheme.primary,
+                ),
               ),
             ),
           ),
@@ -259,7 +266,7 @@ class _ComposerEmojiPickerState extends State<_ComposerEmojiPicker> {
             iconColor: cs.onSurfaceVariant,
             iconColorSelected: cs.primary,
             backspaceColor: cs.primary,
-            dividerColor: cs.outlineVariant,
+            dividerColor: context.tt.divider,
           ),
           bottomActionBarConfig: BottomActionBarConfig(
             backgroundColor: background,

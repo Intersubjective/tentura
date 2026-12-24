@@ -39,16 +39,19 @@ RUN git config --global --add safe.directory '*'
 
 # Upstream fixes not yet in a Flutter release (scripts/flutter_patches/README.md).
 # The build fails when a patch no longer applies to $FLUTTER_VERSION.
-COPY scripts/flutter_patches/flutter-195316-flush-semantics.patch /tmp/flutter-patches/
+COPY scripts/flutter_patches/flutter-195316-flush-semantics.patch \
+     scripts/flutter_patches/flutter-web-semantics-detachment.patch \
+     scripts/flutter_patches/rebuild-web-semantics.sh /tmp/flutter-patches/
 
 RUN git clone --depth 1 --branch "$FLUTTER_VERSION" \
       https://github.com/flutter/flutter.git "$FLUTTER_HOME" \
  && git -C "$FLUTTER_HOME" apply --check /tmp/flutter-patches/flutter-195316-flush-semantics.patch \
  && git -C "$FLUTTER_HOME" apply /tmp/flutter-patches/flutter-195316-flush-semantics.patch \
- && rm -rf /tmp/flutter-patches \
  && flutter config --no-analytics --no-cli-animations \
       --no-enable-android --no-enable-ios --no-enable-macos-desktop \
       --no-enable-windows-desktop --no-enable-linux-desktop \
  && dart --disable-analytics \
  && flutter precache --web --universal \
+ && bash /tmp/flutter-patches/rebuild-web-semantics.sh "$FLUTTER_HOME/bin/cache" \
+ && rm -rf /tmp/flutter-patches \
  && rm -rf "$FLUTTER_HOME/.git/objects/pack"/*.pack.tmp* /root/.cache

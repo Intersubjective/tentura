@@ -1,19 +1,39 @@
 import 'package:flutter/material.dart';
 
-/// Spacing and padding tokens for 360px-first operational density.
+/// Spacing and padding tokens for Tentura layouts.
 abstract final class TenturaSpacing {
   static const double screenH = 16;
   static const double listTop = 8;
   static const double listBottom = 24;
-  static const double cardPadding = 12;
-  static const double cardGap = 10;
-  static const double row = 8;
-  static const double section = 12;
-  static const double iconText = 6;
-  static const double avatarText = 12;
+  static const double cardPadding = 16;
+  static const EdgeInsets chatBubblePadding = EdgeInsets.all(12);
+  static const double chatBubbleMaxWidth = 480;
+  static const double chatActionGap = 8;
+  static const double cardGap = 12;
+  static const double sectionGap = 24;
+  static const double headingGap = 12;
+  static const double rowGap = 12;
+  static const double iconTextGap = 8;
+  static const double metaItemGap = 12;
+  static const double avatarTextGap = 12;
+  static const double photoGap = 4;
+  static const double statusPillHeight = 24;
+  static const double statusPillDot = 6;
+  static const double setupChipHeight = 28;
+  static const double lifetimeBarHeight = 4;
+  static const double topBarToTitle = 4;
+
+  /// Request card header: lifecycle line to title, title to context line.
+  static const double cardStatusToTitle = 4;
+  static const double cardTitleToContext = 8;
+
+  static const double row = rowGap;
+  static const double section = sectionGap;
+  static const double iconText = iconTextGap;
+  static const double avatarText = avatarTextGap;
 
   /// Hairline nudge between tightly-related stacked lines (e.g. metadata rows).
-  /// Intentionally fixed — does not scale with [WindowClass].
+  /// Fixed across window classes.
   static const double tight = 2;
 
   /// Stroke width of a keyboard focus ring drawn around a focused control
@@ -29,19 +49,35 @@ abstract final class TenturaSpacing {
   /// M3 search-field height on Updates and similar list screens.
   static const double searchBar = 48;
 
+  /// Keeps the floating map overlay at the Material search bar's height.
+  static const double locationSearchBar = 56;
+
+  /// Minimum hit region for compact controls with their own gesture handler.
+  static const BoxConstraints interactiveMinConstraints = BoxConstraints(
+    minWidth: kMinInteractiveDimension,
+    minHeight: kMinInteractiveDimension,
+  );
+
   /// Readable measure for an empty-state explanation (≈ 45 characters).
   static const double emptyStateMaxWidth = 360;
 
   /// Material 3 fixed pane width for list and supporting panes (360 dp).
   static const double supportingPaneWidth = 360;
 
-  /// List pane beside a detail (list-detail). Wider than a supporting pane:
-  /// at 360 dp a people row's name, handle and context lines felt cramped.
-  static const double listPaneWidth = 440;
+  static const double sharedSupportingMinWidth = 320;
+  static const double ownProfileContentMaxWidth = 960;
+  static const double otherProfileContentMaxWidth = 1040;
+
+  /// Width of the list pane beside a detail.
+  static const double listPaneWidth = 360;
 
   /// Narrowest primary pane beside a supporting pane; below it the two
   /// stack into one column.
   static const double supportingPrimaryMinWidth = 560;
+
+  /// Expanded Requests desk and the smallest card in its two-column layout.
+  static const double requestsContentMaxWidth = 1024;
+  static const double requestsGridCardMinWidth = 440;
 
   /// Width of the fade over a horizontally scrolled row's edge where more
   /// content is hidden (e.g. the Field visibility chips, #659).
@@ -52,15 +88,18 @@ abstract final class TenturaSpacing {
 
   /// Fixed width for icon-only compact tabs (e.g. People tab at row end).
   static const double tabCompact = 56;
+  static const double quickActionTile = 56;
 
-  /// [tabCompact] width on regular and expanded [WindowClass].
+  /// [tabCompact] width on regular and expanded windows.
   static const double tabCompactWide = 64;
+
+  static const double tabIndicatorHeight = 3;
 
   /// Compact Updates / record-list row: start screenH, vertical card, end row.
   static const EdgeInsets listRowPadding = EdgeInsets.fromLTRB(
     screenH,
     cardPadding,
-    row,
+    rowGap,
     cardPadding,
   );
 

@@ -441,6 +441,7 @@ Map<String, dynamic> _row({
   String? systemPayloadJson,
 }) => {
   '__typename': 'v2_RoomMessageRow',
+  'viaAgent': false,
   'id': id,
   'beaconId': 'Bbeacon0000001',
   'authorId': kRoomCubitFakeMyUserId,

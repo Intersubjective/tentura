@@ -91,59 +91,49 @@ class _InviteRow extends StatelessWidget {
     final tt = context.tt;
     final invite = row.invite;
     final note = invite?.note?.trim() ?? '';
-    final status = switch (invite?.status) {
+    final inviteStatus = invite?.status;
+    final status = switch (inviteStatus) {
       AuthorInviteStatus.pending => l10n.inviteStatusPending,
       AuthorInviteStatus.declined => l10n.inviteStatusDeclined,
       _ => null,
     };
     final profile = row.profile;
 
-    return Padding(
+    return TenturaListRow(
       key: ValueKey('BeaconAuthorInviteRow.${row.userId}'),
-      padding: EdgeInsets.symmetric(vertical: tt.tightGap),
-      child: Row(
-        children: [
-          if (profile != null) ...[
-            ExcludeSemantics(child: TenturaAvatar.small(profile: profile)),
-            SizedBox(width: tt.avatarTextGap),
-          ],
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  _name(l10n, profile),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TenturaText.bodyMedium(tt.text),
-                ),
-                if (status != null)
-                  TenturaStatusText(
-                    status,
-                    tone: invite!.status.isPending
-                        ? TenturaTone.info
-                        : TenturaTone.neutral,
-                  ),
-                if (note.isNotEmpty) TenturaMetaText(note, maxLines: 2),
-              ],
+      inset: TenturaListRowInset.none,
+      leading: profile == null
+          ? null
+          : ExcludeSemantics(child: TenturaAvatar.small(profile: profile)),
+      title: Text(
+        _name(l10n, profile),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TenturaText.bodyMedium(tt.text),
+      ),
+      subtitle: status == null
+          ? null
+          : TenturaStatusText(
+              status,
+              tone: inviteStatus == AuthorInviteStatus.pending
+                  ? TenturaTone.info
+                  : TenturaTone.neutral,
             ),
-          ),
-          if (row.canWithdraw)
-            TenturaTextAction(
+      supporting: note.isEmpty ? null : TenturaMetaText(note, maxLines: 2),
+      trailing: row.canWithdraw
+          ? TenturaTextAction(
               label: l10n.inviteWithdraw,
               tone: TenturaTone.danger,
               minInteractive: true,
               onPressed: busy ? null : onWithdraw,
             )
-          else if (row.canInvite)
-            TenturaTextAction(
+          : row.canInvite
+          ? TenturaTextAction(
               label: l10n.inviteAction,
               minInteractive: true,
               onPressed: busy ? null : onInvite,
-            ),
-        ],
-      ),
+            )
+          : null,
     );
   }
 }

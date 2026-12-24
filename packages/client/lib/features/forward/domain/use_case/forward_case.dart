@@ -448,6 +448,7 @@ final class ForwardCase {
   Future<ForwardDeliveryResult> forwardBeacon({
     required String beaconId,
     required List<String> recipientIds,
+    bool preapprove = false,
     String? note,
     Map<String, String>? perRecipientNotes,
     Map<String, List<String>>? recipientReasons,
@@ -458,6 +459,7 @@ final class ForwardCase {
   }) => _forwardRepository.forwardBeacon(
     beaconId: beaconId,
     recipientIds: recipientIds,
+    preapprove: preapprove,
     note: note,
     perRecipientNotes: perRecipientNotes,
     recipientReasons: recipientReasons,

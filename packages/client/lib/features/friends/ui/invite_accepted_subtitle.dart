@@ -9,14 +9,14 @@ String inviteAcceptedSubtitle({
   required L10n l10n,
   required DateTime acceptedAt,
   required DateTime now,
-}) {
-  final diff = now.difference(acceptedAt.toLocal());
-  if (diff.inDays < 7) {
-    return l10n.friendsInviteJoinedRelative(
-      compactRelativeTimeAgo(when: acceptedAt, now: now, l10n: l10n),
-    );
-  }
-  return l10n.friendsInviteJoinedOn(
-    formatScheduleDate(acceptedAt, localeName: l10n.localeName, now: now),
-  );
-}
+}) => relativeOrDate(
+  when: acceptedAt,
+  now: now,
+  l10n: l10n,
+  style: RelativeTimeStyle.ago,
+  dayBasis: RelativeDayBasis.calendarWithElapsedCutoff,
+  relativeLabel: l10n.friendsInviteJoinedRelative,
+  dateShape: (local) => l10n.friendsInviteJoinedOn(
+    formatScheduleDate(local, localeName: l10n.localeName, now: now),
+  ),
+);

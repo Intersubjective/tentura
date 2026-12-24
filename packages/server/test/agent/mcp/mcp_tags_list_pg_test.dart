@@ -6,6 +6,10 @@ import 'package:test/test.dart';
 import 'mcp_people_read_pg_fixture.dart';
 import 'mcp_pg_fixture.dart';
 
+// Live evidence for parity entrypoints, populated only after a successful
+// HTTP tools/call and validation of the returned content.
+final successful = <String>{};
+
 Future<void> main() => McpPgFixture.register('tags_list', (fixture) {
   group('Tag list membership', () {
     test(
@@ -35,6 +39,7 @@ Future<void> main() => McpPgFixture.register('tags_list', (fixture) {
             _tag(second, 'Gardeners', [peer]),
           ]),
         );
+        successful.add(tagsListTool);
       },
     );
   });

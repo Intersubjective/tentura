@@ -10,6 +10,7 @@ class TenturaAttentionSummaryRow extends StatelessWidget {
     required this.onTap,
     required this.semanticsLabel,
     this.leading,
+    this.meta,
     this.maxLines = 1,
     this.showChevron = true,
     this.inkWellKey,
@@ -20,6 +21,7 @@ class TenturaAttentionSummaryRow extends StatelessWidget {
   final VoidCallback onTap;
   final String semanticsLabel;
   final Widget? leading;
+  final String? meta;
   final int maxLines;
   final bool showChevron;
   final Key? inkWellKey;
@@ -32,6 +34,8 @@ class TenturaAttentionSummaryRow extends StatelessWidget {
     return Semantics(
       button: true,
       label: semanticsLabel,
+      onTap: onTap,
+      excludeSemantics: true,
       child: Material(
         color: scheme.surfaceContainerLow,
         borderRadius: BorderRadius.circular(tt.cardRadius),
@@ -39,10 +43,16 @@ class TenturaAttentionSummaryRow extends StatelessWidget {
           key: inkWellKey,
           borderRadius: BorderRadius.circular(tt.cardRadius),
           onTap: onTap,
-          child: SizedBox(
-            height: tt.buttonHeight + tt.tightGap,
+          excludeFromSemantics: true,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight: tt.buttonHeight + tt.tightGap,
+            ),
             child: Padding(
-              padding: EdgeInsets.symmetric(horizontal: tt.rowGap),
+              padding: EdgeInsets.symmetric(
+                horizontal: tt.rowGap,
+                vertical: tt.tightGap,
+              ),
               child: Row(
                 children: [
                   if (leading != null) ...[
@@ -50,19 +60,29 @@ class TenturaAttentionSummaryRow extends StatelessWidget {
                     SizedBox(width: tt.tightGap * 2),
                   ],
                   Expanded(
-                    child: Text(
-                      label,
-                      maxLines: maxLines,
-                      overflow: TextOverflow.ellipsis,
-                      style: TenturaText.titleSmall(scheme.onSurface),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          label,
+                          maxLines: maxLines,
+                          overflow: TextOverflow.ellipsis,
+                          style: TenturaText.titleSmall(scheme.onSurface),
+                        ),
+                        if (meta case final line?)
+                          Text(line, style: TenturaText.meta(tt.textMuted)),
+                      ],
                     ),
                   ),
-                  if (showChevron)
+                  if (showChevron) ...[
+                    SizedBox(width: tt.iconTextGap),
                     Icon(
                       Icons.chevron_right,
                       color: scheme.onSurfaceVariant,
                       size: tt.iconSize,
                     ),
+                  ],
                 ],
               ),
             ),

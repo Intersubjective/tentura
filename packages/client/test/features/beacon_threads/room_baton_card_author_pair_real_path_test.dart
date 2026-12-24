@@ -44,6 +44,7 @@ Map<String, dynamic> _partnerMessageRow({
   required String batonDataJson,
 }) => {
   '__typename': 'v2_RoomMessageRow',
+  'viaAgent': false,
   'id': id,
   'beaconId': 'Bbeacon0000001',
   'authorId': kRoomCubitFakeMyUserId,
@@ -232,7 +233,9 @@ class _WireBackedRoomFake extends FakeBeaconThreadsRepository {
 const _viewer = Profile(id: kRoomCubitFakeMyUserId, displayName: 'Viewer');
 
 Future<_ServerLink> _pumpRoom(WidgetTester tester) async {
-  await usePhoneSurface(tester);
+  tester.view.physicalSize = kPhoneSurface;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
   await GetIt.I.reset();
   addTearDown(GetIt.I.reset);
   registerRoomCubitProfileCubit(kRoomCubitFakeMyUserId);
@@ -308,7 +311,12 @@ void main() {
       final link = await _pumpRoom(tester);
       await _tapAndSettle(tester, find.text('Choose now'));
       await tester.pumpAndSettle(); // the sheet finishes sliding in
-      expect(find.text('Pick for me'), findsOneWidget);
+      final pickForMe = find.text('Pick for me');
+      expect(pickForMe, findsOneWidget);
+      expect(
+        ModalRoute.of(tester.element(pickForMe)),
+        isA<TenturaModalBottomSheetRoute<void>>(),
+      );
 
       await _tapAndSettle(
         tester,

@@ -18,6 +18,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
 import 'package:tentura_root/domain/enums.dart';
 
+import 'package:tentura/design_system/components/tentura_confirm_dialog.dart';
 import 'package:tentura/design_system/tentura_responsive_scope.dart';
 import 'package:tentura/design_system/tentura_theme.dart';
 import 'package:tentura/domain/entity/profile.dart';
@@ -505,12 +506,12 @@ void main() {
       await tester.pump(kDoubleTapTimeout);
       await tester.pumpAndSettle();
 
-      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(find.byType(TenturaConfirmDialog), findsOneWidget);
       expect(cancels, 0);
 
       await tester.tap(
         find.descendant(
-          of: find.byType(AlertDialog),
+          of: find.byType(TenturaConfirmDialog),
           matching: find.byType(FilledButton),
         ),
       );
@@ -518,7 +519,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(cancels, 1);
-      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.byType(TenturaConfirmDialog), findsNothing);
     });
 
     testWidgets('keeps the baton when the author dismisses the '
@@ -538,7 +539,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(
         find.descendant(
-          of: find.byType(AlertDialog),
+          of: find.byType(TenturaConfirmDialog),
           matching: find.byType(TextButton),
         ),
       );
@@ -546,7 +547,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(cancels, 0);
-      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.byType(TenturaConfirmDialog), findsNothing);
     });
   });
 
@@ -651,7 +652,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(
         find.descendant(
-          of: find.byType(AlertDialog),
+          of: find.byType(TenturaConfirmDialog),
           matching: find.byType(FilledButton),
         ),
       );

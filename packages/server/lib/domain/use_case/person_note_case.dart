@@ -19,14 +19,19 @@ final class PersonNoteCase {
     PersonSubject subject,
   ) => _repository.read(ownerId, subject);
 
-  Future<List<PersonSubject>> search(String ownerId, String query) async {
+  Future<List<PersonSubject>> search(
+    String ownerId,
+    String query, {
+    String? after,
+    int limit = 50,
+  }) async {
     if (query.trim().isEmpty) return const [];
     if (query.contains('\u0000')) {
       throw const IdWrongException(
         description: 'The search query contains an invalid character',
       );
     }
-    return _repository.search(ownerId, query);
+    return _repository.search(ownerId, query, after: after, limit: limit);
   }
 
   Future<bool> upsert(String ownerId, PersonSubject subject, String body) {
@@ -35,6 +40,15 @@ final class PersonNoteCase {
         description: 'Cannot add a note about yourself',
       );
     }
+    validateBody(body);
+    return _ownerGraph.run(
+      {ownerId},
+      ownerId,
+      (scope) => _repository.upsert(scope, ownerId, subject, body),
+    );
+  }
+
+  static void validateBody(String body) {
     if (body.runes.length > _maxBodyLength) {
       throw const PayloadTooLargeException(
         description: 'A note must be at most $_maxBodyLength characters long',
@@ -45,11 +59,6 @@ final class PersonNoteCase {
         description: 'The note contains an invalid character',
       );
     }
-    return _ownerGraph.run(
-      {ownerId},
-      ownerId,
-      (scope) => _repository.upsert(scope, ownerId, subject, body),
-    );
   }
 
   Future<bool> delete(String ownerId, PersonSubject subject) => _ownerGraph.run(

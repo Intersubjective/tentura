@@ -35,6 +35,18 @@ import 'package:tentura_server/utils/id.dart';
 import 'beacon_plan_case.dart';
 import '_use_case_base.dart';
 
+/// The status snapshot plus whether this acceptance granted Discussion access.
+final class HelpOfferAcceptanceResult extends BeaconStatusResult {
+  const HelpOfferAcceptanceResult({
+    required super.beaconId,
+    required super.status,
+    required super.statusChangedAt,
+    required this.joinedRoom,
+  });
+
+  final bool joinedRoom;
+}
+
 @Singleton(order: 2)
 final class CoordinationCase extends UseCaseBase {
   CoordinationCase(
@@ -305,6 +317,8 @@ final class CoordinationCase extends UseCaseBase {
     return out;
   }
 
+  static const maxReasonLength = 500;
+
   String _validateReason(String reason) {
     final trimmed = reason.trim();
     if (trimmed.isEmpty) {
@@ -312,7 +326,7 @@ final class CoordinationCase extends UseCaseBase {
         coordinationCode: HelpOfferCoordinationExceptionCode.reasonRequired,
       );
     }
-    if (trimmed.length > 500) {
+    if (trimmed.length > maxReasonLength) {
       throw HelpOfferCoordinationException(
         coordinationCode: HelpOfferCoordinationExceptionCode.reasonTooLong,
       );
@@ -471,7 +485,7 @@ final class CoordinationCase extends UseCaseBase {
     statusChangedAt: snap.statusChangedAt,
   );
 
-  Future<BeaconStatusResult> acceptHelpOffer({
+  Future<HelpOfferAcceptanceResult> acceptHelpOffer({
     required String beaconId,
     required String offerUserId,
     required String actorUserId,
@@ -490,6 +504,25 @@ final class CoordinationCase extends UseCaseBase {
           allowRemoved: true,
         );
         final beacon = prepared.beacon;
+        final participant = await _beaconRoomRepository.findParticipant(
+          beaconId: beaconId,
+          userId: offerUserId,
+        );
+        final alreadyInRoom =
+            participant?.roomAccess == RoomAccessBits.admitted;
+        // Both admission outcomes must still hold. An acknowledged helper
+        // who lost Discussion access can need readmission, not a retry no-op.
+        if (!prepared.removed &&
+            alreadyInRoom &&
+            prepared.offer.stakeState ==
+                CommitmentStakeState.acknowledged.index) {
+          return HelpOfferAcceptanceResult(
+            beaconId: beaconId,
+            status: beacon.status.smallintValue,
+            statusChangedAt: beacon.statusChangedAt,
+            joinedRoom: false,
+          );
+        }
         if (prepared.removed) {
           // Letting a removed helper back in: their offer counts again.
           await _helpOfferRepository.reactivate(
@@ -524,7 +557,12 @@ final class CoordinationCase extends UseCaseBase {
           helperId: offerUserId,
           actorUserId: actorUserId,
         );
-        return _statusResult(beaconId, snap);
+        return HelpOfferAcceptanceResult(
+          beaconId: beaconId,
+          status: snap.status.smallintValue,
+          statusChangedAt: snap.statusChangedAt,
+          joinedRoom: !alreadyInRoom,
+        );
       },
     );
   }
@@ -696,6 +734,20 @@ final class CoordinationCase extends UseCaseBase {
         return pending.length;
       },
     );
+  }
+
+  /// How many offers [declineRemainingHelpOffers] would decline now. Read
+  /// without its locks, so the decline itself can find a different number.
+  Future<int> remainingHelpOfferCount({
+    required String beaconId,
+    required String actorUserId,
+  }) async {
+    final beacon = await _ensureAuthorOrSteward(
+      beaconId: beaconId,
+      userId: actorUserId,
+    );
+    if (beacon.status != BeaconStatus.enoughHelp) return 0;
+    return (await _pendingOfferUserIds(beacon, actorUserId)).length;
   }
 
   /// Offers on [beacon] still waiting for an answer; call under the Request
@@ -870,7 +922,24 @@ final class CoordinationCase extends UseCaseBase {
     required String offerUserId,
     required String authorUserId,
     required String reason,
+    bool requireCurrent = false,
   }) async {
+    // The app treats a repeated release as a no-op. An agent replay is
+    // settled by operation ID instead: a fresh decision needs a live stake.
+    bool alreadyEnded(CommitmentStakeState stake) {
+      if (stake != CommitmentStakeState.released &&
+          stake != CommitmentStakeState.exited) {
+        return false;
+      }
+      if (requireCurrent) {
+        throw HelpOfferCoordinationException(
+          coordinationCode:
+              HelpOfferCoordinationExceptionCode.commitmentNotAcknowledged,
+        );
+      }
+      return true;
+    }
+
     final trimmedReason = _validateReason(reason);
     final beacon = await _ensureAuthor(
       beaconId: beaconId,
@@ -896,8 +965,7 @@ final class CoordinationCase extends UseCaseBase {
       userId: offerUserId,
     );
     final stake = currentStakeState(events);
-    if (stake == CommitmentStakeState.released ||
-        stake == CommitmentStakeState.exited) {
+    if (alreadyEnded(stake)) {
       final snap = await _coordinationRepository.beaconStatusSnapshot(beaconId);
       return _statusResult(beaconId, snap);
     }
@@ -921,8 +989,7 @@ final class CoordinationCase extends UseCaseBase {
         final lockedStake = currentStakeState(
           await _eventsForPair(beaconId: beaconId, userId: offerUserId),
         );
-        if (lockedStake == CommitmentStakeState.released ||
-            lockedStake == CommitmentStakeState.exited) {
+        if (alreadyEnded(lockedStake)) {
           final snap = await _coordinationRepository.beaconStatusSnapshot(
             beaconId,
           );
@@ -1015,6 +1082,10 @@ final class CoordinationCase extends UseCaseBase {
     required bool inviteToRoom,
     required bool removeFromRoom,
   }) async {
+    // Lock order (Arch §0): as [declineHelpOffer]. An agent's call runs in one
+    // transaction, so the response row must not be written before these locks.
+    await _hierarchyRepository.lockMutationScope();
+    await _closureCase?.lockRequest(beaconId);
     final beacon = await _ensureAuthor(
       beaconId: beaconId,
       userId: authorUserId,
@@ -1063,9 +1134,6 @@ final class CoordinationCase extends UseCaseBase {
       authorUserId: authorUserId,
       responseType: responseType,
     );
-    if (removeFromRoom || inviteToRoom) {
-      await _hierarchyRepository.lockMutationScope();
-    }
     if (removeFromRoom) {
       await _beaconRoomRepository.revokeOfferUserBeaconRoomAccess(
         beaconId: beaconId,
@@ -1109,6 +1177,7 @@ final class CoordinationCase extends UseCaseBase {
     required String beaconId,
     required String authorUserId,
     required int status,
+    bool authorOpenOnly = false,
   }) async {
     await _ensureAuthorOrSteward(beaconId: beaconId, userId: authorUserId);
     final target = coordinationTargetStatus(status);
@@ -1124,6 +1193,16 @@ final class CoordinationCase extends UseCaseBase {
         beaconId: beaconId,
         userId: authorUserId,
         fn: (beacon) async {
+          // An author-only help toggle must never reopen a Request that
+          // entered review while this writer was waiting for the lock.
+          if (authorOpenOnly &&
+              (beacon.author.id != authorUserId ||
+                  !beacon.status.isOpenFamily)) {
+            throw HelpOfferCoordinationException(
+              coordinationCode:
+                  HelpOfferCoordinationExceptionCode.invalidCoordinationStatus,
+            );
+          }
           if (beacon.status == BeaconStatus.reviewOpen) {
             // #366: Open leaves the final check through Reopen, so it needs
             // the closure case; Enough help stays refused.

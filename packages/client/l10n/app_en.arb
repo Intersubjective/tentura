@@ -1,5 +1,70 @@
 {
+  "requestHelpersLabel": "Helpers",
+  "requestReachLabel": "Reach",
+  "requestStepNotSet": "Not set yet",
+  "requestReachForwardedTo": "{count, plural, one{Forwarded to 1 person} other{Forwarded to {count} people}}",
+  "@requestReachForwardedTo": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "requestReachNotSent": "Not sent to anyone yet",
+  "requestReachLiveInField": "Live in the Field",
+  "requestPinnedFacts": "Pinned · {count}",
+  "@requestPinnedFacts": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "requestHelpersNoneYet": "None yet — accept an offer to add one",
+  "requestYouBackupOffers": "{count, plural, one{1 backup offer} other{{count} backup offers}}",
+  "@requestYouBackupOffers": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "requestYouBatonAsks": "{count, plural, one{1 ask in the discussion} other{{count} asks in the discussion}}",
+  "@requestYouBatonAsks": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "requestCloseAction": "Close request…",
+  "requestFinalCheckLoadFailed": "Could not load the final check",
   "@@locale": "en",
+  "requestOfferToReviewEyebrow": "{count, plural, one{Offer to review · {count}} other{Offers to review · {count}}}",
+  "@requestOfferToReviewEyebrow": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "requestOffersMoreReviewAll": "{count} more · Review all",
+  "@requestOffersMoreReviewAll": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "requestOfferAdmissionNote": "Accepting adds them to this Request's discussion",
+  "requestOfferNoLongerAvailable": "This offer was withdrawn",
+  "requestOfferAlreadyDecided": "This offer has already been answered",
+  "requestOfferDecisionClosed": "This Request no longer takes offers",
+  "requestOfferNext": "Next offer",
+  "requestOffersReadFailed": "Could not load offers",
+  "requestOffersToReviewSection": "Offers to review",
+  "requestHelpersSection": "Helpers",
+  "requestShowAll": "Show all",
+  "requestShowInField": "Show in Field",
+  "requestHelpersReadFailed": "Could not refresh helpers",
+  "requestForwardsReadFailed": "Could not load forwards",
+  "requestBackupOfferAttentionFailed": "Could not check which backup offers need a response",
   "appTitle": "Tentura",
   "@appTitle": {
     "context": "App"
@@ -173,9 +238,14 @@
   "@invitationSingleUseBody": {
     "context": "Contacts"
   },
-  "invitationPendingWaiting": "Waiting",
-  "@invitationPendingWaiting": {
-    "context": "FriendsScreen"
+  "invitePendingCreatedAgo": "Invite link created {age}",
+  "@invitePendingCreatedAgo": {
+    "description": "Creation age of a pending invitation link",
+    "placeholders": {"age": {"type": "String"}}
+  },
+  "inviteEditName": "Edit name",
+  "@inviteEditName": {
+    "description": "Menu action to rename a pending invitation"
   },
   "invitationAddresseeEditTitle": "Edit invite name",
   "@invitationAddresseeEditTitle": {
@@ -337,6 +407,17 @@
   "@invitationsSectionSubtitle": {
     "context": "FriendsScreen"
   },
+  "peopleDetailHintTitle": "Select a person",
+  "peopleDetailHintBody": "Their profile and actions will appear here",
+  "peopleRootSubtitle": "{trusted} trusted · {newCount} new",
+  "@peopleRootSubtitle": {
+    "description": "Counts of trusted and new people on the People screen",
+    "placeholders": {
+      "trusted": { "type": "int" },
+      "newCount": { "type": "int" }
+    }
+  },
+  "friendsHowTrustWorks": "How trust works",
   "friendsTitle": "Trusted",
   "@friendsTitle": {
     "context": "FriendsScreen"
@@ -351,6 +432,10 @@
   },
   "friendsPeopleSectionNew": "New",
   "@friendsPeopleSectionNew": {
+    "context": "FriendsScreen"
+  },
+  "friendsPeopleSectionTrusted": "Trusted",
+  "@friendsPeopleSectionTrusted": {
     "context": "FriendsScreen"
   },
   "friendsPeopleNewReasonInvite": "Joined via your invite · {relative}",
@@ -371,7 +456,7 @@
       }
     }
   },
-  "friendsPeopleNewReasonMutual": "Trust is mutual · since {relative}",
+  "friendsPeopleNewReasonMutual": "Trust is mutual · {relative}",
   "@friendsPeopleNewReasonMutual": {
     "context": "FriendsScreen",
     "placeholders": {
@@ -485,19 +570,19 @@
   },
   "confirmInvitationRemovalTitle": "Remove this invite?",
   "@confirmInvitationRemovalTitle": {
-    "context": "InvitationRemoveDialog"
+    "context": "Pending invite removal confirmation"
   },
   "confirmInvitationRemovalBody": "The link will stop working.",
   "@confirmInvitationRemovalBody": {
-    "context": "InvitationRemoveDialog"
+    "context": "Pending invite removal confirmation"
   },
   "buttonRemoveInvite": "Remove",
   "@buttonRemoveInvite": {
-    "context": "InvitationRemoveDialog: destructive action; same verb as confirmInvitationRemovalTitle"
+    "context": "Pending invite removal confirmation: destructive action; same verb as confirmInvitationRemovalTitle"
   },
   "buttonKeepInvite": "Keep invite",
   "@buttonKeepInvite": {
-    "context": "InvitationRemoveDialog"
+    "context": "Pending invite removal confirmation"
   },
   "confirmBeaconRemoval": "Are you sure you want to delete this request?",
   "@confirmBeaconRemoval": {
@@ -505,7 +590,7 @@
   },
   "confirmBeaconClose": "Are you sure you want to close this request?",
   "@confirmBeaconClose": {
-    "context": "BeaconCloseConfirmDialog"
+    "context": "My Work Request close confirmation"
   },
   "beaconsTitle": "Requests",
   "@beaconsTitle": {
@@ -779,6 +864,13 @@
       }
     }
   },
+  "copyExistingAction": "Copy an existing one",
+  "copySourcePickerTitle": "Choose a source",
+  "copySourcePickerMyActive": "My active",
+  "copySourcePickerFromOthers": "From others",
+  "copySourcePickerArchive": "Archive",
+  "copySourcePickerNoRequests": "No Requests to copy",
+  "copySourcePickerNoPosts": "No Posts to copy",
   "beaconCopiedFromBanner": "Copied from ‘{title}’",
   "@beaconCopiedFromBanner": {
     "context": "BeaconCreateScreen: one-line note above a «Create from this request» copy (#493)",
@@ -838,11 +930,11 @@
   },
   "confirmBeaconPublishing": "Are you sure you want to publish this request?",
   "@confirmBeaconPublishing": {
-    "context": "BeaconPublishDialog"
+    "context": "Request publication confirmation"
   },
   "confirmBeaconPublishingHint": "Once the request is published, it will not be possible to make changes. Are you sure you want to publish this request?",
   "@confirmBeaconPublishingHint": {
-    "context": "BeaconPublishDialog"
+    "context": "Request publication confirmation"
   },
   "submitComplaint": "Submit complaint",
   "@submitComplaint": {
@@ -932,7 +1024,7 @@
   },
   "topicRemovalMessage": "Topic {contextName} will be removed from your list!",
   "@topicRemovalMessage": {
-    "context": "ContextRemoveDialog",
+    "context": "Topic removal confirmation",
     "placeholders": {
       "contextName": {
         "type": "String"
@@ -945,13 +1037,15 @@
   },
   "confirmFriendRemoval": "Stop trusting {profileTitle}?",
   "@confirmFriendRemoval": {
-    "context": "FriendRemoveDialog",
+    "context": "Stop trusting confirmation",
     "placeholders": {
       "profileTitle": {
         "type": "String"
       }
     }
   },
+  "confirmMapInvite": "Accept the invitation and you'll be on {name}'s map.",
+  "@confirmMapInvite": {"description": "Confirmation for an existing account before accepting a map invite.", "placeholders": {"name": {"type": "String"}}},
   "confirmFriendAccept": "Accept friend invitation?",
   "@confirmFriendAccept": {
     "context": "FriendAcceptInvitationDialog"
@@ -990,8 +1084,8 @@
       "requestTitle": {"type": "String"}
     }
   },
-  "tapToChooseLocation": "Tap to choose location",
-  "@tapToChooseLocation": {
+  "chooseLocationTitle": "Location picker",
+  "@chooseLocationTitle": {
     "context": "ChooseLocationDialog"
   },
   "chooseLocationMapLoading": "Loading map…",
@@ -1010,7 +1104,7 @@
   "@chooseLocationSearchFailed": {
     "context": "ChooseLocationDialog"
   },
-  "chooseLocationSearchUnavailable": "Address search isn’t available right now. Tap the map to drop a pin instead.",
+  "chooseLocationSearchUnavailable": "Address search isn’t available right now. You can place a pin on the map instead.",
   "@chooseLocationSearchUnavailable": {
     "context": "ChooseLocationDialog",
     "description": "Shown when the address search service refuses the request (e.g. its key or billing); the map still takes a pin."
@@ -1406,10 +1500,6 @@
   "@constellationNeedUnspecified": {
     "context": "ConstellationRequestLabel"
   },
-  "constellationUnspecified": "Unspecified",
-  "@constellationUnspecified": {
-    "context": "ConstellationRequestPreviewSheet"
-  },
   "constellationCoverageBackupsWelcome": "Backups welcome",
   "@constellationCoverageBackupsWelcome": {
     "context": "ConstellationRequestLabel"
@@ -1478,6 +1568,18 @@
   "constellationPersonHideRequests": "Hide requests",
   "@constellationPersonHideRequests": {
     "context": "GraphPersonContextPanel"
+  },
+  "constellationPersonSharedTitle": "Shared with you",
+  "@constellationPersonSharedTitle": {
+    "context": "ConstellationField"
+  },
+  "constellationPersonSharedCaption": "Requests you both take part in. Help offers, forwards and shared Posts are not listed here.",
+  "@constellationPersonSharedCaption": {
+    "context": "ConstellationField"
+  },
+  "constellationPersonSharedMore": "There may be more shared Requests. Open profile",
+  "@constellationPersonSharedMore": {
+    "context": "ConstellationField"
   },
   "constellationPersonItemsActive": "Active",
   "@constellationPersonItemsActive": {
@@ -1548,6 +1650,10 @@
   "@constellationForwardTreeRestoreLayout": {
     "description": "Restores pre-overlay positions after tree layout (#774).",
     "context": "ConstellationField"
+  },
+  "constellationLayersOff": "All layers are off",
+  "@constellationLayersOff": {
+    "context": "ConstellationTextView"
   },
   "constellationEmptyFiltered": "No requests match these filters",
   "@constellationEmptyFiltered": {
@@ -1808,7 +1914,11 @@
   },
   "profileOverflowEdit": "Edit profile",
   "@profileOverflowEdit": {
-    "context": "ProfileAppBar"
+    "context": "ProfileBody"
+  },
+  "profileBioEmptyPrompt": "Add a few words about yourself",
+  "@profileBioEmptyPrompt": {
+    "context": "ProfileBody"
   },
   "tooltipShareCode": "Show QR code and link",
   "@tooltipShareCode": {
@@ -1825,6 +1935,13 @@
   "tooltipNextImage": "Next image",
   "@tooltipNextImage": {
     "context": "Tooltip"
+  },
+  "photoCollageMore": "{count, plural, one{1 more photo} other{{count} more photos}}",
+  "@photoCollageMore": {
+    "description": "Accessibility label for the additional photos tile in a collage",
+    "placeholders": {
+      "count": {"type": "int"}
+    }
   },
   "tooltipClearLocation": "Clear location",
   "@tooltipClearLocation": {
@@ -1917,11 +2034,19 @@
   "@profileSharedBeaconsCoHelpOfferedSection": {
     "context": "Profile — co-helped beacons section header"
   },
+  "profileSharedSeeAll": "See all",
+  "@profileSharedSeeAll": {
+    "context": "Profile — opens the full list of involved Requests"
+  },
+  "profileMutualTrustRetry": "Retry",
+  "@profileMutualTrustRetry": {
+    "context": "Profile — retry loading mutual trust"
+  },
   "showMutualFriends": "Show mutual trust",
   "@showMutualFriends": {
     "context": "Profile"
   },
-  "noMutualFriends": "No mutual trust",
+  "noMutualFriends": "No mutual trust yet",
   "@noMutualFriends": {
     "context": "Profile"
   },
@@ -2144,6 +2269,14 @@
   "@settingsSectionApp": {
     "context": "SettingsScreen"
   },
+  "settingsPrivacyPolicy": "Privacy policy",
+  "@settingsPrivacyPolicy": {
+    "context": "SettingsScreen"
+  },
+  "settingsAiAssistantTerms": "AI assistant terms",
+  "@settingsAiAssistantTerms": {
+    "context": "SettingsScreen"
+  },
   "settingsSectionDanger": "Danger zone",
   "@settingsSectionDanger": {
     "context": "SettingsScreen"
@@ -2211,6 +2344,10 @@
   },
   "signInsAndAccess": "Sign-ins and access",
   "connectedAssistants": "Connected assistants",
+  "assistantConnectionGuide": "How to connect an assistant",
+  "@assistantConnectionGuide": {"description": "Link to the public guide for connecting an assistant"},
+  "assistantConnectionHint": "You can connect an assistant in Sign-ins and access.",
+  "@assistantConnectionHint": {"description": "Dismissible hint beside the Sign-ins and access entry in Settings"},
   "assistantGrantEmpty": "No active assistants",
   "assistantGrantConnect": "To connect an assistant, use this connector URL in its settings: {url}",
   "@assistantGrantConnect": {
@@ -2218,9 +2355,61 @@
       "url": { "type": "String" }
     }
   },
+  "assistantOnboardingTitle": "Bring your network to Tentura",
+  "@assistantOnboardingTitle": {"description": "Title of the post-registration offer and of its Settings entry"},
+  "assistantOnboardingExplanation": "Connect an AI assistant and it can suggest people to invite and prepare personal invitations for you to review.",
+  "assistantOnboardingShowSteps": "Show steps",
+  "assistantOnboardingLater": "Later",
+  "assistantOnboardingChoose": "Choose your assistant",
+  "assistantOnboardingClaude": "Claude",
+  "assistantOnboardingClaudeCode": "Claude Code",
+  "assistantOnboardingUnlisted": "My assistant isn't listed",
+  "assistantOnboardingClaudeSteps": "1. Open Settings, then Connectors, and choose Add custom connector.\n2. Paste this connector URL: {url}\n3. Sign in to Tentura and approve access.",
+  "@assistantOnboardingClaudeSteps": {
+    "placeholders": {
+      "url": { "type": "String" }
+    }
+  },
+  "assistantOnboardingClaudeCodeSteps": "1. In a terminal, run: claude mcp add --transport http {server} {url}\n2. In Claude Code, run /mcp and sign in to Tentura.\n3. Approve access.",
+  "@assistantOnboardingClaudeCodeSteps": {
+    "placeholders": {
+      "server": { "type": "String" },
+      "url": { "type": "String" }
+    }
+  },
+  "assistantOnboardingUnlistedGuidance": "Copy the prompt below and use manual setup instead.",
+  "assistantOnboardingConnected": "Already connected: {name}",
+  "@assistantOnboardingConnected": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "assistantOnboardingPrompt": "Help me bring people into Tentura for something we're already doing. Use my existing communications to suggest a first group and prepare personal invitations without sending them. Help me organize the people I invite and get the work started.",
+  "@assistantOnboardingPrompt": {"description": "Approved prompt the person pastes into their assistant"},
+  "assistantOnboardingCopy": "Copy prompt",
+  "assistantOnboardingManual": "Set up manually",
   "assistantGrantUnnamed": "Unnamed assistant",
   "assistantGrantVerified": "Verified",
   "assistantGrantUnverified": "Unverified",
+  "helpTagVisibilityForward": "People who can see you and this Request will see by name that you forwarded it.",
+  "helpTagVisibilityConfirmation": "People who can see you and this Request will see by name that you confirmed their help.",
+  "helpTagVisibilityConfirmationAnonymous": "Your name will not be shown with this confirmation.",
+  "closureAttributionShowName": "Show my name",
+  "closureAttributionAnonymous": "Anonymous",
+  "helpTagVisibilityLink": "Who can see this",
+  "helpTagVisibilityPerson": "People who can see you will see your name.",
+  "helpTagVisibilityBeacon": "The Request is shown only to people who can read it.",
+  "helpTagVisibilityFallback": "Otherwise, people see “someone in your network” instead of your name or “a Request you cannot see” instead of the Request.",
+  "forwardPreapproveOption": "Let them in when they offer help",
+  "forwardPreapproved": "Pre-approved",
+  "forwardPreapprovalRevoke": "Revoke pre-approval",
+  "assistantGrantPreapprovalCount": "{count, plural, one{{count} live pre-approval} other{{count} live pre-approvals}}",
+  "@assistantGrantPreapprovalCount": {
+    "description": "Number of live pre-approvals a connected assistant set",
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
   "assistantGrantRevoked": "Revoked",
   "assistantGrantPermissions": "Permissions",
   "assistantGrantConfirmation": "Confirmation",
@@ -2237,6 +2426,15 @@
   "assistantGrantRevoke": "Revoke",
   "assistantGrantRevokeTitle": "Revoke assistant access?",
   "assistantGrantRevokeBody": "The assistant will lose access to your account.",
+  "assistantActivityTitle": "Activity",
+  "assistantActivityEmpty": "No activity yet",
+  "assistantActivityCannotUndo": "Cannot be undone",
+  "assistantActivityUndone": "Undone",
+  "assistantActivityRemovedPerson": "A removed person",
+  "assistantActivityShowMore": "Show more",
+  "assistantActivityUnnamedEffect": "Unnamed item",
+  "assistantActivityUndo": "Undo",
+  "assistantActivityUndoTitle": "Undo this action?",
   "assistantGrantScopeRead": "Read Tentura data",
   "assistantGrantScopeProfile": "Edit profile",
   "assistantGrantScopeDiscussionsRead": "Read discussions",
@@ -2539,7 +2737,7 @@
   "@inboxWatchingEmptyCalm": {
     "context": "InboxScreen"
   },
-  "inboxWatchingEmptyHint": "Tap Follow on a Request to keep up with its updates here without offering help.",
+  "inboxWatchingEmptyHint": "Choose Follow on a Request to keep up with its updates here without offering help.",
   "@inboxWatchingEmptyHint": {
     "context": "InboxScreen"
   },
@@ -2558,15 +2756,32 @@
     },
     "description": "Accessibility label for the My Work nav icon obligation count badge"
   },
-  "activityPromptCollapsedBatch": "{count, plural, one{1 person joined via your invite — set up access} other{{count} people joined via your invites — set up access}}",
-  "@activityPromptCollapsedBatch": {
-    "context": "UpdatesFeedPane",
+  "activityPromptCollapsedTitle": "{count, plural, one{Set up access for {count} person} other{Set up access for {count} people}}",
+  "@activityPromptCollapsedTitle": {
     "placeholders": {
       "count": {
         "type": "int"
       }
     }
   },
+  "activityPromptCollapsedMeta": "Joined via your invites",
+  "activityPromptSingleTitle": "{name} joined via your invite",
+  "@activityPromptSingleTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "activityPromptSingleMeta": "Set what {name} can see",
+  "@activityPromptSingleMeta": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "activityPromptSetupAccess": "Set up access",
   "inboxTabRejectedEmpty": "No dismissed requests or posts",
   "@inboxTabRejectedEmpty": {
     "context": "InboxScreen"
@@ -2635,12 +2850,21 @@
   "@actionWatch": {
     "context": "InboxItemTile"
   },
+  "actionWatchExplanation": "Keep up with updates without offering help",
+  "@actionWatchExplanation": {
+    "context": "BeaconOverflowMenu"
+  },
+  "followForwarderDisclosure": "The person who forwarded this Request will see “{status}”.",
+  "@followForwarderDisclosure": {
+    "context": "BeaconViewScreen",
+    "placeholders": {
+      "status": {
+        "type": "String"
+      }
+    }
+  },
   "inboxProvenanceCollapse": "Collapse",
   "@inboxProvenanceCollapse": {
-    "context": "InboxItemTile"
-  },
-  "inboxCardOpenBeacon": "Forward",
-  "@inboxCardOpenBeacon": {
     "context": "InboxItemTile"
   },
   "inboxDeadlineEnded": "Ended",
@@ -2979,6 +3203,8 @@
   "@shareDialogShowQr": {
     "context": "ShareCodeDialog on wider windows: reveals the QR code hidden behind the link"
   },
+  "forwardInviteDiscardTitle": "Not shared — discard this link?",
+  "forwardInviteDiscardConfirm": "Discard",
   "forwardInviteCreatedHint": "Invite saved — find it in the Invitations tab",
   "@forwardInviteCreatedHint": {
     "context": "ForwardBeaconScreen"
@@ -3050,23 +3276,37 @@
     "context": "ForwardBeaconScreen",
     "description": "Tooltip of the «Already involved» recipients tab when the item is a post."
   },
-  "myWorkFilterAll": "All",
-  "@myWorkFilterAll": {
-    "context": "MyWorkScreen"
+  "myWorkSummaryNeedsYou": "{count, plural, one{{count} needs you} other{{count} need you}}",
+  "@myWorkSummaryNeedsYou": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
-  "myWorkFilterAuthored": "Authored",
-  "@myWorkFilterAuthored": {
-    "context": "MyWorkScreen"
+  "myWorkSummaryInProgress": "{count, plural, other{{count} in progress}}",
+  "@myWorkSummaryInProgress": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
-  "myWorkFilterHelpOffered": "Help offered",
-  "@myWorkFilterHelpOffered": {
-    "context": "MyWorkScreen"
+  "myWorkSummaryFinished": "{count, plural, other{{count} finished}}",
+  "@myWorkSummaryFinished": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
-  "myWorkFilterHelpOfferedChip": "Helping",
-  "@myWorkFilterHelpOfferedChip": {
-    "context": "MyWorkScreen",
-    "description": "Short filter label for the top bar on narrow phones (#1107); menu keeps myWorkFilterHelpOffered."
-  },
+  "myWorkFilterHelping": "Helping",
+  "myWorkFilterCreatedByMe": "Created by me",
+  "myWorkFilterAllRequests": "All requests",
+  "myWorkFilterSortTitle": "Filter and sort",
+  "myWorkSortSectionLabel": "Sort",
+  "myWorkShowSectionLabel": "Show",
+  "myWorkScopeNone": "No extra filter",
   "myWorkFilterArchived": "Archived",
   "@myWorkFilterArchived": {
     "context": "MyWorkScreen"
@@ -3091,10 +3331,6 @@
   "@myWorkSortAlphabetical": {
     "context": "MyWorkScreen"
   },
-  "myWorkSortMenuTooltip": "Change sort order",
-  "@myWorkSortMenuTooltip": {
-    "context": "MyWorkScreen"
-  },
   "myWorkFilterMenuTooltip": "Choose filter",
   "@myWorkFilterMenuTooltip": {
     "context": "MyWorkScreen"
@@ -3115,13 +3351,18 @@
   "@myWorkEmptyArchived": {
     "context": "MyWorkScreen"
   },
-  "myWorkShowingArchived": "Showing archived requests",
-  "@myWorkShowingArchived": {
-    "context": "MyWorkScreen"
-  },
-  "myWorkShowActive": "Show active",
-  "@myWorkShowActive": {
-    "context": "MyWorkScreen"
+  "myWorkOpenChat": "Open discussion",
+  "myWorkViewOffer": "View offer",
+  "myWorkOfferSentWaiting": "Offer sent · Waiting for {name} to respond",
+  "@myWorkOfferSentWaiting": {"placeholders": {"name": {"type": "String"}}},
+  "myWorkEditedAgo": "Edited {age}",
+  "@myWorkEditedAgo": {"placeholders": {"age": {"type": "String"}}},
+  "myWorkArchivedMessage": "Request archived",
+  "myWorkArchivedAuthoredRole": "Your request",
+  "myWorkArchivedHelpingRole": "You helped",
+  "myWorkArchivedIntro": "Archived requests are hidden from your desk.",
+  "@myWorkArchivedIntro": {
+    "description": "Muted introduction above the archived Requests list."
   },
   "myWorkEmptyAuthoredBody": "Requests you create appear here.",
   "@myWorkEmptyAuthoredBody": {
@@ -3168,21 +3409,9 @@
   "@myWorkEmptyActiveCreateCta": {
     "context": "MyWorkScreen"
   },
-  "myWorkEmptyActiveInboxCta": "Go to Activity",
-  "@myWorkEmptyActiveInboxCta": {
-    "context": "MyWorkScreen"
-  },
+  "myWorkEmptyBrowsePosts": "Browse Posts",
   "myWorkEmptyDraftsShortcut": "Drafts ({count})",
   "@myWorkEmptyDraftsShortcut": {
-    "context": "MyWorkScreen",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "myWorkEmptyArchiveShortcut": "Archived ({count})",
-  "@myWorkEmptyArchiveShortcut": {
     "context": "MyWorkScreen",
     "placeholders": {
       "count": {
@@ -3531,7 +3760,7 @@
   "@beaconTimingNoneHint": {
     "description": "Helper subtitle for the no-date timing mode"
   },
-  "beaconTimingPickDate": "Tap to choose",
+  "beaconTimingPickDate": "Choose a date",
   "@beaconTimingPickDate": {
     "description": "Hint on the timing picker field before a date is chosen"
   },
@@ -3540,6 +3769,37 @@
     "description": "Screen reader label for beacon location on My Work card",
     "placeholders": {
       "place": {
+        "type": "String"
+      }
+    }
+  },
+  "myWorkMoreDecisions": "+{count} more",
+  "@myWorkMoreDecisions": {"placeholders": {"count": {"type": "int"}}},
+  "myWorkReviewOffer": "Review offer",
+  "myWorkNoOffersYet": "No offers yet",
+  "myWorkReviewOffers": "Review offers ({count})",
+  "@myWorkReviewOffers": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "myWorkMoreOffers": "{count, plural, one{+1 more offer} other{+{count} more offers}}",
+  "@myWorkMoreOffers": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "myWorkOfferedHelpLine": "{name} offered help · {age}",
+  "@myWorkOfferedHelpLine": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "age": {
         "type": "String"
       }
     }
@@ -3564,6 +3824,15 @@
   "@myWorkObligationOfferMissing": {
     "context": "MyWorkScreen"
   },
+  "activityDismissRowLabel": "Dismiss: {headline}",
+  "@activityDismissRowLabel": {
+    "description": "Accessible name and tooltip for dismissing a single Activity update.",
+    "placeholders": {
+      "headline": {"type": "String"}
+    }
+  },
+  "activityWaitingForYourAnswer": "waiting for your answer",
+  "activityInviteAcceptedMeta": "You're now connected",
   "activityForwardOutcomeHelping": "You offered help",
   "@activityForwardOutcomeHelping": {
     "context": "InboxScreen"
@@ -3643,6 +3912,24 @@
   "@activityForYouTitle": {
     "context": "InboxScreen"
   },
+  "activitySubtitleForYou": "{count} for you",
+  "@activitySubtitleForYou": {
+    "description": "Activity page subtitle: number of entries in the For you section.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "activitySubtitleUpdates": "{count, plural, one{{count} update} other{{count} updates}}",
+  "@activitySubtitleUpdates": {
+    "description": "Activity page subtitle: number of loaded day-stream rows.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "activityNewItemsPill": "{count, plural, one{1 new} other{{count} new}} ↑",
   "@activityNewItemsPill": {
     "context": "InboxScreen",
@@ -3670,17 +3957,8 @@
     "description": "App bar title on the notification history screen (#1067)",
     "context": "UpdatesScreen"
   },
-  "activityWatchingDigest": "{count, plural, one{{count} request you follow was updated} other{{count} requests you follow were updated}}",
   "activityEventMore": "{count, plural, one{1 more update} other{{count} more updates}}",
   "@activityEventMore": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "@activityWatchingDigest": {
-    "context": "InboxScreen",
     "placeholders": {
       "count": {
         "type": "int"
@@ -3699,7 +3977,7 @@
   "@myWorkArchive": {
     "context": "MyWorkScreen"
   },
-  "myWorkUnarchive": "Unarchive",
+  "myWorkUnarchive": "Restore",
   "@myWorkUnarchive": {
     "context": "MyWorkScreen"
   },
@@ -3847,6 +4125,8 @@
   "@beaconViewUnavailableBody": {
     "context": "BeaconViewScreen"
   },
+  "postViewUnavailableTitle": "Post unavailable",
+  "postViewUnavailableBody": "We couldn't load this post. It may have been removed, or your account may not have access.",
   "beaconViewLoadErrorBody": "Something went wrong while loading this request. Check your connection and try again.",
   "@beaconViewLoadErrorBody": {
     "context": "BeaconViewScreen"
@@ -4230,13 +4510,25 @@
   "labelBeaconTabLog": "Log",
   "labelBeaconTabNow": "Overview",
   "labelBeaconTabChat": "Discussion",
+  "requestDiscussionPaneTitle": "Discussion",
+  "requestDiscussionOnlyYou": "Only you so far",
+  "@requestDiscussionPaneTitle": {
+    "description": "Heading of a Request’s desktop Discussion pane."
+  },
+  "@requestDiscussionOnlyYou": {
+    "description": "Discussion subtitle for the author when no helper has joined yet."
+  },
+  "requestQuestionsAudience": "Request access does not always include access to Questions",
+  "requestQuestionsEmptyTitle": "No questions yet",
+  "requestQuestionsEmptyBody": "Only people with access to Questions can read the questions and answers here.",
+  "requestChildRequestsNone": "none yet",
+  "requestChildRequestsCreate": "Create",
   "beaconChildRequestsTitle": "Child requests",
   "beaconCreateChildRequest": "Create child request",
   "beaconChildCommandConflict": "Couldn't submit this request. Please try again.",
   "@beaconChildCommandConflict": {
     "description": "Shown when a child request creation command cannot be accepted or replayed."
   },
-  "beaconChildRequestsEmpty": "No child requests yet",
   "beaconChildRequestsActiveTitle": "Active",
   "beaconChildRequestsFinishedTitle": "Finished",
   "beaconChildRequestsDeletedTitle": "Deleted",
@@ -4476,7 +4768,6 @@
     "description": "My Work section header for finished requests without live obligations"
   },
   "myWorkFinishedHint": "Finished requests stay here until you archive them.",
-  "beaconPeopleLensActiveHelpersHeading": "Active helpers",
   "beaconPeopleLensWillingToHelpHeading": "Willing to help",
   "beaconPeopleLensNotFittingHeading": "Declined offers",
   "beaconHudActMarkEnoughHelp": "We have enough help",
@@ -4495,7 +4786,7 @@
   "beaconHudConfirmCloseNowBlockedBody": "Close now is available when everyone required has finished the final check or skipped it.",
   "beaconHudConfirmCloseNowAction": "Close now",
   "beaconHudConfirmChangeLaterInStatus": "Change later in request status",
-  "beaconStatusSheetAdvancedHint": "Advanced changes; most authors follow the button above.",
+  "beaconStatusSheetAdvancedHint": "Advanced changes. For routine changes, use the main action on the Request.",
   "beaconStatusRowOutcomeDraft": "Save as draft until you publish",
   "beaconStatusRowOutcomeOpen": "Request accepts new offers",
   "beaconStatusRowOutcomeMoreHelp": "Asks network for more responses",
@@ -4528,7 +4819,6 @@
   "beaconHudNeedsResponse": "Needs response",
   "beaconHudWaitingForReviews": "Waiting on the final check",
   "beaconCtaEditHelpOffer": "Edit help offer",
-  "beaconCtaReadOnly": "Read only",
   "beaconHeaderWatch": "Follow",
   "beaconHeaderStopWatching": "Unfollow",
   "beaconHeaderUpdateHelpOffer": "Update help offer",
@@ -4599,7 +4889,7 @@
   },
   "helpOfferDirectForwardChip": "Forwarded by you",
   "@helpOfferDirectForwardChip": {
-    "description": "Chip on People tab when the author directly forwarded this request to the helper"
+    "description": "Metadata on a help offer when the author directly forwarded this request to the helper"
   },
   "helpOffersBackupGroupTitle": "Backup offers",
   "@helpOffersBackupGroupTitle": {
@@ -4697,17 +4987,12 @@
   },
   "helpOffersTabActionEdit": "Edit",
   "helpOffersTabActionWithdraw": "Withdraw",
-  "beaconRoomMessageHint": "Write a message…",
+  "beaconRoomMessageHint": "Message…",
   "beaconRoomMessageReadOnlyHint": "This discussion is read-only",
   "@beaconRoomMessageReadOnlyHint": {
     "context": "Disabled composer placeholder when the request discussion no longer accepts ordinary writes"
   },
   "beaconRoomOpen": "Discussion",
-  "beaconRoomBackToChat": "Back to Discussion",
-  "@beaconRoomBackToChat": {
-    "context": "BeaconViewScreen",
-    "description": "Returns from a nested item thread to the main room chat column."
-  },
   "beaconFactsSheetTitle": "Pinned facts",
   "beaconFactsSheetEmpty": "No pinned facts yet.",
   "beaconFactsAddFact": "Add fact",
@@ -5142,6 +5427,10 @@
   "beaconActivityParticipantLeft": "Participant left the discussion",
   "beaconActivityCoordinationFallback": "Discussion update",
   "beaconRoomMessageActionsTitle": "Message actions",
+  "roomMessageActionsFor": "Actions for {name}'s reply",
+  "@roomMessageActionsFor": {
+    "placeholders": { "name": { "type": "String" } }
+  },
   "beaconRoomReactionAddTooltip": "Add reaction",
   "@beaconRoomReactionAddTooltip": {
     "description": "Icon button tooltip to open emoji reaction picker for a room message"
@@ -5261,6 +5550,7 @@
   "beaconRoomDeleteMessageConfirmTitle": "Delete message?",
   "beaconRoomDeleteMessageConfirmBody": "This message will be permanently deleted.",
   "beaconRoomDeleteMessageConfirmAction": "Delete",
+  "beaconRoomMessageViaAssistant": "via assistant",
   "beaconRoomMessageEdited": "Edited",
   "@beaconRoomMessageEdited": {
     "description": "Shown next to the message time when the message text was edited"
@@ -5397,6 +5687,11 @@
       }
     }
   },
+  "beaconRoomAttachmentInvalidImage": "This image could not be decoded.",
+  "beaconRoomAttachmentEmptyFile": "This file is empty.",
+  "beaconRoomSendAttachmentsIncomplete": "This message was sent, but some attachments were not uploaded.",
+  "beaconRoomSendUploading": "Uploading attachments…",
+  "beaconRoomSendFailed": "Not sent.",
   "beaconRoomAttachmentTooLarge": "Each file must be {maxMb} MB or smaller.",
   "@beaconRoomAttachmentTooLarge": {
     "placeholders": {
@@ -5410,6 +5705,7 @@
   "profileTrustNotYet": "You don't trust them yet",
   "profileReachOpen": "You see each other",
   "profileReachClosed": "You don't see each other yet",
+  "profileConnectionDetails": "Connection details",
   "profileReachInfoTitle": "Who sees whom",
   "profileReachReasonMutualTrust": "Because you trust each other.",
   "profileReachReasonMeritRank": "Through your trust networks: each of you is linked to the other, directly or through people you trust.",
@@ -5419,8 +5715,44 @@
   "profileReachSubjectOnly": "You can’t see this person yet, so you can’t send them a Request",
   "profileReachViewerOnly": "This person can’t see you yet, so you can’t send them a Request",
   "profileReachSharedContext": "You can see each other while you’re both taking part in a shared Request",
-  "profileYourTagsFor": "Your tags for {name}",
-  "@profileYourTagsFor": {
+  "profilePrivateTagsTitle": "Your private tags",
+  "profilePrivateTagsHint": "Only you see these",
+  "profileCanHelpWith": "Can help with",
+  "profileHelpTierOwnOutcomeLabel": "You confirmed",
+  "profileHelpTierOwnOutcomeSentence": "You confirmed this person helped with this on a Request.",
+  "profileHelpTierNetworkOutcomeLabel": "Network confirmed",
+  "profileHelpTierNetworkOutcomeSentence": "Someone in your network confirmed this person helped with this on a Request.",
+  "profileHelpTierOwnRoutingLabel": "You forwarded",
+  "profileHelpTierOwnRoutingSentence": "You picked this person when forwarding a Request for this kind of help.",
+  "profileHelpTierNetworkSeedLabel": "Network suggested",
+  "profileHelpTierNetworkSeedSentence": "Someone in your network picked this person for this kind of help when routing a Request.",
+  "profileHelpEvidencePrivacy": "This is your personal view, built from your own experience and people you trust.",
+  "profileHelpEvidenceDetails": "View details",
+  "profileHelpEvidenceOutcome": "confirmed after {title}",
+  "@profileHelpEvidenceOutcome": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "profileHelpEvidenceOutcomeWithoutRequest": "confirmed this person helped",
+  "profileHelpEvidenceForward": "forwarded you to them for {tag}",
+  "@profileHelpEvidenceForward": {
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
+  "profileHelpEvidenceSeed": "picked by people in your network",
+  "profileHelpEvidenceHiddenActor": "someone in your network",
+  "profileHelpEvidenceHiddenRequest": "a Request you cannot see",
+  "profileHelpEvidenceEmpty": "No evidence to show yet",
+  "profileTagSuggestionHint": "Select tags to add",
+  "profilePrivateTagsAdd": "+ Add tag",
+  "capabilityEditorTitle": "Your tags for {name}",
+  "@capabilityEditorTitle": {
     "placeholders": {
       "name": {
         "type": "String"
@@ -5435,6 +5767,8 @@
       }
     }
   },
+  "phantomCapabilityTagsHeading": "Capability tags",
+  "phantomCapabilityTagsDisclosure": "Only you can see these tags while this person is not on Tentura.",
   "profileEditLabels": "Edit",
   "capabilitySearchLabel": "Search",
   "@capabilitySearchLabel": {
@@ -5446,7 +5780,7 @@
   },
   "capabilitySearchEmpty": "Nothing found",
   "@capabilitySearchEmpty": {
-    "description": "Shown in a capability chip picker when the search matches no category or tag (#741)."
+    "description": "Shown in a picker when the search has no matches."
   },
   "capabilityCueMyLabels": "My tags: {tags}",
   "@capabilityCueMyLabels": {
@@ -5826,7 +6160,7 @@
   "beaconPhaseOffersAwaitingAuthor": "Offers awaiting author",
   "beaconPhaseCoordinating": "Coordinating the plan",
   "beaconPhaseLookingForHelpers": "Looking for helpers",
-  "beaconPhaseDraftNotPosted": "Draft — not posted",
+  "beaconPhaseDraftNotPosted": "Draft · not posted",
   "beaconPhaseOpen": "Open",
   "beaconPhaseClosed": "Closed",
   "beaconPhaseCancelled": "Cancelled",
@@ -6535,9 +6869,9 @@
       }
     }
   },
-  "inboxDismissAll": "Dismiss all",
-  "@inboxDismissAll": {
-    "description": "For You header control (U16c-1). The clear axis: it clears every row that carries its own × and never an unanswered forward, a pending prompt or an obligation."
+  "inboxDismissAllMenuItem": "Dismiss all updates",
+  "@inboxDismissAllMenuItem": {
+    "description": "Activity overflow action that dismisses eligible updates without marking them read."
   },
   "inboxDismissAllCleared": "Cleared {count}",
   "@inboxDismissAllCleared": {
@@ -6597,6 +6931,10 @@
   "forYouEmptyNothingNew": "You’re caught up",
   "@forYouEmptyNothingNew": {
     "description": "§4 empty state 2 of 3 — cleared. Distinct from 'nothing here' on purpose: the decision zone may still be on the surface, so it must not read as an empty screen."
+  },
+  "forYouEmptyNoNewUpdates": "No new updates",
+  "@forYouEmptyNoNewUpdates": {
+    "description": "Cleared Activity stream when the For you section still has pending entries."
   },
   "forYouEmptyNothingNewHint": "You’ve cleared everything that could be cleared. Anything still waiting for your decision stays above.",
   "@forYouEmptyNothingNewHint": {
@@ -7076,6 +7414,21 @@
   "@postExpiringPushTitle": {
     "description": "Headline of a For You Post row for the author: the Post expires soon."
   },
+  "postRowRepliesOnYourPost": "{count, plural, one{{count} reply on your post} other{{count} replies on your post}}",
+  "@postRowRepliesOnYourPost": {
+    "description": "Activity headline for a group of replies on the viewer's own Post.",
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "activityActorPair": "{first} and {second}",
+  "@activityActorPair": {
+    "description": "Two named actors in Activity, newest first, with no remaining actors to summarize.",
+    "placeholders": {"first": {"type": "String"}, "second": {"type": "String"}}
+  },
+  "activityActorsAndMore": "{more, plural, =0{{names}} other{{names} and {more} more}}",
+  "@activityActorsAndMore": {
+    "description": "Named actors and number of remaining events. Names are already joined for the locale.",
+    "placeholders": {"names": {"type": "String"}, "more": {"type": "int"}}
+  },
   "postRowMoreMessages": "and {count, plural, one{1 more message} other{{count} more messages}}",
   "@postRowMoreMessages": {
     "description": "Third line of a For You Post row: further unread messages.",
@@ -7089,46 +7442,95 @@
   "@activityTabConversations": {
     "description": "Activity tab listing the Posts the viewer is in."
   },
-  "postsTabArchive": "Archive",
+  "postsTabArchive": "Archived",
   "@postsTabArchive": {
-    "description": "Section of the conversations tab: Posts that are closed or past their lifetime."
+    "description": "Posts filter for posts that are closed or past their lifetime."
   },
-  "postsTabEmpty": "Posts you started or were invited into will appear here",
-  "@postsTabEmpty": {
-    "description": "Empty state of the conversations tab."
+  "postsEmptyActiveTitle": "No active posts",
+  "postsEmptyActiveBody": "Share something with your trusted people. Posts last up to 3 days.",
+  "postsEmptyMineTitle": "You have no posts yet",
+  "postsEmptyDraftsTitle": "No drafts",
+  "postsEmptyDraftsBody": "Posts you save without publishing appear here.",
+  "postsEmptyArchivedTitle": "No archived posts",
+  "postsEmptyArchivedBody": "Posts appear here when their time ends.",
+  "postDraftEyebrow": "Draft",
+  "postDraftEdited": "edited {age}",
+  "@postDraftEdited": {
+    "placeholders": {
+      "age": {
+        "type": "String"
+      }
+    }
   },
-  "postsTabSelectConversation": "Choose a post to open it here",
-  "@postsTabSelectConversation": {
-    "description": "Placeholder of the chat pane beside the conversations list on a wide window, before one is chosen."
+  "postDraftUntitled": "Untitled draft",
+  "postDraftContinue": "Continue",
+  "postArchivedTag": "Archived",
+  "postCardEndedOn": "ended {date}",
+  "@postCardEndedOn": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
   },
+  "postCardView": "View",
   "postsTabNewPost": "New post",
   "@postsTabNewPost": {
     "description": "Empty-state action that starts a new Post."
   },
+  "postCardOpen": "Open",
+  "postCardAddressedToYou": "to you",
+  "postCardForwardedVia": "via {name}",
+  "@postCardForwardedVia": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "postCardReplies": "{count, plural, one{1 reply} other{{count} replies}}",
+  "@postCardReplies": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "postCardNewReplies": "{count} new",
+  "@postCardNewReplies": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "postRemainingSpokenDays": "{count, plural, one{1 day left} other{{count} days left}}",
+  "@postRemainingSpokenDays": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "postRemainingSpokenHours": "{count, plural, one{1 hour left} other{{count} hours left}}",
+  "@postRemainingSpokenHours": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "postRemainingSpokenMinutes": "{count, plural, one{1 minute left} other{{count} minutes left}}",
+  "@postRemainingSpokenMinutes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "postConversationYours": "Your post",
   "@postConversationYours": {
     "description": "Addressing line of a conversations row for the viewer's own Post."
-  },
-  "postConversationAddressed": "{author} · to you",
-  "@postConversationAddressed": {
-    "description": "Addressing line of a conversations row for a Post addressed to the viewer.",
-    "placeholders": {
-      "author": {
-        "type": "String"
-      }
-    }
-  },
-  "postConversationForwarded": "{author} · via {sender}",
-  "@postConversationForwarded": {
-    "description": "Addressing line naming the author and forwarder of a Post.",
-    "placeholders": {
-      "author": {
-        "type": "String"
-      },
-      "sender": {
-        "type": "String"
-      }
-    }
   },
   "postConversationMuted": "Muted",
   "@postConversationMuted": {
@@ -7164,10 +7566,6 @@
         "type": "int"
       }
     }
-  },
-  "postConversationParticipantsSemantics": "Post participants",
-  "@postConversationParticipantsSemantics": {
-    "description": "Screen reader label for the tappable participants line on a Post row (#899)."
   },
   "postMenuParticipants": "Participants",
   "@postMenuParticipants": {
@@ -7243,16 +7641,7 @@
       }
     }
   },
-  "postParticipantsTitle": "Participants · {count}",
-  "@postParticipantsTitle": {
-    "description": "Title of the Post participants sheet.",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "postParticipantAuthor": "author",
+  "postParticipantAuthor": "Author",
   "@postParticipantAuthor": {
     "description": "Label next to the Post author in the participants sheet."
   },
@@ -7357,30 +7746,6 @@
   "postRepliesSection": "Replies",
   "@postRepliesSection": {
     "description": "Divider label above reply messages in a Post room."
-  },
-  "postCardMetaCanShare": "{peopleCount, plural, one{{peopleCount} person} other{{peopleCount} people}} · {replyCount, plural, one{{replyCount} reply} other{{replyCount} replies}} · can be shared",
-  "@postCardMetaCanShare": {
-    "description": "Meta line under an expanded Post card when forwarding is allowed.",
-    "placeholders": {
-      "peopleCount": {
-        "type": "int"
-      },
-      "replyCount": {
-        "type": "int"
-      }
-    }
-  },
-  "postCardMetaInviteOnly": "{peopleCount, plural, one{{peopleCount} person} other{{peopleCount} people}} · {replyCount, plural, one{{replyCount} reply} other{{replyCount} replies}} · only people invited",
-  "@postCardMetaInviteOnly": {
-    "description": "Meta line under an expanded Post card when forwarding is off.",
-    "placeholders": {
-      "peopleCount": {
-        "type": "int"
-      },
-      "replyCount": {
-        "type": "int"
-      }
-    }
   },
   "postCreateSendToCount": "Send to {count}",
   "@postCreateSendToCount": {
@@ -7521,28 +7886,26 @@
       }
     }
   },
-  "postHeaderAuthorMembers": "{author} · {members}",
-  "@postHeaderAuthorMembers": {
-    "description": "Post screen app bar subtitle: the Post author, then the participant count (postHeaderMembers).",
-    "placeholders": {
-      "author": {
-        "type": "String"
-      },
-      "members": {
-        "type": "String"
-      }
-    }
-  },
-  "postHeaderMembers": "{count, plural, one{{count} participant} other{{count} participants}}",
-  "@postHeaderMembers": {
+  "postHeaderOpenInfo": "Open post details",
+  "postScreenTitle": "Post",
+  "postMenuDetails": "Post details",
+  "postYourPostLabel": "Your post",
+  "postRootPeopleCanForward": "{count, plural, one{{count} person} other{{count} people}} · Can be forwarded",
+  "@postRootPeopleCanForward": {
     "placeholders": {
       "count": {
         "type": "int"
       }
     }
   },
-  "postHeaderOpenInfo": "Open post details",
-  "postMenuInfo": "About this post",
+  "postRootPeopleInviteOnly": "{count, plural, one{{count} person} other{{count} people}} · Invite only",
+  "@postRootPeopleInviteOnly": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "postMenuUnmuteUntil": "Turn sound on · muted until {time}",
   "@postMenuUnmuteUntil": {
     "placeholders": {
@@ -7577,8 +7940,8 @@
     }
   },
   "postMenuUnmuteForever": "Turn sound on · muted for good",
-  "postInfoForwardingOpen": "Can be forwarded: any participant can bring others in",
-  "postInfoForwardingClosed": "Only the author can forward",
+  "postInfoForwardingOpen": "Participants can forward this post.",
+  "postInfoForwardingClosed": "Only the author can invite people.",
   "postInfoMutedUntil": "Muted until {time}",
   "@postInfoMutedUntil": {
     "placeholders": {
@@ -7597,8 +7960,6 @@
   "postInfoFactsHeading": "Facts",
   "postCreateForwardingOnHint": "Any participant can forward it further. Once sent, this can't be turned off.",
   "postCreateForwardingOffHint": "Only the people you invite take part. You can allow forwarding later.",
-  "beaconHudStepLabel": "NEXT STEP",
-  "beaconHudStepEmptyEditable": "No next step yet. Tap the pencil to set one",
   "beaconHudCounterSeenBy": "Seen by {count}",
   "@beaconHudCounterSeenBy": {
     "description": "Pill on the Request's next step / status update: how many people have seen it. Tap lists them.",
@@ -7620,14 +7981,6 @@
       }
     }
   },
-  "beaconHudCounterHelpers": "{count, plural, =0{No helpers yet} =1{1 helper} other{{count} helpers}}",
-  "@beaconHudCounterHelpers": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "beaconHudCounterSubrequests": "{count, plural, =1{1 sub-request} other{{count} sub-requests}}",
   "@beaconHudCounterSubrequests": {
     "placeholders": {
@@ -7636,26 +7989,10 @@
       }
     }
   },
-  "beaconHudCounterFacts": "{count, plural, =1{1 pinned fact} other{{count} pinned facts}}",
-  "@beaconHudCounterFacts": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "beaconHudEssenceLabel": "About",
-  "beaconHudEssenceMore": "Details",
+  "beaconHudEssenceMore": "More",
   "beaconHudCounterHelpersShort": "{count, plural, =0{No helpers yet} =1{1 helper} other{{count} helpers}}",
   "@beaconHudCounterHelpersShort": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "beaconHudCounterFactsShort": "{count, plural, =1{1 fact} other{{count} facts}}",
-  "@beaconHudCounterFactsShort": {
     "placeholders": {
       "count": {
         "type": "int"
@@ -7723,8 +8060,8 @@
   },
   "beaconShowcaseReadMore": "Read more",
   "beaconShowcaseShowLess": "Show less",
-  "beaconShowcaseTeamLabel": "HELPING",
-  "beaconShowcaseTeamEmpty": "Nobody yet. Be the first",
+  "beaconShowcaseTeamLabel": "Helpers",
+  "requestHelpersBeFirst": "Nobody yet — you'd be the first",
   "beaconShowcaseTeamNoAcquaintances": "{count, plural, =1{1 person is helping} other{{count} people are helping}}",
   "@beaconShowcaseTeamNoAcquaintances": {
     "placeholders": {
@@ -8448,9 +8785,13 @@
   "@postBudInviteExplanation": {
     "description": "Explanation above the invite list of the bud form."
   },
-  "postBudInvitePrivacyHint": "People you don’t tick won’t know about this Request. The Post stays as it is.",
+  "postBudInvitePrivacyHint": "People you don’t tick won’t know about this Request. The Post stays as it is: open.",
   "@postBudInvitePrivacyHint": {
     "description": "Privacy hint in the bud invite step, above the recipient list."
+  },
+  "postBudInvitePrivacyHintClosingPost": "People you don’t tick won’t know about this Request. The Post will close once the Request is created.",
+  "@postBudInvitePrivacyHintClosingPost": {
+    "description": "Privacy and source Post consequence in the bud invite step when the close-Post checkbox is checked."
   },
   "postBudInviteManyWarning": "Everyone ticked gets a request. Ticked: {count}",
   "@postBudInviteManyWarning": {
@@ -8468,6 +8809,10 @@
   "postBudClosePost": "Close the post and continue in the request",
   "@postBudClosePost": {
     "description": "Checkbox in the bud invite step."
+  },
+  "postCloseForbiddenError": "Only the author of the post can close it",
+  "@postCloseForbiddenError": {
+    "description": "Error when someone other than the Post author tries to close the Post."
   },
   "postBudDiscoverableWarning": "Only the post's members saw the post. If you make the request visible to everyone, others will see it too.",
   "@postBudDiscoverableWarning": {
@@ -8539,6 +8884,7 @@
     "description": "Post room notice once the author closed the Post early."
   },
   "postArchivedComposerHint": "The post is archived, so you can't write here. You can continue the conversation in a request.",
+  "postExpiredComposerNotice": "This post has expired. Replies are read-only.",
   "@postArchivedComposerHint": {
     "description": "Archived Post room: shown instead of the composer, above the «Make a request» button."
   },
@@ -8553,7 +8899,11 @@
   },
   "inviteAccept": "Accept",
   "@inviteAccept": {
-    "description": "Activity invite card: accept the author invite."
+    "description": "Accept an invitation in the invitation dialog."
+  },
+  "inviteJoinAsHelper": "Join as helper",
+  "@inviteJoinAsHelper": {
+    "description": "Accept an author's invitation to help from Activity or Request detail."
   },
   "inviteDecline": "Can't make it",
   "@inviteDecline": {
@@ -9774,27 +10124,32 @@
   "@beaconHudActEffectSumUp": {
     "description": "Author HUD during the final check when Close now is not available yet: what «Sum up» leads to."
   },
+  "setupChipLabel": "Finish setup, {count, plural, one{{count} choice left} other{{count} choices left}}",
+  "setupSheetTitle": "Finish setup",
+  "setupNotificationsBlocked": "Notifications are blocked on this device.",
+  "setupNotificationsUnsupported": "Notifications are not supported on this device.",
+  "@setupChipLabel": {"description": "Accessible name of the setup button, including the number of unanswered choices.", "placeholders": {"count": {"type": "int"}}},
   "notificationPromptTitle": "Turn on notifications?",
   "@notificationPromptTitle": {
-    "description": "In-app banner (B065) shown on web while notification permission has not been asked yet."
+    "description": "Notification setup row when permission is still undecided."
   },
-  "notificationPromptBody": "We’ll tell you when someone sends you a request, replies in your chat, or accepts your offer. Tap “Turn on”, then choose “Allow” when your browser asks.",
+  "notificationPromptBody": "We’ll tell you when someone sends you a request, replies in your chat, or accepts your offer. Tap “Turn on” and follow your device’s permission prompt.",
   "@notificationPromptBody": {
-    "description": "In-app notification banner: why the app wants permission and what to click in the browser dialog."
+    "description": "Notification setup row: why the app wants permission and how to follow the device prompt."
   },
   "notificationPromptAllow": "Turn on",
   "@notificationPromptAllow": {
-    "description": "In-app notification banner / settings row: asks the browser for permission."
+    "description": "Notification setup row / settings row: asks the device for permission."
   },
   "notificationPromptDismiss": "Not now",
   "@notificationPromptDismiss": {
-    "description": "In-app notification banner: hide it on this device."
+    "description": "Notification setup row: hide it on this device."
   },
   "notificationPermissionDeviceTitle": "Notifications on this device",
   "@notificationPermissionDeviceTitle": {
     "description": "Notification settings: browser permission row."
   },
-  "notificationPermissionDeviceOff": "Not turned on yet. Tap “Turn on”, then choose “Allow” when your browser asks.",
+  "notificationPermissionDeviceOff": "Not turned on yet. Tap “Turn on” and follow your device’s permission prompt.",
   "@notificationPermissionDeviceOff": {
     "description": "Notification settings: permission not asked yet."
   },
@@ -9805,10 +10160,6 @@
   "notificationPermissionBlockedApp": "Blocked for this app. To allow them, turn on notifications for Tentura in your device's settings (on a computer: the app's menu › App info).",
   "@notificationPermissionBlockedApp": {
     "description": "Notification settings: the permission is denied in an installed app (home-screen or desktop PWA, or native), which has no address bar."
-  },
-  "beaconLiveSentToNobodyHint": "Live in the Field, sent to nobody yet. Forward it to someone.",
-  "@beaconLiveSentToNobodyHint": {
-    "description": "Now panel, author only: a live Request that is discoverable in the Field but that the author has not forwarded to anyone yet (e.g. after Make live without sending)."
   },
   "avatarOpenProfile": "{name}, open profile",
   "@avatarOpenProfile": {
@@ -10289,6 +10640,10 @@
   "@declineRemainingOffersConfirm": {
     "description": "#268: confirm button of «Decline remaining offers»."
   },
+  "helpOfferSheetClose": "Close",
+  "@helpOfferSheetClose": {
+    "description": "Dismisses the Respond sheet for one offer; not the My Work action that closes a Request card"
+  },
   "helpOfferAcceptSharedChatHint": "Helpers you accept join this Request's shared discussion. There are no private chats.",
   "@helpOfferAcceptSharedChatHint": {
     "description": "#268: one line above the offers waiting for the author's answer, explaining the shared-discussion-only model."
@@ -10404,6 +10759,7 @@
   "@constellationResetPositionsBody": {
     "context": "Field map: body of the confirmation before resetting positions (#251)"
   },
+  "constellationAutomaticLayout": "Automatic layout",
   "constellationArrange": "Arrange",
   "@constellationArrange": {
     "description": "Tooltip and sheet title of the Field map menu that groups undo, redo, re-arrange and reset positions",
@@ -10512,9 +10868,9 @@
   "@constellationPresenceOnline": {
     "context": "Field legend: the soft green pulsing halo around a person who is online now"
   },
-  "constellationPresenceOnlineHint": "A soft green pulse around a friend means they are online now.",
+  "constellationPresenceOnlineHint": "A soft green pulse means this person is online. Text view and the person panel also show Online.",
   "@constellationPresenceOnlineHint": {
-    "context": "Field legend: one-sentence hint for the online presence halo; only friends and people you share a Request chat with show it"
+    "context": "Field legend: how to spot online status on the map, in Text view, and in the person panel"
   },
   "constellationFieldNewChip": "New",
   "@constellationFieldNewChip": {
@@ -10762,6 +11118,11 @@
   "@constellationPhantomStatus": {
     "context": "Status of a person without an account in the Field List and search"
   },
+  "suggestedTieHeading": "Ties",
+  "suggestedTieExisting": "Already tied",
+  "suggestedTieDuplicate": "You already have this tie",
+  "suggestedTieDelete": "Delete tie",
+  "suggestedTieDeleteError": "Couldn’t delete the tie. Try again.",
   "suggestedTieAction": "Suggest a tie",
   "suggestedTieSheetTitle": "Suggest a tie",
   "suggestedTieChoosePerson": "Choose who to connect with",
@@ -10790,6 +11151,11 @@
   },
   "personInviteNotSent": "Not invited",
   "personCopyLink": "Copy link",
+  "personCopyLinkFor": "Copy invitation link for {name}",
+  "@personCopyLinkFor": {
+    "description": "Accessible label for copying a person’s invitation link",
+    "placeholders": {"name": {"type": "String"}}
+  },
   "personPanelInviteAge": "invite sent {days, plural, =0{today} one{1 day ago} other{{days} days ago}}",
   "@personPanelInviteAge": {
     "description": "Age of a live invite shown next to the account status",
@@ -10804,7 +11170,7 @@
   "personNoteTooLong": "Use 4,000 characters or fewer.",
   "personNoteRetry": "Try again",
   "forwardPickMyPlaceholders": "Pick from my placeholders",
-  "forwardNoPlaceholders": "You have no placeholders to choose from.",
+  "forwardNoPlaceholders": "You have no saved people to choose from.",
   "personAttachRequest": "Attach a request",
   "personNoForwardableRequests": "You have no requests available to forward.",
   "placeholderForwardName": "{name} (not on Tentura yet)",
@@ -10817,6 +11183,7 @@
   "linkedPersonForwardQuestion": "Forward «{title}» to {name} now?",
   "@linkedPersonForwardQuestion": {"placeholders": {"title": {"type": "String"}, "name": {"type": "String"}}},
   "personPanelNewLink": "New link",
+  "personPanelNewLinkWarning": "The old invite link will stop working.",
   "sharedPlaceholderAttribution": "{count, plural, =0{Added by {owners}} one{Added by {owners} and {count} other} other{Added by {owners} and {count} others}}",
   "@sharedPlaceholderAttribution": {
     "placeholders": {
@@ -10859,15 +11226,21 @@
       "count": {"type": "int"}
     }
   },
+  "joinerReviewInviteAccepted": "Invitation accepted. You're on {name}'s map.",
+  "@joinerReviewInviteAccepted": {"description": "Confirmation next to the map matches review, after accepting an existing-account map invite.", "placeholders": {"name": {"type": "String"}}},
   "joinerReviewQuestion": "Is this you?",
   "joinerReviewOpen": "Review map matches",
   "joinerReviewConfirm": "That's me",
   "joinerReviewReject": "Not me",
   "joinerReviewContinue": "Continue",
   "joinerReviewRemove": "Remove me from everyone's maps",
+  "joinerReviewRemoveEffect": "This will unlink your profile from entries on other people’s maps and decline all pending matches.",
+  "joinerReviewRemovalSent": "Removal request sent.",
   "personPanelLinkExisting": "This is someone already on Tentura…",
   "personLinkMerged": "{name} was linked to a Tentura account",
   "@personLinkMerged": {"placeholders": {"name": {"type": "String"}}},
+  "personLinkMergedWithAccount": "{name} is now {accountName}",
+  "@personLinkMergedWithAccount": {"description": "Owner notice after a private map entry links to an account whose name the owner can see.", "placeholders": {"name": {"type": "String"}, "accountName": {"type": "String"}}},
   "personLinkUnlink": "Unlink",
   "personLinkUnlinkConfirmation": "This removes the link between the person and the account.",
   "personLinkUnlinkTitle": "Unlink this person?",
@@ -10996,9 +11369,9 @@
       }
     }
   },
-  "constellationArrangeEditHint": "Drag the sector or its centre to move it, the arrows on its inner and outer edge to set its radii, the corners to widen it and the outermost dot to turn it.",
+  "constellationArrangeEditHint": "Drag the sector to move it. Nothing moves until you arrange.",
   "@constellationArrangeEditHint": {
-    "context": "Field map: instruction while editing «Arrange in a sector»; the handles are drawn on the map (#644)"
+    "context": "Field map: instruction while editing «Arrange in a sector»: the shape is dragged on the map, the other adjustments are bar buttons (#644)"
   },
   "constellationArrangeSkipped": "{count, plural, =1{1 selected item can't be placed and stays where it is} other{{count} selected items can't be placed and stay where they are}}",
   "@constellationArrangeSkipped": {
@@ -11013,29 +11386,53 @@
   "@constellationArrangeOffField": {
     "context": "Field map: warning in «Arrange in a sector»: some target places are beyond the edge of the field, so Apply puts those nodes at the edge instead (#644)"
   },
-  "constellationArrangeCentre": "Sector centre",
-  "@constellationArrangeCentre": {
-    "context": "Field map: accessibility label of the handle that moves the centre of «Arrange in a sector» (#644)"
+  "constellationArrangeFormationSector": "Sector",
+  "@constellationArrangeFormationSector": {
+    "context": "Field map: arrangement editor choice that lays the selected nodes out in a sector band"
   },
-  "constellationArrangeRadius": "Inner radius",
-  "@constellationArrangeRadius": {
-    "context": "Field map: accessibility label of the handle on the inner arc that sets the radius of the first (innermost) ring of «Arrange in a sector» (#644)"
+  "constellationArrangeFormationRow": "Row",
+  "@constellationArrangeFormationRow": {
+    "context": "Field map: arrangement editor choice that lays the selected nodes out on one straight line"
   },
-  "constellationArrangeOuterRadius": "Outer radius",
-  "@constellationArrangeOuterRadius": {
-    "context": "Field map: accessibility label of the handle on the outer arc that sets how far out «Arrange in a sector» reaches: the radius of its last (outermost) ring (#644)"
+  "constellationArrangeFormationGrid": "Grid",
+  "@constellationArrangeFormationGrid": {
+    "context": "Field map: arrangement editor choice that lays the selected nodes out in a near-square grid"
   },
-  "constellationArrangeStartEdge": "Sector start edge",
-  "@constellationArrangeStartEdge": {
-    "context": "Field map: accessibility label of the handle on the counterclockwise edge of «Arrange in a sector» (#644)"
+  "constellationArrangeFormationCircle": "Circle",
+  "@constellationArrangeFormationCircle": {
+    "context": "Field map: arrangement editor choice that lays the selected nodes out on one circle"
   },
-  "constellationArrangeEndEdge": "Sector end edge",
-  "@constellationArrangeEndEdge": {
-    "context": "Field map: accessibility label of the handle on the clockwise edge of «Arrange in a sector» (#644)"
+  "constellationArrangeCollision": "Some places are closer together than an item needs: those items will overlap.",
+  "@constellationArrangeCollision": {
+    "context": "Field map: warning in the arrangement editor: Size down put row, grid or circle places closer than the room one item takes, so items will overlap"
   },
-  "constellationArrangeDirection": "Sector direction",
-  "@constellationArrangeDirection": {
-    "context": "Field map: accessibility label of the handle that turns «Arrange in a sector» (#644)"
+  "constellationArrangeSizeUp": "Make the sector larger",
+  "@constellationArrangeSizeUp": {
+    "context": "Field map: bar button of «Arrange in a sector» that scales the inner and outer radius up by the same step"
+  },
+  "constellationArrangeSizeDown": "Make the sector smaller",
+  "@constellationArrangeSizeDown": {
+    "context": "Field map: bar button of «Arrange in a sector» that scales the inner and outer radius down by the same step"
+  },
+  "constellationArrangeMoveLeft": "Move the sector left",
+  "@constellationArrangeMoveLeft": {
+    "context": "Field map: bar button of «Arrange in a sector» that moves its centre left on the map, without dragging"
+  },
+  "constellationArrangeMoveRight": "Move the sector right",
+  "@constellationArrangeMoveRight": {
+    "context": "Field map: bar button of «Arrange in a sector» that moves its centre right on the map, without dragging"
+  },
+  "constellationArrangeMoveUp": "Move the sector up",
+  "@constellationArrangeMoveUp": {
+    "context": "Field map: bar button of «Arrange in a sector» that moves its centre up on the map, without dragging"
+  },
+  "constellationArrangeMoveDown": "Move the sector down",
+  "@constellationArrangeMoveDown": {
+    "context": "Field map: bar button of «Arrange in a sector» that moves its centre down on the map, without dragging"
+  },
+  "constellationArrangeCancelled": "Arrangement cancelled: a selected item is no longer part of it.",
+  "@constellationArrangeCancelled": {
+    "context": "Field map: notice when the «Arrange in a sector» preview closes because one of its items was deselected, removed from the Field or hidden; nothing was moved"
   },
   "constellationArrangeRotateLeft": "Turn counterclockwise",
   "@constellationArrangeRotateLeft": {
@@ -11048,6 +11445,10 @@
   "constellationArrangeWidth": "Sector width",
   "@constellationArrangeWidth": {
     "context": "Field map: slider for how wide the sector of «Arrange in a sector» is (#644)"
+  },
+  "constellationArrangeFailed": "Could not apply the arrangement. Check the preview and try again.",
+  "@constellationArrangeFailed": {
+    "context": "Field map: Apply could not save history or the preview changed before submission"
   },
   "constellationArrangeApply": "Arrange",
   "@constellationArrangeApply": {
@@ -11433,6 +11834,7 @@
   "@peopleTagsAddToTag": {
     "description": "Title of the add-to-tag sheet"
   },
+  "peopleTagsEmpty": "No tags yet",
   "peopleTagsNewTag": "+ Tag",
   "@peopleTagsNewTag": {
     "description": "Row in the add-to-tag sheet that opens the tag editor"
@@ -11462,9 +11864,13 @@
   "@peopleTagsSuggestEnable": {
     "description": "People tags screen switch that turns the Tag them suggestions on or off"
   },
-  "peopleTagsFromParticipants": "Tag from participants",
+  "peopleTagsFromParticipants": "Tag participants",
   "@peopleTagsFromParticipants": {
     "description": "Creates a tag from the members of a Request"
+  },
+  "peopleTagsParticipantsExplanation": "A personal tag will be created and added to every other participant in this Request. Only you can see it. Nobody will be notified.",
+  "@peopleTagsParticipantsExplanation": {
+    "description": "Scope and privacy of creating a private tag for the other Request participants"
   },
   "peopleTagsEditorTitle": "New tag",
   "@peopleTagsEditorTitle": {
@@ -11521,6 +11927,26 @@
   "constellationTagHullDragHint": "Press and hold empty space inside to move the whole tag",
   "@constellationTagHullDragHint": {
     "description": "Screen-reader hint on a tag's hull on the Field: a press and hold on its empty space lifts and drags all its people (#1021)"
+  },
+  "constellationTagHullSelectVisible": "Select visible members",
+  "@constellationTagHullSelectVisible": {
+    "description": "Field tag menu action: Select visible members"
+  },
+  "constellationTagHullFilter": "Filter",
+  "@constellationTagHullFilter": {
+    "description": "Field tag menu action: Filter"
+  },
+  "constellationTagHullMembership": "Membership",
+  "@constellationTagHullMembership": {
+    "description": "Field tag menu action: Membership"
+  },
+  "constellationTagHullMove": "Move area",
+  "@constellationTagHullMove": {
+    "description": "Field tag menu action: Move area"
+  },
+  "constellationTagHullMagnet": "Magnet",
+  "@constellationTagHullMagnet": {
+    "description": "Field tag menu action: Magnet"
   },
   "constellationTagHullMoveArea": "Move area «{tagName}»",
   "@constellationTagHullMoveArea": {
@@ -11724,6 +12150,8 @@
   "@peopleTagsDelete": {
     "description": "Tag row menu"
   },
+  "peopleTagsDeleteConfirm": "This tag will be removed from {count, plural, one{{count} member} other{{count} members}}.",
+  "@peopleTagsDeleteConfirm": {"placeholders": {"count": {"type": "int"}}},
   "peopleTagsDeleted": "Tag deleted",
   "@peopleTagsDeleted": {
     "description": "Undo snackbar text after deleting a tag"
@@ -11872,8 +12300,23 @@
   "constellationTidyUp": "Tidy up",
   "constellationSaveFavourite": "Save as favourite",
   "constellationRestoreFavourite": "Restore favourite",
+  "constellationZoomIn": "Zoom in",
+  "constellationZoomOut": "Zoom out",
   "constellationLayoutHistory": "Layout history",
   "constellationFavouriteLayout": "Favourite",
+  "constellationReplaceFavouriteTitle": "Replace your favourite layout with the current one?",
+  "@constellationReplaceFavouriteTitle": {
+    "description": "Field Arrange: confirmation before Save as favourite overwrites an existing favourite layout"
+  },
+  "constellationReplaceFavouriteConfirm": "Replace",
+  "constellationFavouriteSaveFailed": "Couldn't save the favourite layout. Try again.",
+  "@constellationFavouriteSaveFailed": {
+    "description": "Field Arrange: Save as favourite was not saved"
+  },
+  "constellationFavouriteSaveUncertain": "The favourite layout may have been saved, but it couldn't be checked. Open Layout history to see.",
+  "@constellationFavouriteSaveUncertain": {
+    "description": "Field Arrange: the server accepted Save as favourite but the check after it failed; must differ from constellationFavouriteSaveFailed"
+  },
   "constellationRestoreLayout": "Restore this",
   "constellationGather": "Gather",
   "updatesAuthorInviteReceived": "Invitation to help",
@@ -12037,8 +12480,13 @@
   "postsFilterActive": "Active",
   "postsFilterAuthored": "Mine",
   "postsFilterDrafts": "Drafts",
-  "postsDraftsCount": "Drafts: {count}",
-  "@postsDraftsCount": {"placeholders": {"count": {"type": "int"}}},
+  "postsSummaryActive": "{count, plural, other{{count} active}} · each lasts up to 3 days",
+  "@postsSummaryActive": {"placeholders": {"count": {"type": "int"}}},
+  "postsSummaryDrafts": "{count, plural, one{1 draft} other{{count} drafts}}",
+  "@postsSummaryDrafts": {"placeholders": {"count": {"type": "int"}}},
+  "postsSummaryMine": "{count, plural, other{{count} by you}}",
+  "@postsSummaryMine": {"placeholders": {"count": {"type": "int"}}},
+  "postsSummaryArchived": "Read-only after their time ends",
   "beaconRoomFactsBroughtOneFromRequest": "{actor} brought a fact from another Request",
   "@beaconRoomFactsBroughtOneFromRequest": {"placeholders": {"actor": {"type": "String"}}},
   "beaconRoomFactsBroughtOneFromPost": "{actor} brought a fact from another Post",
@@ -12397,5 +12845,35 @@
         "type": "String"
       }
     }
-  }
+  },
+  "settingsPushChoice": "Allow push notifications on this device",
+  "settingsMapsChoice": "Allow Maps and device location",
+  "mapsConsentBody": "Allow Tentura to load Google Maps and request your device location. You can turn this off in Settings.",
+  "mapsConsentAllow": "Allow",
+  "mapsConsentDecline": "Not now",
+  "postRoomEmptyRepliesHint": "Write the first reply below.",
+  "postInfoAboutHeading": "About this post",
+  "postInfoNoFacts": "No facts yet",
+  "postInfoActionFieldHint": "Show this post on the Field",
+  "postInfoLifetimeExpires": "{left} · expires {date}",
+  "postInfoLifetimeExpired": "Archived · expired {date}",
+  "@postInfoLifetimeExpires": {
+    "placeholders": {
+      "left": {
+        "type": "String"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "@postInfoLifetimeExpired": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "profileUnavailableTitle": "Profile unavailable",
+  "profileUnavailableBody": "This profile could not be opened."
 }

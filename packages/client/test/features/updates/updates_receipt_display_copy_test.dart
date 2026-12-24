@@ -9,6 +9,47 @@ import 'package:tentura/ui/l10n/l10n_ru.dart';
 void main() {
   final l10n = L10nEn();
 
+  test(
+    'deadline receipts preserve the localized month and the previous year',
+    () {
+      final currentYear = DateTime.now().year;
+      final previousYear = currentYear - 1;
+      for (final (locale, current, previous) in [
+        (
+          L10nEn(),
+          'Deadline: 15 Nov, 18:07',
+          'Deadline: 15 Nov $previousYear, 18:07',
+        ),
+        (
+          L10nRu(),
+          'Срок: 15 ноября, 18:07',
+          'Срок: 15 ноября $previousYear, 18:07',
+        ),
+      ]) {
+        for (final (year, expected) in [
+          (currentYear, current),
+          (previousYear, previous),
+        ]) {
+          final deadline = DateTime(year, 11, 15, 18, 7).toUtc();
+          final copy = resolveUpdatesFeedRowCopy(
+            title: '',
+            body: '',
+            presentationKey: 'deadline_reminder',
+            presentationPayloadJson: jsonEncode({
+              'newEndAt': deadline.toIso8601String(),
+            }),
+            l10n: locale,
+          );
+          expect(
+            copy.headline,
+            expected,
+            reason: '${locale.localeName}, $year',
+          );
+        }
+      }
+    },
+  );
+
   test('blank title uses presentation-key fallback', () {
     final copy = resolveUpdatesReceiptDisplayCopy(
       title: '',

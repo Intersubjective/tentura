@@ -132,7 +132,7 @@ class _IntroScreenState extends State<IntroScreen> {
                             shape: BoxShape.circle,
                             color: i == _page
                                 ? colorScheme.primary
-                                : colorScheme.outlineVariant,
+                                : colorScheme.onSurfaceVariant,
                           ),
                         ),
                       ),

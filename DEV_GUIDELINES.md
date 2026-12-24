@@ -92,13 +92,18 @@ as both number and string (MeritRank / computed fields), also add a
 Operations implemented on the Tentura V2 server must be called at
 `/api/v2/graphql`. The client’s `_V2RoutingLink` in
 `packages/client/lib/data/service/remote_api_client/build_client.dart`
-routes by **operation name**: if the name is in `_tenturaDirectOperationNames`,
-the request goes to V2; otherwise it goes to Hasura V1 (`/api/v1/graphql`).
+routes by **operation name**: if the name is in the generated
+`tentura_direct_operations.dart` next to it, the request goes to V2; otherwise
+it goes to Hasura V1 (`/api/v1/graphql`). An operation is direct when V2 serves
+all its root fields.
 
 When adding a new V2 server query or mutation:
 
-1. Add the client-side **operation name** (from the `.graphql` file) to
-   `_tenturaDirectOperationNames` in `build_client.dart`.
+1. After adding, renaming or removing a client `.graphql` operation or a V2
+   root field, regenerate the list from `packages/server` with
+   `dart run tool/generate_client_direct_operations.dart` (no database needed).
+   `test/api/controllers/graphql/client_direct_operations_test.dart` fails when
+   it is stale, or when V2 rejects a direct document.
 2. Ensure the V2 GraphQL schema defines every type and field the client selects.
    If the query uses shared fragments (e.g. `UserModel` on `user`), V2 must
    expose matching GraphQL types and field names (aligned with Hasura’s schema
@@ -179,7 +184,9 @@ queries; there is no client-supplied subject watch or open-screen registry.
 ### Actor semantics and duplicate control
 
 `TenturaDb.withMutatingUser` sets `tentura.mutating_user_id` for attribution.
-SQL always retains that account in `user_ids` and adds it as `actor_user_id`.
+SQL retains that account in `user_ids` and normally adds it as `actor_user_id`.
+`room_poll` omits `actor_user_id`: even a non-anonymous poll has readers who
+may see counts but not voter identities. Keep voter visibility in the room read.
 During compatibility rollout only, `REALTIME_ACTOR_ECHO_ENABLED=false` makes the
 WebSocket router filter the actor's sessions. The final mode is `true`: all of an
 actor account's sessions converge through the same server hint as other affected

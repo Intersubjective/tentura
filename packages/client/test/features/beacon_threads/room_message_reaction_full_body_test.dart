@@ -2,14 +2,17 @@
 // (ShowMoreText, 3 lines) while the same text without reactions was shown in
 // full. The body is now shown in full either way.
 
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
 
 import 'package:tentura/design_system/tentura_responsive_scope.dart';
 import 'package:tentura/design_system/tentura_theme.dart';
+import 'package:tentura/domain/entity/beacon_room_consts.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/entity/room_message.dart';
+import 'package:tentura/domain/entity/room_message_attachment.dart';
 import 'package:tentura/domain/port/platform_repository_port.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/room_message_tile.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
@@ -103,6 +106,59 @@ void main() {
 
   tearDown(() async {
     await GetIt.I.reset();
+  });
+
+  group('Component styling', () {
+    testWidgets('message reaction and file chips have 48 px targets', (
+      tester,
+    ) async {
+      final toggled = <(String, String)>[];
+      final opened = <String>[];
+      await tester.pumpWidget(
+        _harness(
+          RoomMessageTile(
+            message: _message(reactionCounts: const {'❤️': 1}).copyWith(
+              attachments: const [
+                RoomMessageAttachment(
+                  id: 'notes',
+                  kind: BeaconRoomMessageAttachmentKind.file,
+                  position: 0,
+                  mime: 'text/plain',
+                  sizeBytes: 2,
+                  fileName: 'notes.txt',
+                ),
+              ],
+            ),
+            myProfile: const Profile(id: 'viewer', displayName: 'Me'),
+            onOpenFileAttachment: (attachment) async {
+              opened.add(attachment.id);
+            },
+            onToggleReaction: (message, emoji) async {
+              toggled.add((message, emoji));
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final reaction = find.byKey(const ValueKey('m1-re-❤️'));
+      final target = find.descendant(
+        of: reaction,
+        matching: find.byType(InkWell),
+      );
+      expect(target, findsOneWidget);
+      final file = find.byType(ActionChip);
+      expect(file, findsOneWidget);
+      await tester.tap(file, kind: PointerDeviceKind.mouse);
+      await tester.pump();
+      expect(opened, ['notes']);
+      expect(tester.getSize(file).shortestSide, greaterThanOrEqualTo(48));
+
+      final region = tester.getRect(target);
+      await tester.tap(target, kind: PointerDeviceKind.mouse);
+      await tester.pump();
+      expect(toggled, [('m1', '❤️')]);
+      expect(region.size.shortestSide, greaterThanOrEqualTo(48));
+    });
   });
 
   for (final reactions in [

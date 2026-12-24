@@ -1,177 +1,54 @@
-import 'dart:async';
-
-import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
-import 'package:mockito/mockito.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
-import 'package:tentura/domain/attention/attention_actor_profiles_case.dart';
-import 'package:tentura/domain/attention/attention_case.dart';
 import 'package:tentura/domain/entity/author_invite.dart';
-import 'package:tentura/domain/use_case/author_invite_case.dart';
 import 'package:tentura/features/beacon/domain/beacon_hierarchy_exception.dart';
 import 'package:tentura/features/inbox/ui/widget/activity_invite_card.dart';
 import 'package:tentura/ui/effect/ui_effect.dart';
-import 'package:tentura/ui/effect/ui_effect_handler.dart';
-import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/domain/attention/entity/attention_feed.dart';
 import 'package:tentura/domain/attention/entity/attention_receipt.dart';
-import 'package:tentura/domain/attention/entity/attention_summary.dart';
-import 'package:tentura/domain/attention/feed_session_registry.dart';
-import 'package:tentura/domain/attention/port/attention_account_port.dart';
 import 'package:tentura/domain/capability/invite_seed_prompt_state.dart';
 import 'package:tentura/domain/capability/prompt_state_value.dart';
-import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/profile.dart';
-import 'package:tentura/features/forward/data/repository/forward_repository.dart';
-import 'package:tentura/features/forward/domain/entity/help_offer_event.dart';
-import 'package:tentura/features/inbox/domain/entity/inbox_item.dart';
-import 'package:tentura/features/inbox/domain/entity/inbox_provenance.dart';
-import 'package:tentura/features/inbox/domain/enum.dart';
-import 'package:tentura/features/inbox/ui/bloc/activity_offers_cubit.dart';
 import 'package:tentura/features/inbox/ui/bloc/inbox_cubit.dart';
 import 'package:tentura/features/inbox/ui/widget/activity_offer_bounded_shell.dart';
 import 'package:tentura/features/inbox/ui/widget/activity_stream_view.dart';
-import 'package:tentura/features/inbox/ui/widget/activity_watching_digest_row.dart';
 import 'package:tentura/features/inbox/ui/widget/for_you_empty_state.dart';
-import 'package:tentura/features/inbox/ui/widget/attention_mini_card.dart';
 import 'package:tentura/features/attention/ui/widget/request_attention_timeline_sheet.dart';
 import 'package:tentura/features/inbox/ui/widget/post_attention_row.dart';
 import 'package:tentura/features/inbox/ui/widget/request_attention_card.dart';
 import 'package:tentura/features/inbox/ui/widget/tombstone_row.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/features/updates/domain/use_case/invite_accepted_setup_case.dart';
-import 'package:tentura/features/updates/ui/bloc/updates_feed_cubit.dart';
 import 'package:tentura/ui/l10n/l10n_en.dart';
 import 'package:tentura/ui/l10n/l10n_ru.dart';
 import 'package:tentura/ui/widget/undo_snack_bar.dart';
 import 'package:tentura/ui/widget/caught_up_panel.dart';
 import 'package:tentura/features/updates/ui/widget/updates_feed_tile.dart';
+import 'package:tentura/features/updates/ui/widget/updates_feed_day_header.dart';
+import 'package:tentura/features/updates/ui/widget/updates_feed_pane.dart';
+import 'package:tentura/ui/util/schedule_date_format.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
-import 'package:tentura/ui/navigation/app_navigator.dart';
 import 'package:tentura/ui/test_ids.dart';
 
-import '../../support/attention_case_factory.dart';
-import '../../support/fake_app_navigator.dart';
-import '../../support/test_realtime_sync.dart';
+import '../../support/count_badge_expectations.dart';
 import '../../support/phone_surface.dart';
+import '../../support/typography_expectations.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import 'author_invite_test_support.dart';
-import '../block/support/controllable_block_case.dart';
-import '../updates/support/noop_invite_setup_port.dart';
 import 'activity_offers_test_support.dart';
-import 'inbox_case_test.dart'
-    show FakeInboxRepository, buildTestBeaconThreadsCase, buildTestInboxCase;
-import '../../support/noop_attention_actor_profiles.dart';
+import 'activity_stream_row_layout_test_support.dart';
+import 'activity_stream_test_support.dart';
+import 'inbox_case_test.dart' show FakeInboxRepository;
 
-class _HarnessRouter extends Mock implements StackRouter {}
-
-class _TestInboxCubit extends Cubit<InboxState> implements InboxCubit {
-  _TestInboxCubit(super.initial);
-
-  @override
-  void clearPendingMovedNudge() {}
-
-  @override
-  Future<bool> fetch({bool showLoading = true, bool showError = true}) async =>
-      true;
-
-  @override
-  Future<void> setWatching(String beaconId) async {}
-
-  @override
-  Future<void> stopWatching(String beaconId) async {}
-
-  @override
-  Future<void> dismiss(String beaconId, {String note = ''}) async {}
-
-  final rejected = <({String beaconId, String message})>[];
-
-  @override
-  Future<void> reject(String beaconId, {String message = ''}) async =>
-      rejected.add((beaconId: beaconId, message: message));
-
-  @override
-  Future<void> unreject(String beaconId) async {}
-
-  final dismissedTombstones = <String>[];
-
-  @override
-  Future<void> dismissTombstone(String beaconId) async =>
-      dismissedTombstones.add(beaconId);
-}
-
-final class _ForwardRepo implements ForwardRepository {
-  final _helpOfferChanges = StreamController<HelpOfferEvent>.broadcast();
-  final _forwardChanges = StreamController<String>.broadcast();
-  final _forwardCommandCompleted = StreamController<String>.broadcast();
-
-  @override
-  Stream<HelpOfferEvent> get helpOfferChanges => _helpOfferChanges.stream;
-
-  @override
-  Stream<String> get forwardChanges => _forwardChanges.stream;
-
-  @override
-  Stream<String> get forwardCommandCompleted => _forwardCommandCompleted.stream;
-
-  @override
-  Future<void> dispose() async {
-    await _helpOfferChanges.close();
-    await _forwardChanges.close();
-    await _forwardCommandCompleted.close();
-  }
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-final class _PromptSetup implements InviteAcceptedSetupPort {
-  @override
-  Future<Map<String, InviteSeedPromptState>> fetchPrompts(
-    Set<String> subjectIds,
-  ) async => {
-    for (final id in subjectIds)
-      id: InviteSeedPromptState(
-        inviterUserId: 'inv',
-        inviteeUserId: id,
-        state: PromptStateValue.pending,
-      ),
-  };
-
-  @override
-  Future<Profile> fetchProfile(String subjectId) async =>
-      Profile(id: subjectId, displayName: 'Invitee');
-
-  @override
-  Future<InviteSeedPromptState> fetchPrompt(String subjectId) async =>
-      InviteSeedPromptState(
-        inviterUserId: 'inv',
-        inviteeUserId: subjectId,
-        state: PromptStateValue.pending,
-      );
-
-  @override
-  Future<void> answer({
-    required String subjectId,
-    required List<String> slugs,
-  }) async {}
-
-  @override
-  Future<void> rename({
-    required String subjectId,
-    required String privateName,
-  }) async {}
-
-  @override
-  Future<void> skip(String subjectId) async {}
-}
+typedef _Boot = ActivityStreamHarness<ActivityTestAttentionRepo>;
 
 /// #259: prompts stay pending until skipped; a skipped subject reads back as
 /// skipped, so a refetch cannot resurrect it.
-final class _SkippablePromptSetup extends _PromptSetup {
+final class _SkippablePromptSetup extends PendingActivityPromptSetup {
   final skipped = <String>[];
 
   @override
@@ -192,113 +69,6 @@ final class _SkippablePromptSetup extends _PromptSetup {
   Future<void> skip(String subjectId) async => skipped.add(subjectId);
 }
 
-AttentionReceipt _pendingInviteReceipt(int i) => AttentionReceipt(
-  id: 'prompt-batch-$i',
-  category: 'social',
-  kind: 'inviteAccepted',
-  priority: 'normal',
-  title: 'Invite $i',
-  body: 'Body',
-  actionUrl: '/#/',
-  createdAt: DateTime.now().subtract(Duration(hours: 1 + i)),
-  collapsedCount: 1,
-  presentationPayloadJson: '{"inviteOrigin":"new_account"}',
-  surface: AttentionSurface.activity,
-  presentationKey: 'invite_accepted',
-  actorUserId: 'invitee-batch-$i',
-  targetEntityId: 'invitee-batch-$i',
-);
-
-class _FeedAttentionRepo extends ConfigurableActivityOffersAttentionRepo {
-  _FeedAttentionRepo({
-    required this.firstPage,
-    this.nextCursor,
-  });
-
-  final List<AttentionReceipt> firstPage;
-  final String? nextCursor;
-  final List<AttentionReceipt> secondPage = const [];
-  int fetchCalls = 0;
-  final List<String> historyCalls = [];
-
-  @override
-  Future<AttentionFeedPage> requestHistory({
-    required String beaconId,
-    String? cursor,
-    int limit = 20,
-  }) async {
-    historyCalls.add(beaconId);
-    return const AttentionFeedPage();
-  }
-
-  @override
-  Future<AttentionFeed> fetch({
-    required AttentionView view,
-    String? cursor,
-    String? search,
-    int limit = 50,
-    AttentionSurface? surface,
-  }) async {
-    fetchCalls++;
-    if (cursor == null || cursor.isEmpty) {
-      return AttentionFeed(
-        summary: const AttentionSummary(),
-        page: AttentionFeedPage(items: firstPage, nextCursor: nextCursor),
-      );
-    }
-    return AttentionFeed(
-      summary: const AttentionSummary(),
-      page: AttentionFeedPage(items: secondPage),
-    );
-  }
-
-  @override
-  Future<Set<String>> unreadForBeacons(Set<String> beaconIds) async => {};
-
-  @override
-  Future<Set<String>> liveObligationBeacons() async => const {};
-
-  @override
-  Future<int> markAllSeen({AttentionSurface? surface}) async => 0;
-
-  final List<String> markSeenCalls = [];
-
-  @override
-  Future<int> markSeen(List<String> ids) async {
-    markSeenCalls.addAll(ids);
-    return 0;
-  }
-
-  final List<String> markUnseenCalls = [];
-
-  @override
-  Future<int> markUnseen(List<String> ids) async {
-    markUnseenCalls.addAll(ids);
-    return 0;
-  }
-
-  @override
-  Future<int> settle({required String receiptId, required String kind}) async =>
-      0;
-}
-
-InboxItem _offerItem(String beaconId, {String? provenanceJson}) {
-  final at = DateTime.utc(2026, 6, 20);
-  return InboxItem(
-    beaconId: beaconId,
-    latestForwardAt: at,
-    status: InboxItemStatus.needsMe,
-    provenance: InboxProvenance.parse(provenanceJson),
-    beacon: Beacon(
-      id: beaconId,
-      title: 'Offer $beaconId',
-      author: const Profile(id: 'a', displayName: 'Anna'),
-      createdAt: at,
-      updatedAt: at,
-    ),
-  );
-}
-
 /// The forward note, the forwarder and the Request's author — without these
 /// the card's §12.1 / A7 note assertions are vacuous, because the card has
 /// nothing to draw a mini-card from.
@@ -313,48 +83,6 @@ String _provenanceJson({
     '"latestNoteForward":{"forwardId":"fw-$senderId","senderId":"$senderId",'
     '"displayName":"$senderName","notePreview":"$note",'
     '"forwardedAt":"2026-09-10T09:00:00Z","reasonSlugs":["repair"]}}';
-
-AttentionReceipt _streamReceipt({
-  required String id,
-  AttentionItemKind itemKind = AttentionItemKind.receipt,
-  AttentionForwardOutcome? forwardOutcome,
-  int? digestCount,
-  int? eventTotal,
-  int? eventUnseenCount,
-  List<AttentionReceipt> eventsPreview = const [],
-  String? beaconId,
-  String? provenanceJson,
-  String beaconAuthorName = 'Anna',
-  DateTime? createdAt,
-  int? beaconKind,
-  bool requiresAction = false,
-  DateTime? seenAt,
-}) => AttentionReceipt(
-  id: id,
-  category: 'requestProgress',
-  kind: 'relayReceived',
-  priority: 'normal',
-  title: 'Title $id',
-  body: 'Body',
-  actionUrl: '/#/',
-  createdAt: createdAt ?? DateTime.utc(2026, 9, 10, 12),
-  collapsedCount: 1,
-  presentationPayloadJson: '{}',
-  surface: AttentionSurface.activity,
-  itemKind: itemKind,
-  forwardOutcome: forwardOutcome,
-  digestCount: digestCount,
-  eventTotal: eventTotal,
-  eventUnseenCount: eventUnseenCount ?? (eventTotal == null ? null : 1),
-  eventsPreview: eventsPreview,
-  beaconId: beaconId ?? 'beacon-$id',
-  provenanceJson: provenanceJson,
-  beaconAuthorId: 'author-$id',
-  beaconAuthorName: beaconAuthorName,
-  beaconKind: beaconKind,
-  requiresAction: requiresAction,
-  seenAt: seenAt,
-);
 
 AttentionReceipt _promptReceipt() => AttentionReceipt(
   id: 'prompt-1',
@@ -373,164 +101,6 @@ AttentionReceipt _promptReceipt() => AttentionReceipt(
   targetEntityId: 'invitee-prompt-1',
 );
 
-Future<void> _pumpFrames(WidgetTester tester, {int frames = 5}) async {
-  for (var i = 0; i < frames; i++) {
-    await tester.pump(const Duration(milliseconds: 100));
-  }
-}
-
-class _Boot {
-  _Boot({
-    required this.offers,
-    required this.stream,
-    required this.inboxRepo,
-    required this.attentionRepo,
-    required this.attention,
-    required this.accounts,
-  });
-
-  final ActivityOffersCubit offers;
-  final UpdatesFeedCubit stream;
-  final FakeInboxRepository inboxRepo;
-  final _FeedAttentionRepo attentionRepo;
-  final AttentionCase attention;
-  final _Accounts accounts;
-
-  Future<void> dispose() async {
-    await offers.close();
-    await stream.close();
-    await attention.dispose();
-    await accounts.close();
-  }
-}
-
-Future<_Boot> _boot({
-  required FakeInboxRepository inboxRepo,
-  required _FeedAttentionRepo attentionRepo,
-  InviteAcceptedSetupPort? setup,
-  AuthorInviteCase? authorInviteCase,
-  AttentionActorProfilesCase? actorProfiles,
-  UiEffectPort? effects,
-}) async {
-  final accounts = _Accounts();
-  final sync = buildTestRealtimeSync();
-  final attention = buildAttentionCase(
-    repository: attentionRepo,
-    accounts: accounts,
-    realtimeSyncCase: sync.case_,
-    blockCase: noopBlockCase(),
-    feedSessions: FeedSessionRegistry(),
-    logger: Logger('activity-stream-test'),
-  );
-  final inboxCase = buildTestInboxCase(
-    inboxRepo,
-    buildTestBeaconThreadsCase(),
-    forwardRepository: _ForwardRepo(),
-  );
-  accounts.emit('viewer');
-  final offers = ActivityOffersCubit(
-    userId: 'viewer',
-    inboxCase: inboxCase,
-    attentionCase: attention,
-    pageSize: 20,
-    actorProfiles: actorProfiles ?? buildNoopAttentionActorProfiles(),
-    authorInviteCase: authorInviteCase,
-    effects: effects,
-  );
-  await offers.loadFirst();
-  final stream = UpdatesFeedCubit(
-    destinationId: AttentionFeedDestinationId.activityStream,
-    attention: attention,
-    setup: setup ?? NoopInviteAcceptedSetupPort(),
-    realtime: sync.case_,
-    logger: Logger('activity-stream-test'),
-    actorProfiles: buildNoopAttentionActorProfiles(),
-  );
-  await attention.refresh(
-    destinationId: AttentionFeedDestinationId.activityStream,
-  );
-  return _Boot(
-    offers: offers,
-    stream: stream,
-    inboxRepo: inboxRepo,
-    attentionRepo: attentionRepo,
-    attention: attention,
-    accounts: accounts,
-  );
-}
-
-Future<void> _pumpStreamView(
-  WidgetTester tester, {
-  required _Boot boot,
-  _TestInboxCubit? inbox,
-  Size logicalSize = const Size(360, 640),
-  double textScale = 1,
-  Locale locale = const Locale('en'),
-
-  /// When set, the effects cubits emit on it reach the person as they do in
-  /// the app (snack bars), through the real [UiEffectHandler].
-  UiEffectPort? shownEffects,
-}) async {
-  tester.view.physicalSize = logicalSize;
-  tester.view.devicePixelRatio = 1;
-  addTearDown(tester.view.resetPhysicalSize);
-  addTearDown(tester.view.resetDevicePixelRatio);
-
-  final inboxCubit =
-      inbox ??
-      _TestInboxCubit(
-        const InboxState(status: StateIsSuccess(), projectionLoaded: true),
-      );
-
-  if (GetIt.I.isRegistered<AttentionCase>()) {
-    GetIt.I.unregister<AttentionCase>();
-  }
-  GetIt.I.registerSingleton<AttentionCase>(boot.attention);
-  ensureNoopAttentionActorProfilesRegistered();
-  if (!GetIt.I.isRegistered<AppNavigator>()) registerFakeAppNavigator();
-  addTearDown(() {
-    if (GetIt.I.isRegistered<AttentionCase>()) {
-      GetIt.I.unregister<AttentionCase>();
-    }
-  });
-
-  await tester.pumpWidget(
-    StackRouterScope(
-      controller: _HarnessRouter(),
-      stateHash: 0,
-      child: MultiBlocProvider(
-        providers: [
-          BlocProvider<ActivityOffersCubit>.value(value: boot.offers),
-          BlocProvider<UpdatesFeedCubit>.value(value: boot.stream),
-          BlocProvider<InboxCubit>.value(value: inboxCubit),
-        ],
-        child: MaterialApp(
-          locale: locale,
-          theme: TenturaTheme.light(),
-          localizationsDelegates: L10n.localizationsDelegates,
-          supportedLocales: L10n.supportedLocales,
-          home: MediaQuery(
-            data: MediaQueryData(
-              size: logicalSize,
-              textScaler: TextScaler.linear(textScale),
-            ),
-            child: TenturaResponsiveScope(
-              child: shownEffects == null
-                  ? const Scaffold(body: ActivityStreamView())
-                  : UiEffectHandler(
-                      effects: shownEffects,
-                      child: const Scaffold(body: ActivityStreamView()),
-                    ),
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
-  await tester.pump();
-  await _pumpFrames(tester, frames: 8);
-}
-
 double _top(Finder finder, WidgetTester tester) {
   expect(finder, findsOneWidget);
   return tester.getRect(finder).top;
@@ -539,7 +109,422 @@ double _top(Finder finder, WidgetTester tester) {
 /// A snack bar line a person reads; its icon glyphs are `RichText`s too.
 bool _isCopy(String line) => RegExp(r'\p{L}', unicode: true).hasMatch(line);
 
+Future<_Boot> _bootSections({
+  bool withOffer = false,
+  bool withBatch = false,
+  bool dayGroups = false,
+  int todayCount = 1,
+}) async {
+  final now = DateTime.now();
+  final inbox = FakeInboxRepository();
+  final repo = ActivityTestAttentionRepo(
+    firstPage: [
+      if (withBatch)
+        for (var i = 0; i < 3; i++) pendingActivityInviteReceipt(i),
+      if (dayGroups) ...[
+        for (var i = 0; i < todayCount; i++)
+          activityTestReceipt(
+            id: 'today-$i',
+            createdAt: DateTime(now.year, now.month, now.day, 12 - i),
+          ),
+        activityTestReceipt(
+          id: 'yesterday',
+          createdAt: DateTime(now.year, now.month, now.day - 1, 12),
+        ),
+      ],
+    ],
+  );
+  wireActivityOffersV2(
+    inbox: inbox,
+    attention: repo,
+    items: [if (withOffer) activityTestOffer('repair')],
+  );
+  return bootActivityStream(
+    inboxRepo: inbox,
+    attentionRepo: repo,
+    setup: withBatch ? PendingActivityPromptSetup() : null,
+  );
+}
+
+Finder _sectionReceiptRow(String id) => find.byWidgetPredicate(
+  (widget) => widget is UpdatesFeedTile && widget.receipt.id == id,
+  description: 'Activity receipt $id',
+);
+
+Finder _dayCard(Finder row) =>
+    find.ancestor(of: row, matching: find.byType(TenturaTechCard));
+
+void _expectDayCards({required int todayCount}) {
+  Element cardFor(String id) {
+    final row = _sectionReceiptRow(id);
+    expect(row, findsOneWidget);
+    final card = _dayCard(row);
+    expect(card, findsOneWidget, reason: 'Receipt $id is inside its day card');
+    return card.evaluate().single;
+  }
+
+  final today = cardFor('today-0');
+  for (var i = 1; i < todayCount; i++) {
+    expect(cardFor('today-$i'), same(today));
+  }
+  expect(cardFor('yesterday'), isNot(same(today)));
+  expect(find.byType(TenturaTechCard), findsNWidgets(2));
+}
+
 void main() {
+  group('Activity stream row layout', () {
+    setUpAll(loadBundledBodyFont);
+    for (final (size, theme) in const [
+      (Size(390, 844), ThemeMode.light),
+      (Size(390, 844), ThemeMode.dark),
+      (Size(1440, 900), ThemeMode.light),
+      (Size(1440, 900), ThemeMode.dark),
+    ]) {
+      testWidgets(
+        'a photo update, pending decision and named connection fit at $size in ${theme.name}',
+        (tester) => expectActivityRowsFit(tester, size: size, theme: theme),
+      );
+    }
+  });
+
+  group('Activity section layout', () {
+    for (final (locale, title) in const [
+      (Locale('en'), 'For you'),
+      (Locale('ru'), 'Для вас'),
+    ]) {
+      testWidgets(
+        'one offer has a sentence-case $locale heading and a neutral badge',
+        (tester) async {
+          final boot = await _bootSections(withOffer: true);
+          addTearDown(boot.dispose);
+          await pumpActivityStream(tester, boot: boot, locale: locale);
+
+          expect(find.byType(RequestAttentionCard), findsOneWidget);
+          final header = find.bySemanticsIdentifier(
+            TestIds.activityForYouHeader,
+          );
+          expect(header, findsOneWidget);
+          final badge = find.descendant(
+            of: header,
+            matching: find.byType(TenturaCountBadge),
+          );
+          final tokens = tester.element(header).tt;
+          expectCountBadge(
+            tester,
+            badge: badge,
+            count: '1',
+            background: tokens.neutralCounter,
+            foreground: tokens.onNeutralCounter,
+          );
+          expect(
+            find.descendant(of: header, matching: find.text(title)),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: header,
+              matching: find.text(title.toUpperCase()),
+            ),
+            findsNothing,
+          );
+        },
+      );
+    }
+
+    testWidgets(
+      'Today and Yesterday are sentence-case headings without counts',
+      (tester) async {
+        final boot = await _bootSections(dayGroups: true);
+        addTearDown(boot.dispose);
+        await pumpActivityStream(tester, boot: boot);
+
+        final dayHeadings = find.byType(UpdatesFeedDayHeader);
+        expect(dayHeadings, findsNWidgets(2));
+        for (final label in ['Today', 'Yesterday']) {
+          expect(
+            find.descendant(of: dayHeadings, matching: find.text(label)),
+            findsOneWidget,
+          );
+          expect(find.text(label.toUpperCase()), findsNothing);
+        }
+        expect(
+          find.descendant(
+            of: dayHeadings,
+            matching: find.byType(TenturaCountBadge),
+          ),
+          findsNothing,
+        );
+      },
+    );
+
+    testWidgets(
+      'rows share one card per day with a divider in each gap and none after the last row',
+      (tester) async {
+        final boot = await _bootSections(dayGroups: true, todayCount: 3);
+        addTearDown(boot.dispose);
+        await pumpActivityStream(
+          tester,
+          boot: boot,
+          logicalSize: const Size(1440, 900),
+        );
+
+        _expectDayCards(todayCount: 3);
+        final today = _dayCard(_sectionReceiptRow('today-0'));
+        final yesterday = _dayCard(_sectionReceiptRow('yesterday'));
+        final headings = find.byType(UpdatesFeedDayHeader);
+        expect(headings, findsNWidgets(2));
+        expect(
+          find.ancestor(of: headings, matching: find.byType(TenturaTechCard)),
+          findsNothing,
+        );
+
+        final dividers = find.byType(TenturaHairlineDivider);
+        final todayDividers = find.descendant(of: today, matching: dividers);
+        expect(dividers, findsNWidgets(2));
+        expect(todayDividers, findsNWidgets(2));
+        expect(
+          find.descendant(of: yesterday, matching: dividers),
+          findsNothing,
+        );
+        final gaps = [
+          for (var i = 0; i < 2; i++) tester.getRect(todayDividers.at(i)),
+        ]..sort((a, b) => a.top.compareTo(b.top));
+        for (var i = 0; i < gaps.length; i++) {
+          final previous = tester.getRect(_sectionReceiptRow('today-$i'));
+          final next = tester.getRect(_sectionReceiptRow('today-${i + 1}'));
+          expect(
+            gaps[i].top,
+            closeTo(previous.bottom, 0.001),
+            reason:
+                'Divider ${i + 1} starts at the preceding row’s bottom edge',
+          );
+          expect(gaps[i].bottom, lessThanOrEqualTo(next.top));
+        }
+      },
+    );
+
+    for (final size in const [Size(390, 844), Size(1440, 900)]) {
+      for (final theme in [ThemeMode.light, ThemeMode.dark]) {
+        testWidgets('each day has one card at $size in ${theme.name} theme', (
+          tester,
+        ) async {
+          final boot = await _bootSections(dayGroups: true, todayCount: 3);
+          addTearDown(boot.dispose);
+          await pumpActivityStream(
+            tester,
+            boot: boot,
+            logicalSize: size,
+            themeMode: theme,
+          );
+
+          final row = _sectionReceiptRow('today-0');
+          expect(row, findsOneWidget);
+          final context = tester.element(row);
+          expect(MediaQuery.sizeOf(context), size);
+          expect(
+            Theme.of(context).brightness,
+            theme == ThemeMode.dark ? Brightness.dark : Brightness.light,
+          );
+          expect(tester.takeException(), isNull);
+          _expectDayCards(todayCount: 3);
+        });
+      }
+    }
+
+    testWidgets(
+      'the Russian enlarged-text phone layout renders an offer, a setup batch and two day groups',
+      (tester) async {
+        await usePhoneSurface(tester);
+        final boot = await _bootSections(
+          withOffer: true,
+          withBatch: true,
+          dayGroups: true,
+        );
+        addTearDown(boot.dispose);
+        await pumpActivityStream(
+          tester,
+          boot: boot,
+          logicalSize: kPhoneSurface,
+          locale: const Locale('ru'),
+          textScale: 1.3,
+        );
+
+        final header = find.bySemanticsIdentifier(TestIds.activityForYouHeader);
+        final offer = find.byType(RequestAttentionCard);
+        final batch = find.byType(UpdatesCollapsedInvitePromptRow);
+        final viewport = Offset.zero & kPhoneSurface;
+        final scrollable = find.byType(Scrollable).first;
+
+        Future<void> checkVisible(Finder finder) async {
+          await tester.scrollUntilVisible(finder, 120, scrollable: scrollable);
+          await tester.pump();
+          expect(tester.takeException(), isNull);
+          expect(finder, findsOneWidget);
+          final renderObject = tester.renderObject(finder);
+          final Rect rect;
+          if (renderObject is RenderSliver) {
+            // A card can be a lazy sliver, not a box. Check that the entire
+            // card paints and that its paint bounds stay inside the viewport.
+            final geometry = renderObject.geometry;
+            expect(geometry, isNotNull);
+            expect(
+              geometry?.paintExtent,
+              closeTo(geometry?.scrollExtent ?? 0, 0.001),
+            );
+            rect = MatrixUtils.transformRect(
+              renderObject.getTransformTo(null),
+              renderObject.paintBounds,
+            );
+          } else {
+            rect = tester.getRect(finder);
+          }
+          expect(viewport.inflate(0.001).intersect(rect), rect);
+          final context = tester.element(finder);
+          expect(MediaQuery.sizeOf(context), kPhoneSurface);
+          expect(MediaQuery.textScalerOf(context).scale(10), 13);
+        }
+
+        await checkVisible(header);
+        await checkVisible(batch);
+        await checkVisible(offer);
+
+        final cardsByDay = <List<Element>>[];
+        for (final id in ['today-0', 'yesterday']) {
+          final row = _sectionReceiptRow(id);
+          await checkVisible(row);
+          final card = _dayCard(row);
+          cardsByDay.add(card.evaluate().toList());
+          if (card.evaluate().length == 1) {
+            await checkVisible(card);
+          }
+        }
+        expect(cardsByDay.map((cards) => cards.length), [1, 1]);
+        expect(cardsByDay.first.single, isNot(same(cardsByDay.last.single)));
+      },
+    );
+  });
+
+  for (final language in ['en', 'ru']) {
+    for (final olderOnly in [false, true]) {
+      final period = olderOnly ? 'an older day' : 'today and yesterday';
+      testWidgets(
+        'Activity and Updates share accessible day headings for $period in $language',
+        (
+          tester,
+        ) async {
+          final locale = Locale(language);
+          final l10n = lookupL10n(locale);
+          final now = DateTime.now();
+          DateTime day(int offset) =>
+              DateTime(now.year, now.month, now.day + offset);
+          final cases = olderOnly
+              ? [
+                  (
+                    day(-8),
+                    formatScheduleDate(day(-8), localeName: language, now: now),
+                  ),
+                ]
+              : [
+                  (day(0), l10n.beaconRoomDateToday),
+                  (day(-1), l10n.beaconRoomDateYesterday),
+                ];
+          final receipts = [
+            for (final (index, (date, _)) in cases.indexed)
+              activityTestReceipt(id: 'day-$index', createdAt: date),
+          ];
+          final boot = await bootActivityStream(
+            inboxRepo: FakeInboxRepository(),
+            attentionRepo: ActivityTestAttentionRepo(firstPage: receipts),
+          );
+          addTearDown(boot.dispose);
+
+          Future<List<({Type widgetType, DateTime day, String label})>>
+          readHeadings(
+            Widget body,
+          ) async {
+            await pumpActivityStream(
+              tester,
+              boot: boot,
+              locale: locale,
+              logicalSize: const Size(375, 667),
+              body: body,
+            );
+            final headers = find.byType(UpdatesFeedDayHeader);
+            final rows = [
+              for (final receipt in receipts)
+                find.byWidgetPredicate(
+                  (widget) =>
+                      widget is UpdatesFeedTile &&
+                      widget.receipt.id == receipt.id,
+                ),
+            ];
+            for (final (index, (_, label)) in cases.indexed) {
+              expect(rows[index], findsOneWidget);
+              expect(find.text(label), findsOneWidget);
+            }
+            final found = <({Type widgetType, DateTime day, String label})>[];
+            for (final header in headers.evaluate()) {
+              final index = found.length;
+              expect(
+                index,
+                lessThan(cases.length),
+                reason: 'one heading per day',
+              );
+              final (date, label) = cases[index];
+              final headerFinder = find.byWidget(header.widget);
+              final title = find.descendant(
+                of: find.descendant(
+                  of: headerFinder,
+                  matching: find.byType(TenturaSectionHeader),
+                ),
+                matching: find.text(label),
+              );
+              expect(title, findsOneWidget);
+              expect(
+                tester
+                    .getSemantics(title)
+                    .getSemanticsData()
+                    .flagsCollection
+                    .isHeader,
+                isTrue,
+              );
+              expect(
+                tester.getBottomLeft(headerFinder).dy,
+                lessThanOrEqualTo(tester.getTopLeft(rows[index]).dy),
+              );
+              if (index > 0) {
+                expect(
+                  tester.getBottomLeft(rows[index - 1]).dy,
+                  lessThanOrEqualTo(tester.getTopLeft(headerFinder).dy),
+                );
+              }
+              final actualDay = tester
+                  .widget<UpdatesFeedDayHeader>(headerFinder)
+                  .day;
+              expect(DateUtils.isSameDay(actualDay, date), isTrue);
+              found.add((
+                widgetType: header.widget.runtimeType,
+                day: actualDay,
+                label: tester.widget<Text>(title).data!,
+              ));
+            }
+            return found;
+          }
+
+          final updates = await readHeadings(const UpdatesFeedPane());
+          final activity = await readHeadings(const ActivityStreamView());
+          expect(
+            {'Updates': updates.length, 'Activity': activity.length},
+            {'Updates': cases.length, 'Activity': cases.length},
+            reason: 'both surfaces use one shared heading widget per day',
+          );
+          expect(activity, updates);
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+  }
+
   // U17b — the Timeline entry is one API. Both For You cards used to answer
   // "show me what happened here" differently: the pinned card pushed the
   // Request detail, and the stream card went through `openFromUpdate`, whose
@@ -548,30 +533,30 @@ void main() {
     tester,
   ) async {
     final inboxRepo = FakeInboxRepository();
-    final attentionRepo = _FeedAttentionRepo(
+    final attentionRepo = ActivityTestAttentionRepo(
       firstPage: [
-        _streamReceipt(
+        activityTestReceipt(
           id: 'stream-1',
           beaconId: 'beacon-stream',
           itemKind: AttentionItemKind.requestActivity,
           eventTotal: 2,
-          eventsPreview: [_streamReceipt(id: 'stream-c1')],
+          eventsPreview: [activityTestReceipt(id: 'stream-c1')],
         ),
       ],
     );
     wireActivityOffersV2(
       inbox: inboxRepo,
       attention: attentionRepo,
-      items: [_offerItem('beacon-pinned')],
+      items: [activityTestOffer('beacon-pinned')],
       totalCount: 1,
     );
-    final boot = await _boot(
+    final boot = await bootActivityStream(
       inboxRepo: inboxRepo,
       attentionRepo: attentionRepo,
     );
     addTearDown(boot.dispose);
 
-    await _pumpStreamView(
+    await pumpActivityStream(
       tester,
       boot: boot,
       logicalSize: const Size(400, 2000),
@@ -613,21 +598,21 @@ void main() {
     tester,
   ) async {
     final inboxRepo = FakeInboxRepository();
-    final attentionRepo = _FeedAttentionRepo(
+    final attentionRepo = ActivityTestAttentionRepo(
       firstPage: [
         _promptReceipt(),
-        _streamReceipt(id: 'stream-1'),
+        activityTestReceipt(id: 'stream-1'),
       ],
     );
     wireActivityOffersV2(
       inbox: inboxRepo,
       attention: attentionRepo,
-      items: [_offerItem('offer-1')],
+      items: [activityTestOffer('offer-1')],
     );
-    final boot = await _boot(
+    final boot = await bootActivityStream(
       inboxRepo: inboxRepo,
       attentionRepo: attentionRepo,
-      setup: _PromptSetup(),
+      setup: PendingActivityPromptSetup(),
     );
     addTearDown(boot.dispose);
     boot.stream.applyKnownPrompt(
@@ -639,7 +624,7 @@ void main() {
       ),
     );
 
-    await _pumpStreamView(tester, boot: boot);
+    await pumpActivityStream(tester, boot: boot);
 
     final headerTop = _top(
       find.bySemanticsIdentifier(TestIds.activityForYouHeader),
@@ -675,16 +660,18 @@ void main() {
     tester,
   ) async {
     final inboxRepo = FakeInboxRepository();
-    final attentionRepo = _FeedAttentionRepo(firstPage: [_promptReceipt()]);
+    final attentionRepo = ActivityTestAttentionRepo(
+      firstPage: [_promptReceipt()],
+    );
     wireActivityOffersV2(
       inbox: inboxRepo,
       attention: attentionRepo,
       items: const [],
     );
-    final boot = await _boot(
+    final boot = await bootActivityStream(
       inboxRepo: inboxRepo,
       attentionRepo: attentionRepo,
-      setup: _PromptSetup(),
+      setup: PendingActivityPromptSetup(),
     );
     addTearDown(boot.dispose);
     boot.stream.applyKnownPrompt(
@@ -696,7 +683,7 @@ void main() {
       ),
     );
 
-    await _pumpStreamView(tester, boot: boot);
+    await pumpActivityStream(tester, boot: boot);
 
     // The positive first: the prompt with its action is on screen.
     expect(
@@ -715,9 +702,11 @@ void main() {
       '#259 ${locale.languageCode.toUpperCase()} 375×667: Skip all empties '
       'the pinned prompt zone',
       (tester) async {
-        final receipts = [for (var i = 0; i < 4; i++) _pendingInviteReceipt(i)];
+        final receipts = [
+          for (var i = 0; i < 4; i++) pendingActivityInviteReceipt(i),
+        ];
         final inboxRepo = FakeInboxRepository();
-        final attentionRepo = _FeedAttentionRepo(firstPage: receipts);
+        final attentionRepo = ActivityTestAttentionRepo(firstPage: receipts);
         wireActivityOffersV2(
           inbox: inboxRepo,
           attention: attentionRepo,
@@ -733,7 +722,7 @@ void main() {
             GetIt.I.unregister<InviteAcceptedSetupPort>();
           }
         });
-        final boot = await _boot(
+        final boot = await bootActivityStream(
           inboxRepo: inboxRepo,
           attentionRepo: attentionRepo,
           setup: setup,
@@ -750,7 +739,7 @@ void main() {
           );
         }
 
-        await _pumpStreamView(
+        await pumpActivityStream(
           tester,
           boot: boot,
           logicalSize: const Size(375, 667),
@@ -763,12 +752,12 @@ void main() {
         );
         expect(collapsed, findsOneWidget);
         await tester.tap(collapsed);
-        await _pumpFrames(tester, frames: 8);
+        await pumpActivityFrames(tester, frames: 8);
 
         await tester.tap(find.text(l10n.promptBatchSkipAll(4)));
-        await _pumpFrames(tester, frames: 8);
+        await pumpActivityFrames(tester, frames: 8);
         await tester.tap(find.text(l10n.promptBatchSkipAllConfirm));
-        await _pumpFrames(tester, frames: 10);
+        await pumpActivityFrames(tester, frames: 10);
 
         expect(setup.skipped, [
           for (var i = 0; i < 4; i++) 'invitee-batch-$i',
@@ -793,10 +782,10 @@ void main() {
     tester,
   ) async {
     final firstPageOffers = [
-      for (var i = 0; i < 20; i++) _offerItem('p$i'),
+      for (var i = 0; i < 20; i++) activityTestOffer('p$i'),
     ];
     final inboxRepo = FakeInboxRepository();
-    final attentionRepo = _FeedAttentionRepo(
+    final attentionRepo = ActivityTestAttentionRepo(
       firstPage: const [],
       nextCursor: 'more',
     );
@@ -808,15 +797,16 @@ void main() {
       totalCount: 25,
     );
     attentionRepo.secondOfferRows = [
-      for (var i = 20; i < 25; i++) activityOfferSortRow(_offerItem('p$i')),
+      for (var i = 20; i < 25; i++)
+        activityOfferSortRow(activityTestOffer('p$i')),
     ];
-    final boot = await _boot(
+    final boot = await bootActivityStream(
       inboxRepo: inboxRepo,
       attentionRepo: attentionRepo,
     );
     addTearDown(boot.dispose);
 
-    await _pumpStreamView(
+    await pumpActivityStream(
       tester,
       boot: boot,
       logicalSize: const Size(360, 400),
@@ -858,25 +848,25 @@ void main() {
 
   testWidgets('itemKind dispatch renders correct row widgets', (tester) async {
     final inboxRepo = FakeInboxRepository();
-    final attentionRepo = _FeedAttentionRepo(
+    final attentionRepo = ActivityTestAttentionRepo(
       firstPage: [
-        _streamReceipt(id: 'r1'),
-        _streamReceipt(
+        activityTestReceipt(id: 'r1'),
+        activityTestReceipt(
           id: 'f1',
           itemKind: AttentionItemKind.forward,
           forwardOutcome: AttentionForwardOutcome.helping,
         ),
-        _streamReceipt(
+        activityTestReceipt(
           id: 'd1',
           itemKind: AttentionItemKind.watchingDigest,
           digestCount: 3,
         ),
-        _streamReceipt(
+        activityTestReceipt(
           id: 'ra1',
           itemKind: AttentionItemKind.requestActivity,
           eventTotal: 1,
           eventsPreview: [
-            _streamReceipt(id: 'ra1-child'),
+            activityTestReceipt(id: 'ra1-child'),
           ],
         ),
       ],
@@ -887,13 +877,13 @@ void main() {
       items: const [],
       totalCount: 0,
     );
-    final boot = await _boot(
+    final boot = await bootActivityStream(
       inboxRepo: inboxRepo,
       attentionRepo: attentionRepo,
     );
     addTearDown(boot.dispose);
 
-    await _pumpStreamView(tester, boot: boot);
+    await pumpActivityStream(tester, boot: boot);
 
     // CHANGES IN U16b: spec §5 "Retire" — `ActivityForwardRow` is replaced by
     // `TombstoneRow` (§8) and the `requestActivity` tile-plus-sibling-block
@@ -907,7 +897,10 @@ void main() {
     // `isInUnreadView` membership and its home in the overflow menu's
     // Watching collection; the primary stream does not draw it. Pinned in
     // `for_you_stream_entries_test.dart`, both halves together.
-    expect(find.byType(ActivityWatchingDigestRow), findsNothing);
+    expect(
+      find.byKey(TestIds.key(TestIds.activityWatchingDigest)),
+      findsNothing,
+    );
     // CHANGES IN #189 rev 2: the card draws its events as zones — a «вам»
     // row per sender and one change line — with the footer opening the
     // Timeline (D-171-5b). A general child is the change line.
@@ -922,7 +915,7 @@ void main() {
   });
 
   group('#1068 «Для вас» header only over pinned rows', () {
-    AttentionReceipt todayStreamReceipt(String id) => _streamReceipt(
+    AttentionReceipt todayStreamReceipt(String id) => activityTestReceipt(
       id: id,
       createdAt: DateTime.now(),
       beaconAuthorName:
@@ -934,7 +927,7 @@ void main() {
     ) async {
       await usePhoneSurface(tester);
       final inboxRepo = FakeInboxRepository();
-      final attentionRepo = _FeedAttentionRepo(
+      final attentionRepo = ActivityTestAttentionRepo(
         firstPage: [
           for (var i = 0; i < 4; i++) todayStreamReceipt('conn-$i'),
         ],
@@ -945,12 +938,12 @@ void main() {
         items: const [],
         totalCount: 0,
       );
-      final boot = await _boot(
+      final boot = await bootActivityStream(
         inboxRepo: inboxRepo,
         attentionRepo: attentionRepo,
       );
       addTearDown(boot.dispose);
-      await _pumpStreamView(
+      await pumpActivityStream(
         tester,
         boot: boot,
         logicalSize: kPhoneSurface,
@@ -962,33 +955,35 @@ void main() {
         findsNothing,
       );
       expect(
-        find.text(L10nRu().beaconRoomDateToday.toUpperCase()),
+        find.text(L10nRu().beaconRoomDateToday),
         findsOneWidget,
       );
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('375×667 RU: one pinned offer — For you · 1, then Today', (
+    testWidgets('375×667 RU: one pinned offer with a count badge, then Today', (
       tester,
     ) async {
       await usePhoneSurface(tester);
       final l10n = L10nRu();
       final inboxRepo = FakeInboxRepository();
-      final attentionRepo = _FeedAttentionRepo(
+      final attentionRepo = ActivityTestAttentionRepo(
         firstPage: [todayStreamReceipt('stream-1')],
       );
       wireActivityOffersV2(
         inbox: inboxRepo,
         attention: attentionRepo,
-        items: [_offerItem('offer-1', provenanceJson: _provenanceJson())],
+        items: [
+          activityTestOffer('offer-1', provenanceJson: _provenanceJson()),
+        ],
         totalCount: 1,
       );
-      final boot = await _boot(
+      final boot = await bootActivityStream(
         inboxRepo: inboxRepo,
         attentionRepo: attentionRepo,
       );
       addTearDown(boot.dispose);
-      await _pumpStreamView(
+      await pumpActivityStream(
         tester,
         boot: boot,
         logicalSize: kPhoneSurface,
@@ -1000,8 +995,9 @@ void main() {
       expect(
         find.descendant(
           of: header,
-          matching: find.text(
-            '${l10n.activityForYouTitle.toUpperCase()} · 1',
+          matching: sectionHeaderCountBadge(
+            l10n.activityForYouTitle,
+            '1',
           ),
         ),
         findsOneWidget,
@@ -1009,7 +1005,7 @@ void main() {
 
       final headerTop = _top(header, tester);
       final todayTop = _top(
-        find.text(l10n.beaconRoomDateToday.toUpperCase()),
+        find.text(l10n.beaconRoomDateToday),
         tester,
       );
       final offerTop = _top(
@@ -1026,17 +1022,17 @@ void main() {
   // tombstone and the Request card speak the short card age («6m», #189
   // rev 2); the plain feed tile beside them said «7m ago» and wore a ⋮
   // where every other Activity row wears the ×.
-  group('#476 Activity rows read the same', () {
+  group('Activity stream ages and actions', () {
     Future<_Boot> bootTileAndTombstone() async {
       final now = DateTime.now();
       final inboxRepo = FakeInboxRepository();
-      final attentionRepo = _FeedAttentionRepo(
+      final attentionRepo = ActivityTestAttentionRepo(
         firstPage: [
-          _streamReceipt(
+          activityTestReceipt(
             id: 'r1',
             createdAt: now.subtract(const Duration(minutes: 7, seconds: 20)),
           ),
-          _streamReceipt(
+          activityTestReceipt(
             id: 'f1',
             itemKind: AttentionItemKind.forward,
             forwardOutcome: AttentionForwardOutcome.helping,
@@ -1051,7 +1047,10 @@ void main() {
         items: const [],
         totalCount: 0,
       );
-      return _boot(inboxRepo: inboxRepo, attentionRepo: attentionRepo);
+      return bootActivityStream(
+        inboxRepo: inboxRepo,
+        attentionRepo: attentionRepo,
+      );
     }
 
     testWidgets('a feed tile shows the same short age as the tombstone', (
@@ -1060,7 +1059,7 @@ void main() {
       final boot = await bootTileAndTombstone();
       addTearDown(boot.dispose);
 
-      await _pumpStreamView(tester, boot: boot);
+      await pumpActivityStream(tester, boot: boot);
 
       final tile = find.byType(UpdatesFeedTile);
       final tombstone = find.byType(TombstoneRow);
@@ -1084,16 +1083,16 @@ void main() {
       expect(find.text('7m ago'), findsNothing);
     });
 
-    testWidgets('a feed tile ends in the same × as the tombstone, not a ⋮', (
+    testWidgets('a named dismiss clears only its Activity update', (
       tester,
     ) async {
       final boot = await bootTileAndTombstone();
       addTearDown(boot.dispose);
-      final inbox = _TestInboxCubit(
+      final inbox = TestActivityInboxCubit(
         const InboxState(projectionLoaded: true),
       );
 
-      await _pumpStreamView(tester, boot: boot, inbox: inbox);
+      await pumpActivityStream(tester, boot: boot, inbox: inbox);
 
       final tile = find.byType(UpdatesFeedTile);
       expect(tile, findsOneWidget);
@@ -1109,10 +1108,10 @@ void main() {
         findsNothing,
       );
 
-      // The tile's trailing control is the ×, labelled like the tombstone's.
+      // The tile's trailing control is the ×, named for its own headline.
       final tileDismiss = find.descendant(
         of: tile,
-        matching: find.byTooltip(L10nEn().attentionEventDismiss),
+        matching: find.byTooltip('Dismiss: Title r1'),
       );
       expect(tileDismiss, findsOneWidget);
       expect(
@@ -1121,7 +1120,7 @@ void main() {
       );
 
       await tester.tap(tileDismiss);
-      await _pumpFrames(tester);
+      await pumpActivityFrames(tester);
 
       // The × marks this receipt seen (the stream's markSeen, as the
       // tombstone's × does) — and nothing else.
@@ -1135,16 +1134,16 @@ void main() {
     ) async {
       final now = DateTime.now();
       final inboxRepo = FakeInboxRepository();
-      final attentionRepo = _FeedAttentionRepo(
+      final attentionRepo = ActivityTestAttentionRepo(
         firstPage: [
-          _streamReceipt(
+          activityTestReceipt(
             id: 'p1',
             itemKind: AttentionItemKind.requestActivity,
             beaconKind: kBeaconKindPost,
             beaconId: 'post-1',
             eventTotal: 1,
             eventsPreview: [
-              _streamReceipt(
+              activityTestReceipt(
                 id: 'p1-event',
                 beaconId: 'post-1',
                 createdAt: now.subtract(
@@ -1154,7 +1153,7 @@ void main() {
             ],
             createdAt: now.subtract(const Duration(minutes: 7, seconds: 20)),
           ),
-          _streamReceipt(
+          activityTestReceipt(
             id: 'f1',
             itemKind: AttentionItemKind.forward,
             forwardOutcome: AttentionForwardOutcome.helping,
@@ -1169,13 +1168,13 @@ void main() {
         items: const [],
         totalCount: 0,
       );
-      final boot = await _boot(
+      final boot = await bootActivityStream(
         inboxRepo: inboxRepo,
         attentionRepo: attentionRepo,
       );
       addTearDown(boot.dispose);
 
-      await _pumpStreamView(tester, boot: boot);
+      await pumpActivityStream(tester, boot: boot);
 
       final post = find.byType(PostAttentionRow);
       final tombstone = find.byType(TombstoneRow);
@@ -1206,9 +1205,9 @@ void main() {
         'unread stays on long-press', (tester) async {
       final now = DateTime.now();
       final inboxRepo = FakeInboxRepository();
-      final attentionRepo = _FeedAttentionRepo(
+      final attentionRepo = ActivityTestAttentionRepo(
         firstPage: [
-          _streamReceipt(
+          activityTestReceipt(
             id: 'ra',
             requiresAction: true,
             seenAt: now.subtract(const Duration(minutes: 1)),
@@ -1222,13 +1221,13 @@ void main() {
         items: const [],
         totalCount: 0,
       );
-      final boot = await _boot(
+      final boot = await bootActivityStream(
         inboxRepo: inboxRepo,
         attentionRepo: attentionRepo,
       );
       addTearDown(boot.dispose);
 
-      await _pumpStreamView(tester, boot: boot);
+      await pumpActivityStream(tester, boot: boot);
 
       final tile = find.byType(UpdatesFeedTile);
       expect(tile, findsOneWidget);
@@ -1267,68 +1266,13 @@ void main() {
       await tester.longPressAt(
         tester.getTopLeft(rowBody) + const Offset(12, 8),
       );
-      await _pumpFrames(tester);
+      await pumpActivityFrames(tester);
       final markUnread = find.text(L10nEn().updatesMarkUnseen);
       expect(markUnread, findsOneWidget);
       await tester.tap(markUnread);
-      await _pumpFrames(tester);
+      await pumpActivityFrames(tester);
       expect(boot.attentionRepo.markUnseenCalls, contains('ra'));
     });
-  });
-
-  testWidgets('360x640 at 1.3x: first offer card fully visible', (
-    tester,
-  ) async {
-    final inboxRepo = FakeInboxRepository();
-    final attentionRepo = _FeedAttentionRepo(
-      firstPage: [_streamReceipt(id: 'below')],
-    );
-    final offer = _offerItem('first', provenanceJson: _provenanceJson());
-    wireActivityOffersV2(
-      inbox: inboxRepo,
-      attention: attentionRepo,
-      items: [offer],
-      totalCount: 1,
-    );
-    attentionRepo.offerRows = [
-      activityOfferSortRow(
-        offer,
-        eventTotal: 1,
-        eventsPreview: [
-          _streamReceipt(id: 'offer-event-1'),
-        ],
-      ),
-    ];
-    final boot = await _boot(
-      inboxRepo: inboxRepo,
-      attentionRepo: attentionRepo,
-    );
-    addTearDown(boot.dispose);
-
-    await _pumpStreamView(
-      tester,
-      boot: boot,
-      logicalSize: const Size(360, 640),
-      textScale: 1.3,
-    );
-
-    // CHANGES IN U16b/U16c-2: spec §5 "Retire" — the pinned zone is the
-    // card's `pinned` variant (§9). The `ActivityOfferCard` absence assertion
-    // retired with the widget in U16c-2; the positive claims below carry it.
-    final cardFinder = find.byType(RequestAttentionCard);
-    expect(cardFinder, findsOneWidget);
-    // The positive assertion first: a fixture that renders nothing satisfies
-    // any "fits on screen" claim. This card must be *built* and must carry
-    // the forward note, which is the whole regression #171 is about.
-    expect(find.byKey(RequestAttentionCard.headerKey), findsOneWidget);
-    expect(find.byType(AttentionMiniCard), findsOneWidget);
-    expect(
-      find.text('You used to tinker with these, take a look'),
-      findsOneWidget,
-    );
-    final rect = tester.getRect(cardFinder);
-    expect(rect.top, greaterThanOrEqualTo(0));
-    expect(rect.bottom, lessThanOrEqualTo(640));
   });
 
   // Core acceptance, not an optional step: a Request showing an offer card
@@ -1339,26 +1283,26 @@ void main() {
     tester,
   ) async {
     final inboxRepo = FakeInboxRepository();
-    final attentionRepo = _FeedAttentionRepo(
+    final attentionRepo = ActivityTestAttentionRepo(
       firstPage: [
         // A watching Request: `eligible_forward` emits the outcome row and
         // nothing on the `requestActivity` branch excludes it.
-        _streamReceipt(
+        activityTestReceipt(
           id: 'dup-forward',
           beaconId: 'beacon-dup',
           itemKind: AttentionItemKind.forward,
           forwardOutcome: AttentionForwardOutcome.watching,
         ),
-        _streamReceipt(
+        activityTestReceipt(
           id: 'dup-activity',
           beaconId: 'beacon-dup',
           itemKind: AttentionItemKind.requestActivity,
           eventTotal: 2,
           provenanceJson: _provenanceJson(),
-          eventsPreview: [_streamReceipt(id: 'dup-child')],
+          eventsPreview: [activityTestReceipt(id: 'dup-child')],
         ),
         // And the same Request pinned, which is the third surface.
-        _streamReceipt(
+        activityTestReceipt(
           id: 'pinned-activity',
           beaconId: 'offer-pinned',
           itemKind: AttentionItemKind.requestActivity,
@@ -1369,16 +1313,18 @@ void main() {
     wireActivityOffersV2(
       inbox: inboxRepo,
       attention: attentionRepo,
-      items: [_offerItem('offer-pinned', provenanceJson: _provenanceJson())],
+      items: [
+        activityTestOffer('offer-pinned', provenanceJson: _provenanceJson()),
+      ],
       totalCount: 1,
     );
-    final boot = await _boot(
+    final boot = await bootActivityStream(
       inboxRepo: inboxRepo,
       attentionRepo: attentionRepo,
     );
     addTearDown(boot.dispose);
 
-    await _pumpStreamView(
+    await pumpActivityStream(
       tester,
       boot: boot,
       logicalSize: const Size(360, 2400),
@@ -1400,9 +1346,9 @@ void main() {
       tester,
     ) async {
       final inboxRepo = FakeInboxRepository();
-      final attentionRepo = _FeedAttentionRepo(
+      final attentionRepo = ActivityTestAttentionRepo(
         firstPage: [
-          _streamReceipt(
+          activityTestReceipt(
             id: 'tomb',
             itemKind: AttentionItemKind.forward,
             forwardOutcome: outcome.value,
@@ -1416,16 +1362,16 @@ void main() {
         items: const [],
         totalCount: 0,
       );
-      final boot = await _boot(
+      final boot = await bootActivityStream(
         inboxRepo: inboxRepo,
         attentionRepo: attentionRepo,
       );
       addTearDown(boot.dispose);
-      final inbox = _TestInboxCubit(
+      final inbox = TestActivityInboxCubit(
         const InboxState(status: StateIsSuccess(), projectionLoaded: true),
       );
 
-      await _pumpStreamView(tester, boot: boot, inbox: inbox);
+      await pumpActivityStream(tester, boot: boot, inbox: inbox);
 
       expect(find.byType(TombstoneRow), findsOneWidget);
       expect(find.byKey(TombstoneRow.dismissKey), findsOneWidget);
@@ -1437,7 +1383,7 @@ void main() {
       );
 
       await tester.tap(find.byKey(TombstoneRow.dismissKey));
-      await _pumpFrames(tester);
+      await pumpActivityFrames(tester);
 
       expect(inbox.dismissedTombstones, ['beacon-tomb']);
     });
@@ -1457,9 +1403,9 @@ void main() {
       tester,
     ) async {
       final inboxRepo = FakeInboxRepository();
-      final attentionRepo = _FeedAttentionRepo(
+      final attentionRepo = ActivityTestAttentionRepo(
         firstPage: [
-          _streamReceipt(
+          activityTestReceipt(
             id: 'tomb',
             itemKind: AttentionItemKind.forward,
             forwardOutcome: outcome.value,
@@ -1472,13 +1418,13 @@ void main() {
         items: const [],
         totalCount: 0,
       );
-      final boot = await _boot(
+      final boot = await bootActivityStream(
         inboxRepo: inboxRepo,
         attentionRepo: attentionRepo,
       );
       addTearDown(boot.dispose);
 
-      await _pumpStreamView(tester, boot: boot);
+      await pumpActivityStream(tester, boot: boot);
 
       expect(find.byType(TombstoneRow), findsOneWidget);
       expect(
@@ -1494,15 +1440,15 @@ void main() {
     tester,
   ) async {
     final inboxRepo = FakeInboxRepository();
-    final attentionRepo = _FeedAttentionRepo(
+    final attentionRepo = ActivityTestAttentionRepo(
       firstPage: [
-        _streamReceipt(
+        activityTestReceipt(
           id: 'f',
           beaconId: 'beacon-rel',
           itemKind: AttentionItemKind.forward,
           forwardOutcome: AttentionForwardOutcome.watching,
         ),
-        _streamReceipt(
+        activityTestReceipt(
           id: 'ra',
           beaconId: 'beacon-rel',
           itemKind: AttentionItemKind.requestActivity,
@@ -1516,13 +1462,13 @@ void main() {
       items: const [],
       totalCount: 0,
     );
-    final boot = await _boot(
+    final boot = await bootActivityStream(
       inboxRepo: inboxRepo,
       attentionRepo: attentionRepo,
     );
     addTearDown(boot.dispose);
 
-    await _pumpStreamView(
+    await pumpActivityStream(
       tester,
       boot: boot,
       logicalSize: const Size(360, 900),
@@ -1545,9 +1491,9 @@ void main() {
     tester,
   ) async {
     final inboxRepo = FakeInboxRepository();
-    final attentionRepo = _FeedAttentionRepo(
+    final attentionRepo = ActivityTestAttentionRepo(
       firstPage: [
-        _streamReceipt(
+        activityTestReceipt(
           id: 'wide',
           beaconId: 'beacon-wide',
           itemKind: AttentionItemKind.requestActivity,
@@ -1558,11 +1504,11 @@ void main() {
                 'там совсем немного работы осталось',
           ),
           eventsPreview: [
-            _streamReceipt(id: 'wide-c1'),
-            _streamReceipt(id: 'wide-c2'),
+            activityTestReceipt(id: 'wide-c1'),
+            activityTestReceipt(id: 'wide-c2'),
           ],
         ),
-        _streamReceipt(
+        activityTestReceipt(
           id: 'after',
           itemKind: AttentionItemKind.forward,
           forwardOutcome: AttentionForwardOutcome.helping,
@@ -1573,7 +1519,7 @@ void main() {
       inbox: inboxRepo,
       attention: attentionRepo,
       items: [
-        _offerItem(
+        activityTestOffer(
           'worst',
           provenanceJson: _provenanceJson(
             note: 'Ты же с этим возился когда-то, глянь пожалуйста',
@@ -1582,13 +1528,13 @@ void main() {
       ],
       totalCount: 1,
     );
-    final boot = await _boot(
+    final boot = await bootActivityStream(
       inboxRepo: inboxRepo,
       attentionRepo: attentionRepo,
     );
     addTearDown(boot.dispose);
 
-    await _pumpStreamView(
+    await pumpActivityStream(
       tester,
       boot: boot,
       logicalSize: const Size(360, 4000),
@@ -1605,9 +1551,9 @@ void main() {
     tester,
   ) async {
     final inboxRepo = FakeInboxRepository();
-    final offers = [for (var i = 0; i < 60; i++) _offerItem('b$i')];
-    final attentionRepo = _FeedAttentionRepo(
-      firstPage: [for (var i = 0; i < 120; i++) _streamReceipt(id: 's$i')],
+    final offers = [for (var i = 0; i < 60; i++) activityTestOffer('b$i')];
+    final attentionRepo = ActivityTestAttentionRepo(
+      firstPage: [for (var i = 0; i < 120; i++) activityTestReceipt(id: 's$i')],
     );
     wireActivityOffersV2(
       inbox: inboxRepo,
@@ -1615,13 +1561,13 @@ void main() {
       items: offers,
       totalCount: 60,
     );
-    final boot = await _boot(
+    final boot = await bootActivityStream(
       inboxRepo: inboxRepo,
       attentionRepo: attentionRepo,
     );
     addTearDown(boot.dispose);
 
-    await _pumpStreamView(
+    await pumpActivityStream(
       tester,
       boot: boot,
       logicalSize: const Size(360, 640),
@@ -1693,20 +1639,22 @@ void main() {
     final l10n = L10nEn();
     final inboxRepo = FakeInboxRepository();
     // No rows at all on the attention side: the stream is swept clean.
-    final attentionRepo = _FeedAttentionRepo(firstPage: const []);
+    final attentionRepo = ActivityTestAttentionRepo(firstPage: const []);
     wireActivityOffersV2(
       inbox: inboxRepo,
       attention: attentionRepo,
-      items: [_offerItem('offer-pinned', provenanceJson: _provenanceJson())],
+      items: [
+        activityTestOffer('offer-pinned', provenanceJson: _provenanceJson()),
+      ],
       totalCount: 1,
     );
-    final boot = await _boot(
+    final boot = await bootActivityStream(
       inboxRepo: inboxRepo,
       attentionRepo: attentionRepo,
     );
     addTearDown(boot.dispose);
 
-    await _pumpStreamView(
+    await pumpActivityStream(
       tester,
       boot: boot,
       logicalSize: const Size(360, 1600),
@@ -1718,8 +1666,9 @@ void main() {
 
     // And the surface speaks in the cleared voice, not the empty one.
     expect(find.byType(ForYouEmptyState), findsOneWidget);
-    expect(find.byKey(CaughtUpPanel.titleKey), findsOneWidget);
-    expect(find.text(l10n.forYouEmptyNothingNew), findsOneWidget);
+    expect(find.text('No new updates'), findsOneWidget);
+    expect(find.text(l10n.forYouEmptyNothingNew), findsNothing);
+    expect(find.byType(CaughtUpPanel), findsNothing);
     expect(
       find.text(l10n.forYouEmptyNothingHere),
       findsNothing,
@@ -1740,8 +1689,11 @@ void main() {
     Future<({_Boot boot, FakeAuthorInvitePort port, FakeUiEffectPort effects})>
     bootWithInvite() async {
       final inboxRepo = FakeInboxRepository();
-      final attentionRepo = _FeedAttentionRepo(firstPage: const []);
-      final items = [_offerItem('B-invite'), _offerItem('B-plain')];
+      final attentionRepo = ActivityTestAttentionRepo(firstPage: const []);
+      final items = [
+        activityTestOffer('B-invite'),
+        activityTestOffer('B-plain'),
+      ];
       wireActivityOffersV2(
         inbox: inboxRepo,
         attention: attentionRepo,
@@ -1765,7 +1717,7 @@ void main() {
           ),
         ];
       final effects = FakeUiEffectPort();
-      final boot = await _boot(
+      final boot = await bootActivityStream(
         inboxRepo: inboxRepo,
         attentionRepo: attentionRepo,
         authorInviteCase: buildAuthorInviteCase(port),
@@ -1780,7 +1732,7 @@ void main() {
     testWidgets('a row with inviteId renders the invite card', (tester) async {
       final (:boot, :port, :effects) = await bootWithInvite();
       addTearDown(boot.dispose);
-      await _pumpStreamView(
+      await pumpActivityStream(
         tester,
         boot: boot,
         logicalSize: const Size(360, 1600),
@@ -1789,26 +1741,26 @@ void main() {
       expect(inviteCard, findsOneWidget);
       expect(find.text('Oleg invites you to help'), findsOneWidget);
       expect(find.text('You have a ladder'), findsOneWidget);
-      expect(find.text('Accept'), findsOneWidget);
+      expect(find.text('Join as helper'), findsOneWidget);
       expect(find.text("Can't make it"), findsOneWidget);
       // The other pinned row keeps the ordinary Request card.
       expect(find.byType(RequestAttentionCard), findsOneWidget);
       expect(find.textContaining('Offer B-plain'), findsOneWidget);
     });
 
-    testWidgets('«Accept» answers the invite and the row leaves the zone', (
+    testWidgets('joining answers the invite and the row leaves the zone', (
       tester,
     ) async {
       final (:boot, :port, :effects) = await bootWithInvite();
       addTearDown(boot.dispose);
-      await _pumpStreamView(
+      await pumpActivityStream(
         tester,
         boot: boot,
         logicalSize: const Size(360, 1600),
       );
 
       await tester.tap(find.byKey(const Key('ActivityInviteCard.Accept')));
-      await _pumpFrames(tester);
+      await pumpActivityFrames(tester);
 
       expect(port.accepted, ['I1']);
       expect(inviteCard, findsNothing);
@@ -1819,14 +1771,14 @@ void main() {
       final (:boot, :port, :effects) = await bootWithInvite();
       addTearDown(boot.dispose);
       port.error = const AuthorInviteNotPendingException('withdrawn');
-      await _pumpStreamView(
+      await pumpActivityStream(
         tester,
         boot: boot,
         logicalSize: const Size(360, 1600),
       );
 
       await tester.tap(find.byKey(const Key('ActivityInviteCard.Accept')));
-      await _pumpFrames(tester);
+      await pumpActivityFrames(tester);
 
       expect(inviteCard, findsOneWidget);
       expect(effects.emitted.whereType<ShowError>(), hasLength(1));
@@ -1837,18 +1789,18 @@ void main() {
     ) async {
       final (:boot, :port, :effects) = await bootWithInvite();
       addTearDown(boot.dispose);
-      await _pumpStreamView(
+      await pumpActivityStream(
         tester,
         boot: boot,
         logicalSize: const Size(360, 1600),
       );
 
       await tester.tap(find.byKey(const Key('ActivityInviteCard.Decline')));
-      await _pumpFrames(tester);
+      await pumpActivityFrames(tester);
       expect(find.byType(AlertDialog), findsOneWidget);
       await tester.enterText(find.byType(TextField), 'Away that weekend');
       await tester.tap(find.text(L10nEn().buttonOk));
-      await _pumpFrames(tester);
+      await pumpActivityFrames(tester);
 
       expect(port.declined, ['I1']);
       expect(inviteCard, findsNothing);
@@ -1866,13 +1818,13 @@ void main() {
   // two wordings on one route. On an invited viewer's card the route keeps
   // the invitation's words; a forwarded Request keeps "Can't help?".
   group("#725 the card ⋮ on an invited viewer's Request", () {
-    Future<({_Boot boot, _TestInboxCubit inbox})> bootCards(
+    Future<({_Boot boot, TestActivityInboxCubit inbox})> bootCards(
       WidgetTester tester, {
       required bool declinedInvite,
     }) async {
       final inboxRepo = FakeInboxRepository();
-      final attentionRepo = _FeedAttentionRepo(firstPage: const []);
-      final items = [_offerItem('B-725')];
+      final attentionRepo = ActivityTestAttentionRepo(firstPage: const []);
+      final items = [activityTestOffer('B-725')];
       wireActivityOffersV2(
         inbox: inboxRepo,
         attention: attentionRepo,
@@ -1883,15 +1835,15 @@ void main() {
           items.single,
         ).copyWith(declinedInvite: declinedInvite),
       ];
-      final boot = await _boot(
+      final boot = await bootActivityStream(
         inboxRepo: inboxRepo,
         attentionRepo: attentionRepo,
         authorInviteCase: buildAuthorInviteCase(FakeAuthorInvitePort()),
       );
-      final inbox = _TestInboxCubit(
+      final inbox = TestActivityInboxCubit(
         const InboxState(projectionLoaded: true),
       );
-      await _pumpStreamView(
+      await pumpActivityStream(
         tester,
         boot: boot,
         inbox: inbox,
@@ -1907,7 +1859,7 @@ void main() {
           matching: find.byIcon(Icons.more_vert),
         ),
       );
-      await _pumpFrames(tester);
+      await pumpActivityFrames(tester);
     }
 
     final l10n = L10nEn();
@@ -1923,13 +1875,13 @@ void main() {
       expect(find.text(l10n.actionCantHelp), findsNothing);
 
       await tester.tap(find.text(l10n.inviteDecline));
-      await _pumpFrames(tester);
+      await pumpActivityFrames(tester);
       expect(find.text(l10n.inviteDeclineDialogTitle), findsOneWidget);
       expect(find.text(l10n.rejectionDialogTitle), findsNothing);
 
       await tester.enterText(find.byType(TextField), 'Still away');
       await tester.tap(find.text(l10n.buttonOk));
-      await _pumpFrames(tester);
+      await pumpActivityFrames(tester);
       expect(inbox.rejected, [(beaconId: 'B-725', message: 'Still away')]);
     });
 
@@ -1944,12 +1896,12 @@ void main() {
       expect(find.text(l10n.inviteDecline), findsNothing);
 
       await tester.tap(find.text(l10n.actionCantHelp));
-      await _pumpFrames(tester);
+      await pumpActivityFrames(tester);
       expect(find.text(l10n.rejectionDialogTitle), findsOneWidget);
       expect(find.text(l10n.inviteDeclineDialogTitle), findsNothing);
 
       await tester.tap(find.text(l10n.buttonOk));
-      await _pumpFrames(tester);
+      await pumpActivityFrames(tester);
       expect(inbox.rejected, [(beaconId: 'B-725', message: '')]);
     });
   });
@@ -1972,8 +1924,11 @@ void main() {
     Future<({_Boot boot, FakeAuthorInvitePort port, FakeUiEffectPort effects})>
     bootWithInvite() async {
       final inboxRepo = FakeInboxRepository();
-      final attentionRepo = _FeedAttentionRepo(firstPage: const []);
-      final items = [_offerItem('B-invite'), _offerItem('B-plain')];
+      final attentionRepo = ActivityTestAttentionRepo(firstPage: const []);
+      final items = [
+        activityTestOffer('B-invite'),
+        activityTestOffer('B-plain'),
+      ];
       wireActivityOffersV2(
         inbox: inboxRepo,
         attention: attentionRepo,
@@ -1997,7 +1952,7 @@ void main() {
           ),
         ];
       final effects = FakeUiEffectPort();
-      final boot = await _boot(
+      final boot = await bootActivityStream(
         inboxRepo: inboxRepo,
         attentionRepo: attentionRepo,
         authorInviteCase: buildAuthorInviteCase(port),
@@ -2013,13 +1968,13 @@ void main() {
       required String ok,
     }) async {
       await tester.tap(find.byKey(const Key('ActivityInviteCard.Decline')));
-      await _pumpFrames(tester);
+      await pumpActivityFrames(tester);
       await tester.enterText(find.byType(TextField), 'Away that weekend');
       await tester.tap(find.text(ok));
       // An action snack bar is shown after the next frame; a test with no
       // animation running has to ask for it (the app always has one).
       tester.binding.scheduleFrame();
-      await _pumpFrames(tester);
+      await pumpActivityFrames(tester);
     }
 
     final inviteCard = find.byType(ActivityInviteCard);
@@ -2040,7 +1995,7 @@ void main() {
         'tapping it brings the invite card back', (tester) async {
       final (:boot, :port, :effects) = await bootWithInvite();
       addTearDown(boot.dispose);
-      await _pumpStreamView(
+      await pumpActivityStream(
         tester,
         boot: boot,
         logicalSize: const Size(360, 1600),
@@ -2059,7 +2014,7 @@ void main() {
       expect(port.revertedDeclines, isEmpty, reason: 'nothing undone yet');
 
       await tester.tap(undo);
-      await _pumpFrames(tester);
+      await pumpActivityFrames(tester);
 
       expect(port.revertedDeclines, ['I1']);
       expect(inviteCard, findsOneWidget);
@@ -2077,7 +2032,7 @@ void main() {
     ) async {
       final (:boot, :port, :effects) = await bootWithInvite();
       addTearDown(boot.dispose);
-      await _pumpStreamView(
+      await pumpActivityStream(
         tester,
         boot: boot,
         logicalSize: const Size(360, 1600),
@@ -2113,7 +2068,7 @@ void main() {
         final (:boot, :port, :effects) = await bootWithInvite();
         addTearDown(boot.dispose);
         port.revertError = const AuthorInviteRequestNotOpenException();
-        await _pumpStreamView(
+        await pumpActivityStream(
           tester,
           boot: boot,
           logicalSize: const Size(360, 1600),
@@ -2128,7 +2083,7 @@ void main() {
         final undoLabel = locale.languageCode == 'ru' ? 'Отменить' : 'Undo';
 
         await tester.tap(undo);
-        await _pumpFrames(tester);
+        await pumpActivityFrames(tester);
 
         expect(port.revertedDeclines, ['I1']);
         expect(inviteCard, findsNothing);
@@ -2176,7 +2131,7 @@ void main() {
       await usePhoneSurface(tester);
       final (:boot, :port, :effects) = await bootWithInvite();
       addTearDown(boot.dispose);
-      await _pumpStreamView(
+      await pumpActivityStream(
         tester,
         boot: boot,
         logicalSize: kPhoneSurface,
@@ -2212,12 +2167,78 @@ void main() {
       expect(tester.takeException(), isNull);
 
       await tester.tap(undo);
-      await _pumpFrames(tester);
+      await pumpActivityFrames(tester);
 
       expect(port.revertedDeclines, ['I1']);
       expect(inviteCard, findsOneWidget);
-      expect(find.text('Принять'), findsOneWidget);
+      expect(find.text('Присоединиться как помощник'), findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+  });
+
+  // Load the app font last: widget-test font registration persists, and the
+  // first-paint height should reflect the actual text metrics, not Ahem.
+  group('Activity first paint with the app font', () {
+    setUpAll(loadBundledBodyFont);
+
+    testWidgets('360x640 at 1.3x: first offer card fully visible', (
+      tester,
+    ) async {
+      final inboxRepo = FakeInboxRepository();
+      final attentionRepo = ActivityTestAttentionRepo(
+        firstPage: [activityTestReceipt(id: 'below')],
+      );
+      final offer = activityTestOffer(
+        'first',
+        provenanceJson: _provenanceJson(),
+      );
+      wireActivityOffersV2(
+        inbox: inboxRepo,
+        attention: attentionRepo,
+        items: [offer],
+        totalCount: 1,
+      );
+      attentionRepo.offerRows = [
+        activityOfferSortRow(
+          offer,
+          eventTotal: 1,
+          eventsPreview: [
+            activityTestReceipt(id: 'offer-event-1'),
+          ],
+        ),
+      ];
+      final boot = await bootActivityStream(
+        inboxRepo: inboxRepo,
+        attentionRepo: attentionRepo,
+      );
+      addTearDown(boot.dispose);
+
+      const viewport = Size(360, 640);
+      await pumpActivityStream(
+        tester,
+        boot: boot,
+        logicalSize: viewport,
+        textScale: 1.3,
+      );
+
+      // CHANGES IN U16b/U16c-2: spec §5 "Retire" — the pinned zone is the
+      // card's `pinned` variant (§9). The `ActivityOfferCard` absence assertion
+      // retired with the widget in U16c-2; the positive claims below carry it.
+      final cardFinder = find.byType(RequestAttentionCard);
+      expect(cardFinder, findsOneWidget);
+      // The positive assertion first: a fixture that renders nothing satisfies
+      // any "fits on screen" claim. This card must be *built* and must carry
+      // the forward note, which is the whole regression #171 is about.
+      expect(find.byKey(RequestAttentionCard.headerKey), findsOneWidget);
+      final note = find.text('You used to tinker with these, take a look');
+      expect(note, findsOneWidget);
+      expect(
+        find.ancestor(of: note, matching: find.byType(TenturaInsetBox)),
+        findsOneWidget,
+      );
+      final rect = tester.getRect(cardFinder);
+      expect(rect.top, greaterThanOrEqualTo(0));
+      expect(rect.bottom, lessThanOrEqualTo(viewport.height));
     });
   });
 }
@@ -2232,14 +2253,3 @@ const _dismissibleOutcomeCases =
       (value: AttentionForwardOutcome.closedBeforeResponse, name: 'closed'),
       (value: AttentionForwardOutcome.deletedBeforeResponse, name: 'deleted'),
     ];
-
-final class _Accounts implements AttentionAccountPort {
-  final _changes = StreamController<String>.broadcast();
-
-  @override
-  Stream<String> get currentAccountChanges => _changes.stream;
-
-  void emit(String accountId) => _changes.add(accountId);
-
-  Future<void> close() => _changes.close();
-}

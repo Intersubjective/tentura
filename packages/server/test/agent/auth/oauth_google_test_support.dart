@@ -119,6 +119,7 @@ final class GoogleSignIn {
   Future<Response> complete({
     required String subject,
     String name = 'Google Profile Name',
+    String? acceptLanguage,
   }) async {
     final provider = providerUri;
     final callback = Uri.parse(provider.queryParameters['redirect_uri']!);
@@ -149,6 +150,7 @@ final class GoogleSignIn {
             'state': provider.queryParameters['state'],
           },
         ),
+        acceptLanguage: acceptLanguage,
       ),
       () => MockClient((request) async {
         if (request.url == Uri.https('oauth2.googleapis.com', '/token')) {

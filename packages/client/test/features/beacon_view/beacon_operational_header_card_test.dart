@@ -17,6 +17,8 @@ import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_state.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/features/beacon_view/ui/presenter/beacon_hud_author_action.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_operational_header_card.dart';
+import 'package:tentura/features/inbox/domain/entity/inbox_item.dart';
+import 'package:tentura/features/inbox/ui/widget/inbox_watchlist_row.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/beacon_hud_row_lead.dart';
@@ -70,7 +72,6 @@ Future<void> _pumpHeaderCard(
   VoidCallback? onOfferHelp,
   VoidCallback? onEditHelpOffer,
   VoidCallback? onOpenPinnedFacts,
-  VoidCallback? onForward,
 }) async {
   await tester.pumpWidget(
     MaterialApp(
@@ -89,8 +90,35 @@ Future<void> _pumpHeaderCard(
               onOfferHelp: onOfferHelp,
               onEditHelpOffer: onEditHelpOffer,
               onOpenPinnedFacts: onOpenPinnedFacts,
-              onForward: onForward,
             ),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+Future<void> _pumpWatchlist(WidgetTester tester, Beacon beacon) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: TenturaTheme.light(),
+      locale: const Locale('en'),
+      localizationsDelegates: L10n.localizationsDelegates,
+      supportedLocales: L10n.supportedLocales,
+      home: BlocProvider<ProfileCubit>.value(
+        value: _MockProfileCubit(
+          const Profile(id: 'viewer', displayName: 'Viewer'),
+        ),
+        child: Scaffold(
+          body: InboxWatchlistRow(
+            item: InboxItem(
+              beaconId: beacon.id,
+              beacon: beacon,
+              latestForwardAt: beacon.createdAt,
+            ),
+            onOpenBeacon: () {},
+            onTap: () {},
           ),
         ),
       ),
@@ -135,7 +163,7 @@ void main() {
     expect(find.text('NOW'), findsNothing);
   });
 
-  testWidgets('HUD Details affordance opens sheet with schedule and location', (
+  testWidgets('Watching Details opens a sheet with schedule and location', (
     tester,
   ) async {
     final beacon = Beacon(
@@ -149,17 +177,10 @@ void main() {
       coordinates: const Coordinates(lat: 52.358, long: 4.881),
       addressLabel: 'Museumplein 6, Amsterdam',
     );
-    final state = BeaconViewState(
-      beacon: beacon,
-      myProfile: const Profile(id: 'viewer', displayName: 'Viewer'),
-      load: BeaconViewLoad.ready,
-    );
-
-    await _pumpHeaderCard(tester, state: state);
+    await _pumpWatchlist(tester, beacon);
 
     final l10n = await L10n.delegate.load(const Locale('en'));
     expect(find.text(l10n.beaconDetailsSection), findsOneWidget);
-    expect(find.byIcon(BeaconHudRowIcons.schedule), findsNothing);
     expect(find.text('Museumplein 6, Amsterdam'), findsNothing);
 
     await tester.tap(find.text(l10n.beaconDetailsSection));
@@ -169,7 +190,7 @@ void main() {
     expect(find.text('Museumplein 6, Amsterdam'), findsOneWidget);
   });
 
-  testWidgets('HUD Details sheet location opens Maps URI', (
+  testWidgets('Watching Details sheet location opens Maps URI', (
     tester,
   ) async {
     await GetIt.I.reset();
@@ -185,13 +206,7 @@ void main() {
       coordinates: const Coordinates(lat: 52.358, long: 4.881),
       addressLabel: 'Museumplein 6, Amsterdam',
     );
-    final state = BeaconViewState(
-      beacon: beacon,
-      myProfile: const Profile(id: 'viewer', displayName: 'Viewer'),
-      load: BeaconViewLoad.ready,
-    );
-
-    await _pumpHeaderCard(tester, state: state);
+    await _pumpWatchlist(tester, beacon);
 
     final l10n = await L10n.delegate.load(const Locale('en'));
     await tester.tap(find.text(l10n.beaconDetailsSection));
@@ -213,7 +228,9 @@ void main() {
     await GetIt.I.reset();
   });
 
-  testWidgets('HUD access row shows Details and Facts with +N', (tester) async {
+  testWidgets('HUD keeps Facts with +N but does not offer Details', (
+    tester,
+  ) async {
     var factsOpens = 0;
     final beacon = Beacon(
       id: 'b-hud-facts',
@@ -248,9 +265,9 @@ void main() {
     );
 
     final l10n = await L10n.delegate.load(const Locale('en'));
-    expect(find.text(l10n.beaconDetailsSection), findsOneWidget);
+    expect(find.text(l10n.beaconDetailsSection), findsNothing);
     expect(find.text(l10n.beaconFactsRowLabel), findsOneWidget);
-    expect(find.byIcon(Icons.description_outlined), findsOneWidget);
+    expect(find.byIcon(Icons.description_outlined), findsNothing);
     expect(find.byIcon(Icons.push_pin_outlined), findsOneWidget);
     expect(find.text(l10n.beaconYouNewCount(1)), findsOneWidget);
 
@@ -427,7 +444,7 @@ void main() {
       );
     });
 
-    testWidgets('idle open author has no HUD ACT when onForward is absent', (
+    testWidgets('idle open author has no HUD action in the rail', (
       tester,
     ) async {
       final state = BeaconViewState(
@@ -446,32 +463,31 @@ void main() {
       expect(find.text('Update status'), findsNothing);
     });
 
-    testWidgets('idle open author shows Forward as the sole filled CTA', (
-      tester,
-    ) async {
-      final state = BeaconViewState(
-        beacon: _openAuthorBeacon(),
-        myProfile: authorProfile,
-        load: BeaconViewLoad.ready,
-      );
-
-      var forwardTaps = 0;
-      await _pumpHeaderCard(
+    testWidgets(
+      'idle open author has no filled action in the rail even when forwarding is allowed',
+      (
         tester,
-        state: state,
-        onAuthorHudAction: (_) {},
-        onForward: () => forwardTaps++,
-      );
+      ) async {
+        final state = BeaconViewState(
+          beacon: _openAuthorBeacon(),
+          myProfile: authorProfile,
+          load: BeaconViewLoad.ready,
+        );
 
-      final forwardBtn = find.widgetWithText(FilledButton, 'Forward');
-      expect(forwardBtn, findsOneWidget);
+        await _pumpHeaderCard(
+          tester,
+          state: state,
+          onAuthorHudAction: (_) {},
+        );
 
-      await tester.tap(forwardBtn);
-      expect(forwardTaps, 1);
-    });
+        expect(state.beacon.viewerCanForward, isTrue);
+        expect(find.text('Forward'), findsNothing);
+        expect(find.byType(FilledButton), findsNothing);
+      },
+    );
 
     testWidgets(
-      'Forward shows as a secondary CTA alongside the primary author action',
+      'Review offers stays in the rail without duplicating Forward',
       (tester) async {
         final state = BeaconViewState(
           beacon: _openAuthorBeacon(),
@@ -491,11 +507,11 @@ void main() {
           tester,
           state: state,
           onAuthorHudAction: (_) {},
-          onForward: () {},
         );
 
         expect(find.text('Review offers'), findsOneWidget);
-        expect(find.widgetWithText(OutlinedButton, 'Forward'), findsOneWidget);
+        expect(state.beacon.viewerCanForward, isTrue);
+        expect(find.text('Forward'), findsNothing);
       },
     );
 
@@ -512,7 +528,6 @@ void main() {
         tester,
         state: state,
         onAuthorHudAction: (_) {},
-        onForward: () {},
       );
 
       expect(find.text('Forward'), findsNothing);
@@ -585,8 +600,7 @@ void main() {
     );
 
     testWidgets(
-      'enoughHelp helper shows Forward alongside the backup offer primary '
-      'when onForward is provided',
+      'a helper allowed to forward sees only the backup offer action in the rail',
       (tester) async {
         const viewer = Profile(id: 'uViewer', displayName: 'Viewer');
         final state = BeaconViewState(
@@ -599,14 +613,14 @@ void main() {
           tester,
           state: state,
           onOfferHelp: () {},
-          onForward: () {},
         );
 
         expect(
           find.widgetWithText(FilledButton, 'Offer as backup'),
           findsOneWidget,
         );
-        expect(find.widgetWithText(OutlinedButton, 'Forward'), findsOneWidget);
+        expect(state.beacon.viewerCanForward, isTrue);
+        expect(find.text('Forward'), findsNothing);
       },
     );
   });

@@ -24,6 +24,7 @@ fragment HelpOfferWithCoordinationFields on v2_HelpOfferWithCoordinationRow {
   stakeState
   isDirectAuthorForward
   authorSeenAt
+  backupDecisionPending
   user {
     id
     displayName

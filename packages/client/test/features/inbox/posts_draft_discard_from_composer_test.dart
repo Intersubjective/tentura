@@ -1,5 +1,5 @@
 // A Post draft discarded from the composer's «Keep this draft?» leave dialog
-// leaves the Posts tab's Drafts list, and lowers the «Drafts: N» row, at once:
+// leaves the Posts tab's Drafts list, and lowers the Drafts chip count, at once:
 // no realtime push from the server and no reload. Keep leaves the row, and a
 // discard the server refuses leaves the composer open and the row in place.
 //
@@ -14,6 +14,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:tentura/features/beacon_create/ui/bloc/beacon_create_cubit.dart';
 import 'package:tentura/features/beacon_create/ui/screen/post_create_screen.dart';
 import 'package:tentura/ui/effect/ui_effect.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
@@ -75,7 +76,14 @@ Future<void> _openDraftAndAskToLeave(
   await tester.tap(find.text(_draftText));
   await settlePostsTab(tester);
   expect(h.composerDraftIds, [_draftId]);
-  expect(find.byType(PostCreateScreen), findsOneWidget);
+  final composer = find.byType(PostCreateScreen);
+  expect(composer, findsOneWidget);
+  // Reopening a saved draft is clean. Change a field before exercising the
+  // leave choices; keep the body unchanged for the assertions on the list.
+  final cubit = tester.element(composer).read<BeaconCreateCubit>()
+    ..setPostLifetime(24);
+  await tester.pump();
+  expect(cubit.hasUnpersistedEdits, isTrue);
 
   await tester.tap(
     find.descendant(
@@ -113,7 +121,7 @@ void main() {
             wire: PostsTabWire(_rows()),
             body: (h) async {
               expect(
-                find.text(l10n.postsDraftsCount(2), findRichText: true),
+                postsDraftBadge(l10n.postsFilterDrafts, count: 2),
                 findsOneWidget,
               );
               final myPostsBefore = h.wire.calls('MyPosts').length;
@@ -141,11 +149,11 @@ void main() {
                 next: l10n.postsFilterActive,
               );
               expect(
-                find.text(l10n.postsDraftsCount(1), findRichText: true),
+                postsDraftBadge(l10n.postsFilterDrafts, count: 1),
                 findsOneWidget,
               );
               expect(
-                find.text(l10n.postsDraftsCount(2), findRichText: true),
+                postsDraftBadge(l10n.postsFilterDrafts, count: 2),
                 findsNothing,
               );
             },
@@ -176,7 +184,7 @@ void main() {
                 next: l10n.postsFilterActive,
               );
               expect(
-                find.text(l10n.postsDraftsCount(2), findRichText: true),
+                postsDraftBadge(l10n.postsFilterDrafts, count: 2),
                 findsOneWidget,
               );
             },
@@ -225,7 +233,7 @@ void main() {
                 next: l10n.postsFilterActive,
               );
               expect(
-                find.text(l10n.postsDraftsCount(2), findRichText: true),
+                postsDraftBadge(l10n.postsFilterDrafts, count: 2),
                 findsOneWidget,
               );
             },

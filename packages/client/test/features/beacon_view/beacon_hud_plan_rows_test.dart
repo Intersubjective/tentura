@@ -16,9 +16,13 @@ import 'package:tentura/features/beacon_plan/ui/util/plan_presenter.dart';
 import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_state.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_hud_pinned_block.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_hud_plan_rows.dart';
+import 'package:tentura/features/closure/domain/entity/closure_role.dart';
+import 'package:tentura/features/closure/domain/entity/closure_state.dart';
+import 'package:tentura/ui/util/date_format.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../beacon_plan/beacon_plan_test_support.dart';
+import 'beacon_view_screen_harness.dart';
 
 /// 10:20 UTC: step 2 (Ivan = ME, 10:00–10:30) runs, step 3 (11:30) is next.
 final _now = DateTime.utc(2026, 10, 12, 10, 20);
@@ -92,6 +96,116 @@ Finder _inRow(Key row, Finder f) =>
     find.descendant(of: find.byKey(row), matching: f);
 
 void main() {
+  group('Uniform Overview information rows', () {
+    // Compare the evolved feature row frames. An outer DS wrapper shared
+    // by unrelated rows is not evidence the HUD reuses its row anatomy.
+    Type? rowFrameFor(WidgetTester tester, Finder value) {
+      expect(value, findsOneWidget);
+      Type? frame;
+      tester.element(value).visitAncestorElements((ancestor) {
+        final type = ancestor.widget.runtimeType;
+        if (const {
+          '_PlanRowFrame',
+          '_LabeledLine',
+          'PlanRowFrame',
+          'LabeledLine',
+        }.contains(type.toString())) {
+          frame = type;
+          return false;
+        }
+        return ancestor.widget is! BeaconHudPinnedBlock;
+      });
+      return frame;
+    }
+
+    Future<Type?> runningStepFrame(WidgetTester tester) async {
+      await _pump(
+        tester,
+        BeaconHudPinnedBlock(
+          state: _state(),
+          now: _now,
+          plan: _data(_plan(), _Calls()),
+        ),
+      );
+      return rowFrameFor(
+        tester,
+        _inRow(BeaconHudPlanKeys.you, find.textContaining('Bring boards')),
+      );
+    }
+
+    testWidgets(
+      'the running plan step, blocker and next planned step use the standard row',
+      (tester) async {
+        const blocker = 'School gate is locked';
+        await _pump(
+          tester,
+          BeaconHudPinnedBlock(
+            state: _state(
+              author: _me,
+              cue: BeaconRoomState(
+                beaconId: 'B1',
+                updatedAt: _now,
+                openBlockerId: 'gate-blocker',
+                openBlockerTitle: blocker,
+              ),
+            ),
+            now: _now,
+            plan: _data(_plan(), _Calls()),
+          ),
+        );
+        expect(tester.takeException(), isNull);
+        final now = _inRow(
+          beaconHudPlanNowKey,
+          find.textContaining('Bring boards'),
+        );
+        final next = _inRow(
+          BeaconHudPlanKeys.next,
+          find.textContaining('Build frame'),
+        );
+        final planFrame = rowFrameFor(tester, next);
+        expect(
+          planFrame,
+          isNotNull,
+          reason: 'Evolve one of the existing HUD row frames',
+        );
+        expect(
+          rowFrameFor(tester, now),
+          planFrame,
+          reason: 'NOW and NEXT reuse the same row',
+        );
+        expect(rowFrameFor(tester, find.textContaining(blocker)), planFrame);
+      },
+    );
+
+    testWidgets('the Final check deadline uses the standard row', (
+      tester,
+    ) async {
+      final planFrame = await runningStepFrame(tester);
+      expect(planFrame, isNotNull);
+      final closesAt = _now.add(const Duration(days: 3));
+      await _pump(
+        tester,
+        BeaconHudPinnedBlock(
+          state: _state(status: BeaconStatus.reviewOpen).copyWith(
+            closureState: ClosureState(
+              epoch: 1,
+              status: 0,
+              role: ClosureRole.voter,
+              members: const [],
+              closesAt: closesAt,
+            ),
+          ),
+          now: _now,
+        ),
+      );
+      final deadline = find.textContaining(
+        formatShortDateTime(closesAt, locale: 'en'),
+      );
+      expect(deadline, findsOneWidget);
+      expect(rowFrameFor(tester, deadline), planFrame);
+    });
+  });
+
   testWidgets('YOU shows the current step with Done; NEXT the next step', (
     tester,
   ) async {
@@ -389,25 +503,44 @@ void main() {
     expect(find.byKey(BeaconHudPlanKeys.next), findsNothing);
   });
 
-  testWidgets('without a plan the HUD is unchanged (NEXT STEP label)', (
-    tester,
-  ) async {
-    await _pump(
+  group('Manual next step on Overview', () {
+    tearDown(unregisterBeaconViewHarnessGetIt);
+    testWidgets('without a plan the status card labels the manual next step', (
       tester,
-      BeaconHudPinnedBlock(
-        state: _state(
-          cue: BeaconRoomState(
-            beaconId: 'B1',
-            updatedAt: DateTime.utc(2026, 10, 12, 9),
+    ) async {
+      final author = beaconViewHarnessAuthorState();
+      final harness = await pumpBeaconViewHarness(
+        tester,
+        size: kBeaconViewHarnessCompact,
+        threadsState: beaconViewHarnessThreadsState(),
+        beaconState: author.copyWith(
+          beaconRoomCue: BeaconRoomState(
+            beaconId: author.beacon.id,
+            updatedAt: _now,
             currentLine: 'Frame on Saturday',
-            updatedBy: 'U2',
           ),
         ),
-        now: _now,
-      ),
-    );
-    expect(find.textContaining('NEXT STEP'), findsOneWidget);
-    expect(find.byKey(BeaconHudPlanKeys.counter), findsNothing);
+      );
+      addTearDown(harness.beaconViewCubit.close);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      final card = find.ancestor(
+        of: find.text('Reach'),
+        matching: find.byType(TenturaTechCard),
+      );
+      expect(card, findsOneWidget);
+      final label = find.descendant(of: card, matching: find.text('Next step'));
+      expect(label, findsOneWidget);
+      final row = find.ancestor(
+        of: label,
+        matching: find.byType(TenturaListRow),
+      );
+      expect(
+        find.descendant(of: row, matching: find.text('Frame on Saturday')),
+        findsOneWidget,
+      );
+      expect(find.byKey(BeaconHudPlanKeys.counter), findsNothing);
+    });
   });
 
   test('plan JSON fixture is valid', () {

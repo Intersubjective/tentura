@@ -35,10 +35,13 @@ final class PhantomLinkProposalFields extends GqlNodeBase {
         'pendingProposals',
         GraphQLListType(_reviewProposalType.nonNullable()).nonNullable(),
       ),
+      field('acknowledged', graphQLBoolean.nonNullable()),
     ]);
 
   static final _id = InputFieldString(fieldName: 'id');
   static final _confirm = InputFieldBool(fieldName: 'confirm');
+  static final _proposalIds = InputFieldStringList(fieldName: 'proposalIds');
+  static final _ownerIds = InputFieldStringList(fieldName: 'ownerIds');
 
   GraphQLObjectField<dynamic, dynamic> get read => GraphQLObjectField(
     'phantomLinkProposals',
@@ -66,8 +69,21 @@ final class PhantomLinkProposalFields extends GqlNodeBase {
           for (final proposal in review.pendingProposals)
             {'id': proposal.id, 'ownerTitle': proposal.ownerTitle},
         ],
+        'acknowledged': review.acknowledged,
       };
     },
+  );
+
+  /// Acknowledges the review the caller was shown; proposals stay pending.
+  GraphQLObjectField<dynamic, dynamic> get acknowledge => GraphQLObjectField(
+    'joinerReviewAcknowledge',
+    graphQLBoolean.nonNullable(),
+    arguments: [_proposalIds.field, _ownerIds.field],
+    resolve: (_, args) => _case.acknowledgeJoinerReview(
+      userId: getCredentials(args).sub,
+      proposalIds: _proposalIds.fromArgsNonNullable(args).toSet(),
+      ownerIds: _ownerIds.fromArgsNonNullable(args).toSet(),
+    ),
   );
 
   GraphQLObjectField<dynamic, dynamic> get answer => GraphQLObjectField(

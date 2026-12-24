@@ -47,15 +47,43 @@ COALESCE(
   }) async {
     final rows = await _database.customWriteReturning(
       r'''
-INSERT INTO public.user_privacy_setting (user_id, enabled)
-VALUES ($1, $2)
-ON CONFLICT (user_id) DO UPDATE SET enabled = EXCLUDED.enabled
+INSERT INTO public.user_privacy_setting (user_id, enabled, explainer_dismissed)
+VALUES ($1, $2, true)
+ON CONFLICT (user_id) DO UPDATE
+SET enabled = EXCLUDED.enabled, explainer_dismissed = true
 RETURNING enabled
 ''',
       variables: [Variable.withString(userId), Variable.withBool(enabled)],
     );
     return rows.single.read<bool>('enabled');
   }
+
+  @override
+  Future<bool> isExplainerDismissedForAccount(String userId) async {
+    final row = await _database
+        .customSelect(
+          r'''
+SELECT COALESCE(
+  (SELECT explainer_dismissed FROM public.user_privacy_setting WHERE user_id = $1),
+  false
+) AS dismissed
+''',
+          variables: [Variable.withString(userId)],
+        )
+        .getSingle();
+    return row.read<bool>('dismissed');
+  }
+
+  @override
+  Future<void> dismissExplainerForAccount(String userId) =>
+      _database.customStatement(
+        r'''
+INSERT INTO public.user_privacy_setting (user_id, enabled, explainer_dismissed)
+VALUES ($1, true, true)
+ON CONFLICT (user_id) DO UPDATE SET explainer_dismissed = true
+''',
+        [userId],
+      );
 
   @override
   Future<ContactCheckAnswer?> checkEmail(

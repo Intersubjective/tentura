@@ -11,6 +11,12 @@ import 'package:tentura/data/service/remote_api_client/realtime_transport_status
 import 'package:tentura/data/service/remote_api_client/remote_api_client_base.dart';
 import 'package:tentura/data/service/remote_api_client/remote_api_client_ws.dart';
 
+import 'package:tentura/data/service/invalidation_service.dart';
+import 'package:tentura/domain/entity/realtime/realtime_catch_up.dart';
+import 'package:tentura/domain/entity/realtime/realtime_connection_status.dart';
+import 'package:tentura/domain/use_case/realtime_sync_case.dart';
+import 'package:tentura/ui/bloc/realtime_status_cubit.dart';
+
 const _accountA = 'account-a';
 const _accountB = 'account-b';
 
@@ -164,6 +170,71 @@ void main() {
         ),
       );
     });
+
+    test(
+      'A paused socket outage survives auth failures and a socket rebuild until catch-up',
+      () async {
+        final factory = _FakeRealtimeSocketFactory();
+        final client = _TestRealtimeClient(factory);
+        addTearDown(client.close);
+        final realtime = InvalidationService.forTesting(
+          const Stream.empty(),
+          transportStatuses: client.realtimeTransportStatus,
+        );
+        addTearDown(realtime.dispose);
+        final status = RealtimeStatusCubit.forTesting(
+          RealtimeSyncCase(realtime),
+          pausedDelay: const Duration(milliseconds: 20),
+        );
+        addTearDown(status.close);
+        final catchUps = <RealtimeCatchUp>[];
+        addTearDown(realtime.catchUps.listen(catchUps.add).cancel);
+        await client.setAuth(
+          seed: _seed,
+          authTokenFetcher: (_, _) async => _credentials(_accountA),
+        );
+        await client.bindRealtimeAccount(_accountA);
+        final first = factory.sockets.single
+          ..addConnection(RealtimeSocketConnectionState.connected);
+        await _waitUntil(() => first.sent.isNotEmpty);
+        _acceptAuthentication(first);
+        await _waitUntil(
+          () => status.state.phase == RealtimeConnectionPhase.authenticated,
+        );
+        // The episode starts after the initial handshake. Slow first sign-in
+        // can show its own notice, but it does not have a reconnect catch-up.
+        final states = <RealtimeStatusState>[];
+        addTearDown(status.stream.listen(states.add).cancel);
+        first.addConnection(RealtimeSocketConnectionState.disconnected);
+        await _waitUntil(() => status.state.showPausedBanner);
+        first.addConnection(RealtimeSocketConnectionState.reconnected);
+        for (var attempt = 2; attempt <= 4; attempt++) {
+          await _waitUntil(() => first.sent.length >= attempt);
+          first.addMessage(jsonEncode({'error': 'invalid token'}));
+        }
+        await _waitUntil(() => factory.sockets.length == 2);
+        final replacement = factory.sockets.last
+          ..addConnection(RealtimeSocketConnectionState.connected);
+        await _waitUntil(() => replacement.sent.isNotEmpty);
+        final duringRebuild = states
+            .skipWhile((s) => !s.showPausedBanner)
+            .toList();
+        expect(duringRebuild, isNotEmpty);
+        expect(duringRebuild.every((s) => s.showPausedBanner), isTrue);
+        expect(catchUps, isEmpty);
+
+        _acceptAuthentication(replacement);
+        await _waitUntil(
+          () => status.state.phase == RealtimeConnectionPhase.authenticated,
+        );
+        expect(catchUps, isEmpty, reason: 'The auth frame is not the catch-up');
+        expect(status.state.showPausedBanner, isTrue);
+        await _waitUntil(() => catchUps.isNotEmpty);
+        await _waitUntil(() => status.state.showBackOnlineBanner);
+        expect(status.state.showPausedBanner, isFalse);
+        expect(catchUps, hasLength(1));
+      },
+    );
 
     test('replaces a socket whose connection stream terminates', () async {
       final factory = _FakeRealtimeSocketFactory();

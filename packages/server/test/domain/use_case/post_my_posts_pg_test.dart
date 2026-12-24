@@ -11,7 +11,7 @@ import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura_server/api/controllers/graphql/input/_input_types.dart';
 import 'package:tentura_server/api/controllers/graphql/query/query_post.dart';
 import 'package:tentura_server/consts.dart'
-    show kAvatarPlaceholderUrl, kImageExt, kImageServer, kImagesPath;
+    show kAvatarPlaceholderUrl, kImageExt, kPathImageDownload;
 import 'package:tentura_server/data/database/migration/_migrations.dart';
 import 'package:tentura_server/data/database/tentura_db.dart'
     hide isNotNull, isNull;
@@ -238,7 +238,7 @@ Future<void> main() async {
       ''');
         expect(
           (await authorDraft()).rootImageUrl,
-          '$kImageServer/$kImagesPath/$_member/00000000-0000-0000-0000-000000000011.$kImageExt',
+          '$kPathImageDownload/$_member/00000000-0000-0000-0000-000000000011.$kImageExt',
         );
       },
     );
@@ -644,6 +644,88 @@ Future<void> main() async {
       expect(await posts.myPosts(_stranger), isEmpty);
     },
   );
+
+  group('myPosts counts only root attachments and preserves their order', () {
+    const first = '00000000-0000-0000-0000-000000000034';
+    const second = '00000000-0000-0000-0000-000000000031';
+    const third = '00000000-0000-0000-0000-000000000033';
+    const fourth = '00000000-0000-0000-0000-000000000032';
+    const reply = '00000000-0000-0000-0000-000000000035';
+    const preview = [
+      '$kPathImageDownload/$_member/$first.$kImageExt',
+      '$kPathImageDownload/$_author/$second.$kImageExt',
+      '$kPathImageDownload/$_author/$third.$kImageExt',
+    ];
+
+    Future<void> attachPhotos() async {
+      // Neither insertion order nor image ids follow attachment positions.
+      await writer.execute('''
+        INSERT INTO public.image (id, author_id) VALUES
+          ('$first', '$_member'), ('$second', '$_author'),
+          ('$third', '$_author'), ('$fourth', '$_author'), ('$reply', '$_author')
+      ''');
+      await writer.execute('''
+        INSERT INTO public.beacon_room_message_attachment
+          (id, message_id, kind, image_id, position) VALUES
+          ('Aphoto1', 'Mpostsroot001', 1, '$fourth', 4),
+          ('Aphoto2', 'Mpostsroot001', 1, '$second', 2),
+          ('Aphoto3', 'Mpostsroot001', 1, '$first', 1),
+          ('Aphoto4', 'Mpostsroot001', 1, '$third', 3),
+          ('Aphoto5', 'Mpostslast001', 1, '$reply', 0)
+      ''');
+    }
+
+    Future<void> expectPreview(List<String> urls, int total) async {
+      final post = (await posts.myPosts(_member)).single;
+      expect(post.id, _post);
+      expect(post.rootImageUrl, urls.firstOrNull);
+      expect(post.rootImageUrls, urls);
+      expect(post.rootImageCount, total);
+    }
+
+    test(
+      'myPosts previews three in order and counts all four, not replies',
+      () async {
+        await attachPhotos();
+        await expectPreview(preview, 4);
+      },
+    );
+
+    test(
+      'myPosts returns an empty list and zero for a text-only post',
+      () => expectPreview(const [], 0),
+    );
+
+    test(
+      'GraphQL serves the cover, ordered previews and uncapped total together',
+      () async {
+        await attachPhotos();
+        final graphQL = GraphQL(
+          GraphQLSchema(
+            queryType: GraphQLObjectType('Query', null)
+              ..fields.addAll(QueryPost(postCase: posts).all),
+          ),
+        );
+        final response = await graphQL.parseAndExecute(
+          '{ myPosts { id rootImageUrl rootImageUrls rootImageCount } }',
+          globalVariables: {
+            kGlobalInputQueryJwt: const JwtEntity(sub: _member),
+          },
+        );
+        expect(response, {
+          'myPosts': [
+            {
+              'id': _post,
+              'rootImageUrl': preview.first,
+              'rootImageUrls': preview,
+              'rootImageCount': 4,
+            },
+          ],
+        });
+      },
+    );
+  });
+
   test(
     'conversation image comes from root attachments in position order',
     () async {
@@ -663,7 +745,7 @@ INSERT INTO public.beacon_room_message_attachment
       final post = (await posts.myPosts(_member)).single;
       expect(
         post.rootImageUrl,
-        '$kImageServer/$kImagesPath/$_member/00000000-0000-0000-0000-000000000001.$kImageExt',
+        '$kPathImageDownload/$_member/00000000-0000-0000-0000-000000000001.$kImageExt',
       );
       expect(await posts.myPosts(_stranger), isEmpty);
     },
@@ -702,7 +784,7 @@ INSERT INTO public.beacon_room_message_attachment
     final post = (await posts.myPosts(_member)).single;
     expect(
       post.authorAvatar,
-      '$kImageServer/$kImagesPath/$_author/$image.$kImageExt',
+      '$kPathImageDownload/$_author/$image.$kImageExt',
     );
   });
   test('blocks in either direction hide the Post', () async {

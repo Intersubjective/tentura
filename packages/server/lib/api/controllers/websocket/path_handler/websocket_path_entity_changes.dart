@@ -219,6 +219,7 @@ base mixin WebsocketPathEntityChanges on WebsocketSessionHandlerBase {
     'body': snapshot.body,
     'createdAt': snapshot.createdAt.toUtc().toIso8601String(),
     'editedAt': snapshot.editedAt?.toUtc().toIso8601String(),
+    'viaAgent': snapshot.viaAgent,
     'mentions': snapshot.mentions,
     'mentionSpans': snapshot.mentionSpans,
     'threadItemId': snapshot.threadItemId,

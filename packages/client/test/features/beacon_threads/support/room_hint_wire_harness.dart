@@ -14,6 +14,7 @@ import 'package:http/testing.dart';
 
 import 'package:tentura/data/service/invalidation_service.dart';
 import 'package:tentura/data/service/remote_api_service.dart';
+import 'package:tentura/domain/entity/beacon_participant.dart';
 import 'package:tentura/domain/entity/room_message.dart';
 import 'package:tentura/domain/entity/room_read_watermark.dart';
 import 'package:tentura/env.dart';
@@ -42,6 +43,20 @@ final class RoomHintWireServer {
   /// `RoomMessageList` rows, as the server's `v2_RoomMessageRow` type.
   List<Map<String, dynamic>> messageRows = [];
 
+  /// The viewer's Post row, shared by the feed and the single-Post read.
+  Map<String, dynamic>? postSummaryRow;
+
+  /// The optional Post beacon row, including its canonical root message ID.
+  Map<String, dynamic>? postBeaconRow;
+
+  Future<http.Response> Function(Uri)? imageDownload;
+
+  /// A raw RoomMessageList response for a failed read. Clear it to recover.
+  Map<String, dynamic>? messageListFailure;
+
+  /// Optional raw response for the parallel BeaconParticipantList read.
+  Map<String, dynamic>? participantListResponse;
+
   final messageTargets = <String, Map<String, dynamic>>{};
   final messageTargetResponses = <String, Map<String, dynamic>>{};
   final requestedMessageTargetIds = <String>[];
@@ -53,6 +68,9 @@ final class RoomHintWireServer {
   final queried = <String>[];
 
   Future<http.Response> serve(http.Request request) async {
+    if (imageDownload case final download? when request.method == 'GET') {
+      return download(request.url);
+    }
     if (request.url.path.endsWith('/session/access-token')) {
       return _json({
         'subject': roomHintWireViewerId,
@@ -62,8 +80,32 @@ final class RoomHintWireServer {
     }
     final body = jsonDecode(request.body) as Map<String, dynamic>;
     final query = body['query'] as String? ?? '';
+    if (postBeaconRow case final row?
+        when body['operationName'] == 'BeaconFetchById') {
+      queried.add('BeaconFetchById');
+      return _json({
+        'data': {'beacon_by_pk': row, 'blocked_request_author': <Object>[]},
+      });
+    }
+    if (postSummaryRow case final row?) {
+      switch (body['operationName']) {
+        case 'MyPosts':
+          queried.add('MyPosts');
+          return _json({
+            'data': {
+              'myPosts': [row],
+            },
+          });
+        case 'PostSummary':
+          queried.add('PostSummary');
+          return _json({
+            'data': {'postSummary': row},
+          });
+      }
+    }
     if (query.contains('RoomMessageList(')) {
       queried.add('RoomMessageList');
+      if (messageListFailure case final response?) return _json(response);
       return _json({
         'data': {
           'RoomMessageList': [
@@ -71,6 +113,15 @@ final class RoomHintWireServer {
           ],
         },
       });
+    }
+    if (query.contains('BeaconParticipantList(')) {
+      queried.add('BeaconParticipantList');
+      return _json(
+        participantListResponse ??
+            {
+              'data': {'BeaconParticipantList': <Object>[]},
+            },
+      );
     }
     if (query.contains('roomMessageTarget(')) {
       queried.add('roomMessageTarget');
@@ -131,6 +182,7 @@ Map<String, dynamic> roomHintWireMessageRow({
   String? pollDataJson,
 }) => {
   '__typename': 'v2_RoomMessageRow',
+  'viaAgent': false,
   'id': id,
   'beaconId': kRoomCubitFakeBeaconId,
   'authorId': authorId,
@@ -273,15 +325,24 @@ final class RoomHintWire {
 /// watermarks come from the real [BeaconThreadsRepository], so a hint and the
 /// refetch it triggers run exactly as in production.
 class RoomOverRealHintWireRepository extends FakeBeaconThreadsRepository {
-  RoomOverRealHintWireRepository(this._real)
-    : super(userId: roomHintWireViewerId);
+  RoomOverRealHintWireRepository(
+    this._real, {
+    this.participantsOverWire = false,
+  }) : super(userId: roomHintWireViewerId);
 
   final BeaconThreadsRepository _real;
+  final bool participantsOverWire;
   final messageTargetResults = <RoomMessage?>[];
 
   @override
   Stream<BeaconRoomInvalidation> get beaconRoomInvalidations =>
       _real.beaconRoomInvalidations;
+
+  @override
+  Future<List<BeaconParticipant>> fetchParticipants(String beaconId) =>
+      participantsOverWire
+      ? _real.fetchParticipants(beaconId)
+      : super.fetchParticipants(beaconId);
 
   @override
   Future<List<RoomMessage>> fetchMessages({

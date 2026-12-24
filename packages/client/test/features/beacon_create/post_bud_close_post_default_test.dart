@@ -18,6 +18,7 @@ import 'package:tentura/features/forward/ui/widget/forward_recipient_picker.dart
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 
+import '../../support/phone_surface.dart';
 import 'post_bud_fakes.dart';
 
 final _en = lookupL10n(const Locale('en'));
@@ -38,8 +39,15 @@ Future<BudScreen> _openInviteStep(
   WidgetTester tester,
   BudHarness h, {
   bool expectLoaded = true,
+  Locale locale = const Locale('en'),
+  Size surface = const Size(800, 1600),
 }) async {
-  final screen = await pumpBudCreateScreen(tester, h);
+  final screen = await pumpBudCreateScreen(
+    tester,
+    h,
+    locale: locale,
+    surface: surface,
+  );
   await tester.tap(find.byKey(const Key('PostBud.NextButton')));
   await settleBud(tester);
   if (expectLoaded) {
@@ -70,6 +78,88 @@ Future<void> _submit(WidgetTester tester) async {
 }
 
 void main() {
+  group('The close-Post notice follows the author’s choice', () {
+    for (final (language, post, closed, creation, open) in [
+      (
+        'en',
+        r'\bpost\b',
+        r'will (?:be )?clos(?:e|ed)\b|\bcloses?\b',
+        r'\b(?:request\b.*\bcreat\w*|creat\w*\b.*\brequest)\b',
+        r'(?:stays?|remains?|keeps?|left|leave|leaves)\b.*\bopen\b|will not (?:be )?clos',
+      ),
+      (
+        'ru',
+        'пост',
+        'будет закрыт|закроется|закроет',
+        'запрос.*созда|созда.*запрос',
+        '(?:останется|остаётся|остав[а-яё]+).*открыт|не (?:будет закрыт|закроется)',
+      ),
+    ]) {
+      testWidgets(
+        'the source Post closes or stays open as toggled ($language)',
+        (
+          tester,
+        ) async {
+          final h = BudHarness();
+          h.port.candidates = [
+            budCandidate('a', pretick: true),
+            budCandidate('b', pretick: true),
+          ];
+          await _openInviteStep(
+            tester,
+            h,
+            locale: Locale(language),
+            surface: kPhoneSurface,
+          );
+          final step = find.byKey(const Key('PostBud.InviteStep'));
+          final checkbox = find.byKey(const Key('PostBud.ClosePost'));
+          List<String> visibleCopy() => tester
+              .widgetList<Text>(
+                find.descendant(of: step, matching: find.byType(Text)),
+              )
+              .map((text) => text.data ?? text.textSpan?.toPlainText() ?? '')
+              .toList();
+          Future<void> toggle() async {
+            await tester.ensureVisible(checkbox);
+            await tester.tap(checkbox);
+            await settleBud(tester, rounds: 4);
+          }
+
+          Matcher words(String pattern) =>
+              matches(RegExp(pattern, caseSensitive: false));
+          final saysClosed = allOf(
+            words(post),
+            words(closed),
+            words(creation),
+            isNot(words(open)),
+          );
+          final saysOpen = allOf(words(post), words(open));
+
+          expect(tester.widget<CheckboxListTile>(checkbox).value, isTrue);
+          final tickedCopy = visibleCopy();
+          await toggle();
+          expect(tester.widget<CheckboxListTile>(checkbox).value, isFalse);
+          final untickedCopy = visibleCopy();
+          await toggle();
+          expect(tester.widget<CheckboxListTile>(checkbox).value, isTrue);
+          final retickedCopy = visibleCopy();
+          expect(tester.takeException(), isNull);
+          expect(
+            [tickedCopy, untickedCopy, retickedCopy],
+            [
+              allOf(anyElement(saysClosed), isNot(anyElement(saysOpen))),
+              allOf(anyElement(saysOpen), isNot(anyElement(saysClosed))),
+              allOf(anyElement(saysClosed), isNot(anyElement(saysOpen))),
+            ],
+            reason:
+                'The notice must describe closing on Request creation, '
+                'keeping the Post open, then closing on creation again.',
+          );
+        },
+      );
+    }
+  });
+
   group('close-Post default follows the whole effective membership', () {
     testWidgets(
       'off when a member who is not invitable would be left outside the bud',

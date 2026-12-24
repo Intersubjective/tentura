@@ -12,5 +12,6 @@ abstract interface class ClosureReminderSweepPort {
   Future<int> writeStaleRequestReminders({
     required DateTime now,
     required String weekKey,
+    String? beaconId,
   });
 }

@@ -43,9 +43,8 @@ class MyWorkLastEventBody extends StatefulWidget {
   final String currentUserId;
   final bool muted;
 
-  /// Inset every form of the line to the card's text keyline (the title and
-  /// the ⚑ row's text). Without it only the attribution-only form is inset,
-  /// and a full event line started under the header tile.
+  /// Standalone previews align with the title. Inside a HUD row the lead
+  /// column already supplies the inset.
   final bool alignToCardKeyline;
 
   @override
@@ -232,8 +231,7 @@ class _EventLineBody extends StatelessWidget {
         softWrap: true,
       ),
     );
-    if (!attributionOnly && !alignToCardKeyline) return line;
-    // Aligned with the ⚑ row's text: the card keyline its lead column uses.
+    if (!alignToCardKeyline) return line;
     return Padding(
       padding: EdgeInsets.only(left: tt.avatarSize + tt.avatarTextGap),
       child: line,

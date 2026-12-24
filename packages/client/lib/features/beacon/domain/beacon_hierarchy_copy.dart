@@ -4,3 +4,8 @@ const beaconChildCommandConflictCopy = (
   en: "Couldn't submit this request. Please try again.",
   ru: 'Не удалось отправить запрос. Попробуйте ещё раз.',
 );
+
+const postCloseForbiddenErrorCopy = (
+  en: 'Only the author of the post can close it',
+  ru: 'Закрыть пост может только его автор',
+);

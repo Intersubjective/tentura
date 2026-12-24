@@ -1,5 +1,5 @@
-// #1067 — one card-relative age on Activity and History feed rows; history
-// naming. Real path: wire invite-accepted receipts → AttentionRepository.
+// Activity uses the compact card age; Notification History keeps the full
+// relative label. Real path: wire invite-accepted receipts → AttentionRepository.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -129,13 +129,18 @@ void main() {
     expect(ru.notificationHistoryScreenTitle, 'История');
   });
 
-  test('wire invite-accepted rows map with v2 shapes', () async {
+  testWidgets('wire invite shows the under-week age', (tester) async {
+    await usePhoneSurface(tester);
+    final receipts = <AttentionReceipt>[];
     final sent = <WireSent>[];
     final items = [
-      _wireInvite(1, _now.subtract(const Duration(hours: 1)).toIso8601String()),
+      _wireInvite(
+        1,
+        _now.subtract(const Duration(days: 6, hours: 23)).toIso8601String(),
+      ),
       _wireInvite(2, _now.subtract(const Duration(hours: 2)).toIso8601String()),
     ];
-    await withRemoteWire(
+    Future<void> fetch() => withRemoteWire(
       {
         'AttentionFeed': {
           '__typename': 'query_root',
@@ -160,90 +165,141 @@ void main() {
           view: AttentionView.all,
           surface: AttentionSurface.activity,
         );
-        expect(page.page.items, hasLength(2));
+        receipts.addAll(page.page.items);
         expect(
           page.page.items.map((r) => r.presentationKey),
           everyElement('invite_accepted'),
         );
       },
     );
-  });
-
-  testWidgets('375×667 RU: Activity and History rows show the same ages', (
-    tester,
-  ) async {
-    await usePhoneSurface(tester);
-    final ru = L10nRu();
-    final receipt = _inviteAccepted(id: 'a', age: const Duration(hours: 1));
-
-    final ageText = ru.relativeTimeCompactHours(1);
-
+    await tester.runAsync(fetch);
+    expect(receipts, hasLength(2));
     await _pumpTile(
       tester,
-      receipt: receipt,
+      receipt: receipts.first,
       activityRow: true,
       locale: const Locale('ru'),
     );
-    expect(find.text(ageText), findsOneWidget);
-
-    await _pumpTile(
-      tester,
-      receipt: receipt,
-      activityRow: false,
-      locale: const Locale('ru'),
-    );
-    expect(find.text(ageText), findsOneWidget);
-    expect(find.textContaining(' назад'), findsNothing);
-    expect(
-      cardRelativeAgeSpoken(
-        when: receipt.createdAt,
-        now: _now.toLocal(),
-        l10n: ru,
-      ),
-      ru.relativeTimeSpokenHours(1),
-    );
+    expect(find.text('6 дн.'), findsOneWidget);
   });
 
-  testWidgets('375×667 RU: three invite receipts read 1 ч, 2 ч, 3 ч', (
-    tester,
-  ) async {
-    await usePhoneSurface(tester);
-    final ru = L10nRu();
-    final receipts = [
-      _inviteAccepted(id: '1', age: const Duration(hours: 1)),
-      _inviteAccepted(id: '2', age: const Duration(hours: 2)),
-      _inviteAccepted(id: '3', age: const Duration(hours: 3)),
-    ];
+  testWidgets(
+    'History places the seven-minute age beside the headline and overflow',
+    (
+      tester,
+    ) async {
+      const locale = Locale('en');
+      await _pumpTile(
+        tester,
+        receipt: _inviteAccepted(id: 'a', age: const Duration(minutes: 7))
+            .copyWith(
+              title: 'Invitation accepted',
+            ),
+        activityRow: false,
+        locale: locale,
+      );
+      final headline = find.text('Invitation accepted');
+      final age = find.text('7m ago');
+      final overflow = find.byIcon(Icons.more_vert);
+      expect(headline, findsOneWidget);
+      expect(overflow, findsOneWidget);
+      expect(find.byType(TenturaDismissButton), findsNothing);
+      expect(find.byIcon(Icons.close), findsNothing);
+      expect(find.byIcon(Icons.chevron_right), findsNothing);
+      expect(find.textContaining('waiting for your answer'), findsNothing);
+      expect(age, findsOneWidget);
+      expect(
+        tester.getCenter(age).dy,
+        closeTo(tester.getCenter(headline).dy, 2),
+      );
+      expect(
+        tester.getTopLeft(age).dx,
+        greaterThan(tester.getTopLeft(headline).dx),
+      );
+    },
+  );
 
-    await tester.pumpWidget(
-      MaterialApp(
+  testWidgets(
+    '375×667 RU: Activity uses the compact age and History says how long ago',
+    (
+      tester,
+    ) async {
+      await usePhoneSurface(tester);
+      final ru = L10nRu();
+      final receipt = _inviteAccepted(id: 'a', age: const Duration(hours: 1));
+
+      final ageText = ru.relativeTimeCompactHours(1);
+
+      await _pumpTile(
+        tester,
+        receipt: receipt,
+        activityRow: true,
         locale: const Locale('ru'),
-        theme: TenturaTheme.light(),
-        localizationsDelegates: L10n.localizationsDelegates,
-        supportedLocales: L10n.supportedLocales,
-        home: TenturaResponsiveScope(
-          child: Scaffold(
-            body: ListView(
-              children: [
-                for (final receipt in receipts)
-                  UpdatesFeedTile(
-                    receipt: receipt,
-                    onTap: () {},
-                    onMarkSeen: () {},
-                    onMarkUnseen: () {},
-                    activityRow: false,
-                  ),
-              ],
+      );
+      expect(find.text(ageText), findsOneWidget);
+
+      await _pumpTile(
+        tester,
+        receipt: receipt,
+        activityRow: false,
+        locale: const Locale('ru'),
+      );
+      expect(find.text(ru.relativeTimeHoursAgo(1)), findsOneWidget);
+      expect(find.text(ageText), findsNothing);
+      expect(
+        cardRelativeAgeSpoken(
+          when: receipt.createdAt,
+          now: _now.toLocal(),
+          l10n: ru,
+        ),
+        ru.relativeTimeSpokenHours(1),
+      );
+    },
+  );
+
+  testWidgets(
+    '375×667 RU: three History receipts show their distinct ages in full',
+    (
+      tester,
+    ) async {
+      await usePhoneSurface(tester);
+      final ru = L10nRu();
+      final receipts = [
+        _inviteAccepted(id: '1', age: const Duration(hours: 1)),
+        _inviteAccepted(id: '2', age: const Duration(hours: 2)),
+        _inviteAccepted(id: '3', age: const Duration(hours: 3)),
+      ];
+
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('ru'),
+          theme: TenturaTheme.light(),
+          localizationsDelegates: L10n.localizationsDelegates,
+          supportedLocales: L10n.supportedLocales,
+          home: TenturaResponsiveScope(
+            child: Scaffold(
+              body: ListView(
+                children: [
+                  for (final receipt in receipts)
+                    UpdatesFeedTile(
+                      receipt: receipt,
+                      onTap: () {},
+                      onMarkSeen: () {},
+                      onMarkUnseen: () {},
+                      activityRow: false,
+                    ),
+                ],
+              ),
             ),
           ),
         ),
-      ),
-    );
-    await tester.pump();
+      );
+      await tester.pump();
 
-    expect(find.text(ru.relativeTimeCompactHours(1)), findsOneWidget);
-    expect(find.text(ru.relativeTimeCompactHours(2)), findsOneWidget);
-    expect(find.text(ru.relativeTimeCompactHours(3)), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
+      expect(find.text(ru.relativeTimeHoursAgo(1)), findsOneWidget);
+      expect(find.text(ru.relativeTimeHoursAgo(2)), findsOneWidget);
+      expect(find.text(ru.relativeTimeHoursAgo(3)), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

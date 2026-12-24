@@ -16,27 +16,26 @@ import 'own_paused_chip.dart';
 /// sets it apart from the destinations, the avatar sits in the same 56×32
 /// indicator slot as their icons (filled while the profile is open), and the
 /// label follows the rail's label metrics — the person's name beside the
-/// avatar on an extended rail, «Профиль» under it on a collapsed one. Tap,
-/// long-press and secondary click open the unified account menu (#1079).
+/// avatar on an extended rail, «Профиль» under it on a collapsed one.
+/// On short rails a tap opens Me directly. Long-press and secondary click
+/// open the account menu.
 class HomeRailAccountFooter extends StatelessWidget {
   const HomeRailAccountFooter({
     required this.extended,
     required this.selected,
     required this.onPressed,
+    required this.tapOpensProfile,
     super.key,
   });
 
   static const footerKey = Key('home-rail-account');
 
-  /// Material rail widths and indicator size (NavigationRail defaults).
-  static const _railWidth = 80.0;
-  static const _extendedRailWidth = 256.0;
-  static const _indicatorSize = Size(56, 32);
-
   final bool extended;
   final bool selected;
 
-  /// Used when account DI is missing (tests): opens profile / Me tab.
+  final bool tapOpensProfile;
+
+  /// Opens the Me tab.
   final VoidCallback onPressed;
 
   @override
@@ -50,6 +49,7 @@ class HomeRailAccountFooter extends StatelessWidget {
         selected: selected,
         name: '',
         hasAccount: false,
+        tapOpensProfile: true,
         onActivate: onPressed,
       );
     }
@@ -61,6 +61,7 @@ class HomeRailAccountFooter extends StatelessWidget {
         selected: selected,
         name: profile.shownName.trim(),
         hasAccount: true,
+        tapOpensProfile: tapOpensProfile,
         onActivate: onPressed,
       ),
     );
@@ -73,6 +74,7 @@ class _RailAccountBody extends StatelessWidget {
     required this.selected,
     required this.name,
     required this.hasAccount,
+    required this.tapOpensProfile,
     required this.onActivate,
   });
 
@@ -80,6 +82,7 @@ class _RailAccountBody extends StatelessWidget {
   final bool selected;
   final String name;
   final bool hasAccount;
+  final bool tapOpensProfile;
   final VoidCallback onActivate;
 
   @override
@@ -87,76 +90,53 @@ class _RailAccountBody extends StatelessWidget {
     final l10n = L10n.of(context)!;
     final tt = context.tt;
 
-    if (!hasAccount) {
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SizedBox(
-            width: extended
-                ? HomeRailAccountFooter._extendedRailWidth
-                : HomeRailAccountFooter._railWidth,
-            child: Divider(
-              height: tt.cardGap * 2,
-              indent: tt.cardGap,
-              endIndent: tt.cardGap,
-            ),
-          ),
-          _RailAccountVisual(
-            extended: extended,
-            selected: selected,
-            name: name,
-            footerKey: HomeRailAccountFooter.footerKey,
-            semanticsLabel: name.isEmpty
-                ? l10n.profile
-                : '${l10n.profile}, $name',
-            onActivate: onActivate,
-          ),
-        ],
+    Widget visual({VoidCallback? openMenu, bool menuOpen = false}) {
+      final useMenu = openMenu != null && !tapOpensProfile;
+      return _RailAccountVisual(
+        extended: extended,
+        selected: selected,
+        name: name,
+        footerKey: HomeRailAccountFooter.footerKey,
+        semanticsLabel: name.isEmpty ? l10n.profile : '${l10n.profile}, $name',
+        semanticsHint: useMenu ? l10n.semanticsAccountMenuHint : null,
+        menuOpen: useMenu ? menuOpen : null,
+        onActivate: useMenu ? openMenu : onActivate,
+        onOpenMenu: openMenu,
       );
     }
 
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Padding(
-          padding: EdgeInsets.symmetric(horizontal: tt.cardGap),
-          child: OwnPausedChip(iconOnly: !extended),
-        ),
+        if (hasAccount)
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: tt.cardGap),
+            child: OwnPausedChip(iconOnly: !extended),
+          ),
         SizedBox(
-          width: extended
-              ? HomeRailAccountFooter._extendedRailWidth
-              : HomeRailAccountFooter._railWidth,
+          width: extended ? tt.extendedRailWidth : tt.railWidth,
           child: Divider(
             height: tt.cardGap * 2,
             indent: tt.cardGap,
             endIndent: tt.cardGap,
           ),
         ),
-        MenuAnchor(
-          menuChildren: buildAccountMenuChildren(context),
-          builder: (context, controller, _) {
-            void openMenu() {
-              if (controller.isOpen) {
-                controller.close();
-              } else {
-                controller.open();
-              }
-            }
-
-            return _RailAccountVisual(
-              extended: extended,
-              selected: selected,
-              name: name,
-              footerKey: HomeRailAccountFooter.footerKey,
-              semanticsLabel: name.isEmpty
-                  ? l10n.profile
-                  : '${l10n.profile}, $name',
-              semanticsHint: l10n.semanticsAccountMenuHint,
-              menuOpenBuilder: (_) => controller.isOpen,
-              onActivate: openMenu,
-            );
-          },
-        ),
+        if (hasAccount)
+          MenuAnchor(
+            menuChildren: buildAccountMenuChildren(context),
+            builder: (context, controller, _) => visual(
+              menuOpen: controller.isOpen,
+              openMenu: () {
+                if (controller.isOpen) {
+                  controller.close();
+                } else {
+                  controller.open();
+                }
+              },
+            ),
+          )
+        else
+          visual(),
       ],
     );
   }
@@ -172,7 +152,8 @@ class _RailAccountVisual extends StatelessWidget {
     required this.semanticsLabel,
     required this.onActivate,
     this.semanticsHint,
-    this.menuOpenBuilder,
+    this.menuOpen,
+    this.onOpenMenu,
   });
 
   final bool extended;
@@ -181,12 +162,9 @@ class _RailAccountVisual extends StatelessWidget {
   final Key footerKey;
   final String semanticsLabel;
   final String? semanticsHint;
-  final bool Function(BuildContext)? menuOpenBuilder;
+  final bool? menuOpen;
+  final VoidCallback? onOpenMenu;
   final VoidCallback onActivate;
-
-  static const _railWidth = HomeRailAccountFooter._railWidth;
-  static const _extendedRailWidth = HomeRailAccountFooter._extendedRailWidth;
-  static const _indicatorSize = HomeRailAccountFooter._indicatorSize;
 
   @override
   Widget build(BuildContext context) {
@@ -200,8 +178,8 @@ class _RailAccountVisual extends StatelessWidget {
 
     final avatar = AccountNavBarAvatar(selected: selected);
     final indicator = Container(
-      width: _indicatorSize.width,
-      height: _indicatorSize.height,
+      width: tt.navIndicatorSize.width,
+      height: tt.navIndicatorSize.height,
       alignment: Alignment.center,
       decoration: ShapeDecoration(
         shape: const StadiumBorder(),
@@ -216,12 +194,12 @@ class _RailAccountVisual extends StatelessWidget {
 
     final Widget body = extended
         ? SizedBox(
-            width: _extendedRailWidth,
+            width: tt.extendedRailWidth,
             height: kMinInteractiveDimension + tt.tightGap,
             child: Row(
               children: [
                 SizedBox(
-                  width: _railWidth,
+                  width: tt.railWidth,
                   child: Center(child: indicator),
                 ),
                 Expanded(
@@ -253,13 +231,11 @@ class _RailAccountVisual extends StatelessWidget {
             ),
           );
 
-    final menuOpen = menuOpenBuilder?.call(context) ?? false;
-
     return Semantics(
       container: true,
       button: true,
       selected: selected,
-      expanded: menuOpenBuilder != null ? menuOpen : null,
+      expanded: menuOpen,
       label: semanticsLabel,
       hint: semanticsHint,
       child: Tooltip(
@@ -268,8 +244,8 @@ class _RailAccountVisual extends StatelessWidget {
         child: InkWell(
           key: footerKey,
           onTap: onActivate,
-          onLongPress: onActivate,
-          onSecondaryTap: onActivate,
+          onLongPress: onOpenMenu ?? onActivate,
+          onSecondaryTap: onOpenMenu ?? onActivate,
           customBorder: const StadiumBorder(),
           child: ExcludeSemantics(child: body),
         ),

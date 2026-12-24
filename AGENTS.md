@@ -35,9 +35,9 @@ plugin). See `DEVELOPMENT.md` and `DEV_GUIDELINES.md`.
   3. Use or extend what you find (a parameter, a slot, a named constructor) instead of writing a parallel widget. A new class is allowed only when nothing fits: build it from design-system primitives, and say in its doc comment which existing widget you checked and why it did not fit. A thin feature widget that composes a design-system component and adds behaviour (not a second look) is fine.
   Why: the redesign restyles design-system components once; every private copy is left behind and drifts.
 - **Never edit generated files** (`*.g.dart`, `*.freezed.dart`, `*.gr.dart`, `*.config.dart`, `*.schema.dart`); run codegen instead.
-- **Search ladder:** known path → Read; semantic → Serena MCP; then Grep/Glob.
+- **Search ladder:** known path → Read; then Grep/Glob (and `scripts/ollama_explore.py` for semantic questions). Serena MCP is switched off (2026-12-20: workers never called it); see `.cursor/rules/search-tools.mdc` to bring it back.
 - **Terminology alias:** user-facing **Request** / **discussion** (workspace), **Activity** / «Активность» (home nav branch; `Activity (internally: inbox)` in docs), **thread** / **Discussion** «Обсуждение» (one conversation; the built-in thread, internally General — never General / «Общее» in user-facing copy); internal **Beacon** (`Request (internally: Beacon)` in docs). Never introduce a `Request` domain entity. See `.cursor/rules/terminology.mdc` and `bash scripts/check-user-facing-terminology.sh`.
-- **Client versioning + gate:** user-visible client changes require a semver bump in `packages/client/pubspec.yaml`; when a release forces clients to update, raise `kDefaultMinClientVersion` in `packages/server/lib/env.dart` (see `.cursor/rules/versioning.mdc` and `DEV_GUIDELINES.md` § Client version gate). **Cloud-agent / PR-author branches leave the version lines untouched** — the lander bumps once at merge (avoids rebase conflicts).
+- **Client versioning + gate:** Beads leave the client `version:` line in `packages/client/pubspec.yaml` untouched. The version is bumped once at push time by `scripts/bump_client_version.sh` for the batch. When a release forces clients to update, raise `kDefaultMinClientVersion` in `packages/server/lib/env.dart` (see `.cursor/rules/versioning.mdc` and `DEV_GUIDELINES.md` § Client version gate).
 - **A fix ships complete:** a coverage map of every issue item, a filled sibling matrix, one real-path test, and a 375×667 RU check for UI. An issue QA returned twice is diagnosed (root cause plus evidence) before the next fix. See `.cursor/rules/fix-completeness.mdc`.
 - **No golden tests.** Golden/pixel-comparison tests are disabled project-wide — never write, update or restore them, even if a bead's acceptance criteria ask; use structural widget tests instead. See `.cursor/rules/no-golden-tests.mdc`.
 - **Rooms are General-only — there are no item threads, with one named exception: Request Questions.** Code mentioning `thread_item_id` / `threadItemId` / `_canAccessThread` / item participants is dormant machinery kept on purpose (marked `DORMANT(item-threads)`); the DB guard `beacon_room_message_general_only_guard` rejects every non-General row except a Request's own **Questions** scope (internally the lobby: `coordination_item` kind 7, D1/#526). Questions access is the one server policy `questions_access_levels` (m0254) — never re-implement it, and never let a General-only feature reference a Questions message (DB guard `reject_questions_message_reference`). Never design other features, access rules or reviews around item threads. See #192 and `docs/features/beacon_questions.md`.
@@ -50,6 +50,28 @@ plugin). See `DEVELOPMENT.md` and `DEV_GUIDELINES.md`.
 Orientation and feature specs live under [`docs/`](docs/) — start at [`docs/README.md`](docs/README.md). High-signal: [`docs/Tentura_current_status_quo.md`](docs/Tentura_current_status_quo.md), [`docs/features/beacon_room.md`](docs/features/beacon_room.md).
 
 ## Verify
+
+For localization verification, run `scripts/check-client-l10n.sh` from the repo
+root. Generated Dart localizations are ignored; the check runs `flutter gen-l10n`
+and fails if it changes the tracked diff. Use it instead of checking for a clean
+worktree, since Alloy verifies the task patch before recording it.
+
+Before pushing, run `scripts/prepush_ci_check.sh` on the push branch (base
+`origin/main` by default). It checks the client version, legal pages, CI-shaped
+client test bundles for touched shards, server architecture tests, and the
+`timing`-tagged tests (`run_tests.sh timing-sweep`). Fix any failures before
+pushing.
+
+Widget reuse review: run `python3 scripts/new_widgets_report.py <base-ref>` to see added and removed Widget subclasses and same-role matches.
+
+MCP parity is a CI requirement (`mcp-parity` job, `docs/ci.md`). Run it with
+`scripts/run_with_test_cleanup.sh -- bash -c 'cd packages/server && dart tool/check_mcp_coverage.dart'`
+(add `--static-only` without Postgres). A new row in `docs/plans/mcp-coverage.json`
+needs an existing `testPath` or a `reviewedReason`. An excluded row needs an
+`exclusionReason`. A reviewed removal of a tool is a manifest `removals` entry
+with its `reviewedReason`. After a reviewed schema change, refresh the frozen
+`docs/plans/mcp-legacy-schemas.json` with `check_mcp_coverage.dart --write-schema-snapshot`.
+See `docs/plans/mcp-coverage.md`, "Parity in CI".
 
 Local/agent test runs **must** go through `scripts/run_with_test_cleanup.sh`.
 It time-bounds the command, SIGKILLs hung descendants, and deletes
@@ -71,7 +93,10 @@ rules for ARB keys, GraphQL operations, source-reading tests, migrations and
 shared test configs: `scripts/affected_tests.py`), so it is the regression run
 for a change; a rerun on the same `HEAD` after a green one runs only what changed
 since (`AFFECTED_FULL=1` for all). `client-all`, `server-pg` and `server-regression` belong to ship
-beads and CI. Never `perf` / `load` in a routine run. Wrapped runs queue
+beads and CI. Never `perf` / `load` in a routine run. Tests whose verdict
+depends on wall-clock time carry the `timing` tag: every profile and every
+wrapped direct run excludes it except `timing-sweep` (pre-push and CI only);
+prefer a fake clock to the tag. Wrapped runs queue
 machine-wide (one at a time). Policy and measurements: [`docs/testing-resource-profile.md`](docs/testing-resource-profile.md).
 
 **Agents: run anything that may take over ~15 min detached, then poll it in
@@ -93,6 +118,10 @@ tail. A job nobody waits on for 45 min is killed as abandoned. Self-check:
 # sweep leftovers from a killed agent, no new tests
 ./scripts/run_with_test_cleanup.sh --sweep-only
 
+# Direct runs below never include `timing`-tagged tests: the wrapper merges
+# `timing` into the --exclude-tags selector and refuses `--tags timing`.
+# Prefer the profiles (`scripts/run_tests.sh client-files <paths>` /
+# `server-files <paths>`); timing tests: `scripts/run_tests.sh timing-sweep`.
 cd packages/tentura_lints && ../../scripts/run_with_test_cleanup.sh --timeout 10m -- dart test
 ./scripts/run_with_test_cleanup.sh --timeout 10m -- ./scripts/check-custom-lints.sh packages/client
 ./scripts/run_with_test_cleanup.sh --timeout 10m -- ./scripts/check-custom-lints.sh packages/server
@@ -167,6 +196,8 @@ build, server image, deploy and pg shards — add the `ci:full` label for the pg
 every package's full suite — and must pass the required `PR checks` status to merge.
 
 ## Workflow gotchas (learned the hard way)
+
+- **Temporary working folders** (git worktrees, scratch clones, prototypes, separate plans) go under a sibling folder `../tentura-work/<name>`, never directly next to the repository. Remove a worktree when its branch is landed (`git worktree remove`).
 
 - After a migration that touches a Hasura-visible column, run `bash scripts/hasura_apply_metadata.sh` on the local stack; a missing metadata update looks like a code bug.
 - A migration number is never reused or edited in place. When a rebase onto `origin/main` collides on a number, renumber your own migration (file, `Migration('NNNN')`, registry entry, and any test or doc that names the version) and keep the order.

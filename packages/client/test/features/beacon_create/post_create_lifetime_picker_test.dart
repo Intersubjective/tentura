@@ -272,7 +272,22 @@ void main() {
         expect(find.textContaining('⏳', findRichText: true), findsOneWidget);
         expect(defaultHint, isNot(contains('⏳')));
 
-        await tester.tap(find.text('24 часа'));
+        final lifetime = find.text('24 часа');
+        if (lifetime.evaluate().isEmpty) {
+          await tester.scrollUntilVisible(
+            lifetime,
+            120,
+            scrollable: find
+                .descendant(
+                  of: find.byType(ListView),
+                  matching: find.byType(Scrollable),
+                )
+                .first,
+          );
+        }
+        await tester.ensureVisible(lifetime);
+        await tester.pump();
+        await tester.tap(lifetime);
         await _settle(tester);
         expect(
           find.text(

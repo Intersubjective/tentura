@@ -2,6 +2,8 @@ import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/beacon_participant.dart';
 import 'package:tentura/domain/entity/beacon_people_row.dart';
 import 'package:tentura/domain/entity/beacon_room_consts.dart';
+import 'package:tentura/domain/entity/coordination_participant_profile.dart';
+import 'package:tentura/domain/entity/help_offer_admission_action.dart';
 import 'package:tentura/domain/entity/help_offer_end.dart';
 import 'package:tentura/domain/entity/profile.dart';
 
@@ -85,7 +87,7 @@ List<BeaconPeopleRow> activeHelpersFromAdmittedRoster({
     }
     final p = participantByUserId[userId];
     if (p != null && p.userTitle.trim().isNotEmpty) {
-      return Profile(id: userId, displayName: p.userTitle.trim());
+      return profileForBeaconParticipant(p);
     }
     return rosterProfile ?? Profile(id: userId);
   }
@@ -124,35 +126,49 @@ BeaconPeopleSections classifyBeaconPeopleSections({
     authorUserId: authorId,
   );
 
-  final activeHelpers = admittedHelpers.isNotEmpty
-      ? activeHelpersFromAdmittedRoster(
-          beacon: beacon,
-          admittedHelpers: admittedHelpers,
-          helpOffers: helpOffers,
-          roomParticipants: visibleParticipants,
-        )
-      : null;
+  HelpOfferEndKind endKind(BeaconPeopleHelpOfferInput offer) =>
+      helpOfferEndKind(
+        isWithdrawn: offer.isWithdrawn,
+        admissionAction: offer.admissionAction,
+        stakeState: offer.stakeState,
+        withdrawReason: offer.withdrawReason,
+        coordinationResponse: offer.coordinationResponse,
+      );
 
-  final admittedUserIds = <String>{
-    if (activeHelpers != null)
-      for (final row in activeHelpers)
-        if (!row.isAuthor) row.userId,
+  // A live admission can be confirmed before the admitted roster catches
+  // up. Merge by user id so the later roster refresh cannot duplicate it.
+  final rosterById = {
+    for (final profile in admittedHelpers) profile.id: profile,
   };
-  if (activeHelpers == null) {
+  final admittedUserIds = <String>{...rosterById.keys};
+  if (admittedHelpers.isEmpty) {
     for (final p in visibleParticipants) {
-      // A Post addressee in the chat is not a helper yet; the author's People
-      // tab lists them in their own section.
+      // A Post addressee in the chat is not a helper yet.
       if (p.roomAccess == RoomAccessBits.admitted &&
           p.role != BeaconParticipantRoleBits.addressee) {
         admittedUserIds.add(p.userId);
       }
     }
-    for (final ho in helpOffers) {
-      if (!ho.isWithdrawn && ho.roomAccess == RoomAccessBits.admitted) {
-        admittedUserIds.add(ho.userId);
-      }
+  }
+  for (final offer in helpOffers) {
+    if (endKind(offer) != HelpOfferEndKind.none ||
+        (offer.roomAccess != RoomAccessBits.admitted &&
+            offer.admissionAction != HelpOfferAdmissionAction.accept)) {
+      continue;
+    }
+    admittedUserIds.add(offer.userId);
+    if (admittedHelpers.isNotEmpty) {
+      rosterById.putIfAbsent(offer.userId, () => offer.profile);
     }
   }
+  final activeHelpers = rosterById.isEmpty
+      ? null
+      : activeHelpersFromAdmittedRoster(
+          beacon: beacon,
+          admittedHelpers: rosterById.values.toList(),
+          helpOffers: helpOffers,
+          roomParticipants: visibleParticipants,
+        );
 
   final participantByUserId = {
     for (final p in visibleParticipants) p.userId: p,
@@ -176,7 +192,7 @@ BeaconPeopleSections classifyBeaconPeopleSections({
     }
     final p = participantByUserId[userId];
     if (p != null && p.userTitle.trim().isNotEmpty) {
-      return Profile(id: userId, displayName: p.userTitle.trim());
+      return profileForBeaconParticipant(p);
     }
     return Profile(id: userId);
   }
@@ -211,13 +227,7 @@ BeaconPeopleSections classifyBeaconPeopleSections({
   final declinedUserIds = <String>{};
   final answeredUserIds = <String>{};
   for (final ho in helpOffers) {
-    final kind = helpOfferEndKind(
-      isWithdrawn: ho.isWithdrawn,
-      admissionAction: ho.admissionAction,
-      stakeState: ho.stakeState,
-      withdrawReason: ho.withdrawReason,
-      coordinationResponse: ho.coordinationResponse,
-    );
+    final kind = endKind(ho);
     if (kind == HelpOfferEndKind.participationEnded) {
       endedUserIds.add(ho.userId);
     } else if (kind == HelpOfferEndKind.declined) {
@@ -232,13 +242,7 @@ BeaconPeopleSections classifyBeaconPeopleSections({
     ...admittedUserIds,
   };
   for (final ho in helpOffers) {
-    final kind = helpOfferEndKind(
-      isWithdrawn: ho.isWithdrawn,
-      admissionAction: ho.admissionAction,
-      stakeState: ho.stakeState,
-      withdrawReason: ho.withdrawReason,
-      coordinationResponse: ho.coordinationResponse,
-    );
+    final kind = endKind(ho);
     // A real withdrawal stays in the closed-offers fold. Ended and declined
     // offers are deactivated too, including when the viewer was not sent
     // the admission action (#783).

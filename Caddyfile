@@ -37,6 +37,11 @@
 		}
 	}
 
+	# Uploaded images use Tentura’s bearer-checked download route.
+	handle /api/v2/images/* {
+		reverse_proxy {$TENTURA_UPSTREAM:tentura:2080}
+	}
+
 	# Private avatar download (authenticated) — must hit Tentura, not the Hasura catch-all below.
 	handle /api/v2/private-avatars {
 		reverse_proxy {$TENTURA_UPSTREAM:tentura:2080} {
@@ -147,14 +152,39 @@
 		reverse_proxy {$TENTURA_UPSTREAM:tentura:2080}
 	}
 
-	handle_path /api/* {
+	# Hasura catch-all for the remaining /api/* paths. Caddy sorts handle blocks by
+	# path specificity (not file order), and since 2.11 a bare `handle_path /api/*`
+	# ran before the Tentura-owned /api/v2/* and /api/auth/* routes above and sent
+	# them to Hasura (404). Excluding those prefixes keeps the routes disjoint, so
+	# the result no longer depends on the sort order.
+	@hasura_api {
+		path /api/*
+		not path /api/v2/* /api/auth/*
+	}
+	handle @hasura_api {
+		uri strip_prefix /api
 		reverse_proxy {$HASURA_UPSTREAM:hasura:8080}
 	}
 }
 
+# The candidate proxy must load its configuration before the public switch
+# is committed. This listener is only reachable inside the proxy container.
+http://127.0.0.1:8082 {
+	bind 127.0.0.1
+	respond "OK"
+}
+
 # Single host — invite static shell + WASM app + API (same origin).
-{$SERVER_NAME:localhost} {
+(tentura_tls) {
 	tls {$ACME_EMAIL:internal}
+}
+
+# The private deploy smoke proxy runs the same routes over plain HTTP.
+(tentura_preview) {
+}
+
+{$SERVER_NAME:localhost} {
+	import {$TENTURA_CADDY_TLS:tentura_tls}
 
 	request_body {
 		max_size {$CLIENT_MAX_BODY_SIZE:12MB}
@@ -195,6 +225,23 @@
 		root * {$LANDING_ROOT:/srv/landing}
 		header Cache-Control "no-cache"
 		rewrite * /config.local.js
+		file_server
+	}
+
+	# Public legal documents use the landing root, without app isolation headers.
+	handle /privacy {
+		root * {$LANDING_ROOT:/srv/landing}
+		rewrite * /privacy.html
+		file_server
+	}
+	handle /terms/ai-assistants {
+		root * {$LANDING_ROOT:/srv/landing}
+		rewrite * /terms-ai.html
+		file_server
+	}
+	handle /connect-ai-assistant {
+		root * {$LANDING_ROOT:/srv/landing}
+		rewrite * /connect-ai-assistant.html
 		file_server
 	}
 

@@ -1,0 +1,182 @@
+@Tags(['pg'])
+library;
+
+import 'package:test/test.dart';
+
+import '../authorize/oauth_authorize_pg_fixture.dart' show authorizeScopes;
+import '../budget/agent_budget_pg_fixture.dart' show AgentBudgetPgFixture;
+import '../mcp/mcp_transport_fixture.dart';
+import 'mcp_forward_controls_fixture.dart';
+
+Future<void> main() => registerGrantTests('targeted_forwarding', (fixture) {
+  late RequestPgFixture actor;
+  setUp(
+    () async => actor = await controlGrant(fixture(), scopes: authorizeScopes),
+  );
+
+  for (final reverse in [false, true]) {
+    test(
+      'a block by the ${reverse ? 'recipient' : 'sender'} prevents direct sharing and offered delivery',
+      () async {
+        final api = fixture();
+        final share = await ForwardShare.create(api);
+        final saved = await SavedForward.save(share);
+        await saved.link();
+        final user = saved.user;
+        await api.oauth.query(
+          '''
+INSERT INTO public.user_block (blocker_id, blocked_id, origin_id)
+VALUES (@from, @to, @from)
+''',
+          {
+            'from': reverse ? user : grantOwner,
+            'to': reverse ? grantOwner : user,
+          },
+        );
+        final result =
+            expectApplied(
+                  await actor.call('tentura_request_share', 'blocked-share', {
+                    'request_id': share.id,
+                    'recipients': [user],
+                  }),
+                )['structuredContent']!
+                as JsonObject;
+        expect(result['delivered'], isEmpty);
+        final skipped = jsonRows(result['skipped']).single;
+        expect(skipped['id'] ?? skipped['recipient_id'], user);
+        expect(skipped['reason'], 'blocked');
+        expect(await edgesFor(share), isEmpty);
+        refused(
+          await actor.call(confirmOffer, 'blocked-offer', saved.confirmation),
+          code: 'request_unavailable',
+        );
+        expect(await edgesFor(share), isEmpty);
+        expect((await saved.row())['state'], isNot('delivered'));
+      },
+    );
+  }
+
+  for (final entry in controls.entries) {
+    final tool = entry.key;
+    test(
+      '$tool returns the original result on retry without repeating its effects',
+      () async {
+        final api = fixture();
+        final args = await controlTarget(actor, tool);
+        final budget = AgentBudgetPgFixture(api.oauth);
+        final before = await controlState(api);
+        final result = expectApplied(
+          await actor.call(tool, 'apply-once', args),
+        );
+        final after = await controlState(api);
+        expect(after, isNot(before));
+        final charged = await budget.usage(actor.grant);
+        final replay = expectApplied(
+          await actor.call(tool, 'apply-once', args),
+        );
+        expect(replay, result);
+        final repeated = await controlState(api);
+        for (final table in const [
+          'beacon_forward_edge',
+          'attention_occurrence',
+          'attention_occurrence_recipient',
+          'notification_outbox',
+          'attention_channel_delivery',
+        ]) {
+          expect(
+            repeated[table],
+            hasLength(after[table]!.length),
+            reason: '$tool duplicated $table',
+          );
+        }
+        expect(
+          await budget.usage(actor.grant),
+          charged,
+          reason: '$tool charged twice',
+        );
+        expect(repeated, after);
+        if (tool == confirmOffer) {
+          final edges = await api.oauth.query(
+            'SELECT recipient_id, note FROM public.beacon_forward_edge WHERE beacon_id = @id',
+            {'id': args['request_id']},
+          );
+          expect(edges.single[1], savedNote);
+          final receipts = await api.oauth.query(
+            '''
+SELECT e.id FROM public.attention_occurrence e
+JOIN public.attention_occurrence_recipient r ON r.occurrence_id = e.id
+WHERE r.account_id = @user AND e.event_type = 'relayReceived'
+''',
+            {'user': edges.single[0]},
+          );
+          expect(receipts, hasLength(1));
+        }
+      },
+    );
+
+    test(
+      '$tool rejects missing, list and wildcard targets before making changes',
+      () async {
+        await discover(actor, tool); // Unknown tools also give -32602.
+        final args = await controlTarget(actor, tool);
+        final before = await controlState(fixture());
+        for (final key in entry.value) {
+          for (final invalid in [
+            {...args}..remove(key),
+            {
+              ...args,
+              key: [args[key]],
+            },
+            {...args, key: '*'},
+          ]) {
+            expectMcpError(await invokeControl(actor, tool, invalid), -32602);
+            expect(await controlState(fixture()), before, reason: '$tool $key');
+          }
+        }
+      },
+    );
+  }
+
+  test(
+    'discovery has no broadcast action and a share never expands to other eligible people',
+    () async {
+      final tools = listedMcpTools(
+        await listMcpTools(actor.mcp.probe, actor.grant.token),
+      );
+      final actions = tools.where(
+        (t) =>
+            t['kind'] != 'read' &&
+            RegExp(
+              r'_(forward|forwarding|share|broadcast|blast)(_|$)',
+            ).hasMatch(t['name']! as String),
+      );
+      expect(
+        actions.map((t) => t['name']),
+        unorderedEquals([
+          'tentura_request_share',
+          'tentura_share_cancel',
+          updateShare,
+          confirmOffer,
+          dismissOffer,
+          revokeApproval,
+          openForwarding,
+          markRead,
+        ]),
+      );
+      final share = await ForwardShare.create(fixture());
+      final selected = await share.recipient();
+      await share.recipient();
+      final result = expectApplied(
+        await actor.call('tentura_request_share', 'selected', {
+          'request_id': share.id,
+          'recipients': [selected],
+        }),
+      );
+      expect(
+        result['structuredContent'],
+        containsPair('delivered', [selected]),
+      );
+      expect((await edgesFor(share)).single['recipient_id'], selected);
+    },
+  );
+});

@@ -5,6 +5,7 @@ import 'package:tentura/features/auth/domain/port/auth_local_repository_port.dar
 
 import '../../data/repository/credentials_repository.dart';
 import '../entity/agent_grant.dart';
+import '../entity/agent_operation.dart';
 import '../entity/credential_entity.dart';
 import '../port/agent_grant_repository_port.dart';
 
@@ -36,6 +37,14 @@ final class CredentialsCase {
       _grantRepository.update(grant);
 
   Future<void> revokeAgentGrant(String id) => _grantRepository.revoke(id);
+
+  Future<AgentOperationPage> fetchAgentOperations(
+    String grantId, {
+    String? cursor,
+  }) => _grantRepository.fetchOperations(grantId, cursor: cursor);
+
+  Future<void> undoAgentOperation(String id) =>
+      _grantRepository.undoOperation(id);
 
   AgentGrantRepositoryPort get _grantRepository =>
       _agentGrants ?? (throw StateError('Assistant access is unavailable'));

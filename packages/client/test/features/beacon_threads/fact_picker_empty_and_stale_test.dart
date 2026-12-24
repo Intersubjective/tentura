@@ -150,7 +150,8 @@ Finder _inSheet(Finder f) =>
 
 Finder _searchField() => _inSheet(
   find.byWidgetPredicate(
-    (w) => w is TextField && w.decoration?.hintText == _en.factPickerSearchHint,
+    (w) =>
+        w is TextField && w.decoration?.labelText == _en.factPickerSearchHint,
   ),
 );
 

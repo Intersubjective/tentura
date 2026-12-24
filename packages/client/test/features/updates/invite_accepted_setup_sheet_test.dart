@@ -160,6 +160,12 @@ void main() {
     testWidgets('shows routing disclosure for the invitee', (tester) async {
       await pumpAndOpen(tester);
       expect(
+        tester
+            .widget<TenturaSheetHeader>(find.byType(TenturaSheetHeader))
+            .title,
+        l10n.inviteAcceptedSetupTitle,
+      );
+      expect(
         find.text(l10n.capabilityTagsDisclosure('Carol')),
         findsOneWidget,
       );

@@ -10,6 +10,7 @@ import 'package:tentura_server/env.dart';
 
 import '../database/tentura_db.dart';
 import 'post_lock_repository.dart';
+import 'statement_review_delivery_repository.dart';
 
 @Injectable(
   as: UserBlockRepositoryPort,
@@ -57,6 +58,29 @@ ORDER BY b.id
     for (final post in posts) {
       await postLock.lockForPostMutation(post.read<String>('id'));
     }
+  }
+
+  @override
+  Future<Set<String>> lockBlockOrigins({
+    required String blockerId,
+    required String blockedId,
+  }) async {
+    // Match the lock order of block writes and the user_block insert trigger.
+    await _db.customStatement(
+      'SELECT public.beacon_hierarchy_acquire_mutation_lock()',
+    );
+    await _lockBlockPair(blockerId, blockedId);
+    final rows = await _db
+        .customSelect(
+          r'''
+SELECT origin_id FROM public.user_block
+WHERE blocker_id = $1 AND blocked_id = $2
+FOR UPDATE
+''',
+          variables: [Variable<String>(blockerId), Variable<String>(blockedId)],
+        )
+        .get();
+    return {for (final row in rows) row.read<String>('origin_id')};
   }
 
   @override
@@ -130,7 +154,12 @@ ON CONFLICT DO NOTHING
         object: vote.read<String>('object'),
       );
     }
+    await _deliverReviews([blockerId, blockedId]);
   }, actorUserId: blockerId);
+
+  /// Hides or shows the pending reviews that a changed block decides.
+  Future<void> _deliverReviews(Iterable<String> userIds) =>
+      StatementReviewDeliveryRepository(_db).reconcile(userIds);
 
   @override
   Future<void> applyWithdrawal({
@@ -213,6 +242,7 @@ WHERE blocker_id = $1 AND blocked_id = $2
       );
       await invalidateWitnessWindowsForPair(_witnessWindow, blockerId, pair);
     }
+    await _deliverReviews([blockerId, ...affectedPairs]);
   }, actorUserId: blockerId);
 
   @override
@@ -243,6 +273,12 @@ WHERE blocker_id = $1 AND updated_at >= $2
     required String blockerId,
     required String blockedId,
   }) => _db.withJoinedTransaction(() async {
+    final origins = await lockBlockOrigins(
+      blockerId: blockerId,
+      blockedId: blockedId,
+    );
+    if (origins.isEmpty || origins.contains(blockedId)) return;
+
     await _db.customStatement(
       r'''
 INSERT INTO public.user_block (blocker_id, blocked_id, origin_id)
@@ -257,13 +293,11 @@ INSERT INTO public.user_block_intent (
   blocker_id, blocked_id, cascade_mode, cascade_status,
   created_at, updated_at
 ) VALUES ($1, $2, 0, 2, now(), now())
-ON CONFLICT (blocker_id, blocked_id) DO UPDATE SET
-  cascade_mode = 0,
-  cascade_status = 2,
-  updated_at = now()
+ON CONFLICT (blocker_id, blocked_id) DO NOTHING
 ''',
       [blockerId, blockedId],
     );
+    await _deliverReviews([blockerId, blockedId]);
   }, actorUserId: blockerId);
 
   @override
@@ -615,6 +649,7 @@ ON CONFLICT DO NOTHING
           );
           await applyWithdrawal(blockerId: blockerId, blockedId: userId);
         }
+        await _deliverReviews([blockerId, ...batch]);
 
         final done = batch.length == pending.length;
         if (done) {
@@ -722,6 +757,7 @@ SELECT blocked_id FROM inserted
     for (final userId in inserted) {
       await applyWithdrawal(blockerId: blockerId, blockedId: userId);
     }
+    if (inserted.isNotEmpty) await _deliverReviews([blockerId, ...inserted]);
     return inserted.length;
   }
 
@@ -868,6 +904,13 @@ SELECT EXISTS (
         );
       }
 
+      await _deliverReviews({
+        for (final row in deleted) ...[
+          row.read<String>('blocker_id'),
+          row.read<String>('blocked_id'),
+        ],
+      });
+
       return (
         deletedCount: deleted.length,
         lastExaminedCandidate: lastExaminedCandidate,
@@ -954,7 +997,9 @@ WHERE blocker_id = $1 AND blocked_id = $2
     blockerId: row.read<String>('blocker_id'),
     blockedId: row.read<String>('blocked_id'),
     originId: row.read<String>('origin_id'),
-    createdAt: row.read<DateTime>('created_at'),
+    createdAt: row
+        .readWithType(PgTypes.timestampWithTimezone, 'created_at')
+        .dateTime,
   );
 
   static UserBlockIntentEntity _intentToEntity(UserBlockIntent row) =>

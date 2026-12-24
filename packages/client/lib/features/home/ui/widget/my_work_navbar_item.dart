@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import 'package:tentura/design_system/tentura_theme.dart';
 import 'package:tentura/features/home/ui/bloc/home_attention_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
@@ -32,37 +33,39 @@ class MyWorkNavbarItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
-    return BlocSelector<HomeAttentionCubit, HomeAttentionState, _MyWorkNavBadgeView>(
+    return BlocSelector<
+      HomeAttentionCubit,
+      HomeAttentionState,
+      _MyWorkNavBadgeView
+    >(
       selector: (state) => (
         obligationCount: state.surfaceMyDeskCount,
         showObligationBadge: state.showRedesignMyWorkObligationBadge,
         showUnreadDot: state.showRedesignMyWorkUnreadDot,
       ),
       builder: (context, view) {
-        final scheme = Theme.of(context).colorScheme;
         final count = view.obligationCount;
         Widget badged = Icon(selected ? Icons.work : Icons.work_outline);
 
         // The count badge already signals attention, so the dot is drawn only
         // when it stands alone; the Semantics label below still states both.
         if (view.showUnreadDot && !view.showObligationBadge) {
-          badged = Badge(
-            key: dotKey,
-            isLabelVisible: true,
-            backgroundColor: scheme.primary,
-            child: badged,
+          badged = BadgeTheme(
+            data: TenturaBadgeStyles.navUnreadDot(context),
+            child: Badge(
+              key: dotKey,
+              child: badged,
+            ),
           );
         }
         if (view.showObligationBadge) {
-          badged = Badge(
-            key: countKey,
-            label: Text('$count'),
-            isLabelVisible: true,
-            // The selected indicator is a tonal pill now, so the badge
-            // stays brand in both states.
-            backgroundColor: scheme.primary,
-            textColor: scheme.onPrimary,
-            child: badged,
+          badged = BadgeTheme(
+            data: TenturaBadgeStyles.attention(context),
+            child: Badge(
+              key: countKey,
+              label: Text('$count'),
+              child: badged,
+            ),
           );
         }
         if (!view.showUnreadDot && !view.showObligationBadge) {

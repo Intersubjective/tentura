@@ -305,13 +305,29 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('two unread Questions replace the total with "2 new"', (
+    void expectTotalBadge(WidgetTester tester, {required bool attentionTone}) {
+      final badge = find.byType(TenturaCountBadge);
+      expect(badge, findsOneWidget);
+      expect(
+        find.descendant(of: badge, matching: find.text('5')),
+        findsOneWidget,
+      );
+      final tt = tester.element(badge).tt;
+      final chrome = tester.widget<DecoratedBox>(
+        find.descendant(of: badge, matching: find.byType(DecoratedBox)).first,
+      );
+      expect(
+        (chrome.decoration as BoxDecoration).color,
+        attentionTone ? tt.attentionCounter : tt.neutralCounter,
+      );
+    }
+
+    testWidgets('unread Questions use an attention badge with the total', (
       tester,
     ) async {
       await pumpRow(tester);
       expect(find.text('Questions'), findsOneWidget);
-      expect(find.text('2 new'), findsOneWidget);
-      expect(find.text('5 messages'), findsNothing);
+      expectTotalBadge(tester, attentionTone: true);
     });
 
     testWidgets('read Questions show the total despite pending notices', (
@@ -325,7 +341,7 @@ void main() {
           _questionsReceipt('r2'),
         ],
       );
-      expect(find.text('5 messages'), findsOneWidget);
+      expectTotalBadge(tester, attentionTone: false);
       expect(find.textContaining(RegExp(r'\bnew\b')), findsNothing);
     });
 
@@ -339,30 +355,25 @@ void main() {
           _questionsReceipt('r2'),
         ],
       );
-      expect(find.text('2 new'), findsOneWidget);
+      expectTotalBadge(tester, attentionTone: true);
       final lastRead = watermarks.readThrough('B1', threadId: 'Llobby');
       await attention.settleReceipt('r1');
       await tester.pumpAndSettle();
-      expect(
-        find.text('2 new'),
-        findsOneWidget,
-        reason: 'Settling a notice does not read its Questions message.',
-      );
+      expectTotalBadge(tester, attentionTone: true);
       await attention.settleReceipt('r2');
       await tester.pumpAndSettle();
       expect(watermarks.readThrough('B1', threadId: 'Llobby'), lastRead);
-      expect(find.text('2 new'), findsOneWidget);
-      expect(find.text('5 messages'), findsNothing);
+      expectTotalBadge(tester, attentionTone: true);
     });
 
-    testWidgets('two unread Questions are localized for a Russian reader', (
+    testWidgets('the Russian Questions row shows the same attention total', (
       tester,
     ) async {
       await pumpRow(tester, locale: const Locale('ru'));
       final l10n = lookupL10n(const Locale('ru'));
-      expect(find.text(l10n.beaconLobbyEntryUnread(2)), findsOneWidget);
-      expect(find.text(l10n.beaconLobbyEntryCount(5)), findsNothing);
-      expect(find.text('2 new'), findsNothing);
+      expect(find.text(l10n.beaconLobbyTitle), findsOneWidget);
+      expect(find.text('Questions'), findsNothing);
+      expectTotalBadge(tester, attentionTone: true);
     });
   });
 }

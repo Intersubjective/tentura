@@ -44,6 +44,7 @@ import '../../data/service/_session_account_test_harness.dart';
 import '../../support/phone_surface.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import '../auth/auth_test_helpers.dart';
+import '../../support/typography_expectations.dart';
 
 const _code = 'I806d29daebbe';
 const _requestId = 'B1';
@@ -58,6 +59,7 @@ const _acceptedInEnglish = 'Vadim shared Fix the roof with you.';
 const _acceptedInRussian = 'Vadim поделился(ась) «Fix the roof» с вами.';
 
 void main() {
+  setUpAll(loadBundledBodyFont);
   test(
     'Request acceptance snackbar outside the Request points to Activity',
     () {
@@ -166,6 +168,9 @@ void main() {
 
           expect(wire.inviteRequests, [
             'GET $_previewPath',
+            // Opening the closed-Request dialog records the opening, which
+            // consumes the invite on the server.
+            if (lapsed) 'POST $_previewPath',
             if (!lapsed) 'POST $_acceptPath',
           ]);
           expect(cubit.state.pendingInvite, isNull);
@@ -344,7 +349,10 @@ void main() {
             final dialog = find.byType(InvitationAcceptDialog);
             expect(tester.takeException(), isNull);
             expect(find.byType(AcceptInviteScreen), findsOneWidget);
-            expect(wire.inviteRequests, ['GET $_previewPath']);
+            expect(wire.inviteRequests, [
+              'GET $_previewPath',
+              if (lapsed) 'POST $_previewPath',
+            ]);
             expect(app.accept.state.pendingBeacon?.lapsed, lapsed);
             expect(dialog, findsOneWidget);
             if (lapsed) {
@@ -393,6 +401,7 @@ void main() {
 
             expect(wire.inviteRequests, [
               'GET $_previewPath',
+              if (lapsed) 'POST $_previewPath',
               if (!lapsed) 'POST $_acceptPath',
             ]);
             expect(dialog, findsNothing);
@@ -575,6 +584,17 @@ class _InviteHttp {
                 'title': _title,
                 'kind': 'request',
                 'lapsed': lapsed,
+              },
+            }),
+            ('POST', _previewPath) when existingAccount && lapsed => _json({
+              'codeStatus': 'consumed',
+              'callerStatus': 'existing-user',
+              'inviter': {'id': 'Uissuer000001', 'displayName': _inviter},
+              'beacon': {
+                'id': _requestId,
+                'title': _title,
+                'kind': 'request',
+                'lapsed': true,
               },
             }),
             ('POST', _acceptPath) =>

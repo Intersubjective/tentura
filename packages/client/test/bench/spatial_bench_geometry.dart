@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:tentura/features/constellation/domain/layout/layout_geometry.dart';
+import 'package:tentura_root/domain/constellation/layout/layout_geometry.dart';
 
 bool overlaps(LRect a, LRect b) =>
     a.left < b.right &&

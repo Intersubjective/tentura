@@ -432,6 +432,8 @@ final class QueryAttention extends GqlNodeBase {
     'messageId',
     'beaconTitle',
     'inviteOrigin',
+    // The closed Request a new account's invite named.
+    'lapsedRequestTitle',
     'excerpt',
     'toStatus',
     // #516: why a helper left ('timing', …; kAllowedWithdrawReasonKeys).
@@ -547,11 +549,12 @@ final class QueryAttention extends GqlNodeBase {
     // Stored receipts may carry writer-specific metadata outside the public
     // presentation contract. Keep the receipt while omitting those fields.
     final personalNoticeKeys = switch (receipt.presentationKey) {
-      'person_link_merged' || 'person_link_joined' => const {
+      'person_link_merged' => const {
         'displayName',
         'mergeId',
-        'userId',
+        'linkedDisplayName',
       },
+      'person_link_joined' => const {'displayName', 'mergeId', 'userId'},
       kRequestForwardOfferedPresentationKey => const {
         'displayName',
         'mergeId',

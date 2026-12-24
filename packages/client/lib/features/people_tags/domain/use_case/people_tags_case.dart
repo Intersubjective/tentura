@@ -53,6 +53,10 @@ final class PeopleTagsCase extends UseCaseBase {
   /// Fires after every change of the tags or the membership index.
   Stream<void> get changes => _changes.stream;
 
+  Stream<void> get reconnects => _realtimeSyncCase.catchUps
+      .where((event) => event.isReconnect)
+      .map((_) {});
+
   /// Whether the own-tag snapshot has been loaded for the current account.
   bool get hasLoaded => _loaded;
 
@@ -250,9 +254,17 @@ final class PeopleTagsCase extends UseCaseBase {
     return tag;
   }
 
-  /// Whether "Tag from participants" is offered: only to a member of a
-  /// Request, never on a Post.
+  /// Whether participant tagging is available for this Request viewer.
   bool canTagFromParticipants({
+    required bool viewerIsMember,
+    required bool isRequest,
+  }) => allowsParticipantTagging(
+    viewerIsMember: viewerIsMember,
+    isRequest: isRequest,
+  );
+
+  /// Eligibility is pure: rendering the menu does not need the tag index.
+  static bool allowsParticipantTagging({
     required bool viewerIsMember,
     required bool isRequest,
   }) => viewerIsMember && isRequest;

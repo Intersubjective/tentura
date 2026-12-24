@@ -1,5 +1,6 @@
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 import 'package:tentura_root/domain/deadline_date.dart';
+import 'package:tentura_root/domain/entity/person_auto_tag_kind.dart';
 import 'package:tentura_root/domain/entity/phantom_tie.dart';
 import 'package:tentura_server/domain/entity/constellation_anchor_projection.dart';
 import 'package:tentura_server/domain/entity/constellation_field.dart';
@@ -8,12 +9,14 @@ import 'package:tentura_server/domain/port/constellation_anchor_repository_port.
 
 import 'gql_public_user_maps.dart';
 
-Map<String, String> phantomTieToGqlMap(PhantomTie tie) => {
-  'id': tie.id,
-  'fromId': tie.fromId,
-  'toId': tie.toId,
-  'kind': tie.kind.value,
-};
+Map<String, Object> phantomTieToGqlMap(PhantomTie tie, {bool isMine = true}) =>
+    {
+      'isMine': isMine,
+      'id': tie.id,
+      'fromId': tie.fromId,
+      'toId': tie.toId,
+      'kind': tie.kind.value,
+    };
 
 Map<String, dynamic> constellationFieldToGqlMap(
   ConstellationFieldSnapshot snapshot, {
@@ -40,6 +43,8 @@ Map<String, dynamic> constellationFieldToGqlMap(
         'id': phantom.id,
         'ownerId': viewerId,
         'displayName': phantom.displayName,
+        'emails': phantom.emails,
+        'phones': phantom.phones,
         'emoji': phantom.emoji,
         'hasPrivateAvatar': phantom.hasPrivateAvatar,
         'privateAvatarObjectKey': phantom.privateAvatarObjectKey,
@@ -49,6 +54,7 @@ Map<String, dynamic> constellationFieldToGqlMap(
         'inviteCreatedAt': phantom.inviteCreatedAt?.toIso8601String(),
         'createdAt': phantom.createdAt.toIso8601String(),
         'removalRequested': phantom.removalRequested,
+        'pendingLinkUserId': phantom.pendingLinkUserId,
         'removalRequests': [
           for (final request in phantom.removalRequests)
             {
@@ -75,7 +81,10 @@ Map<String, dynamic> constellationFieldToGqlMap(
         },
       },
   ],
-  'ties': snapshot.ties.map(phantomTieToGqlMap).toList(growable: false),
+  'ties': [
+    for (final tie in snapshot.ties)
+      phantomTieToGqlMap(tie, isMine: snapshot.ownTieIds.contains(tie.id)),
+  ],
   'posts': snapshot.posts.map(_postToGqlMap).toList(growable: false),
   'memberWebs': snapshot.memberWebs
       .map(constellationMemberWebToGqlMap)
@@ -164,6 +173,9 @@ Map<String, dynamic> _peerToGqlMap(ConstellationPeerRecord peer) => {
   'pinState': peer.pinState,
   'visible': peer.visible,
   'contactOnly': peer.contactOnly,
+  'autoTagKinds': peer.pinState == kConstellationPinStateTombstone
+      ? null
+      : _fieldTagKinds(peer.autoTagKinds),
   'isNew': peer.pinState == kConstellationPinStateTombstone ? null : peer.isNew,
   'presence': peer.presence.name,
   'temporaryBeaconId': peer.temporaryBeaconId,
@@ -175,6 +187,19 @@ Map<String, dynamic> _peerToGqlMap(ConstellationPeerRecord peer) => {
   'handle': peer.handle,
   'image': peer.image == null ? null : imagePublicToGqlMap(peer.image!),
 };
+
+// People groups mutual contacts separately. The Field chips overlap, just
+// as they do when a viewer relation changes while the Field is open.
+List<int> _fieldTagKinds(List<int> kinds) {
+  if (!kinds.contains(PersonAutoTagKind.mutualContact.smallintValue)) {
+    return kinds;
+  }
+  return {
+    ...kinds,
+    PersonAutoTagKind.iTrust.smallintValue,
+    PersonAutoTagKind.trustsMe.smallintValue,
+  }.toList()..sort();
+}
 
 Map<String, dynamic> _edgeToGqlMap(ConstellationEdgeRecord edge) => {
   'src': edge.src,
@@ -246,6 +271,10 @@ Map<String, dynamic> _postToGqlMap(ConstellationPostRecord post) => {
   'status': post.status,
   'has_unread': post.hasUnread,
   'rootExcerpt': post.rootExcerpt,
+  'coverThumb': switch (post.coverThumb) {
+    final image? => imagePublicToGqlMap(image),
+    null => null,
+  },
   'isPinned': post.isPinned,
   'hiddenReachCount': post.hiddenReachCount,
 };
@@ -274,6 +303,11 @@ Map<String, dynamic> constellationLayoutSnapshotToGqlMap(
         'yUnits': a.y,
         'coordinateSpaceVersion': a.coordinateSpaceVersion,
       },
+  ],
+  'magnets': [
+    for (final m
+        in snapshot.magnets ?? const <ConstellationLayoutSnapshotMagnet>[])
+      {'tagId': m.tagId, 'xUnits': m.xUnits, 'yUnits': m.yUnits},
   ],
   'createdAt': snapshot.createdAt.toIso8601String(),
 };

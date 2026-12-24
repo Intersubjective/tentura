@@ -27,7 +27,11 @@ void main() {
     late DebugSettingsCubit cubit;
 
     setUp(() {
-      fcmCase = _FcmCaseSpy(FakeFcmLocal(), FakeFcmRemote(), FakeSettings());
+      fcmCase = _FcmCaseSpy(
+        FakeFcmLocal(),
+        FakeFcmRemote(),
+        FakeSettings(pushNotificationsEnabled: true),
+      );
       emailRepo = FakeEmailTestRepository();
       bookkeepingRepo = FakeBookkeepingRefreshRepository();
       directNotificationProbe = _FakeDirectNotificationProbe();
@@ -143,7 +147,11 @@ void main() {
       required bool signedIn,
       bool permissionGranted = true,
     }) async {
-      fcmCase = _FcmCaseSpy(FakeFcmLocal(), FakeFcmRemote(), FakeSettings());
+      fcmCase = _FcmCaseSpy(
+        FakeFcmLocal(),
+        FakeFcmRemote(),
+        FakeSettings(pushNotificationsEnabled: true),
+      );
       fcmCase.local.token = 'device-token';
       fcmCase.local.permissionResult = NotificationPermissions(
         authorized: permissionGranted,
@@ -223,7 +231,7 @@ void main() {
       fcmCase = _FcmCaseSpy(
         _NoTokenFcmLocal(),
         FakeFcmRemote(),
-        FakeSettings(appId: 'app-469'),
+        FakeSettings(appId: 'app-469', pushNotificationsEnabled: true),
       );
       effects = FakeUiEffectPort();
       final authCase = buildTestAuthCase(EmptyAuthLocal(), EmptyAuthRemote());

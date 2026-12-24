@@ -34,7 +34,6 @@ import 'package:tentura/features/constellation/domain/port/constellation_mutual_
 import 'package:tentura/features/constellation/domain/port/constellation_person_field_items_port.dart';
 import 'package:tentura/features/constellation/domain/port/constellation_repository_port.dart';
 import 'package:tentura/features/constellation/domain/port/constellation_tag_magnet_repository_port.dart';
-import 'package:tentura/features/constellation/domain/port/constellation_targeted_read_port.dart';
 import 'package:tentura/features/constellation/domain/port/constellation_trust_chain_port.dart';
 import 'package:tentura/features/constellation/domain/use_case/constellation_anchor_case.dart';
 import 'package:tentura/features/constellation/domain/use_case/constellation_field_hide_case.dart';
@@ -196,9 +195,6 @@ class _FakeConstellationFieldHidePort extends Fake
 class _FakeConstellationRepository extends Fake
     implements ConstellationRepositoryPort {}
 
-class _FakeConstellationTargetedReadPort extends Fake
-    implements ConstellationTargetedReadPort {}
-
 class _FakeConstellationTrustChainPort extends Fake
     implements ConstellationTrustChainPort {}
 
@@ -255,24 +251,17 @@ void main() {
       );
     });
 
-    test(
-      'ConstellationFieldHideCase only needs its hide port, store, and targeted reads',
-      () {
-        final fixture = ConstellationStoreFixture(
-          _FakeConstellationRepository(),
-          accountId: 'viewer',
-        );
+    test('ConstellationFieldHideCase only needs its hide port and store', () {
+      final fixture = ConstellationStoreFixture(
+        _FakeConstellationRepository(),
+        accountId: 'viewer',
+      );
 
-        _expectFeatureDependenciesOnly<ConstellationFieldHideCase>(
-          ConstellationFieldHideCase.new,
-          [
-            _FakeConstellationFieldHidePort(),
-            fixture.store,
-            _FakeConstellationTargetedReadPort(),
-          ],
-        );
-      },
-    );
+      _expectFeatureDependenciesOnly<ConstellationFieldHideCase>(
+        ConstellationFieldHideCase.new,
+        [_FakeConstellationFieldHidePort(), fixture.store],
+      );
+    });
 
     test('ConstellationTrustChainCase only needs its trust chain port', () {
       _expectFeatureDependenciesOnly<ConstellationTrustChainCase>(

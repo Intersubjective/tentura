@@ -58,7 +58,7 @@ class _BeaconPinnedFactCardState extends State<BeaconPinnedFactCard> {
 
     // Desktop: secondary tap or ⋮ opens manage so text stays selectable.
     // Touch: whole card (incl. attachment-only) opens manage; nested image
-    // GestureDetectors still open the album.
+    // taps still open the album.
     final touchTapEnabled = onManage != null && !desktopSelection;
     final showManageControl =
         widget.showPointerManage && (desktopSelection || _hovering);
@@ -67,7 +67,7 @@ class _BeaconPinnedFactCardState extends State<BeaconPinnedFactCard> {
       color: scheme.surfaceContainerHighest.withValues(alpha: 0.4),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(TenturaRadii.cardDense),
-        side: BorderSide(color: scheme.outlineVariant),
+        side: BorderSide(color: tt.outlineVariant),
       ),
       clipBehavior: Clip.hardEdge,
       child: MouseRegion(
@@ -105,8 +105,10 @@ class _BeaconPinnedFactCardState extends State<BeaconPinnedFactCard> {
                       ],
                     ),
                     SizedBox(height: tt.rowGap / 2),
-                    if (images.isNotEmpty) _FactCardImageZone(images: images),
-                    if (images.isNotEmpty) SizedBox(height: tt.rowGap),
+                    if (images.isNotEmpty) ...[
+                      RoomMessageInlineImageAlbum(attachments: images),
+                      SizedBox(height: tt.rowGap),
+                    ],
                     if (hasText)
                       TenturaSelectionArea(
                         child: Text.rich(
@@ -198,170 +200,6 @@ class _FactManageButtonState extends State<_FactManageButton> {
               icon: const Icon(Icons.more_horiz),
               onPressed: widget.onPressed,
             ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _FactCardImageZone extends StatefulWidget {
-  const _FactCardImageZone({required this.images});
-
-  final List<RoomMessageAttachment> images;
-
-  @override
-  State<_FactCardImageZone> createState() => _FactCardImageZoneState();
-}
-
-class _FactCardImageZoneState extends State<_FactCardImageZone> {
-  late final PageController _pageController;
-  var _currentPage = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    _pageController = PageController();
-  }
-
-  @override
-  void dispose() {
-    _pageController.dispose();
-    super.dispose();
-  }
-
-  void _goTo(int index) {
-    _pageController.animateToPage(
-      index,
-      duration: const Duration(milliseconds: 280),
-      curve: Curves.easeInOut,
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final tt = context.tt;
-    final items = widget.images;
-    final imageH = roomMessageInlineImageAlbumHeight(context);
-    final materialL10n = MaterialLocalizations.of(context);
-
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(TenturaRadii.cardDense),
-          child: SizedBox(
-            height: imageH,
-            child: items.length == 1
-                ? GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => unawaited(
-                      openRoomAttachmentImageAlbum(context, items, 0),
-                    ),
-                    child: roomAttachmentAlbumThumbnail(context, items.first),
-                  )
-                : Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      PageView.builder(
-                        controller: _pageController,
-                        itemCount: items.length,
-                        onPageChanged: (i) => setState(() => _currentPage = i),
-                        itemBuilder: (ctx, index) {
-                          return GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: () => unawaited(
-                              openRoomAttachmentImageAlbum(
-                                context,
-                                items,
-                                index,
-                              ),
-                            ),
-                            child: roomAttachmentAlbumThumbnail(
-                              ctx,
-                              items[index],
-                            ),
-                          );
-                        },
-                      ),
-                      Positioned(
-                        left: 0,
-                        top: 0,
-                        bottom: 0,
-                        child: _FactCardImageNavButton(
-                          icon: Icons.chevron_left,
-                          tooltip: materialL10n.previousPageTooltip,
-                          enabled: _currentPage > 0,
-                          onPressed: () => _goTo(_currentPage - 1),
-                          scheme: scheme,
-                          tt: tt,
-                        ),
-                      ),
-                      Positioned(
-                        right: 0,
-                        top: 0,
-                        bottom: 0,
-                        child: _FactCardImageNavButton(
-                          icon: Icons.chevron_right,
-                          tooltip: materialL10n.nextPageTooltip,
-                          enabled: _currentPage < items.length - 1,
-                          onPressed: () => _goTo(_currentPage + 1),
-                          scheme: scheme,
-                          tt: tt,
-                        ),
-                      ),
-                    ],
-                  ),
-          ),
-        ),
-        if (items.length > 1) ...[
-          SizedBox(height: tt.rowGap / 2),
-          Text(
-            '${_currentPage + 1}/${items.length}',
-            style: theme.textTheme.labelSmall,
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-class _FactCardImageNavButton extends StatelessWidget {
-  const _FactCardImageNavButton({
-    required this.icon,
-    required this.tooltip,
-    required this.enabled,
-    required this.onPressed,
-    required this.scheme,
-    required this.tt,
-  });
-
-  final IconData icon;
-  final String tooltip;
-  final bool enabled;
-  final VoidCallback onPressed;
-  final ColorScheme scheme;
-  final TenturaTokens tt;
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Material(
-        color: scheme.surfaceContainerHighest.withValues(alpha: 0.88),
-        shape: const CircleBorder(),
-        clipBehavior: Clip.antiAlias,
-        child: IconButton(
-          tooltip: tooltip,
-          icon: Icon(icon, size: tt.iconSize),
-          color: enabled ? scheme.onSurfaceVariant : scheme.outlineVariant,
-          onPressed: enabled ? onPressed : null,
-          visualDensity: VisualDensity.compact,
-          constraints: BoxConstraints(
-            minWidth: tt.buttonHeight,
-            minHeight: tt.buttonHeight,
           ),
         ),
       ),

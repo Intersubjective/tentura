@@ -1,13 +1,10 @@
 @TestOn('vm')
 library;
 
-import 'dart:io';
-
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/features/constellation/data/repository/constellation_repository.dart';
-import 'package:tentura/features/constellation/domain/constellation_layout.dart';
+import 'package:tentura_root/domain/constellation/constellation_layout.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_field.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_body.dart';
@@ -16,6 +13,7 @@ import 'package:tentura/features/constellation/ui/widget/constellation_tag_magne
 import 'package:tentura/features/constellation/ui/widget/constellation_tag_magnet_layer.dart';
 import 'package:tentura/features/people_tags/domain/entity/people_tags_entities.dart';
 
+import '../../support/typography_expectations.dart';
 import '../../support/constellation_tag_lens_body_harness.dart';
 import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
@@ -115,7 +113,11 @@ Future<ConstellationField> _loadField(
   return field;
 }
 
-final _magnetLayer = find.byType(ConstellationTagMagnetLayer);
+// The fit reserves space even when a phone overview does not paint labels.
+final _magnetLayer = find.byType(
+  ConstellationTagMagnetLayer,
+  skipOffstage: false,
+);
 
 Future<ConstellationCubit> _mount(
   WidgetTester tester,
@@ -160,18 +162,32 @@ EdgeInsets _buttonInsets(WidgetTester tester) => tester
     .viewportInsets;
 
 Finder _control(PersonTag tag) => find.descendant(
-  of: _magnetLayer,
-  matching: find.ancestor(
-    of: find.text(tag.name),
-    matching: find.byType(ConstellationTagMagnetControl),
+  of: find.descendant(
+    of: _magnetLayer,
+    matching: find.byKey(ValueKey(tag.id), skipOffstage: false),
+    skipOffstage: false,
   ),
+  matching: find.byType(ConstellationTagMagnetControl, skipOffstage: false),
+  skipOffstage: false,
 );
 
 Rect _controlRect(WidgetTester tester, PersonTag tag) {
   final control = _control(tag);
   expect(control, findsOneWidget);
   expect(
-    find.descendant(of: control, matching: find.byIcon(Icons.more_vert)),
+    find.descendant(
+      of: control,
+      matching: find.text(tag.name, skipOffstage: false),
+      skipOffstage: false,
+    ),
+    findsOneWidget,
+  );
+  expect(
+    find.descendant(
+      of: control,
+      matching: find.byIcon(Icons.more_vert, skipOffstage: false),
+      skipOffstage: false,
+    ),
     findsOneWidget,
   );
   return tester.getRect(control).shift(-tester.getTopLeft(_magnetLayer));
@@ -232,7 +248,8 @@ Future<_Camera> _fitWithoutMagnets(
   expect(
     find.descendant(
       of: _magnetLayer,
-      matching: find.byType(ConstellationTagMagnetControl),
+      matching: find.byType(ConstellationTagMagnetControl, skipOffstage: false),
+      skipOffstage: false,
     ),
     findsNothing,
   );
@@ -296,17 +313,8 @@ void _expectInside(Rect safe, Map<String, Rect> rects) {
 }
 
 // The tag fit depends on actual screen-space text widths.
-Future<void> _loadInter() async {
-  final loader = FontLoader('Inter');
-  for (final weight in const ['Regular', 'Medium', 'SemiBold', 'Bold']) {
-    final bytes = File('fonts/Inter-$weight.ttf').readAsBytesSync();
-    loader.addFont(Future.value(ByteData.sublistView(bytes)));
-  }
-  await loader.load();
-}
-
 void main() {
-  setUpAll(_loadInter);
+  setUpAll(loadBundledBodyFont);
 
   for (final (surface, size) in [
     ('375 × 667 phone', kPhoneSurface),
@@ -518,10 +526,19 @@ void main() {
       cubit.fitWholeField(insets: insets);
       await _settle(tester);
 
+      // While the anchor is still on the map its menu must not need Fit all.
+      // Moving it beyond the viewport below should still exercise recovery.
+      _place(cubit, _qaTag, Offset(8, safe.center.dy + 170));
+      await _settle(tester);
+      expect(_inside(_controlRect(tester, _qaTag), _viewport(tester)), isTrue);
+
       final dropPoints = {
-        _qaTag: Offset(safe.left + 40, safe.center.dy + 170),
-        tagLensWorkshop: Offset(safe.right - 40, safe.center.dy - 135),
-        tagLensGarden: Offset(safe.center.dx, safe.top - 40),
+        _qaTag: Offset(safe.left - 40, safe.center.dy + 170),
+        tagLensWorkshop: Offset(
+          _viewport(tester).right + 40,
+          safe.center.dy - 135,
+        ),
+        tagLensGarden: Offset(safe.center.dx, -40),
       };
       for (final MapEntry(key: tag, value: point) in dropPoints.entries) {
         _place(cubit, tag, point);

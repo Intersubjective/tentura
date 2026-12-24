@@ -94,18 +94,24 @@ Future<void> _pumpLobby(
       ],
       child: _app(
         TenturaResponsiveScope(
-          child: Scaffold(
-            body: BlocProvider(
-              create: (_) {
-                final cubit = BeaconLobbyCubit(
-                  lobbyCaseFor(port, FakeRealtimeSyncPort()),
-                  effects,
-                  beaconId: 'B1',
-                );
-                unawaited(cubit.load());
-                return cubit;
-              },
-              child: const BeaconLobbyChat(),
+          child: Builder(
+            builder: (context) => Scaffold(
+              appBar: TenturaTopBar.of(
+                context,
+                title: Text(lookupL10n(locale).beaconLobbyTitle),
+              ),
+              body: BlocProvider(
+                create: (_) {
+                  final cubit = BeaconLobbyCubit(
+                    lobbyCaseFor(port, FakeRealtimeSyncPort()),
+                    effects,
+                    beaconId: 'B1',
+                  );
+                  unawaited(cubit.load());
+                  return cubit;
+                },
+                child: const BeaconLobbyChat(),
+              ),
             ),
           ),
         ),
@@ -271,7 +277,13 @@ void main() {
       final port = FakeLobbyPort(viewerId: 'Unina')..messageCount = 1;
       await pumpRow(tester, port);
       expect(find.text('Questions'), findsOneWidget);
-      expect(find.text('1 message'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(TenturaCountBadge),
+          matching: find.text('1'),
+        ),
+        findsOneWidget,
+      );
       expect(port.calls, contains('access'));
       // Probing never opens (creates) the Questions scope.
       expect(port.calls, isNot(contains('open')));
@@ -343,6 +355,26 @@ void main() {
       expect(find.text('Remove from Questions'), findsNothing);
     });
 
+    testWidgets('author: removing someone already removed does not ban again',
+        (tester) async {
+      final port = FakeLobbyPort(viewerId: 'Uauthor')..banned.add('Unina');
+      await _pumpLobby(tester, port, 'Uauthor', messages: [nina]);
+      await _openActions(tester, 'Which Saturday?');
+      await tester.tap(find.text('Remove from Questions'));
+      await _pumpFrames(tester, 10);
+      expect(port.calls.where((c) => c.startsWith('ban ')), isEmpty);
+      expect(port.banned, ['Unina']);
+    });
+
+    testWidgets('Questions content keeps the screen title while loading', (
+      tester,
+    ) async {
+      final port = FakeLobbyPort(viewerId: 'Unina');
+      await _pumpLobby(tester, port, 'Unina', messages: [anna]);
+      expect(find.text(lookupL10n(const Locale('en')).beaconLobbyTitle),
+          findsWidgets);
+    });
+
     for (final (reason, text) in [
       (BeaconLobbyLimitReason.cantHelp, "You said you can't help"),
       (BeaconLobbyLimitReason.withdrew, 'You withdrew your help offer'),
@@ -378,10 +410,18 @@ void main() {
     });
 
     testWidgets('offline: a retry, not the access message', (tester) async {
+      final en = lookupL10n(const Locale('en'));
       final port = FakeLobbyPort(viewerId: 'Unina')..failNext = true;
-      await _pumpLobby(tester, port, 'Unina');
+      await _pumpLobby(tester, port, 'Unina', messages: [anna]);
       expect(find.byKey(const Key('beaconLobbyUnavailable')), findsNothing);
       expect(find.byKey(TestIds.key(TestIds.roomMessageInput)), findsNothing);
+      expect(find.text(en.myWorkRetry), findsOneWidget);
+      expect(find.text(en.beaconLobbyTitle), findsOneWidget);
+      port.failNext = false;
+      await tester.tap(find.text(en.myWorkRetry));
+      await _pumpFrames(tester);
+      expect(find.text(en.myWorkRetry), findsNothing);
+      expect(find.textContaining('The 18th'), findsWidgets);
     });
 
     testWidgets('removed by the author: says so', (tester) async {
@@ -452,11 +492,8 @@ void main() {
       await tester.pump(const Duration(seconds: 3));
       await tester.pumpAndSettle();
       expect(find.byKey(BeaconLobbyEntryRow.entryKey), findsOneWidget);
-      // The author is addressed as the one who answers.
       expect(
-        find.textContaining(
-          lookupL10n(const Locale('en')).beaconLobbyEntrySubtitleAuthor,
-        ),
+        find.text(lookupL10n(const Locale('en')).requestQuestionsAudience),
         findsOneWidget,
       );
     });
@@ -570,7 +607,7 @@ void main() {
         }
       });
 
-      testWidgets('Overview row: $name', (tester) async {
+      testWidgets('prominent Questions card: $name', (tester) async {
         await GetIt.I.reset();
         final port = portFor(
           viewer,
@@ -588,6 +625,7 @@ void main() {
               body: BeaconLobbyEntryRow(
                 beaconId: 'B1',
                 isAuthor: viewer == 'Uauthor',
+                prominent: true,
               ),
             ),
           ),
@@ -800,7 +838,7 @@ void main() {
 
     for (final (name, viewer, isHelper, takesOffers, canPost, reason, line)
         in cases) {
-      testWidgets('Request page row in Russian on a phone: $name', (
+      testWidgets('prominent Questions card in Russian on a phone: $name', (
         tester,
       ) async {
         tester.view.physicalSize = phone;
@@ -821,6 +859,7 @@ void main() {
               body: BeaconLobbyEntryRow(
                 beaconId: 'B1',
                 isAuthor: viewer == 'Uauthor',
+                prominent: true,
               ),
             ),
             locale: ru,

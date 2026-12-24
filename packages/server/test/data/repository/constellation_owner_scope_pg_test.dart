@@ -311,6 +311,39 @@ WHERE viewer_id = $3 AND person_id = $4
     );
   });
 
+  group('Layout favourites stay with their owner', () {
+    test(
+      "another viewer lists none of a viewer's favourite or history",
+      () async {
+        await pin(_viewer, 'owner-pin', _initialPosition);
+        await pin(_otherViewer, 'other-pin', _movedPosition);
+
+        final favourite = await save(
+          'owner-favourite',
+          kind: ConstellationLayoutSnapshotKind.favourite,
+        );
+
+        final ownerList = await snapshots.list(_viewer);
+        expect(
+          ownerList.where(
+            (s) => s.kind == ConstellationLayoutSnapshotKind.favourite,
+          ),
+          hasLength(1),
+        );
+        final otherList = await snapshots.list(_otherViewer);
+        expect(
+          otherList.where(
+            (s) => s.kind == ConstellationLayoutSnapshotKind.favourite,
+          ),
+          isEmpty,
+          reason: "another viewer must not see this viewer's favourite",
+        );
+        expect(otherList.map((s) => s.id), isNot(contains(favourite.id)));
+        expect(await positions(_otherViewer), {_person: _movedPosition});
+      },
+    );
+  });
+
   group('Anchor batch placement', () {
     final positionedTarget = ConstellationAnchorTarget.person(_person);
     final secondTarget = ConstellationAnchorTarget.person(_secondPerson);

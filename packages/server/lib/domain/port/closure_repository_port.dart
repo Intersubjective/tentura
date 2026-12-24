@@ -1,3 +1,4 @@
+import 'package:tentura_server/domain/capability/capability_evidence_models.dart';
 import 'package:tentura_server/domain/closure/closure_entities.dart';
 import 'package:tentura_server/domain/closure/closure_outcome.dart';
 import 'package:tentura_server/domain/closure/membership_reducer.dart';
@@ -47,8 +48,13 @@ abstract class ClosureRepositoryPort {
   });
 
   /// QA only: `closes_at = now() - 1 second` on the live (evaluating) epoch of
-  /// [beaconId], so the next sweep pass finalizes it.
+  /// [beaconId] if not already due, so the next sweep pass can finalize it.
+  /// Refuses with `ClosureException.wrongStatus` if no epoch is evaluating.
   Future<void> expireLiveEpoch(String beaconId);
+
+  /// QA only: backdates the evaluating epoch to at least [minimumAge],
+  /// leaving its deadline intact. Returns false if there is no evaluating epoch.
+  Future<bool> ageLiveEpoch(String beaconId, Duration minimumAge);
 
   /// QA only: inserts an open, published request owned by [authorId] with one
   /// acknowledged help offer per [helperIds] entry; returns the request id.
@@ -226,11 +232,27 @@ abstract class ClosureRepositoryPort {
     required String body,
   });
 
-  /// Close-acknowledgement capability events `author → helper` over each
-  /// helper's offer help type (none when the offer carries no help type).
+  /// Distinct tags selected for this subject by everyone except [evaluatorId].
+  Future<Set<String>> otherAcknowledgementTags({
+    required String beaconId,
+    required int epoch,
+    required String subjectId,
+    required String evaluatorId,
+  });
+
+  Future<void> replaceAcknowledgements({
+    required String beaconId,
+    required int epoch,
+    required String subjectId,
+    required String evaluatorId,
+    required Set<String> slugs,
+    required ConfirmationAttribution attribution,
+  });
+
+  /// Emit this epoch's explicit selections for helpers who finished Done.
   Future<void> insertCloseAcknowledgements({
     required String beaconId,
-    required String authorId,
+    required int epoch,
     required Set<String> helperIds,
   });
 }

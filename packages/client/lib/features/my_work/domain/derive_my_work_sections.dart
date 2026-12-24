@@ -116,18 +116,6 @@ bool myWorkCardHasLiveObligation(
   Map<String, MyWorkBeaconAttention> attentionByBeacon,
 ) => attentionByBeacon[card.beaconId]?.liveObligations.isNotEmpty == true;
 
-/// Live obligation receipt count for cards in the Needs you section (D4).
-int myWorkNeedsYouObligationReceiptCount(
-  Iterable<MyWorkCardViewModel> cards,
-  Map<String, MyWorkBeaconAttention> attentionByBeacon,
-) {
-  var count = 0;
-  for (final card in cards) {
-    count += attentionByBeacon[card.beaconId]?.liveObligations.length ?? 0;
-  }
-  return count;
-}
-
 bool _filterUsesResponsibilitySections(MyWorkFilter filter) => switch (filter) {
   MyWorkFilter.active ||
   MyWorkFilter.all ||

@@ -139,7 +139,12 @@ class AcceptInviteCubit extends Cubit<AcceptInviteState> {
         beacon: _,
         phantomInvite: true,
       )) {
-        _finishWithMessage(InviteMapConfirmationMessage(inviter.displayName));
+        _finishWithMessage(
+          InviteMapConfirmationMessage(
+            inviter.displayName,
+            inviterId: inviter.id,
+          ),
+        );
       } else {
         _finishWithMessage(const InviteAcceptedMessage());
       }
@@ -198,6 +203,16 @@ class AcceptInviteCubit extends Cubit<AcceptInviteState> {
         if (inviter == null || inviter.id.isEmpty) {
           _finishWithMessage(const InviteNoLongerValidMessage());
           return;
+        }
+        final repository = _repository;
+        if (readOnly &&
+            preview.isAvailable &&
+            repository is RequestInvitePreviewPort) {
+          await repository.recordClosedRequestOpened(
+            code,
+            requestId: _requestId,
+          );
+          if (isClosed) return;
         }
         emit(
           state.copyWith(

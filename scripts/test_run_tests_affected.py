@@ -9,6 +9,11 @@ import subprocess
 import tempfile
 import unittest
 
+if __package__:
+    from .test_support.gate_retry import run_gate
+else:
+    from test_support.gate_retry import run_gate
+
 
 ROOT = Path(__file__).resolve().parents[1]
 LIBS = ("lib/a.dart", "lib/b.dart", "lib/c.dart")
@@ -22,6 +27,7 @@ class AffectedTestsTest(unittest.TestCase):
         self.repo = Path(temporary.name)
         (self.repo / "scripts").mkdir()
         shutil.copy2(ROOT / "scripts/run_tests.sh", self.repo / "scripts/run_tests.sh")
+        shutil.copy2(ROOT / "scripts/test_tags.py", self.repo / "scripts/test_tags.py")
         shutil.copy2(ROOT / "scripts/affected_tests.py", self.repo / "scripts/affected_tests.py")
         self.write("bin/git", "#!/bin/sh\n" + "".join(
             f"[ \"$1\" = diff ] && echo packages/client/{lib}\n" for lib in LIBS)
@@ -59,7 +65,7 @@ class ServerAffectedSchedulingTest(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="tentura-server-affected-") as directory:
             repo = Path(directory)
             (repo / "scripts").mkdir()
-            for name in ("run_tests.sh", "affected_tests.py", "ci_select_tests.py"):
+            for name in ("run_tests.sh", "test_tags.py", "affected_tests.py", "ci_select_tests.py"):
                 shutil.copy2(ROOT / "scripts" / name, repo / "scripts" / name)
 
             changed = []
@@ -122,7 +128,7 @@ class ServerAffectedSchedulingTest(unittest.TestCase):
             [("2", (ORDINARY_PG_TEST, pg)), ("2", (unit,))],
         )
 
-    def test_group_tagged_multi_connection_runs_serially_beside_parallel_unit_batch(self):
+    def test_group_tagged_multi_connection_runs_in_its_own_batch_beside_unit_batch(self):
         multi_connection = "test/concurrent_query_test.dart"
         units = ("test/format_test.dart", "test/parse_test.dart")
         self.assert_batches(
@@ -130,10 +136,10 @@ class ServerAffectedSchedulingTest(unittest.TestCase):
                 multi_connection: self.group_test(", tags: ['multi-connection']"),
                 **{unit: self.group_test() for unit in units},
             },
-            [("1", (multi_connection,)), ("2", units)],
+            [("2", (multi_connection,)), ("2", units)],
         )
 
-    def test_contention_contract_runs_alone_beside_postgres_and_unit_batches(self):
+    def test_contention_contract_runs_apart_from_postgres_and_unit_batches(self):
         contention = "test/data/database/main_db_scope_contention_contract_test.dart"
         unit = "test/format_test.dart"
         server = ROOT / "packages/server"
@@ -143,28 +149,12 @@ class ServerAffectedSchedulingTest(unittest.TestCase):
                 ORDINARY_PG_TEST: (server / ORDINARY_PG_TEST).read_text(),
                 unit: self.group_test(),
             },
-            [("1", (contention,)), ("2", (ORDINARY_PG_TEST,)), ("2", (unit,))],
+            [("2", (contention,)), ("2", (ORDINARY_PG_TEST,)), ("2", (unit,))],
         )
 
 
 class GateBaseTest(unittest.TestCase):
-    SCRIPTS = ("run_tests.sh", "affected_tests.py", "ci_select_tests.py")
-
-    @staticmethod
-    def legacy_revision():
-        # Header comments do not mark the introduction of support. Follow
-        # first parents so the baseline for a merge is its prior mainline.
-        commits = subprocess.run(
-            [
-                "git", "log", "--first-parent", "--diff-merges=first-parent", "--reverse",
-                "--format=%H", "-G",
-                r"^[[:blank:]]*([^#[:blank:]].*)?ALLOY_GATE_BASE([^[:alnum:]_]|$)",
-                "HEAD", "--", "scripts/run_tests.sh", "scripts/affected_tests.py",
-            ],
-            cwd=ROOT, check=True, text=True, capture_output=True, timeout=30,
-        ).stdout.splitlines()
-        # While the feature is still uncommitted, HEAD is the legacy version.
-        return f"{commits[0]}^1" if commits else "HEAD"
+    SCRIPTS = ("run_tests.sh", "test_tags.py", "affected_tests.py", "ci_select_tests.py")
 
     def setUp(self):
         temporary = tempfile.TemporaryDirectory(prefix="tentura-affected-range-")
@@ -262,6 +252,8 @@ class GateBaseTest(unittest.TestCase):
         )
 
     def test_client_selects_commit_range_only_with_configured_base(self):
+        # A remote-tracking ref behind HEAD must not become an implicit base.
+        self.git("update-ref", "refs/remotes/origin/main", self.base)
         self.commit_range("client")
         current = self.dry_run("client")
         selector_command = ["python3", "scripts/affected_tests.py", "packages/client"]
@@ -274,18 +266,22 @@ class GateBaseTest(unittest.TestCase):
             self.assert_same_output(self.dry_run("client", ""), current)
             self.assert_same_output(self.command(selector_command, ""), current_selector)
         with self.subTest(base="unset"):
+            # With a clean working tree, the default HEAD comparison selects
+            # nothing. Assert the behavior, not a historical runner's logs.
             self.assert_selected(current, "flutter")
+            self.assertIn(b"no affected client tests", current.stderr)
             self.assertEqual(current_selector.returncode, 0, current_selector.stderr)
             self.assertEqual(current_selector.stdout, b"")
-            legacy = self.legacy_revision()
-            for name in ("run_tests.sh", "affected_tests.py"):
-                source = subprocess.run(
-                    ["git", "show", f"{legacy}:scripts/{name}"],
-                    cwd=ROOT, check=True, capture_output=True, timeout=30,
-                ).stdout
-                (self.repo / "scripts" / name).write_bytes(source)
-            self.assert_same_output(self.dry_run("client"), current)
-            self.assert_same_output(self.command(selector_command), current_selector)
+
+    def test_server_affected_retries_only_the_failed_importer(self):
+        self.change_lib("server", "a")
+        self.change_lib("server", "b")
+        a, b = "test/a_test.dart", "test/b_test.dart"
+        result, calls = run_gate(self.repo, "server-affected", {b: "once"}, env=self.env)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(calls, [[a, b], [b]], result.stdout)
+        self.assertEqual(result.stdout.splitlines().count(
+            f"[run-tests] flaky (passed on retry): {b}"), 1, result.stdout)
 
     def test_server_selects_commit_range_only_with_configured_base(self):
         self.commit_range("server")

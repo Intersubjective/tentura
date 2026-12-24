@@ -40,9 +40,7 @@ List<Widget> buildAccountMenuChildren(BuildContext context) {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    profile.shownName.trim().isEmpty
-                        ? l10n.profile
-                        : profile.shownName,
+                    profile.shownNameOr(l10n.profile),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.titleSmall,

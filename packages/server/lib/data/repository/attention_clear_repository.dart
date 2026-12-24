@@ -26,16 +26,20 @@ class AttentionClearRepository implements AttentionClearPort {
   /// `notification_outbox__clear_optional_only_chk` is the second line if this
   /// predicate ever regresses.
   ///
+  /// A pending prompt is put away by its own Later and Dismiss instead.
+  ///
   /// U10b: this is the same `activeOptional` function the indicators call, so
   /// what a clear may touch and what a dot counts cannot drift apart — a dot
   /// the viewer has no way to extinguish is the M1 failure seen from the
   /// other side.
-  static String get _eligibleReceipts => '''
+  static String get _eligibleReceipts =>
+      '''
 SELECT receipt.id, receipt.beacon_id
   FROM public.visible_attention_receipts(\$1) visible
   JOIN public.notification_outbox receipt ON receipt.id = visible.receipt_id
  WHERE receipt.account_id = \$1
-   AND ${AttentionDismissibleSql.activeOptional('receipt')}''';
+   AND ${AttentionDismissibleSql.activeOptional('receipt')}
+   AND NOT ${AttentionDismissibleSql.pendingPrompt('receipt')}''';
 
   /// A message in a Request's Questions: it waits for the viewer until
   /// Questions itself is opened.

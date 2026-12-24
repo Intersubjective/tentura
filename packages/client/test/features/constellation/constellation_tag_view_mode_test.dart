@@ -19,6 +19,7 @@ import 'package:tentura/features/constellation/domain/port/constellation_anchor_
 import 'package:tentura/features/constellation/domain/use_case/constellation_placement_case.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_body.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_tag_row.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 
@@ -153,6 +154,101 @@ ConstellationField _fieldWithAutomaticTags() {
 
 void main() {
   group('entering and leaving the tag view', () {
+    testWidgets(
+      'a temporary tag layout preserves the Field and its active rule '
+      'without writes',
+      (tester) async {
+        final m = await _mount(tester);
+        final field = m.body.field;
+        final lens = m.body.lens;
+        final graph = field.graphController;
+        Map<String, Offset?> scene() => {
+          for (final id in graph.renderSnapshot.topology.nodesById.keys)
+            id: graph.getPositionOrNullForId(id),
+        };
+        final mainField = scene();
+        expect(mainField.keys, containsAll(_everyone.map((id) => 'fp:$id')));
+        expect(mainField.values, everyElement(isNotNull));
+        final writes = field.writeCount;
+        final row = find.byType(ConstellationTagRow);
+        final advanced = find.byKey(ConstellationTagRow.modeToggleKey);
+        Finder tag(String name) =>
+            find.descendant(of: row, matching: find.text(name));
+        Future<void> tap(Finder control) async {
+          expect(control, findsOneWidget);
+          await tester.ensureVisible(control);
+          await settleTagLensBody(tester);
+          await tester.tap(control);
+          await settleTagLensBody(tester);
+        }
+
+        final neighbour = tag(tagLensNeighbour.name);
+        final workshop = tag(tagLensWorkshop.name);
+        await tap(neighbour);
+        await tap(workshop);
+        await tap(advanced);
+        const activeLens = ConstellationTagFilter(
+          selectedOwn: {'T-neighbour', 'T-workshop'},
+          mode: ConstellationTagFilterMode.and,
+        );
+        expect(lens.state, activeLens);
+
+        final exit = find.byKey(const Key('constellation-tag-view-exit'));
+        _enterNeighbour(m.body);
+        await settleTagLensBody(tester);
+        expect(field.state.tagView?.scope.memberIds, {'ann', 'bob'});
+        final temporary = scene();
+        final gesture = await tester.startGesture(
+          tester.getCenter(_node('ann')),
+          kind: PointerDeviceKind.mouse,
+        );
+        for (var i = 0; i < 12; i++) {
+          await gesture.moveBy(const Offset(10, 6));
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        expect(scene()['fp:ann'], isNot(temporary['fp:ann']));
+        await gesture.up();
+        await settleTagLensBody(tester);
+        expect(scene(), temporary);
+        await tap(exit);
+        expect(field.state.tagView, isNull);
+        expect(scene(), mainField);
+        expect(lens.state, activeLens);
+
+        _enterNeighbour(m.body);
+        await settleTagLensBody(tester);
+        expect(scene(), temporary);
+        await tap(exit);
+        expect(scene(), mainField);
+        expect(lens.state, activeLens);
+
+        await tap(advanced);
+        expect(lens.state.mode, ConstellationTagFilterMode.or);
+        await tap(advanced);
+        expect(lens.state.mode, ConstellationTagFilterMode.and);
+        await tap(workshop);
+        expect(advanced, findsNothing);
+        await tap(workshop);
+        final reselectedMode = lens.state.mode;
+        await tap(find.byKey(ConstellationTagRow.allTagsButtonKey));
+        await tap(find.byKey(ConstellationTagRow.clearAllKey));
+        expect(lens.state.isEmpty, isTrue);
+        await tap(find.byKey(ConstellationTagRow.selectAllKey));
+        expect(
+          lens.state.selectedOwn,
+          containsAll(['T-neighbour', 'T-workshop']),
+        );
+        expect(
+          lens.state.selectedAuto,
+          ConstellationAutoTagKind.values.toSet(),
+        );
+        expect(m.body.rig.repository.appliedOps, isEmpty);
+        expect(m.server.applyCalls, isEmpty);
+        expect(field.writeCount, writes);
+        expect(reselectedMode, ConstellationTagFilterMode.or);
+      },
+    );
+
     testWidgets('leaves every main-Field position as it was and writes no '
         'anchors', (tester) async {
       final m = await _mount(tester);

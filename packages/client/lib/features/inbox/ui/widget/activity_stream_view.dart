@@ -23,6 +23,7 @@ import 'package:tentura/features/updates/ui/bloc/updates_feed_cubit.dart';
 import 'package:tentura/features/updates/ui/widget/invite_accepted_receipt_card.dart';
 import 'package:tentura/features/updates/ui/widget/prompt_batch_sheet.dart';
 import 'package:tentura/features/updates/ui/widget/updates_day_groups.dart';
+import 'package:tentura/features/updates/ui/widget/updates_feed_day_header.dart';
 import 'package:tentura/features/updates/ui/widget/updates_feed_pane.dart';
 import 'package:tentura/features/updates/ui/widget/updates_feed_tile.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
@@ -51,9 +52,14 @@ import 'for_you_empty_state.dart';
 
 /// Activity redesign body: pinned offers, then activity-surface stream (§5).
 class ActivityStreamView extends StatefulWidget {
-  const ActivityStreamView({this.scrollController, super.key});
+  const ActivityStreamView({
+    this.scrollController,
+    this.pageTitleKey,
+    super.key,
+  });
 
   final ScrollController? scrollController;
+  final GlobalKey? pageTitleKey;
 
   /// One bounded offer card height (UNIT 15); scroll past → held-back live arrivals.
   static const scrolledAwayThreshold = 180.0;
@@ -382,6 +388,7 @@ class _ActivityStreamViewState extends State<ActivityStreamView>
                   children: [
                     _ActivityStreamScrollBody(
                       scrollController: _scrollController,
+                      pageTitleKey: widget.pageTitleKey,
                       offersState: offersState,
                       streamState: streamState,
                       onRefresh: _refreshBoth,
@@ -420,35 +427,26 @@ class _ActivityNewItemsPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
     final tt = context.tt;
-    final scheme = Theme.of(context).colorScheme;
 
-    return Positioned(
+    return PositionedDirectional(
       top: tt.tightGap,
-      left: tt.listRowPadding.left,
-      right: tt.listRowPadding.right,
+      start: tt.listRowPadding.left,
+      end: tt.listRowPadding.right,
       child: Center(
-        child: Material(
-          color: scheme.primaryContainer,
-          elevation: 2,
-          borderRadius: BorderRadius.circular(tt.cardRadius),
-          child: InkWell(
-            onTap: onTap,
-            borderRadius: BorderRadius.circular(tt.cardRadius),
-            child: Semantics(
-              identifier: TestIds.activityNewItemsPill,
-              button: true,
-              label: l10n.activityNewItemsPill(count),
-              child: Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: tt.rowGap,
-                  vertical: tt.tightGap,
-                ),
-                child: Text(
-                  l10n.activityNewItemsPill(count),
-                  style: TenturaText.labelLarge(scheme.onPrimaryContainer),
-                ),
-              ),
+        child: Semantics(
+          identifier: TestIds.activityNewItemsPill,
+          child: FilledButton.tonal(
+            onPressed: onTap,
+            style: FilledButton.styleFrom(
+              backgroundColor: tt.selection,
+              foregroundColor: tt.onSelection,
+              minimumSize: Size(0, tt.filterChipHeight),
+              padding: EdgeInsets.symmetric(horizontal: tt.rowGap),
+              shape: const StadiumBorder(),
+              tapTargetSize: MaterialTapTargetSize.padded,
+              visualDensity: VisualDensity.standard,
             ),
+            child: Text(l10n.activityNewItemsPill(count)),
           ),
         ),
       ),
@@ -459,6 +457,7 @@ class _ActivityNewItemsPill extends StatelessWidget {
 class _ActivityStreamScrollBody extends StatelessWidget {
   const _ActivityStreamScrollBody({
     required this.scrollController,
+    required this.pageTitleKey,
     required this.offersState,
     required this.streamState,
     required this.onRefresh,
@@ -470,6 +469,7 @@ class _ActivityStreamScrollBody extends StatelessWidget {
   });
 
   final ScrollController scrollController;
+  final GlobalKey? pageTitleKey;
   final ActivityOffersState offersState;
   final UpdatesFeedState streamState;
   final Future<void> Function() onRefresh;
@@ -509,31 +509,48 @@ class _ActivityStreamScrollBody extends StatelessWidget {
     final entryByReceiptId = {
       for (final entry in entries) entry.receipt.id: entry,
     };
-    final streamCells = flattenUpdatesFeed(
-      items: [for (final entry in entries) entry.receipt],
-      hasNextPage: streamState.hasNextPage,
-    );
+    final dayGroups = groupUpdatesByLocalDay([
+      for (final entry in entries) entry.receipt,
+    ]);
+    final hasCollapsedPrompt = placement.collapsedCount >= 3;
     final visiblePinnedCount = offersState.items.length + exitingOffers.length;
     final pinnedZoneHasRows = activityForYouPinnedZoneHasRows(
       offersState: offersState,
       visiblePinnedCount: visiblePinnedCount,
       pinnedPromptRows: placement.pinnedReceipts.isNotEmpty,
-      collapsedInvitePrompt: placement.collapsedCount >= 3,
+      collapsedInvitePrompt: hasCollapsedPrompt,
     );
 
+    final forYouCount = activityForYouHeaderCount(
+      offersState: offersState,
+      visiblePinnedCount: visiblePinnedCount,
+      pinnedPromptCount: offersState.pageLoadFailed
+          ? 0
+          : placement.pinnedReceipts.length,
+      collapsedInvitePrompt: !offersState.pageLoadFailed && hasCollapsedPrompt,
+    );
+    // InboxScreen already insets the entire content column.
     final slivers = <Widget>[
+      if (pageTitleKey case final key?)
+        TenturaPageTitle.sliver(
+          key: key,
+          title: l10n.inbox,
+          subtitle: switch ([
+            if (forYouCount != null) l10n.activitySubtitleForYou(forYouCount),
+            if (entries.isNotEmpty)
+              l10n.activitySubtitleUpdates(entries.length),
+          ]) {
+            [] => null,
+            final parts => parts.join(' · '),
+          },
+        ),
       if (pinnedZoneHasRows)
         SliverToBoxAdapter(
-          child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: tt.listRowPadding.left),
-            child: TenturaSectionHeader(
-              label: l10n.activityForYouTitle,
-              count: activityForYouHeaderCount(
-                offersState: offersState,
-                visiblePinnedCount: visiblePinnedCount,
-              ),
-              semanticsIdentifier: TestIds.activityForYouHeader,
-            ),
+          child: TenturaSectionHeader(
+            label: l10n.activityForYouTitle,
+            count: forYouCount,
+            uppercase: false,
+            semanticsIdentifier: TestIds.activityForYouHeader,
           ),
         ),
       if (offersState.pageLoadFailed)
@@ -556,10 +573,11 @@ class _ActivityStreamScrollBody extends StatelessWidget {
               );
             },
           ),
-        if (placement.collapsedCount >= 3)
+        if (hasCollapsedPrompt)
           SliverToBoxAdapter(
             child: UpdatesCollapsedInvitePromptRow(
-              count: placement.collapsedCount,
+              receipts: placement.collapsedReceipts,
+              actors: streamState.actors,
               onOpenBatch: () => unawaited(
                 PromptBatchSheet.show(
                   context: context,
@@ -569,8 +587,9 @@ class _ActivityStreamScrollBody extends StatelessWidget {
               ),
             ),
           ),
-        SliverList.builder(
+        SliverList.separated(
           itemCount: offersState.items.length + exitingOffers.length,
+          separatorBuilder: (_, _) => SizedBox(height: tt.cardGap),
           itemBuilder: (context, index) {
             if (index < offersState.items.length) {
               final item = offersState.items[index];
@@ -639,7 +658,7 @@ class _ActivityStreamScrollBody extends StatelessWidget {
       ],
       if (streamState.hasRefreshError)
         SliverToBoxAdapter(
-          child: UpdatesRefreshErrorBanner(
+          child: UpdatesRefreshErrorRow(
             onRetry: () => unawaited(streamCubit.refresh()),
           ),
         ),
@@ -651,9 +670,10 @@ class _ActivityStreamScrollBody extends StatelessWidget {
         // An invite prompt above still offers an action, so the surface is
         // not «caught up» (#721), as on Updates.
         hasRows:
-            streamCells.isNotEmpty ||
+            dayGroups.isNotEmpty ||
+            streamState.hasNextPage ||
             placement.pinnedReceipts.isNotEmpty ||
-            placement.collapsedCount >= 3,
+            hasCollapsedPrompt,
         isLoading: streamState.isLoading || offersState.isLoading,
         hasError: streamState.hasRefreshError || offersState.pageLoadFailed,
       ))
@@ -670,30 +690,44 @@ class _ActivityStreamScrollBody extends StatelessWidget {
                 // because §4 names three, and it is wired here rather than
                 // inlined so a filter gains its copy by passing `true`.
                 hasActiveFilter: false,
-                hasPinnedZone:
-                    placement.pinnedReceipts.isNotEmpty ||
-                    offersState.items.isNotEmpty,
+                hasPinnedZone: pinnedZoneHasRows,
                 wasClearedHere: forYouSweptHere(snapshot.data),
               ),
+              hasPinnedZone: pinnedZoneHasRows,
               lastSweep: snapshot.data,
             ),
           ),
         ),
-      SliverList.builder(
-        itemCount: streamCells.length,
-        itemBuilder: (context, index) {
-          return _ActivityStreamCell(
-            cell: streamCells[index],
-            entryByReceiptId: entryByReceiptId,
-            streamCubit: streamCubit,
-            inboxCubit: inboxCubit,
-            enteringForwardBeacons: enteringForwardBeacons,
-            onForwardRevealComplete: onForwardRevealComplete,
-            forwardRowKeyFor: forwardRowKeyFor,
-            animateMotion: animateMotion,
-          );
-        },
-      ),
+      for (final (day, receipts) in dayGroups)
+        SliverMainAxisGroup(
+          key: ValueKey(day),
+          slivers: [
+            SliverToBoxAdapter(
+              child: UpdatesFeedDayHeader(day: day, inset: false),
+            ),
+            TenturaTechCard.sliver(
+              sliver: SliverList.builder(
+                itemCount: receipts.length,
+                itemBuilder: (context, index) {
+                  final receipt = receipts[index];
+                  return _ActivityStreamCell(
+                    receipt: receipt,
+                    entry: entryByReceiptId[receipt.id],
+                    showDividerBelow: index < receipts.length - 1,
+                    streamCubit: streamCubit,
+                    inboxCubit: inboxCubit,
+                    enteringForwardBeacons: enteringForwardBeacons,
+                    onForwardRevealComplete: onForwardRevealComplete,
+                    forwardRowKeyFor: forwardRowKeyFor,
+                    animateMotion: animateMotion,
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      if (streamState.hasNextPage)
+        const SliverToBoxAdapter(child: UpdatesLoadMoreIndicator()),
     ];
 
     return RefreshIndicator.adaptive(
@@ -744,27 +778,21 @@ class _PinnedInviteCard extends StatelessWidget {
       await offers.declineInvite(beaconId, message: message);
     }
 
-    return Padding(
-      padding: EdgeInsets.symmetric(
-        horizontal: context.tt.listRowPadding.left,
-        vertical: context.tt.tightGap,
-      ),
-      child: ActivityInviteCard(
-        beaconId: beaconId,
-        requestTitle: beaconTitle.isNotEmpty
-            ? beaconTitle
-            : invite?.beaconTitle ?? '',
-        inviter: inviter,
-        note: invite?.note ?? '',
-        onOpen: () => unawaited(
-          GetIt.I<AppNavigator>().openBeacon(
-            beaconId,
-            entry: kBeaconEntryInbox,
-          ),
+    return ActivityInviteCard(
+      beaconId: beaconId,
+      requestTitle: beaconTitle.isNotEmpty
+          ? beaconTitle
+          : invite?.beaconTitle ?? '',
+      inviter: inviter,
+      note: invite?.note ?? '',
+      onOpen: () => unawaited(
+        GetIt.I<AppNavigator>().openBeacon(
+          beaconId,
+          entry: kBeaconEntryInbox,
         ),
-        onAccept: () => unawaited(offers.acceptInvite(beaconId)),
-        onDecline: () => unawaited(decline()),
       ),
+      onAccept: () => unawaited(offers.acceptInvite(beaconId)),
+      onDecline: () => unawaited(decline()),
     );
   }
 }
@@ -823,41 +851,34 @@ class _PinnedRequestCard extends StatelessWidget {
 
     return Semantics(
       identifier: TestIds.activityOffer(beaconId),
-      child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: context.tt.listRowPadding.left,
-          vertical: context.tt.tightGap,
+      child: RequestAttentionCard(
+        beacon: model.beacon,
+        facts: model.facts,
+        variant: model.variant,
+        provenance: model.provenance,
+        latestForwardAt: item.latestForwardAt,
+        eventTotal: model.eventTotal,
+        eventsPreview: model.eventsPreview,
+        actors: actors,
+        viewerUserId: GetIt.I.isRegistered<ProfileCubit>()
+            ? GetIt.I<ProfileCubit>().state.profile.id
+            : null,
+        onClearEvent: (id) => unawaited(
+          GetIt.I<AttentionCase>().clearReceipt(receiptId: id),
         ),
-        child: RequestAttentionCard(
-          beacon: model.beacon,
-          facts: model.facts,
-          variant: model.variant,
-          provenance: model.provenance,
-          eventTotal: model.eventTotal,
-          eventsPreview: model.eventsPreview,
-          actors: actors,
-          viewerUserId: GetIt.I.isRegistered<ProfileCubit>()
-              ? GetIt.I<ProfileCubit>().state.profile.id
-              : null,
-          onClearEvent: (id) => unawaited(
-            GetIt.I<AttentionCase>().clearReceipt(receiptId: id),
-          ),
-          onOpenBeacon: () => unawaited(openBeacon()),
-          onOpenTimeline: () => unawaited(
-            showRequestAttentionTimelineSheet(context, beaconId: beaconId),
-          ),
-          onOfferHelp: () => unawaited(inboxOfferHelp(context, model.beacon)),
-          onForward: model.allowsForward
-              ? () => unawaited(inboxForwardItem(context, item))
-              : null,
-          onFollow: model.beacon.isRequest
-              ? () => unawaited(inboxCubit.setWatching(beaconId))
-              : null,
-          onCantHelp: cantHelp,
-          cantHelpLabel: declinedInvite
-              ? L10n.of(context)!.inviteDecline
-              : null,
+        onOpenBeacon: () => unawaited(openBeacon()),
+        onOpenTimeline: () => unawaited(
+          showRequestAttentionTimelineSheet(context, beaconId: beaconId),
         ),
+        onOfferHelp: () => unawaited(inboxOfferHelp(context, model.beacon)),
+        onForward: model.allowsForward
+            ? () => unawaited(inboxForwardItem(context, item))
+            : null,
+        onFollow: model.beacon.isRequest
+            ? () => unawaited(inboxCubit.setWatching(beaconId))
+            : null,
+        onCantHelp: cantHelp,
+        cantHelpLabel: declinedInvite ? L10n.of(context)!.inviteDecline : null,
       ),
     );
   }
@@ -1056,8 +1077,9 @@ class _ActivityStreamPromptPin extends StatelessWidget {
 
 class _ActivityStreamCell extends StatelessWidget {
   const _ActivityStreamCell({
-    required this.cell,
-    required this.entryByReceiptId,
+    required this.receipt,
+    required this.entry,
+    required this.showDividerBelow,
     required this.streamCubit,
     required this.inboxCubit,
     required this.enteringForwardBeacons,
@@ -1066,8 +1088,9 @@ class _ActivityStreamCell extends StatelessWidget {
     required this.animateMotion,
   });
 
-  final UpdatesFeedCell cell;
-  final Map<String, ForYouStreamEntry> entryByReceiptId;
+  final AttentionReceipt receipt;
+  final ForYouStreamEntry? entry;
+  final bool showDividerBelow;
   final UpdatesFeedCubit streamCubit;
   final InboxCubit inboxCubit;
   final Set<String> enteringForwardBeacons;
@@ -1077,40 +1100,16 @@ class _ActivityStreamCell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = L10n.of(context)!;
-    switch (cell.kind) {
-      case UpdatesFeedCellKind.header:
-        return Padding(
-          padding: EdgeInsets.fromLTRB(
-            context.tt.listRowPadding.left,
-            context.tt.rowGap,
-            context.tt.listRowPadding.right,
-            context.tt.tightGap,
-          ),
-          child: Text(
-            updatesDayHeaderLabel(
-              day: cell.day!,
-              now: DateTime.now(),
-              l10n: l10n,
-              locale: Localizations.localeOf(context),
-            ).toUpperCase(),
-            style: TenturaText.typeLabel(context.tt.textFaint),
-          ),
-        );
-      case UpdatesFeedCellKind.loadMore:
-        return const UpdatesLoadMoreIndicator();
-      case UpdatesFeedCellKind.row:
-        final receipt = cell.receipt!;
-        final row = _streamRow(context, receipt);
-        if (!cell.showDividerBelow) return row;
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [row, const TenturaHairlineDivider()],
-        );
-    }
+    final row = _streamRow(context);
+    if (!showDividerBelow) return row;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [row, const TenturaHairlineDivider()],
+    );
   }
 
-  Widget _streamRow(BuildContext context, AttentionReceipt receipt) {
+  Widget _streamRow(BuildContext context) {
+    final receipt = this.receipt;
     if (receipt.linkedPersonForwardOffer case final offer?) {
       return LinkedPersonForwardCard(
         key: ValueKey(receipt.id),
@@ -1134,7 +1133,7 @@ class _ActivityStreamCell extends StatelessWidget {
 
     Future<void> onOpenParent() => onOpenReceipt(receipt);
 
-    final entry = entryByReceiptId[receipt.id];
+    final entry = this.entry;
     final beaconId = receipt.beaconId ?? '';
 
     switch (entry?.kind ?? ForYouStreamEntryKind.tile) {
@@ -1211,6 +1210,9 @@ class _ActivityStreamCell extends StatelessWidget {
             () => onOpenReceipt(latestEvent),
           );
         }
+        final viewerUserId = GetIt.I.isRegistered<ProfileCubit>()
+            ? GetIt.I<ProfileCubit>().state.profile.id
+            : null;
         // A Post is a lighter row, not a Request card (M1).
         if (receipt.beaconKind == kBeaconKindPost && beaconId.isNotEmpty) {
           return KeyedSubtree(
@@ -1218,6 +1220,8 @@ class _ActivityStreamCell extends StatelessWidget {
             child: PostAttentionRow(
               key: ValueKey(receipt.id),
               receipt: receipt,
+              viewerUserId: viewerUserId,
+              actors: streamCubit.state.actors,
               onOpen: () => unawaited(onOpenParent()),
               onDismiss: () => unawaited(
                 GetIt.I<AttentionCase>().clearBeacon(beaconId: beaconId),
@@ -1230,9 +1234,6 @@ class _ActivityStreamCell extends StatelessWidget {
           relation: entry?.relation ?? ForYouStreamRelation.none,
         );
         if (model == null) return _feedTile(context, receipt, onOpenParent);
-        final viewerUserId = GetIt.I.isRegistered<ProfileCubit>()
-            ? GetIt.I<ProfileCubit>().state.profile.id
-            : null;
         final card = Padding(
           padding: EdgeInsets.symmetric(
             horizontal: context.tt.listRowPadding.left,

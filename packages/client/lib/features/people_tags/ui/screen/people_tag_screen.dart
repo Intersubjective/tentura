@@ -4,13 +4,16 @@ import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 import 'package:get_it/get_it.dart';
 
+import 'package:tentura/app/di/phantom_actions.dart';
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/ui/widget/auto_leading_with_fallback.dart';
 import 'package:tentura/features/people_tags/domain/entity/people_tags_entities.dart';
 import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
 import 'package:tentura/features/phantoms/domain/entity/phantom.dart';
+import 'package:tentura/features/phantoms/ui/widget/phantom_context_sheet.dart';
 import 'package:tentura/features/phantoms/ui/widget/phantom_field_builder.dart';
+import 'package:tentura/features/phantoms/ui/widget/private_person_avatar.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 
@@ -102,7 +105,9 @@ class _PeopleTagScreenState extends State<PeopleTagScreen> {
   // The membership wire index contains both account IDs and private person
   // IDs. Only account IDs go through the public profile lookup.
   Iterable<String> get _accountMemberIds =>
-      _peopleTags.peopleInTag(widget.tagId).where((id) => !id.startsWith('PH'));
+      _peopleTags.peopleInTag(widget.tagId).where(_isAccount);
+
+  bool _isAccount(String id) => !id.startsWith('PH');
 
   @override
   Widget build(BuildContext context) => PhantomFieldBuilder(
@@ -191,22 +196,32 @@ class _PeopleTagScreenState extends State<PeopleTagScreen> {
                               id,
                             )
                           : null,
-                      trailing: IconButton(
-                        key: Key('people-tag-person-remove-$id'),
-                        tooltip: l10n.peopleTagsRemovePerson(_label(id)),
-                        icon: const Icon(Icons.close),
-                        onPressed: () => unawaited(
-                          _run(
-                            () => _peopleTags.removeFromTag(
-                              personId: id,
-                              tagId: widget.tagId,
-                            ),
-                          ),
-                        ),
-                      ),
+                      trailing: _removeButton(l10n, id, _label(id)),
                     ),
                   for (final person in phantoms)
-                    ListTile(title: Text(person.displayName)),
+                    ListTile(
+                      key: Key('people-tag-person-${person.id}'),
+                      leading: PrivatePersonAvatar.phantom(
+                        objectKey: person.privateAvatarObjectKey,
+                        size: tt.avatarSize,
+                        displayName: person.displayName,
+                        emoji: person.emoji,
+                      ),
+                      title: Text(person.displayName),
+                      subtitle: Text(l10n.constellationPhantomStatus),
+                      onTap: () => unawaited(
+                        showPhantomContextSheet(
+                          context,
+                          id: person.id,
+                          displayName: person.displayName,
+                        ),
+                      ),
+                      trailing: _removeButton(
+                        l10n,
+                        person.id,
+                        person.displayName,
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -215,6 +230,18 @@ class _PeopleTagScreenState extends State<PeopleTagScreen> {
       },
     );
   }
+
+  Widget _removeButton(L10n l10n, String id, String label) => IconButton(
+    key: Key('people-tag-person-remove-$id'),
+    tooltip: l10n.peopleTagsRemovePerson(label),
+    icon: const Icon(Icons.close),
+    onPressed: () => unawaited(
+      _run(() async {
+        await _peopleTags.removeFromTag(personId: id, tagId: widget.tagId);
+        if (!_isAccount(id)) await PhantomFieldAccess.enabled?.refresh();
+      }),
+    ),
+  );
 
   String _label(String id) => _profiles.of(id)?.shownName ?? id;
 }

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:get_it/get_it.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
@@ -13,6 +14,8 @@ import 'package:tentura/features/home/ui/widget/home_rail_frame.dart';
 import 'package:tentura/ui/widget/auto_leading_with_fallback.dart';
 import 'package:tentura/consts.dart';
 import 'package:tentura/features/notification/ui/widget/notification_permission_device_tile.dart';
+import 'package:tentura/features/notification/ui/bloc/fcm_cubit.dart';
+import 'package:tentura/features/notification/ui/bloc/fcm_state.dart';
 
 @RoutePage()
 class NotificationSettingsScreen extends StatelessWidget
@@ -32,6 +35,7 @@ class NotificationSettingsScreen extends StatelessWidget
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
+    final push = GetIt.I.maybeGet<FcmCubit>();
     return HomeRailFrame(
       selectedTab: HomeTab.me,
       child: Scaffold(
@@ -56,7 +60,24 @@ class NotificationSettingsScreen extends StatelessWidget
                 ),
                 child: ListView(
                   children: [
-                    _SectionHeader(label: l10n.notificationSettingsPush),
+                    TenturaSectionHeader(
+                      label: l10n.notificationSettingsPush,
+                      inset: true,
+                    ),
+                    if (push != null)
+                      BlocSelector<FcmCubit, FcmState, bool>(
+                        bloc: push,
+                        selector: (state) => state.pushEnabled,
+                        builder: (_, enabled) => Semantics(
+                          identifier: 'privacy-push-notifications',
+                          child: SwitchListTile(
+                            title: Text(l10n.settingsPushChoice),
+                            value: enabled,
+                            onChanged: (value) =>
+                                unawaited(push.setPushEnabled(value)),
+                          ),
+                        ),
+                      ),
                     const NotificationPermissionDeviceTile(),
                     for (final c in NotificationSettingsCategory.values.where(
                       (category) =>
@@ -74,7 +95,10 @@ class NotificationSettingsScreen extends StatelessWidget
                         ),
                       ),
                     const TenturaHairlineDivider(),
-                    _SectionHeader(label: l10n.notificationSettingsEmail),
+                    TenturaSectionHeader(
+                      label: l10n.notificationSettingsEmail,
+                      inset: true,
+                    ),
                     for (final c in NotificationSettingsCategory.values)
                       SwitchListTile(
                         title: Text(_categoryLabel(l10n, c)),
@@ -86,7 +110,10 @@ class NotificationSettingsScreen extends StatelessWidget
                         ),
                       ),
                     const TenturaHairlineDivider(),
-                    _SectionHeader(label: l10n.notificationSettingsInApp),
+                    TenturaSectionHeader(
+                      label: l10n.notificationSettingsInApp,
+                      inset: true,
+                    ),
                     Padding(
                       padding: EdgeInsets.symmetric(
                         horizontal: context.tt.screenHPadding,
@@ -107,7 +134,10 @@ class NotificationSettingsScreen extends StatelessWidget
                         ),
                       ),
                     const TenturaHairlineDivider(),
-                    _SectionHeader(label: l10n.notificationDigest),
+                    TenturaSectionHeader(
+                      label: l10n.notificationDigest,
+                      inset: true,
+                    ),
                     RadioGroup<NotificationDigestCadence>(
                       groupValue: s.emailDigest,
                       onChanged: (v) => v == null ? null : cubit.setDigest(v),
@@ -123,7 +153,10 @@ class NotificationSettingsScreen extends StatelessWidget
                       ),
                     ),
                     const TenturaHairlineDivider(),
-                    _SectionHeader(label: l10n.notificationQuietHours),
+                    TenturaSectionHeader(
+                      label: l10n.notificationQuietHours,
+                      inset: true,
+                    ),
                     _QuietHoursControls(settings: s),
                     const TenturaHairlineDivider(),
                     SwitchListTile(
@@ -193,29 +226,6 @@ class NotificationSettingsScreen extends StatelessWidget
         InAppNotificationClass.requestProgress =>
           l10n.notificationSettingsInAppRequestProgressDesc,
       };
-}
-
-class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final tt = context.tt;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        tt.screenHPadding,
-        tt.sectionGap,
-        tt.screenHPadding,
-        tt.tightGap,
-      ),
-      child: Text(
-        label.toUpperCase(),
-        style: TenturaText.typeLabel(context.tt.textMuted),
-      ),
-    );
-  }
 }
 
 class _QuietHoursControls extends StatelessWidget {

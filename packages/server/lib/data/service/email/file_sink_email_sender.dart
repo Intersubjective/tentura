@@ -13,14 +13,16 @@ import 'package:tentura_server/env.dart';
 /// Selected over `ResendEmailSender` in `EmailSenderModule`; never registered
 /// when the env var is unset.
 class FileSinkEmailSender implements EmailCodeSenderPort {
-  FileSinkEmailSender(this._env);
+  FileSinkEmailSender(Env env) : _directory = env.emailDebugSinkDir;
 
-  final Env _env;
+  FileSinkEmailSender.qa(Env env) : _directory = env.qaEmailCaptureDir;
+
+  final String _directory;
 
   static const _renderer = EmailTemplateRenderer();
 
   EmailSinkWriter get _writer => EmailSinkWriter(
-    _env.emailDebugSinkDir,
+    _directory,
     loggerName: 'FileSinkEmailSender',
   );
 

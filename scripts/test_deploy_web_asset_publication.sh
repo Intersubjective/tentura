@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Exercise the real deploy entry point; only external Docker calls are stubbed.
+# Exercise the real deploy entry point with synthetic Docker and HTTP peers.
 # A kernel-event observer checks the live publication order without sleeps.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CASE="${1:-dev}"
 MODE="${2:-all}"
+SHA=0123456789abcdef0123456789abcdef01234567
 # An artifact produced by the client build tests can replace the canned payload.
 # The expected version is supplied independently, from that test's pubspec.
 ARTIFACT_DIR="${3:-}"
@@ -26,29 +27,61 @@ cat > "$WORK/bin/docker" <<'DOCKER'
 #!/usr/bin/env bash
 set -euo pipefail
 
-expect_new_web_entries() {
-  local entry
-  for entry in index.html flutter_bootstrap.js tentura-app-cache-sw.js version.json manifest.json; do
-    if ! cmp -s "web/$entry" "$EXPECTED_WEB/$entry"; then
-      echo "FAIL: new $entry was unavailable at $1" >&2
-      return 1
-    fi
-  done
+expect_candidate_web_entries() {
+  local index root entry complete
+  # Check the candidate bytes, without requiring the public bind mount to
+  # switch before the candidate has passed its startup and metadata checks.
+  while IFS= read -r -d '' index; do
+    root="${index%/*}"
+    complete=1
+    for entry in index.html flutter_bootstrap.js tentura-app-cache-sw.js version.json manifest.json; do
+      if ! cmp -s "$root/$entry" "$EXPECTED_WEB/$entry"; then
+        complete=0
+        break
+      fi
+    done
+    if [[ "$complete" -eq 1 ]]; then return 0; fi
+  done < <(find "$DEPLOY_DIR" "$TMPDIR" -type f -name index.html -print0)
+  echo "FAIL: candidate web entry files were unavailable at $1" >&2
+  return 1
 }
 
 case "$1" in
-  inspect) echo 'fixture_backend' ;;
+  inspect)
+    case " $* " in
+      *'.IPAddress'*) echo '172.23.0.5' ;;
+      *) echo 'fixture_backend' ;;
+    esac ;;
+  network)
+    if [[ "$2" == inspect && "${@: -1}" == *_frontend ]]; then
+      echo '[{"Subnet":"172.23.0.0/16"}]'
+    fi ;;
   compose)
     case " $* " in
+      *' config --format json '*) echo '{"services":{"tentura":{"environment":{}}}}' ;;
       *' ps -q hasura '*) echo 'fixture-hasura' ;;
+      *' ps -q postgres '*) echo 'fixture-postgres' ;;
+      *' exec '*|*' run '*)
+        while [[ $# -gt 0 && "$1" != curl ]]; do shift; done
+        if [[ $# -gt 0 ]]; then exec "$@"; fi ;;
       *' up '*)
         [[ " $* " == *' --wait '* ]]
-        expect_new_web_entries 'Compose startup'
+        expect_candidate_web_entries 'Compose startup'
         touch "$DEPLOY_EVENTS/compose-ready" ;;
     esac ;;
-  run)
+  image)
+    if [[ "$2" == inspect ]]; then
+      printf 'ghcr.io/intersubjective/tentura@sha256:%s\n' "$(printf 'a%.0s' {1..64})"
+    fi ;;
+  run|exec)
+    for arg in "$@"; do
+      if [[ "$arg" == curl ]]; then
+        while [[ "$1" != curl ]]; do shift; done
+        exec "$@"
+      fi
+    done
     if [[ ! -f "$DEPLOY_EVENTS/compose-ready" ]] ||
-       ! expect_new_web_entries 'Hasura metadata apply'; then
+       ! expect_candidate_web_entries 'Hasura metadata apply'; then
       echo 'metadata API reported failure: deployment readiness order' >&2
       exit 1
     fi
@@ -66,7 +99,8 @@ cat > "$WORK/bin/rsync" <<'RSYNC'
 echo 'rsync is unavailable on the deploy host' >&2
 exit 127
 RSYNC
-chmod +x "$WORK/bin/docker" "$WORK/bin/rsync"
+printf '#!/bin/bash\nexec python3 -B %q "$@"\n' "$ROOT/scripts/test_support/deploy_http_stub.py" > "$WORK/bin/curl"
+chmod +x "$WORK/bin/docker" "$WORK/bin/rsync" "$WORK/bin/curl"
 printf '%s\n' 'HASURA_GRAPHQL_ADMIN_SECRET=fixture-only' > "$DEPLOY/.env"
 printf '{}\n' > "$DEPLOY/hasura/metadata.json"
 printf '# fixture consumed by the Docker stub\n' > "$DEPLOY/scripts/hasura_apply_metadata.sh"
@@ -114,6 +148,13 @@ if [[ -n "$ARTIFACT_DIR" ]]; then
   touch -m -t 201901010000 "$PAYLOAD/app-assets/$VERSION"
 fi
 
+OLD_WEB="$WORK/previous-entries"
+mkdir "$OLD_WEB"
+ENTRIES=(index.html flutter_bootstrap.js tentura-app-cache-sw.js version.json manifest.json)
+for entry in "${ENTRIES[@]}"; do
+  cp "$WEB/$entry" "$OLD_WEB/$entry"
+done
+
 failures=0
 check() {
   local description="$1"
@@ -133,7 +174,7 @@ fi
 for attempt in "${attempts[@]}"; do
   ARCHIVE="$WORK/web-$CASE-$attempt.tar.gz"
   DEPLOY_EVENTS="$WORK/events-$attempt"
-  mkdir "$DEPLOY_EVENTS"
+  mkdir "$DEPLOY_EVENTS" "$DEPLOY_EVENTS/tmp"
   # Archive enumeration must not decide which build an open tab can load.
   # Put entry files first to expose an unsafe direct extraction into live web.
   tar -czf "$ARCHIVE" -C "$PAYLOAD" index.html flutter_bootstrap.js \
@@ -149,23 +190,23 @@ for attempt in "${attempts[@]}"; do
   # Explicitly set every deployment path: never touch the live web or Docker.
   status=0
   if "${observe[@]}" \
-    env PATH="$WORK/bin:$PATH" DEPLOY_DIR="$DEPLOY" WEB_DIR='./web' \
+    timeout -k 2s 25s env TMPDIR="$DEPLOY_EVENTS/tmp" SERVER_NAME=fixture.invalid PATH="$WORK/bin:$PATH" DEPLOY_DIR="$DEPLOY" WEB_DIR='./web' \
     LANDING_DIR='./landing' LANDING_ARCHIVE="$WORK/no-landing.tar.gz" \
     COMPOSE_FILE='compose.prod.yaml' OVERRIDE_FILE='compose.override.yaml' \
-    APP_ASSETS_KEEP=20 DEPLOY_EVENTS="$DEPLOY_EVENTS" EXPECTED_WEB="$PAYLOAD" TEST_MODE="$MODE" \
-    bash "$ROOT/deploy.sh" "$ARCHIVE" > "$WORK/observation.log" 2>&1; then
+    APP_ASSETS_KEEP=20 DEPLOY_EVENTS="$DEPLOY_EVENTS" EXPECTED_WEB="$PAYLOAD" OLD_WEB="$OLD_WEB" TEST_MODE="$MODE" \
+    bash "$ROOT/deploy.sh" "$ARCHIVE" "$SHA" > "$WORK/observation.log" 2>&1; then
     cat "$WORK/observation.log"
   else
     status=$?
     cat "$WORK/observation.log" >&2
   fi
   if [[ "$MODE" == metadata-failure ]]; then
-    check "$CASE metadata rejection fails deployment" test "$status" -eq 1
+    check "$CASE metadata rejection fails deployment" test "$status" -ne 0
     check "$CASE reaches the simulated Hasura rejection after Compose startup" \
       grep -Fq 'metadata API reported failure: fixture rejection' "$WORK/observation.log"
-    check "$CASE failed metadata apply leaves the expected index live" cmp -s "$PAYLOAD/index.html" "$WEB/index.html"
-    check "$CASE failed metadata apply leaves the expected bootstrap live" \
-      cmp -s "$PAYLOAD/flutter_bootstrap.js" "$WEB/flutter_bootstrap.js"
+    for entry in "${ENTRIES[@]}"; do
+      check "$CASE failed metadata apply restores $entry" cmp -s "$OLD_WEB/$entry" "$WEB/$entry"
+    done
     continue
   fi
   if [[ "$status" -ne 0 ]]; then

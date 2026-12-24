@@ -6,6 +6,8 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/beacon_card_deadline.dart';
 import 'package:tentura/ui/util/calendar_day_display.dart';
 
+import '../../support/request_schedule_cases.dart';
+
 void main() {
   setUpAll(() async {
     await initializeDateFormatting('en');
@@ -13,6 +15,25 @@ void main() {
 
   final l10n = lookupL10n(const Locale('en'));
   final now = DateTime(2026, 6, 22, 12);
+
+  group('Request schedule display', () {
+    for (final example in requestScheduleCases.where(
+      (c) => c.watching != null,
+    )) {
+      test(example.name, () {
+        expect(
+          beaconCardCalendarDeadlineStatus(
+            l10n,
+            example.endAt,
+            startAt: example.startAt,
+            now: example.now,
+            deadlineDate: example.deadlineDate,
+          ),
+          (text: example.watching, overdue: example.overdue),
+        );
+      });
+    }
+  });
 
   group('beaconCardCalendarDeadlineStatus', () {
     test('returns null when endAt is null', () {
@@ -67,19 +88,21 @@ void main() {
       expect(status?.overdue, isFalse);
     });
 
-    test('uses shared long date at seven calendar days without weekday due wrapper',
-        () {
-      final endAt = DateTime(2026, 6, 29, 18);
-      final todayDay = DateTime(now.year, now.month, now.day);
-      final endDay = DateTime(endAt.year, endAt.month, endAt.day);
-      final expected = formatFutureCalendarDayLabel(l10n, endDay, todayDay);
+    test(
+      'uses shared long date at seven calendar days without weekday due wrapper',
+      () {
+        final endAt = DateTime(2026, 6, 29, 18);
+        final todayDay = DateTime(now.year, now.month, now.day);
+        final endDay = DateTime(endAt.year, endAt.month, endAt.day);
+        final expected = formatFutureCalendarDayLabel(l10n, endDay, todayDay);
 
-      final status = beaconCardCalendarDeadlineStatus(l10n, endAt, now: now);
+        final status = beaconCardCalendarDeadlineStatus(l10n, endAt, now: now);
 
-      expect(status?.text, expected);
-      expect(status?.text, isNot(l10n.myWorkStatusDueWeekday('Mon')));
-      expect(status?.overdue, isFalse);
-    });
+        expect(status?.text, expected);
+        expect(status?.text, isNot(l10n.myWorkStatusDueWeekday('Mon')));
+        expect(status?.overdue, isFalse);
+      },
+    );
   });
 
   group('beaconCardDeadlineRemainingMeta', () {

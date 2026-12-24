@@ -141,6 +141,67 @@ void main() {
     await tester.pump();
   }
 
+  testWidgets(
+    'candidate sheet header shows identity and dismisses without selecting',
+    (
+      tester,
+    ) async {
+      final now = DateTime(2026, 6, 1, 12);
+      final value = candidate(
+        direct: true,
+        joinedAt: now.subtract(const Duration(days: 20)),
+      );
+      await withClock(Clock.fixed(now), () async {
+        await pumpHost(tester, value);
+        await tester.pumpAndSettle();
+        expect(find.textContaining('Joined 20 days'), findsOneWidget);
+
+        final header = find.byType(TenturaSheetHeader);
+        expect(header, findsOneWidget);
+        final widget = tester.widget<TenturaSheetHeader>(header);
+        expect(widget.title, value.profile.shownName);
+        expect(
+          widget.leading,
+          isA<TenturaAvatar>().having(
+            (avatar) => avatar.profile.id,
+            'profile id',
+            value.id,
+          ),
+        );
+        expect(widget.subtitle, startsWith('Joined 20 days'));
+        expect(
+          find.descendant(of: header, matching: find.text(widget.subtitle!)),
+          findsOneWidget,
+        );
+        final close = find.byType(TenturaDismissButton);
+        expect(close, findsOneWidget);
+        expect(find.descendant(of: header, matching: close), findsOneWidget);
+
+        // The shared control currently renders its own IconButton(Icons.close).
+        // A separate legacy IconButton, including one next to the header, fails.
+        final closeIcons = find.widgetWithIcon(IconButton, Icons.close);
+        final sharedCloseIcons = find.descendant(
+          of: close,
+          matching: closeIcons,
+        );
+        expect(
+          closeIcons.evaluate().toSet().difference(
+            sharedCloseIcons.evaluate().toSet(),
+          ),
+          isEmpty,
+          reason: 'Close must not be duplicated by a legacy IconButton',
+        );
+        final selectedBefore = forwardCubit.state.selectedIds;
+        await tester.tap(close);
+        await tester.pumpAndSettle();
+        expect(header, findsNothing);
+        expect(find.text(value.profile.shownName), findsNothing);
+        expect(forwardCubit.state.selectedIds, selectedBefore);
+        expect(tester.takeException(), isNull);
+      });
+    },
+  );
+
   testWidgets('candidate context shows an avatar without rating marks', (
     tester,
   ) async {

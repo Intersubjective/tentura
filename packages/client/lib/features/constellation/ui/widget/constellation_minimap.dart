@@ -6,9 +6,10 @@ import 'package:tentura/features/graph/domain/entity/edge_details.dart';
 import 'package:tentura/features/graph/domain/entity/node_details.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
-import '../../domain/constellation_layout.dart';
+import 'package:tentura_root/domain/constellation/constellation_layout.dart';
 import '../../domain/constellation_minimap.dart';
-import '../../domain/layout/layout_geometry.dart';
+import 'constellation_camera_controls.dart';
+import 'package:tentura_root/domain/constellation/layout/layout_geometry.dart';
 
 const _personDotRadius = 2.0;
 const _viewerDotRadius = 3.5;
@@ -246,7 +247,9 @@ class _ConstellationMinimapState extends State<ConstellationMinimap> {
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final tt = context.tt;
+    const corners = BorderRadius.all(Radius.circular(TenturaRadii.inset));
     return ListenableBuilder(
       listenable: _changes,
       builder: (context, _) {
@@ -258,7 +261,9 @@ class _ConstellationMinimapState extends State<ConstellationMinimap> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
-            IconButton.filledTonal(
+            constellationCameraButton(
+              context,
+              isSelected: expanded,
               key: const Key('constellation.minimap.toggle'),
               tooltip: expanded
                   ? l10n.constellationMinimapHide
@@ -289,17 +294,21 @@ class _ConstellationMinimapState extends State<ConstellationMinimap> {
                     // keeps their whole dot.
                     child: DecoratedBox(
                       decoration: BoxDecoration(
-                        color: scheme.surfaceContainerHigh,
-                        border: Border.all(color: scheme.outlineVariant),
+                        color: tt.card,
+                        borderRadius: corners,
+                        boxShadow: TenturaShadows.floating(theme.brightness),
+                        border: Border.all(
+                          color: context.fieldColors.labelPlateHairline,
+                        ),
                       ),
-                      child: ClipRect(
+                      child: ClipRRect(
+                        borderRadius: corners,
                         child: _MinimapContent(
                           projection: projection,
                           people: _people,
                           beacons: _beacons,
                           viewer: _viewer,
                           frame: frame,
-                          scheme: scheme,
                         ),
                       ),
                     ),
@@ -320,7 +329,6 @@ class _MinimapContent extends StatelessWidget {
     required this.beacons,
     required this.viewer,
     required this.frame,
-    required this.scheme,
   });
 
   final ConstellationMinimapProjection projection;
@@ -328,11 +336,11 @@ class _MinimapContent extends StatelessWidget {
   final List<Offset> beacons;
   final Offset? viewer;
   final LRect? frame;
-  final ColorScheme scheme;
 
   @override
   Widget build(BuildContext context) {
     final frame = this.frame;
+    final field = context.fieldColors;
     return Stack(
       children: [
         Positioned.fill(
@@ -341,8 +349,8 @@ class _MinimapContent extends StatelessWidget {
               projection: projection,
               people: [...people, ...beacons],
               viewer: viewer,
-              personColor: scheme.primary,
-              viewerColor: scheme.tertiary,
+              personColor: field.minimapDot,
+              viewerColor: field.minimapViewer,
             ),
           ),
         ),
@@ -356,7 +364,7 @@ class _MinimapContent extends StatelessWidget {
               key: const Key('constellation.minimap.frame'),
               decoration: BoxDecoration(
                 border: Border.all(
-                  color: scheme.primary,
+                  color: field.minimapViewport,
                   width: _minimapFrameStrokeWidth,
                 ),
               ),

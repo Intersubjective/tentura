@@ -4,3 +4,5 @@ Dockerfile
 .dart_tool/
 test/
 temp/
+
+models/encoder/

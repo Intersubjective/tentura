@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:get_it/get_it.dart';
-import 'package:intl/intl.dart';
 
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
@@ -23,6 +22,19 @@ import 'package:tentura/ui/widget/auto_leading_with_fallback.dart';
 
 @RoutePage()
 class CredentialsScreen extends StatefulWidget implements AutoRouteWrapper {
+  static String formatTimestamp(
+    DateTime when, {
+    required DateTime now,
+    required L10n l10n,
+  }) => relativeOrDate(
+    when: when,
+    now: now,
+    l10n: l10n,
+    style: RelativeTimeStyle.ago,
+    dayBasis: RelativeDayBasis.calendarWithElapsedCutoff,
+    dateShape: (local) => formatDateWithYear(local, locale: l10n.localeName),
+  );
+
   const CredentialsScreen({
     @QueryParam(kQueryCredentialLinked) this.linked,
     super.key,
@@ -201,6 +213,9 @@ class _CredentialsScreenState extends State<CredentialsScreen>
   ) {
     final active = grants.where((grant) => !grant.revoked).toList();
     final revoked = grants.where((grant) => grant.revoked).toList();
+    final connectorUrl = serverAbsoluteUri('/mcp').toString();
+    final guide = assistantConnectionHelpUri;
+    final cubit = context.read<CredentialsCubit>();
     return TenturaMenuGroup(
       title: l10n.connectedAssistants,
       children: [
@@ -208,9 +223,16 @@ class _CredentialsScreenState extends State<CredentialsScreen>
           TenturaEmptyState(
             icon: Icons.link,
             title: l10n.assistantGrantEmpty,
-            body: l10n.assistantGrantConnect(
-              serverAbsoluteUri('/mcp').toString(),
-            ),
+            body: l10n.assistantGrantConnect(connectorUrl),
+            actionLabel: l10n.copyToClipboard,
+            onAction: () =>
+                unawaited(cubit.copyAssistantConnector(connectorUrl)),
+            secondaryActionLabel: guide == null
+                ? null
+                : l10n.assistantConnectionGuide,
+            onSecondaryAction: guide == null
+                ? null
+                : () => unawaited(cubit.openAssistantGuide(guide)),
           ),
         for (final grant in active) _assistantTile(context, l10n, grant),
         if (revoked.isNotEmpty)
@@ -242,6 +264,7 @@ class _CredentialsScreenState extends State<CredentialsScreen>
           l10n.assistantGrantUnverified,
         if (used != null) _activityTime(l10n, used),
       ].join(' · '),
+      detail: l10n.assistantGrantPreapprovalCount(grant.preapprovalCount),
       onTap: () => showAgentGrantDetails(
         context,
         context.read<CredentialsCubit>(),
@@ -391,10 +414,10 @@ class _CredentialsScreenState extends State<CredentialsScreen>
   }
 
   String _activityTime(L10n l10n, DateTime at) {
-    final now = DateTime.now();
-    if (now.difference(at).inDays < 7) {
-      return compactRelativeTimeAgo(when: at, now: now, l10n: l10n);
-    }
-    return DateFormat.yMMMd(l10n.localeName).format(at.toLocal());
+    return CredentialsScreen.formatTimestamp(
+      at,
+      now: DateTime.now(),
+      l10n: l10n,
+    );
   }
 }

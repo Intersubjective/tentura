@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 import 'package:drift_postgres/drift_postgres.dart';
 
 import '../custom_types/mentions_text_array_type.dart';
+import 'agent_auth_tables.dart';
 import 'beacons.dart';
 import 'coordination_items.dart';
 import 'pollings.dart';
@@ -13,6 +14,14 @@ class BeaconRoomMessages extends Table {
   late final beaconId = text().references(Beacons, #id)();
 
   late final authorId = text().nullable().references(Users, #id)();
+
+  late final viaAgent = boolean().withDefault(const Constant(false))();
+
+  late final viaAgentGrantId = customType(PgTypes.uuid).nullable().references(
+    AgentGrants,
+    #id,
+    onDelete: KeyAction.setNull,
+  )();
 
   late final body = text().withDefault(const Constant(''))();
 
@@ -50,7 +59,7 @@ class BeaconRoomMessages extends Table {
 
   late final createdAt = customType(
     PgTypes.timestampWithTimezone,
-  ).clientDefault(() => PgDateTime(DateTime.timestamp()))();
+  ).withDefault(const CustomExpression('now()'))();
 
   late final editedAt = customType(
     PgTypes.timestampWithTimezone,

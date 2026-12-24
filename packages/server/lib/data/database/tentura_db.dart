@@ -69,6 +69,8 @@ import 'table/beacon_room_states.dart';
 import 'table/beacon_stewards.dart';
 import 'table/complaints.dart';
 import 'table/fcm_tokens.dart';
+import 'table/feedback_prompt_tables.dart';
+import 'table/field_content_documents.dart';
 import 'table/images.dart';
 import 'table/image_object_gcs.dart';
 import 'table/inbox_items.dart';
@@ -89,6 +91,7 @@ import 'table/user_block_intents.dart';
 import 'table/user_blocks.dart';
 import 'table/user_contacts.dart';
 import 'table/user_availability.dart';
+import 'table/statement_tables.dart';
 import 'table/user_presence.dart';
 import 'table/user_saved_facts.dart';
 import 'table/users.dart';
@@ -131,6 +134,16 @@ part 'tentura_db.g.dart';
     CapabilityEvidenceEdges,
     CapabilityEvidenceGenerations,
     CapabilityRoutingMutes,
+    AttributedStatements,
+    StatementRevisions,
+    StatementReservations,
+    FeedbackPrompts,
+    FeedbackPromptActions,
+    StatementDecisions,
+    StatementDocuments,
+    StatementResponses,
+    StatementReportCopies,
+    StatementChanges,
     BeaconHelpOfferCoordinations,
     BeaconActivityEvents,
     BeaconFactCards,
@@ -155,6 +168,7 @@ part 'tentura_db.g.dart';
     ConstellationAnchors,
     Complaints,
     FcmTokens,
+    FieldContentDocuments,
     Images,
     ImageObjectGcs,
     InboxItems,

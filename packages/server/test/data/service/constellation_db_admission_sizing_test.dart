@@ -115,6 +115,7 @@ void main() {
         expect(admitted, isTrue, reason: 'write not admitted within deadline');
         expect(applyError, isNull);
       },
+      tags: ['timing'],
     );
   });
 }

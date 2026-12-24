@@ -4,7 +4,10 @@ import 'package:tentura/app/sentry/report_user_facing_error.dart';
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/image_picked.dart';
+import 'package:tentura/domain/exception/generic_exception.dart';
 import 'package:tentura/features/emoji/ui/widget/emoji_picker_button.dart';
+import 'package:tentura/features/people_tags/ui/widget/tag_editor_dialog.dart';
+import 'package:tentura/features/phantoms/ui/widget/private_person_avatar.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/code_unit_length_formatter.dart';
 import 'package:tentura/ui/util/share_link.dart';
@@ -136,6 +139,14 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
     if (mounted && emoji != null) setState(() => _emoji = emoji);
   }
 
+  Future<void> _newTag() async {
+    final tag = await showTagEditorDialog(
+      context,
+      onSave: widget.create.createTag,
+    );
+    if (tag != null && mounted) setState(() => _tagIds.add(tag.id));
+  }
+
   Future<void> _importContacts() async {
     if (_busy) return;
     setState(() => _busy = true);
@@ -213,10 +224,14 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
         if (_inviteStep == null) {
           _saveError = switch (error) {
             PhantomCapReachedException() => l10n.contactImportCapReached,
+            ConnectionUplinkException() when !widget.create.hasStarted =>
+              l10n.connectivityOfflineBanner,
             PhantomWriteRefusedException() => l10n.errorGenericAction,
             _ => l10n.personCreateCheckField,
           };
-          reportUserFacingError(error, stackTrace: trace);
+          if (error is! PhantomCapReachedException) {
+            reportUserFacingError(error, stackTrace: trace);
+          }
         } else {
           showSnackBar(
             context,
@@ -305,6 +320,8 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
         children: [
           PopupMenuButton<_DraftAvatarAction>(
             enabled: canEdit,
+            padding: EdgeInsets.zero,
+            iconSize: kMinInteractiveDimension,
             tooltip: l10n.personCreateAvatar,
             onSelected: _editAvatar,
             itemBuilder: (_) => [
@@ -324,21 +341,20 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
                   child: Text(l10n.personCreateAvatarRemove),
                 ),
             ],
-            child: CircleAvatar(
-              radius: kMinInteractiveDimension / 2,
-              child: switch ((photo, emoji)) {
-                (final image?, _) => ClipOval(
-                  child: Image.memory(
-                    image.bytes,
-                    width: kMinInteractiveDimension,
-                    height: kMinInteractiveDimension,
-                    fit: BoxFit.cover,
+            icon: photo == null
+                ? PrivatePersonAvatar.phantom(
+                    size: kMinInteractiveDimension,
+                    displayName: _name,
+                    emoji: emoji,
+                  )
+                : ClipOval(
+                    child: Image.memory(
+                      photo.bytes,
+                      width: kMinInteractiveDimension,
+                      height: kMinInteractiveDimension,
+                      fit: BoxFit.cover,
+                    ),
                   ),
-                ),
-                (null, final emoji?) => Text(emoji),
-                (null, null) => const Icon(Icons.person_outline),
-              },
-            ),
           ),
           SizedBox(width: tt.avatarTextGap),
           Expanded(
@@ -355,33 +371,48 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
         ],
       ),
       SizedBox(height: tt.rowGap),
-      Text(
-        l10n.constellationTagsSection,
-        style: textTheme.titleSmall,
-      ),
       FutureBuilder<void>(
         future: _tagsLoaded,
         builder: (context, snapshot) {
           if (snapshot.hasError) {
             return Text(l10n.errorGenericAction);
           }
-          return Wrap(
-            spacing: tt.rowGap,
+          final tags = widget.create.tags;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              for (final tag in widget.create.tags)
-                FilterChip(
-                  label: Text(tag.name),
-                  selected: _tagIds.contains(tag.id),
-                  onSelected: canEdit
-                      ? (selected) => setState(() {
-                          if (selected) {
-                            _tagIds.add(tag.id);
-                          } else {
-                            _tagIds.remove(tag.id);
-                          }
-                        })
-                      : null,
+              if (tags.isNotEmpty)
+                Text(
+                  l10n.constellationTagsSection,
+                  style: textTheme.titleSmall,
                 ),
+              Wrap(
+                spacing: tt.rowGap,
+                children: [
+                  ActionChip(
+                    label: Text(l10n.peopleTagsNewTag),
+                    onPressed:
+                        canEdit &&
+                            snapshot.connectionState == ConnectionState.done
+                        ? _newTag
+                        : null,
+                  ),
+                  for (final tag in tags)
+                    FilterChip(
+                      label: Text(tag.name),
+                      selected: _tagIds.contains(tag.id),
+                      onSelected: canEdit
+                          ? (selected) => setState(() {
+                              if (selected) {
+                                _tagIds.add(tag.id);
+                              } else {
+                                _tagIds.remove(tag.id);
+                              }
+                            })
+                          : null,
+                    ),
+                ],
+              ),
             ],
           );
         },
@@ -548,36 +579,13 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: step == null
-                              ? Text(
-                                  l10n.personCreateTitle,
-                                  style: textTheme.titleLarge,
-                                )
-                              : Semantics(
-                                  container: true,
-                                  header: true,
-                                  liveRegion: true,
-                                  child: Focus(
-                                    focusNode: _savedHeading,
-                                    child: Text(
-                                      l10n.personAddedToMapHeading(
-                                        _name.trim(),
-                                      ),
-                                      style: textTheme.titleLarge,
-                                    ),
-                                  ),
-                                ),
-                        ),
-                        IconButton(
-                          tooltip: l10n.buttonClose,
-                          onPressed: _busy ? null : _close,
-                          icon: const Icon(Icons.close),
-                        ),
-                      ],
+                    TenturaSheetHeader(
+                      title: step == null
+                          ? l10n.personCreateTitle
+                          : l10n.personAddedToMapHeading(_name.trim()),
+                      titleFocusNode: step == null ? null : _savedHeading,
+                      closeEnabled: !_busy,
+                      onClose: _close,
                     ),
                     SizedBox(height: tt.rowGap),
                     if (step == null)

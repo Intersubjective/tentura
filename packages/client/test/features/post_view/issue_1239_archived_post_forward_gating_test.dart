@@ -2,6 +2,8 @@
 // Forward / «Invite new person» when [Beacon.isPostArchivedAt] is true while
 // `viewerCanForward` stays true. Requests are unchanged.
 
+import 'support/post_details_harness.dart';
+import 'support/post_screen_harness.dart';
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -306,7 +308,9 @@ Finder _inAppBar(Finder f) =>
 Future<void> openPostInfoSheet(WidgetTester tester, L10n l10n) async {
   await tester.tap(_inAppBar(find.byIcon(Icons.more_vert)));
   await _settle(tester);
-  await tester.tap(find.text(l10n.postMenuInfo));
+  final details = find.text(l10n.postMenuDetails);
+  expect(details, findsOneWidget);
+  await tester.tap(details);
   await _settle(tester);
   expect(find.byType(PostInfoSheet), findsOneWidget);
 }
@@ -410,6 +414,31 @@ Map<String, dynamic> _wireRow({
 };
 
 void main() {
+  testWidgets(
+    'Post Details: archived author cannot invite, add facts, or allow forwarding',
+    (tester) async {
+      final roomClock = _clockNow;
+      await showFixturePostDetails(
+        tester,
+        beacon:
+            fixturePost(
+              viewerCanForward: true,
+              forwardPolicy: BeaconForwardPolicyValue.closed,
+            ).copyWith(
+              expiresAt: roomClock.subtract(const Duration(hours: 1)),
+            ),
+        clock: () => roomClock,
+      );
+      expect(
+        inPostDetails(find.text('How the post reached people')),
+        findsOneWidget,
+      );
+      for (final label in ['Invite', 'Add fact', 'Allow forwarding']) {
+        expect(inPostDetails(find.text(label)), findsNothing, reason: label);
+      }
+    },
+  );
+
   test(
     'BeaconModel wire row with viewer_can_forward maps viewerCanForwardAt',
     () {
@@ -455,7 +484,7 @@ void main() {
       expect(find.text(sheetForwardRu), findsNothing);
     });
 
-    testWidgets('1280×800 EN: open Post keeps Forward in app bar and sheet', (
+    testWidgets('1280×800 EN: open Post keeps Forward in app bar and pane', (
       tester,
     ) async {
       final futureExpiry = _clockNow.add(const Duration(days: 2));
@@ -468,8 +497,17 @@ void main() {
       );
 
       expect(find.byTooltip(appBarForwardEn), findsOneWidget);
-      await openPostInfoSheet(tester, l10nEn);
-      expect(find.text(sheetForwardEn), findsOneWidget);
+      final details = find.descendant(
+        of: find.byKey(TenturaSupportingPaneLayout.supportingKey),
+        matching: find.byType(PostDetailsContent),
+      );
+      expect(details, findsOneWidget);
+      expect(
+        find
+            .descendant(of: details, matching: find.text(sheetForwardEn))
+            .hitTestable(),
+        findsOneWidget,
+      );
     });
 
     testWidgets('1280×800 EN: open Post forward picker shows invite bar', (
@@ -519,6 +557,7 @@ Future<void> pumpLivePostForForwardPermission(
   WidgetTester tester, {
   required bool canForward,
   required Locale locale,
+  required Size surface,
 }) => _pumpPostScreen(
   tester,
   beacon: _post(
@@ -526,6 +565,6 @@ Future<void> pumpLivePostForForwardPermission(
     viewerCanForward: canForward,
   ),
   locale: locale,
-  surface: const Size(1280, 800),
+  surface: surface,
   clock: () => _clockNow,
 );

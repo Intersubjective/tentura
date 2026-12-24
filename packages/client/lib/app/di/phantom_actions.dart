@@ -3,6 +3,8 @@ import 'dart:typed_data';
 import 'package:get_it/get_it.dart';
 import 'package:tentura/data/repository/image_repository.dart';
 import 'package:tentura/domain/entity/image_picked.dart';
+import 'package:tentura/domain/port/capability_repository_port.dart';
+import 'package:tentura/domain/port/network_reachability_port.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_field.dart';
 import 'package:tentura/features/constellation/domain/use_case/constellation_field_store_case.dart';
 import 'package:tentura/features/forward/data/repository/forward_repository.dart';
@@ -22,7 +24,11 @@ PhantomCreationCase newPhantomCreation() => PhantomCreationCase(
   GetIt.I<PeopleTagsCase>(),
   uploadPrivatePersonAvatar,
   (subject, body) => GetIt.I<PersonNoteRepositoryPort>().save(subject, body),
-  onInviteChanged: _invalidateInvites,
+  reachability: GetIt.I.maybeGet<NetworkReachabilityPort>(),
+  onInviteChanged: () async {
+    _invalidateInvites();
+    await PhantomFieldAccess.enabled?.refresh();
+  },
 );
 
 void _invalidateInvites() =>
@@ -49,7 +55,7 @@ bool personNotesAvailable() => GetIt.I.isRegistered<PersonNoteRepositoryPort>();
 PersonNotesCubit newPersonNotes(PersonNoteSubject subject) =>
     PersonNotesCubit(GetIt.I<PersonNoteRepositoryPort>(), subject);
 
-/// Write actions for the owner-facing placeholder surfaces.
+/// Application actions for the owner-facing placeholder surfaces.
 final class PhantomActions {
   PhantomActions() : _people = GetIt.I<PhantomRepositoryPort>();
 
@@ -118,11 +124,26 @@ final class PhantomActions {
     required String userId,
   }) => _people.hintDismiss(phantomId: phantomId, userId: userId);
 
+  Future<void> deleteTie(String id) => _people.deleteTie(id);
+
   Future<String> createTie({
     required String fromId,
     required String toId,
     required PhantomTieKind kind,
   }) => _people.createTie(fromId: fromId, toId: toId, kind: kind);
+
+  static Future<List<String>> fetchCapabilityLabels(String phantomId) =>
+      GetIt.I<CapabilityRepositoryPort>().fetchPhantomCapabilityLabels(
+        phantomId,
+      );
+
+  static Future<void> setCapabilityLabels({
+    required String phantomId,
+    required List<String> slugs,
+  }) => GetIt.I<CapabilityRepositoryPort>().setPhantomCapabilityLabels(
+    phantomId: phantomId,
+    slugs: slugs,
+  );
 
   static bool get hasForwardableRequestSource =>
       GetIt.I.isRegistered<MyWorkRepository>();

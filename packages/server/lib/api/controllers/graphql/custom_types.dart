@@ -21,14 +21,13 @@ final gqlInputPhantomImportContact = GraphQLInputObjectType(
   'PhantomImportContactInput',
   inputFields: [
     GraphQLInputObjectField('name', graphQLString.nonNullable()),
-    GraphQLInputObjectField(
-      'emails',
-      GraphQLListType(graphQLString.nonNullable()),
-    ),
-    GraphQLInputObjectField(
-      'phones',
-      GraphQLListType(graphQLString.nonNullable()),
-    ),
+    for (final name in ['emails', 'phones', 'tagIds', 'capabilities'])
+      GraphQLInputObjectField(
+        name,
+        GraphQLListType(graphQLString.nonNullable()),
+      ),
+    GraphQLInputObjectField('emoji', graphQLString),
+    GraphQLInputObjectField('note', graphQLString),
   ],
 );
 
@@ -143,6 +142,9 @@ List<GraphQLType<dynamic, dynamic>> get customTypes => [
   gqlTypePersonFriendContext,
   gqlTypePersonSharedContext,
   gqlTypeTagProjection,
+  gqlTypeTagEvidenceBeacon,
+  gqlTypeTagEvidenceEvent,
+  gqlTypeTagEvidencePage,
   gqlTypeForwardBandRow,
   gqlTypeInviteSeedPromptState,
   gqlTypeCoordinationItemRow,
@@ -639,6 +641,7 @@ final gqlTypeRoomMessageRow = GraphQLObjectType('RoomMessageRow', null)
     field('body', graphQLString.nonNullable()),
     field('createdAt', graphQLString.nonNullable()),
     field('editedAt', graphQLString),
+    field('viaAgent', graphQLBoolean.nonNullable()),
     field('semanticMarker', graphQLInt),
     field('systemMessageKind', graphQLInt),
     field('linkedBlockerId', graphQLString),
@@ -1107,6 +1110,10 @@ final gqlTypeForwardGraphEdge = GraphQLObjectType('ForwardGraphEdge', null)
     field('offerStatus', gqlEnumForwardRecipientOfferStatus),
     field('readAt', graphQLString),
     field('declinedInvite', graphQLBoolean),
+    field('preapprovedAt', graphQLString),
+    field('preapprovalConsumedAt', graphQLString),
+    field('preapprovalRevokedAt', graphQLString),
+    field('recipientPreapproved', graphQLBoolean),
   ]);
 
 final gqlEnumForwardRecipientOfferStatus = enumTypeFromStrings(
@@ -1194,6 +1201,7 @@ final gqlTypeConstellationPeer =
         field('contactOnly', graphQLBoolean.nonNullable()),
         // Deleted-person tombstones carry identity only, with no New flag.
         field('isNew', graphQLBoolean),
+        field('autoTagKinds', GraphQLListType(graphQLInt.nonNullable())),
         field('presence', graphQLString.nonNullable()),
         field('temporaryBeaconId', graphQLString),
         field(
@@ -1283,6 +1291,7 @@ final gqlTypeConstellationPost =
         field('expiresAt', graphQLString),
         field('status', graphQLInt.nonNullable()),
         field('rootExcerpt', graphQLString.nonNullable()),
+        field('coverThumb', gqlTypeImagePublic),
         field('isPinned', graphQLBoolean.nonNullable()),
         field('hiddenReachCount', graphQLInt.nonNullable()),
       ]);
@@ -1463,6 +1472,14 @@ final gqlTypeConstellationLayoutSnapshotAnchor =
         field('coordinateSpaceVersion', graphQLInt.nonNullable()),
       ]);
 
+final gqlTypeConstellationLayoutSnapshotMagnet =
+    GraphQLObjectType('ConstellationLayoutSnapshotMagnet', null)
+      ..fields.addAll([
+        field('tagId', graphQLString.nonNullable()),
+        field('xUnits', graphQLFloat.nonNullable()),
+        field('yUnits', graphQLFloat.nonNullable()),
+      ]);
+
 /// A saved Field layout of the JWT viewer, including its anchors; `kind` and
 /// `reason` are the stored enum indexes.
 final gqlTypeConstellationLayoutSnapshot =
@@ -1472,6 +1489,12 @@ final gqlTypeConstellationLayoutSnapshot =
           'anchors',
           GraphQLListType(
             gqlTypeConstellationLayoutSnapshotAnchor.nonNullable(),
+          ).nonNullable(),
+        ),
+        field(
+          'magnets',
+          GraphQLListType(
+            gqlTypeConstellationLayoutSnapshotMagnet.nonNullable(),
           ).nonNullable(),
         ),
         field('id', graphQLString.nonNullable()),
@@ -1511,6 +1534,7 @@ final gqlTypeConstellationPhantom =
         field('id', graphQLString.nonNullable()),
         field('ownerId', graphQLString),
         field('removalRequested', graphQLBoolean.nonNullable()),
+        field('pendingLinkUserId', graphQLString),
         field(
           'removalRequests',
           GraphQLListType(
@@ -1518,6 +1542,8 @@ final gqlTypeConstellationPhantom =
           ).nonNullable(),
         ),
         field('displayName', graphQLString.nonNullable()),
+        field('emails', GraphQLListType(graphQLString.nonNullable())),
+        field('phones', GraphQLListType(graphQLString.nonNullable())),
         field('emoji', graphQLString),
         field('hasPrivateAvatar', graphQLBoolean.nonNullable()),
         field('privateAvatarObjectKey', graphQLString),
@@ -1563,6 +1589,7 @@ final gqlTypeConstellationForeignPhantom =
 
 final gqlTypePhantomTie = GraphQLObjectType('PhantomTie', null)
   ..fields.addAll([
+    field('isMine', graphQLBoolean.nonNullable()),
     field('id', graphQLString.nonNullable()),
     field('fromId', graphQLString.nonNullable()),
     field('toId', graphQLString.nonNullable()),
@@ -1912,6 +1939,7 @@ final gqlTypeHelpOfferWithCoordinationRow =
         field('lastDeclineReason', graphQLString),
         field('lastRemoveReason', graphQLString),
         field('authorSeenAt', graphQLString),
+        field('backupDecisionPending', graphQLBoolean),
         // Helper's own last edit (#361); null when never edited.
         field('editedAt', graphQLString),
         field('stakeState', graphQLInt.nonNullable()),
@@ -1951,6 +1979,31 @@ final gqlTypeTagProjection = GraphQLObjectType('v2_TagProjection', null)
     field('subjectUserId', graphQLString.nonNullable()),
     field('tagSlug', graphQLString.nonNullable()),
     field('tier', graphQLString.nonNullable()),
+    field('explanationKey', graphQLString.nonNullable()),
+  ]);
+
+final gqlTypeTagEvidenceBeacon = GraphQLObjectType('v2_TagEvidenceBeacon', null)
+  ..fields.addAll([
+    field('id', graphQLString.nonNullable()),
+    field('title', graphQLString.nonNullable()),
+  ]);
+
+final gqlTypeTagEvidenceEvent = GraphQLObjectType('v2_TagEvidenceEvent', null)
+  ..fields.addAll([
+    field('kind', graphQLString.nonNullable()),
+    field('actorUserId', graphQLString),
+    field('actorVisible', graphQLBoolean.nonNullable()),
+    field('occurredAt', graphQLString.nonNullable()),
+    field('beacon', gqlTypeTagEvidenceBeacon),
+    field('beaconVisible', graphQLBoolean.nonNullable()),
+    field('role', graphQLString.nonNullable()),
+    field('tier', graphQLString.nonNullable()),
+  ]);
+
+final gqlTypeTagEvidencePage = GraphQLObjectType('v2_TagEvidencePage', null)
+  ..fields.addAll([
+    field('events', GraphQLListType(gqlTypeTagEvidenceEvent.nonNullable())),
+    field('nextCursor', graphQLString),
   ]);
 
 final gqlTypeForwardBandRow = GraphQLObjectType('v2_ForwardBandRow', null)
@@ -2421,6 +2474,11 @@ final gqlTypePostSummary = GraphQLObjectType('PostSummary', null)
     field('forwardedById', graphQLString),
     field('forwardedByName', graphQLString),
     field('rootImageUrl', graphQLString),
+    field(
+      'rootImageUrls',
+      GraphQLListType(graphQLString.nonNullable()).nonNullable(),
+    ),
+    field('rootImageCount', graphQLInt.nonNullable()),
     field('rootExcerpt', graphQLString),
     field('lastMessageExcerpt', graphQLString),
     field('lastMessageIsRoot', graphQLBoolean.nonNullable()),
@@ -2430,6 +2488,7 @@ final gqlTypePostSummary = GraphQLObjectType('PostSummary', null)
     field('mutedUntil', graphQLString),
     field('mutedForever', graphQLBoolean.nonNullable()),
     field('unreadCount', graphQLInt.nonNullable()),
+    field('replyCount', graphQLInt),
     field('participantCount', graphQLInt.nonNullable()),
     field('notOpenedCount', graphQLInt.nonNullable()),
     field('myDeclinedForwardCount', graphQLInt.nonNullable()),
@@ -2654,9 +2713,20 @@ final gqlTypePersonTagMembers = GraphQLObjectType('PersonTagMembers', null)
       GraphQLListType(graphQLString.nonNullable()).nonNullable(),
     ),
     field(
+      'members',
+      GraphQLListType(gqlTypePersonTagMember.nonNullable()).nonNullable(),
+    ),
+    field(
       'inherited',
       GraphQLListType(gqlTypePersonTagInherited.nonNullable()).nonNullable(),
     ),
+  ]);
+
+/// A tag member and the source of the membership.
+final gqlTypePersonTagMember = GraphQLObjectType('PersonTagMember', null)
+  ..fields.addAll([
+    field('personId', graphQLString.nonNullable()),
+    field('source', graphQLInt.nonNullable()),
   ]);
 
 /// A tag member put there automatically, with their direct inviter.

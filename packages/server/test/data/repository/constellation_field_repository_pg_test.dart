@@ -23,9 +23,11 @@ import 'package:tentura_server/domain/entity/constellation_anchor_projection.dar
 import 'package:tentura_server/domain/port/constellation_anchor_repository_port.dart';
 import 'package:tentura_server/domain/use_case/constellation_field_case.dart';
 import 'package:tentura_server/env.dart';
+import 'package:tentura_server/utils/id.dart';
 
 import '../../support/constellation_anchor_batch_fixture.dart';
 import '../../support/constellation_profiles_from_public_records.dart';
+import '../../support/disposable_pg_target.dart' show PgOwnerScopeFixtureSql;
 
 Future<void> main() async {
   final target = _DisposablePgTarget.fromEnvironment();
@@ -347,6 +349,201 @@ WHERE id = 'Bstartat001'
       expect(snapshot.requests.map((r) => r.authorId), isNot(contains(blockedAuthor)));
     }, skip: skipReason);
 
+    group('Block filtering', () {
+      Future<String> insertPlaceholder(String owner) async {
+        final id = generateId('PH');
+        await writer.executeWithOwnerScopes(
+          [owner],
+          Sql.named('''
+INSERT INTO public.phantom (id, owner_id, display_name)
+VALUES (@id, @owner, 'Anna')
+'''),
+          parameters: {'id': id, 'owner': owner},
+        );
+        return id;
+      }
+
+      Future<String> insertTie({
+        required String author,
+        String? fromUser,
+        String? fromPhantom,
+        String? toUser,
+        String? toPhantom,
+      }) async {
+        final id = generateId('PTI');
+        await writer.executeWithOwnerScopes(
+          [author],
+          Sql.named('''
+INSERT INTO public.phantom_tie
+  (id, author_id, from_user_id, from_phantom_id, to_user_id, to_phantom_id,
+   kind)
+VALUES (@id, @author, @fromUser, @fromPhantom, @toUser, @toPhantom,
+        'know_each_other')
+'''),
+          parameters: {
+            'id': id,
+            'author': author,
+            'fromUser': fromUser,
+            'fromPhantom': fromPhantom,
+            'toUser': toUser,
+            'toPhantom': toPhantom,
+          },
+        );
+        return id;
+      }
+
+      Iterable<String> tieIds(ConstellationFieldSnapshot snapshot) =>
+          snapshot.ties.map((tie) => tie.id);
+
+      // Real-person nodes in the Field response come from peers and the
+      // pinned/support peer lists; the server has no separate nodes field.
+      Set<String> personNodeIds(ConstellationFieldSnapshot snapshot) => {
+        for (final peer in snapshot.peers) peer.id,
+        for (final peer in snapshot.anchorProjection.pinnedPeers) peer.id,
+        for (final peer in snapshot.anchorProjection.supportPeers) peer.id,
+      };
+
+      test(
+        'blocking a person hides their node and my tie on load and reload',
+        () async {
+          const blocked = 'Ucfblkown001';
+          await insertUser(blocked);
+          await reciprocalTrust(egoId, blocked);
+          final tieId = await insertTie(
+            author: egoId,
+            fromPhantom: await insertPlaceholder(egoId),
+            toUser: blocked,
+          );
+          final before = await loadField(egoId);
+          expect(personNodeIds(before), contains(blocked));
+          expect(tieIds(before), contains(tieId));
+
+          await insertBlock(egoId, blocked);
+
+          final firstLoad = await loadField(egoId);
+          final reload = await loadField(egoId);
+          for (final snapshot in [firstLoad, reload]) {
+            expect(personNodeIds(snapshot), isNot(contains(blocked)));
+            expect(snapshot.directContactIds, isNot(contains(blocked)));
+          }
+          expect(
+            {'first load': tieIds(firstLoad), 'reload': tieIds(reload)},
+            {
+              'first load': isNot(contains(tieId)),
+              'reload': isNot(contains(tieId)),
+            },
+          );
+        },
+        skip: skipReason,
+      );
+
+      test('my tie to a person who blocked me is hidden', () async {
+        const blocker = 'Ucfblkown002';
+        await insertUser(blocker);
+        await reciprocalTrust(egoId, blocker);
+        final tieId = await insertTie(
+          author: egoId,
+          fromPhantom: await insertPlaceholder(egoId),
+          toUser: blocker,
+        );
+        expect(tieIds(await loadField(egoId)), contains(tieId));
+
+        await insertBlock(blocker, egoId);
+
+        final snapshot = await loadField(egoId);
+        expect(personNodeIds(snapshot), isNot(contains(blocker)));
+        expect(tieIds(snapshot), isNot(contains(tieId)));
+      }, skip: skipReason);
+
+      test(
+        'blocking a person filters both my ties and ties shared by contacts',
+        () async {
+          const contact = 'Ucfblkshr001';
+          const blocked = 'Ucfblkshr002';
+          await insertUser(contact);
+          await insertUser(blocked);
+          await reciprocalTrust(egoId, contact);
+          await reciprocalTrust(egoId, blocked);
+          await reciprocalTrust(contact, blocked);
+          final contactEntry = await insertPlaceholder(contact);
+          final ownEntry = await insertPlaceholder(egoId);
+          final ownTieToBlocked = await insertTie(
+            author: egoId,
+            fromPhantom: ownEntry,
+            toUser: blocked,
+          );
+          final tieToBlocked = await insertTie(
+            author: contact,
+            fromPhantom: contactEntry,
+            toUser: blocked,
+          );
+          final tieByBlocked = await insertTie(
+            author: blocked,
+            fromUser: blocked,
+            toPhantom: ownEntry,
+          );
+          final unaffectedTie = await insertTie(
+            author: contact,
+            fromPhantom: contactEntry,
+            toUser: egoId,
+          );
+          final before = await loadField(egoId);
+          expect(personNodeIds(before), containsAll([contact, blocked]));
+          expect(
+            tieIds(before),
+            unorderedEquals([
+              ownTieToBlocked,
+              tieToBlocked,
+              tieByBlocked,
+              unaffectedTie,
+            ]),
+          );
+
+          await insertBlock(egoId, blocked);
+
+          final snapshot = await loadField(egoId);
+          final nodeIds = personNodeIds(snapshot);
+          expect(nodeIds, contains(contact));
+          expect(nodeIds, isNot(contains(blocked)));
+          expect(snapshot.directContactIds, isNot(contains(blocked)));
+          expect(tieIds(snapshot), [unaffectedTie]);
+        },
+        skip: skipReason,
+      );
+
+      test('unblocking restores a person and my original tie', () async {
+        const blocked = 'Ucfblkundo001';
+        await insertUser(blocked);
+        await reciprocalTrust(egoId, blocked);
+        final tieId = await insertTie(
+          author: egoId,
+          fromPhantom: await insertPlaceholder(egoId),
+          toUser: blocked,
+        );
+        final before = await loadField(egoId);
+        expect(personNodeIds(before), contains(blocked));
+        expect(tieIds(before), contains(tieId));
+
+        await insertBlock(egoId, blocked);
+        final during = await loadField(egoId);
+
+        await db.customStatement(
+          r'''
+DELETE FROM public.user_block WHERE blocker_id = $1 AND blocked_id = $2
+''',
+          [egoId, blocked],
+        );
+        final after = await loadField(egoId);
+
+        expect(personNodeIds(during), isNot(contains(blocked)));
+        expect(personNodeIds(after), contains(blocked));
+        expect(
+          [tieIds(during), tieIds(after)],
+          [isNot(contains(tieId)), contains(tieId)],
+        );
+      }, skip: skipReason);
+    });
+
     // Without MeritRank every visible peer here is a mutual direct contact,
     // so the cap is not reached here; the peer cap is covered by
     // constellation_field_direct_contacts_mr_pg_test.dart.
@@ -412,7 +609,7 @@ WHERE id = 'Bstartat001'
       sw.stop();
 
       expect(sw.elapsedMilliseconds, lessThan(5000));
-    }, skip: skipReason);
+    }, skip: skipReason, tags: ['timing']);
   }, tags: ['mr']);
 
   group('ConstellationFieldSnapshot P03', () {
@@ -996,6 +1193,20 @@ WHERE id = '$postId'
       final pinned = await readField(viewerId: egoId);
       expect(pinned.posts.map((p) => p.id), [postId]);
       expect(pinned.posts.single.isPinned, isTrue);
+    }, skip: skipReason);
+
+    test('an expired Field-anchored Post is retained as a pinned Post',
+        () async {
+      await seedAddresseePost();
+      await pinBeacon(beaconId: postId);
+      await db.customStatement('''
+UPDATE public.beacon SET expires_at = now() - interval '1 minute'
+WHERE id = '$postId'
+''');
+
+      final snapshot = await readField(viewerId: egoId);
+      expect(snapshot.posts.map((p) => p.id), [postId]);
+      expect(snapshot.posts.single.isPinned, isTrue);
     }, skip: skipReason);
 
     test('member web marks a member who opened the Post as inside', () async {

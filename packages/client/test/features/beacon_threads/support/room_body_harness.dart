@@ -172,6 +172,10 @@ Future<RoomBodyHarnessCubit> pumpBeaconRoomBody(
   double height = 720,
   bool enableComposer = true,
   Locale locale = const Locale('en'),
+  LocalizationsDelegate<L10n>? l10nOverride,
+  Brightness brightness = Brightness.light,
+  bool disableAnimations = false,
+  TextScaler textScaler = TextScaler.noScaling,
 
   /// A harness cubit subclass to use instead of a plain one (it must have
   /// been created with `roomState`).
@@ -209,11 +213,20 @@ Future<RoomBodyHarnessCubit> pumpBeaconRoomBody(
       ],
       child: MaterialApp(
         locale: locale,
-        theme: TenturaTheme.light(),
-        localizationsDelegates: L10n.localizationsDelegates,
+        theme: brightness == Brightness.dark
+            ? TenturaTheme.dark()
+            : TenturaTheme.light(),
+        localizationsDelegates: [
+          ?l10nOverride,
+          ...L10n.localizationsDelegates,
+        ],
         supportedLocales: L10n.supportedLocales,
         home: MediaQuery(
-          data: MediaQueryData(size: Size(width, height)),
+          data: MediaQueryData(
+            size: Size(width, height),
+            disableAnimations: disableAnimations,
+            textScaler: textScaler,
+          ),
           child: TenturaResponsiveScope(
             child: Scaffold(
               body: BeaconRoomBody(

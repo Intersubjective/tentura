@@ -1,16 +1,22 @@
 @Tags(['pg'])
 library;
 
+import 'dart:convert';
+
 import 'package:postgres/postgres.dart';
 import 'package:test/test.dart';
 import 'package:tentura_root/domain/entity/phantom_tie.dart';
 
 import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/consts/constellation_consts.dart';
+import 'package:tentura_server/domain/capability/capability_evidence_models.dart';
 import 'package:tentura_server/domain/entity/person_subject.dart';
+import 'package:tentura_server/domain/port/witness_window_port.dart';
+import 'package:tentura_server/domain/use_case/capability_projection_case.dart';
 import 'package:tentura_server/domain/use_case/constellation_field_case.dart';
 import 'package:tentura_server/domain/use_case/contact_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_tie_case.dart';
+import 'package:tentura_server/utils/id.dart';
 
 import 'mcp_people_read_pg_fixture.dart';
 import 'mcp_pg_fixture.dart';
@@ -29,7 +35,7 @@ Future<void> main() => McpPgFixture.register('person_get', (fixture) {
     });
 
     test(
-      'shows my phantom details with a sanitized, attributed note',
+      'shows my phantom details with a sanitized, attributed note and empty help_tags',
       () async {
         const phantomName = 'Anna K.';
         final person = await data.createPhantom(owner, phantomName);
@@ -74,6 +80,7 @@ Future<void> main() => McpPgFixture.register('person_get', (fixture) {
         expect(dossier['ties'], [_tie(tie, owner, person)]);
         expect(dossier['hasPrivateAvatar'], isTrue);
         expect(dossier['inviteState'], 'live');
+        expect(dossier['help_tags'], const <Object?>[]);
 
         final bare = readToolOutput(withoutLabels);
         expect(bare['id'], other);
@@ -83,7 +90,7 @@ Future<void> main() => McpPgFixture.register('person_get', (fixture) {
     );
 
     test(
-      'shows only name, ties and attribution for a shared phantom',
+      'shows only the shared entry and owner names even when a tie is visible in the Field',
       () async {
         const peerName = 'Garden neighbour';
         final peer = await data.createUser(peerName);
@@ -97,23 +104,7 @@ Future<void> main() => McpPgFixture.register('person_get', (fixture) {
           PersonSubject.user(peer),
           PersonSubject.phantom(foreign),
         );
-        // Populate the same visibility cache used by the shared-map PG tests.
-        await harness.oauth.query(
-          '''
-INSERT INTO public.person_visible_set_cache
-  (viewer_id, ctx, mr_epoch, trust_gen, peer_ids)
-VALUES (
-  @viewer, '',
-  coalesce((SELECT epoch FROM public.mr_publish_epoch WHERE id = true), 0),
-  (SELECT generation FROM public.visibility_trust_generation WHERE id = true),
-  @peers::text[]
-)
-''',
-          {
-            'viewer': owner,
-            'peers': TypedValue(Type.textArray, [peer]),
-          },
-        );
+        await _cacheVisibility(harness, owner, peer);
         final field = await getIt<ConstellationFieldCase>().load(
           viewerId: owner,
           context: kConstellationContext,
@@ -130,24 +121,162 @@ VALUES (
             'person_id': foreign,
           }),
         );
-        expect(
-          dossier.keys,
-          unorderedEquals(['id', 'displayName', 'ties', 'attribution']),
-        );
-        expect(dossier['id'], foreign);
-        expect(dossier['displayName'], readText('Anna K.'));
-        expect(dossier['ties'], [_tie(tie, peer, foreign)]);
-        expect(
-          dossier['attribution'],
-          containsPair('visibleOwners', [
-            allOf(
-              containsPair('id', peer),
-              containsPair('displayName', readText(peerName)),
-            ),
-          ]),
-        );
+        expect(dossier, {
+          'id': foreign,
+          'displayName': readText('Anna K.'),
+          'ownerDisplayName': readText(peerName),
+        });
       },
     );
+
+    group('Real person help_tags', () {
+      late String peer;
+      late String witness;
+      late String token;
+
+      setUp(() async {
+        peer = await data.createUser('Garden helper');
+        witness = await data.createUser('Garden witness');
+        // One-way trust puts the person on the map without granting mutual
+        // visibility. Only the visible cases add the cached peer below.
+        await data.voteFor(owner, peer);
+        await _seedHelpEvidence(harness, owner, peer, witness);
+        token = await data.token(owner);
+      });
+
+      Future<JsonObject> dossier() async => readToolOutput(
+        await callPeopleReadTool(harness, token, personGetTool, {
+          'person_id': peer,
+        }),
+      );
+
+      Future<List<TagProjection>> profile() =>
+          getIt<CapabilityProjectionCase>().subjectiveTags(
+            actorId: owner,
+            targetId: peer,
+          );
+
+      test('are empty for a map contact outside mutual visibility', () async {
+        final person = await dossier();
+        expect(person['id'], peer);
+        expect(await profile(), isEmpty);
+        expect(person['help_tags'], const <Object?>[]);
+      });
+
+      group('with mutual visibility', () {
+        setUp(() => _cacheVisibility(harness, owner, peer));
+
+        test(
+          'match profile order across four tiers with explanations but no observer IDs',
+          () async {
+            const explanations = {
+              'ownOutcome': 'own_experience',
+              'networkOutcome': 'network_results',
+              'ownRouting': 'you_forwarded',
+              'networkSeed': 'network_picked',
+            };
+            final projected = await profile();
+            expect(
+              projected.map((tag) => tag.tier.name),
+              orderedEquals(explanations.keys),
+            );
+            final person = await dossier();
+            final tags = jsonRows(person['help_tags']);
+            expect(
+              tags.map((tag) => (tag['tag'], tag['tier'])),
+              orderedEquals(
+                projected.map((tag) => (tag.tagSlug, tag.tier.name)),
+              ),
+            );
+            for (final tag in tags) {
+              expect(tag.keys, unorderedEquals(['tag', 'tier', 'explanation']));
+              expect(tag['explanation'], explanations[tag['tier']]);
+            }
+            for (final observer in [owner, witness]) {
+              expect(jsonEncode(tags), isNot(contains(observer)));
+            }
+          },
+        );
+
+        test('stop being available when the viewer blocks the person', () async {
+          final before = jsonRows((await dossier())['help_tags']);
+          expect(before, hasLength(4));
+          await harness.oauth.query(
+            'INSERT INTO public.user_block (blocker_id, blocked_id, origin_id) '
+            'VALUES (@owner, @peer, @owner)',
+            {'owner': owner, 'peer': peer},
+          );
+          final response = await callPeopleReadTool(
+            harness,
+            token,
+            personGetTool,
+            {
+              'person_id': peer,
+            },
+          );
+          final body = jsonDecode(response.body) as JsonObject;
+          final result = body['result'] as JsonObject?;
+          if (body['error'] != null || result?['isError'] == true) {
+            expect(response.body, contains('Person is unavailable'));
+            for (final tag in before) {
+              expect(response.body, isNot(contains(tag['tag']! as String)));
+            }
+          } else {
+            expect(readToolOutput(response)['help_tags'], const <Object?>[]);
+          }
+        });
+
+        test(
+          'omit a tag removed by the viewer despite network evidence',
+          () async {
+            expect(
+              (await profile()).map((tag) => tag.tagSlug),
+              contains('pets'),
+            );
+            await harness.oauth.query(
+              '''
+INSERT INTO public.person_capability_event
+  (id, observer_user_id, subject_user_id, tag_slug, source_type, is_negative)
+VALUES (@id, @owner, @peer, 'pets', 0, true)
+''',
+              {'id': generateId('CE'), 'owner': owner, 'peer': peer},
+            );
+            final tags = jsonRows((await dossier())['help_tags']);
+            expect(tags.map((tag) => tag['tag']), [
+              'transport',
+              'tools',
+              'storage',
+            ]);
+          },
+        );
+
+        for (final (muted, tier, remaining) in [
+          ('pets', 'networkOutcome', 'storage'),
+          ('storage', 'networkSeed', 'pets'),
+        ]) {
+          test('a subject mute hides only the muted $tier tag', () async {
+            expect(
+              (await profile()).map((tag) => (tag.tagSlug, tag.tier.name)),
+              contains((muted, tier)),
+            );
+            await harness.oauth.query(
+              'INSERT INTO public.capability_routing_mute (user_id, tag_slug) '
+              'VALUES (@peer, @slug)',
+              {'peer': peer, 'slug': muted},
+            );
+            final tags = jsonRows((await dossier())['help_tags']);
+            expect(
+              tags.map((tag) => tag['tag']),
+              unorderedEquals([
+                'transport',
+                'tools',
+                remaining,
+              ]),
+            );
+          });
+        }
+      });
+    });
 
     test(
       'shows my contact name, shared Requests, ties and vote for a real person',
@@ -195,6 +324,65 @@ VALUES (
     );
   });
 });
+
+Future<void> _cacheVisibility(
+  McpPgFixture harness,
+  String viewer,
+  String peer,
+) => harness.oauth.query(
+  '''
+INSERT INTO public.person_visible_set_cache
+  (viewer_id, ctx, mr_epoch, trust_gen, peer_ids)
+VALUES (
+  @viewer, '',
+  coalesce((SELECT epoch FROM public.mr_publish_epoch WHERE id = true), 0),
+  (SELECT generation FROM public.visibility_trust_generation WHERE id = true),
+  @peers::text[]
+)
+''',
+  {
+    'viewer': viewer,
+    'peers': TypedValue(Type.textArray, [peer]),
+  },
+);
+
+Future<void> _seedHelpEvidence(
+  McpPgFixture harness,
+  String viewer,
+  String peer,
+  String witness,
+) async {
+  await harness.oauth.query(
+    '''
+INSERT INTO public.person_capability_event
+  (id, observer_user_id, subject_user_id, tag_slug, source_type)
+VALUES (@outcome, @viewer, @peer, 'transport', 3),
+       (@forward, @viewer, @peer, 'tools', 1)
+''',
+    {
+      'outcome': generateId('CE'),
+      'forward': generateId('CE'),
+      'viewer': viewer,
+      'peer': peer,
+    },
+  );
+  // One admitted witness, with both channels for pets and only a seed for
+  // storage. Muting pets must not let it fall back to the seed tier.
+  await getIt<WitnessWindowPort>().storeWindow(
+    egoId: viewer,
+    normalizedContext: '',
+    weights: [WitnessWeight(witnessUserId: witness, m: 1, admitted: true)],
+  );
+  await harness.oauth.query(
+    '''
+INSERT INTO public.capability_evidence_edge
+  (observer_user_id, subject_user_id, tag_slug, s_out, s_seed)
+VALUES (@witness, @peer, 'pets', 2, 1),
+       (@witness, @peer, 'storage', 0, 1)
+''',
+    {'witness': witness, 'peer': peer},
+  );
+}
 
 Future<void> _addPrivateDetails(
   PeopleReadPgFixture data,

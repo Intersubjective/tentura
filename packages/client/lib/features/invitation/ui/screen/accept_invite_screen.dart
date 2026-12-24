@@ -91,6 +91,7 @@ class _AcceptInviteScreenState extends State<AcceptInviteScreen> {
           context,
           profile: inviter,
           beacon: state.pendingBeacon,
+          mapInvite: state.pendingInvite?.phantomInvite ?? false,
           signup: signupCode != null,
           readOnly: signupCode == null && state.code.isEmpty,
         ) ??

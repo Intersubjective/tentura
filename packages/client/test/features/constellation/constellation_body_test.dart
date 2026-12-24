@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/profile.dart';
@@ -16,6 +17,7 @@ import 'package:tentura/features/graph/domain/use_case/graph_trust_write_case.da
 import 'package:force_directed_graphview/force_directed_graphview.dart';
 import 'package:tentura/features/graph/domain/entity/edge_details.dart';
 import 'package:tentura/features/graph/domain/entity/node_details.dart';
+import 'package:tentura/features/graph/ui/widget/adaptive_context_overlay.dart';
 import 'package:tentura/features/graph/ui/widget/graph_node_widget.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect.dart';
@@ -26,6 +28,7 @@ import 'package:tentura/features/constellation/ui/util/constellation_presentatio
 import '../../ui/effect/fake_ui_effect_port.dart';
 import 'fixtures/constellation_reference_fixture.dart';
 import 'fixtures/constellation_field_test_harness.dart';
+import 'fixtures/field_inspection.dart';
 
 import '../../support/constellation_store_fixture.dart';
 import '../../support/people_tags_widget_harness.dart';
@@ -202,6 +205,62 @@ final class _CountingContextCubit extends Cubit<GraphPersonContextState>
 }
 
 void main() {
+  for (final semantic in [false, true]) {
+    testWidgets(
+      'Field inspection: ${semantic ? 'semantically activating' : 'tapping'} Ego closes the current person card without opening another',
+      (tester) async {
+        await withInspectionMap(tester, (cubit) async {
+          await tester.tap(_personNodeFinder('in'));
+          await tester.pumpAndSettle();
+          expect(cubit.state.selectedPersonId, 'in');
+          expect(find.byType(AdaptiveContextOverlay), findsOneWidget);
+          expect(
+            find.byKey(TestIds.key(TestIds.graphPersonContextPanel)),
+            findsOneWidget,
+          );
+          final viewer = _personNodeFinder(cubit.viewerId);
+          expect(viewer.hitTestable(), findsOneWidget);
+          if (semantic) {
+            final marker = tester.getSemantics(
+              find.bySemanticsIdentifier(
+                'constellation.mapNode:fp:${cubit.viewerId}',
+              ),
+            );
+            expect(
+              marker.getSemanticsData().hasAction(SemanticsAction.tap),
+              isTrue,
+            );
+            marker.owner!.performAction(marker.id, SemanticsAction.tap);
+          } else {
+            await tester.tap(viewer);
+          }
+          await tester.pumpAndSettle();
+          expect(cubit.state.selectedPersonId, isNull);
+          expect(cubit.state.selectedRequestId, isNull);
+          expect(cubit.state.selectedPhantomId, isNull);
+          expect(find.byType(AdaptiveContextOverlay), findsNothing);
+          expect(
+            find.byKey(const Key('field.context_sheet.handle')),
+            findsNothing,
+          );
+          expect(find.byType(BottomSheet), findsNothing);
+          expect(
+            find.descendant(
+              of: find.byType(TenturaSheetHeader),
+              matching: find.text(cubit.viewer.shownName),
+            ),
+            findsNothing,
+          );
+          expect(
+            find.text(lookupL10n(const Locale('ru')).suggestedTieAction),
+            findsNothing,
+          );
+          expect(tester.takeException(), isNull);
+        });
+      },
+    );
+  }
+
   group('Constellation graph edges', () {
     test(
       'ring holder gets ego stub only, not a keep-tree parent edge',

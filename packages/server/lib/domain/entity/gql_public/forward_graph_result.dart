@@ -41,8 +41,13 @@ class ForwardTreeEdgeResult extends ForwardGraphEdgeResult {
     required this.offerStatus,
     super.parentEdgeId,
     super.batchId,
+    this.note,
     this.readAt,
     this.declinedInvite,
+    this.preapprovedAt,
+    this.preapprovalConsumedAt,
+    this.preapprovalRevokedAt,
+    this.recipientPreapproved,
   });
 
   final DateTime createdAt;
@@ -52,8 +57,17 @@ class ForwardTreeEdgeResult extends ForwardGraphEdgeResult {
   /// The recipient forwarded the beacon on (has live child edges).
   final bool forwardedOn;
   final ForwardRecipientOfferStatus offerStatus;
+
+  /// Private to the two visible endpoints of this delivery.
+  final String? note;
   final DateTime? readAt;
   final bool? declinedInvite;
+  final DateTime? preapprovedAt;
+  final DateTime? preapprovalConsumedAt;
+  final DateTime? preapprovalRevokedAt;
+
+  /// A recipient can see the mark on their own share, not audit timestamps.
+  final bool? recipientPreapproved;
 }
 
 /// Result of `beaconForwardGraph` / `beaconHelpOffererForwardPath`

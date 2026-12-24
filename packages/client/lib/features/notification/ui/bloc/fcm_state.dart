@@ -11,6 +11,7 @@ part 'fcm_state.freezed.dart';
 @freezed
 abstract class FcmState extends StateBase with _$FcmState {
   const factory FcmState({
+    @Default(false) bool pushEnabled,
     @Default('') String appId,
     @Default(null) String? token,
     @Default(NotificationPermissions()) NotificationPermissions permissions,

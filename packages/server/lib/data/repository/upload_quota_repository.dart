@@ -23,7 +23,18 @@ class UploadQuotaRepository implements UploadQuotaRepositoryPort {
     required int bytes,
     required int dailyCapBytes,
   }) async {
-    if (bytes <= 0) {
+    if (bytes == 0) {
+      return true;
+    }
+    if (bytes < 0) {
+      await _database.customStatement(
+        r'''
+UPDATE public.upload_daily_usage
+SET bytes = greatest(0, bytes + $2)
+WHERE user_id = $1 AND usage_date = (now() AT TIME ZONE 'UTC')::date
+''',
+        [userId, bytes],
+      );
       return true;
     }
     // Atomically accumulate today's usage and read back the new total.

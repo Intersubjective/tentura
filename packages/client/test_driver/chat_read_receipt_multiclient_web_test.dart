@@ -128,7 +128,7 @@ Future<void> _runJourney({
   // 1. A opens General and sends its own message. B is parked elsewhere so it
   //    cannot have seen the room yet.
   await b.open('/home/work');
-  await b.waitForText('My Work');
+  await b.waitForText('Requests');
   await _openGeneral(a, beaconId);
   await a.sendChatMessage(probe);
   await a.waitForText(probe);

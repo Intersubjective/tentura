@@ -5,6 +5,8 @@ fragment PostSummaryFields on v2_PostSummary {
   authorAvatar
   forwardedByName
   rootImageUrl
+  rootImageUrls
+  rootImageCount
   rootExcerpt
   lastMessageExcerpt
   lastMessageIsRoot
@@ -14,6 +16,7 @@ fragment PostSummaryFields on v2_PostSummary {
   mutedUntil
   mutedForever
   unreadCount
+  replyCount
   participantCount
   notOpenedCount
   myDeclinedForwardCount

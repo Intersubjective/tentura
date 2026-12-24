@@ -48,6 +48,19 @@ bond/temporary peers, then trust depth and id. Performance measurements are
 deferred by the
 [owner's release decision](../plans/people-tags-implementation-journal.md).
 
+### Online status
+
+A soft green halo on the map means a person is online. The same **Online**
+status appears in their Text view row and under their name in the open person
+panel. It disappears when they go offline; the Field shows neither an offline
+label nor a last-seen time.
+
+The Field sends one watch for its mapped contacts, mutual-trust peers and bond
+peers, including indirect bond peers. The server decides whose status it may
+return. The watch excludes the viewer, temporary and account-less people, and
+people not on the map. The client replaces the watch only when that set changes
+and drops it while the Field is hidden.
+
 ### Semantic zoom (phase 3)
 
 Client **7.56.0** enables one shared zoom level across the map and overlay:
@@ -66,11 +79,10 @@ arrangement controls; they do not grant visibility or permissions.
 These are contracts from the [Post + Constellation plan](../plans/post-and-constellation-composer-plan.md), not a statement of release completion. A **Post** is addressed, never discoverable; only Posts readable through existing authorization may appear in the personal field.
 
 - **Membership webs (A3):** only the selected Post or Request draws object-to-person edges for **forwarded to** and **inside**, in two distinct colours. Endpoints must already be placed on ego's map; everyone else collapses into **+N**, without identities or new nodes. D6 mutual visibility remains unchanged; Request forwarded-to webs require involvement-read permission. The forward chain stays on the forward-graph screen.
-- **Composer view (A4):** creation switches the map to all addressable people returned by the forwarding eligibility API, including people absent from the normal field; existing Posts and Requests are hidden. The ordinary field and saved pins are retained and restored when composition ends. The «person +» button toggles manual recipient selection: a person tap adds or removes them, and these overrides survive radius changes. Selected recipients have draft-to-person webs. Legend, filters, map/text switch and the creation menu are hidden while composing. Opening the full Post/Request create screen retains the map session; closing it restores the circle, manual selection and webs, including recipient changes made in the full screen. Successful publication or cancelling composition ends the session. A canvas secondary tap, long press or toolbar button opens creation at the chosen point. All Post creation entries obey `kPostsEnabled`.
-- **Recipient selection:** a movable draft and audience-radius handle use one selection authority shared with the list picker: `(inRadius ∪ manualAdded) \ manualRemoved`, intersected with current eligibility. Chips, graph taps, radius changes, and list toggles use that same intent API. Panning does not change the radius; an accessible slider and list alternative remain available.
-- **Session draft (A6):** the composer draft node is the sole exception to persisted pin placement. It is session-local, writes no anchor until publish, and suspends person drag-to-pin while composing. Publish creates the object first, then saves its anchor; anchor failure leaves the published object intact and reports the failure.
+- **Composer view (A4):** creation switches the map to all addressable people returned by the forwarding eligibility API, including people absent from the normal field; existing Posts and Requests are hidden. The ordinary field and saved pins are retained and restored when composition ends. The «person +» button toggles manual recipient selection: a person tap adds or removes them only in this mode. Selected recipients have draft-to-person webs. Legend, filters, map/text switch and the creation menu are hidden while composing. Opening the full Post/Request create screen retains the map session; closing it restores the draft, manual selection and webs, including recipient changes made in the full screen. Successful publication or cancelling composition ends the session. A canvas secondary tap, long press or toolbar button opens creation at the chosen point. All Post creation entries obey `kPostsEnabled`.
+- **Recipient selection:** a Post or Request starts with no recipients. Selection is explicit: add or remove people individually on the map or in the list, or pick tags. Each tag contributes a frozen snapshot of its eligible members at pick time. Removing a tag keeps manual picks and contributions from other tags. Removing a person (including via their chip) excludes them across tag picks and eligibility refreshes until you deliberately re-add them. Only currently eligible people are selected; newly eligible members do not join an already picked tag.
+- **Session draft (A6):** drag the draft itself to move it. Moving a person or the draft, zooming and resizing never change recipients. Person moves are temporary: cancelling or publishing restores their previous positions without saving pins. Publication does not place the new item at the draft point. Drag the published Post or Request afterwards to place it manually.
 - **Post preview and refresh:** tapping a Post shows its excerpt, author, open and pin controls. The field reloads after returning from Post/Request creation or viewing, and on realtime beacon, forwarding, participant, room-message and room-seen changes or reconnect catch-up. Bursts are coalesced.
-- **Composer placement:** people remain draggable and pinnable while composing; dragging a person inside the circle moves that person rather than the circle. Automatic radius recipients follow the moved positions, while explicit recipient overrides persist. Cancelled or failed placement restores the previous position and keeps the composition session.
 - **Post presence (A5):** `expires_at` ends the active window, at most 72 hours from publication; the Post fades over the final 24 hours and then leaves the active field. Chat activity does not extend its lifetime. History remains; pinned Posts retain their anchor. Recency controls presence only, never ranking, sort order, people geometry, or Request prominence.
 - **No membership bond (A7):** being in a Post does not create `person_bond`, forwarding eligibility, or shared-context visibility.
 

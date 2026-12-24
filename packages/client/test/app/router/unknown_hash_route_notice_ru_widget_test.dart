@@ -70,10 +70,30 @@ void main() {
   late RootRouter router;
   late PageInfo homePage;
   late PageInfo workPage;
+  late PageInfo conversationsPage;
+  late PageInfo inboxPage;
+  late PageInfo constellationPage;
+  late PageInfo friendsPage;
+  late PageInfo profilePage;
+  late PageInfo authLoginPage;
+
+  // Teardown callbacks run in reverse registration order. Check that the
+  // original Conversations builder is available to the next bundled suite.
+  tearDownAll(() {
+    expect(ConversationsRoute.page, same(conversationsPage));
+  });
 
   setUpAll(() {
     homePage = HomeRoute.page;
     workPage = MyWorkRoute.page;
+    // The page builders are process-wide statics, and test files bundled into
+    // one isolate share them: restore every one this file overrides.
+    conversationsPage = ConversationsRoute.page;
+    inboxPage = InboxRoute.page;
+    constellationPage = ConstellationRoute.page;
+    friendsPage = FriendsRoute.page;
+    profilePage = ProfileRoute.page;
+    authLoginPage = AuthLoginRoute.page;
 
     HomeRoute.page = PageInfo(
       HomeRoute.name,
@@ -109,6 +129,12 @@ void main() {
   tearDownAll(() {
     HomeRoute.page = homePage;
     MyWorkRoute.page = workPage;
+    ConversationsRoute.page = conversationsPage;
+    InboxRoute.page = inboxPage;
+    ConstellationRoute.page = constellationPage;
+    FriendsRoute.page = friendsPage;
+    ProfileRoute.page = profilePage;
+    AuthLoginRoute.page = authLoginPage;
   });
 
   setUp(() {

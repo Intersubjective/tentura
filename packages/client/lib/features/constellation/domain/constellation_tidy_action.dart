@@ -1,6 +1,6 @@
 import 'constellation_tidy_offset_layer.dart';
 import 'constellation_tidy_up.dart';
-import 'layout/layout_geometry.dart';
+import 'package:tentura_root/domain/constellation/layout/layout_geometry.dart';
 import 'use_case/constellation_arrangement_history.dart';
 
 /// What a «Tidy up» that moved people reports.

@@ -1,0 +1,809 @@
+[
+ {
+  "id": "beacon_lobby_cubit:29",
+  "file": "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+  "line": 29,
+  "lines": 10,
+  "runtime": [
+   "an offerer opens Questions and may post"
+  ],
+  "ms": 44,
+  "expects": 5,
+  "hash": "c30b560afda5"
+ },
+ {
+  "id": "beacon_lobby_cubit:40",
+  "file": "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+  "line": 40,
+  "lines": 7,
+  "runtime": [
+   "someone the server keeps out sees \"unavailable\""
+  ],
+  "ms": 8,
+  "expects": 2,
+  "hash": "f47b592b7c3b"
+ },
+ {
+  "id": "beacon_lobby_cubit:48",
+  "file": "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+  "line": 48,
+  "lines": 11,
+  "runtime": [
+   "a network error shows a retry, not the access message"
+  ],
+  "ms": 5,
+  "expects": 4,
+  "hash": "0a712dfdb6df"
+ },
+ {
+  "id": "beacon_lobby_cubit:60",
+  "file": "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+  "line": 60,
+  "lines": 17,
+  "runtime": [
+   "removed while the screen is open: the next standing hint says \"the author removed you\", not an error bar (#683)"
+  ],
+  "ms": 12,
+  "expects": 4,
+  "hash": "8b59dc8e7c18"
+ },
+ {
+  "id": "beacon_lobby_cubit:78",
+  "file": "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+  "line": 78,
+  "lines": 21,
+  "runtime": [
+   "no longer allowed to ask while the screen is open (offer declined): the next standing hint makes it read-only and names why (#683)"
+  ],
+  "ms": 8,
+  "expects": 5,
+  "hash": "2d0c3a8a2701"
+ },
+ {
+  "id": "beacon_lobby_cubit:100",
+  "file": "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+  "line": 100,
+  "lines": 15,
+  "runtime": [
+   "a message hint does not re-check the standing; a hint about another Request is ignored"
+  ],
+  "ms": 5,
+  "expects": 1,
+  "hash": "6f908221cf51"
+ },
+ {
+  "id": "beacon_lobby_cubit:116",
+  "file": "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+  "line": 116,
+  "lines": 15,
+  "runtime": [
+   "the author removes and lets back in; the removed list follows; a failed removal shows the error"
+  ],
+  "ms": 8,
+  "expects": 4,
+  "hash": "96a7291dc15b"
+ },
+ {
+  "id": "beacon_lobby_cubit:132",
+  "file": "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+  "line": 132,
+  "lines": 11,
+  "runtime": [
+   "a non-author cannot remove anyone (no call is made)"
+  ],
+  "ms": 5,
+  "expects": 1,
+  "hash": "51975e5caca8"
+ },
+ {
+  "id": "beacon_lobby_entry_row_card:88",
+  "file": "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+  "line": 88,
+  "lines": 21,
+  "runtime": [
+   "the server Questions total is shown as a neutral count badge"
+  ],
+  "ms": 1317,
+  "expects": 2,
+  "hash": "745543512ca6"
+ },
+ {
+  "id": "beacon_lobby_entry_row_card:115",
+  "file": "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+  "line": 115,
+  "lines": 14,
+  "runtime": [
+   "author with unread questions sees the total in attention tone",
+   "author with no unread questions sees the total in neutral tone",
+   "recipient with unread questions sees the total in neutral tone"
+  ],
+  "ms": 129,
+  "expects": 0,
+  "hash": "c3f2dbefd831"
+ },
+ {
+  "id": "beacon_lobby_entry_row_card:135",
+  "file": "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+  "line": 135,
+  "lines": 34,
+  "runtime": [
+   "empty Questions opens the room and explains its audience in en without a badge",
+   "empty Questions opens the room and explains its audience in ru without a badge"
+  ],
+  "ms": 225,
+  "expects": 6,
+  "hash": "2147542a0ed7"
+ },
+ {
+  "id": "beacon_lobby_entry_row_unread:325",
+  "file": "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart",
+  "line": 325,
+  "lines": 7,
+  "runtime": [
+   "author Questions counts follow the Questions read cursor unread Questions use an attention badge with the total"
+  ],
+  "ms": 683,
+  "expects": 2,
+  "hash": "c45025fd24ef"
+ },
+ {
+  "id": "beacon_lobby_entry_row_unread:333",
+  "file": "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart",
+  "line": 333,
+  "lines": 14,
+  "runtime": [
+   "author Questions counts follow the Questions read cursor read Questions show the total despite pending notices"
+  ],
+  "ms": 63,
+  "expects": 2,
+  "hash": "2a7c31225998"
+ },
+ {
+  "id": "beacon_lobby_entry_row_unread:348",
+  "file": "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart",
+  "line": 348,
+  "lines": 20,
+  "runtime": [
+   "author Questions counts follow the Questions read cursor settling notices leaves unread Questions unchanged"
+  ],
+  "ms": 61,
+  "expects": 4,
+  "hash": "ed59968fd3c4"
+ },
+ {
+  "id": "beacon_lobby_entry_row_unread:369",
+  "file": "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart",
+  "line": 369,
+  "lines": 9,
+  "runtime": [
+   "author Questions counts follow the Questions read cursor the Russian Questions row shows the same attention total"
+  ],
+  "ms": 57,
+  "expects": 3,
+  "hash": "bf14901eb605"
+ },
+ {
+  "id": "beacon_lobby_error_mapping:11",
+  "file": "test/features/beacon_lobby/beacon_lobby_error_mapping_test.dart",
+  "line": 11,
+  "lines": 8,
+  "runtime": [
+   "code 1347 becomes BeaconLobbyUnavailableException"
+  ],
+  "ms": 24,
+  "expects": 3,
+  "hash": "5f4f7dcd91c7"
+ },
+ {
+  "id": "beacon_lobby_error_mapping:20",
+  "file": "test/features/beacon_lobby/beacon_lobby_error_mapping_test.dart",
+  "line": 20,
+  "lines": 10,
+  "runtime": [
+   "the denial survives the link wrapper"
+  ],
+  "ms": 6,
+  "expects": 1,
+  "hash": "6f021ef8cfbc"
+ },
+ {
+  "id": "beacon_lobby_rail:120",
+  "file": "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+  "line": 120,
+  "lines": 7,
+  "runtime": [
+   "wide window: the rail with the account footer"
+  ],
+  "ms": 1230,
+  "expects": 3,
+  "hash": "eaf74e21e159"
+ },
+ {
+  "id": "beacon_lobby_rail:128",
+  "file": "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+  "line": 128,
+  "lines": 11,
+  "runtime": [
+   "compact window: no rail, back leaves Questions"
+  ],
+  "ms": 364,
+  "expects": 3,
+  "hash": "02792a299c50"
+ },
+ {
+  "id": "beacon_lobby_swallowed_failures_logged:47",
+  "file": "test/features/beacon_lobby/beacon_lobby_swallowed_failures_logged_test.dart",
+  "line": 47,
+  "lines": 25,
+  "runtime": [
+   "a failed background re-open is logged as a warning; the screen keeps what it showed and no error is surfaced"
+  ],
+  "ms": 27,
+  "expects": 6,
+  "hash": "105716b2ea00"
+ },
+ {
+  "id": "beacon_lobby_swallowed_failures_logged:73",
+  "file": "test/features/beacon_lobby/beacon_lobby_swallowed_failures_logged_test.dart",
+  "line": 73,
+  "lines": 24,
+  "runtime": [
+   "a failed unavailable-reason probe is logged at fine; the generic unavailable message stays"
+  ],
+  "ms": 6,
+  "expects": 7,
+  "hash": "12e451626c86"
+ },
+ {
+  "id": "beacon_lobby_view:170",
+  "file": "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+  "line": 170,
+  "lines": 39,
+  "runtime": [
+   "Questions message removal actions long press lets the author confirm removal of another person once",
+   "Questions message removal actions secondary tap lets the author confirm removal of another person once"
+  ],
+  "ms": 2476,
+  "expects": 11,
+  "hash": "1f313642cf0e"
+ },
+ {
+  "id": "beacon_lobby_view:209",
+  "file": "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+  "line": 209,
+  "lines": 24,
+  "runtime": [
+   "Questions message removal actions long press hides removal on a closed Request",
+   "Questions message removal actions secondary tap hides removal on a closed Request"
+  ],
+  "ms": 394,
+  "expects": 5,
+  "hash": "b5b8d1f89873"
+ },
+ {
+  "id": "beacon_lobby_view:234",
+  "file": "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+  "line": 234,
+  "lines": 17,
+  "runtime": [
+   "Questions message removal actions long press hides removal for a recipient",
+   "Questions message removal actions secondary tap hides removal for a recipient"
+  ],
+  "ms": 392,
+  "expects": 5,
+  "hash": "ea24faf37b57"
+ },
+ {
+  "id": "beacon_lobby_view:268",
+  "file": "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+  "line": 268,
+  "lines": 17,
+  "runtime": [
+   "the way into Questions follows the server policy shown with the message count when the viewer may read"
+  ],
+  "ms": 55,
+  "expects": 4,
+  "hash": "a908ec9d92c7"
+ },
+ {
+  "id": "beacon_lobby_view:286",
+  "file": "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+  "line": 286,
+  "lines": 4,
+  "runtime": [
+   "the way into Questions follows the server policy hidden when the server says no"
+  ],
+  "ms": 37,
+  "expects": 1,
+  "hash": "4a0f7984363b"
+ },
+ {
+  "id": "beacon_lobby_view:296",
+  "file": "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+  "line": 296,
+  "lines": 37,
+  "runtime": [
+   "Questions screen author: remove someone from their message (confirm dialog), then let them back in; names come from the server"
+  ],
+  "ms": 786,
+  "expects": 13,
+  "hash": "81e8d0facee6"
+ },
+ {
+  "id": "beacon_lobby_view:334",
+  "file": "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+  "line": 334,
+  "lines": 10,
+  "runtime": [
+   "Questions screen the author of a closed Request: no one to remove"
+  ],
+  "ms": 165,
+  "expects": 1,
+  "hash": "cc9f168819fc"
+ },
+ {
+  "id": "beacon_lobby_view:345",
+  "file": "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+  "line": 345,
+  "lines": 6,
+  "runtime": [
+   "Questions screen a recipient: no remove action"
+  ],
+  "ms": 184,
+  "expects": 1,
+  "hash": "7e2f11fbf9be"
+ },
+ {
+  "id": "beacon_lobby_view:358",
+  "file": "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+  "line": 358,
+  "lines": 14,
+  "runtime": [
+   "Questions screen read-only names the reason: cantHelp",
+   "Questions screen read-only names the reason: withdrew",
+   "Questions screen read-only names the reason: declined",
+   "Questions screen read-only names the reason: closed"
+  ],
+  "ms": 360,
+  "expects": 3,
+  "hash": "d99ce43abb57"
+ },
+ {
+  "id": "beacon_lobby_view:374",
+  "file": "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+  "line": 374,
+  "lines": 11,
+  "runtime": [
+   "Questions screen outside the audience: Questions say who they are for"
+  ],
+  "ms": 57,
+  "expects": 2,
+  "hash": "88f4d833adcf"
+ },
+ {
+  "id": "beacon_lobby_view:386",
+  "file": "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+  "line": 386,
+  "lines": 6,
+  "runtime": [
+   "Questions screen offline: a retry, not the access message"
+  ],
+  "ms": 64,
+  "expects": 2,
+  "hash": "4978f00034c3"
+ },
+ {
+  "id": "beacon_lobby_view:393",
+  "file": "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+  "line": 393,
+  "lines": 10,
+  "runtime": [
+   "Questions screen removed by the author: says so"
+  ],
+  "ms": 36,
+  "expects": 1,
+  "hash": "428c4e94f30a"
+ },
+ {
+  "id": "beacon_lobby_view:408",
+  "file": "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+  "line": 408,
+  "lines": 33,
+  "runtime": [
+   "#655 the entry row re-reads its access when the Request page reports a new standing (joined)"
+  ],
+  "ms": 40,
+  "expects": 3,
+  "hash": "dc79ee3701b4"
+ },
+ {
+  "id": "beacon_lobby_view:442",
+  "file": "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+  "line": 442,
+  "lines": 24,
+  "runtime": [
+   "#655 the entry row re-reads its access after a failed read, retries instead of hiding the row for good"
+  ],
+  "ms": 27,
+  "expects": 3,
+  "hash": "8b744359d2b6"
+ },
+ {
+  "id": "beacon_lobby_view:555",
+  "file": "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+  "line": 555,
+  "lines": 20,
+  "runtime": [
+   "#657 the Questions line follows role and Request state screen header: author, open",
+   "#657 the Questions line follows role and Request state screen header: author, Final check",
+   "#657 the Questions line follows role and Request state screen header: author, closed",
+   "#657 the Questions line follows role and Request state screen header: recipient before offering",
+   "#657 the Questions line follows role and Request state screen header: pending offer",
+   "#657 the Questions line follows role and Request state screen header: admitted helper",
+   "#657 the Questions line follows role and Request state screen header: admitted helper, closed",
+   "#657 the Questions line follows role and Request state screen header: recipient, closed",
+   "#657 the Questions line follows role and Request state screen header: Can't help reader, closed"
+  ],
+  "ms": 682,
+  "expects": 2,
+  "hash": "432e88441de5"
+ },
+ {
+  "id": "beacon_lobby_view:576",
+  "file": "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+  "line": 576,
+  "lines": 35,
+  "runtime": [
+   "#657 the Questions line follows role and Request state prominent Questions card: author, open",
+   "#657 the Questions line follows role and Request state prominent Questions card: author, Final check",
+   "#657 the Questions line follows role and Request state prominent Questions card: author, closed",
+   "#657 the Questions line follows role and Request state prominent Questions card: recipient before offering",
+   "#657 the Questions line follows role and Request state prominent Questions card: pending offer",
+   "#657 the Questions line follows role and Request state prominent Questions card: admitted helper",
+   "#657 the Questions line follows role and Request state prominent Questions card: admitted helper, closed",
+   "#657 the Questions line follows role and Request state prominent Questions card: recipient, closed",
+   "#657 the Questions line follows role and Request state prominent Questions card: Can't help reader, closed"
+  ],
+  "ms": 282,
+  "expects": 2,
+  "hash": "9a024b4e3c57"
+ },
+ {
+  "id": "beacon_lobby_view:613",
+  "file": "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+  "line": 613,
+  "lines": 24,
+  "runtime": [
+   "#657 the Questions line follows role and Request state the Request card of a recipient on a closed Request says it is closed"
+  ],
+  "ms": 24,
+  "expects": 2,
+  "hash": "fc5b6bf933a6"
+ },
+ {
+  "id": "beacon_lobby_view:638",
+  "file": "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+  "line": 638,
+  "lines": 13,
+  "runtime": [
+   "#657 the Questions line follows role and Request state closed beats Can't help in the read-only note: nobody can offer again"
+  ],
+  "ms": 90,
+  "expects": 2,
+  "hash": "6aa44e8e633c"
+ },
+ {
+  "id": "beacon_lobby_view:652",
+  "file": "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+  "line": 652,
+  "lines": 13,
+  "runtime": [
+   "#657 the Questions line follows role and Request state open Request: Can't help still names the reader's own act"
+  ],
+  "ms": 96,
+  "expects": 1,
+  "hash": "a7044791caed"
+ },
+ {
+  "id": "beacon_lobby_view:807",
+  "file": "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+  "line": 807,
+  "lines": 34,
+  "runtime": [
+   "Questions copy names its audience: people the Request was sent to or who found it prominent Questions card in Russian on a phone: recipient before offering",
+   "Questions copy names its audience: people the Request was sent to or who found it prominent Questions card in Russian on a phone: author, open",
+   "Questions copy names its audience: people the Request was sent to or who found it prominent Questions card in Russian on a phone: pending offer",
+   "Questions copy names its audience: people the Request was sent to or who found it prominent Questions card in Russian on a phone: recipient, closed",
+   "Questions copy names its audience: people the Request was sent to or who found it prominent Questions card in Russian on a phone: author, closed"
+  ],
+  "ms": 213,
+  "expects": 4,
+  "hash": "6fe7ee109baa"
+ },
+ {
+  "id": "beacon_lobby_view:842",
+  "file": "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+  "line": 842,
+  "lines": 14,
+  "runtime": [
+   "Questions copy names its audience: people the Request was sent to or who found it Questions screen header in Russian on a phone: recipient before offering",
+   "Questions copy names its audience: people the Request was sent to or who found it Questions screen header in Russian on a phone: author, open",
+   "Questions copy names its audience: people the Request was sent to or who found it Questions screen header in Russian on a phone: pending offer",
+   "Questions copy names its audience: people the Request was sent to or who found it Questions screen header in Russian on a phone: recipient, closed",
+   "Questions copy names its audience: people the Request was sent to or who found it Questions screen header in Russian on a phone: author, closed"
+  ],
+  "ms": 453,
+  "expects": 3,
+  "hash": "46d6988630ce"
+ },
+ {
+  "id": "beacon_lobby_view:858",
+  "file": "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+  "line": 858,
+  "lines": 16,
+  "runtime": [
+   "Questions copy names its audience: people the Request was sent to or who found it outside the audience in Russian on a phone: Questions say they are for people it was sent to or who found it"
+  ],
+  "ms": 38,
+  "expects": 4,
+  "hash": "27e8c219f153"
+ },
+ {
+  "id": "issue_862_composer_read_only_phone_ru:67",
+  "file": "test/features/beacon_lobby/issue_862_composer_read_only_phone_ru_test.dart",
+  "line": 67,
+  "lines": 42,
+  "runtime": [
+   "RU phone: read-only unfocuses composer without overflow"
+  ],
+  "ms": 1226,
+  "expects": 3,
+  "hash": "9c198669a546"
+ },
+ {
+  "id": "issue_862_lobby_access_wire:11",
+  "file": "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+  "line": 11,
+  "lines": 29,
+  "runtime": [
+   "BeaconLobbyAccess maps readOnlyReason cantHelp from GraphQL"
+  ],
+  "ms": 829,
+  "expects": 4,
+  "hash": "054614a7163f"
+ },
+ {
+  "id": "questions_open_clears_updates:188",
+  "file": "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+  "line": 188,
+  "lines": 20,
+  "runtime": [
+   "Opening Questions clears the Questions updates waiting for the viewer the unread Questions message is cleared once Questions is on screen"
+  ],
+  "ms": 1259,
+  "expects": 2,
+  "hash": "73965ebc6de3"
+ },
+ {
+  "id": "questions_phone_text_legibility:404",
+  "file": "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+  "line": 404,
+  "lines": 34,
+  "runtime": [
+   "Questions unread count on the card stays visible in en at 375 px",
+   "Questions unread count on the card stays visible in ru at 375 px"
+  ],
+  "ms": 948,
+  "expects": 1,
+  "hash": "d331af4bb8ee"
+ },
+ {
+  "id": "questions_phone_text_legibility:438",
+  "file": "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+  "line": 438,
+  "lines": 26,
+  "runtime": [
+   "Questions unread divider keeps its label and count visible inside chat in en at 375 px",
+   "Questions unread divider keeps its label and count visible inside chat in ru at 375 px"
+  ],
+  "ms": 899,
+  "expects": 5,
+  "hash": "e572695d1a3e"
+ },
+ {
+  "id": "questions_receipt_copy:53",
+  "file": "test/features/beacon_lobby/questions_receipt_copy_test.dart",
+  "line": 53,
+  "lines": 28,
+  "runtime": [
+   "a Questions message reads as Questions, in both languages"
+  ],
+  "ms": 39,
+  "expects": 6,
+  "hash": "0dc286424b7f"
+ },
+ {
+  "id": "questions_receipt_copy:82",
+  "file": "test/features/beacon_lobby/questions_receipt_copy_test.dart",
+  "line": 82,
+  "lines": 12,
+  "runtime": [
+   "a General message keeps its own copy"
+  ],
+  "ms": 5,
+  "expects": 2,
+  "hash": "e6ac01b3a141"
+ },
+ {
+  "id": "questions_receipt_copy:95",
+  "file": "test/features/beacon_lobby/questions_receipt_copy_test.dart",
+  "line": 95,
+  "lines": 6,
+  "runtime": [
+   "a Questions receipt deep-links to the Questions screen"
+  ],
+  "ms": 4,
+  "expects": 1,
+  "hash": "0eb9074aaabb"
+ },
+ {
+  "id": "questions_receipt_copy:143",
+  "file": "test/features/beacon_lobby/questions_receipt_copy_test.dart",
+  "line": 143,
+  "lines": 7,
+  "runtime": [
+   "My Work: Questions messages are not per-message update rows"
+  ],
+  "ms": 798,
+  "expects": 2,
+  "hash": "89955ca604e4"
+ },
+ {
+  "id": "questions_receipt_copy:151",
+  "file": "test/features/beacon_lobby/questions_receipt_copy_test.dart",
+  "line": 151,
+  "lines": 12,
+  "runtime": [
+   "My Work: a General message row stays as it was (no tap)"
+  ],
+  "ms": 145,
+  "expects": 3,
+  "hash": "9c9893d0ef32"
+ },
+ {
+  "id": "questions_screen_shared_chat:267",
+  "file": "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+  "line": 267,
+  "lines": 17,
+  "runtime": [
+   "Questions screen renders the shared chat Questions hardware keyboard composition Enter sends a single character question"
+  ],
+  "ms": 1773,
+  "expects": 5,
+  "hash": "fa10bc5d7f7e"
+ },
+ {
+  "id": "questions_screen_shared_chat:285",
+  "file": "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+  "line": 285,
+  "lines": 36,
+  "runtime": [
+   "Questions screen renders the shared chat Questions hardware keyboard composition Shift+Enter inserts a newline and Enter sends one multiline question"
+  ],
+  "ms": 511,
+  "expects": 7,
+  "hash": "f904eb4b7bd8"
+ },
+ {
+  "id": "questions_screen_shared_chat:322",
+  "file": "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+  "line": 322,
+  "lines": 30,
+  "runtime": [
+   "Questions screen renders the shared chat Questions hardware keyboard composition Enter accepts the selected emoji without sending and the next Enter sends the question"
+  ],
+  "ms": 552,
+  "expects": 10,
+  "hash": "a131380b00ca"
+ },
+ {
+  "id": "questions_screen_shared_chat:354",
+  "file": "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+  "line": 354,
+  "lines": 27,
+  "runtime": [
+   "Questions screen renders the shared chat empty Questions survive inactive and leaving during completion"
+  ],
+  "ms": 191,
+  "expects": 6,
+  "hash": "cd11c91c4c98"
+ },
+ {
+  "id": "questions_screen_shared_chat:382",
+  "file": "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+  "line": 382,
+  "lines": 21,
+  "runtime": [
+   "Questions screen renders the shared chat leaving Questions before its empty response completes is safe"
+  ],
+  "ms": 213,
+  "expects": 2,
+  "hash": "aa5915ac4a8f"
+ },
+ {
+  "id": "questions_screen_shared_chat:404",
+  "file": "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+  "line": 404,
+  "lines": 34,
+  "runtime": [
+   "Questions screen renders the shared chat messages are shared room message tiles, not the old Questions list"
+  ],
+  "ms": 290,
+  "expects": 4,
+  "hash": "374a983225db"
+ },
+ {
+  "id": "questions_screen_shared_chat:439",
+  "file": "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+  "line": 439,
+  "lines": 35,
+  "runtime": [
+   "Questions screen renders the shared chat the Request author's messages carry the Author mark; another sender's do not"
+  ],
+  "ms": 213,
+  "expects": 2,
+  "hash": "6d58d1542c05"
+ },
+ {
+  "id": "questions_screen_shared_chat:475",
+  "file": "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+  "line": 475,
+  "lines": 46,
+  "runtime": [
+   "Questions screen renders the shared chat a reply to a question shows the quote of that question"
+  ],
+  "ms": 814,
+  "expects": 5,
+  "hash": "756400d9f0ef"
+ },
+ {
+  "id": "questions_screen_shared_chat:522",
+  "file": "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+  "line": 522,
+  "lines": 22,
+  "runtime": [
+   "Questions screen renders the shared chat sending posts into the Questions thread"
+  ],
+  "ms": 230,
+  "expects": 4,
+  "hash": "cd7f8f852da4"
+ },
+ {
+  "id": "questions_screen_shared_chat:552",
+  "file": "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+  "line": 552,
+  "lines": 22,
+  "runtime": [
+   "Questions read-only reason is the hint of a disabled composer read-only because closed",
+   "Questions read-only reason is the hint of a disabled composer read-only because withdrew",
+   "Questions read-only reason is the hint of a disabled composer read-only because removed"
+  ],
+  "ms": 434,
+  "expects": 5,
+  "hash": "27383caf87c1"
+ },
+ {
+  "id": "questions_unread_divider:115",
+  "file": "test/features/beacon_lobby/questions_unread_divider_test.dart",
+  "line": 115,
+  "lines": 230,
+  "runtime": [
+   "Questions unread divider agrees with the Overview after a previous visit only the newly posted question is marked unread",
+   "Questions unread divider agrees with the Overview a new cubit given a confirmed Questions cursor marks only the new question unread",
+   "Questions unread divider agrees with the Overview after losing session state the persisted Questions unread state agrees on Overview and in chat"
+  ],
+  "ms": 2989,
+  "expects": 17,
+  "hash": "ed701c8d766c"
+ }
+]

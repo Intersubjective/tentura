@@ -67,7 +67,9 @@ void _expectPrimaryFocusOnScope() {
 
 Finder _requirementsInkWell() => find.ancestor(
   of: find.text('Requirements'),
-  matching: find.byType(InkWell),
+  matching: find.byWidgetPredicate(
+    (widget) => widget is InkWell && widget.onTap != null,
+  ),
 );
 
 Finder _timingFieldInkWell() => find.ancestor(
@@ -78,7 +80,11 @@ Finder _timingFieldInkWell() => find.ancestor(
 Finder _descriptionField() =>
     find.byKey(TestIds.key(TestIds.requestDescription));
 
-class _GeoRepositoryMock extends Mock implements GeoRepository {}
+class _GeoRepositoryMock extends Mock implements GeoRepository {
+  // These tests exercise the picker after the device opted in.
+  @override
+  Future<bool> prepareMaps() async => true;
+}
 
 Widget _infoTabHarness(
   BeaconCreateCubit cubit, {
@@ -400,7 +406,7 @@ void main() {
     await tester.tap(find.byKey(const Key('BeaconCreate.LocationRow')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Tap to choose location'), findsOneWidget);
+    expect(find.text('Location picker'), findsOneWidget);
   });
 
   testWidgets('location field is hidden when maps key is not configured', (
@@ -432,7 +438,7 @@ void main() {
 
     expect(cubit.state.coordinates, isNull);
     expect(cubit.state.location, isEmpty);
-    expect(find.text('Tap to choose location'), findsNothing);
+    expect(find.text('Location picker'), findsNothing);
   });
 
   testWidgets('coordinates without a resolved name show a clear placeholder', (
@@ -467,7 +473,10 @@ void main() {
     await _scrollToGroupInSheet(tester, 'Resources');
     await tester.tap(find.text('Resources'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilterChip, 'Money'));
+    final money = find.widgetWithText(FilterChip, 'Money');
+    await tester.ensureVisible(money);
+    await tester.pumpAndSettle();
+    await tester.tap(money);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
@@ -672,9 +681,14 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('BeaconCreate.TimingField')));
       await tester.pumpAndSettle();
-      expect(find.byType(DatePickerDialog), findsOneWidget);
-
-      await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+      final datePicker = find.byType(DatePickerDialog);
+      expect(datePicker, findsOneWidget);
+      await tester.tap(
+        find.descendant(
+          of: datePicker,
+          matching: find.widgetWithText(TextButton, 'Cancel'),
+        ),
+      );
       await tester.pumpAndSettle();
       // Close timing sheet if still open (date picker was stacked above it).
       if (find.text('When?').evaluate().isNotEmpty) {

@@ -280,6 +280,7 @@ void main() {
     addTearDown(cubit.close);
     await _pumpRuPhone(tester, cubit: cubit);
 
+    await _scrollPickerUntilVisible(tester, find.text('Low Via High Score'));
     final highViaY = tester.getTopLeft(find.text('High Via Low Score')).dy;
     final lowViaY = tester.getTopLeft(find.text('Low Via High Score')).dy;
     expect(highViaY, lessThan(lowViaY));

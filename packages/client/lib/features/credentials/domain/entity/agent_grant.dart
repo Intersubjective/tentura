@@ -35,11 +35,13 @@ abstract class AgentGrantPolicy with _$AgentGrantPolicy {
 abstract class AgentGrant with _$AgentGrant {
   const factory AgentGrant({
     required String id,
+    required String version,
     required String? clientName,
     required bool verified,
     required List<String> scopes,
     required AgentGrantPolicy policy,
     required DateTime? lastUsedAt,
     required bool revoked,
+    @Default(0) int preapprovalCount,
   }) = _AgentGrant;
 }

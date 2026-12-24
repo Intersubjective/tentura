@@ -2,11 +2,17 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:get_it/get_it.dart';
 
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/domain/port/platform_repository_port.dart';
+import 'package:tentura/features/credentials/domain/entity/agent_grant.dart';
 import 'package:tentura/features/credentials/ui/screen/credentials_screen.dart';
+import 'package:tentura/ui/effect/ui_effect.dart';
+import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/relative_time.dart';
 
@@ -19,6 +25,147 @@ const _english = Locale('en');
 const _scopeList = [retainedScope, removableScope];
 
 void main() {
+  group('Assistant connection actions', () {
+    for (final locale in assistantDiscoveryLocales) {
+      final language = locale.languageCode;
+      accessWidgetTest(
+        'Copy writes the connector URL and confirms success on a $language phone',
+        (tester, app) async {
+          final writes = _recordClipboard(tester);
+          await _openList(tester, app, [], locale: locale);
+          expectDiscoveryPhone(tester, find.byType(CredentialsScreen));
+          final empty = _assistantEmptyState(locale);
+          final l10n = lookupL10n(locale);
+          final button = _connectorCopyButton(empty, l10n);
+          final messages = <String>[];
+          final effects = GetIt.I<UiEffectPort>().effects.listen((effect) {
+            if (effect is ShowMessage) {
+              messages.add(effect.message.toL10n(l10n.localeName));
+            }
+          });
+          addTearDown(effects.cancel);
+          expect(writes, isEmpty);
+
+          await tapVisibleDiscoveryControl(tester, button);
+
+          expect(writes, [serverAbsoluteUri('/mcp').toString()]);
+          final confirmation = l10n.beaconRoomCopiedToClipboard;
+          expect(messages, [confirmation]);
+          expect(_copyConfirmation(confirmation), findsOneWidget);
+        },
+      );
+
+      accessWidgetTest(
+        'the guide opens the configured public URL on a $language phone',
+        (tester, app) async {
+          final launcher = _RecordingPlatformRepository();
+          await _openList(
+            tester,
+            app,
+            [],
+            locale: locale,
+            platformRepository: launcher,
+          );
+          expect(GetIt.I<PlatformRepositoryPort>(), same(launcher));
+          expectDiscoveryPhone(tester, find.byType(CredentialsScreen));
+          final empty = _assistantEmptyState(locale);
+          final initialRoutes = app.router.stackData
+              .map((r) => r.name)
+              .toList();
+          expect(launcher.urls, isEmpty);
+
+          await tapVisibleDiscoveryControl(
+            tester,
+            _in(
+              empty,
+              find.text(AssistantDiscoveryMessage.guide.localized(locale)),
+            ),
+          );
+
+          // Deliberately configured to a different host from the connector.
+          // The landing-page config key is supplied by the test environment.
+          const configured = String.fromEnvironment(
+            'ASSISTANT_CONNECTION_HELP_URL',
+          );
+          expect(Uri.tryParse(configured)?.scheme, 'https');
+          expect(launcher.urls, [Uri.parse(configured)]);
+          expect(app.router.stackData.map((r) => r.name), initialRoutes);
+          expect(find.byType(CredentialsScreen), findsOneWidget);
+        },
+      );
+    }
+
+    accessWidgetTest('a rejected clipboard write never confirms success', (
+      tester,
+      app,
+    ) async {
+      final writes = _recordClipboard(tester, reject: true);
+      await _openList(tester, app, []);
+      await tapVisibleDiscoveryControl(
+        tester,
+        _connectorCopyButton(
+          _assistantEmptyState(_english),
+          lookupL10n(_english),
+        ),
+      );
+
+      expect(writes, [serverAbsoluteUri('/mcp').toString()]);
+      expect(
+        _copyConfirmation(lookupL10n(_english).beaconRoomCopiedToClipboard),
+        findsNothing,
+      );
+      expect(find.byType(CredentialsScreen), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  // The spec requires a localized live count but does not quote its copy.
+  // Pin the proposed singular and plural strings, not just a number or stem.
+  for (final (locale, activeCopy, revokedCopy) in const [
+    (_english, '3 live pre-approvals', '1 live pre-approval'),
+    (
+      _ru,
+      '3 действующих предварительных одобрения',
+      '1 действующее предварительное одобрение',
+    ),
+  ]) {
+    accessWidgetTest(
+      'active and revoked assistant tiles show their own live pre-approval counts (${locale.languageCode})',
+      (tester, app) async {
+        const previous = 'Previous assistant';
+        await _openList(tester, app, [
+          assistantGrant(preapprovalCount: 3),
+          assistantGrant(
+            id: '60e1679e-4e15-4f82-aab6-c720109efabf',
+            name: previous,
+            revoked: true,
+            preapprovalCount: 1,
+          ),
+        ], locale: locale);
+        expect(app.server.reads, greaterThan(0));
+        await tapAccessControl(
+          tester,
+          find.text(lookupL10n(locale).assistantGrantRevoked),
+        );
+        for (final (name, copy) in [
+          (_assistant, activeCopy),
+          (previous, revokedCopy),
+        ]) {
+          final tile = _tile(name);
+          expect(tile, findsOneWidget);
+          expect(
+            find.descendant(
+              of: tile,
+              matching: find.text(copy, findRichText: true),
+            ),
+            findsOneWidget,
+            reason: '$name should show its own live count in localized copy',
+          );
+        }
+      },
+    );
+  }
+
   accessWidgetTest('switching off a scope sends only the remaining scope', (
     tester,
     app,
@@ -163,7 +310,7 @@ void main() {
     );
     expect(app.server.updates, [
       _update(confirmMode: 'none'),
-      _update(),
+      _update(revision: 1),
     ]);
   });
 
@@ -276,6 +423,160 @@ void main() {
   );
 
   accessWidgetTest(
+    'a confirmation edit sends the version read from the grant list',
+    (
+      tester,
+      app,
+    ) async {
+      await _openList(tester, app, [assistantGrant()], locale: _ru);
+      await tapAccessControl(tester, _tile(_assistant));
+      final l10n = lookupL10n(_ru);
+      expect(_selectedConfirmation(tester), AgentConfirmMode.negativeOnly);
+
+      await tapAccessControl(tester, find.text(l10n.assistantGrantConfirmAll));
+
+      expect(app.server.updates, [_update(confirmMode: 'all_outward')]);
+      expect(_selectedConfirmation(tester), AgentConfirmMode.allOutward);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  accessWidgetTest(
+    'successive edits in one sheet use the new version and display both changes',
+    (
+      tester,
+      app,
+    ) async {
+      await _openGrant(tester, app);
+      final l10n = lookupL10n(_english);
+      await tapAccessControl(tester, find.text(l10n.assistantGrantConfirmAll));
+      final firstEditShowedError = find.byType(SnackBar).evaluate().isNotEmpty;
+      await _saveBudget(tester, '50');
+
+      expect(app.server.updates, [
+        _update(confirmMode: 'all_outward'),
+        _update(confirmMode: 'all_outward', budget: 50, revision: 1),
+      ]);
+      expect(_selectedConfirmation(tester), AgentConfirmMode.allOutward);
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        '50',
+      );
+      expect(firstEditShowedError, isFalse);
+      expect(find.byType(SnackBar), findsNothing);
+    },
+  );
+
+  group('Unsaved daily budget', () {
+    accessWidgetTest(
+      'stays in the same field after changing confirmation on a Russian phone',
+      (tester, app) async {
+        final originalController = await _draftBudgetAndChangeConfirmation(
+          tester,
+          app,
+        );
+
+        final controller = _budgetController(tester);
+        expect(controller.text, '50');
+        expect(controller, same(originalController));
+      },
+    );
+
+    accessWidgetTest(
+      'can be saved after a confirmation change without retyping',
+      (tester, app) async {
+        await _draftBudgetAndChangeConfirmation(tester, app);
+
+        await tapAccessControl(tester, find.text(lookupL10n(_ru).buttonSave));
+
+        expect(app.server.updates, [
+          _update(confirmMode: 'all_outward'),
+          _update(confirmMode: 'all_outward', budget: 50, revision: 1),
+        ]);
+        _expectGrantReload(app, revision: 2);
+        expect(_selectedConfirmation(tester), AgentConfirmMode.allOutward);
+        expect(_budgetController(tester).text, '50');
+      },
+    );
+
+    accessWidgetTest('stays in the field after changing admission', (
+      tester,
+      app,
+    ) async {
+      await _openGrant(tester, app);
+      final admission = find.byType(DropdownButton<AgentAdmissionMode>);
+      expect(
+        tester.widget<DropdownButton<AgentAdmissionMode>>(admission).value,
+        AgentAdmissionMode.any,
+      );
+      await _draftBudget(tester);
+
+      await tapAccessControl(tester, admission);
+      await tapAccessControl(
+        tester,
+        find
+            .text(lookupL10n(_english).assistantGrantAdmissionKnown)
+            .hitTestable(),
+      );
+
+      expect(app.server.updates, [_update(admissionMode: 'known_only')]);
+      _expectGrantReload(app, revision: 1);
+      expect(
+        tester.widget<DropdownButton<AgentAdmissionMode>>(admission).value,
+        AgentAdmissionMode.knownOnly,
+      );
+      expect(_budgetController(tester).text, '50');
+    });
+
+    accessWidgetTest('stays in the field after disabling Discussions read', (
+      tester,
+      app,
+    ) async {
+      await _openGrant(tester, app);
+      final permission = _discussionSwitch();
+      expect(tester.widget<Switch>(permission).value, isTrue);
+      await _draftBudget(tester);
+
+      await tapAccessControl(tester, permission);
+
+      expect(app.server.updates, [
+        _update(scopes: [retainedScope]),
+      ]);
+      _expectGrantReload(app, revision: 1);
+      expect(tester.widget<Switch>(permission).value, isFalse);
+      expect(_budgetController(tester).text, '50');
+    });
+  });
+
+  accessWidgetTest(
+    'a stale edit shows an error and reloads the other tab’s policy in the open sheet',
+    (
+      tester,
+      app,
+    ) async {
+      await _openGrant(tester, app);
+      final l10n = lookupL10n(_english);
+      final readsBeforeEdit = app.server.reads;
+      expect(_selectedConfirmation(tester), AgentConfirmMode.negativeOnly);
+      app.server.editPolicyInAnotherTab(grantId, {
+        'confirmMode': 'none',
+        'dailyOutwardBudget': 75,
+      });
+
+      await tapAccessControl(tester, find.text(l10n.assistantGrantConfirmAll));
+
+      expect(find.byType(SnackBar), findsOneWidget);
+      expect(app.server.reads, greaterThan(readsBeforeEdit));
+      expect(app.server.updates, [_update(confirmMode: 'all_outward')]);
+      expect(_selectedConfirmation(tester), AgentConfirmMode.none);
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        '75',
+      );
+    },
+  );
+
+  accessWidgetTest(
     'editing each policy setting preserves the other grant settings',
     (
       tester,
@@ -293,27 +594,26 @@ void main() {
       await tapAccessControl(tester, knownPeople.hitTestable());
       expect(app.server.updates, [
         _update(confirmMode: 'all_outward'),
-        _update(confirmMode: 'all_outward', admissionMode: 'known_only'),
+        _update(
+          confirmMode: 'all_outward',
+          admissionMode: 'known_only',
+          revision: 1,
+        ),
       ]);
 
-      final budget = find.byType(TextField);
-      expect(budget, findsOneWidget);
-      await tester.ensureVisible(budget);
-      await tester.enterText(budget, '5');
-      final save = _copy(r'^(Save|Apply)$').hitTestable();
-      if (save.evaluate().isNotEmpty) {
-        await tapAccessControl(tester, save);
-      } else {
-        await tester.testTextInput.receiveAction(TextInputAction.done);
-        await settleAccessScreen(tester);
-      }
+      await _saveBudget(tester, '5');
       expect(app.server.updates, [
         _update(confirmMode: 'all_outward'),
-        _update(confirmMode: 'all_outward', admissionMode: 'known_only'),
+        _update(
+          confirmMode: 'all_outward',
+          admissionMode: 'known_only',
+          revision: 1,
+        ),
         _update(
           confirmMode: 'all_outward',
           admissionMode: 'known_only',
           budget: 5,
+          revision: 2,
         ),
       ]);
     },
@@ -325,8 +625,13 @@ Future<void> _openList(
   AccessApp app,
   List<Map<String, Object?>> grants, {
   Locale locale = _english,
+  PlatformRepositoryPort? platformRepository,
 }) async {
-  await app.start(locale: locale, grants: grants);
+  await app.start(
+    locale: locale,
+    grants: grants,
+    platformRepository: platformRepository,
+  );
   expect(find.byType(CredentialsScreen), findsOneWidget);
   expect(
     accessSectionHeading(lookupL10n(locale).signInMethodsYours),
@@ -335,10 +640,73 @@ Future<void> _openList(
   expect(find.textContaining(credentialEmailAddress), findsOneWidget);
 }
 
-Future<void> _openGrant(WidgetTester tester, AccessApp app) async {
-  await _openList(tester, app, [assistantGrant()]);
+Future<void> _openGrant(
+  WidgetTester tester,
+  AccessApp app, {
+  Locale locale = _english,
+}) async {
+  await _openList(tester, app, [assistantGrant()], locale: locale);
   await tapAccessControl(tester, _tile(_assistant));
   expect(app.server.reads, greaterThan(0));
+}
+
+Future<TextEditingController> _draftBudgetAndChangeConfirmation(
+  WidgetTester tester,
+  AccessApp app,
+) async {
+  await _openGrant(tester, app, locale: _ru);
+  expect(_selectedConfirmation(tester), AgentConfirmMode.negativeOnly);
+  final controller = await _draftBudget(tester);
+
+  await tapAccessControl(
+    tester,
+    find.text(lookupL10n(_ru).assistantGrantConfirmAll),
+  );
+
+  expect(app.server.updates, [_update(confirmMode: 'all_outward')]);
+  _expectGrantReload(app, revision: 1);
+  expect(_selectedConfirmation(tester), AgentConfirmMode.allOutward);
+  return controller;
+}
+
+Future<TextEditingController> _draftBudget(WidgetTester tester) async {
+  final budget = find.byType(TextField);
+  final controller = _budgetController(tester);
+  expect(controller.text, '9');
+  await tester.ensureVisible(budget);
+  await tester.pump();
+  await tester.enterText(budget, '50');
+  await tester.pump();
+  expect(_budgetController(tester).text, '50');
+  return controller;
+}
+
+TextEditingController _budgetController(WidgetTester tester) =>
+    tester.widget<TextField>(find.byType(TextField)).controller!;
+
+void _expectGrantReload(AccessApp app, {required int revision}) {
+  expect(app.server.lastReadVersions, [grantVersions[revision]]);
+  expect(find.byType(SnackBar), findsNothing);
+}
+
+AgentConfirmMode? _selectedConfirmation(WidgetTester tester) => tester
+    .widget<RadioGroup<AgentConfirmMode>>(
+      find.byType(RadioGroup<AgentConfirmMode>),
+    )
+    .groupValue;
+
+Future<void> _saveBudget(WidgetTester tester, String value) async {
+  final budget = find.byType(TextField);
+  expect(budget, findsOneWidget);
+  await tester.ensureVisible(budget);
+  await tester.enterText(budget, value);
+  final save = _copy(r'^(Save|Apply)$').hitTestable();
+  if (save.evaluate().isNotEmpty) {
+    await tapAccessControl(tester, save);
+  } else {
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await settleAccessScreen(tester);
+  }
 }
 
 Finder _copy(String pattern) => find.textContaining(
@@ -366,8 +734,10 @@ Map<String, Object?> _update({
   String confirmMode = 'negative_only',
   String admissionMode = 'any',
   int budget = 9,
+  int revision = 0,
 }) => {
   'id': grantId,
+  'version': grantVersions[revision],
   'scopes': unorderedEquals(scopes),
   'policy': {
     'confirmMode': confirmMode,
@@ -375,3 +745,70 @@ Map<String, Object?> _update({
     'dailyOutwardBudget': budget,
   },
 };
+
+Finder _assistantEmptyState(Locale locale) {
+  final empty = find.widgetWithText(
+    TenturaEmptyState,
+    lookupL10n(locale).assistantGrantEmpty,
+  );
+  expect(
+    empty,
+    findsOneWidget,
+    reason: 'the server returned zero assistant grants',
+  );
+  return empty;
+}
+
+Finder _connectorCopyButton(Finder empty, L10n l10n) {
+  final label = _in(empty, find.text(l10n.copyToClipboard, findRichText: true));
+  expect(
+    label,
+    findsOneWidget,
+    reason: 'the empty state offers to copy the connector URL',
+  );
+  // Reuse the empty state's built-in action or an existing DS action.
+  return find.ancestor(
+    of: label,
+    matching: find.byWidgetPredicate(
+      (widget) =>
+          widget is TenturaCommandButton ||
+          widget is TenturaTextAction ||
+          (widget is FilledButton && widget.key == TenturaEmptyState.actionKey),
+    ),
+  );
+}
+
+Finder _copyConfirmation(String label) => _in(
+  find.byType(SnackBar),
+  find.text(label, findRichText: true),
+);
+
+List<Object?> _recordClipboard(WidgetTester tester, {bool reject = false}) {
+  final writes = <Object?>[];
+  final messenger = tester.binding.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+    if (call.method == 'Clipboard.setData') {
+      writes.add((call.arguments as Map<Object?, Object?>)['text']);
+      if (reject) throw PlatformException(code: 'clipboard-not-allowed');
+    }
+    return null;
+  });
+  addTearDown(
+    () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+  );
+  return writes;
+}
+
+final class _RecordingPlatformRepository extends Fake
+    implements PlatformRepositoryPort {
+  final urls = <Uri>[];
+
+  @override
+  Future<String> getAppVersion() async => '1.0.0';
+
+  @override
+  Future<void> launchUri(Uri uri) async => urls.add(uri);
+
+  @override
+  Future<void> launchUserLink(Uri uri) async => urls.add(uri);
+}

@@ -82,13 +82,18 @@ class AttentionDispatchRepository implements AttentionDispatchPort {
     required String phantomId,
     required String mergeId,
     required String displayName,
+    String? linkedDisplayName,
   }) => _recordPersonLink(
     ownerId: ownerId,
     phantomId: phantomId,
     eventType: 'phantomMerged',
     eventId: mergeId,
     presentationKey: 'person_link_merged',
-    facts: {'mergeId': mergeId, 'displayName': displayName},
+    facts: {
+      'mergeId': mergeId,
+      'displayName': displayName,
+      'linkedDisplayName': ?linkedDisplayName,
+    },
   );
 
   Future<void> recordPersonJoined({
@@ -188,8 +193,110 @@ WHERE account_id = $1 AND beacon_id = $2 AND target_entity_id = $3
     );
   }
 
+  /// The one Activity receipt and the one alert of a pending review.
+  ///
+  /// Neither names the author, the wording or a Request, not even as the
+  /// actor: the receipt points at the revision, which is authorized when it is
+  /// opened. The occurrence key makes a repeated or concurrent call a no-op.
+  Future<void> recordStatementReview({
+    required String subjectId,
+    required String revisionId,
+  }) async {
+    const eventType = 'statementReviewRequested';
+    const kind = NotificationKind.reviewReady;
+    const payload = {'eventType': eventType};
+    const title = 'Ready for review';
+    const body = 'Something in Activity is waiting for your review';
+    final sourceEventKey = '$eventType:$revisionId';
+    final actionUrl = '/#/home/inbox?statementReview=$revisionId';
+    final occurrence = await _recordOccurrence(
+      sourceEventKey: sourceEventKey,
+      eventType: eventType,
+      actorUserId: null,
+      payload: payload,
+    );
+    if (occurrence == null) return;
+    final occurrenceId = occurrence.read<String>('id');
+    await _recordRecipients(occurrenceId, [
+      {
+        'account_id': subjectId,
+        'reasons': [eventType],
+        'role_facts': {'targetEntityId': revisionId},
+        'collapse_key': sourceEventKey,
+        'channel_eligible': true,
+      },
+    ]);
+    final receipts = await _insertReceipts(
+      occurrenceId: occurrenceId,
+      sourceEventKey: sourceEventKey,
+      actorUserId: null,
+      kind: kind,
+      title: title,
+      body: body,
+      actionUrl: actionUrl,
+      placement: AttentionPlacement.primary,
+      rows: [
+        {
+          'account_id': subjectId,
+          'category': categoryOf(kind).name,
+          'dedup_key': sourceEventKey,
+          'destination_kind': AttentionDestinationKind.safeTerminal.wireName,
+          'target_entity_id': revisionId,
+          'presentation_key': kStatementReviewPresentationKey,
+          'presentation_payload': payload,
+          'suppression_class': AttentionSuppressionClass.standard.name,
+          'access_policy': AttentionAccessPolicy.recipientSafe.wireName,
+          'requires_action': false,
+        },
+      ],
+    );
+    final receiptId = receipts.single.read<String>('id');
+    await _queueDeliveries(occurrenceId, [
+      {
+        'account_id': subjectId,
+        'receipt_id': receiptId,
+        'collapse_key': sourceEventKey,
+        'payload': _decisionPayload(
+          AttentionChannelDecision(
+            receiptId: receiptId,
+            recipientId: subjectId,
+            kind: kind,
+            priority: NotificationPriority.normal,
+            title: title,
+            body: body,
+            actionUrl: actionUrl,
+            dedupKey: sourceEventKey,
+            actorUserId: '',
+            reason: eventType,
+            presentationKey: kStatementReviewPresentationKey,
+            presentationPayload: payload,
+          ),
+        ),
+      },
+    ]);
+  }
+
+  /// The Activity receipt of a feedback prompt. It is optional, so nothing is
+  /// queued for push or email. Who it is about is read when it is shown.
+  Future<void> recordFeedbackPrompt({
+    required String accountId,
+    required String promptId,
+  }) => _recordPersonalNotice(
+    actorUserId: null,
+    recipientId: accountId,
+    reason: 'participant',
+    eventType: 'feedbackPrompt',
+    eventId: promptId,
+    presentationKey: kFeedbackPromptPresentationKey,
+    targetEntityId: promptId,
+    placement: AttentionPlacement.primary,
+    title: 'Give feedback',
+    body: 'What did they help with?',
+    payload: const {'eventType': 'feedbackPrompt'},
+  );
+
   Future<void> _recordPersonalNotice({
-    required String actorUserId,
+    required String? actorUserId,
     required String recipientId,
     required String reason,
     required String eventType,
@@ -199,6 +306,8 @@ WHERE account_id = $1 AND beacon_id = $2 AND target_entity_id = $3
     String? beaconId,
     String? targetEntityId,
     AttentionPlacement placement = AttentionPlacement.timelineOnly,
+    String title = '',
+    String body = '',
   }) async {
     final sourceEventKey = '$eventType:$eventId';
     final occurrence = await _recordOccurrence(
@@ -223,6 +332,8 @@ WHERE account_id = $1 AND beacon_id = $2 AND target_entity_id = $3
       sourceEventKey: sourceEventKey,
       actorUserId: actorUserId,
       kind: NotificationKind.coordinationChanged,
+      title: title,
+      body: body,
       beaconId: beaconId,
       placement: placement,
       rows: [
@@ -501,9 +612,14 @@ RETURNING o.account_id, o.logical_task_key, o.lifecycle_generation
             ),
           },
     ];
-    if (deliveries.isNotEmpty) {
-      await _database.customStatement(
-        r'''WITH incoming AS (
+    if (deliveries.isNotEmpty) await _queueDeliveries(occurrenceId, deliveries);
+  }
+
+  Future<void> _queueDeliveries(
+    String occurrenceId,
+    List<Map<String, Object?>> deliveries,
+  ) => _database.customStatement(
+    r'''WITH incoming AS (
   SELECT d.account_id, d.receipt_id, d.collapse_key, d.payload
   FROM jsonb_to_recordset($2::jsonb) AS d(
     account_id text, receipt_id text, collapse_key text, payload jsonb
@@ -537,10 +653,8 @@ INSERT INTO public.attention_channel_delivery (
 SELECT $1, target.receipt_id, target.account_id, target.payload
 FROM target
 WHERE target.job_id IS NULL''',
-        [occurrenceId, jsonEncode(deliveries)],
-      );
-    }
-  }
+    [occurrenceId, jsonEncode(deliveries)],
+  );
 
   Future<List<QueryRow>> _insertReceipts({
     required String occurrenceId,

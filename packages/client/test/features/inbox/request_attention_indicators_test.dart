@@ -6,6 +6,9 @@ import 'package:tentura/domain/attention/request_attention_predicate.dart';
 import 'package:tentura/features/inbox/ui/widget/request_attention_indicators.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../support/a11y_spoken.dart';
+import '../../support/shared_activity_controls.dart';
+
 Widget _host(
   Widget child, {
   Locale locale = const Locale('en'),
@@ -44,6 +47,36 @@ final _dot = find.byKey(RequestAttentionIndicators.dotKey);
 final _count = find.byKey(RequestAttentionIndicators.countKey);
 
 void main() {
+  testWidgets('new Request activity has a labelled shared unread dot', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    try {
+      await tester.pumpWidget(
+        _host(RequestAttentionIndicators(facts: _facts(optional: 1))),
+      );
+
+      final label = lookupL10n(const Locale('en')).activityNavBadgeNewActivity;
+      expect(find.bySemanticsLabel(label), findsOneWidget);
+      expect(spokenCount(label), 1, reason: spokenNodes().join(' | '));
+      final labelledDot = find.ancestor(
+        of: _dot,
+        matchRoot: true,
+        matching: find.byWidgetPredicate(
+          (widget) => widget is Semantics && widget.properties.label == label,
+        ),
+      );
+      expect(labelledDot, findsOneWidget);
+      expectUnreadDot(tester, _dot);
+      expect(
+        find.descendant(of: labelledDot, matching: sharedUnreadDot),
+        findsOneWidget,
+      );
+    } finally {
+      semantics.dispose();
+    }
+  });
+
   group('D09 — a Request card shows dot and count independently', () {
     testWidgets('an uncleared optional event alone shows the dot only', (
       tester,

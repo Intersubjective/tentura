@@ -5,6 +5,8 @@ import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura/data/gql/_g/schema.schema.gql.dart';
 import 'package:tentura/data/service/remote_api_client/remote_request_client.dart';
 import 'package:tentura/data/service/remote_api_service.dart';
+import 'package:tentura/domain/entity/help_offer_type_slugs.dart';
+import 'package:tentura/features/beacon_view/data/gql/_g/help_offers_with_coordination.req.gql.dart';
 
 import '../../domain/entity/beacon_close_result.dart';
 import '../../domain/entity/closure_band.dart';
@@ -14,6 +16,7 @@ import '../../domain/entity/closure_outcome.dart';
 import '../../domain/entity/closure_result.dart';
 import '../../domain/entity/closure_role.dart';
 import '../../domain/entity/closure_state.dart';
+import '../../domain/entity/confirmation_attribution.dart';
 import '../gql/_g/beacon_cancel.req.gql.dart';
 import '../gql/_g/beacon_close.req.gql.dart';
 import '../gql/_g/beacon_close_now.req.gql.dart';
@@ -21,6 +24,7 @@ import '../gql/_g/beacon_extend_closure.req.gql.dart';
 import '../gql/_g/beacon_reopen.req.gql.dart';
 import '../gql/_g/closure_done.req.gql.dart';
 import '../gql/_g/closure_result_for_viewer.req.gql.dart';
+import '../gql/_g/closure_save_acknowledgements.req.gql.dart';
 import '../gql/_g/closure_save_author_split.req.gql.dart';
 import '../gql/_g/closure_save_outcome.req.gql.dart';
 import '../gql/_g/closure_save_story.req.gql.dart';
@@ -115,6 +119,47 @@ class ClosureRepository {
             ..outcome = outcome == null
                 ? null
                 : Gv2_ClosureOutcome.valueOf(outcome.wire),
+        ),
+      )
+      .firstLinkResponse(label: _label)
+      .then((r) => r.dataOrThrow(label: _label));
+
+  Future<Map<String, List<String>>> fetchActiveOfferTags(
+    String beaconId,
+  ) async {
+    final response = await _remoteApiService
+        .request(
+          GHelpOffersWithCoordinationReq((b) => b.vars.beaconId = beaconId),
+        )
+        .firstLinkResponse(label: _label);
+    final offers = response
+        .dataOrThrow(label: _label)
+        .helpOffersWithCoordination;
+    return {
+      if (offers != null)
+        for (final offer in offers)
+          if (offer.status == 0)
+            offer.userId: helpOfferTypeSlugs(offer.helpType),
+    };
+  }
+
+  Future<void> saveAcknowledgements({
+    required String beaconId,
+    required int expectedEpoch,
+    required String helperId,
+    required List<String> slugs,
+    required ConfirmationAttribution attribution,
+    bool fitTagLimit = false,
+  }) => _remoteApiService
+      .request(
+        GClosureSaveAcknowledgementsReq(
+          (b) => b.vars
+            ..beaconId = beaconId
+            ..expectedEpoch = expectedEpoch
+            ..helperId = helperId
+            ..slugs.replace(slugs)
+            ..attribution = attribution.name
+            ..fitTagLimit = fitTagLimit,
         ),
       )
       .firstLinkResponse(label: _label)

@@ -1,3 +1,4 @@
+import 'package:http/http.dart' as http;
 import 'package:test/test.dart';
 
 import '../../../tool/mcp_conformance/probe.dart';
@@ -50,25 +51,42 @@ final class McpPgFixture {
     String name,
     void Function(McpPgFixture Function()) tests, {
     Map<String, Object> requestContext = const {},
+    int connections = 1,
+    // Runs inside setUpAll before the server's dependency graph is built, so
+    // a suite can pre-register a test double (e.g. a counting TenturaDb).
+    Future<void> Function()? beforeStart,
+    // Lets a suite resolve people by email (contact checks hash with it).
+    String? contactMatchHmacKeys,
   }) async {
+    // Keep readable group descriptions separate from PostgreSQL identifiers.
+    final databaseKey = name.replaceAll(' ', '_');
     final target = DisposablePgTarget.fromNamedEnvironment(
-      envVarName: 'TENTURA_MCP_${name.toUpperCase()}_TEST_DB',
-      defaultNamePrefix: 'tentura_test_mcp_$name',
+      envVarName: 'TENTURA_MCP_${databaseKey.toUpperCase()}_TEST_DB',
+      defaultNamePrefix: 'tentura_test_mcp_$databaseKey',
     );
     final skip = await pgSkipReason(target);
     if (skip != null) {
       test('Postgres unavailable', () {}, skip: skip);
       return;
     }
-    late McpPgFixture fixture;
-    setUpAll(() async {
-      fixture = McpPgFixture(
-        await startTokenFixture(target),
-        requestContext: requestContext,
-      );
+    // A parity entrypoint can register several suites in one isolate. Release
+    // each disposable database and its GetIt graph before starting the next.
+    group('MCP $name', () {
+      late McpPgFixture fixture;
+      setUpAll(() async {
+        await beforeStart?.call();
+        fixture = McpPgFixture(
+          await startTokenFixture(
+            target,
+            maxConnectionCount: connections,
+            contactMatchHmacKeys: contactMatchHmacKeys,
+          ),
+          requestContext: requestContext,
+        );
+      });
+      setUp(() => fixture.oauth.reset());
+      tests(() => fixture);
     });
-    setUp(() => fixture.oauth.reset());
-    tests(() => fixture);
   }
 
   Future<IssuedTokens> issue({
@@ -83,4 +101,23 @@ final class McpPgFixture {
       ),
     );
   }
+}
+
+/// Asserts the shared insufficient-scope denial: HTTP 403 with a Bearer
+/// challenge that names the missing [scope], and no JSON-RPC result.
+void expectMcpScopeDenial(http.Response response, String scope) {
+  expect(response.statusCode, 403, reason: response.body);
+  final challenge = response.headers['www-authenticate'];
+  expect(challenge, isNotNull, reason: 'A denial must carry a challenge');
+  expect(challenge, startsWith('Bearer '));
+  expect(challenge, contains('error="insufficient_scope"'));
+  expect(challenge, contains(scope));
+  expect(response.body, isNot(contains('"result"')));
+}
+
+/// Asserts the shared unauthenticated denial for a revoked or unknown token.
+void expectMcpUnauthenticated(http.Response response) {
+  expect(response.statusCode, 401, reason: response.body);
+  expect(response.headers['www-authenticate'], startsWith('Bearer '));
+  expect(response.body, isNot(contains('"result"')));
 }

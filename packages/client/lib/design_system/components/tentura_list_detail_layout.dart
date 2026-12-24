@@ -7,7 +7,7 @@ import 'tentura_vertical_hairline.dart';
 ///
 /// The detail stays a real route (its URL, browser Back and deep links are
 /// unchanged); when the body is wide enough, the list it was opened from sits
-/// beside it in a fixed 440 dp pane, so choosing another item does not mean
+/// beside it in a fixed-width pane, so choosing another item does not mean
 /// going back first. Narrower, only the detail shows — the compact behaviour.
 ///
 /// The detail gets whatever width is left and lays itself out for it (a
@@ -21,6 +21,12 @@ class TenturaListDetailLayout extends StatelessWidget {
 
   static const listPaneKey = Key('tentura-list-detail-list-pane');
 
+  /// Use the same admission rule on a list root that must fall back to
+  /// the list (rather than the detail) on a narrow window.
+  static bool fits(BoxConstraints constraints) =>
+      constraints.maxWidth >=
+      TenturaSpacing.listPaneWidth + TenturaSpacing.supportingPrimaryMinWidth;
+
   /// The source list, or null when the detail was not opened from one.
   final Widget? list;
 
@@ -32,11 +38,7 @@ class TenturaListDetailLayout extends StatelessWidget {
     if (list == null) return detail;
     return LayoutBuilder(
       builder: (context, constraints) {
-        final fits =
-            constraints.maxWidth >=
-            TenturaSpacing.listPaneWidth +
-                TenturaSpacing.supportingPrimaryMinWidth;
-        if (!fits) return detail;
+        if (!fits(constraints)) return detail;
         // One Scaffold over both panes: two sibling Scaffolds would both be
         // roots of the app messenger and paint every SnackBar twice (#495).
         return Scaffold(

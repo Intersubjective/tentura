@@ -13,6 +13,9 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../../integration_test/support/text_input_sheet_scenario.dart';
+import '../../support/phone_surface.dart';
+
 const _inviteEmptyEn = 'No one else in this post to invite';
 const _inviteEmptyRu = 'В посте больше некого позвать';
 
@@ -51,6 +54,13 @@ Iterable<File> _libSources() => Directory('lib')
 String _rel(File f) => f.path.replaceAll(r'\', '/');
 
 void main() {
+  testWidgets('Cancel on the shared note keeps a draft or closes unchanged', (
+    tester,
+  ) async {
+    await usePhoneSurface(tester);
+    await checkUncoveredRecipientsDiscard(tester, viewport: kPhoneSurface);
+  });
+
   group('The invite empty-state copy', () {
     test(
       'exists once in app_en.arb and with the Russian text in app_ru.arb',
@@ -223,11 +233,9 @@ void main() {
         'ForwardRecipientWiderExpander',
         'ForwardScopeLinks',
         'ForwardTagPicker',
-        'LineageForwardSectionHeader',
         'PerRecipientNoteInput',
         'PostBudFormWarnings',
         'PostBudInviteStep',
-        '_CapabilityHintChip',
         '_ForwardPickerContactAvatar',
         '_ForwardPickerEmptyState',
         '_ForwardReadReceipt',
@@ -236,7 +244,6 @@ void main() {
         '_InviteeRow',
         '_JoinedOnceContextLoaded',
         '_Line2Content',
-        '_LineageMemoryBadge',
         '_Notice',
         '_PreviewBody',
         '_UncoveredRecipientsSheet',

@@ -11,6 +11,9 @@ import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/analyzer_sdk.dart';
+import '../support/client_l10n_generation.dart';
+
 const _badge = 'Badge';
 const _eye = 'Eye';
 const _tooltip = 'Tooltip';
@@ -24,15 +27,17 @@ Iterable<File> _dartFiles(String directory) => Directory(directory)
     .where((file) => file.path.endsWith('.dart'));
 
 class _LocalizationReferences extends RecursiveAstVisitor<void> {
-  final keys = <String>{};
+  _LocalizationReferences(this.remaining);
+
+  final Set<String> remaining;
 
   @override
   void visitSimpleIdentifier(SimpleIdentifier node) {
+    if (!remaining.contains(node.name)) return;
     final library = node.element?.library?.uri;
     if (library != null && library.path.startsWith('tentura/ui/l10n/l10n')) {
-      keys.add(node.name);
+      remaining.remove(node.name);
     }
-    super.visitSimpleIdentifier(node);
   }
 }
 
@@ -40,28 +45,47 @@ Future<Set<String>> _referencesUsedByApp(
   Iterable<File> sources,
   Set<String> messageKeys,
 ) async {
-  final flutter = Process.runSync('which', ['flutter']);
-  expect(flutter.exitCode, 0, reason: flutter.stderr.toString());
-  final executable = File((flutter.stdout as String).trim());
-  final bin = File(executable.resolveSymbolicLinksSync()).parent.path;
+  final identifier = RegExp(r'\b[a-zA-Z_]\w*\b');
+  final localizationAccess = RegExp(
+    r'\b(?:l10n|L10n\.of\([^)]*\))\s*\??\.\s*([a-zA-Z_]\w*)',
+  );
+  final candidates = <({String path, Set<String> keys, int priority})>[];
+  for (final file in sources) {
+    final source = file.readAsStringSync();
+    final keys = identifier
+        .allMatches(source)
+        .map((match) => match[0]!)
+        .where(messageKeys.contains)
+        .toSet();
+    if (keys.isEmpty) continue;
+    final likelyKeys = localizationAccess
+        .allMatches(source)
+        .map((match) => match[1]!)
+        .where(keys.contains)
+        .toSet();
+    candidates.add((
+      path: file.absolute.path,
+      keys: keys,
+      priority: likelyKeys.length,
+    ));
+  }
+  // Resolve likely localization users first so common names can be ruled out
+  // cheaply in later files. Every candidate can still prove an unseen key.
+  candidates.sort((a, b) {
+    final priority = b.priority.compareTo(a.priority);
+    return priority == 0 ? a.path.compareTo(b.path) : priority;
+  });
+
   final lib = Directory('lib').absolute.path;
   final collection = AnalysisContextCollection(
     includedPaths: [lib],
-    sdkPath: '$bin/cache/dart-sdk',
+    sdkPath: analyzerSdkPath,
   );
   try {
-    final visitor = _LocalizationReferences();
-    final identifier = RegExp(r'\b[a-zA-Z_]\w*\b');
-    for (final file in sources) {
-      // Resolve only files that could prove a use we have not seen yet.
-      final couldUseMessage = identifier
-          .allMatches(file.readAsStringSync())
-          .any((match) {
-            final name = match[0]!;
-            return messageKeys.contains(name) && !visitor.keys.contains(name);
-          });
-      if (!couldUseMessage) continue;
-      final path = file.absolute.path;
+    final remaining = {...messageKeys};
+    final visitor = _LocalizationReferences(remaining);
+    for (final (:path, :keys, priority: _) in candidates) {
+      if (!keys.any(remaining.contains)) continue;
       final result = await collection
           .contextFor(path)
           .currentSession
@@ -69,58 +93,9 @@ Future<Set<String>> _referencesUsedByApp(
       expect(result, isA<ResolvedUnitResult>(), reason: 'Resolve $path');
       (result as ResolvedUnitResult).unit.accept(visitor);
     }
-    return visitor.keys;
+    return messageKeys.difference(remaining);
   } finally {
     await collection.dispose();
-  }
-}
-
-Map<String, String> _generatedOutput(String root) => {
-  for (final file in _dartFiles('$root/lib/ui/l10n'))
-    file.uri.pathSegments.last: file.readAsStringSync(),
-};
-
-Future<Map<String, String>> _regenerate() async {
-  final temp = Directory.systemTemp.createTempSync('badge-l10n-');
-  try {
-    for (final path in [
-      'pubspec.yaml',
-      'analysis_options.yaml',
-      'l10n.yaml',
-      'l10n/app_en.arb',
-      'l10n/app_ru.arb',
-    ]) {
-      final destination = File('${temp.path}/$path');
-      destination.parent.createSync(recursive: true);
-      File(path).copySync(destination.path);
-    }
-
-    // The generator runs dart format. Keep the client's package language
-    // version and resolve its formatter includes in the isolated project.
-    final workspaceConfig = File('../../.dart_tool/package_config.json');
-    final config =
-        jsonDecode(workspaceConfig.readAsStringSync()) as Map<String, dynamic>;
-    for (final entry in config['packages'] as List<dynamic>) {
-      final package = entry as Map<String, dynamic>;
-      package['rootUri'] = package['name'] == 'tentura'
-          ? '../'
-          : workspaceConfig.absolute.uri
-                .resolve(package['rootUri'] as String)
-                .toString();
-    }
-    final configCopy = File('${temp.path}/.dart_tool/package_config.json');
-    configCopy.parent.createSync(recursive: true);
-    configCopy.writeAsStringSync(jsonEncode(config));
-
-    final result = await Process.run(
-      'timeout',
-      ['--kill-after=5s', '35s', 'flutter', 'gen-l10n'],
-      workingDirectory: temp.path,
-    );
-    expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
-    return _generatedOutput(temp.path);
-  } finally {
-    temp.deleteSync(recursive: true);
   }
 }
 
@@ -149,7 +124,7 @@ void main() {
   });
 
   test(
-    'English and Russian ship matching, current messages used by the app',
+    'English and Russian ship matching messages with no unused entries',
     () async {
       final generated = RegExp(
         r'/_g/|\.(?:g|gr|config|freezed|schema)\.dart$'
@@ -197,8 +172,8 @@ void main() {
       problems['Russian only'] =
           messages['ru']!.difference(messages['en']!).toList()..sort();
 
-      final shipped = _generatedOutput('.');
-      final regenerated = await _regenerate();
+      final shipped = readGeneratedLocalizations('.');
+      final regenerated = await regenerateLocalizations();
       expect(
         regenerated.keys,
         containsAll(['l10n.dart', 'l10n_en.dart', 'l10n_ru.dart']),
@@ -218,7 +193,9 @@ void main() {
                   '$file: ${member.name.lexeme}',
       ];
       expect(
-        problems.entries.where((entry) => entry.value.isNotEmpty).toList(),
+        Map.fromEntries(
+          problems.entries.where((entry) => entry.value.isNotEmpty),
+        ),
         isEmpty,
       );
     },

@@ -292,12 +292,17 @@ final class ConstellationFieldSnapshotReader {
       edges: edges,
       requests: requests,
       peersCapped: kept.capped,
+      peerPopulation: population.length,
       requestsCapped: requestsCapped,
       posts: postFeed.posts,
       memberWebs: postFeed.memberWebs,
       linkHints: linkHints,
       phantoms: phantoms,
       foreignPhantoms: foreignPhantoms,
+      ownTieIds: {
+        for (final entry in ties)
+          if (entry.isOwn) entry.tie.id,
+      },
       ties: [
         for (final (:isOwn, :tie) in ties)
           if (isOwn ||
@@ -357,7 +362,9 @@ SELECT vu.object AS id, 'contact' AS row_type, NULL::text AS display_name,
        NULL::text AS from_id, NULL::text AS to_id,
        NULL::timestamptz AS tie_created_at, false AS removal_requested,
        NULL::text AS owner_id, NULL::text AS owner_display_name,
-       NULL::timestamptz AS foreign_created_at, NULL::text[] AS removal_askers
+       NULL::timestamptz AS foreign_created_at, NULL::text[] AS removal_askers,
+       NULL::text AS pending_link_user_id,
+       NULL::text[] AS emails, NULL::text[] AS phones
 FROM public.vote_user vu
 INNER JOIN public."user" u ON u.id = vu.object
 WHERE vu.subject = $1
@@ -388,21 +395,33 @@ SELECT p.id, 'phantom', p.display_name, p.emoji, p.created_at::text,
          JOIN public."user" u ON u.id = r.asker_id
          WHERE r.phantom_id = p.id
          ORDER BY r.created_at, r.asker_id
-       )
+       ),
+       (
+         SELECT l.user_id FROM public.phantom_link_proposal l
+         WHERE l.owner_id = p.owner_id AND l.phantom_id = p.id
+           AND l.state = 'pending'
+       ),
+       ARRAY(SELECT c.value FROM public.phantom_contact_point c
+             WHERE c.phantom_id = p.id AND c.kind = 'email' AND c.value IS NOT NULL
+             ORDER BY c.ordinal),
+       ARRAY(SELECT c.value FROM public.phantom_contact_point c
+             WHERE c.phantom_id = p.id AND c.kind = 'phone' AND c.value IS NOT NULL
+             ORDER BY c.ordinal)
 FROM public.phantom p
 WHERE p.owner_id = $1 AND p.merged_at IS NULL AND p.merged_user_id IS NULL
 UNION ALL
 SELECT p.id, 'foreign_phantom', p.display_name, NULL, NULL, NULL, NULL, NULL,
-       NULL, NULL, NULL, NULL, false, p.owner_id, u.display_name, p.created_at, NULL
+       NULL, NULL, NULL, NULL, false, p.owner_id, u.display_name, p.created_at, NULL,
+       NULL, NULL, NULL
 FROM foreign_phantoms p
 JOIN public."user" u ON u.id = p.owner_id
 UNION ALL
 SELECT id, 'tie', NULL, NULL, NULL, NULL, NULL, NULL,
-       kind, from_id, to_id, created_at, false, author_id, NULL, NULL, NULL
+       kind, from_id, to_id, created_at, false, author_id, NULL, NULL, NULL, NULL, NULL, NULL
 '''
           'FROM (${phantomTieRowsSql(forField: true)}) AS ties\n'
-          r'''
-WHERE author_id = $1 OR NOT EXISTS (
+          '''
+WHERE NOT EXISTS (
   SELECT 1 FROM blocked_people WHERE id IN (ties.from_id, ties.to_id)
 )
 ORDER BY tie_created_at NULLS FIRST, foreign_created_at DESC NULLS LAST, id
@@ -433,6 +452,12 @@ ORDER BY tie_created_at NULLS FIRST, foreign_created_at DESC NULLS LAST, id
             id: id,
             displayName: row.read<String>('display_name'),
             emoji: row.readNullable<String>('emoji'),
+            emails: List<String>.unmodifiable(
+              row.read<List<Object?>>('emails'),
+            ),
+            phones: List<String>.unmodifiable(
+              row.read<List<Object?>>('phones'),
+            ),
             ownTagIds: List<String>.unmodifiable(
               row.read<List<Object?>>('own_tag_ids'),
             ),
@@ -445,6 +470,7 @@ ORDER BY tie_created_at NULLS FIRST, foreign_created_at DESC NULLS LAST, id
               'private_avatar_object_key',
             ),
             removalRequested: row.read<bool>('removal_requested'),
+            pendingLinkUserId: row.readNullable<String>('pending_link_user_id'),
             removalRequests: [
               for (final request
                   in row.read<List<Object?>>('removal_askers').cast<String>())
@@ -656,7 +682,7 @@ ORDER BY b.user_id, b.id
     required String viewerId,
     required List<String> visiblePeerIds,
   }) async {
-    // Pinned Requests were already checked when the anchors were read.
+    // The anchor read already checked these beacon ids against the read wall.
     final known = _anchors.pinnedBeaconReadability;
     final readable = [
       for (final e in known.entries)
@@ -674,15 +700,17 @@ SELECT
   b.user_id AS author_id,
   b.expires_at,
   b.status,
+  $constellationCoverThumbColumns,
   ${fieldPostHasUnreadSql()} AS has_unread,
   $constellationLastActivitySql AS last_activity_at,
   left(COALESCE(root.body, ''), \$2::int) AS root_excerpt,
-  EXISTS (
+  (b.id = ANY(\$3::text[]) OR EXISTS (
     SELECT 1 FROM public.beacon_pinned pin
     WHERE pin.beacon_id = b.id AND pin.user_id = \$1
-  ) AS is_pinned
+  )) AS is_pinned
 FROM public.beacon b
 LEFT JOIN public.beacon_room_message root ON root.id = b.post_root_message_id
+$constellationCoverThumbJoin
 WHERE b.kind = 1
   AND public.field_item_visible(\$1, b.kind, b.id)
   AND b.status IN (0, 6)
@@ -701,6 +729,7 @@ WHERE b.kind = 1
   )
   AND (
     (b.status = 0 AND b.expires_at > now())
+    OR b.id = ANY(\$3::text[])
     OR EXISTS (
       SELECT 1 FROM public.beacon_pinned pin
       WHERE pin.beacon_id = b.id AND pin.user_id = \$1
@@ -789,6 +818,7 @@ ORDER BY m.beacon_id, m.person_id
               row.data['last_activity_at'],
             )!,
             rootExcerpt: row.read<String>('root_excerpt'),
+            coverThumb: readConstellationCover(row, 'cover_thumb'),
             isPinned: row.read<bool>('is_pinned'),
             hiddenReachCount: hiddenByPost[row.read<String>('id')] ?? 0,
             expiresAt: readCustomSelectTimestamptz(row.data['expires_at']),

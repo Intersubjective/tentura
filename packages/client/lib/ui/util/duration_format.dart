@@ -1,6 +1,5 @@
-import 'package:intl/intl.dart';
-
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/util/date_format.dart';
 
 /// Compact remaining duration: `{days}d {hours}h` → `{hours}h {minutes}m` → `{minutes}m` → `<1m`.
 String formatCompactDurationRemaining(
@@ -26,12 +25,6 @@ String formatCompactDurationRemaining(
   return l10n.durationRemainingLessThanMinute;
 }
 
-bool _sameCalendarDayLocal(DateTime a, DateTime b) {
-  final al = a.toLocal();
-  final bl = b.toLocal();
-  return al.year == bl.year && al.month == bl.month && al.day == bl.day;
-}
-
 /// Concrete local time/date for closed/cancelled STATUS slot2.
 ///
 /// Same calendar day as [now]: time only; otherwise the localized day,
@@ -42,12 +35,12 @@ String formatBeaconLifecycleEndedAt({
   required String localeName,
 }) {
   final local = endedAt.toLocal();
-  final time = DateFormat.Hm(localeName).format(local);
-  if (_sameCalendarDayLocal(endedAt, now)) {
-    return time;
+  if (isSameLocalDay(local, now)) {
+    return timeFormatHm(local, locale: localeName);
   }
   // Earlier days drop the clock, and this year drops the year.
   final sameYear = local.year == now.toLocal().year;
-  return (sameYear ? DateFormat.MMMd(localeName) : DateFormat.yMMMd(localeName))
-      .format(local);
+  return sameYear
+      ? formatShortDate(local, locale: localeName)
+      : formatDateWithYear(local, locale: localeName);
 }

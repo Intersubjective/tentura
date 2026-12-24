@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:get_it/get_it.dart';
 
 import 'package:tentura/consts.dart';
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/invitation/ui/bloc/invitation_cubit.dart';
 import 'package:tentura/ui/dialog/share_code_dialog.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
@@ -56,12 +57,19 @@ Future<void> runBeaconInviteFlow(
     captionUpdate: forBeacon ? servedDays.then(body) : null,
     link: inviteShareUri(invitation.id),
   );
-  // Closed without Copy, Share, a hand selection of the link (#605) or a
-  // visible QR: the link never left the dialog, so drop the invite
-  // instead of leaving a silent one (#454).
-  if (!used) {
-    await invitations.deleteInvitationById(invitation.id);
-    return;
+  if (!used && context.mounted) {
+    final discard = await TenturaConfirmDialog.show(
+      context: context,
+      title: l10n.forwardInviteDiscardTitle,
+      confirmLabel: l10n.forwardInviteDiscardConfirm,
+      cancelLabel: l10n.buttonCancel,
+      emphasizeCancel: true,
+      useRootNavigator: true,
+    );
+    if (discard == true) {
+      await invitations.deleteInvitationById(invitation.id);
+      return;
+    }
   }
   if (!context.mounted) return;
   showSnackBar(

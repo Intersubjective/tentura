@@ -107,7 +107,7 @@ Duration? _parseEnvDuration(String? raw) {
 /// `AttentionReceipt`).
 /// Raised to 7.63.0 for the released baton-together partner role and mutations.
 /// Raised for the coordinated #781 release.
-const kDefaultMinClientVersion = '7.83.0';
+const kDefaultMinClientVersion = '7.87.2';
 
 class Env {
   Env({
@@ -133,6 +133,8 @@ class Env {
     String? googleIosClientId,
     bool? oauthPreloadEnabled,
     bool? agentApiEnabled,
+    bool? devMcpEnabled,
+    String? devMcpToken,
     String? agentTermsVersion,
     String? resendApiKey,
     String? resendFromEmail,
@@ -268,10 +270,12 @@ class Env {
        oauthPreloadEnabled =
            oauthPreloadEnabled ?? _envIsTrue('OAUTH_PRELOAD_ENABLED'),
        agentApiEnabled = agentApiEnabled ?? _envIsTrue('AGENT_API_ENABLED'),
+       devMcpEnabled = devMcpEnabled ?? _envIsTrue('DEV_MCP_ENABLED'),
+       _devMcpToken = devMcpToken ?? _env['DEV_MCP_TOKEN'] ?? '',
        agentTermsVersion =
            switch ((agentTermsVersion ?? _env['AGENT_TERMS_VERSION'])?.trim()) {
              final String version when version.isNotEmpty => version,
-             _ => '1',
+             _ => '2026-12-16-r6',
            },
        resendApiKey = resendApiKey ?? _env['RESEND_API_KEY'] ?? '',
        resendFromEmail = resendFromEmail ?? _env['RESEND_FROM_EMAIL'] ?? '',
@@ -534,7 +538,7 @@ class Env {
        sentryTracesSampleRate =
            sentryTracesSampleRate ??
            _envDouble('SENTRY_TRACES_SAMPLE_RATE') ??
-           1.0
+           0.1
   //
   {
     if (environment == Environment.dev || environment == Environment.prod) {
@@ -645,6 +649,8 @@ class Env {
   /// When true, Google OAuth start/callback return HTML that warms WASM assets.
   final bool oauthPreloadEnabled;
   final bool agentApiEnabled;
+  final bool devMcpEnabled;
+  final String _devMcpToken;
   final String agentTermsVersion;
 
   final String resendApiKey;
@@ -765,6 +771,14 @@ class Env {
       emailDebugSinkDir.isNotEmpty ||
       isQaAuthEnabled;
 
+  /// Bearer for the developer MCP route, if it is safe to register it.
+  String? get devMcpBearer =>
+      devMcpEnabled &&
+          environment == Environment.dev &&
+          _devMcpToken.length >= 32
+      ? _devMcpToken
+      : null;
+
   bool get isQaAuthEnabled =>
       environment != Environment.prod &&
       qaAuthEnabled &&
@@ -861,17 +875,10 @@ class Env {
   /// `*.digitaloceanspaces.com` and `*.amazonaws.com`, else HTTP (local MinIO).
   final bool kS3UseSSL;
 
-  /// When non-null, object uploads send `x-amz-acl` with this value.
-  /// When null, the header is omitted (use a bucket policy for anonymous GET).
-  ///
-  /// [S3_OBJECT_ACL]: `omit`, `none`, or `false` (case-insensitive) forces omit; any other
-  /// non-empty string is sent as the ACL value (e.g. `public-read`).
-  /// If unset: `public-read` for `*.digitaloceanspaces.com` and other endpoints (anonymous
-  /// image URLs in the app). Use `omit` if your provider rejects ACL headers; then set a
-  /// Spaces/S3 bucket policy allowing `s3:GetObject` for `images/*`.
+  /// Use an owner-only ACL by default. `omit`, `none`, or `false` omit the
+  /// header for providers that enforce privacy at bucket level.
   late final String? kS3PutObjectAclValue = _putObjectAclFromEnv(
     _env['S3_OBJECT_ACL'],
-    kS3Endpoint,
   );
 
   late final kIsRemoteStorageEnabled =
@@ -1107,17 +1114,13 @@ class Env {
     return false;
   }
 
-  static String? _putObjectAclFromEnv(String? rawAcl, String endpoint) {
-    final trimmed = rawAcl?.trim();
-    if (trimmed != null && trimmed.isNotEmpty) {
-      final lower = trimmed.toLowerCase();
-      if (lower == 'omit' || lower == 'none' || lower == 'false') {
-        return null;
-      }
-      return trimmed;
-    }
-    return 'public-read';
-  }
+  static String? _putObjectAclFromEnv(String? rawAcl) =>
+      switch (rawAcl?.trim().toLowerCase()) {
+        'omit' || 'none' || 'false' => null,
+        'bucket-owner-read' => 'bucket-owner-read',
+        'bucket-owner-full-control' => 'bucket-owner-full-control',
+        _ => 'private',
+      };
 
   // JWT
 

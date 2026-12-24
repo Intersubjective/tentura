@@ -31,7 +31,6 @@ const _policy = {
   'admission_mode': 'known_only',
   'daily_outward_budget': 37,
 };
-final _expiry = DateTime.utc(2040, 1, 2, 3, 4, 5);
 final _challenge = base64Url
     .encode(sha256.convert(utf8.encode('fixture verifier')).bytes)
     .replaceAll('=', '');
@@ -55,7 +54,8 @@ Future<void> main() async {
     final pg = await setUpDisposablePgWriter(target: target);
     final db = openDisposablePgDatabase(target);
     addTearDown(() => tearDownDisposablePgWriter(session: pg, drift: db));
-    rows = _AuthRows(pg.writer);
+    final clock = await pg.writer.execute("SELECT date_trunc('second', now())");
+    rows = _AuthRows(pg.writer, clock.single.single as DateTime);
     repository = AgentAuthRepository(db);
     final logger = Logger('AgentAuthPersistencePgTest');
     erasure = buildUserErasureTestStack(
@@ -209,12 +209,25 @@ FROM unnest(@tables::text[]) AS requested(table_name)
       final hash = await rows.token(family);
       final active = await repository.lookupByHash(hash);
       expect(active?.token.hash, hash);
+      final expiryWindow = await rows.query(
+        '''
+SELECT expires_at > now() AND expires_at <= now() + interval '1 hour'
+FROM public.agent_token WHERE token_hash = @hash
+''',
+        {'hash': hash},
+      );
+      expect(
+        expiryWindow.single.single,
+        isTrue,
+        reason:
+            'The fixture token should expire within one database-clock hour',
+      );
       expect(active?.family.id, family);
       expect(active?.grant.consent.id, seed.grant);
       expect(active?.user.id, seed.user);
       expect(await repository.lookupByHash(_hash('unknown token')), isNull);
 
-      final revokedAt = DateTime.utc(2040);
+      final revokedAt = rows.fixtureTime;
       expect(
         await repository.revokeGrant(
           userId: seed.user,
@@ -306,7 +319,7 @@ FROM unnest(@tables::text[]) AS requested(table_name)
         resource: resource,
         scopes: _scopes,
         grantId: consent.id,
-        expiresAt: _expiry,
+        expiresAt: rows.expiresAt,
         usedAt: null,
       );
       await repository.createCode(code);
@@ -318,7 +331,7 @@ FROM unnest(@tables::text[]) AS requested(table_name)
       expect(stored?.resource, resource);
       expect(stored?.scopes, unorderedEquals(_scopes));
       expect(stored?.grantId, consent.id);
-      expect(stored?.expiresAt, _expiry);
+      expect(stored?.expiresAt, rows.expiresAt);
       expect(stored?.usedAt, isNull);
     },
   );
@@ -463,10 +476,10 @@ WHERE token.token_hash = @hash
         hash: _hash('repository refresh token'),
         familyId: family,
         kind: AgentTokenKind.refresh,
-        expiresAt: _expiry,
+        expiresAt: rows.expiresAt,
         rotatedTo: successor,
-        graceUntil: DateTime.utc(2040, 1, 1, 0, 0, 30),
-        spentAt: DateTime.utc(2040),
+        graceUntil: rows.fixtureTime.add(const Duration(seconds: 30)),
+        spentAt: rows.fixtureTime,
       );
       await repository.createToken(spent);
       expect(await repository.readToken(spent.hash), spent);
@@ -501,7 +514,7 @@ WHERE token.token_hash = @hash
         codeChallenge: _challenge,
         resource: resource,
         scopes: _scopes,
-        expiresAt: _expiry,
+        expiresAt: rows.expiresAt,
       );
       Future<void> checkTransaction(OAuthSessionBinding? binding) async {
         final stored = await repository.readAuthorization(request.id);
@@ -512,7 +525,7 @@ WHERE token.token_hash = @hash
         expect(stored?.request.codeChallenge, _challenge);
         expect(stored?.request.resource, resource);
         expect(stored?.request.scopes, unorderedEquals(_scopes));
-        expect(stored?.request.expiresAt, _expiry);
+        expect(stored?.request.expiresAt, rows.expiresAt);
         expect(stored?.binding, binding);
       }
 
@@ -531,7 +544,7 @@ VALUES (@id, @user, @hash, @expiry)
           'id': session,
           'user': user,
           'hash': _hash(session),
-          'expiry': _expiry,
+          'expiry': rows.expiresAt,
         },
       );
       final binding = (sessionId: session, userId: user, csrfHash: csrf);
@@ -563,9 +576,13 @@ typedef _GrantSeed = ({
 // SQL fixtures leave the production migration and PostgreSQL constraints in
 // charge of persistence. Account deletion goes through the production case.
 final class _AuthRows {
-  _AuthRows(this.writer);
+  _AuthRows(this.writer, this.fixtureTime);
 
   final Connection writer;
+  final DateTime fixtureTime;
+
+  DateTime get expiresAt => fixtureTime.add(const Duration(hours: 1));
+
   int _next = 0;
   int _nextUser = 0;
 
@@ -671,7 +688,7 @@ VALUES (@id, @grant, @resource, @scopes)
 INSERT INTO public.agent_token (family_id, token_hash, kind, expires_at)
 VALUES (@family, @hash, @kind, @expiry)
 ''',
-      {'family': family, 'hash': tokenHash, 'kind': kind, 'expiry': _expiry},
+      {'family': family, 'hash': tokenHash, 'kind': kind, 'expiry': expiresAt},
     );
     return tokenHash;
   }
@@ -692,7 +709,7 @@ VALUES (@hash, @grant, @client, @redirect, @challenge, @resource, @scopes, @expi
         'challenge': _challenge,
         'resource': seed.resource,
         'scopes': TypedValue(Type.textArray, _scopes),
-        'expiry': _expiry,
+        'expiry': expiresAt,
       },
     );
     return hash;

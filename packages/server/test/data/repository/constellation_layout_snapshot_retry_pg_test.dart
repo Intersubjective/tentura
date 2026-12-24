@@ -10,7 +10,10 @@ import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 import 'package:tentura_server/data/database/tentura_db.dart'
     hide ConstellationAnchor, isNotNull;
 import 'package:tentura_server/data/repository/constellation_layout_snapshot_repository.dart';
+import 'package:tentura_server/data/repository/constellation_tag_magnet_repository.dart';
+import 'package:tentura_server/data/repository/owner_graph_unit_of_work.dart';
 import 'package:tentura_server/domain/entity/constellation_layout_snapshot.dart';
+import 'package:tentura_server/domain/entity/constellation_tag_magnet.dart';
 
 import '../../support/constellation_anchor_batch_fixture.dart';
 import '../../support/disposable_pg_target.dart';
@@ -81,6 +84,68 @@ VALUES ('$_viewer', 'Viewer', 'pk-$_viewer'), ('$_person', 'Person', 'pk-$_perso
       'TRUNCATE public.constellation_layout_snapshot',
     );
     await pin(1, 2);
+  });
+
+  group('Layout snapshot magnets', () {
+    test('replaying a restore keeps a later move and its revision', () async {
+      Future<void> ownerSql(String sql) => OwnerGraphUnitOfWork(db).run(
+        {_viewer},
+        _viewer,
+        (_) => db.customStatement(sql),
+      );
+      await ownerSql('''
+INSERT INTO public.person_tag (id, owner_id, name, glyph, color, ord)
+VALUES ('T1', '$_viewer', 'One', 'A', 0, 0)
+''');
+      addTearDown(
+        () => ownerSql("DELETE FROM public.person_tag WHERE id = 'T1'"),
+      );
+      final magnets = ConstellationTagMagnetRepository(db);
+      Future<ConstellationTagMagnet> move(double x, double y, String op) =>
+          magnets.upsert(
+            viewerId: _viewer,
+            tagId: 'T1',
+            xUnits: x,
+            yUnits: y,
+            clientOpId: op,
+          );
+
+      await move(10, -5, 'initial');
+      final saved = await ConstellationLayoutSnapshotRepository(db).save(
+        viewerId: _viewer,
+        kind: ConstellationLayoutSnapshotKind.history,
+        reason: ConstellationLayoutSnapshotReason.manual,
+        clientOpId: 'before-replay',
+      );
+      Future<void> restore(TenturaDb connection) =>
+          ConstellationLayoutSnapshotRepository(connection).restore(
+            viewerId: _viewer,
+            snapshotId: saved.id,
+            clientOpId: 'same-op',
+          );
+
+      await move(35, 35, 'before-restore');
+      await restore(db);
+      final first = (await magnets.list(_viewer)).single;
+      final later = await move(-3, 7, 'after-restore');
+
+      // A retry can reach a different connection after the first commit.
+      final retryDb = openDisposablePgDatabase(target);
+      addTearDown(retryDb.close);
+      await restore(retryDb);
+
+      final replayed = (await magnets.list(_viewer)).single;
+      expect(
+        (replayed.tagId, replayed.xUnits, replayed.yUnits),
+        ('T1', -3.0, 7.0),
+      );
+      expect(replayed.revision, later.revision);
+      expect(
+        (first.tagId, first.xUnits, first.yUnits),
+        ('T1', 10.0, -5.0),
+        reason: 'The original restore must have applied the saved magnet',
+      );
+    });
   });
 
   for (final (kind, operationId, description) in [

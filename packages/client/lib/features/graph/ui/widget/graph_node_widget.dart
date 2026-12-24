@@ -30,7 +30,7 @@ class GraphNodeWidget extends StatelessWidget {
     super.key,
   });
 
-  /// [CustomPaint] key for the selection ring when [isFocused] is true.
+  /// Key for the selection ring when [isFocused] is true.
   static const focusRingKey = ValueKey<String>('graphNodeFocusRing');
 
   final bool isSelf;
@@ -141,12 +141,11 @@ class GraphNodeWidget extends StatelessWidget {
         : PositionedDirectional(
             bottom: 0,
             start: 0,
-            child: TenturaCountBadge(
+            child: TenturaCountBadge.neutral(
               key: anonForwardCount == null
                   ? null
                   : ValueKey<String>('forwards_graph.anon.$count'),
               count: count,
-              backgroundColor: Theme.of(context).colorScheme.primary,
             ),
           );
     final node = switch (nodeDetails) {
@@ -180,7 +179,12 @@ class GraphNodeWidget extends StatelessWidget {
           }
           var result = core;
           if (userNode.isHelpOfferer) {
-            result = _HelpOffererRing(size: s, child: result);
+            result = TenturaAvatarRing(
+              size: s,
+              color: context.fieldColors.edgeHelp,
+              strokeWidth: 3,
+              child: result,
+            );
           }
           final markerLabel = forwardsRecipientMarkerAbbreviation(
             userNode.forwardsRecipientMarker,
@@ -188,8 +192,8 @@ class GraphNodeWidget extends StatelessWidget {
           final marker = markerLabel == null
               ? null
               : PositionedDirectional(
-                  // A scaled count can reach the centre of a small node.
-                  top: countBadge == null ? null : s - TenturaSpacing.tight,
+                  // Leave space for the glyph's fractional bounds at this edge.
+                  top: countBadge == null ? null : s + TenturaSpacing.tight,
                   bottom: countBadge == null ? -TenturaSpacing.tight : null,
                   start: 0,
                   end: 0,
@@ -198,6 +202,11 @@ class GraphNodeWidget extends StatelessWidget {
                     key: ValueKey<String>('forwards_graph.marker.$markerLabel'),
                     textAlign: TextAlign.center,
                     style: TenturaText.labelSmall(scheme.primary),
+                    textHeightBehavior: countBadge == null
+                        ? null
+                        : const TextHeightBehavior(
+                            applyHeightToFirstAscent: false,
+                          ),
                   ),
                 );
           final fwdOn = userNode.forwardsShowForwardedOn
@@ -248,25 +257,15 @@ class GraphNodeWidget extends StatelessWidget {
         beacon: constellationRequestAsIdentityBeacon(request),
         size: nodeDetails.size,
       ),
-      FieldPhantomNode(
-        phantom: Phantom(:final privateAvatarObjectKey, :final emoji),
-      ) =>
-        PrivatePersonAvatar(
-          objectKey: privateAvatarObjectKey,
-          size: nodeDetails.size,
-          fallback: CircleAvatar(
-            radius: nodeDetails.size / 2,
-            backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
-            child: switch (emoji) {
-              final emoji? when emoji.isNotEmpty => Text(emoji),
-              _ => Icon(Icons.person_outline, size: nodeDetails.size / 2),
-            },
-          ),
-        ),
-      FieldPhantomNode() => CircleAvatar(
-        radius: nodeDetails.size / 2,
+      FieldPhantomNode(:final phantom) => PrivatePersonAvatar.phantom(
+        objectKey: phantom.privateAvatarObjectKey,
+        size: nodeDetails.size,
+        displayName: phantom.displayName,
+        emoji: switch (phantom) {
+          Phantom(:final emoji) => emoji,
+          SharedPhantom() => null,
+        },
         backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
-        child: Icon(Icons.person_outline, size: nodeDetails.size / 2),
       ),
       FieldBeaconNode() || FieldDraftNode() => CircleAvatar(
         radius: nodeDetails.size / 2,
@@ -279,14 +278,23 @@ class GraphNodeWidget extends StatelessWidget {
     final useSquareFocus =
         nodeDetails is BeaconNode || nodeDetails is FieldBeaconNode;
     var decorated = isOrigin && !isSelf
-        ? _OriginRing(size: nodeDetails.size, child: node)
+        ? TenturaAvatarRing(
+            size: nodeDetails.size,
+            color: Theme.of(context).colorScheme.primary,
+            strokeWidth: 3,
+            child: node,
+          )
         : node;
-    // Focus is outermost so selection stays visible; painter is inset so it
+    // The selection overlay paints last and is inset so it
     // does not coincide with self / origin / help-offerer rings.
     if (isFocused) {
-      decorated = _FocusRing(
+      decorated = TenturaAvatarRing(
+        key: focusRingKey,
         size: nodeDetails.size,
-        square: useSquareFocus,
+        color: context.fieldColors.selectionRing,
+        strokeWidth: 3,
+        inset: 4,
+        roundedSquare: useSquareFocus,
         child: decorated,
       );
     }
@@ -348,185 +356,4 @@ class GraphNodeWidget extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Selection ring for the node that owns [GraphState.focus] / the action panel.
-///
-/// Always inset so it remains readable under self halo, origin, or help-offerer
-/// rings that paint at the outer radius.
-class _FocusRing extends StatelessWidget {
-  const _FocusRing({
-    required this.size,
-    required this.child,
-    this.square = false,
-  });
-
-  final double size;
-  final Widget child;
-  final bool square;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = Theme.of(context).colorScheme.secondary;
-    return SizedBox(
-      width: size,
-      height: size,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          Center(child: child),
-          IgnorePointer(
-            child: CustomPaint(
-              key: GraphNodeWidget.focusRingKey,
-              painter: _FocusRingPainter(color: color, square: square),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _FocusRingPainter extends CustomPainter {
-  _FocusRingPainter({required this.color, required this.square});
-
-  final Color color;
-  final bool square;
-
-  static const stroke = 3.0;
-  static const inset = 4.0;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = stroke
-      ..isAntiAlias = true;
-    if (square) {
-      final radius = size.shortestSide * 0.2;
-      final rect = Rect.fromLTWH(
-        inset + stroke / 2,
-        inset + stroke / 2,
-        size.width - (inset + stroke / 2) * 2,
-        size.height - (inset + stroke / 2) * 2,
-      );
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(rect, Radius.circular(radius)),
-        paint,
-      );
-      return;
-    }
-    final c = Offset(size.width / 2, size.height / 2);
-    final r = size.shortestSide / 2 - stroke / 2 - inset;
-    canvas.drawCircle(c, r, paint);
-  }
-
-  @override
-  bool shouldRepaint(covariant _FocusRingPainter oldDelegate) =>
-      oldDelegate.color != color || oldDelegate.square != square;
-}
-
-/// Distinct primary ring for the graph origin (ego / genealogy viewer).
-class _OriginRing extends StatelessWidget {
-  const _OriginRing({required this.size, required this.child});
-
-  final double size;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = Theme.of(context).colorScheme.primary;
-    return SizedBox(
-      width: size,
-      height: size,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          Center(child: child),
-          IgnorePointer(
-            child: CustomPaint(
-              painter: _OriginRingPainter(color: color),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _OriginRingPainter extends CustomPainter {
-  _OriginRingPainter({required this.color});
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    const stroke = 3.0;
-    final c = Offset(size.width / 2, size.height / 2);
-    final r = size.shortestSide / 2 - stroke / 2;
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = stroke
-      ..isAntiAlias = true;
-    canvas.drawCircle(c, r, paint);
-  }
-
-  @override
-  bool shouldRepaint(covariant _OriginRingPainter oldDelegate) =>
-      oldDelegate.color != color;
-}
-
-/// Distinct accent ring for users who offered help for the focused beacon
-/// (forwards graph). Drawn outside the avatar so it does not collide with the
-/// self-user ring (which uses [ColorScheme.primary]).
-class _HelpOffererRing extends StatelessWidget {
-  const _HelpOffererRing({required this.size, required this.child});
-
-  final double size;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = Theme.of(context).colorScheme.tertiary;
-    return SizedBox(
-      width: size,
-      height: size,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          Center(child: child),
-          IgnorePointer(
-            child: CustomPaint(
-              painter: _HelpOffererRingPainter(color: color),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _HelpOffererRingPainter extends CustomPainter {
-  _HelpOffererRingPainter({required this.color});
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    const stroke = 3.0;
-    final c = Offset(size.width / 2, size.height / 2);
-    final r = size.shortestSide / 2 - stroke / 2;
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = stroke
-      ..isAntiAlias = true;
-    canvas.drawCircle(c, r, paint);
-  }
-
-  @override
-  bool shouldRepaint(covariant _HelpOffererRingPainter oldDelegate) =>
-      oldDelegate.color != color;
 }

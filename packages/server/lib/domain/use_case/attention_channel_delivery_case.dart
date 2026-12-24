@@ -18,6 +18,9 @@ class AttentionChannelDeliveryCase {
     );
     for (final job in jobs) {
       try {
+        if (!await _deliveries.authorizeSend(job: job, workerId: workerId)) {
+          continue;
+        }
         await _channels.handOffChannels([job.decision]);
         await _deliveries.markDelivered(id: job.id, workerId: workerId);
       } on Object catch (error) {

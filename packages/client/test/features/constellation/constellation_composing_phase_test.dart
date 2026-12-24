@@ -5,11 +5,12 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/constellation/domain/constellation_consts.dart';
-import 'package:tentura/features/constellation/domain/constellation_layout.dart';
+import 'package:tentura_root/domain/constellation/constellation_layout.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_anchor_projection.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_field.dart';
 import 'package:tentura/features/constellation/domain/port/constellation_repository_port.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
+import 'package:tentura/features/graph/domain/entity/node_details.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 
 import '../../support/constellation_store_fixture.dart';
@@ -258,6 +259,43 @@ void main() {
       expect(cubit.canDragNode(node!), isTrue);
       expect(cubit.state.isComposing, isTrue);
     });
+
+    test(
+      'exit leaves a moved recipient unpinned without accepting a set of people to pin',
+      () async {
+        final id = cubit.state.keptPeerIds.firstWhere(
+          (id) => id != _pinnedPeer,
+        );
+        final target = ConstellationAnchorTarget.person(id);
+        final graphId = 'fp:$id';
+        const dropped = Offset(120, 80);
+        expect(cubit.isAnchored(target), isFalse);
+        cubit.enterComposing(
+          draftCentre: const Offset(40, 40),
+          candidateIds: {id},
+          selectedIds: {id},
+          onToggle: (_) {},
+        );
+        await _settle();
+        final person =
+            cubit.graphController.nodePayloadForId(graphId)! as FieldPersonNode;
+        cubit
+          ..beginComposerDrag(person)
+          ..endComposerDrag(person, dropped);
+        await _settle();
+        expect(_positions(cubit)[graphId], dropped);
+        cubit.exitComposing();
+        await _settle();
+        expect(cubit.state.isComposing, isFalse);
+        expect(cubit.isAnchored(target), isFalse);
+        expect(_positions(cubit)[graphId], isNot(dropped));
+        expect(
+          cubit.exitComposing,
+          isNot(isA<void Function({required Set<String> pinPersonIds})>()),
+          reason: 'leaving composition must not offer a pin-on-send option',
+        );
+      },
+    );
 
     test(
       'exiting removes the draft node and restores the composition',

@@ -28,7 +28,9 @@ class NotificationOutboxRepository implements NotificationOutboxRepositoryPort {
   static final _emailEligible =
       "NOT ${AttentionDismissibleSql.fieldPersonLink('notification_outbox')} "
       "AND presentation_key IS DISTINCT FROM '$kRequestForwardLapsedPresentationKey' "
-      "AND presentation_key IS DISTINCT FROM '$kRequestForwardOfferedPresentationKey'";
+      "AND presentation_key IS DISTINCT FROM '$kRequestForwardOfferedPresentationKey' "
+      "AND presentation_key IS DISTINCT FROM '$kStatementReviewPresentationKey' "
+      "AND presentation_key IS DISTINCT FROM '$kFeedbackPromptPresentationKey'";
 
   static const _columns = '''
 id, account_id, category, kind, priority,
@@ -99,6 +101,20 @@ in_app_preference_class, suppression_class, access_policy
         .get();
     return rows.isEmpty ? null : readRowTimestamp(rows.first, 'm');
   }
+
+  /// Inspection includes emailed, read and seen receipts, without marking any.
+  Future<List<NotificationOutboxItemEntity>> forDevEvidence(String accountId) =>
+      _database
+          .customSelect(
+            '''
+SELECT $_columns, NULL::text AS post_body, NULL::text AS sender_name
+FROM public.notification_outbox WHERE account_id = \$1
+ORDER BY created_at DESC, id DESC
+''',
+            variables: [Variable(accountId)],
+          )
+          .map(_mapRow)
+          .get();
 
   @override
   Future<List<NotificationOutboxItemEntity>> pendingForAccount(

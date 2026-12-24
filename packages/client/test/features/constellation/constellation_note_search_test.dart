@@ -62,7 +62,8 @@ void main() {
             tester.getTopLeft(header).dy,
             lessThan(tester.getTopLeft(_annaRow).dy),
           );
-          copy.expectRendered(tester, names: const {'Anna'});
+          expect(_inRow(_annaRow, 'AN'), findsOneWidget);
+          copy.expectRendered(tester, personText: const {'Anna', 'AN'});
           wire.expectNoteSearch(_query);
 
           await _pick(
@@ -92,7 +93,8 @@ void main() {
           );
           expect(_inRow(_kolyaRow, 'Kolya'), findsOneWidget);
           expect(_inRow(_kolyaRow, accountlessStatus), findsOneWidget);
-          copy.expectRendered(tester, names: const {'Kolya'});
+          expect(_inRow(_kolyaRow, 'KO'), findsOneWidget);
+          copy.expectRendered(tester, personText: const {'Kolya', 'KO'});
           wire.expectNoteSearch(_query);
 
           await _pick(
@@ -134,7 +136,7 @@ void main() {
           expect(_accountlessRow(_offFieldAccountless), findsNothing);
           expect(find.text(_offFieldUser), findsNothing);
           expect(find.text(_offFieldAccountless), findsNothing);
-          copy.expectRendered(tester, names: const {_query});
+          copy.expectRendered(tester, personText: const {_query});
           // The empty state also occurs when private notes are never searched.
           wire.expectNoteSearch(_query);
         }, locale: locale);
@@ -328,7 +330,10 @@ final class _SearchCopy {
       (jsonDecode(File('l10n/app_$language.arb').readAsStringSync()) as Map)
           .cast<String, Object?>();
 
-  void expectRendered(WidgetTester tester, {Set<String> names = const {}}) {
+  void expectRendered(
+    WidgetTester tester, {
+    Set<String> personText = const {},
+  }) {
     final searchRoute = ModalRoute.of(tester.element(find.byType(SearchBar)));
     expect(searchRoute, isNotNull);
     final searchText = find.byElementPredicate(
@@ -338,7 +343,7 @@ final class _SearchCopy {
     final labels = {
       for (final text in tester.widgetList<Text>(searchText))
         (text.data ?? text.textSpan!.toPlainText()).trim(),
-    }..removeAll({'', ...names});
+    }..removeAll({'', ...personText});
     expect(labels, isNotEmpty);
     for (final label in labels) {
       expect(

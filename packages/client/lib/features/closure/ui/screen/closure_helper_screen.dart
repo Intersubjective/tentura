@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/image_entity.dart';
@@ -12,8 +11,8 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 
 import '../bloc/closure_helper_cubit.dart';
+import '../widget/closure_person_row.dart';
 import '../widget/share_flow_diagram.dart';
-import '../widget/support_toggle.dart';
 
 /// Body of the helper's «Поддержать коллег» screen — extracted for widget
 /// tests (no AutoRouter). Needs a [ClosureHelperCubit] above it.
@@ -75,7 +74,6 @@ class _Body extends StatelessWidget {
         data.status == kClosureStatusEvaluating &&
         colleagues.length < 2;
     final anySupport = data.mySupport.isNotEmpty;
-    final fmt = DateFormat.MMMd(l10n.localeName).add_Hm();
     const gap = SizedBox(height: TenturaSpacing.section);
 
     String nameOf(String id) =>
@@ -88,9 +86,10 @@ class _Body extends StatelessWidget {
         id;
 
     Widget person(ClosureMember m, {bool voting = false, bool first = false}) =>
-        _PersonRow(
+        ClosurePersonRow(
           key: ValueKey('closure.helper.person.${m.id}'),
-          member: m,
+          name: m.displayName ?? m.id,
+          showBookmarkTooltip: true,
           marked: data.myMarks.contains(m.id),
           onMark: (on) => cubit.setMark(m.id, on: on),
           indicator: voting && anySupport
@@ -209,14 +208,19 @@ class _Body extends StatelessWidget {
           ],
           gap,
           Text(
-            l10n.closureHelperDeadline(fmt.format(data.closesAt.toLocal())),
+            l10n.closureHelperDeadline(
+              formatShortDateTime(data.closesAt, locale: l10n.localeName),
+            ),
             style: theme.textTheme.bodyMedium,
           ),
           if (canVote && data.earlyCloseAt != null) ...[
             const SizedBox(height: TenturaSpacing.tight),
             Text(
               l10n.closureHelperEarlyClose(
-                fmt.format(data.earlyCloseAt!.toLocal()),
+                formatShortDateTime(
+                  data.earlyCloseAt!,
+                  locale: l10n.localeName,
+                ),
               ),
               style: theme.textTheme.bodySmall,
             ),
@@ -241,24 +245,14 @@ class _Body extends StatelessWidget {
     final l10n = L10n.of(context)!;
     final counted = state.data?.inCalcText;
     if (counted == kClosureInCalcCounted || counted == kClosureInCalcDiffers) {
-      final ok = await showDialog<bool>(
+      final ok = await TenturaConfirmDialog.show(
         context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: Text(l10n.closureHelperSkipConfirmTitle),
-          content: Text(l10n.closureHelperSkipConfirm),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: Text(
-                MaterialLocalizations.of(dialogContext).cancelButtonLabel,
-              ),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: Text(l10n.closureHelperSkipConfirmAction),
-            ),
-          ],
-        ),
+        title: l10n.closureHelperSkipConfirmTitle,
+        content: l10n.closureHelperSkipConfirm,
+        cancelLabel: l10n.buttonCancel,
+        confirmLabel: l10n.closureHelperSkipConfirmAction,
+        adaptive: false,
+        useRootNavigator: true,
       );
       if (ok != true) return;
     }
@@ -302,68 +296,6 @@ class _Body extends StatelessWidget {
           ),
         );
       },
-    );
-  }
-}
-
-/// One person: name, optional ▲/▼ marker, optional support toggle, bookmark.
-class _PersonRow extends StatelessWidget {
-  const _PersonRow({
-    required this.member,
-    required this.marked,
-    required this.onMark,
-    required this.supported,
-    this.autofocus = false,
-    this.indicator,
-    this.onSupport,
-    super.key,
-  });
-
-  final ClosureMember member;
-  final bool marked;
-  final ValueChanged<bool> onMark;
-  final bool supported;
-  final bool autofocus;
-  final String? indicator;
-
-  /// Null for people who cannot be supported (the author, non-voter view).
-  final ValueChanged<bool>? onSupport;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = L10n.of(context)!;
-    final theme = Theme.of(context);
-    final name = member.displayName ?? member.id;
-    return Row(
-      children: [
-        Expanded(
-          child: Text(
-            name,
-            style: theme.textTheme.titleSmall,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-        if (indicator != null)
-          Text(
-            indicator!,
-            style: theme.textTheme.titleSmall?.copyWith(
-              color: supported
-                  ? theme.colorScheme.primary
-                  : theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-        if (onSupport != null)
-          SupportToggle(
-            supported: supported,
-            autofocus: autofocus,
-            onChanged: onSupport!,
-          ),
-        IconButton(
-          tooltip: l10n.closureAuthorBookmarkLabel(name),
-          onPressed: () => onMark(!marked),
-          icon: Icon(marked ? Icons.bookmark : Icons.bookmark_border),
-        ),
-      ],
     );
   }
 }

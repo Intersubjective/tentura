@@ -14,9 +14,10 @@ import 'package:tentura/features/beacon_threads/domain/entity/request_thread.dar
 import 'package:tentura/features/beacon_threads/domain/entity/room_typing_signal.dart';
 import 'package:tentura/data/gql/_g/schema.schema.gql.dart'
     show Gv2_RoomBatonCandidateInput;
+import 'package:tentura/data/service/remote_api_client/exception.dart';
 import 'package:tentura/data/service/remote_api_client/remote_api_client_web.dart';
 import 'package:tentura/data/service/remote_api_service.dart'
-    show ErrorHandler, LinkResponse;
+    show ErrorHandler, LinkResponse, OperationRequest;
 import 'package:tentura/domain/entity/beacon_participant.dart';
 import 'package:tentura/domain/entity/beacon_room_state.dart';
 import 'package:tentura/domain/entity/image_entity.dart';
@@ -31,6 +32,7 @@ import 'package:tentura/domain/entity/room_pending_upload.dart';
 import 'package:tentura/domain/exception/generic_exception.dart';
 import 'package:tentura/domain/port/realtime_sync_port.dart';
 
+import '../../domain/use_case/room_send_outbox.dart';
 import '../gql/_g/beacon_participant_list.req.gql.dart';
 import '../gql/_g/beacon_room_read_watermarks.req.gql.dart';
 import '../gql/_g/beacon_update_seen_by.req.gql.dart';
@@ -227,18 +229,16 @@ class BeaconThreadsRepository {
     String? beforeIso,
     String? threadItemId,
   }) async {
-    final r = await _remoteApiService
-        .request(
-          GRoomMessageListReq(
-            (b) => b.vars
-              ..beaconId = beaconId
-              ..beforeIso = beforeIso
-              ..threadItemId = threadItemId,
-          ),
-        )
-        .firstLinkResponse(label: _label);
-    final raw =
-        r.dataOrThrow(label: _label).RoomMessageList?.toList() ?? const [];
+    final data = await _readRoomProjection(
+      GRoomMessageListReq(
+        (b) => b.vars
+          ..beaconId = beaconId
+          ..beforeIso = beforeIso
+          ..threadItemId = threadItemId,
+      ),
+      label: 'FetchRoomMessages',
+    );
+    final raw = data.RoomMessageList?.toList() ?? const [];
     final sorted = [...raw]
       ..sort(
         (a, b) => DateTime.parse(a.createdAt).compareTo(
@@ -254,6 +254,7 @@ class BeaconThreadsRepository {
             body: m.body,
             createdAt: m.createdAt,
             editedAt: m.editedAt,
+            viaAgent: m.viaAgent,
             authorTitle: m.authorTitle,
             authorHasPicture: m.authorHasPicture,
             authorImageId: m.authorImageId,
@@ -353,6 +354,7 @@ class BeaconThreadsRepository {
     body: m.body,
     createdAt: m.createdAt,
     editedAt: m.editedAt,
+    viaAgent: m.viaAgent,
     authorTitle: m.authorTitle,
     authorHasPicture: m.authorHasPicture,
     authorImageId: m.authorImageId,
@@ -401,6 +403,7 @@ class BeaconThreadsRepository {
     required String body,
     required String createdAt,
     required String? editedAt,
+    required bool viaAgent,
     required String authorTitle,
     required bool authorHasPicture,
     required String authorImageId,
@@ -477,6 +480,7 @@ class BeaconThreadsRepository {
       body: body,
       createdAt: DateTime.parse(createdAt),
       editedAt: editedAt != null ? DateTime.parse(editedAt) : null,
+      viaAgent: viaAgent,
       author: author,
       reactionCounts: reactionCounts,
       myReaction: myReaction,
@@ -682,15 +686,31 @@ class BeaconThreadsRepository {
         .toList();
   }
 
+  Future<TData> _readRoomProjection<TData, TVars>(
+    OperationRequest<TData, TVars> request, {
+    required String label,
+  }) async {
+    try {
+      final response = await _remoteApiService
+          .request(request)
+          .firstLinkResponse(label: label);
+      return response.dataOrThrow(label: label);
+    } on RemoteApiRetryLaterException catch (error, stackTrace) {
+      // Preserve the typed cause and the failed read for support, even when
+      // a parallel room load wraps the failure again.
+      Error.throwWithStackTrace(
+        GraphQLException(label: label, error: error),
+        stackTrace,
+      );
+    }
+  }
+
   Future<List<BeaconParticipant>> fetchParticipants(String beaconId) async {
-    final r = await _remoteApiService
-        .request(
-          GBeaconParticipantListReq((b) => b.vars.beaconId = beaconId),
-        )
-        .firstLinkResponse(label: _label);
-    final rows =
-        r.dataOrThrow(label: _label).BeaconParticipantList?.toList() ??
-        const [];
+    final data = await _readRoomProjection(
+      GBeaconParticipantListReq((b) => b.vars.beaconId = beaconId),
+      label: 'BeaconParticipantList',
+    );
+    final rows = data.BeaconParticipantList?.toList() ?? const [];
     return rows
         .map(
           (p) => BeaconParticipant(
@@ -751,7 +771,10 @@ class BeaconThreadsRepository {
     );
     final multipart = firstAttachment == null
         ? null
-        : TenturaV2Upload.fromPending(firstAttachment);
+        : TenturaV2Upload.fromPending(
+            firstAttachment,
+            abortTrigger: RoomSendAttempt.current?.abortTrigger,
+          );
     final r = await _remoteApiService
         .request(
           GRoomMessageCreateReq(
@@ -779,7 +802,10 @@ class BeaconThreadsRepository {
     required String messageId,
     required RoomPendingUpload upload,
   }) async {
-    final file = TenturaV2Upload.fromPending(upload);
+    final file = TenturaV2Upload.fromPending(
+      upload,
+      abortTrigger: RoomSendAttempt.current?.abortTrigger,
+    );
     await _remoteApiService
         .request(
           GRoomMessageAttachmentAddReq(

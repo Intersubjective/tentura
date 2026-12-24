@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:blurhash_shader/blurhash_shader.dart';
 
+import 'package:tentura/design_system/components/server_image_provider.dart';
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 
 import 'beacon_gallery_viewer.dart';
@@ -70,7 +72,7 @@ class BeaconImage extends StatelessWidget {
   /// The provider for an image URL; tests swap it.
   final ImageProvider Function(String url) imageProviderFor;
 
-  static ImageProvider _networkProvider(String url) => NetworkImage(url);
+  static ImageProvider _networkProvider(String url) => serverImageProvider(url);
 
   @override
   Widget build(BuildContext context) {
@@ -84,20 +86,24 @@ class BeaconImage extends StatelessWidget {
       aspectRatio: image.height > 0 && image.width > 0
           ? image.width / image.height
           : 1,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          // Below the BlurHash: a slow or failing shader never leaves an
-          // empty box (#816).
-          const BeaconImagePlaceholder(),
-          if (image.blurHash.isNotEmpty) BlurHash(image.blurHash),
-          Image(
-            image: imageProviderFor(beacon.urlForImage(image)),
-            fit: boxFit,
-            frameBuilder: beaconImageFadeInFrame,
-            errorBuilder: (_, _, _) => const BeaconImagePlaceholder(),
-          ),
-        ],
+      child: TenturaPhoto(
+        image: imageProviderFor(beacon.urlForImage(image)),
+        radius: context.tt.cardRadius,
+        fit: boxFit,
+        alignment: boxFit == BoxFit.cover
+            ? TenturaPhoto.defaultAlignment
+            : Alignment.center,
+        frameBuilder: beaconImageFadeInFrame,
+        errorBuilder: (_, _, _) => const BeaconImagePlaceholder(),
+        // Below the BlurHash: a slow or failing shader never leaves an
+        // empty box (#816).
+        background: Stack(
+          fit: StackFit.expand,
+          children: [
+            const BeaconImagePlaceholder(),
+            if (image.blurHash.isNotEmpty) BlurHash(image.blurHash),
+          ],
+        ),
       ),
     );
 

@@ -16,6 +16,14 @@ final class OwnerGraphUnitOfWork implements OwnerGraphTransactionPort {
   static final _scopeKey = Object();
   final TenturaDb _database;
 
+  static bool holdsRepeatableRead(TenturaDb db, String ownerId) {
+    final held = Zone.current[_scopeKey];
+    return held is _HeldOwnerGraph &&
+        held.repeatable &&
+        held.ownerIds.contains(ownerId) &&
+        held.isActiveOn(db);
+  }
+
   @override
   Future<T> run<T>(
     Set<String> ownerIds,
@@ -77,24 +85,39 @@ final class OwnerGraphUnitOfWork implements OwnerGraphTransactionPort {
     int maxAttempts = 3,
     Future<void> Function()? beforeScopeAttempt,
     Future<void> Function()? afterScopeWait,
-  }) => _database.withMutatingRepeatableRead(
-    actorUserId,
-    () => _runWithScope(Set.unmodifiable({ownerId}), body),
-    maxAttempts: maxAttempts,
-    advisoryScope: ownerGraphScopeName(ownerId),
-    beforeScopeAttempt: beforeScopeAttempt,
-    afterScopeWait: afterScopeWait,
-  );
+  }) {
+    // A layout rebuild/restore composes existing writes under one snapshot.
+    // Never join an ordinary (read committed) mutation here.
+    final held = Zone.current[_scopeKey];
+    if (held is _HeldOwnerGraph &&
+        held.repeatable &&
+        held.isActiveOn(_database)) {
+      return run({ownerId}, actorUserId, body);
+    }
+    return _database.withMutatingRepeatableRead(
+      actorUserId,
+      () => _runWithScope(Set.unmodifiable({ownerId}), body, repeatable: true),
+      maxAttempts: maxAttempts,
+      advisoryScope: ownerGraphScopeName(ownerId),
+      beforeScopeAttempt: beforeScopeAttempt,
+      afterScopeWait: afterScopeWait,
+    );
+  }
 
   Future<T> _runWithScope<T>(
     Set<String> owners,
-    Future<T> Function(OwnerGraphScope scope) body,
-  ) async {
+    Future<T> Function(OwnerGraphScope scope) body, {
+    bool repeatable = false,
+  }) async {
     await _database.customStatement(
       r"SELECT set_config('tentura.owner_scopes', $1, true)",
       [jsonEncode(owners.toList())],
     );
-    final held = _HeldOwnerGraph(owners, _database.mutatingTransactionIdentity);
+    final held = _HeldOwnerGraph(
+      owners,
+      _database.mutatingTransactionIdentity,
+      repeatable: repeatable,
+    );
     final scope = _OwnerGraphScope(owners, held);
     try {
       return await runZoned(() => body(scope), zoneValues: {_scopeKey: held});
@@ -127,7 +150,8 @@ final class _OwnerGraphScope implements OwnerGraphScope {
 }
 
 final class _HeldOwnerGraph {
-  _HeldOwnerGraph(this.ownerIds, this.transaction);
+  _HeldOwnerGraph(this.ownerIds, this.transaction, {required this.repeatable});
+  final bool repeatable;
 
   final Set<String> ownerIds;
   final Object? transaction;

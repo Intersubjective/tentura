@@ -80,7 +80,7 @@ class InboxWatchlistRow extends StatelessWidget {
       onDismissFromInbox != null || onCantHelp != null;
 
   String? _secondaryLabel(L10n l10n) {
-    // Icon-only tertiary button for dismiss (see _secondaryIcon()).
+    // Dismiss uses an icon-only button (see _secondaryIcon()).
     if (_hasDismissAction) return null;
     if (onStopWatching != null) return l10n.actionStopWatching;
     if (onMoveToInbox != null) return l10n.actionMoveToInbox;
@@ -150,7 +150,13 @@ class InboxWatchlistRow extends StatelessWidget {
     final showDetails = beaconViewHasDetailsContent(beacon);
     final showForwardInFooter = showForwardCta && onTap != null;
     final showFooter = showCtaRow || showForwardInFooter;
-    final deadline = _deadlineLine(context, l10n, beacon.endAt, beacon.startAt);
+    final deadline = _deadlineLine(
+      context,
+      l10n,
+      beacon.endAt,
+      beacon.startAt,
+      beacon.deadlineDate,
+    );
 
     return BeaconCardShell(
       onTap: onOpenBeacon,
@@ -228,13 +234,9 @@ class InboxWatchlistRow extends StatelessWidget {
           if (!isPost && showDetails) ...[
             SizedBox(height: tt.rowGap),
             BeaconDetailsFactsAccessRow(
-              showDetails: true,
-              factsCount: 0,
-              factsNewCount: 0,
               onOpenDetails: () => unawaited(
                 showBeaconViewDetailsSheet(context, beacon: beacon),
               ),
-              onOpenFacts: null,
             ),
           ],
           if (!isPost && beacon.needs.isNotEmpty) ...[
@@ -285,11 +287,13 @@ class InboxWatchlistRow extends StatelessWidget {
     L10n l10n,
     DateTime? endAt,
     DateTime? startAt,
+    DateTime? deadlineDate,
   ) {
     final meta = beaconCardCalendarDeadlineStatus(
       l10n,
       endAt,
       startAt: startAt,
+      deadlineDate: deadlineDate,
     );
     if (meta == null) return null;
     final theme = Theme.of(context);

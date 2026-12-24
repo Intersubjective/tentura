@@ -33,8 +33,12 @@ Future<List<ImportedContact>?> pickContactFile() async {
   final content = bytes.takeBytes();
   const maxContacts = kContactImportMaxRows + 1;
   final contacts = switch (extension) {
-    'vcf' => parseVCard(content, maxContacts: maxContacts),
-    'csv' => parseGoogleContactsCsv(content, maxContacts: maxContacts),
+    'vcf' => parseVCard(content, maxContacts: maxContacts, validateFile: true),
+    'csv' => parseGoogleContactsCsv(
+      content,
+      maxContacts: maxContacts,
+      validateFile: true,
+    ),
     _ => throw const FormatException('Unsupported contact file'),
   };
   if (contacts.length > kContactImportMaxRows) {

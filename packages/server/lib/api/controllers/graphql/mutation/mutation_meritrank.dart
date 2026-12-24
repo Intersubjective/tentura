@@ -15,11 +15,9 @@ final class MutationMeritrank extends GqlNodeBase {
   final UserTrustEdgeCase _trustEdgeCase;
 
   final _forceCalculateInput = InputFieldBool(fieldName: 'forceCalculate');
-  final _sourceUserIdField = InputFieldString(fieldName: 'sourceUserId');
 
   List<GraphQLObjectField<dynamic, dynamic>> get all => [
     meritrankInit,
-    trustForceRefreshStar,
     trustForceRefreshAll,
   ];
 
@@ -36,23 +34,6 @@ final class MutationMeritrank extends GqlNodeBase {
       );
     },
   );
-
-  GraphQLObjectField<dynamic, dynamic> get trustForceRefreshStar =>
-      GraphQLObjectField(
-        'trustForceRefreshStar',
-        graphQLBoolean.nonNullable(),
-        arguments: [_sourceUserIdField.field],
-        resolve: (_, args) {
-          final credentials = getCredentials(args);
-          return _trustEdgeCase
-              .forceRefreshStar(
-                userId: credentials.sub,
-                sourceUserId: _sourceUserIdField.fromArgsNonNullable(args),
-                userRoles: credentials.roles,
-              )
-              .then((_) => true);
-        },
-      );
 
   GraphQLObjectField<dynamic, dynamic> get trustForceRefreshAll =>
       GraphQLObjectField(

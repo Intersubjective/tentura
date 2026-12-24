@@ -204,6 +204,19 @@ const kBeaconAllowForceCloseWhenBlocked = false;
 /// First part of FQDN: `https://dev.tentura.io` (single public origin).
 const kServerName = String.fromEnvironment('SERVER_NAME');
 
+/// Public guide published by the landing site. Unconfigured builds omit it.
+final assistantConnectionHelpUri = _readAssistantConnectionHelpUri();
+
+Uri? _readAssistantConnectionHelpUri() {
+  const configured = String.fromEnvironment('ASSISTANT_CONNECTION_HELP_URL');
+  final uri = Uri.tryParse(configured);
+  return uri != null &&
+          (uri.scheme == 'https' || uri.scheme == 'http') &&
+          uri.host.isNotEmpty
+      ? uri
+      : null;
+}
+
 /// True when the app runs under `integration_test` (flutter drive). Set via
 /// `--dart-define=QA_INTEGRATION_TEST_MODE=true`; never in production builds.
 ///
@@ -224,8 +237,12 @@ const kQaIntegrationTestMode = bool.fromEnvironment(
 const kQaWebDriverSemantics = bool.fromEnvironment('QA_WEBDRIVER_SEMANTICS');
 
 /// Share URL for invitation codes — `/invite/I…` on the public origin.
+///
+/// An unconfigured build (no `SERVER_NAME`) falls back to a localhost origin so
+/// the link is never a bare relative path that cannot be opened or scanned.
 Uri inviteShareUri(String invitationId) {
-  return Uri.parse(kServerName).replace(path: '/invite/$invitationId');
+  final origin = kServerName.isEmpty ? 'http://localhost' : kServerName;
+  return Uri.parse(origin).replace(path: '/invite/$invitationId');
 }
 
 /// Resolves a server-relative link (e.g. `/invite/<code>?r=<id>`) against the
@@ -252,10 +269,24 @@ const kAvatarPlaceholderUrl =
 const kBeaconPlaceholderUrl =
     '$kImageServer/$kImagesPath/placeholder/beacon.$kImageExt';
 
-/// Public URL of an uploaded image:
-/// `$kImageServer/$kImagesPath/<authorId>/<imageId>.$kImageExt`.
+/// Uploaded images are retrieved from the application's authenticated route.
 String serverImageUrl({required String authorId, required String imageId}) =>
-    '$kImageServer/$kImagesPath/$authorId/$imageId.$kImageExt';
+    '$kServerName$kPathImageDownload/$authorId/$imageId.$kImageExt';
+
+/// Resolves server-provided relative paths and stops credentials from going
+/// to image URLs on another origin.
+Uri? uploadedImageDownloadUri(String url) {
+  final raw = Uri.tryParse(url);
+  if (raw == null) return null;
+  final server = Uri.parse(kServerName);
+  final uri = server.resolveUri(raw);
+  return uri.scheme == server.scheme &&
+          uri.authority == server.authority &&
+          uri.path.startsWith('$kPathImageDownload/') &&
+          !uri.path.startsWith('$kPathImageDownload/placeholder/')
+      ? uri
+      : null;
+}
 
 // Others
 

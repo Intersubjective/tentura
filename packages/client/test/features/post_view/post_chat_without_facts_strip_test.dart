@@ -70,8 +70,8 @@ import '../beacon_threads/support/room_body_harness.dart'
 import '../beacon_view/beacon_view_screen_harness.dart'
     show BeaconViewHarnessRouter;
 
-const _postId = 'Bpostfacts01';
-const _rootId = 'Mpostroot001';
+const postChatHarnessId = 'Bpostfacts01';
+const postChatHarnessRootId = 'Mpostroot001';
 const _mineId = 'Mmine0000001';
 const _viewer = Profile(id: kRoomCubitFakeMyUserId, displayName: 'Maria');
 
@@ -83,22 +83,26 @@ const _mineBody = 'The key is under the mat by the red door';
 final _createdAt = DateTime.utc(2026, 11, 13, 12);
 final _now = DateTime.utc(2026, 11, 14, 12);
 
-Beacon _post({bool closed = false}) => Beacon(
-  id: _postId,
+Beacon _post({
+  BeaconStatus status = BeaconStatus.open,
+  DateTime? expiresAt,
+  Profile author = _viewer,
+}) => Beacon(
+  id: postChatHarnessId,
   kind: BeaconKind.post,
   createdAt: _createdAt,
   updatedAt: _createdAt,
-  status: closed ? BeaconStatus.closed : BeaconStatus.open,
-  expiresAt: _now.add(const Duration(hours: 20)),
-  author: _viewer,
-  postRootMessageId: _rootId,
+  status: status,
+  expiresAt: expiresAt ?? _now.add(const Duration(hours: 20)),
+  author: author,
+  postRootMessageId: postChatHarnessRootId,
   viewerCanForward: true,
 );
 
 RoomMessage _msg(String id, String body, {String? linkedFactCardId}) =>
     RoomMessage(
       id: id,
-      beaconId: _postId,
+      beaconId: postChatHarnessId,
       authorId: _viewer.id,
       author: _viewer,
       body: body,
@@ -164,10 +168,12 @@ RoomCubit _realRoomCubit({
   required List<RoomMessage> messages,
   required BeaconFactCardRepository facts,
   required RoomCapabilities capabilities,
+  FakeBeaconThreadsRepository? roomRepository,
 }) {
-  final room = FakeBeaconThreadsRepository(userId: _viewer.id)
-    ..messages = messages;
-  addTearDown(room.dispose);
+  final room =
+      roomRepository ??
+      (FakeBeaconThreadsRepository(userId: _viewer.id)..messages = messages);
+  if (roomRepository == null) addTearDown(room.dispose);
   final realtime = buildTestRealtimeSync();
   final roomCase = BeaconThreadsCase(
     room,
@@ -197,19 +203,27 @@ Future<void> _settle(WidgetTester tester) async {
   }
 }
 
-/// PostViewScreen for an open Post the viewer wrote, whose room is a real
+/// PostViewScreen for a Post the viewer wrote, whose room is a real
 /// RoomCubit with Post capabilities over [facts].
-Future<RoomCubit> _pumpPost(
+Future<RoomCubit> pumpPostChatScreen(
   WidgetTester tester, {
   required BeaconFactCardRepository facts,
   List<RoomMessage>? messages,
+  FakeBeaconThreadsRepository? roomRepository,
+  PostsRepositoryPort? postsRepository,
+  BeaconRepository? beaconRepository,
+  BeaconStatus postStatus = BeaconStatus.open,
+  DateTime? postExpiresAt,
+  Profile viewer = _viewer,
+  Brightness brightness = Brightness.light,
+  TextScaler textScaler = TextScaler.noScaling,
   Locale locale = const Locale('en'),
   Size size = const Size(700, 900),
 }) async {
   final getIt = GetIt.I;
   await getIt.reset();
   addTearDown(getIt.reset);
-  final profileCubit = _ProfileCubit(_viewer);
+  final profileCubit = _ProfileCubit(viewer);
   final profiles = GraphTrustWriteFixture();
   addTearDown(profiles.dispose);
   getIt
@@ -220,14 +234,21 @@ Future<RoomCubit> _pumpPost(
     ..registerSingleton<ImageRepository>(ImageRepository())
     ..registerSingleton<ClipboardImageRepository>(ClipboardImageRepository())
     ..registerSingleton<ForwardRepository>(_ForwardRepository())
-    ..registerSingleton<PostsRepositoryPort>(_PostsRepository());
+    ..registerSingleton<PostsRepositoryPort>(
+      postsRepository ?? _PostsRepository(),
+    );
   registerFakeAppNavigator();
 
   final screenEffects = FakeUiEffectPort();
+  final post = _post(
+    status: postStatus,
+    expiresAt: postExpiresAt,
+    author: viewer,
+  );
   final postCubit = PostViewCubit(
-    id: _postId,
-    myProfile: _viewer,
-    beaconRepository: _PostRepository(_post()),
+    id: postChatHarnessId,
+    myProfile: viewer,
+    beaconRepository: beaconRepository ?? _PostRepository(post),
     effects: screenEffects,
     clock: () => _now,
   );
@@ -235,13 +256,16 @@ Future<RoomCubit> _pumpPost(
   await tester.runAsync(postCubit.fetch);
 
   final room = _realRoomCubit(
-    beaconId: _postId,
-    messages: messages ?? [_msg(_rootId, _rootBody), _msg(_mineId, _mineBody)],
+    beaconId: postChatHarnessId,
+    messages:
+        messages ??
+        [_msg(postChatHarnessRootId, _rootBody), _msg(_mineId, _mineBody)],
     facts: facts,
     capabilities: const RoomCapabilities.post(),
+    roomRepository: roomRepository,
   );
   final threadHost = ThreadHostCubit(
-    beaconId: _postId,
+    beaconId: postChatHarnessId,
     capabilities: const RoomCapabilities.post(),
     roomCubitFactory:
         ({
@@ -250,7 +274,14 @@ Future<RoomCubit> _pumpPost(
           initialUnreadAnchorAt,
           capabilities = const RoomCapabilities.request(),
         }) => room,
-  )..syncBeaconStatus(BeaconStatus.open, authorId: _viewer.id);
+  );
+  void syncLifecycle() => threadHost.syncBeaconStatus(
+    post.status,
+    authorId: post.author.id,
+    expired: post.isPostArchivedAt(_now),
+  );
+
+  syncLifecycle();
   addTearDown(() async {
     await tester.pumpWidget(const SizedBox());
     await tester.pump();
@@ -267,12 +298,14 @@ Future<RoomCubit> _pumpPost(
       controller: BeaconViewHarnessRouter(),
       stateHash: 0,
       child: MaterialApp(
-        theme: TenturaTheme.light(),
+        theme: brightness == Brightness.dark
+            ? TenturaTheme.dark()
+            : TenturaTheme.light(),
         localizationsDelegates: L10n.localizationsDelegates,
         supportedLocales: L10n.supportedLocales,
         locale: locale,
         home: MediaQuery(
-          data: MediaQueryData(size: size),
+          data: MediaQueryData(size: size, textScaler: textScaler),
           child: TenturaResponsiveScope(
             child: MultiBlocProvider(
               providers: [
@@ -287,7 +320,7 @@ Future<RoomCubit> _pumpPost(
                           lastSeenAt: _createdAt,
                         ),
                       ],
-                      myUserId: _viewer.id,
+                      myUserId: viewer.id,
                     ),
                   ),
                 ),
@@ -300,7 +333,7 @@ Future<RoomCubit> _pumpPost(
                   create: (_) => ScreenCubit(screenEffects),
                 ),
               ],
-              child: const PostViewScreen(id: _postId),
+              child: const PostViewScreen(id: postChatHarnessId),
             ),
           ),
         ),
@@ -311,7 +344,7 @@ Future<RoomCubit> _pumpPost(
     await tester.pump(const Duration(milliseconds: 16));
     if (find.byType(BeaconRoomBody).evaluate().isNotEmpty) break;
   }
-  threadHost.syncBeaconStatus(BeaconStatus.open, authorId: _viewer.id);
+  syncLifecycle();
   await _settle(tester);
   expect(find.byType(BeaconRoomBody), findsOneWidget);
   return room;
@@ -374,7 +407,7 @@ Future<BeaconFactCardRepository> _factsOverWire(
                   {
                     '__typename': 'v2_BeaconFactCardRow',
                     'id': 'Ffact000000${i + 1}',
-                    'beaconId': _postId,
+                    'beaconId': postChatHarnessId,
                     'factText': texts[i],
                     'visibility': BeaconFactCardVisibilityBits.room,
                     'pinnedBy': _viewer.id,
@@ -413,7 +446,7 @@ void main() {
     testWidgets('shows the messages and no facts strip or fact list; the '
         'facts are listed only in the info sheet', (tester) async {
       final facts = await _factsOverWire(tester, [_keyFact, _glovesFact]);
-      final room = await _pumpPost(tester, facts: facts);
+      final room = await pumpPostChatScreen(tester, facts: facts);
       expect(
         room.state.factCards.map((f) => f.factText),
         [_keyFact, _glovesFact],
@@ -430,7 +463,6 @@ void main() {
       expect(find.text(_glovesFact), findsNothing);
       expect(find.text('Facts'), findsNothing);
 
-      final l10n = await L10n.delegate.load(const Locale('en'));
       await tester.tap(
         find.descendant(
           of: find.byType(AppBar),
@@ -438,7 +470,9 @@ void main() {
         ),
       );
       await _settle(tester);
-      await tester.tap(find.text(l10n.postMenuInfo));
+      final details = find.text('Post details');
+      expect(details, findsOneWidget);
+      await tester.tap(details);
       await _settle(tester);
 
       expect(find.byType(PostInfoSheet), findsOneWidget);

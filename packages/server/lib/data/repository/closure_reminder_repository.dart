@@ -76,8 +76,14 @@ WHERE c.status = 0
   Future<int> writeStaleRequestReminders({
     required DateTime now,
     required String weekKey,
-  }) => _database.customUpdate(
-    '''
+    String? beaconId,
+  }) => _database.withMutatingSystem(() async {
+    // Serialize the worker and scoped QA writer before checking source keys.
+    await _database.customStatement(
+      "SELECT pg_advisory_xact_lock(hashtextextended('tentura.stale_request_reminder', 0))",
+    );
+    return _database.customUpdate(
+      '''
 INSERT INTO public.notification_outbox ($_insertColumns)
 SELECT gen_random_uuid()::text, b.user_id, 'asksOfMe', 'staleRemind', 'normal',
   'Your request has gone quiet',
@@ -111,6 +117,7 @@ LATERAL (SELECT greatest(
         WHERE x.beacon_id = b.id)
     ) AS last_activity) la
 WHERE b.kind = 0
+  AND (\$4::text IS NULL OR b.id = \$4::text)
   AND b.status IN (${BeaconStatus.openFamilyValues.join(', ')})
   AND (
     b.end_at < \$1::timestamptz
@@ -120,10 +127,12 @@ WHERE b.kind = 0
     SELECT 1 FROM public.notification_outbox o
     WHERE o.account_id = b.user_id AND o.source_event_key = k.skey)
 ''',
-    variables: [
-      Variable<String>(now.toUtc().toIso8601String()),
-      Variable<String>(weekKey),
-      const Variable<String>('/#$kPathBeaconView/'),
-    ],
-  );
+      variables: [
+        Variable<String>(now.toUtc().toIso8601String()),
+        Variable<String>(weekKey),
+        const Variable<String>('/#$kPathBeaconView/'),
+        Variable<String>(beaconId),
+      ],
+    );
+  });
 }

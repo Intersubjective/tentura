@@ -17,6 +17,7 @@ import 'package:tentura_server/domain/port/beacon_hierarchy_repository_port.dart
 import 'package:tentura_server/domain/use_case/room_write_guard.dart';
 import 'package:tentura_server/domain/use_case/room_message_rate_limit.dart';
 import 'package:tentura_server/domain/policy/room_access_policy.dart';
+import 'package:tentura_server/domain/policy/text_length_policy.dart';
 import 'package:tentura_server/domain/port/beacon_repository_port.dart';
 import 'package:tentura_server/domain/port/beacon_lobby_repository_port.dart';
 import 'package:tentura_server/domain/port/beacon_room_repository_port.dart';
@@ -253,17 +254,23 @@ class BeaconRoomCase extends UseCaseBase {
     ];
   }
 
-  /// Request Questions — opens it for [userId] (creating the scope on first
-  /// use) and says what they may do there. The author also gets the people
-  /// they removed, with names.
-  Future<Map<String, Object?>> beaconLobby({
+  Future<
+    ({
+      String lobbyId,
+      String authorId,
+      QuestionsAccess access,
+      BeaconLobbyRepositoryPort lobby,
+    })
+  >
+  _openQuestions({
     required String beaconId,
     required String userId,
+    required bool write,
   }) async {
     final lobby = _lobby;
     await _requireRequest(beaconId);
     final access = await _questionsAccess(beaconId: beaconId, userId: userId);
-    if (lobby == null || !access.canRead) {
+    if (lobby == null || !(write ? access.canWrite : access.canRead)) {
       throw const BeaconLobbyAccessException();
     }
     final authorId = await _room.beaconAuthorUserId(beaconId);
@@ -273,6 +280,21 @@ class BeaconRoomCase extends UseCaseBase {
     final lobbyId = await lobby.ensureLobby(
       beaconId: beaconId,
       authorId: authorId,
+    );
+    return (lobbyId: lobbyId, authorId: authorId, access: access, lobby: lobby);
+  }
+
+  /// Request Questions — opens it for [userId] (creating the scope on first
+  /// use) and says what they may do there. The author also gets the people
+  /// they removed, with names.
+  Future<Map<String, Object?>> beaconLobby({
+    required String beaconId,
+    required String userId,
+  }) async {
+    final (:lobbyId, :authorId, :access, :lobby) = await _openQuestions(
+      beaconId: beaconId,
+      userId: userId,
+      write: false,
     );
     final isAuthor = authorId == userId;
     final banned = isAuthor
@@ -569,20 +591,28 @@ class BeaconRoomCase extends UseCaseBase {
         !await _userBlockRepository.isBlockedPair(a: userId, b: authorId);
   }
 
-  /// Loads [messageId] (must belong to [beaconId]) and checks [userId] may
-  /// mutate it; with [authorOnlyAction] the caller must also be its author
-  /// (the action names the refusal: "Only the message author can …").
+  /// Loads [messageId] (must belong to [beaconId], and to [scope] when given)
+  /// and checks [userId] may mutate it; with [authorOnlyAction] the caller
+  /// must also be its author (the action names the refusal: "Only the message
+  /// author can …").
   Future<BeaconRoomMessageRecord> _requireMutableMessage({
     required String beaconId,
     required String messageId,
     required String userId,
     String? authorOnlyAction,
+    RoomHistoryScope? scope,
   }) async {
     final msg = await _room.getRoomMessageById(messageId);
     if (msg == null || msg.beaconId != beaconId) {
       throw IdNotFoundException(
         id: messageId,
         description: 'Room message not found',
+      );
+    }
+    if (scope != null &&
+        (scope == RoomHistoryScope.discussion) != (msg.threadItemId == null)) {
+      throw const UnauthorizedException(
+        description: 'Wrong discussion scope',
       );
     }
     final allowed = await _canMutateMessage(
@@ -599,14 +629,6 @@ class BeaconRoomCase extends UseCaseBase {
       );
     }
     return msg;
-  }
-
-  void _assertBodyWithinLimit(String trimmedBody) {
-    if (trimmedBody.length > kMaxRoomMessageBodyLength) {
-      throw const BeaconCreateException(
-        description: 'Message is too long',
-      );
-    }
   }
 
   Future<({List<String> ids, List<Map<String, Object?>> spans})>
@@ -684,6 +706,56 @@ class BeaconRoomCase extends UseCaseBase {
           },
       ],
     );
+  }
+
+  /// Use the same send path as the app, resolving Questions on the server.
+  Future<String> createAgentMessage({
+    required String beaconId,
+    required String userId,
+    required RoomHistoryScope scope,
+    required String body,
+    required String clientMessageId,
+    required String grantId,
+    String? replyToMessageId,
+    ({String id, int seq})? quotedFact,
+    List<ExplicitMentionProposal> mentions = const [],
+    List<UploadedRoomAttachment> savedAttachments = const [],
+  }) async {
+    if (quotedFact != null) {
+      final access = await _factCards.loadRoomAccess(
+        beaconId: beaconId,
+        userId: userId,
+      );
+      if (!access.canUseRoom || access.isDraft) throw kRoomReadOnlyException;
+    }
+    final threadId = switch (scope) {
+      RoomHistoryScope.discussion => null,
+      RoomHistoryScope.questions => (await _openQuestions(
+        beaconId: beaconId,
+        userId: userId,
+        write: true,
+      )).lobbyId,
+    };
+    final message = await _room.withAgentMessageWrite(
+      grantId: grantId,
+      target: (id: clientMessageId, isEdit: false),
+      write: () => createMessage(
+        beaconId: beaconId,
+        userId: userId,
+        body: body,
+        replyToMessageId: replyToMessageId,
+        quotedFactCardId: quotedFact?.id,
+        quotedFactRevisionSeq: quotedFact?.seq,
+        threadItemId: threadId,
+        clientMessageId: clientMessageId,
+        savedAttachments: savedAttachments,
+        explicitMentionUserIds: [for (final m in mentions) m.userId],
+        explicitMentionOffsets: [for (final m in mentions) m.offset],
+        explicitMentionLengths: [for (final m in mentions) m.length],
+      ),
+    );
+    if (message['id'] case final String id) return id;
+    throw StateError('Room send returned no message ID');
   }
 
   // DORMANT(item-threads): optional threadItemId; the only live item-thread scope is the Request lobby (U088, coordination_item kind 7). Every other item thread stays disabled.
@@ -825,7 +897,7 @@ class BeaconRoomCase extends UseCaseBase {
         logger: logger,
       );
       final trimmed = body.trim();
-      _assertBodyWithinLimit(trimmed);
+      TextLengthPolicy.assertRoomBodyWithinLimit(trimmed);
       Uint8List? payload;
       if (attachmentBytes != null) {
         payload = await readUint8StreamWithLimit(
@@ -888,19 +960,9 @@ class BeaconRoomCase extends UseCaseBase {
           mentionRecipientIds.isNotEmpty || otherDirectedIds.isNotEmpty;
       final postAuthorId = await _postAuthorId(beaconId);
 
-      // Complete object-store I/O before opening the attention transaction.
-      final attachment = payload == null
-          ? null
-          : await _uploadAttachment(
-              userId: userId,
-              bytes: payload,
-              uploadFilename: attachmentFilename,
-              uploadMimeType: attachmentMimeType,
-              uniqueFile: postAuthorId != null,
-            );
-
       Future<Map<String, Object?>> persist(
         AttentionTransaction? transaction,
+        UploadedRoomAttachment? attachment,
       ) async {
         // Questions: re-check the policy right before the insert (a ban or a
         // withdrawal may have landed since the first check).
@@ -986,43 +1048,58 @@ class BeaconRoomCase extends UseCaseBase {
         return {'id': row.id, 'beaconId': row.beaconId};
       }
 
-      final Map<String, Object?> result;
-      try {
-        // One transaction for the message and its first attachment, so a
-        // retry that finds the message by its key never misses the attachment
-        // (#654).
-        result = !hasDirected && postAuthorId == null
-            ? await _unitOfWork.run(
-                actorUserId: userId,
-                action: () => persist(null),
-              )
-            : await _attention!.runAction(
-                actorUserId: userId,
-                action: persist,
-              );
-      } on RoomMessageClientIdTakenException {
-        // The retry raced the first send, which committed first; this one
-        // rolled back whole (#654).
-        final sent = await _room.getRoomMessageByClientId(
-          authorId: userId,
-          clientMessageId: sendKey!,
-        );
-        if (sent == null) rethrow;
-        return _alreadySent(sent, beaconId: beaconId);
-      } catch (error) {
-        if (attachment != null &&
-            _hierarchyRepository.isReadOnlyRoomWriteError(error)) {
-          await _compensateAttachment(
-            attachment,
-            userId,
-            uniqueFile: postAuthorId != null,
+      Future<Map<String, Object?>> persistWithUpload(
+        UploadedRoomAttachment? attachment,
+      ) async {
+        final Map<String, Object?> result;
+        try {
+          // One transaction for the message and its first attachment, so a
+          // retry that finds the message by its key never misses the attachment
+          // (#654).
+          result = !hasDirected && postAuthorId == null
+              ? await _unitOfWork.run(
+                  actorUserId: userId,
+                  action: () => persist(null, attachment),
+                )
+              : await _attention!.runAction(
+                  actorUserId: userId,
+                  action: (transaction) => persist(transaction, attachment),
+                );
+        } on RoomMessageClientIdTakenException {
+          // The retry raced the first send, which committed first; this one
+          // rolled back whole (#654).
+          final sent = await _room.getRoomMessageByClientId(
+            authorId: userId,
+            clientMessageId: sendKey!,
           );
+          if (sent == null) rethrow;
+          return _alreadySent(sent, beaconId: beaconId);
+        } catch (error) {
+          if (attachment != null &&
+              _hierarchyRepository.isReadOnlyRoomWriteError(error)) {
+            await _compensateAttachment(
+              attachment,
+              userId,
+              uniqueFile: postAuthorId != null,
+            );
+          }
+          rethrow;
         }
-        rethrow;
+        // TaskWorker commits independently, so enqueue only after message commit.
+        await scheduleAttachmentHash(attachment);
+        return result;
       }
-      // TaskWorker commits independently, so enqueue only after message commit.
-      await scheduleAttachmentHash(attachment);
-      return result;
+
+      // Complete object-store I/O before opening the attention transaction.
+      if (payload == null) return persistWithUpload(null);
+      return _uploadAttachment(
+        userId: userId,
+        bytes: payload,
+        uploadFilename: attachmentFilename,
+        uploadMimeType: attachmentMimeType,
+        uniqueFile: postAuthorId != null,
+        onUploaded: persistWithUpload,
+      );
     });
   }
 
@@ -1127,18 +1204,12 @@ class BeaconRoomCase extends UseCaseBase {
     if (page.isEmpty) return;
     final postAuthorId = await _postAuthorId(beaconId);
     if (postAuthorId == null || postAuthorId == userId) return;
-    final seen = await _room.getMainRoomLastSeen(
-      beaconId: beaconId,
-      userId: userId,
-    );
-    if (seen != null) return;
     final newest = page
         .map((message) => DateTime.parse(message['createdAt']! as String))
         .reduce((a, b) => a.isAfter(b) ? a : b);
-    await _room.markBeaconRoomSeen(
-      userId: userId,
+    await _room.recordPostFirstOpen(
       beaconId: beaconId,
-      threadItemId: null,
+      userId: userId,
       at: newest,
     );
   }
@@ -1556,12 +1627,13 @@ class BeaconRoomCase extends UseCaseBase {
   Future<List<MyWorkLastActivityEventRow>> myWorkLastActivityEventsByBeaconIds({
     required String userId,
     required List<String> beaconIds,
+    int maximum = 80,
   }) async {
     final unique = beaconIds.toSet().toList();
     if (unique.isEmpty) {
       return const [];
     }
-    final slice = unique.length > 80 ? unique.sublist(0, 80) : unique;
+    final slice = unique.take(maximum).toList();
     return _room.latestActivityEventsByBeaconIds(
       beaconIds: slice,
       viewerUserId: userId,
@@ -1726,19 +1798,91 @@ class BeaconRoomCase extends UseCaseBase {
             viewerUserId: userId,
           )
         : null;
-    final access = await _questionsAccess(beaconId: beaconId, userId: userId);
-    if (!access.canRead) {
-      return (members: members, messages: messages, questions: null);
-    }
-    final lobbyId = await _lobby?.findLobby(beaconId);
-    final questions = lobbyId == null
-        ? const <Map<String, Object?>>[]
-        : await _room.listMessagesEnriched(
-            beaconId: beaconId,
-            viewerUserId: userId,
-            threadItemId: lobbyId,
-          );
+    final questions = await readDiscussion(
+      beaconId: beaconId,
+      userId: userId,
+      scope: RoomHistoryScope.questions,
+    );
     return (members: members, messages: messages, questions: questions);
+  }
+
+  /// Links to active Discussion Batons or to Polls, without opening or marking
+  /// messages.
+  Future<List<RoomLink>> roomLinks({
+    required String beaconId,
+    required String viewerId,
+    required RoomLinkKind kind,
+    required int limit,
+    String? after,
+  }) async {
+    if (!await _canUseRoom(beaconId: beaconId, userId: viewerId)) {
+      return const [];
+    }
+    return _room.roomLinks(
+      beaconId: beaconId,
+      viewerId: viewerId,
+      kind: kind,
+      after: after,
+      limit: limit,
+    );
+  }
+
+  /// Read history without opening a Post, creating Questions or marking seen.
+  /// Null means unavailable; an accessible but unopened Questions scope is empty.
+  /// A [messageId] narrows the page to that one message of the same scope.
+  Future<List<Map<String, Object?>>?> readDiscussion({
+    required String beaconId,
+    required String userId,
+    required RoomHistoryScope scope,
+    RoomMessageCursor? before,
+    String? messageId,
+    int limit = 50,
+  }) async {
+    final String? lobbyId;
+    switch (scope) {
+      case RoomHistoryScope.discussion:
+        try {
+          if (!await _canUseRoom(beaconId: beaconId, userId: userId)) {
+            return null;
+          }
+        } on IdNotFoundException {
+          // The Post block check loads the beacon while deciding room access.
+          return null;
+        }
+        lobbyId = null;
+      case RoomHistoryScope.questions:
+        final access = await _questionsAccess(
+          beaconId: beaconId,
+          userId: userId,
+        );
+        if (!access.canRead) return null;
+        lobbyId = await _lobby?.findLobby(beaconId);
+        if (lobbyId == null) return const [];
+    }
+    return _room.listMessageHistory(
+      beaconId: beaconId,
+      viewerUserId: userId,
+      threadItemId: lobbyId,
+      before: before,
+      messageId: messageId,
+      limit: limit,
+    );
+  }
+
+  /// ParticipantRoomAccess: outside the room only one's own row is visible.
+  Future<int?> participantRoomAccess({
+    required String beaconId,
+    required String viewerId,
+    required String userId,
+  }) async {
+    if (viewerId != userId &&
+        !await _canUseRoom(beaconId: beaconId, userId: viewerId)) {
+      return null;
+    }
+    return (await _room.findParticipant(
+      beaconId: beaconId,
+      userId: userId,
+    ))?.roomAccess;
   }
 
   /// Room members (same visibility envelope as chat): author, steward, or
@@ -1927,17 +2071,20 @@ class BeaconRoomCase extends UseCaseBase {
     );
   }
 
+  /// With [scope], the message must be in that scope of the Request.
   Future<void> reactionToggle({
     required String beaconId,
     required String messageId,
     required String userId,
     required String emoji,
+    RoomHistoryScope? scope,
   }) async {
     return _translateRoomWriteError(() async {
       final msg = await _requireMutableMessage(
         beaconId: beaconId,
         messageId: messageId,
         userId: userId,
+        scope: scope,
       );
       await _guardMessageMutation(beaconId: beaconId, msg: msg);
       final postAuthorId = await _postAuthorId(beaconId);
@@ -1987,6 +2134,7 @@ class BeaconRoomCase extends UseCaseBase {
     required Stream<Uint8List> attachmentBytes,
     String? attachmentFilename,
     String? attachmentMimeType,
+    String? attachmentId,
   }) async {
     return _translateRoomWriteError(() async {
       final msg = await _requireMutableMessage(
@@ -2015,6 +2163,7 @@ class BeaconRoomCase extends UseCaseBase {
         bytes: payload,
         uploadFilename: attachmentFilename,
         uploadMimeType: attachmentMimeType,
+        attachmentId: attachmentId,
       );
       return true;
     });
@@ -2078,11 +2227,36 @@ class BeaconRoomCase extends UseCaseBase {
     },
   );
 
+  Future<bool> editAgentMessage({
+    required String beaconId,
+    required String messageId,
+    required String userId,
+    required String newBody,
+    required RoomHistoryScope scope,
+    required String grantId,
+    List<ExplicitMentionProposal>? mentions,
+  }) => _room.withAgentMessageWrite(
+    grantId: grantId,
+    target: (id: messageId, isEdit: true),
+    write: () => editMessage(
+      beaconId: beaconId,
+      messageId: messageId,
+      userId: userId,
+      newBody: newBody,
+      scope: scope,
+      explicitMentionUserIds: [...?mentions?.map((m) => m.userId)],
+      explicitMentionOffsets: [...?mentions?.map((m) => m.offset)],
+      explicitMentionLengths: [...?mentions?.map((m) => m.length)],
+      explicitMentionsProvided: mentions != null,
+    ),
+  );
+
   Future<bool> editMessage({
     required String beaconId,
     required String messageId,
     required String userId,
     required String newBody,
+    RoomHistoryScope? scope,
     List<String> explicitMentionUserIds = const [],
     List<int> explicitMentionOffsets = const [],
     List<int> explicitMentionLengths = const [],
@@ -2094,6 +2268,7 @@ class BeaconRoomCase extends UseCaseBase {
         messageId: messageId,
         userId: userId,
         authorOnlyAction: 'edit messages',
+        scope: scope,
       );
       await _guardMessageMutation(beaconId: beaconId, msg: msg);
       final trimmed = newBody.trim();
@@ -2102,7 +2277,7 @@ class BeaconRoomCase extends UseCaseBase {
           description: 'Message body cannot be empty',
         );
       }
-      _assertBodyWithinLimit(trimmed);
+      TextLengthPolicy.assertRoomBodyWithinLimit(trimmed);
       final existing = <ValidatedMentionSpan>[
         for (final span in msg.mentionSpans)
           if (span['userId'] case final String userId)
@@ -2195,12 +2370,71 @@ class BeaconRoomCase extends UseCaseBase {
         description: 'Not a downloadable file attachment',
       );
     }
-    final msg = await _room.getRoomMessageById(row.messageId);
-    if (msg == null) {
+    await _requireReadableAttachment(row, userId);
+    final bytes = await _remoteStorage.getObject(row.fileUrl!);
+    final name = row.fileName.trim().isEmpty ? 'download' : row.fileName.trim();
+    return (bytes: bytes, mime: row.mime, fileName: name);
+  }
+
+  /// A message attachment of either kind, for a viewer who may read its
+  /// message.
+  Future<BeaconRoomMessageAttachmentRecord> messageAttachment({
+    required String userId,
+    required String attachmentId,
+  }) async {
+    final row = await _room.getRoomMessageAttachmentById(attachmentId);
+    if (row == null) {
       throw IdNotFoundException(
         id: attachmentId,
-        description: 'Message missing',
+        description: 'Attachment not found',
       );
+    }
+    await _requireReadableAttachment(row, userId);
+    return row;
+  }
+
+  /// [messageAttachment] with its stored bytes and its message's author.
+  /// [ownOnly] refuses a file on another member's message before its bytes
+  /// are fetched.
+  Future<
+    ({
+      BeaconRoomMessageAttachmentRecord attachment,
+      Uint8List bytes,
+      String? authorId,
+    })
+  >
+  readMessageAttachment({
+    required String userId,
+    required String attachmentId,
+    bool ownOnly = false,
+  }) async {
+    final row = await messageAttachment(
+      userId: userId,
+      attachmentId: attachmentId,
+    );
+    final message = await _room.getRoomMessageById(row.messageId);
+    if (ownOnly && message?.authorId != userId) {
+      throw const UnauthorizedException(
+        description: 'Discussion read permission required',
+      );
+    }
+    final bytes = await uploadedAttachmentBytes((
+      imageId: row.imageId,
+      storagePath: row.fileUrl,
+      mime: row.mime,
+      sizeBytes: row.sizeBytes,
+      displayName: row.fileName,
+    ));
+    return (attachment: row, bytes: bytes, authorId: message?.authorId);
+  }
+
+  Future<void> _requireReadableAttachment(
+    BeaconRoomMessageAttachmentRecord row,
+    String userId,
+  ) async {
+    final msg = await _room.getRoomMessageById(row.messageId);
+    if (msg == null) {
+      throw IdNotFoundException(id: row.id, description: 'Message missing');
     }
     await _rejectDisabledScope(
       beaconId: msg.beaconId,
@@ -2215,9 +2449,6 @@ class BeaconRoomCase extends UseCaseBase {
     if (!roomOk) {
       throw const UnauthorizedException(description: 'Room access required');
     }
-    final bytes = await _remoteStorage.getObject(row.fileUrl!);
-    final name = row.fileName.trim().isEmpty ? 'download' : row.fileName.trim();
-    return (bytes: bytes, mime: row.mime, fileName: name);
   }
 
   /// A copied fact's file has no message: it is readable exactly when its
@@ -2258,36 +2489,42 @@ class BeaconRoomCase extends UseCaseBase {
     required Uint8List bytes,
     String? uploadFilename,
     String? uploadMimeType,
+    String? attachmentId,
   }) async {
     final count = await _room.countAttachmentsForMessage(messageId);
     if (count >= kMaxRoomMessageAttachments) {
-      throw const BeaconCreateException(
-        description: 'Maximum attachments per message reached',
-      );
+      throw const AttachmentLimitReachedException();
     }
     final position = count;
     final uniqueFile = await _postAuthorId(beaconId) != null;
-    final attachment = await _uploadAttachment(
+    await _uploadAttachment(
       userId: userId,
       bytes: bytes,
       uploadFilename: uploadFilename,
       uploadMimeType: uploadMimeType,
       uniqueFile: uniqueFile,
+      onUploaded: (attachment) async {
+        try {
+          await _insertUploadedAttachment(
+            messageId: messageId,
+            mutatingUserId: mutatingUserId,
+            attachment: attachment,
+            position: position,
+            attachmentId: attachmentId,
+          );
+        } catch (error) {
+          if (_hierarchyRepository.isReadOnlyRoomWriteError(error)) {
+            await _compensateAttachment(
+              attachment,
+              userId,
+              uniqueFile: uniqueFile,
+            );
+          }
+          rethrow;
+        }
+        await scheduleAttachmentHash(attachment);
+      },
     );
-    try {
-      await _insertUploadedAttachment(
-        messageId: messageId,
-        mutatingUserId: mutatingUserId,
-        attachment: attachment,
-        position: position,
-      );
-    } catch (error) {
-      if (_hierarchyRepository.isReadOnlyRoomWriteError(error)) {
-        await _compensateAttachment(attachment, userId, uniqueFile: uniqueFile);
-      }
-      rethrow;
-    }
-    await scheduleAttachmentHash(attachment);
   }
 
   /// Completes upload I/O before a caller opens its message transaction.
@@ -2308,6 +2545,7 @@ class BeaconRoomCase extends UseCaseBase {
       uploadFilename: uploadFilename,
       uploadMimeType: uploadMimeType,
       uniqueFile: true,
+      onUploaded: Future.value,
     );
   }
 
@@ -2317,14 +2555,35 @@ class BeaconRoomCase extends UseCaseBase {
   Future<void> discardUploadedAttachment(
     UploadedRoomAttachment attachment, {
     required String userId,
+  }) => _releaseStorage(attachment, userId, uniqueFile: true);
+
+  /// Undoes an upload from [prepareMessageAttachment] whose save failed:
+  /// its storage and the daily quota it reserved.
+  Future<void> discardUnsavedAttachment(
+    UploadedRoomAttachment attachment, {
+    required String userId,
   }) => _compensateAttachment(attachment, userId, uniqueFile: true);
 
-  Future<UploadedRoomAttachment> _uploadAttachment({
+  /// The stored bytes of an upload, from the image store or file storage.
+  Future<Uint8List> uploadedAttachmentBytes(
+    UploadedRoomAttachment attachment,
+  ) {
+    if (attachment.imageId case final imageId?) {
+      return _imageRepository.get(id: imageId);
+    }
+    if (attachment.storagePath case final path?) {
+      return _remoteStorage.getObject(path);
+    }
+    throw const IdWrongException(description: 'Attachment has no content');
+  }
+
+  Future<T> _uploadAttachment<T>({
     required String userId,
     required Uint8List bytes,
+    required bool uniqueFile,
+    required Future<T> Function(UploadedRoomAttachment) onUploaded,
     String? uploadFilename,
     String? uploadMimeType,
-    bool uniqueFile = false,
   }) async {
     final displayName = attachmentDisplayName(uploadFilename ?? 'file');
     var mime = _normalizeAttachmentMime(uploadMimeType, displayName);
@@ -2334,46 +2593,68 @@ class BeaconRoomCase extends UseCaseBase {
     }
     final useImagePipeline =
         sniffedMime != null || _attachmentLooksLikeImage(mime, displayName);
-    String? imageId;
-    String? storagePath;
     if (useImagePipeline) {
-      imageId = await _imageRepository.put(
+      final imageId = await _imageRepository.put(
         authorId: userId,
         bytes: Stream.value(bytes),
       );
-    } else {
-      // Image attachments reserve quota inside ImageRepository.put; file
-      // attachments are written straight to storage, so reserve here.
-      await _uploadQuota.reserveUploadBytes(
-        userId: userId,
-        bytes: bytes.length,
-        dailyCapBytes: env.uploadDailyCapBytes,
-      );
-      storagePath = roomAttachmentStorageKey(bytes);
-      if (uniqueFile) storagePath = '$storagePath/${generateId("A")}';
-      final meta = <String, String>{
-        kHeaderContentType: mime,
-      };
-      final acl = env.kS3PutObjectAclValue;
-      if (acl != null) {
-        meta['x-amz-acl'] = acl;
-      }
+      return onUploaded((
+        imageId: imageId,
+        storagePath: null,
+        mime: mime,
+        sizeBytes: bytes.length,
+        displayName: displayName,
+      ));
+    }
+
+    // Image attachments reserve quota inside ImageRepository.put.
+    await _uploadQuota.reserveUploadBytes(
+      userId: userId,
+      bytes: bytes.length,
+      dailyCapBytes: env.uploadDailyCapBytes,
+    );
+    final key = roomAttachmentStorageKey(bytes);
+    final acl = env.kS3PutObjectAclValue;
+    Future<T> putThenPublish(String storagePath) async {
       await _remoteStorage.putObject(
         storagePath,
         Stream.value(bytes),
-        metadata: meta,
+        metadata: {
+          kHeaderContentType: mime,
+          'x-amz-acl': ?acl,
+        },
       );
+      return onUploaded((
+        imageId: null,
+        storagePath: storagePath,
+        mime: mime,
+        sizeBytes: bytes.length,
+        displayName: displayName,
+      ));
     }
-    return (
-      imageId: imageId,
-      storagePath: storagePath,
-      mime: mime,
-      sizeBytes: bytes.length,
-      displayName: displayName,
+
+    // A reusable key must not be collected between PUT and publication.
+    if (_room case final RoomFileUploadReservationPort reservations
+        when !uniqueFile) {
+      return reservations.withReservedFilePath(key, putThenPublish);
+    }
+    return putThenPublish(uniqueFile ? '$key/${generateId("A")}' : key);
+  }
+
+  /// An upload that was never saved costs neither storage nor quota.
+  Future<void> _compensateAttachment(
+    UploadedRoomAttachment attachment,
+    String userId, {
+    required bool uniqueFile,
+  }) async {
+    await _releaseStorage(attachment, userId, uniqueFile: uniqueFile);
+    await _uploadQuota.releaseUploadBytes(
+      userId: userId,
+      bytes: attachment.sizeBytes,
     );
   }
 
-  Future<void> _compensateAttachment(
+  Future<void> _releaseStorage(
     UploadedRoomAttachment attachment,
     String userId, {
     required bool uniqueFile,
@@ -2394,18 +2675,17 @@ class BeaconRoomCase extends UseCaseBase {
     required String mutatingUserId,
     required UploadedRoomAttachment attachment,
     int? position,
+    String? attachmentId,
   }) async {
     final resolvedPosition =
         position ?? await _room.countAttachmentsForMessage(messageId);
     if (resolvedPosition >= kMaxRoomMessageAttachments) {
-      throw const BeaconCreateException(
-        description: 'Maximum attachments per message reached',
-      );
+      throw const AttachmentLimitReachedException();
     }
-    final attachmentId = generateId('A');
+    final savedId = attachmentId ?? generateId('A');
     if (attachment.imageId case final imageId?) {
       await _room.insertRoomMessageAttachmentImage(
-        attachmentId: attachmentId,
+        attachmentId: savedId,
         messageId: messageId,
         position: resolvedPosition,
         imageId: imageId,
@@ -2416,7 +2696,7 @@ class BeaconRoomCase extends UseCaseBase {
       );
     } else {
       await _room.insertRoomMessageAttachmentFile(
-        attachmentId: attachmentId,
+        attachmentId: savedId,
         messageId: messageId,
         position: resolvedPosition,
         storagePath: attachment.storagePath!,
@@ -2455,6 +2735,8 @@ class BeaconRoomCase extends UseCaseBase {
     );
   }
 
+  static const pollTypes = ['single', 'multiple', 'range'];
+
   Future<Map<String, Object?>> createPoll({
     required String beaconId,
     required String userId,
@@ -2477,7 +2759,7 @@ class BeaconRoomCase extends UseCaseBase {
       );
       final trimmedQuestion = question.trim();
       if (trimmedQuestion.isEmpty) {
-        throw const BeaconCreateException(
+        throw const InvalidPollException(
           description: 'Poll question is required',
         );
       }
@@ -2486,7 +2768,7 @@ class BeaconRoomCase extends UseCaseBase {
           .where((v) => v.isNotEmpty)
           .toList();
       if (validVariants.length < 2) {
-        throw const BeaconCreateException(
+        throw const InvalidPollException(
           description: 'At least 2 poll variants required',
         );
       }
@@ -2498,8 +2780,8 @@ class BeaconRoomCase extends UseCaseBase {
         }
       }
       final resolvedPollType = pollType ?? 'single';
-      if (!const {'single', 'multiple', 'range'}.contains(resolvedPollType)) {
-        throw const BeaconCreateException(description: 'Invalid poll type');
+      if (!pollTypes.contains(resolvedPollType)) {
+        throw const InvalidPollException(description: 'Invalid poll type');
       }
       final pollingId = await _pollingRepository.createWithVariants(
         authorId: userId,

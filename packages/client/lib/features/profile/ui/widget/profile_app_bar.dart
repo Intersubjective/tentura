@@ -13,6 +13,7 @@ import 'package:tentura/ui/widget/share_code_icon_button.dart';
 PreferredSizeWidget buildProfileAppBar(
   BuildContext context, {
   required Profile profile,
+  bool showTitle = false,
 }) {
   final l10n = L10n.of(context)!;
   final tt = context.tt;
@@ -21,18 +22,10 @@ PreferredSizeWidget buildProfileAppBar(
     context,
     key: Key('ProfileAppBar:${profile.id}'),
     tone: TenturaTopBarTone.primary,
-    title: ProfileAppBarTitle(profile: profile),
+    title: showTitle
+        ? ProfileAppBarTitle(profile: profile)
+        : const SizedBox.shrink(),
     actions: [
-      IconButton(
-        tooltip: l10n.profileOverflowEdit,
-        padding: EdgeInsets.zero,
-        constraints: BoxConstraints(
-          minWidth: tt.buttonHeight,
-          minHeight: tt.buttonHeight,
-        ),
-        onPressed: () => context.read<ScreenCubit>().showProfileEditor(),
-        icon: const Icon(Icons.edit_outlined),
-      ),
       ShareCodeIconButton.id(
         profile.id,
         displayName: profile.displayName,
@@ -41,9 +34,8 @@ PreferredSizeWidget buildProfileAppBar(
         icon: const Icon(Icons.more_vert),
         tooltip: MaterialLocalizations.of(context).showMenuTooltip,
         padding: EdgeInsets.zero,
-        constraints: BoxConstraints(
-          minWidth: tt.buttonHeight,
-          minHeight: tt.buttonHeight,
+        style: IconButton.styleFrom(
+          minimumSize: TenturaSpacing.interactiveMinConstraints.smallest,
         ),
         onSelected: (value) {
           switch (value) {

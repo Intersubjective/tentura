@@ -7,12 +7,10 @@ enum MyWorkFilter {
   archived,
 }
 
-/// Product menu order for My Desk filter dropdown (not [MyWorkFilter.values]).
-const kMyWorkFilterMenuOrder = [
+/// Primary filters on the Requests desk, in reading order.
+const kMyWorkPrimaryFilters = [
   MyWorkFilter.active,
-  MyWorkFilter.authored,
   MyWorkFilter.helpOffered,
   MyWorkFilter.drafts,
-  MyWorkFilter.all,
   MyWorkFilter.archived,
 ];

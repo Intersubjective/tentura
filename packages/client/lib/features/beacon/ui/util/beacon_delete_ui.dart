@@ -1,12 +1,51 @@
 import 'dart:async' show unawaited;
 
 import 'package:flutter/material.dart';
+import 'package:tentura_root/domain/entity/beacon_status.dart';
+
+import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/features/beacon/ui/dialog/beacon_delete_dialog.dart';
 
 import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
 import 'package:tentura/features/my_work/domain/use_case/my_work_case.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/message/action_message_base.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
+
+/// A blocked Request can only be dismissed or archived, never confirmed.
+Future<bool?> confirmBeaconDelete(
+  BuildContext context, {
+  required BeaconStatus status,
+  required bool hasEverHadCommitter,
+  Future<void> Function()? onArchive,
+}) {
+  if (hasEverHadCommitter) {
+    return BeaconDeleteDialog.show(context, onArchive: onArchive);
+  }
+  final l10n = L10n.of(context)!;
+  final (title, body) = switch (status) {
+    BeaconStatus.draft => (
+      l10n.beaconDeleteDraftTitle,
+      l10n.beaconDeleteDraftBody,
+    ),
+    BeaconStatus.open ||
+    BeaconStatus.needsMoreHelp ||
+    BeaconStatus.enoughHelp => (
+      l10n.beaconDeleteOpenTitle,
+      l10n.beaconDeleteOpenBody,
+    ),
+    _ => (l10n.confirmBeaconRemoval, l10n.beaconDeleteGenericBody),
+  };
+  return TenturaConfirmDialog.show(
+    context: context,
+    title: title,
+    content: body,
+    useRootNavigator: true,
+    confirmLabel: l10n.buttonDelete,
+    cancelLabel: l10n.buttonCancel,
+    destructive: true,
+  );
+}
 
 /// Archive from request detail (root route) where [MyWorkCubit] is not in the
 /// tree. Desk list refreshes via [MyWorkCase.archiveBeacon]'s bookkeeping signal.

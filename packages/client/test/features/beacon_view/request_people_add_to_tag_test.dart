@@ -12,6 +12,7 @@ import 'package:tentura_root/domain/entity/beacon_access.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon.dart';
+import 'package:tentura/domain/entity/beacon_room_consts.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_cubit.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_people_tab_body.dart';
@@ -24,7 +25,9 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import '../../support/add_to_tag_sheet_probe.dart';
 import '../../support/fake_people_tags_repository.dart';
 import '../../support/optional_gate_call.dart';
+import '../../support/people_tags_widget_harness.dart';
 import '../../support/person_menu_open_way.dart';
+import '../../support/tag_participants_harness.dart';
 
 const _author = Profile(id: 'U-author', displayName: 'Olga Author');
 const _helper = Profile(id: 'U-helper', displayName: 'Helen Helper');
@@ -100,6 +103,7 @@ void main() {
     required Profile viewer,
     required Widget Function(BeaconViewCubit cubit) body,
     BeaconViewState? state,
+    Locale locale = const Locale('en'),
   }) async {
     await tester.binding.setSurfaceSize(const Size(500, 1200));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -109,7 +113,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: TenturaTheme.light(),
-        locale: const Locale('en'),
+        locale: locale,
         localizationsDelegates: L10n.localizationsDelegates,
         supportedLocales: L10n.supportedLocales,
         home: MultiBlocProvider(
@@ -182,17 +186,74 @@ void main() {
     );
   }
 
-  /// The card holding the person [name]: an offer card, or an observer's
-  /// read-only helper row (both are tech cards).
-  Finder cardOf(String name) => find
+  /// The offer card or read-only observer row holding the person [name].
+  Finder entryOf(String name) => find
       .ancestor(
         of: find.text(name),
-        matching: find.byType(TenturaTechCardStatic),
+        matching: find.byWidgetPredicate(
+          (widget) => widget is HelpOfferTile || widget is TenturaListRow,
+        ),
       )
       .first;
 
-  Finder overflowOf(String name) =>
-      find.descendant(of: cardOf(name), matching: find.byIcon(Icons.more_vert));
+  Finder overflowOf(String name) => find.descendant(
+    of: entryOf(name),
+    matching: find.byIcon(Icons.more_vert),
+  );
+
+  group('Request People tab keeps participant tagging off the surface', () {
+    for (final (role, viewer, access) in [
+      (BeaconParticipantRoleBits.author, tagAnn, BeaconAccessLevel.author),
+      (BeaconParticipantRoleBits.steward, tagBob, BeaconAccessLevel.member),
+      (BeaconParticipantRoleBits.helper, tagBob, BeaconAccessLevel.member),
+    ]) {
+      final member = switch (role) {
+        BeaconParticipantRoleBits.author => 'author',
+        BeaconParticipantRoleBits.steward => 'steward',
+        _ => 'admitted helper',
+      };
+      for (final language in ['en', 'ru']) {
+        testWidgets('no bulk tag action for the $member ($language)', (
+          tester,
+        ) async {
+          registerEmptyPeopleTags();
+          final locale = Locale(language);
+          final base = tagParticipantsState(viewer: viewer, access: access);
+          final state = base.copyWith(
+            helpOffers: [_offerBy(_helper)],
+            roomParticipants: [
+              for (final row in base.roomParticipants)
+                if (row.userId == viewer.id) row.copyWith(role: role) else row,
+            ],
+          );
+          await pumpWith(
+            tester,
+            viewer: viewer,
+            state: state,
+            locale: locale,
+            body: (cubit) => BeaconPeopleTabBody(
+              state: state,
+              beaconViewCubit: cubit,
+              l10n: lookupL10n(locale),
+            ),
+          );
+          expect(find.byType(BeaconPeopleTabBody), findsOneWidget);
+          expect(
+            find.byKey(const ValueKey('tag-from-participants')),
+            findsNothing,
+          );
+          for (final label in [
+            'Tag from participants',
+            tagParticipantsEn,
+            'Тег из участников',
+            tagParticipantsRu,
+          ]) {
+            expect(find.text(label), findsNothing);
+          }
+        });
+      }
+    }
+  });
 
   group('Request People tab, offer card: add to tag', () {
     testWidgets('an offer card shows the person it is about', (tester) async {

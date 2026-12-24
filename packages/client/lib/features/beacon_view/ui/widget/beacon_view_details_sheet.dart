@@ -6,12 +6,13 @@ import 'package:tentura/domain/entity/beacon_schedule.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_definition_body.dart';
 import 'package:tentura/features/capability/ui/widget/capability_requirement_tags.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/util/beacon_location_actions.dart';
 import 'package:tentura/ui/util/schedule_date_format.dart';
 import 'package:tentura/ui/widget/beacon_hud_row_lead.dart';
 import 'package:tentura/ui/widget/hud_labeled_multiline.dart';
 
-/// Whether the request HUD should show the Details affordance.
+/// Whether the watchlist should show a Details entry for this Request.
 bool beaconViewHasDetailsContent(Beacon beacon) {
   if (beacon.hasScheduleDates) return true;
   if (beacon.coordinates?.isNotEmpty ?? false) return true;
@@ -29,23 +30,12 @@ Future<void> showBeaconViewDetailsSheet(
 
   return showTenturaAdaptiveSheet<void>(
     context: context,
+    surfaceKey: TestIds.key(TestIds.beaconDetailsSheet),
+    wideEndSheet: true,
     builder: (ctx) {
       final sheetTt = ctx.tt;
       final muted = sheetTt.textMuted;
-      final children = <Widget>[
-        Padding(
-          padding: EdgeInsets.fromLTRB(
-            sheetTt.screenHPadding,
-            sheetTt.tightGap * 2,
-            sheetTt.screenHPadding,
-            sheetTt.rowGap,
-          ),
-          child: Text(
-            l10n.beaconDetailsSection,
-            style: Theme.of(ctx).textTheme.titleSmall,
-          ),
-        ),
-      ];
+      final children = <Widget>[];
 
       if (beacon.hasScheduleDates) {
         final scheduleText = formatScheduleSummary(
@@ -57,20 +47,17 @@ Future<void> showBeaconViewDetailsSheet(
         );
         children
           ..add(
-            Padding(
-              padding: EdgeInsets.symmetric(horizontal: sheetTt.screenHPadding),
-              child: BeaconHudIconRow(
-                leadIcon: BeaconHudRowIcons.schedule,
+            BeaconHudIconRow(
+              leadIcon: BeaconHudRowIcons.schedule,
+              semanticsLabel: scheduleText,
+              body: HudLabeledMultiline(
+                leadingIcon: BeaconHudRowIcons.schedule,
                 semanticsLabel: scheduleText,
-                body: HudLabeledMultiline(
-                  leadingIcon: BeaconHudRowIcons.schedule,
-                  semanticsLabel: scheduleText,
-                  text: scheduleText,
-                  mutedColor: muted,
-                  includeLead: false,
-                  primaryMaxLines: 10,
-                  showTruncationHint: false,
-                ),
+                text: scheduleText,
+                mutedColor: muted,
+                includeLead: false,
+                primaryMaxLines: 10,
+                showTruncationHint: false,
               ),
             ),
           )
@@ -81,35 +68,32 @@ Future<void> showBeaconViewDetailsSheet(
         final locationText = beaconHudLocationDisplayLabel(beacon, l10n);
         children
           ..add(
-            Padding(
-              padding: EdgeInsets.symmetric(horizontal: sheetTt.screenHPadding),
-              child: Material(
-                color: Colors.transparent,
-                child: Semantics(
-                  button: true,
-                  label: l10n.beaconCardLocationSemantics(locationText),
-                  child: ExcludeSemantics(
-                    child: InkWell(
-                      onTap: () => showBeaconLocationActions(ctx, beacon),
-                      borderRadius: BorderRadius.circular(
-                        TenturaRadii.cardDense,
+            Material(
+              color: Colors.transparent,
+              child: Semantics(
+                button: true,
+                label: l10n.beaconCardLocationSemantics(locationText),
+                child: ExcludeSemantics(
+                  child: InkWell(
+                    onTap: () => showBeaconLocationActions(ctx, beacon),
+                    borderRadius: BorderRadius.circular(
+                      TenturaRadii.cardDense,
+                    ),
+                    child: BeaconHudIconRow(
+                      leadIcon: BeaconHudRowIcons.location,
+                      semanticsLabel: l10n.beaconCardLocationSemantics(
+                        locationText,
                       ),
-                      child: BeaconHudIconRow(
-                        leadIcon: BeaconHudRowIcons.location,
+                      body: HudLabeledMultiline(
+                        leadingIcon: BeaconHudRowIcons.location,
                         semanticsLabel: l10n.beaconCardLocationSemantics(
                           locationText,
                         ),
-                        body: HudLabeledMultiline(
-                          leadingIcon: BeaconHudRowIcons.location,
-                          semanticsLabel: l10n.beaconCardLocationSemantics(
-                            locationText,
-                          ),
-                          text: locationText,
-                          mutedColor: muted,
-                          includeLead: false,
-                          primaryMaxLines: 10,
-                          showTruncationHint: false,
-                        ),
+                        text: locationText,
+                        mutedColor: muted,
+                        includeLead: false,
+                        primaryMaxLines: 10,
+                        showTruncationHint: false,
                       ),
                     ),
                   ),
@@ -120,22 +104,12 @@ Future<void> showBeaconViewDetailsSheet(
           ..add(SizedBox(height: sheetTt.rowGap));
       }
 
-      children.add(
-        Padding(
-          padding: EdgeInsets.only(
-            left: sheetTt.screenHPadding,
-            right: sheetTt.screenHPadding,
-            bottom: sheetTt.cardPadding.bottom,
-          ),
-          child: BeaconDefinitionBody(beacon: beacon),
-        ),
-      );
-
+      children.add(BeaconDefinitionBody(beacon: beacon));
       return SafeArea(
-        child: SingleChildScrollView(
+        child: TenturaSheetBody(
+          header: TenturaSheetHeader(title: l10n.beaconDetailsSection),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
             children: children,
           ),
         ),

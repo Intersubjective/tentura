@@ -180,6 +180,7 @@ Future<void> main() async {
               'or switch PostgreSQL sessions after connection aging.',
         );
       },
+      tags: ['timing'],
     );
 
     test(
@@ -275,6 +276,7 @@ Future<void> main() async {
           expect(ticket.error, predicate<Object?>(_isRetryRefusal));
         }
       },
+      tags: ['timing'],
     );
 
     test(
@@ -337,6 +339,7 @@ Future<void> main() async {
           reason: 'Expired work must not leave a database write.',
         );
       },
+      tags: ['timing'],
     );
 
     test('one actor cannot consume the shared waiting budget', () async {
@@ -390,7 +393,7 @@ Future<void> main() async {
       );
       expect(otherActorCompleted, isTrue);
       _expectSuccess(otherActor);
-    });
+    }, tags: ['timing']);
 
     test(
       'visibility generation row contention leaves capacity for FULL, '
@@ -486,6 +489,7 @@ Future<void> main() async {
           lessThanOrEqualTo(_mainSlots),
         );
       },
+      tags: ['timing'],
     );
   }, skip: unavailable ?? false);
 }

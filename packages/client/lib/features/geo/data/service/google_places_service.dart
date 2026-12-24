@@ -7,6 +7,7 @@ import 'package:tentura/domain/entity/coordinates.dart';
 import 'package:tentura/env.dart';
 
 import 'google_maps_errors.dart';
+import 'google_maps_sdk.dart';
 import 'google_maps_json.dart';
 
 final class GooglePlacePrediction {
@@ -98,7 +99,7 @@ class GooglePlacesService {
   }
 
   Map<String, String> _headers({required String fieldMask}) {
-    final apiKey = _env.googleMapsApiKey;
+    final apiKey = resolvedGoogleMapsKey(_env.googleMapsApiKey);
     if (apiKey.isEmpty) {
       throw GoogleMapsKeyMissingError();
     }

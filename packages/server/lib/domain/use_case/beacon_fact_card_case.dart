@@ -18,6 +18,7 @@ import 'package:tentura_server/domain/entity/fact_copy_outcome.dart';
 import 'package:tentura_server/domain/entity/fact_copy_source.dart';
 import 'package:tentura_server/domain/entity/prepared_fact_copy.dart';
 import 'package:tentura_server/domain/entity/task_entity.dart';
+import 'package:tentura_server/domain/entity/uploaded_room_attachment.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/policy/beacon_room_lifecycle_write_policy.dart';
 import 'package:tentura_server/domain/port/beacon_access_guard.dart';
@@ -28,6 +29,7 @@ import 'package:tentura_server/domain/port/image_repository_port.dart';
 import 'package:tentura_server/domain/port/task_repository_port.dart';
 import 'package:tentura_server/domain/request_context.dart';
 import 'package:tentura_server/domain/use_case/room_write_guard.dart';
+import 'package:tentura_server/domain/util/image_object_key.dart';
 import 'package:tentura_server/env.dart';
 import 'package:tentura_server/utils/id.dart';
 import 'package:tentura_server/utils/postgres_sql_state.dart';
@@ -164,6 +166,7 @@ final class BeaconFactCardCase extends UseCaseBase {
     required String sourceFactCardId,
     required String destinationBeaconId,
     required String actorUserId,
+    int? expectedSourceRevision,
   }) async {
     await _ensureCopyDestination(
       beaconId: destinationBeaconId,
@@ -183,6 +186,7 @@ final class BeaconFactCardCase extends UseCaseBase {
       actorUserId: actorUserId,
       destinationBeaconId: destinationBeaconId,
       skipUnavailable: false,
+      expectedSourceRevision: expectedSourceRevision,
     );
     if (alreadyThere[sourceFactCardId] case final existingId?) {
       return (factCardId: existingId, outcome: FactCopyOutcome.alreadyThere);
@@ -272,9 +276,26 @@ final class BeaconFactCardCase extends UseCaseBase {
         continue;
       }
       for (final imageId in copy.newImageIds) {
-        await _tasksRepository.scheduleImageHashNonFatal(imageId, logger: logger);
+        await _tasksRepository.scheduleImageHashNonFatal(
+          imageId,
+          logger: logger,
+        );
       }
     }
+  }
+
+  /// Which of [sourceFactCardIds] have a live copy in [destinationBeaconId],
+  /// in the given order.
+  Future<List<String>> copiedSources({
+    required String destinationBeaconId,
+    required List<String> sourceFactCardIds,
+  }) async {
+    if (sourceFactCardIds.isEmpty) return const [];
+    final copies = await _facts.liveCopiesByOrigin(
+      beaconId: destinationBeaconId,
+      originFactCardIds: sourceFactCardIds,
+    );
+    return sourceFactCardIds.where(copies.containsKey).toList();
   }
 
   /// Plan §5.2 `prepareCopies`: authorises and snapshots each source fact
@@ -295,6 +316,7 @@ final class BeaconFactCardCase extends UseCaseBase {
     required bool skipUnavailable,
     String? destinationBeaconId,
     String? requiredSourceBeaconId,
+    int? expectedSourceRevision,
   }) async {
     final ids = sourceFactCardIds.toSet().toList();
     if (ids.length > kMaxFactCopySourcesPerCall) {
@@ -309,6 +331,8 @@ final class BeaconFactCardCase extends UseCaseBase {
     for (final id in ids) {
       final source = loaded[id];
       if (source != null &&
+          (expectedSourceRevision == null ||
+              source.headRevisionSeq == expectedSourceRevision) &&
           await _canCopyFrom(
             source,
             actorUserId: actorUserId,
@@ -345,6 +369,13 @@ final class BeaconFactCardCase extends UseCaseBase {
 
         final factBlobs = <String>[];
         final factFiles = <String>[];
+        // If the enclosing operation rolls back, so does the image GC
+        // enqueue. Track every new storage object for immediate cleanup.
+        void trackObject(String key) {
+          factFiles.add(key);
+          createdFiles.add(key);
+        }
+
         final attachments = <Map<String, Object?>>[];
         var dropFact = false;
         for (final a in source.attachments) {
@@ -362,8 +393,7 @@ final class BeaconFactCardCase extends UseCaseBase {
               if (!skipUnavailable) rethrow;
               continue;
             }
-            factFiles.add(newKey);
-            createdFiles.add(newKey);
+            trackObject(newKey);
             attachments.add({
               ...a.fields,
               'id': generateId('A'),
@@ -397,6 +427,7 @@ final class BeaconFactCardCase extends UseCaseBase {
           imageCount++;
           factBlobs.add(newImageId);
           created.add(newImageId);
+          trackObject(imageObjectKey(actorUserId, newImageId));
           attachments.add({
             ...a.fields,
             'id': generateId('A'),
@@ -492,6 +523,29 @@ final class BeaconFactCardCase extends UseCaseBase {
     };
   }
 
+  Future<FactCopySource> _copySource(String factId, String userId) async =>
+      _requireReadableSource(
+        (await _facts.loadCopySources(factCardIds: [factId])).firstOrNull,
+        userId,
+      );
+
+  /// Text that would leave the source room. Bind approval to this revision;
+  /// [copy] checks it again before preparing any files.
+  Future<({int seq, List<String> text})> copyPreview(
+    String factId,
+    String userId,
+  ) async {
+    final source = await _copySource(factId, userId);
+    return (
+      seq: source.headRevisionSeq,
+      text: [
+        source.headText,
+        for (final item in source.attachments)
+          if (item.fields['fileName'] case final String name) name,
+      ],
+    );
+  }
+
   /// Plan §5.4 CopyDestinations: the published, writable Requests and
   /// Posts [userId] can copy the fact into, most recently active first. Throws
   /// [FactCopySourceUnavailableException] unless the source is available.
@@ -499,19 +553,7 @@ final class BeaconFactCardCase extends UseCaseBase {
     required String sourceFactCardId,
     required String userId,
   }) async {
-    final source = (await _facts.loadCopySources(
-      factCardIds: [sourceFactCardId],
-    )).firstOrNull;
-    if (source == null ||
-        !await _canCopyFrom(
-          source,
-          actorUserId: userId,
-          destinationBeaconId: null,
-          requiredSourceBeaconId: null,
-          accessByBeacon: {},
-        )) {
-      throw const FactCopySourceUnavailableException();
-    }
+    final source = await _copySource(sourceFactCardId, userId);
     final rows = await _facts.listCopyDestinations(
       userId: userId,
       excludeBeaconId: source.beaconId,
@@ -535,6 +577,23 @@ final class BeaconFactCardCase extends UseCaseBase {
     ];
   }
 
+  Future<FactCopySource> _requireReadableSource(
+    FactCopySource? source,
+    String userId,
+  ) async {
+    if (source == null ||
+        !await _canCopyFrom(
+          source,
+          actorUserId: userId,
+          destinationBeaconId: null,
+          requiredSourceBeaconId: null,
+          accessByBeacon: {},
+        )) {
+      throw const FactCopySourceUnavailableException();
+    }
+    return source;
+  }
+
   /// Plan §5.2 step 3 and the §4.4 fact access rule.
   Future<bool> _canCopyFrom(
     FactCopySource source, {
@@ -556,6 +615,37 @@ final class BeaconFactCardCase extends UseCaseBase {
       status: source.status,
       visibility: source.visibility,
     );
+  }
+
+  /// A pin grants access to its current snapshot, not the source message.
+  /// Resolve storage exactly as for copying, including legacy pinned files.
+  Future<UploadedRoomAttachment> attachment({
+    required String attachmentId,
+    required String userId,
+  }) async {
+    final source = await _requireReadableSource(
+      await _facts.loadAttachmentSource(attachmentId: attachmentId),
+      userId,
+    );
+    for (final item in source.attachments) {
+      if (item.fields['id'] != attachmentId) continue;
+      final imageId = _copyableImageId(item);
+      if (imageId == null && item.fileKey == null) break;
+      if (item.fields case {
+        'mime': final String mime,
+        'sizeBytes': final int size,
+        'fileName': final String name,
+      }) {
+        return (
+          imageId: imageId,
+          storagePath: item.fileKey,
+          mime: mime,
+          sizeBytes: size,
+          displayName: name,
+        );
+      }
+    }
+    throw const FactCopyAttachmentUnavailableException();
   }
 
   /// R2: the image id of an image entry with a valid id whose row still
@@ -818,6 +908,67 @@ final class BeaconFactCardCase extends UseCaseBase {
     ];
   }
 
+  /// Append in the caller's write transaction. Check the locked head before
+  /// staging the upload: object storage cannot roll back a stale edit.
+  Future<int> appendImage({
+    required String beaconId,
+    required String factCardId,
+    required String actorUserId,
+    required int baseRevisionSeq,
+    required Uint8List bytes,
+    required String name,
+    required String mime,
+  }) async {
+    await _ensureWritableRoomAccess(beaconId: beaconId, userId: actorUserId);
+    final head = await _facts.lockForAttachment(
+      factCardId: factCardId,
+      beaconId: beaconId,
+    );
+    if (head == null) throw IdNotFoundException(id: factCardId);
+    if (head.status == BeaconFactCardStatusBits.removed) {
+      throw const BeaconFactCardRemovedException();
+    }
+    if (head.seq != baseRevisionSeq) {
+      throw BeaconFactCardEditConflictException(currentSeq: head.seq);
+    }
+    final snapshot = await _facts.attachmentsJsonForRevision(
+      factCardId: factCardId,
+      seq: head.seq,
+    );
+    final files = _parseClientAttachments(snapshot);
+    if (files.length >= kMaxRoomMessageAttachments) {
+      throw const AttachmentLimitReachedException();
+    }
+    final added = await uploadAttachment(
+      beaconId: beaconId,
+      actorUserId: actorUserId,
+      attachmentBytes: Stream.value(bytes),
+      attachmentFilename: name,
+      attachmentMimeType: mime,
+    );
+    final image = jsonDecode(added) as Map<String, Object?>;
+    try {
+      return await correct(
+        factCardId: factCardId,
+        beaconId: beaconId,
+        actorUserId: actorUserId,
+        newText: head.text,
+        baseRevisionSeq: baseRevisionSeq,
+        attachmentsJson: jsonEncode([
+          for (final file in files) file.fields,
+          image,
+        ]),
+      );
+    } on Object {
+      // The caller's rollback takes the image row and its hash task, but not
+      // the stored object.
+      await _removeFilesNonFatal([
+        imageObjectKey(actorUserId, image['imageId']! as String),
+      ]);
+      rethrow;
+    }
+  }
+
   /// Stages one image attachment for a later [correct] `attachmentsJson`.
   /// Returns a single JSON object (not an array).
   Future<String> uploadAttachment({
@@ -914,11 +1065,14 @@ final class BeaconFactCardCase extends UseCaseBase {
       };
 
   /// Unpins a fact. On a draft (plan R5, §5.4) only the author may remove
-  /// it, and it is deleted outright, with no chat line and no event.
+  /// it, and it is deleted outright, with no chat line and no event. Its
+  /// file objects go at once, or through [afterCommit] when the caller owns
+  /// a transaction that may still roll the deletion back.
   Future<bool> remove({
     required String factCardId,
     required String beaconId,
     required String actorUserId,
+    void Function(Future<void> Function() cleanUp)? afterCommit,
   }) async {
     final access = await _ensureRoomMember(
       beaconId: beaconId,
@@ -931,7 +1085,11 @@ final class BeaconFactCardCase extends UseCaseBase {
         beaconId: beaconId,
         actorUserId: actorUserId,
       );
-      await _removeFilesNonFatal(fileKeys);
+      if (afterCommit == null) {
+        await _removeFilesNonFatal(fileKeys);
+      } else {
+        afterCommit(() => _removeFilesNonFatal(fileKeys));
+      }
       return deleted;
     }
     return _hierarchyRepository.translateRoomWriteError(
@@ -943,11 +1101,13 @@ final class BeaconFactCardCase extends UseCaseBase {
     );
   }
 
+  /// With [expectedRevisionSeq], refuses if the text changed since it was read.
   Future<bool> setVisibility({
     required String factCardId,
     required String beaconId,
     required String actorUserId,
     required int visibility,
+    int? expectedRevisionSeq,
   }) async {
     final access = await _ensureWritableRoomAccess(
       beaconId: beaconId,
@@ -961,6 +1121,7 @@ final class BeaconFactCardCase extends UseCaseBase {
         beaconId: beaconId,
         actorUserId: actorUserId,
         visibility: visibility,
+        expectedRevisionSeq: expectedRevisionSeq,
       ),
     );
     return true;
@@ -1022,7 +1183,9 @@ final class BeaconFactCardCase extends UseCaseBase {
     required String beaconId,
     required String userId,
     String? before,
+    int limit = kFactHistoryPageSize,
   }) async {
+    RangeError.checkValueInInterval(limit, 1, kFactHistoryPageSize, 'limit');
     final parsedBefore = _parseHistoryCursor(before, factCardId: factCardId);
 
     final access = await _facts.loadRoomAccess(
@@ -1039,11 +1202,12 @@ final class BeaconFactCardCase extends UseCaseBase {
       factCardId: factCardId,
       beaconId: beaconId,
       before: parsedBefore,
+      limit: limit,
     );
-    final entries = rows.take(kFactHistoryPageSize).toList();
+    final entries = rows.take(limit).toList();
     return (
       entries: entries,
-      nextCursor: rows.length > kFactHistoryPageSize
+      nextCursor: rows.length > limit
           ? _serializeHistoryCursor(entries.last)
           : null,
     );

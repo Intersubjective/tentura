@@ -4,8 +4,8 @@
 # viewport get a phone-sized headless Chrome window unless BROWSER_DIMENSION
 # is set explicitly:
 #   - constellation_trust_chain_edges_phone_test.dart asserts a 375x667 app
-#     viewport; Chrome's toolbar takes 139 px, so the window is 375x806.
-#   - fact_history_phone_web_test.dart needs the same 375x667 app viewport.
+#     viewport; local headless Chrome uses 143 px, so the window is 375x810.
+#   - fact history, fact picker and quoted photo album use the same viewport.
 #   - request_threads_navigation_test.dart keeps its 390x844 window.
 #   - every other target keeps the 1600x1024 default.
 # An explicit BROWSER_DIMENSION always wins. Everything the runner shells out
@@ -31,8 +31,12 @@ stub() {
 
 PHONE_TARGET=integration_test/constellation_trust_chain_edges_phone_test.dart
 FACT_HISTORY_TARGET=integration_test/fact_history_phone_web_test.dart
+FACT_PICKER_TARGET=integration_test/fact_pick_from_available_test.dart
+FACT_ALBUM_TARGET=integration_test/fact_quote_photo_album_test.dart
 THREADS_TARGET=integration_test/request_threads_navigation_test.dart
 OTHER_TARGET=integration_test/placement_probe_test.dart
+SHARED_FIXTURE_TARGET=integration_test/constellation_sheet_frames_web_test.dart
+SHEET_PILOT_TARGET=integration_test/sheet_pilot_interaction_web_test.dart
 
 # run_case <name> <target> [BROWSER_DIMENSION value]
 # Sets T, ROOT, OUT, EVENTS, RC. Runs the runner against a single target.
@@ -79,7 +83,7 @@ case "$url" in
     exit 0
     ;;
   */api/v2/graphql)
-    echo '{"data":{"__type":{"name":"ConstellationAnchorOpInput","kind":"INPUT_OBJECT"},"__schema":{"mutationType":{"fields":[{"name":"constellationAnchorsApply"}]}}}}'
+    echo '{"data":{"__type":{"name":"ConstellationAnchorOpInput","kind":"INPUT_OBJECT"},"__schema":{"mutationType":{"fields":[{"name":"constellationAnchorsApply"}]}},"post":{"name":"ConstellationPost","fields":[{"name":"coverThumb"}]}}}'
     exit 0
     ;;
   *) exit 0 ;;
@@ -87,7 +91,27 @@ esac
 EOF
   chmod +x "$BIN/curl"
 
-  stub "$BIN/flutter" 'echo "flutter $*" >>"$EVENTS"; exit 0'
+  # Force a mixed-case suffix if the runner uses the old entrypoint template.
+  # Leave unrelated temporary files to the real mktemp.
+  stub "$BIN/mktemp" 'case "${1:-}" in
+  */tentura_web_e2e_XXXXXXXX.dart)
+    path="${1/XXXXXXXX/aBcD1234}"
+    (umask 077; set -o noclobber; : >"$path") || exit 1
+    printf "%s\n" "$path" ;;
+  *) exec "$REAL_MKTEMP" "$@" ;;
+esac'
+
+  stub "$BIN/flutter" 'echo "flutter $*" >>"$EVENTS"
+for arg in "$@"; do
+  case "$arg" in
+    --target=*)
+      entrypoint="${arg#--target=}"
+      if [[ "$entrypoint" != */* && -f "$entrypoint" ]]; then
+        printf "entrypoint|%s\n" "$entrypoint" >>"$EVENTS"
+        cat -- "$entrypoint" >>"$EVENTS"
+      fi ;;
+  esac
+done'
   stub "$BIN/docker" 'exit 0'
   stub "$BIN/google-chrome" 'echo "Google Chrome 120.0.1.2"'
   stub "$ROOT/.local/chromedriver/chromedriver" 'echo "ChromeDriver 120.0.1.2"'
@@ -98,13 +122,15 @@ EOF
   stub "$BIN/fuser" 'exit 1'
   stub "$BIN/lsof" 'exit 1'
 
+  local -x REAL_MKTEMP
+  REAL_MKTEMP=$(command -v mktemp)
   set +e
   if [[ -n "$dimension" ]]; then
-    env -u HASURA_URL -u METADATA_FILE BROWSER_DIMENSION="$dimension" PATH="$BIN:$PATH" EVENTS="$EVENTS" T_DIR="$T" \
+    env -u HASURA_URL -u METADATA_FILE TENTURA_WEB_E2E_WASM=0 BROWSER_DIMENSION="$dimension" PATH="$BIN:$PATH" EVENTS="$EVENTS" T_DIR="$T" \
       timeout 45 bash "$ROOT/scripts/run_client_integration_web_local.sh" \
       "$target" >"$OUT" 2>&1
   else
-    env -u BROWSER_DIMENSION -u HASURA_URL -u METADATA_FILE PATH="$BIN:$PATH" EVENTS="$EVENTS" T_DIR="$T" \
+    env -u BROWSER_DIMENSION -u HASURA_URL -u METADATA_FILE TENTURA_WEB_E2E_WASM=0 PATH="$BIN:$PATH" EVENTS="$EVENTS" T_DIR="$T" \
       timeout 45 bash "$ROOT/scripts/run_client_integration_web_local.sh" \
       "$target" >"$OUT" 2>&1
   fi
@@ -119,8 +145,16 @@ expect_dimension() {
   local label="$1" target="$2" dimension="$3"
   [[ "$RC" -eq 0 ]] || fail "$label: run must succeed (rc=$RC)"
   [[ "$(grep -c '^flutter' "$EVENTS")" -eq 1 ]] || fail "$label: flutter drive must run once"
-  flutter_line | grep -q -- "--target=$target" \
-    || fail "$label: flutter drive must run $target"
+  grep -Fxq "export '$target' show main;" "$EVENTS" \
+    || fail "$label: flutter drive must import $target from a client-root debug entrypoint"
+  ! flutter_line | grep -Eq -- ' --(profile|release)( |$)' \
+    || fail "$label: the default runner must use debug mode"
+  local entrypoint
+  entrypoint=$(sed -n 's/^entrypoint|//p' "$EVENTS")
+  [[ "$entrypoint" =~ ^tentura_web_e2e_[a-z0-9_]+\.dart$ ]] \
+    || fail "$label: the debug entrypoint visible during flutter drive must satisfy Dart file_names (got $entrypoint)"
+  [[ ! -e "$ROOT/packages/client/$entrypoint" ]] \
+    || fail "$label: the generated entrypoint must be removed after the run"
   flutter_line | grep -q -- "--browser-dimension=$dimension\( \|$\)" \
     || fail "$label: flutter drive must get --browser-dimension=$dimension, got: $(flutter_line)"
   grep -qF "=== flutter drive: $target (browser $dimension)" "$OUT" \
@@ -128,15 +162,29 @@ expect_dimension() {
 }
 
 run_case fact_history_default "$FACT_HISTORY_TARGET"
-expect_dimension "fact history, BROWSER_DIMENSION unset" "$FACT_HISTORY_TARGET" 375x806
+expect_dimension "fact history, BROWSER_DIMENSION unset" "$FACT_HISTORY_TARGET" 375x810
 grep -qF "PASS: $FACT_HISTORY_TARGET" "$OUT" \
   || fail "fact history: runner must report PASS when flutter drive succeeds"
-ok "fact history defaults to a 375x806 window (a 375x667 app viewport)"
+ok "fact history defaults to a 375x810 window (a 375x667 app viewport)"
 [[ "${1:-}" != --fact-history-only ]] || exit 0
 
+run_case fact_picker_default "$FACT_PICKER_TARGET"
+expect_dimension "fact picker" "$FACT_PICKER_TARGET" 375x810
+run_case fact_album_default "$FACT_ALBUM_TARGET"
+expect_dimension "quoted photo album" "$FACT_ALBUM_TARGET" 375x810
+ok "fact picker and quoted photo album get a 375x810 window without an override"
+
+run_case field_sheet_default "$SHARED_FIXTURE_TARGET"
+expect_dimension "field sheets" "$SHARED_FIXTURE_TARGET" 375x810
+flutter_line | grep -qF -- '--driver=test_driver/constellation_sheet_frames_web.dart' \
+  || fail "field sheets: runner must keep the dedicated touch driver"
+run_case sheet_pilot_default "$SHEET_PILOT_TARGET"
+expect_dimension "sheet pilot" "$SHEET_PILOT_TARGET" 1600x1024
+ok "both sheet scenarios with sibling fixtures use a client-root debug entrypoint"
+
 run_case phone_default "$PHONE_TARGET"
-expect_dimension "phone smoke, BROWSER_DIMENSION unset" "$PHONE_TARGET" 375x806
-ok "phone smoke defaults to a 375x806 window (a 375x667 app viewport)"
+expect_dimension "phone smoke, BROWSER_DIMENSION unset" "$PHONE_TARGET" 375x810
+ok "phone smoke defaults to a 375x810 window (a 375x667 app viewport)"
 
 run_case phone_explicit "$PHONE_TARGET" 1280x800
 expect_dimension "phone smoke, BROWSER_DIMENSION=1280x800" "$PHONE_TARGET" 1280x800

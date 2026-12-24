@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -15,12 +14,13 @@ import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/presence_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/basic_chat_body.dart';
+import '../../support/attachment_photo_fixture.dart';
 
 class _TestProfileCubit extends Mock implements ProfileCubit {
   @override
   ProfileState get state => const ProfileState(
-        profile: Profile(id: 'me', displayName: 'Me'),
-      );
+    profile: Profile(id: 'me', displayName: 'Me'),
+  );
 
   @override
   Stream<ProfileState> get stream => Stream<ProfileState>.value(state);
@@ -37,6 +37,9 @@ class _TestPresenceCubit extends Mock implements PresenceCubit {
 
 class _TrackingClipboardImageRepository extends Fake
     implements ClipboardImageRepository {
+  @override
+  bool get isSupported => true;
+
   _TrackingClipboardImageRepository(this._result);
 
   final ClipboardImageReadResult _result;
@@ -139,7 +142,7 @@ void main() {
       'Ctrl/Cmd+V attaches clipboard image without opening file picker',
       (tester) async {
         final upload = RoomPendingUpload(
-          bytes: Uint8List.fromList([9, 8, 7]),
+          bytes: testAttachmentPhoto().bytes,
           fileName: 'clipboard.png',
           mimeType: 'image/png',
         );

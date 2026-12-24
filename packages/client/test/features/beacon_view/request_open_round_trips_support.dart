@@ -27,6 +27,7 @@ import 'package:tentura/features/inbox/data/repository/inbox_repository.dart';
 import 'package:tentura/features/my_work/data/repository/archive_repository.dart';
 import 'package:tentura/features/polling/data/repository/polling_repository.dart';
 
+import '../../support/attention_case_factory.dart';
 import '../../support/graphql_round_trip_server.dart';
 import 'beacon_view_case_test_support.dart' show quietTestPresenceRepository;
 
@@ -51,6 +52,7 @@ void expectOpenRounds(
   required int calls,
   required int roundsBefore,
   required int callsBefore,
+  bool independentOwnOffer = false,
 }) {
   final trace = openRoundsTrace(server);
   expect(
@@ -58,10 +60,20 @@ void expectOpenRounds(
     rounds,
     reason: 'After $rounds round trips (before $roundsBefore).\n$trace',
   );
+  final ownOfferCalls = server.calls.where(
+    (call) => call.operationNames.contains('MyHelpOffer'),
+  );
+  expect(ownOfferCalls.length, independentOwnOffer ? 1 : 0, reason: trace);
+  if (independentOwnOffer) {
+    final accessRead = server.calls.singleWhere(
+      (call) => call.operationNames.contains('HelpOffersWithCoordination'),
+    );
+    expect(ownOfferCalls.single.round, accessRead.round, reason: trace);
+  }
   expect(
-    server.calls.length,
+    server.calls.length - ownOfferCalls.length,
     calls,
-    reason: 'After $calls requests (before $callsBefore).\n$trace',
+    reason: 'After $calls other requests (before $callsBefore).\n$trace',
   );
   for (final call in server.calls) {
     for (final name in call.operationNames) {
@@ -100,6 +112,7 @@ GraphqlRoundTripServer openRoundsServer({
       ('beacon', 'can_read_admitted_helpers') ||
       ('beacon', 'is_discoverable') => true,
       ('beacon', 'title') => kOpenRoundsTitle,
+      ('query_root', 'myHelpOffer') => null,
       // The author is the only person in these answers besides forward
       // edges, whose sender is the viewer.
       ('user', 'id') =>
@@ -159,6 +172,7 @@ buildWiredBeaconViewCase(
     env: const Env(),
     logger: Logger('request-open-rounds'),
     presenceRepository: quietTestPresenceRepository(),
+    attentionCase: buildAttentionCase(),
   );
   return (
     viewCase: viewCase,

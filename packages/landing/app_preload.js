@@ -105,19 +105,14 @@ async function runPreload(track) {
   const cacheName = `tentura-app-assets-${manifest.version}`;
   scheduleIdle(() => {
     warmAssets(urls, cacheName)
-      .then(() => {
-        track('app_preload_done', {
-          version: manifest.version,
-          assets: urls.length,
-        });
-      })
+      .then(() => track('app_preload_done'))
       .catch(() => {});
   });
 }
 
 /**
  * Fire-and-forget app asset warmup. Never throws; safe to call before preview fetch.
- * @param {{ env?: object, track?: (name: string, data?: object) => void }} opts
+ * @param {{ env?: object, track?: (name: string) => void }} opts
  */
 export function startAppPreload({ env = {}, track = () => {} } = {}) {
   const connection =
@@ -126,11 +121,7 @@ export function startAppPreload({ env = {}, track = () => {} } = {}) {
       : null;
 
   if (!shouldPreloadAppAssets({ env, connection })) {
-    track('app_preload_skipped', {
-      inApp: Boolean(env.inApp),
-      saveData: connection?.saveData === true,
-      effectiveType: connection?.effectiveType ?? null,
-    });
+    track('app_preload_skipped');
     return;
   }
 

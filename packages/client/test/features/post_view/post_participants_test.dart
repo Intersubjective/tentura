@@ -7,21 +7,26 @@
 // UI copy is asserted verbatim in Russian (docs/plans/post-ux-mockups.md, M5).
 
 import 'package:auto_route/auto_route.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
 
+import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon_participant.dart';
 import 'package:tentura/domain/entity/beacon_room_consts.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/forward/domain/entity/forward_edge.dart';
+import 'package:tentura/features/people_tags/ui/widget/person_menu.dart';
 import 'package:tentura/features/post_view/ui/widget/post_participants_list.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/fake_app_navigator.dart';
+import '../../support/person_list_row_expectations.dart';
 import '../../support/phone_surface.dart';
+import '../../support/typography_expectations.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 
 const _postId = 'Bpostparticipants01';
@@ -161,7 +166,9 @@ Future<_Harness> _pump(
   List<BeaconParticipant>? participants,
   List<ForwardEdge>? forwardEdges,
   bool canInvite = true,
+  bool peopleTagsEnabled = kPeopleTagsEnabled,
   Size surface = const Size(420, 1000),
+  TextScaler textScaler = TextScaler.noScaling,
 }) async {
   final router = _RecordingRouter();
   final effects = FakeUiEffectPort();
@@ -185,7 +192,7 @@ Future<_Harness> _pump(
         supportedLocales: L10n.supportedLocales,
         locale: locale,
         home: MediaQuery(
-          data: MediaQueryData(size: surface),
+          data: MediaQueryData(size: surface, textScaler: textScaler),
           child: TenturaResponsiveScope(
             child: BlocProvider<ScreenCubit>(
               create: (_) => ScreenCubit(effects),
@@ -197,6 +204,7 @@ Future<_Harness> _pump(
                     forwardEdges: forwardEdges ?? _edges(),
                     onForwardsGraph: () => harness.graphTaps++,
                     onInvite: canInvite ? () => harness.inviteTaps++ : null,
+                    peopleTagsEnabled: peopleTagsEnabled,
                   ),
                 ),
               ),
@@ -211,13 +219,149 @@ Future<_Harness> _pump(
 }
 
 void main() {
+  group('Post Details:', () {
+    testWidgets(
+      'People hides the group eyebrow only when everyone has opened the Post',
+      (tester) async {
+        await _pump(tester, locale: const Locale('en'));
+        expect(find.text('IN THE POST · 5'), findsOneWidget);
+        expect(find.text('NOT OPENED YET · 2'), findsOneWidget);
+        expect(find.text('Катя'), findsOneWidget);
+        await _pump(
+          tester,
+          locale: const Locale('en'),
+          participants: [
+            for (final p in _participants()) p.copyWith(opened: true),
+          ],
+        );
+        expect(find.text('Катя'), findsOneWidget);
+        expect(find.textContaining('NOT OPENED YET'), findsNothing);
+        expect(find.textContaining('IN THE POST'), findsNothing);
+      },
+    );
+
+    for (final (code, you, author) in [
+      ('en', 'You', 'Author'),
+      ('ru', 'Вы', 'Автор'),
+    ]) {
+      testWidgets(
+        'People rows are at least 56 px tall and capitalize the author role ($code)',
+        (tester) async {
+          await _pump(tester, locale: Locale(code));
+          expect(
+            find.descendant(
+              of: find.widgetWithText(TenturaListRow, 'Олег'),
+              matching: find.text(author),
+            ),
+            findsOneWidget,
+          );
+          for (final name in [
+            'Олег',
+            'Мария',
+            'Дима',
+            'Света',
+            you,
+            'Катя',
+            'Павел',
+          ]) {
+            final row = find.widgetWithText(TenturaListRow, name);
+            expect(row, findsOneWidget);
+            expect(
+              tester.getSize(row).height,
+              greaterThanOrEqualTo(56),
+              reason: name,
+            );
+          }
+        },
+      );
+    }
+  });
+
+  testWidgets('person list row fits a scaled compact Post and keeps its menu', (
+    tester,
+  ) async {
+    await tester.runAsync(loadBundledBodyFont);
+    final h = await _pump(
+      tester,
+      surface: personRowPhone,
+      textScaler: personRowTextScaler,
+      canInvite: false,
+      peopleTagsEnabled: true,
+      participants: [
+        _participant(
+          'Umaria',
+          longRussianPersonName,
+          lastSeenRoomAt: _seenAt,
+          broughtByName: 'Владимир Александрович',
+          broughtHow: BeaconParticipantBroughtHow.invite,
+        ),
+      ],
+    );
+
+    final title = find.text(longRussianPersonName);
+    final row = find.ancestor(of: title, matching: personRowType('_PersonRow'));
+    expect(row, findsOneWidget);
+    final avatar = find.descendant(
+      of: row,
+      matching: find.byType(TenturaAvatar),
+    );
+    final tt = tester.element(title).tt;
+    expect(
+      tester.getTopLeft(avatar).dx - tester.getTopLeft(row).dx,
+      tt.screenHPadding,
+    );
+    expect(
+      tester.getTopLeft(title).dx - tester.getTopRight(avatar).dx,
+      tt.avatarTextGap,
+    );
+    expect(tester.takeException(), isNull);
+
+    final menuItem = find.text(
+      lookupL10n(const Locale('ru')).peopleTagsAddToTag,
+    );
+    final menuButton = find.descendant(
+      of: row,
+      matching: find.byType(PersonMenuButton),
+    );
+    for (final open in <Future<void> Function()>[
+      () => tester.longPress(title),
+      () => tester.tap(
+        title,
+        kind: PointerDeviceKind.mouse,
+        buttons: kSecondaryMouseButton,
+      ),
+      () => tester.tap(menuButton),
+    ]) {
+      await open();
+      await tester.pumpAndSettle();
+      expect(menuItem, findsOneWidget);
+      Navigator.of(tester.element(menuItem)).pop();
+      await tester.pumpAndSettle();
+    }
+
+    await tester.tap(title);
+    expect(h.navigator.intents, [
+      const NavIntent('openProfile', {'id': 'Umaria'}),
+    ]);
+    final sharedRow = sharedPersonRow(row);
+    expect(sharedRow, findsExactly(1));
+    expect(
+      find.descendant(
+        of: sharedRow,
+        matching: find.ancestor(of: title, matching: find.byType(InkWell)),
+      ),
+      findsExactly(1),
+    );
+  });
+
   group('Post participants screen', () {
     testWidgets('titles the screen with everyone who is in or invited', (
       tester,
     ) async {
       await _pump(tester);
 
-      expect(find.text('Участники · 7'), findsOneWidget);
+      expect(find.widgetWithText(TenturaSectionHeader, 'Люди'), findsOneWidget);
+      expect(find.widgetWithText(TenturaCountBadge, '7'), findsOneWidget);
     });
 
     testWidgets('counts and lists the members in the conversation', (
@@ -236,7 +380,7 @@ void main() {
     ) async {
       final h = await _pump(tester);
 
-      expect(h.hasSubtitleFor('Олег', find.text('автор')), isTrue);
+      expect(h.hasSubtitleFor('Олег', find.text('Автор')), isTrue);
       expect(find.text('Вы'), findsOneWidget);
       expect(find.text(_viewer.displayName), findsNothing);
     });
@@ -325,7 +469,8 @@ void main() {
         ],
       );
 
-      expect(find.text('В ПОСТЕ · 2'), findsOneWidget);
+      expect(find.textContaining('В ПОСТЕ'), findsNothing);
+      expect(find.widgetWithText(TenturaCountBadge, '2'), findsOneWidget);
       expect(find.textContaining('ЕЩЁ НЕ ОТКРЫЛИ'), findsNothing);
     });
 
@@ -428,7 +573,11 @@ void main() {
         final h = await _pump(tester, surface: kPhoneSurface);
 
         expect(tester.takeException(), isNull);
-        expect(find.text('Участники · 7'), findsOneWidget);
+        expect(
+          find.widgetWithText(TenturaSectionHeader, 'Люди'),
+          findsOneWidget,
+        );
+        expect(find.widgetWithText(TenturaCountBadge, '7'), findsOneWidget);
         expect(find.text('В ПОСТЕ · 5'), findsOneWidget);
         expect(h.hasSubtitleFor('Света', find.text('через Мария')), isTrue);
         expect(find.byType(Switch), findsNothing);

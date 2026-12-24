@@ -9,11 +9,13 @@ class FactAddMenuButton extends StatelessWidget {
   const FactAddMenuButton({
     required this.onNewFact,
     required this.onPickFromAvailable,
+    this.compact = false,
     super.key,
   });
 
   final VoidCallback onNewFact;
   final VoidCallback onPickFromAvailable;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -31,12 +33,15 @@ class FactAddMenuButton extends StatelessWidget {
           child: Text(l10n.beaconFactsAddMenuPick),
         ),
       ],
-      builder: (context, controller, _) => TenturaCommandButton(
-        key: TestIds.key(TestIds.beaconFactsAdd),
-        label: l10n.beaconFactsAddFact,
-        onPressed: () =>
-            controller.isOpen ? controller.close() : controller.open(),
-      ),
+      builder: (context, controller, _) {
+        final key = TestIds.key(TestIds.beaconFactsAdd);
+        void toggle() =>
+            controller.isOpen ? controller.close() : controller.open();
+        final label = l10n.beaconFactsAddFact;
+        return compact
+            ? TextButton(key: key, onPressed: toggle, child: Text(label))
+            : TenturaCommandButton(key: key, label: label, onPressed: toggle);
+      },
     );
   }
 }

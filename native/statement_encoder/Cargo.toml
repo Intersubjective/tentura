@@ -1,0 +1,21 @@
+[package]
+name = "statement_encoder"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "api-31"] }
+# Link the provisioned 1.32 CPU library instead of downloading ort's default.
+ort-sys = { version = "=2.0.0-rc.15", default-features = false, features = ["disable-linking"] }
+tokenizers = { version = "0.23.2", default-features = false, features = ["fancy-regex"] }
+
+[build-dependencies]
+serde_json = "1"
+
+[dev-dependencies]
+serde_json = "1"
+tempfile = "3"

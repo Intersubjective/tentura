@@ -49,7 +49,10 @@ void main() {
   for (final (locale, size, name) in _cases) {
     final l10n = lookupL10n(locale);
 
-    for (final label in [l10n.updatesMarkAllSeen, l10n.inboxDismissAll]) {
+    for (final label in [
+      l10n.updatesMarkAllSeen,
+      l10n.inboxDismissAllMenuItem,
+    ]) {
       testWidgets('$name: disabled «$label» does not look enabled', (
         tester,
       ) async {

@@ -25,10 +25,15 @@ abstract class ContactImportRow with _$ContactImportRow {
 
   bool get needsEditor => source.name.runes.length < kTitleMinLength;
   bool get created => outcome is PhantomImportCreated;
+
   String get importName => String.fromCharCodes(
     name.trim().runes.take(kTitleMaxLength),
   ).trimRight();
   bool get hasValidName => importName.runes.length >= kTitleMinLength;
+
+  bool matches(String query) =>
+      foldName(name).contains(query) ||
+      source.emails.any((email) => foldName(email).contains(query));
 }
 
 @freezed
@@ -44,8 +49,10 @@ abstract class ContactImportState with _$ContactImportState {
 
   const ContactImportState._();
 
+  bool get hasPhotos => rows.any((row) => row.source.photoBytes != null);
   bool get busy => status == ContactImportStatus.importing;
   bool get canEdit => status == ContactImportStatus.ready;
+  bool get canChangePhoto => canEdit && hasPhotos;
   bool get showFailure =>
       status == ContactImportStatus.retry ||
       (canEdit && rows.any((row) => row.outcome is PhantomImportRetryable));
@@ -57,17 +64,29 @@ abstract class ContactImportState with _$ContactImportState {
 }
 
 final class ContactImportCubit extends Cubit<ContactImportState> {
-  ContactImportCubit(this._import, List<ImportedContact> contacts)
-    : super(
-        ContactImportState(
-          rows: [
-            for (final contact in contacts)
-              ContactImportRow(source: contact, name: contact.name),
-          ],
-        ),
-      );
+  ContactImportCubit(
+    this._import,
+    List<ImportedContact> contacts, {
+    Iterable<String> namesOnMap = const [],
+  }) : _namesOnMap = namesOnMap.map(ContactImportRow.foldName).toSet(),
+       super(
+         ContactImportState(
+           rows: [
+             for (final contact in contacts)
+               ContactImportRow(source: contact, name: contact.name),
+           ],
+         ),
+       );
 
   final ContactImportCase _import;
+  final Set<String> _namesOnMap;
+
+  // The server matches contacts with email by address. A name match alone
+  // must not prevent sending a namesake for that check.
+  bool isOnMap(ContactImportRow row) =>
+      row.created ||
+      (row.source.emails.isEmpty &&
+          _namesOnMap.contains(ContactImportRow.foldName(row.name)));
 
   Future<void> loadLimits() async {
     try {
@@ -82,15 +101,17 @@ final class ContactImportCubit extends Cubit<ContactImportState> {
       emit(state.copyWith(query: ContactImportRow.foldName(query)));
 
   void setUsePhoto(bool value) {
-    if (state.canEdit) emit(state.copyWith(usePhoto: value));
+    if (state.canChangePhoto) emit(state.copyWith(usePhoto: value));
   }
 
   void setKeepContacts(bool value) {
     if (state.canEdit) emit(state.copyWith(keepContacts: value));
   }
 
-  void select(int index, {required bool selected}) =>
-      _update(index, state.rows[index].copyWith(selected: selected));
+  void select(int index, {required bool selected}) {
+    final row = state.rows[index];
+    if (!isOnMap(row)) _update(index, row.copyWith(selected: selected));
+  }
 
   void rename(int index, String name) =>
       _update(index, state.rows[index].copyWith(name: name, outcome: null));
@@ -98,7 +119,7 @@ final class ContactImportCubit extends Cubit<ContactImportState> {
   void _update(int index, ContactImportRow row) {
     if (!state.canEdit || state.rows[index].created) return;
     final rows = [...state.rows];
-    rows[index] = row;
+    rows[index] = isOnMap(row) ? row.copyWith(selected: false) : row;
     emit(state.copyWith(rows: rows));
   }
 

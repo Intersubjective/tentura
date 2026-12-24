@@ -37,7 +37,9 @@ final class UserAvailabilityCase extends UseCaseBase {
     DateTime? now,
   }) async {
     final todayUtc = todayUtcFrom(now ?? DateTime.timestamp());
-    _validateResumeOn(resumeOn, todayUtc);
+    if (resumeOnProblem(resumeOn, todayUtc) case final problem?) {
+      throw ArgumentError.value(resumeOn, 'resumeOn', problem);
+    }
     await _repository.pause(userId: userId, resumeOn: resumeOn);
   }
 
@@ -49,32 +51,18 @@ final class UserAvailabilityCase extends UseCaseBase {
     await _repository.cleanupExpired(todayUtc);
   }
 
-  void _validateResumeOn(DateTime resumeOn, DateTime todayUtc) {
-    if (!isUtcCalendarDate(resumeOn)) {
-      throw ArgumentError.value(
-        resumeOn,
-        'resumeOn',
-        'must be a UTC calendar date',
-      );
-    }
-    if (!resumeOn.isAfter(todayUtc)) {
-      throw ArgumentError.value(
-        resumeOn,
-        'resumeOn',
-        'must be after todayUtc',
-      );
-    }
+  /// Why an account cannot pause until [resumeOn], or null when it can.
+  static String? resumeOnProblem(DateTime resumeOn, DateTime todayUtc) {
+    if (!isUtcCalendarDate(resumeOn)) return 'must be a UTC calendar date';
+    if (!resumeOn.isAfter(todayUtc)) return 'must be after todayUtc';
     final maxResumeOn = DateTime.utc(
       todayUtc.year,
       todayUtc.month,
       todayUtc.day + maxPauseHorizonDays,
     );
     if (resumeOn.isAfter(maxResumeOn)) {
-      throw ArgumentError.value(
-        resumeOn,
-        'resumeOn',
-        'must be at most $maxPauseHorizonDays calendar days after todayUtc',
-      );
+      return 'must be at most $maxPauseHorizonDays calendar days after todayUtc';
     }
+    return null;
   }
 }

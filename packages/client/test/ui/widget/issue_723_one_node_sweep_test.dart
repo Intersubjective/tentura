@@ -204,6 +204,18 @@ void main() {
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
 
+    final l10n = lookupL10n(const Locale('en'));
+    final primary = find.byKey(
+      TestIds.key(TestIds.beaconHudMarkEnoughHelpConfirm),
+    );
+    final cancel = find.widgetWithText(TextButton, l10n.buttonCancel);
+    expect(tester.getCenter(cancel).dy, tester.getCenter(primary).dy);
+    expect(
+      tester.getSize(primary).width,
+      greaterThan(tester.getSize(cancel).width),
+    );
+    expect(find.text(l10n.beaconHudConfirmChangeLaterInStatus), findsOneWidget);
+
     _expectOneNode(TestIds.beaconHudMarkEnoughHelpConfirm, 'Mark enough help');
     tester.semantics.tap(
       find.semantics.byPredicate(

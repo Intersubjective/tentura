@@ -117,19 +117,27 @@ class AbortableGraphqlHttpClient extends http.BaseClient {
   Future<http.StreamedResponse> send(http.BaseRequest request) {
     final cancellation = FetchCancellation.current;
     cancellation?.check();
+    final requestAbort = switch (request) {
+      http.Abortable(:final abortTrigger) => abortTrigger,
+      _ => null,
+    };
+    final fetchAbort = cancellation?.abortTrigger;
+    final abort = requestAbort != null && fetchAbort != null
+        ? Future.any([requestAbort, fetchAbort])
+        : requestAbort ?? fetchAbort;
     final http.BaseRequest abortable;
     if (request is http.Request) {
       abortable = http.AbortableRequest(
         request.method,
         request.url,
-        abortTrigger: cancellation?.abortTrigger,
+        abortTrigger: abort,
       )..bodyBytes = request.bodyBytes;
     } else if (request is http.MultipartRequest) {
       abortable =
           http.AbortableMultipartRequest(
               request.method,
               request.url,
-              abortTrigger: cancellation?.abortTrigger,
+              abortTrigger: abort,
             )
             ..fields.addAll(request.fields)
             ..files.addAll(request.files);
@@ -149,7 +157,7 @@ class AbortableGraphqlHttpClient extends http.BaseClient {
   ) async {
     final response = await http.Response.fromStream(streamed);
     final code = response.statusCode;
-    if (code >= 200 && code < 300 && response.bodyBytes.isEmpty) {
+    if (response.bodyBytes.isEmpty) {
       throw HttpResponseEmptyException(code);
     }
     return http.StreamedResponse(

@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 
 import 'package:tentura_server/utils/id.dart';
@@ -5,6 +6,19 @@ import 'package:tentura_server/utils/id.dart';
 import 'user_entity.dart';
 
 part 'invitation_entity.freezed.dart';
+
+/// Direct registrations visible to the reader, with recorded edge times.
+typedef InviteePage = ({int total, List<({String id, DateTime at})> items});
+
+/// Owner-only projection for pending and accepted invitation pages.
+typedef OwnerInvitation = ({
+  String id,
+  String? name,
+  DateTime created,
+  String? invitedId,
+  DateTime? acceptedAt,
+  String? phantomId,
+});
 
 @freezed
 abstract class InvitationEntity with _$InvitationEntity {
@@ -39,7 +53,7 @@ abstract class InvitationEntity with _$InvitationEntity {
     required DateTime createdAt,
     required String? phantomId,
     required Duration ttl,
-  }) => phantomId == null && createdAt.add(ttl).isBefore(DateTime.timestamp());
+  }) => phantomId == null && createdAt.add(ttl).isBefore(clock.now());
 
   Map<String, Object?> get asMap => {
     'id': id,

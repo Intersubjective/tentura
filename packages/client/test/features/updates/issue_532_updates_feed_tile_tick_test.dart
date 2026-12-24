@@ -73,11 +73,11 @@ void main() {
     tester,
   ) async {
     await _pump(tester);
-    expect(find.text('now'), findsOneWidget);
+    expect(find.text('Just now'), findsOneWidget);
 
     await advance(tester, const Duration(minutes: 2));
-    expect(find.text('now'), findsNothing);
-    expect(find.text('2m'), findsOneWidget);
+    expect(find.text('Just now'), findsNothing);
+    expect(find.text('2m ago'), findsOneWidget);
   });
 
   testWidgets('an Activity row age and its spoken form keep counting', (

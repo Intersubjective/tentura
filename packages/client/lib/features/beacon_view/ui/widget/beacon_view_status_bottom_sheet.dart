@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'package:auto_route/auto_route.dart';
-import 'package:intl/intl.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'package:flutter/material.dart';
@@ -8,8 +7,6 @@ import 'package:flutter/material.dart';
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon.dart';
-import 'package:tentura/features/beacon/ui/sheet/beacon_close_confirm_sheet.dart';
-import 'package:tentura/features/beacon_create/ui/dialog/beacon_publish_dialog.dart';
 import 'package:tentura/features/beacon_view/ui/dialog/decline_remaining_offers_flow.dart';
 import 'package:tentura/features/beacon_view/domain/beacon_status_menu.dart';
 import 'package:tentura/features/beacon_view/domain/beacon_status_menu_presenter.dart';
@@ -20,6 +17,7 @@ import 'package:tentura/features/beacon_view/ui/widget/beacon_view_app_bar_overf
     show beaconViewOpenClosureReview, beaconViewRunAuthorCloseSheet;
 import 'package:tentura/features/closure/domain/entity/closure_state.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/util/date_format.dart';
 import 'package:tentura/ui/test_ids.dart';
 
 Future<void> showBeaconViewUpdateStatusSheet(
@@ -71,44 +69,9 @@ Future<void> showBeaconViewUpdateStatusSheet(
           bloc: beaconViewCubit,
           builder: (context, liveState) {
             final isLoading = liveState.isLoading;
-            return Column(
-              mainAxisSize: MainAxisSize.min,
+            final content = Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    tt.screenHPadding,
-                    tt.tightGap * 2,
-                    tt.screenHPadding,
-                    tt.tightGap,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              l10n.beaconStatusSheetTitle,
-                              style: Theme.of(ctx).textTheme.titleSmall,
-                            ),
-                          ),
-                          // A way out besides the scrim (#444).
-                          IconButton(
-                            tooltip: l10n.buttonClose,
-                            onPressed: () => Navigator.of(ctx).pop(),
-                            icon: Icon(Icons.close, size: tt.iconSize),
-                          ),
-                        ],
-                      ),
-                      SizedBox(height: tt.tightGap),
-                      Text(
-                        l10n.beaconStatusSheetAdvancedHint,
-                        style: TenturaText.bodySmall(scheme.onSurfaceVariant),
-                      ),
-                    ],
-                  ),
-                ),
                 for (final row in rows)
                   BeaconStatusMenuRowTile(
                     row: row,
@@ -162,6 +125,14 @@ Future<void> showBeaconViewUpdateStatusSheet(
                 SizedBox(height: tt.rowGap),
               ],
             );
+            return TenturaSheetBody(
+              padding: EdgeInsets.zero,
+              header: TenturaSheetHeader(
+                title: l10n.beaconStatusSheetTitle,
+                subtitle: l10n.beaconStatusSheetAdvancedHint,
+              ),
+              child: content,
+            );
           },
         ),
       );
@@ -210,9 +181,7 @@ class BeaconStatusMenuRowTile extends StatelessWidget {
         ? null
         : [
             l10n.beaconFinalCheckEndsAt(
-              DateFormat.MMMd(
-                l10n.localeName,
-              ).add_Hm().format(closure.closesAt.toLocal()),
+              formatShortDateTime(closure.closesAt, locale: l10n.localeName),
             ),
             if (showExtensions && closure.extensionsUsed >= _maxExtensions)
               l10n.beaconFinalCheckNoExtensionsLeft
@@ -308,7 +277,14 @@ Future<void> beaconViewDispatchStatusMenuAction(
       return;
     case BeaconStatusMenuAction.publish:
       if (!context.mounted) return;
-      final ok = await BeaconPublishDialog.show(context);
+      final ok = await TenturaConfirmDialog.show(
+        context: context,
+        title: l10n.confirmBeaconPublishing,
+        content: l10n.confirmBeaconPublishingHint,
+        useRootNavigator: true,
+        confirmLabel: l10n.buttonYes,
+        cancelLabel: l10n.buttonCancel,
+      );
       if (ok == true && context.mounted) {
         await cubit.publishBeacon();
       }
@@ -319,22 +295,13 @@ Future<void> beaconViewDispatchStatusMenuAction(
     case BeaconStatusMenuAction.setCoordinationMoreHelp:
       if (state.beacon.status == BeaconStatus.reviewOpen) {
         if (!context.mounted) return;
-        final ok = await showAdaptiveDialog<bool>(
+        final ok = await TenturaConfirmDialog.show(
           context: context,
-          builder: (ctx) => AlertDialog.adaptive(
-            title: Text(l10n.beaconNeedsMoreHelpRevertTitle),
-            content: Text(l10n.beaconNeedsMoreHelpRevertBody),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(ctx).pop(true),
-                child: Text(l10n.beaconNeedsMoreHelpRevertConfirm),
-              ),
-              TextButton(
-                onPressed: () => Navigator.of(ctx).pop(false),
-                child: Text(l10n.buttonCancel),
-              ),
-            ],
-          ),
+          title: l10n.beaconNeedsMoreHelpRevertTitle,
+          content: l10n.beaconNeedsMoreHelpRevertBody,
+          cancelLabel: l10n.buttonCancel,
+          confirmLabel: l10n.beaconNeedsMoreHelpRevertConfirm,
+          useRootNavigator: true,
         );
         if (ok != true) return;
       }
@@ -347,38 +314,18 @@ Future<void> beaconViewDispatchStatusMenuAction(
         await beaconViewOfferDeclineRemainingOffers(context, cubit);
       }
     case BeaconStatusMenuAction.startWrappingUp:
-      if (!context.mounted) return;
-      await _runCloseFlow(
-        context,
-        cubit: cubit,
-        expectedRequiresReviewWindow: true,
-        onOpenPeopleTab: onOpenPeopleTab,
-        onOpenGeneralThread: onOpenGeneralThread,
-      );
     case BeaconStatusMenuAction.closeDirect:
-      if (!context.mounted) return;
-      await _runCloseFlow(
-        context,
+    case BeaconStatusMenuAction.closeWithoutFinalCheck:
+      await beaconViewRunAuthorCloseSheet(
+        context: context,
         cubit: cubit,
-        expectedRequiresReviewWindow: false,
         onOpenPeopleTab: onOpenPeopleTab,
         onOpenGeneralThread: onOpenGeneralThread,
       );
     case BeaconStatusMenuAction.closeNow:
       if (!context.mounted) return;
-      final confirmed = await showBeaconCloseNowConfirmSheet(
-        context: context,
-      );
+      final confirmed = await showBeaconCloseNowConfirmSheet(context: context);
       if (confirmed) await cubit.closeBeaconNow();
-    case BeaconStatusMenuAction.closeWithoutFinalCheck:
-      if (!context.mounted) return;
-      await beaconViewRunAuthorCloseSheet(
-        context: context,
-        cubit: cubit,
-        l10n: l10n,
-        onOpenPeopleTab: onOpenPeopleTab ?? () {},
-        onOpenGeneralThread: onOpenGeneralThread ?? () {},
-      );
     case BeaconStatusMenuAction.extendReview:
       await cubit.extendReview();
     case BeaconStatusMenuAction.openReview:
@@ -392,72 +339,17 @@ Future<void> beaconViewDispatchStatusMenuAction(
       if (ok) await cubit.reopenBeacon();
     case BeaconStatusMenuAction.cancel:
       if (!context.mounted) return;
-      final ok = await showAdaptiveDialog<bool>(
+      final ok = await TenturaConfirmDialog.show(
         context: context,
-        builder: (ctx) => AlertDialog.adaptive(
-          title: Text(l10n.beaconStatusCancelTitle),
-          content: Text(l10n.beaconStatusCancelBody),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: Text(l10n.buttonCancel),
-            ),
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(true),
-              style: TextButton.styleFrom(
-                foregroundColor: Theme.of(ctx).colorScheme.error,
-              ),
-              child: Text(l10n.beaconStatusCancelConfirm),
-            ),
-          ],
-        ),
+        title: l10n.beaconStatusCancelTitle,
+        content: l10n.beaconStatusCancelBody,
+        cancelLabel: l10n.buttonCancel,
+        confirmLabel: l10n.beaconStatusCancelConfirm,
+        destructive: true,
+        useRootNavigator: true,
       );
       if (ok == true) {
         await cubit.cancelBeacon();
       }
   }
-}
-
-Future<void> _runCloseFlow(
-  BuildContext context, {
-  required BeaconViewCubit cubit,
-  required bool expectedRequiresReviewWindow,
-  VoidCallback? onOpenPeopleTab,
-  VoidCallback? onOpenGeneralThread,
-}) async {
-  if (!closeReviewWindowExpectationKnown(cubit.state)) return;
-  var summary = buildClosureConfirmationSummary(cubit.state);
-
-  Future<bool> attemptClose(bool expected) async {
-    final result = await cubit.closeBeacon(
-      expectedRequiresReviewWindow: expected,
-    );
-    if (!context.mounted || result == null) return false;
-    if (result.branchMismatch) {
-      if (!context.mounted) return false;
-      summary = buildClosureConfirmationSummary(cubit.state);
-      return showBeaconCloseConfirmSheet(
-        context: context,
-        summary: summary,
-        isLoading: cubit.state.isLoading,
-        onCloseBeacon: attemptClose,
-        onOpenPeople: onOpenPeopleTab ?? () {},
-        onResolveRoom: cubit.state.canNavigateBeaconRoom
-            ? onOpenGeneralThread
-            : null,
-      );
-    }
-    return true;
-  }
-
-  await showBeaconCloseConfirmSheet(
-    context: context,
-    summary: summary,
-    isLoading: cubit.state.isLoading,
-    onCloseBeacon: attemptClose,
-    onOpenPeople: onOpenPeopleTab ?? () {},
-    onResolveRoom: cubit.state.canNavigateBeaconRoom
-        ? onOpenGeneralThread
-        : null,
-  );
 }

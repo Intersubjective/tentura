@@ -11,7 +11,7 @@ import 'package:tentura_server/api/controllers/graphql/input/_input_types.dart';
 import 'package:tentura_server/api/controllers/graphql/query/query_post.dart';
 import 'package:tentura_server/api/controllers/graphql/query/query_beacon_room.dart';
 import 'package:tentura_server/consts.dart'
-    show kAvatarPlaceholderUrl, kImageExt, kImageServer, kImagesPath;
+    show kAvatarPlaceholderUrl, kImageExt, kPathImageDownload;
 import 'package:tentura_server/data/database/tentura_db.dart'
     hide isNotNull, isNull;
 import 'package:tentura_server/data/repository/beacon_repository.dart';
@@ -48,7 +48,7 @@ const _post = 'BsumMembers01';
 const _avatar = '00112233-4455-6677-8899-aabbccddeeff';
 
 String _avatarFor(String id) => id == _writer
-    ? '$kImageServer/$kImagesPath/$_writer/$_avatar.$kImageExt'
+    ? '$kPathImageDownload/$_writer/$_avatar.$kImageExt'
     : kAvatarPlaceholderUrl;
 const _members = [_bob, _seen, _inviter, _writer, _idle];
 
@@ -423,6 +423,58 @@ Future<void> main() async {
         }
       });
     }
+
+    test(
+      'GraphQL counts visible replies independently of unread messages',
+      () async {
+        final graphQL = GraphQL(
+          GraphQLSchema(
+            queryType: GraphQLObjectType('Query', null)
+              ..fields.addAll(query.all),
+          ),
+        );
+        await writer.execute('''
+        INSERT INTO public.beacon_room_seen (user_id, beacon_id, last_seen_at)
+        VALUES ('$_author', '$_post', '2030-01-06Z')
+      ''');
+
+        Future<void> expectReplies(int count) async {
+          final row = {'id': _post, 'replyCount': count, 'unreadCount': 0};
+          expect(
+            await graphQL.parseAndExecute(
+              '{ myPosts { id replyCount unreadCount } '
+              'postSummary(id: "$_post") { id replyCount unreadCount } }',
+              globalVariables: {
+                kGlobalInputQueryJwt: const JwtEntity(sub: _author),
+              },
+            ),
+            {
+              'myPosts': [row],
+              'postSummary': row,
+            },
+          );
+        }
+
+        // The fixture already contains one read reply and the opening message.
+        await expectReplies(1);
+        await writer.execute('''
+        INSERT INTO public.beacon_room_message
+          (id, beacon_id, author_id, body, system_message_kind, semantic_marker,
+           created_at)
+        VALUES ('MsumReply002', '$_post', '$_author', 'Another reply', NULL,
+                NULL, '2030-01-07Z'),
+               ('MsumNotice01', '$_post', '$_author', 'Notice', 1,
+                NULL, '2030-01-08Z'),
+               ('MsumFactLine1', '$_post', '$_author', 'Fact activity', NULL,
+                2, '2030-01-09Z')
+      ''');
+        await expectReplies(2);
+        await writer.execute(
+          "DELETE FROM public.beacon_room_message WHERE id = 'MsumReply002'",
+        );
+        await expectReplies(1);
+      },
+    );
 
     test('GraphQL serves counts and preview identities to a Post member '
         'and hides the summary from outsiders', () async {

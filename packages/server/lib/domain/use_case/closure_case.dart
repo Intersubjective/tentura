@@ -4,6 +4,8 @@ import 'package:tentura_root/domain/entity/beacon_status_transition.dart';
 
 import 'package:tentura_server/consts/beacon_activity_event_consts.dart';
 import 'package:tentura_server/consts/commitment_consts.dart';
+import 'package:tentura_server/domain/capability/capability_consts.dart';
+import 'package:tentura_server/domain/capability/capability_evidence_models.dart';
 import 'package:tentura_server/domain/closure/author_split.dart';
 import 'package:tentura_server/domain/closure/closure_entities.dart';
 import 'package:tentura_server/domain/closure/closure_outcome.dart';
@@ -17,8 +19,10 @@ import 'package:tentura_server/domain/commitment/commitment_state.dart';
 import 'package:tentura_server/domain/entity/author_invite.dart';
 import 'package:tentura_server/domain/entity/help_offer_entity.dart';
 import 'package:tentura_server/domain/exception.dart';
+import 'package:tentura_server/domain/exception_codes.dart';
 import 'package:tentura_server/domain/policy/beacon_kind_policy.dart';
 import 'package:tentura_server/domain/port/attention_system_settlement_port.dart';
+import 'package:tentura_server/domain/port/beacon_access_guard.dart';
 import 'package:tentura_server/domain/port/beacon_hierarchy_repository_port.dart';
 import 'package:tentura_server/domain/port/beacon_repository_port.dart';
 import 'package:tentura_server/domain/port/closure_finalizer_port.dart';
@@ -52,6 +56,7 @@ final class ClosureCase extends UseCaseBase {
     required super.env,
     required super.logger,
     this._planAttention,
+    BeaconAccessGuard? accessGuard,
   }) : _uow = unitOfWork,
        _repo = closureRepository,
        _beacons = beaconRepository,
@@ -61,7 +66,8 @@ final class ClosureCase extends UseCaseBase {
        _lifecycleEffects = lifecycleEffects,
        _settlement = attentionSystemSettlement,
        _receipts = receipts,
-       _finalizer = finalizer;
+       _finalizer = finalizer,
+       _accessGuard = accessGuard;
 
   final MutatingUnitOfWorkPort _uow;
   final ClosureRepositoryPort _repo;
@@ -74,9 +80,10 @@ final class ClosureCase extends UseCaseBase {
   final ClosureReceiptsPort _receipts;
   final ClosureFinalizerPort _finalizer;
   final PlanAttentionCase? _planAttention;
+  final BeaconAccessGuard? _accessGuard;
 
   static const Duration _window = Duration(days: 7);
-  static const Duration _closeNowGrace = Duration(hours: 48);
+  static const Duration closeNowGrace = Duration(hours: 48);
   static const int _maxExtensions = 2;
   static const int _smallEpisodeSize = 2;
   static const int _minToggleMembers = 3;
@@ -412,7 +419,7 @@ final class ClosureCase extends UseCaseBase {
     final committed = {for (final c in commits) c.voterId};
     final voters = members.where(isVoter).map((m) => m.userId);
     return voters.every(committed.contains) ||
-        !now.isBefore(epoch.openedAt.add(_closeNowGrace));
+        !now.isBefore(epoch.openedAt.add(closeNowGrace));
   }
 
   /// When the 48 h review grace ends, or null when it cannot matter: a small
@@ -423,7 +430,7 @@ final class ClosureCase extends UseCaseBase {
     required ClosureEpoch epoch,
     required List<ClosureMemberRow> members,
   }) => members.length > _smallEpisodeSize && members.any(isVoter)
-      ? epoch.openedAt.add(_closeNowGrace)
+      ? epoch.openedAt.add(closeNowGrace)
       : null;
 
   /// `voter = active_at_open && departure == null` (U49 as amended by #489):
@@ -475,6 +482,83 @@ final class ClosureCase extends UseCaseBase {
           newA: await _setA(beaconId, members),
           beaconId: beaconId,
         ),
+      );
+    },
+  );
+
+  /// ADR 0012 D8/D16/D21: draft selections belong to the evaluator, not
+  /// the author of the outcome. The epoch includes former committers too.
+  Future<void> saveAcknowledgements({
+    required String evaluatorId,
+    required String subjectId,
+    required String beaconId,
+    required int expectedEpoch,
+    required List<String> slugs,
+    ConfirmationAttribution attribution = ConfirmationAttribution.named,
+    bool fitTagLimit = false,
+  }) => _inClosureTx<void>(
+    actorId: evaluatorId,
+    beaconId: beaconId,
+    expectedEpoch: expectedEpoch,
+    body: (_) async {
+      final beacon = await _beacons.getBeaconById(beaconId: beaconId);
+      BeaconKindPolicy.requireRequest(beacon);
+      final members = await _repo.members(
+        beaconId: beaconId,
+        epoch: expectedEpoch,
+      );
+      if (evaluatorId == subjectId ||
+          !members.any((m) => m.userId == subjectId) ||
+          (evaluatorId != beacon.author.id &&
+              !members.any((m) => m.userId == evaluatorId))) {
+        throw const ClosureException.notMember();
+      }
+
+      var selected = slugs.toSet();
+      final candidates = {
+        ...beacon.needs,
+        ...await _helpOffers.fetchActiveHelpTypes(
+          beaconId: beaconId,
+          userId: subjectId,
+        ),
+      };
+      if (!candidates.containsAll(selected)) {
+        throw const ExceptionBase(
+          code: CapabilityExceptionCodes(CapabilityExceptionCode.invalidSlug),
+          description: 'Tag is not a request need or active offer type',
+        );
+      }
+
+      // D12: under the request lock, replace rather than count this
+      // evaluator's old set. Corroboration consumes no additional slot.
+      final others = await _repo.otherAcknowledgementTags(
+        beaconId: beaconId,
+        epoch: expectedEpoch,
+        subjectId: subjectId,
+        evaluatorId: evaluatorId,
+      );
+      if (others.union(selected).length > kCapMaxTagsPerSubjectBeacon) {
+        if (!fitTagLimit) {
+          throw const PayloadTooLargeException(
+            description:
+                'Too many distinct acknowledgement tags for this helper',
+          );
+        }
+        // Finish now uses offer order for new tags, but corroborating an
+        // existing tag never costs a slot. Fit and save under the same lock.
+        final freeSlots = kCapMaxTagsPerSubjectBeacon - others.length;
+        final fittingNewTags = selected.difference(others).take(freeSlots);
+        selected = {...selected.intersection(others), ...fittingNewTags};
+        // Nothing fits: skip this automatic save rather than clear the draft.
+        if (selected.isEmpty) return;
+      }
+      await _repo.replaceAcknowledgements(
+        beaconId: beaconId,
+        epoch: expectedEpoch,
+        subjectId: subjectId,
+        evaluatorId: evaluatorId,
+        slugs: selected,
+        attribution: attribution,
       );
     },
   );
@@ -786,21 +870,30 @@ final class ClosureCase extends UseCaseBase {
         ? ClosureRole.voter
         : ClosureRole.member;
     final isAuthor = role == ClosureRole.author;
+    // Closure membership does not grant access to other helpers' offers.
+    final canReadOtherOffers =
+        await _accessGuard?.canReadInvolvement(
+          beaconId: beaconId,
+          viewerId: viewerId,
+        ) ??
+        false;
 
-    final members = [
-      for (final m in rows)
-        ClosureMemberView(
-          id: m.userId,
-          displayName: m.displayName,
-          avatarId: m.avatarId,
-          notInRequest: m.departure != null || blocked.contains(m.userId),
-          departure: isAuthor
-              ? (m.departure ??
-                        (blocked.contains(m.userId) ? Departure.removed : null))
-                    ?.name
-              : null,
-        ),
-    ];
+    final members = rows.map((m) {
+      final canReadOffer = canReadOtherOffers || m.userId == viewerId;
+      return ClosureMemberView(
+        id: m.userId,
+        displayName: m.displayName,
+        avatarId: m.avatarId,
+        helpTypes: canReadOffer ? m.helpTypes : null,
+        offerText: canReadOffer ? m.offerText : null,
+        notInRequest: m.departure != null || blocked.contains(m.userId),
+        departure: isAuthor
+            ? (m.departure ??
+                      (blocked.contains(m.userId) ? Departure.removed : null))
+                  ?.name
+            : null,
+      );
+    }).toList();
     final myMarks = [
       for (final r in await _repo.marks(beaconId))
         if (r.markerId == viewerId) r.targetId,

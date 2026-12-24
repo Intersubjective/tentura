@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
@@ -83,7 +84,9 @@ void main() {
       expect(
         find.descendant(
           of: find.byType(HowTenturaWorksContent),
-          matching: find.byType(InkWell),
+          matching: find.byWidgetPredicate(
+            (widget) => widget is InkWell && widget.onTap != null,
+          ),
         ),
         findsNothing,
       );
@@ -92,8 +95,13 @@ void main() {
         l10n.myWork,
         l10n.orientationWhereWork,
       );
-      await tester.tap(find.bySemanticsLabel(semanticsLabel));
+      final row = find.bySemanticsLabel(semanticsLabel);
+      final semantics = tester.getSemantics(row).getSemanticsData();
+      expect(semantics.flagsCollection.isButton, isFalse);
+      expect(semantics.hasAction(SemanticsAction.tap), isFalse);
+      await tester.tap(row, warnIfMissed: false);
       await tester.pumpAndSettle();
+      expect(find.byType(HowTenturaWorksContent), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   });

@@ -15,7 +15,6 @@ import 'package:tentura/domain/entity/beacon_people_row.dart';
 import 'package:tentura/domain/entity/beacon_room_consts.dart';
 import 'package:tentura/domain/entity/commitment_stake_state.dart';
 import 'package:tentura/domain/entity/help_offer_end.dart';
-import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/beacon/ui/widget/coordination_ui.dart';
 import 'package:tentura/features/beacon_view/domain/plan_assignable_people.dart';
 import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_cubit.dart';
@@ -24,7 +23,7 @@ import 'package:tentura/features/beacon_view/ui/dialog/help_offer_admission_reas
 import 'package:tentura/features/beacon_view/ui/dialog/help_offer_message_dialog.dart';
 import 'package:tentura/features/beacon_view/ui/dialog/help_offer_role_label_dialog.dart';
 import 'package:tentura/features/beacon_view/ui/util/beacon_accordion_sections.dart';
-import 'package:tentura/features/beacon_view/ui/widget/beacon_view_app_bar_overflow.dart';
+import 'package:tentura/features/beacon_view/ui/dialog/beacon_view_offer_help_flow.dart';
 import 'package:tentura/features/beacon_view/ui/widget/help_offer_tile.dart';
 import 'package:tentura/features/beacon_view/ui/widget/unified_forward_row.dart';
 import 'package:tentura/features/forward/domain/entity/placeholder_forward.dart';
@@ -32,7 +31,6 @@ import 'package:tentura/features/forward/domain/use_case/forward_case.dart';
 import 'package:tentura/features/people_tags/domain/entity/people_tag_suggestion_event.dart';
 import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
 import 'package:tentura/features/people_tags/ui/widget/person_menu.dart';
-import 'package:tentura/features/people_tags/ui/widget/tag_from_participants_button.dart';
 import 'package:tentura/features/people_tags/ui/widget/tag_suggestion_card.dart';
 import 'package:tentura/features/capability/ui/widget/forward_capability_chips.dart';
 import 'package:tentura/features/phantoms/ui/widget/phantom_context_sheet.dart';
@@ -41,6 +39,7 @@ import 'package:tentura/ui/bloc/presence_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/accordion_expansion.dart';
+import 'package:tentura/ui/widget/coordination_participant_lookup.dart';
 import 'package:tentura/ui/widget/focus_flash_highlight.dart';
 import 'package:tentura/ui/widget/offer_accepted_event_subcard.dart';
 import 'package:tentura/ui/widget/self_aware_profile_avatar.dart';
@@ -49,7 +48,7 @@ import 'package:tentura/ui/widget/self_user_highlight.dart';
 /// PageStorage / ExpansionTile id for the People-tab Forwards fold (exclusive by userId).
 const _forwardsFoldId = 'forwards';
 
-class BeaconPeopleTabBody extends StatelessWidget {
+class BeaconPeopleTabBody extends StatefulWidget {
   const BeaconPeopleTabBody({
     required this.state,
     required this.beaconViewCubit,
@@ -74,8 +73,88 @@ class BeaconPeopleTabBody extends StatelessWidget {
   final bool peopleTagsEnabled;
 
   @override
+  State<BeaconPeopleTabBody> createState() => _BeaconPeopleTabBodyState();
+}
+
+class _BeaconPeopleTabBodyState extends State<BeaconPeopleTabBody> {
+  static const _previewCount = 5;
+  final _showAll = <String>{};
+
+  @override
+  void didUpdateWidget(BeaconPeopleTabBody oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.state.beacon.id != widget.state.beacon.id) _showAll.clear();
+  }
+
+  Widget _section({
+    required String id,
+    required String label,
+    required List<Widget> rows,
+    int? count,
+    bool attention = false,
+    bool revealAll = false,
+    Widget? trailing,
+    Widget? beforeRows,
+    Widget? afterRows,
+    Widget Function(Widget)? wrapRows,
+    ValueChanged<bool>? onExpansionChanged,
+  }) {
+    final tt = context.tt;
+    final truncated =
+        rows.length > _previewCount && !revealAll && !_showAll.contains(id);
+    final rowCount = truncated ? _previewCount : rows.length;
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < rowCount; i++) ...[
+          if (i > 0) SizedBox(height: tt.rowGap),
+          rows[i],
+        ],
+        if (truncated)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TenturaTextAction(
+              label: widget.l10n.requestShowAll,
+              minInteractive: true,
+              onPressed: () => setState(() => _showAll.add(id)),
+            ),
+          ),
+      ],
+    );
+    return AccordionExpansionGroup(
+      key: ValueKey(id),
+      accordionMode: false,
+      child: AccordionExpansionTile(
+        id: id,
+        framed: false,
+        initiallyExpanded: true,
+        onExpansionChanged: onExpansionChanged,
+        title: TenturaSectionHeader(
+          label: label,
+          count: count,
+          attentionCount: attention,
+          uppercase: false,
+          trailing: trailing,
+        ),
+        children: [
+          ?beforeRows,
+          if (rowCount > 0) wrapRows?.call(content) ?? content,
+          ?afterRows,
+        ],
+      ),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final state = widget.state;
+    final l10n = widget.l10n;
+    final beaconViewCubit = widget.beaconViewCubit;
+    final peopleTagsEnabled = widget.peopleTagsEnabled;
+    final peopleTabAttentionActive = widget.peopleTabAttentionActive;
+    final focusUserId = widget.focusUserId;
     final theme = Theme.of(context);
+    final tt = context.tt;
     final beacon = state.beacon;
     final focusUid = focusUserId?.trim();
     final hasFocus = focusUid != null && focusUid.isNotEmpty;
@@ -244,13 +323,54 @@ class BeaconPeopleTabBody extends StatelessWidget {
             padding: EdgeInsets.only(bottom: context.tt.rowGap),
           );
 
+    // #533: the team's presence (BeaconViewCubit watches it on every
+    // layout) on the rows, so a phone, which has no header pile, shows who
+    // is here right now.
+    final presence = isObserver ? null : _presenceOf(context);
+    final presenceTeam = {
+      if (beacon.author.id.isNotEmpty) beacon.author.id,
+      for (final p in beacon.admittedHelperUsers) p.id,
+    }..remove(state.myProfile.id);
+
+    Widget withPresence(String userId, Widget Function(bool) build) {
+      if (presence == null || !presenceTeam.contains(userId)) {
+        return build(false);
+      }
+      return BlocSelector<PresenceCubit, Map<String, UserPresenceStatus>, bool>(
+        bloc: presence,
+        selector: (statuses) => statuses[userId] == UserPresenceStatus.online,
+        builder: (_, online) => build(online),
+      );
+    }
+
+    final author = beacon.author;
+    final authorCard = withPresence(
+      author.id,
+      (online) => TenturaTechCard(
+        onTap: () => context.read<ScreenCubit>().showProfile(author.id),
+        child: TenturaListRow(
+          inset: TenturaListRowInset.none,
+          leading: SelfAwareAvatar.medium(
+            profile: author,
+            showAuthorStar: true,
+            isOnline: online,
+          ),
+          title: Text(
+            state.isBeaconMine
+                ? '${l10n.labelYou} · ${l10n.beaconPeopleRoleAuthor}'
+                : author.shownName,
+            style: TenturaText.titleSmall(tt.text),
+          ),
+        ),
+      ),
+    );
+
     if (isObserver) {
       final observerRows = activeHelpersFromAdmittedRoster(
         beacon: beacon,
         admittedHelpers: state.admittedHelperRoster,
-      );
-      // A pending offerer is an observer; it still sees its own offer and
-      // the author-seen footer on it.
+      ).where((row) => !row.isAuthor).toList();
+      // A pending offerer is an observer; they still see their own offer.
       final myOffer = state.helpOffers
           .where((c) => !c.isWithdrawn && c.user.id == state.myProfile.id)
           .firstOrNull;
@@ -258,46 +378,41 @@ class BeaconPeopleTabBody extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ?offerAcceptedEvent,
-          if (myOffer != null) ...[
+          if (myOffer != null)
             HelpOfferTile(
               helpOffer: state.offerOnForwardTrail(myOffer),
               beaconId: beacon.id,
-              beaconAuthor: beacon.author,
-              beaconAuthorId: beacon.author.id,
+              beaconAuthor: author,
+              beaconAuthorId: author.id,
               isMine: true,
             ),
-            const SizedBox(height: 12),
-          ],
-          AccordionExpansionGroup(
-            accordionMode: false,
-            child: AccordionExpansionTile(
-              framed: false,
+          if (observerRows.isNotEmpty)
+            _section(
               id: BeaconPeopleAccordionSection.activeHelpers,
-              initiallyExpanded: true,
-              title: Text(
-                '${l10n.beaconPeopleLensActiveHelpersHeading} '
-                '(${activeHelperCount(observerRows)})',
-                style: theme.textTheme.titleSmall,
-              ),
-              children: [
-                for (var i = 0; i < observerRows.length; i++) ...[
-                  if (i != 0) const SizedBox(height: 12),
+              label: l10n.requestHelpersSection,
+              count: observerRows.length,
+              revealAll:
+                  focusUid != null &&
+                  observerRows
+                      .skip(_previewCount)
+                      .any((row) => row.userId == focusUid),
+              rows: [
+                for (final row in observerRows)
                   focusWrap(
-                    observerRows[i].userId,
+                    row.userId,
                     _ObserverActiveHelperTile(
                       peopleTagsEnabled: peopleTagsEnabled,
-                      row: observerRows[i],
+                      row: row,
                       viewerId: state.myProfile.id,
-                      helpType: offeredHelpType(observerRows[i].userId),
-                      onOpenProfile: () => context
-                          .read<ScreenCubit>()
-                          .showProfile(observerRows[i].userId),
+                      helpType: offeredHelpType(row.userId),
+                      onOpenProfile: () =>
+                          context.read<ScreenCubit>().showProfile(row.userId),
                     ),
                   ),
-                ],
               ],
             ),
-          ),
+          SizedBox(height: tt.rowGap),
+          authorCard,
         ],
       );
     }
@@ -331,11 +446,20 @@ class BeaconPeopleTabBody extends StatelessWidget {
     // shows that state. People sections above stay exclusive among
     // themselves.
     final viewerId = state.myProfile.id;
-    final forwardEdges = state.viewerTrail;
+    final forwardEdges = state.peopleForwardTrail;
+    final preapprovedRecipientIds = {
+      for (final edge in forwardEdges)
+        if (edge.sender.id == beacon.author.id && edge.hasPreapproval)
+          edge.recipient.id,
+    };
+    final preapprovedMemberIds = {
+      for (final row in sections.activeHelpers)
+        if (preapprovedRecipientIds.contains(row.userId)) row.userId,
+    };
     final withdrawn = state.helpOffers
         .where(
           (c) =>
-              _offerEndKind(c) == HelpOfferEndKind.withdrew &&
+              c.endKind == HelpOfferEndKind.withdrew &&
               assignedUserIds.add(c.user.id),
         )
         .toList(growable: false);
@@ -343,14 +467,14 @@ class BeaconPeopleTabBody extends StatelessWidget {
     // is not still "withdrew" (#396).
     final liveOfferUserIds = {
       for (final c in state.helpOffers)
-        if (_offerEndKind(c) == HelpOfferEndKind.none) c.user.id,
+        if (c.endKind == HelpOfferEndKind.none) c.user.id,
     };
     final participationEndedForwardIds = <String>{};
     final declinedForwardIds = <String>{};
     final withdrewForwardIds = <String>{};
     for (final c in state.helpOffers) {
       if (liveOfferUserIds.contains(c.user.id)) continue;
-      switch (_offerEndKind(c)) {
+      switch (c.endKind) {
         case HelpOfferEndKind.participationEnded:
           participationEndedForwardIds.add(c.user.id);
         case HelpOfferEndKind.declined:
@@ -388,28 +512,24 @@ class BeaconPeopleTabBody extends StatelessWidget {
                   p.roomAccess == RoomAccessBits.admitted)
                 BeaconPeopleRow(
                   userId: p.userId,
-                  profile: Profile(id: p.userId, displayName: p.userTitle),
+                  profile: profileForBeaconParticipant(p),
                   participant: p,
                 ),
           ]
         : const <BeaconPeopleRow>[];
 
-    final peopleSections = BeaconPeopleSections(
-      activeHelpers: sections.activeHelpers,
-      willingToHelp: sortDirectForwardUp(sections.willingToHelp),
-      notFitting: sections.notFitting,
-      participationEnded: sections.participationEnded,
-    );
-
+    final pendingOffers = sortDirectForwardUp(sections.willingToHelp);
+    final helperRows = [
+      for (final row in sections.activeHelpers)
+        if (!row.isAuthor) row,
+    ];
     final showWithdrawn = withdrawn.isNotEmpty;
-    final requestedSectionId = peopleTabAttentionActive
-        ? BeaconPeopleAccordionSection.willingToHelp
-        : peopleTabAccordionSectionId(
-            sections: sections,
-            focusUserId: focusUserId,
-            showWithdrawn: showWithdrawn,
-            viewerIsAuthor: state.isAuthorOrSteward,
-          );
+    final requestedSectionId = peopleTabAccordionSectionId(
+      sections: sections,
+      focusUserId: focusUserId,
+      showWithdrawn: showWithdrawn,
+      viewerIsAuthor: state.isAuthorOrSteward,
+    );
 
     /// The offer this People row should render. A live offer wins. An ended
     /// or declined offer is deactivated (`isWithdrawn`) and is still the row
@@ -418,21 +538,12 @@ class BeaconPeopleTabBody extends StatelessWidget {
       TimelineHelpOffer? closed;
       for (final c in state.helpOffers) {
         if (c.user.id != row.userId) continue;
-        final kind = _offerEndKind(c);
+        final kind = c.endKind;
         if (kind == HelpOfferEndKind.none) return c;
         closed ??= c;
       }
       return closed;
     }
-
-    // #533: the team's presence (BeaconViewCubit watches it on every
-    // layout) on the rows, so a phone, which has no header pile, shows who
-    // is here right now.
-    final presence = _presenceOf(context);
-    final presenceTeam = {
-      if (beacon.author.id.isNotEmpty) beacon.author.id,
-      for (final p in beacon.admittedHelperUsers) p.id,
-    }..remove(state.myProfile.id);
 
     HelpOfferTile peopleTileWith(
       BeaconPeopleRow row, {
@@ -443,7 +554,7 @@ class BeaconPeopleTabBody extends StatelessWidget {
       // ended or declined row still renders that offer so the badge can
       // name what happened.
       final hasHelpOffer =
-          shown != null && _offerEndKind(shown) == HelpOfferEndKind.none;
+          shown != null && shown.endKind == HelpOfferEndKind.none;
       final c =
           shown ??
           TimelineHelpOffer(
@@ -478,6 +589,7 @@ class BeaconPeopleTabBody extends StatelessWidget {
         isAuthorView: state.isAuthorOrSteward && !isMine,
         viewerIsAuthor: state.isBeaconMine,
         participant: row.participant,
+        preapproved: preapprovedMemberIds.contains(row.userId),
         showAuthorStar: row.isAuthor,
         hasHelpOffer: hasHelpOffer,
         isOnline: isOnline,
@@ -488,12 +600,8 @@ class BeaconPeopleTabBody extends StatelessWidget {
             : null,
         onDecline: canManageOffer
             ? () async {
-                final reason = await HelpOfferAdmissionReasonDialog.show(
+                final reason = await HelpOfferAdmissionReasonDialog.showDecline(
                   context,
-                  title: l10n.helpOfferDeclineDialogTitle,
-                  hintText: l10n.helpOfferDeclineDialogHint,
-                  submitLabel: l10n.helpOfferAdmissionDecline,
-                  destructive: true,
                 );
                 if (reason != null && context.mounted) {
                   await beaconViewCubit.declineHelpOffer(
@@ -524,10 +632,11 @@ class BeaconPeopleTabBody extends StatelessWidget {
         // one (the author's own card) has nothing to edit or withdraw.
         onEdit: isMine && hasHelpOffer
             ? () async {
-                await beaconViewRunEditHelpOfferDialog(
+                await beaconViewRunOfferHelpDialog(
                   context,
                   beaconViewCubit,
                   l10n,
+                  edit: true,
                 );
               }
             : null,
@@ -570,16 +679,10 @@ class BeaconPeopleTabBody extends StatelessWidget {
       );
     }
 
-    Widget peopleTile(BeaconPeopleRow row) {
-      if (presence == null || !presenceTeam.contains(row.userId)) {
-        return peopleTileWith(row, isOnline: false);
-      }
-      return BlocSelector<PresenceCubit, Map<String, UserPresenceStatus>, bool>(
-        bloc: presence,
-        selector: (s) => s[row.userId] == UserPresenceStatus.online,
-        builder: (_, isOnline) => peopleTileWith(row, isOnline: isOnline),
-      );
-    }
+    Widget peopleTile(BeaconPeopleRow row) => withPresence(
+      row.userId,
+      (online) => peopleTileWith(row, isOnline: online),
+    );
 
     Widget peopleSectionFold({
       required String sectionId,
@@ -605,93 +708,187 @@ class BeaconPeopleTabBody extends StatelessWidget {
       );
     }
 
-    final sectionHeaderStyle = theme.textTheme.titleSmall!.copyWith(
-      color: theme.colorScheme.onSurface,
-    );
-    final tt = context.tt;
-    final graphHit = tt.buttonHeight < kMinInteractiveDimension
-        ? kMinInteractiveDimension
-        : tt.buttonHeight;
-
+    final sectionHeaderStyle = theme.textTheme.titleSmall;
     final placeholderForwards = state.pendingPlaceholderForwards;
-    final forwardsTitle = state.forwardsLoaded
-        ? '${l10n.labelForwards} (${state.forwardRowCount})'
-        : l10n.labelForwards;
-
-    final List<Widget> forwardsChildren;
-    if (state.forwardsLoading) {
-      forwardsChildren = const [
-        Center(
-          child: Padding(
-            padding: kPaddingSmallV,
-            child: TenturaCircularProgress(adaptive: true),
-          ),
+    final forwardRows = <Widget>[
+      for (final row in placeholderForwards)
+        _PlaceholderForwardRow(
+          row: row,
+          beaconId: beacon.id,
+          beaconTitle: beacon.title,
+          canManage: row.senderId == viewerId,
+          key: switch (row) {
+            OfferedPlaceholderForward(:final confirmation?) => ValueKey(
+              confirmation,
+            ),
+            _ => null,
+          },
         ),
-      ];
-    } else if (state.forwardsLoaded) {
-      final edges = forwardEdges;
-      if (edges.isEmpty && placeholderForwards.isEmpty) {
-        forwardsChildren = [
-          Text(
-            l10n.beaconForwardsEmpty,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
+      for (final e in forwardEdges)
+        if (e.sender.id == viewerId)
+          UnifiedForwardRow.outgoing(
+            showSender: false,
+            edge: e,
+            onRevokePreapproval: state.isBeaconMine && e.canRevokePreapproval
+                ? () => unawaited(
+                    beaconViewCubit.revokeForwardPreapproval(e.id),
+                  )
+                : null,
+            viewerUserId: viewerId,
+            helpOffered: state.involvementHelpOfferedIds,
+            watching: state.involvementWatchingIds,
+            onward: state.involvementOnwardForwarderIds,
+            withdrawn: withdrewForwardIds,
+            participationEnded: participationEndedForwardIds,
+            declined: declinedForwardIds,
+            reasonSlugs:
+                state.forwardReasonSlugs['${e.sender.id}__${e.recipient.id}'] ??
+                const [],
+          )
+        else
+          UnifiedForwardRow.inbound(
+            sender: e.sender,
+            note: e.note,
+            preapproved: e.hasPreapproval,
+            viewerUserId: viewerId,
+            reasonSlugs:
+                state.forwardReasonSlugs['${e.sender.id}__${e.recipient.id}'] ??
+                const [],
           ),
-        ];
-      } else {
-        final feedRows = <Widget>[
-          for (final row in placeholderForwards)
-            _PlaceholderForwardRow(
-              row: row,
-              beaconId: beacon.id,
-              beaconTitle: beacon.title,
-              canManage: row.senderId == viewerId,
-              key: switch (row) {
-                OfferedPlaceholderForward(:final confirmation?) => ValueKey(
-                  confirmation,
-                ),
-                _ => null,
-              },
+    ];
+
+    Widget retryNotice(String message, Future<void> Function() retry) =>
+        TenturaNotice(
+          message: message,
+          actionLabel: l10n.myWorkRetry,
+          onAction: () => unawaited(retry()),
+        );
+
+    final forwardNotice = switch (state.forwardsLoad) {
+      ForwardsLoad.failed || ForwardsLoad.lastGood => retryNotice(
+        l10n.requestForwardsReadFailed,
+        beaconViewCubit.loadForwards,
+      ),
+      ForwardsLoad.loading => Center(
+        child: Padding(
+          padding: EdgeInsets.symmetric(vertical: tt.rowGap),
+          child: const TenturaCircularProgress(adaptive: true),
+        ),
+      ),
+      ForwardsLoad.loaded when forwardRows.isEmpty => Text(
+        l10n.beaconForwardsEmpty,
+        style: TenturaText.bodyMedium(tt.textMuted),
+      ),
+      _ => null,
+    };
+    final offerFailure = state.offersRead.error;
+    final membershipFailure = state.membershipRead.error;
+    final showPendingFooter =
+        state.isAuthorOrSteward &&
+        beacon.status.isOpenFamily &&
+        (pendingOffers.isNotEmpty || state.canDeclineRemainingOffers);
+    bool focusBeyondPreview(List<BeaconPeopleRow> rows) =>
+        hasFocus &&
+        rows.skip(_previewCount).any((row) => row.userId == focusUid);
+    final historyFolds = AccordionExpansionGroup(
+      initialExpandedId: requestedSectionId,
+      requestedExpandedId: requestedSectionId,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          peopleSectionFold(
+            sectionId: BeaconPeopleAccordionSection.notFitting,
+            title: l10n.beaconPeopleLensNotFittingHeading,
+            rows: sections.notFitting,
+            initiallyExpanded: false,
+          ),
+          if (sections.notFitting.isNotEmpty &&
+              sections.participationEnded.isNotEmpty)
+            SizedBox(height: tt.rowGap),
+          peopleSectionFold(
+            sectionId: BeaconPeopleAccordionSection.participationEnded,
+            title: l10n.beaconPeopleLensParticipationEndedHeading,
+            rows: sections.participationEnded,
+            initiallyExpanded: false,
+          ),
+          if (backupOffers.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(
+              '${l10n.helpOffersBackupGroupTitle} (${backupOffers.length})',
+              style: sectionHeaderStyle,
             ),
-          for (final e in edges)
-            if (e.sender.id == viewerId)
-              UnifiedForwardRow.outgoing(
-                showSender: false,
-                edge: e,
-                viewerUserId: viewerId,
-                helpOffered: state.involvementHelpOfferedIds,
-                watching: state.involvementWatchingIds,
-                onward: state.involvementOnwardForwarderIds,
-                withdrawn: withdrewForwardIds,
-                participationEnded: participationEndedForwardIds,
-                declined: declinedForwardIds,
-                reasonSlugs:
-                    state
-                        .forwardReasonSlugs['${e.sender.id}__${e.recipient.id}'] ??
-                    const [],
-              )
-            else
-              UnifiedForwardRow.inbound(
-                sender: e.sender,
-                note: e.note,
-                viewerUserId: viewerId,
-                reasonSlugs:
-                    state
-                        .forwardReasonSlugs['${e.sender.id}__${e.recipient.id}'] ??
-                    const [],
+            SizedBox(height: tt.tightGap),
+            Text(
+              l10n.helpOffersBackupGroupHint,
+              style: TenturaText.bodySmall(tt.textMuted),
+            ),
+            const SizedBox(height: 8),
+            for (var k = 0; k < backupOffers.length; k++) ...[
+              if (k != 0) const SizedBox(height: 12),
+              focusWrap(
+                backupOffers[k].user.id,
+                HelpOfferTile(
+                  peopleTagsEnabled: peopleTagsEnabled,
+                  helpOffer: state.offerOnForwardTrail(
+                    backupOffers[k],
+                  ),
+                  beaconId: beacon.id,
+                  beaconAuthor: beacon.author,
+                  beaconAuthorId: beacon.author.id,
+                  isMine: backupOffers[k].user.id == state.myProfile.id,
+                  isAuthorView: state.isAuthorOrSteward,
+                  viewerIsAuthor: state.isBeaconMine,
+                  showBackupHint: false,
+                  onEditRole:
+                      !backupOffers[k].isWithdrawn &&
+                          (backupOffers[k].user.id == state.myProfile.id ||
+                              state.isAuthorOrSteward)
+                      ? () async {
+                          final offer = backupOffers[k];
+                          final next = await HelpOfferRoleLabelDialog.show(
+                            context,
+                            initialText: offer.roleLabel ?? '',
+                          );
+                          if (next != null && context.mounted) {
+                            await beaconViewCubit.setRoleLabel(
+                              offerUserId: offer.user.id,
+                              roleLabel: next,
+                            );
+                          }
+                        }
+                      : null,
+                ),
               ),
-        ];
-        forwardsChildren = [
-          for (var i = 0; i < feedRows.length; i++) ...[
-            if (i > 0) const SizedBox(height: kSpacingMedium),
-            feedRows[i],
+            ],
           ],
-        ];
-      }
-    } else {
-      forwardsChildren = const [SizedBox.shrink()];
-    }
+          if (showWithdrawn) ...[
+            const SizedBox(height: 8),
+            AccordionExpansionTile(
+              framed: false,
+              id: BeaconPeopleAccordionSection.withdrawn,
+              title: Text(l10n.beaconShowWithdrawn(withdrawn.length)),
+              children: [
+                for (var j = 0; j < withdrawn.length; j++) ...[
+                  if (j != 0) const SizedBox(height: 12),
+                  HelpOfferTile(
+                    peopleTagsEnabled: peopleTagsEnabled,
+                    helpOffer: state.offerOnForwardTrail(
+                      withdrawn[j],
+                    ),
+                    beaconId: beacon.id,
+                    beaconAuthor: beacon.author,
+                    beaconAuthorId: beacon.author.id,
+                    isMine: withdrawn[j].user.id == state.myProfile.id,
+                    isAuthorView: state.isAuthorOrSteward,
+                    viewerIsAuthor: state.isBeaconMine,
+                  ),
+                ],
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
 
     final acceptedHelperIds = !peopleTagsEnabled
         ? const <String>[]
@@ -709,12 +906,90 @@ class BeaconPeopleTabBody extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         ?offerAcceptedEvent,
-        if (peopleTagsEnabled)
-          TagFromParticipantsButton(
-            beaconId: beacon.id,
-            isRequest: beacon.isRequest,
-            viewerIsMember: state.isInsideRequest,
+        if (pendingOffers.isNotEmpty ||
+            offerFailure != null ||
+            showPendingFooter)
+          _section(
+            id: BeaconPeopleAccordionSection.willingToHelp,
+            label: state.isAuthorOrSteward
+                ? l10n.requestOffersToReviewSection
+                : l10n.beaconPeopleLensWillingToHelpHeading,
+            count: offerFailure != null && !state.offersRead.hasValue
+                ? null
+                : pendingOffers.length,
+            attention: state.isAuthorOrSteward && pendingOffers.isNotEmpty,
+            revealAll: focusBeyondPreview(pendingOffers),
+            rows: [
+              for (final row in pendingOffers)
+                focusWrap(row.userId, peopleTile(row)),
+            ],
+            beforeRows: offerFailure == null
+                ? null
+                : retryNotice(
+                    l10n.requestOffersReadFailed,
+                    beaconViewCubit.retryPeopleOffers,
+                  ),
+            afterRows: showPendingFooter
+                ? _PendingOffersFooter(
+                    canDeclineRemaining: state.canDeclineRemainingOffers,
+                    onDeclineRemaining: () => unawaited(
+                      beaconViewOfferDeclineRemainingOffers(
+                        context,
+                        beaconViewCubit,
+                      ),
+                    ),
+                  )
+                : null,
           ),
+        if (helperRows.isNotEmpty || membershipFailure != null)
+          _section(
+            id: BeaconPeopleAccordionSection.activeHelpers,
+            label: l10n.requestHelpersSection,
+            count: membershipFailure != null && !state.membershipRead.hasValue
+                ? null
+                : helperRows.length,
+            revealAll: focusBeyondPreview(helperRows),
+            rows: [
+              for (final row in helperRows)
+                focusWrap(row.userId, peopleTile(row)),
+            ],
+            beforeRows: membershipFailure == null
+                ? null
+                : retryNotice(
+                    l10n.requestHelpersReadFailed,
+                    beaconViewCubit.retryPeopleMembership,
+                  ),
+          ),
+        _section(
+          id: _forwardsFoldId,
+          label: l10n.labelForwards,
+          count: state.forwardsLoaded ? state.forwardRowCount : null,
+          trailing: IconButton(
+            icon: const Icon(TenturaIcons.graph),
+            tooltip: l10n.requestShowInField,
+            onPressed: () => context.read<ScreenCubit>().showForwardsGraphFor(
+              beacon.id,
+              kind: beacon.kind,
+            ),
+          ),
+          beforeRows: forwardNotice,
+          rows: state.forwardsLoaded ? forwardRows : const [],
+          onExpansionChanged: (open) {
+            if (open && state.forwardsLoad == ForwardsLoad.idle) {
+              unawaited(beaconViewCubit.loadForwards());
+            }
+          },
+          wrapRows:
+              placeholderForwards.any(
+                (row) =>
+                    row.senderId == viewerId &&
+                    row is! OfferedPlaceholderForward,
+              )
+              ? (content) => PhantomFieldBuilder(builder: (_, _) => content)
+              : null,
+        ),
+        SizedBox(height: tt.rowGap),
+        authorCard,
         // The author is offered each helper they accepted, once per helper.
         for (final helperId in acceptedHelperIds)
           TagSuggestionCard(
@@ -727,64 +1002,6 @@ class BeaconPeopleTabBody extends StatelessWidget {
                 .profile
                 .shownName,
           ),
-        AccordionExpansionGroup(
-          accordionMode: false,
-          child: AccordionExpansionTile(
-            framed: false,
-            id: _forwardsFoldId,
-            // A decline is the news here (#486): don't hide it behind a tap.
-            initiallyExpanded: forwardEdges.any(
-              (e) =>
-                  e.sender.id == viewerId &&
-                  e.recipientRejected &&
-                  !e.isCancelled,
-            ),
-            title: Text(
-              forwardsTitle,
-              style: theme.textTheme.titleSmall,
-            ),
-            headerAction: SizedBox(
-              width: graphHit,
-              height: graphHit,
-              child: IconButton(
-                icon: const Icon(TenturaIcons.graph),
-                tooltip: l10n.forwardsGraphMenuTitle,
-                visualDensity: VisualDensity.compact,
-                padding: EdgeInsets.zero,
-                constraints: BoxConstraints(
-                  minWidth: graphHit,
-                  minHeight: graphHit,
-                ),
-                onPressed: () =>
-                    context.read<ScreenCubit>().showForwardsGraphFor(
-                      beacon.id,
-                      kind: beacon.kind,
-                    ),
-              ),
-            ),
-            onExpansionChanged: (open) {
-              if (open) {
-                unawaited(beaconViewCubit.loadForwards());
-              }
-            },
-            children:
-                placeholderForwards.any(
-                  (row) =>
-                      row.senderId == viewerId &&
-                      row is! OfferedPlaceholderForward,
-                )
-                ? [
-                    PhantomFieldBuilder(
-                      builder: (_, _) => Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: forwardsChildren,
-                      ),
-                    ),
-                  ]
-                : forwardsChildren,
-          ),
-        ),
-        SizedBox(height: tt.rowGap),
         if (postOriginRows.isNotEmpty) ...[
           Text(
             l10n.postOriginPeopleSection(postOriginRows.length),
@@ -802,164 +1019,7 @@ class BeaconPeopleTabBody extends StatelessWidget {
             const SizedBox(height: 12),
           ],
         ],
-        Builder(
-          builder: (context) {
-            // Author with open offers: decisions first (UI review).
-            final pendingFirst =
-                state.isAuthorOrSteward &&
-                peopleSections.willingToHelp.isNotEmpty;
-            final activeFold = peopleSectionFold(
-              sectionId: BeaconPeopleAccordionSection.activeHelpers,
-              title: l10n.beaconPeopleLensActiveHelpersHeading,
-              rows: peopleSections.activeHelpers,
-              initiallyExpanded: true,
-            );
-            final willingRows = peopleSectionFold(
-              sectionId: BeaconPeopleAccordionSection.willingToHelp,
-              title: l10n.beaconPeopleLensWillingToHelpHeading,
-              rows: peopleSections.willingToHelp,
-              initiallyExpanded: true,
-            );
-            // Offers waiting for the author (#268): the shared-discussion
-            // model in one line, and, after «Enough help», releasing the
-            // rest in one step.
-            final showPendingFooter =
-                state.isAuthorOrSteward &&
-                beacon.status.isOpenFamily &&
-                (peopleSections.willingToHelp.isNotEmpty ||
-                    state.canDeclineRemainingOffers);
-            final willingFold = showPendingFooter
-                ? Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      willingRows,
-                      _PendingOffersFooter(
-                        canDeclineRemaining: state.canDeclineRemainingOffers,
-                        onDeclineRemaining: () => unawaited(
-                          beaconViewOfferDeclineRemainingOffers(
-                            context,
-                            beaconViewCubit,
-                          ),
-                        ),
-                      ),
-                    ],
-                  )
-                : willingRows;
-            return AccordionExpansionGroup(
-              initialExpandedId: requestedSectionId,
-              requestedExpandedId: requestedSectionId,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (pendingFirst) willingFold else activeFold,
-                  if (peopleSections.activeHelpers.isNotEmpty &&
-                      peopleSections.willingToHelp.isNotEmpty)
-                    SizedBox(height: tt.rowGap),
-                  if (pendingFirst) activeFold else willingFold,
-                  if ((peopleSections.activeHelpers.isNotEmpty ||
-                          peopleSections.willingToHelp.isNotEmpty) &&
-                      peopleSections.notFitting.isNotEmpty)
-                    SizedBox(height: tt.rowGap),
-                  peopleSectionFold(
-                    sectionId: BeaconPeopleAccordionSection.notFitting,
-                    title: l10n.beaconPeopleLensNotFittingHeading,
-                    rows: peopleSections.notFitting,
-                    initiallyExpanded: false,
-                  ),
-                  if ((peopleSections.activeHelpers.isNotEmpty ||
-                          peopleSections.willingToHelp.isNotEmpty ||
-                          peopleSections.notFitting.isNotEmpty) &&
-                      peopleSections.participationEnded.isNotEmpty)
-                    SizedBox(height: tt.rowGap),
-                  // #701: ended by the author, not declined.
-                  peopleSectionFold(
-                    sectionId: BeaconPeopleAccordionSection.participationEnded,
-                    title: l10n.beaconPeopleLensParticipationEndedHeading,
-                    rows: peopleSections.participationEnded,
-                    initiallyExpanded: false,
-                  ),
-                  if (backupOffers.isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      '${l10n.helpOffersBackupGroupTitle} (${backupOffers.length})',
-                      style: sectionHeaderStyle,
-                    ),
-                    SizedBox(height: tt.tightGap),
-                    Text(
-                      l10n.helpOffersBackupGroupHint,
-                      style: TenturaText.bodySmall(tt.textMuted),
-                    ),
-                    const SizedBox(height: 8),
-                    for (var k = 0; k < backupOffers.length; k++) ...[
-                      if (k != 0) const SizedBox(height: 12),
-                      focusWrap(
-                        backupOffers[k].user.id,
-                        HelpOfferTile(
-                          peopleTagsEnabled: peopleTagsEnabled,
-                          helpOffer: state.offerOnForwardTrail(
-                            backupOffers[k],
-                          ),
-                          beaconId: beacon.id,
-                          beaconAuthor: beacon.author,
-                          beaconAuthorId: beacon.author.id,
-                          isMine: backupOffers[k].user.id == state.myProfile.id,
-                          isAuthorView: state.isAuthorOrSteward,
-                          viewerIsAuthor: state.isBeaconMine,
-                          showBackupHint: false,
-                          onEditRole:
-                              !backupOffers[k].isWithdrawn &&
-                                  (backupOffers[k].user.id ==
-                                          state.myProfile.id ||
-                                      state.isAuthorOrSteward)
-                              ? () async {
-                                  final offer = backupOffers[k];
-                                  final next =
-                                      await HelpOfferRoleLabelDialog.show(
-                                        context,
-                                        initialText: offer.roleLabel ?? '',
-                                      );
-                                  if (next != null && context.mounted) {
-                                    await beaconViewCubit.setRoleLabel(
-                                      offerUserId: offer.user.id,
-                                      roleLabel: next,
-                                    );
-                                  }
-                                }
-                              : null,
-                        ),
-                      ),
-                    ],
-                  ],
-                  if (showWithdrawn) ...[
-                    const SizedBox(height: 8),
-                    AccordionExpansionTile(
-                      framed: false,
-                      id: BeaconPeopleAccordionSection.withdrawn,
-                      title: Text(l10n.beaconShowWithdrawn(withdrawn.length)),
-                      children: [
-                        for (var j = 0; j < withdrawn.length; j++) ...[
-                          if (j != 0) const SizedBox(height: 12),
-                          HelpOfferTile(
-                            peopleTagsEnabled: peopleTagsEnabled,
-                            helpOffer: state.offerOnForwardTrail(
-                              withdrawn[j],
-                            ),
-                            beaconId: beacon.id,
-                            beaconAuthor: beacon.author,
-                            beaconAuthorId: beacon.author.id,
-                            isMine: withdrawn[j].user.id == state.myProfile.id,
-                            isAuthorView: state.isAuthorOrSteward,
-                            viewerIsAuthor: state.isBeaconMine,
-                          ),
-                        ],
-                      ],
-                    ),
-                  ],
-                ],
-              ),
-            );
-          },
-        ),
+        historyFolds,
       ],
     );
   }
@@ -1080,14 +1140,6 @@ class _ForwardNowActionState extends State<_ForwardNowAction> {
   );
 }
 
-HelpOfferEndKind _offerEndKind(TimelineHelpOffer offer) => helpOfferEndKind(
-  isWithdrawn: offer.isWithdrawn,
-  admissionAction: offer.admissionAction,
-  stakeState: offer.stakeState,
-  withdrawReason: offer.withdrawReason,
-  coordinationResponse: offer.coordinationResponse,
-);
-
 PresenceCubit? _presenceOf(BuildContext context) {
   try {
     return context.read<PresenceCubit>();
@@ -1131,44 +1183,30 @@ class _ObserverActiveHelperTile extends StatelessWidget {
     final slugs = row.isAuthor
         ? const <String>[]
         : helpOfferTypeSlugs(helpType);
-    final nameRow = Row(
-      children: [
-        SelfAwareAvatar.medium(
-          profile: row.profile,
-          showAuthorStar: row.isAuthor,
-        ),
-        SizedBox(width: context.tt.rowGap),
-        Expanded(
-          child: Text(
-            name,
-            style: nameStyle,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-        if (hasPersonMenu) PersonMenuButton(personId: row.userId),
-      ],
-    );
-
     return PersonMenuGestures(
       enabled: hasPersonMenu,
       personId: row.userId,
-      child: TenturaTechCardStatic(
-        showShadow: true,
-        child: InkWell(
-          onTap: onOpenProfile,
-          borderRadius: BorderRadius.circular(TenturaRadii.card),
-          child: slugs.isEmpty
-              ? nameRow
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    nameRow,
-                    SizedBox(height: context.tt.tightGap),
-                    ForwardCapabilityChips(slugs: slugs),
-                  ],
-                ),
+      child: TenturaListRow(
+        selected: TenturaListDetailSelection.of(context) == row.userId,
+        verticalPadding: context.tt.cardPadding.top,
+        onTap: onOpenProfile,
+        leading: SelfAwareAvatar.medium(
+          profile: row.profile,
+          showAuthorStar: row.isAuthor,
         ),
+        title: Text(
+          name,
+          style: nameStyle,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        supporting: slugs.isEmpty
+            ? null
+            : Padding(
+                padding: EdgeInsets.only(top: context.tt.tightGap),
+                child: ForwardCapabilityChips(slugs: slugs),
+              ),
+        trailing: hasPersonMenu ? PersonMenuButton(personId: row.userId) : null,
       ),
     );
   }

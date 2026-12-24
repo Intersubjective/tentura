@@ -18,6 +18,7 @@ import 'package:tentura_server/domain/use_case/phantom_merge_case.dart';
 import 'package:tentura_server/env.dart';
 
 import '../../../support/disposable_pg_target.dart';
+import '../../../support/link_proposal_confirm.dart';
 import '../../../support/pg_notification_recorder.dart';
 import '../../../support/pg_test_public_keys.dart';
 import '../../../support/session_database_di_harness.dart';
@@ -83,13 +84,15 @@ Future<void> main() async {
     setUp(() => fixtures.reset());
 
     test(
-      'records the manual merge and moves the pin under owner scope',
+      'a confirmed link records the manual merge and moves the pin under '
+      'owner scope',
       () async {
         expect(await api.fieldPeerIds(), contains(_contact));
         expect(await fixtures.ownerScopeEnforcement(), 'on');
         await fixtures.seedPin();
 
         _expectLinked(await api.link(_contact));
+        await api.confirmOnlyProposal();
 
         final person = (await fixtures.rows('phantom')).single;
         expect(person['merged_user_id'], _contact);
@@ -116,7 +119,8 @@ Future<void> main() async {
     );
 
     test(
-      'links immediately without changing trust or queuing a merge',
+      'a link waits for the account and never changes trust or queues a '
+      'merge',
       () async {
         final votes = await fixtures.rows(
           'vote_user',
@@ -134,6 +138,19 @@ Future<void> main() async {
 
         expect(
           (await fixtures.rows('phantom')).single['merged_user_id'],
+          isNull,
+          reason: 'Nothing merges before the account answers.',
+        );
+        expect(await fixtures.rows('phantom_merge'), isEmpty);
+        expect(
+          await fixtures.rows('vote_user', orderBy: 'subject, object'),
+          votes,
+        );
+
+        await api.confirmOnlyProposal();
+
+        expect(
+          (await fixtures.rows('phantom')).single['merged_user_id'],
           _contact,
         );
         expect(
@@ -145,12 +162,14 @@ Future<void> main() async {
     );
 
     test(
-      'removes the live invite and rejects acceptance of its code',
+      'a confirmed link removes the live invite and rejects acceptance of '
+      'its code',
       () async {
         final code = await fixtures.seedInvite();
         expect(await api.previewStatus(code), 'available');
 
         _expectLinked(await api.link(_contact));
+        await api.confirmOnlyProposal();
 
         expect(await fixtures.rows('invitation'), isEmpty);
         expect(await api.previewStatus(code), 'invalid');
@@ -285,15 +304,16 @@ Future<void> main() async {
       }
 
       test(
-        'stores one pending proposal alongside the immediate private merge',
+        'stores one pending proposal and merges nothing yet',
         () async {
           final votes = await fixtures.votes();
           expect(votes, isNotEmpty);
           _expectLinked(await api.link(_contact));
 
-          final mergeId = await fixtures.expectCurrentMerge(
-            _contact,
-            origin: 3,
+          expect(await fixtures.rows('phantom_merge'), isEmpty);
+          expect(
+            (await fixtures.rows('phantom')).single['merged_user_id'],
+            isNull,
           );
           expect(await fixtures.votes(), votes);
           final proposals = await fixtures.proposals();
@@ -301,8 +321,9 @@ Future<void> main() async {
             allOf(
               containsPair('id', isNotEmpty),
               containsPair('owner_id', _owner),
+              containsPair('phantom_id', _person),
               containsPair('user_id', _contact),
-              containsPair('merge_id', mergeId),
+              containsPair('merge_id', isNull),
               containsPair('state', 'pending'),
             ),
           ]);
@@ -313,7 +334,7 @@ Future<void> main() async {
       );
 
       test(
-        'notifies the joiner of the proposal and keeps the merge activity private',
+        'notifies the joiner of the proposal and records no merge activity',
         () async {
           await fixtures.trustContact(_other);
           final peersBefore = await api.fieldPeers(_other);
@@ -361,15 +382,10 @@ Future<void> main() async {
             _contact,
             _other,
           ]);
-          expect(attentionAfter, containsAll(attentionBefore));
           expect(
-            attentionAfter.where((event) => !attentionBefore.contains(event)),
-            [
-              allOf(
-                containsPair('event_type', 'phantomMerged'),
-                containsPair('account_id', _owner),
-              ),
-            ],
+            attentionAfter,
+            unorderedEquals(attentionBefore),
+            reason: 'The owner hears about the merge only once it happens.',
           );
           expect(
             await api.fieldPeers(_other),
@@ -413,14 +429,12 @@ Future<void> main() async {
       }
 
       test(
-        'confirming clears the pending proposal and preserves the private merge and trust',
+        'confirming clears the pending proposal, merges the entry and keeps '
+        'trust',
         () async {
           final votes = await fixtures.votes();
           final id = await linkAndReadProposal();
-          final mergeId = await fixtures.expectCurrentMerge(
-            _contact,
-            origin: 3,
-          );
+          expect(await fixtures.rows('phantom_merge'), isEmpty);
 
           _expectSuccess(
             await api.answerProposal(id, confirm: true),
@@ -429,16 +443,21 @@ Future<void> main() async {
 
           expect(await api.pendingProposalIds(_contact), isEmpty);
           await fixtures.expectProposalState(id, 'confirmed');
+          final mergeId = await fixtures.expectCurrentMerge(
+            _contact,
+            origin: 3,
+          );
           expect(
-            await fixtures.expectCurrentMerge(_contact, origin: 3),
-            mergeId,
+            (await fixtures.proposals()).single,
+            containsPair('merge_id', mergeId),
           );
           expect(await fixtures.votes(), votes);
         },
       );
 
       test(
-        'rejecting clears visibility and preserves the owner’s private map data',
+        'rejecting leaves the entry unlinked and preserves the owner’s '
+        'private map data',
         () async {
           await fixtures.seedPin();
           await fixtures.seedNoteAndTag();
@@ -451,26 +470,22 @@ Future<void> main() async {
           ]);
           final recorder = await recordRealtime();
           _expectLinked(await api.link(_contact));
-          final mergeId = await fixtures.expectCurrentMerge(
-            _contact,
-            origin: 3,
-          );
-          final history = await fixtures.rows('phantom_merge');
+          expect(await fixtures.rows('phantom_merge'), isEmpty);
           final pin = await fixtures.rows('constellation_anchor');
           expect(pin, [
             allOf(
               containsPair('viewer_id', _owner),
-              containsPair('target_kind', 'PERSON'),
-              containsPair('target_id', _contact),
+              containsPair('target_kind', 'PHANTOM'),
+              containsPair('target_id', _person),
             ),
           ]);
           final contact = await fixtures.contactName();
-          expect(contact, _name);
+          expect(contact, isNull, reason: 'Only a merge names the account.');
           final personalData = await fixtures.noteAndTagRows();
           expect(personalData, {
             'notes': [containsPair('subject_phantom_id', _person)],
             'entry tags': [containsPair('phantom_id', _person)],
-            'account tags': [containsPair('person_id', _contact)],
+            'account tags': isEmpty,
           });
           final ids = await api.pendingProposalIds(_contact);
           expect(ids, [isNotEmpty]);
@@ -498,10 +513,13 @@ Future<void> main() async {
           );
           await fixtures.expectProposalState(id, 'rejected');
           expect(
-            await fixtures.expectCurrentMerge(_contact, origin: 3),
-            mergeId,
+            (await fixtures.rows('phantom')).single,
+            allOf(
+              containsPair('merged_user_id', isNull),
+              containsPair('current_merge_id', isNull),
+            ),
           );
-          expect(await fixtures.rows('phantom_merge'), history);
+          expect(await fixtures.rows('phantom_merge'), isEmpty);
           expect(await fixtures.rows('constellation_anchor'), pin);
           expect(await fixtures.contactName(), contact);
           expect(await fixtures.noteAndTagRows(), personalData);
@@ -555,24 +573,23 @@ Future<void> main() async {
       }
 
       test(
-        'undoing the private merge withdraws the proposal and prevents confirmation',
+        'unlinking a pending link withdraws the proposal and prevents '
+        'confirmation',
         () async {
           final id = await linkAndReadProposal();
-          final mergeId = await fixtures.expectCurrentMerge(
-            _contact,
-            origin: 3,
-          );
 
-          _expectSuccess(await api.unmerge(mergeId), 'phantomUnmerge');
+          _expectSuccess(await api.unlink(), 'phantomUnmerge');
 
           final person = (await fixtures.rows('phantom')).single;
           expect(person['merged_user_id'], isNull);
           expect(person['current_merge_id'], isNull);
           expect(await api.pendingProposalIds(_contact), isEmpty);
+          await fixtures.expectProposalState(id, 'withdrawn');
           _expectProposalAnswerRefused(
             await api.answerProposal(id, confirm: true),
           );
           expect(await api.pendingProposalIds(_contact), isEmpty);
+          expect(await fixtures.rows('phantom_merge'), isEmpty);
         },
       );
     });
@@ -660,11 +677,16 @@ final class _LinkApi {
     actor: actor,
   );
 
-  Future<Map<String, Object?>> unmerge(String mergeId) => _graphql(
-    r'mutation Undo($phantomId: String!, $mergeId: String!) {'
-    r' phantomUnmerge(phantomId: $phantomId, mergeId: $mergeId) }',
-    {'phantomId': _person, 'mergeId': mergeId},
+  /// The owner's «Unlink» without a merge ID.
+  Future<Map<String, Object?>> unlink() => _graphql(
+    r'mutation Unlink($phantomId: String!) {'
+    r' phantomUnmerge(phantomId: $phantomId) }',
+    {'phantomId': _person},
     actor: _owner,
+  );
+
+  Future<void> confirmOnlyProposal() => confirmPendingLink(
+    (query, variables) => _graphql(query, variables, actor: _contact),
   );
 
   Future<Iterable<Object?>> fieldPeerIds({String actor = _owner}) async {
@@ -921,13 +943,14 @@ WHERE id = @person
   Future<List<Map<String, Object?>>> votes() =>
       rows('vote_user', orderBy: 'subject, object');
 
+  /// The owner's name for the account; null when they never saved one.
   Future<Object?> contactName() async => (await _writer.execute(
     Sql.named('''
 SELECT contact_name FROM public.user_contact
 WHERE viewer_id = @owner AND subject_id = @user
 '''),
     parameters: {'owner': _owner, 'user': _contact},
-  )).single.single;
+  )).singleOrNull?.single;
 
   Future<List<Map<String, Object?>>> attentionFor(List<String> users) async => [
     for (final row in await _writer.execute(

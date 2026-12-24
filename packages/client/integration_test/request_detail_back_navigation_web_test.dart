@@ -5,6 +5,7 @@ import 'package:tentura/main.dart' as app;
 import 'package:tentura/ui/test_ids.dart';
 import 'package:web/web.dart' as web;
 
+import '../test/features/beacon_view/request_reading_finders.dart';
 import 'support/e2e_test_helpers.dart';
 
 /// T7 web leg (plan §4.6 / decision D4): browser Back leaves the request
@@ -18,7 +19,8 @@ void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets(
-    'T7 web: browser back after PEOPLE tab switch reaches My Desk in one press',
+    'T7 web: browser back after tab switches and a title return to Overview '
+    'reaches My Desk in one press',
     (tester) async {
       await launchApp(app.main);
       await tester.pump(const Duration(seconds: 2));
@@ -49,6 +51,13 @@ void main() {
         tester,
         find.byKey(TestIds.key(TestIds.beaconTabPeople)),
       );
+
+      // Title activation selects Overview without adding a history entry.
+      await tapAndSettle(tester, discussionTab);
+      await pumpUntilVisible(tester, composer);
+      await tapAndSettle(tester, toolbarTitle(title));
+      await pumpUntilVisible(tester, overview, label: 'Overview after title');
+      expect(Uri.parse(currentAppUrl()).queryParameters['tab'], 'now');
 
       final onRequestUrl = currentAppUrl();
       expect(onRequestUrl.startsWith(kPathBeaconView), isTrue);

@@ -9,13 +9,16 @@ alwaysApply: false
 Before changing layout, typography, colors, or shared widgets in `packages/client`:
 
 0. **Reuse before you create.** Before writing any new widget class, find its role in the table in [`docs/tentura-design-system.md`](../../docs/tentura-design-system.md) (§ Components by role) and grep `class \w*<Role> extends` under `packages/client/lib/`; extend what exists (parameter, slot, named constructor) instead of adding a parallel widget. See the AGENTS.md invariant.
-1. Read [`docs/tentura-design-system.md`](../../docs/tentura-design-system.md) when doing typography work.
+1. Read [`docs/tentura-design-system.md`](../../docs/tentura-design-system.md) for the applicable colour, type, size or component rules.
 2. Prefer `import 'package:tentura/design_system/tentura_design_system.dart';`, `context.tt` for density tokens, and `TenturaText.*` / `theme.textTheme.*` for type — **no inline `fontSize:`** in `features/**` or `ui/**` (lint: `no_inline_font_size`).
-3. **Floors:** metadata ≥ 13 (`bodySmall`), body ≥ 15, action labels ≥ 15; nav labels 12.5 only exception. Banned literal sizes 8/10/11/12 in those trees.
-4. **WindowClass:** width &lt; 600 compact, 600 ≤ *w* &lt; 840 regular, ≥ 840 expanded. Density (padding, gaps, icons, avatars, button height, max width) varies by class; **text sizes do not**.
+3. Use at least 14 px for metadata and actions and 16 px for body. Use the 12 px `labelMedium` and `labelSmall` roles for counters, tags, nav labels and eyebrows.
+4. **WindowClass** is compact below 600 px, regular from 600 px and expanded from 840 px. Read layout metrics from tokens and responsive title sizes from `TenturaText.pageTitle` / `detailTitle`.
 5. **Never** globally override `textScaler` (e.g. `TextScaler.noScaling` on the whole app).
 6. Do not add raw `Color(0x…)` / `Colors.*` (except well-known cases like `Colors.transparent`) or ad-hoc `TextStyle(` in `features/beacon_view`, `features/my_work`, or `features/inbox` — `tentura_lints` enforces this via `dart analyze`. Across **all** `features/**` and `ui/**`, do not build `EdgeInsets` from raw numbers (`no_raw_edge_insets`) or `BorderRadius`/`Radius` from raw numbers (`no_raw_border_radius`) — use `context.tt` spacing/radius tokens (or `TenturaSpacing.*` / `TenturaRadii.*`); if none fits, add the token to the design system first.
-7. For beacon detail list surfaces, avoid `Chip`, `SegmentedButton`, and pill-style status; use the `Tentura*` components listed in the doc.
+7. Use `TenturaStatusPill` only for lifecycle status in detail headers. Use `TenturaStatusText` or eyebrows in rows. The Material chip, badge and segmented-button ban in beacon detail operational UI still applies.
 8. Web: `index.html` viewport must allow user zoom (`width=device-width, initial-scale=1`, no `maximum-scale` / `user-scalable=no`).
+9. **Attention semantics** limit tertiary to decisions awaiting the viewer. Badges default to neutral. Use one filled action per card state and reserve attention-filled buttons for attention containers.
+10. **Tonal steps** separate `bg` → `card` → `inset`, `bg` → `navSurface`, and `frame` → pane in both themes. Use `TenturaInsetBox` for nested card content and `paneBorder` for dark panes on `frame`.
+11. **Photos** use `TenturaPhoto` or `TenturaPhotoCollage` for tokenized radius, inset hairline and cropping. Keep loading and gallery behavior in the existing media adapters.
 
 If the design doc and code disagree, update the doc after confirming product intent.

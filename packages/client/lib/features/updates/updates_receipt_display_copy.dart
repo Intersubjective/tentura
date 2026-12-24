@@ -107,6 +107,16 @@ String? excerptFromPresentationPayload(String presentationPayloadJson) =>
 String? actorNameFromPresentationPayload(String presentationPayloadJson) =>
     _payloadActorName(_payloadMap(presentationPayloadJson));
 
+/// The named replier in a room-message presentation payload.
+({String id, String name})? replyActorFromPresentationPayload(String json) {
+  final payload = _payloadMap(json);
+  if (payload?['eventType'] != 'roomMessagePosted') return null;
+  final id = payload?['actorUserId'];
+  final name = _payloadActorName(payload);
+  if (id is! String || id.trim().isEmpty || name == null) return null;
+  return (id: id.trim(), name: name);
+}
+
 String? _payloadActorName(Map<Object?, Object?>? payload) {
   final value = payload?['actorName'];
   final name = value is String ? _nonBlank(value) : null;
@@ -149,6 +159,8 @@ DateTime? _payloadDate(String presentationPayloadJson, String key) {
 
 /// «21 Nov, 18:00» / «21 ноября, 18:00» in the device's time zone; the year
 /// only when it is not the current one (notification identity spec §4.4).
+/// Keep the receipt-specific month copy: Russian uses the full genitive
+/// («ноября»), not the abbreviated month of the shared short date formats.
 String _formatDate(
   L10n l10n,
   DateTime at, {

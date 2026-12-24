@@ -37,6 +37,7 @@ import 'package:tentura/features/forward/ui/screen/person_forward_screen.dart';
 import 'package:tentura/features/profile/domain/port/profile_repository_port.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/widget/beacon_card_primitives.dart';
 
 import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
@@ -413,12 +414,11 @@ void main() {
                   (4, l10n.beaconForwardPersonReasonDeclined),
                 ]) {
                   await _showRow(tester, i);
-                  final tile = find
-                      .ancestor(
-                        of: find.text('Request $i'),
-                        matching: find.byType(InkWell),
-                      )
-                      .first;
+                  final tile = find.ancestor(
+                    of: find.text('Request $i'),
+                    matching: find.byType(BeaconCardShell),
+                  );
+                  expect(tile, findsOneWidget);
                   final subtitle = find.descendant(
                     of: tile,
                     matching: find.text(label),

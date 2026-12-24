@@ -7,7 +7,7 @@ import 'package:tentura/domain/entity/beacon_fact_card.dart';
 import 'package:tentura/domain/entity/beacon_participant.dart';
 import 'package:tentura/domain/entity/beacon_room_state.dart';
 import 'package:tentura/domain/entity/coordination_item.dart';
-import 'package:tentura/domain/entity/image_entity.dart';
+import 'package:tentura/domain/entity/coordination_participant_profile.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
 import 'package:tentura/domain/entity/realtime/realtime_room_message_paint.dart';
@@ -28,6 +28,7 @@ import '../entity/room_typing_signal.dart';
 import '../entity/room_unread_snapshot.dart';
 import '../exception/now_line_changed_exception.dart';
 import '../room_read_watermark_store.dart';
+import 'room_send_outbox.dart';
 import '../../../polling/data/repository/polling_repository.dart';
 
 @singleton
@@ -69,6 +70,21 @@ base class BeaconThreadsCase {
   final RoomReadWatermarkStore _watermark;
 
   final RealtimeSyncCase _realtimeSyncCase;
+
+  late final roomSends = RoomSendOutbox(
+    (send, isRetry) => createMessage(
+      clientMessageId: send.key,
+      isRetry: isRetry,
+      beaconId: send.message.beaconId,
+      body: send.submittedBody,
+      replyToMessageId: send.message.replyToMessageId,
+      threadItemId: send.message.threadItemId,
+      uploads: send.uploads,
+      explicitMentions: send.mentions,
+      quotedFactCardId: send.quotedFact?.factCardId,
+      quotedFactRevisionSeq: send.quotedFact?.seq,
+    ),
+  );
 
   // roomSeenPeer is presence-only; the viewer's own room_seen is a read
   // cursor applied to the watermark store, not a room invalidation.
@@ -220,21 +236,27 @@ base class BeaconThreadsCase {
     final extras = uploads.length > 1
         ? uploads.sublist(1)
         : const <RoomPendingUpload>[];
-    final messageId = await _room.createMessage(
-      beaconId: beaconId,
-      body: body,
-      replyToMessageId: replyToMessageId,
-      threadItemId: threadItemId,
-      firstAttachment: first,
-      explicitMentionUserIds: [for (final m in explicitMentions) m.userId],
-      explicitMentionOffsets: [for (final m in explicitMentions) m.start],
-      explicitMentionLengths: [
-        for (final m in explicitMentions) m.end - m.start,
-      ],
-      quotedFactCardId: quotedFactCardId,
-      quotedFactRevisionSeq: quotedFactRevisionSeq,
-      clientMessageId: clientMessageId,
-    );
+    final attempt = RoomSendAttempt.current;
+    attempt?.checkCurrent();
+    final messageId =
+        attempt?.messageId ??
+        await _room.createMessage(
+          beaconId: beaconId,
+          body: body,
+          replyToMessageId: replyToMessageId,
+          threadItemId: threadItemId,
+          firstAttachment: first,
+          explicitMentionUserIds: [for (final m in explicitMentions) m.userId],
+          explicitMentionOffsets: [for (final m in explicitMentions) m.start],
+          explicitMentionLengths: [
+            for (final m in explicitMentions) m.end - m.start,
+          ],
+          quotedFactCardId: quotedFactCardId,
+          quotedFactRevisionSeq: quotedFactRevisionSeq,
+          clientMessageId: clientMessageId,
+        );
+    attempt?.confirmCommit(messageId);
+    attempt?.checkCurrent();
     // A retry may find the message already saved with some of its extra
     // attachments; add only the ones it lacks (#654). Extras keep the order
     // they were picked in, so the saved ones are the first.
@@ -250,6 +272,7 @@ base class BeaconThreadsCase {
       );
     }
     for (final u in extras.skip(alreadyAdded)) {
+      attempt?.checkCurrent();
       await _room.addMessageAttachment(
         beaconId: beaconId,
         messageId: messageId,
@@ -272,29 +295,7 @@ base class BeaconThreadsCase {
       }
     }
     if (author.id.isEmpty) {
-      for (final participant in participants) {
-        if (participant.userId == paint.authorId) {
-          author = Profile(
-            id: paint.authorId,
-            displayName: participant.userTitle,
-            handle: participant.handle,
-            image:
-                participant.userHasPicture && participant.userImageId.isNotEmpty
-                ? ImageEntity(
-                    id: participant.userImageId,
-                    authorId: paint.authorId,
-                    blurHash: participant.userBlurHash,
-                    height: participant.userPicHeight,
-                    width: participant.userPicWidth,
-                  )
-                : null,
-          );
-          break;
-        }
-      }
-    }
-    if (author.id.isEmpty) {
-      author = Profile(id: paint.authorId);
+      author = profileForParticipant(participants, paint.authorId);
     }
     return RoomMessage(
       id: paint.id,
@@ -303,6 +304,7 @@ base class BeaconThreadsCase {
       body: paint.body,
       createdAt: paint.createdAt,
       editedAt: paint.editedAt,
+      viaAgent: paint.viaAgent,
       author: author,
       mentions: paint.mentions,
       mentionSpans: paint.mentionSpans,

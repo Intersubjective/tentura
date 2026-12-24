@@ -144,8 +144,8 @@ class CapabilityEvidenceRepository implements CapabilityEvidencePort {
             r'''
             INSERT INTO public.person_capability_event (
               id, subject_user_id, observer_user_id, tag_slug, source_type,
-              beacon_id, visibility
-            ) VALUES ($1, $2, $3, $4, $5, $6, $7)
+              beacon_id, visibility, attribution
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
             ON CONFLICT DO NOTHING
             ''',
             [
@@ -156,6 +156,7 @@ class CapabilityEvidenceRepository implements CapabilityEvidencePort {
               CapabilityEventSource.closeAcknowledgement.dbValue,
               beaconId,
               CapabilityEventVisibility.beaconScoped.dbValue,
+              emission.attribution.name,
             ],
           );
         }
@@ -212,6 +213,24 @@ class CapabilityEvidenceRepository implements CapabilityEvidencePort {
     required String subjectId,
     required List<String> slugs,
   }) => _database.withMutatingUser(observerId, () async {
+    await editSeedAttestation(
+      observerId: observerId,
+      subjectId: subjectId,
+      edit: (_) async => slugs.toSet(),
+    );
+  });
+
+  /// Compute a replacement under the pair lock in the caller's transaction.
+  /// A null edit is a no-op. Return only newly introduced slugs and their
+  /// event IDs, so undo cannot accidentally remove a later replacement.
+  Future<Map<String, String>> editSeedAttestation({
+    required String observerId,
+    required String subjectId,
+    required Future<Set<String>?> Function(Set<String> current) edit,
+  }) async {
+    if (!_database.isInAmbientMutatingTransaction) {
+      throw StateError('A seed edit requires a mutating transaction');
+    }
     // Serialize complete seed replacements for one (observer, subject) pair
     // before reading active rows; per-cell locks alone cannot guard disjoint sets.
     await _lockSeedAttestationPair(observerId, subjectId);
@@ -220,7 +239,9 @@ class CapabilityEvidenceRepository implements CapabilityEvidencePort {
       observerId: observerId,
       subjectId: subjectId,
     );
-    final desiredSlugs = slugs.toSet();
+    final desiredSlugs = await edit(currentSlugs);
+    if (desiredSlugs == null) return const {};
+    final inserted = <String, String>{};
     final affectedSlugs = {...currentSlugs, ...desiredSlugs};
 
     final triples = _sortedUniqueTriples(
@@ -229,7 +250,7 @@ class CapabilityEvidenceRepository implements CapabilityEvidencePort {
       ),
     );
     if (triples.isEmpty) {
-      return;
+      return const {};
     }
 
     await _withCellWriteDiscipline(
@@ -257,28 +278,33 @@ class CapabilityEvidenceRepository implements CapabilityEvidencePort {
             subjectId,
             CapabilityEventSource.privateLabel.dbValue,
             CapabilityEventSource.seedRoutingAttestation.dbValue,
-            TypedValue(Type.textArray, slugs),
+            TypedValue(Type.textArray, desiredSlugs.toList()),
           ],
         );
 
-        for (final slug in slugs) {
-          await _database.customStatement(
-            r'''
+        for (final slug in desiredSlugs) {
+          final row = await _database
+              .customSelect(
+                r'''
             INSERT INTO public.person_capability_event (
               id, subject_user_id, observer_user_id, tag_slug, source_type,
               visibility
             ) VALUES ($1, $2, $3, $4, $5, $6)
-            ON CONFLICT DO NOTHING
+            ON CONFLICT DO NOTHING RETURNING id
             ''',
-            [
-              generateId('CE'),
-              subjectId,
-              observerId,
-              slug,
-              CapabilityEventSource.privateLabel.dbValue,
-              CapabilityEventVisibility.private.dbValue,
-            ],
-          );
+                variables: [
+                  Variable.withString(generateId('CE')),
+                  Variable.withString(subjectId),
+                  Variable.withString(observerId),
+                  Variable.withString(slug),
+                  Variable.withInt(CapabilityEventSource.privateLabel.dbValue),
+                  Variable.withInt(CapabilityEventVisibility.private.dbValue),
+                ],
+              )
+              .getSingleOrNull();
+          if (row != null && !currentSlugs.contains(slug)) {
+            inserted[slug] = row.read<String>('id');
+          }
           await _liftTombstone(
             observerId: observerId,
             subjectId: subjectId,
@@ -287,7 +313,8 @@ class CapabilityEvidenceRepository implements CapabilityEvidencePort {
         }
       },
     );
-  });
+    return inserted;
+  }
 
   Future<void> _withCellWriteDiscipline(
     List<({String observer, String subject, String tag})> lockTriples,

@@ -5,7 +5,65 @@ import 'package:tentura/domain/entity/room_poll_data.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/room_poll_card.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../support/phone_surface.dart';
+
 void main() {
+  group('Component styling', () {
+    testWidgets('every range poll score has a 48 px tap target', (
+      tester,
+    ) async {
+      await usePhoneSurface(tester);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: TenturaTheme.light(),
+          locale: const Locale('ru'),
+          localizationsDelegates: L10n.localizationsDelegates,
+          supportedLocales: L10n.supportedLocales,
+          home: Scaffold(
+            body: RoomPollCard(
+              poll: const RoomPollData(
+                id: 'poll-1',
+                question: 'Насколько это полезно?',
+                pollType: PollType.range,
+                myVariantIds: [],
+                totalVotes: 0,
+                variants: [
+                  RoomPollVariant(
+                    id: 'a',
+                    description: 'Вариант А',
+                    votesCount: 0,
+                  ),
+                ],
+              ),
+              onVote: (_, {score}) {},
+            ),
+          ),
+        ),
+      );
+
+      final scores = find.byType(ChoiceChip);
+      expect(scores, findsNWidgets(5));
+      for (var index = 0; index < 5; index++) {
+        final score = scores.at(index);
+        final target = tester.getRect(score);
+        expect(
+          target.width,
+          greaterThanOrEqualTo(48),
+          reason: 'score ${index + 1}',
+        );
+        expect(
+          target.height,
+          greaterThanOrEqualTo(48),
+          reason: 'score ${index + 1}',
+        );
+        await tester.tapAt(target.topCenter + const Offset(0, 1));
+        await tester.pump();
+        expect(tester.widget<ChoiceChip>(score).selected, isTrue);
+      }
+      expect(tester.takeException(), isNull);
+    });
+  });
+
   testWidgets('range poll uses score chips and submits selected rating', (
     tester,
   ) async {

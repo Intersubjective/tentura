@@ -10,6 +10,7 @@ import 'package:tentura/domain/attention/entity/attention_feed.dart';
 import 'package:tentura/domain/attention/entity/attention_summary.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
+import 'package:tentura/ui/widget/undo_snack_bar.dart';
 import 'package:tentura/features/home/ui/bloc/home_tab_reselect_cubit.dart';
 import 'package:tentura/features/home/ui/bloc/home_attention_cubit.dart';
 import 'package:tentura/features/home/ui/widget/home_account_avatar_button.dart';
@@ -35,6 +36,8 @@ class InboxScreen extends StatefulWidget {
 class _InboxScreenState extends State<InboxScreen> {
   var _lastHandledReceiptsOpenCount = 0;
   final ScrollController _activityScrollController = ScrollController();
+  final _pageTitleKey = GlobalKey();
+  var _titleScrolledOff = false;
 
   @override
   void initState() {
@@ -111,8 +114,6 @@ class _InboxScreenState extends State<InboxScreen> {
                 builder: (context) {
                   final scheme = Theme.of(context).colorScheme;
                   final l10n = L10n.of(context)!;
-                  final useExpandedPane =
-                      context.windowClass == WindowClass.expanded;
                   final tt = context.tt;
 
                   return Scaffold(
@@ -120,19 +121,11 @@ class _InboxScreenState extends State<InboxScreen> {
                     appBar: TenturaTopBar.of(
                       context,
                       tone: TenturaTopBarTone.primary,
-                      alignment: useExpandedPane
-                          ? TenturaTopBarAlignment.fullWidth
-                          : TenturaTopBarAlignment.content,
-                      title: Text(
-                        l10n.inbox,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TenturaText.titleLarge(scheme.onSurface),
+                      title: TenturaPageTitle.toolbarTitle(
+                        context,
+                        _titleScrolledOff ? l10n.inbox : null,
                       ),
-                      actions: [
-                        const _ActivityDismissAllButton(),
-                        const _InboxOverflowMenu(showNotificationHistory: true),
-                      ],
+                      actions: const [_InboxOverflowMenu()],
                       account: homeTopBarAccount(context),
                     ),
                     body: SafeArea(
@@ -140,9 +133,19 @@ class _InboxScreenState extends State<InboxScreen> {
                         horizontal: tt.screenHPadding,
                       ),
                       child: TenturaContentColumn(
-                        child: _inboxActivityFeedBody(
+                        child: TenturaPageTitle.watchScroll(
                           context,
-                          scrollController: _activityScrollController,
+                          titleKey: _pageTitleKey,
+                          onScrolledOff: (scrolled) {
+                            if (scrolled != _titleScrolledOff) {
+                              setState(() => _titleScrolledOff = scrolled);
+                            }
+                          },
+                          child: _inboxActivityFeedBody(
+                            context,
+                            scrollController: _activityScrollController,
+                            pageTitleKey: _pageTitleKey,
+                          ),
                         ),
                       ),
                     ),
@@ -193,8 +196,7 @@ class _InboxMovedSnackBarDismisser extends StatelessWidget {
   final Widget child;
 
   void _clearSnackBars(BuildContext context) {
-    (ScaffoldMessenger.maybeOf(context) ?? snackbarKey.currentState)
-        ?.clearSnackBars();
+    resolveSnackBarMessenger(context)?.clearSnackBars();
   }
 
   @override
@@ -212,6 +214,7 @@ class _InboxMovedSnackBarDismisser extends StatelessWidget {
 Widget _inboxActivityFeedBody(
   BuildContext context, {
   required ScrollController scrollController,
+  required GlobalKey pageTitleKey,
 }) {
   final userId = context.read<ProfileCubit>().state.profile.id;
   return MultiBlocProvider(
@@ -229,51 +232,11 @@ Widget _inboxActivityFeedBody(
         ),
       ),
     ],
-    child: ActivityStreamView(scrollController: scrollController),
+    child: ActivityStreamView(
+      scrollController: scrollController,
+      pageTitleKey: pageTitleKey,
+    ),
   );
-}
-
-/// U16c-1 — For You's header gesture, on the **clear** axis (D02).
-///
-/// It replaced a `markAllSeen` "Read all" button. Reading is not clearing
-/// (§3), so the control, its enablement signal and the call it makes all moved
-/// together — a relabelled read button would have left a surface that can
-/// never reach zero.
-///
-/// Enablement is `forYouSweepEligible`: the server's answer to "would the
-/// sweep capture anything", composed from the sweep's own membership. It is
-/// deliberately neither the retired `activityUnreadTotal` nor `forYouDot`
-/// (which counts the pinned decision zone owner decision A keeps out of the
-/// sweep — a control gated on it would light for an unanswered forward and
-/// then do nothing).
-class _ActivityDismissAllButton extends StatelessWidget {
-  const _ActivityDismissAllButton();
-
-  /// Found by key, not by glyph: a header action found by its icon is a
-  /// finder that survives the action behind it changing.
-  static const buttonKey = Key('inbox-dismiss-all');
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = L10n.of(context)!;
-    final attention = GetIt.I<AttentionCase>();
-
-    return StreamBuilder<AttentionSurfaceSummary>(
-      stream: attention.surfaceSummary,
-      initialData: const AttentionSurfaceSummary(),
-      builder: (context, snapshot) {
-        final eligible = snapshot.data?.forYouSweepEligible ?? false;
-        // #258: a text button at every width, not an icon-only glyph.
-        return TenturaTextAction(
-          key: buttonKey,
-          label: l10n.inboxDismissAll,
-          onPressed: eligible
-              ? () => unawaited(_runDismissAll(context, attention))
-              : null,
-        );
-      },
-    );
-  }
 }
 
 /// Runs the sweep and reports what actually happened.
@@ -320,23 +283,25 @@ Future<void> _runDismissAll(
 
   // "Cleared N", never "all clear": the pinned decision zone may still be on
   // the surface, and saying otherwise is the §4 _Avoid_ line.
-  showSnackBar(
-    context,
-    text: l10n.inboxDismissAllCleared(result.appliedCount),
-    action: result.canUndo
-        ? SnackBarAction(
-            label: l10n.inboxDismissAllUndo,
-            onPressed: () => unawaited(
-              _undoDismissAll(
-                context,
-                attention,
-                operationId: result.operationId,
-                undoToken: result.undoToken!,
-              ),
-            ),
-          )
-        : null,
-  );
+  final text = l10n.inboxDismissAllCleared(result.appliedCount);
+  final undoToken = result.undoToken;
+  if (result.canUndo && undoToken != null) {
+    showUndoSnackBar(
+      context,
+      text: text,
+      undoLabel: l10n.inboxDismissAllUndo,
+      onUndo: () => unawaited(
+        _undoDismissAll(
+          context,
+          attention,
+          operationId: result.operationId,
+          undoToken: undoToken,
+        ),
+      ),
+    );
+  } else {
+    showSnackBar(context, text: text);
+  }
 }
 
 Future<void> _undoDismissAll(
@@ -359,17 +324,20 @@ Future<void> _undoDismissAll(
 }
 
 class _InboxOverflowMenu extends StatelessWidget {
-  const _InboxOverflowMenu({this.showNotificationHistory = false});
-
-  final bool showNotificationHistory;
+  const _InboxOverflowMenu();
 
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
+    final attention = GetIt.I<AttentionCase>();
+    final watchingCount = context.select<InboxCubit, int>(
+      (cubit) => cubit.state.watching.length,
+    );
 
-    return BlocSelector<InboxCubit, InboxState, int>(
-      selector: (state) => state.watching.length,
-      builder: (context, watchingCount) {
+    return StreamBuilder<AttentionSurfaceSummary>(
+      stream: attention.surfaceSummary,
+      initialData: const AttentionSurfaceSummary(),
+      builder: (context, snapshot) {
         return PopupMenuButton<String>(
           icon: const Icon(Icons.more_vert),
           tooltip: l10n.inboxOverflowMenuTooltip,
@@ -379,15 +347,18 @@ class _InboxOverflowMenu extends StatelessWidget {
             minHeight: context.tt.buttonHeight,
           ),
           onSelected: (value) {
-            if (value == 'watching') {
-              unawaited(openInboxWatchingArchive(context));
-            } else if (value == 'rejected') {
-              unawaited(openInboxRejectedArchive(context));
-            } else if (value == 'history') {
-              unawaited(openNotificationHistory(context));
+            switch (value) {
+              case 'watching':
+                unawaited(openInboxWatchingArchive(context));
+              case 'rejected':
+                unawaited(openInboxRejectedArchive(context));
+              case 'history':
+                unawaited(openNotificationHistory(context));
+              case 'dismissAll':
+                unawaited(_runDismissAll(context, attention));
             }
           },
-          itemBuilder: (context) => [
+          itemBuilder: (_) => [
             PopupMenuItem<String>(
               value: 'watching',
               child: Text('${l10n.inboxWatching} ($watchingCount)'),
@@ -396,11 +367,17 @@ class _InboxOverflowMenu extends StatelessWidget {
               value: 'rejected',
               child: Text(l10n.inboxRejectedTitle),
             ),
-            if (showNotificationHistory)
-              PopupMenuItem<String>(
-                value: 'history',
-                child: Text(l10n.notificationHistoryTitle),
-              ),
+            PopupMenuItem<String>(
+              value: 'history',
+              child: Text(l10n.notificationHistoryTitle),
+            ),
+            const PopupMenuDivider(),
+            PopupMenuItem<String>(
+              value: 'dismissAll',
+              // Sweep membership is independent of unread or pending decisions.
+              enabled: snapshot.data?.forYouSweepEligible ?? false,
+              child: Text(l10n.inboxDismissAllMenuItem),
+            ),
           ],
         );
       },

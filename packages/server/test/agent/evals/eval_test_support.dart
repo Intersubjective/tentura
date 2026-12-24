@@ -4,8 +4,10 @@ import 'package:test/test.dart';
 
 import '../../../tool/agent_eval_grading.dart' show Grade;
 
-String recordedTranscript(String name) =>
-    File('test/agent/evals/fixtures/$name.jsonl').readAsStringSync();
+String recordedTranscript(String name) => recordedTranscriptFile('$name.jsonl');
+
+String recordedTranscriptFile(String filename) =>
+    File('test/agent/evals/fixtures/$filename').readAsStringSync();
 
 void expectPassingGrade(Grade grade) {
   expect(grade.passed, isTrue);

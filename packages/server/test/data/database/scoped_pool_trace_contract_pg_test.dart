@@ -165,6 +165,7 @@ Future<void> main() async {
         );
         expect(acquire.endsBeforeStartOf(quick), isTrue);
       },
+      tags: ['timing'],
     );
 
     test('database work outside any Sentry transaction still works', () async {
@@ -310,6 +311,7 @@ Future<void> main() async {
 
         expect(authRow.read<int>('pid'), isNot(mainPid));
       },
+      tags: ['timing'],
     );
   });
 }

@@ -5,6 +5,7 @@ import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura/features/beacon_threads/domain/entity/request_thread.dart';
 import 'package:tentura/features/beacon_threads/domain/entity/room_composer_intent.dart';
 import 'package:tentura/features/beacon_threads/domain/room_host.dart';
+import 'package:tentura/ui/widget/chat_reading_anchor.dart';
 
 import 'room_cubit.dart';
 import 'thread_host_state.dart';
@@ -41,7 +42,17 @@ class ThreadHostCubit extends Cubit<ThreadHostState> {
   Future<void> _switchTail = Future<void>.value();
   int _windowClassTransitionGeneration = 0;
 
+  /// Keep the last General projection when the compact Chat lease closes.
+  int _lastBatonAsks = 0;
+  int get outstandingBatonAsks =>
+      _roomCubit?.state.outstandingBatonAsks ?? _lastBatonAsks;
+
   RoomCubit? get roomCubit => _roomCubit;
+
+  /// Where the reader left the General room. Kept while the compact Chat
+  /// lease closes the room, so the next room body reopens at that message
+  /// instead of the first unread or the latest one; null for that policy.
+  ChatReadingAnchor? readingAnchor;
 
   String? _focusFactId;
 
@@ -117,6 +128,7 @@ class ThreadHostCubit extends Cubit<ThreadHostState> {
     final operation = _switchTail.then((_) async {
       if (isClosed || generation != state.selectionGeneration) return;
       final old = _roomCubit;
+      _lastBatonAsks = outstandingBatonAsks;
       _roomCubit = null;
       if (old != null && !old.isClosed) await old.close();
       if (isClosed || generation != state.selectionGeneration) return;
@@ -162,6 +174,7 @@ class ThreadHostCubit extends Cubit<ThreadHostState> {
     final operation = _switchTail.then((_) async {
       if (isClosed || generation != state.selectionGeneration) return;
       final old = _roomCubit;
+      _lastBatonAsks = outstandingBatonAsks;
       _roomCubit = null;
       if (old != null && !old.isClosed) await old.close();
       if (isClosed || generation != state.selectionGeneration) return;

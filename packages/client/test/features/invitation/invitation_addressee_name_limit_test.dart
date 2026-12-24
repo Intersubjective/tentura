@@ -53,8 +53,9 @@ class _Outcome {
   String? result;
 }
 
-Future<_Outcome> _openEditDialog(
+Future<_Outcome> _openDialog(
   WidgetTester tester, {
+  bool isEdit = true,
   String initialName = 'Mom',
 }) async {
   final outcome = _Outcome();
@@ -71,7 +72,7 @@ Future<_Outcome> _openEditDialog(
               onPressed: () async {
                 final result = await InvitationAddresseeDialog.show(
                   context,
-                  isEdit: true,
+                  isEdit: isEdit,
                   initialName: initialName,
                 );
                 outcome
@@ -106,22 +107,74 @@ void main() {
     expect(_cutsEmoji.characters.length, 32);
   });
 
-  test('guard: invite label validator keeps counting code units like the server', () {
-    final validator = _Validator();
-    final l10n = lookupL10n(const Locale('en'));
-    expect(validator.inviteLabelValidator(l10n, _exact), isNull);
-    // 25 characters but 39 code units: the server refuses it, so must we.
-    expect(
-      validator.inviteLabelValidator(l10n, _typed),
-      l10n.inviteLabelTooLong,
-    );
+  test(
+    'guard: invite label validator keeps counting code units like the server',
+    () {
+      final validator = _Validator();
+      final l10n = lookupL10n(const Locale('en'));
+      expect(validator.inviteLabelValidator(l10n, _exact), isNull);
+      // 25 characters but 39 code units: the server refuses it, so must we.
+      expect(
+        validator.inviteLabelValidator(l10n, _typed),
+        l10n.inviteLabelTooLong,
+      );
+    },
+  );
+
+  testWidgets('Create caps a long emoji name and returns the capped value', (
+    tester,
+  ) async {
+    final outcome = await _openDialog(tester, isEdit: false, initialName: '');
+    final prompt = find.byType(TenturaTextPromptDialog<String>);
+    final openedPromptCount = prompt.evaluate().length;
+
+    await tester.enterText(find.byType(TextField), _typed);
+    await tester.pumpAndSettle();
+
+    expect(_fieldText(tester), _fits);
+    expect(find.text('31/32'), findsOneWidget);
+    expect(find.text('25/32'), findsNothing);
+
+    await tester.tap(find.text('Create'));
+    await tester.pumpAndSettle();
+
+    expect(find.text(_tooLong), findsNothing);
+    expect(outcome.closed, isTrue);
+    expect(outcome.result, _fits);
+    expect(openedPromptCount, 1, reason: 'Create used the shared text prompt');
+    expect(prompt, findsNothing);
   });
 
   group('Edit invite name dialog', () {
-    testWidgets('the issue repro is capped at 32 code units and saves', (
+    testWidgets('a prefilled name is capped before display and saves trimmed', (
       tester,
     ) async {
-      final outcome = await _openEditDialog(tester);
+      final outcome = await _openDialog(tester, initialName: ' $_typed');
+
+      expect(_fieldText(tester), ' $_fits');
+      expect(find.text('32/32'), findsOneWidget);
+
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+
+      expect(outcome.closed, isTrue);
+      expect(outcome.result, _fits);
+    });
+
+    testWidgets('cancel returns null', (tester) async {
+      final outcome = await _openDialog(tester);
+
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+
+      expect(outcome.closed, isTrue);
+      expect(outcome.result, isNull);
+    });
+
+    testWidgets('Save returns the edited name capped at an emoji boundary', (
+      tester,
+    ) async {
+      final outcome = await _openDialog(tester);
 
       await tester.enterText(find.byType(TextField), _typed);
       await tester.pumpAndSettle();
@@ -142,7 +195,7 @@ void main() {
     testWidgets('the counter counts code units, and a 32/32 name saves', (
       tester,
     ) async {
-      final outcome = await _openEditDialog(tester);
+      final outcome = await _openDialog(tester);
 
       await tester.enterText(find.byType(TextField), _exact);
       await tester.pumpAndSettle();
@@ -163,7 +216,7 @@ void main() {
     testWidgets('a cap inside an emoji drops the whole emoji', (
       tester,
     ) async {
-      final outcome = await _openEditDialog(tester);
+      final outcome = await _openDialog(tester);
 
       await tester.enterText(find.byType(TextField), _cutsEmoji);
       await tester.pumpAndSettle();

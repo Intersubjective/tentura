@@ -84,19 +84,30 @@ typedef AgentConsent = ({
 
 typedef AgentGrant = ({
   AgentConsent consent,
+  String version,
   DateTime createdAt,
   DateTime? lastUsedAt,
   DateTime? revokedAt,
 });
 
-typedef AgentPrincipal = ({
+typedef AgentPrincipal = _AgentPrincipal<String?>;
+typedef AgentBearerPrincipal = _AgentPrincipal<String>;
+
+typedef _AgentPrincipal<FamilyId extends String?> = ({
   String userId,
   String grantId,
-  String familyId,
+  FamilyId familyId,
   String clientId,
   List<String> effectiveScopes,
   AgentGrantPolicy policy,
 });
+
+const mcpDiscussionReadScope = 'discussions.read';
+
+extension AgentPrincipalScopes on AgentPrincipal {
+  bool get canReadDiscussion =>
+      effectiveScopes.contains(mcpDiscussionReadScope);
+}
 
 typedef AgentTokenFamily = ({
   String id,

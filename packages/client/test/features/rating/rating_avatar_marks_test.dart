@@ -19,6 +19,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import '../../support/avatar_rating_paints.dart';
 import '../../support/phone_surface.dart';
 import '../../support/profile_reach_arb.dart';
+import '../../support/typography_expectations.dart';
 
 class _OnlinePresence extends Mock implements PresenceCubit {
   @override
@@ -104,6 +105,7 @@ Future<void> _pumpRating(
 }
 
 void main() {
+  setUpAll(loadBundledBodyFont);
   testWidgets(
     'rating list and scatter retain avatar marks and the scatter legend',
     (

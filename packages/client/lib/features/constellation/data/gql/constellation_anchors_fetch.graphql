@@ -80,6 +80,7 @@ query ConstellationAnchorsFetch(
       }
       pinnedRequests {
         id
+        kind
         pinState
         authorId
         title

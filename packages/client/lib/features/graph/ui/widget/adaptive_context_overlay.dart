@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 
+import 'package:tentura/design_system/components/tentura_modal_keyboard.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
@@ -13,6 +14,9 @@ class AdaptiveContextOverlay extends StatelessWidget {
   const AdaptiveContextOverlay({
     required this.child,
     this.compactDetents = false,
+    this.modalKeyboard = false,
+    this.focusOnOpen = false,
+    this.compactPeekFraction,
     this.mapStackHeight,
     this.onDismiss,
     this.onCompactExtentChanged,
@@ -22,9 +26,16 @@ class AdaptiveContextOverlay extends StatelessWidget {
 
   final Widget child;
 
+  /// Treat the overlay as a modal surface for keyboard traversal.
+  final bool modalKeyboard;
+
+  /// Enter the panel immediately when it opens from a focused control.
+  final bool focusOnOpen;
+
   /// When true on compact widths, the child is a peek/expanded bottom sheet
   /// sized against [mapStackHeight] instead of a fixed screen fraction.
   final bool compactDetents;
+  final double? compactPeekFraction;
 
   /// Height of the map stack hosting this overlay (compact detents only).
   final double? mapStackHeight;
@@ -40,6 +51,9 @@ class AdaptiveContextOverlay extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
+    Widget panel(Widget content) => modalKeyboard
+        ? TenturaModalKeyboard.inline(focusOnOpen: focusOnOpen, child: content)
+        : content;
 
     if (context.windowClass == WindowClass.compact) {
       if (compactDetents && mapStackHeight != null) {
@@ -47,12 +61,15 @@ class AdaptiveContextOverlay extends StatelessWidget {
           left: 0,
           right: 0,
           bottom: 0,
-          child: _CompactDetentSheet(
-            mapStackHeight: mapStackHeight!,
-            onDismiss: onDismiss,
-            onExtentChanged: onCompactExtentChanged,
-            onDetentExpandedChanged: onCompactDetentExpandedChanged,
-            child: child,
+          child: panel(
+            _CompactDetentSheet(
+              mapStackHeight: mapStackHeight!,
+              peekFraction: compactPeekFraction,
+              onDismiss: onDismiss,
+              onExtentChanged: onCompactExtentChanged,
+              onDetentExpandedChanged: onCompactDetentExpandedChanged,
+              child: child,
+            ),
           ),
         );
       }
@@ -60,17 +77,19 @@ class AdaptiveContextOverlay extends StatelessWidget {
         left: tt.screenHPadding,
         right: tt.screenHPadding,
         bottom: 0,
-        child: SafeArea(
-          top: false,
-          child: Padding(
-            padding: EdgeInsets.only(bottom: tt.rowGap),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxHeight:
-                    MediaQuery.sizeOf(context).height *
-                    tt.graphPersonContextCompactMaxHeightFraction,
+        child: panel(
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: EdgeInsets.only(bottom: tt.rowGap),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight:
+                      MediaQuery.sizeOf(context).height *
+                      tt.graphPersonContextCompactMaxHeightFraction,
+                ),
+                child: child,
               ),
-              child: child,
             ),
           ),
         ),
@@ -82,9 +101,11 @@ class AdaptiveContextOverlay extends StatelessWidget {
       right: tt.screenHPadding,
       bottom: tt.rowGap,
       width: tt.graphPersonContextWidth,
-      child: SafeArea(
-        left: false,
-        child: child,
+      child: panel(
+        SafeArea(
+          left: false,
+          child: child,
+        ),
       ),
     );
   }
@@ -95,6 +116,7 @@ enum _SheetDetent { peek, expanded }
 class _CompactDetentSheet extends StatefulWidget {
   const _CompactDetentSheet({
     required this.mapStackHeight,
+    required this.peekFraction,
     required this.child,
     this.onDismiss,
     this.onExtentChanged,
@@ -102,6 +124,7 @@ class _CompactDetentSheet extends StatefulWidget {
   });
 
   final double mapStackHeight;
+  final double? peekFraction;
   final Widget child;
   final VoidCallback? onDismiss;
   final ValueChanged<double>? onExtentChanged;
@@ -111,45 +134,21 @@ class _CompactDetentSheet extends StatefulWidget {
   State<_CompactDetentSheet> createState() => _CompactDetentSheetState();
 }
 
-class _CompactDetentSheetState extends State<_CompactDetentSheet>
-    with SingleTickerProviderStateMixin {
+class _CompactDetentSheetState extends State<_CompactDetentSheet> {
   static const _snapDuration = Duration(milliseconds: 250);
   static const _dismissFlingVelocity = 700.0;
   static const _dismissDragFraction = 0.25;
 
   _SheetDetent _detent = _SheetDetent.peek;
   double _dragOffset = 0;
-  late final AnimationController _snap;
 
   @override
   void initState() {
     super.initState();
-    _snap = AnimationController(vsync: this, duration: _snapDuration);
-    _snap.addListener(_reportExtent);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _reportExtent();
+      if (!mounted) return;
       _reportDetentExpanded();
     });
-  }
-
-  @override
-  void dispose() {
-    _snap.removeListener(_reportExtent);
-    _snap.dispose();
-    super.dispose();
-  }
-
-  @override
-  void didUpdateWidget(covariant _CompactDetentSheet oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.mapStackHeight != widget.mapStackHeight) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) {
-          return;
-        }
-        _reportExtent();
-      });
-    }
   }
 
   TenturaTokens get _tt => context.tt;
@@ -160,11 +159,18 @@ class _CompactDetentSheetState extends State<_CompactDetentSheet>
   // detent still determines the sheet height when the keyboard closes.
   double get _peekCap => _keyboardOpen
       ? widget.mapStackHeight
-      : widget.mapStackHeight * _tt.fieldSheetPeekFraction;
+      : widget.mapStackHeight *
+            (widget.peekFraction ?? _tt.fieldSheetPeekFraction);
 
   double get _expandedCap => _keyboardOpen
       ? widget.mapStackHeight
-      : math.max(0, widget.mapStackHeight - _tt.fieldSheetMinMapHeight);
+      : math.max(
+          _peekCap,
+          widget.mapStackHeight -
+              (widget.peekFraction == null
+                  ? _tt.fieldSheetMinMapHeight
+                  : _tt.fieldSheetDragHandleHitSize),
+        );
 
   double _capFor(_SheetDetent detent) =>
       detent == _SheetDetent.peek ? _peekCap : _expandedCap;
@@ -174,8 +180,14 @@ class _CompactDetentSheetState extends State<_CompactDetentSheet>
   double get _displayHeight =>
       (_targetHeight - _dragOffset).clamp(0.0, widget.mapStackHeight);
 
-  void _reportExtent() {
-    widget.onExtentChanged?.call(_displayHeight);
+  // A zero-duration snap can finish during build. Read the actual height
+  // after layout, both for the initial sheet and for detent changes.
+  void _scheduleExtentReport() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final size = context.size;
+      if (size != null) widget.onExtentChanged?.call(size.height);
+    });
   }
 
   void _reportDetentExpanded() {
@@ -197,12 +209,6 @@ class _CompactDetentSheetState extends State<_CompactDetentSheet>
       _dragOffset = 0;
     });
     _reportDetentExpanded();
-    if (_reduceMotion) {
-      _snap.value = 1;
-      _reportExtent();
-    } else {
-      _snap.forward(from: 0);
-    }
     if (announce) {
       final l10n = L10n.of(context)!;
       unawaited(
@@ -225,7 +231,6 @@ class _CompactDetentSheetState extends State<_CompactDetentSheet>
         _targetHeight + _peekCap * _dismissDragFraction,
       );
     });
-    _reportExtent();
   }
 
   void _onVerticalDragEnd(DragEndDetails details) {
@@ -235,7 +240,6 @@ class _CompactDetentSheetState extends State<_CompactDetentSheet>
             _dragOffset > _peekCap * _dismissDragFraction)) {
       widget.onDismiss?.call();
       setState(() => _dragOffset = 0);
-      _reportExtent();
       return;
     }
     if (velocity.abs() >= _dismissFlingVelocity) {
@@ -271,7 +275,9 @@ class _CompactDetentSheetState extends State<_CompactDetentSheet>
     final sheetColor =
         theme.bottomSheetTheme.backgroundColor ?? theme.colorScheme.surface;
 
+    _scheduleExtentReport();
     return AnimatedContainer(
+      onEnd: _scheduleExtentReport,
       duration: _dragOffset != 0 || _reduceMotion || _keyboardOpen
           ? Duration.zero
           : _snapDuration,

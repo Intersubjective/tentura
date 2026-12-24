@@ -26,7 +26,6 @@ import 'package:tentura/features/contacts/domain/use_case/contacts_case.dart';
 import 'package:tentura/features/friends/data/repository/friends_remote_repository.dart';
 import 'package:tentura/features/friends/domain/use_case/friends_case.dart';
 import 'package:tentura/features/friends/ui/bloc/friends_cubit.dart';
-import 'package:tentura/features/friends/ui/dialog/friend_remove_dialog.dart';
 import 'package:tentura/features/friends/ui/screen/friends_screen.dart';
 import 'package:tentura/features/graph/data/repository/graph_repository.dart';
 import 'package:tentura/features/graph/domain/entity/graph_edge_colors.dart';
@@ -165,6 +164,7 @@ Future<void> main() async {
           }
         });
       },
+      tags: ['timing'],
     );
 
     test(
@@ -310,7 +310,7 @@ Future<void> main() async {
 
               await tester.tap(find.byType(Switch));
               await tester.pumpAndSettle();
-              expect(find.byType(FriendRemoveDialog), findsOneWidget);
+              expect(find.byType(TenturaConfirmDialog), findsOneWidget);
               expect(
                 find.text(l10n.confirmFriendRemoval(_bob.shownName)),
                 findsOneWidget,
@@ -326,7 +326,7 @@ Future<void> main() async {
               await tester.tap(find.byType(Switch));
               await tester.pumpAndSettle();
               await tester.tap(
-                find.widgetWithText(TextButton, l10n.removeFromMyField),
+                find.widgetWithText(FilledButton, l10n.removeFromMyField),
               );
               await tester.pump(const Duration(milliseconds: 200));
               await tester.runAsync(() async {
@@ -337,7 +337,7 @@ Future<void> main() async {
                 }
               });
               await tester.pumpAndSettle();
-              expect(find.byType(FriendRemoveDialog), findsNothing);
+              expect(find.byType(TenturaConfirmDialog), findsNothing);
               expect(find.text(l10n.profileTrustNotYet), findsOneWidget);
               expect(h.server.voteWrites, [(personId: _bob.id, amount: 0)]);
               expect(profile.state.profile.myVote, 0);
@@ -393,6 +393,7 @@ Future<void> main() async {
           expect(h.loadedBob.isMutualFriend, isFalse);
         });
       },
+      tags: ['timing'],
     );
 
     test(
@@ -416,6 +417,7 @@ Future<void> main() async {
           h.expectOneWay(_bob.id, _me.id);
         });
       },
+      tags: ['timing'],
     );
 
     test(
@@ -433,6 +435,7 @@ Future<void> main() async {
           expect(h.loadedBob.isMutualFriend, isFalse);
         });
       },
+      tags: ['timing'],
     );
 
     test(
@@ -449,6 +452,7 @@ Future<void> main() async {
           expect(h.loadedBob.isMutualFriend, isFalse);
         });
       },
+      tags: ['timing'],
     );
 
     test(
@@ -499,6 +503,7 @@ Future<void> main() async {
           }
         });
       },
+      tags: ['timing'],
     );
   });
 }

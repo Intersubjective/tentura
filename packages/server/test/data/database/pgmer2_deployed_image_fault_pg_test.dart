@@ -151,6 +151,7 @@ Future<void> main() async {
         () => _probe(image: image, fault: fault, budgetMs: budgetMs),
         timeout: const Timeout(Duration(minutes: 3)),
         skip: fault == 'cancel' ? null : _deadlineNotHonoured,
+        tags: ['timing'],
       );
     }
   }, skip: skip);

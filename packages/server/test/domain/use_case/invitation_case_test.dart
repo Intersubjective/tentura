@@ -627,6 +627,7 @@ void main() {
         userRepo.acceptRequestInvite(
           invitationId: 'Iabc',
           userId: 'Ustranger',
+          previewedLapsed: anyNamed('previewedLapsed'),
         ),
       ).thenAnswer((_) async => InviteAcceptance.accepted);
 
@@ -641,6 +642,7 @@ void main() {
         userRepo.acceptRequestInvite(
           invitationId: 'Iabc',
           userId: 'Ustranger',
+          previewedLapsed: anyNamed('previewedLapsed'),
         ),
       ).called(1);
     });

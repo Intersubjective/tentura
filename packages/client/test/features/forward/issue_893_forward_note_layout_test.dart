@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
 
-import 'package:tentura/design_system/tentura_theme.dart';
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/forward/domain/entity/forward_candidate.dart';
@@ -23,9 +23,7 @@ void _expectOnlyEmbeddedSearchField(WidgetTester tester) {
   expect(
     find.descendant(
       of: find.byType(ForwardRecipientPicker),
-      matching: find.byWidgetPredicate(
-        (w) => w is TextField && (w.decoration?.isCollapsed ?? false),
-      ),
+      matching: find.byType(TenturaSearchField),
     ),
     findsOneWidget,
   );

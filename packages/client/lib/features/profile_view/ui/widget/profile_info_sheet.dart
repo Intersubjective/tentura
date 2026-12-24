@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/ui/l10n/l10n.dart';
 
 /// Short explanation behind an ⓘ / 🔒 tap on the profile, so the profile
 /// itself stays one compact line per fact (#134, #140). [lineIcons] lead the
@@ -10,8 +11,12 @@ Future<void> showProfileInfoSheet(
   required String title,
   required List<String> lines,
   List<IconData?> lineIcons = const [],
+  Future<String?>? details,
+  Widget? afterDetails,
+  bool alwaysBottomSheet = false,
 }) => showTenturaAdaptiveSheet<void>(
   context: context,
+  alwaysBottomSheet: alwaysBottomSheet,
   builder: (ctx) {
     final theme = Theme.of(ctx);
     final tt = ctx.tt;
@@ -46,6 +51,21 @@ Future<void> showProfileInfoSheet(
               ],
             ),
           ],
+          if (details != null)
+            FutureBuilder<String?>(
+              future: details,
+              builder: (context, snapshot) {
+                final text = snapshot.hasError
+                    ? L10n.of(context)?.errorGenericAction
+                    : snapshot.data;
+                if (text == null) return const SizedBox.shrink();
+                return Padding(
+                  padding: EdgeInsets.only(top: tt.rowGap),
+                  child: Text(text, style: theme.textTheme.bodyMedium),
+                );
+              },
+            ),
+          ?afterDetails,
         ],
       ),
     );
@@ -63,6 +83,7 @@ class ProfileFactRow extends StatelessWidget {
     this.onTextTap,
     this.richText,
     this.trailing,
+    this.compactLeading = false,
     super.key,
   });
 
@@ -72,6 +93,7 @@ class ProfileFactRow extends StatelessWidget {
   final VoidCallback? onIconTap;
   final VoidCallback? onTextTap;
   final Widget? trailing;
+  final bool compactLeading;
 
   /// Replaces [text] visually (inline icons); [text] stays the semantics
   /// fallback.
@@ -81,8 +103,14 @@ class ProfileFactRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final tt = context.tt;
-    final color = theme.colorScheme.onSurfaceVariant;
-    final iconWidget = Icon(icon, size: tt.iconSize, color: color);
+    final color = compactLeading
+        ? tt.textMuted
+        : theme.colorScheme.onSurfaceVariant;
+    final iconWidget = Icon(
+      icon,
+      size: tt.iconSize,
+      color: compactLeading ? tt.icon : color,
+    );
     final label = Text.rich(
       richText ?? TextSpan(text: text),
       semanticsLabel: richText == null ? null : text,
@@ -91,10 +119,16 @@ class ProfileFactRow extends StatelessWidget {
     return Row(
       children: [
         if (onIconTap == null)
-          SizedBox.square(
-            dimension: kMinInteractiveDimension,
-            child: Center(child: iconWidget),
-          )
+          if (compactLeading)
+            Padding(
+              padding: EdgeInsetsDirectional.only(end: tt.tightGap * 2),
+              child: iconWidget,
+            )
+          else
+            SizedBox.square(
+              dimension: kMinInteractiveDimension,
+              child: Center(child: iconWidget),
+            )
         else
           IconButton(
             onPressed: onIconTap,

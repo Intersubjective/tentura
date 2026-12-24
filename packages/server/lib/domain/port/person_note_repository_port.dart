@@ -8,7 +8,12 @@ abstract interface class PersonNoteRepositoryPort {
     PersonSubject subject,
   );
 
-  Future<List<PersonSubject>> search(String ownerId, String query);
+  Future<List<PersonSubject>> search(
+    String ownerId,
+    String query, {
+    String? after,
+    int limit = 50,
+  });
 
   Future<bool> upsert(
     OwnerGraphScope scope,

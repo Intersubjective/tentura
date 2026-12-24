@@ -14,6 +14,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'package:tentura/data/repository/clipboard_image_repository.dart';
 import 'package:tentura/data/repository/image_repository.dart';
@@ -23,6 +24,10 @@ import 'package:tentura/domain/entity/beacon_fact_card_consts.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/entity/quoted_fact.dart';
 import 'package:tentura/domain/entity/room_message.dart';
+import 'package:tentura/features/beacon_threads/data/repository/beacon_fact_card_repository.dart';
+import 'package:tentura/features/beacon_threads/domain/room_read_watermark_store.dart';
+import 'package:tentura/features/beacon_threads/domain/use_case/beacon_threads_case.dart';
+import 'package:tentura/features/beacon_threads/ui/bloc/fact_picker_cubit.dart';
 import 'package:tentura/features/beacon_threads/ui/bloc/room_cubit.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/beacon_room_body.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/fact_picker_sheet.dart';
@@ -32,6 +37,9 @@ import 'package:tentura/ui/bloc/presence_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/basic_chat_body.dart';
 
+import '../../support/search_field_expectations.dart';
+import '../../support/test_realtime_sync.dart';
+import 'room_cubit_fakes.dart';
 import 'support/room_body_harness.dart';
 
 /// [RoomBodyHarnessCubit] leaves mutators unstubbed (Mockito no-ops), so this
@@ -106,27 +114,40 @@ BeaconFactCard _fact({
 Future<void> _pumpPickerSheet(
   WidgetTester tester, {
   required RoomCubit cubit,
+  bool isPost = false,
+  ValueNotifier<bool>? alternateTheme,
+  Size? surfaceSize = const Size(400, 900),
 }) async {
-  await tester.binding.setSurfaceSize(const Size(400, 900));
-  addTearDown(() => tester.binding.setSurfaceSize(null));
+  if (surfaceSize != null) {
+    await tester.binding.setSurfaceSize(surfaceSize);
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+  }
 
-  await tester.pumpWidget(
-    MaterialApp(
-      theme: TenturaTheme.light(),
-      localizationsDelegates: L10n.localizationsDelegates,
-      supportedLocales: L10n.supportedLocales,
-      locale: const Locale('en'),
-      home: TenturaResponsiveScope(
-        child: Scaffold(
-          body: Builder(
-            builder: (ctx) => TextButton(
-              onPressed: () => showFactPickerSheet(ctx, cubit: cubit),
-              child: const Text('open'),
-            ),
+  Widget app(bool dark) => MaterialApp(
+    theme: dark ? TenturaTheme.dark() : TenturaTheme.light(),
+    themeAnimationDuration: Duration.zero,
+    localizationsDelegates: L10n.localizationsDelegates,
+    supportedLocales: L10n.supportedLocales,
+    locale: const Locale('en'),
+    home: TenturaResponsiveScope(
+      child: Scaffold(
+        body: Builder(
+          builder: (ctx) => TextButton(
+            onPressed: () =>
+                showFactPickerSheet(ctx, cubit: cubit, isPost: isPost),
+            child: const Text('open'),
           ),
         ),
       ),
     ),
+  );
+  await tester.pumpWidget(
+    alternateTheme == null
+        ? app(false)
+        : ValueListenableBuilder<bool>(
+            valueListenable: alternateTheme,
+            builder: (_, dark, _) => app(dark),
+          ),
   );
   await tester.tap(find.text('open'));
   await tester.pumpAndSettle();
@@ -184,8 +205,276 @@ Future<void> _pumpRoomBodyWithCubit(
   await tester.pump();
 }
 
+Future<void> exerciseQuotePicker(
+  WidgetTester tester, {
+  required Future<void> Function(WidgetTester, Finder) tapFact,
+  Size? surfaceSize = const Size(400, 900),
+}) async {
+  final roomFact = _fact(id: 'f2', factText: 'Second fact');
+  final cubit = _PickerRoomCubit(
+    roomBodyState(beaconId: roomFact.beaconId).copyWith(
+      factCards: [
+        _fact(id: 'f1', factText: 'First fact'),
+        roomFact,
+      ],
+    ),
+  );
+  await _pumpPickerSheet(tester, cubit: cubit, surfaceSize: surfaceSize);
+  final l10n = await L10n.delegate.load(const Locale('en'));
+  expect(find.byType(FactPickerSheet), findsOneWidget);
+  final header = find.byType(TenturaSheetHeader);
+  final title = find.text(l10n.beaconRoomFactPickerTitle);
+  expect(find.byType(TenturaSheetBody), findsOneWidget);
+  expect(header, findsOneWidget);
+  expect(
+    find.descendant(of: header, matching: title),
+    findsOneWidget,
+  );
+  final tabs = find.byType(TenturaUnderlineTabs);
+  final search = find.text(l10n.factPickerSearchHint);
+  expect(tabs, findsOneWidget);
+  expect(search, findsOneWidget);
+  expect(
+    tester.getTopLeft(tabs).dy,
+    greaterThanOrEqualTo(tester.getBottomLeft(header).dy),
+  );
+  expect(
+    tester.getTopLeft(search).dy,
+    greaterThanOrEqualTo(tester.getBottomLeft(tabs).dy),
+  );
+
+  final close = find.byTooltip(l10n.buttonClose);
+  expect(close, findsOneWidget);
+  expect(find.descendant(of: header, matching: close), findsOneWidget);
+  await tester.tap(close);
+  await tester.pumpAndSettle();
+
+  expect(title, findsNothing);
+  expect(find.byType(FactPickerSheet), findsNothing);
+
+  await tester.tap(find.text('open'));
+  await tester.pumpAndSettle();
+  final factRow = find.descendant(
+    of: find.byType(FactPickerSheet),
+    matching: find.text(roomFact.factText),
+  );
+  final savedTab = find.descendant(
+    of: tabs,
+    matching: find.text(l10n.beaconRoomFactPickerTabSaved),
+  );
+  final requestTab = find.descendant(
+    of: tabs,
+    matching: find.text(l10n.beaconRoomFactPickerTabRequest),
+  );
+  await tester.tap(savedTab);
+  await tester.pumpAndSettle();
+  expect(factRow, findsNothing);
+
+  await tester.tap(requestTab);
+  await tester.pumpAndSettle();
+  expect(factRow.hitTestable(), findsOneWidget);
+  expect(cubit.state.pendingQuotedFact, isNull);
+  await tapFact(tester, factRow);
+  await tester.pumpAndSettle();
+
+  expect(cubit.state.pendingQuotedFact?.factCardId, roomFact.id);
+  expect(cubit.state.pendingQuotedFact?.factText, roomFact.factText);
+  expect(title, findsNothing);
+  expect(find.byType(FactPickerSheet), findsNothing);
+}
+
+class _SearchFacts extends FakeBeaconFactCardRepository {
+  final queries = <String>[];
+
+  @override
+  Future<List<BeaconSavedFact>> savedList() async => [
+    for (final (id, text) in [
+      ('saved-gate', 'Saved gate code'),
+      ('saved-parking', 'Saved parking spot'),
+    ])
+      (
+        factCardId: id,
+        available: true,
+        beaconId: 'Bother',
+        beaconKind: 0,
+        factText: text,
+        attachmentsJson: '[]',
+      ),
+  ];
+
+  @override
+  Future<List<BeaconFactSearchHit>> search({
+    required String query,
+    String? excludeBeaconId,
+  }) async {
+    queries.add(query);
+    return const [
+      (
+        factCardId: 'hit',
+        beaconId: 'Bother',
+        beaconKind: 0,
+        factText: 'Remote gate code',
+        attachmentsJson: '[]',
+        saved: false,
+      ),
+    ];
+  }
+}
+
+class _SearchRoom extends RoomBodyHarnessCubit {
+  _SearchRoom(this.threads, this.onQuery)
+    : super(
+        roomBodyState().copyWith(
+          factCards: [
+            _fact(id: 'here-gate', factText: 'Request gate code'),
+            _fact(id: 'here-parking', factText: 'Request parking spot'),
+          ],
+        ),
+      );
+
+  final BeaconThreadsCase threads;
+  final ValueChanged<String>? onQuery;
+
+  @override
+  FactPickerCubit factPicker() => _RecordingFactPicker(
+    threadsCase: threads,
+    destinationBeaconId: state.beaconId,
+    mode: FactPickerMode.quote,
+    hereFacts: state.factCards,
+    onQuery: onQuery,
+  );
+}
+
+class _RecordingFactPicker extends FactPickerCubit {
+  _RecordingFactPicker({
+    required super.threadsCase,
+    required super.destinationBeaconId,
+    required super.mode,
+    required super.hereFacts,
+    required this.onQuery,
+  });
+
+  final ValueChanged<String>? onQuery;
+
+  @override
+  void setQuery(String query) {
+    onQuery?.call(query);
+    super.setQuery(query);
+  }
+}
+
+Future<Finder> _openSearchPicker(
+  WidgetTester tester,
+  _SearchFacts repo, {
+  ValueNotifier<bool>? alternateTheme,
+  ValueChanged<String>? onQuery,
+}) async {
+  final sync = buildTestRealtimeSync();
+  addTearDown(sync.port.dispose);
+  await _pumpPickerSheet(
+    tester,
+    alternateTheme: alternateTheme,
+    cubit: _SearchRoom(
+      BeaconThreadsCase(
+        FakeBeaconThreadsRepository(userId: kRoomCubitFakeMyUserId),
+        repo,
+        FakePollingRepository(),
+        FakeBeaconRoomHintsRepository(),
+        RoomReadWatermarkStore.testing(),
+        sync.case_,
+      ),
+      onQuery,
+    ),
+  );
+  return find.descendant(
+    of: find.byType(FactPickerSheet),
+    matching: find.byType(TextField),
+  );
+}
+
+Future<Finder> openRequestFactSearch(
+  WidgetTester tester, {
+  ValueNotifier<bool>? alternateTheme,
+  ValueChanged<String>? onQuery,
+}) => _openSearchPicker(
+  tester,
+  _SearchFacts(),
+  alternateTheme: alternateTheme,
+  onQuery: onQuery,
+);
+
 void main() {
-  group('FactPickerSheet layout (tentura-617.35)', () {
+  for (final scope in ['Request', 'Saved']) {
+    testWidgets('Clear restores both $scope facts after a local search', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      final field = await _openSearchPicker(tester, _SearchFacts());
+      if (scope == 'Saved') {
+        await tester.tap(find.text('Saved'));
+        await tester.pumpAndSettle();
+      }
+      final gate = find.text('$scope gate code');
+      final parking = find.text('$scope parking spot');
+      expect(gate, findsOneWidget);
+      expect(parking, findsOneWidget);
+      final journey = SearchClearJourney(tester, field);
+      final emptyLabel = tester.getSemantics(searchEditable(field)).label;
+      await tester.enterText(field, 'gate code');
+      await tester.pumpAndSettle();
+      expect(gate, findsOneWidget);
+      expect(parking, findsNothing);
+      final typedLabel = tester.getSemantics(searchEditable(field)).label;
+      await journey.tap();
+      await tester.pumpAndSettle();
+      expect(gate, findsOneWidget);
+      expect(parking, findsOneWidget);
+      journey.expectReset();
+      expect([emptyLabel, typedLabel], ['Search facts', 'Search facts']);
+      semantics.dispose();
+    });
+  }
+
+  testWidgets(
+    'All my facts debounces a valid query and Clear restores the minimum-length hint',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      final repo = _SearchFacts();
+      final field = await _openSearchPicker(tester, repo);
+      await tester.tap(find.text('All my facts'));
+      await tester.pumpAndSettle();
+      final hint = find.text('Type 2 or more letters');
+      final hit = find.text('Remote gate code');
+      final journey = SearchClearJourney(tester, field);
+      String label() => tester.getSemantics(searchEditable(field)).label;
+      final labels = [label()];
+      await tester.enterText(field, 'g');
+      await tester.pump(const Duration(milliseconds: 301));
+      expect(hint, findsOneWidget);
+      labels.add(label());
+      expect(repo.queries, isEmpty);
+      await tester.enterText(field, 'gate code');
+      await tester.pump(const Duration(milliseconds: 299));
+      expect(repo.queries, isEmpty);
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(repo.queries, ['gate code']);
+      await tester.pumpAndSettle();
+      expect(hit, findsOneWidget);
+      labels.add(label());
+      await journey.tap();
+      await tester.pump(const Duration(milliseconds: 301));
+      await tester.pumpAndSettle();
+      expect(hint, findsOneWidget);
+      labels.add(label());
+      expect(hit, findsNothing);
+      expect(repo.queries, ['gate code']);
+      journey.expectReset();
+      expect(labels, List.filled(4, 'Search facts'));
+      semantics.dispose();
+    },
+  );
+
+  group('Fact picker layout', () {
     testWidgets(
       'lists every live fact from RoomState, including both visibility '
       'variants',
@@ -256,20 +545,39 @@ void main() {
       },
     );
 
-    // #497: the picker could only be left by tapping outside it.
-    testWidgets('the close button closes the picker', (tester) async {
-      final cubit = _PickerRoomCubit(
-        roomBodyState().copyWith(factCards: [_fact(id: 'f1')]),
+    testWidgets(
+      'quote picker puts scope tabs and search below one closable header',
+      (tester) => exerciseQuotePicker(
+        tester,
+        tapFact: (tester, row) => tester.tap(row),
+      ),
+    );
+
+    for (final isPost in [false, true]) {
+      testWidgets(
+        'single-scope quote picker uses the ${isPost ? 'Post' : 'Request'} label as its title',
+        (tester) async {
+          final cubit = _PickerRoomCubit(
+            roomBodyState(beaconStatus: BeaconStatus.closed).copyWith(
+              factCards: [_fact(id: 'f1')],
+            ),
+          );
+          await _pumpPickerSheet(tester, cubit: cubit, isPost: isPost);
+
+          final l10n = await L10n.delegate.load(const Locale('en'));
+          final header = find.byType(TenturaSheetHeader);
+          final title = isPost
+              ? l10n.beaconRoomFactPickerTitlePost
+              : l10n.beaconRoomFactPickerTabRequest;
+          expect(header, findsOneWidget);
+          expect(
+            find.descendant(of: header, matching: find.text(title)),
+            findsOneWidget,
+          );
+          expect(find.byType(TenturaUnderlineTabs), findsNothing);
+        },
       );
-      await _pumpPickerSheet(tester, cubit: cubit);
-      final l10n = await L10n.delegate.load(const Locale('en'));
-      expect(find.byType(FactPickerSheet), findsOneWidget);
-
-      await tester.tap(find.byTooltip(l10n.buttonClose));
-      await tester.pumpAndSettle();
-
-      expect(find.byType(FactPickerSheet), findsNothing);
-    });
+    }
 
     // Plan #1288 P10 replaced the plan §7.3 «search only when more than 5
     // facts» rule: the search field is always shown.
@@ -430,7 +738,7 @@ void main() {
     });
   });
 
-  group('FactPickerSheet selection wiring (tentura-617.35)', () {
+  group('Quoting a fact from the picker', () {
     testWidgets(
       'tapping a fact in the picker closes the sheet and sets '
       'RoomCubit.pendingQuotedFact to it',
@@ -559,7 +867,7 @@ void main() {
     );
   });
 
-  group("Fact manage sheet 'Quote in chat' wiring (tentura-617.35)", () {
+  group("Quoting a fact from its actions sheet", () {
     testWidgets(
       "opened from the real Room UI entry point (long-press a message's "
       "linked fact → 'View pinned fact'), tapping 'Quote in chat' closes "

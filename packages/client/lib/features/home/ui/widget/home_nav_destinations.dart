@@ -86,10 +86,12 @@ List<HomeNavDestinationData> homeNavDestinations(
 /// marks its destinations as buttons.
 List<NavigationRailDestination> homeRailDestinations(
   L10n l10n, {
+  EdgeInsetsGeometry? padding,
   bool badged = true,
 }) => [
   for (final d in homeNavDestinations(l10n, badged: badged))
     NavigationRailDestination(
+      padding: padding,
       icon: Semantics(button: true, child: d.icon),
       selectedIcon: Semantics(button: true, child: d.selectedIcon),
       label: Text(d.label),

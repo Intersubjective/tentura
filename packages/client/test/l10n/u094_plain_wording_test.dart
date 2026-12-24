@@ -16,7 +16,7 @@ void main() {
   group('U094 plain wording (EN)', () {
     test('request tabs and team', () {
       expect(en.labelBeaconTabNow, 'Overview');
-      expect(en.beaconShowcaseTeamLabel, 'HELPING');
+      expect(en.beaconShowcaseTeamLabel, 'Helpers');
       expect(en.beaconShowcaseTeamSheetTitle, 'Helping');
       expect(en.beaconHudNoCurrentLine, 'No next step yet');
       expect(en.beaconFactsRowLabel, 'Address & details');
@@ -89,7 +89,7 @@ void main() {
     // RU words re-chosen by the Russian reader test (u094_ru_wording_test.dart).
     test('same terms, consistent RU', () {
       expect(ru.labelBeaconTabNow, 'Обзор');
-      expect(ru.beaconShowcaseTeamLabel, 'ПОМОГАЮТ');
+      expect(ru.beaconShowcaseTeamLabel, 'Помощники');
       expect(ru.beaconShowcaseTeamSheetTitle, 'Помогают');
       expect(ru.beaconHudNoCurrentLine, 'Следующего шага пока нет');
       expect(ru.beaconFactsRowLabel, 'Адрес и подробности');

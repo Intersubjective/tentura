@@ -47,7 +47,8 @@ WHERE counter.utc_minute < excluded.utc_minute
     required bool forward,
     required Future<AgentBudgetEffect<T>> Function() perform,
     required Future<T> Function(int retryAfterSeconds) refuse,
-  }) => _db.withMutatingUser(principal.userId, () async {
+    bool anonymous = false,
+  }) => _db.withMutatingUser(anonymous ? '' : principal.userId, () async {
     final grant = principal.grantId;
     final utc = now.toUtc();
     final day = DateTime.utc(utc.year, utc.month, utc.day);

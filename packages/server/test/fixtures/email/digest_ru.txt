@@ -24,3 +24,4 @@ Fix the roof
 
 Настройки уведомлений: https://t.example/#/notifications
 Отписаться: {unsubscribeUrl}
+Политика конфиденциальности: https://t.example/privacy

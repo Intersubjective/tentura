@@ -1,10 +1,13 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:force_directed_graphview/force_directed_graphview.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
+import 'package:tentura/ui/widget/show_anchored_popup_menu.dart';
 import 'package:tentura/ui/widget/undo_snack_bar.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 
@@ -130,8 +133,7 @@ Future<void> _hideFromField(
 }) async {
   final cubit = context.read<ConstellationCubit>();
   final l10n = L10n.of(context)!;
-  final messenger =
-      ScaffoldMessenger.maybeOf(context) ?? snackbarKey.currentState;
+  final messenger = resolveSnackBarMessenger(context);
   final undoLabel = l10n.peopleTagsUndo;
   final hiddenSnackText = l10n.constellationHiddenFromFieldSnack;
   final snapshot = cubit.beginHideFromField(
@@ -210,7 +212,7 @@ Future<void> _undoHideForCubit(
 
 /// Secondary tap opens Pin / Hide menu; actions also live on preview sheets
 /// and list overflow (#255, #1154 — no hover toolbar on map nodes).
-class ConstellationFieldBeaconMapChrome extends StatefulWidget {
+class ConstellationFieldBeaconMapChrome extends StatelessWidget {
   const ConstellationFieldBeaconMapChrome({
     required this.targetKind,
     required this.beaconId,
@@ -222,47 +224,15 @@ class ConstellationFieldBeaconMapChrome extends StatefulWidget {
   final String beaconId;
   final Widget child;
 
-  /// Whether a map secondary-tap menu recently claimed this pointer (#255).
-  static bool suppressesPrimaryTap() =>
-      _ConstellationFieldBeaconMapChromeState.suppressesPrimaryTap();
-
-  @override
-  State<ConstellationFieldBeaconMapChrome> createState() =>
-      _ConstellationFieldBeaconMapChromeState();
-}
-
-class _ConstellationFieldBeaconMapChromeState
-    extends State<ConstellationFieldBeaconMapChrome> {
-  bool _menuPinned = false;
-
-  /// Web may fire a primary activation right after secondary tap; ignore it.
-  static const _suppressPrimaryTapMs = 400;
-  static int _suppressPrimaryTapUntilMs = 0;
-
-  @visibleForTesting
-  static bool suppressesPrimaryTap() =>
-      DateTime.now().millisecondsSinceEpoch < _suppressPrimaryTapUntilMs;
-
-  static void _suppressPrimaryTapBriefly() {
-    _suppressPrimaryTapUntilMs =
-        DateTime.now().millisecondsSinceEpoch + _suppressPrimaryTapMs;
-  }
-
-  void _openMenuAt(Offset globalPosition) {
+  void _openMenuAt(BuildContext context, Offset globalPosition) {
     final l10n = L10n.of(context)!;
     final cubit = context.read<ConstellationCubit>();
-    final target = ConstellationAnchorTarget.beacon(widget.beaconId);
+    final target = ConstellationAnchorTarget.beacon(beaconId);
     final anchored = cubit.isAnchored(target);
-    final overlay =
-        Overlay.of(context).context.findRenderObject()! as RenderBox;
-    final local = overlay.globalToLocal(globalPosition);
     unawaited(
-      showMenu<void>(
+      showPointerPopupMenu<void>(
         context: context,
-        position: RelativeRect.fromRect(
-          Rect.fromLTWH(local.dx, local.dy, 0, 0),
-          Offset.zero & overlay.size,
-        ),
+        globalPosition: globalPosition,
         items: [
           PopupMenuItem<void>(
             onTap: () => unawaited(cubit.pinFromText(target: target)),
@@ -276,36 +246,36 @@ class _ConstellationFieldBeaconMapChromeState
             onTap: () => unawaited(
               _hideFromField(
                 context,
-                targetKind: widget.targetKind,
-                beaconId: widget.beaconId,
+                targetKind: targetKind,
+                beaconId: beaconId,
               ),
             ),
             child: Text(l10n.constellationHideFromField),
           ),
         ],
-      ).whenComplete(() {
-        if (mounted) {
-          setState(() => _menuPinned = false);
-        }
-      }),
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    return TapRegion(
-      onTapOutside: _menuPinned
-          ? (_) => setState(() => _menuPinned = false)
-          : null,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onSecondaryTapUp: (details) {
-          _suppressPrimaryTapBriefly();
-          setState(() => _menuPinned = true);
-          _openMenuAt(details.globalPosition);
-        },
-        child: widget.child,
-      ),
+    void open(TapUpDetails details) =>
+        _openMenuAt(context, details.globalPosition);
+    return RawGestureDetector(
+      behavior: HitTestBehavior.opaque,
+      excludeFromSemantics: true,
+      gestures: {
+        TapGestureRecognizer:
+            GestureRecognizerFactoryWithHandlers<TapGestureRecognizer>(
+              () => TapGestureRecognizer(
+                allowedButtonsFilter: isGraphContextClick,
+              ),
+              (recognizer) => recognizer
+                ..onTapUp = open
+                ..onSecondaryTapUp = open,
+            ),
+      },
+      child: child,
     );
   }
 }

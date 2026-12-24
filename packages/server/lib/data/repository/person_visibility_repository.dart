@@ -3,8 +3,11 @@ import 'package:injectable/injectable.dart';
 import 'package:logging/logging.dart';
 
 import 'package:tentura_server/domain/port/person_visibility_repository_port.dart';
+import 'package:tentura_server/domain/port/statement_repository_port.dart';
 
+import '../database/db_pipeline_trace.dart';
 import '../database/tentura_db.dart';
+import 'statement_revision_projection.dart';
 
 /// Mutual IDs via symmetric `person_are_mutually_visible` (m0161 / D14);
 /// co-participant bond via `person_bond*` (m0173).
@@ -26,6 +29,14 @@ class PersonVisibilityRepository implements PersonVisibilityRepositoryPort {
     return row.read<bool>('present');
   }
 
+  /// Reads the columns ego, peer and context of the enclosing query. Caller
+  /// values (including context) are always bound.
+  static const mutualPeer = '''
+ego <> peer
+  AND public.person_are_mutually_visible(ego, peer, context)
+  AND NOT public.block_hides(ego, peer)
+''';
+
   @override
   Future<Set<String>> mutuallyVisiblePeerIds({
     required String viewerId,
@@ -44,12 +55,11 @@ class PersonVisibilityRepository implements PersonVisibilityRepositoryPort {
 
     final rows = await _database
         .customSelect(
-          r'''
-SELECT DISTINCT c.peer_id
-FROM unnest($3::text[]) AS c(peer_id)
-WHERE c.peer_id <> $1
-  AND public.person_are_mutually_visible($1, c.peer_id, $2)
-  AND NOT public.block_hides($1, c.peer_id)
+          '''
+SELECT DISTINCT peer AS peer_id
+FROM unnest(\$3::text[]) AS c(peer)
+CROSS JOIN (SELECT \$1::text AS ego, \$2::text AS context) v
+WHERE $mutualPeer
 ''',
           variables: [
             Variable.withString(viewerId),
@@ -61,6 +71,181 @@ WHERE c.peer_id <> $1
 
     return rows.map((row) => row.read<String>('peer_id')).toSet();
   }
+
+  @override
+  Future<List<VisibleStatementRevision>> discoverStatements({
+    required String viewerId,
+    required String context,
+    required List<StatementCandidate> candidates,
+  }) => _readStatements(
+    _StatementPolicy.discovery,
+    viewerId,
+    context,
+    candidates,
+  );
+
+  @override
+  Future<List<StatementSearchHit>> searchStatements({
+    required String viewerId,
+    required String context,
+    required String query,
+  }) async {
+    if (viewerId.isEmpty || query.trim().isEmpty) return const [];
+    return _database.withJoinedTransaction(() async {
+      await DbSpanDatabase.suppressPrivateTextLogging(_database);
+      final rows = await DbSpanDatabase.withoutStatementLogging(
+        () => _database
+            .customSelect(
+              '''
+WITH authorized AS MATERIALIZED (
+WITH visibility_context AS (SELECT \$3::text AS context), candidates AS MATERIALIZED (
+$visibleStatementSelect
+JOIN public.statement_lexical l ON l.statement_id = s.id AND l.revision_id = r.id
+  AND l.keys && (SELECT public.field_content_keys(\$2))
+$_currentStatement AND $_discoveryScope
+)
+$_beforePairs$_discoveryPairs$_afterPairs
+)
+SELECT a.*, m.*, strpos(($_phrase(a.body)), ($_phrase(\$2))) > 0 AS exact_phrase
+FROM authorized a
+CROSS JOIN LATERAL public.statement_search_match(\$2, a.body) m
+WHERE m.matched_terms > 0
+ORDER BY a.id
+''',
+              variables: [
+                Variable.withString(viewerId),
+                Variable.withString(query),
+                Variable.withString(context),
+              ],
+            )
+            .get(),
+      );
+      return [
+        for (final row in rows)
+          (
+            statement: visibleStatementFromRow(row),
+            matchedTerms: row.read<int>('matched_terms'),
+            totalTerms: row.read<int>('total_terms'),
+            exactPhrase: row.read<bool>('exact_phrase'),
+            highlights: row
+                .read<List<Object?>>('highlights')
+                .map(_highlight)
+                .toList(),
+          ),
+      ];
+    });
+  }
+
+  // Tokens never include spaces. Padding both ends makes even the first and
+  // last words whole-token comparisons; strpos interprets no metacharacters.
+  static const _phrase = '''
+SELECT ' ' || string_agg(term, ' ' ORDER BY start_utf16) || ' '
+ FROM public.statement_search_tokens''';
+
+  static StatementHighlight _highlight(Object? span) => switch (span) {
+    {'start': final int start, 'end': final int end, 'kind': final String kind}
+        when kind == 'exact' || kind == 'inflected' =>
+      (start: start, end: end, kind: kind),
+    _ => throw const FormatException('Invalid statement highlight'),
+  };
+
+  @override
+  Future<List<VisibleStatementRevision>> readOwnedStatements({
+    required String viewerId,
+    required String context,
+    required List<StatementCandidate> candidates,
+  }) => _readStatements(_StatementPolicy.owner, viewerId, context, candidates);
+
+  @override
+  Future<List<VisibleStatementRevision>> readSelfDescriptions({
+    required String viewerId,
+    required String context,
+    required List<StatementCandidate> candidates,
+  }) => _readStatements(_StatementPolicy.self, viewerId, context, candidates);
+
+  @override
+  Future<List<VisibleStatementRevision>> readStatementsForReview({
+    required String viewerId,
+    required String context,
+    required List<StatementCandidate> candidates,
+  }) => _readStatements(_StatementPolicy.review, viewerId, context, candidates);
+
+  // One SELECT pins the snapshot. Bind each revision to its actual parties
+  // before requesting visibility, even for IDs obtained on an earlier page.
+  Future<List<VisibleStatementRevision>> _readStatements(
+    _StatementPolicy policy,
+    String viewerId,
+    String context,
+    List<StatementCandidate> candidates,
+  ) async {
+    if (viewerId.isEmpty || candidates.isEmpty) return const [];
+    final batch = candidates.toSet();
+    final pairs = policy.pairs;
+    final rows = await _database
+        .customSelect(
+          '''
+WITH ${pairs == null ? '' : r'visibility_context AS (SELECT $5::text AS context), '}candidates AS MATERIALIZED (
+$visibleStatementSelect
+JOIN unnest(\$2::text[], \$3::text[], \$4::text[]) AS input(revision, author, subject)
+  ON (r.id, s.author_id, s.subject_id) = (input.revision, input.author, input.subject)
+$_currentStatement AND ${policy.scope}
+)
+${pairs == null ? 'SELECT * FROM candidates' : '$_beforePairs$pairs$_afterPairs'}
+''',
+          variables: [
+            Variable.withString(viewerId),
+            Variable(
+              TypedValue(Type.textArray, [for (final c in batch) c.revisionId]),
+            ),
+            Variable(
+              TypedValue(Type.textArray, [for (final c in batch) c.authorId]),
+            ),
+            Variable(
+              TypedValue(Type.textArray, [for (final c in batch) c.subjectId]),
+            ),
+            if (pairs != null) Variable.withString(context),
+            if (policy == _StatementPolicy.review) pendingCutoff(),
+          ],
+        )
+        .get();
+    return rows.map(visibleStatementFromRow).toList();
+  }
+
+  // Both preselected IDs and lexical candidates pass through this same wall.
+  // Constants, not functions: raw_sql_prepare_pg_test only checks SQL it can
+  // read without running it.
+  static const _currentStatement = r'''
+JOIN public."user" author ON author.id = s.author_id
+JOIN public."user" subject ON subject.id = s.subject_id
+JOIN public."user" viewer ON viewer.id = $1
+WHERE s.current_revision_id = r.id AND s.withdrawn_at IS NULL
+ ''';
+
+  // Share the seeker's author/subject union and check each subject under
+  // their own identity. The canonical predicate memoizes scores per ego and
+  // context; deduplicating pairs first also bounds explicit trust lookups.
+  // The enclosing query defines candidates and visibility_context, and puts
+  // the policy's (ego, peer) rows between the two halves.
+  static const _beforePairs = '''
+, required_pairs AS MATERIALIZED (
+  SELECT s.id, p.ego, p.peer FROM candidates s
+  CROSS JOIN LATERAL (VALUES ''';
+  static const _afterPairs =
+      '''
+) p(ego, peer)
+  WHERE p.ego <> p.peer
+), distinct_pairs AS MATERIALIZED (
+  SELECT DISTINCT ego, peer FROM required_pairs
+), visible AS MATERIALIZED (
+  SELECT ego, peer FROM distinct_pairs
+  CROSS JOIN visibility_context
+  WHERE $mutualPeer
+)
+SELECT * FROM candidates WHERE id NOT IN (
+  SELECT id FROM required_pairs LEFT JOIN visible USING (ego, peer)
+  WHERE visible.peer IS NULL
+)
+''';
 
   @override
   Future<Set<String>> bondPeerIds({required String viewerId}) async {
@@ -130,30 +315,111 @@ WHERE c.peer_id <> $1
   }
 
   @override
-  Future<List<({String beaconId, String title})>> sharedContexts({
+  Future<List<SharedContext>> sharedContexts({
     required String viewerId,
     required String peerId,
   }) async {
-    if (viewerId.isEmpty || peerId.isEmpty) {
-      return const [];
-    }
+    if (peerId.isEmpty) return const [];
+    final shared = await sharedContextsBatch(
+      viewerId: viewerId,
+      peerIds: [peerId],
+    );
+    return shared[peerId] ?? const [];
+  }
 
+  @override
+  Future<Map<String, List<SharedContext>>> sharedContextsBatch({
+    required String viewerId,
+    required List<String> peerIds,
+  }) async {
+    if (viewerId.isEmpty || peerIds.isEmpty) return const {};
     final rows = await _database
         .customSelect(
-          r'SELECT beacon_id, title FROM public.person_shared_contexts($1, $2)',
+          r'''
+SELECT p.peer_id, c.beacon_id, c.title
+FROM unnest($2::text[]) AS p(peer_id)
+CROSS JOIN LATERAL public.person_shared_contexts($1, p.peer_id) c
+ORDER BY p.peer_id, c.beacon_id
+''',
+          variables: [
+            Variable.withString(viewerId),
+            Variable(TypedValue(Type.textArray, peerIds)),
+          ],
+        )
+        .get();
+    final result = <String, List<SharedContext>>{};
+    for (final row in rows) {
+      (result[row.read<String>('peer_id')] ??= []).add((
+        beaconId: row.read<String>('beacon_id'),
+        title: row.read<String>('title'),
+      ));
+    }
+    return result;
+  }
+
+  @override
+  Future<bool> blockedByViewer({
+    required String viewerId,
+    required String peerId,
+  }) async {
+    final row = await _database
+        .customSelect(
+          r'SELECT EXISTS (SELECT 1 FROM public.user_block WHERE blocker_id = $1 AND blocked_id = $2) AS blocked',
+          variables: [
+            Variable.withString(viewerId),
+            Variable.withString(peerId),
+          ],
+        )
+        .getSingle();
+    return row.read<bool>('blocked');
+  }
+
+  @override
+  Future<List<String>> mutualConnectionIds({
+    required String viewerId,
+    required String peerId,
+  }) async {
+    // Reciprocal explicit trust is sufficient for mutual visibility. Filter
+    // both pairs before limiting, so a hidden peer cannot displace a result.
+    final rows = await _database
+        .customSelect(
+          r'''
+SELECT v.object AS id FROM public.vote_user v
+WHERE v.subject = $1 AND v.amount > 0 AND v.object NOT IN ($1, $2)
+  AND public.person_reciprocal_explicit_trust($1, v.object)
+  AND public.person_reciprocal_explicit_trust($2, v.object)
+  AND NOT public.block_hides($1, v.object)
+  AND NOT public.block_hides($2, v.object)
+  AND NOT public.block_hides($1, $2)
+ORDER BY v.object LIMIT 20
+''',
           variables: [
             Variable.withString(viewerId),
             Variable.withString(peerId),
           ],
         )
         .get();
-
-    return [
-      for (final row in rows)
-        (
-          beaconId: row.read<String>('beacon_id'),
-          title: row.read<String>('title'),
-        ),
-    ];
+    return [for (final row in rows) row.read<String>('id')];
   }
+}
+
+const _discoveryScope =
+    r"d.removed_at IS NULL AND d.decision = 'approved' AND $1 NOT IN (s.author_id, s.subject_id)";
+const _discoveryPairs =
+    r'($1, s.author_id), ($1, s.subject_id), (s.subject_id, s.author_id)';
+
+/// Only discovery can admit a self-description alongside third-party rows.
+/// Its self pair is omitted, never the seeker's check of that publisher.
+enum _StatementPolicy {
+  discovery(_discoveryScope, pairs: _discoveryPairs),
+  owner(r's.author_id = $1 AND s.subject_id <> $1'),
+  self(r's.author_id = $1 AND s.subject_id = $1'),
+  review(
+    r"s.subject_id = $1 AND s.author_id <> $1 AND d.removed_at IS NULL AND ((d.decision IS NULL AND r.created_at > $6::timestamptz) OR d.decision = 'approved')",
+    pairs: '(s.subject_id, s.author_id)',
+  );
+
+  const _StatementPolicy(this.scope, {this.pairs});
+  final String scope;
+  final String? pairs;
 }

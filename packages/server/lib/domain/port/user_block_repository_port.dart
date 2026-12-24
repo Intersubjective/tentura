@@ -25,6 +25,13 @@ abstract interface class UserBlockWriteLocks {
     required String blockedId,
   });
 
+  /// Whose blocks hide [blockedId] from [blockerId]: the person themselves for
+  /// a direct block. Held until commit against a concurrent block or unblock.
+  Future<Set<String>> lockBlockOrigins({
+    required String blockerId,
+    required String blockedId,
+  });
+
   /// Shares the inviter's delivery barrier with block cleanup until commit.
   Future<void> lockInviteSender(String inviterId);
 }

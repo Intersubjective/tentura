@@ -48,6 +48,7 @@ import 'package:tentura/ui/model/person_action_policy.dart';
 import 'package:tentura/ui/navigation/app_navigator.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 
+import '../../support/eventually.dart';
 import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
@@ -442,7 +443,9 @@ void main() {
         );
         expect(effects.emitted.whereType<ShowError>(), isEmpty);
         wire.profileReadGate!.complete();
+        // Pacing for the follow-up refresh; the verdict waits for it to end.
         await Future<void>.delayed(const Duration(milliseconds: 600));
+        await eventually(() => !cubit.state.isLoading);
         expect(cubit.state.isLoading, isFalse);
         expect(
           cubit.state.loadError,

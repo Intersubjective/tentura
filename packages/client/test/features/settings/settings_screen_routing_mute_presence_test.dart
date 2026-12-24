@@ -140,7 +140,10 @@ void main() {
           .value,
       isFalse,
     );
-    await tester.tap(find.text(l10n.settingsNoisyWall));
+    final noisyWallLabel = find.text(l10n.settingsNoisyWall);
+    await tester.ensureVisible(noisyWallLabel);
+    await tester.pumpAndSettle();
+    await tester.tap(noisyWallLabel);
     await tester.pumpAndSettle();
     expect(trustPreferences.enabled, isTrue);
 

@@ -41,6 +41,7 @@ const _privateGraphOwnerColumns = {
   'person_auto_tag_pref': 'owner_id',
   // Later migrations, in registry order.
   'phantom': 'owner_id',
+  'phantom_capability_label': 'owner_id',
   'phantom_merge': 'owner_id',
   'phantom_tag_member': 'owner_id',
   'person_note': 'owner_id',
@@ -52,6 +53,11 @@ const _privateGraphOwnerColumns = {
   'phantom_shared_copy': 'viewer_id',
   'phantom_removal_request': 'asker_id',
   'phantom_removal_request_quota': 'asker_id',
+  'person_tag_apply_undo': 'owner_id',
+  'phantom_client_key': 'owner_id',
+  // 0401: onboarding run reconciliation records.
+  'agent_onboarding_run': 'owner_id',
+  'agent_onboarding_item': 'owner_id',
 };
 
 const _enableEnforcement = "SET LOCAL tentura.owner_scope_enforce = 'on'";
@@ -71,6 +77,22 @@ const _insertFirstSeen = r'''
 INSERT INTO public.person_field_first_seen (viewer_id, peer_id)
 VALUES ($1, $2)
 ''';
+
+const _insertUndoSnapshot = r'''
+INSERT INTO public.person_tag_apply_undo
+  (owner_id, after_revision, snapshot, created_ids)
+VALUES ($1, 1, '[]'::jsonb, '{}'::text[])
+''';
+
+Matcher _undoScopeRequired(String operation) => throwsA(
+  isA<ServerException>().having(
+    (error) => error.message,
+    'message',
+    contains(
+      'Owner scope required for $operation on public.person_tag_apply_undo',
+    ),
+  ),
+);
 
 Future<Result> _execute(Session session, String sql, List<String> parameters) =>
     session.execute(
@@ -369,16 +391,80 @@ WHERE id = 'anchor-to-tombstone'
       },
     );
 
+    group('Tag undo snapshots', () {
+      Future<Result> snapshotsFor(String owner) => _execute(
+        writer,
+        r'''
+SELECT owner_id, after_revision FROM public.person_tag_apply_undo
+WHERE owner_id = $1
+''',
+        [owner],
+      );
+
+      tearDown(() async {
+        await _execute(
+          writer,
+          r'DELETE FROM public.person_tag_apply_undo WHERE owner_id IN ($1, $2)',
+          [_ownerA, _ownerB],
+        );
+      });
+
+      test('reject an unscoped insert without storing a snapshot', () async {
+        await expectLater(
+          underEnforcement(_insertUndoSnapshot, [_ownerA]),
+          _undoScopeRequired('INSERT'),
+        );
+        expect(await snapshotsFor(_ownerA), isEmpty);
+      });
+
+      test('reject an unscoped update without changing the revision', () async {
+        final inserted = await writer.runTx((tx) async {
+          await tx.execute(_disableEnforcement);
+          return _execute(
+            tx,
+            '$_insertUndoSnapshot RETURNING id::text',
+            [_ownerA],
+          );
+        });
+        await expectLater(
+          underEnforcement(
+            r'''
+UPDATE public.person_tag_apply_undo SET after_revision = 2 WHERE id = $1::uuid
+''',
+            [inserted.single.single! as String],
+          ),
+          _undoScopeRequired('UPDATE'),
+        );
+        expect((await snapshotsFor(_ownerA)).single.toList(), [_ownerA, 1]);
+      });
+
+      test('can be stored only for an owner in the active scope', () async {
+        Future<void> storeFor(String owner) => graph.run({_ownerA}, _ownerA, (
+          _,
+        ) async {
+          await db.customStatement(_enableEnforcement);
+          await db.customStatement(_insertUndoSnapshot, [owner]);
+        });
+
+        await storeFor(_ownerA);
+        expect((await snapshotsFor(_ownerA)).single.toList(), [_ownerA, 1]);
+
+        await expectLater(storeFor(_ownerB), _undoScopeRequired('INSERT'));
+        expect(await snapshotsFor(_ownerB), isEmpty);
+      });
+    });
+
     test('every private graph table guards row inserts and updates', () async {
       // pg_trigger.tgtype uses 1 for ROW, 2 for BEFORE, 4 for INSERT and
       // 16 for UPDATE. Accept either timing, with no other trigger events.
       final triggers = await writer.execute('''
 SELECT c.relname::text, t.tgtype::int, t.tgenabled IN ('O', 'A'),
-       encode(t.tgargs, 'escape')
+       encode(t.tgargs, 'escape'), t.tgname::text, pn.nspname::text
 FROM pg_trigger AS t
 JOIN pg_class AS c ON c.oid = t.tgrelid
 JOIN pg_namespace AS n ON n.oid = c.relnamespace
 JOIN pg_proc AS p ON p.oid = t.tgfoid
+JOIN pg_namespace AS pn ON pn.oid = p.pronamespace
 WHERE n.nspname = 'public' AND p.proname = 'assert_owner_scope'
   AND NOT t.tgisinternal
 ''');
@@ -389,7 +475,17 @@ WHERE n.nspname = 'public' AND p.proname = 'assert_owner_scope'
       for (final row in triggers) {
         final table = row[0];
         final ownerColumn = _privateGraphOwnerColumns[table];
-        expect(row[1], isIn([21, 23]), reason: '$table');
+        if (table == 'person_tag_apply_undo') {
+          expect(
+            row[1],
+            23,
+            reason: '$table must guard writes before they run',
+          );
+          expect(row[4], 'assert_owner_scope', reason: '$table trigger name');
+          expect(row[5], 'public', reason: '$table trigger function schema');
+        } else {
+          expect(row[1], isIn([21, 23]), reason: '$table');
+        }
         expect(row[2], isTrue, reason: '$table');
         // PostgreSQL stores each trigger argument with a NUL terminator.
         expect(row[3], '$ownerColumn\\000', reason: '$table owner column');

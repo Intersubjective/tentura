@@ -26,30 +26,23 @@ class PeopleTagPersonRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final profile = this.profile ?? Profile(id: id);
     final tt = context.tt;
+    final name = this.profile == null ? id : profile.shownName;
     final inheritedLabel = inheritedSemanticsLabel;
-    final tile = ListTile(
+    return TenturaListRow(
       key: Key('people-tag-person-$id'),
+      inset: TenturaListRowInset.material,
+      semanticsLabel: showInheritedMarker && inheritedLabel != null
+          ? '$name. $inheritedLabel'
+          : null,
       leading: TenturaAvatar(profile: profile),
       title: Row(
+        spacing: tt.iconTextGap,
         children: [
-          Expanded(
-            child: Text(this.profile == null ? id : profile.shownName),
-          ),
-          if (showInheritedMarker) ...[
-            SizedBox(width: tt.iconTextGap),
-            InheritedTagMarker(color: tt.text),
-          ],
+          Expanded(child: Text(name)),
+          if (showInheritedMarker) InheritedTagMarker(color: tt.text),
         ],
       ),
       trailing: trailing,
     );
-    if (showInheritedMarker && inheritedLabel != null) {
-      return Semantics(
-        label:
-            '${this.profile == null ? id : profile.shownName}. $inheritedLabel',
-        child: tile,
-      );
-    }
-    return tile;
   }
 }

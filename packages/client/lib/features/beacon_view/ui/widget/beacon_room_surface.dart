@@ -11,6 +11,7 @@ import 'package:tentura/features/beacon_threads/ui/bloc/thread_host_state.dart';
 import 'package:tentura/features/beacon_threads/ui/bloc/threads_cubit.dart';
 import 'package:tentura/features/beacon_threads/ui/bloc/threads_state.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/thread_detail.dart';
+import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_state.dart';
 import 'package:tentura/ui/beacon/beacon_room_lease.dart';
 import 'package:tentura/ui/bloc/state_base.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
@@ -20,6 +21,8 @@ class BeaconRoomSurface extends StatefulWidget {
   const BeaconRoomSurface({
     required this.host,
     required this.roomLease,
+    this.contextLoad = BeaconContextLoad.loaded,
+    this.paneHeader,
     this.legacyThreadId,
     this.messageId,
     this.messageLinkToken,
@@ -31,19 +34,26 @@ class BeaconRoomSurface extends StatefulWidget {
     this.postExpiresAt,
     this.postForwardPolicyOpen = true,
     this.postNow,
+    this.postMuted = false,
+    this.postPinned = false,
+    this.onOpenPostPeople,
     this.closureHadNoFinalCheck,
     super.key,
   });
 
   final RoomHost host;
   final BeaconRoomLease roomLease;
+  final BeaconContextLoad contextLoad;
+
+  /// When present, render this room as a standalone desktop pane.
+  final Widget? paneHeader;
 
   /// When set to a non-[RequestThread.generalId] value, shows legacy-unavailable.
   final String? legacyThreadId;
 
   final String? messageId;
 
-  /// Identifies each in-pane link open, including repeats of the same message.
+  /// Identifies each message link open, including repeats of the same message.
   final Object? messageLinkToken;
   final String? coordinationItemId;
   final VoidCallback? onCoordinationSaved;
@@ -60,6 +70,9 @@ class BeaconRoomSurface extends StatefulWidget {
   final bool postForwardPolicyOpen;
 
   final DateTime Function()? postNow;
+  final bool postMuted;
+  final bool postPinned;
+  final VoidCallback? onOpenPostPeople;
 
   /// When the loaded closure skipped Final check (#825).
   final bool? closureHadNoFinalCheck;
@@ -243,6 +256,24 @@ class _BeaconRoomSurfaceState extends State<BeaconRoomSurface> {
 
   @override
   Widget build(BuildContext context) {
+    final room = _buildRoom(context);
+    final header = widget.paneHeader;
+    if (header == null) return room;
+    return TenturaTechCard(
+      borderOverride: context.tt.paneBorder,
+      radius: TenturaRadii.pane,
+      padding: const EdgeInsets.only(bottom: TenturaSpacing.chatActionGap),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          header,
+          Expanded(child: room),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRoom(BuildContext context) {
     final l10n = L10n.of(context)!;
     final tt = context.tt;
     final scheme = Theme.of(context).colorScheme;
@@ -260,6 +291,10 @@ class _BeaconRoomSurfaceState extends State<BeaconRoomSurface> {
           ),
         ),
       );
+    }
+
+    if (widget.contextLoad != BeaconContextLoad.loaded) {
+      return const Center(child: TenturaCircularProgress(adaptive: true));
     }
 
     return BlocBuilder<ThreadsCubit, ThreadsState>(
@@ -329,6 +364,9 @@ class _BeaconRoomSurfaceState extends State<BeaconRoomSurface> {
                   postExpiresAt: widget.postExpiresAt,
                   postForwardPolicyOpen: widget.postForwardPolicyOpen,
                   postNow: widget.postNow,
+                  postMuted: widget.postMuted,
+                  postPinned: widget.postPinned,
+                  onOpenPostPeople: widget.onOpenPostPeople,
                   closureHadNoFinalCheck: widget.closureHadNoFinalCheck,
                   onCoordinationSaved: widget.onCoordinationSaved,
                   onOpenCoordinationItem: widget.onOpenCoordinationItem,

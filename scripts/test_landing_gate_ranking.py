@@ -19,7 +19,10 @@ SU = "./scripts/run_tests.sh server-unit"
 SA = "./scripts/run_tests.sh server-affected"
 CG = "./scripts/run_tests.sh client-gates"
 CA = "./scripts/run_tests.sh client-affected"
-PURPOSE = {SG: "server gates", SU: "server unit", SA: "server affected", CG: "client gates", CA: "client affected"}
+SF = "./scripts/run_tests.sh server-fast"
+SDB = "./scripts/run_tests.sh server-affected-db"
+PURPOSE = {SG: "server gates", SU: "server unit", SA: "server affected", CG: "client gates", CA: "client affected",
+           SF: "server fast", SDB: "server affected db"}
 RECIPE = f"""name: x
 landing_gate:
 - paths:
@@ -33,6 +36,10 @@ landing_gate:
   - cmd: {SA}
     purpose: {PURPOSE[SA]}
     rerun_on_base: ./scripts/run_tests.sh server-files {{files}}
+  - cmd: {SF}
+    purpose: {PURPOSE[SF]}
+  - cmd: {SDB}
+    purpose: {PURPOSE[SDB]}
 - paths:
   - packages/client/**
   checks:
@@ -150,6 +157,20 @@ class RankingTest(unittest.TestCase):
         replay = ranking.simulate(samples, entries, result)
         self.assertEqual(replay["stopped_rounds"], 6)
         self.assertLess(replay["minutes_before_red_ranked_order"], replay["minutes_before_red_recipe_order"])
+
+    def test_server_affected_split_keeps_gates_fast_db_order(self):
+        sf, sdb = SF, SDB
+        h = self.history
+        # Statistics that alone would put the DB half first: it fails often
+        # and server-gates / server-fast never do.
+        for index in range(8):
+            h.run(f"split{index}", [[(SG, 0, 600), (sf, 0, 900), (sdb, 1, 60)]])
+        samples, _ = h.collect()
+        result = ranking.rank(samples, ranking.datetime(2099, 1, 2, tzinfo=ranking.timezone.utc))
+        for before, after in ((SG, sf), (SG, sdb), (sf, sdb)):
+            self.assertIn((before, after), {(c["before"], c["after"]) for c in result["constraints"]})
+        for area in ("*", "server"):
+            self.assertEqual(ranking.order([sdb, sf, SG], result, area), [SG, sf, sdb])
 
     def test_estimated_cost_for_logs_named_by_their_end(self):
         h = self.history

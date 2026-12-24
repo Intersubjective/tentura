@@ -14,6 +14,14 @@ int calendarDaysBetween(DateTime from, DateTime to) {
 DateTime _displayCalendarMidnight(DateTime dateOnly) =>
     DateTime(dateOnly.year, dateOnly.month, dateOnly.day);
 
+/// A picked date expires at the following viewer-local midnight, not at
+/// the stored instant. Construct the next day rather than adding 24 hours:
+/// the selected local day can be shorter or longer during a DST change.
+DateTime viewerDeadlineCutoff(DateTime endAt, {DateTime? deadlineDate}) =>
+    deadlineDate == null
+    ? endAt
+    : DateTime(deadlineDate.year, deadlineDate.month, deadlineDate.day + 1);
+
 /// Localized weekday (`EEE`) for a date-only value.
 String formatCalendarWeekdayLabel(L10n l10n, DateTime dateOnly) {
   return DateFormat('EEE', l10n.localeName).format(

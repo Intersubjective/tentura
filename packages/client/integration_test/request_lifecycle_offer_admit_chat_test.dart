@@ -56,7 +56,7 @@ void main() {
     // My Work (involved) list.
     await openRequestFromMyWork(tester, requestTitle: title);
 
-    await enterChatIfNeeded(tester);
+    await _enterChatWhenReady(tester);
     final parentCubit = tester
         .element(find.byType(BeaconChildRequestsSection))
         .read<BeaconViewCubit>();
@@ -115,7 +115,7 @@ void main() {
         tester,
         find.byKey(TestIds.key(TestIds.childRequestParentLink)),
       );
-      await enterChatIfNeeded(tester);
+      await _enterChatWhenReady(tester);
       final activeCard = find.descendant(
         of: find.byKey(TestIds.key(TestIds.childRequestsActive)),
         matching: find.byKey(TestIds.key(TestIds.childRequestCard(childId))),
@@ -159,7 +159,7 @@ void main() {
     });
     await runE2eStep('Finished child card while parent stays open', () async {
       await openRequestFromMyWork(tester, requestTitle: title);
-      await enterChatIfNeeded(tester);
+      await _enterChatWhenReady(tester);
       final finishedCard = find.descendant(
         of: find.byKey(TestIds.key(TestIds.childRequestsFinished)),
         matching: find.byKey(TestIds.key(TestIds.childRequestCard(childId))),
@@ -203,7 +203,7 @@ void main() {
     await runE2eStep(
       'author receives General chat after child closure',
       () async {
-        await enterChatIfNeeded(tester);
+        await _enterChatWhenReady(tester);
         final received = find.byWidgetPredicate(
           (widget) =>
               widget is RoomMessageTile &&
@@ -232,4 +232,17 @@ void main() {
       },
     );
   });
+}
+
+Future<void> _enterChatWhenReady(WidgetTester tester) async {
+  // The card tap settles its animation before the request detail necessarily
+  // finishes loading. Wait for the detail's Chat controls, not animation idle.
+  final composer = find.byKey(TestIds.key(TestIds.roomMessageInput));
+  final chatTab = find.byKey(TestIds.key(TestIds.beaconTabRoom));
+  await pumpUntil(
+    tester,
+    () => finderHasMatch(composer) || finderHasMatch(chatTab),
+    label: 'request detail Chat controls',
+  );
+  await enterChatIfNeeded(tester);
 }

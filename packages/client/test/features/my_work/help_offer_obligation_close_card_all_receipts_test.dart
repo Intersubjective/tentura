@@ -1,6 +1,6 @@
 // Closing the card of a helper who has several live help-offer receipts
 // settles every one of them (the desk shows them as a single row), from both
-// the inline row action and the Respond sheet.
+// the inline row action and the review sheet.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -81,6 +81,7 @@ FakeHelpOfferCoordinationRow _row() {
     offerKind: 0,
     isDirectAuthorForward: false,
     authorSeenAt: null,
+    backupDecisionPending: null,
   );
 }
 
@@ -138,7 +139,7 @@ AttentionReceipt _r1() => _offer('r1', 'offerer-1', DateTime.utc(2026, 9));
 AttentionReceipt _r3() => _offer('r3', 'offerer-2', DateTime.utc(2026, 9, 3));
 
 /// [offerActive] false: the offer no longer counts, so the row itself carries
-/// the close-card action; true: the row offers Respond and the sheet closes.
+/// the close-card action; true: the card offers Review offer and the sheet closes.
 Future<({_SettlingAttention attention, MyWorkCubit cubit})> _pumpDesk(
   WidgetTester tester, {
   required List<AttentionReceipt> live,
@@ -228,9 +229,15 @@ final _anyRowClose = find.byWidgetPredicate((w) {
       key.value.startsWith('my-work-obligation-close:');
 });
 
-Finder _sheetClose() => find.text(
-  lookupL10n(const Locale('en')).myWorkObligationCloseCard,
+Finder _sheetClose() => find.byKey(
+  const ValueKey<String>('help-offer-close-card:offerer-1'),
 );
+
+String? _sheetCloseLabel(WidgetTester tester) => tester
+    .widget<Text>(
+      find.descendant(of: _sheetClose(), matching: find.byType(Text)),
+    )
+    .data;
 
 List<String> _liveIds(MyWorkCubit cubit) => [
   for (final r
@@ -239,8 +246,11 @@ List<String> _liveIds(MyWorkCubit cubit) => [
     r.id,
 ];
 
-/// The inline row as the block renders it for an admitted offer (no desk).
-Future<StubAttentionRepository> _pumpBlock(WidgetTester tester) async {
+/// The inline obligation row, without the desk's review card.
+Future<StubAttentionRepository> _pumpBlock(
+  WidgetTester tester, {
+  bool canRespond = false,
+}) async {
   final attention = StubAttentionRepository();
   final cubit = MyWorkCubit(
     userId: 'user-1',
@@ -257,7 +267,9 @@ Future<StubAttentionRepository> _pumpBlock(WidgetTester tester) async {
       status: BeaconStatus.open,
       helpOfferUsers: const [_offerer],
     ),
-    stakeState: CommitmentStakeState.acknowledged,
+    stakeState: canRespond
+        ? CommitmentStakeState.offered
+        : CommitmentStakeState.acknowledged,
   );
   await tester.pumpWidget(
     MaterialApp(
@@ -361,30 +373,50 @@ void main() {
     expect(_liveIds(cubit), ['r3']);
   });
 
-  testWidgets('close-card in the Respond sheet settles every live receipt of '
-      'the helper and clears the row', (tester) async {
-    final (:attention, :cubit) = await _pumpDesk(
-      tester,
-      live: [_r2(), _r1()],
-      offerActive: true,
-    );
-    final respond = lookupL10n(const Locale('en')).myWorkObligationRespond;
-    await tester.tap(find.text(respond));
-    await tester.pumpAndSettle();
+  testWidgets(
+    'My Work keeps its action labels; sheet Close settles all receipts',
+    (tester) async {
+      final l10n = lookupL10n(const Locale('en'));
+      await _pumpBlock(tester);
+      expect(
+        find.descendant(
+          of: _rowClose('r2'),
+          matching: find.text(l10n.myWorkObligationCloseCard),
+        ),
+        findsOneWidget,
+      );
+      await _pumpBlock(tester, canRespond: true);
+      expect(find.text(l10n.myWorkObligationRespond), findsOneWidget);
+      expect(find.text(l10n.myWorkObligationCloseCard), findsNothing);
 
-    await tester.tap(_sheetClose());
-    await tester.pumpAndSettle();
+      final (:attention, :cubit) = await _pumpDesk(
+        tester,
+        live: [_r2(), _r1()],
+        offerActive: true,
+      );
+      final review = find.text(
+        lookupL10n(const Locale('en')).myWorkReviewOffer,
+      );
+      await tester.tap(review);
+      await tester.pumpAndSettle();
 
-    expect(attention.settleCalls.toSet(), {'r2', 'r1'});
-    expect(attention.settleCalls, hasLength(2));
-    // The sheet pops only when onCloseCard resolved to true, so a closed
-    // sheet is the observable proof that the close succeeded.
-    expect(_sheetClose(), findsNothing);
-    expect(find.textContaining('I can sew'), findsNothing);
-    expect(_liveIds(cubit), isEmpty);
-  });
+      final closeLabel = _sheetCloseLabel(tester);
+      await tester.ensureVisible(_sheetClose());
+      await tester.tap(_sheetClose());
+      await tester.pumpAndSettle();
 
-  testWidgets('the Respond sheet stays open when the server refuses one of the '
+      expect(attention.settleCalls.toSet(), {'r2', 'r1'});
+      expect(attention.settleCalls, hasLength(2));
+      // The sheet pops only when onCloseCard resolved to true, so a closed
+      // sheet is the observable proof that the close succeeded.
+      expect(_sheetClose(), findsNothing);
+      expect(find.textContaining('I can sew'), findsNothing);
+      expect(_liveIds(cubit), isEmpty);
+      expect(closeLabel, 'Close');
+    },
+  );
+
+  testWidgets('the review sheet stays open when the server refuses one of the '
       "helper's receipts", (tester) async {
     final (:attention, :cubit) = await _pumpDesk(
       tester,
@@ -392,10 +424,12 @@ void main() {
       offerActive: true,
     );
     attention.failIds.add('r1');
-    final respond = lookupL10n(const Locale('en')).myWorkObligationRespond;
-    await tester.tap(find.text(respond));
+    final review = find.text(lookupL10n(const Locale('en')).myWorkReviewOffer);
+    await tester.tap(review);
     await tester.pumpAndSettle();
 
+    final closeLabel = _sheetCloseLabel(tester);
+    await tester.ensureVisible(_sheetClose());
     await tester.tap(_sheetClose());
     await tester.pumpAndSettle();
 
@@ -406,6 +440,7 @@ void main() {
     expect(_liveIds(cubit), ['r1']);
     expect(find.byType(SnackBar), findsOneWidget);
     expect(_sheetClose(), findsOneWidget);
+    expect(closeLabel, 'Close');
   });
 
   testWidgets('a partial refusal on the inline row drops the dismissed '

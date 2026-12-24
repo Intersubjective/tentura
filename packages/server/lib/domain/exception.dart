@@ -150,6 +150,17 @@ final class PhantomJoiningException extends ExceptionBase {
       );
 }
 
+/// A statement edit was based on a revision that is no longer current.
+final class StatementRevisionStaleException extends ExceptionBase {
+  const StatementRevisionStaleException()
+    : super(
+        code: const GeneralExceptionCodes(
+          GeneralExceptionCode.statementRevisionStale,
+        ),
+        description: 'The statement has changed since',
+      );
+}
+
 final class PemKeyWrongException extends ExceptionBase {
   const PemKeyWrongException({
     String key = '',
@@ -315,6 +326,14 @@ final class BeaconCreateException extends ExceptionBase {
       );
 }
 
+/// A message or Post draft already holds the most attachments it may.
+/// Still a [BeaconCreateException] for the app; its own type for callers
+/// that report the limit.
+final class AttachmentLimitReachedException extends BeaconCreateException {
+  const AttachmentLimitReachedException()
+    : super(description: 'Maximum attachments per message reached');
+}
+
 final class BeaconNeedSummaryTooShortException extends ExceptionBase {
   const BeaconNeedSummaryTooShortException({String? description})
     : super(
@@ -382,6 +401,16 @@ final class BeaconFactCardAlreadyPinnedException extends ExceptionBase {
       'factCardId': existingFactCardId,
     },
   };
+}
+
+final class PollVoteRejected implements Exception {
+  const PollVoteRejected(this.message);
+
+  final String message;
+}
+
+final class InvalidPollException extends BeaconCreateException {
+  const InvalidPollException({required super.description});
 }
 
 /// Two poll options are equal after trim / case / whitespace normalisation.
@@ -1110,4 +1139,11 @@ final class PeopleTagsException extends ExceptionBase {
       );
 
   final PeopleTagsExceptionCode peopleTagsCode;
+}
+
+/// A membership edit named a person the owner cannot tag: unknown, another
+/// owner's or already merged. The app still sees [PeopleTagsExceptionCode.invalidTag].
+final class PeopleTagsPersonUnavailableException extends PeopleTagsException {
+  PeopleTagsPersonUnavailableException()
+    : super(peopleTagsCode: PeopleTagsExceptionCode.invalidTag);
 }

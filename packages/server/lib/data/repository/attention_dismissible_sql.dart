@@ -1,5 +1,6 @@
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
+import 'package:tentura_server/domain/attention/attention_models.dart';
 import 'package:tentura_server/domain/attention/attention_policy.dart';
 
 /// U09a step 2 — the one definition of "rows that carry their own ×".
@@ -25,12 +26,13 @@ abstract final class AttentionDismissibleSql {
 
   /// Outcome visibility for inbox row `ii` and viewer `$1`, shared by the
   /// Activity feed, Dismiss all and undo (including refusal classification).
-  static final outcomeReadabilityGuard =
-      '''(
-      ${contentReadability('ii')}
+  /// Plain text, so that the raw SQL check can read the statements using it.
+  static const outcomeReadabilityGuard = r'''
+(
+      public.beacon_can_read_content(ii.beacon_id, $1)
       OR (
         ii.status IN (3, 4)
-        AND public.beacon_can_read_tombstone(ii.beacon_id, \$1)
+        AND public.beacon_can_read_tombstone(ii.beacon_id, $1)
       )
     )''';
 
@@ -63,8 +65,12 @@ abstract final class AttentionDismissibleSql {
       "COALESCE(($alias.presentation_payload ->> 'eventType') = 'forwardHelped', false))";
 
   /// SQL values of the statuses that [BeaconStatus.allowsForward] accepts.
+  /// Sorted [BeaconStatus.openFamilyValues], as a named constant a raw SQL
+  /// read can interpolate.
   static final forwardableStatusList =
-      (BeaconStatus.openFamilyValues.toList()..sort()).join(', ');
+      '${BeaconStatus.open.smallintValue}, '
+      '${BeaconStatus.needsMoreHelp.smallintValue}, '
+      '${BeaconStatus.enoughHelp.smallintValue}';
 
   /// Visibility, responsibility scope and surface — the one definition.
   ///
@@ -169,12 +175,24 @@ eligible_pinned AS (
   /// spelling it out. `attention_active_attention_axis_pg_test.dart` asserts
   /// structurally that no caller writes `cleared_at IS NULL` by hand, and
   /// behaviourally that loosening this moves the number and the list together.
-  static String activeOptional(String alias) =>
-      'NOT $alias.requires_action AND $alias.cleared_at IS NULL';
+  static String activeOptional(String alias) => alias == 'v'
+      ? activeOptionalV
+      : 'NOT $alias.requires_action AND $alias.cleared_at IS NULL';
+
+  /// [activeOptional] for alias `v`, as a named constant a raw SQL read can
+  /// interpolate.
+  static const activeOptionalV =
+      'NOT v.requires_action AND v.cleared_at IS NULL';
 
   /// An obligation still owed: `requires_action` and not yet settled (D02).
-  static String liveObligation(String alias) =>
-      '$alias.requires_action AND $alias.settlement_kind IS NULL';
+  static String liveObligation(String alias) => alias == 'v'
+      ? liveObligationV
+      : '$alias.requires_action AND $alias.settlement_kind IS NULL';
+
+  /// [liveObligation] for alias `v`, as a named constant a raw SQL read can
+  /// interpolate.
+  static const liveObligationV =
+      'v.requires_action AND v.settlement_kind IS NULL';
 
   /// Active attention — what the **default list** on a surface shows.
   ///
@@ -196,6 +214,11 @@ eligible_pinned AS (
   /// A saved forward has its own decision card even when its Request is pinned.
   static String linkedPersonForwardOffer(String alias) =>
       "($alias.presentation_key = 'request_forward_offered') IS TRUE";
+
+  /// A feedback card waits for its own Later or Dismiss. A generic clear, *Read
+  /// all* or *Dismiss all* never answers it.
+  static String pendingPrompt(String alias) =>
+      "($alias.presentation_key = '$kFeedbackPromptPresentationKey') IS TRUE";
 
   /// Private link notices are presented on the Field.
   static String fieldPersonLink(String alias) =>
@@ -224,7 +247,11 @@ eligible_pinned AS (
   /// m0189) and defaults to `'primary'`, so this narrows nothing for any
   /// receipt written before U11.
   static String primaryPlacement(String alias) =>
-      "$alias.placement = 'primary'";
+      alias == 'v' ? primaryPlacementV : "$alias.placement = 'primary'";
+
+  /// [primaryPlacement] for alias `v`, as a named constant a raw SQL read can
+  /// interpolate.
+  static const primaryPlacementV = "v.placement = 'primary'";
 
   /// A Post the receipt's account has muted in-app (`notification_beacon_mute`
   /// row, indefinite or not yet expired) hides its receipts, except
@@ -309,6 +336,7 @@ activity_optional_dismissible AS (
     AND ${activeOptional('v')}
     AND ${relayShellExcluded('v')}
     AND ${forYouEligible('v')}
+    AND NOT ${pendingPrompt('v')}
 )''';
 
   /// §6 `my desk.dot` — "any owned Request has a dot", where
@@ -384,12 +412,10 @@ EXISTS (
 )
 OR EXISTS (SELECT 1 FROM activity_outcome_dismissible)
 OR EXISTS (SELECT 1 FROM eligible_pinned)
--- Pending prompts: a written FALSE, not a missing term. No classified prompt
--- event has a row in any of the sets above yet (U09a, restated in
--- [dismissibleOutcomes]). When one gains a live row this becomes its
--- predicate; until then silence here would be indistinguishable from a
--- predicate somebody deleted.
-OR FALSE''';
+OR EXISTS (
+  SELECT 1 FROM visible v
+  WHERE ${pendingPrompt('v')} AND ${activeOptional('v')}
+)''';
 
   /// U16c-1 — "would *Dismiss all* actually clear anything?"
   ///
@@ -433,13 +459,9 @@ OR EXISTS (SELECT 1 FROM activity_outcome_dismissible)''';
   /// `status <> 0 OR beacon_id IN scope`; stating it as the pinned-zone
   /// exclusion is what makes the intent, and its test, legible.)
   ///
-  /// Pending prompts have **no row here at all** yet — see the class-level
-  /// note in the U09a journal entry. Until classified prompt events exist,
-  /// "awaits a decision" is expressed entirely as these two exclusions:
-  /// unanswered forwards (here) and obligations (Set R). A prompt that later
-  /// gains a live feed row must be excluded explicitly; it will not fall out
-  /// of these predicates by itself.
-  static final dismissibleOutcomes =
+  /// "Awaits a decision" is expressed as three exclusions: unanswered
+  /// forwards (here), obligations and pending prompts (Set R).
+  static const dismissibleOutcomes =
       '''
 activity_outcome_dismissible AS (
   SELECT

@@ -28,9 +28,15 @@ BeaconPhaseStatusPresentation formatBeaconPhaseStatus(
   L10n l10n,
   BeaconCoordinationPhaseResult result, {
   required DateTime now,
+  bool showActiveToday = true,
 }) {
   final slot1 = _phaseSlot1(l10n, result.phase);
-  final slot2 = _formatSlot2(l10n, result, now: now);
+  final slot2 = _formatSlot2(
+    l10n,
+    result,
+    now: now,
+    showActiveToday: showActiveToday,
+  );
   return BeaconPhaseStatusPresentation(
     slot1: slot1,
     slot2: slot2,
@@ -49,6 +55,7 @@ String? formatBeaconPhasePrimaryCtaLabel(
       l10n.beaconPhaseCtaResolveBlocker,
     BeaconPhasePrimaryAction.reviewOffers => l10n.beaconPhaseCtaReviewOffers,
     BeaconPhasePrimaryAction.forward => l10n.labelForward,
+    BeaconPhasePrimaryAction.openRoom => l10n.myWorkOpenChat,
     BeaconPhasePrimaryAction.offerHelp => l10n.labelOfferHelp,
     BeaconPhasePrimaryAction.none => null,
   };
@@ -77,6 +84,8 @@ BeaconPhasePrimaryAction resolveEffectivePrimaryAction({
       isAuthor
           ? BeaconPhasePrimaryAction.forward
           : BeaconPhasePrimaryAction.none,
+    BeaconPhasePrimaryAction.openRoom =>
+      canNavigateRoom ? suggested : BeaconPhasePrimaryAction.none,
     BeaconPhasePrimaryAction.offerHelp =>
       canOfferHelp
           ? BeaconPhasePrimaryAction.offerHelp
@@ -105,13 +114,19 @@ String? _formatSlot2(
   L10n l10n,
   BeaconCoordinationPhaseResult result, {
   required DateTime now,
+  required bool showActiveToday,
 }) {
   return switch (result.slot2Kind) {
     BeaconPhaseSlot2Kind.blockerNeedsClearing =>
       l10n.beaconPhaseBlockerNeedsClearing,
     BeaconPhaseSlot2Kind.courtAuthor => l10n.beaconPhaseCourtAuthor,
     BeaconPhaseSlot2Kind.reviewCountdown => _reviewCountdown(l10n, result, now),
-    BeaconPhaseSlot2Kind.freshness => _freshness(l10n, result, now),
+    BeaconPhaseSlot2Kind.freshness => _freshness(
+      l10n,
+      result,
+      now,
+      showActiveToday: showActiveToday,
+    ),
     BeaconPhaseSlot2Kind.noOffersYet => l10n.beaconPhaseNoOffersYet,
     BeaconPhaseSlot2Kind.lifecycleEndedAt => _lifecycleEndedAt(
       l10n,
@@ -137,12 +152,13 @@ String? _reviewCountdown(
 String? _freshness(
   L10n l10n,
   BeaconCoordinationPhaseResult result,
-  DateTime now,
-) {
+  DateTime now, {
+  required bool showActiveToday,
+}) {
   final at = result.lastActivityAt;
   if (at == null) return null;
   final days = now.toUtc().difference(at.toUtc()).inDays;
-  if (days <= 0) return l10n.beaconPhaseActiveToday;
+  if (days <= 0) return showActiveToday ? l10n.beaconPhaseActiveToday : null;
   return l10n.beaconPhaseQuietForDays(days);
 }
 

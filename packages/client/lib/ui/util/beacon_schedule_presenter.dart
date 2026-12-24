@@ -1,9 +1,11 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/beacon_schedule.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/util/calendar_day_display.dart';
 import 'package:tentura/ui/util/duration_format.dart';
 import 'package:tentura/ui/util/schedule_date_format.dart';
 
@@ -40,6 +42,7 @@ enum _ScheduleMode {
   eventEnded,
   deadlineBy,
   deadlineDueIn,
+  deadlineDueToday,
   deadlineOverdue,
   handoffEnded,
 }
@@ -48,7 +51,8 @@ extension on _ScheduleMode {
   bool get isCountdown =>
       this == _ScheduleMode.eventStartsIn ||
       this == _ScheduleMode.eventEndsIn ||
-      this == _ScheduleMode.deadlineDueIn;
+      this == _ScheduleMode.deadlineDueIn ||
+      this == _ScheduleMode.deadlineDueToday;
 }
 
 class _ScheduleDecision {
@@ -85,7 +89,8 @@ _ScheduleDecision? _decide(Beacon beacon, DateTime now) {
   }
 
   if (kind == BeaconScheduleKind.deadline) {
-    final end = beacon.endAt!;
+    final pickedDay = beacon.deadlineDate;
+    final end = viewerDeadlineCutoff(beacon.endAt!, deadlineDate: pickedDay);
     if (!now.isBefore(end)) {
       // Passed deadline has a real consequence — legitimately urgent.
       return const _ScheduleDecision(
@@ -95,6 +100,14 @@ _ScheduleDecision? _decide(Beacon beacon, DateTime now) {
       );
     }
     final remaining = end.difference(now);
+    if (pickedDay != null &&
+        calendarDaysBetween(now.toLocal(), pickedDay) == 0) {
+      return _ScheduleDecision(
+        mode: _ScheduleMode.deadlineDueToday,
+        remaining: remaining,
+        urgent: true,
+      );
+    }
     if (remaining > kScheduleAbsoluteThreshold) {
       return _ScheduleDecision(
         mode: _ScheduleMode.deadlineBy,
@@ -165,12 +178,15 @@ BeaconSchedulePresentation? beaconSchedulePresentation({
   required L10n l10n,
   DateTime? now,
 }) {
-  final clock = now ?? DateTime.now();
-  final decision = _decide(beacon, clock);
+  final at = now ?? clock.now();
+  final decision = _decide(beacon, at);
   if (decision == null) return null;
 
   final localeName = l10n.localeName;
-  final remainingText = formatCompactDurationRemaining(decision.remaining, l10n);
+  final remainingText = formatCompactDurationRemaining(
+    decision.remaining,
+    l10n,
+  );
 
   String whenAbsolute() {
     final start = beacon.startAt;
@@ -179,7 +195,7 @@ BeaconSchedulePresentation? beaconSchedulePresentation({
       return formatScheduleDeadlineDate(
         end!,
         localeName: localeName,
-        now: clock,
+        now: at,
         deadlineDate: beacon.deadlineDate,
       );
     }
@@ -188,14 +204,14 @@ BeaconSchedulePresentation? beaconSchedulePresentation({
         start,
         end,
         localeName: localeName,
-        now: clock,
+        now: at,
       );
     }
-    return formatScheduleDate(start, localeName: localeName, now: clock);
+    return formatScheduleDate(start, localeName: localeName, now: at);
   }
 
   String endDate() =>
-      formatScheduleDate(beacon.endAt!, localeName: localeName, now: clock);
+      formatScheduleDate(beacon.endAt!, localeName: localeName, now: at);
 
   switch (decision.mode) {
     case _ScheduleMode.eventUpcomingAbsolute:
@@ -263,7 +279,10 @@ BeaconSchedulePresentation? beaconSchedulePresentation({
         phase: BeaconSchedulePhase.inProgress,
       );
     case _ScheduleMode.deadlineDueIn:
-      final text = l10n.beaconCardScheduleDueIn(remainingText);
+    case _ScheduleMode.deadlineDueToday:
+      final text = decision.mode == _ScheduleMode.deadlineDueToday
+          ? l10n.myWorkStatusDueToday
+          : l10n.beaconCardScheduleDueIn(remainingText);
       return BeaconSchedulePresentation(
         visibleText: text,
         semanticsLabel: text,
@@ -286,6 +305,6 @@ BeaconSchedulePresentation? beaconSchedulePresentation({
 /// True only when the schedule line shows a live countdown (within the absolute
 /// threshold, not handed off), so the card should run a 1-minute refresh timer.
 bool beaconScheduleNeedsLiveTimer(Beacon beacon, {DateTime? now}) {
-  final decision = _decide(beacon, now ?? DateTime.now());
+  final decision = _decide(beacon, now ?? clock.now());
   return decision?.mode.isCountdown ?? false;
 }

@@ -30,15 +30,7 @@ final class SentryRequestContext {
     if (jwt == null || jwt.sub.isEmpty) {
       return;
     }
-    await hub.configureScope((scope) async {
-      final existing = scope.user;
-      await scope.setUser(
-        SentryUser(
-          id: jwt.sub,
-          ipAddress: existing?.ipAddress,
-        ),
-      );
-    });
+    await hub.configureScope((scope) => scope.setUser(SentryUser(id: jwt.sub)));
   }
 
   void renameGraphqlOperation(String? operationName) {

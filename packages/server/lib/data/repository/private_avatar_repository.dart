@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
 import 'package:image/image.dart' as img;
 import 'package:injectable/injectable.dart';
 import 'package:minio/minio.dart' show MinioS3Error;
@@ -42,6 +43,7 @@ final class PrivateAvatarRepository implements PrivateAvatarRepositoryPort {
     required String ownerId,
     required PersonSubject subject,
     required Stream<Uint8List> bytes,
+    PrivateAvatarPublication? publication,
   }) => DbSpanDatabase.withoutStatementLogging(() async {
     if (subject.userId == ownerId) {
       throw const IdWrongException(
@@ -50,7 +52,10 @@ final class PrivateAvatarRepository implements PrivateAvatarRepositoryPort {
     }
     final buffered = await readUint8StreamCapped(bytes, kMaxImageUploadBytes);
     final (:hash, :height, :width) = describeImage(_decodeAvatar(buffered));
-    final key = 'private/$ownerId/${const Uuid().v4()}.jpg';
+    final suffix = publication == null
+        ? const Uuid().v4()
+        : '${publication.retryKey}-${sha256.convert(buffered)}';
+    final key = 'private/$ownerId/$suffix.jpg';
     final request = RequestContext.current;
     final avatarIdentity = [
       Variable.withString(ownerId),
@@ -59,20 +64,35 @@ final class PrivateAvatarRepository implements PrivateAvatarRepositoryPort {
       Variable.withString(key),
     ];
 
+    Future<void> charge() => _quota.reserveUploadBytes(
+      userId: ownerId,
+      bytes: buffered.length,
+      dailyCapBytes: _env.uploadDailyCapBytes,
+    );
+
     // Record the candidate before PUT so a crash leaves a collectible key.
     // The grace period keeps normal uploads out of the collector's way.
     await _ownerGraph.run({ownerId}, ownerId, (_) async {
-      await _quota.reserveUploadBytes(
-        userId: ownerId,
-        bytes: buffered.length,
-        dailyCapBytes: _env.uploadDailyCapBytes,
-      );
+      if (publication == null) {
+        await charge();
+      } else if (await _quota.usedBytesToday(ownerId) + buffered.length >
+          _env.uploadDailyCapBytes) {
+        // Preflight only. The fenced publication charges in its own
+        // transaction so an interrupted PUT never consumes quota twice.
+        throw const RateLimitedException(
+          description: 'Daily upload limit reached, try again tomorrow',
+        );
+      }
       final count = await _database.customUpdate(
         r'''
 INSERT INTO public.private_object_gc (object_key, next_attempt_at)
 SELECT $4, clock_timestamp() + interval '10 minutes'
 '''
-        '$_eligibleSubject',
+        '$_eligibleSubject'
+        '''
+ON CONFLICT (object_key) DO UPDATE SET next_attempt_at = EXCLUDED.next_attempt_at
+WHERE private_object_gc.attempts = 0 AND private_object_gc.lease_owner IS NULL
+''',
         variables: avatarIdentity,
       );
       if (count == 0) throw IdNotFoundException(id: subject.id);
@@ -106,6 +126,7 @@ WHERE object_key = $1 AND attempts = 0 AND lease_owner IS NULL
             description: 'The private avatar upload is no longer pending',
           );
         }
+        if (publication != null) await charge();
         final count = await _database.customUpdate(
           r'''
 INSERT INTO public.person_private_avatar
@@ -126,9 +147,12 @@ SET object_key = EXCLUDED.object_key, blurhash = EXCLUDED.blurhash,
           ],
         );
         if (count == 0) throw IdNotFoundException(id: subject.id);
+        if (publication != null) await publication.commit();
       });
     } catch (_) {
-      await _retireAttempt(key, request);
+      // A retry can already be uploading the same content key. Keep the
+      // pending entry (and its grace period) rather than retiring it early.
+      if (publication == null) await _retireAttempt(key, request);
       rethrow;
     }
   });
@@ -162,13 +186,13 @@ SET next_attempt_at = clock_timestamp(), attempts = 0,
   }
 
   @override
-  Future<void> remove({
+  Future<bool> remove({
     required String ownerId,
     required PersonSubject subject,
   }) => DbSpanDatabase.withoutStatementLogging(
     () => _ownerGraph.run({ownerId}, ownerId, (_) async {
-      // The row trigger retires the object. An already absent row is success.
-      await _database.customUpdate(
+      // The row trigger retires the object.
+      final count = await _database.customUpdate(
         r'''
 DELETE FROM public.person_private_avatar
 WHERE owner_id = $1
@@ -182,6 +206,7 @@ WHERE owner_id = $1
         ],
         updateKind: UpdateKind.delete,
       );
+      return count != 0;
     }),
   );
 

@@ -1,10 +1,12 @@
 import 'package:injectable/injectable.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:logging/logging.dart';
+import 'package:get_it/get_it.dart';
+import 'package:rxdart/rxdart.dart';
 
 import 'package:tentura/app/boot_step.dart';
 import 'package:tentura/env.dart';
-import 'package:tentura/features/notification/fcm_debug_log.dart';
+import 'package:tentura/features/settings/domain/port/settings_repository_port.dart';
 
 import 'firebase_client_config.dart';
 import 'firebase_web_sdk_import.dart';
@@ -15,68 +17,101 @@ class FirebaseService extends ServiceBase {
   FirebaseService({
     required super.env,
     required super.logger,
-    this.isInitialized = false,
-  });
+    bool isInitialized = false,
+  }) : _ready = BehaviorSubject.seeded(isInitialized),
+       _start = null;
 
-  /// Whether the Firebase app is up. False when the config is missing, or
-  /// when initialisation failed or hung at startup (#878): push is not
-  /// essential, so startup goes on without it.
-  final bool isInitialized;
+  FirebaseService._({
+    required super.env,
+    required super.logger,
+    required this._start,
+  }) : _ready = BehaviorSubject.seeded(false);
+
+  final BehaviorSubject<bool> _ready;
+  final Future<bool> Function()? _start;
+  Future<bool>? _initializing;
+
+  bool get isInitialized => _ready.value;
+  bool get canInitialize => isInitialized || _start != null;
+  Stream<bool> get initializationChanges => _ready.stream.distinct();
+
+  Future<bool> ensureInitialized() async {
+    if (isInitialized) return true;
+    final start = _start;
+    if (start == null) return false;
+    return _initializing ??= _initialize(start);
+  }
+
+  Future<bool> _initialize(Future<bool> Function() start) async {
+    try {
+      final ready = await start();
+      if (!_ready.isClosed) _ready.add(ready);
+      return ready;
+    } finally {
+      _initializing = null;
+    }
+  }
+
+  @disposeMethod
+  Future<void> dispose() => _ready.close();
 
   @FactoryMethod(preResolve: true)
+  static Future<FirebaseService> bootstrap({
+    required Env env,
+    required Logger logger,
+    required SettingsRepositoryPort settings,
+  }) => create(env: env, logger: logger, settings: settings);
+
   static Future<FirebaseService> create({
     required Env env,
     required Logger logger,
-    @ignoreParam Future<void> Function(FirebaseOptions options)? initializeApp,
-    @ignoreParam Future<void> Function()? assertWebSdkReachable,
-    @ignoreParam Duration initTimeout = kFirebaseInitTimeout,
+    SettingsRepositoryPort? settings,
+    Future<void> Function(FirebaseOptions options)? initializeApp,
+    Future<void> Function()? assertWebSdkReachable,
+    Duration initTimeout = kFirebaseInitTimeout,
   }) async {
     logFirebaseClientConfig(env);
-    var isInitialized = false;
-    if (isFirebaseClientConfigValid(env)) {
-      fcmLog('FirebaseService: initializing Firebase app');
-      final options = FirebaseOptions(
-        appId: env.firebaseAppId,
-        apiKey: env.firebaseApiKey,
-        projectId: env.firebaseProjectId,
-        authDomain: env.firebaseAuthDomain,
-        storageBucket: env.firebaseStorageBucket,
-        messagingSenderId: env.firebaseMessagingSenderId,
-      );
-      try {
-        // Web: firebase_core_web loads the Firebase JS SDK with a dynamic
-        // import(); when that import fails (blocked or unreachable host) its
-        // internal completer never completes (#880), so boot waited the full
-        // init timeout (#878). Probe the SDK import first on web; keep
-        // [initTimeout] as a backstop for a hang in the probe or the init.
-        await bootStep(
-          'firebase_init',
-          () => () async {
-            await (assertWebSdkReachable ?? assertFirebaseWebSdkReachable)();
-            await (initializeApp ?? _initializeApp)(options);
-          }().timeout(initTimeout),
-        );
-        isInitialized = true;
-        fcmLog('FirebaseService: Firebase.initializeApp OK');
-      } on Object catch (e, st) {
-        logger.warning(
-          'Firebase init failed; starting without push notifications',
-          e,
-          st,
-        );
-        fcmLog('FirebaseService: Firebase.initializeApp failed: $e');
-      }
-    } else {
-      fcmLog(
-        'FirebaseService: skip init '
-        '(${firebaseClientConfigIssue(env) ?? 'FB_API_KEY empty'})',
-      );
-    }
-    return FirebaseService(
+    final deviceSettings =
+        settings ?? GetIt.I.maybeGet<SettingsRepositoryPort>();
+    final service = FirebaseService._(
       env: env,
       logger: logger,
-      isInitialized: isInitialized,
+      start: deviceSettings != null && isFirebaseClientConfigValid(env)
+          ? () async {
+              if (!await deviceSettings.getPushNotificationsEnabled()) {
+                return false;
+              }
+              final options = FirebaseOptions(
+                appId: env.firebaseAppId,
+                apiKey: env.firebaseApiKey,
+                projectId: env.firebaseProjectId,
+                authDomain: env.firebaseAuthDomain,
+                storageBucket: env.firebaseStorageBucket,
+                messagingSenderId: env.firebaseMessagingSenderId,
+              );
+              try {
+                await bootStep(
+                  'firebase_init',
+                  () => () async {
+                    await (assertWebSdkReachable ??
+                        assertFirebaseWebSdkReachable)();
+                    await (initializeApp ?? _initializeApp)(options);
+                  }().timeout(initTimeout),
+                );
+                return true;
+              } on Object catch (e, st) {
+                logger.warning(
+                  'Firebase init failed; continuing without push notifications',
+                  e,
+                  st,
+                );
+                return false;
+              }
+            }
+          : null,
     );
+    await service.ensureInitialized();
+    return service;
   }
 
   static Future<void> _initializeApp(FirebaseOptions options) =>

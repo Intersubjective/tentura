@@ -36,6 +36,7 @@ import '../../support/test_realtime_sync.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import 'beacon_view_screen_harness.dart';
 import 'request_open_round_trips_support.dart';
+import 'people_section_finders.dart';
 
 const _requestId = 'B000000000042';
 const _author = Profile(id: 'U000000000001', displayName: 'Alex');
@@ -99,8 +100,7 @@ void main() {
               expect(inFold(find.byType(UnifiedForwardRow)), findsNothing);
               final send = inFold(find.text(l10n.linkedPersonForwardNow));
               expect(send, findsOneWidget);
-              await tester.ensureVisible(send);
-              await tester.tap(send);
+              await page.tapPeopleAction(send);
               await page.settle();
             },
           );
@@ -211,7 +211,8 @@ void main() {
               ]),
             );
             expect(snapshot.headerCount, snapshot.rowCount);
-            expect(snapshot.collapsedHeading, 'Forwards (7)');
+            expect(snapshot.heading, 'Forwards');
+            expect(snapshot.headerCount, 7);
           },
         );
       });
@@ -235,7 +236,8 @@ void main() {
             ]);
             expect(read.liveRows, 1);
             expect(read.headerCount, read.rowCount);
-            expect(read.collapsedHeading, 'Forwards (2)');
+            expect(read.heading, 'Forwards');
+            expect(read.headerCount, 2);
           },
         );
       });
@@ -294,8 +296,8 @@ void main() {
   );
 
   for (final (locale, header) in [
-    (_english, 'Forwards (2)'),
-    (const Locale('ru'), 'Пересылки (2)'),
+    (_english, 'Forwards'),
+    (const Locale('ru'), 'Пересылки'),
   ]) {
     for (final (role, viewer) in [
       ('author', _author),
@@ -314,9 +316,10 @@ void main() {
               placeholderSender: viewer,
               check: (page) async {
                 page.expectOverviewAndPeopleTabs();
-                final overviewCounts = page.overviewForwardCounts();
+                final overviewCounts = await page.overviewForwardCounts();
                 final snapshot = await page.readForwards();
-                expect(snapshot.collapsedHeading, header);
+                expect(snapshot.heading, header);
+                expect(snapshot.headerCount, 2);
                 expect(snapshot.liveRows, 1);
                 expect(snapshot.placeholderRows, [
                   (
@@ -350,17 +353,13 @@ typedef _LinkedForwardRowCopy = ({
 });
 
 typedef _VisibleForwards = ({
-  String collapsedHeading,
+  String heading,
+  int? headerCount,
   int liveRows,
   List<(String, String)> placeholderRows,
 });
 
 extension on _VisibleForwards {
-  int? get headerCount {
-    final match = RegExp(r'\((\d+)\)$').firstMatch(collapsedHeading);
-    return match == null ? null : int.parse(match.group(1)!);
-  }
-
   int get rowCount => liveRows + placeholderRows.length;
 }
 
@@ -382,23 +381,27 @@ class _RequestPage {
     expect(tester.takeException(), isNull);
   }
 
-  List<int> overviewForwardCounts() {
+  Future<List<int>> overviewForwardCounts() async {
     final overview = find.byType(BeaconNowSurface);
     expect(overview, findsOneWidget);
     final russian = locale.languageCode == 'ru';
-    final englishForward = RegExp(
-      r'\bforward(?:s|ed|ing)?\b',
-      caseSensitive: false,
-    );
-    final russianForward = RegExp(
-      'пересыл|пересла|перенаправ',
-      caseSensitive: false,
-    );
+    final englishForward = RegExp(r'^Forwarded to \d+ (?:person|people)$');
+    final russianForward = RegExp(r'^Отправлено \d+ (?:человеку|людям)$');
     final number = RegExp(r'\b\d+\b');
     Finder inOverview(RegExp pattern) => find.descendant(
       of: overview,
       matching: find.textContaining(pattern, findRichText: true),
     );
+    final labels = inOverview(russian ? russianForward : englishForward);
+    await tester.scrollUntilVisible(
+      labels,
+      100,
+      scrollable: find.descendant(
+        of: overview,
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await settle();
     if (russian) {
       expect(
         inOverview(englishForward),
@@ -406,7 +409,6 @@ class _RequestPage {
         reason: 'Russian Overview has no English forward label',
       );
     }
-    final labels = inOverview(russian ? russianForward : englishForward);
     return [
       for (final element in labels.evaluate())
         for (final match in number.allMatches(_label(element.widget)))
@@ -426,20 +428,33 @@ class _RequestPage {
     final l10n = lookupL10n(locale);
     final heading = find.descendant(
       of: surface,
-      matching: find.textContaining(
-        RegExp('^${RegExp.escape(l10n.labelForwards)}(?: \\(\\d+\\))?\$'),
-      ),
+      matching: peopleSectionHeader(l10n.labelForwards),
     );
     expect(heading, findsOneWidget);
-    await tester.ensureVisible(heading);
-    await tester.tap(heading);
-    await settle();
     expect(cubit.state.forwardsLoaded, isTrue, reason: server.describe());
+    final label = find.descendant(
+      of: heading,
+      matching: find.text(l10n.labelForwards),
+    );
+    expect(label, findsOneWidget);
+    final headingText = _label(tester.widget(label));
+    final headerCount = peopleSectionCount(tester, heading);
     final fold = find.ancestor(
       of: heading,
       matching: find.byType(AccordionExpansionTile),
     );
     expect(fold, findsOneWidget);
+    final showAll = find.descendant(
+      of: fold,
+      matching: find.text(l10n.requestShowAll),
+    );
+    if (headerCount != null && headerCount > 5) {
+      expect(showAll, findsOneWidget);
+      await tapPeopleAction(showAll);
+      await settle();
+    } else {
+      expect(showAll, findsNothing);
+    }
     await inspect?.call(fold);
     final liveRows = find
         .descendant(
@@ -478,15 +493,21 @@ class _RequestPage {
       placeholderRows.add((visibleLabel, _label(tester.widget(status))));
     }
     expect(tester.takeException(), isNull);
-    await tester.ensureVisible(heading);
-    await tester.tap(heading);
-    await settle();
-    expect(tester.takeException(), isNull);
     return (
-      collapsedHeading: _label(tester.widget(heading)),
+      heading: headingText,
+      headerCount: headerCount,
       liveRows: liveRows,
       placeholderRows: placeholderRows,
     );
+  }
+
+  Future<void> tapPeopleAction(Finder action) async {
+    await tester.ensureVisible(action);
+    // Nested scrolling lays out the new position before hit testing.
+    await tester.pump();
+    final target = action.hitTestable();
+    expect(target, findsOneWidget);
+    await tester.tap(target);
   }
 
   Future<void> settle() => server.drain(

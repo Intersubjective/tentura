@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
+import 'package:fake_async/fake_async.dart';
 import 'package:injectable/injectable.dart' show Environment;
 import 'package:logging/logging.dart';
 import 'package:test/test.dart';
@@ -60,7 +61,10 @@ Env _env() => Env(
   taskOnEmptyDelay: const Duration(milliseconds: 1),
 );
 
-TaskWorkerCase _worker(TrustPublisherCase publisher) => TaskWorkerCase(
+TaskWorkerCase _worker(
+  TrustPublisherCase publisher, {
+  required DateTime Function() clock,
+}) => TaskWorkerCase(
   _Images(),
   _Tasks(),
   _Digest(),
@@ -68,6 +72,7 @@ TaskWorkerCase _worker(TrustPublisherCase publisher) => TaskWorkerCase(
   trustPublisher: publisher,
   env: _env(),
   logger: Logger('test'),
+  clock: clock,
 );
 
 void main() {
@@ -124,38 +129,55 @@ void main() {
     });
   });
 
+  // Fake time: the worker's idle timer and its clock both come from
+  // fakeAsync, so the counts below do not depend on how fast the machine runs
+  // the ticks.
   group('TaskWorkerCase publisher job', () {
-    test('runs at tick cadence of 10 s: once in the first moments', () async {
-      final port = _CountingPort();
-      final worker = _worker(
-        TrustPublisherCase(port, env: _env(), logger: Logger('test')),
-      );
+    test('runs at tick cadence of 10 s: once in the first moments', () {
+      fakeAsync((async) {
+        final port = _CountingPort();
+        final worker = _worker(
+          TrustPublisherCase(port, env: _env(), logger: Logger('test')),
+          clock: async.getClock(DateTime.utc(2026)).now,
+        );
 
-      unawaited(worker.run());
-      await Future<void>.delayed(const Duration(milliseconds: 150));
-      await worker.dispose();
+        unawaited(worker.run());
+        // About 150 ticks (1 ms idle delay): the cadence allows one run.
+        async.elapse(const Duration(milliseconds: 150));
+        expect(port.cutoverChecks, 1);
 
-      expect(port.cutoverChecks, 1);
+        async.elapse(const Duration(seconds: 10));
+        expect(port.cutoverChecks, 2);
+
+        unawaited(worker.dispose());
+        async.flushTimers();
+      });
     });
 
-    test('nudge makes the next worker tick run the publisher again', () async {
-      final port = _CountingPort();
-      final publisher = TrustPublisherCase(
-        port,
-        env: _env(),
-        logger: Logger('test'),
-      );
-      final worker = _worker(publisher);
+    test('nudge makes the next worker tick run the publisher again', () {
+      fakeAsync((async) {
+        final port = _CountingPort();
+        final publisher = TrustPublisherCase(
+          port,
+          env: _env(),
+          logger: Logger('test'),
+        );
+        final worker = _worker(
+          publisher,
+          clock: async.getClock(DateTime.utc(2026)).now,
+        );
 
-      unawaited(worker.run());
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-      expect(port.cutoverChecks, 1);
+        unawaited(worker.run());
+        async.elapse(const Duration(milliseconds: 100));
+        expect(port.cutoverChecks, 1);
 
-      publisher.nudge();
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-      await worker.dispose();
+        publisher.nudge();
+        async.elapse(const Duration(milliseconds: 100));
+        expect(port.cutoverChecks, 2);
 
-      expect(port.cutoverChecks, 2);
+        unawaited(worker.dispose());
+        async.flushTimers();
+      });
     });
   });
 }

@@ -1,8 +1,10 @@
 import 'package:graphql_schema2/graphql_schema2.dart';
 
+import '../agent_activity_fields.dart';
 import '../agent_grant_fields.dart';
 import '../email_discoverability_fields.dart';
 import '../person_note_fields.dart';
+import '../phantom_capability_label_fields.dart';
 import '../phantom_link_proposal_fields.dart';
 import '../phantom_tie_fields.dart';
 import 'query_beacon_display.dart';
@@ -48,6 +50,7 @@ import 'query_person_shared_contexts.dart';
 import 'query_notification_preferences.dart';
 import 'query_people_list_meta.dart';
 import 'query_people_tags.dart';
+import 'query_statement.dart';
 import 'query_trust_preference.dart';
 import 'query_user_block.dart';
 import 'query_version.dart';
@@ -57,6 +60,7 @@ import 'query_offer_accepted_dismissal.dart';
 
 List<GraphQLObjectField<dynamic, dynamic>> get queriesAll => [
   const AgentGrantFields().list,
+  const AgentActivityFields().list,
   ...QueryAttention().all,
   ...QueryAuthorInvite().all,
   ...QueryBeaconDisplay().all,
@@ -77,6 +81,7 @@ List<GraphQLObjectField<dynamic, dynamic>> get queriesAll => [
   ...QueryContact().all,
   const PersonNoteFields().read,
   const PersonNoteFields().search,
+  const PhantomCapabilityLabelFields().read,
   const PhantomLinkProposalFields().read,
   const PhantomLinkProposalFields().joinerReview,
   const PhantomTieFields().read,
@@ -103,12 +108,14 @@ List<GraphQLObjectField<dynamic, dynamic>> get queriesAll => [
   ...QueryLineageSuggestions().all,
   ...QueryNotificationPreferences().all,
   const EmailDiscoverabilityFields().read,
+  const EmailDiscoverabilityFields().explainerDismissed,
   ...QueryPeopleListMeta().all,
   ...QueryPeopleTags().all,
   ...QueryConstellationLayoutSnapshots().all,
   ...QueryConstellationTagMagnets().all,
   ...QueryOfferAcceptedDismissal().all,
   ...QueryPersonSharedContexts().all,
+  ...QueryStatement().all,
   ...QueryTrustPreference().all,
   ...QueryUserBlock().all,
   queryVersion,

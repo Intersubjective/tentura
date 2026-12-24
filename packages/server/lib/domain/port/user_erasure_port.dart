@@ -46,11 +46,13 @@ abstract class UserErasurePort {
 
   /// Removes ordinary (non-system) room messages authored by [userId]. System
   /// hierarchy notices keep their rows and rely on `author_id` SET NULL.
+  /// Queues unreferenced message media and detaches shared photos owned by
+  /// [userId] so surviving references keep their original storage object.
   Future<void> deleteOrdinaryRoomMessagesAuthoredByUser({
     required String userId,
   });
 
-  /// Deletes every image row authored by [userId]. Returns ids for post-commit GC.
+  /// Deletes the images still owned by [userId] and returns their ids for GC.
   Future<List<String>> deleteOwnedImageRows({required String userId});
 }
 

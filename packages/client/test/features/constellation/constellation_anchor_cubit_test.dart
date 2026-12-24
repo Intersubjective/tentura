@@ -7,7 +7,7 @@ import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 import 'package:tentura/features/constellation/domain/constellation_consts.dart';
-import 'package:tentura/features/constellation/domain/constellation_layout.dart';
+import 'package:tentura_root/domain/constellation/constellation_layout.dart';
 import 'package:tentura/features/constellation/domain/placement_overlay.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_anchor_projection.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_field.dart';
@@ -24,6 +24,7 @@ import '../../support/constellation_apply_via_writes.dart';
 import '../../support/test_realtime_sync.dart';
 
 import '../../support/constellation_store_fixture.dart';
+import '../../support/eventually.dart';
 import '../../support/fake_clock_port.dart';
 import '../../support/fake_wake_up_port.dart';
 import '../../support/test_forward_case.dart';
@@ -1277,7 +1278,11 @@ void main() {
             source: RealtimeChangeSource.serverInvalidation,
           ),
         );
-        await Future<void>.delayed(const Duration(milliseconds: 30));
+        await eventually(
+          () => harness.cubit.graphController.nodes
+              .whereType<FieldPersonNode>()
+              .any((n) => n.id == 'p-remote'),
+        );
 
         expect(harness.cubit.state.field!.peers, isEmpty);
         expect(harness.cubit.state.loadedAt, loadedAt);

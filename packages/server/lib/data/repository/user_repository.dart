@@ -34,6 +34,7 @@ import 'closure_repository.dart';
 import 'forward_parent_chain_lock.dart';
 import 'owner_graph_unit_of_work.dart';
 import 'post_lock_repository.dart';
+import 'statement_review_delivery_repository.dart';
 import 'vote_user_friendship_lookup.dart';
 
 export 'package:tentura_server/domain/entity/user_entity.dart';
@@ -535,10 +536,13 @@ class UserRepository implements UserRepositoryPort, PlaceholderInviteClaimPort {
   }
 
   @override
-  Future<UserEntity> getById(String id) => _database.managers.users
-      .filter((e) => e.id(id))
-      .getSingle()
-      .then(userModelToEntity);
+  Future<UserEntity> getById(String id) async {
+    final user = await _database.managers.users
+        .filter((e) => e.id(id))
+        .getSingleOrNull();
+    if (user == null) throw IdNotFoundException(id: id);
+    return userModelToEntity(user);
+  }
 
   @override
   Future<UserEntity> getByPublicKey(String publicKey) => _database
@@ -962,6 +966,13 @@ class UserRepository implements UserRepositoryPort, PlaceholderInviteClaimPort {
     // Stop with the parent row locked before the DELETE runs FK cascades.
     await _lockStepHook?.pause(LockStepHook.erasureAfterUserDeleteLock);
 
+    // The actor's child-create ledger has no use after erasure. Clear the
+    // RESTRICT reference while the parent lock prevents new entries.
+    await _database.customStatement(
+      r'DELETE FROM public.beacon_child_commands WHERE actor_user_id = $1',
+      [id],
+    );
+
     // An unchanged pin created by a link belongs to that link. Remove it
     // before the account FK turns it into a retained map placement.
     await _database.customStatement(
@@ -982,10 +993,12 @@ WHERE m.user_id = $1 AND m.undone_at IS NULL
   Future<InviteAcceptance> acceptRequestInvite({
     required String invitationId,
     required String userId,
+    bool previewedLapsed = false,
   }) => _acceptInvite(
     invitationId: invitationId,
     userId: userId,
     mode: _InviteAcceptanceMode.requestAdmission,
+    previewedLapsed: previewedLapsed,
   );
 
   @override
@@ -1021,6 +1034,7 @@ WHERE m.user_id = $1 AND m.undone_at IS NULL
     required String userId,
     required _InviteAcceptanceMode mode,
     Future<void> Function()? onForwardCreated,
+    bool previewedLapsed = false,
   }) => _database.withJoinedTransaction(() async {
     final invitation = await _requirePendingInvitation(invitationId);
     final beaconId = invitation.beaconId;
@@ -1066,6 +1080,12 @@ WHERE m.user_id = $1 AND m.undone_at IS NULL
             _inviteBeacon(row),
             issuerId: invitation.userId,
           );
+    }
+
+    // The preview showed a lapsed Request that is live again: claim nothing,
+    // so the user re-confirms on the live Request.
+    if (previewedLapsed && requestId != null && !requestLapsed) {
+      return InviteAcceptance.notClaimed;
     }
 
     // Claim the row first, atomically — everything below is a side effect
@@ -1173,5 +1193,6 @@ WHERE m.user_id = $1 AND m.undone_at IS NULL
     const projection = r'SELECT public.trust_project_pair($1, $2)';
     await _database.customStatement(projection, subjects);
     await _database.customStatement(projection, subjects.reversed.toList());
+    await StatementReviewDeliveryRepository(_database).reconcile(subjects);
   }
 }

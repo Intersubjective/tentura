@@ -28,6 +28,7 @@ import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/navigation/app_navigator.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
+import 'package:tentura/ui/widget/help_tag_visibility_notice.dart';
 import 'package:tentura/ui/widget/screen_load_error_panel.dart';
 import 'package:tentura/ui/widget/tentura_info_hint_button.dart';
 import 'package:tentura/ui/widget/unfocus_sheet_body.dart';
@@ -67,6 +68,7 @@ class ForwardRecipientPicker extends StatefulWidget {
     this.copyProfile,
     this.debugOnRowBuild,
     this.header,
+    this.showPreapproval = false,
     super.key,
   });
 
@@ -118,6 +120,8 @@ class ForwardRecipientPicker extends StatefulWidget {
   /// Optional block above the search field and recipient list (Post composer).
   final Widget? header;
 
+  final bool showPreapproval;
+
   /// «Your connections» header (#440).
   static const directSectionKey = Key('ForwardRecipientPicker.directSection');
 
@@ -155,6 +159,7 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
   /// and the list below filters, so the footer Forward button stays visible.
   bool _searchActive = false;
   final _searchController = TextEditingController();
+  var _searchQuery = '';
   bool _widerNetworkExpanded = false;
   bool _inviteFlowActive = false;
   bool _hitTestReady = false;
@@ -170,25 +175,22 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
   void initState() {
     super.initState();
     _syncRecipientNoteControllers(context.read<ForwardCubit>().state);
-    _searchController.addListener(_onSearchChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) setState(() => _hitTestReady = true);
     });
   }
 
-  void _onSearchChanged() {
-    if (mounted) setState(() {});
-  }
-
   void _closeSearch() {
     _searchController.clear();
-    setState(() => _searchActive = false);
+    setState(() {
+      _searchQuery = '';
+      _searchActive = false;
+    });
   }
 
   void _finishEmbeddedSearch() {
     FocusManager.instance.primaryFocus?.unfocus();
     _searchController.clear();
-    setState(() {});
   }
 
   /// Keeps [candidates] in their order, dropping those that do not match
@@ -205,34 +207,15 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
     return candidates.where((c) => matchIds.contains(c.id)).toList();
   }
 
-  Widget _buildSearchField({
-    required TenturaTokens tt,
-    required L10n l10n,
-    bool autofocus = true,
-  }) {
-    return Row(
-      children: [
-        Icon(Icons.search, size: 20, color: tt.textMuted),
-        SizedBox(width: tt.iconTextGap),
-        Expanded(
-          child: TextField(
-            controller: _searchController,
-            autofocus: autofocus,
-            style: TenturaText.body(tt.text),
-            decoration: InputDecoration.collapsed(
-              hintText: l10n.forwardOverlaySearchHint,
-              hintStyle: TenturaText.bodySmall(tt.textFaint),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
+  Widget _buildSearchField({required L10n l10n, bool autofocus = true}) =>
+      TenturaSearchField(
+        hintText: l10n.forwardOverlaySearchHint,
+        controller: _searchController,
+        autofocus: autofocus,
+        onChanged: (query) => setState(() => _searchQuery = query),
+      );
 
-  Widget _buildTopBarSearchField({
-    required TenturaTokens tt,
-    required L10n l10n,
-  }) {
+  Widget _buildTopBarSearchField(L10n l10n) {
     // Mounted only while searching: Android/system back closes the search,
     // as the header back arrow does, instead of leaving Forward (#453).
     return PopScope(
@@ -240,7 +223,7 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _closeSearch();
       },
-      child: _buildSearchField(tt: tt, l10n: l10n),
+      child: _buildSearchField(l10n: l10n),
     );
   }
 
@@ -393,9 +376,7 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
     _sharedNoteController.dispose();
     _editNoteController.dispose();
     _scrollController.dispose();
-    _searchController
-      ..removeListener(_onSearchChanged)
-      ..dispose();
+    _searchController.dispose();
     unawaited(_invitation?.close());
     super.dispose();
   }
@@ -741,6 +722,7 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
               prev.band != next.band ||
               prev.status != next.status ||
               prev.viewerIsAuthor != next.viewerIsAuthor ||
+              prev.preapprove != next.preapprove ||
               prev.targetProfile != next.targetProfile ||
               prev.tagMembers != next.tagMembers ||
               !const DeepCollectionEquality().equals(
@@ -770,7 +752,7 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
 
             final beacon = state.beacon;
             final searchQuery = (widget.embedded || _searchActive)
-                ? _searchController.text
+                ? _searchQuery
                 : '';
             final isFiltering = searchQuery.trim().isNotEmpty;
             final shownIds = state.visibleRecipients.map((c) => c.id).toSet();
@@ -803,9 +785,9 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
             final counts = state.scopeCountsForSearch(searchQuery);
             final compactEmbedded =
                 widget.embedded && context.windowClass == WindowClass.compact;
-            final embeddedSearchChrome = compactEmbedded
-                ? tt.rowGap
-                : tt.rowGap * 2;
+            final embeddedSearchPadding = compactEmbedded
+                ? tt.tightGap
+                : tt.rowGap;
             final showNewMutualHeader = _showsGroupedNewMutualHeader(
               state: state,
               visible: visible,
@@ -865,7 +847,7 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
                     },
                   );
             final topBarTitle = _searchActive
-                ? _buildTopBarSearchField(tt: tt, l10n: l10n)
+                ? _buildTopBarSearchField(l10n)
                 : Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -918,14 +900,6 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
                                   onPressed: () {
                                     setState(() => _searchActive = true);
                                   },
-                                )
-                              else if (_searchController.text.isNotEmpty)
-                                IconButton(
-                                  tooltip: MaterialLocalizations.of(
-                                    context,
-                                  ).cancelButtonLabel,
-                                  icon: const Icon(Icons.clear),
-                                  onPressed: _searchController.clear,
                                 ),
                             ],
                           ),
@@ -944,6 +918,28 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
                           child: CustomScrollView(
                             controller: _scrollController,
                             slivers: [
+                              if (!widget.embedded &&
+                                  profile == ForwardTargetProfile.request)
+                                SliverToBoxAdapter(
+                                  child: Padding(
+                                    padding: EdgeInsets.symmetric(
+                                      horizontal: tt.screenHPadding,
+                                    ),
+                                    child: helpTagVisibilityNotice(
+                                      context,
+                                      message: l10n.helpTagVisibilityForward,
+                                    ),
+                                  ),
+                                ),
+                              if (widget.showPreapproval && cubit.canPreapprove)
+                                SliverToBoxAdapter(
+                                  child: CheckboxListTile(
+                                    title: Text(l10n.forwardPreapproveOption),
+                                    value: state.preapprove,
+                                    onChanged: (value) =>
+                                        cubit.setPreapprove(value ?? false),
+                                  ),
+                                ),
                               if (widget.header case final header?)
                                 SliverToBoxAdapter(child: header),
                               if (_inviteEnabled(context, state))
@@ -1052,20 +1048,18 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
                                   pinned: true,
                                   delegate: ForwardPinnedSliverHeaderDelegate(
                                     height:
+                                        tt.searchBarHeight +
                                         (isFiltering
-                                            ? tt.buttonHeight * 2
-                                            : tt.buttonHeight) +
-                                        embeddedSearchChrome,
+                                            ? kMinInteractiveDimension +
+                                                  tt.tightGap
+                                            : 0) +
+                                        embeddedSearchPadding * 2,
                                     child: Padding(
                                       padding: EdgeInsets.fromLTRB(
                                         tt.screenHPadding,
-                                        compactEmbedded
-                                            ? tt.tightGap
-                                            : tt.rowGap,
+                                        embeddedSearchPadding,
                                         tt.screenHPadding,
-                                        compactEmbedded
-                                            ? tt.tightGap
-                                            : tt.rowGap,
+                                        embeddedSearchPadding,
                                       ),
                                       child: Column(
                                         crossAxisAlignment:
@@ -1073,7 +1067,6 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
                                         mainAxisSize: MainAxisSize.min,
                                         children: [
                                           _buildSearchField(
-                                            tt: tt,
                                             l10n: l10n,
                                             autofocus: false,
                                           ),
@@ -1325,7 +1318,8 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
     required Beacon? beacon,
   }) {
     final children = <Widget>[
-      LineageForwardSectionHeader(
+      buildLineageForwardSection(
+        context,
         onClear: cubit.clearLineageSuggestions,
       ),
       for (var i = 0; i < lineage.length; i++) ...[
@@ -1723,19 +1717,11 @@ class ForwardEditPanel extends StatelessWidget {
             ),
           ),
           SizedBox(height: tt.rowGap),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              TextButton(
-                onPressed: onCancel,
-                child: Text(l10n.buttonCancel),
-              ),
-              SizedBox(width: tt.iconTextGap),
-              FilledButton(
-                onPressed: onSave,
-                child: Text(l10n.buttonSave),
-              ),
-            ],
+          TenturaSheetActions(
+            cancelLabel: l10n.buttonCancel,
+            onCancel: onCancel,
+            primaryLabel: l10n.buttonSave,
+            onPrimary: onSave,
           ),
         ],
       ),
@@ -1807,101 +1793,54 @@ class _UncoveredRecipientsSheetState extends State<_UncoveredRecipientsSheet> {
       child: TenturaSheetDismissGuard(
         isDirty: _isDirty,
         useRootNavigator: true,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final mediaHeight = MediaQuery.sizeOf(context).height;
-            final viewInsets = MediaQuery.viewInsetsOf(context).bottom;
-            final maxHeight = constraints.maxHeight.isFinite
-                ? constraints.maxHeight
-                : mediaHeight * 0.9;
-            return ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: maxHeight),
-              child: Padding(
-                padding: EdgeInsets.only(
-                  left: tt.screenHPadding,
-                  right: tt.screenHPadding,
-                  top: tt.sectionGap,
-                  bottom: viewInsets + tt.sectionGap,
+        child: TenturaSheetBody.form(
+          header: TenturaSheetHeader(
+            title: l10n.forwardUncoveredRecipientsTitle,
+            onClose: () => unawaited(_requestClose()),
+            leading: TenturaInfoHintButton(
+              fullText: l10n.forwardUncoveredSharedNoteInfo,
+              semanticsLabel: l10n.forwardUncoveredSharedNoteInfo,
+            ),
+          ),
+          footer: TenturaSheetActions(
+            cancelLabel: l10n.buttonCancel,
+            onCancel: _requestClose,
+            primaryLabel: (widget.sendLabel ?? l10n.forwardToCount)(
+              widget.selectedCount,
+            ),
+            onPrimary: _forward,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                l10n.forwardUncoveredSharedNoteInfo,
+                style: TenturaText.bodySmall(tt.textMuted),
+              ),
+              SizedBox(height: tt.rowGap),
+              Text(
+                l10n.forwardUncoveredRecipientsListCaption,
+                style: TenturaText.bodySmall(tt.textMuted),
+              ),
+              SizedBox(height: tt.tightGap),
+              for (final name in widget.recipientNames)
+                Padding(
+                  padding: EdgeInsets.only(bottom: tt.tightGap),
+                  child: Text(name, style: TenturaText.body(tt.text)),
                 ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            l10n.forwardUncoveredRecipientsTitle,
-                            style: TenturaText.title(tt.text),
-                          ),
-                        ),
-                        TenturaInfoHintButton(
-                          fullText: l10n.forwardUncoveredSharedNoteInfo,
-                          semanticsLabel: l10n.forwardUncoveredSharedNoteInfo,
-                        ),
-                      ],
-                    ),
-                    SizedBox(height: tt.rowGap),
-                    Flexible(
-                      child: SingleChildScrollView(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Text(
-                              l10n.forwardUncoveredSharedNoteInfo,
-                              style: TenturaText.bodySmall(tt.textMuted),
-                            ),
-                            SizedBox(height: tt.rowGap),
-                            Text(
-                              l10n.forwardUncoveredRecipientsListCaption,
-                              style: TenturaText.bodySmall(tt.textMuted),
-                            ),
-                            SizedBox(height: tt.tightGap),
-                            for (final name in widget.recipientNames)
-                              Padding(
-                                padding: EdgeInsets.only(bottom: tt.tightGap),
-                                child: Text(
-                                  name,
-                                  style: TenturaText.body(tt.text),
-                                ),
-                              ),
-                            SizedBox(height: tt.rowGap),
-                            TextField(
-                              controller: _sharedNoteController,
-                              onChanged: (_) => setState(() {}),
-                              minLines: 2,
-                              maxLines: 4,
-                              decoration: forwardNoteInputDecoration(
-                                context,
-                                hintText:
-                                    l10n.forwardUncoveredSharedNoteFieldHint,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    SizedBox(height: tt.rowGap),
-                    TextButton(
-                      onPressed: _requestClose,
-                      child: Text(l10n.buttonCancel),
-                    ),
-                    SizedBox(
-                      height: tt.buttonHeight,
-                      child: FilledButton(
-                        onPressed: _forward,
-                        child: Text(
-                          (widget.sendLabel ?? l10n.forwardToCount)(
-                            widget.selectedCount,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
+              SizedBox(height: tt.rowGap),
+              TextField(
+                controller: _sharedNoteController,
+                onChanged: (_) => setState(() {}),
+                minLines: 2,
+                maxLines: 4,
+                decoration: forwardNoteInputDecoration(
+                  context,
+                  hintText: l10n.forwardUncoveredSharedNoteFieldHint,
                 ),
               ),
-            );
-          },
+            ],
+          ),
         ),
       ),
     );

@@ -326,7 +326,9 @@ class _AttentionMiniCardState extends State<AttentionMiniCard>
         ? TenturaText.bodyMedium(tt.text)
         : TenturaText.bodySmall(tt.textMuted);
     final content = Padding(
-      padding: EdgeInsets.only(top: tt.tightGap, bottom: tt.tightGap),
+      padding: hasQuote
+          ? EdgeInsets.zero
+          : EdgeInsets.symmetric(vertical: tt.tightGap),
       child: Row(
         crossAxisAlignment: hasQuote
             ? CrossAxisAlignment.start
@@ -362,7 +364,9 @@ class _AttentionMiniCardState extends State<AttentionMiniCard>
                                   ],
                                 ),
                               ),
-                              _DismissControl(
+                              TenturaDismissButton(
+                                key: AttentionMiniCard.dismissKey,
+                                buttonKey: AttentionMiniCard.dismissButtonKey,
                                 focusNode: _dismissFocus,
                                 label:
                                     widget.dismissLabel ??
@@ -410,7 +414,9 @@ class _AttentionMiniCardState extends State<AttentionMiniCard>
                         ],
                         if (widget.onDismiss != null) ...[
                           SizedBox(width: tt.tightGap),
-                          _DismissControl(
+                          TenturaDismissButton(
+                            key: AttentionMiniCard.dismissKey,
+                            buttonKey: AttentionMiniCard.dismissButtonKey,
                             focusNode: _dismissFocus,
                             label:
                                 widget.dismissLabel ??
@@ -524,7 +530,7 @@ class _AttentionMiniCardState extends State<AttentionMiniCard>
         ),
       );
 
-  String _age(L10n l10n) => cardRelativeAge(
+  String _age(L10n l10n) => relativeOrDate(
     when: widget.receipt.createdAt,
     now: RelativeTimestampTicker.now(),
     l10n: l10n,
@@ -619,45 +625,6 @@ class _CappedCapabilityChips extends StatelessWidget {
         SizedBox(width: tt.tightGap),
         Text('+$hidden', style: TenturaText.labelSmall(tt.textFaint)),
       ],
-    );
-  }
-}
-
-class _DismissControl extends StatelessWidget {
-  const _DismissControl({
-    required this.focusNode,
-    required this.label,
-    required this.emphasised,
-    required this.onPressed,
-  });
-
-  final FocusNode focusNode;
-  final String label;
-  final bool emphasised;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final tt = context.tt;
-    return SizedBox(
-      key: AttentionMiniCard.dismissKey,
-      width: kMinInteractiveDimension,
-      height: kMinInteractiveDimension,
-      // #416: the icon label is the one announcement; the tooltip is for
-      // the mouse only.
-      child: Tooltip(
-        message: label,
-        excludeFromSemantics: true,
-        child: IconButton(
-          key: AttentionMiniCard.dismissButtonKey,
-          focusNode: focusNode,
-          onPressed: onPressed,
-          iconSize: tt.iconSize,
-          padding: EdgeInsets.zero,
-          color: emphasised ? tt.text : tt.textFaint,
-          icon: Icon(Icons.close, semanticLabel: label),
-        ),
-      ),
     );
   }
 }

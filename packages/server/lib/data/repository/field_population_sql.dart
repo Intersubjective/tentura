@@ -13,3 +13,10 @@ visible AS MATERIALIZED (
   UNION SELECT $1
 )
 ''';
+
+/// One or more L00 terms qualify a current document. This is only a source
+/// of candidates: the viewer's population and read wall still apply.
+const fieldContentMatchesSql = r'''
+SELECT beacon_id, source_revision FROM public.field_content_lexical
+WHERE keys && (SELECT public.field_content_keys(array_to_string($3::text[], ' ')))
+''';

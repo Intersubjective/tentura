@@ -313,18 +313,23 @@ void main() {
         final tt = context.tt;
         final mapBodyHeight =
             size.height - tt.appBarHeight - tt.bottomNavHeight;
-        cubit
-          ..startFieldVisit()
-          ..focusBeacon(
-            _post,
-            insets: cubit.fieldCameraViewportInsets(
-              context,
-              contextPanelVisible: true,
-              compactSheetHeight: wide
-                  ? 0
-                  : mapBodyHeight * tt.fieldSheetPeekFraction,
-            ),
-          );
+        cubit.startFieldVisit();
+        var fitChanges = 0;
+        void recordFitChange() => fitChanges++;
+        cubit.fieldFitChanges.addListener(recordFitChange);
+        addTearDown(
+          () => cubit.fieldFitChanges.removeListener(recordFitChange),
+        );
+        cubit.focusBeacon(
+          _post,
+          insets: cubit.fieldCameraViewportInsets(
+            context,
+            contextPanelVisible: true,
+            compactSheetHeight: wide
+                ? 0
+                : mapBodyHeight * tt.fieldSheetPeekFraction,
+          ),
+        );
         expect(cubit.state.selectedRequestId, _post);
         await tester.pump();
         final focused = tester.getCenter(postNode);
@@ -333,15 +338,16 @@ void main() {
           greaterThan(20),
           reason: 'the focus moved the camera onto the Post',
         );
+        final focusedScale = cubit.graphController.cameraScale;
         await tester.pumpAndSettle();
 
-        expect(
-          // On a phone the opened sheet re-centres the Post in the same
-          // strip, so a pixel of rounding may differ.
-          (tester.getCenter(postNode) - focused).distance,
-          lessThan(4),
-          reason: 'the new visit fit-all must not replace the focused camera',
-        );
+        // The viewport may pan to clear the measured preview sheet. That
+        // motion must not replace the targeted camera with a fit-all.
+        expect(fitChanges, 0);
+        expect(cubit.graphController.cameraScale, focusedScale);
+        final map = tester.getRect(find.byType(ConstellationBody));
+        final safe = cubit.fieldCameraViewportSnapshotForTest.deflateRect(map);
+        expect(safe.contains(tester.getCenter(postNode)), isTrue);
       },
     );
   }

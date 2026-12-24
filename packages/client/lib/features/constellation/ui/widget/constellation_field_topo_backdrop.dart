@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'package:tentura/consts.dart';
-import 'package:tentura/design_system/tentura_field_backdrop_colors.dart';
+import 'package:tentura/design_system/tentura_field_colors.dart';
 
 import '../../domain/util/field_topo_contours.dart';
 
@@ -53,6 +53,14 @@ class ConstellationFieldTopoBackdrop extends StatefulWidget {
       ConstellationFieldTopoBackdropState();
 }
 
+/// CanvasKit's image shader disposes the source image itself. Native and
+/// Skwasm leave the image handle to the caller.
+@visibleForTesting
+bool backdropImageOwnedByCaller({
+  required bool isWeb,
+  required bool usesSkwasm,
+}) => !isWeb || usesSkwasm;
+
 /// One baked band tile: an alpha mask image and its repeating shader.
 class _BakedTile {
   _BakedTile(this.band, this.rasterScale, this.image)
@@ -76,7 +84,12 @@ class _BakedTile {
 
   void dispose() {
     shader.dispose();
-    image.dispose();
+    if (backdropImageOwnedByCaller(
+      isWeb: kIsWeb,
+      usesSkwasm: const bool.fromEnvironment('FLUTTER_WEB_USE_SKWASM'),
+    )) {
+      image.dispose();
+    }
   }
 }
 
@@ -289,7 +302,7 @@ class ConstellationFieldTopoBackdropState
           isComplex: true,
           painter: FieldTopoBackdropPainter(
             shader: shown?.shader,
-            color: context.fieldBackdropColors.line,
+            color: context.fieldColors.line,
             band: shown?.band ?? _band,
           ),
         ),

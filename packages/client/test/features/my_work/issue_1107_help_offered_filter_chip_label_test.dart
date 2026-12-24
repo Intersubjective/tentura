@@ -253,8 +253,13 @@ void main() {
         myWorkCubit.setFilter(MyWorkFilter.helpOffered);
         await tester.pumpAndSettle();
 
-        expect(find.text(l10n.myWorkFilterHelpOfferedChip), findsOneWidget);
-        expect(find.text(l10n.myWorkFilterHelpOffered), findsNothing);
+        expect(find.text(l10n.myWorkFilterHelping), findsOneWidget);
+        expect(
+          find.text(
+            locale.languageCode == 'ru' ? 'Помощь предложена' : 'Help offered',
+          ),
+          findsNothing,
+        );
 
         unawaited(myWorkCubit.close());
         unawaited(homeAttention.close());

@@ -50,7 +50,7 @@ class EmailDiscoverabilityCubit extends Cubit<EmailDiscoverabilityState?> {
     try {
       final (enabled, dismissed) = await (
         _repository.fetchEnabled(),
-        _repository.isExplainerDismissed(accountId),
+        _repository.isExplainerDismissed(),
       ).wait;
       if (_isCurrent(revision)) {
         emit((enabled: enabled, explainerDismissed: dismissed, saving: false));
@@ -61,30 +61,20 @@ class EmailDiscoverabilityCubit extends Cubit<EmailDiscoverabilityState?> {
   }
 
   void setEnabled(bool enabled) => unawaited(
-    _save(
-      (current, _) async => (
-        enabled: await _repository.setEnabled(enabled: enabled),
-        explainerDismissed: current.explainerDismissed,
-        saving: false,
-      ),
-    ),
-  );
-
-  void dismissExplainer() => unawaited(
-    _save((current, accountId) async {
-      await _repository.dismissExplainer(accountId);
-      return (
-        enabled: current.enabled,
-        explainerDismissed: true,
-        saving: false,
-      );
+    _save((current) async {
+      final confirmed = await _repository.setEnabled(enabled: enabled);
+      // The server marks the explainer dismissed in the same write that
+      // stores the setting, so no separate dismissal request is needed.
+      final answered =
+          current.explainerDismissed ||
+          (confirmed == enabled && confirmed != current.enabled);
+      return (enabled: confirmed, explainerDismissed: answered, saving: false);
     }),
   );
 
   Future<void> _save(
     Future<EmailDiscoverabilityState> Function(
       EmailDiscoverabilityState current,
-      String accountId,
     )
     write,
   ) async {
@@ -97,7 +87,7 @@ class EmailDiscoverabilityCubit extends Cubit<EmailDiscoverabilityState?> {
       saving: true,
     ));
     try {
-      final saved = await write(current, _accountId);
+      final saved = await write(current);
       if (_isCurrent(revision)) emit(saved);
     } on Object catch (error) {
       if (!_isCurrent(revision)) return;

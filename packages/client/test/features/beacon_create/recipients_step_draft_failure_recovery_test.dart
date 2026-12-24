@@ -13,6 +13,9 @@ import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/entity/invitation_entity.dart';
 import 'package:tentura/domain/entity/repository_event.dart';
 import 'package:tentura/env.dart';
+import 'package:tentura/domain/exception/generic_exception.dart';
+import 'package:tentura/features/forward/ui/bloc/forward_cubit.dart';
+import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/features/beacon_create/ui/bloc/beacon_create_cubit.dart';
 import 'package:tentura/features/beacon_create/ui/screen/beacon_create_screen.dart';
 import 'package:tentura/features/beacon_create/ui/widget/recipients_tab.dart';
@@ -80,17 +83,44 @@ class _FakeInvitationRepository extends Fake implements InvitationRepository {
 /// Forward repository whose band never resolves: the recipients step only
 /// needs to exist, not to finish loading.
 class _NeverLoadingForwardRepository implements ForwardRepository {
+  _NeverLoadingForwardRepository({this.draft});
+
+  final Beacon Function()? draft;
   @override
   Stream<String> get forwardChanges => const Stream<String>.empty();
 
   @override
   Future<Iterable<Profile>> fetchForwardCandidates({String context = ''}) =>
-      Completer<Iterable<Profile>>().future;
+      draft == null
+      ? Completer<Iterable<Profile>>().future
+      : Future.value(const [
+          Profile(
+            id: 'Uhelper',
+            displayName: 'Мария',
+            sharesActiveContext: true,
+          ),
+        ]);
 
   @override
   Future<BeaconInvolvementData> fetchBeaconInvolvement({
     required String beaconId,
-  }) => Completer<BeaconInvolvementData>().future;
+  }) async => draft == null
+      ? await Completer<BeaconInvolvementData>().future
+      : (
+          beacon: draft!(),
+          forwardedToIds: <String>{},
+          helpOfferedIds: <String>{},
+          withdrawnIds: <String>{},
+          declinedOfferIds: <String>{},
+          rejectedIds: <String>{},
+          watchingIds: <String>{},
+          onwardForwarderIds: <String>{},
+          myForwardedRecipientNotes: <String, String>{},
+          myForwardedRecipientEdgeIds: <String, String>{},
+          myForwardedRecipientReadAts: <String, DateTime?>{},
+          myForwardedRecipientHasOnwardChild: <String, bool>{},
+          myForwardedRecipientRejected: <String, bool>{},
+        );
 
   @override
   Future<void> dispose() async {}
@@ -109,7 +139,10 @@ class _FakeBeaconFactCardRepository implements BeaconFactCardRepository {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-ForwardCase _buildForwardCase(ContactNameStore store) {
+ForwardCase _buildForwardCase(
+  ContactNameStore store, {
+  Beacon Function()? draft,
+}) {
   final authLocal = StreamingAuthLocal();
   final contactsCase = ContactsCase(
     FakeContactsRepository(),
@@ -120,7 +153,7 @@ ForwardCase _buildForwardCase(ContactNameStore store) {
     logger: Logger('test'),
   );
   return ForwardCase(
-    _NeverLoadingForwardRepository(),
+    _NeverLoadingForwardRepository(draft: draft),
     authLocal,
     _FakeBeaconFactCardRepository(),
     _FakeProfileRepository(),
@@ -156,6 +189,13 @@ class _ScriptedCreatePort extends FakeBeaconWritePort {
 
   final committedIds = <String>[];
   int createAttempts = 0;
+  final publishAttempts = <String>[];
+
+  @override
+  Future<void> publishDraft(String id) {
+    publishAttempts.add(id);
+    return super.publishDraft(id);
+  }
 
   @override
   Future<Beacon> create(Beacon fields, {bool draft = false}) async {
@@ -180,8 +220,10 @@ void main() {
   late ContextCubit contextCubit;
   late _ScriptedCreatePort write;
 
+  late ContactNameStore store;
+
   setUp(() {
-    final store = ContactNameStore();
+    store = ContactNameStore();
     GetIt.I
       ..registerSingleton<Env>(const Env(googleMapsApiKey: 'test-key'))
       ..registerSingleton<UiEffectPort>(FakeUiEffectPort())
@@ -206,6 +248,8 @@ void main() {
     WidgetTester tester,
     _ScriptedCreatePort port, {
     Duration wait = Duration.zero,
+    Locale locale = const Locale('en'),
+    Set<String> initialRecipients = const {},
   }) async {
     write = port;
     createCubit =
@@ -218,7 +262,7 @@ void main() {
     final router = _NavRouter();
     await tester.pumpWidget(
       MaterialApp(
-        locale: const Locale('en'),
+        locale: locale,
         localizationsDelegates: L10n.localizationsDelegates,
         supportedLocales: L10n.supportedLocales,
         theme: TenturaTheme.light(),
@@ -235,8 +279,13 @@ void main() {
                 BlocProvider<BeaconCreateCubit>.value(value: createCubit),
                 BlocProvider<ProfileCubit>.value(value: _MockProfileCubit()),
               ],
-              child: const BeaconCreateScreen(
+              child: BeaconCreateScreen(
                 initialTab: kBeaconCreateTabRecipients,
+                initialRecipientIds: initialRecipients,
+                initialNotes: {
+                  for (final id in initialRecipients)
+                    id: 'Please bring a trolley.',
+                },
               ),
             ),
           ),
@@ -261,6 +310,65 @@ void main() {
     expect(find.text(preparingLabel), findsNothing);
     expect(find.byKey(retryKey), findsNothing);
   }
+
+  testWidgets(
+    'a Request publication refusal is localized without losing its selected recipient or text',
+    (tester) async {
+      final port = _ScriptedCreatePort()
+        ..publishError = const RemoteApiException(
+          'Description is too long',
+          code: '1301',
+        );
+      await GetIt.I.unregister<ForwardCase>();
+      GetIt.I.registerSingleton<ForwardCase>(
+        _buildForwardCase(store, draft: () => port.beacon),
+      );
+      const locale = Locale('ru');
+      final copy = lookupL10n(locale);
+      await pumpRecipientsStep(
+        tester,
+        port,
+        locale: locale,
+        initialRecipients: {'Uhelper'},
+      );
+      expectPickerOnCommittedDraft(tester);
+      final recipients = find.byType(BeaconRecipientsTab);
+      final forward = tester.element(recipients).read<ForwardCubit>();
+      expect(forward.state.selectedIds, {
+        'Uhelper',
+      }, reason: '${forward.state.candidatesLoad} ${forward.state.candidates}');
+      final draftId = createCubit.state.draftId;
+      final send = find.text(copy.beaconCreateSendToCount(1));
+      await tester.ensureVisible(send);
+      await tester.tap(send);
+      await settle(tester);
+      expect(port.publishAttempts, [draftId]);
+      expect(port.publishedIds, isEmpty);
+      expect(recipients, findsOneWidget);
+      expect(send, findsOneWidget);
+      expect(forward.state.selectedIds, {'Uhelper'});
+      final errorsOnRecipients = find
+          .text(copy.beaconDescriptionTooLong(2048))
+          .evaluate()
+          .length;
+      await tester.tap(find.byIcon(Icons.arrow_back));
+      await settle(tester);
+      final body = find.byKey(TestIds.key(TestIds.requestDescription));
+      expect(
+        find.descendant(
+          of: body,
+          matching: find.text('Two flights of stairs, this weekend.'),
+        ),
+        findsOneWidget,
+      );
+      expect(createCubit.state.draftId, draftId);
+      expect(
+        errorsOnRecipients,
+        1,
+        reason: 'The Request Recipients screen shows the localized refusal.',
+      );
+    },
+  );
 
   group('Recipients step while the draft is being created', () {
     testWidgets(

@@ -1061,7 +1061,7 @@ final class BrowserSession {
     }
     await driver.refresh();
     await waitForText(
-      'My Work',
+      'Requests',
       timeout: const Duration(seconds: 45),
     );
   }

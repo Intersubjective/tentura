@@ -24,19 +24,36 @@ import '../model/constellation_field_mapper.dart';
 )
 final class ConstellationAnchorRepository
     implements
-        ConstellationAnchorRepositoryPort,
+        AccountBoundAnchorRepositoryPort,
         ConstellationLayoutSnapshotRepositoryPort {
   ConstellationAnchorRepository(this._remoteApiService);
 
   final RemoteApiService _remoteApiService;
 
+  // Older servers list a save immediately. Keep those provisional ids out
+  // of history until the corresponding command has actually reached Apply.
+  final _prepared = <String, String>{};
+
   @override
   Future<ConstellationAnchorApplyResult> apply({
     required List<ConstellationAnchorApplyOp> ops,
     required ConstellationFieldMembershipFilters params,
+  }) => _apply(ops);
+
+  @override
+  BoundAnchorApply? bindApply(String accountId) {
+    final context = _remoteApiService.pendingWriteContext(accountId);
+    if (context == null) return null;
+    return (ops) => _apply(ops, context: context);
+  }
+
+  Future<ConstellationAnchorApplyResult> _apply(
+    List<ConstellationAnchorApplyOp> ops, {
+    Context? context,
   }) => _remoteApiService
       .request(
         GConstellationAnchorsApplyReq((b) {
+          b.context = context;
           b.vars.ops.replace([for (final op in ops) _opToWire(op)]);
         }),
       )
@@ -45,7 +62,11 @@ final class ConstellationAnchorRepository
         final payload = response
             .dataOrThrow(label: 'ConstellationAnchorsApply')
             .constellationAnchorsApply;
-        return mapApplyResult(payload, ops);
+        final result = mapApplyResult(payload, ops);
+        for (final outcome in result.results) {
+          _prepared.remove(outcome.clientOpId);
+        }
+        return result;
       });
 
   @override
@@ -91,12 +112,16 @@ final class ConstellationAnchorRepository
         }),
       )
       .firstWhere((response) => response.dataSource == DataSource.Link)
-      .then(
-        (response) => response
+      .then((response) {
+        final id = response
             .dataOrThrow(label: 'ConstellationLayoutSnapshotSave')
             .constellationLayoutSnapshotSave
-            .id,
-      );
+            .id;
+        if (clientOpId.startsWith(kConstellationShapeOpPrefix)) {
+          _prepared[clientOpId] = id;
+        }
+        return id;
+      });
 
   @override
   Future<List<ConstellationLayoutSnapshot>> listLayoutSnapshots() =>
@@ -109,9 +134,14 @@ final class ConstellationAnchorRepository
                   in response
                       .dataOrThrow(label: 'ConstellationLayoutSnapshots')
                       .constellationLayoutSnapshots)
-                ConstellationLayoutSnapshot(
+                if (!_prepared.containsValue(s.id)) ConstellationLayoutSnapshot(
                   id: s.id,
                   kind: s.kind,
+                  reason: _snapshotReasons[s.reason],
+                  magnets: {
+                    for (final m in s.magnets)
+                      m.tagId: (xUnits: m.xUnits, yUnits: m.yUnits),
+                  },
                   createdAt: DateTime.parse(s.createdAt),
                   anchors: {
                     for (final a in s.anchors)

@@ -16,11 +16,13 @@ class ConstellationTagMagnetLayer extends StatefulWidget {
     required this.cubit,
     required this.tags,
     required this.frameHolder,
+    required this.onMagnetDrop,
     super.key,
   });
 
   final ConstellationCubit cubit;
   final List<PersonTag> tags;
+  final void Function(PersonTag tag, Offset globalPosition) onMagnetDrop;
 
   /// Source of the node bodies, labels and overflow chips a magnet must clear.
   final ConstellationPresentationFrameHolder frameHolder;
@@ -91,12 +93,14 @@ class _ConstellationTagMagnetLayerState
                     center: cubit.graphController.sceneToViewportLocal(at),
                     frameHolder: widget.frameHolder,
                     onSize: (size) => _controlSizes[tag.id] = size,
-                    fittedViewport: () => cubit.fittedTagViewport(tag.id, at),
+                    fittedViewport: (centres) =>
+                        cubit.fittedTagViewport(tag.id, at, centres),
                     relayout: _relayout,
                   ),
                   child: ConstellationTagMagnetControl(
                     actionLabel: L10n.of(context)!.buttonRemove,
                     onAction: () => cubit.removeTagMagnet(tag.id),
+                    onDrop: (position) => widget.onMagnetDrop(tag, position),
                     child: LayoutBuilder(
                       builder: (context, constraints) => PersonTagChip(
                         glyph: tag.glyph,
@@ -127,11 +131,12 @@ class _MagnetLabelClearDelegate extends SingleChildLayoutDelegate {
   final Offset center;
   final ConstellationPresentationFrameHolder frameHolder;
   final ValueChanged<Size> onSize;
-  final Rect? Function() fittedViewport;
+  final Rect? Function(Iterable<Offset>) fittedViewport;
 
   @override
   Offset getPositionForChild(Size size, Size childSize) {
     onSize(childSize);
+    final frame = frameHolder.frame;
     return clearMagnetOfLabels(
       Rect.fromCenter(
         center: center,
@@ -141,12 +146,15 @@ class _MagnetLabelClearDelegate extends SingleChildLayoutDelegate {
       // The overlay publishes the current geometry during build. Read it at
       // layout time, after all siblings have built, including on graph motion.
       [
-        ...?frameHolder.frame?.bodies.values,
-        ...?frameHolder.frame?.labels.values,
-        ...?frameHolder.frame?.chips.values,
+        ...?frame?.bodies.values,
+        ...?frame?.labels.values,
+        ...?frame?.chips.values,
       ],
       bounds: Offset.zero & size,
-      fittedViewport: fittedViewport(),
+      fittedViewport: fittedViewport([
+        center,
+        ...?frame?.bodies.values.map((body) => body.center),
+      ]),
     ).topLeft;
   }
 

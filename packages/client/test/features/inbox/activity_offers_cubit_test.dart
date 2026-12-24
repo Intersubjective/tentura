@@ -218,25 +218,34 @@ void main() {
   });
 
   group('live arrival', () {
-    test('inserts at top when not scrolled away', () async {
-      final first = [_offer('B1', DateTime.utc(2026))];
-      wireActivityOffersV2(inbox: repo, attention: attentionRepo, items: first);
-      repo.openForwardsCount = 1;
-      cubit = buildCubit();
+    test('inserts at top when not scrolled away', () {
+      fakeAsync((time) {
+        final first = [_offer('B1', DateTime.utc(2026))];
+        wireActivityOffersV2(
+          inbox: repo,
+          attention: attentionRepo,
+          items: first,
+        );
+        repo.openForwardsCount = 1;
+        cubit = buildCubit();
 
-      await cubit.loadFirst();
-      final arrival = _offer('B-new', DateTime.utc(2026, 6));
-      attentionRepo.offerRows = [
-        ...attentionRepo.offerRows,
-        activityOfferSortRow(arrival),
-      ];
-      repo.inboxItemsByBeacon[arrival.beaconId] = arrival;
+        unawaited(cubit.loadFirst());
+        time.flushMicrotasks();
+        expect(cubit.state.items.map((e) => e.beaconId), ['B1']);
+        final arrival = _offer('B-new', DateTime.utc(2026, 6));
+        attentionRepo.offerRows = [
+          ...attentionRepo.offerRows,
+          activityOfferSortRow(arrival),
+        ];
+        repo.inboxItemsByBeacon[arrival.beaconId] = arrival;
 
-      forwardRepo.emitDeskChange('B-new');
-      await _settle(20);
+        forwardRepo.emitDeskChange('B-new');
+        // Deliver the desk change, then run the cubit's 50 ms debounce.
+        time.elapse(const Duration(milliseconds: 50));
 
-      expect(cubit.state.items.first.beaconId, 'B-new');
-      expect(cubit.state.heldBackIds, isEmpty);
+        expect(cubit.state.items.first.beaconId, 'B-new');
+        expect(cubit.state.heldBackIds, isEmpty);
+      });
     });
 
     test('held back while scrolled away until revealHeldBack', () {
@@ -351,7 +360,7 @@ void main() {
           .where((row) => row.beaconId != 'B3')
           .toList();
       forwardRepo.emitDeskChange('B3');
-      await _settle(20);
+      await _waitFor(() => cubit.state.items.isEmpty);
       expect(cubit.state.items, isEmpty);
 
       final restored = _offer('B3', DateTime.utc(2026, 7));
@@ -360,7 +369,12 @@ void main() {
       ];
       repo.inboxItemsByBeacon['B3'] = restored;
       forwardRepo.emitDeskChange('B3');
-      await _settle(20);
+      await _waitFor(
+        () =>
+            cubit.state.items.length == 1 &&
+            cubit.state.items.single.latestForwardAt ==
+                restored.latestForwardAt,
+      );
 
       expect(cubit.state.items.single.beaconId, 'B3');
       expect(

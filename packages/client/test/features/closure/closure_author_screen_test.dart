@@ -15,12 +15,15 @@
 //    `closure.author.story.save`.
 //  - strings are Russian (locale `ru`), keys `closureAuthor*` in both ARBs.
 
+import 'dart:ui' show Tristate;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:tentura/design_system/tentura_theme.dart';
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/closure/data/repository/closure_repository.dart';
 import 'package:tentura/features/closure/domain/closure_exception.dart';
 import 'package:tentura/features/closure/domain/entity/closure_member.dart';
@@ -31,14 +34,21 @@ import 'package:tentura/features/closure/domain/entity/closure_state.dart';
 import 'package:tentura/features/closure/domain/use_case/closure_case.dart';
 import 'package:tentura/features/closure/ui/bloc/closure_author_cubit.dart';
 import 'package:tentura/features/closure/ui/screen/closure_author_screen.dart';
+import 'package:tentura/features/closure/ui/widget/closure_footer.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/util/ui_utils.dart' as dates;
 import '../../support/people_tags_widget_harness.dart';
+import '../../support/remote_wire_harness.dart';
+import '../../support/transparency_hint_expectations.dart';
+import 'support/closure_transparency_harness.dart';
 
 const _beaconId = 'Bclosure00001';
 const _epoch = 4;
 
 final class _FakeClosureRepository implements ClosureRepository {
-  _FakeClosureRepository(this.state);
+  _FakeClosureRepository(this.state, {this.persistOutcomes = false});
+
+  final bool persistOutcomes;
 
   ClosureState state;
   int fetchCount = 0;
@@ -64,11 +74,22 @@ final class _FakeClosureRepository implements ClosureRepository {
     required int expectedEpoch,
     required String helperId,
     required ClosureOutcome? outcome,
-  }) => _write('saveOutcome', {
-    'expectedEpoch': expectedEpoch,
-    'helperId': helperId,
-    'outcome': outcome,
-  });
+  }) async {
+    await _write('saveOutcome', {
+      'expectedEpoch': expectedEpoch,
+      'helperId': helperId,
+      'outcome': outcome,
+    });
+    if (persistOutcomes) {
+      final outcomes = {...?state.outcomes};
+      if (outcome == null) {
+        outcomes.remove(helperId);
+      } else {
+        outcomes[helperId] = outcome;
+      }
+      state = state.copyWith(outcomes: outcomes);
+    }
+  }
 
   @override
   Future<void> saveAuthorSplit({
@@ -169,6 +190,7 @@ Future<_FakeClosureRepository> _pump(
   WidgetTester tester,
   ClosureState state, {
   Size size = const Size(360, 2400),
+  Locale locale = const Locale('ru'),
 }) async {
   tester.view
     ..physicalSize = size
@@ -183,7 +205,7 @@ Future<_FakeClosureRepository> _pump(
   await tester.pumpPeopleTagsWidget(
     MaterialApp(
       theme: TenturaTheme.light(),
-      locale: const Locale('ru'),
+      locale: locale,
       localizationsDelegates: L10n.localizationsDelegates,
       supportedLocales: L10n.supportedLocales,
       home: Scaffold(
@@ -278,7 +300,537 @@ Future<void> _expectFocusGroups(
   }
 }
 
+Future<void> _finishNonReopenableCheck(WidgetTester tester) async {
+  await tester.tap(find.text('Завершить сейчас'));
+  await tester.pumpAndSettle();
+  final dialog = find.byType(AlertDialog);
+  expect(dialog, findsOneWidget);
+  await tester.tap(
+    find.descendant(
+      of: dialog,
+      matching: find.widgetWithText(FilledButton, 'Завершить сейчас'),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
 void main() {
+  group('Outcome visibility disclosure', () {
+    Future<_FakeClosureRepository> openReview(
+      WidgetTester tester, {
+      _FakeClosureRepository? repository,
+      Locale locale = const Locale('en'),
+      NavigatorObserver? observer,
+    }) async {
+      final fake =
+          repository ??
+          _FakeClosureRepository(
+            _state(members: [_member('u1')]).copyWith(status: 0),
+            persistOutcomes: true,
+          );
+      final cubit = ClosureAuthorCubit(
+        ClosureCase(fake),
+        beaconId: closureRequestId,
+      );
+      addTearDown(cubit.close);
+      await pumpClosureTransparencyPage(
+        tester,
+        cubit,
+        locale: locale,
+        observer: observer,
+      );
+      expect(_name('u1'), findsOneWidget);
+      return fake;
+    }
+
+    Future<void> choose(WidgetTester tester, String label) async {
+      final option = find.text(label);
+      expect(option, findsOneWidget);
+      await tester.ensureVisible(option);
+      await tester.pumpAndSettle();
+      await tester.tap(option);
+      await tester.pumpAndSettle();
+      expect(
+        tester.getSemantics(option).flagsCollection.isSelected,
+        Tristate.isTrue,
+      );
+    }
+
+    void expectNoAttributionChoice() {
+      for (final copy in confirmationAttributionOptions) {
+        expect(find.text(copy), findsNothing);
+      }
+    }
+
+    testWidgets('confirmation attribution is absent with no helpers', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        _state(members: []),
+        locale: const Locale('en'),
+      );
+      expect(find.byType(ClosureAuthorView), findsOneWidget);
+      expect(find.text('Done'), findsNothing);
+      expectNoAttributionChoice();
+    });
+
+    testWidgets(
+      'confirmation attribution appears beside the notice after marking a helper Done',
+      (tester) async {
+        final repository = await openReview(tester);
+        expect(repository.state.outcomes, isEmpty);
+        expectNoAttributionChoice();
+
+        for (final label in ['Not done', "Can't judge"]) {
+          await choose(tester, label);
+          expectNoAttributionChoice();
+        }
+
+        await choose(tester, 'Done');
+        final hint = find.text(confirmationVisibilityCopy);
+        expect(hint, findsOneWidget);
+        // The confirmation controls belong to the review body with the
+        // disclosure, not to a separate dialog or sheet.
+        final section = find.ancestor(
+          of: hint,
+          matching: find.byType(ListView),
+        );
+        expect(section, findsOneWidget);
+        for (final copy in confirmationAttributionOptions) {
+          final option = find.text(copy);
+          expect(option, findsOneWidget);
+          expect(
+            find.descendant(of: section, matching: option),
+            findsOneWidget,
+          );
+        }
+      },
+    );
+
+    testWidgets(
+      'confirmation attribution options use interactive design-system controls',
+      (tester) async {
+        await openReview(tester);
+        await choose(tester, 'Done');
+        final options = confirmationAttributionOptions.map(find.text).toList();
+        for (final option in options) {
+          expect(option, findsOneWidget);
+        }
+
+        // The existing filter row is also a single-choice control. Accept it
+        // or two interactive TenturaListRows, but not raw widgets merely
+        // placed inside a design-system card.
+        final filterRow = find.byKey(TenturaFilterChipRow.scrollKey);
+        if (filterRow.evaluate().isNotEmpty) {
+          expect(filterRow, findsOneWidget);
+          final chips = find.descendant(
+            of: filterRow,
+            matching: find.byType(FilterChip),
+          );
+          expect(chips, findsNWidgets(2));
+          for (final option in options) {
+            expect(
+              find.descendant(of: chips, matching: option),
+              findsOneWidget,
+            );
+          }
+        } else {
+          final usedRows = <Element>{};
+          for (final option in options) {
+            final row = find.ancestor(
+              of: option,
+              matching: find.byWidgetPredicate(
+                (widget) => widget is TenturaListRow && widget.onTap != null,
+              ),
+            );
+            expect(row, findsOneWidget);
+            usedRows.add(tester.element(row));
+          }
+          expect(usedRows, hasLength(2));
+        }
+      },
+    );
+
+    testWidgets(
+      'confirmation attribution disappears when the last Done helper is marked Not done',
+      (
+        tester,
+      ) async {
+        await openReview(tester);
+        await choose(tester, 'Done');
+        for (final copy in confirmationAttributionOptions) {
+          expect(find.text(copy), findsOneWidget);
+        }
+        await choose(tester, 'Not done');
+        expectNoAttributionChoice();
+        expect(find.text(confirmationVisibilityCopy), findsOneWidget);
+      },
+    );
+
+    testWidgets('confirmation attribution is shared by all Done helpers', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        _state(
+          members: [_member('u1'), _member('u2')],
+          outcomes: {'u1': ClosureOutcome.done, 'u2': ClosureOutcome.done},
+        ),
+        locale: const Locale('en'),
+      );
+      for (final id in ['u1', 'u2']) {
+        expectClosureOptionSelected(
+          tester,
+          _outcome(id, 'Done'),
+          selected: true,
+        );
+      }
+      for (final copy in confirmationAttributionOptions) {
+        expect(find.text(copy), findsOneWidget);
+      }
+    });
+
+    testWidgets(
+      'confirmation attribution defaults to showing the author’s name',
+      (
+        tester,
+      ) async {
+        await openReview(tester);
+        await choose(tester, 'Done');
+        expectClosureOptionSelected(
+          tester,
+          find.text(showMyNameCopy),
+          selected: true,
+        );
+        expectClosureOptionSelected(
+          tester,
+          find.text(anonymousCopy),
+          selected: false,
+        );
+      },
+    );
+
+    testWidgets('confirmation attribution uses Russian labels at phone width', (
+      tester,
+    ) async {
+      useDisclosurePhoneSurface(tester);
+      await openReview(tester, locale: const Locale('ru'));
+      await choose(tester, 'Выполнено');
+      final russian = confirmationAttributionOptions
+          .map(russianConfirmationAttributionCopy)
+          .toList();
+      expect(russian.toSet(), hasLength(2));
+      for (final copy in russian) {
+        expect(find.text(copy), findsOneWidget);
+      }
+      expectNoAttributionChoice();
+      expect(tester.takeException(), isNull);
+    });
+
+    for (final (language, surface, anonymousNoticeCopy) in const [
+      ('en', 'English desktop', anonymousConfirmationVisibilityCopy),
+      ('ru', 'Russian phone', anonymousConfirmationVisibilityCopyRu),
+    ]) {
+      testWidgets(
+        'confirmation disclosure follows the selected attribution on $surface',
+        (tester) async {
+          final russian = language == 'ru';
+          if (russian) {
+            useDisclosurePhoneSurface(tester);
+          } else {
+            tester.view
+              ..devicePixelRatio = 1
+              ..physicalSize = const Size(1440, 900);
+            addTearDown(tester.view.reset);
+          }
+          const responses = {
+            'ClosureState': {
+              '__typename': 'query_root',
+              'closureState': {
+                '__typename': 'ClosureState',
+                'epoch': _epoch,
+                'status': 0,
+                'role': 'author',
+                'members': [
+                  {
+                    '__typename': 'ClosureMember',
+                    'id': 'Uhelper000001',
+                    'displayName': 'Ada',
+                    'notInRequest': false,
+                  },
+                ],
+                'outcomes': [
+                  {
+                    '__typename': 'ClosureOutcomeEntry',
+                    'helperId': 'Uhelper000001',
+                    'outcome': 'done',
+                  },
+                ],
+                'myMarks': <String>[],
+                'closesAt': '2030-01-10T12:00:00Z',
+                'canCloseNow': true,
+                'canReopen': true,
+                'extensionsUsed': 0,
+              },
+            },
+          };
+          await withRemoteWire(responses, <WireSent>[], (remote) async {
+            final cubit = ClosureAuthorCubit(
+              ClosureCase(ClosureRepository(remote)),
+              beaconId: closureRequestId,
+            );
+            addTearDown(cubit.close);
+            await pumpClosureTransparencyPage(
+              tester,
+              cubit,
+              locale: Locale(language),
+            );
+
+            String localizedOption(String english) =>
+                russian ? russianConfirmationAttributionCopy(english) : english;
+            final named = find.text(
+              russian
+                  ? expectRussianVisibilityDisclosure(
+                      confirmationVisibilityCopy,
+                    )
+                  : confirmationVisibilityCopy,
+            );
+            final link = find.text(
+              russian ? visibilityLinkRu : visibilityLinkEn,
+            );
+            final anonymous = find.descendant(
+              of: find.ancestor(of: link, matching: find.byType(TenturaNotice)),
+              matching: find.text(anonymousNoticeCopy),
+            );
+            expect(named, findsOneWidget);
+            expect(anonymous, findsNothing);
+
+            await choose(tester, localizedOption(anonymousCopy));
+            expect(
+              named,
+              findsNothing,
+              reason: 'Anonymous must not promise a by-name confirmation',
+            );
+            expect(link, findsOneWidget);
+            expect(anonymous, findsOneWidget);
+            await tester.ensureVisible(anonymous);
+            await tester.pumpAndSettle();
+            expect(
+              tester.renderObject<RenderParagraph>(anonymous).didExceedMaxLines,
+              isFalse,
+            );
+            expect(tester.takeException(), isNull);
+
+            await choose(tester, localizedOption(showMyNameCopy));
+            expect(named, findsOneWidget);
+            expect(anonymous, findsNothing);
+          });
+        },
+      );
+    }
+
+    for (final (label, outcome) in [
+      ('unset', null),
+      ('Done', ClosureOutcome.done),
+      ('Not done', ClosureOutcome.notDone),
+      ("Can't judge", ClosureOutcome.cantJudge),
+    ]) {
+      testWidgets(
+        'the confirmation disclosure cannot be dismissed when the outcome is $label',
+        (tester) async {
+          final repository = await openReview(tester);
+          expect(repository.state.outcomes, isEmpty);
+          if (outcome != null) {
+            await choose(tester, label);
+            expect(repository.calls['saveOutcome']?['outcome'], outcome);
+          }
+          expectPersistentVisibilityDisclosure(
+            tester,
+            confirmationVisibilityCopy,
+          );
+        },
+      );
+    }
+
+    testWidgets(
+      'the disclosure cannot be dismissed and returns after reopening a saved review',
+      (tester) async {
+        final repository = await openReview(tester);
+        final before = hasVisibilityDisclosure(confirmationVisibilityCopy);
+        await choose(tester, 'Done');
+        await tester.pumpWidget(const SizedBox.shrink());
+        await openReview(tester, repository: repository);
+        expect(
+          tester.getSemantics(find.text('Done')).flagsCollection.isSelected,
+          Tristate.isTrue,
+        );
+        expectPersistentVisibilityDisclosure(
+          tester,
+          confirmationVisibilityCopy,
+        );
+        expect(
+          before,
+          isTrue,
+          reason: 'The notice also precedes the confirmation',
+        );
+      },
+    );
+
+    testWidgets(
+      'the visibility sheet explains access and preserves the chosen outcome',
+      (tester) async {
+        useDisclosurePhoneSurface(tester);
+        final observer = VisibilityRouteObserver();
+        await openReview(tester, observer: observer);
+        await choose(tester, 'Done');
+        await openVisibilitySheet(tester, observer);
+        expect(
+          tester.getSemantics(find.text('Done')).flagsCollection.isSelected,
+          Tristate.isTrue,
+        );
+      },
+    );
+
+    testWidgets(
+      'Russian closure review discloses by-name confirmation and localizes the explanation',
+      (tester) async {
+        useDisclosurePhoneSurface(tester);
+        final observer = VisibilityRouteObserver();
+        await openReview(
+          tester,
+          locale: const Locale('ru'),
+          observer: observer,
+        );
+        expectRussianVisibilityDisclosure(confirmationVisibilityCopy);
+        final russian = await openVisibilitySheet(
+          tester,
+          observer,
+          language: 'ru',
+        );
+        await openReview(tester, observer: observer);
+        final english = await openVisibilitySheet(tester, observer);
+        expectRussianVisibilitySheet(english, russian);
+      },
+    );
+  });
+
+  group('Final check action hierarchy', () {
+    testWidgets('Save is secondary and Finish now is the filled action', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        _state(canCloseNow: true),
+        locale: const Locale('en'),
+      );
+      expect(tester.takeException(), isNull);
+      final save = _button(tester, 'Save');
+      final finish = _button(tester, 'Finish now');
+      final footerButtons = find.descendant(
+        of: find.byType(ClosureFooter),
+        matching: find.byType(FilledButton),
+      );
+      bool isTonal(FilledButton button) {
+        final context = tester.element(find.byWidget(button));
+        const tonal = FilledButton.tonal(onPressed: null, child: SizedBox());
+        final variant = tonal.defaultStyleOf(context);
+        final fallback = button.defaultStyleOf(context);
+        final themed = button.themeStyleOf(context);
+        return (button.style?.backgroundColor?.resolve({}) ??
+                themed?.backgroundColor?.resolve({}) ??
+                fallback.backgroundColor?.resolve({})) ==
+            (tonal.themeStyleOf(context)?.backgroundColor?.resolve({}) ??
+                variant.backgroundColor?.resolve({}));
+      }
+
+      expect(
+        tester
+            .widgetList<FilledButton>(footerButtons)
+            .where((button) => !isTonal(button)),
+        [finish],
+      );
+      expect(save.onPressed, isNotNull);
+      expect(
+        save is OutlinedButton || (save is FilledButton && isTonal(save)),
+        isTrue,
+        reason: 'Saving a story must not compete with finishing the request',
+      );
+    });
+
+    testWidgets(
+      'Finish now asks before writing only when returning to work is unavailable',
+      (tester) async {
+        const locale = Locale('en');
+        final l10n = lookupL10n(locale);
+        final reopenable = await _pump(
+          tester,
+          _state(canCloseNow: true, canReopen: true),
+          locale: locale,
+        );
+        expect(find.text(l10n.closureAuthorReopen), findsOneWidget);
+        await tester.tap(find.text(l10n.closureAuthorCloseNow));
+        await tester.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(reopenable.calls['closeNow'], {'expectedEpoch': _epoch});
+        await tester.pumpWidget(const SizedBox.shrink());
+        final finalOnly = await _pump(
+          tester,
+          _state(canCloseNow: true),
+          locale: locale,
+        );
+        expect(find.text(l10n.closureAuthorReopen), findsNothing);
+        await tester.tap(find.text(l10n.closureAuthorCloseNow));
+        await tester.pumpAndSettle();
+        expect(
+          finalOnly.calls['closeNow'],
+          isNull,
+          reason: 'Nothing is written before the author confirms',
+        );
+        final confirm = find.byType(AlertDialog);
+        expect(confirm, findsOneWidget);
+        final proceed = find.descendant(
+          of: confirm,
+          matching: find.byType(FilledButton),
+        );
+        expect(proceed, findsOneWidget);
+        await tester.tap(proceed);
+        await tester.pumpAndSettle();
+        expect(finalOnly.calls['closeNow'], {'expectedEpoch': _epoch});
+      },
+    );
+  });
+
+  for (final language in ['en', 'ru']) {
+    testWidgets(
+      'author closure date copy shows deadline and early-close time ($language)',
+      (tester) async {
+        final locale = Locale(language);
+        final l10n = lookupL10n(locale);
+        final deadline = DateTime.utc(2030, 1, 10, 12);
+        final early = DateTime.utc(2030, 1, 5, 12);
+        await _pump(tester, _state(earlyCloseAt: early), locale: locale);
+        final deadlineLabel = dates.formatShortDateTime(
+          deadline,
+          locale: language,
+        );
+        final earlyLabel = dates.formatShortDateTime(early, locale: language);
+        expect(
+          find.text(
+            l10n.closureAuthorDeadline(deadlineLabel),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.text(
+            l10n.closureAuthorCloseEarlyHint(earlyLabel),
+          ),
+          findsOneWidget,
+        );
+      },
+    );
+  }
+
   testWidgets('outcome picker: labels, hints, and expectedEpoch on write', (
     tester,
   ) async {
@@ -396,18 +948,44 @@ void main() {
     });
   });
 
-  testWidgets('bookmark toggle semantics: label, toggled state', (
+  testWidgets('each helper bookmark announces its name and changes its mark', (
     tester,
   ) async {
-    await _pump(
+    final fake = await _pump(
       tester,
       _state(members: [_member('u1'), _member('u2')], myMarks: ['u2']),
     );
-    final off = tester.getSemantics(_mark('u1'));
-    final on = tester.getSemantics(_mark('u2'));
-    expect(off.hasFlag(SemanticsFlag.hasToggledState), isTrue);
-    expect(off.hasFlag(SemanticsFlag.isToggled), isFalse);
-    expect(on.hasFlag(SemanticsFlag.isToggled), isTrue);
+    for (final (id, marked) in [('u1', false), ('u2', true)]) {
+      final row = find.byKey(_k('closure.author.member.$id'));
+      expect(
+        find.descendant(
+          of: row,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is Icon &&
+                (widget.icon == Icons.bookmark ||
+                    widget.icon == Icons.bookmark_border),
+          ),
+        ),
+        findsOneWidget,
+      );
+      final bookmark = find.descendant(
+        of: row,
+        matching: find.bySemanticsLabel(RegExp('Name $id\\b.*закладк')),
+      );
+      expect(bookmark, findsOneWidget);
+      final node = tester.getSemantics(bookmark);
+      expect(node.hasFlag(SemanticsFlag.hasToggledState), isTrue);
+      expect(node.hasFlag(SemanticsFlag.isToggled), marked);
+
+      await tester.tap(bookmark);
+      await tester.pumpAndSettle();
+      expect(fake.calls['setMark'], {
+        'expectedEpoch': _epoch,
+        'targetId': id,
+        'on': !marked,
+      });
+    }
   });
 
   testWidgets('footer: deadline shown, extend, close now disabled', (
@@ -450,8 +1028,7 @@ void main() {
       _state(canCloseNow: true, earlyCloseAt: DateTime.utc(2030, 1, 5, 9)),
     );
     expect(find.textContaining('Можно закрыть раньше после'), findsNothing);
-    await tester.tap(find.text('Завершить сейчас'));
-    await tester.pumpAndSettle();
+    await _finishNonReopenableCheck(tester);
     expect(fake.calls['closeNow'], {'expectedEpoch': _epoch});
   });
 
@@ -530,8 +1107,7 @@ void main() {
       expect(find.text(pickHint), findsNothing);
       expect(find.textContaining('Можно закрыть раньше после'), findsNothing);
       expect(_button(tester, 'Завершить сейчас').onPressed, isNotNull);
-      await tester.tap(find.text('Завершить сейчас'));
-      await tester.pumpAndSettle();
+      await _finishNonReopenableCheck(tester);
       expect(fake.calls['closeNow'], {'expectedEpoch': _epoch});
     });
   });
@@ -902,7 +1478,7 @@ void main() {
           ),
           'close now': (
             state: _state(canCloseNow: true),
-            act: (t) => t.tap(find.text('Завершить сейчас')),
+            act: _finishNonReopenableCheck,
           ),
           'reopen': (
             state: _state(canReopen: true),

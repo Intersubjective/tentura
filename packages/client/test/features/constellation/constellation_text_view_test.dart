@@ -11,18 +11,22 @@ import 'package:tentura/features/constellation/domain/use_case/constellation_fie
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_app_bar.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_body.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_overflow_group.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_text_view.dart';
 import 'package:tentura/features/graph/ui/bloc/graph_person_context_cubit.dart';
 import 'package:tentura/domain/entity/lazy_write_notice.dart';
 import 'package:tentura/features/graph/domain/use_case/graph_trust_write_case.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import '../../ui/effect/fake_ui_effect_port.dart';
 
 import '../../support/constellation_store_fixture.dart';
 import '../../support/people_tags_widget_harness.dart';
 import 'fixtures/constellation_field_test_harness.dart';
+import 'fixtures/constellation_list_surface_fixture.dart';
+import 'fixtures/floating_field_test_harness.dart';
 
 class _StubContextCubit extends Cubit<GraphPersonContextState>
     implements GraphPersonContextCubit {
@@ -221,6 +225,310 @@ Future<void> _pumpBody(WidgetTester tester, ConstellationCubit cubit) async {
 void _noop() {}
 
 void main() {
+  group('Field List surfaces', () {
+    testWidgets('section headers precede separate person cards', (
+      tester,
+    ) async {
+      await withListSurface(tester, (_) async {
+        final direct = find.byKey(
+          const Key('constellation.text.section.direct'),
+        );
+        final others = find.byKey(
+          const Key('constellation.text.section.others'),
+        );
+        expect(tester.widget(direct), isA<TenturaSectionHeader>());
+        expect(tester.widget(others), isA<TenturaSectionHeader>());
+        for (final (id, header, row) in [
+          (listContactId, direct, listRequest('anna-1')),
+          (listOtherId, others, listRequest('ivan-1')),
+        ]) {
+          expect(listPerson(id), findsOneWidget);
+          expect(
+            tester.getBottomLeft(header).dy,
+            lessThanOrEqualTo(tester.getTopLeft(listPerson(id)).dy),
+          );
+          final card = listPersonCard(id);
+          expect(card, findsOneWidget);
+          expect(find.descendant(of: card, matching: row), findsOneWidget);
+        }
+        expect(
+          tester.element(listPersonCard(listContactId)),
+          isNot(same(tester.element(listPersonCard(listOtherId)))),
+        );
+      });
+    });
+
+    testWidgets('#1645 open request status shows a list-only tooltip once', (
+      tester,
+    ) async {
+      await withListSurface(tester, (_) async {
+        final l10n = L10n.of(tester.element(listRequest('anna-1')))!;
+        expect(
+          find.descendant(
+            of: listRequest('anna-1'),
+            matching: find.byTooltip(l10n.constellationRequestStatusOpen),
+          ),
+          findsOneWidget,
+        );
+        final label = tester
+            .getSemantics(listRequest('anna-1'))
+            .getSemanticsData()
+            .label;
+        final count = RegExp(
+          RegExp.escape(l10n.constellationRequestStatusOpen),
+        ).allMatches(label).length;
+        expect(count, 1);
+      });
+    });
+
+    testWidgets(
+      '#1645 request status list tooltips for open, needs more, and enough help',
+      (tester) async {
+        await withListSurface(
+          tester,
+          (_) async {
+            final l10n = L10n.of(tester.element(listRequest('anna-1')))!;
+            for (final (id, tooltip) in [
+              ('anna-1', l10n.constellationRequestStatusOpen),
+              ('anna-2', l10n.constellationRequestStatusNeedsMoreHelp),
+              ('ivan-1', l10n.constellationRequestStatusEnoughHelp),
+            ]) {
+              expect(listRequest(id), findsOneWidget);
+              expect(
+                find.descendant(
+                  of: listRequest(id),
+                  matching: find.byTooltip(tooltip),
+                ),
+                findsOneWidget,
+              );
+            }
+          },
+          requestStatusById: {
+            'anna-2': BeaconStatus.needsMoreHelp.smallintValue,
+            'ivan-1': BeaconStatus.enoughHelp.smallintValue,
+          },
+        );
+      },
+    );
+
+    testWidgets(
+      '#1645 needs-more status tooltip renders in Russian on phone list',
+      (tester) async {
+        await withListSurface(
+          tester,
+          (_) async {
+            final l10n = L10n.of(tester.element(listRequest('anna-1')))!;
+            expect(
+              find.descendant(
+                of: listRequest('anna-1'),
+                matching: find.byTooltip(
+                  l10n.constellationRequestStatusNeedsMoreHelp,
+                ),
+              ),
+              findsOneWidget,
+            );
+          },
+          locale: const Locale('ru'),
+          size: const Size(375, 667),
+          contactRequestCount: 1,
+          requestStatusById: {
+            'anna-1': BeaconStatus.needsMoreHelp.smallintValue,
+          },
+        );
+      },
+    );
+
+    testWidgets(
+      'two Requests and a Post share a divided card with readable row text and previews',
+      (tester) async {
+        await withListSurface(tester, (_) async {
+          final rows = [
+            listRequest('anna-1'),
+            listRequest('anna-2'),
+            listPost('anna-post'),
+          ];
+          for (final row in rows) {
+            expect(row, findsOneWidget);
+          }
+          final row = rows.first;
+          final l10n = L10n.of(tester.element(row))!;
+          final title = find.descendant(
+            of: row,
+            matching: find.text('Нужна помощь 1'),
+          );
+          final meta = find.descendant(
+            of: row,
+            matching: find.text(l10n.capabilityTagPhysicalHelp),
+          );
+          final titleSize = paintedFieldTextStyle(tester, title).fontSize;
+          final metaColor = paintedFieldTextStyle(tester, meta).color;
+          final tt = tester.element(row).tt;
+          final scheme = Theme.of(tester.element(row)).colorScheme;
+          final fills = floatingSurfaces(
+            floatingControlSurfaces(row),
+          ).map((s) => s.fill).toList();
+          final card = listPersonCard(listContactId);
+          final rowPositions = rows.map((r) => tester.getRect(r)).toList()
+            ..sort((a, b) => a.top.compareTo(b.top));
+          final dividers = find.descendant(
+            of: card,
+            matching: find.byType(Divider),
+          );
+          final dividerPositions = [
+            for (var i = 0; i < dividers.evaluate().length; i++)
+              tester.getCenter(dividers.at(i)).dy,
+          ]..sort();
+          final groupedRows = [
+            for (final item in rows)
+              find.descendant(of: card, matching: item).evaluate().length,
+          ];
+
+          await tester.ensureVisible(title);
+          await tester.tap(title);
+          await tester.pumpAndSettle();
+          expect(
+            find.byKey(const Key('constellation.request_preview')),
+            findsOneWidget,
+          );
+          expect(tester.takeException(), isNull);
+          expect([titleSize, metaColor], [16, tt.textMuted]);
+          expect(fills, isNot(contains(scheme.surfaceContainerHighest)));
+          expect(groupedRows, [1, 1, 1]);
+          expect(dividerPositions, hasLength(2));
+          for (var i = 0; i < 2; i++) {
+            expect(
+              dividerPositions[i],
+              inInclusiveRange(rowPositions[i].bottom, rowPositions[i + 1].top),
+            );
+          }
+        });
+      },
+    );
+
+    testWidgets(
+      'the unfilled more control expands every eligible Request in its person card',
+      (tester) async {
+        await withListSurface(
+          tester,
+          (cubit) async {
+            final person = listPerson(listContactId);
+            final card = listPersonCard(listContactId);
+            final more = find.descendant(
+              of: person,
+              matching: find.byType(ConstellationOverflowGroup),
+            );
+            expect(more, findsOneWidget);
+            final l10n = L10n.of(tester.element(more))!;
+            final eligible = cubit
+                .discoverableRequestsForPerson(listContactId)
+                .map((r) => r.id)
+                .toSet();
+            Set<String> shown() => {
+              for (final id in eligible)
+                if (find
+                    .descendant(of: person, matching: listRequest(id))
+                    .evaluate()
+                    .isNotEmpty)
+                  id,
+            };
+            final before = shown();
+            expect(before, isNotEmpty);
+            expect(before.length, lessThan(eligible.length));
+            final label = find.descendant(
+              of: more,
+              matching: find.text(
+                l10n.constellationMoreRequests(eligible.length - before.length),
+              ),
+            );
+            final textColor = paintedFieldTextStyle(tester, label).color;
+            final primary = Theme.of(tester.element(more)).colorScheme.primary;
+            final fills = floatingSurfaces(
+              floatingControlSurfaces(more),
+            ).map((s) => s.fill).nonNulls.toList();
+            final hasChevron = find
+                .descendant(
+                  of: more,
+                  matching: find.byWidgetPredicate(
+                    (w) =>
+                        w is Icon &&
+                        const [
+                          Icons.expand_more,
+                          Icons.keyboard_arrow_down,
+                          Icons.chevron_right,
+                          Icons.arrow_forward_ios,
+                        ].contains(w.icon),
+                  ),
+                )
+                .evaluate()
+                .isNotEmpty;
+            final inCard = find
+                .descendant(of: card, matching: more)
+                .evaluate()
+                .length;
+
+            await tester.ensureVisible(label);
+            await tester.tap(label);
+            await tester.pumpAndSettle();
+            expect(shown(), eligible);
+            expect(textColor, primary);
+            expect(hasChevron, isTrue);
+            expect(fills.where((fill) => fill != Colors.transparent), isEmpty);
+            expect(inCard, 1);
+          },
+          contactRequestCount: 12,
+          includePost: false,
+          size: const Size(400, 650),
+        );
+      },
+    );
+  });
+
+  testWidgets(
+    'touching blank List space dismisses the keyboard but keeps the query',
+    (
+      tester,
+    ) async {
+      final cubit = await _loadCubit(_multiAuthorField());
+      addTearDown(cubit.close);
+      cubit.setViewMode(ConstellationViewMode.text);
+      await _pumpTextView(tester, cubit);
+      final search = find.byKey(const Key('constellation.text.search'));
+      final editor = find.descendant(
+        of: search,
+        matching: find.byType(EditableText),
+      );
+      await tester.enterText(search, 'Ann');
+      await tester.pumpAndSettle();
+      final field = tester.widget<EditableText>(editor);
+      final list = tester.getRect(
+        find.byKey(const PageStorageKey<String>('constellation.text.list')),
+      );
+      final ann = tester.getRect(
+        find.byKey(const Key('constellation.text.person.a')),
+      );
+      final blank = list.bottomCenter - const Offset(0, 12);
+      expect(blank.dy, greaterThan(ann.bottom));
+      expect(FocusManager.instance.primaryFocus, same(field.focusNode));
+      expect(tester.testTextInput.isVisible, isTrue);
+
+      await tester.tapAt(blank);
+      await tester.pumpAndSettle();
+
+      expect(FocusManager.instance.primaryFocus, isNot(same(field.focusNode)));
+      expect(tester.testTextInput.isVisible, isFalse);
+      expect(field.controller.text, 'Ann');
+      expect(
+        find.byKey(const Key('constellation.text.person.a')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('constellation.text.person.b')),
+        findsNothing,
+      );
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
   group('ConstellationTextView', () {
     test(
       'eligible request ids match map-side filters for each filter state',
@@ -412,7 +720,7 @@ void main() {
         final handle = tester.ensureSemantics();
         final data = tester.getSemantics(connection);
         expect(data.label, contains('Visible through'));
-        expect(data.hasFlag(SemanticsFlag.isButton), isTrue);
+        expect(data.flagsCollection.isButton, isTrue);
         handle.dispose();
       },
     );

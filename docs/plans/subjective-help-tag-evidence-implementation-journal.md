@@ -8500,3 +8500,20 @@ lowered), terminology/doc-drift checks clean, migration chain m0001–
 m0147 contiguous and fully registered, `git diff --check` clean. No
 further remediation or units remain.
 
+## tentura-dfftp — close-acknowledgement provenance — 2026-12-16
+
+Before the fix, source 3 did not record an explicit choice. For every Done
+member, finalization automatically attributed the offer's nonempty `help_type`
+to the author, with no chooser and no check for an active offer. The PostgreSQL
+regression reproduced both cases: `plumbing` became a plausible but unchosen
+slug, and the raw JSON array `["plumbing","legal"]` became **one incorrect
+`tag_slug`**, not two tags or a missing event. The D12 cap was not enforced
+on this path: reading one raw value per helper was not a check of the union
+across evaluators. Historical events therefore cannot establish a selection.
+
+`closureSaveAcknowledgements` now replaces the author's or a current or former
+committer's selection for a helper in the evaluating epoch. Under the request
+lock, the server checks needs plus decoded active offer types and limits the
+union to three distinct tags per helper. Only finalization emits evidence for
+Done helpers, with each selector as observer. The two closure PostgreSQL test
+files cover these rules; existing events are not rewritten.

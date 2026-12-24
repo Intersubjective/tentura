@@ -5,10 +5,11 @@
 # Usage:
 #   ./scripts/run_client_integration_web_local.sh                 # all tests
 #   ./scripts/run_client_integration_web_local.sh integration_test/request_lifecycle_create_forward_inbox_test.dart
+#   ./scripts/run_client_integration_web_local.sh --browser-dimension WIDTHxHEIGHT integration_test/...
 #   TENTURA_WEB_E2E_WASM=1 ./scripts/run_client_integration_web_local.sh ...   # wasm build behind Caddy
 #
 # Two modes:
-#   default  dart2js debug build; Chrome opens the app on flutter drive's dev
+#   default  DDC debug build; Chrome opens the app on flutter drive's dev
 #            server (http://localhost:8888), which proxies the API itself.
 #            Caddy is not involved.
 #   TENTURA_WEB_E2E_WASM=1
@@ -24,8 +25,8 @@
 #            listens on :9443 and stops it on exit; `/` is served from a page
 #            it renders from web/index.html. A Caddy that is already running
 #            is reused only if it serves the app (not the landing) at `/` —
-#            start it with the two variables above. Needs `caddy` on PATH and
-#            Caddy's local CA trusted (./scripts/trust-caddy-local-ca.sh). The
+#            start it with the two variables above and trust its local CA
+#            (./scripts/trust-caddy-local-ca.sh). Needs `caddy` on PATH. The
 #            plain dev-server path does not work for --wasm: the QA bootstrap
 #            POST to /_qa/ returns 404 there.
 #
@@ -87,6 +88,20 @@ CADDY_PORT=9443
 log() { printf '\n[integration] %s\n' "$*"; }
 die() { echo "[integration] ERROR: $*" >&2; exit 1; }
 
+if [[ "${1:-}" == --browser-dimension || "${1:-}" == --browser-dimension=* ]]; then
+  dimension_arg="$1"
+  shift
+  if [[ "$dimension_arg" == --browser-dimension ]]; then
+    [[ $# -gt 0 ]] || die "--browser-dimension expects WIDTHxHEIGHT"
+    BROWSER_DIMENSION="$1"
+    shift
+  else
+    BROWSER_DIMENSION="${dimension_arg#*=}"
+  fi
+  [[ "$BROWSER_DIMENSION" =~ ^[1-9][0-9]*x[1-9][0-9]*$ ]] ||
+    die "--browser-dimension expects WIDTHxHEIGHT"
+fi
+
 # An explicit wait lets Bash handle the deadline while a step is blocked.
 STEP_PID=""
 STEP_OUTPUT_FILE=""
@@ -115,19 +130,6 @@ cleanup_step() {
 }
 trap cleanup_step EXIT
 STEP_OUTPUT_FILE=$(mktemp)
-
-# Run inside scripts/run_with_test_cleanup.sh the wrapper points POSTGRES_* at
-# the RAM-backed `postgres-test` (127.0.0.1:5433). tentura-server would then
-# write there while the compose `hasura` keeps reading the dev `postgres`
-# (:5432), so every app read through Hasura misses rows the server just wrote
-# (tentura-zzla.25, 2026-11-14). Drop only the wrapper's own default; an
-# explicit other target (perf copies etc.) is kept, TENTURA_TEST_PG=shared
-# already means "no wrapper default".
-if [[ -n "${TENTURA_TEST_CLEANUP_RUN:-}" && "${POSTGRES_HOST:-}" == 127.0.0.1 &&
-      "${POSTGRES_PORT:-}" == 5433 && -z "${POSTGRES_DBNAME:-}" ]]; then
-  echo "[integration] ignoring the test wrapper's POSTGRES_HOST/PORT (postgres-test): Hasura reads the dev DB" >&2
-  unset POSTGRES_HOST POSTGRES_PORT
-fi
 
 # --- 0. env & QA token -------------------------------------------------------
 ENV_FILE="$ROOT/.env"
@@ -181,7 +183,12 @@ cleanup_server() {
 trap 'cleanup_server; cleanup_step' EXIT
 if ! run_step curl -sf -m 3 http://127.0.0.1:2080/health >/dev/null 2>&1; then
   log "starting tentura-server (log: $SERVER_LOG)"
-  nohup "$ROOT/scripts/run-server-local.sh" >"$SERVER_LOG" 2>&1 &
+  # Hasura reads the local dev database. Use the same target from .env for
+  # the API, rather than a test database inherited from the caller. The agent
+  # API (MCP and OAuth) is on: browser journeys play the user's assistant.
+  nohup env -u POSTGRES_HOST -u POSTGRES_PORT -u POSTGRES_DBNAME \
+    AGENT_API_ENABLED=true \
+    "$ROOT/scripts/run-server-local.sh" >"$SERVER_LOG" 2>&1 &
   STARTED_SERVER=$!
   for _ in $(seq 1 60); do
     run_step curl -sf -m 2 http://127.0.0.1:2080/health >/dev/null 2>&1 && break
@@ -197,16 +204,21 @@ HASURA_URL=http://127.0.0.1:8080 METADATA_FILE="$ROOT/hasura/metadata.json" \
   HASURA_METADATA_MAX_TIME=15 \
   run_step bash "$ROOT/scripts/hasura_apply_metadata.sh" || die "Hasura metadata application failed"
 
-# A reused server may predate the current build; /health cannot tell. Placement
-# apply needs ConstellationAnchorOpInput, so refuse a server whose GraphQL schema
-# lacks it (or cannot be introspected) rather than fail every apply mid-run.
+# /health cannot tell whether a reused server supports placement apply and the
+# Field's post thumbnail and peer auto-tag selections. Check before QA bootstrap.
 if ! capture_step curl -sf -m 10 http://127.0.0.1:2080/api/v2/graphql \
   -H 'Content-Type: application/json' \
-  -d '{"query":"{ __type(name: \"ConstellationAnchorOpInput\") { name } }"}' ||
-  ! jq -e '.data.__type.name == "ConstellationAnchorOpInput"' <<<"$STEP_OUTPUT" >/dev/null 2>&1; then
-  die "tentura-server schema is outdated or cannot be verified (no ConstellationAnchorOpInput on :2080/api/v2/graphql) — restart it from the current build (stop the server on :2080 and rerun)"
+  -d '{"query":"{ __type(name: \"ConstellationAnchorOpInput\") { name } post: __type(name: \"ConstellationPost\") { name fields { name } } peer: __type(name: \"ConstellationPeer\") { name fields { name } } }"}' ||
+  ! jq -e '
+    .data.__type.name == "ConstellationAnchorOpInput" and
+    .data.post.name == "ConstellationPost" and
+    any(.data.post.fields[]?; .name == "coverThumb") and
+    .data.peer.name == "ConstellationPeer" and
+    any(.data.peer.fields[]?; .name == "autoTagKinds")
+  ' <<<"$STEP_OUTPUT" >/dev/null 2>&1; then
+  die "tentura-server schema is outdated or cannot be verified (:2080/api/v2/graphql must expose ConstellationAnchorOpInput, ConstellationPost.coverThumb, and ConstellationPeer.autoTagKinds) — stop the server on :2080 and rerun from the current build"
 fi
-log "tentura-server schema OK (ConstellationAnchorOpInput)"
+log "tentura-server schema OK (ConstellationAnchorOpInput, ConstellationPost.coverThumb, and ConstellationPeer.autoTagKinds)"
 
 # sanity: QA bootstrap endpoint answers (fails fast on token/env mismatch)
 run_step curl -sf -m 10 http://127.0.0.1:2080/_qa/integration/bootstrap \
@@ -259,6 +271,7 @@ reap_leaked_browsers() {
 
 STARTED_CADDY=""
 STARTED_CHROMEDRIVER=""
+DEBUG_ENTRYPOINT=""
 cleanup() {
   if [[ -n "$STARTED_CADDY" ]]; then
     kill "$STARTED_CADDY" >/dev/null 2>&1 || true
@@ -270,6 +283,9 @@ cleanup() {
   reap_leaked_browsers
   cleanup_server
   cleanup_step
+  if [[ -n "$DEBUG_ENTRYPOINT" ]]; then
+    rm -f -- "$DEBUG_ENTRYPOINT"
+  fi
 }
 trap cleanup EXIT
 
@@ -280,14 +296,23 @@ if ! run_step curl -sf -m 2 "http://127.0.0.1:$CHROMEDRIVER_PORT/status" >/dev/n
   run_step sleep 2
 fi
 
-# --- 4. free the web port (flutter drive binds localhost:8888) ---------------
+# --- 4. choose the web port -------------------------------------------------
+DEFINES_FILE=env/integration-web.env
+MODE_FLAGS=()
 if capture_step ss -tln 2>/dev/null && grep -qE "[.:]$WEB_PORT " <<<"$STEP_OUTPUT"; then
-  die "port $WEB_PORT busy — stop the local flutter dev server first (fuser -k $WEB_PORT/tcp)"
+  # Caddy needs its configured upstream. Direct DDC runs can coexist with
+  # a local dev server as long as the API proxy stays on the app's origin.
+  [[ "$WASM_MODE" == 0 ]] || die "port $WEB_PORT busy — Caddy needs its configured Flutter upstream"
+  capture_step python3 -c '
+import socket
+with socket.socket() as listener:
+    listener.bind(("127.0.0.1", 0))
+    print(listener.getsockname()[1])'
+  WEB_PORT="$STEP_OUTPUT"
+  MODE_FLAGS+=("--web-port=$WEB_PORT" "--dart-define=SERVER_NAME=http://localhost:$WEB_PORT")
 fi
 
 # --- 4b. wasm mode: Caddy HTTPS origin ----------------------------------------
-DEFINES_FILE=env/integration-web.env
-MODE_FLAGS=()
 if [[ "$WASM_MODE" == "1" ]]; then
   DEFINES_FILE=env/integration-web-caddy.env
   MODE_FLAGS+=(--wasm "--web-launch-url=$CADDY_ORIGIN/")
@@ -301,9 +326,13 @@ if [[ "$WASM_MODE" == "1" ]]; then
     mkdir -p "$CADDY_APP_ROOT"
     sed 's|\$FLUTTER_BASE_HREF|/|' "$CLIENT_DIR/web/index.html" >"$CADDY_APP_ROOT/index.html"
     log "starting Caddy on :$CADDY_PORT (log: $CADDY_LOG)"
+    # Caddy can issue a leaf before its background task renews an expired
+    # intermediate, leaving the new leaf already expired. For this test host,
+    # sign with the same trusted local root directly, without changing trust.
     (
       cd "$ROOT"
-      LOCAL_ROOT_SPLIT=off LOCAL_FLUTTER_UPSTREAM=localhost:$WEB_PORT \
+      LOCAL_TLS_INTERNAL_OPTIONS=sign_with_root \
+        LOCAL_ROOT_SPLIT=off LOCAL_FLUTTER_UPSTREAM=localhost:$WEB_PORT \
         LOCAL_APP_ROOT="$CADDY_APP_ROOT" exec caddy run --config Caddyfile.local
     ) >"$CADDY_LOG" 2>&1 &
     STARTED_CADDY=$!
@@ -316,11 +345,17 @@ if [[ "$WASM_MODE" == "1" ]]; then
     log "reusing the Caddy already on :$CADDY_PORT (it must run with LOCAL_ROOT_SPLIT=off LOCAL_FLUTTER_UPSTREAM=localhost:$WEB_PORT)"
   fi
   # Before flutter drive runs, `/` is the only app path that answers: it must
-  # be the app page (not the landing, i.e. root split off) with COOP/COEP, over
-  # a TLS certificate this machine trusts.
+  # be the app page (not the landing, i.e. root split off) with COOP/COEP.
+  # Verify against the runner-started Caddy's local CA without installing it
+  # system-wide (which requires sudo). Reused servers use normal curl trust.
+  caddy_ca_args=()
+  caddy_root="${XDG_DATA_HOME:-$HOME/.local/share}/caddy/pki/authorities/local/root.crt"
+  if [[ -n "$STARTED_CADDY" && -r "$caddy_root" ]]; then
+    caddy_ca_args=(--cacert "$caddy_root")
+  fi
   root_ok=0
   for _ in $(seq 1 15); do
-    if capture_step bash -c 'exec curl "$@" 2>&1' bash -sS -m 5 -D - "$CADDY_ORIGIN/"; then
+    if capture_step bash -c 'exec curl "$@" 2>&1' bash -sS -m 5 -D - "${caddy_ca_args[@]}" "$CADDY_ORIGIN/"; then
       root_ok=1
       break
     fi
@@ -354,7 +389,7 @@ fi
 if [[ "$WASM_MODE" == "1" ]]; then
   log "mode: --wasm (skwasm) via Caddy $CADDY_ORIGIN/, defines $DEFINES_FILE"
 else
-  log "mode: dart2js debug on the dev server http://localhost:$WEB_PORT/, defines $DEFINES_FILE"
+  log "mode: DDC debug on the dev server http://localhost:$WEB_PORT/, defines $DEFINES_FILE"
 fi
 
 cd "$CLIENT_DIR"
@@ -370,29 +405,32 @@ for target in "${TARGETS[@]}"; do
       # Asserts the compact nested-route/browser-history contract.
       integration_test/request_threads_navigation_test.dart)
         browser_dimension="390x844" ;;
-      # Asserts a 375x667 app viewport; headless Chrome's toolbar takes 139 px.
+      # Pin the content viewport, not the outer window: browser chrome
+      # height varies and affects the sheet bounds through MediaQuery.
+      # The Field journeys below reuse that suite's fixture, whose
+      # _initializeBrowserTests requires the same 375x667 viewport.
+      integration_test/constellation_sheet_frames_web_test.dart | \
+      integration_test/constellation_preview_actions_web_test.dart | \
+      integration_test/constellation_person_panel_shared_work_web_test.dart)
+        browser_dimension="375x667@1" ;;
+      # These journeys need a 375x667 app viewport. Local headless Chrome
+      # uses 143 px of the outer window for browser chrome.
       integration_test/constellation_add_person_gestures_test.dart | \
+      integration_test/constellation_tag_hull_drag_test.dart | \
       integration_test/constellation_placeholder_invite_banner_phone_test.dart | \
       integration_test/constellation_placeholder_joined_cards_phone_test.dart | \
       integration_test/constellation_placeholder_map_accessibility_phone_test.dart | \
       integration_test/constellation_placeholder_tag_focus_phone_test.dart | \
-      integration_test/constellation_trust_chain_edges_phone_test.dart)
-        browser_dimension="375x806" ;;
-      # Asserts a 375x667 app viewport for Russian fact history.
-      integration_test/fact_history_phone_web_test.dart)
-        browser_dimension="375x806" ;;
-      # Asserts a 375x667 app viewport (phone fact picker flows).
-      integration_test/fact_pick_from_available_test.dart)
-        browser_dimension="375x806" ;;
-      # Asserts a 375x667 app viewport (quoted fact photo album taps).
-      integration_test/fact_quote_photo_album_test.dart)
-        browser_dimension="375x806" ;;
-      # Asserts a 375x667 app viewport for the Russian Post bud invite step.
-      integration_test/post_bud_invite_phone_web_test.dart)
-        browser_dimension="375x806" ;;
-      # Asserts a 375x667 Russian Post opening-message link.
+      integration_test/constellation_trust_chain_edges_phone_test.dart | \
+      integration_test/request_lifecycle_create_forward_inbox_test.dart | \
+      integration_test/forward_picker_capability_chips_web_test.dart | \
+      integration_test/fact_history_phone_web_test.dart | \
+      integration_test/fact_pick_from_available_test.dart | \
+      integration_test/fact_quote_photo_album_test.dart | \
+      integration_test/post_bud_invite_phone_web_test.dart | \
+      integration_test/request_overview_order_phone_web_test.dart | \
       integration_test/post_chat_message_link_test.dart)
-        browser_dimension="375x806" ;;
+        browser_dimension="375x810" ;;
     esac
   fi
   fixture_defines=()
@@ -401,11 +439,42 @@ for target in "${TARGETS[@]}"; do
       die "joined-card fixture setup failed"
     fixture_defines+=(--dart-define="QA_JOINED_PHONE_OWNER=$STEP_OUTPUT")
   fi
+  driver=test_driver/integration_test.dart
+  case "$target" in
+    integration_test/tentura_text_prompt_multiline_web_test.dart)
+      driver=test_driver/tentura_text_prompt_multiline_web.dart ;;
+    integration_test/constellation_sheet_frames_web_test.dart)
+      driver=test_driver/constellation_sheet_frames_web.dart ;;
+  esac
+  drive_target="$target"
+  build_mode=()
+  if [[ "$WASM_MODE" == "0" ]]; then
+    # Flutter's debug web compiler uses the target's parent as a virtual
+    # source root. Point it at the client root so both integration_test/
+    # and test/ (including relative imports between them) are visible.
+    relative_target=$(realpath -m --relative-to="$CLIENT_DIR" -- "$target")
+    target_uri=$(jq -nr --arg path "$relative_target" '$path | split("/") | map(@uri) | join("/")')
+    # mktemp can use uppercase letters, which Dart's file_names lint rejects
+    # if the analyzer scans the client while flutter drive is running.
+    suffix=$(od -An -N16 -tx1 /dev/urandom | tr -d '[:space:]')
+    debug_entrypoint="$CLIENT_DIR/tentura_web_e2e_${suffix}.dart"
+    # Register before creating so the EXIT trap removes it on any exit path.
+    DEBUG_ENTRYPOINT="$debug_entrypoint"
+    (umask 077; set -o noclobber; printf "export '%s' show main;\n" "$target_uri" >"$debug_entrypoint")
+    drive_target="${DEBUG_ENTRYPOINT##*/}"
+  else
+    case "$target" in
+      integration_test/sheet_pilot_interaction_web_test.dart | \
+      integration_test/constellation_sheet_frames_web_test.dart)
+        build_mode+=(--profile) ;;
+    esac
+  fi
   log "=== flutter drive: $target (browser $browser_dimension)"
   if run_step bash "$ROOT/scripts/with_web_compiler_tmp.sh" flutter drive \
+    "${build_mode[@]}" \
     ${MODE_FLAGS[@]+"${MODE_FLAGS[@]}"} \
-    --driver=test_driver/integration_test.dart \
-    --target="$target" \
+    --driver="$driver" \
+    --target="$drive_target" \
     -d web-server \
     --browser-name=chrome \
     ${DRIVE_BROWSER_FLAGS[@]+"${DRIVE_BROWSER_FLAGS[@]}"} \
@@ -418,6 +487,10 @@ for target in "${TARGETS[@]}"; do
   else
     log "FAIL: $target"
     FAILED+=("$target")
+  fi
+  if [[ -n "$DEBUG_ENTRYPOINT" ]]; then
+    rm -f -- "$DEBUG_ENTRYPOINT"
+    DEBUG_ENTRYPOINT=""
   fi
 done
 

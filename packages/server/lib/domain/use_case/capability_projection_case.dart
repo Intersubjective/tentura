@@ -6,6 +6,7 @@ import 'package:tentura_server/domain/capability/capability_tag.dart';
 import 'package:tentura_server/domain/capability/witness_window_policy.dart';
 import 'package:tentura_server/domain/port/capability_cell_port.dart';
 import 'package:tentura_server/domain/port/capability_own_evidence_port.dart';
+import 'package:tentura_server/domain/port/capability_tag_evidence_port.dart';
 import 'package:tentura_server/domain/port/pair_block_query_port.dart';
 import 'package:tentura_server/domain/port/person_visibility_repository_port.dart';
 import 'package:tentura_server/domain/port/routing_mute_port.dart';
@@ -29,8 +30,10 @@ final class CapabilityProjectionCase extends UseCaseBase {
     this._userBlock, {
     required super.env,
     required super.logger,
+    this._tagEvidence,
   });
 
+  final CapabilityTagEvidencePort? _tagEvidence;
   final WitnessWindowPort _witnessWindow;
   final CapabilityCellPort _cellPort;
   final CapabilityOwnEvidencePort _ownEvidencePort;
@@ -155,9 +158,30 @@ final class CapabilityProjectionCase extends UseCaseBase {
     if (!await _canViewSubject(actorId: actorId, targetId: targetId)) {
       return const [];
     }
+    return _profileTags(actorId, [targetId]);
+  }
+
+  /// Like the profile read, but only for peers (not the viewer). The mutual
+  /// visibility projection excludes blocks in either direction.
+  Future<List<TagProjection>> subjectivePeerTags({
+    required String actorId,
+    required Iterable<String> peerIds,
+  }) async {
+    final visible = await _personVisibility.mutuallyVisiblePeerIds(
+      viewerId: actorId,
+      peerIds: peerIds,
+      context: '',
+    );
+    return _profileTags(actorId, visible.toList());
+  }
+
+  Future<List<TagProjection>> _profileTags(
+    String actorId,
+    List<String> subjectIds,
+  ) async {
     final scored = await project(
       egoId: actorId,
-      subjectIds: [targetId],
+      subjectIds: subjectIds,
       tagSlugs: kCapabilitySlugOrder,
       normalizedContext: '',
       surface: ProjectionSurface.profile,
@@ -171,6 +195,26 @@ final class CapabilityProjectionCase extends UseCaseBase {
           ),
         )
         .toList(growable: false);
+  }
+
+  Future<TagEvidencePage> tagEvidence({
+    required String actorId,
+    required String targetId,
+    required String slug,
+    TagEvidenceCursor? cursor,
+  }) async {
+    if (!kAllowedCapabilitySlugs.contains(slug) ||
+        !await _canViewSubject(actorId: actorId, targetId: targetId)) {
+      return (events: const <TagEvidenceEvent>[], nextCursor: null);
+    }
+    final evidence = _tagEvidence;
+    if (evidence == null) throw StateError('Missing tag evidence reader');
+    return evidence.fetchTagEvidence(
+      viewerId: actorId,
+      subjectId: targetId,
+      slug: slug,
+      cursor: cursor,
+    );
   }
 
   /// Tier-only explanation for one tag (forwardBand surface — all four tiers).
@@ -328,16 +372,8 @@ final class CapabilityProjectionCase extends UseCaseBase {
   }
 
   List<ScoredProjection> _applyProfileCap(List<ScoredProjection> rows) {
-    final outcomeRows = rows
-        .where(
-          (r) =>
-              r.tier == ProjectionTier.ownOutcome ||
-              r.tier == ProjectionTier.networkOutcome,
-        )
-        .toList(growable: false);
-
     final bySubject = <String, List<ScoredProjection>>{};
-    for (final row in outcomeRows) {
+    for (final row in rows) {
       bySubject.putIfAbsent(row.subjectUserId, () => []).add(row);
     }
 
@@ -345,7 +381,7 @@ final class CapabilityProjectionCase extends UseCaseBase {
     for (final subjectRows in bySubject.values) {
       subjectRows.sort(_profileRowOrder);
       capped.addAll(
-        subjectRows.take(kCapMaxTagsPerSubjectBeacon),
+        subjectRows.take(kCapMaxTagsPerProfileSubject),
       );
     }
     return capped;

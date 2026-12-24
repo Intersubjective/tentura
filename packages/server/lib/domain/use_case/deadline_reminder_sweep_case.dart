@@ -16,14 +16,23 @@ final class DeadlineReminderSweepCase {
   final CommitmentQueryCase _commitments;
   final AttentionIntentCase _intents;
   final TransactionalAttentionCase _attention;
-  Future<int> runDue({DateTime? now}) async {
-    final instant = (now ?? DateTime.timestamp()).toUtc();
-    final tomorrow = DateTime.utc(instant.year, instant.month, instant.day + 1);
+  static DateTime nextUtcDayStart(DateTime now) {
+    final utc = now.toUtc();
+    return DateTime.utc(utc.year, utc.month, utc.day + 1);
+  }
+
+  static String sourceEventKey(String beaconId, DateTime tomorrow) =>
+      'deadline_reminder:$beaconId:${tomorrow.toIso8601String()}';
+
+  Future<int> runDue({DateTime? now, String? beaconId}) async {
+    final tomorrow = nextUtcDayStart(now ?? DateTime.timestamp());
     final following = tomorrow.add(const Duration(days: 1));
-    final ids = await _beacons.deadlineReminderCandidateIds(
-      nextUtcDayStart: tomorrow,
-      followingUtcDayStart: following,
-    );
+    final ids = beaconId == null
+        ? await _beacons.deadlineReminderCandidateIds(
+            nextUtcDayStart: tomorrow,
+            followingUtcDayStart: following,
+          )
+        : [beaconId];
     var recorded = 0;
     for (final id in ids) {
       await _attention.runAction<void>(
@@ -43,8 +52,7 @@ final class DeadlineReminderSweepCase {
               participantUserIds: recipients,
               deadline: beacon!.endAt!,
               deadlineDate: beacon.deadlineDate,
-              sourceEventKey:
-                  'deadline_reminder:$id:${tomorrow.toIso8601String()}',
+              sourceEventKey: sourceEventKey(id, tomorrow),
             ),
           );
           recorded++;

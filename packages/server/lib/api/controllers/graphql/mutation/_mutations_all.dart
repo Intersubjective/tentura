@@ -1,8 +1,10 @@
 import 'package:graphql_schema2/graphql_schema2.dart';
 
+import '../agent_activity_fields.dart';
 import '../agent_grant_fields.dart';
 import '../email_discoverability_fields.dart';
 import '../person_note_fields.dart';
+import '../phantom_capability_label_fields.dart';
 import '../phantom_link_proposal_fields.dart';
 import '../phantom_tie_fields.dart';
 import 'mutation_auth.dart';
@@ -41,6 +43,7 @@ import 'mutation_saved_fact.dart';
 import 'mutation_post.dart';
 import 'mutation_post_bud.dart';
 import 'mutation_private_avatar.dart';
+import 'mutation_statement.dart';
 import 'mutation_trust_preference.dart';
 import 'mutation_debug.dart';
 import 'mutation_user.dart';
@@ -51,6 +54,7 @@ import 'mutation_offer_accepted_dismissal.dart';
 List<GraphQLObjectField<dynamic, dynamic>> get mutationsAll => [
   const AgentGrantFields().update,
   const AgentGrantFields().revoke,
+  const AgentActivityFields().undo,
   ...MutationAttention().all,
   ...MutationAuth().all,
   ...MutationBeacon().all,
@@ -83,7 +87,9 @@ List<GraphQLObjectField<dynamic, dynamic>> get mutationsAll => [
   ...MutationPolling().all,
   ...MutationPeopleTags().all,
   ...const MutationPhantom().all,
+  const PhantomCapabilityLabelFields().replace,
   const PhantomLinkProposalFields().answer,
+  const PhantomLinkProposalFields().acknowledge,
   const PhantomLinkProposalFields().removeMe,
   const PhantomTieFields().create,
   const PhantomTieFields().delete,
@@ -100,5 +106,7 @@ List<GraphQLObjectField<dynamic, dynamic>> get mutationsAll => [
   ...MutationDebug().all,
   ...MutationNotificationPreferences().all,
   const EmailDiscoverabilityFields().set,
+  const EmailDiscoverabilityFields().dismissExplainer,
+  ...MutationStatement().all,
   ...MutationTrustPreference().all,
 ];

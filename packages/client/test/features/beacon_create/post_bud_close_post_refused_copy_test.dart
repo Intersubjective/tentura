@@ -3,6 +3,9 @@
 // sentence about it - not a raw exception name and not the same text in both
 // languages.
 
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
@@ -24,14 +27,26 @@ class _UnusedNavigator extends Mock implements AppNavigator {}
 
 /// What the server's PostCloseForbiddenException travels as.
 const _postCloseForbiddenCode = 1351;
+const _postCloseForbiddenKey = 'postCloseForbiddenError';
+
+Object? _refusalCopyInArb(String locale) {
+  final path = 'l10n/app_$locale.arb';
+  final messages = jsonDecode(File(path).readAsStringSync());
+  if (messages is Map<String, dynamic>) {
+    return messages[_postCloseForbiddenKey];
+  }
+  throw FormatException('Expected an ARB object in $path');
+}
 
 /// The copy is not fixed word for word; it must say that the author of the
 /// post is the one who can close it, in each language.
 bool _saysOnlyAuthorCanClose(String text, {required bool ru}) => ru
-    ? RegExp('автор', caseSensitive: false).hasMatch(text) &&
+    ? RegExp('только', caseSensitive: false).hasMatch(text) &&
+          RegExp('автор', caseSensitive: false).hasMatch(text) &&
           RegExp('пост', caseSensitive: false).hasMatch(text) &&
           RegExp('закр', caseSensitive: false).hasMatch(text)
-    : RegExp('author', caseSensitive: false).hasMatch(text) &&
+    : RegExp(r'\bonly\b', caseSensitive: false).hasMatch(text) &&
+          RegExp('author', caseSensitive: false).hasMatch(text) &&
           RegExp('post', caseSensitive: false).hasMatch(text) &&
           RegExp('clos', caseSensitive: false).hasMatch(text);
 
@@ -62,8 +77,8 @@ Future<Object> _budRefusedByServer(WidgetTester tester) async {
   return failure!;
 }
 
-/// The words of the snackbar the user sees for [error] in [locale].
-Future<String> _shownMessage(
+/// The visible snackbar text fragments for [error] in [locale].
+Future<List<String>> _shownSnackBarText(
   WidgetTester tester,
   Object error,
   String locale,
@@ -96,8 +111,7 @@ Future<String> _shownMessage(
         find.descendant(of: snack, matching: find.byType(RichText)),
       )
       .map((t) => t.text.toPlainText())
-      .join(' ')
-      .trim();
+      .toList();
 }
 
 void main() {
@@ -126,11 +140,30 @@ void main() {
       expect(error, isA<Localizable>());
     });
 
+    test('both ARB files carry the refusal copy under one shared key', () {
+      final copyByLocale = {
+        for (final locale in ['en', 'ru']) locale: _refusalCopyInArb(locale),
+      };
+      expect(
+        {
+          for (final entry in copyByLocale.entries)
+            if (entry.value case final String text
+                when _saysOnlyAuthorCanClose(text, ru: entry.key == 'ru'))
+              entry.key,
+        },
+        {'en', 'ru'},
+        reason:
+            '$_postCloseForbiddenKey must say only the Post author can '
+            'close it in each catalog; found $copyByLocale',
+      );
+    });
+
     for (final locale in ['en', 'ru']) {
       testWidgets('the snackbar says only the author can close the post '
           'in $locale', (tester) async {
         final error = await _budRefusedByServer(tester);
-        final shown = await _shownMessage(tester, error, locale);
+        final fragments = await _shownSnackBarText(tester, error, locale);
+        final shown = fragments.join(' ').trim();
 
         expect(
           _saysOnlyAuthorCanClose(shown, ru: locale == 'ru'),
@@ -141,6 +174,8 @@ void main() {
         if (locale == 'en') {
           expect(shown, isNot(matches(RegExp('[А-Яа-я]'))));
         }
+        // The refusal is one complete text fragment; Copy details is another.
+        expect(fragments, contains(_refusalCopyInArb(locale)));
       });
     }
   });

@@ -24,6 +24,7 @@ import 'package:tentura/features/forward/domain/use_case/forward_case.dart';
 import 'package:tentura/features/forward/ui/screen/forward_beacon_screen.dart';
 import 'package:tentura/features/forward/ui/widget/forward_recipient_picker.dart';
 import 'package:tentura/features/home/ui/bloc/post_join_navigation_cubit.dart';
+import 'package:tentura/features/post_view/ui/widget/post_info_sheet.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/features/settings/ui/bloc/settings_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
@@ -162,9 +163,11 @@ Future<BeaconViewCubit> _loadRequestFromWire(
           ),
           effects: FakeUiEffectPort(),
         );
-        if (!cubit.state.firstLoadDone) {
+        bool ready(BeaconViewState state) =>
+            state.firstLoadDone && state.beaconContextLoaded;
+        if (!ready(cubit.state)) {
           await cubit.stream
-              .firstWhere((state) => state.firstLoadDone)
+              .firstWhere(ready)
               .timeout(const Duration(seconds: 5));
         }
       },
@@ -242,6 +245,17 @@ const _candidateRead = {
       '__typename': 'v2_user',
       'id': 'Urecipient001',
       'displayName': _recipientName,
+      'description': '',
+      'my_vote': 1,
+      'trusts_viewer': true,
+      'is_mutual_friend': true,
+      'shares_active_context': false,
+      'scores': <Object>[],
+    },
+    {
+      '__typename': 'v2_user',
+      'id': 'Urecipient002',
+      'displayName': 'Dana Recipient',
       'description': '',
       'my_vote': 1,
       'trusts_viewer': true,
@@ -594,25 +608,39 @@ void main() {
       },
     );
 
-    testWidgets('a live Post respects permission on its page and info sheet', (
-      tester,
-    ) async {
-      const locale = Locale('en');
-      final l10n = lookupL10n(locale);
-      for (final canForward in [false, true]) {
-        await pumpLivePostForForwardPermission(
-          tester,
-          canForward: canForward,
-          locale: locale,
-        );
-        final expected = canForward ? findsOneWidget : findsNothing;
-        expect(find.byTooltip(l10n.labelForward), expected);
-        await openPostInfoSheet(tester, l10n);
-        expect(find.text(l10n.postInfoActionForward), expected);
-        await tester.pumpWidget(const SizedBox());
-        await tester.pump();
-      }
-    });
+    for (final (surface, pane) in const [
+      (kPhoneSurface, false),
+      (Size(1280, 800), true),
+    ]) {
+      testWidgets(
+        'a live Post respects permission on its page and ${pane ? 'details pane' : 'info sheet'}',
+        (tester) async {
+          const locale = Locale('en');
+          final l10n = lookupL10n(locale);
+          for (final canForward in [false, true]) {
+            await pumpLivePostForForwardPermission(
+              tester,
+              canForward: canForward,
+              locale: locale,
+              surface: surface,
+            );
+            final expected = canForward ? findsOneWidget : findsNothing;
+            expect(find.byTooltip(l10n.labelForward), expected);
+            if (!pane) await openPostInfoSheet(tester, l10n);
+            final details = find.descendant(
+              of: pane
+                  ? find.byKey(TenturaSupportingPaneLayout.supportingKey)
+                  : find.byType(PostInfoSheet),
+              matching: find.byType(PostDetailsContent),
+            );
+            expect(details, findsOneWidget);
+            expect(find.text(l10n.postInfoActionForward), expected);
+            await tester.pumpWidget(const SizedBox());
+            await tester.pump();
+          }
+        },
+      );
+    }
 
     for (final (locale, denied) in [
       (const Locale('en'), _englishDenial),
@@ -689,6 +717,32 @@ void main() {
         expect(tester.takeException(), isNull);
       },
     );
+
+    testWidgets('Forward to two has a wider confirmation beside Cancel in RU', (
+      tester,
+    ) async {
+      await usePhoneSurface(tester);
+      const locale = Locale('ru');
+      final l10n = lookupL10n(locale);
+      await _openForwardDeepLink(tester, locale: locale, canForward: true);
+      for (final name in [_recipientName, 'Dana Recipient']) {
+        final recipient = find.text(name);
+        await tester.ensureVisible(recipient);
+        await tester.tap(recipient);
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.byKey(TestIds.key(TestIds.forwardSubmit)));
+      await tester.pumpAndSettle();
+
+      final cancel = find.widgetWithText(TextButton, l10n.buttonCancel);
+      final primary = find.widgetWithText(FilledButton, l10n.forwardToCount(2));
+      expect(tester.getCenter(cancel).dy, tester.getCenter(primary).dy);
+      expect(
+        tester.getSize(primary).width,
+        greaterThan(tester.getSize(cancel).width),
+      );
+      expect(tester.takeException(), isNull);
+    });
 
     test(
       'the Forward denial has matching Request copy keys in English and Russian',

@@ -137,7 +137,7 @@ void main() {
     test('invites to be first when nobody is in', () {
       expect(
         beaconShowcaseTeamCaption(_l10n, team(const [], 0)),
-        _l10n.beaconShowcaseTeamEmpty,
+        _l10n.requestHelpersBeFirst,
       );
     });
 
@@ -267,7 +267,7 @@ void main() {
           ),
         ),
       );
-      expect(find.text('HELPING'), findsOneWidget);
+      expect(find.text(_l10n.beaconShowcaseTeamLabel), findsOneWidget);
       expect(find.text('+2'), findsOneWidget);
       expect(find.text('People you know: Olga'), findsOneWidget);
       expect(find.byType(TenturaAvatar), findsNWidgets(2));
@@ -295,7 +295,7 @@ void main() {
           onEditStep: () {},
         ),
       );
-      expect(find.textContaining('No gate key'), findsNothing);
+      expect(find.text('No gate key'), findsOneWidget);
       expect(find.textContaining('Frame on Saturday'), findsOneWidget);
       expect(find.textContaining('Olga · '), findsOneWidget);
       // #611: the counter counts helpers only, not the author.
@@ -304,7 +304,7 @@ void main() {
       expect(find.textContaining('in the team'), findsNothing);
     });
 
-    testWidgets('the HUD counter does not count the author alone (#611)', (
+    testWidgets('the Helpers row does not count the author alone', (
       tester,
     ) async {
       await pump(
@@ -314,13 +314,19 @@ void main() {
           now: DateTime(2026, 1, 1, 12),
         ),
       );
-      expect(find.text('No helpers yet'), findsOneWidget);
-      expect(find.bySemanticsLabel('No helpers yet'), findsOneWidget);
+      expect(
+        find.text('None yet — accept an offer to add one'),
+        findsOneWidget,
+      );
+      expect(
+        find.bySemanticsLabel('None yet — accept an offer to add one'),
+        findsOneWidget,
+      );
       expect(find.text('1 person'), findsNothing);
       expect(find.textContaining('in the team'), findsNothing);
     });
 
-    testWidgets('the HUD counter counts each admitted helper (#611)', (
+    testWidgets('the Helpers row counts each admitted helper', (
       tester,
     ) async {
       await pump(

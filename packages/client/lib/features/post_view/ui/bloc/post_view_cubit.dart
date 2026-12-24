@@ -7,8 +7,11 @@ import 'package:tentura/consts.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/beacon_kind.dart';
 import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
 import 'package:tentura/domain/entity/repository_event.dart';
+import 'package:tentura/domain/use_case/realtime_sync_case.dart';
 import 'package:tentura/features/beacon/data/repository/beacon_repository.dart';
+import 'package:tentura/features/beacon/domain/exception.dart';
 import 'package:tentura/features/beacon_threads/domain/room_host.dart';
 import 'package:tentura/features/favorites/data/repository/favorites_remote_repository.dart';
 import 'package:tentura/features/forward/data/repository/forward_repository.dart';
@@ -49,16 +52,31 @@ class PostViewState extends StateBase {
   PostViewState copyWith({
     Beacon? beacon,
     PostSummary? summary,
+    bool clearSummary = false,
     ForwardEdge? forwardedToMe,
+    bool clearForwardedToMe = false,
     List<ForwardEdge>? forwardEdges,
     StateStatus? status,
   }) => PostViewState(
     beacon: beacon ?? this.beacon,
-    summary: summary ?? this.summary,
-    forwardedToMe: forwardedToMe ?? this.forwardedToMe,
+    summary: clearSummary ? null : summary ?? this.summary,
+    forwardedToMe: clearForwardedToMe
+        ? null
+        : forwardedToMe ?? this.forwardedToMe,
     forwardEdges: forwardEdges ?? this.forwardEdges,
     status: status ?? this.status,
   );
+}
+
+/// The Post read returned no content. Keep the last known author for attribution.
+final class PostViewUnavailable extends PostViewState {
+  const PostViewUnavailable({required super.beacon})
+    : super(status: const StateIsSuccess());
+
+  String? get authorName {
+    final name = beacon.author.shownName;
+    return name.isEmpty ? null : name;
+  }
 }
 
 /// Hosts a Post's room: loads the beacon itself and nothing Request-only.
@@ -73,7 +91,6 @@ class PostViewCubit extends Cubit<PostViewState> implements RoomHost {
     this.membershipRepository,
     this.favoritesRepository,
     DateTime Function()? clock,
-    this.onClose,
   }) : _beaconRepository = beaconRepository ?? GetIt.I<BeaconRepository>(),
        _clock = clock ?? DateTime.now,
        _effects = effects ?? GetIt.I<UiEffectPort>(),
@@ -85,6 +102,18 @@ class PostViewCubit extends Cubit<PostViewState> implements RoomHost {
         unawaited(fetch());
       }
     });
+    if (GetIt.I.isRegistered<RealtimeSyncCase>()) {
+      final realtime = GetIt.I<RealtimeSyncCase>();
+      _roomMessageChangesSub = realtime
+          .changesForAggregate(
+            kinds: const {RealtimeEntityKind.roomMessage},
+            aggregateId: id,
+          )
+          .listen((_) => unawaited(_refreshSummary()));
+      _catchUpsSub = realtime.catchUps.listen(
+        (_) => unawaited(_refreshSummary()),
+      );
+    }
   }
 
   static final _emptyBeacon = Beacon(
@@ -97,6 +126,10 @@ class PostViewCubit extends Cubit<PostViewState> implements RoomHost {
 
   final BeaconRepository _beaconRepository;
   late final StreamSubscription<RepositoryEvent<Beacon>> _beaconChangesSub;
+  StreamSubscription<RealtimeEntityChange>? _roomMessageChangesSub;
+  StreamSubscription<void>? _catchUpsSub;
+  Future<void>? _summaryRefresh;
+  bool _summaryRefreshQueued = false;
 
   /// Conversation row and inbound forward; built from DI on first use.
   PostViewCase? postViewCase;
@@ -109,19 +142,6 @@ class PostViewCubit extends Cubit<PostViewState> implements RoomHost {
   FavoritesRemoteRepository? favoritesRepository;
 
   final DateTime Function() _clock;
-
-  /// Closes the Post's screen after delete / leave. Null for the Post's own
-  /// route (it pops); a list-detail pane passes one that clears its selection.
-  final void Function()? onClose;
-
-  void _close() {
-    final onClose = this.onClose;
-    if (onClose == null) {
-      _effects.emit(const NavigateBack());
-    } else {
-      onClose();
-    }
-  }
 
   @override
   String get beaconId => state.beacon.id;
@@ -147,6 +167,8 @@ class PostViewCubit extends Cubit<PostViewState> implements RoomHost {
   @override
   Future<void> close() async {
     await _beaconChangesSub.cancel();
+    await _roomMessageChangesSub?.cancel();
+    await _catchUpsSub?.cancel();
     await super.close();
   }
 
@@ -155,10 +177,21 @@ class PostViewCubit extends Cubit<PostViewState> implements RoomHost {
       final beacon = await _beaconRepository.fetchBeaconById(beaconId);
       if (isClosed) return;
       emit(state.copyWith(beacon: beacon, status: const StateIsSuccess()));
+    } on BeaconFetchException {
+      if (!isClosed) {
+        emit(
+          PostViewUnavailable(
+            beacon: _emptyBeacon.copyWith(id: beaconId, author: author),
+          ),
+        );
+      }
+      return;
     } on Object catch (e) {
       if (isClosed) return;
       _effects.emit(ShowError(e));
-      emit(state.copyWith(status: const StateIsSuccess()));
+      if (state is! PostViewUnavailable) {
+        emit(state.copyWith(status: const StateIsSuccess()));
+      }
       return;
     }
     await _fetchExtras();
@@ -201,7 +234,7 @@ class PostViewCubit extends Cubit<PostViewState> implements RoomHost {
       if (!isClosed) _effects.emit(ShowError(e));
       return;
     }
-    _close();
+    _effects.emit(const NavigateBack());
   }
 
   /// Mutes the Post for [duration] from now; `null` mutes it for good.
@@ -246,7 +279,7 @@ class PostViewCubit extends Cubit<PostViewState> implements RoomHost {
     await membership.postLeave(beaconId);
     final id = beaconId;
     final effects = _effects;
-    _close();
+    _effects.emit(const NavigateBack());
     _effects.emit(
       ShowMessage(
         PostLeftMessage(
@@ -273,36 +306,65 @@ class PostViewCubit extends Cubit<PostViewState> implements RoomHost {
     }
   }
 
-  /// Conversation row and forwards are decoration: a failure leaves the
-  /// room usable, so it is not surfaced.
-  Future<void> _fetchExtras() async {
-    PostSummary? summary;
-    var summaryLoaded = false;
-    List<ForwardEdge>? edges;
-    try {
-      final postViewCase = this.postViewCase ??= PostViewCase(
-        GetIt.I<PostsRepositoryPort>(),
-        GetIt.I<ForwardRepository>(),
-      );
-      summary = await postViewCase.summaryOf(beaconId);
-      summaryLoaded = true;
-      edges = await postViewCase.forwardEdges(beaconId);
-    } on Object catch (_) {
-      // Keep whatever was already loaded.
+  PostViewCase get _view => postViewCase ??= PostViewCase(
+    GetIt.I<PostsRepositoryPort>(),
+    GetIt.I<ForwardRepository>(),
+  );
+
+  /// Re-read the same total as the Posts list, even for message changes
+  /// outside the loaded Chat page. Coalesce hints during an existing read.
+  Future<void> _refreshSummary() async {
+    if (isClosed || state is PostViewUnavailable) return;
+    final pending = _summaryRefresh;
+    if (pending != null) {
+      _summaryRefreshQueued = true;
+      return pending;
     }
-    if (isClosed) return;
-    final isAuthor = state.beacon.author.id == myProfile.id;
-    emit(
-      PostViewState(
-        beacon: state.beacon,
-        // A loaded «not in the conversation» clears a stale pin / mute.
-        summary: summaryLoaded ? summary : state.summary,
-        forwardedToMe: edges == null || isAuthor
-            ? state.forwardedToMe
-            : PostViewCase.latestTo(edges, myProfile.id),
-        forwardEdges: edges ?? state.forwardEdges,
-        status: state.status,
-      ),
-    );
+    await (_summaryRefresh = _readSummaries());
+  }
+
+  Future<void> _readSummaries() async {
+    try {
+      do {
+        _summaryRefreshQueued = false;
+        await _readSummary();
+      } while (_summaryRefreshQueued &&
+          !isClosed &&
+          state is! PostViewUnavailable);
+    } finally {
+      _summaryRefresh = null;
+    }
+  }
+
+  Future<void> _readSummary() async {
+    try {
+      final summary = await _view.summaryOf(beaconId);
+      if (isClosed || state is PostViewUnavailable) return;
+      // A loaded «not in the conversation» clears a stale summary.
+      emit(state.copyWith(summary: summary, clearSummary: summary == null));
+    } on Object catch (_) {
+      // A failed summary read leaves the room usable with its last summary.
+    }
+  }
+
+  Future<void> _fetchExtras() async {
+    await _refreshSummary();
+    if (isClosed || state is PostViewUnavailable) return;
+    try {
+      final edges = await _view.forwardEdges(beaconId);
+      if (isClosed || state is PostViewUnavailable) return;
+      final inbound = state.beacon.author.id == myProfile.id
+          ? state.forwardedToMe
+          : PostViewCase.latestTo(edges, myProfile.id);
+      emit(
+        state.copyWith(
+          forwardedToMe: inbound,
+          clearForwardedToMe: inbound == null,
+          forwardEdges: edges,
+        ),
+      );
+    } on Object catch (_) {
+      // Keep the last known forwards; they are decoration.
+    }
   }
 }

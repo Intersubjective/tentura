@@ -1,7 +1,11 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'fixtures/field_layout_recovery_controls.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:force_directed_graphview/force_directed_graphview.dart';
-import 'package:tentura/features/constellation/domain/constellation_layout.dart';
+import 'package:tentura_root/domain/constellation/constellation_layout.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_selection_cubit.dart';
 import 'fixtures/constellation_field_test_harness.dart';
@@ -99,11 +103,6 @@ Future<void> _arrange(WidgetTester tester, String action) async {
         .read<ConstellationSelectionCubit>(),
   );
   await tester.pumpAndSettle();
-  if (action == 'Tidy up') {
-    await tester.tap(find.byKey(const Key('constellation.arranging.tidy')));
-    await tester.pumpAndSettle();
-    return;
-  }
   await tapConstellationArrangeOverflowAction(tester, action);
 }
 
@@ -111,8 +110,9 @@ Future<void> _arrange(WidgetTester tester, String action) async {
 /// changes, including preview and Tidy offsets, reach the rendered positions.
 Future<ConstellationSelectionCubit> _mount(
   WidgetTester tester,
-  LayoutHistoryHarness h,
-) async {
+  LayoutHistoryHarness h, {
+  Locale locale = const Locale('en'),
+}) async {
   final selection = constellationSelectionForFieldBodyTests();
   addTearDown(selection.close);
   await pumpArrangeBody(
@@ -120,6 +120,7 @@ Future<ConstellationSelectionCubit> _mount(
     h.cubit,
     arrangeV2Enabled: true,
     selection: selection,
+    locale: locale,
   );
   await tester.pumpAndSettle();
   return selection;
@@ -169,6 +170,105 @@ void _expectSamePositions(
   }
 }
 
+/// The modal confirmation shown over the Field, located by its buttons in the
+/// current popup route without binding the tests to its title or the confirm
+/// label: Cancel is the shared Cancel copy, confirm is the other button.
+({Finder cancel, Finder confirm})? _confirmation(WidgetTester tester) {
+  final buttons = find
+      .byWidgetPredicate((w) => w is ButtonStyleButton)
+      .evaluate()
+      .where((e) {
+        final route = ModalRoute.of(e);
+        return route is PopupRoute && route.isCurrent;
+      })
+      .toList();
+  if (buttons.isEmpty) return null;
+  final cancelCopy = fieldLayoutCopy(tester).buttonCancel;
+  bool isCancel(Element button) => find
+      .descendant(
+        of: find.byElementPredicate((e) => identical(e, button)),
+        matching: find.text(cancelCopy),
+      )
+      .evaluate()
+      .isNotEmpty;
+  final cancel = buttons.where(isCancel).toList();
+  final confirm = buttons.where((b) => !isCancel(b)).toList();
+  expect(cancel, hasLength(1), reason: 'the confirmation offers Cancel');
+  expect(confirm, hasLength(1), reason: 'the confirmation offers one confirm');
+  return (
+    cancel: find.byElementPredicate((e) => identical(e, cancel.single)),
+    confirm: find.byElementPredicate((e) => identical(e, confirm.single)),
+  );
+}
+
+Future<void> _answerConfirmation(
+  WidgetTester tester, {
+  required bool confirm,
+}) async {
+  final dialog = _confirmation(tester);
+  expect(dialog, isNotNull, reason: 'a replace confirmation is open');
+  await tapLayoutControl(tester, confirm ? dialog!.confirm : dialog!.cancel);
+  await tester.pumpAndSettle();
+}
+
+/// The snapshot ids the favourite restores were sent with, in order.
+List<Object?> _favouriteRestoreIds(LayoutHistoryServer server) => [
+  for (final op in server.operationVariables)
+    if (op.name == 'ConstellationLayoutFavouriteRestore')
+      op.variables['snapshotId'],
+];
+
+/// The shipped copy of [key] in [locale], read from the ARB source so the
+/// tests bind to the strings the Field must show, not to any new text.
+String _arbCopy(Locale locale, String key) {
+  final arb =
+      jsonDecode(
+            File('l10n/app_${locale.languageCode}.arb').readAsStringSync(),
+          )
+          as Map<String, dynamic>;
+  final value = arb[key];
+  expect(
+    value,
+    isA<String>().having((v) => v.trim(), 'text', isNotEmpty),
+    reason: '$key exists in app_${locale.languageCode}.arb',
+  );
+  return value! as String;
+}
+
+/// Whether [text] is visible, as a whole string or inside a longer message.
+bool _shows(Set<String> texts, String text) =>
+    texts.any((shown) => shown.contains(text));
+
+int _count(LayoutHistoryServer server, String operation) =>
+    server.mutationRequests.where((name) => name == operation).length;
+
+/// Every visible text, to tell which message an action added.
+Set<String> _texts(WidgetTester tester) => {
+  for (final text in tester.widgetList<Text>(find.byType(Text)))
+    ?text.data ?? text.textSpan?.toPlainText(),
+};
+
+/// Arranging is entered first, so only the action's own feedback is new.
+Future<Set<String>> _arrangeCollectingNewTexts(
+  WidgetTester tester,
+  String action, {
+  bool confirmReplace = false,
+}) async {
+  enterConstellationArrangingForTests(
+    tester
+        .element(find.byType(ConstellationBody))
+        .read<ConstellationSelectionCubit>(),
+  );
+  await tester.pumpAndSettle();
+  final before = _texts(tester);
+  await tapConstellationArrangeOverflowAction(tester, action);
+  if (confirmReplace) await _answerConfirmation(tester, confirm: true);
+  for (var i = 0; i < 5; i++) {
+    await tester.pumpAndSettle();
+  }
+  return _texts(tester).difference(before);
+}
+
 void _expectAnchorsAtPositions(
   Map<ConstellationAnchorTarget, ConstellationAnchorPosition> anchors,
   Map<String, Offset?> positions,
@@ -182,6 +282,107 @@ void _expectAnchorsAtPositions(
 }
 
 void main() {
+  testWidgets(
+    'No-selection recovery previews history before Cancel, dismissal or Restore',
+    (tester) async {
+      final server = LayoutHistoryServer();
+      final older = server.seed(
+        kind: 1,
+        createdAt: DateTime.utc(2026, 10, 23),
+        at: {arrangePersonTwo: arrangePosition(3, -4)},
+      );
+      final selected = server.seed(
+        kind: 1,
+        createdAt: DateTime.utc(2026, 10, 24),
+        at: {arrangePersonOne: arrangePosition(-5, -2)},
+      );
+      final h = (await tester.runAsync(() => layoutHistoryHarness(server)))!;
+      final selection = await _mount(tester, h);
+      final copy = fieldLayoutCopy(tester);
+      final pins = Map.of(server.anchors);
+      final before = _positions(h.cubit);
+      final restore = find.widgetWithText(
+        FilledButton,
+        copy.constellationRestoreLayout,
+      );
+      final sheet = find.byType(ConstellationLayoutHistorySheet);
+      final beforeRevision = server.revision;
+      void expectNoMutation(String action) {
+        expect(server.mutationRequests, isEmpty, reason: action);
+        expect(server.snapshotSaves, 0, reason: action);
+        expect(server.batches, isEmpty, reason: action);
+        expect(server.revision, beforeRevision, reason: action);
+      }
+
+      final siblingEntryCounts = <int>[];
+      for (final exit in ['button', 'barrier', 'restore']) {
+        await openLayoutRecovery(tester);
+        siblingEntryCounts.add(automaticLayoutEntry(copy).evaluate().length);
+        await tapLayoutControl(
+          tester,
+          find.text(copy.constellationLayoutHistory),
+        );
+        expect(sheet, findsOneWidget);
+        expect(find.byType(ConstellationLayoutThumbnail), findsNWidgets(2));
+        expect(tester.widget<FilledButton>(restore).onPressed, isNull);
+        await tapLayoutControl(tester, _thumbnailFor(tester, server, selected));
+        expect(tester.widget<FilledButton>(restore).onPressed, isNotNull);
+        expect(_positions(h.cubit), isNot(before));
+        _expectAnchorsAtPositions(selected.anchors, _positions(h.cubit));
+        expectNoMutation('previewing a snapshot');
+        expect(server.events, isEmpty);
+        expect(h.placement.history.length, 0);
+        if (exit == 'barrier') {
+          final barrier = find
+              .byType(ModalBarrier)
+              .hitTestable(at: Alignment.topLeft)
+              .last;
+          await tester.tapAt(tester.getTopLeft(barrier) + const Offset(8, 8));
+          await tester.pumpAndSettle();
+        } else {
+          await tapLayoutControl(
+            tester,
+            exit == 'restore' ? restore : find.text(copy.buttonCancel),
+          );
+        }
+        if (exit == 'restore') {
+          await tester.runAsync(() async {
+            for (var i = 0; i < 80 && sheet.evaluate().isNotEmpty; i++) {
+              await tester.pump(const Duration(milliseconds: 50));
+              await Future<void>.delayed(Duration.zero);
+            }
+          });
+          await tester.pumpAndSettle();
+        }
+        expect(sheet, findsNothing, reason: '$exit closes history');
+        if (exit != 'restore') {
+          _expectSamePositions(_positions(h.cubit), before);
+          expect(server.anchors, pins);
+          expect(
+            server.snapshots.map((s) => s.id),
+            unorderedEquals([selected.id, older.id]),
+          );
+          expectNoMutation('closing history via $exit');
+          expect(server.events, isEmpty);
+          expect(h.placement.history.length, 0);
+        }
+      }
+      expect(server.snapshotSaves, 1);
+      expect(server.mutationRequests, ['ConstellationLayoutSnapshotRestore']);
+      expect(server.batches, isEmpty);
+      expect(server.events, ['save:1:1', 'restore:${selected.id}']);
+      expect(server.anchors, selected.anchors);
+      expect(h.placement.history.length, 1);
+      expect(selection.state.isEmpty, isTrue);
+      expect(selection.state.selecting, isFalse);
+      expect(
+        siblingEntryCounts,
+        everyElement(1),
+        reason: 'history stays alongside the automatic layout submenu',
+      );
+    },
+  );
+
   group('layout history sheet', () {
     for (final (index, description) in [
       (0, 'puts the favourite thumbnail above every history layout'),
@@ -392,6 +593,7 @@ void main() {
         final positions = _positions(h.cubit);
 
         await _arrange(tester, 'Save as favourite');
+        await _answerConfirmation(tester, confirm: true);
 
         expect(server.favourite!.anchors, current);
         expect(server.snapshots.where((s) => s.kind == 0), hasLength(1));
@@ -582,5 +784,437 @@ void main() {
       });
       expect(server.anchors.keys.toSet(), {...anchors.keys, p3, p4});
     });
+  });
+
+  group('protected favourite replacement and recovery', () {
+    final elsewhereOne = {arrangePersonOne: arrangePosition(7, 7)};
+    final elsewhereTwo = {arrangePersonTwo: arrangePosition(-8, 8)};
+
+    int kindCount(LayoutHistoryServer server, int kind) =>
+        server.snapshots.where((s) => s.kind == kind).length;
+
+    Future<(LayoutHistoryServer, LayoutHistoryHarness)> firstSave(
+      WidgetTester tester,
+    ) async {
+      final server = LayoutHistoryServer();
+      final h = (await tester.runAsync(() => layoutHistoryHarness(server)))!;
+      await _mount(tester, h);
+      await _arrange(tester, 'Save as favourite');
+      expect(server.favourite, isNotNull, reason: 'the first save landed');
+      return (server, h);
+    }
+
+    testWidgets(
+      'a first save writes the favourite without asking and reads the '
+      'favourite again after the acknowledgement',
+      (tester) async {
+        final server = LayoutHistoryServer();
+        final h = (await tester.runAsync(() => layoutHistoryHarness(server)))!;
+        await _mount(tester, h);
+        final positions = _positions(h.cubit);
+        final live = Map.of(server.anchors);
+        final logStart = server.operationLog.length;
+
+        await _arrange(tester, 'Save as favourite');
+
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(_confirmation(tester), isNull, reason: 'nothing to replace');
+        expect(server.mutationRequests, ['ConstellationLayoutSnapshotSave']);
+        expect(kindCount(server, 0), 1);
+        expect(server.favourite!.anchors, live);
+        expect(server.anchors, live);
+        _expectSamePositions(_positions(h.cubit), positions);
+        final log = server.operationLog.sublist(logStart);
+        final acknowledged = log.indexOf(
+          'ConstellationLayoutSnapshotSave:done',
+        );
+        expect(acknowledged, isNot(-1));
+        expect(
+          log.skip(acknowledged + 1),
+          contains('ConstellationLayoutSnapshots'),
+          reason: 'the favourite is read again after the save is acknowledged',
+        );
+      },
+    );
+
+    testWidgets(
+      'Undo of a first save clears the favourite and Redo brings it back, '
+      'each after checking the favourite, without moving the Field',
+      (tester) async {
+        final (server, h) = await firstSave(tester);
+        final saved = Map.of(server.favourite!.anchors);
+        final positions = _positions(h.cubit);
+        final live = Map.of(server.anchors);
+
+        var logStart = server.operationLog.length;
+        expect(await _runWithPumps(tester, h.cubit.undoArrangement), isTrue);
+        await tester.pumpAndSettle();
+        var log = server.operationLog.sublist(logStart);
+        expect(
+          server.mutationRequests.last,
+          'ConstellationLayoutFavouriteRestore',
+        );
+        expect(
+          _favouriteRestoreIds(server),
+          [''],
+          reason: 'Undo of a first save clears the favourite',
+        );
+        expect(
+          log.indexOf('ConstellationLayoutSnapshots:done'),
+          inInclusiveRange(
+            0,
+            log.indexOf('ConstellationLayoutFavouriteRestore'),
+          ),
+          reason: 'Undo reads the favourite before clearing it',
+        );
+        expect(kindCount(server, 0), 0, reason: 'Undo clears the favourite');
+        expect(server.anchors, live);
+        _expectSamePositions(_positions(h.cubit), positions);
+
+        logStart = server.operationLog.length;
+        expect(await _runWithPumps(tester, h.cubit.redoArrangement), isTrue);
+        await tester.pumpAndSettle();
+        log = server.operationLog.sublist(logStart);
+        expect(
+          log.indexOf('ConstellationLayoutSnapshots:done'),
+          inInclusiveRange(
+            0,
+            log.indexOf('ConstellationLayoutFavouriteRestore'),
+          ),
+          reason: 'Redo reads the favourite before restoring it',
+        );
+        expect(_favouriteRestoreIds(server), hasLength(2));
+        expect(
+          _favouriteRestoreIds(server).last,
+          isNot(''),
+          reason: 'Redo restores the saved favourite rather than clearing',
+        );
+        expect(server.favourite!.anchors, saved);
+        expect(server.anchors, live);
+        _expectSamePositions(_positions(h.cubit), positions);
+      },
+    );
+
+    testWidgets(
+      'replacing a favourite asks first: Cancel keeps it, Confirm reads the '
+      'favourite before writing and one Undo brings the old one back',
+      (tester) async {
+        final server = LayoutHistoryServer();
+        final f1 = server.seed(
+          kind: 0,
+          createdAt: DateTime.utc(2026, 10, 24),
+          at: {arrangePersonOne: arrangePosition(-5, -2)},
+        );
+        final h = (await tester.runAsync(() => layoutHistoryHarness(server)))!;
+        await _mount(tester, h);
+        final positions = _positions(h.cubit);
+        final live = Map.of(server.anchors);
+
+        await _arrange(tester, 'Save as favourite');
+        expect(_confirmation(tester), isNotNull, reason: 'replace asks first');
+        expect(server.mutationRequests, isEmpty);
+        await _answerConfirmation(tester, confirm: false);
+        expect(_confirmation(tester), isNull);
+        expect(
+          server.mutationRequests,
+          isEmpty,
+          reason: 'Cancel writes nothing',
+        );
+        expect(server.favourite!.id, f1.id);
+
+        await _arrange(tester, 'Save as favourite');
+        final logStart = server.operationLog.length;
+        await _answerConfirmation(tester, confirm: true);
+        final log = server.operationLog.sublist(logStart);
+        final save = log.indexOf('ConstellationLayoutSnapshotSave');
+        expect(save, isNot(-1));
+        expect(
+          log.take(save),
+          contains('ConstellationLayoutSnapshots:done'),
+          reason: 'Confirm refreshes the favourite before replacing it',
+        );
+        final acknowledged = log.indexOf(
+          'ConstellationLayoutSnapshotSave:done',
+        );
+        expect(acknowledged, isNot(-1));
+        expect(
+          log.skip(acknowledged + 1),
+          contains('ConstellationLayoutSnapshots'),
+          reason: 'the replaced favourite is read again after the ack',
+        );
+        expect(server.favourite!.anchors, live);
+        expect(kindCount(server, 0), 1);
+        _expectSamePositions(_positions(h.cubit), positions);
+
+        expect(await _runWithPumps(tester, h.cubit.undoArrangement), isTrue);
+        await tester.pumpAndSettle();
+        expect(server.favourite!.anchors, f1.anchors);
+        expect(server.anchors, live);
+        _expectSamePositions(_positions(h.cubit), positions);
+      },
+    );
+
+    testWidgets(
+      'a favourite replaced by another session while the confirmation is '
+      'open asks again, and Undo then restores the other session favourite',
+      (tester) async {
+        final server = LayoutHistoryServer()
+          ..seed(
+            kind: 0,
+            createdAt: DateTime.utc(2026, 10, 24),
+            at: {arrangePersonOne: arrangePosition(-5, -2)},
+          );
+        final h = (await tester.runAsync(() => layoutHistoryHarness(server)))!;
+        await _mount(tester, h);
+        final live = Map.of(server.anchors);
+
+        await _arrange(tester, 'Save as favourite');
+        expect(_confirmation(tester), isNotNull);
+        final f2 = server.saveFavouriteElsewhere(elsewhereOne);
+        final savesBefore = _count(server, 'ConstellationLayoutSnapshotSave');
+
+        await _answerConfirmation(tester, confirm: true);
+
+        expect(
+          _count(server, 'ConstellationLayoutSnapshotSave'),
+          savesBefore,
+          reason: 'a changed favourite is not replaced unseen',
+        );
+        expect(server.favourite!.id, f2.id);
+        expect(_confirmation(tester), isNotNull, reason: 'it asks again');
+
+        await _answerConfirmation(tester, confirm: true);
+        expect(server.favourite!.anchors, live);
+        expect(await _runWithPumps(tester, h.cubit.undoArrangement), isTrue);
+        await tester.pumpAndSettle();
+        expect(server.favourite!.anchors, f2.anchors);
+      },
+    );
+
+    testWidgets(
+      'Undo does nothing when another session replaced the saved favourite',
+      (tester) async {
+        final (server, h) = await firstSave(tester);
+        final f3 = server.saveFavouriteElsewhere(elsewhereOne);
+        final history = kindCount(server, 1);
+        final restores = _count(server, 'ConstellationLayoutFavouriteRestore');
+
+        expect(await _runWithPumps(tester, h.cubit.undoArrangement), isFalse);
+        await tester.pumpAndSettle();
+
+        expect(_count(server, 'ConstellationLayoutFavouriteRestore'), restores);
+        expect(server.favourite!.id, f3.id, reason: 'F3 is not demoted');
+        expect(server.favourite!.anchors, f3.anchors);
+        expect(kindCount(server, 1), history, reason: 'no extra history entry');
+        expect(
+          server.snapshots.where(
+            (s) => s.kind == 1 && s.id == f3.id,
+          ),
+          isEmpty,
+          reason: 'F3 is not demoted to history',
+        );
+      },
+    );
+
+    testWidgets(
+      'Redo does nothing when another session saved a favourite after Undo',
+      (tester) async {
+        final (server, h) = await firstSave(tester);
+        expect(await _runWithPumps(tester, h.cubit.undoArrangement), isTrue);
+        await tester.pumpAndSettle();
+        final f4 = server.saveFavouriteElsewhere(elsewhereTwo);
+        final restores = _count(server, 'ConstellationLayoutFavouriteRestore');
+
+        expect(await _runWithPumps(tester, h.cubit.redoArrangement), isFalse);
+        await tester.pumpAndSettle();
+
+        expect(_count(server, 'ConstellationLayoutFavouriteRestore'), restores);
+        expect(server.favourite!.id, f4.id);
+        expect(server.favourite!.anchors, f4.anchors);
+      },
+    );
+
+    for (final step in ['Undo', 'Redo']) {
+      testWidgets(
+        '$step of a favourite save does nothing when the favourite cannot '
+        'be read',
+        (tester) async {
+          final (server, h) = await firstSave(tester);
+          if (step == 'Redo') {
+            expect(
+              await _runWithPumps(tester, h.cubit.undoArrangement),
+              isTrue,
+            );
+            await tester.pumpAndSettle();
+          }
+          final favourite = server.favourite?.id;
+          final restores = _count(
+            server,
+            'ConstellationLayoutFavouriteRestore',
+          );
+          server.rejectSnapshotList = (_) => true;
+
+          final run = step == 'Undo'
+              ? h.cubit.undoArrangement
+              : h.cubit.redoArrangement;
+          expect(await _runWithPumps(tester, run), isFalse);
+          await tester.pumpAndSettle();
+
+          expect(
+            _count(server, 'ConstellationLayoutFavouriteRestore'),
+            restores,
+          );
+          expect(server.favourite?.id, favourite);
+        },
+      );
+    }
+
+    testWidgets(
+      'Undo of a replaced favourite does nothing when the favourite cannot '
+      'be read, and the previous favourite stays in history',
+      (tester) async {
+        final server = LayoutHistoryServer();
+        final f1 = server.seed(
+          kind: 0,
+          createdAt: DateTime.utc(2026, 10, 24),
+          at: {arrangePersonOne: arrangePosition(-5, -2)},
+        );
+        final h = (await tester.runAsync(() => layoutHistoryHarness(server)))!;
+        await _mount(tester, h);
+        final live = Map.of(server.anchors);
+        await _arrange(tester, 'Save as favourite');
+        await _answerConfirmation(tester, confirm: true);
+        final replaced = server.favourite!;
+        expect(replaced.anchors, live, reason: 'the replace landed');
+        final restores = _count(server, 'ConstellationLayoutFavouriteRestore');
+        final history = kindCount(server, 1);
+        server.rejectSnapshotList = (_) => true;
+
+        expect(await _runWithPumps(tester, h.cubit.undoArrangement), isFalse);
+        await tester.pumpAndSettle();
+
+        expect(_count(server, 'ConstellationLayoutFavouriteRestore'), restores);
+        expect(server.favourite!.id, replaced.id);
+        expect(server.favourite!.anchors, live);
+        expect(
+          server.snapshots.singleWhere((s) => s.id == f1.id).kind,
+          1,
+          reason: 'the old favourite is not promoted unseen',
+        );
+        expect(kindCount(server, 1), history);
+      },
+    );
+
+    testWidgets(
+      'another viewer has no favourite: no Favourite row and Restore '
+      'favourite sends nothing',
+      (tester) async {
+        // The server lists snapshots per viewer (pinned by the owner scope
+        // pg test); this viewer's server holds only its own empty history.
+        final owner = LayoutHistoryServer();
+        final ownerField = (await tester.runAsync(
+          () => layoutHistoryHarness(owner),
+        ))!;
+        await _mount(tester, ownerField);
+        await _arrange(tester, 'Save as favourite');
+        expect(owner.favourite, isNotNull);
+
+        final viewer = LayoutHistoryServer();
+        final h = (await tester.runAsync(() => layoutHistoryHarness(viewer)))!;
+        await _mount(tester, h);
+        final positions = _positions(h.cubit);
+        final pins = Map.of(viewer.anchors);
+
+        await _arrange(tester, 'Restore favourite');
+        expect(viewer.mutationRequests, isEmpty);
+        expect(viewer.anchors, pins);
+        _expectSamePositions(_positions(h.cubit), positions);
+
+        await _arrange(tester, 'Layout history');
+        expect(find.text('Favourite'), findsNothing);
+        expect(viewer.mutationRequests, isEmpty);
+      },
+    );
+
+    for (final locale in const [Locale('en'), Locale('ru')]) {
+      for (final replace in [false, true]) {
+        final path = replace ? 'replaced' : 'first';
+        testWidgets(
+          '${locale.languageCode}: a $path favourite save that cannot be '
+          'read back reports an uncertain outcome, distinct from a failed save',
+          (tester) async {
+            final failureCopy = _arbCopy(
+              locale,
+              'constellationFavouriteSaveFailed',
+            );
+            final uncertainCopy = _arbCopy(
+              locale,
+              'constellationFavouriteSaveUncertain',
+            );
+            expect(uncertainCopy, isNot(failureCopy));
+
+            LayoutHistoryServer serverFor() {
+              final server = LayoutHistoryServer();
+              if (replace) {
+                server.seed(
+                  kind: 0,
+                  createdAt: DateTime.utc(2026, 10, 24),
+                  at: {arrangePersonOne: arrangePosition(-5, -2)},
+                );
+              }
+              return server;
+            }
+
+            final failed = serverFor()..rejectSnapshot = true;
+            final previous = failed.favourite?.id;
+            final h1 = (await tester.runAsync(
+              () => layoutHistoryHarness(failed),
+            ))!;
+            await _mount(tester, h1, locale: locale);
+            final save = fieldLayoutCopy(tester).constellationSaveFavourite;
+            final failure = await _arrangeCollectingNewTexts(
+              tester,
+              save,
+              confirmReplace: replace,
+            );
+            expect(failed.favourite?.id, previous, reason: 'nothing saved');
+            expect(
+              _shows(failure, failureCopy),
+              isTrue,
+              reason: 'a failed save shows the failure message, got $failure',
+            );
+            expect(_shows(failure, uncertainCopy), isFalse);
+
+            // The save itself is acknowledged; only the read after it fails.
+            final uncertain = serverFor()
+              ..rejectSnapshotList = (server) => server.snapshotSaves > 0;
+            final h2 = (await tester.runAsync(
+              () => layoutHistoryHarness(uncertain),
+            ))!;
+            await _mount(tester, h2, locale: locale);
+            final live = Map.of(uncertain.anchors);
+            final unknown = await _arrangeCollectingNewTexts(
+              tester,
+              save,
+              confirmReplace: replace,
+            );
+
+            expect(uncertain.favourite!.anchors, live, reason: 'it landed');
+            expect(
+              _shows(unknown, uncertainCopy),
+              isTrue,
+              reason:
+                  'an acknowledged save whose read-back failed says so, '
+                  'got $unknown',
+            );
+            expect(
+              _shows(unknown, failureCopy),
+              isFalse,
+              reason: 'the uncertain outcome is not reported as a failure',
+            );
+          },
+        );
+      }
+    }
   });
 }

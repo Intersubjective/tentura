@@ -24,8 +24,13 @@
 # first has TENTURA_TEST_TMP_MIN_MB free (default 3072); if neither has, the
 # run refuses to start rather than fall back to disk. scripts/run_tests.sh
 # keeps server runs within that by running big file lists in chunks. The
-# wrapper batches direct pool-size-one PostgreSQL runs with explicit files and
-# uses CI's file selector for the serial multi-connection PostgreSQL check.
+# wrapper batches pool-size-one PostgreSQL runs (also CI's `env
+# TENTURA_TEST_PG_POOL_SIZE=1 dart test --tags pg ...` without paths, given
+# CI's file selector) and uses that selector for the serial multi-connection
+# PostgreSQL check.
+# Every `dart test` / `flutter test` it runs, also nested ones (`env X=1 ...`,
+# `bash -c '...'`, scripts: scripts/test_runner_shims on PATH), excludes the
+# `timing` tag unless scripts/run_tests.sh timing-sweep launched it.
 # Scoped runs use a subdirectory of the selected TMPDIR, even when it was
 # supplied by the caller. Their sweeps stay within that lane. Dart tests
 # always get a private workspace so flat sweeps from older checkouts cannot
@@ -592,25 +597,63 @@ PY
 # share this one dir (no per-bead worktree), and the kernels are the cache the
 # next bead reuses, so files go only when idle for TENTURA_BUILD_CACHE_MAX_AGE_MIN
 # (default 120) or, under size pressure (>70% full), oldest first until <50%.
-# Files touched in the last 5 minutes are never removed. Only reached when no
-# wrapped run is active.
+# Files touched in the last 5 minutes are never removed. Only these test
+# caches are ever removed, never other build output (benchmark results,
+# native_assets, ...). Only reached when no wrapped run is active.
 sweep_client_build_cache() {
-  local build max_age used_pct
-  build="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/packages/client/build"
+  local build max_age used_pct entry
+  # The build path is never resolved: a symlink anywhere on the way would
+  # make its target the trusted root, so a symlinked build is not swept.
+  build="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)/packages/client/build"
+  if [[ -L "$build" ]]; then
+    log "not sweeping $build: it is a symlink"
+    return 0
+  fi
   [[ -d "$build" ]] || return 0
   max_age="${TENTURA_BUILD_CACHE_MAX_AGE_MIN:-120}"
-  find "$build" -maxdepth 3 -type f \( -name '*.cache.dill.track.dill' -o -name 'pack.dill' \) -mmin +"$max_age" -delete 2>/dev/null || true
-  [[ -d "$build/test_cache" ]] && find "$build/test_cache" -type f -mmin +"$max_age" -delete 2>/dev/null || true
+  while IFS= read -r -d '' entry; do
+    remove_build_cache_file "$build" "${entry#* }"
+  done < <(build_cache_files "$build" "$max_age")
   used_pct="$(df --output=pcent "$build" 2>/dev/null | tail -1 | tr -dc '0-9')"
   [[ "$(findmnt -no FSTYPE -T "$build" 2>/dev/null)" == tmpfs ]] || return 0
   if [[ -n "${used_pct:-}" ]] && (( used_pct > 70 )); then
     log "client build tmpfs ${used_pct}% full: removing oldest cache files"
-    while IFS= read -r f; do
-      rm -f -- "$f"
+    while IFS= read -r -d '' entry; do
+      remove_build_cache_file "$build" "${entry#* }"
       used_pct="$(df --output=pcent "$build" | tail -1 | tr -dc '0-9')"
-      (( used_pct < 50 )) && break
-    done < <(find "$build" -type f -mmin +5 -printf '%T@ %p\n' 2>/dev/null | sort -n | cut -d' ' -f2-)
+      if [[ -n "$used_pct" ]] && (( used_pct < 50 )); then break; fi
+    done < <(build_cache_files "$build" 5 | sort -z -n)
   fi
+  return 0
+}
+
+# NUL-terminated "<mtime> <path>" of the flutter test caches under build $1
+# idle for more than $2 minutes: incremental kernels and test_cache files.
+# find -P never follows a symlink, and -type f skips symlinked files.
+build_cache_files() {
+  local build="$1" minutes="$2"
+  find -P "$build" -maxdepth 3 -type f \( -name '*.cache.dill.track.dill' -o -name 'pack.dill' \) \
+    -mmin +"$minutes" -printf '%T@ %p\0' 2>/dev/null || true
+  if [[ -d "$build/test_cache" && ! -L "$build/test_cache" ]]; then
+    find -P "$build/test_cache" -type f -mmin +"$minutes" -printf '%T@ %p\0' 2>/dev/null || true
+  fi
+}
+
+# Removes one cache file by its exact (NUL-delimited, never re-read) path,
+# only if it is a regular file below $build with no symlink or `..` between.
+remove_build_cache_file() {
+  local build="$1" path="$2" dir
+  [[ -n "$build" && "$build" != / && "$path" == "$build"/?* ]] || return 0
+  dir="$path"
+  while [[ "$dir" != "$build" ]]; do
+    if [[ -L "$dir" || "${dir##*/}" == .. || "${dir##*/}" == . ]]; then
+      log "not removing $path: not a test cache file inside $build"
+      return 0
+    fi
+    dir="${dir%/*}"
+  done
+  [[ -f "$path" ]] || return 0
+  rm -f -- "$path"
 }
 
 sweep_run() {
@@ -681,6 +724,13 @@ run_reaper() {
       *) shift ;;
     esac
   done
+  # The marker is $STATE_ROOT/<run id> and is removed recursively at the
+  # end: an empty or path-like id would make it the state directory itself
+  # or a path outside it. Run ids are uuid4 hex (main).
+  if [[ ! "$run_id" =~ ^[0-9a-f]{32}$ ]]; then
+    log "reaper: refusing malformed run id '$run_id'"
+    exit 0
+  fi
   local marker="$STATE_ROOT/$run_id"
   # Bookkeeping is best-effort (tentura-ah4): with no marker dir the run has
   # no reaper, but the wrapped command must not care.
@@ -795,34 +845,107 @@ else:
 PY
 }
 
-# Dart loads unrelated suites to discover tags when no test paths are given.
-# Give the serial server check the same candidates as CI, keeping Dart's filters.
+# Flutter rejects missing paths before analyzing any file. A move split across
+# the index and worktree can appear as a deletion in one diff and an addition
+# in the other. Keep both lists, but pass only live paths to changed-file
+# analysis, before the caller strips the package prefix. Explicit paths and
+# the caller's empty-selection check are left alone.
+select_live_analyzer_paths() {
+  local -n command_args="$1"
+  local changes='(git diff --name-only; git diff --name-only --cached)'
+  [[ "${command_args[0]##*/}" == bash && "${command_args[1]:-}" == -c &&
+     "${command_args[2]:-}" == 'files=$( '"$changes"' | '* &&
+     "${command_args[2]}" == *'flutter analyze $files' ]] || return 0
+
+  local live='while IFS= read -r path; do if [[ -f "$path" ]]; then echo "$path"; fi; done'
+  command_args[2]="${command_args[2]/"$changes"/"$changes | $live"}"
+}
+
+# Dart loads unrelated suites to discover tags when it is given no test paths
+# or a directory, and keeps every compiled kernel until it exits. Give the
+# serial server check the same candidates as CI, keeping Dart's filters: the
+# files under test/ (or under each directory named after the flags) that
+# mention the tag.
 select_multi_connection_pg_tests() {
   local -n command_args="$1"
-  local files script_dir="${SELF%/*}"
+  local files directory script_dir="${SELF%/*}"
   [[ "$PWD" -ef "$script_dir/../packages/server" &&
-     "${#command_args[@]}" -eq 8 &&
+     "${#command_args[@]}" -ge 8 &&
      "${command_args[0]##*/}" == dart &&
-     "${command_args[*]:1}" == "test --tags multi-connection --exclude-tags mr -j 1" ]] || return 0
+     "${command_args[1]}" == test ]] || return 0
+  local i tags="" exclude_tags="" concurrency=""
+  for (( i = 2; i < 8; i += 2 )); do
+    case "${command_args[i]}" in
+      --tags) tags="${command_args[i+1]}" ;;
+      --exclude-tags) exclude_tags="${command_args[i+1]}" ;;
+      -j) concurrency="${command_args[i+1]}" ;;
+      *) return 0 ;;
+    esac
+  done
+  [[ "$tags" == multi-connection && "$exclude_tags" == mr && "$concurrency" == 1 ]] || return 0
+  local -a directories=("${command_args[@]:8}")
+  (( ${#directories[@]} )) || directories=(test)
+  for directory in "${directories[@]}"; do
+    [[ -d "$directory" ]] || return 0
+  done
 
-  files="$(python3 "$script_dir/ci_select_tests.py" test --tag multi-connection)" || return
-  if [[ -z "$files" ]]; then
+  local -a selected=()
+  for directory in "${directories[@]}"; do
+    files="$(python3 "$script_dir/ci_select_tests.py" "$directory" --tag multi-connection)" || return
+    [[ -z "$files" ]] || mapfile -t -O "${#selected[@]}" selected <<< "$files"
+  done
+  if (( ! ${#selected[@]} )); then
     log "No server test files mention the multi-connection tag."
     return 79
   fi
-  local -a selected
-  mapfile -t selected <<< "$files"
-  command_args+=("${selected[@]}")
+  command_args=("${command_args[@]:0:8}" "${selected[@]}")
+}
+
+# Timing-sensitive tests (tag `timing`) run only in scripts/run_tests.sh
+# timing-sweep, which marks its runs with TENTURA_TEST_TIMING_SWEEP=1. Every
+# other test-runner command (`dart test`, `/sdk/bin/dart run test`,
+# `flutter --no-version-check test`, `env PATH=... dart test`, ...) gets
+# `timing` merged into its one --exclude-tags selector (Flutter keeps only the
+# last one); selecting the tag is refused. scripts/test_tags.py decides what
+# is a runner and does the rewrite.
+exclude_timing_tests() {
+  local -n command_args="$1"
+  [[ "${TENTURA_TEST_TIMING_SWEEP:-0}" != 1 ]] || return 0
+  case "${command_args[0]##*/}" in dart|flutter|env) ;; *) return 0 ;; esac
+  local rewritten rc=0
+  rewritten="$(python3 "${SELF%/*}/test_tags.py" exclude timing -- "${command_args[@]}" | base64 -w0; exit "${PIPESTATUS[0]}")" || rc=$?
+  if (( rc == 3 )); then
+    log "timing-tagged tests run only in scripts/run_tests.sh timing-sweep"
+    return 2
+  fi
+  (( rc == 0 )) || return "$rc"
+  mapfile -d '' -t command_args < <(printf '%s' "$rewritten" | base64 -d)
 }
 
 # The pool-size-one check may pass the entire PG inventory to one dart test.
-# Only split the options whose behavior is preserved across independent runs.
+# CI's step 1 (`env TENTURA_TEST_PG_POOL_SIZE=1 dart test --tags pg ...`)
+# names no paths, so Dart would compile every suite under test/ in one run;
+# give it the same candidates as CI (files that mention the tag), as for the
+# multi-connection check. Only split the options whose behavior is preserved
+# across independent runs.
 batch_pool_one_pg_tests() {
   local -n command_args="$1"
-  local first_file=2 pg=0 file
+  local runner=0 pg=0 file files
+  local pool="${TENTURA_TEST_PG_POOL_SIZE:-}"
   local chunk_size="${TENTURA_TEST_CHUNK:-80}"
-  [[ "${TENTURA_TEST_PG_POOL_SIZE:-}" == 1 &&
-     "${command_args[0]##*/}" == dart && "${command_args[1]:-}" == test &&
+  if [[ "${command_args[0]##*/}" == env ]]; then
+    runner=1
+    while [[ "${command_args[runner]:-}" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; do
+      if [[ "${command_args[runner]}" == TENTURA_TEST_PG_POOL_SIZE=* ]]; then
+        pool="${command_args[runner]#*=}"
+      fi
+      runner=$((runner + 1))
+    done
+  fi
+  local first_file=$((runner + 2))
+  [[ "$pool" == 1 &&
+     "${command_args[runner]##*/}" == dart &&
+     "${command_args[runner+1]:-}" == test &&
      "$chunk_size" =~ ^[1-9][0-9]*$ ]] || return 0
   while (( first_file < ${#command_args[@]} )); do
     case "${command_args[first_file]}" in
@@ -833,7 +956,17 @@ batch_pool_one_pg_tests() {
     esac
     first_file=$((first_file + 2))
   done
-  (( pg && ${#command_args[@]} - first_file > chunk_size )) || return 0
+  (( pg )) || return 0
+  if (( first_file == ${#command_args[@]} )); then
+    [[ "$PWD" -ef "${SELF%/*}/../packages/server" ]] || return 0
+    files="$(python3 "${SELF%/*}/ci_select_tests.py" test --tag pg)" || return
+    if [[ -z "$files" ]]; then
+      log "No server test files mention the pg tag."
+      return 79
+    fi
+    mapfile -t -O "$first_file" command_args <<< "$files"
+  fi
+  (( ${#command_args[@]} - first_file > chunk_size )) || return 0
   for file in "${command_args[@]:first_file}"; do
     [[ "$file" == *_test.dart && "$file" != -* && -f "$file" ]] || return 0
   done
@@ -867,6 +1000,11 @@ main() {
   local inactivity="${TEST_INACTIVITY_TIMEOUT:-10m}"
   local private_dart_workspace=0
   local -a cmd=()
+  # Marker, staging and workspace removal targets all derive from TMPDIR:
+  # make it absolute once, before any of them is built.
+  if [[ -n "${TMPDIR:-}" && "$TMPDIR" != /* ]]; then
+    export TMPDIR="$PWD/$TMPDIR"
+  fi
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --reaper) shift; STATE_ROOT="${TMPDIR:-/tmp}/tentura-test-cleanup"; run_reaper "$@"; exit 0 ;;
@@ -938,7 +1076,16 @@ main() {
       "$inactivity_secs" "$inactivity" "$(parse_duration_seconds "$KILL_AFTER")")
   fi
 
+  select_live_analyzer_paths cmd
   select_multi_connection_pg_tests cmd
+  exclude_timing_tests cmd || exit
+  # Nested runners too: `env X=1 dart test`, `bash -c 'flutter test ...'` and
+  # scripts that call them resolve dart/flutter through these shims.
+  if [[ -d "${SELF%/*}/test_runner_shims" ]]; then
+    export PATH="${SELF%/*}/test_runner_shims:$PATH"
+  else
+    log "missing ${SELF%/*}/test_runner_shims: nested dart/flutter test runs keep timing tests"
+  fi
   batch_pool_one_pg_tests cmd
 
   local run_id

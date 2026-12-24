@@ -2,20 +2,18 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import 'package:tentura/app/router/root_router.dart';
+import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/capability/capability_group.dart';
 import 'package:tentura/domain/capability/capability_tag.dart';
-import 'package:tentura/features/capability/ui/widget/capability_selection_count_badge.dart';
-import 'package:tentura/features/capability/ui/widget/capability_tag_chip.dart';
+import 'package:tentura/features/capability/ui/widget/capability_group_section.dart';
+import 'package:tentura/features/home/ui/widget/home_rail_frame.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
-import 'package:tentura/ui/util/capability_tag_presenter.dart';
 import 'package:tentura/ui/widget/accordion_expansion.dart';
+import 'package:tentura/ui/widget/auto_leading_with_fallback.dart';
 
 import '../bloc/routing_mute_cubit.dart';
-import 'package:tentura/app/router/root_router.dart';
-import 'package:tentura/features/home/ui/widget/home_rail_frame.dart';
-import 'package:tentura/ui/widget/auto_leading_with_fallback.dart';
-import 'package:tentura/consts.dart';
 
 @RoutePage()
 class RoutingMuteScreen extends StatelessWidget implements AutoRouteWrapper {
@@ -54,6 +52,28 @@ class RoutingMuteScreen extends StatelessWidget implements AutoRouteWrapper {
             final cubit = context.read<RoutingMuteCubit>();
             final theme = Theme.of(context);
             final tt = context.tt;
+            final sections = <Widget>[];
+            for (final group in CapabilityGroup.values) {
+              final tags = CapabilityTag.values
+                  .where((tag) => tag.group == group)
+                  .toList();
+              final selectedSlugs = {
+                for (final tag in tags)
+                  if (!state.mutedSlugs.contains(tag.slug)) tag.slug,
+              };
+              sections.add(
+                CapabilityGroupSection(
+                  group: group,
+                  tags: tags,
+                  selectedSlugs: selectedSlugs,
+                  initiallyExpanded: selectedSlugs.length < tags.length,
+                  showTotal: true,
+                  fillChipWidth: false,
+                  onToggle: (slug, enabled) =>
+                      unawaited(cubit.toggleMute(slug: slug, muted: !enabled)),
+                ),
+              );
+            }
             return TenturaContentColumn(
               child: ListView(
                 children: [
@@ -93,16 +113,7 @@ class RoutingMuteScreen extends StatelessWidget implements AutoRouteWrapper {
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            for (final group in CapabilityGroup.values)
-                              _GroupSection(
-                                group: group,
-                                mutedSlugs: state.mutedSlugs,
-                                onToggle: cubit.toggleMute,
-                                theme: theme,
-                                l10n: l10n,
-                              ),
-                          ],
+                          children: sections,
                         ),
                       ),
                     ),
@@ -113,96 +124,6 @@ class RoutingMuteScreen extends StatelessWidget implements AutoRouteWrapper {
           },
         ),
       ),
-    );
-  }
-}
-
-class _GroupSection extends StatelessWidget {
-  const _GroupSection({
-    required this.group,
-    required this.mutedSlugs,
-    required this.onToggle,
-    required this.theme,
-    required this.l10n,
-  });
-
-  final CapabilityGroup group;
-  final Set<String> mutedSlugs;
-  final Future<void> Function({required String slug, required bool muted})
-  onToggle;
-  final ThemeData theme;
-  final L10n l10n;
-
-  @override
-  Widget build(BuildContext context) {
-    final tags = CapabilityTag.values.where((t) => t.group == group).toList();
-    final groupSlugs = tags.map((t) => t.slug).toSet();
-    final mutedInGroup = mutedSlugs.intersection(groupSlugs).length;
-    final selectedInGroup = groupSlugs.length - mutedInGroup;
-
-    return AccordionExpansionTile(
-      id: group.name,
-      // Groups start folded; one with a turned-off tag opens so the
-      // exception is visible without hunting for it.
-      initiallyExpanded: mutedInGroup > 0,
-      // Collapsed groups must not keep chip Wrap in the tree — matches
-      // CapabilityChipSet's own guard against building every chip up front.
-      maintainState: false,
-      title: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  group.labelOf(l10n),
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                Text(
-                  group.descriptionOf(l10n),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          CapabilityReservedCountSlot(
-            visible: true,
-            count: selectedInGroup,
-            total: groupSlugs.length,
-          ),
-        ],
-      ),
-      children: [
-        Padding(
-          padding: EdgeInsets.only(
-            left: context.tt.tightGap,
-            right: context.tt.tightGap,
-            bottom: context.tt.rowGap,
-          ),
-          child: Wrap(
-            spacing: context.tt.tightGap,
-            runSpacing: context.tt.tightGap,
-            children: [
-              for (final tag in tags)
-                CapabilityTagFilterChip(
-                  tag: tag,
-                  l10n: l10n,
-                  theme: theme,
-                  selected: !mutedSlugs.contains(tag.slug),
-                  isAutomatic: false,
-                  onSelected: (enabled) => unawaited(
-                    onToggle(slug: tag.slug, muted: !enabled),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ],
     );
   }
 }

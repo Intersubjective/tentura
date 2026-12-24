@@ -3,6 +3,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:fake_async/fake_async.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:image_picker/image_picker.dart' show XFile;
 import 'package:ferry/ferry.dart'
@@ -35,6 +36,7 @@ import 'package:tentura/features/forward/ui/bloc/forward_cubit.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/presence_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
+import 'package:tentura/features/forward/ui/widget/forward_recipient_picker.dart';
 import 'package:tentura/ui/effect/ui_effect.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
@@ -130,7 +132,10 @@ class _Images extends Fake implements ImageRepository {
   ];
 }
 
-class _Clipboard extends Fake implements ClipboardImageRepository {}
+class _Clipboard extends Fake implements ClipboardImageRepository {
+  @override
+  bool get isSupported => true;
+}
 
 class _Files extends FilePickerPlatform {
   @override
@@ -181,8 +186,7 @@ Future<void> _withComposer(
   bool loadAfterMount = false,
 }) async {
   await usePhoneSurface(tester);
-  // Real async keeps the Ferry HTTP streams and the 1.5 s debounce in the
-  // same clock. Every wait below is bounded, including the debounce checks.
+  // Keep Ferry setup, response delivery and disposal in real async.
   await tester.runAsync(
     () => http.runWithClient(
       () async {
@@ -393,7 +397,6 @@ void _expectUpdate(
   required String body,
   int policy = 1,
   int hours = 72,
-  Duration? since,
 }) {
   final updates = wire.calls('PostUpdateDraft');
   expect(
@@ -401,13 +404,6 @@ void _expectUpdate(
     hasLength(1),
     reason: 'the composer must save the server Post draft',
   );
-  if (since != null) {
-    expect(
-      (wire.receivedAt[updates.single]! - since).inMilliseconds,
-      greaterThanOrEqualTo(1500),
-      reason: 'the debounce cannot save early',
-    );
-  }
   final vars = updates.single.variables;
   // GraphQL variables may call the Post id `id` or `beaconId`; the API
   // argument is `id`, unlike the draft upload's `beaconId` argument.
@@ -418,34 +414,142 @@ void _expectUpdate(
 }
 
 void main() {
+  testWidgets('a server validation refusal is localized on Recipients', (
+    tester,
+  ) async {
+    await withServerPostComposer(tester, (cubit, forward, wire) async {
+      // A server-side refusal must be presented even when local validation
+      // accepted the text (e.g. the server has a stricter policy).
+      wire.refusePublication = true;
+      const body = 'Велопрогулка в эти выходные';
+      final field = find.byKey(PostCreateScreen.textFieldKey);
+      await tester.enterText(field, body);
+      await tester.pump();
+      final next = find.byKey(PostCreateScreen.nextButtonKey);
+      await tester.tap(next);
+      await cubit.flushPostDraft().timeout(const Duration(seconds: 3));
+      await tester.pump();
+      expect(find.byType(ForwardRecipientPicker), findsOneWidget);
+      final maria = find.text('Мария');
+      await _reveal(tester, maria);
+      await tester.tap(maria);
+      await tester.pump();
+      final send = find.text('Отправить (1)');
+      await _reveal(tester, send);
+      await tester.tap(send);
+      final deadline = DateTime.now().add(const Duration(seconds: 3));
+      while (wire.calls('PostPublish').isEmpty || cubit.state.isLoading) {
+        if (DateTime.now().isAfter(deadline)) {
+          fail('The picker did not submit the selected recipient');
+        }
+        await tester.pump(const Duration(milliseconds: 25));
+        await Future<void>.delayed(const Duration(milliseconds: 25));
+      }
+      await tester.pumpAndSettle(const Duration(milliseconds: 25));
+      final submitted = wire.calls('PostPublish').single.variables;
+      expect(submitted['body'], body);
+      expect(submitted['recipientIds'], [_recipients.first]);
+      expect(find.byType(ForwardRecipientPicker), findsOneWidget);
+      expect(find.text('Отправить (1)'), findsOneWidget);
+      expect(forward.state.selectedIds, {_recipients.first});
+      final localized = lookupL10n(
+        const Locale('ru'),
+      ).beaconDescriptionTooLong(2048);
+      final errorCount = find.text(localized).evaluate().length;
+      await tester.tap(find.byIcon(Icons.arrow_back));
+      await tester.pump();
+      expect(
+        tester
+            .widget<EditableText>(find.byType(EditableText).first)
+            .controller
+            .text,
+        body,
+      );
+      // Retry the same draft. A lifecycle flush after publication must not
+      // send another draft create or update.
+      wire.refusePublication = false;
+      await tester.tap(next);
+      await cubit.flushPostDraft().timeout(const Duration(seconds: 3));
+      await tester.pump();
+      await _reveal(tester, send);
+      await tester.tap(send);
+      final publishDeadline = DateTime.now().add(const Duration(seconds: 3));
+      while (!cubit.state.isLive) {
+        if (DateTime.now().isAfter(publishDeadline)) {
+          fail('Retry did not publish the saved draft');
+        }
+        await tester.pump(const Duration(milliseconds: 25));
+        await Future<void>.delayed(const Duration(milliseconds: 25));
+      }
+      final publishes = wire.calls('PostPublish');
+      expect(publishes, hasLength(2));
+      expect(publishes.last.variables, submitted);
+      int writes() =>
+          wire.calls('BeaconCreate').length +
+          wire.calls('PostUpdateDraft').length;
+      final writesAfterPublish = writes();
+      await cubit.flushPostDraft().timeout(const Duration(seconds: 3));
+      expect(writes(), writesAfterPublish);
+      expect(
+        errorCount,
+        1,
+        reason: 'the server refusal is shown on Recipients',
+      );
+    });
+  });
+
   group('Post draft autosave through the real transport', () {
     testWidgets('typing saves only the final body after a 1.5 second pause', (
       tester,
     ) async {
       await withServerPostComposer(tester, (cubit, forward, wire) async {
-        final field = find.byKey(PostCreateScreen.textFieldKey);
-        for (final text in ['h', 'he']) {
-          await tester.enterText(field, text);
-          await Future<void>.delayed(const Duration(milliseconds: 70));
-        }
-        await tester.enterText(field, 'hello world');
-        // Start at completion of the final text input, never before it or
-        // before an artificial inter-keystroke delay.
-        final lastInputAt = wire.clock.elapsed;
-        await (() async {
-          while (wire.clock.elapsed - lastInputAt <
-              const Duration(milliseconds: 1500)) {
-            expect(
-              wire.calls('PostUpdateDraft'),
-              isEmpty,
-              reason:
-                  'no save during the first 1.5 seconds after the final input',
-            );
-            await Future<void>.delayed(const Duration(milliseconds: 5));
+        final clock = FakeAsync();
+        final realZone = Zone.current;
+        // Virtualize timers created by text input, but run their callbacks
+        // in the real-async harness so Ferry can deliver the save response.
+        final editZone = realZone.fork(
+          specification: ZoneSpecification(
+            createTimer: (_, _, _, delay, callback) => clock.run(
+              (_) => Timer(delay, () => realZone.run(callback)),
+            ),
+          ),
+        );
+        await tester.showKeyboard(find.byKey(PostCreateScreen.textFieldKey));
+        for (final text in ['h', 'he', 'hello world']) {
+          editZone.run(() => tester.testTextInput.enterText(text));
+          expect(cubit.state.description, text);
+          if (text != 'hello world') {
+            clock.elapse(const Duration(milliseconds: 70));
           }
-          await Future<void>.delayed(const Duration(milliseconds: 120));
-          _expectUpdate(wire, body: 'hello world', since: lastInputAt);
-        })().timeout(const Duration(milliseconds: 1800));
+        }
+        clock.elapse(const Duration(milliseconds: 1499));
+        await tester.idle();
+        expect(
+          cubit.state.isAutosaving,
+          isFalse,
+          reason: 'the save must not start before the full debounce',
+        );
+        expect(
+          wire.calls('PostUpdateDraft'),
+          isEmpty,
+          reason: 'each edit must restart the full 1.5 second debounce',
+        );
+        clock.elapse(const Duration(milliseconds: 1));
+        await tester.idle();
+        expect(
+          cubit.state.isAutosaving || !cubit.hasUnpersistedEdits,
+          isTrue,
+          reason: 'the save must start at the debounce boundary',
+        );
+        if (cubit.hasUnpersistedEdits) {
+          await cubit.stream
+              .firstWhere((_) => !cubit.hasUnpersistedEdits)
+              .timeout(const Duration(seconds: 3));
+        }
+        _expectUpdate(wire, body: 'hello world');
+        clock.elapse(const Duration(milliseconds: 120));
+        await tester.idle();
+        expect(wire.calls('PostUpdateDraft'), hasLength(1));
         expect(wire.calls('BeaconCreate'), isEmpty);
       });
     });

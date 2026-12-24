@@ -9,11 +9,13 @@ import 'package:tentura_root/domain/entity/beacon_parent_reference.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'package:tentura/data/repository/image_repository.dart';
-import 'package:tentura/design_system/tentura_theme.dart';
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/port/beacon_write_port.dart';
 import 'package:tentura/domain/use_case/beacon_hierarchy_case.dart';
+import 'package:tentura/features/beacon/data/repository/beacon_hierarchy_repository.dart';
+import 'package:tentura/features/beacon/domain/port/beacon_hierarchy_repository_port.dart';
 import 'package:tentura/features/beacon_threads/ui/bloc/beacon_hierarchy_cubit.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/beacon_child_request_card.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_child_requests_section.dart';
@@ -22,9 +24,13 @@ import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_cubit.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_now_surface.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/widget/beacon_identity_tile.dart';
 
 import '../../domain/use_case/fake_beacon_hierarchy_ports.dart';
 import '../../support/beacon_create_case_factory.dart';
+import '../../support/notice_expectations.dart';
+import '../../support/phone_surface.dart';
+import '../../support/remote_wire_harness.dart';
 
 class _NoopBeaconWritePort implements BeaconWritePort {
   @override
@@ -36,7 +42,7 @@ class _NoopImageRepo implements ImageRepository {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-BeaconHierarchyCase _hierarchyCase(FakeBeaconHierarchyRepositoryPort port) =>
+BeaconHierarchyCase _hierarchyCase(BeaconHierarchyRepositoryPort port) =>
     buildBeaconHierarchyCaseForTest(
       port,
       createCase: buildBeaconCreateCase(
@@ -51,18 +57,17 @@ BeaconHierarchySummary _summary({
   String id = 'child-1',
   String title = 'Child title',
   bool tombstone = false,
-}) =>
-    BeaconHierarchySummary(
-      beaconId: id,
-      title: title,
-      status: BeaconStatus.open,
-      publishedAt: DateTime.utc(2026, 1, 1),
-      isTombstone: tombstone,
-      owner: const BeaconHierarchyOwnerSummary(
-        id: 'owner-1',
-        displayName: 'Owner',
-      ),
-    );
+}) => BeaconHierarchySummary(
+  beaconId: id,
+  title: title,
+  status: BeaconStatus.open,
+  publishedAt: DateTime.utc(2026, 1, 1),
+  isTombstone: tombstone,
+  owner: const BeaconHierarchyOwnerSummary(
+    id: 'owner-1',
+    displayName: 'Owner',
+  ),
+);
 
 BeaconViewState _beaconState({bool terminal = false}) {
   final now = DateTime.utc(2026, 1, 1);
@@ -76,11 +81,14 @@ BeaconViewState _beaconState({bool terminal = false}) {
       status: terminal ? BeaconStatus.closed : BeaconStatus.open,
     ),
     myProfile: const Profile(id: 'auth', displayName: 'Author'),
+    offersRead: BeaconContextSlice.loadedEmpty,
+    membershipRead: BeaconContextSlice.loadedEmpty,
     roomParticipantsLoaded: true,
   );
 }
 
-class _FakeBeaconViewCubit extends Cubit<BeaconViewState> implements BeaconViewCubit {
+class _FakeBeaconViewCubit extends Cubit<BeaconViewState>
+    implements BeaconViewCubit {
   _FakeBeaconViewCubit(BeaconViewState initial) : super(initial);
 
   @override
@@ -111,6 +119,92 @@ Widget _wrap({
 }
 
 void main() {
+  testWidgets(
+    'a failed child group shows a danger shared notice and Retry reloads only that group',
+    (tester) async {
+      await usePhoneSurface(tester);
+      final sent = <WireSent>[];
+      var failedOnce = false;
+      await withRemoteWire(
+        const {
+          'BeaconHierarchyCapabilities': {
+            '__typename': 'query_root',
+            'beaconHierarchyCapabilities': {
+              '__typename': 'v2_BeaconHierarchyCapabilities',
+              'canListChildren': true,
+              'canCreateChild': true,
+              'denialCode': null,
+            },
+          },
+          'BeaconChildren': {
+            '__typename': 'query_root',
+            'beaconChildren': {
+              '__typename': 'v2_BeaconHierarchyPage',
+              'nextCursor': null,
+              'summaries': <Object>[],
+            },
+          },
+        },
+        sent,
+        errorFor: (request) {
+          if (request.operationName != 'BeaconChildren' ||
+              request.variables['group'] != 'active' ||
+              failedOnce) {
+            return null;
+          }
+          failedOnce = true;
+          return {'message': 'The child list could not be loaded'};
+        },
+        (remote) async {
+          final cubit = BeaconHierarchyCubit(
+            beaconId: 'parent-1',
+            hierarchyCase: _hierarchyCase(BeaconHierarchyRepository(remote)),
+          );
+          addTearDown(cubit.close);
+          await tester.runAsync(cubit.load);
+          await tester.pumpWidget(
+            _wrap(
+              hierarchyCubit: cubit,
+              child: BeaconChildRequestsSection(beaconState: _beaconState()),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          final l10n = lookupL10n(const Locale('en'));
+          final message = find.text(l10n.beaconViewLoadErrorBody);
+          final retry = find.text(l10n.myWorkRetry);
+          expect(message, findsOneWidget);
+          expectNoticeMessageSemantics(l10n.beaconViewLoadErrorBody);
+          expectNoticeActionSemantics(tester, retry);
+          final start = sent.length;
+          await tester.runAsync(() async {
+            final recovered = cubit.stream.firstWhere(
+              (s) => !s.active.loading && s.active.error == null,
+            );
+            await tester.tap(retry);
+            await recovered.timeout(const Duration(seconds: 5));
+          });
+          expect(
+            sent
+                .skip(start)
+                .map((r) => (r.operationName, r.variables['group'])),
+            [('BeaconChildren', 'active')],
+          );
+          // Inspect the failure frame before pumping the successful retry state.
+          final notice = expectWrappedNotice(
+            tester,
+            message: message,
+            wrapper: null,
+            tone: TenturaTone.danger,
+          );
+          expect(find.descendant(of: notice, matching: retry), findsOneWidget);
+          await tester.pumpAndSettle();
+          expect(message, findsNothing);
+        },
+      );
+    },
+  );
+
   testWidgets('empty eligible parent shows empty copy and create action', (
     tester,
   ) async {
@@ -130,10 +224,96 @@ void main() {
     await tester.pumpAndSettle();
 
     final l10n = await L10n.delegate.load(const Locale('en'));
-    expect(find.text(l10n.beaconChildRequestsEmpty), findsOneWidget);
-    expect(find.text(l10n.beaconCreateChildRequest), findsOneWidget);
+    expect(
+      find.text(
+        '${l10n.beaconChildRequestsTitle} · ${l10n.requestChildRequestsNone}',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text(l10n.requestChildRequestsCreate), findsOneWidget);
     expect(find.text(l10n.beaconChildRequestsDeletedTitle), findsNothing);
   });
+
+  testWidgets(
+    'child cards retain the title, 40px tile, status and description',
+    (
+      tester,
+    ) async {
+      await usePhoneSurface(tester);
+      final cubit = BeaconHierarchyCubit(
+        beaconId: 'parent-1',
+        hierarchyCase: _hierarchyCase(
+          FakeBeaconHierarchyRepositoryPort(
+            capabilities: const BeaconHierarchyCapabilities(
+              canListChildren: true,
+              canCreateChild: false,
+            ),
+            childrenByGroup: {
+              BeaconHierarchyChildGroup.active: BeaconHierarchyPage(
+                summaries: [
+                  BeaconHierarchySummary(
+                    beaconId: 'child-ladder',
+                    isTombstone: false,
+                    title: 'Find a ladder',
+                    description: 'Ask the neighbours first.',
+                    status: BeaconStatus.open,
+                    publishedAt: DateTime.utc(2026),
+                  ),
+                ],
+              ),
+            },
+          ),
+        ),
+      );
+      addTearDown(cubit.close);
+      await tester.pumpWidget(
+        _wrap(
+          hierarchyCubit: cubit,
+          child: BeaconChildRequestsSection(beaconState: _beaconState()),
+        ),
+      );
+      await cubit.load();
+      await tester.pumpAndSettle();
+
+      final card = find.byType(BeaconChildRequestCard);
+      expect(card, findsOneWidget);
+      final title = find.descendant(
+        of: card,
+        matching: find.text('Find a ladder'),
+      );
+      final status = find.descendant(
+        of: card,
+        matching: find.text('Open', findRichText: true),
+      );
+      final glyph = find.descendant(
+        of: card,
+        matching: find.byType(BeaconIdentityNeutralGlyph),
+      );
+      expect(title, findsOneWidget);
+      expect(status, findsOneWidget);
+      expect(glyph, findsOneWidget);
+      final theme = Theme.of(tester.element(title));
+      expect(
+        tester.widget<Text>(title).style,
+        theme.textTheme.titleSmall!.copyWith(
+          color: theme.colorScheme.onSurface,
+        ),
+      );
+      expect(tester.getSize(glyph), const Size.square(40));
+      expect(
+        tester.getTopLeft(status).dy,
+        greaterThanOrEqualTo(tester.getBottomLeft(title).dy),
+      );
+      expect(
+        find.descendant(
+          of: card,
+          matching: find.text('Ask the neighbours first.'),
+        ),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('terminal parent hides create action but lists children', (
     tester,
@@ -223,9 +403,15 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text(l10n.beaconDeletedChild), findsOneWidget);
-    expect(tester.widget<BeaconChildRequestCard>(
-      find.byType(BeaconChildRequestCard),
-    ).summary.isTombstone, isTrue);
+    expect(
+      tester
+          .widget<BeaconChildRequestCard>(
+            find.byType(BeaconChildRequestCard),
+          )
+          .summary
+          .isTombstone,
+      isTrue,
+    );
   });
 
   testWidgets('parent link states render expected copy', (tester) async {

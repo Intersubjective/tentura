@@ -12,7 +12,6 @@ import '../../domain/use_case/beacon_plan_case.dart';
 import '../bloc/plan_edit_cubit.dart';
 import '../util/plan_presenter.dart';
 import '../widget/plan_step_edit_sheet.dart';
-import '../widget/plan_step_row.dart';
 
 /// The plan editor: draft steps (reorder, add, edit, delete), an optional
 /// comment and «Сохранить». Nothing is visible to others until saved.
@@ -244,9 +243,11 @@ class PlanEditScreen extends StatelessWidget {
                                 );
                               }
                               if (item is! PlanEditStep) {
-                                return PlanDayHeader(
+                                final day = (item as PlanListDay).day;
+                                return TenturaSectionHeader(
                                   key: ValueKey('day-$i'),
-                                  day: (item as PlanListDay).day,
+                                  label: planDayLabel(day, l10n.localeName),
+                                  inset: true,
                                 );
                               }
                               final step = item.step;

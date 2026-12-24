@@ -13,6 +13,7 @@ class SharedPhantomContextPanel extends StatelessWidget {
     required this.cubit,
     required this.onChanged,
     required this.onClose,
+    this.ties,
     super.key,
   });
 
@@ -20,6 +21,7 @@ class SharedPhantomContextPanel extends StatelessWidget {
   final ConstellationCubit cubit;
   final Future<void> Function() onChanged;
   final VoidCallback onClose;
+  final Widget? ties;
 
   @override
   Widget build(BuildContext context) {
@@ -39,20 +41,10 @@ class SharedPhantomContextPanel extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    person.displayName,
-                    style: theme.textTheme.titleMedium,
-                  ),
-                ),
-                IconButton(
-                  tooltip: l10n.buttonClose,
-                  onPressed: onClose,
-                  icon: const Icon(Icons.close),
-                ),
-              ],
+            TenturaSheetHeader(
+              title: person.displayName,
+              padding: EdgeInsets.zero,
+              onClose: onClose,
             ),
             TenturaStatusText(l10n.constellationPhantomStatus, maxLines: null),
             TenturaStatusText(
@@ -62,6 +54,7 @@ class SharedPhantomContextPanel extends StatelessWidget {
               ),
               maxLines: null,
             ),
+            ?ties,
             SizedBox(height: tt.sectionGap),
             OutlinedButton(
               onPressed: () => context.read<ScreenCubit>().showComplaint(

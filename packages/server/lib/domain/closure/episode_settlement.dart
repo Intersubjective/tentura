@@ -47,6 +47,7 @@ final class SettlementResult {
   final Map<String, double> silent;
   final Map<String, ClosureBand> band;
   final double lost;
+  /// Eligible subjects only. Evidence also requires an explicit selection.
   final Set<String> closeAck;
 }
 

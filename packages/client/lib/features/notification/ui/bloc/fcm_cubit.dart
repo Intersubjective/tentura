@@ -46,11 +46,12 @@ class FcmCubit extends Cubit<FcmState> with WidgetsBindingObserver {
       },
       cancelOnError: false,
     );
-    _currentAccountChangesSubscription =
-        _authCase.currentAccountChanges().listen(
-      _onAccountChanges,
-      cancelOnError: false,
-    );
+    _currentAccountChangesSubscription = _authCase
+        .currentAccountChanges()
+        .listen(
+          _onAccountChanges,
+          cancelOnError: false,
+        );
   }
 
   final FcmCase _fcmCase;
@@ -67,11 +68,8 @@ class FcmCubit extends Cubit<FcmState> with WidgetsBindingObserver {
 
   Timer? _coldStartRetryTimer;
 
-  /// Native apps keep asking on account load (iOS gets a quiet provisional
-  /// grant that way). On web a browser prompt must come from a user gesture:
-  /// Firefox and Safari refuse one on page load, and Chrome penalises sites
-  /// that ask unprompted. There the in-app banner asks instead, through
-  /// [requestPermissionFromUser].
+  /// Native can request permission during account load only for a device
+  /// that already opted in. Web still needs a gesture to show its prompt.
   @visibleForTesting
   static bool? debugAsksOnLoad;
 
@@ -93,7 +91,8 @@ class FcmCubit extends Cubit<FcmState> with WidgetsBindingObserver {
           // The person may have changed the permission in the browser's site
           // settings while away. Firebase's getToken() asks for permission
           // itself when nobody has answered yet, so never call it then.
-          if (!await _refreshPermissionStatus()) {
+          if (!await _fcmCase.isPushEnabled() ||
+              !await _refreshPermissionStatus()) {
             return;
           }
           await _syncToken(accountId: _activeAccountId);
@@ -124,6 +123,25 @@ class FcmCubit extends Cubit<FcmState> with WidgetsBindingObserver {
 
   /// Asks for notification permission. Call it straight from a tap handler:
   /// browsers only show their prompt inside a user gesture.
+  Future<void> setPushEnabled(bool enabled) async {
+    if (enabled) {
+      await requestPermissionFromUser();
+      return;
+    }
+    _visibilityResyncTimer?.cancel();
+    _coldStartRetryTimer?.cancel();
+    await _fcmCase.setPushEnabled(false);
+    if (isClosed) return;
+    emit(
+      state.copyWith(
+        pushEnabled: false,
+        appId: '',
+        token: null,
+        permissions: const NotificationPermissions(),
+      ),
+    );
+  }
+
   Future<void> requestPermissionFromUser() async {
     // Called through unawaited(...) from tap handlers: a plugin error must not
     // escape as an uncaught zone error. Re-read the status so the prompt
@@ -131,6 +149,9 @@ class FcmCubit extends Cubit<FcmState> with WidgetsBindingObserver {
     final NotificationPermissions permissions;
     final NotificationPermissionStatus status;
     try {
+      await _fcmCase.setPushEnabled(true);
+      if (isClosed) return;
+      emit(state.copyWith(pushEnabled: true));
       permissions = await _fcmCase.requestPermission();
       status = permissions.authorized
           ? NotificationPermissionStatus.granted
@@ -206,7 +227,12 @@ class FcmCubit extends Cubit<FcmState> with WidgetsBindingObserver {
 
     emit(state.copyWith(status: StateStatus.isLoading));
     try {
-      if (!_asksOnLoad && !await _refreshPermissionStatus()) {
+      final enabled = await _fcmCase.isPushEnabled();
+      if (isClosed || _activeAccountId != accountId) return;
+      emit(state.copyWith(pushEnabled: enabled));
+      final canSync =
+          enabled && _asksOnLoad || await _refreshPermissionStatus() && enabled;
+      if (!canSync || isClosed || _activeAccountId != accountId) {
         // Not granted (yet): leave the asking to the in-app prompt.
         if (!isClosed) {
           emit(state.copyWith(status: const StateIsSuccess()));
@@ -258,15 +284,8 @@ class FcmCubit extends Cubit<FcmState> with WidgetsBindingObserver {
     return granted;
   }
 
-  /// This cubit runs its first sync as soon as the account stream emits —
-  /// on web, that can race the Firebase messaging service worker
-  /// registration in index.html, which is deferred to `window.load` and
-  /// entirely unsynchronized with the Dart app's own boot. When that race
-  /// is lost, `getToken()` comes back empty and there's simply no token to
-  /// register yet (confirmed live: App ID stayed unset until a manual
-  /// "Force re-register" — by then the service worker had long finished —
-  /// succeeded outright). One short delayed retry self-heals this without
-  /// making the user find that button.
+  /// A newly enabled device can briefly have no token while the SDK and
+  /// its service worker come up. Retry once without prompting again.
   void _scheduleColdStartRetry(String accountId) {
     _coldStartRetryTimer?.cancel();
     _coldStartRetryTimer = Timer(const Duration(seconds: 3), () {
@@ -284,15 +303,17 @@ class FcmCubit extends Cubit<FcmState> with WidgetsBindingObserver {
 
   //
   //
-  /// Returns false when there's simply no platform token yet (e.g. the
-  /// service worker registration in index.html — deferred to `window.load`,
-  /// unsynchronized with this cubit's own boot — hasn't completed yet), as
-  /// opposed to throwing, which means a real registration attempt failed.
+  /// Returns false when there is no platform token yet.
   Future<bool> _syncToken({
     required String accountId,
     String? token,
     bool forceRegister = false,
   }) async {
+    if (!await _fcmCase.isPushEnabled() ||
+        isClosed ||
+        _activeAccountId != accountId) {
+      return true;
+    }
     fcmLog(
       'FcmCubit: sync start platform=$platformName '
       'incoming=${fcmTokenFingerprint(token)} force=$forceRegister',
@@ -306,6 +327,11 @@ class FcmCubit extends Cubit<FcmState> with WidgetsBindingObserver {
       );
       if (appId == null) {
         return false;
+      }
+      if (isClosed ||
+          _activeAccountId != accountId ||
+          !await _fcmCase.isPushEnabled()) {
+        return true;
       }
       final resolved = token ?? state.token;
       fcmLog(

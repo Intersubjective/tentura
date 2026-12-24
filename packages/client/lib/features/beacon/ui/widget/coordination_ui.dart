@@ -1,4 +1,3 @@
-import 'dart:convert' show jsonDecode;
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'package:flutter/material.dart';
@@ -6,15 +5,18 @@ import 'package:flutter/material.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/capability/capability_tag.dart';
 import 'package:tentura/domain/entity/coordination_response_type.dart';
+import 'package:tentura/domain/entity/help_offer_type_slugs.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/capability_tag_presenter.dart';
+
+export 'package:tentura/domain/entity/help_offer_type_slugs.dart';
 
 // --- Semantic colors (on neutral [ColorScheme.surface] / body text) ------------
 //
 // Beacon coordination (beacon.coordination_status):
 //   neutral                  -> onSurfaceVariant  (idle)
 //   moreOrDifferentHelpNeeded -> error             (gap)
-//   enoughHelpOffered     -> tertiary           (satisfied)
+//   enoughHelpOffered        -> good             (satisfied)
 //
 // Per-help-offer author reaction (response_type) — prefer [coordinationResponseInkColor]:
 //   useful                  -> good (green)
@@ -66,7 +68,7 @@ Color coordinationStatusOnSurfaceColor(
 ) => switch (s) {
   BeaconStatus.open => scheme.onSurfaceVariant,
   BeaconStatus.needsMoreHelp => scheme.error,
-  BeaconStatus.enoughHelp => scheme.tertiary,
+  BeaconStatus.enoughHelp => _schemeSuccessTokens(scheme).good,
   _ => scheme.onSurfaceVariant,
 };
 
@@ -74,8 +76,8 @@ Color coordinationResponseOnSurfaceColor(
   ColorScheme scheme,
   CoordinationResponseType r,
 ) => switch (r) {
-  CoordinationResponseType.useful => scheme.tertiary,
-  CoordinationResponseType.overlapping => scheme.secondary,
+  CoordinationResponseType.useful => _schemeSuccessTokens(scheme).good,
+  CoordinationResponseType.overlapping => scheme.primary,
   CoordinationResponseType.needDifferentSkill => scheme.onSurfaceVariant,
   CoordinationResponseType.needCoordination => scheme.onSurfaceVariant,
   CoordinationResponseType.notSuitable => scheme.onSurfaceVariant,
@@ -108,53 +110,30 @@ Color coordinationResponseOnSurfaceColor(
   ),
 };
 
-/// Tinted pill fill using [ColorScheme] containers (legacy).
+/// Fill and ink for legacy coordination pills.
 ({Color bg, Color fg}) coordinationResponseColor(
   ColorScheme scheme,
   CoordinationResponseType r,
-) => switch (r) {
-  CoordinationResponseType.useful => (
-    bg: scheme.tertiaryContainer,
-    fg: scheme.onTertiaryContainer,
-  ),
-  CoordinationResponseType.overlapping => (
-    bg: scheme.secondaryContainer,
-    fg: scheme.onSecondaryContainer,
-  ),
-  CoordinationResponseType.needDifferentSkill => (
-    bg: scheme.surfaceContainerHighest,
-    fg: scheme.onSurfaceVariant,
-  ),
-  CoordinationResponseType.needCoordination => (
-    bg: scheme.surfaceContainerHighest,
-    fg: scheme.onSurfaceVariant,
-  ),
-  CoordinationResponseType.notSuitable => (
-    bg: scheme.surfaceContainerHighest,
-    fg: scheme.onSurfaceVariant,
-  ),
-};
-
-/// Parses `beacon_help_offers.help_type`: a single slug, or JSON array (server
-/// stores jsonEncode of selected slugs; see server HelpOfferRepository).
-List<String> helpOfferTypeSlugs(String? wire) {
-  final t = wire?.trim() ?? '';
-  if (t.isEmpty) return [];
-  if (t.startsWith('[')) {
-    try {
-      final decoded = jsonDecode(t);
-      if (decoded is List) {
-        return decoded
-            .map((e) => '$e'.trim())
-            .where((s) => s.isNotEmpty)
-            .toList();
-      }
-    } on Object {
-      // Malformed JSON; fall through to single slug.
-    }
+) {
+  switch (r) {
+    case CoordinationResponseType.useful:
+      final tokens = _schemeSuccessTokens(scheme);
+      return (bg: tokens.goodContainer, fg: tokens.onGoodContainer);
+    case CoordinationResponseType.overlapping:
+      return (bg: scheme.primaryContainer, fg: scheme.onPrimaryContainer);
+    case CoordinationResponseType.needDifferentSkill:
+    case CoordinationResponseType.needCoordination:
+    case CoordinationResponseType.notSuitable:
+      return (bg: scheme.surfaceContainerHighest, fg: scheme.onSurfaceVariant);
   }
-  return [t];
 }
+
+// The legacy helpers receive only a ColorScheme. Use its brightness to
+// select the matching success tokens from the design system.
+TenturaTokens _schemeSuccessTokens(ColorScheme scheme) =>
+    scheme.brightness == Brightness.dark
+    ? TenturaTokens.dark
+    : TenturaTokens.light;
 
 String? helpTypeLabel(L10n l10n, String? wireKey) {
   if (wireKey == null || wireKey.isEmpty) return null;

@@ -1,4 +1,4 @@
-@Tags(['pg', 'multi-connection'])
+@Tags(['pg', 'multi-connection', 'timing'])
 @Timeout(Duration(minutes: 3))
 library;
 

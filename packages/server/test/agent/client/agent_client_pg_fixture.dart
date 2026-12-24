@@ -12,9 +12,11 @@ final agentClientTestOrigin = Uri.parse('https://tentura.test');
 
 Future<Connection> setUpAgentClientDatabase(
   DisposablePgTarget target, {
+  Uri? serverUri,
   bool? agentApiEnabled = true,
   bool? isNeedInvite,
   int? maxConnectionCount,
+  int? factCopyRateMax,
   bool captureOutgoingEmail = false,
   String? googleClientId,
   String? googleClientSecret,
@@ -34,9 +36,11 @@ Future<Connection> setUpAgentClientDatabase(
   });
   await configureAgentClientTestDependencies(
     target.databaseEnv,
+    serverUri: serverUri,
     agentApiEnabled: agentApiEnabled,
     isNeedInvite: isNeedInvite,
     maxConnectionCount: maxConnectionCount,
+    factCopyRateMax: factCopyRateMax,
     captureOutgoingEmail: captureOutgoingEmail,
     googleClientId: googleClientId,
     googleClientSecret: googleClientSecret,
@@ -48,21 +52,24 @@ Future<Connection> setUpAgentClientDatabase(
 
 Future<void> configureAgentClientTestDependencies(
   Env db, {
+  Uri? serverUri,
   bool? agentApiEnabled = true,
   bool? isNeedInvite,
   int? maxConnectionCount,
+  int? factCopyRateMax,
   bool captureOutgoingEmail = false,
   String? googleClientId,
   String? googleClientSecret,
   bool? oauthPreloadEnabled,
   String? contactMatchHmacKeys,
 }) async {
+  final uri = serverUri ?? agentClientTestOrigin;
   await configureDependencies(
     Env(
       environment: Environment.dev,
       agentApiEnabled: agentApiEnabled,
-      serverUri: agentClientTestOrigin,
-      publicOrigin: agentClientTestOrigin.origin,
+      serverUri: uri,
+      publicOrigin: uri.origin,
       publicKey: Env.kJwtPublicKey,
       privateKey: Env.kJwtPrivateKey,
       pgHost: db.pgHost,
@@ -74,6 +81,7 @@ Future<void> configureAgentClientTestDependencies(
       contactMatchHmacKeys: contactMatchHmacKeys,
       isNeedInvite: isNeedInvite,
       maxConnectionCount: maxConnectionCount ?? testPoolSizeOverride(),
+      factCopyRateMax: factCopyRateMax,
       constellationDbMaxConcurrent: db.constellationDbMaxConcurrent,
       googleClientId: googleClientId,
       googleClientSecret: googleClientSecret,

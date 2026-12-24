@@ -14,6 +14,7 @@ import 'package:tentura/features/credentials/ui/bloc/credentials_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/util/ui_utils.dart' as dates;
 
 import '../auth/auth_test_helpers.dart';
 
@@ -51,8 +52,9 @@ class _TestRouter extends RootStackRouter {
 
 Future<void> _pumpScreen(
   WidgetTester tester,
-  List<CredentialEntity> credentials,
-) async {
+  List<CredentialEntity> credentials, {
+  Locale locale = const Locale('en'),
+}) async {
   await tester.binding.setSurfaceSize(const Size(400, 1000));
   addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -69,7 +71,7 @@ Future<void> _pumpScreen(
   addTearDown(router.dispose);
   await tester.pumpWidget(
     MaterialApp.router(
-      locale: const Locale('en'),
+      locale: locale,
       theme: TenturaTheme.light(),
       localizationsDelegates: L10n.localizationsDelegates,
       supportedLocales: L10n.supportedLocales,
@@ -86,6 +88,28 @@ const _chromeUa =
     '(KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36';
 
 void main() {
+  for (final language in ['en', 'ru']) {
+    testWidgets(
+      'credential date copy keeps the year on older credentials ($language)',
+      (tester) async {
+        final created = DateTime(DateTime.now().year - 2, 12, 31, 23, 59);
+        await _pumpScreen(tester, [
+          CredentialEntity(
+            id: 'email-1',
+            type: CredentialTypes.emailOtp,
+            identifier: 'person@example.test',
+            createdAt: created.toUtc(),
+          ),
+        ], locale: Locale(language));
+        final label = dates.formatDateWithYear(
+          created.toUtc(),
+          locale: language,
+        );
+        expect(find.text('person@example.test · $label'), findsOneWidget);
+      },
+    );
+  }
+
   group('deviceLabelFromUserAgent', () {
     test('names the browser and the OS', () {
       expect(deviceLabelFromUserAgent(_chromeUa), 'Chrome on Linux');

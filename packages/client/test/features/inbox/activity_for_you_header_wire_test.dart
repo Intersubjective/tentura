@@ -2,14 +2,22 @@
 // Ferry → AttentionRepository → pinned-zone predicate (no For you header
 // when offers and pins are empty).
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/data/repository/attention_repository.dart';
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/attention/entity/attention_feed.dart';
 import 'package:tentura/features/inbox/ui/bloc/activity_offers_state.dart';
 import 'package:tentura/features/inbox/ui/widget/activity_for_you_header_count.dart';
 
+import 'package:tentura/features/inbox/ui/widget/request_attention_card.dart';
+import 'package:tentura/features/updates/ui/widget/updates_feed_pane.dart';
+import 'package:tentura/ui/test_ids.dart';
+
 import '../../support/remote_wire_harness.dart';
+import 'activity_stream_test_support.dart';
+import 'inbox_case_test.dart' show FakeInboxRepository;
 
 Map<String, dynamic> _wireStreamReceipt(int i) => {
   '__typename': 'v2_AttentionReceipt',
@@ -86,7 +94,142 @@ const _emptyOffers = {
   },
 };
 
+Map<String, dynamic> _wireInviteReceipt(int i, DateTime now) => {
+  ..._wireStreamReceipt(i),
+  'id': 'Ninvite00000$i',
+  'category': 'social',
+  'kind': 'inviteAccepted',
+  'priority': 'normal',
+  'title': 'New member accepted your invite',
+  'actionUrl': '/#/',
+  'createdAt': now.subtract(Duration(hours: i + 1)).toUtc().toIso8601String(),
+  'beaconId': null,
+  'actorUserId': 'Uinvitee0000$i',
+  'targetEntityId': 'Uinvitee0000$i',
+  'sourceEventKey': 'invite:Uinvitee0000$i',
+  'destinationKind': 'profile',
+  'presentationKey': 'invite_accepted',
+  'presentationPayloadJson': '{"inviteOrigin":"new_account"}',
+  'beaconAuthorId': null,
+  'beaconAuthorName': null,
+  'beaconTitle': null,
+  'beaconKind': null,
+};
+
 void main() {
+  testWidgets('wire offers and pending joiners render a For you count of two', (
+    tester,
+  ) async {
+    final offer = activityTestOffer('Boffer0000001');
+    final at = offer.latestForwardAt.toIso8601String();
+    final now = DateTime.now();
+    final sent = <WireSent>[];
+    await tester.runAsync(
+      () => withRemoteWire(
+        {
+          'ActivityOffersV2': {
+            '__typename': 'query_root',
+            'activityOffers': {
+              '__typename': 'v2_ActivityOfferPage',
+              'totalCount': 1,
+              'nextCursor': null,
+              'items': [
+                {
+                  '__typename': 'v2_ActivityOfferSortRow',
+                  'beaconId': offer.beaconId,
+                  'listPositionAt': at,
+                  'effectiveActivityAt': at,
+                  'latestForwardAt': at,
+                  'unseen': false,
+                  'declinedInvite': false,
+                  'eventTotal': 0,
+                  'eventUnseenCount': 0,
+                  'eventsPreview': <Object?>[],
+                },
+              ],
+            },
+          },
+          'AttentionFeed': _activityFeed([
+            for (var i = 0; i < 3; i++) _wireInviteReceipt(i, now),
+          ]),
+          'AttentionSurfaceSummary': {
+            '__typename': 'query_root',
+            'attentionSurfaceSummary': {
+              '__typename': 'v2_AttentionSurfaceSummary',
+              'unreadTotal': 3,
+              'needsYouTotal': 0,
+              'myDeskDot': false,
+              'myDeskCount': 0,
+              'forYouDot': true,
+              'forYouSweepEligible': false,
+              'forYouReceiptSweepEligible': false,
+            },
+          },
+          'AttentionMarkers': {
+            'attentionMarkers': {'unreadBeaconIds': <String>[]},
+          },
+          'AttentionLiveObligations': {'liveObligationBeacons': <String>[]},
+        },
+        sent,
+        (remote) async {
+          final inbox = FakeInboxRepository()
+            ..inboxItemsByBeacon = {offer.beaconId: offer};
+          final boot = await bootActivityStream(
+            inboxRepo: inbox,
+            attentionRepo: AttentionRepository(remote),
+            accountId: 'Uviewer000001',
+            setup: PendingActivityPromptSetup(),
+          );
+          try {
+            await pumpActivityStream(
+              tester,
+              boot: boot,
+              logicalSize: const Size(800, 900),
+            );
+            expect(
+              sent.map((request) => request.operationName),
+              contains('ActivityOffersV2'),
+            );
+            expect(
+              sent
+                  .where((request) => request.operationName == 'AttentionFeed')
+                  .map((request) => request.variables['surface']),
+              contains('activity'),
+            );
+            expect(
+              boot.offers.state.pageLoadError,
+              isNull,
+              reason: 'wire operations: $sent',
+            );
+            expect(boot.stream.state.refreshError, isNull);
+            expect(find.byType(RequestAttentionCard), findsOneWidget);
+            final batch = find.byType(UpdatesCollapsedInvitePromptRow);
+            expect(batch, findsOneWidget);
+            expect(
+              tester.widget<UpdatesCollapsedInvitePromptRow>(batch).count,
+              3,
+            );
+            expect(tester.takeException(), isNull);
+            final header = find.bySemanticsIdentifier(
+              TestIds.activityForYouHeader,
+            );
+            expect(header, findsOneWidget);
+            final badge = find.descendant(
+              of: header,
+              matching: find.byType(TenturaCountBadge),
+            );
+            expect(
+              find.descendant(of: badge, matching: find.text('2')),
+              findsOneWidget,
+            );
+          } finally {
+            await boot.dispose();
+          }
+        },
+      ),
+    );
+  });
+
   test(
     'wire feed with four stream receipts and no offers is not a pinned zone',
     () async {

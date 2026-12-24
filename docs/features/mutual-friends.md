@@ -58,7 +58,7 @@ Higher bridge score means P is more strongly connected to **both** sides, so the
 ## Design notes
 
 - **On-demand only** — never fetched proactively; no caching; no cubit involvement. The `StatefulWidget` owns the fetch lifecycle so it works identically inside a full screen (where a cubit is present) and inside a dialog (where there is none).
-- **V2 only** — `MutualFriendsFetch` is registered in `_tenturaDirectOperationNames` and resolves against `/api/v2/graphql`, not Hasura.
+- **V2 only** — `MutualFriendsFetch` is sent directly (generated `tentura_direct_operations.dart`) and resolves against `/api/v2/graphql`, not Hasura.
 - **SQL-level intersection** — the entire computation (dual `mr_mutual_scores` calls + INTERSECT + bridge-score sort) is a single `STABLE` PostgreSQL function, keeping the server resolver trivial.
 - **`mr_mutual_scores` column semantics** — for a row `(src, dst)`: `score_value_of_dst` is src→dst (forward from src), `score_value_of_src` is dst→src (forward from dst / reverse from src). This matches the convention used throughout the codebase (e.g. `m0023.dart` inbox provenance).
 - **Overflow display** — reuses `CompactForwarderAvatars` (up to 5 avatars shown, remainder as `+N`).

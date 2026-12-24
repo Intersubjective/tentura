@@ -199,6 +199,6 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 350));
       await search(c, 'ab');
       expect(saved.calls, hasLength(3));
-    });
+    }, tags: ['timing']);
   });
 }

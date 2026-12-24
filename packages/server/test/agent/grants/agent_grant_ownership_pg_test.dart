@@ -28,7 +28,12 @@ Future<void> main() => registerGrantTests('grant_ownership', (fixture) {
     final nonOwner = await harness.humanJwt();
     final owner = await harness.humanJwt(user: otherUser);
     final before = await harness.storedGrant(id);
-    final update = updateGrant(id, [readScope], budget: 50);
+    final update = updateGrant(
+      id,
+      [readScope],
+      version: await harness.grantVersion(owner, id),
+      budget: 50,
+    );
     final revoke = revokeGrant(id);
 
     await harness.expectMutationRefused(nonOwner, update);

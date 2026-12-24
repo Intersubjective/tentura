@@ -1,6 +1,5 @@
-import 'package:intl/intl.dart';
-
 import 'package:tentura/ui/message/action_message_base.dart';
+import 'package:tentura/ui/util/date_format.dart';
 
 /// After "Extend review": the request's new deadline (#380).
 final class ReviewExtendedMessage extends LocalizableMessage {
@@ -16,5 +15,5 @@ final class ReviewExtendedMessage extends LocalizableMessage {
 
   /// Same format as the closure footer's deadline line.
   String _format(String locale) =>
-      DateFormat.MMMd(locale).add_Hm().format(closesAt.toLocal());
+      formatShortDateTime(closesAt, locale: locale);
 }

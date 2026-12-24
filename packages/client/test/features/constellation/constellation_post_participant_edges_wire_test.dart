@@ -25,9 +25,11 @@ import 'package:tentura/features/graph/domain/entity/edge_details.dart';
 import 'package:tentura/ui/test_ids.dart';
 
 import '../../support/constellation_store_fixture.dart';
+import '../../support/field_colour_theme.dart';
 import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
 import 'fixtures/constellation_reference_fixture.dart';
+import 'fixtures/field_edge_paint.dart';
 
 const _viewer = Profile(id: 'Uviewer000001', displayName: 'Anna');
 const _amy = 'Uamy000000001';
@@ -194,6 +196,7 @@ Future<ConstellationCubit> _mountField(
   WidgetTester tester, {
   required Size size,
   Map<String, dynamic>? response,
+  ThemeData? theme,
 }) async {
   final sent = <WireSent>[];
   late ConstellationCubit cubit;
@@ -221,6 +224,7 @@ Future<ConstellationCubit> _mountField(
     cubit,
     size: size,
     locale: const Locale('en'),
+    theme: theme,
     disableAnimations: true,
   );
   await tester.pumpAndSettle();
@@ -425,6 +429,52 @@ int _previewHiddenCount(WidgetTester tester, Key key) {
 }
 
 void main() {
+  for (final theme in [TenturaTheme.light(), TenturaTheme.dark()]) {
+    testWidgets('semantic Field edge roles colour the Post links and draft '
+        'recipients (${theme.brightness.name})', (tester) async {
+      const forward = Color(0xFF995500);
+      const attachment = Color(0xFF8833CC);
+      const draft = Color(0xFFC52A2A);
+      final cubit = await _mountField(
+        tester,
+        size: kPhoneSurface,
+        theme: withFieldColourOverrides(theme, const {
+          #edgeForward: forward,
+          #edgeAttachment: attachment,
+          #edgeDraft: draft,
+        }),
+      );
+      await _tapPost(tester, cubit);
+      final postColours = {
+        for (final id in [
+          'fr:$_post->fp:$_cat#webInside',
+          'fr:$_post->fp:$_dan#webForwarded',
+          'fp:$_bob->fr:$_post#attachment',
+        ])
+          id: fieldEdgeStrokeRgb(tester, cubit, id),
+      };
+
+      cubit.enterComposing(
+        draftCentre: const Offset(40, 40),
+        candidateIds: const {_amy},
+        selectedIds: const {_amy},
+        onToggle: (_) {},
+      );
+      await tester.pumpAndSettle();
+      final draftColour = fieldEdgeStrokeRgb(
+        tester,
+        cubit,
+        'fd:draft->fp:$_amy#draftRecipient',
+      );
+      expect(postColours, {
+        'fr:$_post->fp:$_cat#webInside': forward.toARGB32() & 0x00FFFFFF,
+        'fr:$_post->fp:$_dan#webForwarded': forward.toARGB32() & 0x00FFFFFF,
+        'fp:$_bob->fr:$_post#attachment': attachment.toARGB32() & 0x00FFFFFF,
+      });
+      expect(draftColour, draft.toARGB32() & 0x00FFFFFF);
+    });
+  }
+
   for (final (:name, :size) in [
     (name: 'desktop 1200x800', size: _desktop),
     (name: 'phone 375x667', size: kPhoneSurface),

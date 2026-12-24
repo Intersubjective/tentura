@@ -21,40 +21,12 @@ class ClosedRequestBanner extends StatelessWidget {
     }
 
     final l10n = L10n.of(context)!;
-    final tt = context.tt;
-    final scheme = Theme.of(context).colorScheme;
-
     return Padding(
-      padding: EdgeInsets.only(bottom: tt.cardGap),
-      child: TenturaTechCard(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(
-              Icons.lock_outline,
-              size: tt.iconSize,
-              color: scheme.onSurfaceVariant,
-            ),
-            SizedBox(width: tt.iconTextGap),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TenturaStatusText(
-                    l10n.requestClosedBannerTitle,
-                    maxLines: 2,
-                  ),
-                  SizedBox(height: tt.tightGap),
-                  Text(
-                    l10n.requestClosedBannerBody,
-                    style: TenturaText.bodySmall(scheme.onSurfaceVariant),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
+      padding: EdgeInsets.only(bottom: context.tt.cardGap),
+      child: TenturaNotice.card(
+        icon: Icons.lock_outline,
+        title: l10n.requestClosedBannerTitle,
+        message: l10n.requestClosedBannerBody,
       ),
     );
   }

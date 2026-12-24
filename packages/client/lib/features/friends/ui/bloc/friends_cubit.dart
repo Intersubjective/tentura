@@ -97,7 +97,7 @@ class FriendsCubit extends Cubit<FriendsState> {
       if (!state.firstLoadDone) {
         emit(state.copyWith(loadError: e, status: const StateIsSuccess()));
       } else if (showError) {
-        _effects.emit(ShowError(e));
+        _effects.emit(ShowError(e, onRetry: () => unawaited(fetch())));
         emit(state.copyWith(loadError: null, status: const StateIsSuccess()));
       }
     }

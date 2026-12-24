@@ -12,6 +12,7 @@ import 'package:tentura/ui/util/schedule_date_format.dart';
 import 'package:tentura/ui/widget/tentura_focus_semantics.dart';
 
 import 'child_beacon_preview_loader.dart';
+import 'room_system_line.dart';
 
 /// Hierarchy lifecycle/creation notices in parent Chat.
 ///
@@ -81,8 +82,6 @@ class BeaconHierarchyNotice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
     final tt = context.tt;
 
     if (message.systemMessageKind == BeaconRoomSystemMessageKind.postClosed) {
@@ -148,36 +147,7 @@ class BeaconHierarchyNotice extends StatelessWidget {
         tt.screenHPadding,
         tt.tightGap / 2,
       ),
-      // #415: the line says its text once (the Text below is excluded).
-      child: Semantics(
-        container: true,
-        label: line,
-        excludeSemantics: true,
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.info_outline,
-              size: 14,
-              color: scheme.onSurfaceVariant,
-            ),
-            SizedBox(width: tt.iconTextGap / 2),
-            Flexible(
-              child: Text(
-                line,
-                textAlign: TextAlign.center,
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                  fontWeight: FontWeight.w500,
-                  height: 1.15,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
+      child: RoomSystemLine(text: line, icon: Icons.info_outline),
     );
   }
 }
@@ -246,29 +216,10 @@ class _ChildCreatedCenteredNoticeState
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          Icons.subdirectory_arrow_right_outlined,
-                          size: 14,
-                          color: scheme.onSurfaceVariant,
-                        ),
-                        SizedBox(width: tt.iconTextGap / 2),
-                        Flexible(
-                          child: Text(
-                            line,
-                            textAlign: TextAlign.center,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: scheme.onSurfaceVariant,
-                              fontWeight: FontWeight.w500,
-                              height: 1.15,
-                            ),
-                          ),
-                        ),
-                      ],
+                    RoomSystemLine(
+                      text: line,
+                      icon: Icons.subdirectory_arrow_right_outlined,
+                      maxLines: 2,
                     ),
                     if (title != null) ...[
                       SizedBox(height: tt.tightGap / 2),
@@ -308,8 +259,6 @@ class _CenteredLinkNotice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
     final tt = context.tt;
     final childId = childBeaconId;
     if (childId == null) {
@@ -320,31 +269,7 @@ class _CenteredLinkNotice extends StatelessWidget {
           tt.screenHPadding,
           tt.tightGap,
         ),
-        child: Semantics(
-          container: true,
-          label: line,
-          excludeSemantics: true,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, size: 14, color: scheme.onSurfaceVariant),
-              SizedBox(width: tt.iconTextGap / 2),
-              Flexible(
-                child: Text(
-                  line,
-                  textAlign: TextAlign.center,
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                    fontWeight: FontWeight.w500,
-                    height: 1.15,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
+        child: RoomSystemLine(text: line, icon: icon),
       );
     }
     void openChild() => GetIt.I<AppNavigator>().openBeacon(childId);
@@ -371,26 +296,7 @@ class _CenteredLinkNotice extends StatelessWidget {
               borderRadius: BorderRadius.circular(tt.cardRadius),
               child: Padding(
                 padding: EdgeInsets.symmetric(vertical: tt.tightGap / 2),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(icon, size: 14, color: scheme.onSurfaceVariant),
-                    SizedBox(width: tt.iconTextGap / 2),
-                    Flexible(
-                      child: Text(
-                        line,
-                        textAlign: TextAlign.center,
-                        maxLines: 3,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                          fontWeight: FontWeight.w500,
-                          height: 1.15,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+                child: RoomSystemLine(text: line, icon: icon),
               ),
             ),
           ),

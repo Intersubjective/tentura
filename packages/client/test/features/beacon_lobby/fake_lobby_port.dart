@@ -129,6 +129,17 @@ final class FakeRealtimeSyncPort implements RealtimeSyncPort {
     ),
   );
 
+  void emitCatchUp({
+    RealtimeCatchUpReason reason =
+        RealtimeCatchUpReason.webSocketReconnected,
+  }) => _catchUps.add(
+    RealtimeCatchUp(
+      accountId: 'test',
+      connectionEpoch: 1,
+      reason: reason,
+    ),
+  );
+
   @override
   Stream<RealtimeEntityChange> get entityChanges => _changes.stream;
 

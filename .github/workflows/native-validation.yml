@@ -1,0 +1,23 @@
+name: Native validation
+
+# Dispatch only on reviewed refs. Keep this runner group restricted to this
+# workflow in the owner repository; provision the offline dependencies and
+# read-only TENTURA_ENCODER_DIR outside the checkout on the runner itself.
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  native-fixtures:
+    if: github.repository == 'intersubjective/tentura' && vars.NATIVE_ENCODER_ENABLED == 'true'
+    runs-on:
+      group: statement-encoder
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Offline encoder fixtures
+        run: bash scripts/statement_search/native_encoder.sh
+      - name: Load and infer on the server runtime base
+        run: bash scripts/statement_search/native_linkage.sh

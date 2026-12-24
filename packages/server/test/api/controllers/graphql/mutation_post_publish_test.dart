@@ -55,6 +55,7 @@ class _FakePostCase extends Fake implements PostCase {
     required Stream<Uint8List> bytes,
     String? filename,
     String? mimeType,
+    Future<void> Function(String attachmentId)? beforeCommit,
   }) async {
     calls.add({
       'authorId': authorId,

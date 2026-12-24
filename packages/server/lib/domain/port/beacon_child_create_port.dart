@@ -6,6 +6,8 @@ import 'package:tentura_server/domain/port/beacon_hierarchy_command_port.dart';
 
 /// Nested child create/publish command surface for [BeaconCase] delegation.
 abstract class BeaconChildCreatePort {
+  /// [factIds] are parent facts to bring along: each one the actor may copy
+  /// lands in the child as a copy; any other is skipped.
   Future<BeaconChildCreateResult> createChild({
     required String actorUserId,
     required String parentBeaconId,
@@ -23,6 +25,7 @@ abstract class BeaconChildCreatePort {
     Coordinates? coordinates,
     String? addressLabel,
     required bool draft,
+    List<String> factIds = const [],
   });
 
   /// Budding: the only way to create a child under a Post (Arch §4.2).

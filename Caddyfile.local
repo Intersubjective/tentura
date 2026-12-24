@@ -60,6 +60,11 @@
 		}
 	}
 
+	# Uploaded images use Tentura’s bearer-checked download route.
+	handle /api/v2/images/* {
+		reverse_proxy 127.0.0.1:2080
+	}
+
 	# Private avatar download (authenticated) — must hit Tentura, not the Hasura catch-all below.
 	handle /api/v2/private-avatars {
 		reverse_proxy 127.0.0.1:2080 {
@@ -263,11 +268,35 @@
 		header Cache-Control "no-store"
 	}
 
+	# Public legal documents use the landing root, as in the deployed Caddyfile.
+	handle /privacy {
+		root * {$LOCAL_LANDING_ROOT:./packages/landing}
+		rewrite * /privacy.html
+		file_server
+	}
+	handle /terms/ai-assistants {
+		root * {$LOCAL_LANDING_ROOT:./packages/landing}
+		rewrite * /terms-ai.html
+		file_server
+	}
+	handle /connect-ai-assistant {
+		root * {$LOCAL_LANDING_ROOT:./packages/landing}
+		rewrite * /connect-ai-assistant.html
+		file_server
+	}
+
+	# Locale modules for the public assistant page, even when the app owns /.
+	@assistant_locale_modules path /onboarding.js /analytics.js
+	handle @assistant_locale_modules {
+		root * {$LOCAL_LANDING_ROOT:./packages/landing}
+		file_server
+	}
+
 	# Hot reload: proxy to flutter run --web-port=8888 (default).
 	# Static-only: LOCAL_USE_FLUTTER_PROXY=off → serve packages/client/build/web.
 	@use_flutter {
 		expression "{$LOCAL_USE_FLUTTER_PROXY:}" != "off"
-		not path /api/* /shared/* /firebase-messaging-sw.js /invite/* / /mcp /oauth/* /.well-known/oauth-*
+		not path /api/* /shared/* /firebase-messaging-sw.js /invite/* / /mcp /oauth/* /.well-known/oauth-* /privacy /terms/ai-assistants /connect-ai-assistant
 	}
 	handle @use_flutter {
 		reverse_proxy {$LOCAL_FLUTTER_UPSTREAM:127.0.0.1:8888} {
@@ -291,7 +320,11 @@ http://{$LOCAL_HOST:dev.lvh.me}:{$LOCAL_HTTP_PORT:9080} {
 }
 
 https://{$LOCAL_HOST:dev.lvh.me}:{$LOCAL_HTTPS_PORT:9443} {
-	tls internal
+	tls {
+		issuer internal {
+			{$LOCAL_TLS_INTERNAL_OPTIONS}
+		}
+	}
 	import local_site
 }
 

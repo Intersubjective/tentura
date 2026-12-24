@@ -6,6 +6,7 @@ import 'package:tentura_server/domain/port/user_trust_edge_repository_port.dart'
 import 'package:tentura_server/domain/port/witness_window_port.dart';
 
 import '../database/tentura_db.dart';
+import 'statement_review_delivery_repository.dart';
 
 @Injectable(
   as: UserTrustEdgeRepositoryPort,
@@ -67,16 +68,6 @@ class UserTrustEdgeRepository implements UserTrustEdgeRepositoryPort {
     return previousAmount <= 0 && newAmount > 0 && reverseAmount > 0;
   }
 
-  @override
-  Future<void> forceRefreshStar(String sourceUserId) async {
-    await _db
-        .customSelect(
-          r'SELECT trust_resync_source($1)',
-          variables: [Variable<String>(sourceUserId)],
-        )
-        .getSingle();
-  }
-
   Future<void> _setVoteAmountCore(
     String subjectUserId,
     String objectUserId,
@@ -123,6 +114,9 @@ FOR UPDATE
       r'SELECT public.trust_project_pair($1, $2)',
       [subjectUserId, objectUserId],
     );
+    await StatementReviewDeliveryRepository(
+      _db,
+    ).reconcile([subjectUserId, objectUserId]);
   }
 
   Future<int> _voteAmount({

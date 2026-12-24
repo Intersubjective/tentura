@@ -15,7 +15,7 @@ import '../../ui/effect/fake_ui_effect_port.dart';
 
 // #434: in the When? sheet the segment in use was a pale tint while the
 // others stayed white, so a white segment read as the chosen one; and the
-// date row ("Tap to choose") was not a button for assistive tech.
+// date row ("Choose a date") was not a button for assistive tech.
 
 Widget _infoTabHarness(BeaconCreateCubit cubit) => MaterialApp(
   locale: const Locale('en'),
@@ -161,7 +161,7 @@ void main() {
 
   group('When? sheet date row is a labelled button (#434)', () {
     testWidgets('with no date yet the row is a button that names the mode and '
-        'says Tap to choose, and a semantics tap opens the date picker', (
+        'says Choose a date, and a semantics tap opens the date picker', (
       tester,
     ) async {
       final semantics = tester.ensureSemantics();
@@ -175,7 +175,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('BeaconCreate.TimingField')), findsOneWidget);
 
-      final row = _buttonNodeSaying(['Deadline', 'Tap to choose']);
+      final row = _buttonNodeSaying(['Deadline', 'Choose a date']);
       expect(row.evaluate(), hasLength(1));
 
       tester.semantics.tap(row);
@@ -199,7 +199,7 @@ void main() {
             ),
           )
           .map((t) => t.data ?? '')
-          .where((s) => s.isNotEmpty && s != 'Tap to choose')
+          .where((s) => s.isNotEmpty && s != 'Choose a date')
           .toList();
       expect(shown, hasLength(1));
       expect(shown.single, contains('15'));
@@ -223,7 +223,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final row = _buttonNodeSaying(['Deadline', 'Tap to choose']);
+      final row = _buttonNodeSaying(['Deadline', 'Choose a date']);
       expect(row.evaluate(), hasLength(1));
       final spoken = _spoken(row.evaluate().single.getSemanticsData());
       expect(spoken, isNot(contains('When?')));

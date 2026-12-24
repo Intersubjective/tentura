@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:ferry/ferry.dart' as gql show ServerException;
 import 'package:flutter/material.dart';
 import 'package:get_it/get_it.dart';
 import 'package:http/http.dart' as http;
@@ -15,6 +16,8 @@ import 'package:tentura/domain/exception/server_exception.dart';
 import 'package:tentura/features/auth/domain/exception.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/copy_text_to_clipboard.dart';
+
+import 'accordion_expansion.dart';
 
 enum ScreenLoadErrorKind {
   /// Offline, or the request timed out (including a timeout wrapped by a
@@ -59,13 +62,14 @@ ScreenLoadErrorDetails describeScreenLoadError({
   required Object error,
   required L10n l10n,
 }) {
-  final kind = _classifyLoadError(error);
+  final cause = _unwrapLoadError(error);
+  final kind = _classifyFlat(cause);
   final detail = _errorDetail(error);
   final supportRef = _supportRefFor(error);
   return ScreenLoadErrorDetails(
     kind: kind,
     title: _titleFor(kind, l10n),
-    message: _messageFor(kind, error, l10n),
+    message: _messageFor(kind, cause, l10n),
     detail: detail,
     supportRef: supportRef,
   );
@@ -171,7 +175,11 @@ final class ScreenLoadReportGate {
 /// Timeout, cancelled read, connectivity loss, or the server being unavailable.
 /// A parse, mapping, or GraphQL error is not transient.
 bool isTransientScreenLoadFailure(Object error) =>
-    _isTransientKind(_classifyLoadError(error));
+    _isTransientCause(_unwrapLoadError(error));
+
+bool _isTransientCause(Object error) =>
+    error is RemoteApiRetryLaterException ||
+    _isTransientKind(_classifyFlat(error));
 
 bool _isTransientKind(ScreenLoadErrorKind kind) => switch (kind) {
   ScreenLoadErrorKind.network ||
@@ -183,7 +191,7 @@ bool _isTransientKind(ScreenLoadErrorKind kind) => switch (kind) {
   ScreenLoadErrorKind.unknown => false,
 };
 
-/// Pull a timeout or abort out of the wrappers a parallel desk read leaves
+/// Pull a typed read failure out of the wrappers a parallel read leaves
 /// around it ([ParallelWaitError], [GraphQLException]). A sibling that is not
 /// transient wins, so a mapping error is not reclassified as a timeout.
 Object _unwrapLoadError(Object error) {
@@ -193,12 +201,16 @@ Object _unwrapLoadError(Object error) {
       return _unwrapLoadError(inner);
     }
   }
+  if (error case gql.ServerException(originalException: final cause?)) {
+    final inner = _unwrapLoadError(cause);
+    if (inner is RemoteApiRetryLaterException) return inner;
+  }
   final causes = parallelWaitCauses(error);
   if (causes != null && causes.isNotEmpty) {
     Object? firstTransient;
     for (final cause in causes) {
       final inner = _unwrapLoadError(cause);
-      if (!_isTransientKind(_classifyFlat(inner))) {
+      if (!_isTransientCause(inner)) {
         return inner;
       }
       firstTransient ??= inner;
@@ -207,9 +219,6 @@ Object _unwrapLoadError(Object error) {
   }
   return error;
 }
-
-ScreenLoadErrorKind _classifyLoadError(Object error) =>
-    _classifyFlat(_unwrapLoadError(error));
 
 ScreenLoadErrorKind _classifyFlat(Object error) {
   if (error is AuthSessionLostException ||
@@ -292,7 +301,15 @@ String? _errorDetail(Object error) {
     return 'HTTP ${error.statusCode}';
   }
   if (error is Localizable) {
-    return error.toEn;
+    // Localized copy already fills [ScreenLoadErrorDetails.message]; English
+    // [toEn] must not surface as a second line in RU (#1503).
+    return null;
+  }
+  if (parallelWaitCauses(error) case final causes? when causes.isNotEmpty) {
+    return [
+      error.toString(),
+      for (final cause in causes) ?_errorDetail(cause),
+    ].join('\n');
   }
   final raw = error.toString().trim();
   return raw.isEmpty ? null : raw;
@@ -315,7 +332,8 @@ String _titleFor(ScreenLoadErrorKind kind, L10n l10n) => switch (kind) {
 };
 
 String _messageFor(ScreenLoadErrorKind kind, Object error, L10n l10n) {
-  if (error is Localizable) {
+  if (error is Localizable &&
+      (error is! RemoteApiException || error.hasPlainCopy)) {
     return error.toL10n(l10n.localeName);
   }
   return switch (kind) {
@@ -354,7 +372,7 @@ class ScreenLoadErrorPanel extends StatelessWidget {
         constraints: BoxConstraints(
           maxWidth: tt.contentMaxWidth ?? 560,
         ),
-        child: Padding(
+        child: SingleChildScrollView(
           padding: tt.cardPadding,
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -376,19 +394,10 @@ class ScreenLoadErrorPanel extends StatelessWidget {
                 style: TenturaText.bodyMedium(scheme.onSurfaceVariant),
                 textAlign: TextAlign.center,
               ),
-              if (details.detail != null &&
-                  details.detail != details.message) ...[
-                SizedBox(height: tt.tightGap),
-                Text(
-                  details.detail!,
-                  style: TenturaText.bodySmall(scheme.onSurfaceVariant),
-                  textAlign: TextAlign.center,
-                ),
-              ],
               SizedBox(height: tt.sectionGap),
               Text(
                 l10n.screenLoadErrorSupportRef(details.supportRef),
-                style: TenturaText.bodySmall(scheme.outline),
+                style: TenturaText.bodySmall(scheme.onSurfaceVariant),
                 textAlign: TextAlign.center,
               ),
               SizedBox(height: tt.sectionGap),
@@ -410,6 +419,22 @@ class ScreenLoadErrorPanel extends StatelessWidget {
                 },
                 child: Text(l10n.copyToClipboard),
               ),
+              if (details.detail case final detail?
+                  when detail != details.message && detail.isNotEmpty)
+                AccordionExpansionTile(
+                  key: ValueKey(detail),
+                  id: details.supportRef,
+                  framed: false,
+                  maintainState: false,
+                  title: Text(l10n.beaconDetailsSection),
+                  children: [
+                    Text(
+                      detail,
+                      style: TenturaText.bodySmall(scheme.onSurfaceVariant),
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
+                ),
             ],
           ),
         ),

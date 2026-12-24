@@ -4,9 +4,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/domain/capability/capability_tag.dart';
 import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/features/forward/domain/entity/candidate_involvement.dart';
 import 'package:tentura/features/forward/domain/entity/forward_candidate.dart';
 import 'package:tentura/features/forward/domain/entity/forward_reach.dart';
+import 'package:tentura/features/forward/domain/entity/lineage_suggestion_group.dart';
 import 'package:tentura/features/forward/ui/model/forward_recipient_row_host.dart';
 import 'package:tentura/features/forward/ui/widget/forward_recipient_row.dart';
 import 'package:tentura/features/forward_candidate_context/domain/entity/candidate_connection_context.dart';
@@ -14,7 +17,9 @@ import 'package:tentura/features/forward_candidate_context/domain/port/forward_c
 import 'package:tentura/features/forward_candidate_context/domain/use_case/load_forward_candidate_context_case.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/util/ui_utils.dart' as dates;
 import 'package:tentura/ui/test_ids.dart';
+import 'package:tentura/ui/util/capability_tag_presenter.dart';
 import 'package:tentura/ui/widget/self_aware_profile_avatar.dart';
 
 import '../../support/phone_surface.dart';
@@ -67,10 +72,12 @@ Future<void> _pumpRow(
   VoidCallback? onToggle,
   VoidCallback? onOpenDetails,
   Set<String> requiredCapabilitySlugs = const {},
+  Locale locale = const Locale('en'),
+  bool peopleTagsEnabled = true,
 }) async {
   await tester.pumpWidget(
     MaterialApp(
-      locale: const Locale('en'),
+      locale: locale,
       localizationsDelegates: L10n.localizationsDelegates,
       supportedLocales: L10n.supportedLocales,
       theme: TenturaTheme.light(),
@@ -84,6 +91,7 @@ Future<void> _pumpRow(
             onToggle: onToggle,
             onOpenDetails: onOpenDetails,
             requiredCapabilitySlugs: requiredCapabilitySlugs,
+            peopleTagsEnabled: peopleTagsEnabled,
           ),
         ),
       ),
@@ -102,6 +110,107 @@ void main() {
   });
 
   tearDownAll(GetIt.I.reset);
+
+  for (final language in ['en', 'ru']) {
+    testWidgets(
+      'forward read tooltip date copy includes the locale-preferred time ($language)',
+      (tester) async {
+        final read = DateTime(2026, 1, 1, 0, 1);
+        final locale = Locale(language);
+        await _pumpRow(
+          tester,
+          locale: locale,
+          candidate: _candidate(id: 'u1', name: 'Alex').copyWith(
+            involvement: CandidateInvolvement.forwardedByMe,
+            recipientReadAt: read.toUtc(),
+          ),
+        );
+        final date = dates.formatDateWithYearAndTime(
+          read.toUtc(),
+          locale: language,
+        );
+        expect(
+          find.byTooltip(lookupL10n(locale).forwardStatusSeenAt(date)),
+          findsOneWidget,
+        );
+      },
+    );
+  }
+
+  testWidgets('a needed capability has a star, tooltip and spoken hint', (
+    tester,
+  ) async {
+    await usePhoneSurface(tester);
+    const locale = Locale('ru');
+    final l10n = lookupL10n(locale);
+    const capability = CapabilityTag.tools;
+    final label = capability.labelOf(l10n);
+    final match = l10n.forwardRecipientCapabilityMatchesNeed;
+    final candidate = _candidate(
+      id: 'u1',
+      name: 'Алекс',
+      capabilitySlugs: {capability.slug},
+    );
+
+    await _pumpRow(
+      tester,
+      locale: locale,
+      candidate: candidate.copyWith(
+        lineageGroup: LineageSuggestionGroup.involved,
+        lineageReasonCode: 'lineageReasonHelpedBefore',
+      ),
+      requiredCapabilitySlugs: {capability.slug},
+    );
+    final badge = find.text(l10n.beaconLineageForwardBadge);
+    final reason = find.text(l10n.lineageReasonHelpedBefore);
+    expect(badge, findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.ancestor(of: badge, matching: find.byType(TenturaToneChip)),
+        matching: find.byIcon(Icons.history),
+      ),
+      findsOneWidget,
+    );
+    expect(reason, findsOneWidget);
+    expect(
+      tester.getTopLeft(reason).dy,
+      greaterThan(tester.getTopLeft(badge).dy),
+    );
+    expect(find.text('★ $label'), findsOneWidget);
+    expect(find.byTooltip(match), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    expect(find.bySemanticsLabel('$match: $label'), findsOneWidget);
+  });
+
+  testWidgets('a capability outside the needs is spoken as its plain label', (
+    tester,
+  ) async {
+    await usePhoneSurface(tester);
+    const locale = Locale('ru');
+    final l10n = lookupL10n(locale);
+    const capability = CapabilityTag.transport;
+    final label = capability.labelOf(l10n);
+
+    await _pumpRow(
+      tester,
+      locale: locale,
+      candidate: _candidate(
+        id: 'u1',
+        name: 'Алекс',
+        capabilitySlugs: {capability.slug},
+      ),
+      requiredCapabilitySlugs: {CapabilityTag.tools.slug},
+    );
+    expect(find.text(label), findsOneWidget);
+    expect(find.textContaining('★'), findsNothing);
+    expect(
+      find.byTooltip(l10n.forwardRecipientCapabilityMatchesNeed),
+      findsNothing,
+    );
+    expect(find.text(l10n.beaconLineageForwardBadge), findsNothing);
+    expect(tester.takeException(), isNull);
+    expect(find.bySemanticsLabel(label), findsOneWidget);
+  });
 
   testWidgets('pickerStandard: name tap toggles without opening details', (
     tester,
@@ -204,7 +313,35 @@ void main() {
     );
   });
 
-  testWidgets('pickerStandard: secondary tap on row opens details', (
+  testWidgets('375x667 RU: secondary click opens the person menu only', (
+    tester,
+  ) async {
+    await usePhoneSurface(tester);
+    const locale = Locale('ru');
+    var opens = 0;
+    var toggles = 0;
+    await _pumpRow(
+      tester,
+      locale: locale,
+      candidate: _candidate(id: 'u1', name: 'Алекс'),
+      onToggle: () => toggles++,
+      onOpenDetails: () => opens++,
+    );
+
+    await tester.tap(
+      find.text('Алекс'),
+      kind: PointerDeviceKind.mouse,
+      buttons: kSecondaryMouseButton,
+    );
+    await tester.pumpAndSettle();
+
+    expect(opens, 0, reason: 'The secondary click belongs to the person menu');
+    expect(toggles, 0);
+    expect(find.text(lookupL10n(locale).peopleTagsAddToTag), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('secondary click opens details when the person menu is off', (
     tester,
   ) async {
     var opens = 0;
@@ -212,14 +349,13 @@ void main() {
       tester,
       candidate: _candidate(id: 'u1', name: 'Alex'),
       onOpenDetails: () => opens++,
+      peopleTagsEnabled: false,
     );
 
-    final center = tester.getCenter(find.text('Alex'));
-    await tester.sendEventToBinding(
-      PointerDownEvent(
-        position: center,
-        buttons: kSecondaryMouseButton,
-      ),
+    await tester.tap(
+      find.text('Alex'),
+      kind: PointerDeviceKind.mouse,
+      buttons: kSecondaryMouseButton,
     );
     await tester.pump();
 

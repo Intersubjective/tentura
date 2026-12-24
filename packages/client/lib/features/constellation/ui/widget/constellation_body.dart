@@ -11,12 +11,11 @@ import 'package:force_directed_graphview/force_directed_graphview.dart';
 
 import 'package:tentura/app/platform/web_semantics.dart';
 import 'package:tentura/consts.dart';
+import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/block/domain/use_case/block_case.dart';
 import 'package:tentura/features/constellation/domain/constellation_people.dart';
 import 'package:tentura/features/constellation/ui/scene/constellation_zoom_level_controller.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
-import 'package:tentura/features/beacon_view/ui/dialog/help_offer_message_dialog.dart';
-import 'package:tentura/features/beacon_view/ui/util/help_offer_types_wire.dart';
 import 'package:tentura/features/graph/domain/entity/edge_details.dart';
 import 'package:tentura/features/graph/domain/entity/node_details.dart';
 import 'package:tentura/features/graph/ui/bloc/graph_person_context_cubit.dart';
@@ -25,17 +24,15 @@ import 'package:tentura/features/graph/ui/widget/graph_legend_mode.dart';
 import 'package:tentura/features/graph/ui/widget/graph_legend_panel.dart';
 import 'package:tentura/features/graph/ui/widget/graph_node_widget.dart';
 import 'package:tentura/features/graph/ui/widget/graph_person_context_panel.dart';
-import 'package:tentura/ui/bloc/screen_cubit.dart';
-import 'package:tentura/ui/effect/ui_effect.dart';
+import 'package:tentura/features/home/ui/widget/home_shell_chrome_listenable.dart';
 import 'package:tentura/features/people_tags/domain/entity/people_tags_entities.dart';
 import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
+import 'package:tentura/features/people_tags/ui/widget/add_people_sheet.dart';
 import 'package:tentura/features/people_tags/ui/widget/tag_editor_dialog.dart';
 import 'package:tentura/features/phantoms/domain/entity/phantom.dart';
-import 'package:tentura/app/di/phantom_actions.dart';
 import 'package:tentura/features/phantoms/ui/widget/phantom_context_panel.dart';
 import 'package:tentura/features/phantoms/ui/widget/private_person_avatar.dart';
 import 'package:tentura/features/phantoms/ui/widget/shared_phantom_context_panel.dart';
-import 'package:tentura/features/phantoms/ui/widget/suggested_tie_sheet.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/navigation/app_navigator.dart';
 import 'package:tentura/ui/widget/undo_snack_bar.dart';
@@ -43,18 +40,18 @@ import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/widget/browser_context_menu_hold.dart';
 import 'package:tentura/ui/widget/linear_pi_active.dart';
 import 'package:tentura/ui/widget/screen_load_error_panel.dart';
+import 'package:tentura/ui/widget/show_anchored_popup_menu.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 import '../../domain/constellation_consts.dart';
 import '../../domain/constellation_minimap.dart';
-import '../../domain/layout/layout_geometry.dart';
+import 'package:tentura_root/domain/constellation/layout/layout_geometry.dart';
 import '../../domain/constellation_trust_chain.dart';
 import '../../domain/constellation_field_map_person.dart';
 import '../../domain/constellation_field_unread_glow.dart';
 import '../../domain/entity/constellation_field.dart';
-import '../../domain/radius_recipient_selection.dart';
 import '../bloc/constellation_composer_cubit.dart';
 import '../bloc/constellation_cubit.dart';
 import '../bloc/constellation_selection_cubit.dart';
@@ -63,6 +60,7 @@ import '../../domain/constellation_forward_tree_marker.dart';
 import '../util/constellation_perf.dart';
 import '../util/constellation_edge_style.dart';
 import '../util/constellation_graph_scene.dart';
+import '../util/constellation_hover.dart';
 import '../util/constellation_presentation_frame.dart';
 import '../util/constellation_tap_resolver.dart';
 import 'constellation_field_item_actions.dart';
@@ -71,7 +69,7 @@ import 'constellation_field_topo_backdrop.dart';
 import '../../domain/entity/constellation_field_target_kind.dart';
 import 'constellation_anchor_controls.dart';
 import 'constellation_camera_controls.dart';
-import 'constellation_composer_radius.dart';
+import 'constellation_composer_handle.dart';
 import 'constellation_composer_sheet.dart';
 import 'constellation_create_entry.dart';
 import 'constellation_filter_bar.dart';
@@ -99,10 +97,13 @@ import 'constellation_selection_layers.dart';
 import 'constellation_tag_hull_layer.dart';
 import 'constellation_tag_lens_panel.dart';
 import 'constellation_tag_row.dart';
+import 'constellation_suggested_tie.dart';
 import 'constellation_tag_magnet_layer.dart';
 import 'constellation_rearrange_preview_bar.dart';
 import 'constellation_tag_view_header.dart';
 import 'constellation_viewport_overlay.dart';
+
+enum _TagAction { select, filter, membership, move, magnet }
 
 const _mapNodeSemanticsPrefix = 'constellation.mapNode:';
 
@@ -277,18 +278,13 @@ class _ConstellationBodyState extends State<ConstellationBody>
       _tagHullHitTester = null;
       return;
     }
-    final fieldIds = _personIdsOnMap(cubit);
-    final tags = [
-      for (final tag in store.tags)
-        if (store.peopleInTag(tag.id).any(fieldIds.contains)) tag,
-    ];
     _tagHullHitTester ??= ConstellationTagHullHitTester(
       hitsMapNode: (scenePoint) =>
           cubit.mapNodeAtSceneCentre(scenePoint) != null,
     );
     _tagHullHitTester!.update(
       controller: cubit.graphController,
-      tags: tags,
+      tags: _tagsOnMap(cubit, store),
       selectedTagIds: lensCubit.state.selectedOwn,
       peopleOf: store.peopleInTag,
     );
@@ -333,6 +329,130 @@ class _ConstellationBodyState extends State<ConstellationBody>
     return _tagHullHitTester?.tagHullAt(scene);
   }
 
+  Future<void> _showTagHullMenu(
+    ConstellationCubit cubit,
+    String tagId,
+    Offset scene,
+  ) async {
+    final store = _peopleTags;
+    final selection = maybeConstellationSelection(context);
+    final lens = maybeConstellationTagLens(context);
+    final box = _graphStackKey.currentContext?.findRenderObject();
+    if (store == null ||
+        lens == null ||
+        box is! RenderBox ||
+        selection?.state.choosing == true ||
+        _liftedTagId != null) {
+      return;
+    }
+    final tag = store.tags.firstWhereOrNull((t) => t.id == tagId);
+    if (tag == null) return;
+    final graph = cubit.graphController;
+    final members = [
+      for (final id in store.peopleInTag(tagId))
+        if (graph.nodePayloadForId(constellationFieldMapPersonGraphId(id))
+            case final NodeDetails node)
+          node,
+    ];
+    final movable = !cubit.state.isComposing && cubit.state.tagView == null;
+    final l10n = L10n.of(context)!;
+    PopupMenuItem<_TagAction> action(
+      _TagAction value,
+      IconData icon,
+      String label,
+    ) => PopupMenuItem(
+      value: value,
+      child: TenturaMenuItemLabel(icon: icon, label: label),
+    );
+    final chosen = await showPointerPopupMenu<_TagAction>(
+      context: context,
+      globalPosition: box.localToGlobal(graph.sceneToViewportLocal(scene)),
+      items: [
+        PopupMenuItem(
+          enabled: false,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(tag.name, style: Theme.of(context).textTheme.titleMedium),
+              Row(
+                children: [
+                  TenturaAvatarStack(
+                    profiles: [
+                      for (final node in members)
+                        if (node is FieldPersonNode)
+                          node.person
+                        else
+                          Profile(id: node.id, displayName: node.label),
+                    ],
+                  ),
+                  SizedBox(width: context.tt.avatarTextGap),
+                  TenturaCountBadge.neutral(count: members.length),
+                ],
+              ),
+            ],
+          ),
+        ),
+        if (selection != null)
+          action(
+            _TagAction.select,
+            Icons.select_all,
+            l10n.constellationTagHullSelectVisible,
+          ),
+        action(
+          _TagAction.filter,
+          Icons.filter_alt_outlined,
+          l10n.constellationTagHullFilter,
+        ),
+        action(
+          _TagAction.membership,
+          Icons.group_outlined,
+          l10n.constellationTagHullMembership,
+        ),
+        if (movable) ...[
+          action(
+            _TagAction.move,
+            Icons.open_with,
+            l10n.constellationTagHullMove,
+          ),
+          action(
+            _TagAction.magnet,
+            Icons.push_pin_outlined,
+            l10n.constellationTagHullMagnet,
+          ),
+        ],
+      ],
+    );
+    if (!mounted || selection?.state.choosing == true) return;
+    switch (chosen) {
+      case _TagAction.select:
+        selection?.applyBox([
+          for (final node in members) ?cubit.anchorTargetForNode(node),
+        ], ConstellationBoxMerge.replace);
+      case _TagAction.filter:
+        lens.toggleOwn(tagId);
+      case _TagAction.membership:
+        try {
+          await showAddPeopleSheet(context, tagId: tagId);
+        } on Object catch (error, trace) {
+          if (mounted) {
+            showSnackBar(
+              context,
+              text: error.toString(),
+              isError: true,
+              error: error,
+              stackTrace: trace,
+            );
+          }
+        }
+      case _TagAction.move:
+        _startTagHullMenuDrag(cubit, tagId, scene);
+      case _TagAction.magnet:
+        _placeTagMagnet(tag);
+      case null:
+        return;
+    }
+  }
+
   Future<void> _showTagHullMoveMenu(
     ConstellationCubit cubit,
     String tagId,
@@ -354,15 +474,9 @@ class _ConstellationBodyState extends State<ConstellationBody>
     final global = box.localToGlobal(
       cubit.graphController.sceneToViewportLocal(scene),
     );
-    final overlay =
-        Overlay.of(context).context.findRenderObject()! as RenderBox;
-    final local = overlay.globalToLocal(global);
-    final chosen = await showMenu<bool>(
+    final chosen = await showPointerPopupMenu<bool>(
       context: context,
-      position: RelativeRect.fromRect(
-        Rect.fromLTWH(local.dx, local.dy, 0, 0),
-        Offset.zero & overlay.size,
-      ),
+      globalPosition: global,
       items: [
         PopupMenuItem<bool>(
           value: true,
@@ -542,8 +656,10 @@ class _ConstellationBodyState extends State<ConstellationBody>
     super.didChangeDependencies();
     if (!_minimapExpandedInitialized) {
       _minimapExpandedInitialized = true;
+      // A wide but short window cannot spare the expanded minimap's
+      // vertical band any more than a narrow phone can.
       _minimapExpanded.value =
-          windowClassForWidth(MediaQuery.sizeOf(context).width) !=
+          windowClassForWidth(MediaQuery.sizeOf(context).shortestSide) !=
           WindowClass.compact;
     }
     if (!_minimapChromeVisibleInitialized) {
@@ -582,6 +698,37 @@ class _ConstellationBodyState extends State<ConstellationBody>
     _mapFocus.dispose();
     if (!kReleaseMode) ConstellationPerf.stopFrameReporting();
     super.dispose();
+  }
+
+  /// Keep area names on the whole-field view. In free overview only a
+  /// hovering pointer can pick labels; placed magnets always follow that rule.
+  Widget _tagLabelsVisibility({
+    required Widget child,
+    bool isMagnet = false,
+  }) {
+    final mouse = RendererBinding.instance.mouseTracker;
+    final cubit = context.read<ConstellationCubit>();
+    final overview = _detail == ConstellationDetailLevel.overview;
+    return ListenableBuilder(
+      listenable: !isMagnet && overview
+          ? Listenable.merge([
+              mouse,
+              _graphController.cameraRevision,
+              cubit.fieldFitChanges,
+            ])
+          : mouse,
+      builder: (context, _) => Visibility(
+        visible:
+            mouse.mouseIsConnected ||
+            !overview ||
+            (!isMagnet &&
+                !constellationBareAtScale(_graphController.cameraScale) &&
+                cubit.isAtWholeFieldFit),
+        // Keep measuring placed controls for fit-all, even when hidden.
+        maintainState: isMagnet,
+        child: child,
+      ),
+    );
   }
 
   /// A hidden tab loses the pointer, so a drag in progress ends as a cancel.
@@ -749,13 +896,16 @@ class _ConstellationBodyState extends State<ConstellationBody>
     bool contextPanelVisible = true,
   }) {
     _stopReveal();
+    final compact = _compactContextPanelOpen(context, contextPanelVisible);
     final pan = cubit.revealPanFor(
       node,
-      insets: _cameraViewportInsets(context, contextPanelVisible),
+      insets: compact
+          ? EdgeInsets.only(bottom: _compactSheetHeight)
+          : _cameraViewportInsets(context, contextPanelVisible),
       // On a phone the selection's sheet leaves a strip above it, and the
       // selected node is centred in that strip at every zoom (#974 spec),
       // not just kept clear of the sheet's edge.
-      centreVertically: _compactContextPanelOpen(context, contextPanelVisible),
+      centreVertically: compact,
     );
     if (pan == null) {
       return;
@@ -783,9 +933,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
       widget.presentationFrameHolder ?? _internalFrameHolder;
 
   void _scheduleLabelBudgetSync(BuildContext context, Size viewport) {
-    final style = TenturaText.labelSmall(
-      Theme.of(context).colorScheme.onSurface,
-    );
+    final style = TenturaText.labelMedium(context.tt.text);
     final reference = style.fontSize!;
     final ratio = MediaQuery.textScalerOf(context).scale(reference) / reference;
     final cubit = context.read<ConstellationCubit>();
@@ -836,8 +984,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
   void _syncFootprintMetrics(BuildContext context, int requestLabelMaxLines) {
     final tt = context.tt;
     final l10n = L10n.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    final style = TenturaText.labelSmall(scheme.onSurface);
+    final style = TenturaText.labelMedium(tt.text);
     final padding = EdgeInsets.symmetric(
       horizontal: tt.iconTextGap,
       vertical: tt.tightGap,
@@ -888,25 +1035,13 @@ class _ConstellationBodyState extends State<ConstellationBody>
     // The click that drops an area lifted from the hull menu only drops it
     // (#1021): the node under the pointer reports its tap first, before the
     // map's own pointer-up ends the move.
-    if (ConstellationFieldBeaconMapChrome.suppressesPrimaryTap() ||
-        _tagHullMenuDragNodeId != null) {
+    if (_tagHullMenuDragNodeId != null) {
       return;
     }
     if (constellationSelectionTap(context, cubit, node)) return;
     cubit.selectMapNode(node);
     if (cubit.state.isComposing) {
       return;
-    }
-    final state = cubit.state;
-    final opensPanel = switch (node) {
-      FieldBeaconNode() => state.selectedRequestId != null,
-      FieldPersonNode(:final person) => state.selectedPersonId == person.id,
-      FieldPhantomNode() => state.selectedPhantomId == node.id,
-      _ => false,
-    };
-    if (opensPanel) {
-      // Keep the tapped node visible beside / above its panel (#458).
-      _revealNode(context, cubit, node);
     }
     if (node case FieldPersonNode(
       :final person,
@@ -918,22 +1053,32 @@ class _ConstellationBodyState extends State<ConstellationBody>
     }
   }
 
-  /// Whether the map's tap hit test (labels included) claims [local].
-  bool _hitsMapNode(ConstellationCubit cubit, Offset local) {
+  /// Use the same marker and label positions for the box and graph, even
+  /// if the camera has moved since the last frame was painted.
+  GraphNodeId? _mapNodeAt(ConstellationCubit cubit, Offset local) {
     final frame = _frameHolder.frame;
     final controller = cubit.graphController;
-    if (frame == null ||
-        (frame.snapshot as GraphSceneSnapshot<NodeDetails, EdgeDetails>)
-                .sceneRevision !=
-            controller.sceneRevision ||
-        frame.cameraRevision != controller.cameraRevision.value) {
-      return false;
+    if (frame == null) return null;
+    final snapshot = frame.snapshot;
+    if (snapshot is! GraphSceneSnapshot<NodeDetails, EdgeDetails> ||
+        snapshot.sceneRevision != controller.sceneRevision) {
+      return null;
     }
-    return resolveConstellationTap(frame, local) != null;
-  }
-
-  Future<void> _dismissRequestPreview(ConstellationCubit cubit) async {
-    cubit.selectRequest(null);
+    return resolveConstellationTap(
+      frame.cameraRevision == controller.cameraRevision.value
+          ? frame
+          : frame.recentredOn(
+              cameraRevision: controller.cameraRevision.value,
+              centreOf: (id) {
+                final scene = controller.getPositionOrNullForId(id);
+                return scene == null
+                    ? null
+                    : controller.sceneToViewportLocal(scene);
+              },
+            ),
+      local,
+      preferBody: true,
+    );
   }
 
   /// Closes the open person or Request panel (#680). Focus that was inside
@@ -941,7 +1086,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
   /// Escape keep working; focus already on a map node stays there.
   void _closePanelOnEscape(ConstellationCubit cubit) {
     if (!cubit.state.hasContextPanel) return;
-    _dismissContextPanel(cubit);
+    cubit.clearInspection();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final focus = FocusManager.instance.primaryFocus;
@@ -974,7 +1119,11 @@ class _ConstellationBodyState extends State<ConstellationBody>
   /// A click on an empty spot of the map clears the person or Request
   /// selection and closes its panel (#680). Placing, composing and the
   /// multi-select tools keep their own handling of the map.
-  void _onEmptyMapTap(BuildContext context, ConstellationCubit cubit) {
+  void _onEmptyMapTap(
+    BuildContext context,
+    ConstellationCubit cubit,
+    Offset scene,
+  ) {
     final state = cubit.state;
     if (state.forwardTreeOverlay != null) {
       cubit.exitForwardTreeMode();
@@ -988,16 +1137,26 @@ class _ConstellationBodyState extends State<ConstellationBody>
     // after select mode was turned off do not: the click closes the panel.
     final selection = maybeConstellationSelection(context);
     if (selection != null &&
-        (selection.state.selecting ||
+        (selection.state.choosing ||
+            selection.state.selecting ||
             selection.state.sector != null ||
             ConstellationSelectionCubit.modifierHeld)) {
       return;
     }
-    if (state.selectedPersonId != null) cubit.selectPerson(null);
-    if (state.selectedPhantomId != null) cubit.selectPhantom(null);
-    if (cubit.state.selectedRequestId != null) {
-      unawaited(_dismissRequestPreview(cubit));
+    if (selection?.state.arranging != true &&
+        selectFieldTieAt(context, cubit, scene)) {
+      return;
     }
+    if (widget.peopleTagsEnabled &&
+        state.tagView == null &&
+        selection?.state.arranging != true) {
+      final tagId = _tagHullIdAtScene(cubit, scene);
+      if (tagId != null) {
+        unawaited(_showTagHullMenu(cubit, tagId, scene));
+        return;
+      }
+    }
+    cubit.clearInspection();
   }
 
   void _openBeacon(
@@ -1011,179 +1170,6 @@ class _ConstellationBodyState extends State<ConstellationBody>
       await GetIt.I<AppNavigator>().openBeacon(beaconId, viewTab: viewTab);
       if (context.mounted) await context.read<ConstellationCubit>().load();
     }());
-  }
-
-  VoidCallback _primaryActionForRequest(
-    BuildContext context,
-    ConstellationCubit cubit,
-    ConstellationRequest request,
-  ) {
-    return switch (request.heldState) {
-      ConstellationHeldState.mine ||
-      ConstellationHeldState.participant ||
-      ConstellationHeldState.forwarded => () => _openBeacon(
-        context,
-        request.id,
-      ),
-      ConstellationHeldState.offered => () => _openBeacon(
-        context,
-        request.id,
-        viewTab: constellationHeldOpenViewTab(request.heldState),
-      ),
-      ConstellationHeldState.none => () {
-        unawaited(
-          _runOfferFlowAndMaybeReopenPreview(
-            context,
-            cubit,
-            request,
-          ),
-        );
-      },
-    };
-  }
-
-  Future<void> _runForwardFlow(
-    BuildContext context,
-    ConstellationCubit cubit,
-    ConstellationRequest request,
-  ) async {
-    final preflight = await cubit.preflightRequestAction(request.id);
-    if (!context.mounted) {
-      return;
-    }
-    switch (preflight) {
-      case ConstellationRequestPreflightAuthorizationDenied(:final message):
-        _showActionMessage(context, message);
-      case ConstellationRequestPreflightUnavailable(:final message):
-        _showActionMessage(context, message);
-      case ConstellationRequestPreflightReady(:final request):
-        _exitArrangingIfActive();
-        await GetIt.I<AppNavigator>().forwardBeacon(request.id);
-    }
-  }
-
-  Future<void> _runOfferFlowAndMaybeReopenPreview(
-    BuildContext context,
-    ConstellationCubit cubit,
-    ConstellationRequest request,
-  ) async {
-    final requestId = request.id;
-    await _dismissRequestPreview(cubit);
-    if (!context.mounted) {
-      return;
-    }
-    final reShow = await _runOfferFlow(context, cubit, request);
-    if (reShow != null && context.mounted) {
-      cubit.selectRequest(requestId);
-    }
-  }
-
-  Future<ConstellationRequest?> _runOfferFlow(
-    BuildContext context,
-    ConstellationCubit cubit,
-    ConstellationRequest snapshotRequest, {
-    String? preservedMessage,
-    List<String>? preservedHelpTypes,
-  }) async {
-    final preflight = await cubit.preflightRequestAction(snapshotRequest.id);
-    if (!context.mounted) {
-      return null;
-    }
-    switch (preflight) {
-      case ConstellationRequestPreflightAuthorizationDenied(:final message):
-        _showActionMessage(context, message);
-        return null;
-      case ConstellationRequestPreflightUnavailable(:final message):
-        _showActionMessage(context, message);
-        return null;
-      case ConstellationRequestPreflightReady(
-        :final request,
-        :final viewerHasActiveHelpOffer,
-      ):
-        if (cubit.coverageRequiresExplicitBackupChoice(
-          snapshotRequest: snapshotRequest,
-          freshRequest: request,
-        )) {
-          _showActionMessage(
-            context,
-            'Help is now covered. Choose whether to offer as backup.',
-          );
-          return request;
-        }
-        final expectedOfferKind = cubit.expectedOfferKindForRequest(request);
-        final useBackupCopy = expectedOfferKind == 1;
-        final l10n = L10n.of(context)!;
-        final outcome = await HelpOfferMessageDialog.show(
-          context,
-          title: useBackupCopy
-              ? l10n.dialogOfferHelpAnywayTitle
-              : l10n.dialogOfferHelpTitle,
-          hintText: l10n.hintOfferHelpMessage,
-          initialText: preservedMessage ?? '',
-          showHelpTypeChips: true,
-          initialHelpTypeSlugs: preservedHelpTypes?.toSet() ?? const {},
-          automaticSlugs: request.needs.toSet(),
-        );
-        if (outcome == null || !context.mounted) {
-          return null;
-        }
-        final ConstellationOfferSubmitOutcome submit;
-        try {
-          submit = await cubit.submitValidatedOfferHelp(
-            beaconId: request.id,
-            expectedOfferKind: expectedOfferKind,
-            message: outcome.message,
-            helpTypes: viewerHasActiveHelpOffer
-                ? normalizeOfferHelpTypesWire(outcome.helpTypesWire)
-                : outcome.helpTypesWire,
-          );
-        } on Object catch (error) {
-          if (!context.mounted) {
-            return null;
-          }
-          context.read<ScreenCubit>().effects.emit(ShowError(error));
-          return _runOfferFlow(
-            context,
-            cubit,
-            request,
-            preservedMessage: outcome.message,
-            preservedHelpTypes: outcome.helpTypesWire,
-          );
-        }
-        if (!context.mounted) {
-          return null;
-        }
-        switch (submit) {
-          case ConstellationOfferSubmitOutcome.success:
-            _showActionMessage(context, l10n.labelOfferHelp);
-            return null;
-          case ConstellationOfferSubmitOutcome.offerKindChanged:
-            _showActionMessage(
-              context,
-              'Coverage changed. Choose how you want to help.',
-            );
-            final refreshed = cubit.requestById(request.id) ?? request;
-            return _runOfferFlow(
-              context,
-              cubit,
-              refreshed,
-              preservedMessage: outcome.message,
-              preservedHelpTypes: outcome.helpTypesWire,
-            );
-          case ConstellationOfferSubmitOutcome.validationFailed:
-            _showActionMessage(
-              context,
-              'Could not submit your offer. Try again.',
-            );
-            return _runOfferFlow(
-              context,
-              cubit,
-              request,
-              preservedMessage: outcome.message,
-              preservedHelpTypes: outcome.helpTypesWire,
-            );
-        }
-    }
   }
 
   Future<void> _unblockPerson(BuildContext context, String personId) async {
@@ -1216,7 +1202,13 @@ class _ConstellationBodyState extends State<ConstellationBody>
       context,
       contextPanelVisible: contextPanelVisible,
       compactSheetHeight: sheetHeight,
-      bottomChromeHeight: _bottomChromeColumnHeight,
+      // On short phones even the collapsed minimap covers drag targets
+      // at normal zoom. Leave the bottom corner clear when recentering.
+      bottomChromeHeight:
+          context.windowClass == WindowClass.compact &&
+              (maybeConstellationSelection(context)?.state.arranging ?? false)
+          ? math.max(_bottomChromeColumnHeight, tt.buttonHeight + 2 * tt.rowGap)
+          : _bottomChromeColumnHeight,
       minimapExpanded: _minimapExpanded.value,
     );
   }
@@ -1236,27 +1228,28 @@ class _ConstellationBodyState extends State<ConstellationBody>
       return;
     }
     setState(() => _compactSheetHeight = height);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) {
-        return;
-      }
-      final cubit = context.read<ConstellationCubit>();
-      final state = cubit.state;
-      if (state.selectedRequestId case final id?
-          when cubit.isSearchTemporaryOutlineBeacon(id)) {
-        // Search centres the item itself. Use the space left by the measured
-        // sheet, which was not available when the result was first picked.
+    _revealSelection();
+  }
+
+  void _revealSelection() {
+    final cubit = context.read<ConstellationCubit>();
+    final state = cubit.state;
+    if (!state.hasContextPanel || state.viewMode != ConstellationViewMode.map) {
+      return;
+    }
+    if (state.selectedRequestId case final id?
+        when cubit.isFieldSearchPick(id)) {
+      // Search owns the frame; refine it when the sheet has been measured.
+      if (context.windowClass == WindowClass.compact) {
         cubit.frameFieldBeacon(
           id,
           insets: _cameraViewportInsets(context, true),
         );
-        return;
       }
-      final node = _selectedMapNode(cubit, state);
-      if (node != null) {
-        _revealNode(context, cubit, node);
-      }
-    });
+      return;
+    }
+    final node = _selectedMapNode(cubit, state);
+    if (node != null) _revealNode(context, cubit, node);
   }
 
   void _onCompactSheetDetentExpanded(bool expanded) {
@@ -1289,8 +1282,9 @@ class _ConstellationBodyState extends State<ConstellationBody>
           return payload;
         }
       } else if (payload is FieldBeaconNode) {
-        if (payload.request?.id == state.selectedRequestId ||
-            payload.post?.id == state.selectedRequestId) {
+        if (state.selectedRequestId != null &&
+            (payload.request?.id == state.selectedRequestId ||
+                payload.post?.id == state.selectedRequestId)) {
           return payload;
         }
       } else if (payload is FieldPhantomNode &&
@@ -1301,22 +1295,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
     return null;
   }
 
-  void _dismissContextPanel(ConstellationCubit cubit) {
-    final state = cubit.state;
-    if (state.selectedPersonId != null) {
-      cubit.selectPerson(null);
-    } else if (state.selectedRequestId != null) {
-      unawaited(_dismissRequestPreview(cubit));
-    } else if (state.selectedPhantomId != null) {
-      cubit.selectPhantom(null);
-    }
-  }
-
-  void _syncCompactPanelSideEffects(
-    BuildContext context,
-    ConstellationCubit cubit,
-    bool panelVisible,
-  ) {
+  void _syncCompactPanelSideEffects(BuildContext context, bool panelVisible) {
     final compactOpen = _compactContextPanelOpen(context, panelVisible);
     if (!compactOpen && _wasCompactPanelOpen && _compactSheetHeight != 0) {
       setState(() {
@@ -1432,12 +1411,21 @@ class _ConstellationBodyState extends State<ConstellationBody>
     ConstellationCubit cubit,
     Widget child, {
     required double mapStackHeight,
+    bool itemPreview = false,
+    bool personPanel = false,
   }) {
     final useDetents = context.windowClass == WindowClass.compact;
     return AdaptiveContextOverlay(
       compactDetents: useDetents,
+      modalKeyboard: personPanel,
+      // A pointer-opened inline panel must not steal focus from an editor
+      // elsewhere on the page. Enter directly from a focused map marker.
+      focusOnOpen: FocusManager.instance.primaryFocus is _MapMarkerFocusNode,
+      compactPeekFraction: itemPreview
+          ? context.tt.fieldItemPreviewPeekFraction
+          : null,
       mapStackHeight: useDetents ? mapStackHeight : null,
-      onDismiss: useDetents ? () => _dismissContextPanel(cubit) : null,
+      onDismiss: useDetents ? cubit.clearInspection : null,
       onCompactExtentChanged: useDetents ? _onCompactSheetExtentChanged : null,
       onCompactDetentExpandedChanged: useDetents
           ? _onCompactSheetDetentExpanded
@@ -1447,43 +1435,6 @@ class _ConstellationBodyState extends State<ConstellationBody>
         child: child,
       ),
     );
-  }
-
-  Future<void> _suggestTie(
-    BuildContext context,
-    ConstellationCubit cubit, {
-    required String fromId,
-    required String fromName,
-  }) async {
-    final targets = <SuggestedTieTarget>[
-      for (final node in cubit.graphController.nodes)
-        if (node.id != fromId)
-          if (node case FieldPhantomNode(:final phantom))
-            (id: phantom.id, name: phantom.displayName, hasAccount: false)
-          else if (node case FieldPersonNode(:final person)
-              when fromId != cubit.viewerId &&
-                  !const {'tombstone', 'blockedByMe'}.contains(
-                    cubit.fieldPersonById(person.id)?.pinState,
-                  ))
-            (id: person.id, name: person.shownName, hasAccount: true),
-    ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
-    final repository = PhantomActions();
-    final l10n = L10n.of(context);
-    final target = await showSuggestedTieSheet(
-      context,
-      fromName: fromName,
-      targets: targets,
-      create: (toId, kind) =>
-          repository.createTie(fromId: fromId, toId: toId, kind: kind),
-    );
-    if (target == null) return;
-    if (context.mounted && l10n != null) {
-      showSnackBarOn(
-        ScaffoldMessenger.maybeOf(context),
-        text: l10n.suggestedTieSaved(target.name),
-      );
-    }
-    await cubit.refreshAfterPhantomWrite();
   }
 
   Widget _buildContextOverlay(
@@ -1500,10 +1451,12 @@ class _ConstellationBodyState extends State<ConstellationBody>
         SharedPhantomContextPanel(
           key: ValueKey(placeholder.id),
           person: placeholder,
+          ties: fieldTieSection(context, cubit, placeholder.id),
           cubit: cubit,
           onChanged: cubit.refreshAfterPhantomWrite,
           onClose: () => cubit.selectPhantom(null),
         ),
+        personPanel: true,
         mapStackHeight: mapStackHeight,
       );
     }
@@ -1517,6 +1470,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
           builder: (context, _) => PhantomContextPanel(
             key: ValueKey(personWithoutAccount.id),
             person: personWithoutAccount,
+            ties: fieldTieSection(context, cubit, personWithoutAccount.id),
             tags: [
               for (final tag in peopleTags?.tags ?? const <PersonTag>[])
                 if (personWithoutAccount.ownTagIds.contains(tag.id)) tag,
@@ -1525,8 +1479,17 @@ class _ConstellationBodyState extends State<ConstellationBody>
             linkCandidates: () => constellationLinkCandidates(cubit),
             onChanged: cubit.refreshAfterPhantomWrite,
             onClose: () => cubit.selectPhantom(null),
+            onUnlink: personWithoutAccount.pendingLinkUserId == null
+                ? null
+                : () => unawaited(
+                    unlinkConstellationPerson(
+                      context,
+                      cubit,
+                      personWithoutAccount.id,
+                    ),
+                  ),
             onSuggestTie: () => unawaited(
-              _suggestTie(
+              suggestFieldTie(
                 context,
                 cubit,
                 fromId: personWithoutAccount.id,
@@ -1535,53 +1498,12 @@ class _ConstellationBodyState extends State<ConstellationBody>
             ),
           ),
         ),
+        personPanel: true,
         mapStackHeight: mapStackHeight,
       );
     }
 
     final personId = state.selectedPersonId;
-    if (personId == cubit.viewerId) {
-      final l10n = L10n.of(context)!;
-      return _wrapAdaptiveContextOverlay(
-        context,
-        cubit,
-        TenturaTechCardStatic(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      cubit.viewer.shownName,
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: l10n.buttonClose,
-                    onPressed: () => cubit.selectPerson(null),
-                    icon: const Icon(Icons.close),
-                  ),
-                ],
-              ),
-              OutlinedButton(
-                onPressed: () => unawaited(
-                  _suggestTie(
-                    context,
-                    cubit,
-                    fromId: cubit.viewerId,
-                    fromName: cubit.viewer.shownName,
-                  ),
-                ),
-                child: Text(l10n.suggestedTieAction),
-              ),
-            ],
-          ),
-        ),
-        mapStackHeight: mapStackHeight,
-      );
-    }
     if (personId != null) {
       if (cubit.fieldPersonById(personId)?.pinState == 'tombstone') {
         return _wrapAdaptiveContextOverlay(
@@ -1628,6 +1550,12 @@ class _ConstellationBodyState extends State<ConstellationBody>
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
+              ConstellationPersonPresenceBuilder(
+                personId: personId,
+                builder: (context, online) => online
+                    ? TenturaStatusText(l10n.chatPresenceOnline, maxLines: null)
+                    : const SizedBox.shrink(),
+              ),
               if (mergedPhantom?.removalRequested ?? false)
                 TenturaStatusText(
                   l10n.personPanelRemovalRequested,
@@ -1661,9 +1589,16 @@ class _ConstellationBodyState extends State<ConstellationBody>
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (fieldTieSection(context, cubit, personId) case final ties?)
+                ties,
               ConstellationAnchorTargetButton(
                 target: ConstellationAnchorTarget.person(personId),
               ),
+              if (personId != cubit.viewerId && cubit.fieldHideCase != null)
+                ConstellationFieldHideButton(
+                  targetKind: ConstellationFieldTargetKind.person,
+                  beaconId: personId,
+                ),
               if (mergedPhantom != null)
                 TextButton(
                   onPressed: () => unawaited(
@@ -1674,6 +1609,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
             ],
           ),
         ),
+        personPanel: true,
         mapStackHeight: mapStackHeight,
       );
     }
@@ -1682,33 +1618,34 @@ class _ConstellationBodyState extends State<ConstellationBody>
     if (requestId == null) {
       return const SizedBox.shrink();
     }
+    // A typed Post takes precedence over the generic pin's Request fallback.
+    if (cubit.postById(requestId) case final post?) {
+      return _wrapAdaptiveContextOverlay(
+        context,
+        cubit,
+        ConstellationPostPreviewSheet(
+          post: post,
+          authorDisplayName:
+              cubit.profileForPersonId(post.authorId)?.shownName ?? '',
+          onOpen: () => _openBeacon(context, post.id),
+          onOpenParticipants: () =>
+              constellationFieldPreviewOpenPostParticipants(
+                () => _openBeacon(context, post.id),
+                post.id,
+              ),
+          onOpenForwardedThrough: () =>
+              constellationFieldPreviewOpenPostParticipants(
+                () => _openBeacon(context, post.id),
+                post.id,
+              ),
+          onClose: () => cubit.selectRequest(null),
+        ),
+        itemPreview: true,
+        mapStackHeight: mapStackHeight,
+      );
+    }
     final request = cubit.requestById(requestId);
     if (request == null) {
-      final post = cubit.postById(requestId);
-      if (post != null) {
-        return _wrapAdaptiveContextOverlay(
-          context,
-          cubit,
-          ConstellationPostPreviewSheet(
-            post: post,
-            authorDisplayName:
-                cubit.profileForPersonId(post.authorId)?.shownName ?? '',
-            onOpen: () => _openBeacon(context, post.id),
-            onOpenParticipants: () =>
-                constellationFieldPreviewOpenPostParticipants(
-                  () => _openBeacon(context, post.id),
-                  post.id,
-                ),
-            onOpenForwardedThrough: () =>
-                constellationFieldPreviewOpenPostParticipants(
-                  () => _openBeacon(context, post.id),
-                  post.id,
-                ),
-            onClose: () => cubit.selectRequest(null),
-          ),
-          mapStackHeight: mapStackHeight,
-        );
-      }
       return const SizedBox.shrink();
     }
 
@@ -1726,6 +1663,12 @@ class _ConstellationBodyState extends State<ConstellationBody>
         ? null
         : cubit.profileForPersonId(throughPeerId)?.shownName;
 
+    final showTree = request.viewerHasForwardEdge
+        ? () => unawaited(cubit.enterForwardTreeMode(beaconId: request.id))
+        : null;
+    void openPeople() =>
+        _openBeacon(context, request.id, viewTab: kBeaconViewTabPeople);
+
     return _wrapAdaptiveContextOverlay(
       context,
       cubit,
@@ -1734,31 +1677,12 @@ class _ConstellationBodyState extends State<ConstellationBody>
         authorDisplayName: authorDisplayName,
         connectionThroughName: connectionThroughName,
         onOpen: () => _openBeacon(context, request.id),
-        onPrimaryAction: _primaryActionForRequest(context, cubit, request),
-        onForward: constellationPreviewShowsForward(request)
-            ? () => unawaited(_runForwardFlow(context, cubit, request))
-            : null,
-        onShowForwardTreeOnField: request.viewerHasForwardEdge
-            ? () => context.read<ScreenCubit>().showConstellationForwardTreeFor(
-                beaconId: request.id,
-              )
-            : null,
-        onOpenParticipants: () => _openBeacon(
-          context,
-          request.id,
-          viewTab: kBeaconViewTabPeople,
-        ),
-        onOpenForwardedThrough: request.viewerHasForwardEdge
-            ? () => context.read<ScreenCubit>().showConstellationForwardTreeFor(
-                beaconId: request.id,
-              )
-            : () => _openBeacon(
-                context,
-                request.id,
-                viewTab: kBeaconViewTabPeople,
-              ),
-        onClose: () => unawaited(_dismissRequestPreview(cubit)),
+        onShowForwardTreeOnField: showTree,
+        onOpenParticipants: openPeople,
+        onOpenForwardedThrough: showTree ?? openPeople,
+        onClose: () => cubit.selectRequest(null),
       ),
+      itemPreview: !request.isPlaceholder,
       mapStackHeight: mapStackHeight,
     );
   }
@@ -1777,6 +1701,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
           ),
           BlocListener<ConstellationCubit, ConstellationState>(
             listenWhen: (previous, current) =>
+                current.forwardTreeOverlay == null &&
                 previous.selectedRequestId != current.selectedRequestId &&
                 current.selectedRequestId != null,
             listener: (context, state) {
@@ -1801,16 +1726,34 @@ class _ConstellationBodyState extends State<ConstellationBody>
               cubit.selectRequest(null);
             },
           ),
-          // Select mode turned on from the toolbar: Escape leaves it (#680).
           if (maybeConstellationSelection(context) case final selection?) ...[
+            // An account change drops the field (a reload keeps it). This
+            // belongs to the page, whether or not a bar is currently mounted.
+            BlocListener<ConstellationCubit, ConstellationState>(
+              listenWhen: (previous, current) =>
+                  previous.field != null && current.field == null,
+              listener: (_, _) => selection.clear(),
+            ),
+            // Select or Choose can start without a pointer press on the map.
             BlocListener<
               ConstellationSelectionCubit,
               ConstellationMultiSelection
             >(
               bloc: selection,
               listenWhen: (previous, current) =>
-                  !previous.selecting && current.selecting,
-              listener: (_, _) => _takeMapFocus(),
+                  (!previous.selecting && current.selecting) ||
+                  (!previous.choosing && current.choosing) ||
+                  (!previous.isEmpty && current.isEmpty && !previous.arranging),
+              listener: (_, state) {
+                if (state.isEmpty && !state.isActive && !state.choosing) {
+                  if (ModalRoute.isCurrentOf(context) != false &&
+                      TickerMode.valuesOf(context).enabled) {
+                    _mapFocus.requestFocus();
+                  }
+                } else {
+                  _takeMapFocus();
+                }
+              },
             ),
           ],
           BlocListener<GraphPersonContextCubit, GraphPersonContextState>(
@@ -1846,13 +1789,24 @@ class _ConstellationBodyState extends State<ConstellationBody>
           ),
           BlocListener<ConstellationCubit, ConstellationState>(
             listenWhen: (previous, current) =>
-                previous.selectedPersonId != current.selectedPersonId ||
-                previous.selectedRequestId != current.selectedRequestId ||
-                previous.selectedPhantomId != current.selectedPhantomId,
+                previous.forwardTreeOverlay == null &&
+                current.forwardTreeOverlay == null &&
+                (previous.selectedPersonId != current.selectedPersonId ||
+                    previous.selectedRequestId != current.selectedRequestId ||
+                    previous.selectedPhantomId != current.selectedPhantomId),
             listener: (context, state) {
-              final cubit = context.read<ConstellationCubit>();
               final panelVisible = state.hasContextPanel;
-              _syncCompactPanelSideEffects(context, cubit, panelVisible);
+              _stopReveal();
+              _syncCompactPanelSideEffects(context, panelVisible);
+              // A new compact sheet reports its extent after first layout.
+              // A replacement in the same sheet or a rail needs its own pan.
+              if (panelVisible &&
+                  (context.windowClass != WindowClass.compact ||
+                      _compactSheetHeight > 0)) {
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (mounted) _revealSelection();
+                });
+              }
               _scheduleFieldContextSheetExpandedReport();
             },
           ),
@@ -1864,6 +1818,8 @@ class _ConstellationBodyState extends State<ConstellationBody>
                           .read<ConstellationCubit>()
                           .graphSceneLayoutAlgorithm !=
                       _mountedLayoutAlgorithm) ||
+              (previous.forwardTreeOverlay == null) !=
+                  (current.forwardTreeOverlay == null) ||
               previous.status != current.status ||
               previous.loadError != current.loadError ||
               previous.selectedPersonId != current.selectedPersonId ||
@@ -1871,9 +1827,15 @@ class _ConstellationBodyState extends State<ConstellationBody>
               previous.selectedPhantomId != current.selectedPhantomId ||
               previous.selectedMapPlaceholder !=
                   current.selectedMapPlaceholder ||
+              previous.field?.ties != current.field?.ties ||
+              previous.field?.ownTieIds != current.field?.ownTieIds ||
               previous.field?.linkHints != current.field?.linkHints ||
-              (current.selectedPersonId != null &&
-                  previous.field?.peers != current.field?.peers) ||
+              previous.field?.peers != current.field?.peers ||
+              previous.field?.phantoms.isEmpty !=
+                  current.field?.phantoms.isEmpty ||
+              previous.isComposing != current.isComposing ||
+              previous.visibility != current.visibility ||
+              previous.hiddenPersonIds != current.hiddenPersonIds ||
               previous.expandedPersonIds != current.expandedPersonIds ||
               previous.viewMode != current.viewMode ||
               previous.tagView != current.tagView ||
@@ -1981,7 +1943,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
                                   cubit.state.placementPhase ==
                                       ConstellationPlacementPhase.idle &&
                                   selection != null &&
-                                  (selection.state.arranging ||
+                                  (selection.state.handlesBack ||
                                       selection.state.selecting ||
                                       selection.state.sector != null ||
                                       !panelOpen) &&
@@ -2030,7 +1992,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
                               if (fieldReady)
                                 _buildCappedFieldTopChrome(
                                   context,
-                                  bodyConstraints.maxHeight,
+                                  bodyConstraints,
                                   state,
                                   cubit,
                                   hideMapChrome: compactPanel,
@@ -2071,12 +2033,17 @@ class _ConstellationBodyState extends State<ConstellationBody>
                                               mapConstraints.maxHeight,
                                             );
                                             if (fieldReady) {
+                                              final view = View.of(context);
                                               cubit.prepareFieldMapLayout(
                                                 mapConstraints.biggest,
                                                 _cameraViewportInsets(
                                                   context,
                                                   panelVisible,
                                                 ),
+                                                physicalSize: view.physicalSize,
+                                                overlayVisible:
+                                                    panelVisible ||
+                                                    view.viewInsets.bottom > 0,
                                               );
                                             }
                                             // The empty canvas establishes its
@@ -2135,7 +2102,9 @@ class _ConstellationBodyState extends State<ConstellationBody>
                                         // on every map recompose.
                                         if (state.viewMode ==
                                             ConstellationViewMode.text) ...[
-                                          const ConstellationTextView(),
+                                          ConstellationTextView(
+                                            key: ValueKey(cubit.viewerId),
+                                          ),
                                           if (panelVisible)
                                             _buildContextOverlay(
                                               context,
@@ -2167,27 +2136,46 @@ class _ConstellationBodyState extends State<ConstellationBody>
 
   Widget _buildCappedFieldTopChrome(
     BuildContext context,
-    double bodyHeight,
+    BoxConstraints bodyConstraints,
     ConstellationState state,
     ConstellationCubit cubit, {
     required bool hideMapChrome,
   }) {
     final tt = context.tt;
     final theme = Theme.of(context);
-    final capHeight = bodyHeight * tt.fieldTopChromeMaxFraction;
     if (hideMapChrome) {
       return const SizedBox.shrink();
     }
+    // With two onboarding actions, give the notice and filters the larger
+    // share but keep the smaller share available for the map controls.
+    final compactNotice =
+        context.windowClass == WindowClass.compact &&
+        ConstellationNoContactsBanner.showsNoAccounts(state, cubit.viewerId);
+    final fraction = tt.fieldTopChromeMaxFraction;
+    final capHeight =
+        bodyConstraints.maxHeight * (compactNotice ? 1 - fraction : fraction);
     _measureFieldTopChromeHeight();
     final preview = state.rearrangePreview;
-    final toolbar = ColoredBox(
-      color: theme.scaffoldBackgroundColor,
-      child: ConstellationArrangingToolbar(
-        cubit: cubit,
-        peopleTagsEnabled: widget.peopleTagsEnabled,
-        topEmbedded: true,
-      ),
+    // A preview always follows the actions, even on a wide map.
+    final sharedRow = preview == null
+        ? windowClassForWidth(bodyConstraints.maxWidth)
+        : null;
+    final wide = sharedRow == WindowClass.expanded;
+    final toolbar = ConstellationArrangingToolbar(
+      cubit: cubit,
+      peopleTagsEnabled: widget.peopleTagsEnabled,
+      topEmbedded: true,
+      sharedRow: sharedRow,
     );
+    final selectionBar = ConstellationSelectionBar(
+      cubit: cubit,
+      inline: wide,
+      peopleTagsEnabled: widget.peopleTagsEnabled,
+    );
+    final selection = maybeConstellationSelection(context);
+    final inHomeSlot = compactNotice && context.read<HomeBottomSlot?>() != null;
+    final shareStrip =
+        !inHomeSlot && sharedRow == WindowClass.compact && selection != null;
     final topChrome = SingleChildScrollView(
       child: Column(
         key: _fieldTopChromeKey,
@@ -2196,8 +2184,11 @@ class _ConstellationBodyState extends State<ConstellationBody>
         children: [
           // Keep the actions at the start of the capped viewport, ahead
           // of notices and filters that may take up the remaining height.
+          if (!wide) ...[
+            if (!shareStrip && !inHomeSlot) toolbar,
+            if (context.windowClass != WindowClass.compact) selectionBar,
+          ],
           if (preview != null) ...[
-            toolbar,
             ConstellationRearrangePreviewBar(
               movingCount: preview.movingCount,
               onApply: () => unawaited(cubit.applyRearrangePreview()),
@@ -2208,7 +2199,41 @@ class _ConstellationBodyState extends State<ConstellationBody>
             const ConstellationFieldNotices(),
             const ConstellationEmptyFilterBanner(),
             const ConstellationNoContactsBanner(),
-            const ConstellationVisibilityBar(),
+            // Share the existing row so selecting or editing a sector does
+            // not move the map under a pointer gesture.
+            if (wide)
+              SizedBox(
+                height: kMinInteractiveDimension + tt.tightGap * 2,
+                child: Row(
+                  children: [
+                    for (final tools in [toolbar, selectionBar])
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth:
+                              bodyConstraints.maxWidth -
+                              5 * kMinInteractiveDimension,
+                        ),
+                        child: tools,
+                      ),
+                    const Expanded(child: ConstellationVisibilityBar()),
+                  ],
+                ),
+              )
+            else if (shareStrip)
+              BlocBuilder<
+                ConstellationSelectionCubit,
+                ConstellationMultiSelection
+              >(
+                bloc: selection,
+                buildWhen: (previous, current) =>
+                    previous.arranging != current.arranging,
+                builder: (_, selectionState) => ConstellationVisibilityBar(
+                  key: ValueKey(selectionState.arranging),
+                  leading: selectionState.arranging ? toolbar : null,
+                ),
+              )
+            else
+              const ConstellationVisibilityBar(),
           ],
           if (_selectionUnavailableMessage != null)
             Material(
@@ -2235,15 +2260,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
     );
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: capHeight),
-      // Ordinary arranging keeps the map's origin stable for gestures.
-      child: preview == null
-          ? Stack(
-              children: [
-                topChrome,
-                Positioned(top: 0, left: 0, right: 0, child: toolbar),
-              ],
-            )
-          : topChrome,
+      child: topChrome,
     );
   }
 
@@ -2282,6 +2299,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
     return BlocBuilder<ConstellationCubit, ConstellationState>(
       buildWhen: (previous, current) =>
           previous.field != current.field ||
+          previous.viewMode != current.viewMode ||
           previous.tagView != current.tagView,
       builder: (context, state) {
         final field = state.field;
@@ -2309,7 +2327,9 @@ class _ConstellationBodyState extends State<ConstellationBody>
                 builder: (context, filter) => ConstellationTagRow(
                   ownTags: ownTags,
                   onPlaceMagnet:
-                      state.tagView == null && widget.peopleTagsEnabled
+                      state.tagView == null &&
+                          widget.peopleTagsEnabled &&
+                          state.viewMode == ConstellationViewMode.map
                       ? _placeTagMagnet
                       : null,
                   onMagnetDrop: _placeTagMagnet,
@@ -2381,11 +2401,67 @@ class _ConstellationBodyState extends State<ConstellationBody>
     );
   }
 
-  /// Scene background of the map: the tag hulls, then the composer circle.
+  Widget _tagHullLabels(
+    ConstellationCubit cubit,
+    PeopleTagsCase store,
+    EdgeInsets cameraInsets,
+  ) {
+    final graph = cubit.graphController;
+    return StreamBuilder<void>(
+      stream: store.changes,
+      builder: (context, _) {
+        final tags = _tagsOnMap(cubit, store);
+        return CustomMultiChildLayout(
+          delegate: ConstellationTagLabelLayout(
+            controller: graph,
+            cameraInsets: cameraInsets,
+            members: {
+              for (final tag in tags) tag.id: store.peopleInTag(tag.id),
+            },
+            frameHolder: _frameHolder,
+          ),
+          children: [
+            for (final tag in tags)
+              LayoutId(
+                key: ValueKey(tag.id),
+                id: tag.id,
+                child: Builder(
+                  builder: (context) {
+                    final swatch = context.tagColors.swatchFor(tag.color);
+                    return TextButton(
+                      style: TextButton.styleFrom(
+                        backgroundColor: swatch.container,
+                        foregroundColor: swatch.onContainer,
+                      ),
+                      onPressed: () {
+                        final box = context.findRenderObject();
+                        if (box is! RenderBox) return;
+                        final scene = graph.globalToScene(
+                          box.localToGlobal(box.size.center(Offset.zero)),
+                        );
+                        if (scene != null) {
+                          unawaited(_showTagHullMenu(cubit, tag.id, scene));
+                        }
+                      },
+                      child: Text(
+                        tag.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    );
+                  },
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  /// Scene background of the map: the backdrop and tag hulls.
   Widget _buildCanvasBackground(
     BuildContext context,
     ConstellationCubit cubit,
-    ConstellationComposerCubit? composer,
   ) {
     final store = _peopleTags;
     final lensCubit = maybeConstellationTagLens(context);
@@ -2405,14 +2481,9 @@ class _ConstellationBodyState extends State<ConstellationBody>
                 BlocBuilder<ConstellationTagLensCubit, ConstellationTagFilter>(
                   bloc: lensCubit,
                   builder: (context, filter) {
-                    final fieldIds = _personIdsOnMap(cubit);
                     return ConstellationTagHullLayer(
                       controller: cubit.graphController,
-                      tags: [
-                        for (final tag in store.tags)
-                          if (store.peopleInTag(tag.id).any(fieldIds.contains))
-                            tag,
-                      ],
+                      tags: _tagsOnMap(cubit, store),
                       selectedTagIds: filter.selectedOwn,
                       liftedTagId: _liftedTagId,
                       peopleOf: store.peopleInTag,
@@ -2438,7 +2509,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
                       height: _tagViewDotRadius * 2,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: Theme.of(context).colorScheme.outline,
+                        color: context.tt.divider,
                       ),
                     ),
                   ),
@@ -2446,7 +2517,6 @@ class _ConstellationBodyState extends State<ConstellationBody>
             ],
           ),
         ),
-        if (composer != null) ConstellationComposerCircle(composer: composer),
       ],
     );
   }
@@ -2475,7 +2545,8 @@ class _ConstellationBodyState extends State<ConstellationBody>
                 peopleTagsEnabled: widget.peopleTagsEnabled,
                 arrangeV2Enabled: widget.arrangeV2Enabled,
               );
-              final field = cubit.state.field;
+              final field = cubit.shownField;
+              if (field == null) return const SizedBox.shrink();
               final lens = _tagLensFor(cubit, lensCubit, filter);
               final people = {
                 ...lens.brightPersonIds,
@@ -2491,8 +2562,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
                 tagNames: tags,
                 peopleCount: people.length,
                 requestCount: [
-                  for (final request
-                      in field?.requests ?? const <ConstellationRequest>[])
+                  for (final request in field.requests)
                     if (people.contains(request.authorId)) request,
                 ].length,
                 onOpenTagView: canOpenTagView
@@ -2535,9 +2605,85 @@ class _ConstellationBodyState extends State<ConstellationBody>
     );
   }
 
-  /// A person node let go over a tag chip joins that tag instead of being
+  void _beginNodeMove(
+    ConstellationCubit cubit,
+    ConstellationAnchorTarget target,
+  ) {
+    final selection = maybeConstellationSelection(context);
+    if (selection != null &&
+        selection.state.mode == ConstellationSelectionMode.arrange &&
+        !selection.state.isEmpty &&
+        !selection.state.contains(target)) {
+      selection.applyBox([target], ConstellationBoxMerge.replace);
+    }
+    final group =
+        selection?.state.dragGroupFor(target) ??
+        const <ConstellationAnchorTarget>{};
+    if (cubit.isAnchored(target)) {
+      cubit.beginDragExisting(target: target, group: group);
+    } else {
+      cubit.beginDragNew(target: target, group: group);
+    }
+  }
+
+  Future<void> _finishNodeMove(
+    ConstellationCubit cubit,
+    ConstellationAnchorTarget target,
+    Offset centre,
+  ) async {
+    final skipped = await cubit.onExistingNodeDrop(
+      target: target,
+      sceneCentre: centre,
+    );
+    if (skipped > 0 && mounted) {
+      showSnackBarOn(
+        ScaffoldMessenger.maybeOf(context),
+        text: L10n.of(context)!.constellationArrangeSkipped(skipped),
+      );
+    }
+  }
+
+  // One key press is one complete drag in scene coordinates, including the
+  // cluster limits, companions and single placement history entry.
+  void _nudgeNode(
+    ConstellationCubit cubit,
+    NodeDetails node,
+    TraversalDirection direction,
+  ) {
+    final selection = maybeConstellationSelection(context)?.state;
+    final target = cubit.anchorTargetForNode(node);
+    if (target == null ||
+        selection == null ||
+        selection.mode != ConstellationSelectionMode.arrange ||
+        !selection.contains(target) ||
+        cubit.state.placementPhase != ConstellationPlacementPhase.idle ||
+        cubit.state.tagView != null ||
+        !cubit.canDragNode(node)) {
+      return;
+    }
+    final start = cubit.graphController.renderSnapshot.resolvePosition(
+      node.graphNodeId,
+    );
+    if (start == null) return;
+    const step = 10.0;
+    final delta = switch (direction) {
+      TraversalDirection.up => const Offset(0, -step),
+      TraversalDirection.down => const Offset(0, step),
+      TraversalDirection.left => const Offset(-step, 0),
+      TraversalDirection.right => const Offset(step, 0),
+    };
+    _beginNodeMove(cubit, target);
+    final centre = cubit.clampClusterDragPosition(
+      node,
+      Offset(start.x, start.y) + delta,
+    );
+    cubit.updateDragPresentation(nodeId: node.graphNodeId, sceneCentre: centre);
+    unawaited(_finishNodeMove(cubit, target, centre));
+  }
+
+  /// A person node let go over a tag chip or hull joins that tag instead of being
   /// pinned. True when the drop was taken.
-  bool _dropOnTagChip(
+  bool _dropOnTag(
     BuildContext context,
     ConstellationCubit cubit,
     FieldPersonNode node, {
@@ -2548,9 +2694,24 @@ class _ConstellationBodyState extends State<ConstellationBody>
     if (store == null || pointer == null || node.person.id == cubit.viewerId) {
       return false;
     }
-    final tagId =
+    var tagId =
         _lastTagChipDropHint ?? constellationTagChipDropAt(context, pointer);
     _lastTagChipDropHint = null;
+    if (tagId == null && widget.peopleTagsEnabled && !cubit.state.isComposing) {
+      final selection = maybeConstellationSelection(context)?.state;
+      final target = ConstellationAnchorTarget.person(node.person.id);
+      if (selection?.choosing == true ||
+          selection?.dragGroupFor(target).isNotEmpty == true) {
+        return false;
+      }
+      final scene = cubit.graphController.globalToScene(pointer);
+      if (scene == null) return false;
+      _updateTagHullHitTester(cubit);
+      tagId = _tagHullHitTester?.tagHullAt(
+        scene,
+        droppingPersonId: node.person.id,
+      );
+    }
     if (tagId == null) return false;
     cubit.cancelPlacement(suppressLateGestureEnd: false);
     unawaited(_addDroppedToTag(context, store, tagId, node.person.id));
@@ -2631,6 +2792,8 @@ class _ConstellationBodyState extends State<ConstellationBody>
     final cameraInsets = _cameraViewportInsets(context, panelVisible);
     final tt = context.tt;
     final compactPanel = _compactContextPanelOpen(context, panelVisible);
+    final hintHeight = kMinInteractiveDimension + tt.tightGap * 2;
+    final sheetInset = compactPanel ? cameraInsets.bottom : 0.0;
     final cameraRightInset =
         panelVisible && context.windowClass != WindowClass.compact
         ? tt.screenHPadding + tt.graphPersonContextWidth + tt.screenHPadding
@@ -2672,6 +2835,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
       offerCreate(scene);
     }
 
+    final canOfferCreate = composer != null && composer.createCubit == null;
     final mapSelectionCubit = maybeConstellationSelection(context);
     final mapArranging = mapSelectionCubit?.state.arranging ?? false;
     final touchNodeDragLocked =
@@ -2731,21 +2895,15 @@ class _ConstellationBodyState extends State<ConstellationBody>
               controller: cubit.graphController,
               canvasSize: ConstellationBody._canvasSize,
               canvasBackgroundBuilder: (context) =>
-                  _buildCanvasBackground(context, cubit, composer),
+                  _buildCanvasBackground(context, cubit),
               // A click on an empty spot clears the selection (#680); a pan
               // or a long press never counts as one. The Field screen always
               // provides a composer, so only a composing session turns it off.
               onCanvasTap: composer == null || composer.createCubit == null
-                  ? (_) => _onEmptyMapTap(context, cubit)
+                  ? (scene) => _onEmptyMapTap(context, cubit, scene)
                   : null,
-              onCanvasSecondaryTap:
-                  composer == null || composer.createCubit != null
-                  ? null
-                  : onCanvasSecondary,
-              onCanvasLongPress:
-                  composer == null || composer.createCubit != null
-                  ? null
-                  : offerCreate,
+              onCanvasSecondaryTap: canOfferCreate ? onCanvasSecondary : null,
+              onCanvasLongPress: canOfferCreate ? offerCreate : null,
               // Holding empty space in a tag's hull lifts the whole tag.
               onCanvasLongPressDrag:
                   !widget.peopleTagsEnabled ||
@@ -2771,6 +2929,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
                   ? _tagViewTransitionDuration
                   : _layoutTransitionDuration,
               touchNodeDragLocked: touchNodeDragLocked,
+              cancelNodeDragOnMultiTouch: true,
               canDragNode: canDragNode,
               transformNodeDragPosition: cubit.clampClusterDragPosition,
               onNodeLongPress: mapSelectionCubit == null
@@ -2804,18 +2963,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
                 if (target == null) {
                   return;
                 }
-                // A node of the selection takes the rest of it along; any
-                // other node moves alone and the selection stays.
-                final group =
-                    maybeConstellationSelection(
-                      context,
-                    )?.state.dragGroupFor(target) ??
-                    const <ConstellationAnchorTarget>{};
-                if (cubit.isAnchored(target)) {
-                  cubit.beginDragExisting(target: target, group: group);
-                } else {
-                  cubit.beginDragNew(target: target, group: group);
-                }
+                _beginNodeMove(cubit, target);
               },
               onNodeDragUpdate: (node, position, globalPosition) {
                 cubit.updateDragPresentation(
@@ -2844,12 +2992,11 @@ class _ConstellationBodyState extends State<ConstellationBody>
                 if (node is FieldPersonNode && cubit.isComposerDragActive) {
                   cubit.endComposerDrag(node, position);
                   _syncComposerPersonPositions(cubit, composer);
-                  composer?.personDropped(node.id);
                   return;
                 }
                 if (!tagLifted &&
                     node is FieldPersonNode &&
-                    _dropOnTagChip(
+                    _dropOnTag(
                       context,
                       cubit,
                       node,
@@ -2865,17 +3012,9 @@ class _ConstellationBodyState extends State<ConstellationBody>
                   case ConstellationPlacementPhase.draggingExisting:
                   case ConstellationPlacementPhase.draggingNew:
                     unawaited(
-                      cubit
-                          .onExistingNodeDrop(
-                            target: target,
-                            sceneCentre: position,
-                          )
-                          .then(
-                            (_) => _syncComposerPersonPositions(
-                              cubit,
-                              composer,
-                            ),
-                          ),
+                      _finishNodeMove(cubit, target, position).then(
+                        (_) => _syncComposerPersonPositions(cubit, composer),
+                      ),
                     );
                   case ConstellationPlacementPhase.idle:
                   case ConstellationPlacementPhase.composing:
@@ -2897,32 +3036,9 @@ class _ConstellationBodyState extends State<ConstellationBody>
                   );
                   if (person is FieldPersonNode) return person.graphNodeId;
                 }
-                final frame = _frameHolder.frame;
-                final controller = cubit.graphController;
-                if (frame == null ||
-                    (frame.snapshot
-                                as GraphSceneSnapshot<NodeDetails, EdgeDetails>)
-                            .sceneRevision !=
-                        controller.sceneRevision) {
-                  return null;
-                }
-                // A finger that lands right after the camera moved is a frame
-                // ahead of the painted frame: resolve on the map it sees now.
-                return resolveConstellationTap(
-                  frame.cameraRevision == controller.cameraRevision.value
-                      ? frame
-                      : frame.recentredOn(
-                          cameraRevision: controller.cameraRevision.value,
-                          centreOf: (id) {
-                            final scene = controller.getPositionOrNullForId(
-                              id,
-                            );
-                            return scene == null
-                                ? null
-                                : controller.sceneToViewportLocal(scene);
-                          },
-                        ),
-                  controller.sceneToViewportLocal(scenePosition),
+                return _mapNodeAt(
+                  cubit,
+                  cubit.graphController.sceneToViewportLocal(scenePosition),
                 );
               },
               edgePainter: ConstellationEdgePainter(
@@ -2932,6 +3048,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
                     cubit.forwardTreeEdgePulseBySemanticId,
                 tt: context.tt,
                 scheme: Theme.of(context).colorScheme,
+                fieldColors: context.fieldColors,
                 repaint: _edgeRepaint,
                 cameraScale: () => cubit.graphController.cameraScale,
               ),
@@ -3111,20 +3228,25 @@ class _ConstellationBodyState extends State<ConstellationBody>
                   ),
                 );
                 final store = _peopleTags;
-                final personId = switch (node) {
-                  FieldPersonNode(:final person) => person.id,
-                  FieldPhantomNode(:final phantom) => phantom.id,
-                  _ => null,
-                };
-                if (store == null || personId == null) {
+                if (store == null ||
+                    (node is! FieldPersonNode && node is! FieldPhantomNode)) {
                   return build(const []);
                 }
                 return StreamBuilder<void>(
                   stream: store.changes,
-                  builder: (_, _) => build(_ownTagsOf(store, personId)),
+                  builder: (_, _) =>
+                      build(constellationNodeOwnTags(store, node)),
                 );
               },
             ),
+          ),
+        ),
+        Positioned.fill(
+          child: ConstellationSelectionLayers(
+            cubit: cubit,
+            hitsNode: (local) => _mapNodeAt(cubit, local) != null,
+            onCanvasSecondary: canOfferCreate ? onCanvasSecondary : null,
+            onCanvasLongPress: canOfferCreate ? offerCreate : null,
           ),
         ),
         Positioned.fill(
@@ -3133,52 +3255,28 @@ class _ConstellationBodyState extends State<ConstellationBody>
             child: ConstellationViewportOverlay(
               cubit: cubit,
               frameHolder: _frameHolder,
+              collapseBottomInset: sheetInset + hintHeight + tt.tightGap,
               peopleTags: _peopleTags,
             ),
           ),
         ),
-        Positioned.fill(
-          child: ConstellationSelectionLayers(
-            cubit: cubit,
-            hitsNode: (local) => _hitsMapNode(cubit, local),
-          ),
-        ),
-        if (widget.peopleTagsEnabled &&
-            state.tagView == null &&
-            !state.isComposing)
+        if (_peopleTags case final store?
+            when widget.peopleTagsEnabled &&
+                maybeConstellationTagLens(context) != null)
           Positioned.fill(
-            child: ConstellationTagMagnetLayer(
-              cubit: cubit,
-              tags: _peopleTags?.tags ?? const [],
-              frameHolder: _frameHolder,
+            child: _tagLabelsVisibility(
+              child: IgnorePointer(
+                ignoring: _liftedTagId != null,
+                child: _tagHullLabels(cubit, store, cameraInsets),
+              ),
             ),
           ),
-        // The handle paints before the sheet below, so panning the circle
-        // under the sheet does not draw the handle on top of it.
         if (composer != null)
           Positioned.fill(
             child: ConstellationComposerHandle(
               composer: composer,
               controller: cubit.graphController,
-              hitsPerson: (point) =>
-                  cubit.mapNodeAtSceneCentre(point, peopleOnly: true)
-                      is FieldPersonNode,
             ),
-          ),
-        if (composer != null)
-          BlocBuilder<ConstellationComposerCubit, RadiusRecipientSelection>(
-            bloc: composer,
-            builder: (context, _) => composer.createCubit == null
-                ? const SizedBox.shrink()
-                : Positioned.fill(
-                    child: ConstellationComposerSheet(
-                      composer: composer,
-                      onOpenFullForm: (open) => unawaited(() async {
-                        await open(GetIt.I<AppNavigator>());
-                        if (context.mounted) await cubit.load();
-                      }()),
-                    ),
-                  ),
           ),
         Positioned.fill(
           child: ConstellationPlacementMarkerLayer(cubit: cubit),
@@ -3194,6 +3292,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
         ),
         Positioned(
           top: 0,
+          left: state.forwardTreeOverlay == null ? null : tt.screenHPadding,
           right: 0,
           child: SafeArea(
             left: false,
@@ -3226,6 +3325,22 @@ class _ConstellationBodyState extends State<ConstellationBody>
             ),
           ),
         ),
+        // Above the camera controls: a tall sheet never hides its own Create.
+        if (composer != null)
+          BlocBuilder<ConstellationComposerCubit, ConstellationComposerState>(
+            bloc: composer,
+            builder: (context, _) => composer.createCubit == null
+                ? const SizedBox.shrink()
+                : Positioned.fill(
+                    child: ConstellationComposerSheet(
+                      composer: composer,
+                      onOpenFullForm: (open) => unawaited(() async {
+                        await open(GetIt.I<AppNavigator>());
+                        if (context.mounted) await cubit.load();
+                      }()),
+                    ),
+                  ),
+          ),
         if (!(panelVisible && context.windowClass == WindowClass.compact))
           Positioned(
             right: cameraRightInset,
@@ -3288,10 +3403,12 @@ class _ConstellationBodyState extends State<ConstellationBody>
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (!compactPanel) _buildTagLensPanel(context, cubit),
-                  ConstellationSelectionBar(
-                    cubit: cubit,
-                    peopleTagsEnabled: widget.peopleTagsEnabled,
-                  ),
+                  if (context.windowClass == WindowClass.compact &&
+                      context.read<HomeBottomSlot?>() == null)
+                    ConstellationSelectionBar(
+                      cubit: cubit,
+                      peopleTagsEnabled: widget.peopleTagsEnabled,
+                    ),
                 ],
               ),
             ),
@@ -3300,13 +3417,33 @@ class _ConstellationBodyState extends State<ConstellationBody>
         Positioned(
           left: 0,
           right: cameraRightInset + tt.buttonHeight + tt.rowGap,
-          bottom: 0,
+          bottom: sheetInset,
           child: SafeArea(
             top: false,
             left: false,
-            child: _ConstellationFieldHoldHintBanner(cubit: cubit),
+            bottom: !compactPanel,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: hintHeight),
+              child: _ConstellationFieldHoldHintBanner(cubit: cubit),
+            ),
           ),
         ),
+        // A dropped label and its menu must stay interactive even when the
+        // nearest clear spot overlaps a corner control or the hold hint.
+        if (widget.peopleTagsEnabled &&
+            state.tagView == null &&
+            !state.isComposing)
+          Positioned.fill(
+            child: _tagLabelsVisibility(
+              isMagnet: true,
+              child: ConstellationTagMagnetLayer(
+                cubit: cubit,
+                onMagnetDrop: _placeTagMagnet,
+                tags: _peopleTags?.tags ?? const [],
+                frameHolder: _frameHolder,
+              ),
+            ),
+          ),
         if (mapSelectionCubit != null)
           Positioned(
             left: 0,
@@ -3337,13 +3474,17 @@ class _ConstellationBodyState extends State<ConstellationBody>
                                 .mouseTracker
                                 .mouseIsConnected;
                             final l10n = L10n.of(context)!;
-                            return Text(
-                              mouse
-                                  ? l10n.constellationArrangingHintMouse
-                                  : l10n.constellationArrangingHintTouch,
-                              key: const Key('constellation.arranging.hint'),
-                              style: Theme.of(context).textTheme.bodySmall,
-                              textAlign: TextAlign.center,
+                            return IgnorePointer(
+                              child: Text(
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                mouse
+                                    ? l10n.constellationArrangingHintMouse
+                                    : l10n.constellationArrangingHintTouch,
+                                key: const Key('constellation.arranging.hint'),
+                                style: Theme.of(context).textTheme.bodySmall,
+                                textAlign: TextAlign.center,
+                              ),
                             );
                           },
                         ),
@@ -3368,15 +3509,6 @@ class _ConstellationBodyState extends State<ConstellationBody>
       ? GetIt.I<PeopleTagsCase>()
       : null;
 
-  /// Own tags on [personId], in tag order.
-  List<PersonTag> _ownTagsOf(PeopleTagsCase store, String personId) {
-    final ids = store.tagsOfPerson(personId);
-    return [
-      for (final tag in store.tags)
-        if (ids.contains(tag.id)) tag,
-    ];
-  }
-
   ConstellationTagLens? _tagLens;
 
   /// One lens per filter and field snapshot, shared by every marker.
@@ -3385,7 +3517,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
     ConstellationTagLensCubit lensCubit,
     ConstellationTagFilter filter,
   ) {
-    final field = cubit.state.field;
+    final field = cubit.shownField;
     final people = field?.peers ?? const <ConstellationPerson>[];
     final phantoms = field?.phantoms ?? const <Phantom>[];
     final cached = _tagLens;
@@ -3504,6 +3636,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
               circle: node is FieldPersonNode || node is FieldPhantomNode,
               onActivate: () => _onNodeTap(context, cubit, node),
               onKeyboardFocus: () => _revealFocusedNode(cubit, node),
+              onNudge: (direction) => _nudgeNode(cubit, node, direction),
               child: ExcludeSemantics(child: marker),
             ),
     );
@@ -3766,7 +3899,9 @@ class _MapMarkerFocusNode extends FocusNode {
 }
 
 class _MapArrowIntent extends Intent {
-  const _MapArrowIntent(this.direction);
+  const _MapArrowIntent(this.direction, {this.nudge = false});
+
+  final bool nudge;
 
   final TraversalDirection direction;
 }
@@ -3815,6 +3950,7 @@ class _ConstellationMapNodeFocus extends StatefulWidget {
     required this.circle,
     required this.onActivate,
     required this.onKeyboardFocus,
+    required this.onNudge,
   });
 
   final Widget child;
@@ -3823,6 +3959,7 @@ class _ConstellationMapNodeFocus extends StatefulWidget {
 
   /// Focus arrived from the keyboard or a screen reader (not a pointer).
   final VoidCallback onKeyboardFocus;
+  final ValueChanged<TraversalDirection> onNudge;
 
   @override
   State<_ConstellationMapNodeFocus> createState() =>
@@ -3836,19 +3973,19 @@ class _ConstellationMapNodeFocusState
   /// The arrow keys move focus to the nearest marker that way (#615). They
   /// sit on the marker itself, so they only act while a marker has focus,
   /// and they win over the web's arrow-to-scroll shortcuts above.
-  static const _arrowShortcuts = <ShortcutActivator, Intent>{
-    SingleActivator(LogicalKeyboardKey.arrowUp): _MapArrowIntent(
-      TraversalDirection.up,
-    ),
-    SingleActivator(LogicalKeyboardKey.arrowDown): _MapArrowIntent(
-      TraversalDirection.down,
-    ),
-    SingleActivator(LogicalKeyboardKey.arrowLeft): _MapArrowIntent(
-      TraversalDirection.left,
-    ),
-    SingleActivator(LogicalKeyboardKey.arrowRight): _MapArrowIntent(
-      TraversalDirection.right,
-    ),
+  static final _arrowShortcuts = <ShortcutActivator, Intent>{
+    for (final (key, direction) in const [
+      (LogicalKeyboardKey.arrowUp, TraversalDirection.up),
+      (LogicalKeyboardKey.arrowDown, TraversalDirection.down),
+      (LogicalKeyboardKey.arrowLeft, TraversalDirection.left),
+      (LogicalKeyboardKey.arrowRight, TraversalDirection.right),
+    ]) ...{
+      SingleActivator(key): _MapArrowIntent(direction),
+      SingleActivator(key, shift: true): _MapArrowIntent(
+        direction,
+        nudge: true,
+      ),
+    },
   };
 
   void _moveFocus(TraversalDirection direction) {
@@ -3950,7 +4087,11 @@ class _ConstellationMapNodeFocusState
         ),
         _MapArrowIntent: CallbackAction<_MapArrowIntent>(
           onInvoke: (intent) {
-            _moveFocus(intent.direction);
+            if (intent.nudge) {
+              widget.onNudge(intent.direction);
+            } else {
+              _moveFocus(intent.direction);
+            }
             return null;
           },
         ),
@@ -4100,15 +4241,21 @@ class _ConstellationPhantomMarkerState
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
-    final scheme = Theme.of(context).colorScheme;
     return MouseRegion(
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
+      onEnter: (event) {
+        if (isConstellationHoverPointer(event.kind)) {
+          setState(() => _hovered = true);
+        }
+      },
+      onExit: (event) {
+        if (isConstellationHoverPointer(event.kind)) {
+          setState(() => _hovered = false);
+        }
+      },
       child: Opacity(
         opacity: widget.selected || _hovered ? 1 : 0.65,
         child: Badge(
           key: const Key('constellation.phantom.ghost_badge'),
-          backgroundColor: scheme.surfaceContainerHighest,
           // The marker's accessible label also includes its localized status.
           label: const Text('👻'),
           child: DecoratedBox(
@@ -4253,9 +4400,11 @@ class ConstellationEdgePainter
     required this.scheme,
     required this.repaint,
     required this.cameraScale,
+    TenturaFieldColors? fieldColors,
     this.edgeFadeBySemanticId = const {},
     this.forwardTreePulseReader,
-  });
+  }) : fieldColors =
+           fieldColors ?? TenturaFieldColors.fromScheme(scheme, good: tt.good);
 
   final Map<String, ConstellationEdgeKind> edgeKindByPair;
   final Map<String, double> edgeFadeBySemanticId;
@@ -4264,6 +4413,7 @@ class ConstellationEdgePainter
   final Map<String, double> Function()? forwardTreePulseReader;
   final TenturaTokens tt;
   final ColorScheme scheme;
+  final TenturaFieldColors fieldColors;
   @override
   final Listenable repaint;
   final double Function() cameraScale;
@@ -4274,8 +4424,8 @@ class ConstellationEdgePainter
 
   // Painting depends only on these inputs (and the scene), so equal painters
   // paint identically and the render layer can skip redundant repaints.
-  // Theme objects are rebuilt without value equality, so compare the colours
-  // constellationEdgeStyle reads.
+  // Compare Field roles and the remaining scheme and token colours separately
+  // so unrelated theme changes can reuse the edge layer.
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -4283,8 +4433,8 @@ class ConstellationEdgePainter
           repaint == other.repaint &&
           tt.graphEdgePath == other.tt.graphEdgePath &&
           tt.graphPhantomAccent == other.tt.graphPhantomAccent &&
-          scheme.tertiary == other.scheme.tertiary &&
-          scheme.secondary == other.scheme.secondary &&
+          fieldColors == other.fieldColors &&
+          scheme.onSurfaceVariant == other.scheme.onSurfaceVariant &&
           scheme.primary == other.scheme.primary &&
           (identical(edgeKindByPair, other.edgeKindByPair) ||
               mapEquals(edgeKindByPair, other.edgeKindByPair)) &&
@@ -4296,8 +4446,8 @@ class ConstellationEdgePainter
     repaint,
     tt.graphEdgePath,
     tt.graphPhantomAccent,
-    scheme.tertiary,
-    scheme.secondary,
+    fieldColors,
+    scheme.onSurfaceVariant,
     scheme.primary,
   );
 
@@ -4319,7 +4469,12 @@ class ConstellationEdgePainter
       return;
     }
 
-    final style = constellationEdgeStyle(kind, tt, scheme);
+    final style = constellationEdgeStyle(
+      kind,
+      tt,
+      scheme,
+      fieldColors: fieldColors,
+    );
     final scale = cameraScale();
     final strokeWidth = effectiveWidth(style.width, scale);
     final dashLength = style.dash == 0
@@ -4609,29 +4764,17 @@ class _ConstellationFieldHoldHintBanner extends StatelessWidget {
         }
         final l10n = L10n.of(context)!;
         final tt = context.tt;
-        final theme = Theme.of(context);
-        return Material(
+        return TenturaNotice.inset(
           key: const Key('constellation.field_hold_hint'),
-          color: theme.colorScheme.surfaceContainerHighest,
-          child: Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: tt.screenHPadding,
-              vertical: tt.tightGap,
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    l10n.constellationFieldHoldHint,
-                    style: theme.textTheme.bodySmall,
-                  ),
-                ),
-                TextButton(
-                  onPressed: cubit.dismissFieldHoldHint,
-                  child: Text(l10n.buttonOk),
-                ),
-              ],
-            ),
+          message: l10n.constellationFieldHoldHint,
+          messageStyle: TenturaText.bodyMedium(tt.textMuted),
+          padding: EdgeInsetsDirectional.symmetric(
+            horizontal: tt.screenHPadding,
+            vertical: tt.tightGap,
+          ),
+          trailing: TextButton(
+            onPressed: cubit.dismissFieldHoldHint,
+            child: Text(l10n.buttonOk),
           ),
         );
       },
@@ -4639,14 +4782,20 @@ class _ConstellationFieldHoldHintBanner extends StatelessWidget {
   }
 }
 
-Set<String> _personIdsOnMap(ConstellationCubit cubit) =>
-    constellationFieldTagMemberIdsOnMap(
-      peerIdsOnMap: [for (final person in cubit.fieldPeople) person.id],
-      phantomIds: [
-        for (final phantom in cubit.state.field?.phantoms ?? const <Phantom>[])
-          phantom.id,
-      ],
-    );
+/// Paint, label and hit-test exactly the same own tags in store order.
+List<PersonTag> _tagsOnMap(ConstellationCubit cubit, PeopleTagsCase store) {
+  final fieldIds = constellationFieldTagMemberIdsOnMap(
+    peerIdsOnMap: [for (final person in cubit.fieldPeople) person.id],
+    phantomIds: [
+      for (final phantom in cubit.state.field?.phantoms ?? const <Phantom>[])
+        phantom.id,
+    ],
+  );
+  return [
+    for (final tag in store.tags)
+      if (store.peopleInTag(tag.id).any(fieldIds.contains)) tag,
+  ];
+}
 
 extension on ConstellationTagLens {
   /// People dim by themselves; Requests and Posts follow their author.

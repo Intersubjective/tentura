@@ -38,6 +38,7 @@ import '../../support/fact_sheet_feedback.dart';
 import '../../support/phone_surface.dart';
 import 'fact_origin_test_support.dart';
 import 'room_cubit_fakes.dart';
+import '../../support/typography_expectations.dart';
 
 const _factId = 'Fkey00000001';
 const _factText = 'Key is under the mat';
@@ -184,6 +185,7 @@ List<String> _shownTitles(WidgetTester tester, List<String> candidates) {
 final _allTitles = [for (final d in _sixDestinations) d.title];
 
 void main() {
+  setUpAll(loadBundledBodyFont);
   testWidgets(
     'phone feedback keeps successful copy and Open usable and exposes attachment failures',
     (tester) async {

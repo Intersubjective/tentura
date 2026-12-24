@@ -166,15 +166,28 @@ final class UserBlockCase extends UseCaseBase {
   );
 
   /// Promote an inherited block to a direct block (metadata only; no cleanup).
-  Future<void> promoteToDirect({
+  /// False when [blockedId] is already blocked directly: that block keeps its
+  /// cascade. Someone who is not blocked at all is refused as not found.
+  Future<bool> promoteToDirect({
     required String blockerId,
     required String blockedId,
   }) => _unitOfWork.run(
     actorUserId: blockerId,
-    action: () => _blocks.promoteToDirect(
-      blockerId: blockerId,
-      blockedId: blockedId,
-    ),
+    action: () async {
+      if (_blocks case final UserBlockWriteLocks locks) {
+        final origins = await locks.lockBlockOrigins(
+          blockerId: blockerId,
+          blockedId: blockedId,
+        );
+        if (origins.isEmpty) throw IdNotFoundException(id: blockedId);
+        if (origins.contains(blockedId)) return false;
+      }
+      await _blocks.promoteToDirect(
+        blockerId: blockerId,
+        blockedId: blockedId,
+      );
+      return true;
+    },
   );
 
   Future<void> _requireUserExists(String userId) async {

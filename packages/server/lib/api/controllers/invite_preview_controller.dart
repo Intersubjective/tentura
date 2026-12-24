@@ -49,7 +49,12 @@ final class InvitePreviewController extends BaseController {
             : requestId,
       );
       return Response.ok(
-        jsonEncode(result.toJson()),
+        jsonEncode(
+          result.toJson(
+            // Landing renders an ordinary <img> without an Authorization header.
+            bearerClient: request.headers.containsKey(kHeaderAuthorization),
+          ),
+        ),
         headers: _previewHeaders(request),
       );
     } catch (e, st) {

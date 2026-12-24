@@ -2,7 +2,11 @@
 
 ## Status
 
-Accepted (2026-06-24)
+Accepted (2026-06-24). The original landing replay, tracing, and identity
+settings below are superseded by tentura-h08cg: the landing now sends only
+filtered errors, without replay or identity tracking. See the
+[landing README](../../packages/landing/README.md#error-reporting) for the current
+configuration. Server and app auth-attempt propagation is unchanged.
 
 ## Context
 

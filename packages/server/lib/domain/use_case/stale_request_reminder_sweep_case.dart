@@ -21,12 +21,13 @@ final class StaleRequestReminderSweepCase extends UseCaseBase {
   final MutatingUnitOfWorkPort _uow;
   final ClosureReminderSweepPort _reminders;
 
-  Future<int> runDue({DateTime? now}) {
+  Future<int> runDue({DateTime? now, String? beaconId}) {
     final instant = (now ?? DateTime.timestamp()).toUtc();
     return _uow.run<int>(
       action: () => _reminders.writeStaleRequestReminders(
         now: instant,
         weekKey: isoWeekKey(instant),
+        beaconId: beaconId,
       ),
     );
   }

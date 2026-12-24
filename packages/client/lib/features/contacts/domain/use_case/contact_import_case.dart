@@ -42,6 +42,8 @@ final class ContactImportCase {
         clientOpId: operationId,
       );
       for (final created in outcomes.whereType<PhantomImportCreated>()) {
+        // Keep the picture a person already on the map has.
+        if (created.alreadyExisted) continue;
         final bytes = entries[created.rowIndex].photo;
         if (bytes == null) continue;
         try {

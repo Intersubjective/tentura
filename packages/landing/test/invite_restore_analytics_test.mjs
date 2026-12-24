@@ -32,7 +32,7 @@ async function waitForLanding(predicate, message) {
   assert.ok(predicate(), message);
 }
 
-test('restoring an invite refreshes the connection card while Sentry and Replay initialise only once', async () => {
+test('restoring an invite refreshes the connection card while Sentry initializes once and never starts replay', async () => {
   const card = new FakeNode();
   const app = new FakeNode();
   const browser = new EventTarget();
@@ -110,7 +110,8 @@ test('restoring an invite refreshes the connection card while Sentry and Replay 
     'the first page load renders an invite or error card',
   );
   assert.equal(initCalls, 1, 'the first page load initialises Sentry');
-  assert.equal(replayCalls, 1, 'the first page load creates Replay');
+  assert.equal(replayCalls, 0, 'the first page load does not create Replay');
+  assert.equal(storage.has('tentura_visit_id'), false);
   assert.equal(previewCalls, 1);
   assert.match(card.textContent, /Nina invited you to Tentura/);
   assert.deepEqual(capturedErrors, [], 'the initial render succeeds');
@@ -136,7 +137,7 @@ test('restoring an invite refreshes the connection card while Sentry and Replay 
     capturedErrors,
   }, {
     initCalls: 1,
-    replayCalls: 1,
+    replayCalls: 0,
     refreshedPreview: true,
     connectedCard: true,
     errorCard: false,

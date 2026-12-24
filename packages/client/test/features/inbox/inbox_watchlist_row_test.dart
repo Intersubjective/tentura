@@ -1,10 +1,13 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/beacon_kind.dart';
+import 'package:tentura/features/beacon_view/ui/widget/beacon_surface_tabs.dart';
 import 'package:tentura/features/inbox/domain/entity/inbox_room_card_hints.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/inbox/domain/entity/inbox_item.dart';
@@ -15,6 +18,16 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/beacon_card_deadline.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/widget/show_more_text.dart';
+import 'package:tentura_root/domain/entity/beacon_status.dart';
+
+import '../../support/phone_surface.dart';
+import '../../support/request_schedule_cases.dart';
+import '../../support/semantic_color_test_theme.dart';
+import '../../support/typography_expectations.dart';
+
+// The key belongs on the outer painted sheet surface, not on its route,
+// barrier, header, or any of the scrollable content inside it.
+const _detailsSheetSurfaceKey = ValueKey('beacon.details.sheet');
 
 class _FakeProfileCubit extends Mock implements ProfileCubit {
   @override
@@ -30,6 +43,9 @@ Future<void> _pumpRow(
   WidgetTester tester, {
   required InboxItem item,
   required Size logicalSize,
+  Brightness brightness = Brightness.light,
+  Locale locale = const Locale('en'),
+  TextScaler textScaler = TextScaler.noScaling,
   bool isSelected = false,
   VoidCallback? onOpenBeacon,
 }) async {
@@ -38,12 +54,18 @@ Future<void> _pumpRow(
       value: _FakeProfileCubit(),
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
-        locale: const Locale('en'),
-        theme: TenturaTheme.light(),
+        locale: locale,
+        theme: brightness == Brightness.dark
+            ? TenturaTheme.dark()
+            : TenturaTheme.light(),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(textScaler: textScaler),
+          child: child ?? const SizedBox.shrink(),
+        ),
         localizationsDelegates: L10n.localizationsDelegates,
         supportedLocales: L10n.supportedLocales,
         home: MediaQuery(
-          data: MediaQueryData(size: logicalSize),
+          data: MediaQueryData(size: logicalSize, textScaler: textScaler),
           child: TenturaResponsiveScope(
             child: Scaffold(
               body: Align(
@@ -73,6 +95,103 @@ Future<void> _pumpRow(
 void main() {
   const logicalSize = Size(360, 420);
   final at = DateTime.utc(2026, 6, 20, 12, 34);
+
+  group('Request schedule display', () {
+    for (final example in requestScheduleCases.where(
+      (c) => c.watching != null,
+    )) {
+      testWidgets('Watching: ${example.name}', (tester) async {
+        final beacon = example.applyTo(
+          Beacon(
+            id: 'watched-ladder',
+            title: 'Borrow a ladder',
+            author: const Profile(id: 'author', displayName: 'Alex River'),
+            createdAt: DateTime.utc(2026, 3),
+            updatedAt: DateTime.utc(2026, 3),
+          ),
+        );
+        await withClock(
+          Clock.fixed(example.now),
+          () => _pumpRow(
+            tester,
+            item: InboxItem(
+              beaconId: beacon.id,
+              latestForwardAt: beacon.createdAt,
+              status: InboxItemStatus.watching,
+              beacon: beacon,
+            ),
+            logicalSize: logicalSize,
+          ),
+        );
+
+        expect(find.text('Borrow a ladder'), findsOneWidget);
+        final label = find.text(example.watching!, findRichText: true);
+        expect(label, findsOneWidget);
+        if (example.quiet) {
+          final context = tester.element(label);
+          expect(
+            tester.renderObject<RenderParagraph>(label).text.style?.color,
+            isNot(
+              isIn([context.tt.danger, Theme.of(context).colorScheme.error]),
+            ),
+          );
+          expect(
+            find.text('Deadline passed', findRichText: true),
+            findsNothing,
+          );
+        }
+      });
+    }
+  });
+
+  group('Existing semantic colors', () {
+    testWidgets('a watched Request with enough help keeps its green status', (
+      tester,
+    ) async {
+      await usePhoneSurface(tester);
+      final l10n = lookupL10n(const Locale('ru'));
+      final row = BlocProvider<ProfileCubit>.value(
+        value: _FakeProfileCubit(),
+        child: InboxWatchlistRow(
+          item: InboxItem(
+            beaconId: 'watched',
+            latestForwardAt: at,
+            status: InboxItemStatus.watching,
+            beacon: Beacon(
+              id: 'watched',
+              title: 'Принести лестницу',
+              author: const Profile(id: 'author', displayName: 'Анна'),
+              status: BeaconStatus.enoughHelp,
+              createdAt: at,
+              updatedAt: at,
+            ),
+          ),
+          onOpenBeacon: () {},
+          onTap: () {},
+          onStopWatching: () {},
+        ),
+      );
+
+      for (final (theme, good) in [
+        (TenturaTheme.light(), const Color(0xFF047857)),
+        (TenturaTheme.dark(), const Color(0xFF7DDB9E)),
+      ]) {
+        for (final variant in [theme, withRemappedSemanticColors(theme)]) {
+          await pumpSemanticColorSurface(tester, variant, row);
+          expect(find.text('Принести лестницу'), findsOneWidget);
+          final status = find.text(
+            l10n.coordinationEnoughHelp,
+            findRichText: true,
+          );
+          expect(status, findsOneWidget);
+          final paragraph = tester.renderObject<RenderParagraph>(status);
+          expect(paragraph.text.style?.color, good);
+          expectNoSemanticColorSentinel(find.byType(InboxWatchlistRow));
+          expect(tester.takeException(), isNull);
+        }
+      }
+    });
+  });
 
   for (final example in [
     (
@@ -224,6 +343,109 @@ void main() {
 
     expect(find.text(description), findsOneWidget);
     expect(opened, 0);
+  });
+
+  group('Request Details sheet from Watching', () {
+    setUpAll(loadBundledBodyFont);
+    for (final (size, compact, locale, scale) in [
+      (const Size(390, 844), true, const Locale('en'), 1.0),
+      (const Size(1440, 900), false, const Locale('en'), 1.0),
+      (kPhoneSurface, true, const Locale('ru'), 1.3),
+    ]) {
+      for (final brightness in Brightness.values) {
+        testWidgets(
+          '${size.width.toInt()}px ${locale.languageCode} ${brightness.name}: '
+          'opens a dismissible ${compact ? 'bottom' : 'end-edge'} Details sheet',
+          (tester) async {
+            tester.view
+              ..devicePixelRatio = 1
+              ..physicalSize = size;
+            addTearDown(tester.view.reset);
+            final description = locale.languageCode == 'ru'
+                ? 'Принесите складную лестницу к северному входу.'
+                : 'Bring a folding ladder to the north entrance.';
+            final beacon = Beacon(
+              id: 'watching-details',
+              title: 'Help set up the hall',
+              author: const Profile(id: 'author', displayName: 'Alex River'),
+              description: description,
+              createdAt: at,
+              updatedAt: at,
+            );
+            await _pumpRow(
+              tester,
+              item: InboxItem(
+                beaconId: beacon.id,
+                latestForwardAt: at,
+                status: InboxItemStatus.watching,
+                beacon: beacon,
+              ),
+              logicalSize: size,
+              brightness: brightness,
+              locale: locale,
+              textScaler: TextScaler.linear(scale),
+            );
+            final entry = find.byKey(TestIds.key(TestIds.beaconDetailsOpen));
+            final content = find.text(description);
+            expect(entry, findsOneWidget);
+            expect(content, findsNothing);
+            await tester.tap(entry);
+            await tester.pumpAndSettle();
+            expect(content, findsOneWidget);
+            expect(tester.takeException(), isNull);
+
+            final header = find.byType(TenturaSheetHeader);
+            final close = find.descendant(
+              of: header,
+              matching: find.byType(TenturaDismissButton),
+            );
+            expect(close, findsOneWidget);
+            final surface = find.byKey(_detailsSheetSurfaceKey);
+            expect(surface, findsOneWidget);
+            expect(find.byType(BeaconSurfaceTabs), findsNothing);
+            expect(
+              find.descendant(
+                of: surface,
+                matching: find.bySubtype<FilledButton>(),
+              ),
+              findsNothing,
+            );
+            expect(
+              find.descendant(of: surface, matching: header),
+              findsOneWidget,
+            );
+            expect(
+              find.descendant(of: surface, matching: content),
+              findsOneWidget,
+            );
+            final rect = tester.getRect(surface);
+            if (compact) {
+              expect(rect.bottom, closeTo(size.height, 0.1));
+              expect(rect.top, greaterThan(0));
+            } else {
+              expect(rect.right, closeTo(size.width, 0.1));
+              expect(rect.left, greaterThan(0));
+            }
+            expect(
+              find.descendant(
+                of: header,
+                matching: find.text(
+                  lookupL10n(locale).beaconDetailsSection,
+                ),
+              ),
+              findsOneWidget,
+            );
+            await tester.tap(close);
+            await tester.pumpAndSettle();
+            expect(content, findsNothing);
+            expect(header, findsNothing);
+            expect(surface, findsNothing);
+            expect(tester.takeException(), isNull);
+            expect(entry, findsOneWidget);
+          },
+        );
+      }
+    }
   });
 
   // The retired tile's forward fold is not replaced: neither Watching nor

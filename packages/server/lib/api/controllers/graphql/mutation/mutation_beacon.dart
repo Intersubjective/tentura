@@ -23,12 +23,8 @@ final class MutationBeacon extends GqlNodeBase {
   ) {
     final startAt = _startAt.fromArgs(args);
     final endAt = _endAt.fromArgs(args);
+    // BeaconCase checks the timing shape (BeaconCreationPolicy).
     final wire = _deadlineDate.fromArgs(args);
-    if (wire != null && (startAt != null || endAt == null)) {
-      throw ArgumentError(
-        'A calendar deadline requires an end time and no start time',
-      );
-    }
     return (
       startAt: startAt,
       endAt: endAt,

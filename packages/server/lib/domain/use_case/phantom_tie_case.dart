@@ -26,6 +26,7 @@ final class PhantomTieCase {
     required PersonSubject from,
     required PersonSubject to,
     required PhantomTieKind kind,
+    Future<void> Function(String id)? onWritten,
   }) async {
     if (from.userId case final fromUser?) {
       if (fromUser != author || to.userId != null) {
@@ -38,7 +39,8 @@ final class PhantomTieCase {
     final id = generateId('PTI');
     return _ownerGraph.run(owners, author, (scope) async {
       await _lockStepHook?.pause(LockStepHook.tieAfterScope);
-      return await _repository.create(
+      final written =
+          await _repository.create(
             scope,
             id: id,
             author: author,
@@ -49,16 +51,23 @@ final class PhantomTieCase {
           (throw const IdNotFoundException(
             description: 'Suggested tie endpoint is unavailable',
           ));
+      await onWritten?.call(written);
+      return written;
     });
   }
 
-  Future<bool> delete(String author, String id) => _ownerGraph.run(
+  Future<bool> delete(
+    String author,
+    String id, {
+    Future<void> Function(String id)? onWritten,
+  }) => _ownerGraph.run(
     {author},
     author,
     (scope) async {
       if (!await _repository.delete(scope, author, id)) {
         throw const IdNotFoundException(description: 'Suggested tie not found');
       }
+      await onWritten?.call(id);
       return true;
     },
   );

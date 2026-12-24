@@ -114,7 +114,7 @@ String? _nameOf(ConstellationPerson? peer) {
 /// Map/list label for a field person when a live profile lookup is available.
 ///
 /// Prefer [liveProfile]'s [Profile.shownName] (contact overlay applied) so
-/// in-app renames stay aligned with [ConstellationCubit.profileForPersonId].
+/// in-app renames stay aligned with `ConstellationCubit.profileForPersonId`.
 String constellationFieldPersonShownName({
   required ConstellationFieldPerson person,
   Profile? liveProfile,

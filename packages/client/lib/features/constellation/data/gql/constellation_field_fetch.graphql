@@ -32,6 +32,7 @@ query ConstellationFieldFetch(
       displayName
       handle
       isNew
+      autoTagKinds
       image {
         ...ImageModelV2
       }
@@ -73,6 +74,9 @@ query ConstellationFieldFetch(
       has_unread
     }
     posts {
+      coverThumb {
+        ...ImageModelV2
+      }
       id
       authorId
       lastActivityAt
@@ -96,11 +100,14 @@ query ConstellationFieldFetch(
       id
       ownerId
       removalRequested
+      pendingLinkUserId
       removalRequests {
         askerId
         askerDisplayName
       }
       displayName
+      emails
+      phones
       emoji
       hasPrivateAvatar
       privateAvatarObjectKey
@@ -123,6 +130,7 @@ query ConstellationFieldFetch(
     }
     ties {
       id
+      isMine
       fromId
       toId
       kind
@@ -157,6 +165,7 @@ query ConstellationFieldFetch(
       }
       pinnedRequests {
         id
+        kind
         pinState
         authorId
         title

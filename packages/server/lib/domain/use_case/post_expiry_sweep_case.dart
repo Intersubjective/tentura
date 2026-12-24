@@ -35,19 +35,29 @@ final class PostExpirySweepCase extends UseCaseBase {
   /// Test hook: runs between the candidate select and the per-row locks.
   Future<void> Function()? afterSelect;
 
-  Future<void> runDue() async {
-    final ids = await _beacons.postExpiryDueIds();
-    await afterSelect?.call();
+  /// In dev QA, [qaTarget] treats only that author's Post as due. The
+  /// regular close records the expiry using the unchanged database clock.
+  Future<void> runDue({({String postId, String authorId})? qaTarget}) async {
+    final ids = qaTarget == null
+        ? await _beacons.postExpiryDueIds()
+        : [qaTarget.postId];
+    if (qaTarget == null) await afterSelect?.call();
     for (final id in ids) {
       try {
         await _uow.run<void>(
           action: () async {
             await _lock.lockForPostMutation(id);
-            if (!await _beacons.isPostExpiryDue(id)) return;
-            await _close.expire(postId: id);
+            if (qaTarget == null && !await _beacons.isPostExpiryDue(id)) {
+              return;
+            }
+            await _close.expire(
+              postId: id,
+              requiredAuthorId: qaTarget?.authorId,
+            );
           },
         );
       } catch (e, s) {
+        if (qaTarget != null) rethrow;
         logger.severe('post expiry failed for $id', e, s);
       }
     }

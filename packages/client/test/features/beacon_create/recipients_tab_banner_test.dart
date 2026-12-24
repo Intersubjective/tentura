@@ -15,6 +15,7 @@ import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/beacon_create_case_factory.dart';
+import '../../support/phone_surface.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 
 class _MockProfileCubit extends Mock implements ProfileCubit {
@@ -61,15 +62,17 @@ Future<void> _pumpRecipientsTab(
   WidgetTester tester, {
   required ForwardCubit forwardCubit,
   required BeaconCreateCubit createCubit,
+  Locale locale = const Locale('en'),
+  Size viewportSize = const Size(800, 900),
 }) async {
   await tester.pumpWidget(
     MaterialApp(
-      locale: const Locale('en'),
+      locale: locale,
       localizationsDelegates: L10n.localizationsDelegates,
       supportedLocales: L10n.supportedLocales,
       theme: TenturaTheme.light(),
       home: MediaQuery(
-        data: const MediaQueryData(size: Size(800, 900)),
+        data: MediaQueryData(size: viewportSize),
         child: MultiBlocProvider(
           providers: [
             BlocProvider<BeaconCreateCubit>.value(value: createCubit),
@@ -186,9 +189,11 @@ void main() {
     expect(find.text('Try again'), findsOneWidget);
   });
 
-  testWidgets('routing banner shown when candidatesLoad is ready', (
+  testWidgets('375x667 RU routing banner scrolls with the ready picker', (
     tester,
   ) async {
+    await usePhoneSurface(tester);
+    const locale = Locale('ru');
     final createCubit = BeaconCreateCubit(
       beaconCreateCase: buildBeaconCreateCase(),
       effects: FakeUiEffectPort(),
@@ -213,10 +218,21 @@ void main() {
       tester,
       forwardCubit: cubit,
       createCubit: createCubit,
+      locale: locale,
+      viewportSize: kPhoneSurface,
     );
     await tester.pumpAndSettle();
 
-    expect(find.text(bannerText), findsOneWidget);
+    final banner = find.text(
+      lookupL10n(locale).beaconRoutingBannerDiscoverable,
+    );
+    expect(banner, findsOneWidget);
+    expect(
+      find.ancestor(of: banner, matching: find.byType(CustomScrollView)),
+      findsOneWidget,
+      reason: 'The banner must scroll away to make room for recipient rows',
+    );
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('routing banner shown when candidatesLoad is empty', (

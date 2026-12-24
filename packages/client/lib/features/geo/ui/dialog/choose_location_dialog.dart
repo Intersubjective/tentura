@@ -20,7 +20,7 @@ import '../../data/service/google_maps_errors.dart';
 import '../../data/service/google_places_service.dart';
 import '../../domain/entity/location.dart';
 import '../../domain/entity/place.dart';
-import '../util/google_maps_js_ready.dart';
+import '../../data/service/google_maps_sdk.dart';
 
 final _log = Logger('ChooseLocationDialog');
 
@@ -43,7 +43,7 @@ class ChooseLocationDialog extends StatefulWidget {
     BuildContext context, {
     Coordinates? center,
   }) async {
-    if (!GetIt.I<Env>().isGoogleMapsConfigured) {
+    if (GeoRepository.mapsKey(GetIt.I<Env>()).isEmpty) {
       return Future.value();
     }
     final result = await showAdaptiveDialog<Location>(
@@ -79,6 +79,7 @@ class _ChooseLocationDialogState extends State<ChooseLocationDialog> {
 
   gmaps.GoogleMapController? _mapController;
   Timer? _debounce;
+  int _searchRevision = 0;
   String? _sessionToken;
   Coordinates? _selected;
   String? _addressLabel;
@@ -89,15 +90,35 @@ class _ChooseLocationDialogState extends State<ChooseLocationDialog> {
   Timer? _webMapsReadyPoll;
   String? _searchError;
 
-  bool get _mapsConfigured => GetIt.I<Env>().isGoogleMapsConfigured;
+  bool get _mapsConfigured => GeoRepository.mapsKey(GetIt.I<Env>()).isNotEmpty;
+  bool? _consent;
+  bool _savingConsent = false;
 
   @override
   void initState() {
     super.initState();
     _selected = _center;
-    if (kIsWeb) {
+    unawaited(_prepareMaps());
+  }
+
+  Future<void> _prepareMaps() async {
+    final enabled = await _geoRepository.prepareMaps();
+    if (!mounted) return;
+    setState(() => _consent = enabled);
+    if (enabled && kIsWeb) {
       _pollWebMapsReady();
       suspendWebSemantics();
+    }
+  }
+
+  Future<void> _allowMaps() async {
+    if (_savingConsent) return;
+    _savingConsent = true;
+    try {
+      await _geoRepository.setMapsAndLocationEnabled(true);
+      if (mounted) await _prepareMaps();
+    } finally {
+      _savingConsent = false;
     }
   }
 
@@ -142,7 +163,7 @@ class _ChooseLocationDialogState extends State<ChooseLocationDialog> {
     // its registry before the widget's own async dispose looks it up.
     _debounce?.cancel();
     _webMapsReadyPoll?.cancel();
-    if (kIsWeb) {
+    if (kIsWeb && _consent == true) {
       resumeWebSemantics();
     }
     super.dispose();
@@ -151,6 +172,26 @@ class _ChooseLocationDialogState extends State<ChooseLocationDialog> {
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
+    if (_consent == null) {
+      return const Center(child: TenturaCircularProgress());
+    }
+    if (_consent == false) {
+      return TenturaConfirmDialog(
+        title: l10n.settingsMapsChoice,
+        content: l10n.mapsConsentBody,
+        confirmLabel: l10n.mapsConsentAllow,
+        cancelLabel: l10n.mapsConsentDecline,
+        confirmIdentifier: 'privacy-maps-allow',
+        cancelIdentifier: 'privacy-maps-decline',
+        onDecision: (allowed) {
+          if (allowed) {
+            unawaited(_allowMaps());
+          } else {
+            Navigator.of(context).pop();
+          }
+        },
+      );
+    }
     final tt = context.tt;
     final selected = _selected;
 
@@ -168,7 +209,7 @@ class _ChooseLocationDialogState extends State<ChooseLocationDialog> {
               onPressed: () => Navigator.of(context).pop(),
             ),
           ),
-          title: Text(l10n.tapToChooseLocation),
+          title: Text(l10n.chooseLocationTitle),
         ),
         body: Stack(
           fit: StackFit.expand,
@@ -348,6 +389,7 @@ class _ChooseLocationDialogState extends State<ChooseLocationDialog> {
   String _ensureSessionToken() => _sessionToken ??= _uuid.v4();
 
   void _onQueryChanged(String query) {
+    final revision = ++_searchRevision;
     final trimmed = query.trim();
     final l10n = L10n.of(context)!;
     _debounce?.cancel();
@@ -380,7 +422,7 @@ class _ChooseLocationDialogState extends State<ChooseLocationDialog> {
           input: trimmed,
           sessionToken: token,
         );
-        if (!mounted) return;
+        if (!mounted || revision != _searchRevision) return;
         setState(() {
           _predictions = predictions;
           _isSearching = false;
@@ -388,7 +430,7 @@ class _ChooseLocationDialogState extends State<ChooseLocationDialog> {
         });
       } on Object catch (e, st) {
         _log.warning('Address autocomplete failed', e, st);
-        if (!mounted) return;
+        if (!mounted || revision != _searchRevision) return;
         setState(() {
           _predictions = const [];
           _isSearching = false;
@@ -525,8 +567,8 @@ class _LocationSearchBar extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        SearchBar(
-          leading: const Icon(Icons.search),
+        TenturaSearchField(
+          height: TenturaSpacing.locationSearchBar,
           hintText: l10n.chooseLocationSearchHint,
           enabled: mapsEnabled,
           onChanged: onQueryChanged,

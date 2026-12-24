@@ -1,3 +1,6 @@
+from pathlib import Path
+import subprocess
+import sys
 import unittest
 
 from ci_changes import ci_inputs, classify, pipeline_scripts
@@ -15,6 +18,7 @@ EVERYTHING = {
     "web": "true",
     "server_image": "true",
     "deploy": "true",
+    "native": "true",
 }
 NOTHING = {
     "server": "skip",
@@ -22,7 +26,66 @@ NOTHING = {
     "web": "false",
     "server_image": "false",
     "deploy": "false",
+    "native": "false",
 }
+
+
+class NativeSelectionTest(unittest.TestCase):
+    # Exercise stdin and the actual pipeline script closure, not just classify
+    # with a synthetic list of scripts. Compare the entire GitHub output.
+    def assert_plan(self, paths, expected, *args):
+        result = subprocess.run(
+            [sys.executable, str(Path(__file__).with_name("ci_changes.py")), *args],
+            input="".join(f"{path}\n" for path in paths),
+            text=True, capture_output=True, check=True, timeout=15,
+        )
+        self.assertCountEqual(result.stdout.splitlines(),
+                              [f"{key}={value}" for key, value in expected.items()])
+
+    def test_native_inputs_select_checks_without_new_release_work(self):
+        for path in (
+            "native/statement_encoder/src/lib.rs",
+            "native/statement_encoder/Cargo.toml",
+            "native/statement_encoder/Cargo.lock",
+            "scripts/statement_search/native_encoder.sh",
+            "scripts/statement_search/native_linkage.sh",
+            "scripts/statement_search/model_manifest.py",
+            "docs/plans/statement-search/model/manifest.json",
+            "docs/plans/statement-search/model/reference.json",
+            "packages/server/Dockerfile.runtime",
+        ):
+            with self.subTest(path=path):
+                plan = {**NOTHING, "server": "repo-files", "client": "repo-files", "native": "true"}
+                if path == "packages/server/Dockerfile.runtime":
+                    plan.update(server="full", server_image="true", deploy="true")
+                self.assert_plan([path], plan)
+
+    def test_unrelated_changes_leave_native_off(self):
+        both = {**NOTHING, "server": "repo-files", "client": "repo-files"}
+        for paths, plan in (
+            ([], NOTHING),
+            (["AGENTS.md"], NOTHING),
+            (["docs/contracts/updates-event-contract.json"], both),
+            (["hasura/metadata.json"], {**both, "deploy": "true"}),
+            (["packages/server/lib/a.dart"],
+             {**both, "server": "full", "server_image": "true", "deploy": "true"}),
+            (["packages/client/lib/a.dart"],
+             {**both, "client": "full", "web": "true", "deploy": "true"}),
+        ):
+            with self.subTest(paths=paths):
+                self.assert_plan(paths, plan)
+
+    def test_global_build_inputs_and_all_include_native(self):
+        for path in (".github/workflows/pipeline.yml", "Dockerfile.builder"):
+            with self.subTest(path=path):
+                self.assert_plan([path], EVERYTHING)
+        self.assert_plan([], EVERYTHING, "--all")
+
+    def test_native_and_client_changes_combine_in_either_order(self):
+        paths = ["native/statement_encoder/src/lib.rs", "packages/client/lib/a.dart"]
+        for order in (paths, paths[::-1]):
+            with self.subTest(paths=order):
+                self.assert_plan(order, {**EVERYTHING, "server": "repo-files", "server_image": "false"})
 
 
 class CiChangesTest(unittest.TestCase):

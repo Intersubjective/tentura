@@ -203,7 +203,7 @@ void main() {
     return roomCubit;
   }
 
-  // Center can land past the glyphs in the tucked-timestamp gap; use top-left.
+  // Press the message body, not the trailing metadata.
   Future<void> longPressMessageBody(WidgetTester tester, Finder finder) =>
       tester.longPressAt(tester.getTopLeft(finder) + const Offset(8, 8));
 
@@ -240,7 +240,7 @@ void main() {
   ) async {
     await pumpRoom(tester, width: 700);
 
-    expect(await openMessageActionsSheetWidth(tester), 560);
+    expect(await openMessageActionsSheetWidth(tester), 640);
   });
 
   testWidgets('message actions sheet shows Reply for server messages', (
@@ -299,7 +299,13 @@ void main() {
 
       expect(find.text(l10n.beaconRoomActionUpdatePlan), findsOneWidget);
       expect(find.text('Who is this for?'), findsNothing);
-      expect(find.text('Hello room'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(TextField),
+          matching: find.text('Hello room'),
+        ),
+        findsOneWidget,
+      );
     },
   );
 

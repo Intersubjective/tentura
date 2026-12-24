@@ -22,9 +22,6 @@ class RequestAttentionIndicators extends StatelessWidget {
   static const dotKey = ValueKey('request-attention-dot');
   static const countKey = ValueKey('request-attention-count');
 
-  /// Dot diameter; matches the nav [Badge] dot so the two read as one language.
-  static const double dotDiameter = 8;
-
   final RequestAttentionFacts facts;
 
   /// False where the card lists its obligations right below, one row each —
@@ -34,7 +31,6 @@ class RequestAttentionIndicators extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
-    final scheme = Theme.of(context).colorScheme;
     final l10n = L10n.of(context)!;
     final showDot = requestHasDot(facts);
     final count = showCount ? requestCount(facts) : 0;
@@ -47,16 +43,7 @@ class RequestAttentionIndicators extends StatelessWidget {
             key: dotKey,
             label: l10n.activityNavBadgeNewActivity,
             container: true,
-            child: SizedBox(
-              width: dotDiameter,
-              height: dotDiameter,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: scheme.primary,
-                  shape: BoxShape.circle,
-                ),
-              ),
-            ),
+            child: const TenturaUnreadDot(),
           ),
         if (showDot && count > 0) SizedBox(width: tt.rowGap),
         if (count > 0)
@@ -65,10 +52,7 @@ class RequestAttentionIndicators extends StatelessWidget {
             label: l10n.myWorkNavBadgeObligations(count),
             excludeSemantics: true,
             container: true,
-            child: TenturaCountBadge(
-              count: count,
-              backgroundColor: scheme.primary,
-            ),
+            child: TenturaCountBadge.attention(count: count),
           ),
       ],
     );

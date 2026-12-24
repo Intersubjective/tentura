@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
@@ -13,12 +14,14 @@ import 'package:tentura/data/repository/clipboard_image_repository.dart';
 import 'package:tentura/data/repository/image_repository.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/coordination_item.dart';
+import 'package:tentura/domain/entity/beacon_room_consts.dart';
 import 'package:tentura/domain/entity/beacon_participant.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/entity/room_message.dart';
 import 'package:tentura/domain/entity/room_message_attachment.dart';
 import 'package:tentura/domain/entity/room_message_hierarchy_payload.dart';
 import 'package:tentura/domain/entity/room_pending_upload.dart';
+import 'package:tentura/features/beacon_threads/domain/use_case/room_send_outbox.dart';
 import 'package:tentura/features/beacon_threads/ui/util/room_reply_excerpt.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/mention_suggestions_overlay.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/mention_text_controller.dart';
@@ -34,11 +37,27 @@ import 'package:tentura/features/beacon_threads/ui/widget/room_attachment_widget
 import 'package:tentura/features/beacon_threads/ui/widget/room_pinned_fact_visibility_mark.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/room_unread_divider.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/widget/chat_reading_anchor.dart';
 import 'package:tentura/ui/widget/one_node_button.dart';
 import 'package:tentura/ui/widget/pending_attachments.dart';
 import 'package:tentura/ui/test_ids.dart';
+import 'package:tentura/ui/util/copy_text_to_clipboard.dart';
 import 'package:tentura/ui/util/snack_bar_clearance.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
+
+/// Projection of the session outbox and the room actions exposed to the composer.
+typedef RoomComposerSends = ({
+  RoomOutboxView view,
+  Future<bool>? Function(
+    String,
+    List<RoomPendingUpload>,
+    List<CommittedMention>,
+  )
+  submit,
+  ValueChanged<String> retry,
+  ValueChanged<String> cancel,
+  ValueChanged<String> restored,
+});
 
 /// True when [message] is a `childCreated` notice whose promotion source is
 /// already in [loadedMessageIds] — the source bubble owns the preview card.
@@ -104,6 +123,7 @@ class BasicChatBody extends StatefulWidget {
     this.composerSendEnabled = true,
     this.composerSendFailedOffline = false,
     this.composerSendUnconfirmed = false,
+    this.composerSends,
     this.onComposerContentChanged,
     this.onComposerTextChanged,
     this.aboveComposer,
@@ -116,8 +136,10 @@ class BasicChatBody extends StatefulWidget {
     this.receiptIndex,
     this.capabilities = const RoomCapabilities.request(),
     this.requestAuthorId = '',
+    this.requestAuthor,
     this.pollsClosed = false,
     this.hideUntilViewportPositioned = false,
+    this.onReadingAnchorChanged,
     this.messageListHeader,
     this.composerWriteHint,
     this.onListScrollPixelsChanged,
@@ -263,7 +285,7 @@ class BasicChatBody extends StatefulWidget {
   /// When non-null, the composer is visible but disabled and shows this hint.
   final String? composerReadOnlyHint;
 
-  /// When non-null, shown in place of the composer (no field at all).
+  /// When non-null, replaces an empty composer or sits above its locked draft.
   final Widget? composerReplacement;
 
   /// Host gate on top of the composer's own rules: false disables Send.
@@ -275,6 +297,8 @@ class BasicChatBody extends StatefulWidget {
 
   /// The last send timed out unconfirmed (#654): «Not confirmed» with Retry.
   final bool composerSendUnconfirmed;
+
+  final RoomComposerSends? composerSends;
 
   /// Reports whether the composer holds text or an attachment, on change.
   final ValueChanged<bool>? onComposerContentChanged;
@@ -311,6 +335,7 @@ class BasicChatBody extends StatefulWidget {
 
   /// The Request author, for the "Author" mark of rooms that show it.
   final String requestAuthorId;
+  final Profile? requestAuthor;
 
   /// The Request is final (read-only): polls show their results to
   /// everyone and take no votes (#609).
@@ -320,6 +345,13 @@ class BasicChatBody extends StatefulWidget {
   /// onRoomDataChangedForViewport] has placed it (first unread or bottom), so
   /// the top of the history never flashes before the jump.
   final bool hideUntilViewportPositioned;
+
+  /// The message the reader is at, each time the list comes to rest; hand it
+  /// back to [BasicChatBodyState.onRoomDataChangedForViewport] to reopen there.
+  /// Null while the reader is at the end: they follow the conversation, so
+  /// the list reopens at the first unread or latest message, including
+  /// messages that arrived while it was closed.
+  final ValueChanged<ChatReadingAnchor?>? onReadingAnchorChanged;
 
   @override
   State<BasicChatBody> createState() => BasicChatBodyState();
@@ -365,16 +397,113 @@ class BasicChatBodyState extends State<BasicChatBody> {
   bool get _listHidden =>
       widget.hideUntilViewportPositioned && !_viewportScrollDone;
 
-  /// Initial viewport scroll: first unread or bottom. Used by beacon room.
+  /// Initial viewport scroll: back to [readingAnchor] when its message is
+  /// loaded, else first unread or bottom. Used by beacon room.
   void onRoomDataChangedForViewport({
     required String? firstUnreadMessageId,
     required bool messagesEmpty,
+    ChatReadingAnchor? readingAnchor,
   }) {
     if (_viewportScrollDone) return;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
+      if (readingAnchor != null &&
+          widget.messages.any((m) => m.id == readingAnchor.messageId)) {
+        _restoreReadingAnchor(readingAnchor, 0);
+        return;
+      }
       await _viewportScrollAttempt(firstUnreadMessageId, messagesEmpty, 0);
     });
+  }
+
+  /// The row of message [id] and its top in viewport coordinates, when built.
+  ({RenderBox row, double offset})? _rowInViewport(String id) {
+    final row = _messageKeys[id]?.currentContext?.findRenderObject();
+    if (row is! RenderBox || !row.attached || !_scrollController.hasClients) {
+      return null;
+    }
+    final top = RenderAbstractViewport.of(row).getOffsetToReveal(row, 0).offset;
+    return (row: row, offset: top - _scrollController.position.pixels);
+  }
+
+  /// Puts the anchor's row back at its offset. Lazy-list extents are
+  /// estimates, so re-check across frames until the position holds.
+  void _restoreReadingAnchor(ChatReadingAnchor anchor, int pass) {
+    if (!mounted || _viewportScrollDone) return;
+    final offset = _rowInViewport(anchor.messageId)?.offset;
+    if (offset == null) {
+      _jumpTowardsMessage(anchor.messageId);
+    } else {
+      final pos = _scrollController.position;
+      final target = (pos.pixels + offset - anchor.offset).clamp(
+        pos.minScrollExtent,
+        pos.maxScrollExtent,
+      );
+      if ((pos.pixels - target).abs() < 0.5) {
+        _onMessageListScroll();
+        _markViewportScrollDone();
+        return;
+      }
+      _scrollController.jumpTo(target);
+    }
+    if (pass >= 24) {
+      _markViewportScrollDone();
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _restoreReadingAnchor(anchor, pass + 1),
+    );
+  }
+
+  /// The reader came to rest at the very end of the list.
+  bool _restingAtEnd = false;
+
+  bool get _atEnd {
+    final pos = _scrollController.position;
+    return pos.maxScrollExtent - pos.pixels < 0.5;
+  }
+
+  void _onScrollRest() {
+    if (_scrollController.hasClients) _restingAtEnd = _atEnd;
+    _reportReadingAnchor();
+  }
+
+  /// Lazy-list extents are estimates: when rows laid out at the end grow the
+  /// list under a reader resting there, keep them at the end (the newest
+  /// message in full) rather than short of it.
+  void _keepRestingAtEnd() {
+    // Same rule as the auto-follow: the first positioning and a pending jump
+    // own the viewport.
+    if (!_restingAtEnd ||
+        !_viewportScrollDone ||
+        widget.pendingJumpMessageId != null ||
+        !_scrollController.hasClients) {
+      return;
+    }
+    final pos = _scrollController.position;
+    if (pos.isScrollingNotifier.value || _atEnd) return;
+    _scrollController.jumpTo(pos.maxScrollExtent);
+    _onMessageListScroll();
+  }
+
+  /// Reports the first message row reaching into the viewport, or null at
+  /// the end of the list.
+  void _reportReadingAnchor() {
+    final report = widget.onReadingAnchorChanged;
+    if (report == null || !_viewportScrollDone) return;
+    if (_scrollController.hasClients && _atEnd) {
+      report(null);
+      return;
+    }
+    for (final message in widget.messages) {
+      if (_rowInViewport(message.id) case (
+        :final row,
+        :final offset,
+      ) when offset + row.size.height > 0) {
+        report((messageId: message.id, offset: offset));
+        return;
+      }
+    }
   }
 
   static const int _kScrollToMessageMaxPasses = 48;
@@ -480,6 +609,11 @@ class BasicChatBodyState extends State<BasicChatBody> {
     int pass,
   ) async {
     if (!mounted || _viewportScrollDone) return;
+    // A linked message owns the viewport (see [scrollToTop]).
+    if (widget.pendingJumpMessageId != null) {
+      _markViewportScrollDone();
+      return;
+    }
 
     if (firstUnreadMessageId != null) {
       final target = _messageKeys[firstUnreadMessageId]?.currentContext;
@@ -552,6 +686,7 @@ class BasicChatBodyState extends State<BasicChatBody> {
   void _markViewportScrollDone() {
     if (mounted && !_viewportScrollDone) {
       setState(() => _viewportScrollDone = true);
+      _reportReadingAnchor();
     }
   }
 
@@ -712,6 +847,7 @@ class BasicChatBodyState extends State<BasicChatBody> {
     }
 
     final listHeader = widget.messageListHeader;
+    final emptyPlaceholder = widget.emptyPlaceholder;
     final listHeaderCount = listHeader == null ? 0 : 1;
     final messageRowIndices = {
       for (final (index, message) in visibleMessages.indexed)
@@ -720,208 +856,254 @@ class BasicChatBodyState extends State<BasicChatBody> {
     final onMessageActions = widget.onMessageActions;
 
     return TenturaChatColumn(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ?(widget.headerBuilder?.call(_highlightedMessageId) ?? widget.header),
-          Expanded(
-            child: !showListContent
-                ? Center(child: Text(widget.errorText))
-                : widget.isLoading && messages.isEmpty
-                ? const Center(
-                    child: TenturaCircularProgress(adaptive: true),
-                  )
-                : messages.isEmpty && widget.emptyPlaceholder != null
-                ? widget.emptyPlaceholder!
-                : Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      // Laid out but unpainted until positioned, so row
-                      // keys resolve for the unread jump.
-                      Opacity(
-                        opacity: _listHidden ? 0 : 1,
-                        child: ListView.builder(
-                          controller: _scrollController,
-                          // Small gap so the last bubble (notably a full-width
-                          // poll) doesn't sit flush against the composer, which
-                          // made its tap target compete with the text field.
-                          padding: const EdgeInsets.only(bottom: kSpacingSmall),
-                          itemCount: visibleMessages.length + listHeaderCount,
-                          // Move surviving rows with their overlay semantics
-                          // when a refresh changes their positions.
-                          findChildIndexCallback: (key) => switch (key) {
-                            _ChatMessageRowKey(:final value) =>
-                              messageRowIndices[value],
-                            _ when key == listHeader?.key => 0,
-                            _ => null,
-                          },
-                          itemBuilder: (context, i) {
-                            if (listHeader != null && i == 0) {
-                              return listHeader;
-                            }
-                            final msgIndex = i - listHeaderCount;
-                            final m = visibleMessages[msgIndex];
-                            final prev = msgIndex == 0
-                                ? null
-                                : visibleMessages[msgIndex - 1];
-                            final next = msgIndex + 1 >= visibleMessages.length
-                                ? null
-                                : visibleMessages[msgIndex + 1];
-                            final dateChanged =
-                                prev == null ||
-                                !roomMessageSameLocalDay(
-                                  prev.createdAt,
-                                  m.createdAt,
-                                );
-                            final unreads = bandCount;
-                            final showUnreadBand =
-                                unreads > 0 &&
-                                unreadBandMessageId != null &&
-                                m.id == unreadBandMessageId;
+      child: LayoutBuilder(
+        builder: (context, constraints) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ?(widget.headerBuilder?.call(_highlightedMessageId) ??
+                widget.header),
+            Expanded(
+              child: !showListContent
+                  ? Center(child: Text(widget.errorText))
+                  : widget.isLoading && messages.isEmpty
+                  ? const Center(
+                      child: TenturaCircularProgress(adaptive: true),
+                    )
+                  : messages.isEmpty && emptyPlaceholder != null
+                  ? listHeader == null
+                        ? emptyPlaceholder
+                        : CustomScrollView(
+                            primary: false,
+                            slivers: [
+                              SliverToBoxAdapter(child: listHeader),
+                              SliverFillRemaining(
+                                hasScrollBody: false,
+                                child: emptyPlaceholder,
+                              ),
+                            ],
+                          )
+                  : Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        // Laid out but unpainted until positioned, so row
+                        // keys resolve for the unread jump.
+                        Opacity(
+                          opacity: _listHidden ? 0 : 1,
+                          child: NotificationListener<ScrollMetricsNotification>(
+                            onNotification: (notification) {
+                              if (notification.depth == 0) _keepRestingAtEnd();
+                              return false;
+                            },
+                            child: NotificationListener<ScrollEndNotification>(
+                              onNotification: (notification) {
+                                if (notification.depth == 0) {
+                                  _onScrollRest();
+                                }
+                                return false;
+                              },
+                              child: ListView.builder(
+                                controller: _scrollController,
+                                // Small gap so the last bubble (notably a full-width
+                                // poll) doesn't sit flush against the composer, which
+                                // made its tap target compete with the text field.
+                                padding: const EdgeInsets.only(
+                                  bottom: kSpacingSmall,
+                                ),
+                                itemCount:
+                                    visibleMessages.length + listHeaderCount,
+                                // Move surviving rows with their overlay semantics
+                                // when a refresh changes their positions.
+                                findChildIndexCallback: (key) => switch (key) {
+                                  _ChatMessageRowKey(:final value) =>
+                                    messageRowIndices[value],
+                                  _ when key == listHeader?.key => 0,
+                                  _ => null,
+                                },
+                                itemBuilder: (context, i) {
+                                  if (listHeader != null && i == 0) {
+                                    return listHeader;
+                                  }
+                                  final msgIndex = i - listHeaderCount;
+                                  final m = visibleMessages[msgIndex];
+                                  final prev = msgIndex == 0
+                                      ? null
+                                      : visibleMessages[msgIndex - 1];
+                                  final next =
+                                      msgIndex + 1 >= visibleMessages.length
+                                      ? null
+                                      : visibleMessages[msgIndex + 1];
+                                  final dateChanged =
+                                      prev == null ||
+                                      !isSameLocalDay(
+                                        prev.createdAt,
+                                        m.createdAt,
+                                      );
+                                  final unreads = bandCount;
+                                  final showUnreadBand =
+                                      unreads > 0 &&
+                                      unreadBandMessageId != null &&
+                                      m.id == unreadBandMessageId;
 
-                            final toggle = widget.onToggleReaction;
-                            final vote = widget.onVotePoll;
-                            final promotedChildBeaconId =
-                                widget.capabilities.childPromotion
-                                ? promotedChildFor(m)
-                                : null;
-                            final pinnedFact = widget.pinnedFactForMessage
-                                ?.call(
-                                  m,
-                                );
-                            final messageTile = RoomMessageTile(
-                              key: _messageKey(m.id),
-                              message: m,
-                              myProfile: widget.myProfile,
-                              previousMessage: prev,
-                              nextMessage: next,
-                              promotedChildBeaconId: promotedChildBeaconId,
-                              breakGroupAbove:
-                                  dateChanged ||
-                                  showUnreadBand ||
-                                  (widget.capabilities.childPromotion &&
-                                      promotedChildFor(prev) != null),
-                              onActionsPressed: onMessageActions == null
-                                  ? null
-                                  : (message) => onMessageActions(
-                                      message,
-                                      hasPromotedChild:
-                                          promotedChildBeaconId != null,
-                                    ),
-                              onReplyPressed: widget.onReply,
-                              onJumpToReply: widget.onJumpToReply,
-                              onToggleReaction: toggle,
-                              onOpenFileAttachment: widget.onOpenFileAttachment,
-                              participants: widget.participants,
-                              onVotePoll: vote == null
-                                  ? null
-                                  : (pollingId, variantIds, {score}) => vote(
-                                      m.id,
-                                      pollingId,
-                                      variantIds,
-                                      score: score,
-                                    ),
-                              onBatonRespond: widget.onBatonRespond == null
-                                  ? null
-                                  : (batonId, canHelp, {partnerUserId}) =>
-                                        widget.onBatonRespond!(
-                                          m.id,
-                                          batonId,
-                                          canHelp,
-                                          partnerUserId: partnerUserId,
+                                  final toggle = widget.onToggleReaction;
+                                  final vote = widget.onVotePoll;
+                                  final promotedChildBeaconId =
+                                      widget.capabilities.childPromotion
+                                      ? promotedChildFor(m)
+                                      : null;
+                                  final pinnedFact = widget.pinnedFactForMessage
+                                      ?.call(
+                                        m,
+                                      );
+                                  final messageTile = RoomMessageTile(
+                                    key: _messageKey(m.id),
+                                    message: m,
+                                    myProfile: widget.myProfile,
+                                    previousMessage: prev,
+                                    nextMessage: next,
+                                    promotedChildBeaconId:
+                                        promotedChildBeaconId,
+                                    breakGroupAbove:
+                                        dateChanged ||
+                                        showUnreadBand ||
+                                        (widget.capabilities.childPromotion &&
+                                            promotedChildFor(prev) != null),
+                                    onActionsPressed: onMessageActions == null
+                                        ? null
+                                        : (message) => onMessageActions(
+                                            message,
+                                            hasPromotedChild:
+                                                promotedChildBeaconId != null,
+                                          ),
+                                    onReplyPressed: widget.onReply,
+                                    onJumpToReply: widget.onJumpToReply,
+                                    onToggleReaction: toggle,
+                                    onOpenFileAttachment:
+                                        widget.onOpenFileAttachment,
+                                    participants: widget.participants,
+                                    onVotePoll: vote == null
+                                        ? null
+                                        : (pollingId, variantIds, {score}) =>
+                                              vote(
+                                                m.id,
+                                                pollingId,
+                                                variantIds,
+                                                score: score,
+                                              ),
+                                    onBatonRespond:
+                                        widget.onBatonRespond == null
+                                        ? null
+                                        : (batonId, canHelp, {partnerUserId}) =>
+                                              widget.onBatonRespond!(
+                                                m.id,
+                                                batonId,
+                                                canHelp,
+                                                partnerUserId: partnerUserId,
+                                              ),
+                                    onBatonPartnerRespond:
+                                        widget.onBatonPartnerRespond == null
+                                        ? null
+                                        : (
+                                            batonId,
+                                            inviterUserId, {
+                                            required accept,
+                                          }) => widget.onBatonPartnerRespond!(
+                                            m.id,
+                                            batonId,
+                                            inviterUserId,
+                                            accept: accept,
+                                          ),
+                                    onBatonSelect: widget.onBatonSelect == null
+                                        ? null
+                                        : (batonId, userId) =>
+                                              widget.onBatonSelect!(
+                                                m.id,
+                                                batonId,
+                                                userId,
+                                              ),
+                                    onBatonCancel: widget.onBatonCancel == null
+                                        ? null
+                                        : (batonId) => widget.onBatonCancel!(
+                                            m.id,
+                                            batonId,
+                                          ),
+                                    onScrollToPromoteSource:
+                                        widget.onScrollToPromoteSource,
+                                    onOpenCoordinationItem:
+                                        widget.onOpenCoordinationItem,
+                                    hideCoordinationLifecycleFooter:
+                                        widget.hideCoordinationLifecycleFooter,
+                                    pinnedFact:
+                                        pinnedFact != null &&
+                                            roomPinnedFactIsVisible(pinnedFact)
+                                        ? pinnedFact
+                                        : null,
+                                    highlightedMessageId: _highlightedMessageId,
+                                    receipt: widget.receiptIndex?.receiptFor(m),
+                                    capabilities: widget.capabilities,
+                                    requestAuthorId: widget.requestAuthorId,
+                                    requestAuthor: widget.requestAuthor,
+                                    pollsClosed: widget.pollsClosed,
+                                  );
+
+                                  return Column(
+                                    key: _ChatMessageRowKey(m.id),
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      if (dateChanged)
+                                        RoomDateSeparator(date: m.createdAt),
+                                      if (showUnreadBand)
+                                        Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: TenturaSpacing.rowGap,
+                                          ),
+                                          child: RoomUnreadDivider(
+                                            unreadCount: unreads,
+                                          ),
                                         ),
-                              onBatonPartnerRespond:
-                                  widget.onBatonPartnerRespond == null
-                                  ? null
-                                  : (
-                                      batonId,
-                                      inviterUserId, {
-                                      required accept,
-                                    }) => widget.onBatonPartnerRespond!(
-                                      m.id,
-                                      batonId,
-                                      inviterUserId,
-                                      accept: accept,
-                                    ),
-                              onBatonSelect: widget.onBatonSelect == null
-                                  ? null
-                                  : (batonId, userId) => widget.onBatonSelect!(
-                                      m.id,
-                                      batonId,
-                                      userId,
-                                    ),
-                              onBatonCancel: widget.onBatonCancel == null
-                                  ? null
-                                  : (batonId) =>
-                                        widget.onBatonCancel!(m.id, batonId),
-                              onScrollToPromoteSource:
-                                  widget.onScrollToPromoteSource,
-                              onOpenCoordinationItem:
-                                  widget.onOpenCoordinationItem,
-                              hideCoordinationLifecycleFooter:
-                                  widget.hideCoordinationLifecycleFooter,
-                              pinnedFact:
-                                  pinnedFact != null &&
-                                      roomPinnedFactIsVisible(pinnedFact)
-                                  ? pinnedFact
-                                  : null,
-                              highlightedMessageId: _highlightedMessageId,
-                              receipt: widget.receiptIndex?.receiptFor(m),
-                              capabilities: widget.capabilities,
-                              requestAuthorId: widget.requestAuthorId,
-                              pollsClosed: widget.pollsClosed,
-                            );
-
-                            return Column(
-                              key: _ChatMessageRowKey(m.id),
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (dateChanged)
-                                  RoomDateSeparator(date: m.createdAt),
-                                if (showUnreadBand)
-                                  Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                    ),
-                                    child: RoomUnreadDivider(
-                                      unreadCount: unreads,
-                                    ),
-                                  ),
-                                messageTile,
-                              ],
-                            );
-                          },
-                        ),
-                      ),
-                      if (_showJumpFab && !_listHidden)
-                        Positioned(
-                          right: 12,
-                          bottom: 8,
-                          child: Badge(
-                            isLabelVisible: widget.unreadCount > 0,
-                            label: Text('${widget.unreadCount}'),
-                            child: FloatingActionButton.small(
-                              heroTag: widget.jumpFabHeroTag,
-                              tooltip: l10n.beaconRoomScrollToLatestTooltip,
-                              onPressed: () => unawaited(_jumpToLatest()),
-                              child: const Icon(
-                                Icons.arrow_downward_rounded,
+                                      messageTile,
+                                    ],
+                                  );
+                                },
                               ),
                             ),
                           ),
                         ),
-                    ],
-                  ),
-          ),
-          // The composer is the room's primary action at the body bottom:
-          // notice bars float above it instead of covering it, also when it
-          // grows or comes in after the bar is up (#605, from #406).
-          ?widget.aboveComposer,
-          SnackBarClearance(
-            child: widget.composerReplacement ?? _buildComposerRow(context),
-          ),
-        ],
+                        if (_showJumpFab && !_listHidden)
+                          Positioned(
+                            right: 12,
+                            bottom: 8,
+                            child: Badge(
+                              isLabelVisible: widget.unreadCount > 0,
+                              label: Text('${widget.unreadCount}'),
+                              child: FloatingActionButton.small(
+                                heroTag: widget.jumpFabHeroTag,
+                                tooltip: l10n.beaconRoomScrollToLatestTooltip,
+                                onPressed: () => unawaited(_jumpToLatest()),
+                                child: const Icon(
+                                  Icons.arrow_downward_rounded,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+            ),
+            // The composer is the room's primary action at the body bottom:
+            // notice bars float above it instead of covering it, also when it
+            // grows or comes in after the bar is up (#605, from #406).
+            ?widget.aboveComposer,
+            // A long draft scrolls inside the input instead of pushing the
+            // messages (and the tabs above them) out of a keyboard-short body.
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: constraints.maxHeight / 2),
+              child: SnackBarClearance(
+                child: _buildComposerRow(context),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -931,12 +1113,15 @@ class BasicChatBodyState extends State<BasicChatBody> {
     final clipboardRepo = widget.clipboardImageRepository;
     final onSend = widget.onSend;
     final canCompose = repo != null && clipboardRepo != null && onSend != null;
+    final replacement = widget.composerReplacement;
+    if (!canCompose && replacement != null) return replacement;
     final initialLoadInProgress = widget.isLoading && widget.messages.isEmpty;
 
     return SafeArea(
       child: Material(
+        type: MaterialType.transparency,
         child: Padding(
-          padding: kPaddingH.add(kPaddingSmallT).add(kPaddingV),
+          padding: kPaddingH.add(kPaddingSmallV),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
@@ -954,10 +1139,12 @@ class BasicChatBodyState extends State<BasicChatBody> {
                         enableParticipantMentions:
                             widget.enableParticipantMentions,
                         readOnlyHint: widget.composerReadOnlyHint,
+                        readOnlyNotice: replacement,
                         writeHint: widget.composerWriteHint,
                         sendEnabled: widget.composerSendEnabled,
                         sendFailedOffline: widget.composerSendFailedOffline,
                         sendUnconfirmed: widget.composerSendUnconfirmed,
+                        sends: widget.composerSends,
                         onContentChanged: widget.onComposerContentChanged,
                         onTextChanged: widget.onComposerTextChanged,
                         replyTarget: widget.replyTarget,
@@ -993,10 +1180,12 @@ class BeaconRoomComposer extends StatefulWidget {
     this.enableAttachments = true,
     this.enableParticipantMentions = true,
     this.readOnlyHint,
+    this.readOnlyNotice,
     this.writeHint,
     this.sendEnabled = true,
     this.sendFailedOffline = false,
     this.sendUnconfirmed = false,
+    this.sends,
     this.onContentChanged,
     this.onTextChanged,
     this.replyTarget,
@@ -1037,6 +1226,9 @@ class BeaconRoomComposer extends StatefulWidget {
   /// Non-null ⇒ composer is locked; also used as the disabled field hint.
   final String? readOnlyHint;
 
+  /// Replaces the empty editor without disposing its draft controller.
+  final Widget? readOnlyNotice;
+
   /// Writable composer hint; defaults to [L10n.beaconRoomMessageHint].
   final String? writeHint;
 
@@ -1052,6 +1244,8 @@ class BeaconRoomComposer extends StatefulWidget {
   /// Shown as «Not confirmed» with Retry, like [sendFailedOffline]; the host
   /// retries with the same idempotency key.
   final bool sendUnconfirmed;
+
+  final RoomComposerSends? sends;
 
   /// Called when the composer starts or stops holding text or an attachment.
   final ValueChanged<bool>? onContentChanged;
@@ -1103,6 +1297,30 @@ class _BeaconRoomComposerState extends State<BeaconRoomComposer>
     borderSide: BorderSide.none,
   );
 
+  static const _counterThreshold = kMaxRoomMessageBodyLength * 4 ~/ 5;
+  static final _bodyFormatter = TextInputFormatter.withFunction((_, edit) {
+    if (edit.isComposingRangeValid && !edit.composing.isCollapsed) return edit;
+
+    final body = edit.text.trim();
+    if (body.length <= kMaxRoomMessageBodyLength) return edit;
+    final capped = body.characters.take(kMaxRoomMessageBodyLength).string;
+    if (capped.length == body.length) return edit;
+
+    final start = edit.text.length - edit.text.trimLeft().length;
+    final end = start + body.length;
+    final cut = start + capped.length;
+    int adjustOffset(int offset) =>
+        offset <= cut ? offset : math.max(cut, offset - (end - cut));
+    return edit.copyWith(
+      text: edit.text.replaceRange(cut, end, ''),
+      selection: edit.selection.copyWith(
+        baseOffset: adjustOffset(edit.selection.baseOffset),
+        extentOffset: adjustOffset(edit.selection.extentOffset),
+      ),
+      composing: TextRange.empty,
+    );
+  });
+
   @visibleForTesting
   KeyEventResult? debugLastComposerEscapeKeyResult;
 
@@ -1121,7 +1339,7 @@ class _BeaconRoomComposerState extends State<BeaconRoomComposer>
   List<EmojiMatch> _emojiSuggestions = const [];
   var _overlaySelectedIndex = 0;
   var _overlaySyncScheduled = false;
-  var _hasText = false;
+  var _bodyLength = 0;
   var _reportedContent = false;
   var _submitting = false;
 
@@ -1154,6 +1372,7 @@ class _BeaconRoomComposerState extends State<BeaconRoomComposer>
       TestIds.roomEmojiSuggestionPrefix,
     ]);
     _maybeApplyPrefill();
+    _maybeRestoreSend();
   }
 
   int _appliedPrefillSeq = 0;
@@ -1313,13 +1532,43 @@ class _BeaconRoomComposerState extends State<BeaconRoomComposer>
       requestComposerFocus();
     }
     _maybeApplyPrefill();
+    _maybeRestoreSend();
+  }
+
+  void _maybeRestoreSend() {
+    final restore = widget.sends?.view.restore;
+    if (restore == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          widget.sends?.view.restore?.key != restore.key ||
+          _text.text.isNotEmpty ||
+          pendingUploads.isNotEmpty) {
+        return;
+      }
+      _restoreSend(restore);
+    });
+  }
+
+  void _restoreSend(RoomSend restore) {
+    final body = restore.submittedBody;
+    final leading = body.length - body.trimLeft().length;
+    _text.restoreDraft(body, [
+      for (final mention in restore.mentions)
+        (
+          userId: mention.userId,
+          start: mention.start + leading,
+          end: mention.end + leading,
+        ),
+    ]);
+    restore.uploads.forEach(addPendingUpload);
+    widget.sends?.restored(restore.key);
   }
 
   void _onTextChanged() {
     if (!mounted) return;
-    final hasText = _text.text.trim().isNotEmpty;
-    if (hasText != _hasText) {
-      setState(() => _hasText = hasText);
+    final length = _text.text.trim().characters.length;
+    if (length != _bodyLength) {
+      setState(() => _bodyLength = length);
     }
     if (_unsentText != null && _text.text != _unsentText) {
       setState(() => _unsentText = null);
@@ -1327,11 +1576,11 @@ class _BeaconRoomComposerState extends State<BeaconRoomComposer>
     _reportContent();
     widget.onTextChanged?.call(_text.text);
     _scheduleOverlaySync();
+    if (length == 0) _maybeRestoreSend();
   }
 
   void _reportContent() {
-    final hasContent =
-        _text.text.trim().isNotEmpty || pendingUploads.isNotEmpty;
+    final hasContent = _bodyLength > 0 || pendingUploads.isNotEmpty;
     if (hasContent == _reportedContent) return;
     _reportedContent = hasContent;
     widget.onContentChanged?.call(hasContent);
@@ -1549,54 +1798,52 @@ class _BeaconRoomComposerState extends State<BeaconRoomComposer>
     if (widget.readOnlyHint != null ||
         widget.isSending ||
         _submitting ||
-        !widget.sendEnabled) {
+        !widget.sendEnabled ||
+        _bodyLength > kMaxRoomMessageBodyLength) {
       return false;
     }
-    return _text.text.trim().isNotEmpty ||
+    return _bodyLength > 0 ||
         pendingUploads.isNotEmpty ||
         widget.pendingQuotedFact != null;
   }
 
   Future<void> _submit() async {
-    if (widget.readOnlyHint != null || _submitting || !widget.sendEnabled) {
+    if (!_composerCanSend) {
       return;
     }
     final body = _text.text;
     final uploads = List<RoomPendingUpload>.from(pendingUploads);
-    if (body.trim().isEmpty &&
-        uploads.isEmpty &&
-        widget.pendingQuotedFact == null) {
+    final mentions = _text.committedMentions;
+    if (widget.sends case final sends?) {
+      final delivery = sends.submit(body, uploads, mentions);
+      if (delivery == null) return;
+      // The outbox owns this snapshot. A completion cannot erase a later edit.
+      _clearSubmittedDraft();
+      await delivery;
       return;
     }
     setState(() => _submitting = true);
     try {
       final sent =
-          await (widget.onSendWithMentions?.call(
-                body,
-                uploads,
-                _text.committedMentions,
-              ) ??
+          await (widget.onSendWithMentions?.call(body, uploads, mentions) ??
               widget.onSend(body, uploads));
-      if (!mounted) {
-        return;
-      }
+      if (!mounted) return;
       if (!sent) {
         _unsentText = body;
         return;
       }
-      _unsentText = null;
-      _removeOverlay();
-      _text.clear();
-      clearPendingUploads();
-      // The field is disabled while sending, which drops its focus; restore
-      // it once re-enabled so type → send → type works without a click.
-      requestComposerFocus();
-    } on Object catch (_) {
+      _clearSubmittedDraft();
     } finally {
-      if (mounted) {
-        setState(() => _submitting = false);
-      }
+      if (mounted) setState(() => _submitting = false);
     }
+  }
+
+  void _clearSubmittedDraft() {
+    _unsentText = null;
+    _removeOverlay();
+    _text.clear();
+    clearPendingUploads();
+    requestComposerFocus();
   }
 
   /// Requests composer focus after the next frame, once the field is enabled
@@ -1677,35 +1924,17 @@ class _BeaconRoomComposerState extends State<BeaconRoomComposer>
     return editable;
   }
 
-  Widget _pasteImageButton(L10n l10n, ThemeData theme, bool busy) {
-    final readOnly = widget.readOnlyHint != null;
-    final enabled = !busy && !readOnly && remainingAttachmentSlots > 0;
-    final onPressed = enabled ? () => unawaited(pasteImageAttachment()) : null;
-    // One node with name, tap and identifier: a wrapper that only added
-    // `button` showed a second button around this one (#723).
-    return OneNodeButton(
-      identifier: TestIds.roomMessagePaste,
-      enabled: enabled,
-      label: l10n.beaconRoomAttachPasteImage,
-      onTap: onPressed,
-      child: IconButton(
-        key: const ValueKey('paste'),
-        tooltip: l10n.beaconRoomAttachPasteImage,
-        onPressed: onPressed,
-        icon: Icon(
-          Icons.content_paste_rounded,
-          color: theme.colorScheme.onSurfaceVariant,
-        ),
-      ),
-    );
-  }
-
   Widget _attachMenuButton(L10n l10n, ThemeData theme, bool busy) {
     final readOnly = widget.readOnlyHint != null;
     final onPickFact = widget.onPickFact;
     final onCreatePoll = widget.onCreatePoll;
     final onCreateBaton = widget.onCreateBaton;
     final hasSlots = remainingAttachmentSlots > 0;
+    final pasteSupported = supportsImagePaste;
+    final canPaste = hasSlots && pasteSupported;
+    final pasteHint = pasteSupported
+        ? null
+        : l10n.beaconRoomAttachPasteImageUnsupported;
     return PopupMenuButton<String>(
       key: const ValueKey('attach'),
       tooltip: l10n.beaconRoomAttachMenuTooltip,
@@ -1721,6 +1950,9 @@ class _BeaconRoomComposerState extends State<BeaconRoomComposer>
           requestComposerFocus();
         } else if (v == 'file') {
           await pickFileAttachments();
+          requestComposerFocus();
+        } else if (v == 'paste') {
+          await pasteImageAttachment();
           requestComposerFocus();
         } else if (v == 'fact') {
           onPickFact?.call();
@@ -1740,6 +1972,21 @@ class _BeaconRoomComposerState extends State<BeaconRoomComposer>
           value: 'file',
           enabled: hasSlots,
           child: Text(l10n.beaconRoomAttachPickFiles),
+        ),
+        PopupMenuItem(
+          value: 'paste',
+          enabled: canPaste,
+          child: Semantics(
+            identifier: TestIds.roomMessagePaste,
+            hint: pasteHint,
+            child: pasteHint == null
+                ? Text(l10n.beaconRoomAttachPasteImage)
+                : Tooltip(
+                    message: pasteHint,
+                    excludeFromSemantics: true,
+                    child: Text(l10n.beaconRoomAttachPasteImage),
+                  ),
+          ),
         ),
         if (onPickFact != null)
           PopupMenuItem(
@@ -1768,28 +2015,23 @@ class _BeaconRoomComposerState extends State<BeaconRoomComposer>
     );
   }
 
-  Widget _attachSuffixActions(L10n l10n, ThemeData theme, bool busy) {
-    return Row(
-      key: const ValueKey('attach-actions'),
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _pasteImageButton(l10n, theme, busy),
-        _attachMenuButton(l10n, theme, busy),
-      ],
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
     final theme = Theme.of(context);
     final readOnly = widget.readOnlyHint != null;
+    final hint =
+        widget.readOnlyHint ?? widget.writeHint ?? l10n.beaconRoomMessageHint;
+    final readOnlyNotice = widget.readOnlyNotice;
+    if (readOnlyNotice != null && _bodyLength == 0) return readOnlyNotice;
     final busy = widget.isSending || _submitting;
     final locked = busy || readOnly;
-    final isCompact = context.windowClass == WindowClass.compact;
-    final showAttach =
-        widget.enableAttachments && !readOnly && !(isCompact && _hasText);
+    final onSend = _composerCanSend ? () => unawaited(_submit()) : null;
+    final sends = widget.sends;
+    final pending = sends?.view;
+    final failed = pending?.failures.firstOrNull;
     final showUnsent =
+        sends == null &&
         (widget.sendFailedOffline || widget.sendUnconfirmed) &&
         !readOnly &&
         _unsentText != null &&
@@ -1799,10 +2041,71 @@ class _BeaconRoomComposerState extends State<BeaconRoomComposer>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
+        ?readOnlyNotice,
+        if (readOnlyNotice != null)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TenturaTextAction(
+              label: l10n.beaconRoomActionCopyText,
+              onPressed: () => unawaited(copyTextToClipboard(_text.text)),
+            ),
+          ),
+        if (sends != null && pending != null && pending.uploading)
+          Padding(
+            padding: EdgeInsets.only(bottom: context.tt.rowGap),
+            child: TenturaNotice.inset(
+              message: l10n.beaconRoomSendUploading,
+              actionLabel: l10n.buttonCancel,
+              onAction: switch (pending.cancelKey) {
+                final key? => () => sends.cancel(key),
+                null => null,
+              },
+              child: const LinearProgressIndicator(),
+            ),
+          ),
+        if (sends != null && failed != null)
+          Padding(
+            padding: EdgeInsets.only(bottom: context.tt.rowGap),
+            child: TenturaNotice.inset(
+              tone: failed.reason == RoomSendFailure.offline
+                  ? TenturaTone.warn
+                  : TenturaTone.neutral,
+              icon: failed.reason == RoomSendFailure.offline
+                  ? Icons.cloud_off_outlined
+                  : Icons.sync_problem_outlined,
+              message: switch (failed.reason) {
+                RoomSendFailure.offline => l10n.beaconRoomSendFailedOffline,
+                RoomSendFailure.unconfirmed => l10n.beaconRoomSendUnconfirmed,
+                RoomSendFailure.attachments =>
+                  l10n.beaconRoomSendAttachmentsIncomplete,
+                _ => l10n.beaconRoomSendFailed,
+              },
+              actionLabel: l10n.beaconRoomSendRetry,
+              onAction: readOnly ? null : () => sends.retry(failed.send.key),
+            ),
+          ),
+        // Keep the reason and Retry above the field that still holds the text.
         if (showUnsent)
-          _ComposerUnsentNotice(
-            unconfirmed: !widget.sendFailedOffline,
-            onRetry: _composerCanSend ? () => unawaited(_submit()) : null,
+          Padding(
+            padding: EdgeInsets.only(bottom: context.tt.rowGap),
+            child: TenturaNotice.inset(
+              tone: TenturaTone.warn,
+              icon: widget.sendFailedOffline
+                  ? Icons.cloud_off_outlined
+                  : Icons.sync_problem_outlined,
+              message: widget.sendFailedOffline
+                  ? l10n.beaconRoomSendFailedOffline
+                  : l10n.beaconRoomSendUnconfirmed,
+              actionLabel: l10n.beaconRoomSendRetry,
+              onAction: onSend,
+              child: onSend == null
+                  ? TenturaTextAction(
+                      label: l10n.beaconRoomSendRetry,
+                      flushStart: true,
+                      minInteractive: true,
+                    )
+                  : null,
+            ),
           ),
         if (widget.replyTarget != null)
           _ComposerReplyBanner(
@@ -1833,165 +2136,127 @@ class _BeaconRoomComposerState extends State<BeaconRoomComposer>
               ),
             ),
           ),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Expanded(
-              child: KeyedSubtree(
-                key: _composerAnchorKey,
-                child: Semantics(
-                  identifier: TestIds.roomMessageInput,
-                  textField: true,
-                  child: TextField(
-                    key: TestIds.key(TestIds.roomMessageInput),
-                    controller: _text,
-                    focusNode: _composerFocus,
-                    // Filled, rounded composer (UI review #204) instead of
-                    // the bare underline field.
-                    decoration: InputDecoration(
-                      hintText:
-                          widget.readOnlyHint ??
-                          widget.writeHint ??
-                          l10n.beaconRoomMessageHint,
-                      filled: true,
-                      fillColor: theme.colorScheme.surfaceContainerHigh,
-                      isDense: true,
-                      contentPadding: EdgeInsets.symmetric(
-                        horizontal: context.tt.cardGap + context.tt.tightGap,
-                        vertical: context.tt.cardGap,
-                      ),
-                      border: _composerBorder,
-                      enabledBorder: _composerBorder,
-                      disabledBorder: _composerBorder,
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(
-                          TenturaRadii.searchBar,
+        Flexible(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              if (widget.enableAttachments && !readOnly)
+                _attachMenuButton(l10n, theme, busy),
+              Expanded(
+                child: KeyedSubtree(
+                  key: _composerAnchorKey,
+                  child: Semantics(
+                    identifier: TestIds.roomMessageInput,
+                    textField: true,
+                    // The hint disappears once a draft exists; keep a name.
+                    label: hint,
+                    child: TextField(
+                      key: TestIds.key(TestIds.roomMessageInput),
+                      controller: _text,
+                      focusNode: _composerFocus,
+                      // Filled, rounded composer (UI review #204) instead of
+                      // the bare underline field.
+                      decoration: InputDecoration(
+                        hintText: hint,
+                        filled: true,
+                        fillColor: context.tt.inset,
+                        constraints: const BoxConstraints(
+                          minHeight: kMinInteractiveDimension,
                         ),
-                        borderSide: BorderSide(
-                          color: theme.colorScheme.primary,
+                        isDense: true,
+                        contentPadding: EdgeInsets.symmetric(
+                          horizontal: context.tt.cardGap + context.tt.tightGap,
+                          vertical: context.tt.iconTextGap,
                         ),
+                        border: _composerBorder,
+                        enabledBorder: _composerBorder,
+                        disabledBorder: _composerBorder,
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(
+                            TenturaRadii.searchBar,
+                          ),
+                          borderSide: BorderSide(
+                            color: theme.colorScheme.primary,
+                          ),
+                        ),
+                        suffixIcon: readOnly
+                            ? null
+                            : EmojiPickerButton(
+                                controller: _text,
+                                enabled: !locked,
+                                onClosed: _requestComposerKeyboardFromTap,
+                              ),
                       ),
-                      prefixIcon: readOnly
-                          ? null
-                          : EmojiPickerButton(
-                              controller: _text,
-                              enabled: !locked,
-                              onClosed: _requestComposerKeyboardFromTap,
-                            ),
-                      suffixIconConstraints: const BoxConstraints(
-                        minWidth: 2 * kMinInteractiveDimension,
-                        minHeight: kMinInteractiveDimension,
+                      minLines: 1,
+                      maxLines: 6,
+                      textInputAction: TextInputAction.send,
+                      inputFormatters: [_bodyFormatter],
+                      enabled: webSafeTextFieldEnabled(
+                        targetEnabled: !locked,
+                        hasFocus: _composerFocus.hasFocus,
                       ),
-                      suffixIcon: widget.enableAttachments && !readOnly
-                          ? AnimatedSwitcher(
-                              duration: const Duration(milliseconds: 180),
-                              switchInCurve: Curves.easeOut,
-                              switchOutCurve: Curves.easeIn,
-                              child: showAttach
-                                  ? _attachSuffixActions(l10n, theme, busy)
-                                  : const SizedBox.shrink(
-                                      key: ValueKey('attach-hidden'),
-                                    ),
-                            )
-                          : null,
+                      onTapAlwaysCalled: true,
+                      onTap: _requestComposerKeyboardFromTap,
+                      onSubmitted: (_) {
+                        if (_acceptSelectedSuggestion()) {
+                          return;
+                        }
+                        unawaited(_submit());
+                      },
+                      onTapOutside: (_) {
+                        _removeOverlay();
+                        // Only dismiss our own keyboard; don't yank focus from
+                        // poll interactives (sliders/buttons) elsewhere on screen.
+                        if (_composerFocus.hasFocus) {
+                          _composerFocus.unfocus();
+                        }
+                      },
                     ),
-                    minLines: 1,
-                    maxLines: 4,
-                    textInputAction: TextInputAction.send,
-                    enabled: webSafeTextFieldEnabled(
-                      targetEnabled: !locked,
-                      hasFocus: _composerFocus.hasFocus,
-                    ),
-                    onTapAlwaysCalled: true,
-                    onTap: _requestComposerKeyboardFromTap,
-                    onSubmitted: (_) {
-                      if (_acceptSelectedSuggestion()) {
-                        return;
-                      }
-                      unawaited(_submit());
-                    },
-                    onTapOutside: (_) {
-                      _removeOverlay();
-                      // Only dismiss our own keyboard; don't yank focus from
-                      // poll interactives (sliders/buttons) elsewhere on screen.
-                      if (_composerFocus.hasFocus) {
-                        _composerFocus.unfocus();
-                      }
-                    },
                   ),
                 ),
               ),
-            ),
-            // Part of the field's tap region so tapping Send does not count
-            // as a tap outside the composer (which would unfocus it).
-            TextFieldTapRegion(
-              // One node with name, tap and identifier: a wrapper that only
-              // added `button` showed «Send» twice, nested (#723).
-              child: OneNodeButton(
-                identifier: TestIds.roomMessageSend,
-                enabled: _composerCanSend,
-                label: l10n.tooltipSendMessage,
-                onTap: _composerCanSend ? () => unawaited(_submit()) : null,
-                child: IconButton(
-                  key: TestIds.key(TestIds.roomMessageSend),
-                  icon: const Icon(Icons.send_rounded),
-                  tooltip: l10n.tooltipSendMessage,
-                  onPressed: _composerCanSend
-                      ? () => unawaited(_submit())
-                      : null,
+              SizedBox(width: context.tt.tightGap),
+              // Part of the field's tap region so tapping Send does not count
+              // as a tap outside the composer (which would unfocus it).
+              TextFieldTapRegion(
+                // One node with name, tap and identifier: a wrapper that only
+                // added `button` showed «Send» twice, nested (#723).
+                child: OneNodeButton(
+                  identifier: TestIds.roomMessageSend,
+                  enabled: onSend != null,
+                  label: l10n.tooltipSendMessage,
+                  onTap: onSend,
+                  child: IconButton.filled(
+                    key: TestIds.key(TestIds.roomMessageSend),
+                    style: IconButton.styleFrom(
+                      fixedSize: const Size.square(kMinInteractiveDimension),
+                      shape: const CircleBorder(),
+                    ),
+                    icon: const Icon(Icons.send_rounded),
+                    tooltip: l10n.tooltipSendMessage,
+                    onPressed: onSend,
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
-      ],
-    );
-  }
-}
-
-/// «Not sent — you're offline» (#513) or, after a timeout, «Not confirmed»
-/// (#654), with Retry, above the field that still holds the text.
-class _ComposerUnsentNotice extends StatelessWidget {
-  const _ComposerUnsentNotice({
-    required this.onRetry,
-    required this.unconfirmed,
-  });
-
-  /// Null while a send is in flight.
-  final VoidCallback? onRetry;
-
-  final bool unconfirmed;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = L10n.of(context)!;
-    final tt = context.tt;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: kSpacingSmall),
-      child: Row(
-        children: [
-          Icon(
-            unconfirmed
-                ? Icons.sync_problem_outlined
-                : Icons.cloud_off_outlined,
-            size: 18,
-            color: tt.warn,
-          ),
-          SizedBox(width: tt.iconTextGap),
-          Expanded(
+        if (_bodyLength >= _counterThreshold)
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
             child: Text(
-              unconfirmed
-                  ? l10n.beaconRoomSendUnconfirmed
-                  : l10n.beaconRoomSendFailedOffline,
-              style: TenturaText.bodySmall(tt.warn),
+              '$_bodyLength/$kMaxRoomMessageBodyLength',
+              style: TenturaText.labelSmall(context.tt.textMuted),
             ),
           ),
-          TextButton(
-            onPressed: onRetry,
-            child: Text(l10n.beaconRoomSendRetry),
+        if (pending?.refusedReadOnly ?? false)
+          Padding(
+            padding: EdgeInsets.only(top: context.tt.rowGap),
+            child: TenturaNotice.inset(
+              message: l10n.beaconRoomMessageReadOnlyHint,
+            ),
           ),
-        ],
-      ),
+      ],
     );
   }
 }
@@ -2100,7 +2365,7 @@ class _ComposerQuotedFactBanner extends StatelessWidget {
           children: [
             DecoratedBox(
               decoration: BoxDecoration(
-                color: scheme.tertiary,
+                color: tt.good,
                 borderRadius: BorderRadius.circular(TenturaRadii.accentBar),
               ),
               child: const SizedBox(width: _accentWidth),
@@ -2114,7 +2379,7 @@ class _ComposerQuotedFactBanner extends StatelessWidget {
                   Text(
                     l10n.beaconRoomQuotedFactFrom(fact.pinnedByTitle),
                     style: theme.textTheme.labelMedium?.copyWith(
-                      color: scheme.tertiary,
+                      color: tt.good,
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,

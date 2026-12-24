@@ -1,5 +1,15 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:force_directed_graphview/force_directed_graphview.dart';
+
+/// Use at pointer down for both the graph and its node menu recognizers.
+bool isGraphContextClick(int buttons) =>
+    buttons == kSecondaryMouseButton ||
+    (buttons == kPrimaryMouseButton &&
+        defaultTargetPlatform == TargetPlatform.macOS &&
+        HardwareKeyboard.instance.isControlPressed);
 
 /// Resolves a stable node id for scene topology and layout.
 typedef GraphNodeIdResolver<N> = GraphNodeId Function(N node);
@@ -99,6 +109,7 @@ class GraphViewConfiguration {
     this.nodeTapHitTester,
     this.nodePaintOrder,
     this.touchNodeDragLocked = false,
+    this.cancelNodeDragOnMultiTouch = false,
   });
 
   /// { @nodoc }
@@ -166,6 +177,9 @@ class GraphViewConfiguration {
   /// When true, touch and stylus presses on nodes pan the camera instead of
   /// capturing the node. Mouse and trackpad drags are unchanged.
   final bool touchNodeDragLocked;
+
+  /// Cancel rather than commit a node move when another pointer joins.
+  final bool cancelNodeDragOnMultiTouch;
 
   /// Optional tap target resolver; defaults to the body hit-test result.
   final NodeTapHitTester? nodeTapHitTester;

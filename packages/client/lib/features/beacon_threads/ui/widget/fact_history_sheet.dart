@@ -15,6 +15,7 @@ import 'package:tentura/features/beacon_threads/ui/widget/fact_origin_line.dart'
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/relative_time.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
+import 'package:tentura/ui/widget/undo_snack_bar.dart';
 
 /// Opens the fact history sheet (issue #181 plan §3/D2/D5): a modal listing
 /// [BeaconFactTimelineEntry] rows newest first, word-diffed against the
@@ -36,6 +37,7 @@ Future<void> showFactHistorySheet(
     context: context,
     showSnackBars: true,
     useRootNavigator: true,
+    useBottomSafeArea: true,
     limitCompactHeight: true,
     builder: (_) => FactHistorySheet(
       beaconId: beaconId,
@@ -76,10 +78,6 @@ class FactHistorySheet extends StatefulWidget {
 class _FactHistorySheetState extends State<FactHistorySheet> {
   late final FactHistoryCubit _cubit;
 
-  /// In-sheet Undo host (avoids full-height Scaffold + app SnackBar behind
-  /// the modal barrier — see former ScaffoldMessenger comment).
-  _HistoryUndoBanner? _undoBanner;
-
   @override
   void initState() {
     super.initState();
@@ -99,41 +97,27 @@ class _FactHistorySheetState extends State<FactHistorySheet> {
     super.dispose();
   }
 
-  void _showUndoBanner({
-    required String message,
-    required String undoLabel,
-    required VoidCallback onUndo,
-  }) {
-    setState(() {
-      _undoBanner = _HistoryUndoBanner(
-        message: message,
-        undoLabel: undoLabel,
-        onUndo: () {
-          setState(() => _undoBanner = null);
-          onUndo();
-        },
-        onDismiss: () => setState(() => _undoBanner = null),
-      );
-    });
-  }
-
   @override
   Widget build(BuildContext context) {
     final scrollBehavior = ScrollConfiguration.of(context);
     return BlocProvider.value(
       value: _cubit,
-      child: SafeArea(
-        child: BlocBuilder<FactHistoryCubit, FactHistoryState>(
-          builder: (context, state) {
-            final l10n = L10n.of(context)!;
-            final tt = context.tt;
-            final entries = state.entries;
-            final baselines = _diffBaselines(entries);
-            final headSeq = entries
-                .whereType<BeaconFactHistoryEntry>()
-                .firstOrNull
-                ?.seq;
-            return CustomScrollView(
+      child: BlocBuilder<FactHistoryCubit, FactHistoryState>(
+        builder: (context, state) {
+          final l10n = L10n.of(context)!;
+          final tt = context.tt;
+          final entries = state.entries;
+          final baselines = _diffBaselines(entries);
+          final headSeq = entries
+              .whereType<BeaconFactHistoryEntry>()
+              .firstOrNull
+              ?.seq;
+          return TenturaSheetBody.sliver(
+            header: TenturaSheetHeader(
+              title: l10n.beaconRoomFactHistorySheetTitle,
+            ),
+            padding: EdgeInsets.zero,
+            scrollViewBuilder: (sliver) => CustomScrollView(
               // Fit short histories under the adaptive sheet's height cap.
               shrinkWrap: true,
               scrollBehavior: scrollBehavior.copyWith(
@@ -142,32 +126,10 @@ class _FactHistorySheetState extends State<FactHistorySheet> {
                   PointerDeviceKind.mouse,
                 },
               ),
+              slivers: [sliver],
+            ),
+            sliver: SliverMainAxisGroup(
               slivers: [
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: EdgeInsets.only(
-                      left: tt.screenHPadding,
-                      right: tt.screenHPadding / 2,
-                      top: tt.rowGap,
-                      bottom: tt.rowGap / 2,
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            l10n.beaconRoomFactHistorySheetTitle,
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: l10n.buttonClose,
-                          onPressed: () => Navigator.of(context).maybePop(),
-                          icon: Icon(Icons.close, size: tt.iconSize),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
                 SliverPadding(
                   padding: EdgeInsets.only(bottom: tt.rowGap),
                   sliver: SliverList.builder(
@@ -184,7 +146,6 @@ class _FactHistorySheetState extends State<FactHistorySheet> {
                         isFirst: i == 0,
                         isLast: i == entries.length - 1,
                         showDividerAbove: i > 0,
-                        onShowUndo: _showUndoBanner,
                       );
                       if (entry is! BeaconFactHistoryEntry ||
                           entry.seq != widget.highlightSeq) {
@@ -211,67 +172,10 @@ class _FactHistorySheetState extends State<FactHistorySheet> {
                       factCardId: widget.factCardId,
                     ),
                   ),
-                if (_undoBanner case final banner?)
-                  SliverToBoxAdapter(child: banner),
               ],
-            );
-          },
-        ),
-      ),
-    );
-  }
-}
-
-class _HistoryUndoBanner extends StatelessWidget {
-  const _HistoryUndoBanner({
-    required this.message,
-    required this.undoLabel,
-    required this.onUndo,
-    required this.onDismiss,
-  });
-
-  final String message;
-  final String undoLabel;
-  final VoidCallback onUndo;
-  final VoidCallback onDismiss;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final tt = context.tt;
-    return Material(
-      color: scheme.inverseSurface,
-      child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: tt.screenHPadding,
-          vertical: tt.rowGap / 2,
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                message,
-                style: TenturaText.bodySmall(scheme.onInverseSurface),
-              ),
             ),
-            TextButton(
-              onPressed: onUndo,
-              child: Text(
-                undoLabel,
-                style: TenturaText.status(scheme.inversePrimary),
-              ),
-            ),
-            IconButton(
-              tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-              onPressed: onDismiss,
-              icon: Icon(
-                Icons.close,
-                size: tt.iconSize,
-                color: scheme.onInverseSurface,
-              ),
-            ),
-          ],
-        ),
+          );
+        },
       ),
     );
   }
@@ -305,7 +209,6 @@ class _FactHistoryTimelineRow extends StatelessWidget {
     required this.isFirst,
     required this.isLast,
     required this.showDividerAbove,
-    required this.onShowUndo,
   });
 
   final BeaconFactTimelineEntry entry;
@@ -315,13 +218,6 @@ class _FactHistoryTimelineRow extends StatelessWidget {
   final bool isFirst;
   final bool isLast;
   final bool showDividerAbove;
-  final void Function({
-    required String message,
-    required String undoLabel,
-    required VoidCallback onUndo,
-  })
-  onShowUndo;
-
   static const double _railWidth = 16;
   static const double _nodeSize = 8;
 
@@ -331,7 +227,7 @@ class _FactHistoryTimelineRow extends StatelessWidget {
     final tt = context.tt;
     final scheme = Theme.of(context).colorScheme;
     final row = entry;
-    final railColor = scheme.outlineVariant;
+    final railColor = tt.outlineVariant;
     final nodeColor = scheme.primary;
     // Dot sits on the first content line (author / event), not mid-row.
     final nodeCenterY = tt.rowGap + _nodeSize / 2;
@@ -508,8 +404,9 @@ class _FactHistoryTimelineRow extends StatelessWidget {
       return;
     }
 
-    onShowUndo(
-      message: l10n.beaconRoomFactHistoryRestoredSnackbar,
+    showUndoSnackBar(
+      context,
+      text: l10n.beaconRoomFactHistoryRestoredSnackbar,
       undoLabel: l10n.beaconRoomFactHistoryUndo,
       onUndo: () => unawaited(cubit.restore(previousHeadSeq)),
     );

@@ -125,12 +125,19 @@ class _ForwardTagPickerState extends State<ForwardTagPicker> {
         key: key,
         onTap: onTap,
         borderRadius: BorderRadius.circular(TenturaRadii.avatar),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(TenturaRadii.avatar),
-            border: isActive ? Border.all(color: tt.info, width: 2) : null,
+        child: ConstrainedBox(
+          constraints: TenturaSpacing.interactiveMinConstraints,
+          child: Center(
+            widthFactor: 1,
+            heightFactor: 1,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(TenturaRadii.avatar),
+                border: isActive ? Border.all(color: tt.info, width: 2) : null,
+              ),
+              child: child,
+            ),
           ),
-          child: child,
         ),
       ),
     );

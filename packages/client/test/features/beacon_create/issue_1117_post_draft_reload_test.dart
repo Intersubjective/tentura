@@ -69,6 +69,9 @@ class _UrlRouter extends Fake implements StackRouter {
 
 class _EmptyClipboard extends Fake implements ClipboardImageRepository {
   @override
+  bool get isSupported => true;
+
+  @override
   Future<ClipboardImageReadResult> readImage() async =>
       const ClipboardImageReadResult.notFound();
 }

@@ -24,6 +24,11 @@ import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
 import 'package:tentura/features/beacon/data/repository/beacon_repository.dart';
+import 'package:tentura/features/beacon_threads/ui/bloc/beacon_hierarchy_cubit.dart';
+import 'package:tentura/features/beacon_threads/ui/bloc/beacon_hierarchy_state.dart';
+import 'package:tentura/features/beacon_view/ui/screen/beacon_view_screen.dart';
+import 'package:tentura/features/beacon_view/ui/widget/beacon_now_surface.dart';
+import 'package:tentura/features/beacon_view/ui/widget/beacon_view_app_bar_title.dart';
 import 'package:tentura/features/closure/data/repository/closure_repository.dart';
 import 'package:tentura/features/home/domain/entity/home_activation.dart';
 import 'package:tentura/features/home/domain/entity/post_join_destination.dart';
@@ -34,6 +39,7 @@ import 'package:tentura/features/home/ui/bloc/home_attention_cubit.dart';
 import 'package:tentura/features/home/ui/bloc/home_tab_reselect_cubit.dart';
 import 'package:tentura/features/home/ui/bloc/post_join_navigation_cubit.dart';
 import 'package:tentura/features/home/ui/screen/home_screen.dart';
+import 'package:tentura/features/home/ui/widget/home_account_avatar_button.dart';
 import 'package:tentura/features/home/ui/widget/home_bottom_navigation_bar.dart';
 import 'package:tentura/features/inbox/data/repository/inbox_repository.dart';
 import 'package:tentura/features/inbox/domain/entity/inbox_item.dart';
@@ -47,19 +53,27 @@ import 'package:tentura/features/my_work/domain/use_case/my_work_case.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/features/my_work/ui/screen/my_work_screen.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
+import 'package:tentura/ui/effect/ui_effect.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/l10n/l10n_ru.dart';
+import 'package:tentura_root/domain/entity/beacon_hierarchy_capabilities.dart';
+import 'package:tentura_root/domain/entity/beacon_hierarchy_summary.dart';
+import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import '../../support/attention_case_factory.dart';
 import '../../support/phone_surface.dart';
+import '../../support/root_title_expectations.dart';
+import '../../support/typography_expectations.dart';
 import '../../support/test_realtime_sync.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
+import '../beacon_view/beacon_view_screen_harness.dart';
 import '../block/support/controllable_block_case.dart' show noopBlockCase;
 import '../my_work/my_work_test_support.dart';
 
 const _userId = 'Uauthor000001';
-const _requestCount = 10;
+// Keep enough rows to exercise title handoff even in the desktop grid.
+const _requestCount = 20;
 
 /// The Request carrying the dot; the third on the desk.
 const _dotRequest = 3;
@@ -115,6 +129,7 @@ Map<String, Object?> _authoredRequest(int n) => {
   ).subtract(Duration(days: n)).toIso8601String(),
   'status_changed_at': '2026-09-01T12:00:00Z',
   'beacon_images': [],
+  'decision_admitted_helpers': <Object>[],
   'help_offers': [],
   'active_help_offers': [],
   'participant_help_offers': [],
@@ -537,12 +552,234 @@ Future<void> _withHome(
   }
 }, _createClient);
 
+class _RequestWithSubrequests extends Cubit<BeaconHierarchyState>
+    implements BeaconHierarchyCubit {
+  _RequestWithSubrequests()
+    : super(
+        BeaconHierarchyState(
+          capabilities: const BeaconHierarchyCapabilities(
+            canListChildren: true,
+            canCreateChild: false,
+          ),
+          active: BeaconHierarchyGroupSlice(
+            items: [
+              for (var index = 1; index <= 24; index++)
+                BeaconHierarchySummary(
+                  beaconId: 'park-task-$index',
+                  title: 'Работа в парке $index',
+                  status: BeaconStatus.open,
+                  publishedAt: kBeaconViewHarnessNow,
+                  isTombstone: false,
+                ),
+            ],
+          ),
+        ),
+      );
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+Future<void> _expectRegularRequestTitle(
+  WidgetTester tester, {
+  required Size size,
+  required double scale,
+}) async {
+  final author = beaconViewHarnessAuthorState();
+  const title = 'Помощь в парке';
+  final hierarchy = _RequestWithSubrequests();
+  try {
+    await pumpBeaconViewHarness(
+      tester,
+      size: size,
+      locale: const Locale('ru'),
+      textScaler: TextScaler.linear(scale),
+      beaconState: author.copyWith(
+        beacon: author.beacon.copyWith(title: title),
+      ),
+      threadsState: beaconViewHarnessThreadsState(),
+      hierarchyCubit: hierarchy,
+    );
+    await tester.pumpAndSettle();
+    final screen = find.byType(BeaconViewScreen);
+    final bar = rootToolbar(screen);
+    final header = find.descendant(
+      of: screen,
+      matching: find.byType(BeaconDetailHeader),
+    );
+    final detailTitle = titleIn(header, title);
+    final overview = find.byType(BeaconNowSurface);
+    final scroll = verticalRootScroll(overview);
+    expect(scroll, findsOneWidget);
+    final position = tester.state<ScrollableState>(scroll).position;
+    expect(position.pixels, 0);
+    expect(position.maxScrollExtent, greaterThanOrEqualTo(300));
+
+    // The VM type name identifies the widget even before the class can be
+    // imported. No assumption about its rendered Text or styles is needed.
+    final pageTitle = find.descendant(
+      of: screen,
+      matching: find.byWidgetPredicate(
+        (widget) => widget.runtimeType.toString() == 'TenturaPageTitle',
+        description: 'TenturaPageTitle',
+        skipOffstage: false,
+      ),
+      skipOffstage: false,
+    );
+    void expectTitleAt(double offset) {
+      expect(position.pixels, offset);
+      expect(tester.takeException(), isNull, reason: 'layout at $offset px');
+      // A phone Request keeps its title fixed in the single-pane toolbar
+      // at every offset; the split leaves the toolbar untitled.
+      expect(
+        titleIn(bar, title),
+        size.width < 600 ? findsOneWidget : findsNothing,
+      );
+      expect(pageTitle, findsNothing);
+    }
+
+    expectTitleAt(0);
+    expect(header, findsOneWidget);
+    expect(detailTitle.hitTestable(), findsOneWidget);
+    expect(titleFits(tester, detailTitle, tester.getRect(header)), isTrue);
+    position.jumpTo(300);
+    await tester.pumpAndSettle();
+    expectTitleAt(300);
+  } finally {
+    await tester.pumpWidget(const SizedBox.shrink());
+    await hierarchy.close();
+    await tester.binding.setSurfaceSize(null);
+    await GetIt.I.reset();
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   final l10n = L10nRu();
 
   setUp(() => _attention = _Attention.dot);
+
+  group('Requests scroll-linked page title', () {
+    for (final (label, size) in [
+      ('phone', kPhoneSurface),
+      ('desktop', const Size(1440, 900)),
+    ]) {
+      for (final scale in [1.3, 2.0]) {
+        testWidgets(
+          'hands off the root title and shows the Request title in the body at $label width and $scale× in Russian',
+          (tester) async {
+            await tester.runAsync(loadBundledBodyFont);
+            useTitleTestViewport(tester, size, scale);
+            await _expectRegularRequestTitle(tester, size: size, scale: scale);
+            await _withHome(tester, () async {
+              await tester.pumpAndSettle();
+              expect(
+                find.text(_title(1)),
+                findsOneWidget,
+                reason: 'the authored Request reached the desk from GraphQL',
+              );
+              final screen = find.byType(MyWorkScreen);
+              await expectRootTitleHandoff(
+                tester,
+                screen: screen,
+                scroll: verticalRootScroll(screen),
+                title: l10n.myWork,
+                returnToTop: true,
+              );
+            });
+          },
+        );
+      }
+    }
+
+    testWidgets(
+      'filter and sort, create and account stay tappable as the title moves',
+      (tester) async {
+        await tester.runAsync(loadBundledBodyFont);
+        useTitleTestViewport(tester, kPhoneSurface, 2);
+        GetIt.I.registerSingleton<ProfileCubit>(_TestProfileCubit());
+        await _withHome(tester, () async {
+          await tester.pumpAndSettle();
+          final screen = find.byType(MyWorkScreen);
+          final bar = rootToolbar(screen);
+          final toolbar = find.descendant(
+            of: bar,
+            matching: find.byType(AppBar),
+          );
+          final effects = GetIt.I<UiEffectPort>() as FakeUiEffectPort;
+          final position = tester
+              .state<ScrollableState>(verticalRootScroll(screen))
+              .position;
+          final barTitle = titleIn(bar, l10n.myWork);
+          final titleCounts = <int>[];
+
+          Finder inBar(Finder finder) =>
+              find.descendant(of: bar, matching: finder);
+
+          Future<void> tapAction(Finder action) async {
+            expect(action.hitTestable(), findsOneWidget);
+            final rect = tester.getRect(action);
+            final bounds = tester.getRect(toolbar).inflate(0.5);
+            expect(rect.left, greaterThanOrEqualTo(bounds.left));
+            expect(rect.right, lessThanOrEqualTo(bounds.right));
+            expect(rect.top, greaterThanOrEqualTo(bounds.top));
+            expect(rect.bottom, lessThanOrEqualTo(bounds.bottom));
+            await tester.tap(action);
+            await tester.pumpAndSettle();
+            expect(tester.takeException(), isNull);
+          }
+
+          for (final (offset, nextSort) in [
+            (0.0, l10n.myWorkSortOldest),
+            (300.0, l10n.myWorkSortAlphabetical),
+          ]) {
+            position.jumpTo(offset);
+            await tester.pumpAndSettle();
+            expect(position.pixels, offset);
+            titleCounts.add(barTitle.evaluate().length);
+
+            await tapAction(inBar(find.byTooltip(l10n.myWorkFilterSortTitle)));
+            final sheet = find.byType(BottomSheet);
+            expect(
+              find.descendant(
+                of: sheet,
+                matching: find.text(l10n.myWorkFilterAllRequests),
+              ),
+              findsOneWidget,
+            );
+            await tester.tap(
+              find.descendant(of: sheet, matching: find.text(nextSort)),
+            );
+            await tester.pumpAndSettle();
+            expect(sheet, findsNothing);
+
+            effects.clear();
+            await tapAction(inBar(find.byTooltip(l10n.newBeacon)));
+            expect(
+              effects.emitted.whereType<NavigatePush>().map((e) => e.path),
+              [kPathBeaconNew],
+            );
+
+            await tapAction(
+              inBar(find.byKey(HomeAccountAvatarButton.buttonKey)),
+            );
+            final accountMenu = find.text(l10n.accountMenuViewProfile);
+            expect(accountMenu.hitTestable(), findsOneWidget);
+            await tester.tapAt(const Offset(10, 450));
+            await tester.pumpAndSettle();
+            expect(accountMenu, findsNothing);
+          }
+          expect(titleCounts, [0, 1]);
+          final context = tester.element(barTitle);
+          expect(
+            tester.widget<Text>(barTitle).style,
+            TenturaText.titleLarge(Theme.of(context).colorScheme.onSurface),
+          );
+        });
+      },
+    );
+  });
 
   group('Home bottom bar, 375×667, ru', () {
     testWidgets(
@@ -591,15 +828,24 @@ void main() {
         await _usePhone(tester);
         await _withHome(tester, () async {
           await tester.pumpAndSettle();
-          expect(
-            find.byKey(const ValueKey('request-attention-dot')),
-            findsOneWidget,
-            reason: 'precondition: the wire dot reached its card',
-          );
           _expectDeskCopyInFull(
             tester,
             l10n,
             sectionHeader: l10n.myWorkSectionNeedsYou,
+          );
+          final dot = find.byKey(const ValueKey('request-attention-dot'));
+          // The tall two-section desk builds the dot's card on scroll.
+          await tester.scrollUntilVisible(
+            dot,
+            160,
+            scrollable: verticalRootScroll(find.byType(MyWorkScreen)),
+            maxScrolls: 10,
+          );
+          await tester.pumpAndSettle();
+          expect(
+            dot.hitTestable(),
+            findsOneWidget,
+            reason: 'precondition: the wire dot reached its card',
           );
           await _scrollDeskToEnd(tester);
           expect(

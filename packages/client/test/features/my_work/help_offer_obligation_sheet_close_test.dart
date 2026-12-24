@@ -1,4 +1,4 @@
-// The Respond sheet of a help-offer obligation, reached the way a user reaches
+// The review sheet of a help-offer obligation, reached the way a user reaches
 // it: from the card on the desk. Whatever the sheet shows, it can close the
 // card, which settles the obligation, dismisses the sheet and clears the row.
 
@@ -105,6 +105,7 @@ FakeHelpOfferCoordinationRow _row({int offerKind = 0}) {
     offerKind: offerKind,
     isDirectAuthorForward: false,
     authorSeenAt: null,
+    backupDecisionPending: null,
   );
 }
 
@@ -199,8 +200,8 @@ final _accept = find.text('Accept');
 final _decline = find.byKey(TestIds.key(TestIds.helpOfferDecline('offerer-1')));
 
 Future<void> _openSheet(WidgetTester tester) async {
-  final respond = lookupL10n(const Locale('en')).myWorkObligationRespond;
-  await tester.tap(find.widgetWithText(FilledButton, respond));
+  final review = lookupL10n(const Locale('en')).myWorkReviewOffer;
+  await tester.tap(find.widgetWithText(FilledButton, review));
   await tester.pumpAndSettle();
 }
 

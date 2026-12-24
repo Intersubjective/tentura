@@ -429,7 +429,8 @@ void main() {
         for (final elapsed in [16, 116, 516]) {
           await tester.pump(Duration(milliseconds: elapsed - previousFrame));
           previousFrame = elapsed;
-          expect(cubit.state.selectedPersonId, viewer.id);
+          expect(cubit.state.selectedPersonId, isNull);
+          expect(cubit.state.hasContextPanel, isFalse);
           expect(tester.takeException(), isNull);
           edgesByFrame[elapsed] = [
             for (final edge in cubit.graphController.edges)
@@ -472,7 +473,8 @@ void main() {
           (node) => node.id == _ego.id,
         );
         cubit.selectMapNode(ownMarker);
-        expect(cubit.state.selectedPersonId, _ego.id);
+        expect(cubit.state.selectedPersonId, isNull);
+        expect(cubit.state.hasContextPanel, isFalse);
         expect(
           _tierPathSemanticIds(cubit),
           {'fp:ego->fp:ann#tier1Path', 'fp:ego->fp:quiet#tier1Path'},

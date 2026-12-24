@@ -8,6 +8,8 @@ import 'package:http/http.dart' as http;
 import 'package:test/test.dart';
 
 import '../../../tool/mcp_conformance/probe.dart';
+import '../evals/community_onboarding_test_support.dart';
+import 'mcp_people_read_pg_fixture.dart' show JsonObject;
 import 'mcp_pg_fixture.dart';
 import 'mcp_transport_fixture.dart';
 
@@ -25,13 +27,45 @@ const _topics = [
   'superconnector-playbook',
 ];
 const _languages = ['en', 'ru'];
-const _promptNames = [
-  'tentura_onboard',
-  'tentura_add_friends',
-  'tentura_todos_to_requests',
-  'tentura_check_in',
-  'tentura_weekly_review',
-];
+// Frozen public payloads, not values read from the live registry.
+const _legacyPrompts = {
+  'tentura_onboard': (
+    title: 'Get started with Tentura',
+    text:
+        'Read the Tentura guide and my overview. Tell me what you can do with '
+        'the rights I granted and help me review my profile. Suggest a first '
+        'task that could benefit from a Request.',
+  ),
+  'tentura_add_friends': (
+    title: 'Add friends to my Field',
+    text:
+        'Collect contacts from the sources I choose, remove duplicates, and '
+        'show me the list by source. Add only the people I confirm. Suggest '
+        'tags and prepare personal invitations for me to send if I ask.',
+  ),
+  'tentura_todos_to_requests': (
+    title: 'Turn to-dos into Requests',
+    text:
+        'Review my to-dos and propose which ones need other people. Draft '
+        'Requests with a clear outcome and the help needed. Show me the '
+        'wording before publishing and confirm the recipients before sharing.',
+  ),
+  'tentura_check_in': (
+    title: 'Check what needs my attention',
+    text:
+        'Check what needs my attention and what changed since the previous '
+        'check-in. Tell me only about items that need me. To repeat this, '
+        'set up a Claude scheduled task or a Claude Code routine on cron '
+        'to run tentura_check_in on the schedule I choose.',
+  ),
+  'tentura_weekly_review': (
+    title: 'Review my week on Tentura',
+    text:
+        'Summarize what changed in my Requests over the past week, the '
+        'outcomes and contributions worth noting, and what still needs '
+        'my attention. Suggest priorities for next week.',
+  ),
+};
 
 Future<void> main() => McpPgFixture.register('agent_guide', (fixture) {
   late McpProbe probe;
@@ -51,7 +85,7 @@ Future<void> main() => McpPgFixture.register('agent_guide', (fixture) {
   );
 
   test(
-    'initialize supplies a concise agent briefing and onboarding rules',
+    'Community onboarding: initialize supplies a concise rights-first briefing',
     () async {
       final result = requireResult(await probe.sendInitialize(token));
       expect(result['protocolVersion'], _revision);
@@ -108,6 +142,14 @@ Future<void> main() => McpPgFixture.register('agent_guide', (fixture) {
         reason: 'The agent must call the guide before its first write',
       );
       _expectPublicVocabulary(instructions, 'initialize instructions');
+      expect(
+        instructions,
+        allOf(
+          contains(bringNetworkPrompt),
+          contains('superconnector-playbook'),
+          contains('Ask the user before sending invitations.'),
+        ),
+      );
     },
   );
 
@@ -217,21 +259,105 @@ Future<void> main() => McpPgFixture.register('agent_guide', (fixture) {
     });
   }
 
-  test('prompts list advertises the five agent workflows', () async {
-    final response = await probe.post(
-      'prompts/list',
-      token: token,
-      revision: _revision,
+  Future<http.Response> prompt(String name, {String? lang}) => probe.post(
+    'prompts/get',
+    token: token,
+    revision: _revision,
+    params: {
+      'name': name,
+      if (lang != null) 'arguments': {'lang': lang},
+    },
+  );
+
+  group('Community onboarding', () {
+    test(
+      'adds a workflow without changing existing prompt titles or text',
+      () async {
+        final response = await probe.post(
+          'prompts/list',
+          token: token,
+          revision: _revision,
+        );
+        final prompts = requireResult(response)['prompts'];
+        expectMcpError(await prompt('tentura_nonexistent_workflow'), -32602);
+        for (final entry in _legacyPrompts.entries) {
+          expect(
+            requireResult(await prompt(entry.key))['messages'],
+            _userMessage(entry.value.text),
+          );
+        }
+        expect(
+          prompts,
+          unorderedEquals([
+            for (final entry in _legacyPrompts.entries)
+              allOf(
+                containsPair('name', entry.key),
+                containsPair('title', entry.value.title),
+              ),
+            allOf(
+              containsPair('name', bringNetworkPrompt),
+              containsPair('title', 'Bring your network to Tentura'),
+            ),
+          ]),
+        );
+      },
     );
-    final prompts = requireResult(response)['prompts'];
-    expect(prompts, isA<List<Object?>>());
-    final names = (prompts! as List<Object?>).cast<Map<String, Object?>>().map(
-      (prompt) => prompt['name'],
+
+    for (final (language, text) in [
+      (null, bringNetworkEnglish),
+      ('ru', bringNetworkRussian),
+    ]) {
+      test(
+        'returns one user message for ${language ?? 'default English'}',
+        () async {
+          final response = await prompt(bringNetworkPrompt, lang: language);
+          expect(requireResult(response)['messages'], _userMessage(text));
+        },
+      );
+    }
+
+    test(
+      'resource and tool-only clients receive the same onboarding playbook',
+      () async {
+        const topic = 'superconnector-playbook';
+        const uri = '$_guideUriPrefix$topic';
+        final resource = requireResult(
+          await probe.post(
+            'resources/read',
+            token: token,
+            revision: _revision,
+            params: {'uri': uri},
+          ),
+        );
+        expect(resource['contents'], [
+          allOf(
+            containsPair('uri', uri),
+            containsPair('mimeType', 'text/markdown'),
+          ),
+        ]);
+        final text = (resource['contents']! as List<Object?>)
+            .cast<JsonObject>()
+            .single['text'];
+        final en = requireResult(await callGuide({'topic': topic}));
+        final ru = requireResult(
+          await callGuide({'topic': topic, 'lang': 'ru'}),
+        );
+        for (final result in [en, ru]) {
+          expect(result['isError'], isNot(true));
+        }
+        expect(en['structuredContent'], containsPair('markdown', text));
+        _expectGuideText(en, equals(text));
+        expect(
+          ru['structuredContent'],
+          containsPair('markdown', _guideText(topic, 'ru')),
+        );
+        _expectGuideText(ru, _guideText(topic, 'ru'));
+        expect(text, contains('Ask the user before sending invitations.'));
+      },
     );
-    expect(names, unorderedEquals(_promptNames));
   });
 
-  for (final name in _promptNames) {
+  for (final name in _legacyPrompts.keys) {
     test('prompt get returns non-empty user-facing text for $name', () async {
       final response = await probe.post(
         'prompts/get',
@@ -258,6 +384,13 @@ Future<void> main() => McpPgFixture.register('agent_guide', (fixture) {
     });
   }
 });
+
+List<JsonObject> _userMessage(String text) => [
+  {
+    'role': 'user',
+    'content': {'type': 'text', 'text': text},
+  },
+];
 
 Matcher _guideText(String topic, String lang) {
   final file = File('assets/agent_guide/$lang/$topic.md');

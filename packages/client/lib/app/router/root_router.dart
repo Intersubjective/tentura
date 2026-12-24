@@ -1,18 +1,25 @@
 import 'dart:async';
 
 import 'package:auto_route/auto_route.dart';
-import 'package:flutter/widgets.dart' show BuildContext, UniqueKey;
+import 'package:flutter/widgets.dart'
+    show
+        BuildContext,
+        RouteInformation,
+        RouteInformationReportingType,
+        UniqueKey;
 import 'package:injectable/injectable.dart';
 import 'package:logging/logging.dart';
 
 import 'package:tentura/consts.dart';
 import 'package:tentura/domain/entity/beacon_kind.dart';
+import 'package:tentura/domain/port/unsaved_changes_guard_port.dart';
 import 'package:tentura/domain/attention/destination_map.dart';
 import 'package:tentura/domain/attention/entity/attention_feed.dart';
 import 'package:tentura/domain/attention/entity/attention_receipt.dart';
 import 'package:tentura/app/platform/landing_redirect.dart';
 
 import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
+import 'package:tentura/features/constellation/ui/util/field_arranging_browser_back.dart';
 import 'package:tentura/features/invitation/domain/invite_code.dart';
 import 'package:tentura/features/home/ui/bloc/home_tab_reselect_cubit.dart';
 import 'package:tentura/features/home/ui/bloc/post_join_navigation_cubit.dart';
@@ -34,6 +41,13 @@ export 'package:auto_route/auto_route.dart';
 
 export 'home_tab_branches.dart';
 export 'root_router.gr.dart';
+
+// Browser hash routing encodes the destination in the fragment of the root URL.
+// A fragment on a non-root path is an anchor, not a second destination.
+bool _hasHashPath(Uri uri) =>
+    (uri.path.isEmpty || uri.path == '/') &&
+    uri.fragment.startsWith('/') &&
+    !uri.fragment.startsWith('//');
 
 Uri normalizeBeaconViewThreadDeepLink(Uri uri) {
   for (final prefix in [kPathBeaconView, kPathPostView]) {
@@ -590,8 +604,42 @@ class RootRouter extends RootStackRouter implements AppNavigator {
   ];
 
   FutureOr<DeepLink> deepLinkBuilder(PlatformDeepLink deepLink) {
+    // AutoRoute already popped the pageless sheet in setNewRoutePath.
+    // Replaying the same Field URL would replace the underlying Home stack.
+    if (!deepLink.initial && fieldModalBack && deepLink.uri == urlState.uri) {
+      return DeepLink.none;
+    }
+    // Platform history can remove an editor without invoking PopScope.
+    final pending = _saveBeforeDraftRouteLeave(deepLink.uri);
+    if (pending == null) return _resolveDeepLink(deepLink);
+    return pending.then((canLeave) {
+      if (canLeave) return _resolveDeepLink(deepLink);
+      // Back already moved the browser to the destination. Push the editor
+      // URL again without touching the widget stack or replacing the Back target.
+      routeInfoProvider().routerReportsNewRouteInformation(
+        RouteInformation(uri: urlState.uri, state: urlState.pathState),
+        type: RouteInformationReportingType.navigate,
+      );
+      return DeepLink.none;
+    });
+  }
+
+  DeepLink _resolveDeepLink(PlatformDeepLink deepLink) {
     _logger.info('DeepLinkBuilder: ${deepLink.uri}');
     final transformed = _transformDeepLink(deepLink.uri);
+    if (!deepLink.initial &&
+        transformed.path == kPathConstellation &&
+        transformed.query.isEmpty &&
+        current.name != HomeRoute.name &&
+        innerRouterOf<TabsRouter>(HomeRoute.name)?.activeIndex ==
+            HomeTabSpec.forTab(HomeTab.constellation).index) {
+      // The browser has already traversed history. Remove the covered
+      // pages from the declarative stack without asking the Navigator to
+      // traverse history again or replacing the mounted Field branch.
+      markUrlStateForReplace();
+      removeUntil((route) => route.name == HomeRoute.name);
+      return DeepLink.none;
+    }
     final browseStack = buildBrowseDeepLinkStack(transformed);
     if (browseStack != null) {
       if (deepLink.initial) {
@@ -600,7 +648,6 @@ class RootRouter extends RootStackRouter implements AppNavigator {
           markBrowseStackDetailColdStart(browseStack.detail),
         ]);
       }
-      if (_openPostMessageInPane(browseStack.detail)) return DeepLink.none;
       // Browser back/forward within the detail on top (e.g. a Request's
       // `tab=plan&page=history` → `tab=plan`): update it in place. Pushing
       // a fresh copy adds a history entry, so back would bounce between the
@@ -612,23 +659,9 @@ class RootRouter extends RootStackRouter implements AppNavigator {
         navigate: _isOnStack(browseStack.detail),
       );
     }
-    return deepLink;
-  }
-
-  bool _openPostMessageInPane(PageRouteInfo detail) {
-    if (detail is! PostViewRoute ||
-        stackData.lastOrNull?.name != HomeRoute.name ||
-        activeHomeTabIndex != HomeTabSpec.forTab(HomeTab.conversations).index) {
-      return false;
-    }
-    final args = detail.args;
-    final messageId = args?.messageId;
-    return args != null &&
-        messageId != null &&
-        GetIt.I<HomeTabReselectCubit>().openConversationMessage(
-          args.id,
-          messageId,
-        );
+    return transformed == deepLink.uri
+        ? deepLink
+        : DeepLink.path(transformed.toString());
   }
 
   bool _isOnStack(PageRouteInfo detail) => stackData.any(
@@ -637,12 +670,30 @@ class RootRouter extends RootStackRouter implements AppNavigator {
         route.params.optString('id') == detail.rawPathParams['id'],
   );
 
-  Future<Uri> deepLinkTransformer(Uri uri) => SynchronousFuture(
-    _transformDeepLink(uri),
-  );
+  Future<Uri> deepLinkTransformer(Uri uri) =>
+      SynchronousFuture(_transformDeepLink(uri));
+
+  Future<bool>? _saveBeforeDraftRouteLeave(Uri destination) {
+    final from = urlState.uri;
+    if (kIsWeb &&
+        (from.path == kPathBeaconNew || from.path == kPathPostNew) &&
+        (from.path != destination.path ||
+            from.queryParameters[kQueryBeaconDraftId] !=
+                destination.queryParameters[kQueryBeaconDraftId]) &&
+        GetIt.I.isRegistered<UnsavedChangesGuardPort>()) {
+      if (GetIt.I<UnsavedChangesGuardPort>()
+          case final DraftRouteLeaveGuard guard) {
+        return guard.saveBeforeDraftRouteLeave();
+      }
+    }
+    return null;
+  }
 
   Uri _transformDeepLink(Uri link) {
-    final uri = normalizeBeaconViewThreadDeepLink(link);
+    final hashPath = _hasHashPath(link)
+        ? Uri.tryParse(link.fragment) ?? link
+        : link;
+    final uri = normalizeBeaconViewThreadDeepLink(hashPath);
     final credentialLink = transformCredentialLinkDeepLink(uri: uri);
     if (credentialLink.path == kPathSignInMethods &&
         credentialLink.queryParameters.containsKey(kQueryCredentialLinked)) {
@@ -661,6 +712,7 @@ class RootRouter extends RootStackRouter implements AppNavigator {
     }
     if (_shouldScheduleUnknownHashRouteNotice(uri.path)) {
       UnknownHashRouteNotice.instance.schedule();
+      if (hashPath != link) return Uri(path: kPathMyWork);
     }
     return uri;
   }
@@ -715,9 +767,6 @@ class RootRouter extends RootStackRouter implements AppNavigator {
     }
 
     final browseStack = buildBrowseDeepLinkStack(normalized);
-    if (browseStack != null && _openPostMessageInPane(browseStack.detail)) {
-      return;
-    }
     // Cold means no Home on the root stack. Home's tabs router is not the
     // test: a Home covered since a cold deep link has not built its tab shell
     // yet (#927), and replacing the stack would drop the page the person is
@@ -1051,23 +1100,31 @@ class RootRouter extends RootStackRouter implements AppNavigator {
     bool includePrefixMatches = false,
     OnNavigationFailure? onFailure,
   }) {
-    // Side effect only (#1106): schedule unknown-hash notice; the transformed
-    // URI is not used here — invite/credential helpers in _transformDeepLink
-    // only rewrite paths for deep-link builder / transformer, not for pushPath.
-    _transformDeepLink(Uri.parse(path));
+    final uri = Uri.parse(path);
+    final transformed = _transformDeepLink(uri);
+    // Ordinary path pushes keep their existing semantics; a raw hash URL
+    // must use the destination extracted by the same pipeline as cold links.
     return super.pushPath<T>(
-      path,
+      _hasHashPath(uri) ? transformed.toString() : path,
       includePrefixMatches: includePrefixMatches,
       onFailure: onFailure,
     );
   }
 
   @override
-  Future<void> openPath(String path) => pushPath(
-    path,
-    includePrefixMatches: true,
-    onFailure: _logger.fine,
-  );
+  Future<void> openPath(String path) async {
+    // Pushing the absolute Field path builds a second Home. Switch the
+    // existing branch instead so the caller's selection and camera survive.
+    if (path == kPathConstellation) {
+      final tabs = innerRouterOf<TabsRouter>(HomeRoute.name);
+      if (tabs != null) {
+        popUntilRouteWithName(HomeRoute.name);
+        tabs.setActiveIndex(HomeTabSpec.forTab(HomeTab.constellation).index);
+        return;
+      }
+    }
+    await pushPath(path, includePrefixMatches: true, onFailure: _logger.fine);
+  }
 
   @override
   Future<void> popOrGoHome([Object? result]) async {

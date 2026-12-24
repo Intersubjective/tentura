@@ -50,6 +50,27 @@ config); these rules cover those:
   * a test fixture (non-Dart file under test/) counts as a change to every
     Dart file under test/ that names it (its basename), when one does;
     otherwise the whole package;
+  * a file under the package's assets/ that a lib/ Dart file of the package
+    declares it reads (`// affected-tests-input: <path>`, a file or a
+    directory under that assets/) counts as a change to the declaring files
+    (their importers and the tests reading their source), to every Dart file
+    of the package naming the declared entry or the asset by its last path
+    component, and to every file naming the package's bin/ (it runs the
+    program). It is all or nothing across the changed assets: the whole
+    package is kept when an asset is not declared, when any asset
+    declaration of the package is unusable (missing, not canonical, a link
+    on it or in it, not under the package's assets/, outside lib/, or stale:
+    the declaring file's code no longer names the entry's last component),
+    when any `affected-tests-input` marker of the package does not parse
+    (empty value, trailing text, not a whole-line comment), or when another
+    file has a string naming assets/ as a path component without spelling
+    the declared entry or a sibling in full (`assets`, `assets/`,
+    `$root/assets/$dir`, `./` segments ignored), against every declaration
+    involved: it may read the declared assets unnamed. Accepted limit: a
+    path whose `assets` component is split across literals (`'as' 'sets'`,
+    `'ass' + 'ets'`) is not seen. The narrowing only serves the Alloy bead
+    gates (run_tests.sh *-affected); CI keeps its own package-level
+    selection (scripts/ci_changes.py), so such a reader still runs in CI;
   * any other non-Dart file under the package's lib/, integration_test/,
     assets/, fonts/ or images/ selects the whole package;
   * any other non-Dart file of the package (web/, android/, README, ...)
@@ -75,7 +96,22 @@ config); these rules cover those:
     importing the list itself (its order guard);
   * anything changed outside the package adds the package's tests tagged
     `repo-files` (they read other packages, docs, scripts; CI does the same,
-    scripts/ci_changes.py).
+    scripts/ci_changes.py);
+  * a test file can list what it reads at runtime instead, one
+    `// affected-tests-input: <path>` line per input (repo-relative; a
+    trailing `/` names a directory). It is then no source reader and its
+    `repo-files` tag is not used here: it is selected when a change reaches
+    a listed Dart file through imports (as if it imported it), touches a
+    listed path or a path under a listed directory, reaches the test itself,
+    or selects the whole package. A listed directory also matches its own
+    path. A marker line that does not parse (empty value, trailing text)
+    makes the test selected by every change; a listed path that does not exist, is not spelled canonically
+    (no `./`, `//`, `..`, absolute path or `/` after a file), or has a
+    symbolic link on it or inside it voids the list (the guesses above
+    apply, with a note on stderr), so a rename or a link cannot silently
+    narrow the selection. The one exception: links inside a git-ignored
+    `.venv/` or `node_modules/` tree of a listed directory, when every hop
+    of the link stays inside that tree or outside the repository.
 
 Usage (from anywhere):
   scripts/affected_tests.py <package-dir> [--base REV | --range-base SHA | --since TREE]
@@ -138,6 +174,23 @@ CONDITIONAL = re.compile(r"""\bif\s*\([^)]*\)\s*['"]([^'"]+)['"]""")
 PG_TAG = re.compile(r"""['"]pg['"]""")
 REPO_FILES_TAG = re.compile(r"""['"]repo-files['"]""")
 IDENTIFIER = re.compile(r"[A-Za-z_$][A-Za-z0-9_$]*")
+# What a test declares it reads (see the module docstring).
+DECLARED_INPUT = re.compile(r"^[ \t]*//[ \t]*affected-tests-input:[ \t]*(\S+)[ \t]*$", re.M)
+# Any line carrying the marker; one that DECLARED_INPUT does not parse whole
+# (empty value, trailing text, not a whole-line comment) is malformed.
+DECLARED_MARKER = re.compile(r"^.*affected-tests-input.*$", re.M)
+# `assets` as a path component inside a string literal (start, `/`, `}` or
+# `$name` before it; end or `/` after it).
+# A string naming a Dart file under a bin/ directory (`bin/tentura.dart`,
+# `../bin/tentura.dart`, `$root/bin/utils/x.dart`): it runs the program.
+BIN_PATH = re.compile(r"(?:^|[/}])bin/[^'\"]+\.dart$")
+# `bin/$entrypoint` names a program without a literal `.dart` suffix.
+BIN_INTERP = re.compile(r"(?:^|[/}])bin/(?:\\)?\$\w+")
+# p.join(root, 'bin', 'tentura.dart') or p.join('$root/bin', 'tentura.dart').
+BIN_JOIN_DIR = re.compile(r"(?:^|[/}'\"])\$?[\w.{}]*/bin$")
+# bash -c 'dart run bin/tentura.dart' and similar one-liners.
+DART_RUN_BIN = re.compile(r"\bdart\s+run\s+\S*bin/\S+\.dart\b")
+ASSETS_COMPONENT = re.compile(r"(?:^|[/}]|\$\w+/?)(assets(?:/|$))")
 ARB_READER = re.compile(r"\.arb\b|l10n/app_")
 L10N_SUBTYPE = re.compile(r"\b(?:implements|extends)\s+L10n\b")
 SKIP_DIRS = {"node_modules"}
@@ -272,12 +325,236 @@ class Graph:
                         self.files.add(os.path.relpath(os.path.join(d, f), root))
         self._text_cache: dict[str, str] = {}
         self._identifier_cache: dict[str, frozenset[str]] = {}
+        # Test -> the inputs it declares (valid lists only); test -> the
+        # listed paths that do not exist (the list is then ignored).
+        self.declared_inputs: dict[str, tuple[str, ...]] = {}
+        self.invalid_declarations: dict[str, list[str]] = {}
+        # Lib file -> the assets it declares it reads; package -> its unusable
+        # asset declarations (any one keeps every asset change whole-package).
+        self.asset_inputs: dict[str, list[str]] = {}
+        self.invalid_asset_declarations: dict[str, list[str]] = {}
+        # Tests with a marker that does not parse: always selected.
+        self.malformed_tests: set[str] = set()
         for f in self.files:
             text = self.text(f)
             for uri in DIRECTIVE.findall(text) + CONDITIONAL.findall(text):
                 target = _resolve(f, uri)
                 if target:
                     self.importers[target].add(f)
+            inputs, malformed = _declarations(text)
+            if f.endswith("_test.dart") and malformed:
+                # What it reads is unknown: it is selected by every change.
+                self.malformed_tests.add(f)
+            if f.endswith("_test.dart") and (inputs or malformed):
+                entries, unusable = [], [f"{m!r} (malformed)" for m in malformed]
+                for i in inputs:
+                    entry, why = self._declared_entry(root, i)
+                    if why:
+                        unusable.append(i if why == "missing" else f"{i} ({why})")
+                    else:
+                        entries.append(entry)
+                if unusable:
+                    self.invalid_declarations[f] = unusable
+                else:
+                    self.declared_inputs[f] = tuple(entries)
+            elif inputs or malformed:
+                owner = _owner(f)
+                bad = self.invalid_asset_declarations.setdefault(owner, [])
+                bad += [f"{f}: {m!r} (malformed)" for m in malformed]
+                if not f.startswith(f"{owner}/lib/") or owner == ".":
+                    bad += [f"{f}: {i} (not in a package's lib/)" for i in inputs]
+                    continue
+                for i in inputs:
+                    entry, why = self._declared_entry(root, i)
+                    if not why and not entry.startswith(f"{owner}/assets/"):
+                        why = "not under the package's assets/"
+                    if not why and _leaf(entry) not in self.code(f):
+                        # A stale declaration: the reader no longer spells the
+                        # place it claims to read.
+                        why = f"the file's code does not name {_leaf(entry)!r}"
+                    if why:
+                        bad.append(f"{f}: {i}" + ("" if why == "missing" else f" ({why})"))
+                    else:
+                        self.asset_inputs.setdefault(f, []).append(entry)
+                if not bad:
+                    del self.invalid_asset_declarations[owner]
+
+    def asset_readers(self, pkg: str, paths: list[str]) -> set[str] | None:
+        """Dart files of [pkg] a change to the assets [paths] counts as a
+        change to, or None (the whole package). Narrowing needs every path
+        declared by a lib file of [pkg] and nothing in [pkg] that could read
+        the assets around the declaration (see _asset_blockers). The
+        declaring files count, plus every Dart file of [pkg] naming a
+        declared entry or a changed asset by its last path component, plus
+        every file naming the package's bin/ (it runs the program, which
+        reads the assets at runtime)."""
+        if self.invalid_asset_declarations.get(pkg):
+            return None
+        declared: set[tuple[str, str]] = set()
+        for path in paths:
+            hits = {
+                (f, entry) for f, entries in self.asset_inputs.items()
+                if f.startswith(f"{pkg}/") for entry in entries
+                if (path.startswith(entry) if entry.endswith("/") else path == entry)
+            }
+            if not hits:
+                return None
+            declared |= hits
+        entries = {entry for _, entry in declared}
+        declarers = {f for f, _ in declared}
+        if self._asset_blockers(pkg, entries, declarers):
+            return None
+        names = {os.path.basename(p) for p in paths} | {_leaf(e) for e in entries}
+        programs = {
+            os.path.basename(f) for f in self.files if f.startswith(f"{pkg}/bin/")
+        }
+        out = set(declarers)
+        for f in self.files:
+            if not f.startswith(f"{pkg}/"):
+                continue
+            text = self.text(f)
+            literals = [_normalise(lit) for lit in STRING.findall(self.code(f))]
+            runs_program = _runs_package_program(literals, programs)
+            if runs_program or any(n in text for n in names):
+                out.add(f)
+        return out
+
+    def _asset_blockers(self, pkg: str, entries: set[str], declarers: set[str]) -> list[str]:
+        """Files of [pkg] (other than [declarers]) with a string that names
+        the package's assets/ as a path component without spelling one of
+        [entries] or a sibling of it in full: `assets`, `assets/`,
+        `$root/assets/$dir`, `assets/agent_` ... Such a file may read the
+        declared assets without naming them, so it keeps the whole package."""
+        rels = [e[len(pkg) + 1:].rstrip("/").split("/") for e in entries]
+        out = []
+        for f in self.files:
+            if not f.startswith(f"{pkg}/") or f in declarers:
+                continue
+            for lit in STRING.findall(self.code(f)):
+                for m in ASSETS_COMPONENT.finditer(lit):
+                    tail = _normalise(lit[m.start(1):])
+                    if all(_spells_or_leaves(tail, r) for r in rels):
+                        continue
+                    out.append(f"{f}: {lit!r}")
+        return out
+
+    @staticmethod
+    def _declared_entry(root: Path, raw: str) -> tuple[str, str]:
+        """(canonical entry, '') for a usable declared path -- a directory
+        as `dir/` -- or ('', why not). Matching compares repo-relative
+        strings, so only the canonical spelling of an existing path counts,
+        and no link may sit on it or inside a listed directory: changes
+        behind a link would not be matched (conservative: the list is void)."""
+        path = raw[:-1] if raw.endswith("/") else raw
+        if not path or path.startswith("/") or os.path.normpath(path) != path or path == ".":
+            return "", "not a canonical repo-relative path"
+        if _wildcard_component(path):
+            return "", "wildcard path"
+        target = root / path
+        if not target.exists() and not target.is_symlink():
+            return "", "missing"
+        parts = Path(path).parts
+        for n in range(1, len(parts) + 1):
+            if (root.joinpath(*parts[:n])).is_symlink():
+                return "", "symbolic link"
+        if target.is_dir():
+            links = [
+                Path(d, x) for d, dirs, files in os.walk(target)
+                for x in dirs + files if Path(d, x).is_symlink()
+            ]
+            if not Graph._harmless_links(root, links):
+                return "", "directory holds a symbolic link"
+            return path + "/", ""
+        if raw.endswith("/"):
+            return "", "not a directory"
+        return path, ""
+
+    # Git-ignored trees whose links a declared directory may hold.
+    LINK_TREES = (".venv", "node_modules")
+
+    @staticmethod
+    def _harmless_links(root: Path, links: list[Path]) -> bool:
+        """True when no change can hide behind [links] (found inside a listed
+        directory). Each one must sit in a `.venv/` or `node_modules/` tree
+        that git ignores (so it is never a changed path), and every hop of
+        its chain, read literally and resolved, must stay inside that tree or
+        outside the repository. Outside a git checkout nothing is ignored."""
+        if not links:
+            return True
+        repo = os.path.realpath(root)
+
+        def within(path: str, base: str) -> bool:
+            return os.path.commonpath([base, path]) == base
+
+        trees: dict[Path, str] = {}
+        for link in links:
+            parts = Path(os.path.relpath(link, root)).parts
+            cut = next((n for n, p in enumerate(parts[:-1]) if p in Graph.LINK_TREES), None)
+            if cut is None:
+                return False
+            trees[link] = os.path.join(*parts[: cut + 1])
+        rels = sorted({os.path.relpath(x, root) for x in links} | set(trees.values()))
+        result = subprocess.run(
+            ["git", "check-ignore", "-z", "--stdin"],
+            cwd=root, input="\0".join(rels) + "\0", capture_output=True, text=True,
+        )
+        if result.returncode not in (0, 1) or set(rels) - set(result.stdout.split("\0")):
+            return False
+        tracked = subprocess.run(
+            ["git", "ls-files", "-z", "--", *rels], cwd=root, capture_output=True, text=True
+        )
+        if tracked.returncode != 0 or tracked.stdout:
+            return False
+        for link, tree_rel in trees.items():
+            tree = os.path.join(repo, tree_rel)
+            if os.path.realpath(tree) != tree:
+                return False
+            # Resolve the chain one component at a time, as the kernel does
+            # (a `..` applies to the resolved directory, never lexically), and
+            # check every path visited on the way, intermediate directory
+            # links included.
+            cur = os.path.join(repo, os.path.relpath(os.path.dirname(link), root))
+            tree_parts = Path(tree).parts
+            todo, seen = [link.name], 0
+            while todo:
+                part = todo.pop(0)
+                if part == os.sep:
+                    cur = os.sep
+                    continue
+                if part in ("", "."):
+                    continue
+                cur = os.path.dirname(cur) if part == ".." else os.path.join(cur, part)
+                if within(cur, repo) and not within(cur, tree):
+                    return False
+                if os.path.islink(cur):
+                    seen += 1
+                    if seen > 40:
+                        return False
+                    destination = Path(os.readlink(cur)).parts
+                    if destination[:len(tree_parts)] == tree_parts:
+                        # This absolute prefix is already known to be canonical.
+                        # Walk the suffix so a later hop cannot escape the tree.
+                        cur = tree
+                        todo[:0] = destination[len(tree_parts):]
+                    else:
+                        cur = os.path.dirname(cur)
+                        todo[:0] = destination
+        return True
+
+    def declared_by(self, changed: list[str], compiled: set[str]) -> set[str]:
+        """Tests that declare a changed path, a directory holding one, or a
+        Dart file in [compiled] (what the change reaches through imports).
+        A listed suite selected only as a source reader does not count: the
+        declaring test runs it on staged copies, not on the files it reads."""
+        def hit(path: str, entry: str) -> bool:
+            if entry.endswith("/"):
+                return path.startswith(entry) or path == entry[:-1]
+            return path == entry
+        return {
+            t for t, inputs in self.declared_inputs.items()
+            if any(i in compiled for i in inputs if i.endswith(".dart"))
+            or any(hit(p, i) for p in changed for i in inputs)
+        }
 
     def text(self, f: str) -> str:
         if f not in self._text_cache:
@@ -347,7 +624,7 @@ class Graph:
         runtime (see the module docstring)."""
         out = set()
         for f in self.files:
-            if not f.startswith(f"{pkg}/test/"):
+            if not f.startswith(f"{pkg}/test/") or f in self.declared_inputs:
                 continue
             if f.startswith(f"{pkg}/test/architecture/"):
                 out.add(f)
@@ -380,6 +657,63 @@ class Selection:
     fallbacks: list[str] = field(default_factory=list)
     # Why a narrower rule fell back to a wider set (stderr, not a fallback).
     notes: list[str] = field(default_factory=list)
+
+
+def _declarations(text: str) -> tuple[list[str], list[str]]:
+    """(declared values, malformed marker lines) of a Dart file."""
+    values, malformed = [], []
+    for line in DECLARED_MARKER.findall(text):
+        m = DECLARED_INPUT.fullmatch(line)
+        (values.append(m.group(1)) if m else malformed.append(line.strip()))
+    return values, malformed
+
+
+def _normalise(literal: str) -> str:
+    """[literal] without `./` path segments (`./assets/./x` -> `assets/x`)."""
+    parts = [p for p in literal.split("/") if p != "."]
+    return "/".join(parts) if parts else literal
+
+
+def _wildcard_component(path: str) -> bool:
+    """Whether [path] names a glob (git ls-files `assets/**/*.md`, ...)."""
+    return any("*" in part or "?" in part or "[" in part for part in path.split("/"))
+
+
+def _runs_package_program(literals: list[str], programs: set[str]) -> bool:
+    """Whether string literals of a file launch a Dart program under bin/."""
+    if any(BIN_PATH.search(lit) for lit in literals):
+        return True
+    if any(BIN_INTERP.search(lit) for lit in literals):
+        return True
+    if any(DART_RUN_BIN.search(lit) for lit in literals):
+        return True
+    if any(BIN_JOIN_DIR.search(lit) for lit in literals) and not programs.isdisjoint(literals):
+        return True
+    return "bin" in literals and not programs.isdisjoint(literals)
+
+
+def _leaf(entry: str) -> str:
+    """The last path component of a declared entry (`agent_guide`)."""
+    return os.path.basename(entry.rstrip("/"))
+
+
+def _spells_or_leaves(tail: str, rel: list[str]) -> bool:
+    """Whether the path [tail] (from `assets` on) spells the declared
+    [rel] components in full, or leaves them at a literal component (a
+    sibling asset). A shorter path, or an interpolation before the paths
+    part, may reach the declared entry."""
+    parts = tail.split("/")
+    for n, want in enumerate(rel):
+        if n >= len(parts) or parts[n] == "":
+            return False
+        got = parts[n]
+        if "$" in got or "*" in got or "?" in got or "[" in got:
+            return False
+        if got != want:
+            # Diverges at a literal component: a sibling, unless the
+            # component is cut short of the declared one (`agent_`).
+            return n == len(parts) - 1 and not want.startswith(got) or n < len(parts) - 1
+    return True
 
 
 def _owner(path: str) -> str:
@@ -874,6 +1208,7 @@ def select(
     migrations_changed: list[str] = []
     schema_changed = False
     schema_seeds: set[str] = set()
+    assets_changed: list[str] = []
 
     def whole(reason: str) -> None:
         sel.fallbacks.append(reason)
@@ -960,6 +1295,8 @@ def select(
                 seeds |= naming
             else:
                 whole(f"{rel} (fixture named by no test file)")
+        elif rel.startswith("assets/"):
+            assets_changed.append(path)
         elif rel.startswith(("lib/", "integration_test/", "assets/", "fonts/", "images/")):
             whole(rel)
         else:
@@ -969,6 +1306,18 @@ def select(
             if not naming and rel.startswith("web/"):
                 whole(f"{rel} (web file named by no Dart file)")
 
+    if assets_changed:
+        readers = graph.asset_readers(pkg, assets_changed)
+        if readers is None:
+            for path in assets_changed:
+                whole(path[len(pkg) + 1:])
+        else:
+            # As if each reader had changed: its importers and the tests
+            # reading its source.
+            seeds |= readers
+            sources_changed |= {
+                f[len(pkg) + 1:] for f in readers if f.startswith(f"{pkg}/lib/")
+            }
     if sel.fallbacks:
         sel.tests = set(all_tests)
         return sel
@@ -990,15 +1339,25 @@ def select(
             # The schema changed under every pg test, imported or not.
             sel.notes.append(f"every pg test: {why}")
             sel.tests |= graph.tagged(pkg, PG_TAG)
-    if sources_changed:
-        seeds |= graph.readers_of(pkg, sources_changed)
     if schema_changed:
         seeds |= _generated_gql(graph, pkg)
-    reached = graph.reach(seeds)
-    reached |= graph.reach(gql_seeds | schema_seeds, skip=_ferry_hub)
+    # What the change reaches through imports, without the source readers
+    # (declared inputs follow only this; see Graph.declared_by).
+    compiled = graph.reach(seeds)
+    compiled |= graph.reach(gql_seeds | schema_seeds, skip=_ferry_hub)
+    reached = compiled
+    if sources_changed:
+        reached = compiled | graph.reach(graph.readers_of(pkg, sources_changed))
     sel.tests |= reached & all_tests
     if outside:
-        sel.tests |= graph.tagged(pkg, REPO_FILES_TAG)
+        sel.tests |= graph.tagged(pkg, REPO_FILES_TAG) - graph.declared_inputs.keys()
+    sel.tests |= graph.declared_by(changed, compiled) & all_tests
+    sel.tests |= graph.malformed_tests & all_tests
+    for test, missing in sorted(graph.invalid_declarations.items()):
+        if test in all_tests:
+            sel.notes.append(
+                f"{test}: affected-tests-input not usable ({', '.join(missing)}); its list is ignored"
+            )
     return sel
 
 
@@ -1072,7 +1431,16 @@ def _snapshot_tree(root: Path, env: dict[str, str] | None) -> str:
     with tempfile.TemporaryDirectory(prefix="affected-snapshot-") as directory:
         tmp = Path(directory) / "index"
         index_env = {**(os.environ if env is None else env), "GIT_INDEX_FILE": str(tmp)}
-        tmp.write_bytes(index.read_bytes())
+        # Keep the index's mtime: Git re-reads an entry whose file changed in
+        # the same second the index was written (racily clean) only when the
+        # index looks as old as it is. A fresh mtime made such an edit vanish
+        # from the snapshot when it kept the file's size. Bytes and mtime come
+        # from one open, so a concurrent index rewrite cannot mix them.
+        with open(index, "rb") as source:
+            data = source.read()
+            stat = os.fstat(source.fileno())
+        tmp.write_bytes(data)
+        os.utime(tmp, ns=(stat.st_atime_ns, stat.st_mtime_ns))
         added = subprocess.run(["git", "add", "-A"], cwd=root, env=index_env, capture_output=True)
         if added.returncode:
             return ""

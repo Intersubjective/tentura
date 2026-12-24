@@ -54,6 +54,19 @@ final class MentionTextController extends TextEditingController {
     _recompute();
   }
 
+  /// Restores text and its committed spans together, without treating it as a
+  /// typing edit (which can shift spans or expand an emoji shortcode).
+  void restoreDraft(String text, Iterable<CommittedMention> mentions) {
+    _committed
+      ..clear()
+      ..addAll(mentions);
+    super.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+    _recompute();
+  }
+
   @override
   void clear() {
     _committed.clear();

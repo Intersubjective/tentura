@@ -10,6 +10,7 @@
 # Usage: scripts/check-analyze-baseline.sh <package-dir> [<scoped-path>]
 #   packages/client uses `flutter analyze`, packages/server `dart analyze`.
 #   A scoped path is keyed as "<package-dir>:<scoped-path>" in the baseline.
+#   An existing Dart file inside the package without a row must be clean (zero).
 #   Failed analysis retains its complete output at the printed report path.
 #   analyze-baseline-inventory.tsv records existing diagnostics as key<TAB>line
 #   (sorted unique lines per key, including both CLI formats for the client).
@@ -47,14 +48,6 @@ if ! awk '
   exit 2
 fi
 
-KEY="$PKG"
-[[ -n "$SCOPE" ]] && KEY="$PKG:$SCOPE"
-baseline="$(awk -v k="$KEY" '$1 == k { print $2 }' "$BASELINE_FILE")"
-if [[ -z "$baseline" ]]; then
-  echo "check-analyze-baseline: no baseline for '$KEY' in $BASELINE_FILE" >&2
-  exit 2
-fi
-
 case "$PKG" in
   packages/client) tool=flutter ;;
   packages/server) tool=dart ;;
@@ -63,6 +56,23 @@ case "$PKG" in
     exit 2
     ;;
 esac
+
+KEY="$PKG"
+[[ -n "$SCOPE" ]] && KEY="$PKG:$SCOPE"
+baseline="$(awk -v k="$KEY" '$1 == k { print $2 }' "$BASELINE_FILE")"
+if [[ -z "$baseline" ]]; then
+  package_root="$(cd "$REPO_ROOT/$PKG" && pwd -P)"
+  if [[ "$SCOPE" == *.dart ]] \
+    && file="$(realpath -e -- "$package_root/$SCOPE" 2>/dev/null)" \
+    && [[ "$file" == "$package_root/"* && -f "$file" ]]; then
+    baseline=0
+    SCOPE="${file#"$package_root/"}"
+    SCOPE="./$SCOPE"
+  else
+    echo "check-analyze-baseline: no baseline for '$KEY' in $BASELINE_FILE" >&2
+    exit 2
+  fi
+fi
 
 out="$(mktemp)"
 trap 'rm -f "$out"' EXIT

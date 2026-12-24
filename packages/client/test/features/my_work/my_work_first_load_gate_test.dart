@@ -37,11 +37,14 @@ import 'package:tentura/ui/widget/first_load_progress.dart';
 import 'package:tentura/ui/widget/screen_load_error_panel.dart';
 
 import '../../support/attention_case_factory.dart';
+import '../../support/count_badge_expectations.dart';
 import '../../support/burst_coalescer_test_timing.dart';
 import '../../support/test_realtime_sync.dart';
 import '../block/support/controllable_block_case.dart';
 import '../updates/support/noop_invite_setup_port.dart';
 import '../../support/first_load_gate_finders.dart';
+import '../../support/phone_surface.dart';
+import '../../support/typography_expectations.dart';
 import 'my_work_test_support.dart';
 
 const _accountId = 'user-first-load';
@@ -310,6 +313,7 @@ _startMyWork(
   _ControlledAttentionRepository attentionRepo, {
   Locale locale = const Locale('en'),
   Size surface = const Size(360, 1200),
+  double textScale = 1,
 }) async {
   repo.initResult = (
     authoredNonArchived: [
@@ -356,6 +360,7 @@ _startMyWork(
     tester,
     cubit: cubit,
     homeAttention: homeAttention,
+    textScale: textScale,
     locale: locale,
     surface: surface,
   );
@@ -372,7 +377,8 @@ _startMyWork(
 }
 
 void _expectLoadedSections(WidgetTester tester) {
-  final needsYou = find.textContaining('NEEDS YOU · 1');
+  final needsYou = find.text('NEEDS YOU');
+  expect(sectionHeaderCountBadge('NEEDS YOU', '1'), findsOneWidget);
   final review = find.text('Review request');
   final inProgress = find.textContaining('IN PROGRESS');
   final active = find.text('Active request');
@@ -419,6 +425,35 @@ void main() {
     GetIt.I.unregister<ClosureRepository>();
     GetIt.I.unregister<Logger>();
   });
+
+  testWidgets(
+    'Roboto Flex typography fits the loaded Requests list on a Russian phone',
+    (tester) async {
+      await tester.runAsync(loadBundledBodyFont);
+      final repo = _ControlledMyWorkRepository();
+      final attentionRepo = _ControlledAttentionRepository();
+      await _startMyWork(
+        tester,
+        repo,
+        attentionRepo,
+        locale: const Locale('ru'),
+        surface: kPhoneSurface,
+        textScale: 1.3,
+      );
+      repo.response.complete(repo.initResult);
+      await _flush(tester);
+      attentionRepo.response.complete(attentionRepo.myWorkAttentionResult);
+      await tester.pumpAndSettle(
+        const Duration(milliseconds: 16),
+        EnginePhase.sendSemanticsUpdate,
+        const Duration(seconds: 10),
+      );
+
+      expect(find.text(lookupL10n(const Locale('ru')).myWork), findsOneWidget);
+      expect(find.text('Review request'), findsOneWidget);
+      expectRussianPhoneTypography(tester, find.byType(MyWorkScreen));
+    },
+  );
 
   testWidgets(
     'My Work shows one gate spinner after 150 ms while initial sources are pending',
@@ -487,7 +522,7 @@ void main() {
       attentionRepo.response.complete(attentionRepo.myWorkAttentionResult);
       await _flush(tester);
       expect(_visibleFrame(), _loaded);
-      expect(find.textContaining('NEEDS YOU · 1'), findsOneWidget);
+      expect(sectionHeaderCountBadge('NEEDS YOU', '1'), findsOneWidget);
       _expectLoadedSections(tester);
 
       // A background signal starts another real read. Both source waits must
@@ -540,7 +575,7 @@ void main() {
       expect(find.text('Updated active request'), findsOneWidget);
       expect(find.text('Active request'), findsNothing);
       expect(find.text('Review request'), findsOneWidget);
-      expect(find.textContaining('NEEDS YOU · 1'), findsOneWidget);
+      expect(sectionHeaderCountBadge('NEEDS YOU', '1'), findsOneWidget);
       expect(find.textContaining('IN PROGRESS'), findsOneWidget);
       expect(find.byType(CircularProgressIndicator), findsNothing);
 
@@ -601,7 +636,7 @@ void main() {
       attentionRepo.response.complete(attentionRepo.myWorkAttentionResult);
       await _flush(tester);
       expect(_visibleFrame(), _loaded);
-      expect(find.textContaining('NEEDS YOU · 1'), findsOneWidget);
+      expect(sectionHeaderCountBadge('NEEDS YOU', '1'), findsOneWidget);
       _expectLoadedSections(tester);
 
       expect(

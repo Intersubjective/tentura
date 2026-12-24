@@ -35,6 +35,13 @@ String tenturaLayoutDomainId(GraphNodeId graphNodeId) {
   return graphNodeId.substring(separator + 1);
 }
 
+/// The Field layout uses raw person ids for its trust tree. Preserve the
+/// beacon namespace when a satellite would otherwise overwrite a person.
+String fieldBeaconLayoutId(String id, String egoId, Set<String> peerIds) =>
+    id == egoId || peerIds.contains(id)
+    ? '${TenturaGraphNodeKind.fieldRequest}:$id'
+    : id;
+
 /// Directed trust/forwards/genealogy edge identity (style-independent).
 GraphEdgeId tenturaGraphEdgeId(EdgeDetails edge) {
   final sourceId = tenturaGraphNodeId(edge.source);
@@ -44,11 +51,17 @@ GraphEdgeId tenturaGraphEdgeId(EdgeDetails edge) {
 
 /// Builds a bijection from layout domain id to graph node id for one request.
 Map<String, GraphNodeId> tenturaGraphIdsByDomainId(
-  Iterable<GraphNodeId> graphNodeIds,
-) {
+  Iterable<GraphNodeId> graphNodeIds, {
+  String Function(String)? beaconLayoutId,
+}) {
   final byDomain = <String, GraphNodeId>{};
   for (final graphId in graphNodeIds) {
-    final domainId = tenturaLayoutDomainId(graphId);
+    final raw = tenturaLayoutDomainId(graphId);
+    final domainId =
+        beaconLayoutId != null &&
+            graphId.startsWith('${TenturaGraphNodeKind.fieldRequest}:')
+        ? beaconLayoutId(raw)
+        : raw;
     final existing = byDomain[domainId];
     if (existing != null && existing != graphId) {
       throw ArgumentError(

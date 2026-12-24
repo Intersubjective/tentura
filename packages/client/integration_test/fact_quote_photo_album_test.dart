@@ -9,11 +9,13 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:integration_test/integration_test.dart';
 
 import 'package:tentura/consts.dart';
+import 'package:tentura/design_system/components/tentura_photo.dart';
 import 'package:tentura/domain/entity/beacon_fact_card_consts.dart';
 import 'package:tentura/domain/entity/room_pending_upload.dart';
 import 'package:tentura/domain/util/beacon_pinned_facts.dart';
@@ -26,6 +28,7 @@ import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_cubit.dart';
 import 'package:tentura/features/beacon_view/ui/screen/beacon_view_screen.dart';
 import 'package:tentura/main.dart' as app;
 import 'package:tentura/ui/test_ids.dart';
+import 'package:tentura/ui/widget/tentura_fullscreen_image_viewer.dart';
 
 import 'support/e2e_test_helpers.dart';
 
@@ -60,12 +63,12 @@ Future<void> _seedFactWithPhotos(String beaconId, String text) async {
   final cards = await repo.list(beaconId: beaconId);
   final card = activePinnedFacts(cards).firstWhere((f) => f.factText == text);
   final staged = <String>[
-    for (var i = 0; i < 3; i++)
+    for (final name in ['beach.jpg', 'IMG_1234.jpg', 'sunset.png'])
       await repo.uploadAttachment(
         beaconId: beaconId,
         upload: RoomPendingUpload(
           bytes: _png,
-          fileName: 'photo-$i.png',
+          fileName: name,
           mimeType: 'image/png',
         ),
       ),
@@ -125,26 +128,50 @@ Future<void> _quoteSendReopenAndTapPhoto(
     matching: find.byType(RoomMessageInlineImageAlbum),
   );
   await pumpUntilVisible(tester, album, label: 'album inside the quote');
-  expect(
-    find.descendant(of: album, matching: find.text('1/3')),
-    findsOneWidget,
+  final photos = find.descendant(
+    of: album,
+    matching: find.byType(TenturaPhoto),
   );
+  expect(photos, findsNWidgets(3));
 
-  await tester.tap(
-    find.descendant(of: album, matching: find.byType(PageView)),
-    warnIfMissed: false,
-  );
-  await pumpSettleBounded(tester);
-  final gallery = find.byType(RoomAttachmentFullscreenGallery);
-  await pumpUntilVisible(tester, gallery, label: 'full-screen viewer');
-  expect(
-    tester.widget<RoomAttachmentFullscreenGallery>(gallery).initialIndex,
-    0,
-  );
-  expect(find.text('1 / 3'), findsOneWidget);
+  final semantics = tester.ensureSemantics();
+  try {
+    await tester.tapAt(tester.getCenter(photos.first));
+    await pumpSettleBounded(tester);
+    expect(find.text('1 / 3'), findsOneWidget);
 
-  await tapAndSettle(tester, find.byIcon(Icons.close));
-  expect(gallery, findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await pumpSettleBounded(tester);
+    expect(find.text('2 / 3'), findsOneWidget);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await pumpSettleBounded(tester);
+    expect(find.text('1 / 3'), findsOneWidget);
+    final openImagePages = find.ancestor(
+      of: find.byType(InteractiveViewer),
+      matching: find.byType(PageView),
+    );
+    expect(openImagePages, findsOneWidget);
+    final imageLabel = find.descendant(
+      of: openImagePages,
+      matching: find.bySemanticsLabel('Photo: beach'),
+    );
+    expect(
+      imageLabel,
+      findsOneWidget,
+      reason: 'the open full-screen page names the photo for screen readers',
+    );
+    expect(tester.getSemantics(imageLabel).flagsCollection.isImage, isTrue);
+
+    final gallery = find.byType(TenturaFullscreenImageViewer);
+    expect(gallery, findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await pumpSettleBounded(tester);
+    expect(gallery, findsNothing);
+    expect(tile, findsOneWidget);
+  } finally {
+    semantics.dispose();
+  }
   // The photo tap did not expand the quote.
   final quote = find.descendant(
     of: tile,
@@ -176,8 +203,8 @@ void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets(
-    'quoted fact photos open the viewer from the server-rendered bubble in a '
-    'Request chat and a Post chat',
+    'server-rendered quoted photos support keyboard paging, image labels, '
+    'and Escape in Request and Post chats',
     (tester) async {
       await launchApp(app.main);
       await pumpSettleBounded(tester);
@@ -186,7 +213,7 @@ void main() {
       expect(
         tester.view.physicalSize / tester.view.devicePixelRatio,
         const Size(375, 667),
-        reason: 'the app viewport must be 375x667 (a 375x806 window)',
+        reason: 'the app viewport must be 375x667',
       );
       final runId = uniqueRunId('fact-quote-album');
       final fixture = await bootstrapFixture(runId: runId);

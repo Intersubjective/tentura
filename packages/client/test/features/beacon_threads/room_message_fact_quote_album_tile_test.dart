@@ -10,6 +10,7 @@ import 'package:mockito/mockito.dart';
 import 'package:tentura/design_system/components/room_message_bubble_shape.dart';
 import 'package:tentura/design_system/tentura_responsive_scope.dart';
 import 'package:tentura/design_system/tentura_theme.dart';
+import 'package:tentura/design_system/components/tentura_photo.dart';
 import 'package:tentura/domain/entity/beacon_fact_card_consts.dart';
 import 'package:tentura/domain/entity/beacon_room_consts.dart';
 import 'package:tentura/domain/entity/profile.dart';
@@ -24,7 +25,10 @@ import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/presence_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/widget/tentura_fullscreen_image_viewer.dart';
 import 'package:tentura_root/domain/enums.dart';
+
+import '../../support/fullscreen_photo_viewer_expectations.dart';
 
 class _FakePlatformRepository implements PlatformRepositoryPort {
   @override
@@ -175,35 +179,50 @@ void main() {
       expect(
         find.descendant(
           of: _quoteAlbum,
-          matching: find.text('1/3'),
+          matching: find.byType(TenturaPhoto),
         ),
-        findsOneWidget,
+        findsNWidgets(3),
       );
     });
 
-    testWidgets('tapping a quoted photo opens the viewer and leaves the quote '
-        'collapsed on $name', (tester) async {
-      await _pumpTile(tester, size, _message());
-      await tester.tap(
-        find.descendant(of: _quoteAlbum, matching: find.byType(Image)).first,
-      );
-      // The bubble's double-tap (quick react) holds a single tap back for
-      // kDoubleTapTimeout before the photo's own tap wins.
-      await tester.pump(kDoubleTapTimeout);
-      await tester.pumpAndSettle();
-      final gallery = find.byType(RoomAttachmentFullscreenGallery);
-      expect(gallery, findsOneWidget);
-      expect(
-        tester.widget<RoomAttachmentFullscreenGallery>(gallery).initialIndex,
-        0,
-      );
-      expect(find.text('1 / 3'), findsOneWidget);
-      await tester.tap(find.byIcon(Icons.close));
-      await tester.pumpAndSettle();
-      expect(gallery, findsNothing);
-      expect(find.text('Open'), findsNothing);
-      expect(find.textContaining('The venue moved'), findsOneWidget);
-    });
+    testWidgets(
+      'tapping the second quoted photo opens the viewer and leaves the '
+      'quote collapsed on $name',
+      (tester) async {
+        await _pumpTile(tester, size, _message());
+        final photos = find.descendant(
+          of: _quoteAlbum,
+          matching: find.byType(TenturaPhoto),
+        );
+        expect(photos, findsNWidgets(3));
+        await tester.tapAt(tester.getCenter(photos.at(1)));
+        // The bubble's double-tap (quick react) holds a single tap back for
+        // kDoubleTapTimeout before the photo's own tap wins.
+        await tester.pump(kDoubleTapTimeout);
+        await tester.pumpAndSettle();
+        final gallery = find.byType(TenturaFullscreenImageViewer);
+        expectOnlySharedFullscreenPhotoViewer();
+        expect(
+          find.descendant(
+            of: find.byType(AppBar),
+            matching: find.text('2 / 3'),
+          ),
+          findsOneWidget,
+        );
+        expect(find.byIcon(Icons.close), findsNothing);
+        await tester.tap(
+          find.descendant(
+            of: find.byType(AppBar),
+            matching: find.byType(BackButton),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(gallery, findsNothing);
+        expect(find.byType(RoomMessageTile), findsOneWidget);
+        expect(find.text('Open'), findsNothing);
+        expect(find.textContaining('The venue moved'), findsOneWidget);
+      },
+    );
   }
 
   testWidgets('a quoted-fact album and a direct album in one bubble are the '

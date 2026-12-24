@@ -11,7 +11,7 @@ import 'package:tentura_root/domain/entity/beacon_creation_context.dart';
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/port/unsaved_changes_guard_port.dart';
-import 'package:tentura/features/beacon/ui/dialog/beacon_delete_dialog.dart';
+import 'package:tentura/features/beacon/ui/util/beacon_delete_ui.dart';
 import 'package:tentura/features/beacon_plan/domain/entity/plan_fork_copy.dart';
 import 'package:tentura/features/context/ui/bloc/context_cubit.dart';
 import 'package:tentura/features/forward/domain/forward_target_profile.dart';
@@ -20,12 +20,65 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/util/ui_utils.dart' show showSnackBar;
 import 'package:tentura/ui/widget/auto_leading_with_fallback.dart';
+import 'package:tentura/ui/widget/show_anchored_popup_menu.dart';
 
 import '../bloc/beacon_create_cubit.dart';
 import '../dialog/beacon_send_confirmation_dialog.dart';
 import '../widget/info_tab.dart';
 import '../widget/post_bud_invite_step.dart';
 import '../widget/recipients_tab.dart';
+
+/// Updates the browser entry and the Router's reported URL without remounting
+/// the draft editor. Browser Back may need to restore this same URL later.
+void syncDraftIdToBrowserUrl(StackRouter router, String draftId) {
+  if (!kIsWeb) {
+    // Keep reporting changes to the platform on native, where there is no
+    // browser history to restore from the router's URL state.
+    final String currentUrl;
+    try {
+      currentUrl = router.currentUrl;
+    } on Object {
+      return;
+    }
+    if (currentUrl.isEmpty) return;
+    final uri = Uri.parse(currentUrl);
+    if (uri.queryParameters[kQueryBeaconDraftId] == draftId) return;
+    router.markUrlStateForReplace();
+    unawaited(
+      SystemNavigator.routeInformationUpdated(
+        uri: uri.replace(
+          queryParameters: {
+            ...uri.queryParametersAll,
+            kQueryBeaconDraftId: draftId,
+          },
+        ),
+        replace: true,
+      ),
+    );
+    return;
+  }
+  final state = router.urlState;
+  final top = state.topMatch;
+  if (top == null ||
+      top.queryParams.optString(kQueryBeaconDraftId) == draftId) {
+    return;
+  }
+  router.navigationHistory.onNewUrlState(
+    UrlState.fromSegments(
+      [
+        ...state.segments.take(state.segments.length - 1),
+        top.copyWith(
+          queryParams: Parameters({
+            ...top.queryParams.rawMap,
+            kQueryBeaconDraftId: draftId,
+          }),
+        ),
+      ],
+      shouldReplace: true,
+      state: state.pathState,
+    ),
+  );
+}
 
 /// After a successful send, leave the composer and open the published request
 /// or post. The pop goes through the Navigator, so a caller awaiting the
@@ -124,6 +177,9 @@ class BeaconCreateScreen extends StatefulWidget implements AutoRouteWrapper {
 
   @override
   Widget wrappedRoute(BuildContext context) => MultiBlocProvider(
+    // The router reuses this page when the screen is pushed over itself to
+    // copy a source; the key gives that copy its own cubits and state.
+    key: ValueKey(forkSourceId),
     providers: [
       BlocProvider(
         create: (_) => ContextCubit(),
@@ -146,6 +202,8 @@ class BeaconCreateScreen extends StatefulWidget implements AutoRouteWrapper {
     child: this,
   );
 }
+
+enum _LeaveMode { askAboutDraft, keepDraft, browserBack }
 
 class _BeaconCreateScreenState extends State<BeaconCreateScreen>
     with WidgetsBindingObserver {
@@ -191,7 +249,10 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     if (GetIt.I.isRegistered<UnsavedChangesGuardPort>()) {
-      GetIt.I<UnsavedChangesGuardPort>().setDirty(this, false);
+      final guard = GetIt.I<UnsavedChangesGuardPort>()..setDirty(this, false);
+      if (guard case final DraftRouteLeaveGuard draftGuard) {
+        draftGuard.setDraftRouteSave(this, null);
+      }
     }
     unawaited(_forwardCubit?.close());
     unawaited(_budInviteCubit?.close());
@@ -203,27 +264,6 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
     if (state == AppLifecycleState.hidden) {
       unawaited(_beaconCreateCubit.flushAutosave());
     }
-  }
-
-  void _syncDraftIdToBrowserUrl(String draftId) {
-    if (draftId.isEmpty || !mounted) return;
-    final router = context.router;
-    final String currentUrl;
-    try {
-      currentUrl = router.currentUrl;
-    } on Object {
-      return;
-    }
-    if (currentUrl.isEmpty) return;
-    final uri = Uri.parse(currentUrl);
-    if (uri.queryParameters[kQueryBeaconDraftId] == draftId) return;
-    final query = Map<String, String>.from(uri.queryParameters)
-      ..[kQueryBeaconDraftId] = draftId;
-    router.markUrlStateForReplace();
-    SystemNavigator.routeInformationUpdated(
-      uri: uri.replace(queryParameters: query),
-      replace: true,
-    );
   }
 
   /// Keeps `fork_facts` in the browser URL in step with the facts still
@@ -251,10 +291,16 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
 
   void _updateUnsavedLeaveGuard() {
     if (!GetIt.I.isRegistered<UnsavedChangesGuardPort>()) return;
-    GetIt.I<UnsavedChangesGuardPort>().setDirty(
-      this,
-      _beaconCreateCubit.hasUnpersistedEdits,
-    );
+    final guard = GetIt.I<UnsavedChangesGuardPort>()
+      ..setDirty(this, _beaconCreateCubit.hasUnpersistedEdits);
+    if (guard case final DraftRouteLeaveGuard draftGuard) {
+      draftGuard.setDraftRouteSave(
+        this,
+        _beaconCreateCubit.hasUnpersistedEdits
+            ? () => _attemptLeave(_LeaveMode.browserBack)
+            : null,
+      );
+    }
   }
 
   Future<void> _openRecipientsStep() async {
@@ -406,73 +452,65 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
     }
   }
 
-  /// Whether leaving the info step should ask «Keep draft» / «Discard»
-  /// (#428): only a request that is or can become a draft, and only once the
-  /// form holds something.
-  bool get _hasDraftContent {
-    final s = _beaconCreateCubit.state;
-    if (s.isEditMode || s.isLive || s.isPostBud) return false;
-    // A copy left as it opened has nothing to keep (#493).
-    if (_beaconCreateCubit.isUntouchedCopy) return false;
-    return s.title.trim().isNotEmpty ||
-        s.description.trim().isNotEmpty ||
-        (s.draftId?.isNotEmpty ?? false);
-  }
-
-  /// Leaves the create flow. The recipients-step «✕» keeps the draft without
-  /// asking (#265); the info step's single exit («←» or system back) passes
-  /// [askAboutDraft] so the user picks «Keep draft» or «Discard» (#428).
-  /// Dismissing the question keeps the editor open.
   Future<void> _leaveForm({bool askAboutDraft = false}) async {
     if (_leaveInProgress) return;
+    _formKey.currentState?.save();
+    final mode = askAboutDraft && _beaconCreateCubit.hasUnpersistedEdits
+        ? _LeaveMode.askAboutDraft
+        : _LeaveMode.keepDraft;
+    await _attemptLeave(mode);
+  }
+
+  /// In-app exits choose their own destination. Browser Back already has one
+  /// and only needs permission to remove the editor.
+  Future<bool> _attemptLeave(_LeaveMode mode) async {
+    if (_leaveInProgress) return false;
     _leaveInProgress = true;
     try {
-      _formKey.currentState?.save();
-      if (askAboutDraft &&
-          _hasDraftContent &&
-          !_beaconCreateCubit.keepsDraftOnLeave) {
-        // Too little for a draft (#607): «Keep draft» would keep nothing.
-        final l10n = L10n.of(context)!;
-        final discard = await TenturaConfirmDialog.show(
-          context: context,
-          title: l10n.beaconCreateLeaveUnsavedTitle,
-          content: l10n.beaconCreateLeaveUnsavedBody,
-          confirmLabel: l10n.beaconCreateLeaveUnsavedDiscard,
-          cancelLabel: l10n.beaconCreateLeaveKeepEditing,
-          emphasizeCancel: true,
-        );
-        if (discard != true || !mounted) return;
-        await _beaconCreateCubit.discardDraft();
-        if (!mounted) return;
-        await _exitFlow();
-        return;
-      }
-      if (askAboutDraft && _hasDraftContent) {
-        final l10n = L10n.of(context)!;
-        final discard = await TenturaConfirmDialog.show(
-          context: context,
-          title: l10n.beaconCreateLeaveTitle,
-          content: l10n.beaconCreateLeaveBody,
-          confirmLabel: l10n.beaconCreateLeaveDiscard,
-          cancelLabel: l10n.beaconCreateLeaveKeepDraft,
-          emphasizeCancel: true,
-        );
-        if (discard == null || !mounted) return;
-        if (discard) {
-          // Not deleteDraft(): its NavigateBack would maybePop into this
-          // method again.
-          await _beaconCreateCubit.discardDraft();
-          if (!mounted) return;
-          await _exitFlow();
-          return;
-        }
-      }
-      await _beaconCreateCubit.flushAutosave();
-      if (!mounted) return;
-      await _exitFlow();
+      if (!await _prepareToLeave(mode) || !mounted) return false;
+      if (mode != _LeaveMode.browserBack) await _exitFlow();
+      return true;
     } finally {
-      if (mounted) _leaveInProgress = false;
+      _leaveInProgress = false;
     }
+  }
+
+  /// Browser Back asks only about edits that cannot be saved as a draft.
+  /// Dismissing either prompt keeps the editor open.
+  Future<bool> _prepareToLeave(_LeaveMode mode) async {
+    final canKeepDraft = _beaconCreateCubit.keepsDraftOnLeave;
+    if (mode == _LeaveMode.askAboutDraft ||
+        (mode == _LeaveMode.browserBack &&
+            !canKeepDraft &&
+            _beaconCreateCubit.hasUnpersistedEdits)) {
+      final l10n = L10n.of(context)!;
+      final discard = await TenturaConfirmDialog.show(
+        context: context,
+        title: canKeepDraft
+            ? l10n.beaconCreateLeaveTitle
+            : l10n.beaconCreateLeaveUnsavedTitle,
+        content: canKeepDraft
+            ? l10n.beaconCreateLeaveBody
+            : l10n.beaconCreateLeaveUnsavedBody,
+        confirmLabel: canKeepDraft
+            ? l10n.beaconCreateLeaveDiscard
+            : l10n.beaconCreateLeaveUnsavedDiscard,
+        cancelLabel: canKeepDraft
+            ? l10n.beaconCreateLeaveKeepDraft
+            : l10n.beaconCreateLeaveKeepEditing,
+        emphasizeCancel: true,
+      );
+      if (discard == null || !mounted) return false;
+      if (discard) {
+        // Not deleteDraft(): its NavigateBack would re-enter the leave flow.
+        await _beaconCreateCubit.discardDraft();
+        return mounted;
+      }
+      if (!canKeepDraft) return false;
+    }
+    await _beaconCreateCubit.flushAutosave();
+    return mode == _LeaveMode.keepDraft ||
+        !_beaconCreateCubit.hasUnpersistedEdits;
   }
 
   Future<void> _exitFlow() async {
@@ -516,7 +554,7 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
       return;
     }
     if (value == 'delete') {
-      final confirmed = await BeaconDeleteDialog.show(
+      final confirmed = await confirmBeaconDelete(
         context,
         status: BeaconStatus.draft,
         hasEverHadCommitter: false,
@@ -536,20 +574,8 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
     L10n l10n, {
     required bool hasDraft,
   }) async {
-    final box = context.findRenderObject() as RenderBox?;
-    final overlay =
-        Overlay.of(context).context.findRenderObject() as RenderBox?;
-    if (box == null || overlay == null) return;
-    final position = RelativeRect.fromRect(
-      Rect.fromPoints(
-        box.localToGlobal(Offset.zero, ancestor: overlay),
-        box.localToGlobal(box.size.bottomRight(Offset.zero), ancestor: overlay),
-      ),
-      Offset.zero & overlay.size,
-    );
-    final selected = await showMenu<String>(
-      context: context,
-      position: position,
+    final selected = await showAnchoredPopupMenu<String>(
+      anchorContext: context,
       items: [
         PopupMenuItem(value: 'save', child: Text(l10n.buttonSaveDraft)),
         if (hasDraft)
@@ -601,19 +627,12 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
             listener: (context, state) {
               final id = state.draftId;
               if (id != null && id.isNotEmpty) {
-                _syncDraftIdToBrowserUrl(id);
+                syncDraftIdToBrowserUrl(context.router, id);
               }
             },
           ),
           BlocListener<BeaconCreateCubit, BeaconCreateState>(
             bloc: _beaconCreateCubit,
-            listenWhen: (previous, current) {
-              if (previous.draftId != current.draftId) return true;
-              if (previous.title != current.title) return true;
-              if (previous.description != current.description) return true;
-              if (previous.isAutosaving != current.isAutosaving) return true;
-              return false;
-            },
             listener: (context, state) => _updateUnsavedLeaveGuard(),
           ),
         ],

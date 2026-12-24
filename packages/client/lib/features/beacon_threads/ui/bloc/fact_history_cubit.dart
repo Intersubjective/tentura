@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:get_it/get_it.dart';
 
 import 'package:tentura/domain/entity/beacon_fact_history_entry.dart';
@@ -23,9 +25,9 @@ class FactHistoryCubit extends Cubit<FactHistoryState> {
   final String _beaconId;
   final String _factCardId;
 
-  /// Fixed at construction time (the revision the sheet opened with),
-  /// never refetched.
-  final int _baseRevisionSeq;
+  /// Starts at the revision the sheet opened with and advances only on a
+  /// restore response. A history reload can include someone else's edits.
+  int _baseRevisionSeq;
 
   /// Revision to bring into the loaded history (plan §6.1): pages are
   /// loaded until it appears, at most [maxHighlightPages].
@@ -60,12 +62,13 @@ class FactHistoryCubit extends Cubit<FactHistoryState> {
 
   Future<void> restore(int fromSeq) async {
     try {
-      await _repository.restore(
+      final revisionSeq = await _repository.restore(
         beaconId: _beaconId,
         factCardId: _factCardId,
         fromSeq: fromSeq,
         baseRevisionSeq: _baseRevisionSeq,
       );
+      _baseRevisionSeq = math.max(_baseRevisionSeq, revisionSeq);
     } on Object catch (e) {
       if (isClosed) return;
       emit(state.copyWith(loadError: e, status: const StateIsSuccess()));

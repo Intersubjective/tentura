@@ -61,7 +61,7 @@ Future<void> main() async {
         reason: 'Resuming authentication must not admit an abandoned request.',
       );
       await fixture.assertUsable('cancellation-after-pre-admission');
-    });
+    }, tags: ['timing']);
 
     test(
       'a disconnect removes queued work before its admission timer',
@@ -101,6 +101,7 @@ Future<void> main() async {
         expect(await fixture.rowCount('cancellation-queued'), 0);
         await fixture.assertUsable('cancellation-after-queue');
       },
+      tags: ['timing'],
     );
 
     test('a disconnect stops active SQL and drains its rollback', () async {
@@ -167,7 +168,7 @@ Future<void> main() async {
       expect(probe.error, isNotNull);
       expect(await fixture.rowCount('cancellation-after-disconnect-probe'), 0);
       await fixture.assertUsable('cancellation-after-cancelled-scope');
-    });
+    }, tags: ['timing']);
 
     test('a busy one-slot pool cancels only its leased backend', () async {
       final witness = await Connection.open(
@@ -375,6 +376,7 @@ Future<void> main() async {
               'browser disconnect signal.',
         );
       },
+      tags: ['timing'],
     );
 
     test(
@@ -438,6 +440,7 @@ Future<void> main() async {
         expect(await fixture.rowCount('cancellation-lock-next-scope-owner'), 1);
         await fixture.assertUsable('cancellation-after-released-scope');
       },
+      tags: ['timing'],
     );
 
     test('a late disconnect cannot cancel SQL on a reused backend', () async {
@@ -492,7 +495,7 @@ Future<void> main() async {
       expect(await fixture.rowCount('cancellation-commit-completed'), 1);
       expect(await fixture.rowCount('cancellation-lock-surviving-request'), 1);
       expect(fixture.pool.admission.running, 0);
-    });
+    }, tags: ['timing']);
   });
 
   group('PostgreSQL retries share the HTTP request lifetime', () {
@@ -557,6 +560,7 @@ Future<void> main() async {
               'one second allows cancellation and rollback to drain.',
         );
       },
+      tags: ['timing'],
     );
 
     test(
@@ -607,6 +611,7 @@ Future<void> main() async {
         expect(await fixture.rowCount('cancellation-disconnected-retry'), 0);
         await fixture.assertUsable('cancellation-after-disconnected-retry');
       },
+      tags: ['timing'],
     );
 
     test(
@@ -641,6 +646,7 @@ Future<void> main() async {
         await fixture.assertUsable('cancellation-after-cumulative-deadline');
         expect(finishedAt, lessThan(const Duration(seconds: 6)));
       },
+      tags: ['timing'],
     );
   });
 }

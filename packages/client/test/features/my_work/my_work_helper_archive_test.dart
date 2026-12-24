@@ -1,8 +1,3 @@
-// A22: a helper may archive a request from My Work even while it is still
-// OPEN (U6). Archiving only hides the card for the viewer. Today
-// `_deriveHelpOffered` sets `showArchiveAffordance` only for finished or
-// archived requests, so an open helper card has no «Archive» action.
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
@@ -15,6 +10,7 @@ import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/commitment_stake_state.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/beacon/data/repository/beacon_repository.dart';
+import 'package:tentura/features/beacon/ui/widget/beacon_overflow_menu.dart';
 import 'package:tentura/features/closure/data/repository/closure_repository.dart';
 import 'package:tentura/features/my_work/domain/derive_my_work_cards.dart';
 import 'package:tentura/features/my_work/domain/entity/my_work_card_view_model.dart';
@@ -162,9 +158,12 @@ void main() {
       final archiveLabel = L10n.of(
         tester.element(find.byType(Scaffold)),
       )!.myWorkArchive;
-      expect(find.text(archiveLabel), findsOneWidget);
-
-      await tester.tap(find.text(archiveLabel));
+      expect(find.text(archiveLabel), findsNothing);
+      await tester.tap(find.byType(BeaconOverflowMenu));
+      await tester.pumpAndSettle();
+      final archive = find.widgetWithText(PopupMenuItem<String>, archiveLabel);
+      expect(archive, findsOneWidget);
+      await tester.tap(archive);
       await tester.pumpAndSettle();
 
       // Only the archive call went out, for this request.

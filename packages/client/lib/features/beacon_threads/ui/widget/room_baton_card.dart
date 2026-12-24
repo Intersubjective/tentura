@@ -9,7 +9,7 @@ import 'package:tentura/domain/entity/room_baton_data.dart';
 import 'package:tentura/features/beacon_plan/ui/widget/plan_person_picker.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/room_baton_choose_sheet.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
-import 'package:tentura/ui/widget/coordination_log_row_chrome.dart';
+import 'package:tentura/ui/widget/coordination_participant_lookup.dart';
 
 /// Avatar of [userId], resolved from the room's [participants] (falls back to
 /// initials of [title] for someone no longer listed).
@@ -17,14 +17,17 @@ Widget batonPersonAvatar({
   required String userId,
   required String title,
   required List<BeaconParticipant> participants,
+  Profile? requestAuthor,
 }) {
-  for (final p in participants) {
-    if (p.userId == userId) {
-      return coordinationLogParticipantAvatar(p);
-    }
-  }
+  final profile = profileForParticipant(
+    participants,
+    userId,
+    authorProfile: requestAuthor,
+  );
   return TenturaAvatar(
-    profile: Profile(id: userId, displayName: title),
+    profile: profile.displayLabel('').isEmpty
+        ? profile.copyWith(displayName: title)
+        : profile,
     sizeBucket: TenturaAvatarSize.tiny,
   );
 }
@@ -32,23 +35,16 @@ Widget batonPersonAvatar({
 /// Asks the author to confirm cancelling a baton; `true` when confirmed.
 Future<bool> confirmRoomBatonCancel(BuildContext context) async {
   final l10n = L10n.of(context)!;
-  final ok = await showDialog<bool>(
+  final ok = await TenturaConfirmDialog.show(
     context: context,
-    builder: (ctx) => AlertDialog(
-      title: Text(l10n.batonCancelConfirmTitle),
-      content: Text(l10n.batonCancelConfirmBody),
-      actions: [
-        // Not the system «Cancel»: next to «Cancel the ask» it is ambiguous.
-        TextButton(
-          onPressed: () => Navigator.pop(ctx, false),
-          child: Text(l10n.batonCancelConfirmKeep),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(ctx, true),
-          child: Text(l10n.batonCancelConfirmAction),
-        ),
-      ],
-    ),
+    title: l10n.batonCancelConfirmTitle,
+    content: l10n.batonCancelConfirmBody,
+    // Not the system «Cancel»: next to «Cancel the ask» it is ambiguous.
+    cancelLabel: l10n.batonCancelConfirmKeep,
+    confirmLabel: l10n.batonCancelConfirmAction,
+    destructive: true,
+    adaptive: false,
+    useRootNavigator: true,
   );
   return ok ?? false;
 }
@@ -65,6 +61,7 @@ class RoomBatonCard extends StatelessWidget {
     this.participants = const [],
     this.viewerUserId,
     this.batonAuthorUserId,
+    this.requestAuthor,
     this.togetherEnabled = kBatonTogetherEnabled,
     this.onRespond,
     this.onPartnerRespond,
@@ -87,6 +84,7 @@ class RoomBatonCard extends StatelessWidget {
 
   /// Baton author; excluded from the together partner picker.
   final String? batonAuthorUserId;
+  final Profile? requestAuthor;
 
   /// Shows «Together with…» when true (defaults to [kBatonTogetherEnabled]).
   final bool togetherEnabled;
@@ -132,6 +130,7 @@ class RoomBatonCard extends StatelessWidget {
       final RoomBatonAuthorData author => _AuthorBody(
         baton: author,
         participants: participants,
+        requestAuthor: requestAuthor,
         onSelect: onSelect,
         onCancel: onCancel,
       ),
@@ -349,12 +348,14 @@ class _AuthorBody extends StatelessWidget {
   const _AuthorBody({
     required this.baton,
     required this.participants,
+    required this.requestAuthor,
     this.onSelect,
     this.onCancel,
   });
 
   final RoomBatonAuthorData baton;
   final List<BeaconParticipant> participants;
+  final Profile? requestAuthor;
   final void Function(String? userId)? onSelect;
   final void Function()? onCancel;
 
@@ -382,6 +383,14 @@ class _AuthorBody extends StatelessWidget {
       (c) => c.response == RoomBatonResponse.canHelp,
     );
     final select = onSelect;
+    String answerLabel(String id, String title) => id == requestAuthor?.id
+        ? participantDisplayLabel(
+            participants,
+            id,
+            title,
+            authorProfile: requestAuthor,
+          )
+        : title;
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -400,6 +409,7 @@ class _AuthorBody extends StatelessWidget {
                       userId: row.candidate.userId,
                       title: row.candidate.title,
                       participants: participants,
+                      requestAuthor: requestAuthor,
                     )
                   else
                     // The pair's avatars overlap so the row stays as narrow as
@@ -411,6 +421,7 @@ class _AuthorBody extends StatelessWidget {
                         userId: row.candidate.userId,
                         title: row.candidate.title,
                         participants: participants,
+                        requestAuthor: requestAuthor,
                       ),
                     ),
                   if (row.partner case final partner?) ...[
@@ -418,16 +429,23 @@ class _AuthorBody extends StatelessWidget {
                       userId: partner.id,
                       title: partner.title,
                       participants: participants,
+                      requestAuthor: requestAuthor,
                     ),
                   ],
                   SizedBox(width: tt.avatarTextGap),
                   Expanded(
                     child: Text(
                       row.partner == null
-                          ? row.candidate.title
-                          : l10n.batonPairNames(
+                          ? answerLabel(
+                              row.candidate.userId,
                               row.candidate.title,
-                              row.partner!.title,
+                            )
+                          : l10n.batonPairNames(
+                              answerLabel(
+                                row.candidate.userId,
+                                row.candidate.title,
+                              ),
+                              answerLabel(row.partner!.id, row.partner!.title),
                             ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -537,7 +555,7 @@ class _CandidateBody extends StatelessWidget {
       if (p.roomAccess != RoomAccessBits.admitted) continue;
       if (viewer != null && p.userId == viewer) continue;
       if (author != null && p.userId == author) continue;
-      people.add(Profile(id: p.userId, displayName: p.userTitle));
+      people.add(profileForBeaconParticipant(p));
     }
     return people;
   }
@@ -547,21 +565,13 @@ class _CandidateBody extends StatelessWidget {
     String previousName,
   ) async {
     final l10n = L10n.of(context)!;
-    final ok = await showDialog<bool>(
+    final ok = await TenturaConfirmDialog.show(
       context: context,
-      builder: (ctx) => AlertDialog(
-        content: Text(l10n.batonPartnerReplaceConfirm(previousName)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(l10n.batonCancelConfirmKeep),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(l10n.batonCandidateCanHelp),
-          ),
-        ],
-      ),
+      content: l10n.batonPartnerReplaceConfirm(previousName),
+      cancelLabel: l10n.batonCancelConfirmKeep,
+      confirmLabel: l10n.batonCandidateCanHelp,
+      adaptive: false,
+      useRootNavigator: true,
     );
     return ok ?? false;
   }

@@ -563,7 +563,7 @@ dismissing the last row does not shift the next × under the pointer (D32 mechan
 ---
 
 **Card components (spec §5, §7).** U14 also promotes the private `_EventSubcard` into a public
-`AttentionMiniCard` with a `forward` kind, and adds `TenturaRelationChip` to the **design system** (no generic
+`AttentionMiniCard` with a `forward` kind, and adds a relation chip to the **design system** (no generic
 chip primitive exists today; `ForwardCapabilityChips` uses `RawChip` directly, and raw visual constants in feature
 UI are lint-forbidden). Mini-card rules: one shape for every kind, quoted body left-aligned behind a rule,
 capability chips attached to the forwarder inside the mini-card and never in the header, first collapsed slot
@@ -579,7 +579,7 @@ height ceiling); and `home_attention_state.dart`'s suppressions — My Desk dot 
 `surfaceNeedsYouTotal == 0`, both dots hidden on the active tab — are **encoded in existing tests**, so removing
 them is a deliberate expectation rewrite. U14 runs as three sandwiches:
 
-- **U14a — primitives**: `TenturaRelationChip` in the design system (no generic chip primitive exists; raw
+- **U14a — primitives**: a relation chip in the design system (no generic chip primitive exists; raw
   visual constants in feature UI are lint-forbidden), and `AttentionMiniCard` promoted out of the private
   `_EventSubcard` with the `forward` kind and full E32 dismiss mechanics (≥48 dp target, always-visible × on
   touch, hover toolbar and secondary tap on pointer devices, never long-press alone, layout height held until

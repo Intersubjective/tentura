@@ -19,6 +19,7 @@ import 'package:tentura/features/beacon/domain/exception.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/beacon_threads/ui/bloc/room_cubit.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/room_message_tile.dart';
+import 'package:tentura/features/beacon_threads/ui/widget/room_system_line.dart';
 import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_cubit.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_activity_sheet.dart';
 import 'package:tentura/features/closure/data/repository/closure_repository.dart';
@@ -30,6 +31,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
+import '../beacon_threads/support/chat_surface_finders.dart';
 import '../beacon_threads/support/room_body_harness.dart';
 import 'beacon_view_case_test_support.dart';
 import 'beacon_view_initial_load_test.dart';
@@ -175,6 +177,7 @@ FakeHelpOfferCoordinationRow _helperRow() => (
   offerKind: 0,
   isDirectAuthorForward: false,
   authorSeenAt: null,
+  backupDecisionPending: null,
 );
 
 Future<void> _pumpDiscussionFromCubit(
@@ -251,7 +254,84 @@ Future<(BeaconViewCubit, List<WireSent>)> _loadClosedCubit({
 }
 
 void main() {
-  group('#915 closed Request loads closureState', () {
+  testWidgets('A grouped conversation keeps the persisted final close line', (
+    tester,
+  ) async {
+    final loaded = await tester.runAsync(
+      () => _loadClosedCubit(
+        viewer: _helper,
+        closureRole: 'voter',
+      ),
+    );
+    final (cubit, _) = loaded!;
+    addTearDown(cubit.close);
+    expect(cubit.state.closureState?.hadNoFinalCheck, isTrue);
+
+    RoomMessage reply(String id, int minutesBeforeClose) => RoomMessage(
+      id: id,
+      beaconId: _beaconId,
+      authorId: _author.id,
+      author: _author,
+      body: 'Reply $id',
+      createdAt: _t.subtract(Duration(minutes: minutesBeforeClose)),
+    );
+    await pumpBeaconRoomBody(
+      tester,
+      roomState: roomBodyState(
+        beaconId: _beaconId,
+        myUserId: _helper.id,
+        beaconStatus: BeaconStatus.closed,
+        messages: [
+          reply('earlier', 8),
+          reply('pair-start', 3),
+          reply('pair-end', 1),
+          ..._skippedFinalCheckDiscussionLines,
+        ],
+      ),
+      viewer: _helper,
+      width: 375,
+      height: 667,
+      locale: const Locale('ru'),
+      enableComposer: false,
+      closureHadNoFinalCheck: cubit.state.closureState!.hadNoFinalCheck,
+    );
+    await pumpUntilViewportDone(tester);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    final line = find.byType(RoomSystemLine);
+    expect(line, findsOneWidget);
+    expect(
+      find.descendant(
+        of: line,
+        matching: find.text(
+          _ru.roomStatusChangedByActor(
+            'Alice',
+            _ru.coordinationEnoughHelp,
+            _ru.beaconStatusRowClosed,
+          ),
+        ),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      tester.getTopLeft(line).dy,
+      greaterThanOrEqualTo(tester.getBottomLeft(messageBubble('pair-end')).dy),
+    );
+    Finder sender(String id) => find.descendant(
+      of: messageBubble(id),
+      matching: find.text('Alice'),
+    );
+    expect(sender('earlier'), findsOneWidget);
+    expect(sender('pair-end'), findsNothing);
+    expect(
+      sender('pair-start'),
+      findsOneWidget,
+      reason: 'the pair starts its own group after a five-minute break',
+    );
+  });
+
+  group('Closed Requests load their closure state', () {
     test('issues ClosureState on the wire for a closed Request', () async {
       final (cubit, sent) = await _loadClosedCubit(
         viewer: _author,
@@ -410,7 +490,7 @@ void main() {
     });
   });
 
-  group('#915 close without final check updates the Discussion live', () {
+  group('Closing without a final check updates Discussion live', () {
     test('author close loads closureState without a reload', () async {
       final sent = <WireSent>[];
       late _WireTransitionClosureRepository closureRepo;

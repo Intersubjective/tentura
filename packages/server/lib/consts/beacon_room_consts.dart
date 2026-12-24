@@ -115,8 +115,7 @@ const kMaxExplicitMentionsPerRoomMessage = 20;
 /// Max upload size per attachment (bytes).
 const kMaxRoomMessageAttachmentBytes = 10 * 1024 * 1024;
 
-/// Max characters in a room message body (after trim). Guards against
-/// text-flood abuse; the column itself is unbounded `text`.
+/// Max extended grapheme clusters in a room message body after trimming.
 const kMaxRoomMessageBodyLength = 4000;
 
 /// Max length for beacon room `currentLine` (HUD NOW row + plan sync).

@@ -1,17 +1,13 @@
-import 'package:flutter/material.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'package:tentura/domain/contacts/contact_name_overlay.dart';
 import 'package:tentura/domain/entity/profile.dart';
-import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/capability/capability_tag.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_field.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/beacon_schedule_presenter.dart';
 import 'package:tentura/ui/util/capability_tag_presenter.dart';
-
-import 'constellation_request_status_marker.dart';
 
 /// Two title lines plus two provenance lines, also reserved by scene layout.
 const kConstellationRequestMapLabelMaxLines = 4;
@@ -151,54 +147,6 @@ String? constellationConnectionLabelText(
     return null;
   }
   return l10n.constellationConnectionLabel(name);
-}
-
-class ConstellationRequestLabel extends StatelessWidget {
-  const ConstellationRequestLabel({
-    required this.request,
-    this.now,
-    this.isPinned = false,
-    super.key,
-  });
-
-  final ConstellationRequest request;
-  final DateTime? now;
-  final bool isPinned;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = L10n.of(context)!;
-    final theme = Theme.of(context);
-    final annotation = constellationHeldAnnotation(l10n, request);
-
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          constellationRequestLabelText(l10n, request, now: now),
-          textAlign: TextAlign.center,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: TenturaText.labelSmall(theme.colorScheme.onSurface),
-        ),
-        if (annotation != null) ...[
-          SizedBox(height: context.tt.tightGap),
-          TenturaStatusText(
-            annotation,
-            tone: TenturaTone.info,
-            maxLines: 2,
-            softWrap: true,
-            textAlign: TextAlign.center,
-          ),
-        ],
-        SizedBox(height: context.tt.tightGap),
-        ConstellationRequestStatusMarker(
-          rawStatus: request.status,
-          isPinned: isPinned,
-        ),
-      ],
-    );
-  }
 }
 
 Beacon _scheduleBeacon(ConstellationRequest request) => Beacon(

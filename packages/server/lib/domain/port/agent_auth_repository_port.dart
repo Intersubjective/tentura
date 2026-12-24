@@ -34,15 +34,21 @@ abstract interface class AgentAuthRepositoryPort {
   });
 
   Future<void> deleteUnusedDynamicClients({required DateTime unusedSince});
+
+  /// Registers a missing resource with canonical scopes, without changing
+  /// scopes already registered for that URI.
+  Future<void> ensureResource(Uri uri);
   Future<OAuthResource?> readResource(String uri);
 
   Future<void> createGrant(AgentConsent consent);
+  Future<Map<String, int>> livePreapprovalCounts(String userId);
   Future<List<AgentGrant>> listGrants(String userId, {bool includeRevoked});
   Future<bool> narrowGrant({
     required String userId,
     required String grantId,
     required List<String> scopes,
     required AgentGrantPolicy policy,
+    required String version,
   });
   Future<void> recordGrantUse(String grantId, DateTime at);
   Future<bool> revokeGrant({

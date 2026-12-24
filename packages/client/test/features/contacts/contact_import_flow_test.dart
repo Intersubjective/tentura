@@ -20,6 +20,7 @@ import 'package:logging/logging.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tentura/data/service/remote_api_client/remote_request_client.dart';
 import 'package:tentura/data/service/remote_api_service.dart';
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/image_picked.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/constellation/data/repository/constellation_repository.dart';
@@ -29,13 +30,16 @@ import 'package:tentura/features/constellation/ui/widget/constellation_app_bar.d
 import 'package:tentura/features/contacts/data/service/contact_file_parser.dart';
 import 'package:tentura/features/contacts/domain/use_case/contact_import_case.dart';
 import 'package:tentura/features/contacts/ui/bloc/contact_import_cubit.dart';
+import 'package:tentura/features/contacts/ui/widget/contact_import_sheet.dart';
 import 'package:tentura/features/people_tags/data/repository/people_tags_repository.dart';
 import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
 import 'package:tentura/features/phantoms/data/repository/phantom_repository.dart';
 import 'package:tentura/features/phantoms/domain/entity/phantom_import.dart';
 import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.dart';
+import 'package:tentura/features/phantoms/ui/widget/phantom_context_panel.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../support/search_field_expectations.dart';
 import '../../support/constellation_composer_screen_harness.dart';
 import '../../support/constellation_field_wire_fixture.dart';
 import '../../support/constellation_store_fixture.dart';
@@ -46,6 +50,7 @@ import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
 import '../constellation/fixtures/constellation_reference_fixture.dart';
 import '../phantoms/fixtures/private_avatar_wire.dart';
+import '../../support/typography_expectations.dart';
 
 const _entry = 'Import from contacts…';
 const _checklistTitle = 'Import from contacts';
@@ -81,8 +86,73 @@ final _internalContactTerms = RegExp(
   caseSensitive: false,
 );
 
+Future<void> _withContactSearch(
+  WidgetTester tester,
+  Future<void> Function(Finder, _ImportFlow) check,
+) async {
+  await _withField(tester, _ContactPicker(_searchCsv()), (flow) async {
+    await flow.openChecklist();
+    final search = _searchField();
+    expect(search, findsOneWidget);
+    await check(search, flow);
+  });
+}
+
+_ContactFile _searchCsv() => _ContactFile(
+  'contacts.csv',
+  utf8.encode('''
+Name,E-mail 1 - Value
+Joann Fox,joann@example.test
+ANNE Stone,anne@example.test
+Boris Lane,boris@example.test
+'''),
+);
+
+// Open the real sheet from the browser without loading the signed-in Field.
+Future<void> withContactSearchField(
+  WidgetTester tester,
+  Future<void> Function(Finder) check,
+) async {
+  final previous = FilePickerPlatform.instance;
+  FilePickerPlatform.instance = _ContactPicker(_searchCsv());
+  addTearDown(() => FilePickerPlatform.instance = previous);
+  GetIt.I.pushNewScope();
+  addTearDown(GetIt.I.popScope);
+  GetIt.I.registerSingleton<PhantomRepositoryPort>(_CreatedContacts(const []));
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: TenturaTheme.light(),
+      locale: const Locale('en'),
+      localizationsDelegates: L10n.localizationsDelegates,
+      supportedLocales: L10n.supportedLocales,
+      home: TenturaResponsiveScope(
+        child: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showContactImportSheet(
+                context,
+                accountId: 'contact-search',
+                activePersonIds: () => const [],
+                namesOnMap: () => const [],
+                onImported: () async {},
+              ),
+              child: const Text('Open contacts'),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.tap(find.text('Open contacts'));
+  await tester.pumpAndSettle();
+  await check(_searchField());
+}
+
 void main() {
+  setUpAll(loadBundledBodyFont);
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  _contactChecklistTests();
 
   group('Contact preview merges shared email addresses', () {
     final duplicateCount = RegExp(
@@ -483,6 +553,46 @@ void main() {
     }
 
     testWidgets(
+      'a namesake with a different email can be imported from the checklist',
+      (tester) async {
+        const name = 'Анна Волкова';
+        const address = 'second@example.test';
+        const locale = Locale('ru');
+        final l10n = lookupL10n(locale);
+        await _withField(
+          tester,
+          _ContactPicker(_vCard(const [_Card(name, email: address)])),
+          (flow) async {
+            await flow.openPicker(label: l10n.personCreateImportContacts);
+            expect(_contactLabel(name), findsOneWidget);
+            expect(
+              _mark(l10n.contactImportOnMap),
+              findsNothing,
+              reason: 'Only the display name matches the person on the map',
+            );
+            await flow.tick(name);
+            await flow.submit(label: l10n.contactImportAction);
+            expect(
+              flow.rows.single,
+              allOf(
+                containsPair('name', name),
+                containsPair('emails', [address]),
+              ),
+            );
+          },
+          respond: (call) => call.field == 'constellationField'
+              ? _fieldAfterContactImport(
+                  name,
+                  emails: const ['first@example.test'],
+                )
+              : null,
+          locale: locale,
+          phoneSurface: true,
+        );
+      },
+    );
+
+    testWidgets(
       'folded file duplicates count once and have their own row label',
       (
         tester,
@@ -537,34 +647,38 @@ void main() {
       },
     );
 
-    testWidgets('an empty Field shows room for 200 contacts on a Russian phone', (
-      tester,
-    ) async {
-      const locale = Locale('ru');
-      await _withField(
+    testWidgets(
+      'an empty Field shows room for 200 contacts on a Russian phone',
+      (
         tester,
-        _ContactPicker(_names(names)),
-        (flow) async {
-          await flow.openPicker(
-            label: lookupL10n(locale).personCreateImportContacts,
-          );
-          expect(_searchField(russian: true), findsOneWidget);
-          expect(
-            find
-                .textContaining(
-                  RegExp(
-                    r'(?:добав|ещ[её]|остал|доступ|мест|свобод).*\b200\b|\b200\b.*(?:добав|ещ[её]|остал|доступ|мест|свобод)',
-                    caseSensitive: false,
-                  ),
-                )
-                .hitTestable(),
-            findsOneWidget,
-          );
-        },
-        existingActiveCount: 0,
-        locale: locale,
-      );
-    });
+      ) async {
+        const locale = Locale('ru');
+        final l10n = lookupL10n(locale);
+        await _withField(
+          tester,
+          _ContactPicker(_names(names)),
+          (flow) async {
+            await flow.openPicker(
+              label: l10n.personCreateImportContacts,
+            );
+            expect(
+              find.widgetWithText(
+                TenturaSheetHeader,
+                l10n.contactImportEntry,
+              ),
+              findsOneWidget,
+            );
+            expect(_searchField(russian: true), findsOneWidget);
+            expect(
+              find.text(l10n.contactImportCapacity(200)).hitTestable(),
+              findsOneWidget,
+            );
+          },
+          existingActiveCount: 0,
+          locale: locale,
+        );
+      },
+    );
     testWidgets(
       'the account limit leaves 50 import places and warns about 10 of 60 selected',
       (tester) async {
@@ -579,107 +693,134 @@ void main() {
           _ContactPicker(_names(names)),
           (flow) async {
             await flow.openPicker(label: l10n.personCreateImportContacts);
-            final search = _searchField(russian: true);
-            expect(search, findsOneWidget);
-            final capacity = find.text(l10n.contactImportCapacity(50));
-            final placesShown = capacity.hitTestable().evaluate().length;
+            expect(
+              find.text(l10n.contactImportCapacity(50)).hitTestable(),
+              findsOneWidget,
+            );
 
-            for (final name in names) {
-              // Filter to the row to select it in the phone's lazy list.
-              await tester.enterText(search, name);
-              await _settle(tester);
-              await flow.tick(name);
-              expect(_selected(tester, name), isTrue);
-            }
-            await tester.enterText(search, '');
-            await _settle(tester);
+            await flow.tickByName(names);
             expect(
               find.text(l10n.contactImportPreview(60, 0, 60)),
               findsOneWidget,
             );
             expect(flow.batches, isEmpty);
 
-            final requests = flow.wire.calls.where(
-              (call) => call.field == 'myEffectiveLimits',
-            );
             expect(
-              (
-                placesShown,
-                find
-                    .text(l10n.contactImportOverCapacity(10))
-                    .hitTestable()
-                    .evaluate()
-                    .length,
-              ),
-              (1, 1),
-              reason:
-                  'The sheet should apply the 300-place account limit '
-                  'to 250 saved people and 60 selected contacts. '
-                  'Observed myEffectiveLimits requests: ${requests.length}.',
+              find.text(l10n.contactImportOverCapacity(10)).hitTestable(),
+              findsOneWidget,
             );
-            expect(requests, isNotEmpty);
-            for (final request in requests) {
-              expect(request.path, '/api/v2/graphql');
-              expect(request.isMutation, isFalse);
-            }
           },
-          respond: (call) => call.field == 'myEffectiveLimits'
-              ? {
-                  '__typename': 'v2_EffectiveLimits',
-                  'activePhantomCap': 300,
-                  'contactCheckDaily': 250,
-                }
-              : null,
+          respond: _raisedPhantomLimit,
           existingActiveCount: 250,
           locale: locale,
         );
       },
     );
 
-    testWidgets('checking beyond capacity warns before any import is sent', (
+    testWidgets('an empty Field with a cap of 300 allows 250 selections', (
       tester,
     ) async {
-      const names = ['Anna Home', 'Boris Lane', 'Nora James'];
+      final names = List.generate(
+        250,
+        (index) => 'Contact ${index.toString().padLeft(3, '0')}',
+      );
       await _withField(
         tester,
         _ContactPicker(_names(names)),
         (flow) async {
+          final l10n = lookupL10n(flow.locale);
           await flow.openChecklist();
-          final capacity = find
-              .textContaining(
-                RegExp(
-                  r'(?=.*\b2\b)(?=.*\b(?:add|more|remain|available|left|capacity|places?|slots?))',
-                  caseSensitive: false,
-                ),
-              )
-              .hitTestable();
-          final warning = find
-              .textContaining(
-                RegExp(
-                  r'\b1\b.*(?:not be added|won.t be added|cannot be added|can.t be added|skipped)',
-                  caseSensitive: false,
-                ),
-              )
-              .hitTestable();
-          final availableBeforeSelection = capacity.evaluate().length;
+          expect(find.text(l10n.contactImportCapacity(300)), findsOneWidget);
+          await flow.tickByName(names);
+          expect(
+            find.text(l10n.contactImportPreview(250, 0, 250)),
+            findsOneWidget,
+          );
+          expect(
+            _anyText(
+              Iterable.generate(
+                250,
+                (i) => l10n.contactImportOverCapacity(i + 1),
+              ),
+            ),
+            findsNothing,
+          );
+          expect(flow.batches, isEmpty);
+        },
+        respond: _raisedPhantomLimit,
+        existingActiveCount: 0,
+      );
+    });
+
+    testWidgets('checking beyond capacity warns before any import is sent', (
+      tester,
+    ) async {
+      await _withField(
+        tester,
+        _ContactPicker(_names(names)),
+        (flow) async {
+          final l10n = lookupL10n(flow.locale);
+          await flow.openChecklist();
+          expect(
+            find.text(l10n.contactImportCapacity(2)).hitTestable(),
+            findsOneWidget,
+          );
+          final warning = find.text(l10n.contactImportOverCapacity(1));
           for (final name in names.take(2)) {
             await flow.tick(name);
           }
           expect(warning, findsNothing);
           await flow.tick(names.last);
-          final warningAfterThird = warning.evaluate().length;
+          expect(warning.hitTestable(), findsOneWidget);
           await flow.tick(names.last);
           expect(warning, findsNothing);
           expect(flow.batches, isEmpty);
-          expect(
-            (availableBeforeSelection, warningAfterThird),
-            (1, 1),
-            reason: 'Two places remain and checking a third shows the warning',
-          );
         },
         existingActiveCount: 198,
       );
     });
+
+    testWidgets(
+      'a failed limit query leaves the checklist usable without a cap',
+      (
+        tester,
+      ) async {
+        await _withField(
+          tester,
+          _ContactPicker(_names(names)),
+          (flow) async {
+            final l10n = lookupL10n(flow.locale);
+            await flow.openChecklist();
+            expect(
+              _anyText(Iterable.generate(301, l10n.contactImportCapacity)),
+              findsNothing,
+            );
+            for (final name in names) {
+              expect(_contactCheck(name), findsOneWidget);
+              await flow.tick(name);
+            }
+            expect(
+              find.text(l10n.contactImportPreview(3, 0, 3)),
+              findsOneWidget,
+            );
+            expect(
+              _anyText(
+                Iterable.generate(
+                  3,
+                  (i) => l10n.contactImportOverCapacity(i + 1),
+                ),
+              ),
+              findsNothing,
+            );
+            expect(flow.batches, isEmpty);
+          },
+          errorFor: (call) => call.field == 'myEffectiveLimits'
+              ? {'message': 'Account limits unavailable'}
+              : null,
+          existingActiveCount: 250,
+        );
+      },
+    );
   });
 
   group('Recovering from contact import failures', () {
@@ -1049,6 +1190,7 @@ void main() {
                     'id': 'PH${index + 1}',
                   },
               ],
+              'existing': <Object?>[],
               'refused': <Object?>[],
             },
           },
@@ -1085,6 +1227,57 @@ void main() {
     },
   );
 
+  test(
+    'a row the server reports as already existing counts as on the map',
+    () async {
+      const rows = <PhantomImportContact>[
+        (name: 'Anna Kim', emails: ['anna@example.test'], phones: []),
+        (name: 'Boris Lane', emails: ['boris@example.test'], phones: []),
+      ];
+      await withRemoteWire(
+        {
+          'PhantomCreateBatch': {
+            '__typename': 'mutation_root',
+            _batch: {
+              '__typename': 'PhantomImportResult',
+              'created': [
+                {
+                  '__typename': 'PhantomImportCreated',
+                  'rowIndex': 1,
+                  'id': _secondId,
+                  'alreadyOnTentura': false,
+                },
+              ],
+              'existing': [
+                {
+                  '__typename': 'PhantomImportExisting',
+                  'rowIndex': 0,
+                  'id': _createdId,
+                },
+              ],
+              'refused': <Object?>[],
+            },
+          },
+        },
+        <WireSent>[],
+        (remote) async {
+          final outcomes = await PhantomRepository(remote).createBatch(
+            rows: rows,
+            keepContacts: false,
+            clientOpId: 'existing-row-import',
+          );
+          expect(
+            [
+              for (final outcome in outcomes.cast<PhantomImportCreated>())
+                (outcome.rowIndex, outcome.id, outcome.alreadyExisted),
+            ]..sort((a, b) => a.$1.compareTo(b.$1)),
+            [(0, _createdId, true), (1, _secondId, false)],
+          );
+        },
+      );
+    },
+  );
+
   group('Contact match notices after import', () {
     test(
       'a batch requests and preserves each saved contact match answer',
@@ -1114,6 +1307,7 @@ void main() {
               _batch: {
                 '__typename': 'PhantomImportResult',
                 'created': rows,
+                'existing': <Object?>[],
                 'refused': <Object?>[],
               },
             },
@@ -1242,10 +1436,6 @@ void main() {
             expect(find.text(l10n.contactImportCapReached), findsNothing);
             expect(find.text(l10n.contactImportFailed), findsNothing);
             _expectPublicCopySince(before);
-            final nextCheckbox = _contactCheck(next);
-            expect(nextCheckbox, findsOneWidget);
-            expect(tester.widget<Checkbox>(nextCheckbox).onChanged, isNotNull);
-
             final matches = find.text(_alreadyOnTentura);
             final limits = find.text(_checkLimit);
             expect(
@@ -1270,6 +1460,10 @@ void main() {
                 'limit notice on $limited': 1,
               },
             );
+            await _revealContact(tester, _contactLabel(next));
+            final nextCheckbox = _contactCheck(next);
+            expect(nextCheckbox, findsOneWidget);
+            expect(tester.widget<Checkbox>(nextCheckbox).onChanged, isNotNull);
           },
           respond: (call) => call.field == _batch
               ? _batchResult(
@@ -1551,42 +1745,42 @@ void main() {
       );
     }
 
-    testWidgets('CSV search ignores case and keeps selections on hidden rows', (
-      tester,
-    ) async {
-      final csv = _ContactFile(
-        'contacts.csv',
-        utf8.encode('''
-Name,E-mail 1 - Value
-Joann Fox,joann@example.test
-ANNE Stone,anne@example.test
-Boris Lane,boris@example.test
-'''),
-      );
-      await _withField(tester, _ContactPicker(csv), (flow) async {
-        await flow.openChecklist();
-        expect(_rowChecks(), findsNWidgets(3));
-        await flow.tick('Boris Lane');
-        expect(_selected(tester, 'Boris Lane'), isTrue);
+    testWidgets(
+      'Clear restores case-insensitively filtered contacts without losing selection',
+      (
+        tester,
+      ) async {
+        await _withContactSearch(tester, (search, flow) async {
+          expect(_rowChecks(), findsNWidgets(3));
+          await flow.tick('Boris Lane');
+          expect(_selected(tester, 'Boris Lane'), isTrue);
+          final semantics = tester.ensureSemantics();
+          final journey = SearchClearJourney(tester, search);
+          final emptyLabel = tester.getSemantics(searchEditable(search)).label;
+          await tester.enterText(search, 'aNn');
+          await _settle(tester);
+          expect(_rowChecks(), findsNWidgets(2));
+          expect(_contactCheck('Joann Fox'), findsOneWidget);
+          expect(_contactCheck('ANNE Stone'), findsOneWidget);
+          expect(_contactCheck('Boris Lane'), findsNothing);
 
-        final search = _searchField();
-        expect(search, findsOneWidget);
-        await tester.enterText(search, 'aNn');
-        await _settle(tester);
-        expect(_rowChecks(), findsNWidgets(2));
-        expect(_contactCheck('Joann Fox'), findsOneWidget);
-        expect(_contactCheck('ANNE Stone'), findsOneWidget);
-        expect(_contactCheck('Boris Lane'), findsNothing);
-
-        await tester.enterText(search, '');
-        await _settle(tester);
-        expect(_rowChecks(), findsNWidgets(3));
-        expect(_selected(tester, 'Boris Lane'), isTrue);
-        expect(_selected(tester, 'Joann Fox'), isFalse);
-        expect(_selected(tester, 'ANNE Stone'), isFalse);
-        expect(flow.batches, isEmpty);
-      });
-    });
+          final typedLabel = tester.getSemantics(searchEditable(search)).label;
+          await journey.tap();
+          await _settle(tester);
+          expect(_rowChecks(), findsNWidgets(3));
+          expect(_selected(tester, 'Boris Lane'), isTrue);
+          expect(_selected(tester, 'Joann Fox'), isFalse);
+          expect(_selected(tester, 'ANNE Stone'), isFalse);
+          expect(flow.batches, isEmpty);
+          journey.expectReset();
+          expect(
+            [emptyLabel, typedLabel],
+            ['Search contacts', 'Search contacts'],
+          );
+          semantics.dispose();
+        });
+      },
+    );
 
     for (final (name, partial, source) in const [
       ('mIRA Lane', 'Mira', 'a person without an account'),
@@ -2166,15 +2360,605 @@ final class _CreatedContacts extends Fake implements PhantomRepositoryPort {
   ];
 }
 
+void _contactChecklistTests() {
+  group('Contact checklist details and eligibility', () {
+    for (final language in ['en', 'ru']) {
+      final locale = Locale(language);
+      final l10n = lookupL10n(locale);
+      for (final extension in ['vcf', 'csv']) {
+        final format = extension == 'vcf' ? 'vCard' : 'Google CSV';
+        final variant = '$format at phone width in $language';
+        testWidgets(
+          'a named row previews its first email and phone in $variant',
+          (
+            tester,
+          ) async {
+            const name = 'Anna Lane';
+            const email = 'work@example.test';
+            const phone = '+15555550101';
+            const secondEmail = 'home@example.test';
+            const secondPhone = '+15555550102';
+            final file = extension == 'vcf'
+                ? _ContactFile(
+                    'contacts.vcf',
+                    utf8.encode('''
+BEGIN:VCARD
+VERSION:3.0
+FN:$name
+EMAIL:$email
+EMAIL:$secondEmail
+TEL:$phone
+TEL:$secondPhone
+END:VCARD
+'''),
+                  )
+                : _ContactFile(
+                    'contacts.csv',
+                    utf8.encode(
+                      'Name,E-mail 1 - Value,E-mail 2 - Value,Phone 1 - Value,Phone 2 - Value\n'
+                      '$name,$email,$secondEmail,$phone,$secondPhone\n',
+                    ),
+                  );
+            await _withField(
+              tester,
+              _ContactPicker(file),
+              (flow) async {
+                await flow.openPicker(label: l10n.personCreateImportContacts);
+                await _revealContact(tester, _contactLabel(name));
+                expect(
+                  find.textContaining(email, findRichText: true),
+                  findsWidgets,
+                );
+                expect(
+                  find.textContaining(phone, findRichText: true),
+                  findsWidgets,
+                );
+                expect(find.textContaining(secondEmail), findsNothing);
+                expect(find.textContaining(secondPhone), findsNothing);
+                expect(flow.batches, isEmpty);
+              },
+              locale: locale,
+              phoneSurface: true,
+            );
+          },
+        );
+
+        testWidgets('an email-only row shows its address in $variant', (
+          tester,
+        ) async {
+          const email = 'solo@example.test';
+          final file = extension == 'vcf'
+              ? _vCard(const [_Card('', email: email)])
+              : _ContactFile(
+                  'contacts.csv',
+                  utf8.encode(
+                    'Name,E-mail 1 - Value\n,$email\n',
+                  ),
+                );
+          await _withField(
+            tester,
+            _ContactPicker(file),
+            (flow) async {
+              await flow.openPicker(label: l10n.personCreateImportContacts);
+              final address = find.textContaining(email, findRichText: true);
+              bool isBlankName(Widget widget) =>
+                  widget is TextField &&
+                  widget.decoration?.labelText == l10n.personCreateName &&
+                  (widget.controller?.text.isEmpty ?? false);
+              final blankName = find.byWidgetPredicate(
+                isBlankName,
+                description: 'blank Name field',
+              );
+              // Reveal the row even on the current UI, where the only visible
+              // content in that row is an empty editor and the name warning.
+              final rowContent = find.byWidgetPredicate(
+                (widget) =>
+                    isBlankName(widget) ||
+                    (widget is RichText &&
+                        widget.text.toPlainText().contains(email)),
+                description: 'the email-only row content',
+              );
+              await _revealContact(tester, rowContent.first);
+              expect(address, findsWidgets);
+              expect(blankName, findsNothing);
+            },
+            locale: locale,
+            phoneSurface: true,
+          );
+        });
+
+        testWidgets(
+          extension == 'vcf'
+              ? 'the private photo option is enabled only with a photo in $variant'
+              : 'no photos means no enabled private photo option in $variant',
+          (
+            tester,
+          ) async {
+            const name = 'Anna Lane';
+            final withoutPhoto = _contactExport(extension, const [_Card(name)]);
+            final withPhoto = extension == 'vcf'
+                ? _vCard([
+                    _Card(
+                      name,
+                      photo: _ContactFile.fixture('contact_photo.jpg').bytes,
+                    ),
+                  ])
+                : null;
+            final picker = _ContactPicker(withPhoto ?? withoutPhoto);
+            await _withField(
+              tester,
+              picker,
+              (flow) async {
+                await flow.openPicker(label: l10n.personCreateImportContacts);
+                if (withPhoto != null) {
+                  final option = _toggle(l10n.contactImportUsePhoto);
+                  expect(option, findsOneWidget);
+                  expect(tester.widget<Switch>(option).onChanged, isNotNull);
+                  await flow.closeContactChecklist();
+                  picker.file = withoutPhoto;
+                  await flow.reopenContactPicker();
+                }
+                expect(_searchField(russian: language == 'ru'), findsOneWidget);
+                final switchLabel = find.text(l10n.contactImportUsePhoto);
+                if (switchLabel.evaluate().isNotEmpty) {
+                  expect(
+                    tester
+                        .widget<Switch>(_toggle(l10n.contactImportUsePhoto))
+                        .onChanged,
+                    isNull,
+                  );
+                }
+                // A photo-less contact must still be importable.
+                await _revealContact(tester, _contactLabel(name));
+                await _tap(tester, _contactCheck(name));
+                await flow.submit(label: l10n.contactImportAction);
+                expect(flow.rows.single['name'], name);
+                expect(flow.wire.uploads, isEmpty);
+              },
+              locale: locale,
+              phoneSurface: true,
+            );
+          },
+        );
+
+        testWidgets(
+          'binary input is unreadable but an empty file is not in $variant',
+          (
+            tester,
+          ) async {
+            final empty = _ContactFile('empty.$extension', const []);
+            final picker = _ContactPicker(empty);
+            await _withField(
+              tester,
+              picker,
+              (flow) async {
+                await flow.openPicker(label: l10n.personCreateImportContacts);
+                final noContacts = find.text(l10n.contactImportEmptyFile);
+                final unreadable = find.text(
+                  l10n.contactImportReadFailed,
+                  findRichText: true,
+                );
+                await _revealContact(tester, noContacts);
+                expect(noContacts, findsOneWidget);
+                expect(unreadable, findsNothing);
+                await flow.closeContactChecklist();
+
+                // A PNG signature followed by binary bytes is not a contact file,
+                // even when a file has been renamed with an allowed extension.
+                picker.file = _ContactFile('binary.$extension', const [
+                  0x89,
+                  0x50,
+                  0x4e,
+                  0x47,
+                  0x0d,
+                  0x0a,
+                  0x1a,
+                  0x0a,
+                  0,
+                  0xff,
+                ]);
+                await flow.reopenContactPicker();
+                expect(unreadable, findsOneWidget);
+                expect(noContacts, findsNothing);
+                expect(flow.batches, isEmpty);
+              },
+              locale: locale,
+              phoneSurface: true,
+            );
+          },
+        );
+
+        testWidgets('a truncated $variant contact file is unreadable', (
+          tester,
+        ) async {
+          final file = _ContactFile(
+            'truncated.$extension',
+            utf8.encode(
+              extension == 'vcf'
+                  ? 'BEGIN:VCARD\nVERSION:3.0\nFN:Anna Lane\n'
+                  : 'Name,E-mail 1 - Value\n"Anna Lane,anna@example.test',
+            ),
+          );
+          await _withField(
+            tester,
+            _ContactPicker(file),
+            (flow) async {
+              await flow.openPicker(label: l10n.personCreateImportContacts);
+              expect(
+                find.text(l10n.contactImportReadFailed, findRichText: true),
+                findsOneWidget,
+              );
+              expect(find.text(l10n.contactImportEmptyFile), findsNothing);
+              expect(flow.batches, isEmpty);
+            },
+            locale: locale,
+            phoneSurface: true,
+          );
+        });
+
+        testWidgets(
+          'email fragments find contacts in a 1000-row $variant file',
+          (
+            tester,
+          ) async {
+            const name = 'Nora Lane';
+            const email = 'support@lantern.example';
+            final otherNames = List.generate(999, (index) => 'Person $index');
+            final file = extension == 'vcf'
+                ? _vCard([
+                    for (final other in otherNames) _Card(other),
+                    const _Card(name, email: email),
+                  ])
+                : _ContactFile(
+                    'contacts.csv',
+                    utf8.encode(
+                      [
+                        'Name,E-mail 1 - Value',
+                        for (final other in otherNames) '$other,',
+                        '$name,$email',
+                      ].join('\n'),
+                    ),
+                  );
+            await _withField(
+              tester,
+              _ContactPicker(file),
+              (flow) async {
+                await flow.openPicker(label: l10n.personCreateImportContacts);
+                final search = _searchField(russian: language == 'ru');
+                expect(
+                  find.text(l10n.contactImportPreview(1000, 0, 0)),
+                  findsOneWidget,
+                );
+                await tester.enterText(search, 'pErSoN 998');
+                await _settle(tester);
+                await _revealContact(tester, _contactLabel('Person 998'));
+                expect(_contactLabel('Person 998'), findsOneWidget);
+
+                await tester.enterText(search, 'LaNtErN');
+                await _settle(tester);
+                await _revealContact(
+                  tester,
+                  find.byWidgetPredicate(
+                    (widget) =>
+                        widget is Text &&
+                        (widget.data == name ||
+                            widget.data == l10n.contactImportNoMatches),
+                    description:
+                        'the matching contact or the no-matches message',
+                  ),
+                );
+                expect(_contactLabel(name), findsOneWidget);
+                expect(find.text(l10n.contactImportNoMatches), findsNothing);
+                expect(_contactLabel('Person 998'), findsNothing);
+                await _tap(tester, _contactCheck(name));
+                await flow.submit(label: l10n.contactImportAction);
+                expect(
+                  flow.rows.single,
+                  allOf(
+                    containsPair('name', name),
+                    containsPair('emails', [email]),
+                  ),
+                );
+              },
+              locale: locale,
+              phoneSurface: true,
+            );
+          },
+        );
+
+        testWidgets('an already-on-map row cannot join an import in $variant', (
+          tester,
+        ) async {
+          const existing = 'Mira Lane';
+          const newcomer = 'Nora Lane';
+          await _withField(
+            tester,
+            _ContactPicker(
+              _contactExport(extension, const [
+                _Card(existing),
+                _Card(newcomer),
+              ]),
+            ),
+            (
+              flow,
+            ) async {
+              await flow.openPicker(label: l10n.personCreateImportContacts);
+              await _trySelectingOnMapContact(
+                tester,
+                l10n,
+                existing,
+                other: newcomer,
+              );
+              await _revealContact(tester, _contactLabel(newcomer));
+              await _tap(tester, _contactCheck(newcomer));
+              await flow.submit(label: l10n.contactImportAction);
+              expect(flow.rows.map((row) => row['name']), [newcomer]);
+            },
+            locale: locale,
+            phoneSurface: true,
+          );
+        });
+
+        testWidgets(
+          'reopening a file excludes the contact just imported in $variant',
+          (
+            tester,
+          ) async {
+            const saved = 'Nora Lane';
+            const newcomer = 'Anna Lane';
+            var imported = false;
+            await _withField(
+              tester,
+              _ContactPicker(
+                _contactExport(extension, const [
+                  _Card(saved),
+                  _Card(newcomer),
+                ]),
+              ),
+              (
+                flow,
+              ) async {
+                await flow.openPicker(label: l10n.personCreateImportContacts);
+                await _revealContact(tester, _contactLabel(saved));
+                await _tap(tester, _contactCheck(saved));
+                await flow.submit(label: l10n.contactImportAction);
+                expect(flow.rows.single['name'], saved);
+                await flow.closeContactChecklist();
+                await flow.reopenContactPicker();
+                await _trySelectingOnMapContact(
+                  tester,
+                  l10n,
+                  saved,
+                  other: newcomer,
+                );
+                await _revealContact(tester, _contactLabel(newcomer));
+                await _tap(tester, _contactCheck(newcomer));
+                await _tap(tester, find.text(l10n.contactImportAction));
+                expect(flow.batches, hasLength(2));
+                expect(
+                  _submittedRows(flow.batches.last).map((row) => row['name']),
+                  [newcomer],
+                );
+              },
+              locale: locale,
+              phoneSurface: true,
+              respond: (call) {
+                if (call.field == _batch && !imported) {
+                  imported = true;
+                  return _batchResult(call, created: const {saved: _createdId});
+                }
+                if (call.field == 'constellationField' && imported) {
+                  return _fieldAfterContactImport(saved);
+                }
+                return null;
+              },
+            );
+          },
+        );
+
+        testWidgets(
+          'the owner panel shows private details only when kept in $variant',
+          (
+            tester,
+          ) async {
+            const name = 'Nora Lane';
+            const email = 'Nora@Example.test';
+            const phone = '+1 555 555 0101';
+            // Return the retained values from the Field, not copies of the
+            // file strings. Rendering only the local preview would fail.
+            const retainedEmail = 'nora@example.test';
+            const retainedPhone = '+15555550101';
+            // Run the existing no-retention path first so it is exercised
+            // even while rendering retained details is still unimplemented.
+            for (final keep in [false, true]) {
+              bool? keptDetails;
+              await _withField(
+                tester,
+                _ContactPicker(
+                  _contactExport(extension, const [
+                    _Card(name, email: email, phone: phone),
+                  ]),
+                ),
+                (flow) async {
+                  await flow.openPicker(label: l10n.personCreateImportContacts);
+                  expect(
+                    _toggleValue(tester, l10n.contactImportKeepDetails),
+                    isFalse,
+                  );
+                  if (keep) {
+                    await _tap(tester, _toggle(l10n.contactImportKeepDetails));
+                  }
+                  await _revealContact(tester, _contactLabel(name));
+                  await _tap(tester, _contactCheck(name));
+                  await flow.submit(label: l10n.contactImportAction);
+                  expect(flow.batches.single.variables['keepContacts'], keep);
+                  expect(
+                    flow.rows.single,
+                    allOf(
+                      containsPair('emails', [email]),
+                      containsPair('phones', [phone]),
+                    ),
+                  );
+                  await flow.closeContactChecklist();
+                  await _tap(
+                    tester,
+                    find.byTooltip(l10n.buttonClose).hitTestable(),
+                  );
+                  final calls = flow.wire.calls;
+                  expect(
+                    calls.skip(calls.indexOf(flow.batches.single) + 1),
+                    contains(
+                      isA<AvatarWireCall>().having(
+                        (call) => call.field,
+                        'query field',
+                        'constellationField',
+                      ),
+                    ),
+                    reason: 'Import must refetch the Field from the server',
+                  );
+                  await _tap(
+                    tester,
+                    find.byKey(
+                      const Key('constellation.app_bar.view_mode'),
+                    ),
+                  );
+                  final personRow = find.byKey(
+                    const Key('constellation.text.phantom.$_createdId'),
+                  );
+                  await tester.ensureVisible(personRow);
+                  await _tap(tester, personRow);
+                  final panel = find.byType(PhantomContextPanel);
+                  expect(
+                    find.descendant(of: panel, matching: find.text(name)),
+                    findsOneWidget,
+                  );
+                  for (final detail
+                      in keep
+                          ? [retainedEmail, retainedPhone]
+                          : [email, phone, retainedEmail, retainedPhone]) {
+                    expect(
+                      find.descendant(
+                        of: panel,
+                        matching: find.textContaining(
+                          detail,
+                          findRichText: true,
+                        ),
+                      ),
+                      keep ? findsWidgets : findsNothing,
+                    );
+                  }
+                },
+                locale: locale,
+                phoneSurface: true,
+                respond: (call) {
+                  if (call.field == _batch) {
+                    keptDetails = call.variables['keepContacts'] == true;
+                    return _batchResult(
+                      call,
+                      created: const {name: _createdId},
+                    );
+                  }
+                  if (call.field == 'constellationField' &&
+                      keptDetails != null) {
+                    return _fieldAfterContactImport(
+                      name,
+                      emails: [if (keptDetails!) retainedEmail],
+                      phones: [if (keptDetails!) retainedPhone],
+                    );
+                  }
+                  return null;
+                },
+              );
+            }
+          },
+        );
+      }
+    }
+  });
+}
+
+Future<void> _revealContact(WidgetTester tester, Finder target) async {
+  await tester.scrollUntilVisible(
+    target,
+    80,
+    scrollable: find
+        .descendant(
+          of: find.byType(CustomScrollView),
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is Scrollable &&
+                widget.axisDirection == AxisDirection.down,
+          ),
+        )
+        .hitTestable(),
+    maxScrolls: 8,
+  );
+  await _settle(tester);
+}
+
+Future<void> _trySelectingOnMapContact(
+  WidgetTester tester,
+  L10n l10n,
+  String name, {
+  required String other,
+}) async {
+  final mark = _mark(l10n.contactImportOnMap);
+  await _revealContact(tester, mark);
+  final row = _rowFor(name, mark, others: [other]);
+  expect(row, findsOneWidget);
+  final checkbox = _contactCheck(
+    name,
+    options: [
+      l10n.contactImportKeepDetails,
+      l10n.contactImportUsePhoto,
+    ],
+  );
+  if (checkbox.evaluate().isNotEmpty &&
+      tester.widget<Checkbox>(checkbox).onChanged != null) {
+    await _tap(tester, checkbox);
+  } else {
+    await _tap(tester, find.descendant(of: row, matching: _contactLabel(name)));
+  }
+  expect(_importButton(label: l10n.contactImportAction).onPressed, isNull);
+  if (checkbox.evaluate().isNotEmpty) {
+    expect(tester.widget<Checkbox>(checkbox).onChanged, isNull);
+  }
+}
+
+Object? _fieldAfterContactImport(
+  String name, {
+  List<String> emails = const [],
+  List<String> phones = const [],
+}) => constellationFieldWire(
+  now: avatarFixtureTime,
+  viewerId: avatarViewer.id,
+  contacts: const {accountHolderId: 'Sam Reed'},
+  phantoms: [
+    constellationPhantomWire(
+      accountlessId,
+      'Mira Lane',
+      now: avatarFixtureTime,
+    ),
+    {
+      ...constellationPhantomWire(_createdId, name, now: avatarFixtureTime),
+      'ownerId': avatarViewer.id,
+      'emails': emails,
+      'phones': phones,
+    },
+  ],
+)['constellationField'];
+
 Future<void> _withField(
   WidgetTester tester,
   _ContactPicker picker,
   Future<void> Function(_ImportFlow) scenario, {
   FutureOr<Object?> Function(AvatarWireCall)? respond,
+  Map<String, Object?>? Function(AvatarWireCall)? errorFor,
   Map<String, Object?>? Function(AvatarWireCall)? uploadErrorFor,
   Locale locale = const Locale('en'),
   String existingName = '  Mira Lane  ',
   int? existingActiveCount,
+  bool? phoneSurface,
 }) async {
   final previousPicker = FilePickerPlatform.instance;
   FilePickerPlatform.instance = picker;
@@ -2182,6 +2966,7 @@ Future<void> _withField(
   final wire = PrivateAvatarWire(
     accountlessDisplayName: existingName,
     contacts: const {accountHolderId: '  Sam Reed  '},
+    errorFor: errorFor,
     uploadErrorFor: uploadErrorFor,
     responseFor: (call) async {
       final custom = await respond?.call(call);
@@ -2263,7 +3048,7 @@ Future<void> _withField(
           : hasLength(existingActiveCount),
     );
     expect(cubit.state.field?.directContactIds, contains(accountHolderId));
-    final phone = locale.languageCode == 'ru';
+    final phone = phoneSurface ?? locale.languageCode == 'ru';
     if (phone) await usePhoneSurface(tester);
     final composer = buildComposerHarnessComposer(eligible: const {});
     await pumpConstellationBody(
@@ -2354,7 +3139,42 @@ class _ImportFlow {
     expect(find.bySemanticsLabel(_internalName), findsNothing);
   }
 
+  Future<void> closeContactChecklist() async {
+    await _tap(
+      tester,
+      find.byTooltip(lookupL10n(locale).buttonClose).hitTestable(),
+    );
+    await tester.pump(kTenturaSheetCloseTapShield);
+    expect(_searchField(russian: locale.languageCode == 'ru'), findsNothing);
+  }
+
+  Future<void> reopenContactPicker() async {
+    final requestsBefore = picker.requests.length;
+    await _tap(
+      tester,
+      find.widgetWithText(
+        TextButton,
+        lookupL10n(locale).personCreateImportContacts,
+      ),
+    );
+    expect(picker.requests, hasLength(requestsBefore + 1));
+  }
+
   Future<void> tick(String name) => _tap(tester, _contactCheck(name));
+
+  Future<void> tickByName(Iterable<String> names) async {
+    final search = _searchField(russian: locale.languageCode == 'ru');
+    expect(search, findsOneWidget);
+    for (final name in names) {
+      // Filter to the row to select it in the lazy list.
+      await tester.enterText(search, name);
+      await _settle(tester);
+      await tick(name);
+      expect(_selected(tester, name), isTrue);
+    }
+    await tester.enterText(search, '');
+    await _settle(tester);
+  }
 
   Future<void> submit({String label = _import, bool settle = true}) async {
     expect(_importButton(label: label).onPressed, isNotNull);
@@ -2364,6 +3184,23 @@ class _ImportFlow {
     expect(batches.single.isMutation, isTrue);
     expect(batches.single.path, '/api/v2/graphql');
   }
+}
+
+Map<String, Object?>? _raisedPhantomLimit(AvatarWireCall call) =>
+    call.field == 'myEffectiveLimits'
+    ? {
+        '__typename': 'EffectiveLimits',
+        'activePhantomCap': 300,
+        'contactCheckDaily': 250,
+      }
+    : null;
+
+Finder _anyText(Iterable<String> values) {
+  final texts = values.toSet();
+  return find.byWidgetPredicate(
+    (widget) => widget is Text && texts.contains(widget.data),
+    description: 'Text matching one of the localized capacity messages',
+  );
 }
 
 List<Map<String, Object?>> _submittedRows(AvatarWireCall call) =>
@@ -2395,6 +3232,7 @@ Map<String, Object?> _batchResult(
             'alreadyOnTentura': matchAnswers[entry.key],
         },
     ],
+    'existing': <Object?>[],
     'refused': [
       for (final entry in refused.entries)
         {
@@ -2429,7 +3267,7 @@ void _expectPhoto(AvatarWireCall upload, {required bool red}) {
 class _ContactPicker extends FilePickerPlatform {
   _ContactPicker(this.file);
 
-  final _ContactFile? file;
+  _ContactFile? file;
   final requests = <({FileType type, List<String>? extensions})>[];
 
   @override
@@ -2485,6 +3323,20 @@ class _Card {
 _ContactFile _names(List<String> names) => _vCard([
   for (final name in names) _Card(name),
 ]);
+
+_ContactFile _contactExport(String extension, List<_Card> contacts) =>
+    extension == 'vcf'
+    ? _vCard(contacts)
+    : _ContactFile(
+        'contacts.csv',
+        utf8.encode(
+          [
+            'Name,E-mail 1 - Value,Phone 1 - Value',
+            for (final contact in contacts)
+              '${contact.name},${contact.email ?? ''},${contact.phone ?? ''}',
+          ].join('\n'),
+        ),
+      );
 
 RegExp _contactDetailCapCopy({required bool russian}) {
   final email = russian

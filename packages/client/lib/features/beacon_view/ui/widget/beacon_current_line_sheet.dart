@@ -109,7 +109,8 @@ class _BeaconCurrentLineSheetBodyState
     super.dispose();
   }
 
-  bool get _canSubmit => _controller.text.trim().isNotEmpty && !_submitting;
+  bool get _canSubmit =>
+      _isDirty && _controller.text.trim().isNotEmpty && !_submitting;
 
   bool get _isDirty => _controller.text.trim() != widget.initialText.trim();
 
@@ -173,91 +174,25 @@ class _BeaconCurrentLineSheetBodyState
   Widget build(BuildContext context) {
     final l10n = widget.l10n;
     final tt = context.tt;
-    final bottom = MediaQuery.viewInsetsOf(context).bottom;
 
     return TenturaSheetDismissGuard(
       isDirty: _isDirty,
       useRootNavigator: true,
-      child: Padding(
-        padding: EdgeInsets.only(
-          left: tt.screenHPadding,
-          right: tt.screenHPadding,
-          top: tt.sectionGap,
-          bottom: bottom + tt.sectionGap,
+      child: TenturaSheetBody.form(
+        header: TenturaSheetHeader(
+          title: l10n.beaconHudEditCurrentLineTitle,
+          onClose: () => unawaited(
+            TenturaSheetDismissGuard.requestClose(
+              context,
+              isDirty: _isDirty,
+              useRootNavigator: true,
+            ),
+          ),
         ),
-        child: Column(
+        footer: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    l10n.beaconHudEditCurrentLineTitle,
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                ),
-                // Same discard check as the scrim (#444).
-                IconButton(
-                  tooltip: l10n.buttonClose,
-                  onPressed: () => unawaited(
-                    TenturaSheetDismissGuard.requestClose(
-                      context,
-                      isDirty: _isDirty,
-                      useRootNavigator: true,
-                    ),
-                  ),
-                  icon: Icon(Icons.close, size: tt.iconSize),
-                ),
-              ],
-            ),
-            SizedBox(height: tt.rowGap),
-            TextField(
-              controller: _controller,
-              focusNode: _focusNode,
-              decoration: InputDecoration(
-                hintText: l10n.beaconRoomStripCurrentLineLabel,
-                helperText: l10n.beaconCurrentLineEditHelper,
-                helperMaxLines: 3,
-                errorText: _conflict ?? _saveError,
-                errorMaxLines: 4,
-              ),
-              // The conflict note is about the text they saw; once they edit,
-              // it no longer applies (B085 review).
-              onChanged: (_) => setState(() {
-                _conflict = null;
-                _saveError = null;
-              }),
-              maxLength: kBeaconRoomCurrentLineMaxLength,
-              // Code units, as the server counts the line (#343): maxLength
-              // alone counts characters, so an emoji fit here and failed there.
-              inputFormatters: const [
-                CodeUnitLengthLimitingTextInputFormatter(
-                  kBeaconRoomCurrentLineMaxLength,
-                ),
-              ],
-              buildCounter:
-                  (
-                    context, {
-                    required currentLength,
-                    required isFocused,
-                    required maxLength,
-                  }) => Text(
-                    '${_controller.text.length}/$maxLength',
-                    style: TenturaText.withTabular(
-                      TenturaText.bodySmall(context.tt.textMuted),
-                    ),
-                  ),
-              maxLines: 2,
-              minLines: 1,
-              textInputAction: TextInputAction.done,
-              enabled: webSafeTextFieldEnabled(
-                targetEnabled: !_submitting,
-                hasFocus: _focusNode.hasFocus,
-              ),
-              autofocus: true,
-            ),
-            SizedBox(height: tt.sectionGap),
             if (_sawNewer) ...[
               // The newer line is already shown behind the sheet; closing
               // keeps it (#517).
@@ -280,6 +215,51 @@ class _BeaconCurrentLineSheetBodyState
                   : Text(MaterialLocalizations.of(context).saveButtonLabel),
             ),
           ],
+        ),
+        child: TextField(
+          controller: _controller,
+          focusNode: _focusNode,
+          decoration: InputDecoration(
+            hintText: l10n.beaconRoomStripCurrentLineLabel,
+            helperText: l10n.beaconCurrentLineEditHelper,
+            helperMaxLines: 3,
+            errorText: _conflict ?? _saveError,
+            errorMaxLines: 4,
+          ),
+          // The conflict note is about the text they saw; once they edit,
+          // it no longer applies (B085 review).
+          onChanged: (_) => setState(() {
+            _conflict = null;
+            _saveError = null;
+          }),
+          maxLength: kBeaconRoomCurrentLineMaxLength,
+          // Code units, as the server counts the line (#343): maxLength
+          // alone counts characters, so an emoji fit here and failed there.
+          inputFormatters: const [
+            CodeUnitLengthLimitingTextInputFormatter(
+              kBeaconRoomCurrentLineMaxLength,
+            ),
+          ],
+          buildCounter:
+              (
+                context, {
+                required currentLength,
+                required isFocused,
+                required maxLength,
+              }) => Text(
+                '${_controller.text.length}/$maxLength',
+                style: TenturaText.withTabular(
+                  TenturaText.bodySmall(context.tt.textMuted),
+                ),
+              ),
+          maxLines: 2,
+          minLines: 1,
+          textInputAction: TextInputAction.done,
+          enabled: webSafeTextFieldEnabled(
+            targetEnabled: !_submitting,
+            hasFocus: _focusNode.hasFocus,
+          ),
+          autofocus: true,
         ),
       ),
     );

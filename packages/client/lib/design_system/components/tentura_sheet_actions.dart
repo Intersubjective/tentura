@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import 'package:tentura/ui/widget/one_node_button.dart';
+
+import '../tentura_theme.dart';
 import '../tentura_tokens.dart';
 
 /// Footer for sheets and dialogs that end in a decision: a quiet Cancel text
@@ -14,6 +17,7 @@ class TenturaSheetActions extends StatelessWidget {
     this.cancelLabel,
     this.onCancel,
     this.primaryKey,
+    this.primaryIdentifier,
     this.destructive = false,
     super.key,
   });
@@ -27,34 +31,53 @@ class TenturaSheetActions extends StatelessWidget {
   final VoidCallback? onCancel;
   final Key? primaryKey;
 
+  /// Exposes the label, action, and identifier on a single semantics node.
+  final String? primaryIdentifier;
+
   /// Paints the primary button in the error role (decline, delete, remove).
   final bool destructive;
 
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
-    final scheme = Theme.of(context).colorScheme;
     final cancel = cancelLabel;
-    return Row(
-      children: [
-        if (cancel != null) ...[
-          TextButton(onPressed: onCancel, child: Text(cancel)),
-          SizedBox(width: tt.rowGap),
-        ],
-        Expanded(
-          child: FilledButton(
-            key: primaryKey,
-            onPressed: onPrimary,
-            style: destructive
-                ? FilledButton.styleFrom(
-                    backgroundColor: scheme.error,
-                    foregroundColor: scheme.onError,
-                  )
-                : null,
-            child: Text(primaryLabel),
+    final identifier = primaryIdentifier;
+    final primary = FilledButton(
+      key: primaryKey,
+      onPressed: onPrimary,
+      style: destructive ? TenturaButtonStyles.destructive(context) : null,
+      child: Text(primaryLabel),
+    );
+    return LayoutBuilder(
+      builder: (_, constraints) => Row(
+        children: [
+          if (cancel != null) ...[
+            // Keep the quiet action compact, but bound long translations so
+            // the primary always has the larger share of the row.
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: (constraints.maxWidth - tt.rowGap) / 3,
+              ),
+              child: TextButton(
+                onPressed: onCancel,
+                child: Text(cancel, textAlign: TextAlign.center),
+              ),
+            ),
+            SizedBox(width: tt.rowGap),
+          ],
+          Expanded(
+            child: identifier == null
+                ? primary
+                : OneNodeButton(
+                    identifier: identifier,
+                    enabled: onPrimary != null,
+                    label: primaryLabel,
+                    onTap: onPrimary,
+                    child: primary,
+                  ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

@@ -187,6 +187,48 @@ part 'm0372.dart';
 part 'm0373.dart';
 part 'm0374.dart';
 part 'm0375.dart';
+part 'm0376.dart';
+part 'm0377.dart';
+part 'm0378.dart';
+part 'm0379.dart';
+part 'm0380.dart';
+part 'm0381.dart';
+part 'm0382.dart';
+part 'm0383.dart';
+part 'm0384.dart';
+part 'm0385.dart';
+part 'm0386.dart';
+part 'm0387.dart';
+part 'm0388.dart';
+part 'm0389.dart';
+part 'm0390.dart';
+part 'm0391.dart';
+part 'm0392.dart';
+part 'm0393.dart';
+part 'm0394.dart';
+part 'm0395.dart';
+part 'm0396.dart';
+part 'm0397.dart';
+part 'm0398.dart';
+part 'm0399.dart';
+part 'm0400.dart';
+part 'm0401.dart';
+part 'm0402.dart';
+part 'm0403.dart';
+part 'm0404.dart';
+part 'm0405.dart';
+part 'm0406.dart';
+part 'm0407.dart';
+part 'm0408.dart';
+part 'm0409.dart';
+part 'm0410.dart';
+part 'm0411.dart';
+part 'm0412.dart';
+part 'm0413.dart';
+part 'm0414.dart';
+part 'm0415.dart';
+part 'm0416.dart';
+part 'm0417.dart';
 
 /// `m0193` is a squashed baseline, not an ordinary migration: it is a generated
 /// `pg_dump` of the schema that `m0001`…`m0192` (plus the out-of-band `0161a`
@@ -395,6 +437,48 @@ final _allMigrations = <Migration>[
   m0373,
   m0374,
   m0375,
+  m0376,
+  m0377,
+  m0378,
+  m0379,
+  m0380,
+  m0381,
+  m0382,
+  m0383,
+  m0384,
+  m0385,
+  m0386,
+  m0387,
+  m0388,
+  m0389,
+  m0390,
+  m0391,
+  m0392,
+  m0393,
+  m0394,
+  m0395,
+  m0396,
+  m0397,
+  m0398,
+  m0399,
+  m0400,
+  m0401,
+  m0402,
+  m0403,
+  m0404,
+  m0405,
+  m0406,
+  m0407,
+  m0408,
+  m0409,
+  m0410,
+  m0411,
+  m0412,
+  m0413,
+  m0414,
+  m0415,
+  m0416,
+  m0417,
 ];
 
 /// Test inventory in the exact order passed to migrant.

@@ -5,13 +5,17 @@ import 'package:flutter/material.dart';
 import 'package:get_it/get_it.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
+import 'package:tentura/consts.dart';
+import 'package:tentura/domain/entity/beacon_room_consts.dart';
 import 'package:tentura/domain/entity/coordination_item.dart';
-import 'package:tentura/features/beacon/ui/dialog/beacon_delete_dialog.dart';
+import 'package:tentura/domain/entity/coordination_participant_profile.dart';
+import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/beacon/ui/util/beacon_delete_ui.dart';
 import 'package:tentura/features/beacon/ui/util/beacon_lifecycle_ui.dart';
 import 'package:tentura/features/beacon/ui/util/beacon_lineage_overflow_actions.dart';
 import 'package:tentura/features/beacon/ui/widget/beacon_overflow_menu.dart';
 import 'package:tentura/features/beacon_threads/ui/bloc/room_cubit.dart';
+import 'package:tentura/features/beacon_plan/domain/entity/beacon_plan.dart';
 import 'package:tentura/features/beacon_plan/ui/bloc/plan_cubit.dart';
 import 'package:tentura/features/beacon_plan/ui/widget/beacon_plan_page.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/beacon_room_body.dart'
@@ -23,7 +27,7 @@ import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_cubit.dart';
 import 'package:tentura/features/beacon_view/ui/dialog/help_offer_message_dialog.dart';
 import 'package:tentura/features/beacon_view/ui/dialog/decline_remaining_offers_flow.dart';
 import 'package:tentura/features/beacon_view/ui/util/beacon_closure_readiness.dart';
-import 'package:tentura/features/beacon_view/ui/util/help_offer_types_wire.dart';
+import 'package:tentura/features/beacon_view/ui/dialog/beacon_view_offer_help_flow.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_view_forward_overflow.dart';
 import 'package:tentura/features/inbox/domain/enum.dart';
 import 'package:tentura/features/inbox/ui/widget/rejection_dialog.dart';
@@ -32,63 +36,14 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/navigation/app_navigator.dart';
 import 'package:tentura/ui/presenter/beacon_phase_presenter.dart';
+import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
+import 'package:tentura/features/people_tags/ui/widget/tag_editor_dialog.dart';
+import 'package:tentura/ui/util/ui_utils.dart';
 
 import 'beacon_hud_author_confirm_sheets.dart';
 import 'package:tentura/ui/beacon/beacon_surface.dart';
 import 'package:tentura/features/beacon/ui/sheet/beacon_close_confirm_sheet.dart'
     show showBeaconCloseConfirmSheet;
-
-/// Initial help offer dialog + [BeaconViewCubit.offerHelp].
-Future<void> beaconViewRunInitialHelpOfferDialog(
-  BuildContext context,
-  BeaconViewCubit cubit,
-  L10n l10n,
-) async {
-  if (!context.mounted) return;
-  final useOfferHelpAnyway =
-      cubit.state.beacon.status == BeaconStatus.enoughHelp;
-  final outcome = await HelpOfferMessageDialog.show(
-    context,
-    title: useOfferHelpAnyway
-        ? l10n.dialogOfferHelpAnywayTitle
-        : l10n.dialogOfferHelpTitle,
-    hintText: l10n.hintOfferHelpMessage,
-    showHelpTypeChips: true,
-    automaticSlugs: cubit.state.beacon.needs,
-  );
-  if (outcome != null && context.mounted) {
-    await cubit.offerHelp(
-      message: outcome.message,
-      helpTypes: outcome.helpTypesWire,
-    );
-  }
-}
-
-/// Edit active help offer dialog + [BeaconViewCubit.offerHelp].
-Future<void> beaconViewRunEditHelpOfferDialog(
-  BuildContext context,
-  BeaconViewCubit cubit,
-  L10n l10n,
-) async {
-  if (!context.mounted) return;
-  final offer = cubit.state.myActiveHelpOffer;
-  if (offer == null) return;
-  final outcome = await HelpOfferMessageDialog.show(
-    context,
-    title: l10n.beaconHeaderUpdateHelpOffer,
-    hintText: l10n.hintOfferHelpMessage,
-    initialText: offer.message,
-    showHelpTypeChips: true,
-    initialHelpTypeSlugs: helpOfferStoredHelpTypeSlugs(offer.helpType),
-    automaticSlugs: cubit.state.beacon.needs,
-  );
-  if (outcome != null && context.mounted) {
-    await cubit.offerHelp(
-      message: outcome.message,
-      helpTypes: normalizeOfferHelpTypesWire(outcome.helpTypesWire),
-    );
-  }
-}
 
 /// Withdraw dialog (reason required) + [BeaconViewCubit.withdraw]; shared by
 /// More actions and the showcase's "Withdraw offer" (#527).
@@ -167,46 +122,31 @@ String beaconViewRoomAppBarTooltip(BeaconViewState state, L10n l10n) {
 Future<void> beaconViewRunAuthorCloseSheet({
   required BuildContext context,
   required BeaconViewCubit cubit,
-  required L10n l10n,
-  required void Function() onOpenPeopleTab,
-  required void Function() onOpenGeneralThread,
+  VoidCallback? onOpenPeopleTab,
+  VoidCallback? onOpenGeneralThread,
 }) async {
-  if (!context.mounted) return;
-  if (!closeReviewWindowExpectationKnown(cubit.state)) return;
-  var summary = buildClosureConfirmationSummary(cubit.state);
-
-  Future<bool> attemptClose(bool expected) async {
-    final result = await cubit.closeBeacon(
-      expectedRequiresReviewWindow: expected,
-    );
-    if (!context.mounted || result == null) return false;
-    if (result.branchMismatch) {
-      if (!context.mounted) return false;
-      summary = buildClosureConfirmationSummary(cubit.state);
-      return showBeaconCloseConfirmSheet(
-        context: context,
-        summary: summary,
-        isLoading: cubit.state.isLoading,
-        onCloseBeacon: attemptClose,
-        onOpenPeople: onOpenPeopleTab,
-        onResolveRoom: cubit.state.canNavigateBeaconRoom
-            ? onOpenGeneralThread
-            : null,
-      );
-    }
-    return true;
+  if (!context.mounted || !closeReviewWindowExpectationKnown(cubit.state)) {
+    return;
   }
 
-  await showBeaconCloseConfirmSheet(
+  Future<bool> confirm() => showBeaconCloseConfirmSheet(
     context: context,
-    summary: summary,
+    summary: buildClosureConfirmationSummary(cubit.state),
     isLoading: cubit.state.isLoading,
-    onCloseBeacon: attemptClose,
-    onOpenPeople: onOpenPeopleTab,
+    onCloseBeacon: (expected) async {
+      final result = await cubit.closeBeacon(
+        expectedRequiresReviewWindow: expected,
+      );
+      if (!context.mounted || result == null) return false;
+      return result.branchMismatch ? confirm() : true;
+    },
+    onOpenPeople: onOpenPeopleTab ?? () {},
     onResolveRoom: cubit.state.canNavigateBeaconRoom
         ? onOpenGeneralThread
         : null,
   );
+
+  await confirm();
 }
 
 Future<void> beaconViewHandleAuthorHudAction({
@@ -255,7 +195,6 @@ Future<void> beaconViewHandleAuthorHudAction({
       await beaconViewRunAuthorCloseSheet(
         context: context,
         cubit: cubit,
-        l10n: l10n,
         onOpenPeopleTab: onOpenPeopleTab,
         onOpenGeneralThread: onOpenGeneralThread,
       );
@@ -335,6 +274,15 @@ VoidCallback? beaconViewRoomUpdatePlanAction({
       unawaited(showBeaconRoomUpdatePlanSheet(context, roomCubit, l10n));
 }
 
+/// Overflow «Update plan» only when the Request already has plan steps (#1632).
+VoidCallback? beaconViewOverflowUpdatePlanAction({
+  required VoidCallback? roomUpdatePlanAction,
+  required BeaconPlan? plan,
+}) {
+  if (roomUpdatePlanAction == null) return null;
+  return beaconPlanHasSteps(plan) ? roomUpdatePlanAction : null;
+}
+
 Widget beaconViewAppBarOverflow({
   required BuildContext context,
   required BeaconViewState state,
@@ -353,6 +301,7 @@ Widget beaconViewAppBarOverflow({
   /// Expanded split (#168): a single header ⋮ serves both the request pane
   /// and the discussion pane, so it carries both action sets.
   bool combineSplitPanes = false,
+  bool peopleTagsEnabled = kPeopleTagsEnabled,
 }) {
   Widget menu({VoidCallback? onAddPlan}) => _beaconViewAppBarOverflowMenu(
     context: context,
@@ -368,6 +317,9 @@ Widget beaconViewAppBarOverflow({
     onPreviewAsOthers: onPreviewAsOthers,
     combineSplitPanes: combineSplitPanes,
     onAddPlan: onAddPlan,
+    onTagParticipants: peopleTagsEnabled
+        ? _tagParticipantsAction(context, state, cubit)
+        : null,
   );
 
   // #546: a Request without a plan step has no Plan tab; an editor of the
@@ -390,7 +342,8 @@ Widget beaconViewAppBarOverflow({
     builder: (context, beaconState) => BlocBuilder<PlanCubit, PlanState>(
       bloc: planCubit,
       buildWhen: (p, c) =>
-          canAddPlan(beaconState, p) != canAddPlan(beaconState, c),
+          canAddPlan(beaconState, p) != canAddPlan(beaconState, c) ||
+          beaconPlanHasSteps(p.plan) != beaconPlanHasSteps(c.plan),
       builder: (context, planState) => menu(
         onAddPlan: canAddPlan(beaconState, planState)
             ? () => pages.open(BeaconPlanPage.edit)
@@ -414,6 +367,7 @@ Widget _beaconViewAppBarOverflowMenu({
   required VoidCallback? onPreviewAsOthers,
   required bool combineSplitPanes,
   required VoidCallback? onAddPlan,
+  required Future<void> Function()? onTagParticipants,
 }) {
   final b = state.beacon;
   final beaconId = b.id;
@@ -431,10 +385,13 @@ Widget _beaconViewAppBarOverflowMenu({
     onSaved: onItemsTabRefresh,
     inRoomSurface: showRoomActions,
   );
-  final onUpdatePlan = beaconViewRoomUpdatePlanAction(
-    context: context,
-    roomCubit: roomCubit,
-    inRoomSurface: showRoomActions,
+  final onUpdatePlan = beaconViewOverflowUpdatePlanAction(
+    roomUpdatePlanAction: beaconViewRoomUpdatePlanAction(
+      context: context,
+      roomCubit: roomCubit,
+      inRoomSurface: showRoomActions,
+    ),
+    plan: planCubit?.state.plan,
   );
   // Overflow is only mounted when request content is loaded (see call sites).
   final onForward = beaconViewForwardOverflowAction(
@@ -448,6 +405,10 @@ Widget _beaconViewAppBarOverflowMenu({
   );
 
   if (state.isBeaconMine) {
+    final deleteBlocked = beaconDeleteBlockedByCommitters(
+      b,
+      serverCanDelete: state.displayStatus?.canDelete,
+    );
     return BeaconOverflowMenu(
       beacon: b,
       onRequestStatus:
@@ -459,6 +420,13 @@ Widget _beaconViewAppBarOverflowMenu({
               if (!context.mounted) return;
               await onAuthorManageStatus();
             }
+          : null,
+      closeActionLabel: l10n.requestCloseAction,
+      onCloseBeacon:
+          showBeaconManagementOverflow &&
+              closeHardGate(state) &&
+              closeReviewWindowExpectationKnown(state)
+          ? () => beaconViewRunAuthorCloseSheet(context: context, cubit: cubit)
           : null,
       onActivityLog: onActivityLog,
       onPreviewAsOthers: showBeaconManagementOverflow
@@ -483,17 +451,17 @@ Widget _beaconViewAppBarOverflowMenu({
       onUpdatePlan: onUpdatePlan,
       onAddPlan: onAddPlan,
       onForward: onForward,
-      onDelete: showBeaconManagementOverflow
+      onTagParticipants: onTagParticipants,
+      onArchive: showBeaconManagementOverflow && deleteBlocked
+          ? () => archiveBeaconFromDetail(beaconId)
+          : null,
+      onDelete: showBeaconManagementOverflow && !deleteBlocked
           ? () async {
               if (!context.mounted) return;
-              if (await BeaconDeleteDialog.show(
+              if (await confirmBeaconDelete(
                     context,
                     status: b.status,
-                    hasEverHadCommitter: beaconDeleteBlockedByCommitters(
-                      b,
-                      serverCanDelete: state.displayStatus?.canDelete,
-                    ),
-                    onArchive: () => archiveBeaconFromDetail(beaconId),
+                    hasEverHadCommitter: false,
                   ) ??
                   false) {
                 if (!context.mounted) return;
@@ -522,12 +490,10 @@ Widget _beaconViewAppBarOverflowMenu({
     onUpdatePlan: onUpdatePlan,
     onAddPlan: onAddPlan,
     onForward: onForward,
-    onOfferHelp:
-        !hideOfferHelpWithdraw &&
-            !state.isHelpOffered &&
-            b.allowsNewHelpOfferAsNonAuthor
+    onTagParticipants: onTagParticipants,
+    onOfferHelp: !hideOfferHelpWithdraw && state.canOfferHelp
         ? () async {
-            await beaconViewRunInitialHelpOfferDialog(context, cubit, l10n);
+            await beaconViewRunOfferHelpDialog(context, cubit, l10n);
           }
         : null,
     onWithdraw:
@@ -546,7 +512,9 @@ Widget _beaconViewAppBarOverflowMenu({
           }
         : null,
     onWatch:
-        !state.isHelpOffered && state.inboxStatus == InboxItemStatus.needsMe
+        !state.isBeaconMine &&
+            !state.isHelpOffered &&
+            state.inboxStatus == InboxItemStatus.needsMe
         ? () => unawaited(cubit.moveToWatching())
         : null,
     onStopWatching:
@@ -569,4 +537,64 @@ Widget _beaconViewAppBarOverflowMenu({
         : null,
     onComplaint: () => screenCubit.showComplaint(beaconId),
   );
+}
+
+Future<void> Function()? _tagParticipantsAction(
+  BuildContext context,
+  BeaconViewState state,
+  BeaconViewCubit cubit,
+) {
+  if (!PeopleTagsCase.allowsParticipantTagging(
+    viewerIsMember: state.isInsideRequest,
+    isRequest: state.beacon.isRequest,
+  )) {
+    return null;
+  }
+  return () async {
+    final peopleTags = GetIt.I<PeopleTagsCase>();
+    if (!cubit.state.roomParticipantsLoaded) {
+      await cubit.retryPeopleMembership();
+      if (!context.mounted) return;
+      if (cubit.state.membershipRead.error case final error?) {
+        showSnackBar(context, isError: true, text: error.toString());
+        return;
+      }
+    }
+    try {
+      await peopleTags.ensureLoaded();
+    } catch (error, stackTrace) {
+      if (context.mounted) {
+        showSnackBar(
+          context,
+          isError: true,
+          text: error.toString(),
+          error: error,
+          stackTrace: stackTrace,
+        );
+      }
+      return;
+    }
+    if (!context.mounted) return;
+    final current = cubit.state;
+    final author = current.beacon.author;
+    final members = <String, Profile>{if (!author.isEmpty) author.id: author};
+    for (final row in current.roomParticipants) {
+      if (row.userId.isNotEmpty &&
+          (row.role == BeaconParticipantRoleBits.steward ||
+              row.roomAccess == RoomAccessBits.admitted)) {
+        members.putIfAbsent(row.userId, () => profileForBeaconParticipant(row));
+      }
+    }
+    members.remove(current.myProfile.id);
+    await showTagEditorDialog(
+      context,
+      participantPreview: (people: members.values.toList(), tags: peopleTags),
+      onSave: (name, glyph, color) => peopleTags.createTag(
+        name: name,
+        glyph: glyph,
+        color: color,
+        fromBeaconId: current.beacon.id,
+      ),
+    );
+  };
 }

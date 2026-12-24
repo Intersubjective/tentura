@@ -12,6 +12,8 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/beacon_schedule_presenter.dart';
 import 'package:tentura/ui/util/schedule_date_format.dart';
 
+import '../../support/request_schedule_cases.dart';
+
 const _viewerOffsets = {
   'UTC': Duration.zero,
   'Europe/Amsterdam': Duration(hours: 2),
@@ -32,18 +34,33 @@ void main() {
     return;
   }
 
+  group('Request schedule display', () {
+    for (final example in requestScheduleCases) {
+      test(example.name, () {
+        final presentation = beaconSchedulePresentation(
+          beacon: example.applyTo(Beacon.empty),
+          l10n: l10n,
+          now: example.now,
+        );
+
+        expect(presentation?.visibleText, example.schedule);
+        if (example.quiet) expect(presentation?.urgent, isFalse);
+        if (example.overdue) expect(presentation?.urgent, isTrue);
+      });
+    }
+  });
+
   final now = DateTime(2026, 6, 15, 12);
 
   Beacon beacon({
     DateTime? startAt,
     DateTime? endAt,
     BeaconStatus status = BeaconStatus.open,
-  }) =>
-      Beacon.empty.copyWith(
-        startAt: startAt,
-        endAt: endAt,
-        status: status,
-      );
+  }) => Beacon.empty.copyWith(
+    startAt: startAt,
+    endAt: endAt,
+    status: status,
+  );
 
   BeaconSchedulePresentation present(Beacon b) =>
       beaconSchedulePresentation(beacon: b, l10n: l10n, now: now)!;
@@ -65,10 +82,12 @@ void main() {
     });
 
     test('upcoming window beyond threshold shows absolute range', () {
-      final p = present(beacon(
-        startAt: now.add(const Duration(days: 5)),
-        endAt: now.add(const Duration(days: 8)),
-      ));
+      final p = present(
+        beacon(
+          startAt: now.add(const Duration(days: 5)),
+          endAt: now.add(const Duration(days: 8)),
+        ),
+      );
       expect(p.visibleText, 'Jun 20 – Jun 23');
       expect(p.urgent, isFalse);
     });
@@ -87,39 +106,50 @@ void main() {
     });
 
     test('in progress with far end shows "until" absolute date', () {
-      final p = present(beacon(
-        startAt: now.subtract(const Duration(days: 1)),
-        endAt: now.add(const Duration(days: 5)),
-      ));
+      final p = present(
+        beacon(
+          startAt: now.subtract(const Duration(days: 1)),
+          endAt: now.add(const Duration(days: 5)),
+        ),
+      );
       expect(p.phase, BeaconSchedulePhase.inProgress);
       expect(p.visibleText, l10n.beaconCardScheduleUntil('Jun 20'));
       expect(p.urgent, isFalse);
     });
 
     test('in progress ending within threshold shows countdown', () {
-      final p = present(beacon(
-        startAt: now.subtract(const Duration(days: 1)),
-        endAt: now.add(const Duration(days: 2, hours: 3)),
-      ));
+      final p = present(
+        beacon(
+          startAt: now.subtract(const Duration(days: 1)),
+          endAt: now.add(const Duration(days: 2, hours: 3)),
+        ),
+      );
       expect(p.visibleText, l10n.beaconCardScheduleEndsIn('2d 3h'));
       expect(p.urgent, isFalse);
     });
 
     test('in progress without end shows "happening now"', () {
-      final p = present(beacon(startAt: now.subtract(const Duration(hours: 1))));
+      final p = present(
+        beacon(startAt: now.subtract(const Duration(hours: 1))),
+      );
       expect(p.visibleText, l10n.beaconCardScheduleHappeningNow);
       expect(p.urgent, isFalse);
     });
 
     test('finished event is quiet absolute date, never overdue', () {
-      final p = present(beacon(
-        startAt: now.subtract(const Duration(days: 5)),
-        endAt: now.subtract(const Duration(hours: 3)),
-      ));
+      final p = present(
+        beacon(
+          startAt: now.subtract(const Duration(days: 5)),
+          endAt: now.subtract(const Duration(hours: 3)),
+        ),
+      );
       expect(p.phase, BeaconSchedulePhase.finished);
       expect(p.visibleText, 'Jun 10 – Jun 15');
       expect(p.urgent, isFalse);
-      expect(p.semanticsLabel, l10n.beaconCardScheduleEndedOn('Jun 10 – Jun 15'));
+      expect(
+        p.semanticsLabel,
+        l10n.beaconCardScheduleEndedOn('Jun 10 – Jun 15'),
+      );
     });
   });
 
@@ -269,11 +299,12 @@ void _testCalendarDeadlines(L10n l10n) {
         reason: 'A timed deadline uses the viewer’s local day.',
       );
 
-      final countdown = card(request, DateTime.utc(2026, 6, 12, 21));
+      // June 16 at local midnight is the calendar deadline's cutoff.
+      final countdown = card(request, DateTime(2026, 6, 14));
       expect(countdown.visibleText, l10n.beaconCardScheduleDueIn('2d 0h'));
       expect(countdown.urgent, isFalse);
 
-      final overdue = card(request, DateTime.utc(2026, 6, 14, 22));
+      final overdue = card(request, DateTime(2026, 6, 16));
       expect(overdue.visibleText, l10n.beaconCardScheduleOverdue);
       expect(overdue.urgent, isTrue);
 

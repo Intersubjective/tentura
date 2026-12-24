@@ -15,6 +15,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
+import 'package:tentura/design_system/components/tentura_sheet_snack_bar_host.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/beacon_activity_event_consts.dart';
@@ -28,6 +29,10 @@ import 'package:tentura/features/beacon_threads/ui/widget/fact_history_sheet.dar
 import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_cubit.dart';
 import 'package:tentura/features/beacon_view/ui/util/beacon_fact_actions.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/util/ui_utils.dart';
+
+import '../../support/phone_surface.dart';
+import '../../support/remote_wire_harness.dart';
 
 import '../../ui/effect/fake_ui_effect_port.dart';
 import '../beacon_view/beacon_view_case_test_support.dart';
@@ -167,7 +172,186 @@ Future<void> _pumpSheet(
   await tester.pumpAndSettle();
 }
 
+Future<void> _withHistoryUndo(
+  WidgetTester tester,
+  Future<void> Function(L10n l10n, List<int> restored) check,
+) async {
+  final restored = <int>[];
+  final texts = ['Ключ', 'Ключ у двери'];
+  await usePhoneSurface(tester);
+  await withRemoteWire(
+    {},
+    [],
+    (remote) async {
+      final repository = BeaconFactCardRepository(remote);
+      const locale = Locale('ru');
+      await tester.pumpWidget(
+        MaterialApp(
+          scaffoldMessengerKey: snackbarKey,
+          theme: TenturaTheme.light(),
+          localizationsDelegates: L10n.localizationsDelegates,
+          supportedLocales: L10n.supportedLocales,
+          locale: locale,
+          home: TenturaResponsiveScope(
+            child: Scaffold(
+              body: Builder(
+                builder: (context) => TextButton(
+                  onPressed: () => showFactHistorySheet(
+                    context,
+                    beaconId: _kBeaconId,
+                    factCardId: _kFactCardId,
+                    baseRevisionSeq: 2,
+                    canMutate: true,
+                    repository: repository,
+                  ),
+                  child: const Text('Open history'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open history'));
+      await tester.pumpAndSettle();
+      final l10n = await L10n.delegate.load(locale);
+      await _restoreOldest(tester, l10n);
+      expect(restored, [1]);
+      expect(find.byType(FactHistorySheet), findsOneWidget);
+      await check(l10n, restored);
+    },
+    responseFor: (request) async {
+      switch (request.operationName) {
+        case 'BeaconFactCardRestore':
+          final seq = request.variables['fromSeq'] as int;
+          restored.add(seq);
+          texts.add(texts[seq - 1]);
+          return {
+            '__typename': 'mutation_root',
+            'BeaconFactCardRestore': texts.length,
+          };
+        case 'BeaconFactCardRevisions':
+          return {
+            '__typename': 'query_root',
+            'BeaconFactCardRevisions': {
+              '__typename': 'v2_BeaconFactCardRevisionsPage',
+              'nextCursor': null,
+              'entries': [
+                for (var seq = texts.length; seq >= 1; seq--)
+                  {
+                    '__typename': 'v2_BeaconFactHistoryEntryRow',
+                    'entry': 'revision',
+                    'entryKey': 'r$seq',
+                    'seq': seq,
+                    'kind': BeaconFactCardRevisionKindBits.edited,
+                    'factText': texts[seq - 1],
+                    'actorId': 'author',
+                    'actorTitle': 'Анна',
+                    'createdAt': DateTime.utc(2026, 1, seq).toIso8601String(),
+                  },
+              ],
+            },
+          };
+        default:
+          throw StateError('Unexpected operation ${request.operationName}');
+      }
+    },
+  );
+}
+
+Future<void> _restoreOldest(WidgetTester tester, L10n l10n) async {
+  final restore = find.text(l10n.beaconRoomFactHistoryRestoreAction).last;
+  await tester.ensureVisible(restore);
+  await tester.tap(restore);
+  await tester.pumpAndSettle();
+}
+
+Finder get _sheetSnackBar => find.descendant(
+  of: find.byType(TenturaSheetSnackBarHost),
+  matching: find.byType(SnackBar),
+);
+
 void main() {
+  group('Fact history undo feedback', () {
+    testWidgets(
+      'a tappable bar in the open sheet restores the prior head once',
+      (tester) => _withHistoryUndo(tester, (l10n, restored) async {
+        expect(_sheetSnackBar, findsOneWidget);
+        expect(find.byType(SnackBar), findsOneWidget);
+        expect(
+          ScaffoldMessenger.of(tester.element(_sheetSnackBar)),
+          isNot(same(snackbarKey.currentState)),
+        );
+        expect(
+          tester.widget<TenturaSheetBody>(find.byType(TenturaSheetBody)).footer,
+          isNull,
+        );
+        final confirmation = find.text(
+          l10n.beaconRoomFactHistoryRestoredSnackbar,
+          findRichText: true,
+        );
+        expect(
+          find.descendant(of: _sheetSnackBar, matching: confirmation),
+          findsOneWidget,
+        );
+        final undo = find.descendant(
+          of: _sheetSnackBar,
+          matching: find.widgetWithText(
+            SnackBarAction,
+            l10n.beaconRoomFactHistoryUndo,
+          ),
+        );
+        expect(undo.hitTestable(), findsOneWidget);
+        await tester.tap(undo);
+        await tester.tap(undo);
+        await tester.pumpAndSettle();
+        expect(restored, [1, 2]);
+        expect(find.byType(FactHistorySheet), findsOneWidget);
+      }),
+    );
+
+    testWidgets(
+      'restore feedback expires without restoring another revision',
+      (tester) => _withHistoryUndo(tester, (l10n, restored) async {
+        final confirmation = find.text(
+          l10n.beaconRoomFactHistoryRestoredSnackbar,
+          findRichText: true,
+        );
+        await tester.pump(const Duration(milliseconds: 5100));
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.pump(const Duration(milliseconds: 4500));
+        expect(confirmation, findsOneWidget);
+        await tester.pump(const Duration(milliseconds: 200));
+        await tester.pumpAndSettle();
+        expect(confirmation, findsNothing);
+        expect(restored, [1]);
+        expect(find.byType(FactHistorySheet), findsOneWidget);
+      }),
+    );
+
+    testWidgets(
+      'a second restore replaces the first Undo bar',
+      (tester) => _withHistoryUndo(tester, (l10n, restored) async {
+        await tester.pump(const Duration(seconds: 6));
+        final priorHead = find
+            .text(l10n.beaconRoomFactHistoryRestoreAction)
+            .first;
+        await tester.ensureVisible(priorHead);
+        await tester.pump();
+        await tester.tap(priorHead);
+        await tester.pumpAndSettle();
+        expect(restored, [1, 2]);
+        await tester.pump(const Duration(seconds: 5));
+        expect(_sheetSnackBar, findsOneWidget);
+        expect(find.byType(SnackBar), findsOneWidget);
+        expect(find.text(l10n.beaconRoomFactHistoryUndo), findsOneWidget);
+        await tester.pump(const Duration(milliseconds: 5100));
+        await tester.pumpAndSettle();
+        expect(find.byType(SnackBar), findsNothing);
+        expect(restored, [1, 2]);
+      }),
+    );
+  });
+
   group('FactHistorySheet layout (tentura-617.31)', () {
     testWidgets('entries render newest first', (tester) async {
       // Each row's body is diffed against the entry below it (plan §3), so
@@ -529,7 +713,7 @@ void main() {
 
     testWidgets(
       'tapping it calls restore without a confirm dialog, shows an '
-      'in-sheet Undo banner, then Undo restores the previous head text',
+      'in-sheet Undo snackbar, then Undo restores the previous head text',
       (tester) async {
         // Distinct, single-token bodies (no shared words) so a wordDiff
         // merge between neighbouring rows can never make one marker leak
@@ -599,7 +783,7 @@ void main() {
         expect(
           find.text(l10n.beaconRoomFactHistoryRestoredSnackbar),
           findsOneWidget,
-          reason: 'successful restore shows an in-sheet Undo banner',
+          reason: 'successful restore shows an in-sheet Undo snackbar',
         );
         expect(find.text('Undo'), findsOneWidget);
 
@@ -608,7 +792,8 @@ void main() {
             .evaluate()
             .length;
 
-        await tester.tap(find.text('Undo'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(SnackBarAction, 'Undo'));
         await tester.pump();
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 100));
@@ -631,14 +816,8 @@ void main() {
         );
         expect(
           repo.restoreCalls[1].baseRevisionSeq,
-          5,
-          reason:
-              'FactHistoryCubit fixes baseRevisionSeq at construction and '
-              'never refetches it (binding convention: "do not inject '
-              'RoomCubit or refetch baseRevisionSeq after open"). Both '
-              'the initial restore and Undo go through the same cubit '
-              'instance and so must carry the same fixed value (5), '
-              'never the seq returned by the first restore (6).',
+          6,
+          reason: 'Undo must use the revision committed by the first restore.',
         );
 
         // Prove Undo's reload actually renders the previous head's text

@@ -3,6 +3,7 @@ import 'package:injectable/injectable.dart';
 import 'package:tentura_server/domain/port/vote_user_friendship_lookup_port.dart';
 
 import '../database/tentura_db.dart';
+import 'presence_social_grant.dart';
 
 /// Batch-friendly reciprocal positive `vote_user` edges (strict mutual subscribe).
 @LazySingleton(as: VoteUserFriendshipLookupPort)
@@ -56,13 +57,11 @@ class VoteUserFriendshipLookup implements VoteUserFriendshipLookupPort {
   Future<Set<String>> reciprocalPositivePeerIds({
     required String viewerId,
     required Iterable<String> peerIds,
-  }) async {
-    final directional = await directionalPositiveTrustPeerIds(
-      viewerId: viewerId,
-      peerIds: peerIds,
-    );
-    return directional.viewerTrusts.intersection(directional.trustsViewer);
-  }
+  }) => PresenceSocialGrant.friendship.matchingPeers(
+    _database,
+    viewerId,
+    peerIds,
+  );
 
   @override
   Future<bool> isReciprocalSubscribe({

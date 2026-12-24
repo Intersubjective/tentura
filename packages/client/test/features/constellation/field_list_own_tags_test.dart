@@ -19,6 +19,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/constellation_field_wire_fixture.dart';
 import '../../support/constellation_store_fixture.dart';
+import '../../support/count_badge_expectations.dart';
 import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
@@ -45,6 +46,8 @@ Finder _section(String id) =>
 Finder _inside(Finder parent, Finder child) =>
     find.descendant(of: parent, matching: child);
 Finder _textIn(Finder parent, String text) => _inside(parent, find.text(text));
+Finder _countIn(Finder header, String title, String count) =>
+    _inside(header, sectionHeaderCountBadge(title, count));
 Finder _fieldChip(_Tag tag) =>
     _textIn(find.byType(ConstellationTagRow), tag.name);
 
@@ -112,9 +115,10 @@ void main() {
           {
             'tag name inside the tagged row': taggedLabel,
             'untagged placeholder rows while filtered': untaggedWhileFiltered,
-            'rendered tag section count': _textIn(
+            'rendered tag section count': _countIn(
               header,
-              'QA1367 · 1',
+              'QA1367',
+              '1',
             ).evaluate().length,
             'tagged row between its header and the next section': _isBetween(
               tester,
@@ -191,7 +195,7 @@ void main() {
           expect(_placeholder(_anna), findsOneWidget);
           expect(
             (
-              count: _textIn(header, 'QA1367 · 2').evaluate().length,
+              count: _countIn(header, 'QA1367', '2').evaluate().length,
               accountInSection: _isBetween(tester, _accountRow, header, next),
               placeholderInSection: _isBetween(
                 tester,
@@ -231,7 +235,7 @@ void main() {
         ).constellationListWithoutOwnTags.toUpperCase();
         expect(
           (
-            count: _textIn(header, '$label · 2').evaluate().length,
+            count: _countIn(header, label, '2').evaluate().length,
             accountUnderHeader: _isBelow(tester, _accountRow, header),
             untaggedUnderHeader: _isBelow(tester, boris, header),
             taggedAboveHeader:
@@ -267,8 +271,8 @@ void main() {
           expect(anna, findsNWidgets(2));
           final first = _section(_neighbours.id);
           final second = _section(_garden.id);
-          expect(_textIn(first, 'QA1367 · 1'), findsOneWidget);
-          expect(_textIn(second, 'САД · 1'), findsOneWidget);
+          expect(_countIn(first, 'QA1367', '1'), findsOneWidget);
+          expect(_countIn(second, 'САД', '1'), findsOneWidget);
           expect(_isBetween(tester, anna.at(0), first, second), isTrue);
           expect(
             _isBetween(tester, anna.at(1), second, _section('none')),
@@ -346,7 +350,10 @@ void main() {
       ),
       () async {
         await _group(tester);
-        expect(_textIn(_section(_neighbours.id), 'QA1367 · 1'), findsOneWidget);
+        expect(
+          _countIn(_section(_neighbours.id), 'QA1367', '1'),
+          findsOneWidget,
+        );
         expect(_section(_unused.id), findsNothing);
       },
     );

@@ -10,7 +10,7 @@ void main() {
     for (final package in ['packages/client', 'packages/server']) {
       test(
         '$package rejects failed setup and excess violations '
-        'while accepting healthy zero-count runs',
+        'while accepting healthy at-baseline runs',
         () async {
           final repoRoot = Directory('../..').absolute;
           final result = await Process.run(

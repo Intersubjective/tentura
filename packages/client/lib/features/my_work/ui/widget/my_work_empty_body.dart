@@ -5,40 +5,28 @@ import 'package:tentura/design_system/tentura_window_class.dart';
 import 'package:tentura/design_system/components/tentura_text_action.dart';
 import 'package:tentura/features/my_work/domain/entity/my_work_filter.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
-import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 
 /// Empty My Desk body — callback-only; parent owns navigation.
 class MyWorkEmptyBody extends StatelessWidget {
   const MyWorkEmptyBody({
     required this.filter,
-    required this.draftCount,
-    required this.archivedCountHint,
     required this.onCreateBeacon,
     required this.onOpenInbox,
+    required this.onBrowsePosts,
     required this.onOpenConstellation,
-    required this.onShowDrafts,
-    required this.onShowArchived,
     this.inboxNeedsMeCount = 0,
     this.inboxLoadComplete = false,
     super.key,
   });
 
   final MyWorkFilter filter;
-  final int draftCount;
-  final int archivedCountHint;
   final int inboxNeedsMeCount;
   final bool inboxLoadComplete;
   final VoidCallback onCreateBeacon;
   final VoidCallback onOpenInbox;
+  final VoidCallback onBrowsePosts;
   final VoidCallback onOpenConstellation;
-  final VoidCallback onShowDrafts;
-  final VoidCallback onShowArchived;
-
-  bool get _showShortcuts =>
-      filter != MyWorkFilter.archived &&
-      filter != MyWorkFilter.drafts &&
-      (draftCount > 0 || archivedCountHint > 0);
 
   bool get _inboxPrimary =>
       filter == MyWorkFilter.active &&
@@ -135,16 +123,10 @@ class MyWorkEmptyBody extends StatelessWidget {
                   ),
                   const SizedBox(height: kSpacingSmall),
                   TenturaTextAction(
-                    label: l10n.myWorkEmptyActiveInboxCta,
-                    onPressed: onOpenInbox,
+                    label: l10n.myWorkEmptyBrowsePosts,
+                    onPressed: onBrowsePosts,
                   ),
                 ],
-                const SizedBox(height: kSpacingSmall),
-                TenturaTextAction(
-                  key: TestIds.key(TestIds.myWorkFindWaysToHelp),
-                  label: l10n.constellationFindWaysToHelp,
-                  onPressed: onOpenConstellation,
-                ),
               ],
               if (body != null) ...[
                 const SizedBox(height: kSpacingSmall),
@@ -168,23 +150,6 @@ class MyWorkEmptyBody extends StatelessWidget {
                     label: Text(l10n.myWorkEmptyGoToFieldCta),
                     onPressed: onOpenConstellation,
                   ),
-              ],
-              if (_showShortcuts) ...[
-                if (!isActive) const SizedBox(height: kSpacingSmall),
-                if (draftCount > 0) ...[
-                  const SizedBox(height: kSpacingSmall),
-                  TenturaTextAction(
-                    label: l10n.myWorkEmptyDraftsShortcut(draftCount),
-                    onPressed: onShowDrafts,
-                  ),
-                ],
-                if (archivedCountHint > 0) ...[
-                  const SizedBox(height: kSpacingSmall),
-                  TenturaTextAction(
-                    label: l10n.myWorkEmptyArchiveShortcut(archivedCountHint),
-                    onPressed: onShowArchived,
-                  ),
-                ],
               ],
             ],
           ),

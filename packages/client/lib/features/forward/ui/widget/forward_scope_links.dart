@@ -32,12 +32,14 @@ class ForwardScopeLinks extends StatelessWidget {
   /// so a large system text scale cannot RenderFlex-overflow past the
   /// [SliverPersistentHeader] extent into the first list row's hit targets.
   static double preferredHeight(TenturaTokens tt, TextScaler textScaler) {
-    // Dominant span in the tab label is bodySmall (13 @ height 1.35).
-    const bodySmallFontSize = 13.0;
-    const bodySmallHeight = 1.35;
-    final lineHeight = textScaler.scale(bodySmallFontSize * bodySmallHeight);
-    final contentHeight =
-        2 * tt.rowGap + lineHeight + tt.iconTextGap + 2;
+    final painter = TextPainter(
+      text: TextSpan(style: TenturaText.meta(tt.textMuted)),
+      textDirection: TextDirection.ltr,
+      textScaler: textScaler,
+    );
+    final lineHeight = painter.preferredLineHeight.ceilToDouble();
+    painter.dispose();
+    final contentHeight = 2 * tt.rowGap + lineHeight + tt.iconTextGap + 2;
     return math.max(tt.buttonHeight, contentHeight);
   }
 

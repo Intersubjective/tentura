@@ -6,3 +6,13 @@ abstract class UnsavedChangesGuardPort {
   /// Clears all owners; for widget/integration test teardown only.
   void resetForTest();
 }
+
+/// Draft editors decide whether a browser history transition may remove them.
+abstract interface class DraftRouteLeaveGuard {
+  /// [save] returns true if the editor can leave after saving or discarding.
+  void setDraftRouteSave(Object owner, Future<bool> Function()? save);
+
+  /// Null when no draft editor needs to decide. Otherwise resolves to whether
+  /// the transition can proceed.
+  Future<bool>? saveBeforeDraftRouteLeave();
+}

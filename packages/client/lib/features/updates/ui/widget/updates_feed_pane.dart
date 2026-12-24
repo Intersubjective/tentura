@@ -7,6 +7,7 @@ import 'package:tentura/domain/attention/attention_dismissible_membership.dart';
 import 'package:tentura/domain/attention/entity/attention_feed.dart';
 import 'package:tentura/domain/attention/entity/attention_summary.dart';
 import 'package:tentura/domain/attention/entity/attention_receipt.dart';
+import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/updates/domain/entity/prompt_projection.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/features/updates/forward_helped_receipt_copy.dart';
@@ -22,8 +23,8 @@ import 'invite_accepted_receipt_card.dart';
 import 'trust_change_receipt_card.dart';
 import 'prompt_batch_sheet.dart';
 import 'updates_day_groups.dart';
+import 'updates_feed_day_header.dart';
 import 'updates_feed_app_bar.dart';
-import 'updates_feed_search_field.dart';
 import 'updates_receipt_card.dart';
 import 'updates_refresh_error_banner.dart';
 
@@ -202,11 +203,13 @@ class _UpdatesFeedPaneState extends State<UpdatesFeedPane>
             ),
           ),
         if (showSearchField)
-          UpdatesFeedSearchField(
-            controller: _searchController,
-            hintText: l10n.updatesSearchHint,
-            onChanged: _onSearchChanged,
-            onClear: _clearSearch,
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: tt.screenHPadding),
+            child: TenturaSearchField(
+              controller: _searchController,
+              hintText: l10n.updatesSearchHint,
+              onChanged: _onSearchChanged,
+            ),
           ),
         if (widget.showViewControl && widget.offeredViews.length > 1)
           BlocBuilder<UpdatesFeedCubit, UpdatesFeedState>(
@@ -259,7 +262,8 @@ class _UpdatesFeedPaneState extends State<UpdatesFeedPane>
                 return _EmptyUpdates(
                   view: state.view,
                   searchText: state.searchText,
-                  onClearSearch: _clearSearch,
+                  onClearSearch: () =>
+                      _clearSearch(searchVisible: showSearchField),
                 );
               }
               final chronologicalItems = state.items
@@ -299,7 +303,8 @@ class _UpdatesFeedPaneState extends State<UpdatesFeedPane>
                     if (placement.collapsedCount >= 3)
                       SliverToBoxAdapter(
                         child: UpdatesCollapsedInvitePromptRow(
-                          count: placement.collapsedCount,
+                          receipts: placement.collapsedReceipts,
+                          actors: state.actors,
                           onOpenBatch: () => unawaited(
                             PromptBatchSheet.show(
                               context: context,
@@ -326,26 +331,9 @@ class _UpdatesFeedPaneState extends State<UpdatesFeedPane>
   }
 
   Widget _cellWidget(BuildContext context, UpdatesFeedCell cell) {
-    final l10n = L10n.of(context)!;
     switch (cell.kind) {
       case UpdatesFeedCellKind.header:
-        return Padding(
-          padding: EdgeInsets.fromLTRB(
-            context.tt.listRowPadding.left,
-            context.tt.rowGap,
-            context.tt.listRowPadding.right,
-            context.tt.tightGap,
-          ),
-          child: Text(
-            updatesDayHeaderLabel(
-              day: cell.day!,
-              now: DateTime.now(),
-              l10n: l10n,
-              locale: Localizations.localeOf(context),
-            ).toUpperCase(),
-            style: TenturaText.typeLabel(context.tt.textFaint),
-          ),
-        );
+        return UpdatesFeedDayHeader(day: cell.day!);
       case UpdatesFeedCellKind.loadMore:
         return const UpdatesLoadMoreIndicator();
       case UpdatesFeedCellKind.row:
@@ -449,9 +437,11 @@ class _UpdatesFeedPaneState extends State<UpdatesFeedPane>
     );
   }
 
-  void _clearSearch() {
+  void _clearSearch({required bool searchVisible}) {
+    final wasEmpty = _searchController.text.isEmpty;
     _searchController.clear();
-    _onSearchChanged('');
+    // A visible field dispatches the change through its controller listener.
+    if (!searchVisible || wasEmpty) _onSearchChanged('');
   }
 
   void _onSearchChanged(String value) {
@@ -459,7 +449,6 @@ class _UpdatesFeedPaneState extends State<UpdatesFeedPane>
     _searchDebounce = Timer(const Duration(milliseconds: 250), () {
       if (mounted) context.read<UpdatesFeedCubit>().setSearch(value);
     });
-    setState(() {});
   }
 
   /// Explicit "Mark seen" (#336): a refusal is shown, never a silent no-op.
@@ -588,32 +577,43 @@ class UpdatesLoadMoreIndicator extends StatelessWidget {
 /// updates feed and the inbox activity stream).
 class UpdatesCollapsedInvitePromptRow extends StatelessWidget {
   const UpdatesCollapsedInvitePromptRow({
-    required this.count,
+    required this.receipts,
+    required this.actors,
     required this.onOpenBatch,
     super.key,
   });
 
-  final int count;
+  final List<AttentionReceipt> receipts;
+  final Map<String, Profile> actors;
   final VoidCallback onOpenBatch;
+
+  int get count => receipts.length;
 
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
     final l10n = L10n.of(context)!;
-    final label = l10n.activityPromptCollapsedBatch(count);
+    final title = l10n.activityPromptCollapsedTitle(count);
+    final meta = l10n.activityPromptCollapsedMeta;
+    final profiles = [
+      for (final receipt in receipts)
+        if (inviteAcceptedPromptSubjectId(receipt) case final id?)
+          actors[id] ?? Profile(id: id),
+    ];
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(
+      padding: EdgeInsetsDirectional.fromSTEB(
         tt.listRowPadding.left,
         tt.tightGap,
         tt.listRowPadding.right,
         tt.tightGap,
       ),
       child: TenturaAttentionSummaryRow(
-        label: label,
+        label: title,
+        meta: meta,
+        leading: TenturaAvatarStack(profiles: profiles),
         maxLines: 2,
-        showChevron: false,
-        semanticsLabel: label,
+        semanticsLabel: '$title, $meta',
         inkWellKey: TestIds.key(TestIds.activityPromptCollapsed),
         onTap: onOpenBatch,
       ),

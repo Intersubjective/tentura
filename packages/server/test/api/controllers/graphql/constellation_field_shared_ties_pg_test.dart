@@ -79,6 +79,38 @@ Future<void> main() async {
 
     setUp(() => fixture.reset());
 
+    test(
+      'Field peer automatic tags belong only to the requesting viewer',
+      () async {
+        await fixture._writer.execute(
+          Sql.named('''
+INSERT INTO public.vote_user (subject, object, amount, created_at, updated_at)
+VALUES (@viewer, @peer, 1, now(), now()), (@peer, @viewer, 1, now(), now())
+'''),
+          parameters: {'viewer': _viewer, 'peer': _peer},
+        );
+        // Both viewers can see the same profile. Only one trusts it. Seed the
+        // visibility cache after voting, since a vote advances its generation.
+        await fixture.cacheVisiblePeers(_peer, [_viewer, _otherOwner]);
+        Future<Object?> kindsFor(String viewer) async {
+          await fixture.cacheVisiblePeers(viewer, [_peer]);
+          final data = await fixture._graphql(viewer, '''
+query FieldPeerTags {
+  constellationField(projection: FULL) { peers { id autoTagKinds } }
+}
+''');
+          final field = data['constellationField']! as Map<String, Object?>;
+          final peers = (field['peers']! as List).cast<Map<String, Object?>>();
+          return peers.singleWhere((p) => p['id'] == _peer)['autoTagKinds'];
+        }
+
+        final mutual = await kindsFor(_viewer);
+        final unrelated = await kindsFor(_otherOwner);
+        expect(mutual, [0, 1, 2]);
+        expect(unrelated, <int>[]);
+      },
+    );
+
     group('Reporting and hiding shared Field entries', () {
       test(
         'a visible shared entry and existing complaint targets can be reported',

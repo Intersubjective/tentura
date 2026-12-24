@@ -189,6 +189,7 @@ void main() {
           expect(clock.elapsed, greaterThanOrEqualTo(_deadline));
           expect(clock.elapsed, lessThan(const Duration(seconds: 3)));
         },
+        tags: ['timing'],
       );
     }
 

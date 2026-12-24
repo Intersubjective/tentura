@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/app/di/phantom_actions.dart';
+import 'package:tentura/domain/capability/person_capability_cues.dart';
 import 'package:tentura/features/emoji/ui/widget/emoji_picker_button.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
+import 'package:tentura/features/profile_view/ui/dialog/edit_capabilities_dialog.dart';
 import 'package:tentura/features/people_tags/domain/entity/people_tags_entities.dart';
 import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
 import 'package:tentura/features/people_tags/ui/widget/person_tags_block.dart';
@@ -35,6 +37,8 @@ class PhantomContextPanel extends StatefulWidget {
     required List<({String id, String name})> Function() linkCandidates,
     required Future<void> Function() onChanged,
     required this.onClose,
+    this.ties,
+    this.onUnlink,
     VoidCallback? onSuggestTie,
     super.key,
   }) : _editable = (
@@ -53,12 +57,16 @@ class PhantomContextPanel extends StatefulWidget {
     required String status,
     required this.onClose,
     super.key,
-  }) : _editable = null,
+  }) : ties = null,
+       onUnlink = null,
+       _editable = null,
        _summary = (displayName, status);
 
   final _EditablePhantom? _editable;
   final (String, String)? _summary;
   final VoidCallback onClose;
+  final VoidCallback? onUnlink;
+  final Widget? ties;
 
   @override
   State<PhantomContextPanel> createState() => _PhantomContextPanelState();
@@ -98,58 +106,60 @@ class _PhantomContextPanelState extends State<PhantomContextPanel>
   }
 
   Future<bool> _copy(String id, {required bool rotate}) async {
+    if (rotate) {
+      final l10n = L10n.of(context)!;
+      final confirmed = await TenturaConfirmDialog.show(
+        context: context,
+        title: l10n.personPanelNewLink,
+        content: l10n.personPanelNewLinkWarning,
+        cancelLabel: l10n.buttonCancel,
+        confirmLabel: l10n.personPanelNewLink,
+      );
+      if (!mounted || confirmed != true) return false;
+    }
     await copyPhantomInviteLink(context, id: id, rotate: rotate);
     return true;
   }
 
   Future<bool> _rename(Phantom person) async {
-    final formKey = GlobalKey<FormState>();
-    String? editedName;
-    final name = await showDialog<String>(
+    final l10n = L10n.of(context)!;
+    final name = await TenturaTextPromptDialog.show<String>(
       context: context,
-      builder: (context) {
-        final l10n = L10n.of(context)!;
-        final tt = context.tt;
-        void save() {
-          final form = formKey.currentState;
-          if (form == null || !form.validate()) return;
-          form.save();
-          Navigator.of(context).pop(editedName);
-        }
-
-        return AlertDialog(
-          scrollable: true,
-          insetPadding: EdgeInsets.symmetric(
-            horizontal: tt.screenHPadding,
-            vertical: tt.sectionGap,
-          ),
-          title: Text(l10n.renameContactMenuItem),
-          content: Form(
-            key: formKey,
-            child: TextFormField(
-              initialValue: person.displayName,
-              autofocus: true,
-              decoration: InputDecoration(
-                labelText: l10n.renameContactFieldLabel,
-                errorMaxLines: 3,
-              ),
-              validator: (value) => displayNameValidator(l10n, value?.trim()),
-              onSaved: (value) => editedName = value?.trim(),
-              onFieldSubmitted: (_) => save(),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: Text(l10n.buttonCancel),
-            ),
-            FilledButton(onPressed: save, child: Text(l10n.buttonSave)),
-          ],
-        );
-      },
+      title: l10n.renameContactMenuItem,
+      initialValue: person.displayName,
+      decoration: InputDecoration(
+        labelText: l10n.renameContactFieldLabel,
+        errorMaxLines: 3,
+      ),
+      validator: (value) => displayNameValidator(l10n, value?.trim()),
+      confirmLabel: l10n.buttonSave,
+      onSubmit: (value) async => value.trim(),
     );
     if (!mounted || name == null) return false;
     return _saveIdentity(person, name: name, emoji: person.emoji);
+  }
+
+  Future<bool> _editCapabilities(Phantom person) async {
+    final labels = await PhantomActions.fetchCapabilityLabels(person.id);
+    if (!mounted || widget._editable?.person.id != person.id) return false;
+
+    var saved = false;
+    await EditCapabilitiesDialog.show(
+      context,
+      subjectId: person.id,
+      subjectName: person.displayName,
+      currentVisible: [
+        for (final slug in labels)
+          CapabilityWithSource(slug: slug, hasManualLabel: true),
+      ],
+      disclosure: L10n.of(context)!.phantomCapabilityTagsDisclosure,
+      onSave: (slugs) => PhantomActions.setCapabilityLabels(
+        phantomId: person.id,
+        slugs: slugs,
+      ),
+      onSaved: (_, _) => saved = true,
+    );
+    return saved;
   }
 
   Future<bool> _chooseEmoji(Phantom person) async {
@@ -246,55 +256,45 @@ class _PhantomContextPanelState extends State<PhantomContextPanel>
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                PrivatePersonAvatar(
-                  objectKey: person?.privateAvatarObjectKey,
-                  size: tt.avatarSize,
-                  fallback: CircleAvatar(
-                    radius: tt.avatarSize / 2,
-                    backgroundColor: theme.colorScheme.surfaceContainer,
-                    child: switch (person?.emoji) {
-                      final emoji? when emoji.isNotEmpty => Text(emoji),
-                      _ => const Icon(Icons.person_outline),
-                    },
-                  ),
-                ),
-                SizedBox(width: tt.avatarTextGap),
-                Expanded(
-                  child: Text(
-                    displayName,
-                    style: theme.textTheme.titleMedium,
-                  ),
-                ),
-                if (editable != null && person != null)
-                  PrivateAvatarActions(
-                    subject: PhantomNoteSubject(person.id),
-                    hasPhoto: person.hasPrivateAvatar,
-                    onChanged: editable.onChanged,
-                    enabled: !_busy,
-                    emojiActions: (
-                      choose: () => _run(editable, () => _chooseEmoji(person)),
-                      remove: person.emoji?.isNotEmpty ?? false
-                          ? () => _run(
-                              editable,
-                              () => _saveIdentity(
-                                person,
-                                name: person.displayName,
-                                emoji: null,
-                              ),
-                            )
-                          : null,
-                    ),
-                  ),
-                IconButton(
-                  tooltip: l10n.buttonClose,
-                  onPressed: widget.onClose,
-                  icon: const Icon(Icons.close),
-                ),
-              ],
+            TenturaSheetHeader(
+              title: displayName,
+              padding: EdgeInsets.zero,
+              leadingGap: tt.avatarTextGap,
+              leading: PrivatePersonAvatar.phantom(
+                objectKey: person?.privateAvatarObjectKey,
+                size: tt.avatarSize,
+                displayName: displayName,
+                emoji: person?.emoji,
+                backgroundColor: theme.colorScheme.surfaceContainer,
+              ),
+              trailingGap: 0,
+              trailing: editable != null && person != null
+                  ? PrivateAvatarActions(
+                      subject: PhantomNoteSubject(person.id),
+                      hasPhoto: person.hasPrivateAvatar,
+                      onChanged: editable.onChanged,
+                      enabled: !_busy,
+                      emojiActions: (
+                        choose: () =>
+                            _run(editable, () => _chooseEmoji(person)),
+                        remove: person.emoji?.isNotEmpty ?? false
+                            ? () => _run(
+                                editable,
+                                () => _saveIdentity(
+                                  person,
+                                  name: person.displayName,
+                                  emoji: null,
+                                ),
+                              )
+                            : null,
+                      ),
+                    )
+                  : null,
+              onClose: widget.onClose,
             ),
             TenturaStatusText(status, maxLines: null),
+            if (person?.inviteState == PhantomInviteState.none)
+              TenturaStatusText(l10n.personInviteNotSent, maxLines: null),
             if (editable != null) ..._details(context, editable),
           ],
         ),
@@ -308,6 +308,8 @@ class _PhantomContextPanelState extends State<PhantomContextPanel>
     final theme = Theme.of(context);
     final tt = context.tt;
     return [
+      for (final detail in [...person.emails, ...person.phones])
+        TenturaStatusText(detail, maxLines: null),
       if (person.removalRequested)
         TenturaStatusText(
           l10n.personPanelRemovalRequested,
@@ -343,11 +345,23 @@ class _PhantomContextPanelState extends State<PhantomContextPanel>
           ],
         ),
       ],
+      ?widget.ties,
       PersonNotesBlock(subject: PhantomNoteSubject(person.id)),
       SizedBox(height: tt.sectionGap),
       OutlinedButton(
         onPressed: _busy ? null : () => _run(entry, () => _rename(person)),
         child: Text(l10n.renameContactMenuItem),
+      ),
+      Row(
+        children: [
+          Expanded(child: Text(l10n.phantomCapabilityTagsHeading)),
+          TextButton(
+            onPressed: _busy
+                ? null
+                : () => _run(entry, () => _editCapabilities(person)),
+            child: Text(l10n.profileEditLabels),
+          ),
+        ],
       ),
       if (entry.onSuggestTie != null)
         OutlinedButton(
@@ -377,6 +391,11 @@ class _PhantomContextPanelState extends State<PhantomContextPanel>
         onPressed: _busy ? null : () => _run(entry, () => _link(entry)),
         child: Text(l10n.personPanelLinkExisting),
       ),
+      if (widget.onUnlink case final onUnlink?)
+        TextButton(
+          onPressed: _busy ? null : onUnlink,
+          child: Text(l10n.personLinkUnlink),
+        ),
       TextButton(
         onPressed: _busy ? null : () => _run(entry, () => _remove(person)),
         style: TextButton.styleFrom(
@@ -397,6 +416,7 @@ Future<String?> pickPersonToLink(
     context,
     title: l10n.personPanelPickExisting,
     empty: l10n.personPanelNoPeople,
+    searchHint: l10n.peopleTagsSearchPeople,
     items: people,
   );
 }

@@ -1,6 +1,7 @@
 import 'package:logging/logging.dart';
 import 'package:injectable/injectable.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:rxdart/rxdart.dart';
 
 import 'package:tentura/env.dart';
 import 'package:tentura/data/service/firebase_client_config.dart';
@@ -28,15 +29,14 @@ abstract interface class FcmService {
       );
       return const _FcmServiceFake();
     }
-    if (!firebase.isInitialized) {
-      // Startup went on without Firebase (#878): no app to call into.
-      fcmLog('FcmService: using fake — Firebase app not initialized');
+    if (!firebase.canInitialize) {
       return const _FcmServiceFake();
     }
     fcmLog('FcmService: real Firebase Messaging');
     return _FirebaseFcmService._(
       env: env,
       logger: logger,
+      firebase: firebase,
     );
   }
 
@@ -53,11 +53,18 @@ final class _FirebaseFcmService extends ServiceBase implements FcmService {
   const _FirebaseFcmService._({
     required super.env,
     required super.logger,
+    required this.firebase,
   });
 
+  final FirebaseService firebase;
+
   @override
-  Stream<String> get onTokenRefresh =>
-      FirebaseMessaging.instance.onTokenRefresh;
+  Stream<String> get onTokenRefresh => firebase.initializationChanges.switchMap(
+    (ready) {
+      if (!ready) return const Stream<String>.empty();
+      return FirebaseMessaging.instance.onTokenRefresh;
+    },
+  );
 
   //
   //
@@ -65,25 +72,30 @@ final class _FirebaseFcmService extends ServiceBase implements FcmService {
   Future<NotificationPermissions> requestPermission() async {
     fcmLog('FcmService: requestPermission (Firebase)');
     try {
+      final browserStatus = browserNotificationPermissionStatus();
+      if (browserStatus != null) {
+        final authorized = switch (browserStatus) {
+          NotificationPermissionStatus.granted => true,
+          NotificationPermissionStatus.notDetermined =>
+            await requestBrowserNotificationPermission(),
+          _ => false,
+        };
+        return NotificationPermissions(
+          authorized: authorized && await firebase.ensureInitialized(),
+        );
+      }
+      if (!await firebase.ensureInitialized()) {
+        return const NotificationPermissions();
+      }
       final settings = await FirebaseMessaging.instance.requestPermission(
         provisional: true,
       );
       final status = settings.authorizationStatus;
-      final pluginAuthorized = status == AuthorizationStatus.authorized;
-      // Cross-check the browser's own Notification.permission: on an iOS
-      // Safari PWA, FirebaseMessaging's authorizationStatus was observed
-      // reporting "denied" while the browser's actual permission was
-      // "granted" (confirmed live — a direct showNotification() call
-      // displayed correctly on the same device at the same time this
-      // reported denied). Trust either source being affirmative.
-      final browserGranted = browserNotificationPermissionGranted() ?? false;
-      final authorized = pluginAuthorized || browserGranted;
-      fcmLog(
-        'FcmService: authorizationStatus=${status.name} '
-        'alert=${settings.alert} badge=${settings.badge} '
-        'browserGranted=$browserGranted authorized=$authorized',
+      return NotificationPermissions(
+        authorized:
+            status == AuthorizationStatus.authorized ||
+            status == AuthorizationStatus.provisional,
       );
-      return NotificationPermissions(authorized: authorized);
     } on Object catch (e, st) {
       if (_isUnsupportedBrowserMessaging(e)) {
         logger.fine('FCM requestPermission unsupported browser', e, st);
@@ -109,10 +121,14 @@ final class _FirebaseFcmService extends ServiceBase implements FcmService {
       final browserStatus = browserNotificationPermissionStatus();
       if (browserStatus != null) {
         if (browserStatus == NotificationPermissionStatus.unsupported ||
-            !await FirebaseMessaging.instance.isSupported()) {
+            (firebase.isInitialized &&
+                !await FirebaseMessaging.instance.isSupported())) {
           return NotificationPermissionStatus.unsupported;
         }
         return browserStatus;
+      }
+      if (!firebase.isInitialized) {
+        return NotificationPermissionStatus.notDetermined;
       }
       final settings = await FirebaseMessaging.instance
           .getNotificationSettings();
@@ -138,6 +154,7 @@ final class _FirebaseFcmService extends ServiceBase implements FcmService {
       'FcmService: getToken vapidKeyLen=${env.firebaseVapidKey.length}',
     );
     try {
+      if (!firebase.isInitialized) return null;
       final token = await FirebaseMessaging.instance.getToken(
         vapidKey: env.firebaseVapidKey,
       );

@@ -12,6 +12,7 @@ import 'package:tentura/features/context/data/repository/context_repository.dart
 import 'package:tentura/features/context/domain/entity/context_entity.dart';
 import 'package:tentura/features/context/ui/bloc/context_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/test_ids.dart';
 
 import '../../support/beacon_create_case_factory.dart';
 import '../auth/auth_test_helpers.dart';
@@ -78,71 +79,138 @@ void main() {
   testWidgets('back control pops the create route when the form is empty', (
     tester,
   ) async {
-    final router = _NavRouter();
     Set<String>? returned;
-    await tester.pumpWidget(
-      MaterialApp(
-        locale: const Locale('en'),
-        localizationsDelegates: L10n.localizationsDelegates,
-        supportedLocales: L10n.supportedLocales,
-        theme: TenturaTheme.light(),
-        home: Builder(
-          builder: (homeContext) {
-            return TextButton(
-              onPressed: () {
-                Navigator.of(homeContext).push<void>(
-                  MaterialPageRoute<void>(
-                    builder: (routeContext) {
-                      router.host = routeContext;
-                      return RouterScope(
-                        controller: router,
-                        stateHash: 0,
-                        inheritableObserversBuilder: () => const [],
-                        child: StackRouterScope(
-                          controller: router,
-                          stateHash: 0,
-                          child: MultiBlocProvider(
-                            providers: [
-                              BlocProvider<ContextCubit>.value(
-                                value: contextCubit,
-                              ),
-                              BlocProvider<BeaconCreateCubit>.value(
-                                value: createCubit,
-                              ),
-                            ],
-                            child: BeaconCreateScreen(
-                              initialRecipientIds: const {'outside-radius'},
-                              onRecipientsChanged: (ids, notes) =>
-                                  returned = ids,
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                );
-              },
-              child: const Text('open-create'),
-            );
-          },
-        ),
-      ),
+    await _openCreate(
+      tester,
+      createCubit,
+      contextCubit,
+      onRecipientsChanged: (ids, notes) => returned = ids,
     );
-
-    await tester.tap(find.text('open-create'));
-    await tester.pumpAndSettle();
-    expect(find.byType(BeaconCreateScreen), findsOneWidget);
-
-    await tester.tap(
-      find.descendant(
-        of: find.byType(TenturaTopBar),
-        matching: find.byIcon(Icons.arrow_back),
-      ),
-    );
+    await tester.tap(_back);
     await tester.pumpAndSettle();
 
     expect(find.byType(BeaconCreateScreen), findsNothing);
     expect(returned, {'outside-radius'});
     expect(find.text('open-create'), findsOneWidget);
   });
+
+  for (final (action, goBack)
+      in <(String, Future<void> Function(WidgetTester))>[
+        ('the editor back arrow', (tester) => tester.tap(_back)),
+        (
+          'system Back',
+          (tester) async {
+            await tester.binding.handlePopRoute();
+          },
+        ),
+      ]) {
+    testWidgets('$action lets the author keep editing or discard', (
+      tester,
+    ) async {
+      await _openCreate(tester, createCubit, contextCubit);
+      const title = 'Help on the stairs';
+      final field = find.byKey(TestIds.key(TestIds.requestTitle));
+      await tester.enterText(field, title);
+      await tester.pump();
+      expect(createCubit.hasUnpersistedEdits, isTrue);
+
+      final prompt = find.text('Discard this request?');
+      await goBack(tester);
+      await tester.pumpAndSettle();
+      expect(prompt, findsOneWidget);
+      expect(
+        find.text("It's not complete enough to save as a draft yet."),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Keep editing'));
+      await tester.pumpAndSettle();
+      expect(prompt, findsNothing);
+      expect(find.byType(BeaconCreateScreen), findsOneWidget);
+      expect(
+        tester
+            .widget<EditableText>(
+              find.descendant(of: field, matching: find.byType(EditableText)),
+            )
+            .controller
+            .text,
+        title,
+      );
+      expect(createCubit.hasUnpersistedEdits, isTrue);
+
+      await goBack(tester);
+      await tester.pumpAndSettle();
+      expect(prompt, findsOneWidget);
+      await tester.tap(find.text('Discard'));
+      await tester.pumpAndSettle();
+      expect(prompt, findsNothing);
+      expect(find.byType(BeaconCreateScreen), findsNothing);
+      expect(find.text('open-create'), findsOneWidget);
+      expect(createCubit.hasUnpersistedEdits, isFalse);
+    });
+  }
+}
+
+Finder get _back => find.descendant(
+  of: find.byType(TenturaTopBar),
+  matching: find.byIcon(Icons.arrow_back),
+);
+
+Future<void> _openCreate(
+  WidgetTester tester,
+  BeaconCreateCubit createCubit,
+  ContextCubit contextCubit, {
+  void Function(Set<String>, Map<String, String>)? onRecipientsChanged,
+}) async {
+  final router = _NavRouter();
+  await tester.pumpWidget(
+    MaterialApp(
+      locale: const Locale('en'),
+      localizationsDelegates: L10n.localizationsDelegates,
+      supportedLocales: L10n.supportedLocales,
+      theme: TenturaTheme.light(),
+      home: Builder(
+        builder: (homeContext) {
+          return TextButton(
+            onPressed: () {
+              Navigator.of(homeContext).push<void>(
+                MaterialPageRoute<void>(
+                  builder: (routeContext) {
+                    router.host = routeContext;
+                    return RouterScope(
+                      controller: router,
+                      stateHash: 0,
+                      inheritableObserversBuilder: () => const [],
+                      child: StackRouterScope(
+                        controller: router,
+                        stateHash: 0,
+                        child: MultiBlocProvider(
+                          providers: [
+                            BlocProvider<ContextCubit>.value(
+                              value: contextCubit,
+                            ),
+                            BlocProvider<BeaconCreateCubit>.value(
+                              value: createCubit,
+                            ),
+                          ],
+                          child: BeaconCreateScreen(
+                            initialRecipientIds: const {'outside-radius'},
+                            onRecipientsChanged: onRecipientsChanged,
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              );
+            },
+            child: const Text('open-create'),
+          );
+        },
+      ),
+    ),
+  );
+
+  await tester.tap(find.text('open-create'));
+  await tester.pumpAndSettle();
+  expect(find.byType(BeaconCreateScreen), findsOneWidget);
 }

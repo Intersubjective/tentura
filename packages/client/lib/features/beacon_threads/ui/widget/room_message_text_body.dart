@@ -46,70 +46,80 @@ class RoomMessageTextBody extends StatelessWidget {
     final textScaler = MediaQuery.textScalerOf(context);
     final locale = Localizations.maybeLocaleOf(context);
 
-    final span = buildMessageTextSpanWithTrailingMeta(
-      display: display,
-      bodyStyle: bodyStyle,
-      mentionAnnotations: mentionAnnotations,
-      metrics: metrics,
+    final body = buildRoomMessageBodySpanWithExplicitMentions(
+      data: display,
+      textStyle: bodyStyle,
+      plainTextAnnotations: mentionAnnotations,
       explicitSpans: explicitSpans,
-      explicitMentionStyle: explicitMentionStyle,
+      explicitMentionStyle: explicitMentionStyle ?? (_) => bodyStyle,
+    );
+    final glyph = trailingGlyph;
+    final date = dateLineWidget ?? Text(dateLine, style: metaStyle);
+    final meta = glyph == null
+        ? date
+        : Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              date,
+              SizedBox(width: context.tt.tightGap),
+              glyph,
+            ],
+          );
+
+    Widget paragraph(InlineSpan span) => TenturaSelectionArea(
+      child: Text.rich(
+        span,
+        style: bodyStyle,
+        textAlign: textAlign,
+        textDirection: textDirection,
+        textScaler: textScaler,
+        locale: locale,
+      ),
     );
 
-    // A single line of text reports only its own tight width, so force full
-    // width or the date anchors to the text's edge, not the bubble's.
-    return SizedBox(
-      width: double.infinity,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              TenturaSelectionArea(
-                child: Text.rich(
-                  span,
-                  textAlign: textAlign,
-                  textDirection: textDirection,
-                  softWrap: true,
-                  textScaler: textScaler,
-                  locale: locale,
+    if (dateLine.isEmpty && dateLineWidget == null && glyph == null) {
+      return paragraph(body);
+    }
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final painter = TextPainter(
+          text: body,
+          textAlign: textAlign,
+          textDirection: textDirection,
+          textScaler: textScaler,
+          locale: locale,
+        )..layout(maxWidth: constraints.maxWidth);
+        final lastLine = painter.computeLineMetrics().lastOrNull;
+        painter.dispose();
+        final fitsInline =
+            lastLine != null &&
+            lastLine.width + metrics.reserveWidth <= constraints.maxWidth &&
+            metrics.reserveHeight <= lastLine.height;
+
+        return SizedBox(
+          width: constraints.maxWidth,
+          child: fitsInline
+              ? Stack(
+                  fit: StackFit.passthrough,
+                  children: [
+                    paragraph(body),
+                    PositionedDirectional(end: 0, bottom: 0, child: meta),
+                  ],
+                )
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    paragraph(body),
+                    Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: meta,
+                    ),
+                  ],
                 ),
-              ),
-              SizedBox(height: metrics.verticalTuckGap),
-            ],
-          ),
-          PositionedDirectional(
-            end: 0,
-            bottom: 0,
-            child: trailingGlyph == null
-                ? dateLineWidget ??
-                      Text(
-                        dateLine,
-                        style: metaStyle,
-                        textDirection: textDirection,
-                        textScaler: textScaler,
-                        locale: locale,
-                      )
-                : Row(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      dateLineWidget ??
-                          Text(
-                            dateLine,
-                            style: metaStyle,
-                            textDirection: textDirection,
-                            textScaler: textScaler,
-                            locale: locale,
-                          ),
-                      SizedBox(width: context.tt.tightGap),
-                      trailingGlyph!,
-                    ],
-                  ),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 }

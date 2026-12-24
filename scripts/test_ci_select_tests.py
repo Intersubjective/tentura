@@ -75,6 +75,10 @@ class RealTreeShardsTest(unittest.TestCase):
         self.assertIn("--balance client", text)
         self.assertIn("--balance pg --reserve-last multi-connection", text)
 
+    def test_multi_connection_selection_exercises_pinned_pool_cleanup(self):
+        files = run_select(REPO / "packages/server", "test", "--tag", "multi-connection")
+        self.assertIn("test/data/database/pinned_pool_session_race_pg_test.dart", files)
+
     def test_multi_connection_selection_includes_post_first_response(self):
         files = run_select(REPO / "packages/server", "test", "--tag", "multi-connection")
         self.assertIn("test/domain/use_case/post_first_response_pg_test.dart", files)
@@ -89,6 +93,71 @@ class RealTreeShardsTest(unittest.TestCase):
                     self.assertRegex(path, r"^test/.+_test\.dart$")
                     self.assertIsInstance(seconds, (int, float))
                     self.assertGreaterEqual(seconds, 0)
+
+
+def rglob_select(test_dir: Path, tag):
+    """The listing before os.walk replaced Path.rglob, as a reference."""
+    literal = re.compile(r"""['"]""" + re.escape(tag) + r"""['"]""") if tag else None
+    return sorted(
+        path.as_posix()
+        for path in test_dir.rglob("*_test.dart")
+        if "_bundle" not in path.parts
+        and (literal is None or literal.search(path.read_text(encoding="utf-8")))
+    )
+
+
+# Raises EIO when os.scandir lists a directory named `architecture`, then runs
+# the selector: a directory that cannot be listed must fail the listing.
+FAILING_SCANDIR = """import errno, os, runpy, sys
+real = os.scandir
+def scandir(path='.'):
+    if os.path.basename(os.fspath(path).rstrip('/')) == 'architecture':
+        raise OSError(errno.EIO, 'injected', os.fspath(path))
+    return real(path)
+os.scandir = scandir
+sys.argv = sys.argv[1:]
+runpy.run_path(sys.argv[0], run_name='__main__')
+"""
+
+
+class WalkTest(unittest.TestCase):
+    def test_listing_matches_rglob_on_the_real_trees(self):
+        import os
+        for package in ("packages/server", "packages/client"):
+            for tag in (None, "pg", "multi-connection"):
+                with self.subTest(package=package, tag=tag):
+                    cwd = os.getcwd()
+                    os.chdir(REPO / package)
+                    try:
+                        old = rglob_select(Path("test"), tag)
+                        new = select(Path("test"), tag)
+                    finally:
+                        os.chdir(cwd)
+                    if tag is None:
+                        self.assertGreater(len(old), 100)
+                    self.assertEqual(new, old)
+
+    def test_a_directory_that_cannot_be_listed_fails_the_listing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for rel in ("test/architecture/a_test.dart", "test/b_test.dart"):
+                (root / rel).parent.mkdir(parents=True, exist_ok=True)
+                (root / rel).write_text("@Tags(['pg'])\n")
+            shim = root / "failing_scandir.py"
+            shim.write_text(FAILING_SCANDIR)
+            self.assertEqual(run_select(root, "test"), ["test/architecture/a_test.dart", "test/b_test.dart"])
+            for args in (["test"], ["test", "--tag", "pg"]):
+                with self.subTest(args=args):
+                    result = subprocess.run(
+                        [sys.executable, str(shim), str(SELECT), *args],
+                        cwd=root, capture_output=True, text=True,
+                    )
+                    self.assertNotEqual(result.returncode, 0, result.stdout)
+                    self.assertIn("injected", result.stderr)
+
+    def test_a_missing_test_directory_still_lists_nothing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(run_select(Path(tmp), "test"), [])
 
 
 class SyntheticShardsTest(unittest.TestCase):
@@ -186,6 +255,28 @@ class SyntheticShardsTest(unittest.TestCase):
         )
         # pg-tagged files run standalone; the heaviest is printed first.
         self.assertEqual(listed[0], "test/heavy_test.dart")
+
+    def test_font_loading_through_a_local_helper_keeps_a_file_standalone(self):
+        # A helper that registers a font leaks it to every later file in the
+        # bundle's isolate, whether the test calls the loader or the helper.
+        support = self.pkg / "test" / "support"
+        support.mkdir(parents=True, exist_ok=True)
+        (support / "fonts.dart").write_text(
+            "Future<void> loadBundledBodyFont() async {}\n")
+        (support / "probe.dart").write_text(
+            "import 'fonts.dart';\nFuture<void> phone() => loadBundledBodyFont();\n")
+        (support / "plain.dart").write_text("int answer() => 42;\n")
+        cases = {
+            "test/f/direct_test.dart": "import '../support/probe.dart';",
+            "test/f/nested_test.dart": "import 'package:x/x.dart';\nimport '../support/probe.dart' as p;",
+            "test/f/plain_test.dart": "import '../support/plain.dart';",
+        }
+        for rel, body in cases.items():
+            (self.pkg / rel).parent.mkdir(parents=True, exist_ok=True)
+            (self.pkg / rel).write_text(body + "\nvoid main() {}\n")
+        listed = run_select(self.pkg, ".", "--chunks", "1", "test/f", script=BUNDLES)
+        standalone = sorted(e for e in listed if "_bundle" not in e)
+        self.assertEqual(standalone, ["test/f/direct_test.dart", "test/f/nested_test.dart"])
 
     def test_pack_is_longest_first_onto_the_lightest(self):
         shards, loads = pack({"a": 5, "b": 4, "c": 3, "d": 3}, 2)

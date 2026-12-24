@@ -55,7 +55,7 @@ class ClosureSplitSection extends StatelessWidget {
           Wrap(
             spacing: TenturaSpacing.row,
             children: [
-              FilledButton(
+              OutlinedButton(
                 key: const ValueKey('closure.author.split.save'),
                 onPressed: cubit.saveSplit,
                 child: Text(l10n.closureAuthorSplitSave),

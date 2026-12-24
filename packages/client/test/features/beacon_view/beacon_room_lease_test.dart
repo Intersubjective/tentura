@@ -3,11 +3,19 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
 
+import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
+import 'package:tentura/domain/entity/room_message.dart';
+import 'package:tentura/features/beacon_threads/domain/coordination_item_room_sync.dart';
+import 'package:tentura/features/beacon_threads/domain/entity/beacon_room_invalidation.dart';
 import 'package:tentura/features/beacon_threads/domain/room_host.dart';
 import 'package:tentura/features/beacon_threads/domain/entity/request_thread.dart';
 import 'package:tentura/features/beacon_threads/ui/bloc/room_cubit.dart';
 import 'package:tentura/features/beacon_threads/ui/bloc/thread_host_cubit.dart';
 import 'package:tentura/ui/beacon/beacon_room_lease.dart';
+
+import '../../ui/effect/fake_ui_effect_port.dart';
+import '../beacon_threads/room_cubit_fakes.dart';
 
 const _kBeaconId = 'b-lease-test';
 final _kSeenAt = DateTime.utc(2026, 8, 14, 10);
@@ -126,7 +134,181 @@ Future<void> _settleDeferredClear({
   }
 }
 
+/// Records every read marker the room sends to the server.
+class _ReadMarks extends FakeBeaconThreadsRepository {
+  _ReadMarks() : super(userId: 'reader');
+
+  final marks = <DateTime>[];
+
+  @override
+  Future<DateTime> markThreadSeen({
+    required String beaconId,
+    required String threadId,
+    required DateTime readThroughAt,
+  }) async {
+    marks.add(readThroughAt);
+    return readThroughAt;
+  }
+}
+
+final _kRoomStart = DateTime.utc(2026, 12, 1, 9);
+const _kPeer = Profile(id: 'peer', displayName: 'Volunteer');
+
+RoomMessage _peerMessage(int minute) => RoomMessage(
+  id: 'm-$minute',
+  beaconId: kRoomCubitFakeBeaconId,
+  authorId: _kPeer.id,
+  body: 'Message $minute',
+  createdAt: _kRoomStart.add(Duration(minutes: minute)),
+  author: _kPeer,
+);
+
+/// A host whose rooms are real [RoomCubit]s over [repo].
+ThreadHostCubit _realRoomHost(_ReadMarks repo) {
+  registerRoomCubitProfileCubit(repo.userId);
+  final rooms = <RoomCubit>[];
+  addTearDown(() async {
+    for (final room in rooms) {
+      if (!room.isClosed) await room.close();
+    }
+  });
+  return ThreadHostCubit(
+    beaconId: kRoomCubitFakeBeaconId,
+    roomCubitFactory:
+        ({
+          required beaconId,
+          threadItemId,
+          initialUnreadAnchorAt,
+          capabilities = const RoomCapabilities.request(),
+        }) {
+          final room = RoomCubit(
+            beaconId: beaconId,
+            threadItemId: threadItemId,
+            initialUnreadAnchorAt: initialUnreadAnchorAt,
+            beaconRoomCase: roomCubitMakeCase(repo),
+            coordinationItemRoomSync: CoordinationItemRoomSync(),
+            presenceRepository: roomCubitFakePresenceRepository(),
+            effects: FakeUiEffectPort(),
+          );
+          rooms.add(room);
+          unawaited(room.load());
+          return room;
+        },
+  );
+}
+
+Future<void> _roomLoaded(ThreadHostCubit host) async {
+  for (var i = 0; i < 200; i++) {
+    final room = host.roomCubit;
+    if (room != null && room.state.firstLoadDone) return;
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+  }
+  fail('the General room did not finish its first load');
+}
+
 void main() {
+  group('BeaconRoomLease keeps a hidden room unread', () {
+    test(
+      'a peer message arriving after the Discussion holder leaves is not '
+      'marked read, before or after the room is opened again',
+      () async {
+        final repo = _ReadMarks()
+          ..messages = [for (var i = 0; i < 5; i++) _peerMessage(i)];
+        addTearDown(repo.dispose);
+        final host = _realRoomHost(repo);
+        addTearDown(host.close);
+        final lease = BeaconRoomLease(host: host);
+        addTearDown(lease.dispose);
+        final discussion = Object();
+
+        await lease.acquire(
+          discussion,
+          _generalThread(lastSeenAt: _kRoomStart),
+        );
+        await _roomLoaded(host);
+        // The reader was at the newest message while Discussion was shown.
+        await host.roomCubit!.markReadToBottom();
+        final presentedThrough = repo.messages.last.createdAt;
+        expect(repo.marks, contains(presentedThrough));
+
+        // Overview takes over: the Discussion body releases the room.
+        lease.release(discussion);
+        final arrival = _peerMessage(30);
+        repo.messages = [...repo.messages, arrival];
+        repo.emitInvalidation(
+          BeaconRoomEntityType.roomMessage,
+          operation: RealtimeOperation.insert,
+          messageId: arrival.id,
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+        bool readThroughArrival() =>
+            repo.marks.any((at) => !at.isBefore(arrival.createdAt));
+        expect(
+          readThroughArrival(),
+          isFalse,
+          reason: 'A room with no visible holder must not mark arrivals read',
+        );
+
+        // Opening the room again (Discussion returns) loads the arrival but
+        // presenting it is the list's job, not the lease's.
+        await lease.acquire(
+          discussion,
+          _generalThread(lastSeenAt: presentedThrough),
+        );
+        await _roomLoaded(host);
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+        expect(
+          host.roomCubit!.state.messages.map((m) => m.id),
+          contains(arrival.id),
+        );
+        expect(
+          readThroughArrival(),
+          isFalse,
+          reason: 'Re-acquiring is not presenting the new message',
+        );
+      },
+    );
+
+    test(
+      'a holder that keeps the room open while hidden never sends a read '
+      'marker for messages that arrive meanwhile',
+      () async {
+        final repo = _ReadMarks()
+          ..messages = [for (var i = 0; i < 5; i++) _peerMessage(i)];
+        addTearDown(repo.dispose);
+        final host = _realRoomHost(repo);
+        addTearDown(host.close);
+        final lease = BeaconRoomLease(host: host);
+        addTearDown(lease.dispose);
+        // E.g. a kept-alive Discussion body that is offstage behind Overview.
+        final offstage = Object();
+
+        await lease.acquire(offstage, _generalThread(lastSeenAt: _kRoomStart));
+        await _roomLoaded(host);
+        final arrival = _peerMessage(30);
+        repo.messages = [...repo.messages, arrival];
+        repo.emitInvalidation(
+          BeaconRoomEntityType.roomMessage,
+          operation: RealtimeOperation.insert,
+          messageId: arrival.id,
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        expect(
+          repo.marks.where((at) => !at.isBefore(arrival.createdAt)),
+          isEmpty,
+          reason: 'Loading and refreshing a room is not reading it',
+        );
+        lease.release(offstage);
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        expect(
+          repo.marks.where((at) => !at.isBefore(arrival.createdAt)),
+          isEmpty,
+          reason: 'Closing a room nobody scrolled to the bottom is not a read',
+        );
+      },
+    );
+  });
+
   group('BeaconRoomLease', () {
     test(
       'two holders: releasing one keeps the room open; releasing both closes once',

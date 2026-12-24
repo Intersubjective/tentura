@@ -8,12 +8,14 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/beacon_plan/domain/entity/beacon_plan.dart';
 import 'package:tentura/features/beacon_plan/ui/bloc/plan_cubit.dart';
+import 'package:tentura/features/beacon_plan/ui/widget/beacon_plan_page.dart';
 import 'package:tentura/features/beacon_plan/ui/widget/beacon_plan_surface.dart';
 import 'package:tentura/features/beacon_plan/ui/widget/plan_step_row.dart';
 import 'package:tentura/features/beacon_plan/ui/widget/plan_step_sheet.dart';
 import 'package:tentura/ui/beacon/beacon_surface.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../support/phone_surface.dart';
 import 'beacon_plan_test_support.dart';
 
 final _now = DateTime.utc(2026, 10, 12, 10, 20);
@@ -29,6 +31,7 @@ Future<PlanCubit> _pump(
   Locale locale = const Locale('en'),
   String? initialStepId,
   PlanCantMakeChatCallback? onCantMakeChat,
+  void Function(BeaconPlanPage page, {int? revision})? openPlanPage,
 }) async {
   final cubit = PlanCubit(
     beaconId: 'B1',
@@ -37,6 +40,13 @@ Future<PlanCubit> _pump(
     clock: () => _now,
   );
   await tester.runAsync(cubit.load);
+  final view = BeaconPlanView(
+    admitted: _people,
+    planCase: planCaseFor(repo),
+    clock: () => _now,
+    initialStepId: initialStepId,
+    onCantMakeChat: onCantMakeChat,
+  );
   await tester.pumpWidget(
     MaterialApp(
       theme: TenturaTheme.light(),
@@ -46,13 +56,9 @@ Future<PlanCubit> _pump(
       home: Scaffold(
         body: BlocProvider.value(
           value: cubit,
-          child: BeaconPlanView(
-            admitted: _people,
-            planCase: planCaseFor(repo),
-            clock: () => _now,
-            initialStepId: initialStepId,
-            onCantMakeChat: onCantMakeChat,
-          ),
+          child: openPlanPage == null
+              ? view
+              : BeaconPlanPageScope(open: openPlanPage, child: view),
         ),
       ),
     ),
@@ -62,6 +68,45 @@ Future<PlanCubit> _pump(
 }
 
 void main() {
+  testWidgets('the keyed plan filter offers assignees and filters steps', (
+    tester,
+  ) async {
+    final repo = FakeBeaconPlanRepository(
+      BeaconPlan.decode(planJson()).withSteps([
+        ...BeaconPlan.decode(planJson()).steps,
+        const PlanStep(id: 'PS000000000005', title: 'Lunch', assigneeId: 'U2'),
+        const PlanStep(id: 'PS000000000006', title: 'Photos', assigneeId: 'U2'),
+      ]),
+    );
+    final cubit = await _pump(tester, repo);
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.runAsync(cubit.close);
+    });
+    final trigger = find.byKey(BeaconPlanView.personFilterKey);
+    final copy = L10n.of(tester.element(trigger))!;
+    await tester.tap(trigger);
+    await tester.pumpAndSettle();
+    Finder entry(String label) => find.descendant(
+      of: find.byWidgetPredicate((widget) => widget is PopupMenuItem),
+      matching: find.text(label),
+    );
+    for (final label in [
+      copy.planFilterAll,
+      'Ivan',
+      'Olga',
+      copy.planFilterUnassigned,
+    ]) {
+      expect(entry(label), findsOneWidget);
+    }
+    await tester.tap(entry('Ivan'));
+    await tester.pumpAndSettle();
+    expect(cubit.state.filter, const PlanFilter.person('ME'));
+    expect(find.text('Photos'), findsNothing);
+    expect(find.text('Bring boards'), findsOneWidget);
+    expect(trigger, findsOneWidget);
+  });
+
   testWidgets('renders steps, now line, assignees and markers', (tester) async {
     final repo = FakeBeaconPlanRepository(BeaconPlan.decode(planJson()));
     final cubit = await _pump(tester, repo);
@@ -201,6 +246,49 @@ void main() {
 
     await tester.pumpWidget(const SizedBox());
     await tester.runAsync(cubit.close);
+  });
+
+  testWidgets('Empty plan offers History as the shared secondary action', (
+    tester,
+  ) async {
+    await usePhoneSurface(tester);
+    const locale = Locale('ru');
+    final l10n = lookupL10n(locale);
+    final openedPages = <BeaconPlanPage>[];
+    final cubit = await _pump(
+      tester,
+      FakeBeaconPlanRepository(
+        const BeaconPlan(
+          beaconId: 'B1',
+          editable: true,
+          tickable: true,
+          revisionSeq: 1,
+        ),
+      ),
+      locale: locale,
+      openPlanPage: (page, {revision}) => openedPages.add(page),
+    );
+    addTearDown(cubit.close);
+
+    final empty = find.byType(TenturaEmptyState);
+    expect(empty, findsOneWidget);
+    expect(
+      find.descendant(of: empty, matching: find.text(l10n.planEmptyTitle)),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: empty, matching: find.text(l10n.planEmptyCta)),
+      findsOneWidget,
+    );
+    final history = find.widgetWithText(
+      TenturaTextAction,
+      l10n.planEmptyHistoryLink,
+    );
+    expect(history, findsOneWidget);
+    await tester.tap(history);
+    expect(openedPages, [BeaconPlanPage.history]);
+    expect(tester.takeException(), isNull);
+    expect(find.descendant(of: empty, matching: history), findsOneWidget);
   });
 
   test('Plan tab sits after Now; split hides only Chat', () {

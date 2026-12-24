@@ -12,14 +12,13 @@ import 'package:tentura_server/api/controllers/websocket/session/qa_realtime_soc
 import 'package:tentura_server/api/controllers/websocket_controller.dart';
 import 'package:tentura_server/data/service/pg_notification_connection.dart';
 import 'package:tentura_server/data/service/pg_notification_service.dart';
-import 'package:tentura_server/domain/entity/user_presence_entity.dart';
 import 'package:tentura_server/domain/port/beacon_room_co_participant_lookup_port.dart';
-import 'package:tentura_server/domain/port/user_presence_repository_port.dart';
 import 'package:tentura_server/domain/port/vote_user_friendship_lookup_port.dart';
 import 'package:tentura_server/domain/use_case/auth_case.dart';
 import 'package:tentura_server/domain/use_case/user_presence_case.dart';
 import 'package:tentura_server/env.dart';
 
+import '../../../support/in_memory_presence_repository.dart';
 import 'websocket_realtime_protocol_test.mocks.dart';
 
 const _aliceId = 'Ua11ce0000001';
@@ -32,6 +31,11 @@ const _testGrace = Duration(milliseconds: 30);
 /// a watcher and the person they watch are often on different workers. A
 /// presence change has to reach watchers on every worker, the way Postgres
 /// LISTEN/NOTIFY already carries entity changes between them.
+///
+/// Tests that sleep past the grace period to show something did NOT happen,
+/// or that order a close against the grace timer, are tagged `timing`: the
+/// workers' setup and sign-in never complete under `fakeAsync` (tried
+/// 2026-12-16), so these stay on the real clock.
 void main() {
   group('presence fan-out across web workers (#533)', () {
     late _Cluster cluster;
@@ -40,6 +44,123 @@ void main() {
       cluster = _Cluster();
       addTearDown(cluster.dispose);
     });
+
+    test(
+      'one presence change to 50 watchers costs one presence read and no visibility query',
+      () async {
+        final worker = await cluster.worker();
+        // A second listener receives the very same notification, but has
+        // neither watchers nor a local socket of the person being announced.
+        final idlePresence = InMemoryPresenceRepository.sharing(
+          cluster.presence,
+        );
+        final idle = await cluster.worker(repository: idlePresence);
+        const ids = [_bobId, 'Uc00000000001'];
+        for (final id in ids) {
+          await cluster.presence.update(id, status: UserPresenceStatus.online);
+        }
+        final sockets = [
+          for (var n = 0; n < 50; n++) await cluster.watch(worker, ids),
+        ];
+        // Drain the in-memory bus's sign-in microtasks before measuring.
+        await Future<void>.delayed(Duration.zero);
+        final snapshotSingles = cluster.presence.singleReads
+            .where(ids.contains)
+            .length;
+        final snapshots = cluster.presence.batches
+            .where((b) => b.any(ids.contains))
+            .toList();
+        cluster.presence.resetReads();
+        idlePresence.resetReads();
+        cluster.lookup.calls = 0;
+        await cluster.presence.update(
+          _bobId,
+          status: UserPresenceStatus.offline,
+        );
+        await idle.broadcastPresenceForUser(_bobId);
+        await _waitUntil(() => sockets.every((s) => s.sent.isNotEmpty));
+        for (final socket in sockets) {
+          expect(socket.sent, hasLength(1));
+          expect(_presenceEvents(socket), [(_bobId, 'offline')]);
+        }
+        expect(idlePresence.readCount, 0, reason: 'no local watcher or socket');
+        expect(
+          cluster.presence.readCount,
+          1,
+          reason: 'one read for 50 watchers',
+        );
+        expect(
+          [
+            ...cluster.presence.singleReads,
+            ...cluster.presence.batches.expand((b) => b),
+          ],
+          [_bobId],
+        );
+        expect(cluster.lookup.calls, 0);
+        expect(
+          snapshotSingles,
+          0,
+          reason: 'a snapshot must not read each peer separately',
+        );
+        expect(snapshots, hasLength(sockets.length));
+        expect(snapshots, everyElement(unorderedEquals(ids)));
+      },
+    );
+
+    test(
+      'listener recovery reads 200 overlapping watched peers once in one batch',
+      () async {
+        final worker = await cluster.worker();
+        final peers = [
+          for (var n = 0; n < 200; n++)
+            'Uc${n.toRadixString(16).padLeft(11, '0')}',
+        ];
+        for (final id in peers) {
+          await cluster.presence.update(id, status: UserPresenceStatus.online);
+        }
+        final watches = <_RecordingSession, List<String>>{};
+        for (final ids in [peers.take(130).toList(), peers.sublist(100)]) {
+          watches[await cluster.watch(worker, ids)] = ids;
+        }
+        await Future<void>.delayed(Duration.zero);
+        cluster.presence.resetReads();
+        cluster.lookup.calls = 0;
+        cluster.bus.connections.first.failAndClose();
+        // Changes while disconnected do not generate any NOTIFYs. Vary the
+        // current status to catch replay of a single value for every peer.
+        for (final (index, id) in peers.indexed) {
+          cluster.presence.statuses[id] = index.isEven
+              ? UserPresenceStatus.inactive
+              : UserPresenceStatus.offline;
+        }
+        await _waitUntil(
+          () => watches.entries.every(
+            (e) => _presenceEvents(e.key).length >= e.value.length,
+          ),
+        );
+        for (final entry in watches.entries) {
+          expect(
+            _presenceEvents(entry.key),
+            unorderedEquals([
+              for (final id in entry.value)
+                (id, cluster.presence.statuses[id]!.name),
+            ]),
+          );
+        }
+        final singles = cluster.presence.singleReads.where(peers.contains);
+        expect(
+          singles.length,
+          0,
+          reason: 'watched peers must not be re-read individually',
+        );
+        final batches = cluster.presence.batches.where(
+          (batch) => batch.any(peers.contains),
+        );
+        expect(batches, hasLength(1));
+        expect(batches.single.where(peers.contains), unorderedEquals(peers));
+        expect(cluster.lookup.calls, 0);
+      },
+    );
 
     test(
       'a person opening the request on another worker lights the dot for a '
@@ -105,6 +226,7 @@ void main() {
         expect(cluster.presence.statuses[_bobId], UserPresenceStatus.online);
         expect(_statusesFor(alice, _bobId), isNot(contains('offline')));
       },
+      tags: ['timing'],
     );
 
     test(
@@ -130,6 +252,7 @@ void main() {
         expect(cluster.presence.statuses[_bobId], UserPresenceStatus.online);
         expect(_statusesFor(alice, _bobId), isNot(contains('offline')));
       },
+      tags: ['timing'],
     );
 
     test(
@@ -163,6 +286,7 @@ void main() {
         expect(cluster.presence.statuses[_bobId], UserPresenceStatus.offline);
         expect(_lastStatusFor(alice, _bobId), 'offline');
       },
+      tags: ['timing'],
     );
 
     test(
@@ -212,9 +336,24 @@ void main() {
         expect(cluster.presence.statuses[_bobId], UserPresenceStatus.online);
         expect(_lastStatusFor(alice, _bobId), anyOf(isNull, 'online'));
       },
+      tags: ['timing'],
     );
   });
 }
+
+List<(String, String)> _presenceEvents(_RecordingSession session) => [
+  for (final raw in session.sent)
+    if (jsonDecode(raw! as String) case {
+      'type': 'subscription',
+      'path': 'user_presence',
+      'payload': {
+        'intent': 'watch_updates',
+        'events': final List<dynamic> events,
+      },
+    })
+      for (final e in events.cast<Map<String, dynamic>>())
+        (e['user_id'] as String, e['status'] as String),
+];
 
 /// The status of the last presence event for [userId] that [session] got.
 String? _lastStatusFor(_RecordingSession session, String userId) {
@@ -250,8 +389,9 @@ Future<void> _waitUntil(
 final class _Cluster {
   final env = Env.test();
   final logger = Logger('PresenceCrossWorkerFanoutTest');
-  final presence = _InMemoryPresenceRepository();
+  final presence = InMemoryPresenceRepository();
   final bus = _NotifyBus();
+  final lookup = _EveryoneIsAFriend();
   late final authCase = AuthCase(
     MockUserRepositoryPort(),
     MockInvitationRepositoryPort(),
@@ -263,6 +403,7 @@ final class _Cluster {
 
   Future<WebSocketController> worker({
     Duration reconnectDelay = Duration.zero,
+    InMemoryPresenceRepository? repository,
   }) async {
     final notifications = await PgNotificationService.createForTesting(
       env,
@@ -273,9 +414,9 @@ final class _Cluster {
       env,
       logger,
       authCase,
-      UserPresenceCase(presence, env: env, logger: logger),
-      _EveryoneIsAFriend(),
-      _EveryoneIsAFriend(),
+      UserPresenceCase(repository ?? presence, env: env, logger: logger),
+      lookup,
+      lookup,
       MockRoomMessageSnapshotLookupPort(),
       QaRealtimeSocketGate(),
       notifications,
@@ -296,6 +437,32 @@ final class _Cluster {
     'token': authCase.issueAccessToken(userId).rawToken,
   });
 
+  Future<_RecordingSession> watch(
+    WebSocketController worker,
+    List<String> ids,
+  ) async {
+    final socket = _RecordingSession();
+    await authenticate(worker, socket, _aliceId);
+    socket.sent.clear();
+    await worker.onTextMessage(
+      socket,
+      jsonEncode({
+        'type': 'subscription',
+        'path': 'user_presence',
+        'payload': {
+          'intent': 'watch_updates',
+          'params': {'peer_ids': ids},
+        },
+      }),
+    );
+    expect(
+      _presenceEvents(socket),
+      unorderedEquals([for (final id in ids) (id, 'online')]),
+    );
+    socket.sent.clear();
+    return socket;
+  }
+
   Future<void> dispose() async {
     for (final w in _workers) {
       w.authenticatedSessions.forEach(w.removeSession);
@@ -307,90 +474,49 @@ final class _Cluster {
   }
 }
 
-final class _InMemoryPresenceRepository implements UserPresenceRepositoryPort {
-  final statuses = <String, UserPresenceStatus>{};
-  final _lastSeen = <String, DateTime>{};
-
-  /// Writes started but not yet landed, see [holdNextWrite].
-  int heldWrites = 0;
-  UserPresenceStatus? _holdStatus;
-  Completer<void>? _hold;
-
-  /// Delays the next write of [status] until the returned completer
-  /// completes, like a pooled DB write that lands after a later one.
-  Completer<void> holdNextWrite(UserPresenceStatus status) {
-    _holdStatus = status;
-    return _hold = Completer<void>();
-  }
-
-  @override
-  Future<UserPresenceEntity?> get(String userId) async {
-    final status = statuses[userId];
-    if (status == null) return null;
-    return UserPresenceEntity(
-      userId: userId,
-      status: status,
-      lastSeenAt: _lastSeen[userId]!,
-      lastNotifiedAt: DateTime.fromMillisecondsSinceEpoch(0),
-      offlineAfterDelay: const Duration(seconds: 30),
-    );
-  }
-
-  @override
-  Future<void> update(
-    String userId, {
-    DateTime? lastSeenAt,
-    DateTime? lastNotifiedAt,
-    UserPresenceStatus? status,
-  }) async {
-    final hold = _hold;
-    if (hold != null && status == _holdStatus) {
-      _hold = null;
-      _holdStatus = null;
-      heldWrites++;
-      await hold.future;
-      heldWrites--;
-    }
-    if (status != null) statuses[userId] = status;
-    _lastSeen[userId] = lastSeenAt ?? _lastSeen[userId] ?? DateTime.timestamp();
-  }
-}
-
 final class _EveryoneIsAFriend
     implements VoteUserFriendshipLookupPort, BeaconRoomCoParticipantLookupPort {
+  int calls = 0;
+
+  Future<T> _lookup<T>(T result) async {
+    calls++;
+    return result;
+  }
+
   @override
   Future<Set<String>> reciprocalPositivePeerIds({
     required String viewerId,
     required Iterable<String> peerIds,
-  }) async => peerIds.toSet();
+  }) => _lookup(peerIds.toSet());
 
   @override
   Future<Set<String>> coParticipantPeerIds({
     required String viewerId,
     required Iterable<String> peerIds,
-  }) async => peerIds.toSet();
+  }) => _lookup(peerIds.toSet());
 
   @override
-  Future<Set<String>> roomMemberUserIds({required String beaconId}) async => {};
+  Future<Set<String>> roomMemberUserIds({required String beaconId}) =>
+      _lookup(<String>{});
 
   @override
   Future<({Set<String> viewerTrusts, Set<String> trustsViewer})>
   directionalPositiveTrustPeerIds({
     required String viewerId,
     required Iterable<String> peerIds,
-  }) async => (viewerTrusts: peerIds.toSet(), trustsViewer: peerIds.toSet());
+  }) => _lookup((viewerTrusts: peerIds.toSet(), trustsViewer: peerIds.toSet()));
 
   @override
   Future<bool> isReciprocalSubscribe({
     required String viewerId,
     required String peerId,
-  }) async => true;
+  }) => _lookup(true);
 
   @override
   Future<bool> isSubscribedTo({
     required String viewerId,
     required String peerId,
-  }) async => true;
+  }) => _lookup(true);
 }
 
 /// Postgres NOTIFY between connections: a payload sent on a channel reaches

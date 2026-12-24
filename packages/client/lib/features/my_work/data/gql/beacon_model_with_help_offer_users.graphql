@@ -8,6 +8,7 @@ fragment BeaconModelWithHelpOfferUsers on beacon {
   last_activity_at
   post_root_message_id
   viewer_can_forward
+  decision_admitted_helpers: admitted_helpers { user { id } }
   help_offers(
     where: { status: { _eq: 0 } }
     order_by: { updated_at: desc }
@@ -15,6 +16,8 @@ fragment BeaconModelWithHelpOfferUsers on beacon {
     # fourth offerer fell back to an anonymous "Help offered" (UI review).
     limit: 12
   ) {
+    offer_kind
+    coordination { response_type }
     user {
       ...UserModel
     }

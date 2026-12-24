@@ -1,7 +1,7 @@
 // Issue #181 plan §8.11 / §14.2 (tentura-617.23): the real
 // `BeaconFactCardRepository` over the real `RemoteApiService` and Ferry link
 // chain. Only the HTTP transport is stubbed (via `http.runWithClient`), so
-// the test also pins V2 routing (`_tenturaDirectOperationNames`) and the
+// the test also pins V2 routing (`isTenturaDirectOperation`) and the
 // exact variables sent.
 //
 // `correct(baseRevisionSeq)`, `restore` and `revisions` do not exist yet, so

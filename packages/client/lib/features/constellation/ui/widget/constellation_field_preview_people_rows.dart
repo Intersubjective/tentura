@@ -116,7 +116,8 @@ class ConstellationFieldPreviewAvatarRow extends StatelessWidget {
     final extra = stack.plusBadgeCount;
     final avatarRow = Row(
       children: [
-        if (faces.isNotEmpty) TenturaAvatarStack(profiles: faces),
+        if (faces.isNotEmpty)
+          TenturaAvatarStack(profiles: faces, overflowCount: 0),
         if (extra > 0) ...[
           if (faces.isNotEmpty) SizedBox(width: tt.tightGap),
           Text(

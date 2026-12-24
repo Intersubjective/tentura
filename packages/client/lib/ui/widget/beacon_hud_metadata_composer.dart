@@ -16,14 +16,16 @@ import 'package:tentura/ui/widget/beacon_compact_metadata_strip.dart';
 import 'package:tentura/ui/widget/beacon_hud_metadata_table.dart';
 import 'package:tentura/ui/widget/beacon_hud_row_lead.dart';
 import 'package:tentura/ui/widget/beacon_you_responsibility_line.dart';
-import 'package:tentura/ui/widget/hud_labeled_multiline.dart';
+import 'package:tentura/ui/widget/hud_multiline_body.dart';
 
 List<BeaconHudMetadataEntry> buildMyWorkHudMetadataEntries(
   BuildContext context, {
   required double rowWidth,
   required Beacon beacon,
   required MyWorkCardViewModel viewModel,
+  required BeaconHudNowDisplay? nowDisplay,
   required String currentUserId,
+  Widget? nowAttribution,
   bool hideLastEventMetadata = false,
   bool hidePeople = false,
   bool hideYou = false,
@@ -51,7 +53,7 @@ List<BeaconHudMetadataEntry> buildMyWorkHudMetadataEntries(
       BeaconCompactMetadataStrip.hasVisibleContent(
         beacon: beacon,
         involvedProfiles: beacon.admittedHelperUsers,
-        helperCount: beacon.admittedHelperCount,
+        includeScheduleAndLocation: false,
       )) {
     entries.add(
       BeaconHudMetadataEntry(
@@ -62,42 +64,33 @@ List<BeaconHudMetadataEntry> buildMyWorkHudMetadataEntries(
           involvedProfiles: beacon.admittedHelperUsers,
           helperCount: beacon.admittedHelperCount,
           currentUserId: currentUserId,
+          includeScheduleAndLocation: false,
         ),
       ),
     );
   }
 
-  if (!hideCoordinationHud) {
-    final nowDisplay = myWorkDeskNowDisplay(
-      l10n,
-      beacon: beacon,
-      roomCurrentLine: viewModel.roomCurrentLine,
-      openBlockerTitle: viewModel.roomOpenBlockerTitle,
-    );
-    // #487 — no next step and no blocker: the row would only print the
-    // placeholder under an unexplained flag, so it is left out.
-    final hasNowContent =
-        !nowDisplay.isPlaceholder || nowDisplay.blockerText != null;
-    if (hasNowContent) {
-      entries.add(
-        BeaconHudMetadataEntry(
-          icon: BeaconHudRowIcons.now,
-          semanticsLabel: l10n.beaconHudNowLabel,
-          iconTooltip: l10n.beaconSituationCurrentLineLabel,
-          body: HudLabeledMultiline(
-            leadingIcon: BeaconHudRowIcons.now,
-            semanticsLabel: l10n.beaconHudNowLabel,
-            text: nowDisplay.primaryText,
-            subline: nowDisplay.blockerText,
-            mutedColor: tt.textMuted,
-            isPlaceholder: nowDisplay.isPlaceholder,
-            includeLead: false,
-            primaryMaxLines: 1,
-            showTruncationHint: false,
-          ),
+  if (nowDisplay != null) {
+    entries.add(
+      BeaconHudMetadataEntry(
+        icon: BeaconHudRowIcons.now,
+        semanticsLabel: l10n.beaconHudNowLabel,
+        iconTooltip: l10n.beaconSituationCurrentLineLabel,
+        body: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            HudMultilineBody(
+              text: nowDisplay.primaryText,
+              subline: nowDisplay.blockerText,
+              mutedColor: tt.textMuted,
+              isPlaceholder: nowDisplay.isPlaceholder,
+              primaryMaxLines: null,
+            ),
+            ?nowAttribution,
+          ],
         ),
-      );
-    }
+      ),
+    );
   }
 
   final responsibility =

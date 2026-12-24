@@ -1,0 +1,1614 @@
+v2_AgentGrant.id(): String!
+v2_AgentGrant.clientName(): String
+v2_AgentGrant.verified(): Boolean!
+v2_AgentGrant.scopes(): [String!]
+v2_AgentGrant.version(): String!
+v2_AgentGrant.policy(): v2_AgentGrantPolicy!
+v2_AgentGrant.createdAt(): String!
+v2_AgentGrant.lastUsedAt(): String
+v2_AgentGrant.revoked(): Boolean!
+v2_AgentGrant.revokedAt(): String
+v2_AgentGrant.preapprovalCount(): Int!
+v2_AgentGrantPolicy.confirmMode(): String!
+v2_AgentGrantPolicy.admissionMode(): String!
+v2_AgentGrantPolicy.dailyOutwardBudget(): Int
+v2_AgentGrantPolicyInput.confirmMode(): String!
+v2_AgentGrantPolicyInput.admissionMode(): String!
+v2_AgentGrantPolicyInput.dailyOutwardBudget(): Int
+v2_AgentOperationEffect.entityId(): String!
+v2_AgentOperationEffect.name(): String
+v2_AgentOperationEffect.removed(): Boolean!
+v2_AgentOperation.id(): String!
+v2_AgentOperation.operationId(): String!
+v2_AgentOperation.tool(): String!
+v2_AgentOperation.createdAt(): String!
+v2_AgentOperation.undoable(): Boolean!
+v2_AgentOperation.undone(): Boolean!
+v2_AgentOperation.effects(): [v2_AgentOperationEffect!]!
+v2_AgentOperationPage.items(): [v2_AgentOperation!]!
+v2_AgentOperationPage.nextCursor(): String
+mutation_root.postUpdateDraft(body: String!, forwardPolicy: Int!, id: String!, lifetimeHours: Int): v2_Beacon!
+mutation_root.postDraftAttachmentAdd(beaconId: String!, upload: v2_Upload): String!
+mutation_root.postDraftAttachmentRemove(attachmentId: String!, beaconId: String!): Boolean!
+mutation_root.fieldHide(targetId: String!, targetKind: Int!): Boolean!
+mutation_root.fieldUnhide(targetId: String!, targetKind: Int!): Boolean!
+mutation_root.BeaconLobbyBan(beaconId: String!, userId: String!): Boolean!
+mutation_root.BeaconLobbyUnban(beaconId: String!, userId: String!): Boolean!
+mutation_root.BeaconFactCardCopy(destinationBeaconId: String!, sourceFactCardId: String!): v2_BeaconFactCardCopyResult!
+mutation_root.BeaconFactCardCorrect(attachmentsJson: String, baseRevisionSeq: Int!, beaconId: String!, factCardId: String!, newText: String!): Int!
+mutation_root.BeaconFactCardAttachmentUpload(beaconId: String!, file: v2_Upload!): String!
+mutation_root.BeaconFactCardPin(beaconId: String!, factText: String!, sourceMessageId: String, visibility: Int!): Boolean!
+mutation_root.BeaconFactCardRemove(beaconId: String!, factCardId: String!): Boolean!
+mutation_root.BeaconFactCardSave(beaconId: String!, factCardId: String!): Boolean!
+mutation_root.BeaconFactCardRestore(baseRevisionSeq: Int!, beaconId: String!, factCardId: String!, fromSeq: Int!): Int!
+mutation_root.BeaconFactCardSetVisibility(beaconId: String!, factCardId: String!, visibility: Int!): Boolean!
+mutation_root.BeaconFactCardUnsave(factCardId: String!): Boolean!
+mutation_root.BeaconParticipantOfferHelp(beaconId: String!, body: String!): Boolean!
+mutation_root.BeaconRoomNowLineUpdate(baseRevision: Int!, beaconId: String!, text: String!): v2_BeaconRoomStateRow!
+mutation_root.BeaconStewardPromote(beaconId: String!, stewardUserId: String!): Boolean!
+mutation_root.DismissOfferAccepted(beaconId: String!): v2_OfferAcceptedDismissals!
+mutation_root.MarkBeaconPeopleSeen(beaconId: String!, readThroughAt: String): v2_BeaconPeopleSeenResult!
+mutation_root.MarkBeaconUpdateSeen(beaconId: String!): v2_BeaconUpdateSeenResult!
+mutation_root.MarkThreadSeen(beaconId: String!, readThroughAt: String, threadId: String!): v2_BeaconRoomSeenResult!
+mutation_root.RoomMessageAttachmentAdd(beaconId: String!, file: v2_Upload, messageId: String!): Boolean!
+mutation_root.RoomMessageCreate(beaconId: String!, body: String!, clientMessageId: String, explicitMentionLengths: [Int!], explicitMentionOffsets: [Int!], explicitMentionUserIds: [String!], file: v2_Upload, quotedFactCardId: String, quotedFactRevisionSeq: Int, replyToMessageId: String, threadItemId: String): v2_RoomMessageCreatePayload!
+mutation_root.RoomMessageDelete(beaconId: String!, messageId: String!): Boolean!
+mutation_root.RoomMessageEdit(beaconId: String!, body: String!, explicitMentionLengths: [Int!], explicitMentionOffsets: [Int!], explicitMentionUserIds: [String!], explicitMentionsProvided: Boolean, messageId: String!): Boolean!
+mutation_root.RoomMessageMarkSemanticDone(beaconId: String!, messageId: String!): Boolean!
+mutation_root.RoomMessageReactionToggle(beaconId: String!, emoji: String!, messageId: String!): Boolean!
+mutation_root.RoomPollCreate(allowRevote: Boolean, beaconId: String!, isAnonymous: Boolean, pollType: String, question: String!, variants: [String!]): v2_RoomMessageRow!
+mutation_root.acceptHelpOffer(id: String!, offerUserId: String!): v2_BeaconStatusResult!
+mutation_root.attentionClear(operationId: String!, snapshotToken: String!): v2_AttentionClearResult!
+mutation_root.attentionDismissAll(includeOutcomes: Boolean, maxBatches: Int, operationId: String!): v2_AttentionDismissAllResult!
+mutation_root.attentionMarkAllSeen(surface: String): Int!
+mutation_root.attentionMarkSeen(ids: [String!]): Int!
+mutation_root.attentionMarkSeenForBeacon(beaconId: String!): Int!
+mutation_root.attentionMarkUnread(ids: [String!]): Int!
+mutation_root.attentionMarkUnseen(ids: [String!]): Int!
+mutation_root.attentionReconcile(): v2_AttentionReconcileResult!
+mutation_root.attentionSettle(kind: String!, receiptId: String!): Int!
+mutation_root.attentionUndo(operationId: String!, undoToken: String!): v2_AttentionUndoResult!
+mutation_root.beaconAddImage(id: String!, image: v2_Upload): v2_BeaconImageAdded!
+mutation_root.beaconAuthorInviteAccept(inviteId: String!): v2_AuthorInviteResult!
+mutation_root.beaconAuthorInviteCreate(beaconId: String!, note: String, userId: String!): v2_AuthorInviteCreateResult!
+mutation_root.beaconAuthorInviteDecline(inviteId: String!): v2_AuthorInviteResult!
+mutation_root.beaconAuthorInviteRevertDecline(inviteId: String!): v2_AuthorInviteResult!
+mutation_root.beaconAuthorInviteWithdraw(inviteId: String!): v2_AuthorInviteResult!
+mutation_root.beaconBudFromPost(addressLabel: String, clientCommandId: String!, closePost: Boolean, context: String, coordinates: v2_Coordinates, description: String, endAt: String, factIds: [String!], invitees: [v2_PostBudInviteeInput!], isDiscoverable: Boolean, needs: String, postId: String!, primaryNeedSlug: String, sourceMessageId: String!, startAt: String, tags: String, title: String!): v2_PostBudResult!
+mutation_root.beaconCancel(id: String!): v2_BeaconCancelResult!
+mutation_root.beaconCantHelp(id: String!, message: String): Boolean!
+mutation_root.beaconChildCreate(addressLabel: String, clientCommandId: String!, context: String, coordinates: v2_Coordinates, description: String, draft: Boolean, endAt: String, needs: String, parentBeaconId: String!, primaryNeedSlug: String, sourceMessageId: String, startAt: String, tags: String, title: String!): v2_BeaconChildCreateResult!
+mutation_root.beaconClose(beaconId: String!): Boolean!
+mutation_root.beaconCloseNow(beaconId: String!, expectedEpoch: Int!): Boolean!
+mutation_root.beaconCreate(addressLabel: String, clientOpId: String, context: String, coordinates: v2_Coordinates, deadlineDate: String, description: String, draft: Boolean, endAt: String, forwardPolicy: Int, image: v2_Upload, isDiscoverable: Boolean, kind: Int, needs: String, primaryNeedSlug: String, startAt: String, tags: String, title: String): v2_Beacon!
+mutation_root.beaconDeleteById(id: String!): Boolean!
+mutation_root.beaconExtendClosure(beaconId: String!, expectedEpoch: Int!): Boolean!
+mutation_root.beaconFork(copyPlan: Boolean, factIds: [String!], id: String!, planStepTimes: [v2_PlanStepTimeInput!]): v2_Beacon!
+mutation_root.beaconForward(attributionParentEdgeIds: [String!], context: String, id: String!, note: String, offeredForwardId: String, offeredForwardMergeId: String, parentEdgeId: String, perRecipientNotes: String, preapprove: Boolean, reasons: [String!], recipientBandProvenance: [v2_ForwardRecipientBandProvenanceInput], recipientIds: [String!], recipientReasons: [v2_ForwardRecipientReasonInput]): v2_ForwardDeliveryResult!
+mutation_root.beaconForwardPreapprovalRevoke(id: String!): Boolean!
+mutation_root.beaconForwardCancel(id: String!): Boolean!
+mutation_root.beaconForwardMarkRead(id: String!): Boolean!
+mutation_root.beaconForwardUpdate(id: String!, note: String, reasons: [String!]): Boolean!
+mutation_root.beaconForwardingOpen(id: String!): Boolean
+mutation_root.beaconHelpOfferKeepStandby(id: String!, offerUserId: String!): Boolean!
+mutation_root.beaconHelpOfferRoleLabelSet(id: String!, offerUserId: String!, roleLabel: String!): Boolean!
+mutation_root.beaconMuteClear(beaconId: String!): Boolean!
+mutation_root.beaconMuteSet(beaconId: String!, mutedUntil: String): Boolean!
+mutation_root.beaconOfferHelp(expectedOfferKind: Int, helpTypes: [String!], id: String!, message: String): Boolean!
+mutation_root.beaconPlanAck(beaconId: String!, uptoSeq: Int!): Boolean!
+mutation_root.beaconPlanRestore(baseRevisionSeq: Int!, beaconId: String!, fromSeq: Int!): String!
+mutation_root.beaconPlanSave(baseRevisionSeq: Int!, beaconId: String!, comment: String, stepsJson: String!): String!
+mutation_root.beaconPlanStepCantMake(baseRevisionSeq: Int!, excerpt: String, newEndAt: String, newStartAt: String, option: String!, stepId: String!, toUserId: String): String!
+mutation_root.beaconPlanStepSetDone(done: Boolean!, stepId: String!): Boolean!
+mutation_root.beaconPublish(id: String!): v2_Beacon!
+mutation_root.beaconRemoveImage(beaconId: String!, imageId: String!): Boolean!
+mutation_root.beaconReopen(beaconId: String!, expectedEpoch: Int!): Boolean!
+mutation_root.beaconReorderImages(beaconId: String!, imageIds: [String!]): Boolean!
+mutation_root.beaconSetMedia(coverImageId: String, coverSource: Int!, coverThumbImageId: String, id: String!, imageIds: [String!]): v2_Beacon!
+mutation_root.beaconStageImage(id: String!, image: v2_Upload): v2_BeaconImageStaged!
+mutation_root.beaconUpdate(addressLabel: String, context: String, coordinates: v2_Coordinates, deadlineDate: String, description: String, endAt: String, id: String!, isDiscoverable: Boolean, needs: String, primaryNeedSlug: String, startAt: String, tags: String, title: String!): v2_Beacon!
+mutation_root.beaconUpdateDraft(addressLabel: String, context: String, coordinates: v2_Coordinates, deadlineDate: String, description: String, endAt: String, id: String!, isDiscoverable: Boolean, needs: String, primaryNeedSlug: String, startAt: String, tags: String, title: String!): v2_Beacon!
+mutation_root.beaconWithdraw(id: String!, message: String, withdrawReason: String!): Boolean!
+mutation_root.capabilityPrivateLabelSet(slugs: [String!], subjectUserId: String!): Boolean!
+mutation_root.capabilitySetViewerVisible(slugs: [String!], subjectUserId: String!): Boolean!
+mutation_root.closureDone(beaconId: String!, expectedEpoch: Int!): Boolean!
+mutation_root.closureSaveAcknowledgements(attribution: String, beaconId: String!, expectedEpoch: Int!, fitTagLimit: Boolean, helperId: String!, slugs: [String!]): Boolean!
+mutation_root.closureSaveAuthorSplit(beaconId: String!, expectedEpoch: Int!, split: [v2_ClosureSplitEntryInput!]): Boolean!
+mutation_root.closureSaveOutcome(beaconId: String!, expectedEpoch: Int!, helperId: String!, outcome: v2_ClosureOutcome): Boolean!
+mutation_root.closureSaveStory(beaconId: String!, body: String!, expectedEpoch: Int!): Boolean!
+mutation_root.closureSetMark(beaconId: String!, expectedEpoch: Int!, on: Boolean!, targetId: String!): Boolean!
+mutation_root.closureSkip(beaconId: String!, expectedEpoch: Int!): Boolean!
+mutation_root.personAutoTagPrefSet(kind: Int!, showInFilters: Boolean!): v2_PersonAutoTag!
+mutation_root.personTagCreate(clientOpId: String!, color: Int, fromAutoKind: Int, fromBeaconId: String, glyph: String, name: String!): v2_PersonTag!
+mutation_root.personTagDelete(clientOpId: String!, id: String!): v2_PersonTagSnapshot!
+mutation_root.personTagMembersApply(clientOpId: String!, ops: [v2_PersonTagMemberOpInput!]!): Boolean!
+mutation_root.personTagRestore(clientOpId: String!, snapshot: v2_PersonTagSnapshotInput!): v2_PersonTag!
+mutation_root.personTagSuggestionRecord(clientOpId: String!, outcome: String!): v2_PersonTagSuggestionState!
+mutation_root.personTagUpdate(clientOpId: String!, color: Int, glyph: String, id: String!, name: String, ord: Int): v2_PersonTag!
+mutation_root.closureToggleSupport(beaconId: String!, expectedEpoch: Int!, on: Boolean!, targetId: String!): v2_ClosureToggleResult!
+mutation_root.complaintCreate(details: String!, email: String!, id: String!, type: String!): Boolean!
+mutation_root.constellationAnchorsApply(ops: [v2_ConstellationAnchorOpInput!]!): v2_ConstellationAnchorsApplyResult!
+mutation_root.constellationAnchorsReset(clientOpId: String!, saveHistory: Boolean): v2_ConstellationAnchorsResetResult!
+mutation_root.constellationAcknowledgeNew(peerIds: [String!]!): Boolean!
+mutation_root.constellationLayoutSnapshotRestore(clientOpId: String, snapshotId: String): v2_ConstellationLayoutSnapshot!
+mutation_root.constellationTagMagnetRemove(clientOpId: String, tagId: String): Boolean!
+mutation_root.constellationTagMagnetUpsert(clientOpId: String, tagId: String, xUnits: Float!, yUnits: Float!): v2_ConstellationTagMagnet!
+mutation_root.constellationLayoutFavouriteRestore(clientOpId: String!, snapshotId: String!): Boolean!
+mutation_root.constellationLayoutSnapshotSave(clientOpId: String, kind: Int!, reason: Int!): v2_ConstellationLayoutSnapshot!
+mutation_root.contactDelete(subjectUserId: String!): Boolean!
+mutation_root.contactSet(contactName: String!, subjectUserId: String!): Boolean!
+mutation_root.declineHelpOffer(id: String!, offerUserId: String!, reason: String!): v2_BeaconStatusResult!
+mutation_root.declineRemainingHelpOffers(id: String!, reason: String!): Int!
+mutation_root.delete_beacon_archived(where: beacon_archived_bool_exp!): beacon_archived_mutation_response
+mutation_root.delete_beacon_archived_by_pk(beacon_id: String!, user_id: String!): beacon_archived
+mutation_root.delete_beacon_pinned(where: beacon_pinned_bool_exp!): beacon_pinned_mutation_response
+mutation_root.delete_beacon_pinned_by_pk(beacon_id: String!, user_id: String!): beacon_pinned
+mutation_root.delete_user_context(where: user_context_bool_exp!): user_context_mutation_response
+mutation_root.delete_user_context_by_pk(context_name: String!, user_id: String!): user_context
+mutation_root.emailSendTest(): v2_EmailTestSendResult!
+mutation_root.agentGrantUpdate(id: String!, policy: v2_AgentGrantPolicyInput!, scopes: [String!], version: String!): Boolean!
+mutation_root.agentGrantRevoke(id: String!): Boolean!
+mutation_root.agentOperationUndo(id: String!): Boolean!
+mutation_root.emailDiscoverabilityExplainerDismiss(): Boolean!
+mutation_root.emailDiscoverabilitySet(enabled: Boolean!): Boolean!
+mutation_root.evaluationDraftDelete(evaluatedUserId: String!, id: String!): Boolean!
+mutation_root.evaluationDraftSave(evaluatedUserId: String!, id: String!, note: String, reasonTags: [String!], value: Int!): Boolean!
+mutation_root.evaluationFinalize(id: String!): Boolean!
+mutation_root.evaluationSkip(id: String!): Boolean!
+mutation_root.evaluationSubmit(acknowledgedHelpTags: [String!], evaluatedUserId: String!, id: String!, note: String, reasonTags: [String!], value: Int!): Boolean!
+mutation_root.fcmSendTestNotification(): v2_FcmTestSendResult!
+mutation_root.fcmTokenDelete(appId: String!): Boolean!
+mutation_root.fcmTokenRegister(appId: String!, platform: String!, token: String!): Boolean!
+mutation_root.insert_beacon_archived(objects: [beacon_archived_insert_input!]!, on_conflict: beacon_archived_on_conflict): beacon_archived_mutation_response
+mutation_root.insert_beacon_archived_one(object: beacon_archived_insert_input!, on_conflict: beacon_archived_on_conflict): beacon_archived
+mutation_root.insert_beacon_help_offer(objects: [beacon_help_offer_insert_input!]!, on_conflict: beacon_help_offer_on_conflict): beacon_help_offer_mutation_response
+mutation_root.insert_beacon_help_offer_one(object: beacon_help_offer_insert_input!, on_conflict: beacon_help_offer_on_conflict): beacon_help_offer
+mutation_root.insert_beacon_pinned(objects: [beacon_pinned_insert_input!]!, on_conflict: beacon_pinned_on_conflict): beacon_pinned_mutation_response
+mutation_root.insert_beacon_pinned_one(object: beacon_pinned_insert_input!, on_conflict: beacon_pinned_on_conflict): beacon_pinned
+mutation_root.insert_invitation(objects: [invitation_insert_input!]!, on_conflict: invitation_on_conflict): invitation_mutation_response
+mutation_root.insert_invitation_one(object: invitation_insert_input!, on_conflict: invitation_on_conflict): invitation
+mutation_root.insert_user_context(objects: [user_context_insert_input!]!, on_conflict: user_context_on_conflict): user_context_mutation_response
+mutation_root.insert_user_context_one(object: user_context_insert_input!, on_conflict: user_context_on_conflict): user_context
+mutation_root.insert_vote_beacon(objects: [vote_beacon_insert_input!]!, on_conflict: vote_beacon_on_conflict): vote_beacon_mutation_response
+mutation_root.insert_vote_beacon_one(object: vote_beacon_insert_input!, on_conflict: vote_beacon_on_conflict): vote_beacon
+mutation_root.invitationAccept(id: String!): Boolean!
+mutation_root.invitationCreate(addresseeName: String!, beaconId: String): v2_Invitation!
+mutation_root.invitationDelete(id: String!): Boolean!
+mutation_root.invitationUpdate(addresseeName: String!, id: String!): v2_Invitation!
+mutation_root.inviteSeedPromptAnswer(slugs: [String!], subjectId: String!): Boolean!
+mutation_root.inviteSeedPromptSkip(subjectId: String!): Boolean!
+mutation_root.meritrankInit(forceCalculate: Boolean): Int!
+mutation_root.notificationPreferencesUpdate(clearQuietHours: Boolean, clearSnooze: Boolean, emailCategories: [String!], emailDigest: String, locale: String, lockScreenSafe: Boolean, mutedInAppEventClasses: [String!], pushCategories: [String!], quietHoursEnd: Int, quietHoursStart: Int, snoozeUntil: String, tzOffsetMinutes: Int): v2_NotificationPreferences!
+mutation_root.personNoteUpsert(body: String!, subjectPhantomId: String, subjectUserId: String): Boolean!
+mutation_root.personPrivateAvatarDelete(subjectPhantomId: String, subjectUserId: String): Boolean!
+mutation_root.personPrivateAvatarUpload(file: v2_Upload, subjectPhantomId: String, subjectUserId: String): Boolean!
+mutation_root.personNoteDelete(subjectPhantomId: String, subjectUserId: String): Boolean!
+mutation_root.phantomCreate(emoji: String, name: String!, position: v2_ConstellationAnchorPositionInput): String!
+mutation_root.phantomCreateBatch(clientOpId: String, keepContacts: Boolean, rows: [v2_PhantomImportContactInput!]!): v2_PhantomImportResult!
+mutation_root.phantomUpdate(emoji: String, id: String!, name: String!): Boolean!
+mutation_root.phantomDelete(id: String!): Boolean!
+mutation_root.beaconForwardToPhantom(beaconId: String!, note: String, phantomId: String!): String!
+mutation_root.phantomAddToMyMap(id: String!): String!
+mutation_root.phantomInviteFromShared(id: String!): String!
+mutation_root.phantomRequestRemoval(id: String!): Boolean!
+mutation_root.phantomHide(id: String!): Boolean!
+mutation_root.phantomUnhide(id: String!): Boolean!
+mutation_root.phantomCapabilityLabelsSet(phantomId: String!, slugs: [String!]): Boolean!
+mutation_root.phantomInviteEnsure(id: String!): String!
+mutation_root.phantomInviteRotate(id: String!): String!
+mutation_root.phantomLink(phantomId: String!, userId: String!): Boolean!
+mutation_root.phantomLinkProposalAnswer(confirm: Boolean!, id: String!): Boolean!
+mutation_root.joinerReviewAcknowledge(ownerIds: [String!], proposalIds: [String!]): Boolean!
+mutation_root.phantomLinkProposalRemoveMe(): Boolean!
+mutation_root.phantomForwardCancel(id: String!, mergeId: String!): Boolean!
+mutation_root.phantomUnmerge(mergeId: String, phantomId: String!): Boolean!
+mutation_root.phantomHintDismiss(phantomId: String!, userId: String!): Boolean!
+mutation_root.phantomTieDelete(id: String!): Boolean!
+mutation_root.phantomTieCreate(fromId: String!, kind: String!, toId: String!): String!
+mutation_root.pollingAct(pollingId: String!, score: Int, variantIds: [String!]): Boolean!
+mutation_root.postClose(id: String!): Boolean!
+mutation_root.postLeave(id: String!): Boolean!
+mutation_root.postPublish(body: String!, forwardPolicy: Int!, id: String!, lifetimeHours: Int, mentionLengths: [Int!], mentionOffsets: [Int!], mentionUserIds: [String!], notes: String, recipientIds: [String!]): v2_PostPublishResult!
+mutation_root.postReturn(id: String!): Boolean!
+mutation_root.postShorten(expiresAt: String!, id: String!): Boolean!
+mutation_root.releaseCommitment(id: String!, offerUserId: String!, reason: String!): v2_BeaconStatusResult!
+mutation_root.removeFromRoom(id: String!, offerUserId: String!, reason: String!): v2_BeaconStatusResult!
+mutation_root.revokeAcknowledgement(beaconId: String!, slug: String!, subjectId: String!): Boolean!
+mutation_root.roomBatonCancel(batonId: String!): Boolean!
+mutation_root.roomBatonCreate(beaconId: String!, candidates: [v2_RoomBatonCandidateInput!]!, replyToMessageId: String, text: String!): String!
+mutation_root.roomBatonRespond(batonId: String!, canHelp: Boolean!, partnerUserId: String): String
+mutation_root.roomBatonPartnerRespond(accept: Boolean!, batonId: String!, inviterUserId: String!): String
+mutation_root.roomBatonSelect(batonId: String!, userId: String): String
+mutation_root.roomBatonUpdate(batonId: String!, candidates: [v2_RoomBatonCandidateInput!]!, text: String!): String
+mutation_root.seedRoutingAttestation(slugs: [String!], subjectId: String!): Boolean!
+mutation_root.setBeaconStatus(id: String!, status: Int!): v2_BeaconStatusResult!
+mutation_root.setCoordinationResponse(id: String!, inviteToRoom: Boolean!, offerUserId: String!, removeFromRoom: Boolean!, responseType: Int!): v2_BeaconStatusResult!
+mutation_root.setNoisyWallEnabled(enabled: Boolean!): Boolean!
+mutation_root.setRoutingMute(muted: Boolean!, slug: String!): Boolean!
+mutation_root.signIn(authRequestToken: String!): v2_AuthResponse!
+mutation_root.signOut(): Boolean!
+mutation_root.signUp(authRequestToken: String!, discoverability: Boolean, displayName: String!, handle: String): v2_AuthResponse!
+mutation_root.trustForceRefreshAll(): Boolean!
+mutation_root.update_beacon_help_offer(_inc: beacon_help_offer_inc_input, _set: beacon_help_offer_set_input, where: beacon_help_offer_bool_exp!): beacon_help_offer_mutation_response
+mutation_root.update_beacon_help_offer_by_pk(_inc: beacon_help_offer_inc_input, _set: beacon_help_offer_set_input, pk_columns: beacon_help_offer_pk_columns_input!): beacon_help_offer
+mutation_root.update_beacon_help_offer_many(updates: [beacon_help_offer_updates!]!): [beacon_help_offer_mutation_response]
+mutation_root.update_inbox_item(_inc: inbox_item_inc_input, _set: inbox_item_set_input, where: inbox_item_bool_exp!): inbox_item_mutation_response
+mutation_root.update_inbox_item_by_pk(_inc: inbox_item_inc_input, _set: inbox_item_set_input, pk_columns: inbox_item_pk_columns_input!): inbox_item
+mutation_root.update_inbox_item_many(updates: [inbox_item_updates!]!): [inbox_item_mutation_response]
+mutation_root.update_vote_beacon(_inc: vote_beacon_inc_input, _set: vote_beacon_set_input, where: vote_beacon_bool_exp!): vote_beacon_mutation_response
+mutation_root.update_vote_beacon_by_pk(_inc: vote_beacon_inc_input, _set: vote_beacon_set_input, pk_columns: vote_beacon_pk_columns_input!): vote_beacon
+mutation_root.update_vote_beacon_many(updates: [vote_beacon_updates!]!): [vote_beacon_mutation_response]
+mutation_root.userAvailabilityPause(resumeOn: String!): Boolean!
+mutation_root.userAvailabilityResume(): Boolean!
+mutation_root.userAvailabilitySetLimited(isLimited: Boolean!): Boolean!
+mutation_root.userBlock(cascadeMode: Int, objectId: String!): Boolean!
+mutation_root.userBlockPromote(objectId: String!): Boolean!
+mutation_root.userDelete(): Boolean!
+mutation_root.userRecalculateBookkeeping(): v2_UserRecalculateBookkeepingResult!
+mutation_root.userSubscribe(objectId: String!): Int!
+mutation_root.userUnblock(objectId: String!): Boolean!
+mutation_root.userUnsubscribe(objectId: String!): Int!
+mutation_root.userUpdate(description: String, displayName: String, dropImage: Boolean, handle: String, image: v2_Upload): v2_User!
+mutation_root.userVote(amount: Int, objectId: String!): Int!
+query_root.myEffectiveLimits(): v2_EffectiveLimits!
+query_root.joinerReview(): v2_JoinerReview!
+query_root.personFieldItems(bucket: String!, cursor: String, personId: String!, query: String): v2_PersonFieldItemsPage!
+query_root.personNote(subjectPhantomId: String, subjectUserId: String): [v2_PersonNoteSection!]
+query_root.personNoteSearch(q: String!): [v2_PersonNoteSubject!]!
+query_root.fieldSearch(context: String!, query: String!): v2_FieldSearchResult!
+query_root.fieldHiddenItems(cursor: String): [v2_FieldHiddenItem!]
+query_root.phantomCapabilityLabels(phantomId: String!): [String!]
+query_root.phantomHiddenEntries(): [v2_PhantomHiddenEntry!]!
+query_root.BeaconLobby(beaconId: String!): v2_BeaconLobby!
+query_root.BeaconLobbyAccess(beaconId: String!): v2_BeaconLobbyAccess!
+query_root.BeaconActivityEventList(beaconId: String!): [v2_BeaconActivityEventRow!]
+query_root.BeaconFactCardList(beaconId: String!): [v2_BeaconFactCardRow!]
+query_root.BeaconFactCardOrigin(beaconId: String!, factCardId: String!): v2_BeaconFactCardOriginResult!
+query_root.BeaconFactCardRevisions(beaconId: String!, before: String, factCardId: String!): v2_BeaconFactCardRevisionsPage!
+query_root.BeaconFactCardSavedList(): [v2_BeaconFactCardSavedRow!]!
+query_root.BeaconFactCardSearch(excludeBeaconId: String, query: String!): [v2_BeaconFactCardSearchRow!]!
+query_root.BeaconFactCopyDestinations(sourceFactCardId: String!): [v2_BeaconFactCopyDestinationRow!]
+query_root.BeaconParticipantList(beaconId: String!): [v2_BeaconParticipantRow!]
+query_root.BeaconRoomReadWatermarks(beaconId: String!): [v2_v2_RoomReadWatermark!]
+query_root.BeaconRoomStateGet(beaconId: String!): v2_BeaconRoomStateRow!
+query_root.InboxRoomContextBatch(beaconIds: [String!]): [v2_InboxRoomContextRow!]
+query_root.RoomMessageList(beaconId: String!, beforeIso: String, threadItemId: String): [v2_RoomMessageRow!]
+query_root.activityAttention(beaconId: String!, cursor: String, limit: Int): v2_ActivityBeaconAttention!
+query_root.activityOffers(beaconId: String, cursor: String, limit: Int): v2_ActivityOfferPage!
+query_root.attentionClearSnapshot(beaconId: String, kind: String!, receiptId: String): v2_AttentionClearSnapshot!
+query_root.beaconUpdateSeenBy(id: String!): [v2_BeaconUpdateReader!]!
+query_root.beaconPendingForwards(beaconId: String!): [v2_PendingForward!]
+query_root.attentionFeed(cursor: String, limit: Int, search: String, surface: String, view: String!): v2_AttentionFeed!
+query_root.attentionMarkers(beaconIds: [String!]): v2_AttentionMarkers!
+query_root.attentionRequestHistory(beaconId: String!, cursor: String, limit: Int): v2_AttentionPage!
+query_root.attentionSurfaceSummary(): v2_AttentionSurfaceSummary!
+query_root.beaconAuthorInvites(beaconId: String!): [v2_BeaconAuthorInvite!]!
+query_root.beaconBudObservers(beaconId: String!): [String!]!
+query_root.beacon(distinct_on: [beacon_select_column!], limit: Int, offset: Int, order_by: [beacon_order_by!], where: beacon_bool_exp): [beacon!]!
+query_root.beaconChildPreview(beaconId: String!): v2_BeaconHierarchySummary
+query_root.beaconChildren(after: String, first: Int, group: String!, parentBeaconId: String!): v2_BeaconHierarchyPage!
+query_root.beaconDisplayStatuses(beaconIds: [String!]): [v2_BeaconDisplayStatus!]
+query_root.beaconEligibleInboundForwards(id: String!): [v2_ForwardInboundEdge!]
+query_root.beaconForwardGraph(id: String!): v2_ForwardGraphResult!
+query_root.beaconHelpOffererForwardPath(helpOffererId: String!, id: String!): v2_ForwardGraphResult!
+query_root.beaconHierarchyCapabilities(beaconId: String!): v2_BeaconHierarchyCapabilities!
+query_root.beaconInvolvement(id: String!): v2_BeaconInvolvement!
+query_root.beaconInvolvements(ids: [String!]!): [v2_BeaconInvolvement!]!
+query_root.beaconLineageForwardSuggestions(id: String!): v2_BeaconLineageForwardSuggestions!
+query_root.beaconParentReference(beaconId: String!): v2_BeaconParentReference!
+query_root.beaconPlan(beaconId: String!): String!
+query_root.beaconPlanRevision(beaconId: String!, seq: Int!): String!
+query_root.beaconPlanRevisions(beaconId: String!, beforeSeq: Int): String!
+query_root.beaconPromotionSource(parentBeaconId: String!, sourceMessageId: String!): v2_BeaconPromotionSource!
+query_root.beaconThreads(beaconId: String!): [v2_BeaconThreadRow!]
+query_root.beacon_admitted_helper(distinct_on: [beacon_admitted_helper_select_column!], limit: Int, offset: Int, order_by: [beacon_admitted_helper_order_by!], where: beacon_admitted_helper_bool_exp): [beacon_admitted_helper!]!
+query_root.beacon_admitted_helper_aggregate(distinct_on: [beacon_admitted_helper_select_column!], limit: Int, offset: Int, order_by: [beacon_admitted_helper_order_by!], where: beacon_admitted_helper_bool_exp): beacon_admitted_helper_aggregate!
+query_root.beacon_archived(distinct_on: [beacon_archived_select_column!], limit: Int, offset: Int, order_by: [beacon_archived_order_by!], where: beacon_archived_bool_exp): [beacon_archived!]!
+query_root.beacon_archived_by_pk(beacon_id: String!, user_id: String!): beacon_archived
+query_root.beacon_by_pk(id: String!): beacon
+query_root.beacon_forward_edge(distinct_on: [beacon_forward_edge_select_column!], limit: Int, offset: Int, order_by: [beacon_forward_edge_order_by!], where: beacon_forward_edge_bool_exp): [beacon_forward_edge!]!
+query_root.beacon_forward_edge_by_pk(id: String!): beacon_forward_edge
+query_root.beacon_help_offer(distinct_on: [beacon_help_offer_select_column!], limit: Int, offset: Int, order_by: [beacon_help_offer_order_by!], where: beacon_help_offer_bool_exp): [beacon_help_offer!]!
+query_root.beacon_help_offer_aggregate(distinct_on: [beacon_help_offer_select_column!], limit: Int, offset: Int, order_by: [beacon_help_offer_order_by!], where: beacon_help_offer_bool_exp): beacon_help_offer_aggregate!
+query_root.beacon_help_offer_by_pk(beacon_id: String!, user_id: String!): beacon_help_offer
+query_root.beacon_help_offer_coordination(distinct_on: [beacon_help_offer_coordination_select_column!], limit: Int, offset: Int, order_by: [beacon_help_offer_coordination_order_by!], where: beacon_help_offer_coordination_bool_exp): [beacon_help_offer_coordination!]!
+query_root.beacon_help_offer_coordination_by_pk(offer_beacon_id: String!, offer_user_id: String!): beacon_help_offer_coordination
+query_root.beacon_image(distinct_on: [beacon_image_select_column!], limit: Int, offset: Int, order_by: [beacon_image_order_by!], where: beacon_image_bool_exp): [beacon_image!]!
+query_root.beacon_image_by_pk(beacon_id: String!, image_id: uuid!): beacon_image
+query_root.beacon_participant(distinct_on: [beacon_participant_select_column!], limit: Int, offset: Int, order_by: [beacon_participant_order_by!], where: beacon_participant_bool_exp): [beacon_participant!]!
+query_root.beacon_participant_by_pk(id: String!): beacon_participant
+query_root.beacon_pinned(distinct_on: [beacon_pinned_select_column!], limit: Int, offset: Int, order_by: [beacon_pinned_order_by!], where: beacon_pinned_bool_exp): [beacon_pinned!]!
+query_root.beacon_pinned_by_pk(beacon_id: String!, user_id: String!): beacon_pinned
+query_root.beacon_review_window(distinct_on: [beacon_review_window_select_column!], limit: Int, offset: Int, order_by: [beacon_review_window_order_by!], where: beacon_review_window_bool_exp): [beacon_review_window!]!
+query_root.beacon_review_window_by_pk(beacon_id: String!): beacon_review_window
+query_root.beacon_room_state(distinct_on: [beacon_room_state_select_column!], limit: Int, offset: Int, order_by: [beacon_room_state_order_by!], where: beacon_room_state_bool_exp): [beacon_room_state!]!
+query_root.beacon_room_state_by_pk(beacon_id: String!): beacon_room_state
+query_root.beacon_steward(distinct_on: [beacon_steward_select_column!], limit: Int, offset: Int, order_by: [beacon_steward_order_by!], where: beacon_steward_bool_exp): [beacon_steward!]!
+query_root.beacon_steward_by_pk(beacon_id: String!): beacon_steward
+query_root.beaconMemberWebs(id: String!): [v2_ConstellationMemberWeb!]!
+query_root.blockInherited(originId: String!): [v2_user!]
+query_root.blockPreview(cascadeMode: Int, objectId: String!): v2_BlockPreview!
+query_root.closureResultForViewer(beaconId: String!): v2_ClosureResult
+query_root.personAutoTagMembers(kind: Int!): [String!]!
+query_root.peopleListMeta(): [v2_PersonListMeta!]!
+query_root.personAutoTags(): [v2_PersonAutoTag!]!
+query_root.personTagMemberships(): [v2_PersonTagMembers!]!
+query_root.personTagSuggestionState(): v2_PersonTagSuggestionState!
+query_root.personTags(): [v2_PersonTag!]!
+query_root.personTagsOf(personId: String!): v2_PersonTagsOf!
+query_root.closureState(beaconId: String!): v2_ClosureState!
+query_root.constellationField(participatedOnly: Boolean!, projection: v2_ConstellationProjection!, showClosed: Boolean!): v2_ConstellationField!
+query_root.constellationLayoutSnapshots(): [v2_ConstellationLayoutSnapshot!]!
+query_root.constellationTagMagnets(): [v2_ConstellationTagMagnet!]!
+query_root.constellationFieldRequests(ids: [String!]!, participatedOnly: Boolean!, showClosed: Boolean!): [v2_ConstellationRequest!]!
+query_root.constellationMutualTrust(personId: String!): [String!]!
+query_root.constellationTrustChain(personId: String!): [v2_ConstellationTrustChainPerson!]!
+query_root.edge(distinct_on: [edge_select_column!], limit: Int, offset: Int, order_by: [edge_order_by!], where: edge_bool_exp): [edge!]!
+query_root.myAgentGrants(): [v2_AgentGrant!]
+query_root.agentOperations(cursor: String, grantId: String!): v2_AgentOperationPage!
+query_root.emailDiscoverability(): Boolean!
+query_root.emailDiscoverabilityExplainerDismissed(): Boolean!
+query_root.evaluationDraftParticipants(id: String!): [v2_EvaluationParticipant!]
+query_root.evaluationDrafts(id: String!): [v2_EvaluationDraftRow!]
+query_root.evaluationParticipants(id: String!): [v2_EvaluationParticipant!]
+query_root.evaluationReceived(id: String!): v2_EvaluationReceived!
+query_root.evaluationSummary(id: String!): v2_EvaluationSummary!
+query_root.evaluationsWrittenAboutMeBy(id: String!): [v2_EvaluationsWrittenAboutViewerRow!]
+query_root.forwardCandidateContext(candidateId: String!, context: String!): v2_ForwardCandidateContext!
+query_root.forwardCandidates(context: String!): [v2_user!]!
+query_root.forwardContext(beaconId: String!, context: String): [v2_v2_ForwardBandRow!]
+query_root.forwardReasonsByBeacon(id: String!): [v2_v2_ForwardReasonRow!]
+query_root.graph(args: graph_args!, distinct_on: [graph_score_select_column!], limit: Int, offset: Int, order_by: [graph_score_order_by!], where: graph_score_bool_exp): [graph_score!]!
+query_root.graph_edges_between(args: graph_edges_between_args!, distinct_on: [graph_score_select_column!], limit: Int, offset: Int, order_by: [graph_score_order_by!], where: graph_score_bool_exp): [graph_score!]!
+query_root.graph_score(distinct_on: [graph_score_select_column!], limit: Int, offset: Int, order_by: [graph_score_order_by!], where: graph_score_bool_exp): [graph_score!]!
+query_root.helpOffersWithCoordination(id: String!): [v2_HelpOfferWithCoordinationRow!]
+query_root.image(distinct_on: [image_select_column!], limit: Int, offset: Int, order_by: [image_order_by!], where: image_bool_exp): [image!]!
+query_root.image_by_pk(id: uuid!): image
+query_root.inbox_item(distinct_on: [inbox_item_select_column!], limit: Int, offset: Int, order_by: [inbox_item_order_by!], where: inbox_item_bool_exp): [inbox_item!]!
+query_root.inbox_item_aggregate(distinct_on: [inbox_item_select_column!], limit: Int, offset: Int, order_by: [inbox_item_order_by!], where: inbox_item_bool_exp): inbox_item_aggregate!
+query_root.inbox_item_by_pk(beacon_id: String!, user_id: String!): inbox_item
+query_root.invitation(distinct_on: [invitation_select_column!], limit: Int, offset: Int, order_by: [invitation_order_by!], where: invitation_bool_exp): [invitation!]!
+query_root.invitationById(id: String!): v2_Invitation
+query_root.invitationTtlHours(): Int!
+query_root.invitation_aggregate(distinct_on: [invitation_select_column!], limit: Int, offset: Int, order_by: [invitation_order_by!], where: invitation_bool_exp): invitation_aggregate!
+query_root.invitation_by_pk(id: String!): invitation
+query_root.inviteGenealogy(): v2_InviteGenealogy
+query_root.inviteGenealogyBetween(target_id: String!): v2_InviteGenealogy
+query_root.inviteGenealogyChildCounts(node_keys: [String!]): [v2_InviteGenealogyChildCount!]!
+query_root.inviteGenealogyChildren(after_created_at: String, after_node_key: String, limit: Int, node_key: String!): v2_InviteGenealogyChildrenPage
+query_root.invitePromptStates(subjectIds: [String!]): [v2_v2_InviteSeedPromptState!]!
+query_root.inviteSeedPromptState(subjectId: String!): v2_v2_InviteSeedPromptState!
+query_root.liveObligationBeacons(): [String!]!
+query_root.mutualFriends(id: String!): [v2_user!]
+query_root.mutual_score(distinct_on: [mutual_score_select_column!], limit: Int, offset: Int, order_by: [mutual_score_order_by!], where: mutual_score_bool_exp): [mutual_score!]!
+query_root.mutually_visible_users(args: mutually_visible_users_args!, distinct_on: [user_select_column!], limit: Int, offset: Int, order_by: [user_order_by!], where: user_bool_exp): [user!]!
+query_root.myBlocks(): [v2_BlockIntent!]
+query_root.myContacts(): [v2_UserContact!]
+query_root.myHelpOffer(id: String!): v2_HelpOfferWithCoordinationRow
+query_root.myPendingAuthorInvites(): [v2_PendingAuthorInvite!]!
+query_root.myPrivateLabelsForUser(subjectUserId: String!): [String!]
+query_root.myRoutingTags(): [String!]!
+query_root.myWorkAttention(beaconIds: [String!]): [v2_MyWorkBeaconAttention!]!
+query_root.myWorkLastActivityEvent(beaconIds: [String!]): [v2_MyWorkLastActivityEventRow!]
+query_root.my_field(args: my_field_args!, distinct_on: [mutual_score_select_column!], limit: Int, offset: Int, order_by: [mutual_score_order_by!], where: mutual_score_bool_exp): [mutual_score!]!
+query_root.myPosts(): [v2_PostSummary!]!
+query_root.noisyWallEnabled(): Boolean!
+query_root.notificationPreferences(): v2_NotificationPreferences!
+query_root.offerAcceptedDismissals(): v2_OfferAcceptedDismissals!
+query_root.personCapabilityCues(subjectUserId: String!): v2_v2_PersonCapabilityCuesPayload!
+query_root.personFriendContextBatch(subjectUserIds: [String!]): [v2_v2_PersonFriendContext!]
+query_root.personSharedContexts(userId: String!): [v2_PersonSharedContext!]!
+query_root.personTopCapabilitiesBatch(limit: Int, prioritizeSlugs: [String!], subjectUserIds: [String!]): [v2_v2_PersonTopCapabilities!]
+query_root.polling(distinct_on: [polling_select_column!], limit: Int, offset: Int, order_by: [polling_order_by!], where: polling_bool_exp): [polling!]!
+query_root.polling_act(distinct_on: [polling_act_select_column!], limit: Int, offset: Int, order_by: [polling_act_order_by!], where: polling_act_bool_exp): [polling_act!]!
+query_root.polling_act_by_pk(author_id: String!, polling_variant_id: String!): polling_act
+query_root.polling_by_pk(id: String!): polling
+query_root.polling_variant(distinct_on: [polling_variant_select_column!], limit: Int, offset: Int, order_by: [polling_variant_order_by!], where: polling_variant_bool_exp): [polling_variant!]!
+query_root.polling_variant_by_pk(id: String!): polling_variant
+query_root.postBudInviteCandidates(postId: String!): [v2_PostBudInviteCandidate!]!
+query_root.postSummary(id: String!): v2_PostSummary
+query_root.rating(args: rating_args!, distinct_on: [mutual_score_select_column!], limit: Int, offset: Int, order_by: [mutual_score_order_by!], where: mutual_score_bool_exp): [mutual_score!]!
+query_root.reviewWindowStatus(id: String!): v2_ReviewWindowStatus!
+query_root.reviewWindowStatuses(beaconIds: [String!]): [v2_ReviewWindowStatus!]
+query_root.roomMessageTarget(beaconId: String!, messageId: String!): v2_RoomMessageRow
+query_root.subjectiveTags(targetId: String!): [v2_v2_TagProjection!]
+query_root.capabilityTagEvidence(cursor: String, slug: String!, targetId: String!): v2_TagEvidencePage!
+query_root.tagExplanation(slug: String!, targetId: String!): String
+query_root.user(distinct_on: [user_select_column!], limit: Int, offset: Int, order_by: [user_order_by!], where: user_bool_exp): [user!]!
+query_root.user_availability(distinct_on: [user_availability_select_column!], limit: Int, offset: Int, order_by: [user_availability_order_by!], where: user_availability_bool_exp): [user_availability!]!
+query_root.user_availability_by_pk(user_id: String!): user_availability
+query_root.user_by_pk(id: String!): user
+query_root.user_context(distinct_on: [user_context_select_column!], limit: Int, offset: Int, order_by: [user_context_order_by!], where: user_context_bool_exp): [user_context!]!
+query_root.user_context_by_pk(context_name: String!, user_id: String!): user_context
+query_root.user_presence(distinct_on: [user_presence_select_column!], limit: Int, offset: Int, order_by: [user_presence_order_by!], where: user_presence_bool_exp): [user_presence!]!
+query_root.user_presence_by_pk(user_id: String!): user_presence
+query_root.version(): String!
+query_root.vote_beacon(distinct_on: [vote_beacon_select_column!], limit: Int, offset: Int, order_by: [vote_beacon_order_by!], where: vote_beacon_bool_exp): [vote_beacon!]!
+query_root.vote_beacon_by_pk(object: String!, subject: String!): vote_beacon
+query_root.vote_user(distinct_on: [vote_user_select_column!], limit: Int, offset: Int, order_by: [vote_user_order_by!], where: vote_user_bool_exp): [vote_user!]!
+query_root.vote_user_by_pk(object: String!, subject: String!): vote_user
+query_root.post_first_response(distinct_on: [post_first_response_select_column!], limit: Int, offset: Int, order_by: [post_first_response_order_by!], where: post_first_response_bool_exp): [post_first_response!]!
+query_root.post_first_response_by_pk(beacon_id: String!, user_id: String!): post_first_response
+query_root.rating(args: rating_args!, distinct_on: [mutual_score_select_column!], limit: Int, offset: Int, order_by: [mutual_score_order_by!], where: mutual_score_bool_exp): [mutual_score!]!
+v2_ActivityBeaconAttention.beaconId(): String!
+v2_ActivityBeaconAttention.eventTotal(): Int!
+v2_ActivityBeaconAttention.events(): [v2_AttentionReceipt!]!
+v2_ActivityBeaconAttention.latestAt(): String!
+v2_ActivityBeaconAttention.nextCursor(): String
+v2_ActivityBeaconAttention.unseenCount(): Int!
+v2_ActivityOfferPage.items(): [v2_ActivityOfferSortRow!]!
+v2_ActivityOfferPage.nextCursor(): String
+v2_ActivityOfferPage.totalCount(): Int!
+v2_ActivityOfferSortRow.beaconId(): String!
+v2_ActivityOfferSortRow.effectiveActivityAt(): String!
+v2_ActivityOfferSortRow.eventTotal(): Int!
+v2_ActivityOfferSortRow.eventUnseenCount(): Int!
+v2_ActivityOfferSortRow.eventsPreview(): [v2_AttentionReceipt!]!
+v2_ActivityOfferSortRow.latestForwardAt(): String!
+v2_ActivityOfferSortRow.listPositionAt(): String!
+v2_ActivityOfferSortRow.unseen(): Boolean!
+v2_ActivityOfferSortRow.inviteId(): String
+v2_ActivityOfferSortRow.declinedInvite(): Boolean!
+v2_AttentionClearResult.appliedReceiptIds(): [String!]!
+v2_AttentionClearResult.deniedReceiptIds(): [String!]!
+v2_AttentionClearResult.operationId(): String!
+v2_AttentionClearResult.skippedReceiptIds(): [String!]!
+v2_AttentionClearResult.status(): String!
+v2_AttentionClearResult.undoDeadline(): String
+v2_AttentionClearResult.undoToken(): String
+v2_AttentionClearSnapshot.decisionRevision(): Int!
+v2_AttentionClearSnapshot.outcomeGeneration(): Int!
+v2_AttentionClearSnapshot.receiptIds(): [String!]!
+v2_AttentionClearSnapshot.snapshotToken(): String!
+v2_AttentionDismissAllResult.appliedCount(): Int!
+v2_AttentionDismissAllResult.appliedOutcomeBeaconIds(): [String!]!
+v2_AttentionDismissAllResult.appliedReceiptIds(): [String!]!
+v2_AttentionDismissAllResult.failed(): [v2_AttentionSweepMember!]!
+v2_AttentionDismissAllResult.operationId(): String!
+v2_AttentionDismissAllResult.pendingCount(): Int!
+v2_AttentionDismissAllResult.skipped(): [v2_AttentionSweepMember!]!
+v2_AttentionDismissAllResult.status(): String!
+v2_AttentionDismissAllResult.undoDeadline(): String
+v2_AttentionDismissAllResult.undoToken(): String
+v2_PendingForward.id(): String!
+v2_PendingForward.phantomId(): String!
+v2_PendingForward.senderId(): String!
+v2_PendingForward.beaconId(): String!
+v2_PendingForward.displayName(): String!
+v2_PendingForward.state(): String!
+v2_PendingForward.mergeId(): String
+v2_PendingForward.isAccount(): Boolean
+v2_AttentionFeed.page(): v2_AttentionPage!
+v2_AttentionFeed.summary(): v2_AttentionSummary!
+v2_AttentionMarkers.unreadBeaconIds(): [String!]!
+v2_AttentionPage.items(): [v2_AttentionReceipt!]!
+v2_AttentionPage.nextCursor(): String
+v2_AttentionReceipt.actionUrl(): String!
+v2_AttentionReceipt.actorUserId(): String
+v2_AttentionReceipt.allowsForward(): Boolean
+v2_AttentionReceipt.attentionThreadKey(): String
+v2_AttentionReceipt.beaconAuthorId(): String
+v2_AttentionReceipt.beaconAuthorImageId(): String
+v2_AttentionReceipt.beaconAuthorName(): String
+v2_AttentionReceipt.beaconEndAt(): String
+v2_AttentionReceipt.beaconId(): String
+v2_AttentionReceipt.beaconImageId(): String
+v2_AttentionReceipt.beaconKind(): Int
+v2_AttentionReceipt.beaconTitle(): String
+v2_AttentionReceipt.body(): String!
+v2_AttentionReceipt.category(): String!
+v2_AttentionReceipt.clearReason(): String
+v2_AttentionReceipt.clearedAt(): String
+v2_AttentionReceipt.collapsedCount(): Int!
+v2_AttentionReceipt.coordinationItemId(): String
+v2_AttentionReceipt.createdAt(): String!
+v2_AttentionReceipt.destinationKind(): String
+v2_AttentionReceipt.digestCount(): Int
+v2_AttentionReceipt.eventTotal(): Int
+v2_AttentionReceipt.eventUnseenCount(): Int
+v2_AttentionReceipt.eventsPreview(): [v2_AttentionReceipt!]!
+v2_AttentionReceipt.forwardCount(): Int
+v2_AttentionReceipt.forwardOutcome(): String
+v2_AttentionReceipt.historyLifecycleEligible(): Boolean
+v2_AttentionReceipt.id(): String!
+v2_AttentionReceipt.inAppPreferenceClass(): String
+v2_AttentionReceipt.itemKind(): String!
+v2_AttentionReceipt.kind(): String!
+v2_AttentionReceipt.postRootExcerpt(): String
+v2_AttentionReceipt.postRootImageId(): String
+v2_AttentionReceipt.presentationKey(): String
+v2_AttentionReceipt.presentationPayloadJson(): String!
+v2_AttentionReceipt.priority(): String!
+v2_AttentionReceipt.provenanceJson(): String
+v2_AttentionReceipt.relatedBeaconTitle(): String
+v2_AttentionReceipt.requiresAction(): Boolean!
+v2_AttentionReceipt.seenAt(): String
+v2_AttentionReceipt.settledAt(): String
+v2_AttentionReceipt.settlementKind(): String
+v2_AttentionReceipt.sourceEventKey(): String
+v2_AttentionReceipt.surface(): String!
+v2_AttentionReceipt.targetEntityId(): String
+v2_AttentionReceipt.title(): String!
+v2_AttentionReconcileResult.createdObligationCount(): Int!
+v2_AttentionReconcileResult.settledObligationCount(): Int!
+v2_AttentionReconcileResult.summary(): v2_AttentionSurfaceSummary!
+v2_AttentionReconcileResult.unrepairableObligationCount(): Int!
+v2_AttentionSummary.needsYouTotal(): Int!
+v2_AttentionSummary.unreadTotal(): Int!
+v2_AttentionSurfaceSummary.unreadTotal(): Int
+v2_AttentionSurfaceSummary.needsYouTotal(): Int
+v2_AttentionSurfaceSummary.forYouDot(): Boolean!
+v2_AttentionSurfaceSummary.forYouReceiptSweepEligible(): Boolean!
+v2_AttentionSurfaceSummary.forYouSweepEligible(): Boolean!
+v2_AttentionSurfaceSummary.myDeskCount(): Int!
+v2_AttentionSurfaceSummary.myDeskDot(): Boolean!
+v2_AttentionSweepMember.id(): String!
+v2_AttentionSweepMember.kind(): String!
+v2_AttentionSweepMember.reason(): String
+v2_AttentionUndoMember.id(): String!
+v2_AttentionUndoMember.kind(): String!
+v2_AttentionUndoMember.reason(): String
+v2_AttentionUndoResult.failed(): [v2_AttentionUndoMember!]!
+v2_AttentionUndoResult.operationId(): String!
+v2_AttentionUndoResult.refusal(): String
+v2_AttentionUndoResult.restoredCount(): Int!
+v2_AttentionUndoResult.restoredOutcomeBeaconIds(): [String!]!
+v2_AttentionUndoResult.restoredReceiptIds(): [String!]!
+v2_AttentionUndoResult.skipped(): [v2_AttentionUndoMember!]!
+v2_AttentionUndoResult.status(): String!
+v2_AuthResponse.access_token(): String!
+v2_AuthResponse.expires_in(): Int!
+v2_AuthResponse.refresh_token(): String
+v2_AuthResponse.requestLapsed(): Boolean
+v2_AuthResponse.subject(): String!
+v2_AuthResponse.token_type(): String!
+v2_AuthorInviteCreateResult.inviteId(): String
+v2_AuthorInviteCreateResult.outcome(): v2_PostBudInviteOutcome!
+v2_AuthorInviteResult.beaconId(): String!
+v2_AuthorInviteResult.inviteId(): String!
+v2_AuthorInviteResult.status(): v2_AuthorInviteStatus!
+v2_Beacon.addressLabel(): String
+v2_Beacon.coverImageId(): String
+v2_Beacon.coverSource(): Int!
+v2_Beacon.coverThumbImageId(): String
+v2_Beacon.id(): String!
+v2_Beacon.isDiscoverable(): Boolean!
+v2_Beacon.primaryNeedSlug(): String
+v2_BeaconActivityEventRow.actorId(): String
+v2_BeaconActivityEventRow.beaconId(): String!
+v2_BeaconActivityEventRow.coordinationItemId(): String
+v2_BeaconActivityEventRow.createdAt(): String!
+v2_BeaconActivityEventRow.diffJson(): String
+v2_BeaconActivityEventRow.id(): String!
+v2_BeaconActivityEventRow.sourceMessageId(): String
+v2_BeaconActivityEventRow.targetUserId(): String
+v2_BeaconActivityEventRow.type(): Int!
+v2_BeaconActivityEventRow.visibility(): Int!
+v2_BeaconAuthorInvite.createdAt(): String!
+v2_BeaconAuthorInvite.inviteId(): String!
+v2_BeaconAuthorInvite.inviteeId(): String!
+v2_BeaconAuthorInvite.note(): String
+v2_BeaconAuthorInvite.status(): v2_AuthorInviteStatus!
+v2_BeaconChildCreateResult.beacon(): v2_Beacon
+v2_BeaconChildCreateResult.beaconId(): String
+v2_BeaconChildCreateResult.outcome(): String!
+v2_BeaconCancelResult.closesAt(): String
+v2_BeaconCancelResult.id(): String!
+v2_BeaconCancelResult.status(): Int!
+v2_BeaconDisplayStatus.beaconId(): String!
+v2_BeaconDisplayStatus.canCancel(): Boolean!
+v2_BeaconDisplayStatus.canDelete(): Boolean!
+v2_BeaconDisplayStatus.everAcknowledgedCommitterCount(): Int!
+v2_BeaconDisplayStatus.lastActivityAt(): String
+v2_BeaconDisplayStatus.lifecycleEndedAt(): String
+v2_BeaconDisplayStatus.phase(): String!
+v2_BeaconDisplayStatus.reviewClosesAt(): String
+v2_BeaconDisplayStatus.slot2Kind(): String!
+v2_BeaconDisplayStatus.status(): Int!
+v2_BeaconDisplayStatus.suggestedAction(): String!
+v2_BeaconDisplayStatus.tier(): String!
+v2_BeaconFactCardCopyResult.factCardId(): String!
+v2_BeaconFactCardCopyResult.outcome(): v2_BeaconFactCardCopyOutcome!
+v2_BeaconFactCardSavedRow.attachmentsJson(): String
+v2_BeaconFactCardSavedRow.available(): Boolean!
+v2_BeaconFactCardSavedRow.beaconId(): String
+v2_BeaconFactCardSavedRow.beaconKind(): Int
+v2_BeaconFactCardSavedRow.factCardId(): String!
+v2_BeaconFactCardSavedRow.factText(): String
+v2_BeaconFactCardSearchRow.attachmentsJson(): String!
+v2_BeaconFactCardSearchRow.beaconId(): String!
+v2_BeaconFactCardSearchRow.beaconKind(): Int!
+v2_BeaconFactCardSearchRow.factCardId(): String!
+v2_BeaconFactCardSearchRow.factText(): String!
+v2_BeaconFactCardSearchRow.saved(): Boolean!
+v2_BeaconFactCopyDestinationRow.expiresAt(): String
+v2_BeaconFactCopyDestinationRow.id(): String!
+v2_BeaconFactCopyDestinationRow.isDraft(): Boolean!
+v2_BeaconFactCopyDestinationRow.kind(): Int!
+v2_BeaconFactCopyDestinationRow.title(): String!
+v2_BeaconFactCardOriginResult.available(): Boolean!
+v2_BeaconFactCardOriginResult.beaconId(): String
+v2_BeaconFactCardOriginResult.beaconKind(): Int
+v2_BeaconFactCardOriginResult.canSeeCopiedRevision(): Boolean
+v2_BeaconFactCardOriginResult.changedSinceCopy(): Boolean
+v2_BeaconFactCardOriginResult.copiedRevisionSeq(): Int
+v2_BeaconFactCardOriginResult.factCardId(): String
+v2_BeaconFactCardRevisionsPage.entries(): [v2_BeaconFactHistoryEntryRow!]!
+v2_BeaconFactCardRevisionsPage.nextCursor(): String
+v2_BeaconFactCardRow.attachmentsJson(): String!
+v2_BeaconFactCardRow.beaconId(): String!
+v2_BeaconFactCardRow.createdAt(): String!
+v2_BeaconFactCardRow.factText(): String!
+v2_BeaconFactCardRow.historyTruncated(): Boolean!
+v2_BeaconFactCardRow.id(): String!
+v2_BeaconFactCardRow.lastEditedAt(): String
+v2_BeaconFactCardRow.lastEditedBy(): String
+v2_BeaconFactCardRow.lastEditedByTitle(): String
+v2_BeaconFactCardRow.originBeaconKind(): Int
+v2_BeaconFactCardRow.otherEditorCount(): Int!
+v2_BeaconFactCardRow.pinnedBy(): String!
+v2_BeaconFactCardRow.pinnedByTitle(): String!
+v2_BeaconFactCardRow.revisionSeq(): Int!
+v2_BeaconFactCardRow.savedByMe(): Boolean!
+v2_BeaconFactCardRow.sourceMessageId(): String
+v2_BeaconFactCardRow.status(): Int!
+v2_BeaconFactCardRow.updatedAt(): String
+v2_BeaconFactCardRow.visibility(): Int!
+v2_BeaconFactHistoryEntryRow.actorId(): String
+v2_BeaconFactHistoryEntryRow.actorTitle(): String!
+v2_BeaconFactHistoryEntryRow.createdAt(): String!
+v2_BeaconFactHistoryEntryRow.entry(): String!
+v2_BeaconFactHistoryEntryRow.entryKey(): String!
+v2_BeaconFactHistoryEntryRow.factText(): String
+v2_BeaconFactHistoryEntryRow.kind(): Int!
+v2_BeaconFactHistoryEntryRow.restoredFromSeq(): Int
+v2_BeaconFactHistoryEntryRow.seq(): Int
+v2_BeaconFactHistoryEntryRow.visibilityFrom(): Int
+v2_BeaconFactHistoryEntryRow.visibilityTo(): Int
+v2_BeaconHierarchyCapabilities.canCreateChild(): Boolean!
+v2_BeaconHierarchyCapabilities.canListChildren(): Boolean!
+v2_BeaconHierarchyCapabilities.denialCode(): String
+v2_BeaconHierarchyOwnerSummary.avatarImageId(): String
+v2_BeaconHierarchyOwnerSummary.displayName(): String!
+v2_BeaconHierarchyOwnerSummary.id(): String!
+v2_BeaconHierarchyPage.nextCursor(): String
+v2_BeaconHierarchyPage.summaries(): [v2_BeaconHierarchySummary!]!
+v2_BeaconHierarchySummary.admittedHelperCount(): Int!
+v2_BeaconHierarchySummary.admittedHelperPreviews(): [v2_BeaconHierarchyOwnerSummary!]!
+v2_BeaconHierarchySummary.beaconId(): String!
+v2_BeaconHierarchySummary.coverImageId(): String
+v2_BeaconHierarchySummary.coverSource(): Int!
+v2_BeaconHierarchySummary.coverThumbImageId(): String
+v2_BeaconHierarchySummary.description(): String
+v2_BeaconHierarchySummary.isTombstone(): Boolean!
+v2_BeaconHierarchySummary.needs(): String!
+v2_BeaconHierarchySummary.owner(): v2_BeaconHierarchyOwnerSummary
+v2_BeaconHierarchySummary.primaryNeedSlug(): String
+v2_BeaconHierarchySummary.publishedAt(): String!
+v2_BeaconHierarchySummary.status(): Int!
+v2_BeaconHierarchySummary.statusChangedAt(): String
+v2_BeaconHierarchySummary.title(): String
+v2_BeaconImageAdded.beacon(): v2_Beacon!
+v2_BeaconImageAdded.id(): String!
+v2_BeaconImageAdded.imageId(): String!
+v2_BeaconImageStaged.beaconId(): String!
+v2_BeaconImageStaged.imageId(): String!
+v2_BeaconInvolvement.beaconId(): String
+v2_BeaconInvolvement.forwardedToIds(): [String!]
+v2_BeaconInvolvement.helpOfferedIds(): [String!]
+v2_BeaconInvolvement.myForwardedRecipients(): [v2_MyForwardRecipient!]
+v2_BeaconInvolvement.onwardForwarderIds(): [String!]
+v2_BeaconInvolvement.rejectedIds(): [String!]
+v2_BeaconInvolvement.watchingIds(): [String!]
+v2_BeaconInvolvement.withdrawnIds(): [String!]
+v2_BeaconInvolvement.declinedOfferIds(): [String!]
+v2_BeaconLineageForwardSuggestions.rootBeaconId(): String!
+v2_BeaconLineageForwardSuggestions.sourceBeaconId(): String!
+v2_BeaconLineageForwardSuggestions.suggestedNote(): String!
+v2_BeaconLineageForwardSuggestions.suggestions(): [v2_BeaconLineageSuggestion!]!
+v2_BeaconLineageSuggestion.autoSelect(): Boolean!
+v2_BeaconLineageSuggestion.group(): String!
+v2_BeaconLineageSuggestion.reasonArg(): String
+v2_BeaconLineageSuggestion.reasonCode(): String!
+v2_BeaconLineageSuggestion.userId(): String!
+v2_BeaconParentReference.beaconId(): String
+v2_BeaconParentReference.isPost(): Boolean!
+v2_BeaconParentReference.state(): String!
+v2_BeaconParentReference.title(): String
+v2_BeaconParticipantRow.beaconId(): String!
+v2_BeaconParticipantRow.createdAt(): String!
+v2_BeaconParticipantRow.helpType(): String
+v2_BeaconParticipantRow.id(): String!
+v2_BeaconParticipantRow.opened(): Boolean!
+v2_BeaconParticipantRow.lastSeenRoomAt(): String
+v2_BeaconParticipantRow.linkedMessageId(): String
+v2_BeaconParticipantRow.nextMoveSource(): Int
+v2_BeaconParticipantRow.nextMoveStatus(): Int
+v2_BeaconParticipantRow.nextMoveText(): String
+v2_BeaconParticipantRow.offerNote(): String
+v2_BeaconParticipantRow.role(): Int!
+v2_BeaconParticipantRow.roleLabel(): String
+v2_BeaconParticipantRow.roomAccess(): Int!
+v2_BeaconParticipantRow.status(): Int!
+v2_BeaconParticipantRow.updatedAt(): String!
+v2_BeaconParticipantRow.userBlurHash(): String!
+v2_BeaconParticipantRow.userHandle(): String
+v2_BeaconParticipantRow.userHasPicture(): Boolean!
+v2_BeaconParticipantRow.userId(): String!
+v2_BeaconParticipantRow.userImageId(): String!
+v2_BeaconParticipantRow.userPicHeight(): Int!
+v2_BeaconParticipantRow.userPicWidth(): Int!
+v2_BeaconParticipantRow.userTitle(): String!
+v2_BeaconParticipantRow.broughtById(): String
+v2_BeaconParticipantRow.broughtBy(): v2_ParticipantBroughtBy
+v2_BeaconParticipantRow.broughtHow(): String
+v2_ParticipantBroughtBy.displayName(): String!
+v2_ParticipantBroughtBy.userId(): String!
+v2_BeaconPromotionSource.author(): v2_BeaconHierarchyOwnerSummary!
+v2_BeaconPromotionSource.sourceBeaconId(): String!
+v2_BeaconPromotionSource.sourceMessageId(): String!
+v2_BeaconPromotionSource.textPreview(): String!
+v2_BeaconUpdateSeenResult.beaconId(): String!
+v2_BeaconUpdateSeenResult.seenAt(): String!
+v2_BeaconUpdateReader.seenAt(): String!
+v2_BeaconUpdateReader.userBlurHash(): String!
+v2_BeaconUpdateReader.userHasPicture(): Boolean!
+v2_BeaconUpdateReader.userId(): String!
+v2_BeaconUpdateReader.userImageId(): String!
+v2_BeaconUpdateReader.userPicHeight(): Int!
+v2_BeaconUpdateReader.userPicWidth(): Int!
+v2_BeaconUpdateReader.userTitle(): String!
+v2_BeaconPeopleSeenResult.beaconId(): String!
+v2_BeaconPeopleSeenResult.seenAt(): String!
+v2_BeaconRoomSeenResult.beaconId(): String!
+v2_BeaconRoomSeenResult.seenAt(): String!
+v2_BeaconRoomSeenResult.threadItemId(): String
+v2_BeaconRoomStateRow.beaconId(): String!
+v2_BeaconRoomStateRow.currentLine(): String!
+v2_BeaconRoomStateRow.currentLineRevision(): Int!
+v2_BeaconRoomStateRow.lastRoomMeaningfulChange(): String
+v2_BeaconRoomStateRow.openBlockerId(): String
+v2_BeaconRoomStateRow.openBlockerTitle(): String
+v2_BeaconRoomStateRow.updatedAt(): String!
+v2_BeaconRoomStateRow.updatedBy(): String
+v2_BeaconStatusResult.beaconId(): String!
+v2_BeaconStatusResult.status(): Int!
+v2_BeaconStatusResult.statusChangedAt(): String
+v2_BeaconThreadRow.lastMessageAt(): String
+v2_BeaconThreadRow.lastMessageAuthorId(): String
+v2_BeaconThreadRow.lastMessagePreview(): v2_ThreadMessagePreview
+v2_BeaconThreadRow.lastSeenAt(): String
+v2_BeaconThreadRow.messageCount(): Int!
+v2_BeaconThreadRow.threadId(): String!
+v2_BeaconThreadRow.threadKind(): String!
+v2_BeaconThreadRow.unreadCount(): Int!
+v2_BlockIntent.blocked(): v2_user!
+v2_BlockIntent.cascadeCapped(): Boolean!
+v2_BlockIntent.cascadeMode(): Int!
+v2_BlockIntent.cascadePending(): Boolean!
+v2_BlockIntent.inheritedCount(): Int!
+v2_BlockPreview.cascadeCandidateCount(): Int!
+v2_BlockPreview.cascadeCapped(): Boolean!
+v2_BlockPreview.openCommitmentCount(): Int!
+v2_BlockPreview.willWithdrawEdge(): Boolean!
+v2_ClosureMember.avatarId(): String
+v2_ClosureMember.departure(): String
+v2_ClosureMember.displayName(): String
+v2_ClosureMember.helpTypes(): [String!]
+v2_ClosureMember.id(): String!
+v2_ClosureMember.notInRequest(): Boolean!
+v2_ClosureMember.offerText(): String
+v2_ClosureOutcomeEntry.helperId(): String!
+v2_ClosureOutcomeEntry.outcome(): v2_ClosureOutcome!
+v2_ClosureResult.band(): v2_ClosureBand!
+v2_ClosureResult.draftFlag(): v2_ClosureDraftFlag!
+v2_ClosureResult.marks(): [String!]
+v2_ClosureResult.outcome(): v2_ClosureOutcome!
+v2_ClosureResult.story(): String
+v2_ClosureResult.unjudgedLeaver(): Boolean!
+v2_ClosureSplitEntry.helperId(): String!
+v2_ClosureSplitEntry.pct(): Int!
+v2_ClosureSplitEntryInput.helperId(): String!
+v2_ClosureSplitEntryInput.pct(): Int!
+v2_ClosureState.canCloseNow(): Boolean
+v2_ClosureState.canReopen(): Boolean
+v2_ClosureState.closesAt(): String!
+v2_ClosureState.earlyCloseAt(): String
+v2_ClosureState.epoch(): Int!
+v2_ClosureState.extensionsUsed(): Int
+v2_ClosureState.inCalcText(): String
+v2_ClosureState.members(): [v2_ClosureMember!]!
+v2_ClosureState.myMarks(): [String!]
+v2_ClosureState.mySupport(): [String!]
+v2_ClosureState.outcomes(): [v2_ClosureOutcomeEntry!]
+v2_ClosureState.role(): v2_ClosureRole!
+v2_ClosureState.split(): [v2_ClosureSplitEntry!]
+v2_ClosureState.status(): Int!
+v2_ClosureState.story(): String
+v2_ClosureToggleResult.released(): String
+v2_ConstellationAnchor.coordinateSpaceVersion(): Int!
+v2_ConstellationAnchor.placedAt(): String!
+v2_ConstellationAnchor.revision(): String!
+v2_ConstellationAnchor.targetId(): String!
+v2_ConstellationAnchor.targetKind(): v2_ConstellationAnchorTargetKind!
+v2_ConstellationAnchor.xUnits(): Float!
+v2_ConstellationAnchor.yUnits(): Float!
+v2_ConstellationAnchorOpInput.baseRevision(): String
+v2_ConstellationAnchorOpInput.clientOpId(): String!
+v2_ConstellationAnchorOpInput.ifRevision(): String
+v2_ConstellationAnchorOpInput.kind(): v2_ConstellationAnchorOpKind!
+v2_ConstellationAnchorOpInput.position(): v2_ConstellationAnchorPositionInput
+v2_ConstellationAnchorOpInput.targetId(): String!
+v2_ConstellationAnchorOpInput.targetKind(): v2_ConstellationAnchorTargetKind!
+v2_ConstellationAnchorOpResult.anchor(): v2_ConstellationAnchor
+v2_ConstellationAnchorOpResult.clientOpId(): String!
+v2_ConstellationAnchorOpResult.reason(): String
+v2_ConstellationAnchorOpResult.replayed(): Boolean!
+v2_ConstellationAnchorOpResult.resultingTargetRevision(): String
+v2_ConstellationAnchorOpResult.status(): v2_ConstellationAnchorOpStatus!
+v2_ConstellationAnchorPositionInput.coordinateSpaceVersion(): Int!
+v2_ConstellationAnchorPositionInput.xUnits(): Float!
+v2_ConstellationAnchorPositionInput.yUnits(): Float!
+v2_ConstellationAnchorProjection.anchors(): [v2_ConstellationAnchor!]!
+v2_ConstellationAnchorProjection.pinnedPeers(): [v2_ConstellationPeer!]!
+v2_ConstellationAnchorProjection.pinnedRequests(): [v2_ConstellationRequest!]!
+v2_ConstellationAnchorProjection.revision(): String!
+v2_ConstellationAnchorProjection.serverFilteredBeaconCount(): Int!
+v2_ConstellationAnchorProjection.serverFilteredBeaconIds(): [String!]!
+v2_ConstellationAnchorProjection.supportEdges(): [v2_ConstellationEdge!]!
+v2_ConstellationAnchorProjection.supportPeers(): [v2_ConstellationPeer!]!
+v2_ConstellationLayoutSnapshotAnchor.targetKind(): v2_ConstellationAnchorTargetKind!
+v2_ConstellationLayoutSnapshotAnchor.targetId(): String!
+v2_ConstellationLayoutSnapshotAnchor.xUnits(): Float!
+v2_ConstellationLayoutSnapshotAnchor.yUnits(): Float!
+v2_ConstellationLayoutSnapshotAnchor.coordinateSpaceVersion(): Int!
+v2_ConstellationTagMagnet.revision(): Int!
+v2_ConstellationTagMagnet.tagId(): String!
+v2_ConstellationTagMagnet.xUnits(): Float!
+v2_ConstellationTagMagnet.yUnits(): Float!
+v2_ConstellationLayoutSnapshotMagnet.tagId(): String!
+v2_ConstellationLayoutSnapshotMagnet.xUnits(): Float!
+v2_ConstellationLayoutSnapshotMagnet.yUnits(): Float!
+v2_ConstellationLayoutSnapshot.anchors(): [v2_ConstellationLayoutSnapshotAnchor!]!
+v2_ConstellationLayoutSnapshot.magnets(): [v2_ConstellationLayoutSnapshotMagnet!]!
+v2_ConstellationLayoutSnapshot.anchorCount(): Int!
+v2_ConstellationLayoutSnapshot.createdAt(): String!
+v2_ConstellationLayoutSnapshot.id(): String!
+v2_ConstellationLayoutSnapshot.kind(): Int!
+v2_ConstellationLayoutSnapshot.reason(): Int!
+v2_ConstellationAnchorsResetResult.afterRevision(): String!
+v2_ConstellationAnchorsResetResult.beforeRevision(): String!
+v2_ConstellationAnchorsResetResult.clearedCount(): Int!
+v2_ConstellationAnchorsResetResult.replayed(): Boolean!
+v2_ConstellationAnchorsApplyResult.afterRevision(): String!
+v2_ConstellationAnchorsApplyResult.beforeRevision(): String!
+v2_ConstellationAnchorsApplyResult.results(): [v2_ConstellationAnchorOpResult!]!
+v2_ConstellationEdge.dst(): String!
+v2_ConstellationEdge.src(): String!
+v2_ConstellationEdge.tier(): Int!
+v2_ConstellationField.anchorProjection(): v2_ConstellationAnchorProjection!
+v2_ConstellationField.context(): String!
+v2_ConstellationField.directContactIds(): [String!]!
+v2_ConstellationField.edges(): [v2_ConstellationEdge!]!
+v2_ConstellationField.loadedAt(): String!
+v2_ConstellationField.memberWebs(): [v2_ConstellationMemberWeb!]!
+v2_ConstellationField.peers(): [v2_ConstellationPeer!]!
+v2_ConstellationField.peersCapped(): Boolean!
+v2_ConstellationField.phantoms(): [v2_ConstellationPhantom!]
+v2_ConstellationField.foreignPhantoms(): [v2_ConstellationForeignPhantom!]
+v2_ConstellationField.ties(): [v2_PhantomTie!]
+v2_ConstellationField.linkHints(): [v2_ConstellationLinkHint!]
+v2_ConstellationField.posts(): [v2_ConstellationPost!]!
+v2_ConstellationField.requests(): [v2_ConstellationRequest!]!
+v2_ConstellationField.requestsCapped(): Boolean!
+v2_ConstellationLinkHint.phantomId(): String!
+v2_ConstellationLinkHint.userId(): String!
+v2_PhantomTie.isMine(): Boolean
+v2_PhantomTie.id(): String!
+v2_PhantomTie.fromId(): String!
+v2_PhantomTie.toId(): String!
+v2_PhantomTie.kind(): String!
+v2_PersonNoteSection.body(): String!
+v2_PersonNoteSection.subjectPhantomId(): String
+v2_PersonNoteSection.phantomName(): String
+v2_PersonNoteSubject.subjectUserId(): String
+v2_PersonNoteSubject.subjectPhantomId(): String
+v2_PhantomImportContactInput.name(): String!
+v2_PhantomImportContactInput.emails(): [String!]
+v2_PhantomImportContactInput.phones(): [String!]
+v2_PhantomImportContactInput.tagIds(): [String!]
+v2_PhantomImportContactInput.capabilities(): [String!]
+v2_PhantomImportContactInput.emoji(): String
+v2_PhantomImportContactInput.note(): String
+v2_EffectiveLimits.activePhantomCap(): Int!
+v2_EffectiveLimits.contactCheckDaily(): Int!
+v2_PhantomImportResult.created(): [v2_PhantomImportCreated!]!
+v2_PhantomImportResult.existing(): [v2_PhantomImportExisting!]!
+v2_PhantomImportResult.refused(): [v2_PhantomImportRefused!]!
+v2_PhantomImportExisting.rowIndex(): Int!
+v2_PhantomImportExisting.id(): String!
+v2_PhantomImportCreated.rowIndex(): Int!
+v2_PhantomImportCreated.id(): String!
+v2_PhantomImportCreated.alreadyOnTentura(): Boolean
+v2_PhantomImportRefused.rowIndex(): Int!
+v2_PhantomImportRefused.message(): String!
+v2_PhantomRemovalRequest.askerId(): String!
+v2_PhantomRemovalRequest.askerDisplayName(): String!
+v2_ConstellationForeignPhantom.id(): String!
+v2_ConstellationForeignPhantom.displayName(): String!
+v2_ConstellationForeignPhantom.attribution(): v2_ConstellationPhantomAttribution!
+v2_ConstellationPhantomAttribution.visibleOwners(): [v2_ConstellationPhantomVisibleOwner!]!
+v2_ConstellationPhantomAttribution.otherOwnerCount(): Int!
+v2_ConstellationPhantomVisibleOwner.id(): String!
+v2_ConstellationPhantomVisibleOwner.displayName(): String!
+v2_ConstellationPhantom.id(): String!
+v2_ConstellationPhantom.ownerId(): String
+v2_ConstellationPhantom.removalRequested(): Boolean!
+v2_ConstellationPhantom.pendingLinkUserId(): String
+v2_ConstellationPhantom.removalRequests(): [v2_PhantomRemovalRequest!]
+v2_ConstellationPhantom.displayName(): String!
+v2_ConstellationPhantom.emails(): [String!]
+v2_ConstellationPhantom.phones(): [String!]
+v2_ConstellationPhantom.emoji(): String
+v2_ConstellationPhantom.hasPrivateAvatar(): Boolean!
+v2_ConstellationPhantom.privateAvatarObjectKey(): String
+v2_ConstellationPhantom.ownTagIds(): [String!]!
+v2_ConstellationPhantom.pinState(): String
+v2_ConstellationPhantom.inviteState(): String!
+v2_ConstellationPhantom.inviteCreatedAt(): String
+v2_ConstellationPhantom.createdAt(): String!
+v2_JoinerReview.count(): Int!
+v2_JoinerReview.owners(): [v2_JoinerReviewOwner!]!
+v2_JoinerReview.pendingProposals(): [v2_JoinerReviewProposal!]!
+v2_JoinerReview.acknowledged(): Boolean!
+v2_JoinerReviewOwner.id(): String!
+v2_JoinerReviewOwner.title(): String!
+v2_JoinerReviewProposal.id(): String!
+v2_JoinerReviewProposal.ownerTitle(): String!
+v2_ConstellationMemberWeb.beaconId(): String!
+v2_ConstellationMemberWeb.personId(): String!
+v2_ConstellationMemberWeb.state(): v2_ConstellationMemberWebState!
+v2_ConstellationBondContext.beaconId(): String!
+v2_ConstellationBondContext.title(): String!
+v2_ConstellationPeer.autoTagKinds(): [Int!]
+v2_ConstellationPeer.mergedPhantomId(): String
+v2_ConstellationPeer.removalRequested(): Boolean
+v2_ConstellationPeer.hasPrivateAvatar(): Boolean
+v2_ConstellationPeer.privateAvatarObjectKey(): String
+v2_ConstellationPeer.bondContexts(): [v2_ConstellationBondContext!]!
+v2_ConstellationPeer.contactOnly(): Boolean!
+v2_ConstellationPeer.displayName(): String
+v2_ConstellationPeer.handle(): String
+v2_ConstellationPeer.id(): String!
+v2_ConstellationPeer.image(): v2_image
+v2_ConstellationPeer.isNew(): Boolean
+v2_ConstellationPeer.pinState(): String
+v2_ConstellationPeer.presence(): String!
+v2_ConstellationPeer.temporaryBeaconId(): String
+v2_ConstellationPeer.visible(): Boolean!
+v2_ConstellationPost.coverThumb(): v2_image
+v2_ConstellationPost.has_unread(): Boolean!
+v2_ConstellationPost.authorId(): String!
+v2_ConstellationPost.hasUnread(): Boolean!
+v2_ConstellationPost.hiddenReachCount(): Int!
+v2_ConstellationPost.id(): String!
+v2_ConstellationPost.isPinned(): Boolean!
+v2_ConstellationPost.lastActivityAt(): String!
+v2_ConstellationPost.rootExcerpt(): String!
+v2_ConstellationPost.expiresAt(): String
+v2_ConstellationPost.status(): Int!
+v2_ConstellationRequest.has_unread(): Boolean
+v2_ConstellationRequest.addressLabel(): String
+v2_ConstellationRequest.authorId(): String!
+v2_ConstellationRequest.coverSource(): Int!
+v2_ConstellationRequest.coverThumb(): v2_image
+v2_ConstellationRequest.coverImage(): v2_image
+v2_ConstellationRequest.deadlineDate(): String
+v2_ConstellationRequest.endAt(): String
+v2_ConstellationRequest.forwardedById(): String
+v2_ConstellationRequest.forwardedByName(): String
+v2_ConstellationRequest.hasCoordinates(): Boolean!
+v2_ConstellationRequest.hasUnread(): Boolean!
+v2_ConstellationRequest.helpOfferCount(): Int!
+v2_ConstellationRequest.id(): String!
+v2_ConstellationRequest.kind(): Int
+v2_ConstellationRequest.lastActivityAt(): String
+v2_ConstellationRequest.pinState(): String
+v2_ConstellationRequest.isMine(): Boolean!
+v2_ConstellationRequest.needs(): [String!]!
+v2_ConstellationRequest.primaryNeedSlug(): String
+v2_ConstellationRequest.startAt(): String
+v2_ConstellationRequest.status(): Int!
+v2_ConstellationRequest.title(): String!
+v2_ConstellationRequest.viewerHasActiveHelpOffer(): Boolean!
+v2_ConstellationRequest.viewerHasForwardEdge(): Boolean!
+v2_ConstellationRequest.viewerIsRoomParticipant(): Boolean!
+v2_ConstellationRequest.parentBeaconId(): String
+v2_ConstellationTrustChainPerson.displayName(): String!
+v2_ConstellationTrustChainPerson.userId(): String!
+v2_Coordinates.lat(): Float
+v2_Coordinates.long(): Float
+v2_EmailTestSendResult.mock(): Boolean!
+v2_EmailTestSendResult.ok(): Boolean!
+v2_EmailTestSendResult.reason(): String
+v2_EvaluationDraftRow.evaluatedUserId(): String!
+v2_EvaluationDraftRow.note(): String!
+v2_EvaluationDraftRow.reasonTags(): [String!]
+v2_EvaluationDraftRow.value(): Int!
+v2_EvaluationParticipant.acknowledgeableHelpTags(): [String!]!
+v2_EvaluationParticipant.acknowledgedHelpTags(): [String!]!
+v2_EvaluationParticipant.causalHint(): String!
+v2_EvaluationParticipant.committedAt(): String
+v2_EvaluationParticipant.contributionSummary(): String!
+v2_EvaluationParticipant.displayName(): String!
+v2_EvaluationParticipant.forwarderDisplayName(): String
+v2_EvaluationParticipant.imageId(): String!
+v2_EvaluationParticipant.isOptional(): Boolean!
+v2_EvaluationParticipant.isSubmitted(): Boolean!
+v2_EvaluationParticipant.maxAcknowledgedHelpTags(): Int!
+v2_EvaluationParticipant.note(): String!
+v2_EvaluationParticipant.offerMessage(): String!
+v2_EvaluationParticipant.promptVariant(): String!
+v2_EvaluationParticipant.reasonTags(): [String!]
+v2_EvaluationParticipant.role(): Int!
+v2_EvaluationParticipant.rowStatus(): Int!
+v2_EvaluationParticipant.userId(): String!
+v2_EvaluationParticipant.value(): Int
+v2_EvaluationReceived.beaconId(): String!
+v2_EvaluationReceived.beaconTitle(): String!
+v2_EvaluationReceived.rows(): [v2_EvaluationReceivedRow!]!
+v2_EvaluationReceived.windowClosed(): Boolean!
+v2_EvaluationReceivedRow.acknowledgedHelpTags(): [String!]!
+v2_EvaluationReceivedRow.note(): String!
+v2_EvaluationReceivedRow.occurredAt(): String!
+v2_EvaluationReceivedRow.reasonTags(): [String!]!
+v2_EvaluationReceivedRow.reviewerDisplayName(): String!
+v2_EvaluationReceivedRow.reviewerId(): String!
+v2_EvaluationReceivedRow.reviewerImageId(): String!
+v2_EvaluationReceivedRow.reviewerRole(): Int!
+v2_EvaluationReceivedRow.tone(): String!
+v2_EvaluationReceivedRow.value(): Int!
+v2_EvaluationSummary.message(): String!
+v2_EvaluationSummary.neg1(): Int
+v2_EvaluationSummary.neg2(): Int
+v2_EvaluationSummary.pos1(): Int
+v2_EvaluationSummary.pos2(): Int
+v2_EvaluationSummary.roleSummaryLine(): String!
+v2_EvaluationSummary.suppressed(): Boolean!
+v2_EvaluationSummary.tone(): String!
+v2_EvaluationSummary.topReasonTags(): [String!]
+v2_EvaluationSummary.zero(): Int
+v2_EvaluationsWrittenAboutViewerRow.acknowledgedHelpTags(): [String!]!
+v2_EvaluationsWrittenAboutViewerRow.beaconClosedAt(): String
+v2_EvaluationsWrittenAboutViewerRow.beaconId(): String!
+v2_EvaluationsWrittenAboutViewerRow.beaconTitle(): String!
+v2_EvaluationsWrittenAboutViewerRow.evaluatedUserId(): String!
+v2_EvaluationsWrittenAboutViewerRow.evaluatorId(): String!
+v2_EvaluationsWrittenAboutViewerRow.note(): String!
+v2_EvaluationsWrittenAboutViewerRow.occurredAt(): String!
+v2_EvaluationsWrittenAboutViewerRow.reasonTags(): [String!]!
+v2_EvaluationsWrittenAboutViewerRow.tone(): String!
+v2_EvaluationsWrittenAboutViewerRow.value(): Int!
+v2_FcmTestSendResult.devices(): Int!
+v2_FcmTestSendResult.mock(): Boolean!
+v2_FcmTestSendResult.ok(): Boolean!
+v2_FcmTestSendResult.reason(): String
+v2_FcmTestSendResult.sent(): Int!
+v2_ForwardCandidateConnectionNode.displayName(): String
+v2_ForwardCandidateConnectionNode.id(): String
+v2_ForwardCandidateConnectionNode.image(): v2_image
+v2_ForwardCandidateConnectionNode.kind(): String!
+v2_ForwardCandidateContext.candidate_joined_at(): v2_Date
+v2_ForwardCandidateContext.nodes(): [v2_ForwardCandidateConnectionNode!]!
+v2_ForwardCandidateContext.status(): String!
+v2_ForwardDeliveryResult.alreadyForwardedRecipientIds(): [String!]!
+v2_ForwardDeliveryResult.availabilitySkippedRecipientIds(): [String!]!
+v2_ForwardDeliveryResult.batchId(): String!
+v2_ForwardDeliveryResult.blockedSkippedRecipientIds(): [String!]!
+v2_ForwardDeliveryResult.deliveredRecipientIds(): [String!]!
+v2_ForwardGraphEdge.batchId(): String
+v2_ForwardGraphEdge.beaconId(): String!
+v2_ForwardGraphEdge.createdAt(): String
+v2_ForwardGraphEdge.declinedInvite(): Boolean
+v2_ForwardGraphEdge.forwardedOn(): Boolean
+v2_ForwardGraphEdge.id(): String!
+v2_ForwardGraphEdge.offerStatus(): v2_ForwardRecipientOfferStatus
+v2_ForwardGraphEdge.parentEdgeId(): String
+v2_ForwardGraphEdge.readAt(): String
+v2_ForwardGraphEdge.preapprovedAt(): String
+v2_ForwardGraphEdge.preapprovalConsumedAt(): String
+v2_ForwardGraphEdge.preapprovalRevokedAt(): String
+v2_ForwardGraphEdge.recipientPreapproved(): Boolean
+v2_ForwardGraphEdge.recipient(): v2_HelpPathNode
+v2_ForwardGraphEdge.recipientId(): String!
+v2_ForwardGraphEdge.sender(): v2_HelpPathNode
+v2_ForwardGraphEdge.senderId(): String!
+v2_ForwardGraphResult.authorId(): String!
+v2_ForwardGraphResult.beaconId(): String!
+v2_ForwardGraphResult.edges(): [v2_ForwardGraphEdge!]!
+v2_ForwardGraphResult.helpOffererIds(): [String!]!
+v2_ForwardGraphResult.path(): [v2_HelpPathNode!]!
+v2_ForwardGraphResult.viewerId(): String
+v2_HelpPathNode.anonymousCount(): Int!
+v2_HelpPathNode.displayName(): String
+v2_HelpPathNode.userId(): String
+v2_ForwardInboundEdge.createdAt(): String!
+v2_ForwardInboundEdge.edgeId(): String!
+v2_ForwardInboundEdge.isSuggestedSource(): Boolean!
+v2_ForwardInboundEdge.senderId(): String!
+v2_ForwardInboundEdge.senderName(): String!
+v2_ForwardReach.kind(): v2_ForwardReachKind!
+v2_ForwardReach.shared_request_id(): String
+v2_ForwardReach.shared_request_title(): String
+v2_ForwardReach.via(): [v2_ForwardReachVoucher!]!
+v2_ForwardReach.via_count(): Int!
+v2_ForwardReachVoucher.displayName(): String!
+v2_ForwardReachVoucher.id(): String!
+v2_ForwardReachVoucher.image(): v2_image
+v2_ForwardRecipientBandProvenanceInput.isExploration(): Boolean
+v2_ForwardRecipientBandProvenanceInput.recipientId(): String!
+v2_ForwardRecipientBandProvenanceInput.tier(): String
+v2_ForwardRecipientReasonInput.recipientId(): String!
+v2_ForwardRecipientReasonInput.slugs(): [String!]
+v2_HelpOfferWithCoordinationRow.admissionAction(): Int
+v2_HelpOfferWithCoordinationRow.authorSeenAt(): String
+v2_HelpOfferWithCoordinationRow.backupDecisionPending(): Boolean
+v2_HelpOfferWithCoordinationRow.beaconId(): String!
+v2_HelpOfferWithCoordinationRow.createdAt(): String!
+v2_HelpOfferWithCoordinationRow.editedAt(): String
+v2_HelpOfferWithCoordinationRow.helpType(): String
+v2_HelpOfferWithCoordinationRow.isDirectAuthorForward(): Boolean!
+v2_HelpOfferWithCoordinationRow.lastDeclineReason(): String
+v2_HelpOfferWithCoordinationRow.lastRemoveReason(): String
+v2_HelpOfferWithCoordinationRow.message(): String!
+v2_HelpOfferWithCoordinationRow.offerKind(): Int!
+v2_HelpOfferWithCoordinationRow.responseAuthorUserId(): String
+v2_HelpOfferWithCoordinationRow.responseType(): Int
+v2_HelpOfferWithCoordinationRow.responseUpdatedAt(): String
+v2_HelpOfferWithCoordinationRow.roleLabel(): String
+v2_HelpOfferWithCoordinationRow.roomAccess(): Int
+v2_HelpOfferWithCoordinationRow.stakeState(): Int!
+v2_HelpOfferWithCoordinationRow.status(): Int!
+v2_HelpOfferWithCoordinationRow.updatedAt(): String!
+v2_HelpOfferWithCoordinationRow.user(): v2_user!
+v2_HelpOfferWithCoordinationRow.userId(): String!
+v2_HelpOfferWithCoordinationRow.withdrawReason(): String
+v2_PendingAuthorInvite.beaconId(): String!
+v2_PendingAuthorInvite.beaconTitle(): String!
+v2_PendingAuthorInvite.createdAt(): String!
+v2_PendingAuthorInvite.inviteId(): String!
+v2_PendingAuthorInvite.inviterId(): String!
+v2_PendingAuthorInvite.note(): String
+v2_PendingAuthorInvite.sourcePostId(): String
+v2_PersonAutoTag.count(): Int!
+v2_PersonAutoTag.kind(): Int!
+v2_PersonAutoTag.showInFilters(): Boolean!
+v2_PersonAutoTagOf.direction(): Int!
+v2_PersonAutoTagOf.kind(): Int!
+v2_PersonAutoTagOf.n(): Int!
+v2_PersonTag.color(): Int!
+v2_PersonTag.count(): Int!
+v2_PersonTag.countOffField(): Int!
+v2_PersonTag.glyph(): String!
+v2_PersonTag.id(): String!
+v2_PersonTag.name(): String!
+v2_PersonTag.ord(): Int!
+v2_PersonTagInput.color(): Int!
+v2_PersonTagInput.glyph(): String!
+v2_PersonTagInput.id(): String!
+v2_PersonTagInput.name(): String!
+v2_PersonTagInput.ord(): Int!
+v2_PersonTagMemberOpInput.op(): String!
+v2_PersonTagMemberOpInput.personId(): String!
+v2_PersonTagMemberOpInput.source(): Int!
+v2_PersonTagMemberOpInput.tagId(): String!
+v2_PersonListMeta.id(): String!
+v2_PersonListMeta.lastInteractionAt(): v2_Date
+v2_PersonListMeta.newReason(): String
+v2_PersonListMeta.newSince(): v2_Date
+v2_PersonTagInherited.inviterId(): String
+v2_PersonTagInherited.personId(): String!
+v2_PersonTagMembers.inherited(): [v2_PersonTagInherited!]!
+v2_PersonTagMembers.personIds(): [String!]!
+v2_PersonTagMembers.tagId(): String!
+v2_PersonTagSnapshot.members(): [v2_PersonTagSnapshotMember!]
+v2_PersonTagSnapshot.tag(): v2_PersonTag!
+v2_PersonTagSnapshotInput.members(): [v2_PersonTagSnapshotMemberInput!]!
+v2_PersonTagSnapshotInput.tag(): v2_PersonTagInput!
+v2_PersonTagSnapshotMember.id(): String!
+v2_PersonTagSnapshotMember.kind(): String!
+v2_PersonTagSnapshotMember.membershipId(): String!
+v2_PersonTagSnapshotMember.source(): Int!
+v2_PersonTagSnapshotMemberInput.id(): String!
+v2_PersonTagSnapshotMemberInput.kind(): String!
+v2_PersonTagSnapshotMemberInput.membershipId(): String!
+v2_PersonTagSnapshotMemberInput.source(): Int!
+v2_PersonTagSuggestionState.canSuggest(): Boolean!
+v2_PersonTagSuggestionState.disabled(): Boolean!
+v2_PersonTagSuggestionState.silencedUntil(): v2_Date
+v2_PersonTagsOf.auto(): [v2_PersonAutoTagOf!]!
+v2_PersonTagsOf.own(): [String!]!
+v2_PostBudInviteCandidate.hasWritten(): Boolean!
+v2_PostBudInviteCandidate.outcome(): v2_PostBudInviteOutcome!
+v2_PostBudInviteCandidate.pretick(): Boolean!
+v2_PostBudInviteCandidate.userId(): String!
+v2_PostBudInviteCandidate.viaUserId(): String
+v2_PostBudInviteCandidate.warm(): Boolean!
+v2_PostBudInviteeInput.note(): String
+v2_PostBudInviteeInput.userId(): String!
+v2_PostBudInviteeResult.outcome(): v2_PostBudInviteOutcome!
+v2_PostBudInviteeResult.userId(): String!
+v2_PostBudResult.childBeaconId(): String
+v2_PostBudResult.invitees(): [v2_PostBudInviteeResult!]!
+v2_PostBudResult.outcome(): String!
+v2_image.author_id(): String!
+v2_image.created_at(): v2_Date!
+v2_image.hash(): String!
+v2_image.height(): Int!
+v2_image.id(): String!
+v2_image.width(): Int!
+v2_BeaconLobby.authorId(): String!
+v2_BeaconLobby.banned(): [v2_BeaconLobbyBannedUser!]
+v2_BeaconLobby.bannedUserIds(): [String!]
+v2_BeaconLobby.beaconId(): String!
+v2_BeaconLobby.canPost(): Boolean!
+v2_BeaconLobby.isAuthor(): Boolean!
+v2_BeaconLobby.isHelper(): Boolean!
+v2_BeaconLobby.lobbyId(): String!
+v2_BeaconLobby.readOnlyReason(): String
+v2_BeaconLobby.takesOffers(): Boolean!
+v2_BeaconLobbyAccess.beaconId(): String!
+v2_BeaconLobbyAccess.canPost(): Boolean!
+v2_BeaconLobbyAccess.canRead(): Boolean!
+v2_BeaconLobbyAccess.isHelper(): Boolean!
+v2_BeaconLobbyAccess.messageCount(): Int!
+v2_BeaconLobbyAccess.unreadCount(): Int!
+v2_BeaconLobbyAccess.readOnlyReason(): String
+v2_BeaconLobbyAccess.takesOffers(): Boolean!
+v2_BeaconLobbyBannedUser.title(): String!
+v2_BeaconLobbyBannedUser.userId(): String!
+v2_InboxRoomContextRow.postRootExcerpt(): String
+v2_InboxRoomContextRow.beaconId(): String!
+v2_InboxRoomContextRow.currentLine(): String
+v2_InboxRoomContextRow.isRoomMember(): Boolean!
+v2_InboxRoomContextRow.lastActivityAt(): String
+v2_InboxRoomContextRow.lastMessageAt(): String
+v2_InboxRoomContextRow.lastMessageAuthorId(): String
+v2_InboxRoomContextRow.lastMessageAuthorName(): String
+v2_InboxRoomContextRow.lastMessageKind(): String
+v2_InboxRoomContextRow.lastMessageText(): String
+v2_InboxRoomContextRow.lastRoomMeaningfulChange(): String
+v2_InboxRoomContextRow.lastSeenAt(): String
+v2_InboxRoomContextRow.nextMoveText(): String
+v2_InboxRoomContextRow.openBlockerCreatedAt(): String
+v2_InboxRoomContextRow.openBlockerCreatorDisplayName(): String
+v2_InboxRoomContextRow.openBlockerCreatorHasPicture(): Boolean
+v2_InboxRoomContextRow.openBlockerCreatorId(): String
+v2_InboxRoomContextRow.openBlockerCreatorImageId(): String
+v2_InboxRoomContextRow.openBlockerResponsibleUserId(): String
+v2_InboxRoomContextRow.openBlockerTargetPersonId(): String
+v2_InboxRoomContextRow.openBlockerTitle(): String
+v2_InboxRoomContextRow.parentBeaconId(): String
+v2_InboxRoomContextRow.parentTitle(): String
+v2_InboxRoomContextRow.planSliceJson(): String
+v2_InboxRoomContextRow.publicFactSnippet(): String
+v2_InboxRoomContextRow.questionsUnreadCount(): Int!
+v2_InboxRoomContextRow.roomUnreadCount(): Int!
+v2_InboxRoomContextRow.unreadRoom(): String
+v2_Invitation.addressee_name(): String
+v2_Invitation.beacon_id(): String
+v2_Invitation.created_at(): String!
+v2_Invitation.id(): String!
+v2_Invitation.invited(): user
+v2_Invitation.invited_id(): String
+v2_Invitation.issuer(): v2_user!
+v2_Invitation.issuer_id(): String!
+v2_Invitation.updated_at(): String!
+v2_InviteGenealogy.common_ancestor_node_key(): String
+v2_InviteGenealogy.edges(): [v2_InviteGenealogyEdge!]
+v2_InviteGenealogy.nodes(): [v2_InviteGenealogyNode!]
+v2_InviteGenealogy.target_node_key(): String
+v2_InviteGenealogy.viewer_node_key(): String!
+v2_InviteGenealogyChildCount.node_key(): String!
+v2_InviteGenealogyChildCount.total_children(): Int!
+v2_InviteGenealogyChildrenPage.edges(): [v2_InviteGenealogyEdge!]
+v2_InviteGenealogyChildrenPage.nodes(): [v2_InviteGenealogyNode!]
+v2_InviteGenealogyEdge.ancestor_node_key(): String!
+v2_InviteGenealogyEdge.ancestor_user_created_at(): String!
+v2_InviteGenealogyEdge.created_at(): String!
+v2_InviteGenealogyEdge.descendant_node_key(): String!
+v2_InviteGenealogyEdge.descendant_user_created_at(): String!
+v2_InviteGenealogyNode.deleted_at(): String
+v2_InviteGenealogyNode.node_key(): String!
+v2_InviteGenealogyNode.user(): v2_user
+v2_InviteGenealogyNode.user_created_at(): String
+v2_mutual_score.dst_score(): Float
+v2_mutual_score.src_score(): Float
+v2_MyForwardRecipient.edgeId(): String!
+v2_MyForwardRecipient.hasOnwardChild(): Boolean!
+v2_MyForwardRecipient.note(): String!
+v2_MyForwardRecipient.readAt(): String
+v2_MyForwardRecipient.recipientId(): String!
+v2_MyForwardRecipient.recipientRejected(): Boolean!
+v2_MyWorkBeaconAttention.beaconId(): String!
+v2_MyWorkBeaconAttention.firstEntryAt(): String
+v2_MyWorkBeaconAttention.latestUnseen(): v2_AttentionReceipt
+v2_MyWorkBeaconAttention.liveObligations(): [v2_AttentionReceipt!]!
+v2_MyWorkBeaconAttention.needsYouAt(): String
+v2_MyWorkBeaconAttention.unseenCount(): Int!
+v2_MyWorkLastActivityEventRow.actorId(): String
+v2_MyWorkLastActivityEventRow.actorImageId(): String
+v2_MyWorkLastActivityEventRow.actorTitle(): String
+v2_MyWorkLastActivityEventRow.beaconId(): String!
+v2_MyWorkLastActivityEventRow.createdAt(): String
+v2_MyWorkLastActivityEventRow.diffJson(): String
+v2_MyWorkLastActivityEventRow.id(): String
+v2_MyWorkLastActivityEventRow.type(): Int
+v2_NotificationPreferences.accountId(): String!
+v2_NotificationPreferences.emailCategories(): [String!]!
+v2_NotificationPreferences.emailDigest(): String!
+v2_NotificationPreferences.locale(): String!
+v2_NotificationPreferences.lockScreenSafe(): Boolean!
+v2_NotificationPreferences.mutedInAppEventClasses(): [String!]!
+v2_NotificationPreferences.pushCategories(): [String!]!
+v2_NotificationPreferences.quietHoursEnd(): Int
+v2_NotificationPreferences.quietHoursStart(): Int
+v2_NotificationPreferences.snoozeUntil(): String
+v2_NotificationPreferences.tzOffsetMinutes(): Int!
+v2_OfferAcceptedDismissals.beaconIds(): [String!]!
+v2_OfferAcceptedDismissals.userId(): String!
+v2_PersonSharedContext.beaconId(): String!
+v2_PersonSharedContext.title(): String!
+v2_ReviewWindowStatus.allRequiredSent(): Boolean
+v2_ReviewWindowStatus.beaconId(): String!
+v2_ReviewWindowStatus.beaconTitle(): String!
+v2_ReviewWindowStatus.canCloseNow(): Boolean
+v2_ReviewWindowStatus.canReopen(): Boolean
+v2_ReviewWindowStatus.closesAt(): String
+v2_ReviewWindowStatus.extensionsUsed(): Int
+v2_ReviewWindowStatus.hasWindow(): Boolean!
+v2_ReviewWindowStatus.openedAt(): String
+v2_ReviewWindowStatus.optionalReviewed(): Int
+v2_ReviewWindowStatus.optionalTotal(): Int
+v2_ReviewWindowStatus.requiredReviewed(): Int
+v2_ReviewWindowStatus.requiredTotal(): Int
+v2_ReviewWindowStatus.reviewedCount(): Int
+v2_ReviewWindowStatus.sentAt(): String
+v2_ReviewWindowStatus.sentReviewerCount(): Int
+v2_ReviewWindowStatus.totalCount(): Int
+v2_ReviewWindowStatus.unsentStartedPackages(): Int
+v2_ReviewWindowStatus.userReviewStatus(): Int
+v2_ReviewWindowStatus.viewerPackageOptional(): Boolean
+v2_ReviewWindowStatus.windowComplete(): Boolean
+v2_PlanStepTimeInput.endAt(): String
+v2_PlanStepTimeInput.sourceStepId(): String!
+v2_PlanStepTimeInput.startAt(): String
+v2_RoomBatonCandidateInput.tier(): Int!
+v2_RoomBatonCandidateInput.userId(): String!
+v2_RoomMessageCreatePayload.id(): String!
+v2_RoomMessageQuotedFact.attachmentsJson(): String!
+v2_RoomMessageQuotedFact.currentSeq(): Int!
+v2_RoomMessageQuotedFact.factCardId(): String!
+v2_RoomMessageQuotedFact.pinnedById(): String
+v2_RoomMessageQuotedFact.pinnedByTitle(): String!
+v2_RoomMessageQuotedFact.seq(): Int!
+v2_RoomMessageQuotedFact.status(): Int!
+v2_RoomMessageQuotedFact.text(): String!
+v2_RoomMessageQuotedFact.visibility(): Int!
+v2_RoomMessageRow.attachmentsJson(): String!
+v2_RoomMessageRow.authorBlurHash(): String!
+v2_RoomMessageRow.authorHasPicture(): Boolean!
+v2_RoomMessageRow.authorId(): String!
+v2_RoomMessageRow.authorImageId(): String!
+v2_RoomMessageRow.authorPicHeight(): Int!
+v2_RoomMessageRow.authorPicWidth(): Int!
+v2_RoomMessageRow.authorTitle(): String!
+v2_RoomMessageRow.batonDataJson(): String
+v2_RoomMessageRow.beaconId(): String!
+v2_RoomMessageRow.body(): String!
+v2_RoomMessageRow.createdAt(): String!
+v2_RoomMessageRow.editedAt(): String
+v2_RoomMessageRow.id(): String!
+v2_RoomMessageRow.linkedBlockerId(): String
+v2_RoomMessageRow.linkedEventKind(): Int
+v2_RoomMessageRow.linkedFactCardId(): String
+v2_RoomMessageRow.linkedItemBody(): String
+v2_RoomMessageRow.linkedItemCreatedAt(): String
+v2_RoomMessageRow.linkedItemCreatorId(): String
+v2_RoomMessageRow.linkedItemId(): String
+v2_RoomMessageRow.linkedItemKind(): Int
+v2_RoomMessageRow.linkedItemLinkedMessageId(): String
+v2_RoomMessageRow.linkedItemResolvedAt(): String
+v2_RoomMessageRow.linkedItemStatus(): Int
+v2_RoomMessageRow.linkedItemTargetPersonId(): String
+v2_RoomMessageRow.linkedItemTitle(): String
+v2_RoomMessageRow.linkedItemUpdatedAt(): String
+v2_RoomMessageRow.linkedPollingId(): String
+v2_RoomMessageRow.mentionSpansJson(): String!
+v2_RoomMessageRow.mentions(): [String!]
+v2_RoomMessageRow.myReaction(): String
+v2_RoomMessageRow.pollDataJson(): String
+v2_RoomMessageRow.promotedChildBeaconId(): String
+v2_RoomMessageRow.quotedFact(): v2_RoomMessageQuotedFact
+v2_RoomMessageRow.reactionsJson(): String
+v2_RoomMessageRow.reactorsJson(): String
+v2_RoomMessageRow.replyToAuthorId(): String
+v2_RoomMessageRow.replyToAuthorTitle(): String
+v2_RoomMessageRow.replyToBodyExcerpt(): String
+v2_RoomMessageRow.replyToHasAttachments(): Boolean
+v2_RoomMessageRow.replyToMessageId(): String
+v2_RoomMessageRow.semanticMarker(): Int
+v2_RoomMessageRow.systemMessageKind(): Int
+v2_RoomMessageRow.systemPayloadJson(): String
+v2_RoomMessageRow.threadItemId(): String
+v2_RoomMessageRow.viaAgent(): Boolean!
+v2_ThreadMessagePreview.admissionReason(): String
+v2_ThreadMessagePreview.excerpt(): String
+v2_ThreadMessagePreview.factCount(): Int
+v2_ThreadMessagePreview.factTitle(): String
+v2_ThreadMessagePreview.factVisibility(): Int
+v2_ThreadMessagePreview.hasAttachment(): Boolean!
+v2_ThreadMessagePreview.itemKind(): Int
+v2_ThreadMessagePreview.itemTitle(): String
+v2_ThreadMessagePreview.joinedUserId(): String
+v2_ThreadMessagePreview.kind(): Int!
+v2_ThreadMessagePreview.linkedEventKind(): Int
+v2_ThreadMessagePreview.linkedItemId(): String
+v2_ThreadMessagePreview.pollTitle(): String
+v2_Upload.filename(): String
+v2_Upload.type(): String
+v2_user.description(): String!
+v2_user.displayName(): String!
+v2_user.forward_reach(): v2_ForwardReach
+v2_user.handle(): String
+v2_user.id(): String!
+v2_user.image(): v2_image
+v2_user.is_mutual_friend(): Boolean!
+v2_user.mutual_since(): v2_Date
+v2_user.my_vote(): Int
+v2_user.scores(): [v2_mutual_score!]
+v2_user.shares_active_context(): Boolean
+v2_user.trusts_viewer(): Boolean!
+v2_user.user_availability(): v2_user_availability
+v2_user.user_presence(): v2_user_presence
+v2_User.handle(): String
+v2_User.id(): String!
+v2_user_availability.is_limited(): Boolean!
+v2_user_availability.resume_on(): String
+v2_user_presence.last_seen_at(): String!
+v2_user_presence.status(): Int!
+v2_UserContact.contactName(): String!
+v2_UserContact.subjectId(): String!
+v2_UserContact.updatedAt(): String!
+v2_UserRecalculateBookkeepingResult.affectedBeaconIds(): [String!]!
+v2_UserRecalculateBookkeepingResult.coordinationRepairedCount(): Int!
+v2_UserRecalculateBookkeepingResult.inboxRowsInsertedCount(): Int!
+v2_UserRecalculateBookkeepingResult.inboxRowsRepairedCount(): Int!
+v2_v2_CapabilityForViewer.hasManualLabel(): Boolean!
+v2_v2_CapabilityForViewer.slug(): String!
+v2_v2_ForwardBandRow.isExploration(): Boolean!
+v2_v2_ForwardBandRow.labels(): [v2_v2_TagProjection!]!
+v2_v2_ForwardBandRow.rank(): Int!
+v2_v2_ForwardBandRow.rowTier(): String
+v2_v2_ForwardBandRow.userId(): String!
+v2_v2_ForwardReasonRow.recipientId(): String!
+v2_v2_ForwardReasonRow.senderId(): String!
+v2_v2_ForwardReasonRow.slugs(): [String!]
+v2_v2_InviteSeedPromptState.inviteeUserId(): String!
+v2_v2_InviteSeedPromptState.inviterUserId(): String!
+v2_v2_InviteSeedPromptState.slugs(): [String!]!
+v2_v2_InviteSeedPromptState.state(): String!
+v2_v2_PersonCapabilityCuesPayload.closeAckAboutMe(): [v2_v2_TagBeaconRef!]
+v2_v2_PersonCapabilityCuesPayload.closeAckByMe(): [v2_v2_TagBeaconRef!]
+v2_v2_PersonCapabilityCuesPayload.commitRoles(): [v2_v2_TagBeaconRef!]
+v2_v2_PersonCapabilityCuesPayload.forwardReasonsByMe(): [v2_v2_TagCount!]
+v2_v2_PersonCapabilityCuesPayload.privateLabels(): [String!]
+v2_v2_PersonCapabilityCuesPayload.viewerVisible(): [v2_v2_CapabilityForViewer!]
+v2_v2_PersonFriendContext.activeForwardsToCount(): Int!
+v2_v2_PersonFriendContext.coInvolvedBeaconsCount(): Int!
+v2_v2_PersonFriendContext.subjectId(): String!
+v2_v2_PersonTopCapabilities.slugs(): [String!]
+v2_v2_PersonTopCapabilities.subjectId(): String!
+v2_v2_RoomReadWatermark.lastSeenAt(): String!
+v2_v2_RoomReadWatermark.userBlurHash(): String!
+v2_v2_RoomReadWatermark.userHasPicture(): Boolean!
+v2_v2_RoomReadWatermark.userId(): String!
+v2_v2_RoomReadWatermark.userImageId(): String!
+v2_v2_RoomReadWatermark.userPicHeight(): Int!
+v2_v2_RoomReadWatermark.userPicWidth(): Int!
+v2_v2_RoomReadWatermark.userTitle(): String!
+v2_TagEvidenceBeacon.id(): String!
+v2_TagEvidenceBeacon.title(): String!
+v2_TagEvidenceEvent.kind(): String!
+v2_TagEvidenceEvent.actorUserId(): String
+v2_TagEvidenceEvent.actorVisible(): Boolean!
+v2_TagEvidenceEvent.occurredAt(): String!
+v2_TagEvidenceEvent.beacon(): v2_TagEvidenceBeacon
+v2_TagEvidenceEvent.beaconVisible(): Boolean!
+v2_TagEvidenceEvent.role(): String!
+v2_TagEvidenceEvent.tier(): String!
+v2_TagEvidencePage.events(): [v2_TagEvidenceEvent!]
+v2_TagEvidencePage.nextCursor(): String
+v2_v2_TagBeaconRef.beaconId(): String!
+v2_v2_TagBeaconRef.beaconTitle(): String!
+v2_v2_TagBeaconRef.createdAt(): String!
+v2_v2_TagBeaconRef.slug(): String!
+v2_v2_TagCount.count(): Int!
+v2_v2_TagCount.lastSeenAt(): String!
+v2_v2_TagCount.slug(): String!
+v2_v2_TagProjection.subjectUserId(): String!
+v2_v2_TagProjection.tagSlug(): String!
+v2_v2_TagProjection.tier(): String!
+v2_PostPublishResult.beaconId(): String!
+v2_PostPublishResult.rootMessageId(): String!
+v2_PostPublishResult.expiresAt(): String
+v2_PostParticipantPreview.id(): String!
+v2_PostParticipantPreview.displayName(): String!
+v2_PostParticipantPreview.avatar(): String!
+v2_PostSummary.id(): String!
+v2_PostSummary.authorId(): String!
+v2_PostSummary.authorName(): String!
+v2_PostSummary.authorAvatar(): String!
+v2_PostSummary.forwardedByName(): String
+v2_PostSummary.rootImageUrl(): String
+v2_PostSummary.rootImageUrls(): [String!]!
+v2_PostSummary.rootImageCount(): Int!
+v2_PostSummary.rootExcerpt(): String
+v2_PostSummary.lastMessageExcerpt(): String
+v2_PostSummary.lastMessageIsRoot(): Boolean!
+v2_PostSummary.lastMessageAt(): String
+v2_PostSummary.lastActivityAt(): String
+v2_PostSummary.pinnedAt(): String
+v2_PostSummary.mutedUntil(): String
+v2_PostSummary.mutedForever(): Boolean!
+v2_PostSummary.unreadCount(): Int!
+v2_PostSummary.replyCount(): Int
+v2_PostSummary.participantCount(): Int!
+v2_PostSummary.notOpenedCount(): Int!
+v2_PostSummary.myDeclinedForwardCount(): Int!
+v2_PostSummary.previewParticipants(): [v2_PostParticipantPreview!]!
+v2_PostSummary.isAuthor(): Boolean!
+v2_PostSummary.status(): Int!
+v2_PostSummary.expiresAt(): String
+v2_FieldHiddenItem.targetKind(): Int!
+v2_FieldHiddenItem.targetId(): String!
+v2_FieldHiddenItem.title(): String!
+v2_FieldHiddenItem.authorId(): String!
+v2_FieldHiddenItem.hiddenAt(): String!
+v2_PhantomHiddenEntry.id(): String!
+v2_PhantomHiddenEntry.displayName(): String!
+v2_PhantomHiddenEntry.ownerDisplayName(): String!
+v2_FieldSearchPerson.id(): String!
+v2_FieldSearchPerson.displayName(): String
+v2_FieldSearchPerson.handle(): String
+v2_FieldSearchRequest.id(): String!
+v2_FieldSearchRequest.authorId(): String!
+v2_FieldSearchRequest.title(): String!
+v2_FieldSearchRequest.status(): Int!
+v2_FieldSearchRequest.hidden(): Boolean!
+v2_FieldSearchRequest.lastActivityAt(): String!
+v2_FieldSearchPost.id(): String!
+v2_FieldSearchPost.authorId(): String!
+v2_FieldSearchPost.rootExcerpt(): String!
+v2_FieldSearchPost.status(): Int!
+v2_FieldSearchPost.hidden(): Boolean!
+v2_FieldSearchPost.lastActivityAt(): String!
+v2_FieldSearchPost.expiresAt(): String
+v2_FieldSearchResult.people(): [v2_FieldSearchPerson!]
+v2_FieldSearchResult.requests(): [v2_FieldSearchRequest!]
+v2_FieldSearchResult.posts(): [v2_FieldSearchPost!]
+v2_PersonFieldItem.id(): String!
+v2_PersonFieldItem.kind(): Int!
+v2_PersonFieldItem.authorId(): String!
+v2_PersonFieldItem.title(): String!
+v2_PersonFieldItem.rootExcerpt(): String!
+v2_PersonFieldItem.status(): Int!
+v2_PersonFieldItem.hidden(): Boolean!
+v2_PersonFieldItem.lastActivityAt(): String!
+v2_PersonFieldItem.expiresAt(): String
+v2_PersonFieldCounts.active(): Int!
+v2_PersonFieldCounts.closed(): Int!
+v2_PersonFieldCounts.hidden(): Int!
+v2_PersonFieldItemsPage.items(): [v2_PersonFieldItem!]
+v2_PersonFieldItemsPage.nextCursor(): String
+v2_PersonFieldItemsPage.counts(): v2_PersonFieldCounts!

@@ -7,12 +7,9 @@
 // Sibling matrix: hint and every meaning preview; RU and EN at 375×667;
 // desktop EN (hover hint → preview → hint).
 
-import 'dart:io';
-
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/domain/entity/beacon_room_consts.dart';
@@ -25,6 +22,7 @@ import 'package:tentura/ui/l10n/l10n_en.dart';
 import 'package:tentura/ui/l10n/l10n_ru.dart';
 import 'package:tentura/ui/widget/show_more_text.dart';
 
+import '../../support/typography_expectations.dart';
 import '../../support/phone_surface.dart';
 import 'support/room_body_harness.dart';
 
@@ -132,19 +130,8 @@ double _belowTop(WidgetTester tester) {
   return picker.bottom;
 }
 
-/// Real Inter (Cyrillic included), so widths are the ones a phone measures,
-/// not the square test font's.
-Future<void> _loadInter() async {
-  final loader = FontLoader('Inter');
-  for (final weight in const ['Regular', 'Medium', 'SemiBold', 'Bold']) {
-    final bytes = File('fonts/Inter-$weight.ttf').readAsBytesSync();
-    loader.addFont(Future.value(ByteData.sublistView(bytes)));
-  }
-  await loader.load();
-}
-
 void main() {
-  setUpAll(_loadInter);
+  setUpAll(loadBundledBodyFont);
   final ru = L10nRu();
   final en = L10nEn();
   const pray = '\u{1F64F}';

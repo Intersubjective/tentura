@@ -15,6 +15,7 @@ class CapabilityTagFilterChip extends StatelessWidget {
     required this.selected,
     required this.isAutomatic,
     required this.onSelected,
+    this.secondaryLabel,
     this.readOnly = false,
     super.key,
   });
@@ -25,6 +26,7 @@ class CapabilityTagFilterChip extends StatelessWidget {
   final bool selected;
   final bool isAutomatic;
   final ValueChanged<bool>? onSelected;
+  final String? secondaryLabel;
 
   /// Selected chips that only display on Profile must not use FilterChip's
   /// disabled styling when [onSelected] is null (#897).
@@ -49,6 +51,8 @@ class CapabilityTagFilterChip extends StatelessWidget {
         : readOnly
         ? (_) {}
         : null;
+    final label = tag.labelOf(l10n);
+    final secondary = secondaryLabel;
     final chip = FilterChip(
       key: TestIds.key(TestIds.capabilityChip(tag.slug)),
       // A trailing check marks selection by shape, not only by the accent
@@ -57,7 +61,21 @@ class CapabilityTagFilterChip extends StatelessWidget {
       label: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Flexible(child: Text(tag.labelOf(l10n))),
+          Flexible(
+            child: secondary == null
+                ? Text(label)
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(label),
+                      Text(
+                        secondary,
+                        style: TenturaText.meta(selected ? selectedFg : idleFg),
+                      ),
+                    ],
+                  ),
+          ),
           if (selected) ...[
             SizedBox(width: context.tt.tightGap * 2),
             Icon(Icons.check, size: 16, color: selectedFg),
@@ -96,10 +114,12 @@ class CapabilityTagFilterChip extends StatelessWidget {
       enabled: interactive,
       focusable: interactive,
       selected: selected,
-      label: '${tag.labelOf(l10n)}, ${tag.group.labelOf(l10n)}',
-      onTap: onToggle == null || readOnly
-          ? null
-          : () => onToggle(!selected),
+      label: [
+        label,
+        ?secondary,
+        tag.group.labelOf(l10n),
+      ].join(', '),
+      onTap: onToggle == null || readOnly ? null : () => onToggle(!selected),
       excludeSemantics: true,
       child: readOnly ? AbsorbPointer(child: chip) : chip,
     );
@@ -135,14 +155,25 @@ class CapabilityTagIconChip extends StatelessWidget {
       selected: true,
       label: tag.labelOf(l10n),
       child: Material(
-        color: bg,
-        shape: const CircleBorder(),
+        type: MaterialType.transparency,
         child: InkWell(
           onTap: onTap,
           customBorder: const CircleBorder(),
-          child: SizedBox.square(
-            dimension: size,
-            child: Icon(tag.icon, size: iconSize, color: fg),
+          child: ConstrainedBox(
+            constraints: TenturaSpacing.interactiveMinConstraints,
+            child: Center(
+              widthFactor: 1,
+              heightFactor: 1,
+              child: Ink(
+                width: size,
+                height: size,
+                decoration: ShapeDecoration(
+                  color: bg,
+                  shape: const CircleBorder(),
+                ),
+                child: Icon(tag.icon, size: iconSize, color: fg),
+              ),
+            ),
           ),
         ),
       ),

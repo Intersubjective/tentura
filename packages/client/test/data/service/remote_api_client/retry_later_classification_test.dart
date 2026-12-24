@@ -65,6 +65,47 @@ void main() {
     });
   });
 
+  group('Busy admission and internal failures have different copy', () {
+    for (final hint in [250, null]) {
+      test('code 1704 with ${hint == null ? 'no' : 'a'} delay hint is busy '
+          'in both languages, unlike code 1000', () {
+        final busy = mapRemoteFailure([
+          GraphQLError(
+            message: 'Admission unavailable',
+            extensions: {
+              'code': '1704',
+              'retryAfterMs': ?hint,
+            },
+          ),
+        ]);
+        expect(busy, isA<RemoteApiRetryLaterException>());
+        final retryLater = busy as RemoteApiRetryLaterException;
+        if (hint != null) {
+          expect(retryLater.retryAfter, Duration(milliseconds: hint));
+        }
+        expect(retryLater.toEn, 'Busy right now. Try again in a few seconds.');
+        expect(
+          retryLater.toRu,
+          'Сервер занят. Попробуйте ещё раз через несколько секунд.',
+        );
+
+        final fallback = mapRemoteFailure([
+          const GraphQLError(
+            message: 'internal xyz',
+            extensions: {'code': '1000'},
+          ),
+        ]);
+        expect(fallback, isNot(isA<RemoteApiRetryLaterException>()));
+        expect(fallback, isA<RemoteApiException>());
+        final internal = fallback as RemoteApiException;
+        expect(internal.toEn, isNot(contains('internal xyz')));
+        expect(internal.toRu, isNot(contains('internal xyz')));
+        expect(internal.toEn, isNot(retryLater.toEn));
+        expect(internal.toRu, isNot(retryLater.toRu));
+      });
+    }
+  });
+
   group('parallel wait failures', () {
     test('only retry-later causes are classified as retry-later', () async {
       final failure = await _parallelFailure([

@@ -9,7 +9,6 @@ import 'package:tentura/features/beacon_threads/data/service/beacon_room_compose
 import 'package:tentura/features/beacon_threads/domain/entity/request_thread.dart';
 import 'package:tentura/features/beacon_threads/ui/bloc/threads_cubit.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/thread_detail.dart';
-import 'package:tentura/ui/bloc/state_base.dart';
 import 'package:tentura/ui/navigation/app_navigator.dart';
 import 'package:tentura/ui/test_ids.dart';
 
@@ -46,7 +45,6 @@ class _LeaveHarnessNavigator extends FakeAppNavigator {
 RequestThread _semanticThread({required String id}) => RequestThread(
   threadId: id,
   kind: RequestThreadKind.ask,
-  unreadCount: 0,
   item: CoordinationItem(
     id: id,
     beaconId: kBeaconViewHarnessBeaconId,
@@ -55,7 +53,6 @@ RequestThread _semanticThread({required String id}) => RequestThread(
     creatorId: kBeaconViewHarnessAuthorId,
     createdAt: kBeaconViewHarnessNow,
     updatedAt: kBeaconViewHarnessNow,
-    published: true,
     targetPersonId: 'helper',
     title: 'Ask',
   ),
@@ -167,7 +164,6 @@ void main() {
         size: kBeaconViewHarnessCompact,
         beaconState: beaconViewHarnessAuthorState(),
         threadsState: beaconViewHarnessThreadsState(),
-        locale: const Locale('en'),
       );
       writeBeaconRoomComposerDraft(
         beaconId: kBeaconViewHarnessBeaconId,
@@ -212,6 +208,56 @@ void main() {
       final navigator = GetIt.I<AppNavigator>() as FakeAppNavigator;
       expect(navigator.named('leaveRequestDetail'), isNotEmpty);
     });
+  });
+
+  group('Request title returns to Overview (single Back afterwards)', () {
+    testWidgets(
+      'after the title leaves CHAT for NOW, one app back leaves the request',
+      (tester) async {
+        final router = BeaconViewHarnessRouter();
+        await GetIt.I.unregister<AppNavigator>();
+        GetIt.I.registerSingleton<AppNavigator>(
+          _LeaveHarnessNavigator(router: router),
+        );
+        addTearDown(() async {
+          if (GetIt.I.isRegistered<AppNavigator>()) {
+            await GetIt.I.unregister<AppNavigator>();
+          }
+          await registerBeaconViewHarnessGetIt();
+        });
+        final state = beaconViewHarnessAuthorState();
+        await pumpBeaconViewHarness(
+          tester,
+          plan: kBeaconViewHarnessOneStepPlan,
+          size: kBeaconViewHarnessCompact,
+          beaconState: state,
+          threadsState: beaconViewHarnessThreadsState(),
+          router: router,
+        );
+        await tapBeaconChatTabAndWaitForRoom(tester);
+        await _tapPeopleTab(tester);
+        await tapBeaconChatTabAndWaitForRoom(tester);
+
+        await tester.tap(
+          find.descendant(
+            of: find.byType(TenturaTopBar),
+            matching: find.text(state.beacon.title),
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+
+        expect(_tabs(tester).selectedIndex, 0);
+        expect(find.byType(ThreadDetail), findsNothing);
+        expect(router.maybePopCalls, 0);
+        expect(router.popCount, 0);
+
+        await tester.tap(find.byIcon(Icons.arrow_back));
+        await tester.pumpAndSettle();
+        final navigator = GetIt.I<AppNavigator>() as FakeAppNavigator;
+        expect(navigator.named('leaveRequestDetail'), hasLength(1));
+      },
+    );
   });
 
   // --- merged from beacon_surface_selection_test.dart ---

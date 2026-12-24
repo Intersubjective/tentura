@@ -11,6 +11,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../domain/constellation_trust_badge.dart';
 import '../../domain/constellation_trust_chain.dart';
+import '../util/constellation_hover.dart';
 import '../util/constellation_presentation_frame.dart';
 import '../util/constellation_tap_resolver.dart';
 
@@ -31,23 +32,26 @@ ConstellationTrustBadgeStyle constellationTrustBadgeStyle(
   ConstellationTrustBadge badge,
   ColorScheme scheme, {
   required bool rtl,
-}) {
-  return switch (badge) {
-    ConstellationTrustBadge.mutual => ConstellationTrustBadgeStyle(
-      color: scheme.primary,
-      icon: Icons.sync_alt,
-    ),
-    ConstellationTrustBadge.youTrust ||
-    ConstellationTrustBadge.contactOnly => ConstellationTrustBadgeStyle(
-      color: scheme.primary,
-      icon: rtl ? Icons.arrow_back : Icons.arrow_forward,
-    ),
-    ConstellationTrustBadge.theyTrust => ConstellationTrustBadgeStyle(
-      color: scheme.tertiary,
-      icon: rtl ? Icons.arrow_forward : Icons.arrow_back,
-    ),
-  };
-}
+  TenturaFieldColors? fieldColors,
+}) => ConstellationTrustBadgeStyle(
+  color: _trustBadgeColour(
+    badge,
+    fieldColors ?? TenturaFieldColors.fromScheme(scheme),
+  ),
+  icon: switch (badge) {
+    ConstellationTrustBadge.mutual => Icons.sync_alt,
+    ConstellationTrustBadge.youTrust || ConstellationTrustBadge.contactOnly =>
+      rtl ? Icons.arrow_back : Icons.arrow_forward,
+    ConstellationTrustBadge.theyTrust =>
+      rtl ? Icons.arrow_forward : Icons.arrow_back,
+  },
+);
+
+// Incoming-only trust keeps the existing green used for the viewer marker.
+Color _trustBadgeColour(
+  ConstellationTrustBadge badge,
+  TenturaFieldColors field,
+) => badge == ConstellationTrustBadge.theyTrust ? field.viewer : field.trust;
 
 String constellationTrustBadgeLabel(L10n l10n, ConstellationTrustBadge badge) =>
     switch (badge) {
@@ -174,20 +178,17 @@ typedef ConstellationTrustRim = ({Color color, double width});
 ConstellationTrustRim constellationTrustRimOf(
   ConstellationTrustBadge badge,
   Rect body,
-  ColorScheme scheme,
-) {
+  ColorScheme scheme, {
+  TenturaFieldColors? fieldColors,
+}) {
   final full = (body.shortestSide / 2 * 0.16).clamp(1, 3).toDouble();
-  final (width, base) = switch (badge) {
-    ConstellationTrustBadge.mutual => (full, scheme.primary),
-    ConstellationTrustBadge.youTrust || ConstellationTrustBadge.contactOnly => (
-      math.max<double>(1, full * 0.6),
-      scheme.primary,
-    ),
-    ConstellationTrustBadge.theyTrust => (
-      math.max<double>(1, full * 0.6),
-      scheme.tertiary,
-    ),
-  };
+  final width = badge == ConstellationTrustBadge.mutual
+      ? full
+      : math.max<double>(1, full * 0.6);
+  final base = _trustBadgeColour(
+    badge,
+    fieldColors ?? TenturaFieldColors.fromScheme(scheme),
+  );
   return (
     color: constellationMutedRimColor(base, scheme.surface),
     width: width,
@@ -272,7 +273,7 @@ double constellationNodeBadgeOverhang({
 ///   the pin badge); zoomed out, where the disc would cover the node, a
 ///   muted rim on the node's own edge instead. Pin-state badges take
 ///   precedence at all zoom levels;
-/// * a node smaller than a tap target gets a hover ring (mouse) and, when
+/// * a node smaller than a tap target gets a hover ring (mouse or stylus) and, when
 ///   selected, a selection ring at the tap target's size — larger than the
 ///   node, matching what a tap there resolves to.
 ///
@@ -311,6 +312,7 @@ class _ConstellationNodeRingLayerState
   GraphNodeId? _mouseOver;
 
   void _onHover(PointerHoverEvent event) {
+    if (!isConstellationHoverPointer(event.kind)) return;
     _hover.value = event.localPosition;
     final id = event.kind == PointerDeviceKind.mouse
         ? resolveConstellationTap(widget.frame, event.localPosition)
@@ -320,7 +322,8 @@ class _ConstellationNodeRingLayerState
     }
   }
 
-  void _onExit() {
+  void _onExit(PointerExitEvent event) {
+    if (!isConstellationHoverPointer(event.kind)) return;
     _hover.value = null;
     if (_mouseOver != null) {
       setState(() => _mouseOver = null);
@@ -342,7 +345,7 @@ class _ConstellationNodeRingLayerState
     return MouseRegion(
       hitTestBehavior: HitTestBehavior.translucent,
       onHover: _onHover,
-      onExit: (_) => _onExit(),
+      onExit: _onExit,
       child: Stack(
         fit: StackFit.expand,
         children: [
@@ -361,6 +364,7 @@ class _ConstellationNodeRingLayerState
                 minTrustRadius: constellationTrustMinRadius(tt),
                 badgeDiameter: constellationTrustBadgeDiameter(tt),
                 scheme: scheme,
+                fieldColors: context.fieldColors,
                 textDirection: Directionality.of(context),
                 rtl: rtl,
                 glyphs: _glyphs,
@@ -394,7 +398,7 @@ class _ConstellationNodeRingLayerState
           decoration: BoxDecoration(
             color: scheme.surface,
             borderRadius: BorderRadius.circular(tt.buttonRadius),
-            border: Border.all(color: scheme.outlineVariant),
+            border: Border.all(color: context.fieldColors.labelPlateHairline),
           ),
           child: Padding(
             padding: EdgeInsets.all(tt.tightGap),
@@ -423,6 +427,7 @@ class ConstellationNodeRingPainter extends CustomPainter {
     required this.minTrustRadius,
     required this.badgeDiameter,
     required this.scheme,
+    required this.fieldColors,
     required this.textDirection,
     required this.rtl,
     this.dimmedGraphIds = const {},
@@ -439,6 +444,7 @@ class ConstellationNodeRingPainter extends CustomPainter {
   final double minTrustRadius;
   final double badgeDiameter;
   final ColorScheme scheme;
+  final TenturaFieldColors fieldColors;
   final TextDirection textDirection;
   final bool rtl;
 
@@ -476,7 +482,12 @@ class ConstellationNodeRingPainter extends CustomPainter {
       // Mutual trust stays rim-only at every zoom (#1142). Zoomed out, every
       // other relation uses a rim instead of the fixed-size disc that would
       // cover the node.
-      final rim = constellationTrustRimOf(badge, body, scheme);
+      final rim = constellationTrustRimOf(
+        badge,
+        body,
+        scheme,
+        fieldColors: fieldColors,
+      );
       canvas.drawCircle(
         body.center,
         body.shortestSide / 2 - rim.width / 2,
@@ -489,7 +500,12 @@ class ConstellationNodeRingPainter extends CustomPainter {
       return;
     }
     final g = _geometry(body);
-    final style = constellationTrustBadgeStyle(badge, scheme, rtl: rtl);
+    final style = constellationTrustBadgeStyle(
+      badge,
+      scheme,
+      rtl: rtl,
+      fieldColors: fieldColors,
+    );
     _paintBadge(
       canvas,
       g,
@@ -550,7 +566,7 @@ class ConstellationNodeRingPainter extends CustomPainter {
       if (hovered != null && hovered != selected)
         (hovered, scheme.onSurfaceVariant, TenturaSpacing.focusRing),
       if (selected != null)
-        (selected, scheme.secondary, TenturaSpacing.focusRing * 1.5),
+        (selected, fieldColors.selectionRing, TenturaSpacing.focusRing * 1.5),
     ]) {
       final body = frame.bodies[id];
       if (body == null) {
@@ -607,6 +623,7 @@ class ConstellationNodeRingPainter extends CustomPainter {
       old.minTrustRadius != minTrustRadius ||
       old.badgeDiameter != badgeDiameter ||
       old.scheme != scheme ||
+      old.fieldColors != fieldColors ||
       old.rtl != rtl;
 }
 
@@ -697,6 +714,7 @@ class ConstellationTrustBadgeSwatch extends StatelessWidget {
                 minTrustRadius: constellationTrustMinRadius(tt),
                 badgeDiameter: constellationTrustBadgeDiameter(tt),
                 scheme: scheme,
+                fieldColors: context.fieldColors,
                 textDirection: Directionality.of(context),
                 rtl: Directionality.of(context) == TextDirection.rtl,
               ),

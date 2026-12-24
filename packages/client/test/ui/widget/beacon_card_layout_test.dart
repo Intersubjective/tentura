@@ -1,3 +1,5 @@
+import 'dart:ui' show PointerDeviceKind;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,6 +14,10 @@ import 'package:tentura/ui/presenter/beacon_phase_presenter.dart';
 import 'package:tentura/ui/widget/beacon_card_primitives.dart';
 import 'package:tentura/ui/widget/beacon_identity_tile.dart';
 
+import '../../support/beacon_card_shell_fixture.dart';
+
+const _metadataFixtureLineHeight = 1.15;
+
 class _TestProfileCubit extends Mock implements ProfileCubit {
   @override
   ProfileState get state => const ProfileState();
@@ -21,6 +27,131 @@ class _TestProfileCubit extends Mock implements ProfileCubit {
 }
 
 void main() {
+  group('BeaconCardShell visual states', () {
+    for (final (label, size) in [
+      ('phone', const Size(390, 844)),
+      ('desktop', const Size(1440, 900)),
+    ]) {
+      for (final brightness in Brightness.values) {
+        testWidgets(
+          'paints a borderless rounded card on $label in ${brightness.name}',
+          (
+            tester,
+          ) async {
+            tester.view.devicePixelRatio = 1;
+            tester.view.physicalSize = size;
+            addTearDown(tester.view.resetDevicePixelRatio);
+            addTearDown(tester.view.resetPhysicalSize);
+            await mountCardShell(tester, brightness: brightness);
+
+            final surface = tester.widget<Material>(requestSurface);
+            final tokens = tester.element(requestSurface).tt;
+            expect(surface.color, tokens.card);
+            expect(
+              surface.shape,
+              isA<RoundedRectangleBorder>()
+                  .having((shape) => shape.side, 'border', BorderSide.none)
+                  .having(
+                    (shape) => shape.borderRadius.resolve(TextDirection.ltr),
+                    'corners',
+                    BorderRadius.circular(TenturaRadii.card),
+                  ),
+            );
+          },
+        );
+
+        testWidgets(
+          'attention pairs its fill and text on $label in ${brightness.name}',
+          (
+            tester,
+          ) async {
+            tester.view.devicePixelRatio = 1;
+            tester.view.physicalSize = size;
+            addTearDown(tester.view.resetDevicePixelRatio);
+            addTearDown(tester.view.resetPhysicalSize);
+            await mountCardShell(
+              tester,
+              brightness: brightness,
+              attention: true,
+            );
+
+            final tokens = tester.element(requestSurface).tt;
+            expect(
+              tester.widget<Material>(requestSurface).color,
+              tokens.attentionContainer,
+            );
+            final text = tester.renderObject<RenderParagraph>(
+              find.text('Help plant the garden'),
+            );
+            expect(text.text.style?.color, tokens.onAttentionContainer);
+          },
+        );
+      }
+    }
+
+    for (final brightness in Brightness.values) {
+      testWidgets('muting preserves the ${brightness.name} card surface', (
+        tester,
+      ) async {
+        await mountCardShell(tester, brightness: brightness);
+        final regular = tester.widget<Material>(requestSurface).color;
+        await mountCardShell(tester, brightness: brightness, muted: true);
+        final muted = tester.widget<Material>(requestSurface).color;
+        final tokens = tester.element(requestSurface).tt;
+        expect([regular, muted], [tokens.card, tokens.card]);
+      });
+    }
+
+    for (final direction in TextDirection.values) {
+      testWidgets(
+        'insets the body and footer as a group in ${direction.name}',
+        (tester) async {
+          await mountCardShell(tester, direction: direction);
+          final surface = tester.getRect(requestSurface);
+          final body = tester.getRect(requestBody);
+          final footer = tester.getRect(requestFooter);
+          final left = body.left - surface.left;
+          final right = surface.right - body.right;
+          final ltr = direction == TextDirection.ltr;
+          final insets = EdgeInsetsDirectional.fromSTEB(
+            ltr ? left : right,
+            body.top - surface.top,
+            ltr ? right : left,
+            surface.bottom - footer.bottom,
+          );
+          final expected = tester.element(requestSurface).tt.cardPadding;
+          expect(expected, const EdgeInsets.all(16));
+          expect(insets.resolve(direction), expected);
+        },
+      );
+    }
+
+    testWidgets(
+      'hovering the body tints the whole card including the footer once',
+      (
+        tester,
+      ) async {
+        await mountCardShell(tester, onTap: () {});
+        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        await mouse.addPointer(location: Offset.zero);
+        addTearDown(mouse.removePointer);
+        await tester.pumpAndSettle();
+        final resting = cardFills(tester);
+
+        await mouse.moveTo(tester.getCenter(requestBody));
+        await tester.pumpAndSettle();
+        expectWholeCardLayer(
+          stateLayerRects(tester, resting),
+          surface: tester.getRect(requestSurface),
+          footer: tester.getRect(requestFooter),
+        );
+        await mouse.moveTo(Offset.zero);
+        await tester.pumpAndSettle();
+        expect(stateLayerRects(tester, resting), isEmpty);
+      },
+    );
+  });
+
   test(
     'beaconCardUpdatedLineTextStyle uses readable secondary color in dark',
     () {
@@ -292,13 +423,13 @@ void main() {
                     baseStyle: TextStyle(
                       color: Color(0xFF666666),
                       fontSize: 11,
-                      height: 1.15,
+                      height: _metadataFixtureLineHeight,
                       fontWeight: FontWeight.w400,
                     ),
                     updatedLineStyle: TextStyle(
                       color: Color(0xFF94A3B8),
                       fontSize: 11,
-                      height: 1.15,
+                      height: _metadataFixtureLineHeight,
                       fontWeight: FontWeight.w400,
                     ),
                     category: category,
@@ -350,13 +481,13 @@ void main() {
                   baseStyle: TextStyle(
                     color: Color(0xFF666666),
                     fontSize: 11,
-                    height: 1.15,
+                    height: _metadataFixtureLineHeight,
                     fontWeight: FontWeight.w400,
                   ),
                   updatedLineStyle: TextStyle(
                     color: Color(0xFF94A3B8),
                     fontSize: 11,
-                    height: 1.15,
+                    height: _metadataFixtureLineHeight,
                     fontWeight: FontWeight.w400,
                   ),
                   category: 'General',

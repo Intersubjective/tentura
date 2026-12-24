@@ -1,4 +1,4 @@
-@Tags(['bench'])
+@Tags(['bench', 'timing'])
 library;
 
 import 'dart:convert';

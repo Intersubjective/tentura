@@ -3831,11 +3831,13 @@ type v2_AgentGrant {
   clientName: String
   verified: Boolean!
   scopes: [String!]
+  version: String!
   policy: v2_AgentGrantPolicy!
   createdAt: String!
   lastUsedAt: String
   revoked: Boolean!
   revokedAt: String
+  preapprovalCount: Int!
 }
 
 type v2_AgentGrantPolicy {
@@ -3848,6 +3850,27 @@ input v2_AgentGrantPolicyInput {
   confirmMode: String!
   admissionMode: String!
   dailyOutwardBudget: Int
+}
+
+type v2_AgentOperationEffect {
+  entityId: String!
+  name: String
+  removed: Boolean!
+}
+
+type v2_AgentOperation {
+  id: String!
+  operationId: String!
+  tool: String!
+  createdAt: String!
+  undoable: Boolean!
+  undone: Boolean!
+  effects: [v2_AgentOperationEffect!]!
+}
+
+type v2_AgentOperationPage {
+  items: [v2_AgentOperation!]!
+  nextCursor: String
 }
 
 type mutation_root {
@@ -3908,7 +3931,8 @@ type mutation_root {
   beaconDeleteById(id: String!): Boolean!
   beaconExtendClosure(beaconId: String!, expectedEpoch: Int!): Boolean!
   beaconFork(copyPlan: Boolean, factIds: [String!], id: String!, planStepTimes: [v2_PlanStepTimeInput!]): v2_Beacon!
-  beaconForward(attributionParentEdgeIds: [String!], context: String, id: String!, note: String, offeredForwardId: String, offeredForwardMergeId: String, parentEdgeId: String, perRecipientNotes: String, reasons: [String!], recipientBandProvenance: [v2_ForwardRecipientBandProvenanceInput], recipientIds: [String!], recipientReasons: [v2_ForwardRecipientReasonInput]): v2_ForwardDeliveryResult!
+  beaconForward(attributionParentEdgeIds: [String!], context: String, id: String!, note: String, offeredForwardId: String, offeredForwardMergeId: String, parentEdgeId: String, perRecipientNotes: String, preapprove: Boolean, reasons: [String!], recipientBandProvenance: [v2_ForwardRecipientBandProvenanceInput], recipientIds: [String!], recipientReasons: [v2_ForwardRecipientReasonInput]): v2_ForwardDeliveryResult!
+  beaconForwardPreapprovalRevoke(id: String!): Boolean!
   beaconForwardCancel(id: String!): Boolean!
   beaconForwardMarkRead(id: String!): Boolean!
   beaconForwardUpdate(id: String!, note: String, reasons: [String!]): Boolean!
@@ -3935,6 +3959,7 @@ type mutation_root {
   capabilityPrivateLabelSet(slugs: [String!], subjectUserId: String!): Boolean!
   capabilitySetViewerVisible(slugs: [String!], subjectUserId: String!): Boolean!
   closureDone(beaconId: String!, expectedEpoch: Int!): Boolean!
+  closureSaveAcknowledgements(attribution: String, beaconId: String!, expectedEpoch: Int!, fitTagLimit: Boolean, helperId: String!, slugs: [String!]): Boolean!
   closureSaveAuthorSplit(beaconId: String!, expectedEpoch: Int!, split: [v2_ClosureSplitEntryInput!]): Boolean!
   closureSaveOutcome(beaconId: String!, expectedEpoch: Int!, helperId: String!, outcome: v2_ClosureOutcome): Boolean!
   closureSaveStory(beaconId: String!, body: String!, expectedEpoch: Int!): Boolean!
@@ -3949,6 +3974,14 @@ type mutation_root {
   personTagUpdate(clientOpId: String!, color: Int, glyph: String, id: String!, name: String, ord: Int): v2_PersonTag!
   closureToggleSupport(beaconId: String!, expectedEpoch: Int!, on: Boolean!, targetId: String!): v2_ClosureToggleResult!
   complaintCreate(details: String!, email: String!, id: String!, type: String!): Boolean!
+  statementSubmit(requestId: String, subjectId: String!, submissionKey: String!, text: String!): v2_StatementReceipt!
+  statementPublish(baseRevisionId: String, requestId: String, statementId: String, submissionKey: String!, text: String!): v2_StatementReceipt!
+  statementEdit(baseRevisionId: String!, requestId: String, statementId: String!, submissionKey: String!, text: String!): v2_StatementReceipt!
+  statementWithdraw(statementId: String!): Boolean!
+  statementDecide(decision: String!, note: String, revisionId: String!): Boolean!
+  statementRemove(revisionId: String!): Boolean!
+  statementReport(revisionId: String!): Boolean!
+  statementResponseReport(revisionId: String!): Boolean!
   constellationAnchorsApply(ops: [v2_ConstellationAnchorOpInput!]!): v2_ConstellationAnchorsApplyResult!
   constellationAnchorsReset(clientOpId: String!, saveHistory: Boolean): v2_ConstellationAnchorsResetResult!
   constellationAcknowledgeNew(peerIds: [String!]!): Boolean!
@@ -4001,8 +4034,10 @@ type mutation_root {
   """
   delete_user_context_by_pk(context_name: String!, user_id: String!): user_context
   emailSendTest: v2_EmailTestSendResult!
-  agentGrantUpdate(id: String!, scopes: [String!], policy: v2_AgentGrantPolicyInput!): Boolean!
+  agentGrantUpdate(id: String!, scopes: [String!], policy: v2_AgentGrantPolicyInput!, version: String!): Boolean!
   agentGrantRevoke(id: String!): Boolean!
+  agentOperationUndo(id: String!): Boolean!
+  emailDiscoverabilityExplainerDismiss: Boolean!
   emailDiscoverabilitySet(enabled: Boolean!): Boolean!
   evaluationDraftDelete(evaluatedUserId: String!, id: String!): Boolean!
   evaluationDraftSave(evaluatedUserId: String!, id: String!, note: String, reasonTags: [String!], value: Int!): Boolean!
@@ -4166,14 +4201,17 @@ type mutation_root {
   phantomRequestRemoval(id: String!): Boolean!
   phantomHide(id: String!): Boolean!
   phantomUnhide(id: String!): Boolean!
+  phantomCapabilityLabelsSet(phantomId: String!, slugs: [String!]): Boolean!
   phantomInviteEnsure(id: String!): String!
   phantomInviteRotate(id: String!): String!
   phantomLink(phantomId: String!, userId: String!): Boolean!
   phantomLinkProposalAnswer(id: String!, confirm: Boolean!): Boolean!
+  joinerReviewAcknowledge(proposalIds: [String!], ownerIds: [String!]): Boolean!
   phantomLinkProposalRemoveMe: Boolean!
   phantomForwardCancel(id: String!, mergeId: String!): Boolean!
   phantomUnmerge(mergeId: String, phantomId: String!): Boolean!
   phantomHintDismiss(phantomId: String!, userId: String!): Boolean!
+  phantomTieDelete(id: String!): Boolean!
   phantomTieCreate(fromId: String!, toId: String!, kind: String!): String!
   pollingAct(pollingId: String!, score: Int, variantIds: [String!]): Boolean!
   postClose(id: String!): Boolean!
@@ -4199,7 +4237,6 @@ type mutation_root {
   signOut: Boolean!
   signUp(authRequestToken: String!, displayName: String!, handle: String, discoverability: Boolean): v2_AuthResponse!
   trustForceRefreshAll: Boolean!
-  trustForceRefreshStar(sourceUserId: String!): Boolean!
 
   """
   update data of the table: "beacon_help_offer"
@@ -4854,7 +4891,14 @@ type query_root {
   personNote(subjectUserId: String, subjectPhantomId: String): [v2_PersonNoteSection!]
   personNoteSearch(q: String!): [v2_PersonNoteSubject!]!
   fieldSearch(query: String!, context: String!): v2_FieldSearchResult!
+  statementOwnList: [v2_OwnStatement!]!
+  statementSharedRequests(subjectId: String!): [v2_StatementRequest!]!
+  statementReviewList: [v2_StatementReview!]!
+  statementReviewDetail(revisionId: String!): v2_StatementReview!
+  statementProfileList(subjectId: String!): [v2_ProfileStatement!]!
+  statementProfileDetail(revisionId: String!): v2_ProfileStatement!
   fieldHiddenItems(cursor: String): [v2_FieldHiddenItem!]
+  phantomCapabilityLabels(phantomId: String!): [String!]
   phantomHiddenEntries: [v2_PhantomHiddenEntry!]!
   BeaconLobby(beaconId: String!): v2_BeaconLobby!
   BeaconLobbyAccess(beaconId: String!): v2_BeaconLobbyAccess!
@@ -5257,7 +5301,9 @@ type query_root {
     where: edge_bool_exp
   ): [edge!]!
   myAgentGrants: [v2_AgentGrant!]
+  agentOperations(grantId: String!, cursor: String): v2_AgentOperationPage!
   emailDiscoverability: Boolean!
+  emailDiscoverabilityExplainerDismissed: Boolean!
   evaluationDraftParticipants(id: String!): [v2_EvaluationParticipant!]
   evaluationDrafts(id: String!): [v2_EvaluationDraftRow!]
   evaluationParticipants(id: String!): [v2_EvaluationParticipant!]
@@ -5644,6 +5690,7 @@ type query_root {
   reviewWindowStatuses(beaconIds: [String!]): [v2_ReviewWindowStatus!]
   roomMessageTarget(beaconId: String!, messageId: String!): v2_RoomMessageRow
   subjectiveTags(targetId: String!): [v2_v2_TagProjection!]
+  capabilityTagEvidence(cursor: String, slug: String!, targetId: String!): v2_TagEvidencePage!
   tagExplanation(slug: String!, targetId: String!): String
 
   """
@@ -8421,8 +8468,15 @@ type v2_ConstellationTagMagnet {
   yUnits: Float!
 }
 
+type v2_ConstellationLayoutSnapshotMagnet {
+  tagId: String!
+  xUnits: Float!
+  yUnits: Float!
+}
+
 type v2_ConstellationLayoutSnapshot {
   anchors: [v2_ConstellationLayoutSnapshotAnchor!]!
+  magnets: [v2_ConstellationLayoutSnapshotMagnet!]!
   anchorCount: Int!
   createdAt: String!
   id: String!
@@ -8474,6 +8528,7 @@ type v2_ConstellationLinkHint {
 }
 
 type v2_PhantomTie {
+  isMine: Boolean
   id: String!
   fromId: String!
   toId: String!
@@ -8495,6 +8550,10 @@ input v2_PhantomImportContactInput {
   name: String!
   emails: [String!]
   phones: [String!]
+  tagIds: [String!]
+  capabilities: [String!]
+  emoji: String
+  note: String
 }
 
 type v2_EffectiveLimits {
@@ -8504,7 +8563,13 @@ type v2_EffectiveLimits {
 
 type v2_PhantomImportResult {
   created: [v2_PhantomImportCreated!]!
+  existing: [v2_PhantomImportExisting!]!
   refused: [v2_PhantomImportRefused!]!
+}
+
+type v2_PhantomImportExisting {
+  rowIndex: Int!
+  id: String!
 }
 
 type v2_PhantomImportCreated {
@@ -8543,8 +8608,11 @@ type v2_ConstellationPhantom {
   id: String!
   ownerId: String
   removalRequested: Boolean!
+  pendingLinkUserId: String
   removalRequests: [v2_PhantomRemovalRequest!]
   displayName: String!
+  emails: [String!]
+  phones: [String!]
   emoji: String
   hasPrivateAvatar: Boolean!
   privateAvatarObjectKey: String
@@ -8559,6 +8627,7 @@ type v2_JoinerReview {
   count: Int!
   owners: [v2_JoinerReviewOwner!]!
   pendingProposals: [v2_JoinerReviewProposal!]!
+  acknowledged: Boolean!
 }
 
 type v2_JoinerReviewOwner {
@@ -8588,6 +8657,7 @@ type v2_ConstellationBondContext {
 }
 
 type v2_ConstellationPeer {
+  autoTagKinds: [Int!]
   mergedPhantomId: String
   removalRequested: Boolean
   hasPrivateAvatar: Boolean
@@ -8606,6 +8676,7 @@ type v2_ConstellationPeer {
 }
 
 type v2_ConstellationPost {
+  coverThumb: v2_image
   has_unread: Boolean!
   authorId: String!
   hasUnread: Boolean!
@@ -8787,6 +8858,10 @@ type v2_ForwardGraphEdge {
   offerStatus: v2_ForwardRecipientOfferStatus
   parentEdgeId: String
   readAt: String
+  preapprovedAt: String
+  preapprovalConsumedAt: String
+  preapprovalRevokedAt: String
+  recipientPreapproved: Boolean
   recipient: v2_HelpPathNode
   recipientId: String!
   sender: v2_HelpPathNode
@@ -8859,6 +8934,7 @@ input v2_ForwardRecipientReasonInput {
 type v2_HelpOfferWithCoordinationRow {
   admissionAction: Int
   authorSeenAt: String
+  backupDecisionPending: Boolean
   beaconId: String!
   createdAt: String!
   editedAt: String
@@ -9284,6 +9360,7 @@ type v2_RoomMessageRow {
   systemMessageKind: Int
   systemPayloadJson: String
   threadItemId: String
+  viaAgent: Boolean!
 }
 
 type v2_ThreadMessagePreview {
@@ -9407,6 +9484,27 @@ type v2_v2_RoomReadWatermark {
   userPicHeight: Int!
   userPicWidth: Int!
   userTitle: String!
+}
+
+type v2_TagEvidenceBeacon {
+  id: String!
+  title: String!
+}
+
+type v2_TagEvidenceEvent {
+  kind: String!
+  actorUserId: String
+  actorVisible: Boolean!
+  occurredAt: String!
+  beacon: v2_TagEvidenceBeacon
+  beaconVisible: Boolean!
+  role: String!
+  tier: String!
+}
+
+type v2_TagEvidencePage {
+  events: [v2_TagEvidenceEvent!]
+  nextCursor: String
 }
 
 type v2_v2_TagBeaconRef {
@@ -9882,6 +9980,8 @@ type v2_PostSummary {
   authorAvatar: String!
   forwardedByName: String
   rootImageUrl: String
+  rootImageUrls: [String!]!
+  rootImageCount: Int!
   rootExcerpt: String
   lastMessageExcerpt: String
   lastMessageIsRoot: Boolean!
@@ -9891,6 +9991,7 @@ type v2_PostSummary {
   mutedUntil: String
   mutedForever: Boolean!
   unreadCount: Int!
+  replyCount: Int
   participantCount: Int!
   notOpenedCount: Int!
   myDeclinedForwardCount: Int!
@@ -10027,6 +10128,53 @@ type v2_FieldSearchResult {
   people: [v2_FieldSearchPerson!]
   requests: [v2_FieldSearchRequest!]
   posts: [v2_FieldSearchPost!]
+}
+
+type v2_OwnStatement {
+  statementId: String!
+  revisionId: String!
+  subjectId: String!
+  text: String!
+  status: String!
+  submittedAt: String!
+  expiresAt: String
+  requestId: String
+  requestTitle: String
+}
+
+type v2_StatementRequest {
+  id: String!
+  title: String!
+}
+
+type v2_StatementReview {
+  statementId: String!
+  revisionId: String!
+  authorId: String!
+  subjectId: String!
+  text: String!
+  requestId: String
+  requestTitle: String
+  decision: String
+}
+
+type v2_ProfileStatement {
+  statementId: String!
+  revisionId: String!
+  authorId: String!
+  subjectId: String!
+  text: String!
+  requestId: String
+  requestTitle: String
+}
+
+type v2_StatementReceipt {
+  statementId: String!
+  revisionId: String!
+  subjectId: String!
+  receipt: String!
+  submittedAt: String!
+  expiresAt: String
 }
 
 type v2_PersonFieldItem {

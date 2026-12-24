@@ -1,9 +1,15 @@
 import 'dart:math' as math;
 
+import 'package:flutter/material.dart' show Locale, Size;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tentura/features/constellation/domain/constellation_sector_arrangement.dart';
+import 'package:tentura_root/domain/constellation/constellation_sector_arrangement.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_selection_cubit.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
+
+import 'fixtures/constellation_field_test_harness.dart';
+import 'fixtures/constellation_layout_history_harness.dart';
+import 'fixtures/constellation_reference_fixture.dart';
+import 'fixtures/selection_categories.dart';
 
 // Field multi-selection (#642) and the sector being aimed (#644).
 
@@ -17,6 +23,37 @@ void main() {
 
   setUp(() => cubit = ConstellationSelectionCubit());
   tearDown(() => cubit.close());
+
+  testWidgets(
+    'Field selection categories: tag additions and two individual toggles form one ordered, removable People group',
+    (tester) async {
+      final history = (await tester.runAsync(
+        () => layoutHistoryHarness(LayoutHistoryServer()),
+      ))!;
+      await pumpConstellationBody(
+        tester,
+        history.cubit,
+        size: const Size(1200, 900),
+        locale: const Locale('en'),
+      );
+      await tester.pumpAndSettle();
+      final selection = tester.constellationSelectionUnderTest();
+      final people = [
+        for (final id in ['p1', 'p2', 'p3', 'p4'])
+          ConstellationAnchorTarget.person(id),
+      ];
+      selection
+        ..setSelecting(true)
+        ..addAll(people.take(2))
+        ..toggle(people[2])
+        ..toggle(people[3]);
+      expect(selection.state.targets, orderedEquals(people));
+      await tester.pumpAndSettle();
+      expectSelectionCategories(tester, people: 4);
+      await tapCategory(tester, 'People');
+      expect(selection.state, ConstellationMultiSelection.empty);
+    },
+  );
 
   test('enter and exit arranging', () {
     cubit.enterArranging();
@@ -179,6 +216,51 @@ void main() {
       expect(cubit.state.sector!.span, kConstellationSectorMinSpan);
     });
 
+    // The shape draft's Size: one factor for both radii (the bar's Size
+    // buttons step it up and down).
+    test('Size scales the inner and outer radius by the same factor and '
+        'keeps the centre, heading and span', () {
+      cubit.beginSector(draft.copyWith(outerRadius: 420, span: 1.2));
+      final start = cubit.state.sector!;
+      // Called by name: the Size step is new on the selection cubit.
+      (cubit as dynamic).scaleSector(1.25);
+      final bigger = cubit.state.sector!;
+      expect(bigger.radius, closeTo(start.radius * 1.25, 1e-9));
+      expect(bigger.outerRadius, closeTo(start.outerRadius * 1.25, 1e-9));
+      expect(bigger.centre, start.centre);
+      expect(bigger.direction, start.direction);
+      expect(bigger.span, start.span);
+
+      (cubit as dynamic).scaleSector(1 / 1.25);
+      final back = cubit.state.sector!;
+      expect(back.radius, closeTo(start.radius, 1e-9));
+      expect(back.outerRadius, closeTo(start.outerRadius, 1e-9));
+      expect(back.outerRadius, greaterThanOrEqualTo(back.radius));
+      expect(back.centre, start.centre);
+      expect(back.direction, start.direction);
+      expect(back.span, start.span);
+    });
+
+    test('rotating keeps the span and changing the span keeps the heading', () {
+      cubit.beginSector(draft.copyWith(outerRadius: 420, span: 1.2));
+      final start = cubit.state.sector!;
+      cubit.aimSector(direction: start.direction + math.pi / 12);
+      final turned = cubit.state.sector!;
+      expect(turned.direction, closeTo(start.direction + math.pi / 12, 1e-9));
+      expect(turned.span, start.span);
+      expect(turned.radius, start.radius);
+      expect(turned.outerRadius, start.outerRadius);
+      expect(turned.centre, start.centre);
+
+      cubit.aimSector(span: 2);
+      final wider = cubit.state.sector!;
+      expect(wider.span, closeTo(2, 1e-12));
+      expect(wider.direction, turned.direction);
+      expect(wider.radius, turned.radius);
+      expect(wider.outerRadius, turned.outerRadius);
+      expect(wider.centre, turned.centre);
+    });
+
     test('editing replaces the draft, and does nothing without one', () {
       cubit.editSector(draft);
       expect(cubit.state.sector, isNull);
@@ -195,6 +277,91 @@ void main() {
         ..beginSector(draft)
         ..toggle(_cat);
       expect(cubit.state.sector, isNull);
+    });
+
+    group('Field selection dismissal', () {
+      test('Escape cancels just the sector when Arrange owns the targets', () {
+        cubit
+          ..enterArranging()
+          ..setSelecting(true);
+        final before = cubit.state;
+        expect(before.targets, {_ann, _bob});
+        cubit.beginSector(draft);
+        expect(cubit.state.sector, isNotNull);
+
+        expect(cubit.escape(), isTrue);
+        expect(cubit.state, before);
+      });
+
+      test(
+        'Escape after sector cancellation clears tools and targets in one step',
+        () async {
+          cubit
+            ..enterArranging()
+            ..setSelecting(true)
+            ..beginSector(draft);
+          expect(cubit.state.sector, isNotNull);
+          final changes = <ConstellationMultiSelection>[];
+          final subscription = cubit.stream.listen(changes.add);
+          addTearDown(subscription.cancel);
+
+          expect(cubit.escape(), isTrue);
+          expect(cubit.escape(), isTrue);
+          await pumpEventQueue();
+          expect(changes, [
+            ConstellationMultiSelection(
+              arranging: true,
+              selecting: true,
+              targets: {_ann, _bob},
+            ),
+            ConstellationMultiSelection.empty,
+          ]);
+          expect(cubit.state, ConstellationMultiSelection.empty);
+          expect(cubit.escape(), isFalse);
+        },
+      );
+    });
+
+    // The arrangement editor offers Sector, Row, Grid and Circle and always
+    // opens on Sector. The formation is read by name so that this cubit
+    // suite does not pin where the formation type is declared; choosing
+    // another formation and Cancel through the bar are covered by
+    // constellation_multi_select_test.dart.
+    String formationOf(ConstellationSectorDraft sector) =>
+        ((sector as dynamic).formation as Enum).name;
+
+    test('a fresh draft opens on the Sector formation', () {
+      cubit.beginSector(draft);
+      expect(formationOf(cubit.state.sector!), 'sector');
+    });
+
+    test('after turning, moving and resizing, Escape leaves the selection '
+        'and reopening from the same draft gives the first draft back, on '
+        'Sector, every time', () {
+      cubit.beginSector(draft);
+      final first = cubit.state.sector!;
+      expect(formationOf(first), 'sector');
+
+      for (var round = 0; round < 2; round++) {
+        cubit
+          ..aimSector(direction: first.direction + math.pi / 12)
+          ..editSector(
+            cubit.state.sector!.copyWith(
+              centre: (x: first.centre.x + 48, y: first.centre.y),
+            ),
+          );
+        cubit.scaleSector(1.25);
+        expect(cubit.state.sector, isNot(first), reason: 'adjusted');
+
+        expect(cubit.escape(), isTrue);
+        expect(cubit.state.sector, isNull, reason: 'the editor closes');
+        expect(cubit.state.targets, {_ann, _bob}, reason: 'selection kept');
+
+        cubit.beginSector(draft);
+        final again = cubit.state.sector!;
+        expect(again, first, reason: 'round $round reopens the first draft');
+        expect(formationOf(again), 'sector');
+      }
     });
 
     test('Escape backs out of the sector first, then the selection', () {

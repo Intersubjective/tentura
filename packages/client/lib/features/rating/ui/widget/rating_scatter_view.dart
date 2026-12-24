@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/design_system/components/tentura_adaptive_sheet.dart';
 import 'package:tentura/design_system/components/tentura_avatar.dart';
 import 'package:tentura/design_system/tentura_radii.dart';
 import 'package:tentura/design_system/tentura_spacing.dart';
@@ -572,75 +573,75 @@ class _RatingScatterViewState extends State<RatingScatterView>
   ) {
     final rating = context.read<RatingCubit>();
     final members = [c.lead, ...c.hidden];
-    return showModalBottomSheet<void>(
+    return showTenturaAdaptiveSheet<void>(
       context: context,
-      showDragHandle: true,
+      useRootNavigator: true,
+      useBottomSafeArea: true,
+      isScrollControlled: false,
       builder: (sheetContext) {
         final l10n = L10n.of(sheetContext)!;
         final theme = Theme.of(sheetContext);
-        return SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: TenturaSpacing.screenH,
-                ),
-                child: Row(
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: TenturaSpacing.screenH,
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      l10n.ratingScatterClusterSheetTitle(members.length),
+                      style: TenturaText.title(theme.colorScheme.onSurface),
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: () {
+                      Navigator.of(sheetContext).pop();
+                      _zoomIntoCluster(c);
+                    },
+                    icon: const Icon(Icons.zoom_in),
+                    label: Text(l10n.ratingScatterClusterZoomIn),
+                  ),
+                ],
+              ),
+            ),
+            Flexible(
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Expanded(
-                      child: Text(
-                        l10n.ratingScatterClusterSheetTitle(members.length),
-                        style: TenturaText.title(theme.colorScheme.onSurface),
+                    for (final p in members)
+                      ListTile(
+                        leading: TenturaAvatar(
+                          profile: p,
+                          size: _avatarSize,
+                          meritDebugChrome: true,
+                          isSelf: SelfUserHighlight.profileIsSelf(p, myId),
+                        ),
+                        title: Text(
+                          SelfUserHighlight.displayName(l10n, p, myId),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        subtitle: Text(
+                          l10n.ratingScatterClusterMemberScores(
+                            p.score.toStringAsFixed(0),
+                            p.rScore.toStringAsFixed(0),
+                          ),
+                        ),
+                        onTap: () {
+                          Navigator.of(sheetContext).pop();
+                          rating.showProfile(p.id);
+                        },
                       ),
-                    ),
-                    TextButton.icon(
-                      onPressed: () {
-                        Navigator.of(sheetContext).pop();
-                        _zoomIntoCluster(c);
-                      },
-                      icon: const Icon(Icons.zoom_in),
-                      label: Text(l10n.ratingScatterClusterZoomIn),
-                    ),
                   ],
                 ),
               ),
-              Flexible(
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      for (final p in members)
-                        ListTile(
-                          leading: TenturaAvatar(
-                            profile: p,
-                            size: _avatarSize,
-                            meritDebugChrome: true,
-                            isSelf: SelfUserHighlight.profileIsSelf(p, myId),
-                          ),
-                          title: Text(
-                            SelfUserHighlight.displayName(l10n, p, myId),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          subtitle: Text(
-                            l10n.ratingScatterClusterMemberScores(
-                              p.score.toStringAsFixed(0),
-                              p.rScore.toStringAsFixed(0),
-                            ),
-                          ),
-                          onTap: () {
-                            Navigator.of(sheetContext).pop();
-                            rating.showProfile(p.id);
-                          },
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         );
       },
     );

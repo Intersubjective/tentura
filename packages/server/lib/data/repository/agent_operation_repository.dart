@@ -19,6 +19,26 @@ final class AgentOperationRepository implements AgentOperationPort {
   final TenturaDb _database;
 
   @override
+  Future<AgentOperationResult?> completedResult(AgentOperationKey key) async {
+    final row = await _database
+        .customSelect(
+          'SELECT result::text AS result FROM public.agent_operation '
+          "WHERE $_keyWhere AND state = 'done'",
+          variables: _keyVariables(key),
+        )
+        .getSingleOrNull();
+    return row == null ? null : _readResult(row);
+  }
+
+  static AgentOperationResult _readResult(QueryRow row) {
+    final result = jsonDecode(row.read<String>('result'));
+    if (result is! Map<String, Object?>) {
+      throw StateError('Invalid stored agent operation result');
+    }
+    return AgentOperationResult(result);
+  }
+
+  @override
   Future<AgentOperationClaim> claim(
     AgentOperationKey key,
     Map<String, Object?> arguments, {
@@ -82,14 +102,9 @@ FOR UPDATE
       final storedPath = current.readNullable<String>('confirmation_path');
       switch (current.read<String>('state')) {
         case 'done':
-          if (confirmation?.proof != null) {
-            return const AgentOperationAwaitingConfirmation();
-          }
-          final result = jsonDecode(current.read<String>('result'));
-          if (result is! Map<String, Object?>) {
-            throw StateError('Invalid stored agent operation result');
-          }
-          return AgentOperationDone(AgentOperationResult(result));
+          // Resending the confirming call replays the stored result; the
+          // matching hash already bound it to these business arguments.
+          return AgentOperationDone(_readResult(current));
         case 'awaiting_confirmation':
           return _resumeConfirmation(key, hash, current, confirmation);
       }
@@ -235,36 +250,20 @@ WHERE $_keyWhere
         await settleBudget();
 
         // Take agent row locks after the tool has taken its domain locks.
-        await _renewLease(key, fence);
+        await renewLease(key, fence);
         if (await _hasChunk(key, chunkIndex)) {
           throw const _ChunkAlreadyCommitted();
         }
 
-        for (final (index, effect) in effects.indexed) {
-          await _database.customStatement(
-            r'''
-INSERT INTO public.agent_operation_effect
-  (grant_id, tool, operation_id, chunk_index, effect_index, entity_kind, entity_id, outcome)
-VALUES ($1::text::uuid, $2, $3, $4, $5, $6, $7, $8)
-''',
-            [
-              key.grantId,
-              key.tool,
-              key.operationId,
-              chunkIndex,
-              index,
-              effect.kind.name,
-              effect.entityId,
-              effect.outcome.name,
-            ],
-          );
-        }
+        await _insertEffects(key, chunkIndex, effects);
         wroteChunk = true;
       });
     } on _ChunkAlreadyCommitted {
       // The transaction rolls back any writes from a duplicate chunk.
       return;
     } on AgentOperationStaleFence {
+      rethrow;
+    } on AgentChunkRefused {
       rethrow;
     } on Object {
       await _recordChunkFailure(key, fence);
@@ -274,7 +273,33 @@ VALUES ($1::text::uuid, $2, $3, $4, $5, $6, $7, $8)
     // The in-transaction renewal protects a worker lost at commit. Renew
     // again after commit so the recovered deadline covers a full 60 seconds
     // even if the domain commit itself took time.
-    if (wroteChunk) await _renewLease(key, fence);
+    if (wroteChunk) await renewLease(key, fence);
+  }
+
+  Future<void> _insertEffects(
+    AgentOperationKey key,
+    int chunkIndex,
+    List<AgentOperationEffect> effects,
+  ) async {
+    for (final (index, effect) in effects.indexed) {
+      await _database.customStatement(
+        r'''
+INSERT INTO public.agent_operation_effect
+  (grant_id, tool, operation_id, chunk_index, effect_index, entity_kind, entity_id, outcome)
+VALUES ($1::text::uuid, $2, $3, $4, $5, $6, $7, $8)
+''',
+        [
+          key.grantId,
+          key.tool,
+          key.operationId,
+          chunkIndex,
+          index,
+          effect.kind.name,
+          effect.entityId,
+          effect.outcome.name,
+        ],
+      );
+    }
   }
 
   Future<bool> _hasChunk(AgentOperationKey key, int chunkIndex) async =>
@@ -300,7 +325,8 @@ WHERE $_keyWhere AND fence = \$4 AND state = 'running'
         variables: [..._keyVariables(key), Variable.withInt(fence)],
       );
 
-  Future<void> _renewLease(AgentOperationKey key, int fence) async {
+  @override
+  Future<void> renewLease(AgentOperationKey key, int fence) async {
     final updated = await _database.customUpdate(
       '''
 UPDATE public.agent_operation
@@ -313,17 +339,46 @@ WHERE $_keyWhere AND $_liveFence
   }
 
   @override
+  Future<List<AgentOperationEffect>> effects(AgentOperationKey key) async {
+    final rows = await _database.customSelect(
+      '''
+SELECT entity_kind, entity_id, outcome FROM public.agent_operation_effect
+WHERE $_keyWhere ORDER BY chunk_index, effect_index
+''',
+      variables: _keyVariables(key),
+    ).get();
+    return [
+      for (final row in rows)
+        AgentOperationEffect(
+          kind: AgentEffectKind.values.byName(row.read<String>('entity_kind')),
+          entityId: row.read<String>('entity_id'),
+          outcome: AgentEffectOutcome.values.byName(
+            row.read<String>('outcome'),
+          ),
+        ),
+    ];
+  }
+
+  @override
   Future<void> complete(
     AgentOperationKey key,
     int fence,
     AgentOperationResult result, {
     String? undoHandle,
+    List<AgentOperationEffect> effects = const [],
+    int chunkIndex = 0,
   }) async {
+    if (effects.isNotEmpty && !_database.isInAmbientMutatingTransaction) {
+      throw StateError('Single-batch effects must commit with their mutation');
+    }
     final updated = await _database.customUpdate(
       '''
 UPDATE public.agent_operation
 SET state = 'done', lease_until = NULL, updated_at = clock_timestamp(),
-    result = \$5::text::jsonb, undo_handle = \$6::text::uuid
+    result = \$5::text::jsonb,
+    undo_handle = CASE WHEN tool = 'tentura_connect'
+      THEN nullif(current_setting('tentura.new_connection_id', true), '')::uuid
+      ELSE \$6::text::uuid END
 WHERE $_keyWhere AND $_liveFence
 ''',
       variables: [
@@ -334,6 +389,7 @@ WHERE $_keyWhere AND $_liveFence
       ],
     );
     if (updated != 1) throw const AgentOperationStaleFence();
+    if (effects.isNotEmpty) await _insertEffects(key, chunkIndex, effects);
   }
 
   @override
@@ -350,6 +406,22 @@ WHERE $_keyWhere AND $_liveFence
     );
     if (updated != 1) throw const AgentOperationStaleFence();
   }
+
+  @override
+  Future<void> withdraw(AgentOperationKey key, int fence) =>
+      _database.customUpdate(
+        '''
+DELETE FROM public.agent_operation o
+WHERE $_keyWhere AND fence = \$4 AND state IN ('running', 'failed')
+  AND confirmation_path IS NULL
+  AND NOT EXISTS (
+    SELECT 1 FROM public.agent_operation_effect e
+    WHERE e.grant_id = o.grant_id AND e.tool = o.tool
+      AND e.operation_id = o.operation_id
+  )
+''',
+        variables: [..._keyVariables(key), Variable.withInt(fence)],
+      );
 
   List<Variable<Object>> _keyVariables(AgentOperationKey key) => [
     Variable.withString(key.grantId),

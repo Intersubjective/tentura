@@ -4,12 +4,8 @@ import 'entity/constellation_field.dart';
 
 /// The people on the field whose online presence the field asks for.
 ///
-/// The server reports presence only for friends (mutual positive trust) and
-/// people who share a Request chat with the viewer; it silently drops every
-/// other id, and it reads presence once per id on each watch update. So the
-/// field asks only for its direct contacts (and mutual-trust people, should a
-/// field carry one outside the contact list) that are on the map now — the
-/// set the server can answer — instead of everyone on it. Never the viewer.
+/// Watch mapped contacts, mutual-trust people and shared-Request bond peers
+/// together. The server still decides whose status may be disclosed.
 Set<String> constellationPresenceWatchIds({
   required ConstellationField? field,
   required ConstellationComposedPresentation? composition,
@@ -18,15 +14,23 @@ Set<String> constellationPresenceWatchIds({
   if (field == null || composition == null || viewerId.isEmpty) {
     return const <String>{};
   }
-  final onField = composition.eligiblePersonIds;
+  final projection = field.resolvedAnchorProjection;
+  final people = {
+    for (final peer in projection.supportPeers) peer.id: peer,
+    for (final peer in projection.pinnedPeers) peer.id: peer,
+    for (final peer in field.peers) peer.id: peer,
+  };
+  final contacts = field.directContactIds.toSet();
   final badges = constellationTrustBadges(field: field, viewerId: viewerId);
   return Set.unmodifiable(<String>{
-    for (final id in field.directContactIds)
-      if (id != viewerId && onField.contains(id)) id,
-    for (final MapEntry(key: id, value: badge) in badges.entries)
-      if (badge == ConstellationTrustBadge.mutual &&
-          id != viewerId &&
-          onField.contains(id))
-        id,
+    for (final id in composition.eligiblePersonIds)
+      if (people[id] case final person? when id != viewerId)
+        if (person.fieldMembership != ConstellationFieldMembership.temporary &&
+            person.pinState != 'tombstone' &&
+            person.pinState != 'blockedByMe' &&
+            (contacts.contains(id) ||
+                badges[id] == ConstellationTrustBadge.mutual ||
+                person.fieldMembership == ConstellationFieldMembership.bond))
+          id,
   });
 }

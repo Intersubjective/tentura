@@ -32,7 +32,6 @@ void main() {
   late UserTrustEdgeCase case_;
 
   const userId = 'Ucaller';
-  const sourceUserId = 'Usource';
   const subjectUserId = 'Usubject';
   const objectUserId = 'Uobject';
 
@@ -62,7 +61,6 @@ void main() {
         newAmount: anyNamed('newAmount'),
       ),
     ).thenAnswer((_) async => false);
-    when(trustEdgeRepo.forceRefreshStar(any)).thenAnswer((_) async {});
   });
 
   group('UserTrustEdgeCase.setUserVote', () {
@@ -234,46 +232,6 @@ void main() {
         );
       },
     );
-  });
-
-  group('UserTrustEdgeCase.forceRefreshStar', () {
-    test('admin role bypasses privilege lookup', () async {
-      await case_.forceRefreshStar(
-        userId: userId,
-        sourceUserId: sourceUserId,
-        userRoles: [UserRoles.admin],
-      );
-
-      verify(trustEdgeRepo.forceRefreshStar(sourceUserId)).called(1);
-      verifyNever(userRepo.getById(any));
-    });
-
-    test('mrInit privilege allows refresh', () async {
-      when(userRepo.getById(userId)).thenAnswer(
-        (_) async => user(privileges: {UserPrivileges.mrInit}),
-      );
-
-      await case_.forceRefreshStar(
-        userId: userId,
-        sourceUserId: sourceUserId,
-      );
-
-      verify(userRepo.getById(userId)).called(1);
-      verify(trustEdgeRepo.forceRefreshStar(sourceUserId)).called(1);
-    });
-
-    test('missing privilege throws UnauthorizedException', () async {
-      await expectLater(
-        case_.forceRefreshStar(
-          userId: userId,
-          sourceUserId: sourceUserId,
-        ),
-        throwsA(isA<UnauthorizedException>()),
-      );
-
-      verify(userRepo.getById(userId)).called(1);
-      verifyNever(trustEdgeRepo.forceRefreshStar(any));
-    });
   });
 
   group('UserTrustEdgeCase.forceRefreshAll', () {

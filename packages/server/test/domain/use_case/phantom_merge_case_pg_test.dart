@@ -33,7 +33,9 @@ import 'package:tentura_server/domain/use_case/phantom_merge_case.dart';
 
 import '../../support/account_limit_override_fixture.dart';
 import '../../support/disposable_pg_target.dart';
+import '../../support/link_proposal_confirm.dart';
 import '../../support/owner_graph_contention.dart';
+import '../../support/phantom_merge_limit_fixture.dart';
 import '../../support/pg_test_public_keys.dart';
 import '../../support/pg_wait.dart';
 import '../../support/session_database_di_harness.dart';
@@ -710,34 +712,7 @@ Future<void> main() async {
         });
       }
 
-      test('Unlink refuses to restore a membership to a full tag', () async {
-        final tag = await fixture.tag('Neighbours', [fixture.phantom, _person]);
-        final filler = [
-          for (var i = 1; i <= 998; i++)
-            'Ulnkfill${i.toString().padLeft(6, '0')}',
-        ];
-        await fixture.writer.execute(
-          Sql.named('''
-INSERT INTO public."user" (id, display_name, public_key)
-SELECT id, 'Neighbour', 'pk-' || id FROM unnest(@ids::text[]) AS id
-'''),
-          parameters: {'ids': filler},
-        );
-        await fixture.writer.executeWithOwnerScopes(
-          [_owner],
-          Sql.named('''
-INSERT INTO public.person_tag_member (tag_id, owner_id, person_id, source)
-SELECT @tag, @owner, id, 0 FROM unnest(@ids::text[]) AS id
-'''),
-          parameters: {'tag': tag, 'owner': _owner, 'ids': filler},
-        );
-        expect(
-          (await fixture.visibleMemberships())[tag],
-          unorderedEquals([fixture.phantom, _person, ...filler]),
-        );
-
-        await linkManually();
-        expect((await fixture.visibleMemberships())[tag], hasLength(999));
+      Future<void> addLastTagMember(String tag) async {
         await getIt<PeopleTagsCase>().applyMembers(
           ownerId: _owner,
           clientOpId: 'fill-slot-freed-by-link',
@@ -745,16 +720,99 @@ SELECT @tag, @owner, id, 0 FROM unnest(@ids::text[]) AS id
             {'tagId': tag, 'personId': _otherPerson, 'op': 'add', 'source': 0},
           ],
         );
+      }
+
+      test('Unlink restores roomy tags and records only the full tag as '
+          'skipped', () async {
+        final tag = await fixture.tag('Neighbours', [fixture.phantom, _person]);
+        final roomy = await fixture.tag('Friends', [fixture.phantom]);
+        final filler = await seedTagFillerMembers(
+          fixture.writer,
+          owner: _owner,
+          tag: tag,
+        );
+        expect(await fixture.visibleMemberships(), {
+          tag: unorderedEquals([fixture.phantom, _person, ...filler]),
+          roomy: [fixture.phantom],
+        });
+
+        await linkManually();
+        final mergeId = (await fixture.mergeRows()).single['id'];
+        final inserted = (await fixture.personMemberships()).singleWhere(
+          (row) => row['tag_id'] == roomy,
+        );
+        expect((await fixture.undo())['insertedMembershipIds'], [
+          inserted['membership_id'],
+        ]);
+        expect(await fixture.visibleMemberships(), {
+          tag: unorderedEquals([_person, ...filler]),
+          roomy: [_person],
+        });
+        await addLastTagMember(tag);
         final full = [_person, _otherPerson, ...filler];
+        expect(full, hasLength(1000));
         expect(
           (await fixture.visibleMemberships())[tag],
           unorderedEquals(full),
         );
 
-        final reply = await fixture.api.unmerge(fixture.phantom);
+        await unlink();
 
-        _expectUnlinkRefused(reply, containsPair('code', '1902'));
-        await fixture.expectLinkedForUndo(_Origin.manualLink);
+        expect(
+          await fixture.phantomRow(),
+          containsPair('merged_user_id', isNull),
+        );
+        expect(await fixture.mergeRows(), [
+          allOf(
+            containsPair('id', mergeId),
+            containsPair('undone_at', isA<DateTime>()),
+          ),
+        ]);
+        expect(await fixture.visibleMemberships(), {
+          tag: unorderedEquals(full),
+          roomy: [fixture.phantom],
+        });
+        expect(
+          (await fixture.personMemberships()).where(
+            (row) => row['tag_id'] == roomy,
+          ),
+          isEmpty,
+        );
+        expect((await fixture.undo())['skippedTagIds'], [tag]);
+      });
+
+      test('Unlink withdraws outgoing invitation trust even when a tag is '
+          'full', () async {
+        await fixture.seedOutgoingVote();
+        final outgoing = (await fixture.pairVotes()).single;
+        final tag = await fixture.prepareInviteLinkWithTagsAndPin();
+        final linkedVotes = await fixture.pairVotes();
+        expect(linkedVotes, [outgoing, containsPair('subject', _person)]);
+        final reverse = linkedVotes.last;
+
+        // The owner re-added this account, so undo cannot free its slot.
+        await fixture.changeAccountMembership(tag, add: false);
+        await fixture.changeAccountMembership(tag, add: true);
+        final filler = await seedTagFillerMembers(
+          fixture.writer,
+          owner: _owner,
+          tag: tag,
+        );
+        await addLastTagMember(tag);
+        final full = [_person, _otherPerson, ...filler];
+        expect(full, hasLength(1000));
+        expect(
+          (await fixture.visibleMemberships())[tag],
+          unorderedEquals(full),
+        );
+
+        await unlink();
+
+        expect(await fixture.pairVotes(), [reverse]);
+        expect(
+          await fixture.phantomRow(),
+          containsPair('merged_user_id', isNull),
+        );
         expect(
           (await fixture.visibleMemberships())[tag],
           unorderedEquals(full),
@@ -1030,7 +1088,7 @@ SELECT @tag, @owner, id, 0 FROM unnest(@ids::text[]) AS id
       test('refuses to reactivate an entry at the cap and preserves the '
           'entire invitation link', () async {
         await fixture.prepareInviteLinkWithTagsAndPin();
-        await fixture.seedActiveEntriesAtCap();
+        await seedActiveEntriesAtCap(fixture.writer, _owner);
         expect(await fixture.activeEntryCount(), 200);
         final before = await fixture.unlinkSnapshot();
 
@@ -1048,7 +1106,7 @@ SELECT @tag, @owner, id, 0 FROM unnest(@ids::text[]) AS id
         'undoing a merge reactivates an entry once the owner has a higher cap',
         () async {
           await fixture.prepareInviteLinkWithTagsAndPin();
-          await fixture.seedActiveEntriesAtCap();
+          await seedActiveEntriesAtCap(fixture.writer, _owner);
           expect(await fixture.activeEntryCount(), 200);
           final before = await fixture.unlinkSnapshot();
           _expectUnlinkRefused(
@@ -1164,6 +1222,9 @@ final class _UnlinkApi {
     expect(reply, {
       'data': {'phantomLink': true},
     });
+    await confirmPendingLink(
+      (query, variables) => _post(query, variables, actor: user),
+    );
   }
 
   Future<String> ensureInvite(String phantom) async {
@@ -1766,7 +1827,7 @@ ORDER BY subject
     return projection;
   });
 
-  Future<void> prepareInviteLinkWithTagsAndPin() async {
+  Future<String> prepareInviteLinkWithTagsAndPin() async {
     final tagId = await tag('Neighbours', [phantom]);
     await pin(ConstellationAnchorPhantomTarget(phantom), _phantomPosition);
     await editContactName('Old');
@@ -1792,6 +1853,7 @@ ORDER BY subject
       ),
     ]);
     expect((await pairVotes()).map((row) => row['subject']), [_owner, _person]);
+    return tagId;
   }
 
   Future<Map<String, Object?>> unlinkSnapshot() async => {
@@ -1806,18 +1868,6 @@ ORDER BY subject
     'trust projection': await projectedTrust(writer),
     'live invites': await liveInvites(),
   };
-
-  Future<void> seedActiveEntriesAtCap() async {
-    await writer.executeWithOwnerScopes(
-      [_owner],
-      Sql.named('''
-INSERT INTO public.phantom (id, owner_id, display_name)
-SELECT 'PHc' || lpad(to_hex(n), 11, '0'), @owner, 'Existing contact'
-FROM generate_series(1, 200) AS n
-'''),
-      parameters: {'owner': _owner},
-    );
-  }
 
   Future<Object?> activeEntryCount() async => (await _sql(
     '''

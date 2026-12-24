@@ -1,6 +1,11 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/constellation/domain/constellation_filters.dart';
+import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_filter_bar.dart';
+
+import 'fixtures/constellation_list_surface_fixture.dart';
 
 ConstellationRequestRef _request({
   required String id,
@@ -41,6 +46,100 @@ ConstellationFilters _filters({
 }
 
 void main() {
+  group('Field filter notices', () {
+    testWidgets('empty results offer a neutral notice that clears the filter', (
+      tester,
+    ) async {
+      await withListSurface(tester, (cubit) async {
+        cubit.setFilterCapabilitySlugs({'ride'});
+        cubit.setFilterIncludeUnspecified(false);
+        await tester.pumpAndSettle();
+        final notices = tester
+            .widgetList<TenturaNotice>(
+              noticeForKey('constellation.filter.empty'),
+            )
+            .toList();
+        final clear = find.byKey(const Key('constellation.filter.clear'));
+        await tester.ensureVisible(clear);
+        await tester.tap(clear);
+        await tester.pumpAndSettle();
+        expect(cubit.hasActiveFilters, isFalse);
+        expect(
+          find.byKey(const Key('constellation.filter.empty')),
+          findsNothing,
+        );
+        expect(notices, hasLength(1));
+        expect(notices.single.tone, isNot(TenturaTone.attention));
+      }, list: false);
+    });
+
+    testWidgets(
+      'cap notices use non-attention surfaces and offer a way to List view',
+      (tester) async {
+        await withListSurface(
+          tester,
+          (cubit) async {
+            // Inject just the local renderer saturation flag. The other caps come
+            // from the wire response; this test is about the UI, not cap thresholds.
+            cubit.emit(cubit.state.copyWith(capped: true));
+            await tester.pumpAndSettle();
+            // The capped top chrome is scrollable. Look inside its mounted
+            // notice region and bring each message into view before inspection.
+            final chrome = find.byType(ConstellationFieldNotices);
+            expect(chrome, findsOneWidget);
+            final notices = <String, List<TenturaTone>>{};
+            for (final suffix in [
+              'peers_capped',
+              'requests_capped',
+              'render_budget_capped',
+            ]) {
+              final key = 'constellation.notice.$suffix';
+              final message = find.descendant(
+                of: chrome,
+                matching: find.byKey(Key(key)),
+              );
+              expect(
+                message,
+                findsOneWidget,
+                reason: '$key is mounted in Field chrome',
+              );
+              await tester.ensureVisible(message);
+              await tester.pumpAndSettle();
+              notices[key] = tester
+                  .widgetList<TenturaNotice>(noticeForKey(key))
+                  .map((n) => n.tone)
+                  .toList();
+            }
+            final fallback = find.byKey(
+              const Key('constellation.notice.fallback_list'),
+            );
+            await tester.ensureVisible(fallback);
+            await tester.pumpAndSettle();
+            expect(fallback.hitTestable(), findsOneWidget);
+            await tester.tap(fallback);
+            await tester.pumpAndSettle();
+            expect(cubit.state.viewMode, ConstellationViewMode.text);
+            expect(listPerson(listContactId), findsOneWidget);
+            expect(
+              notices,
+              {
+                for (final key in notices.keys)
+                  key: allOf(
+                    hasLength(1),
+                    isNot(contains(TenturaTone.attention)),
+                  ),
+              },
+              reason:
+                  'Each keyed cap message must use one non-attention TenturaNotice',
+            );
+          },
+          capped: true,
+          list: false,
+        );
+      },
+    );
+  });
+
   group('filterRequestIds', () {
     test('clearing filters returns the original id set exactly', () {
       final requests = [

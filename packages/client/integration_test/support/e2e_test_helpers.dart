@@ -6,6 +6,8 @@ import 'dart:ui' show Offset, PlatformDispatcher, PointerDeviceKind;
 import 'package:ferry/ferry.dart' show OperationRequest, RequestSerializer;
 import 'package:flutter/gestures.dart' show kSecondaryMouseButton;
 import 'package:flutter/material.dart';
+import 'package:gql/ast.dart' as gql;
+import 'package:gql_exec/gql_exec.dart' show Operation;
 import 'package:tentura/data/gql/_g/schema.schema.gql.dart';
 import 'package:tentura/data/gql/_g/user_subscribe.req.gql.dart';
 import 'package:tentura/features/beacon/data/gql/_g/beacon_create.req.gql.dart';
@@ -2209,7 +2211,13 @@ Future<Map<String, dynamic>> _applyConstellationAnchorOp(
 Future<String> createPublishedBeacon({
   required String title,
   String? description,
-}) => _createBeacon(title: title, description: description, draft: false);
+  String? needSlug,
+}) => _createBeacon(
+  title: title,
+  description: description,
+  needSlug: needSlug,
+  draft: false,
+);
 
 Future<String> createDraftRequest({required String title}) =>
     _createBeacon(title: title, draft: true);
@@ -2218,6 +2226,7 @@ Future<String> _createBeacon({
   required String title,
   required bool draft,
   String? description,
+  String? needSlug,
 }) async {
   final body = description ?? title;
   final response = await _postGraphQlRequest(
@@ -2225,6 +2234,8 @@ Future<String> _createBeacon({
       (b) => b.vars
         ..title = title
         ..description = body
+        ..needs = needSlug
+        ..primaryNeedSlug = needSlug
         ..draft = draft,
     ),
   );
@@ -2274,6 +2285,67 @@ Future<String> createPublishedPost({
     throw StateError('postPublish failed: ${published['errors']}');
   }
   return id;
+}
+
+/// Seed only the ordinary delivery edge. Optional features of the Forward
+/// screen (such as preapproval) are not part of the Field fixture contract.
+class _DirectDelivery extends gql.TransformingVisitor {
+  const _DirectDelivery();
+
+  static const _inputs = {'beaconId', 'recipientIds'};
+
+  @override
+  gql.OperationDefinitionNode visitOperationDefinitionNode(
+    gql.OperationDefinitionNode node,
+  ) => gql.OperationDefinitionNode(
+    name: node.name,
+    type: node.type,
+    variableDefinitions: [
+      for (final input in node.variableDefinitions)
+        if (_inputs.contains(input.variable.name.value)) input,
+    ],
+    selectionSet: node.selectionSet,
+  );
+
+  @override
+  gql.FieldNode visitFieldNode(gql.FieldNode node) {
+    if (node.name.value != 'beaconForward') return node;
+    return gql.FieldNode(
+      name: node.name,
+      arguments: [
+        for (final arg in node.arguments)
+          if (arg.value case gql.VariableNode(
+            :final name,
+          ) when _inputs.contains(name.value))
+            arg,
+      ],
+      selectionSet: node.selectionSet,
+    );
+  }
+}
+
+Future<Map<String, dynamic>> deliverFieldRequest({
+  required String requestId,
+  required String recipientId,
+  required String senderEmail,
+}) {
+  final forward = GForwardBeaconReq(
+    (b) => b.vars
+      ..beaconId = requestId
+      ..recipientIds.add(recipientId),
+  );
+  return postGraphQlAsUser(
+    email: senderEmail,
+    restoreEmail: senderEmail,
+    request: forward.rebuild(
+      (b) => b.operation = Operation(
+        operationName: forward.operation.operationName,
+        document: gql.transform(forward.operation.document, const [
+          _DirectDelivery(),
+        ]),
+      ),
+    ),
+  );
 }
 
 Future<void> forwardBeaconTo({
@@ -2465,7 +2537,7 @@ Future<void> openFullFormFromMapComposer(WidgetTester tester) => tapAndSettle(
 /// [openFullFormFromMapComposer]), types [body], goes on to «Получатели»,
 /// checks that the picker holds exactly [recipientIds] (the map composer's
 /// handoff) and sends; returns the published Post's beacon id, read back from
-/// the post-send navigation URL (`/beacon/view/<id>`).
+/// the post-send navigation URL (`/post/view/<id>`).
 ///
 /// «Новый чат» (a new Post) is a two-step form — text first, then the recipient picker
 /// with «Отправить (N)» (docs/plans/post-ux-mockups.md M3 rev 2).
@@ -2495,11 +2567,11 @@ Future<String> sendPostFromFullForm(
   await tapAndSettle(tester, submit);
   await pumpUntil(
     tester,
-    () => currentAppUrl().contains(kPathBeaconView),
+    () => currentAppUrl().contains(kPathPostView),
     label: 'navigated to the published Post',
   );
   final match = RegExp(
-    '$kPathBeaconView/([^/?]+)',
+    '$kPathPostView/([^/?]+)',
   ).firstMatch(currentAppUrl());
   if (match == null) {
     throw StateError(

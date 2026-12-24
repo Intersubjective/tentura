@@ -39,7 +39,7 @@ class ConstellationTagLensPanel extends StatelessWidget {
             maxWidth: TenturaSpacing.listPaneWidth,
           ),
           child: Material(
-            color: Theme.of(context).colorScheme.surfaceContainerHigh,
+            color: tt.card,
             elevation: 3,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(tt.cardRadius),
@@ -94,37 +94,37 @@ class ConstellationTagLensPanel extends StatelessWidget {
 Future<ConstellationRequest?> showConstellationTagLensRequestPicker(
   BuildContext context,
   List<ConstellationRequest> requests,
-) => showModalBottomSheet<ConstellationRequest>(
+) => showTenturaAdaptiveSheet<ConstellationRequest>(
   context: context,
-  showDragHandle: true,
+  useRootNavigator: true,
+  useBottomSafeArea: true,
+  isScrollControlled: false,
   builder: (context) {
     final l10n = L10n.of(context)!;
     final tt = context.tt;
-    return SafeArea(
-      child: ListView(
-        shrinkWrap: true,
-        children: [
-          ListTile(
-            title: Text(
-              l10n.constellationTagLensPickRequest,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
+    return ListView(
+      shrinkWrap: true,
+      children: [
+        ListTile(
+          title: Text(
+            l10n.constellationTagLensPickRequest,
+            style: Theme.of(context).textTheme.titleMedium,
           ),
-          if (requests.isEmpty)
-            ListTile(title: Text(l10n.constellationTagLensNoRequests))
-          else
-            for (final request in requests)
-              ListTile(
-                leading: BeaconIdentityTile(
-                  beacon: constellationRequestAsIdentityBeacon(request),
-                  size: tt.avatarSize,
-                  semanticsIncludeTitle: false,
-                ),
-                title: Text(request.title),
-                onTap: () => Navigator.of(context).pop(request),
+        ),
+        if (requests.isEmpty)
+          ListTile(title: Text(l10n.constellationTagLensNoRequests))
+        else
+          for (final request in requests)
+            ListTile(
+              leading: BeaconIdentityTile(
+                beacon: constellationRequestAsIdentityBeacon(request),
+                size: tt.avatarSize,
+                semanticsIncludeTitle: false,
               ),
-        ],
-      ),
+              title: Text(request.title),
+              onTap: () => Navigator.of(context).pop(request),
+            ),
+      ],
     );
   },
 );

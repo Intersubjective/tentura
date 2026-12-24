@@ -27,6 +27,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import '../../support/attention_case_factory.dart';
 import '../block/support/controllable_block_case.dart';
 import '../../support/test_realtime_sync.dart';
+import '../../support/typography_expectations.dart';
 import 'support/mark_unread_server_fake.dart';
 import 'support/noop_invite_setup_port.dart';
 
@@ -252,6 +253,7 @@ final _cases = <_Case>[
 ];
 
 void main() {
+  setUpAll(loadBundledBodyFont);
   for (final c in _cases) {
     c.expected.forEach((locale, spec) {
       final (size, texts) = spec;

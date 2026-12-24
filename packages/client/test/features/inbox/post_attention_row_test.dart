@@ -7,22 +7,27 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:ferry/ferry.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:logging/logging.dart';
+import 'package:mockito/mockito.dart';
 
 import 'package:tentura/consts.dart';
 import 'package:tentura/data/repository/attention_repository.dart';
 import 'package:tentura/data/service/remote_api_client/remote_request_client.dart';
+import 'package:tentura/design_system/components/server_image_provider.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/attention/attention_case.dart';
 import 'package:tentura/domain/attention/destination_map.dart';
+import 'package:tentura/domain/attention/entity/attention_clear.dart';
 import 'package:tentura/domain/attention/entity/attention_feed.dart';
 import 'package:tentura/domain/attention/entity/attention_receipt.dart';
 import 'package:tentura/domain/attention/entity/attention_summary.dart';
 import 'package:tentura/domain/attention/feed_session_registry.dart';
 import 'package:tentura/domain/attention/port/attention_account_port.dart';
+import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/attention/data/gql/_g/attention_feed.data.gql.dart';
 import 'package:tentura/features/attention/data/gql/_g/attention_feed.req.gql.dart';
 import 'package:tentura/features/forward/data/repository/forward_repository.dart';
@@ -32,14 +37,20 @@ import 'package:tentura/features/inbox/ui/bloc/inbox_cubit.dart';
 import 'package:tentura/features/inbox/ui/widget/activity_stream_view.dart';
 import 'package:tentura/features/inbox/ui/widget/post_attention_row.dart';
 import 'package:tentura/features/inbox/ui/widget/request_attention_card.dart';
+import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart'
+    show ProfileCubit, ProfileState;
 import 'package:tentura/features/updates/ui/bloc/updates_feed_cubit.dart';
+import 'package:tentura/features/updates/ui/widget/updates_feed_pane.dart';
 import 'package:tentura/features/updates/ui/widget/updates_feed_tile.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
 
 import '../../support/attention_case_factory.dart';
 import '../../support/fake_app_navigator.dart';
 import '../../support/noop_attention_actor_profiles.dart';
 import '../../support/phone_surface.dart';
+import '../../support/remote_wire_harness.dart';
+import '../../support/shared_activity_controls.dart';
 import '../../support/test_realtime_sync.dart';
 import '../block/support/controllable_block_case.dart';
 import '../updates/support/noop_invite_setup_port.dart';
@@ -62,6 +73,441 @@ void _expectNoLiteralMarkupOnScreen(WidgetTester tester) {
 }
 
 void main() {
+  group('Post reply presentation', () {
+    testWidgets('the newest distinct repliers lead my post, while the author '
+        'leads someone else’s post', (tester) async {
+      await _pumpFeed(
+        tester,
+        [
+          _postWithReplies(
+            newestFirst: ['Mira', 'Joris', 'Anna'],
+            // A second reply from Mira must not displace Joris.
+            repeatNewestActor: true,
+          ),
+          _postWithReplies(
+            beaconId: 'Bpost000000002',
+            authorId: _otherAuthorId,
+            newestFirst: ['Anna'],
+          ),
+        ],
+        viewerId: _viewerId,
+        locale: _en,
+        useHttpTransport: true,
+      );
+
+      final otherPost = _postRow('Bpost000000002');
+      expect(_leadingProfileIds(tester, otherPost), [_otherAuthorId]);
+      expect(
+        _inRow(otherPost, find.textContaining('replies on your post')),
+        findsNothing,
+      );
+      final ownPostAvatars = _leadingProfileIds(tester, _postRow(_postId));
+      expect(ownPostAvatars, isNot(contains(_viewerId)));
+      expect(ownPostAvatars, [_actorId('Mira'), _actorId('Joris')]);
+    });
+
+    testWidgets('three replies replace the last replier headline on my post', (
+      tester,
+    ) async {
+      await _pumpFeed(
+        tester,
+        [
+          _postWithReplies(newestFirst: ['Mira', 'Joris', 'Anna']),
+        ],
+        viewerId: _viewerId,
+        locale: _en,
+        useHttpTransport: true,
+      );
+
+      final row = _postRow(_postId);
+      final title = _inRow(row, find.text(_replyPostTitle));
+      final headline = _inRow(row, find.text('3 replies on your post'));
+      expect(headline, findsOneWidget);
+      expect(
+        _inRow(
+          row,
+          find.text(lookupL10n(_en).updatesPostReplyHeadline('Mira')),
+        ),
+        findsNothing,
+      );
+      expect(
+        tester.getTopLeft(headline).dy,
+        lessThan(tester.getTopLeft(title).dy),
+      );
+      final avatars = _leadingProfileIds(tester, row);
+      expect(avatars, isNot(contains(_viewerId)));
+      expect(avatars, [_actorId('Mira'), _actorId('Joris')]);
+      for (final avatar in _inRow(row, find.byType(TenturaAvatar)).evaluate()) {
+        expect(
+          tester.getTopRight(find.byWidget(avatar.widget)).dx,
+          lessThanOrEqualTo(tester.getTopLeft(headline).dx),
+        );
+      }
+    });
+
+    for (final (actors, total, names) in [
+      (['Anna'], 1, 'Anna'),
+      (['Anna', 'Joris'], 2, 'Anna and Joris'),
+      (['Anna', 'Joris', 'Mira'], 3, 'Anna, Joris and 1 more'),
+      (['Anna', 'Joris'], 5, 'Anna, Joris and 3 more'),
+      (['Anna'], 3, 'Anna and 2 more'),
+    ]) {
+      testWidgets('the names line reads “$names” for $total '
+          '${total == 1 ? 'reply' : 'replies'}', (tester) async {
+        final age = _pinReplyAge();
+        await _pumpFeed(
+          tester,
+          [
+            _postWithReplies(newestFirst: actors, total: total),
+          ],
+          viewerId: _viewerId,
+          locale: _en,
+          useHttpTransport: true,
+        );
+
+        final row = _postRow(_postId);
+        expect(_inRow(row, find.text('$age · $names')), findsOneWidget);
+        if (actors.length == 1) {
+          expect(_leadingProfileIds(tester, row), [_actorId('Anna')]);
+        }
+      });
+    }
+
+    testWidgets('headline, plain post title and age with names read in order', (
+      tester,
+    ) async {
+      final age = _pinReplyAge();
+      await _pumpFeed(
+        tester,
+        [
+          _postWithReplies(
+            newestFirst: ['Anna', 'Joris', 'Mira'],
+            excerpt: '  Weekend <b>ride</b> a<b and c>d  ',
+          ),
+        ],
+        viewerId: _viewerId,
+        locale: _en,
+        useHttpTransport: true,
+      );
+
+      final row = _postRow(_postId);
+      final headline = _inRow(row, find.text('3 replies on your post'));
+      final title = _inRow(row, find.text('Weekend ride a<b and c>d'));
+      final meta = _inRow(row, find.text('$age · Anna, Joris and 1 more'));
+      expect(meta, findsOneWidget);
+      expect(_inRow(row, find.text(age)), findsNothing);
+      expect(
+        tester.getTopLeft(headline).dy,
+        lessThan(tester.getTopLeft(title).dy),
+      );
+      expect(tester.getTopLeft(title).dy, lessThan(tester.getTopLeft(meta).dy));
+    });
+
+    testWidgets('Russian headlines use different words for one, few and many '
+        'replies', (tester) async {
+      const totals = [1, 2, 5];
+      await _pumpFeed(
+        tester,
+        [
+          for (final count in totals)
+            _postWithReplies(
+              beaconId: 'Bpost00000000$count',
+              newestFirst: ['Anna'],
+              total: count,
+            ),
+        ],
+        viewerId: _viewerId,
+        logicalSize: const Size(390, 844),
+        useHttpTransport: true,
+      );
+
+      final ru = lookupL10n(_ru);
+      final forms = <String>[];
+      for (final count in totals) {
+        final row = _postRow('Bpost00000000$count');
+        final number = RegExp('\\b$count\\b');
+        final headline = _inRow(
+          row,
+          find.byWidgetPredicate((widget) {
+            if (widget is! Text || widget.data == null) return false;
+            final text = widget.data!;
+            return number.hasMatch(text) &&
+                text.toLowerCase().contains('пост') &&
+                !RegExp('[·{}]').hasMatch(text);
+          }),
+        );
+        expect(
+          headline,
+          findsOneWidget,
+          reason: 'Russian headline for $count replies',
+        );
+        final rendered = tester.widget<Text>(headline).data!;
+        final expected = ru.postRowRepliesOnYourPost(count);
+        expect(rendered, expected, reason: 'Russian plural for $count replies');
+        forms.add(rendered.replaceFirst(number, '#'));
+        expect(
+          _inRow(
+            row,
+            find.text(lookupL10n(_ru).updatesPostReplyHeadline('Anna')),
+          ),
+          findsNothing,
+        );
+      }
+      expect(forms.toSet(), hasLength(3));
+    });
+
+    testWidgets('Russian names and remaining counts use one, few and many '
+        'forms without placeholders', (tester) async {
+      final age = _pinReplyAge(locale: _ru);
+      final cases = [
+        (['Anna'], 1, 'Anna', 0),
+        (['Anna', 'Joris'], 2, 'Anna и Joris', 0),
+        (['Anna', 'Joris', 'Mira'], 3, 'Anna, Joris', 1),
+        (['Anna', 'Joris'], 5, 'Anna, Joris', 3),
+        (['Anna'], 3, 'Anna', 2),
+        // With two displayed names, seven total exercises the 5-more form.
+        (['Anna', 'Joris'], 7, 'Anna, Joris', 5),
+      ];
+      await _pumpFeed(
+        tester,
+        [
+          for (final (index, (actors, total, _, _)) in cases.indexed)
+            _postWithReplies(
+              beaconId: 'Bpost00000001$index',
+              newestFirst: actors,
+              total: total,
+            ),
+        ],
+        viewerId: _viewerId,
+        logicalSize: const Size(1440, 900),
+        useHttpTransport: true,
+      );
+
+      final ru = lookupL10n(_ru);
+      final forms = <int, String>{};
+      for (final (index, (_, _, names, more)) in cases.indexed) {
+        final row = _postRow('Bpost00000001$index');
+        final meta = _inRow(row, find.textContaining('$age · '));
+        expect(
+          meta,
+          findsOneWidget,
+          reason: '$names, remaining replies: $more',
+        );
+        final rendered = tester.widget<Text>(meta).data!;
+        final expected = ru.activityActorsAndMore(names, more);
+        expect(rendered, '$age · $expected');
+        expect(_inRow(row, find.textContaining(RegExp('[{}]'))), findsNothing);
+        if (more == 0) {
+          expect(rendered, '$age · $names');
+        } else {
+          final number = RegExp('\\b$more\\b');
+          expect(expected, contains(number));
+          forms[more] = expected
+              .replaceFirst(names, '')
+              .replaceFirst(number, '#')
+              .trim();
+        }
+      }
+      expect({forms[1], forms[2], forms[5]}, hasLength(3));
+    });
+
+    for (final (size, brightness) in [
+      (const Size(390, 844), Brightness.light),
+      (const Size(390, 844), Brightness.dark),
+      (const Size(1440, 900), Brightness.light),
+      (const Size(1440, 900), Brightness.dark),
+    ]) {
+      for (final arrival in [false, true]) {
+        final kind = arrival ? 'shared Post' : 'Post reply';
+        testWidgets('$kind shows a trailing photo only when attached '
+            '(${size.width.toInt()}px ${brightness.name})', (tester) async {
+          final images = <String?>[null, '', _rootImageId];
+          await _pumpFeed(
+            tester,
+            [
+              for (final (index, image) in images.indexed)
+                _postWithReplies(
+                  beaconId: 'Bpost00000002$index',
+                  newestFirst: ['Anna'],
+                  image: image,
+                  arrival: arrival,
+                ),
+            ],
+            viewerId: _viewerId,
+            locale: _en,
+            logicalSize: size,
+            brightness: brightness,
+            useHttpTransport: true,
+          );
+
+          for (final (index, image) in images.indexed) {
+            final row = _postRow('Bpost00000002$index');
+            expect(row, findsOneWidget);
+            final photo = _inRow(row, find.byType(TenturaPhoto));
+            if (image == null || image.isEmpty) {
+              expect(photo, findsNothing);
+              expect(_inRow(row, find.byType(Image)), findsNothing);
+              continue;
+            }
+            expect(photo, findsOneWidget);
+            if (!arrival) {
+              final title = _inRow(row, find.text(_replyPostTitle));
+              final dismiss = _inRow(
+                row,
+                find.byKey(PostAttentionRow.dismissKey),
+              );
+              final photoX = tester.getTopLeft(photo).dx;
+              expect(photoX, greaterThan(tester.getTopLeft(title).dx));
+              expect(photoX, lessThan(tester.getTopLeft(dismiss).dx));
+            }
+          }
+        });
+      }
+    }
+
+    testWidgets('a Russian reply row with a photo fits a narrow phone at '
+        'enlarged text size', (tester) async {
+      await _pumpFeed(
+        tester,
+        [
+          _postWithReplies(
+            newestFirst: ['Anna', 'Joris', 'Mira'],
+            image: _rootImageId,
+            excerpt: 'Кто в субботу присоединится к велопрогулке?',
+          ),
+        ],
+        viewerId: _viewerId,
+        logicalSize: kPhoneSurface,
+        textScaler: const TextScaler.linear(1.3),
+        useHttpTransport: true,
+      );
+
+      final row = _postRow(_postId);
+      expect(row, findsOneWidget);
+      final context = tester.element(row);
+      expect(Localizations.localeOf(context), _ru);
+      expect(MediaQuery.sizeOf(context), kPhoneSurface);
+      expect(MediaQuery.textScalerOf(context).scale(10), 13);
+      expect(tester.takeException(), isNull);
+      expect(_inRow(row, find.byType(TenturaPhoto)), findsOneWidget);
+    });
+  });
+
+  group('Post excerpts stay plain text', () {
+    for (final history in [false, true]) {
+      final surface = history ? 'Notification history' : 'Activity';
+      testWidgets('$surface keeps comparisons while removing markup debris', (
+        tester,
+      ) async {
+        const comparisons = 'a<b and c>d and 2 <3 love';
+        await _pumpFeed(
+          tester,
+          [
+            _postWithReplies(
+              newestFirst: ['Anna'],
+              excerpt: comparisons,
+              arrival: true,
+            ),
+            _postWithReplies(
+              beaconId: 'Bpost000000002',
+              newestFirst: ['Anna'],
+              excerpt: _qaMarkupExcerpt,
+              arrival: true,
+            ),
+          ],
+          viewerId: _viewerId,
+          locale: _en,
+          history: history,
+          useHttpTransport: true,
+        );
+
+        final rows = find.byType(history ? UpdatesFeedTile : PostAttentionRow);
+        expect(rows, findsNWidgets(2));
+        if (history) {
+          expect(
+            tester.widgetList<UpdatesFeedTile>(rows),
+            everyElement(
+              isA<UpdatesFeedTile>().having(
+                (tile) => tile.activityRow,
+                'Activity mode',
+                false,
+              ),
+            ),
+          );
+        }
+        _expectPlainExcerpt(tester, rows, 'QA-FX 1109 bold and alert(1) test');
+        expect(
+          _inRow(
+            rows,
+            find.textContaining(
+              RegExp('</?(?:b|script)>'),
+              findRichText: true,
+            ),
+          ),
+          findsNothing,
+        );
+        for (final text in tester.widgetList<RichText>(
+          _inRow(rows, find.byType(RichText)),
+        )) {
+          expect(_includesTapRecognizer(text.text), isFalse);
+        }
+        _expectPlainExcerpt(tester, rows, comparisons);
+      });
+    }
+  });
+
+  testWidgets(
+    'a Post from Activity can be removed with its shared dismiss button',
+    (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      try {
+        final wireItems = [
+          _groupWire(
+            beaconId: _postId,
+            beaconKind: 1,
+            postRootExcerpt: 'Кто в субботу на велопрогулку?',
+            events: [_replyEvent('Eevent000025')],
+          ),
+        ];
+        final harness = await _pumpFeed(
+          tester,
+          wireItems,
+          logicalSize: kPhoneSurface,
+          useHttpTransport: true,
+        );
+        final row = find.byType(PostAttentionRow);
+        expect(row, findsOneWidget);
+        expect(
+          find.textContaining('Кто в субботу на велопрогулку?'),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+        final target = find.byKey(PostAttentionRow.dismissKey);
+        expectDismissTarget(tester, target);
+        expectDismissSemantics(
+          tester,
+          lookupL10n(const Locale('ru')).attentionEventDismiss,
+        );
+        final sharedTargets = sharedDismiss.evaluate().length;
+        await tester.tap(target);
+        for (var frame = 0; frame < 8; frame++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(harness.repository.clearedBeacons, [_postId]);
+        expect(row, findsNothing);
+        expect(
+          sharedTargets,
+          1,
+          reason: 'One TenturaDismissButton in the Post row',
+        );
+      } finally {
+        semantics.dispose();
+      }
+    },
+  );
+
   group('attention receipt wire mapping of Post fields', () {
     final remote = _FixtureRemoteClient();
     final repository = AttentionRepository(remote);
@@ -126,7 +572,7 @@ void main() {
   group('For You stream row for a Post group', () {
     testWidgets('an arrival is a Post row with the root excerpt and the '
         'forward note, not a Request card', (tester) async {
-      final harness = await _pumpFeed(tester, [
+      await _pumpFeed(tester, [
         _groupWire(
           beaconId: _postId,
           beaconKind: 1,
@@ -152,7 +598,7 @@ void main() {
 
     testWidgets('an arrival whose root has a photo shows that photo as a '
         'thumbnail', (tester) async {
-      final harness = await _pumpFeed(tester, [
+      await _pumpFeed(tester, [
         _groupWire(
           beaconId: _postId,
           beaconKind: 1,
@@ -170,7 +616,7 @@ void main() {
     testWidgets('an arrival whose root has no photo shows no thumbnail', (
       tester,
     ) async {
-      final harness = await _pumpFeed(tester, [
+      await _pumpFeed(tester, [
         _groupWire(
           beaconId: _postId,
           beaconKind: 1,
@@ -185,7 +631,7 @@ void main() {
     });
 
     testWidgets('a reply to the viewer says «вам ответили»', (tester) async {
-      final harness = await _pumpFeed(tester, [
+      await _pumpFeed(tester, [
         _groupWire(
           beaconId: _postId,
           beaconKind: 1,
@@ -252,7 +698,7 @@ void main() {
     }
 
     testWidgets('an @mention says «вас упомянули»', (tester) async {
-      final harness = await _pumpFeed(tester, [
+      await _pumpFeed(tester, [
         _groupWire(
           beaconId: _postId,
           beaconKind: 1,
@@ -268,7 +714,7 @@ void main() {
 
     testWidgets("the first responses to the viewer's own Post say "
         '«На ваш пост откликнулись» above the root excerpt', (tester) async {
-      final harness = await _pumpFeed(tester, [
+      await _pumpFeed(tester, [
         _groupWire(
           beaconId: _postId,
           beaconKind: 1,
@@ -288,7 +734,7 @@ void main() {
     testWidgets('a Request group still renders the Request card', (
       tester,
     ) async {
-      final harness = await _pumpFeed(tester, [
+      await _pumpFeed(tester, [
         _groupWire(
           beaconId: _requestId,
           beaconKind: 0,
@@ -302,7 +748,7 @@ void main() {
 
     testWidgets('a Request and a Post group in one stream each get their '
         'own row', (tester) async {
-      final harness = await _pumpFeed(tester, [
+      await _pumpFeed(tester, [
         _groupWire(
           beaconId: _requestId,
           beaconKind: 0,
@@ -490,13 +936,158 @@ void main() {
   });
 }
 
-/// The Post root's photo, drawn from the image server under its author.
+const _en = Locale('en');
+const _ru = Locale('ru');
+const _viewerId = 'Uviewer000001';
+const _otherAuthorId = 'Uauthor000001';
+const _replyPostTitle = 'Weekend ride';
+final _latestReplyAt = DateTime.utc(2026, 9, 10, 12);
+
+String _actorId(String name) => 'U${name.toLowerCase().padRight(12, '0')}';
+
+String _pinReplyAge({Locale locale = _en}) {
+  RelativeTimestampTicker.debugClock = () =>
+      _latestReplyAt.add(const Duration(minutes: 35));
+  addTearDown(() => RelativeTimestampTicker.debugClock = null);
+  return lookupL10n(locale).relativeTimeCompactMinutes(35);
+}
+
+void _expectPlainExcerpt(WidgetTester tester, Finder rows, String excerpt) {
+  final plainText = _inRow(rows, find.textContaining(excerpt));
+  expect(plainText, findsOneWidget);
+  final data = tester.widget<Text>(plainText).data;
+  expect(data, contains(excerpt));
+
+  // Flutter renders a plain Text via RichText internally. Require that sole
+  // paragraph to belong to the Text above, with no styled child spans; a
+  // separate RichText rendering the excerpt would also match and fail.
+  final paragraphs = _inRow(
+    rows,
+    find.byWidgetPredicate(
+      (widget) =>
+          widget is RichText && widget.text.toPlainText().contains(excerpt),
+    ),
+  );
+  expect(paragraphs, findsOneWidget);
+  expect(_inRow(plainText, paragraphs), findsOneWidget);
+  final span = tester.widget<RichText>(paragraphs).text;
+  expect(
+    span,
+    isA<TextSpan>()
+        .having((span) => span.text, 'text', data)
+        .having(
+          (span) => span.children ?? const <InlineSpan>[],
+          'child spans',
+          isEmpty,
+        ),
+  );
+}
+
+bool _includesTapRecognizer(InlineSpan span) =>
+    span is TextSpan &&
+    (span.recognizer is TapGestureRecognizer ||
+        (span.children?.any(_includesTapRecognizer) ?? false));
+
+Finder _inRow(Finder row, Finder matching) =>
+    find.descendant(of: row, matching: matching);
+
+Finder _postRow(String beaconId) => find.byWidgetPredicate(
+  (widget) => widget is PostAttentionRow && widget.receipt.beaconId == beaconId,
+);
+
+List<String> _leadingProfileIds(WidgetTester tester, Finder row) {
+  expect(row, findsOneWidget);
+  final avatars = _inRow(row, find.byType(TenturaAvatar));
+  final dismiss = _inRow(row, find.byKey(PostAttentionRow.dismissKey));
+  final positions = [
+    for (final element in avatars.evaluate())
+      (
+        tester.getTopLeft(find.byWidget(element.widget)).dx,
+        (element.widget as TenturaAvatar).profile.id,
+      ),
+  ]..sort((a, b) => a.$1.compareTo(b.$1));
+  for (final (x, _) in positions) {
+    expect(x, lessThan(tester.getTopLeft(dismiss).dx));
+  }
+  return [for (final (_, id) in positions) id];
+}
+
+Map<String, dynamic> _postWithReplies({
+  required List<String> newestFirst,
+  String beaconId = _postId,
+  String authorId = _viewerId,
+  String excerpt = _replyPostTitle,
+  String? image,
+  int? total,
+  bool repeatNewestActor = false,
+  bool arrival = false,
+}) {
+  final actors = [
+    newestFirst.first,
+    if (repeatNewestActor) newestFirst.first,
+    ...newestFirst.skip(1),
+  ];
+  // Deliberately put the oldest first on the wire. The timestamps, not the
+  // order of the JSON array or the names, determine the visible actor order.
+  final events = [
+    if (arrival)
+      _arrivalEvent('$beaconId-arrival')
+    else
+      for (final (index, actor) in actors.indexed.toList().reversed)
+        {
+          ..._replyEvent('$beaconId-reply-$index'),
+          'actorUserId': _actorId(actor),
+          'createdAt': _latestReplyAt
+              .subtract(Duration(minutes: index))
+              .toIso8601String(),
+          'body': 'The reply itself, not the post title',
+          'presentationPayloadJson': jsonEncode({
+            'eventType': 'roomMessagePosted',
+            'actorUserId': _actorId(actor),
+            'actorName': actor,
+          }),
+        },
+  ];
+  return {
+    ..._groupWire(
+      beaconId: beaconId,
+      beaconKind: 1,
+      postRootExcerpt: excerpt,
+      postRootImageId: image,
+      events: events,
+    ),
+    'beaconAuthorId': authorId,
+    'beaconAuthorName': authorId == _viewerId ? 'Viewer' : 'Post author',
+    'eventTotal': total ?? events.length,
+    // Notification History uses the receipt's presentation key; the Activity
+    // group selects the same variant from the latest preview event.
+    if (arrival) 'presentationKey': 'relay_received',
+  };
+}
+
+class _ViewerProfileCubit extends Mock implements ProfileCubit {
+  _ViewerProfileCubit(this.id);
+
+  final String id;
+
+  @override
+  ProfileState get state => ProfileState(
+    profile: Profile(id: id, displayName: 'Viewer'),
+  );
+
+  @override
+  Stream<ProfileState> get stream => const Stream.empty();
+}
+
+/// The Post root's photo at its authenticated URL under the author.
 Finder _rootThumbnail() => find.byWidgetPredicate((widget) {
   if (widget is! Image) return false;
   final provider = widget.image;
-  return provider is NetworkImage &&
-      provider.url.contains('Uanna00000001') &&
-      provider.url.contains(_rootImageId);
+  return provider is UploadedImageProvider &&
+      provider.uri ==
+          Uri.parse(
+            serverImageUrl(authorId: 'Uanna00000001', imageId: _rootImageId),
+          );
 });
 
 const _forwardProvenance =
@@ -696,6 +1287,36 @@ class _MappedFeedRepo extends ConfigurableActivityOffersAttentionRepo {
   _MappedFeedRepo(this.items);
 
   final List<AttentionReceipt> items;
+  final clearedBeacons = <String>[];
+  List<String> _snapshot = const [];
+  final _clearedEvents = <String>{};
+
+  @override
+  Future<AttentionClearSnapshot> clearSnapshot({
+    required AttentionClearCaptureKind kind,
+    String? beaconId,
+    String? receiptId,
+  }) async {
+    clearedBeacons.add(beaconId!);
+    _snapshot = [
+      for (final item in items.where((item) => item.beaconId == beaconId))
+        for (final event in item.eventsPreview) event.id,
+    ];
+    return AttentionClearSnapshot(snapshotToken: 'post', receiptIds: _snapshot);
+  }
+
+  @override
+  Future<AttentionClearResult> clear({
+    required String snapshotToken,
+    required String operationId,
+  }) async {
+    _clearedEvents.addAll(_snapshot);
+    return AttentionClearResult(
+      operationId: operationId,
+      status: AttentionOperationStatus.complete,
+      appliedReceiptIds: _snapshot,
+    );
+  }
 
   @override
   Future<AttentionFeed> fetch({
@@ -707,7 +1328,16 @@ class _MappedFeedRepo extends ConfigurableActivityOffersAttentionRepo {
   }) async => AttentionFeed(
     summary: const AttentionSummary(),
     page: AttentionFeedPage(
-      items: cursor == null || cursor.isEmpty ? items : const [],
+      items: cursor == null || cursor.isEmpty
+          ? [
+              for (final item in items)
+                if (item.eventsPreview.isEmpty ||
+                    !item.eventsPreview.every(
+                      (event) => _clearedEvents.contains(event.id),
+                    ))
+                  item,
+            ]
+          : const [],
     ),
   );
 
@@ -776,6 +1406,7 @@ final class _ForwardRepo implements ForwardRepository {
 
 class _Harness {
   _Harness({
+    required this.repository,
     required this.offers,
     required this.stream,
     required this.attention,
@@ -783,6 +1414,7 @@ class _Harness {
     required this.navigator,
   });
 
+  final _MappedFeedRepo repository;
   final ActivityOffersCubit offers;
   final UpdatesFeedCubit stream;
   final AttentionCase attention;
@@ -806,11 +1438,31 @@ Future<_Harness> _pumpFeed(
   WidgetTester tester,
   List<Map<String, dynamic>> wireItems, {
   Size logicalSize = const Size(360, 800),
+  bool useHttpTransport = false,
+  bool history = false,
+  String viewerId = 'viewer',
+  Locale locale = _ru,
+  Brightness brightness = Brightness.light,
+  TextScaler textScaler = TextScaler.noScaling,
 }) async {
-  final remote = _FixtureRemoteClient()..feedData = _feedData(wireItems);
-  final fetched = await AttentionRepository(
-    remote,
-  ).fetch(view: AttentionView.all);
+  final feedData = _feedData(wireItems);
+  late AttentionFeed fetched;
+  if (useHttpTransport) {
+    await tester.runAsync(
+      () => withRemoteWire(
+        {'AttentionFeed': feedData.toJson()},
+        <WireSent>[],
+        (remote) async {
+          fetched = await AttentionRepository(
+            remote,
+          ).fetch(view: AttentionView.all);
+        },
+      ),
+    );
+  } else {
+    final remote = _FixtureRemoteClient()..feedData = feedData;
+    fetched = await AttentionRepository(remote).fetch(view: AttentionView.all);
+  }
   final attentionRepo = _MappedFeedRepo(fetched.page.items);
 
   final inboxRepo = FakeInboxRepository();
@@ -836,16 +1488,18 @@ Future<_Harness> _pumpFeed(
     buildTestBeaconThreadsCase(),
     forwardRepository: _ForwardRepo(),
   );
-  accounts.emit('viewer');
+  accounts.emit(viewerId);
   final offers = ActivityOffersCubit(
-    userId: 'viewer',
+    userId: viewerId,
     inboxCase: inboxCase,
     attentionCase: attention,
     actorProfiles: buildNoopAttentionActorProfiles(),
   );
   await offers.loadFirst();
   final stream = UpdatesFeedCubit(
-    destinationId: AttentionFeedDestinationId.activityStream,
+    destinationId: history
+        ? AttentionFeedDestinationId.history
+        : AttentionFeedDestinationId.activityStream,
     attention: attention,
     setup: NoopInviteAcceptedSetupPort(),
     realtime: sync.case_,
@@ -865,10 +1519,14 @@ Future<_Harness> _pumpFeed(
   GetIt.I.registerSingleton<AttentionCase>(attention);
   ensureNoopAttentionActorProfilesRegistered();
   final navigator = registerFakeAppNavigator();
+  final profile = _ViewerProfileCubit(viewerId);
+  GetIt.I.registerSingleton<ProfileCubit>(profile);
+  addTearDown(() => GetIt.I.unregister<ProfileCubit>());
 
   await tester.pumpWidget(
     MultiBlocProvider(
       providers: [
+        BlocProvider<ProfileCubit>.value(value: profile),
         BlocProvider<ActivityOffersCubit>.value(value: offers),
         BlocProvider<UpdatesFeedCubit>.value(value: stream),
         BlocProvider<InboxCubit>.value(
@@ -878,14 +1536,20 @@ Future<_Harness> _pumpFeed(
         ),
       ],
       child: MaterialApp(
-        locale: const Locale('ru'),
-        theme: TenturaTheme.light(),
+        locale: locale,
+        theme: brightness == Brightness.dark
+            ? TenturaTheme.dark()
+            : TenturaTheme.light(),
         localizationsDelegates: L10n.localizationsDelegates,
         supportedLocales: L10n.supportedLocales,
         home: MediaQuery(
-          data: MediaQueryData(size: logicalSize),
-          child: const TenturaResponsiveScope(
-            child: Scaffold(body: ActivityStreamView()),
+          data: MediaQueryData(size: logicalSize, textScaler: textScaler),
+          child: TenturaResponsiveScope(
+            child: Scaffold(
+              body: history
+                  ? const UpdatesFeedPane()
+                  : const ActivityStreamView(),
+            ),
           ),
         ),
       ),
@@ -897,6 +1561,7 @@ Future<_Harness> _pumpFeed(
   }
 
   final harness = _Harness(
+    repository: attentionRepo,
     offers: offers,
     stream: stream,
     attention: attention,

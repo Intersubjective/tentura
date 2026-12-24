@@ -14,8 +14,6 @@ class _Taps {
   int create = 0;
   int inbox = 0;
   int field = 0;
-  int drafts = 0;
-  int archived = 0;
 }
 
 Future<L10n> _pump(
@@ -33,13 +31,10 @@ Future<L10n> _pump(
       home: Scaffold(
         body: MyWorkEmptyBody(
           filter: filter,
-          draftCount: 0,
-          archivedCountHint: 0,
           onCreateBeacon: () => taps.create++,
           onOpenInbox: () => taps.inbox++,
+          onBrowsePosts: () {},
           onOpenConstellation: () => taps.field++,
-          onShowDrafts: () => taps.drafts++,
-          onShowArchived: () => taps.archived++,
         ),
       ),
     ),
@@ -77,10 +72,11 @@ const _filters = [
 void _expectExplained(L10n l10n, MyWorkFilter filter) {
   expect(find.text(_title(l10n, filter)), findsOneWidget);
   expect(find.text(_body(l10n, filter)), findsOneWidget);
-  // Negative guard: the Active-only copy and Activity CTAs stay on Active;
+  // Negative guard: the Active-only copy and Posts CTA stay on Active;
   // reusing them here would not explain this filter.
   expect(find.text(l10n.myWorkEmptyActiveBody), findsNothing);
-  expect(find.text(l10n.myWorkEmptyActiveInboxCta), findsNothing);
+  expect(find.text('Go to Activity'), findsNothing);
+  expect(find.text(l10n.myWorkEmptyBrowsePosts), findsNothing);
 }
 
 void main() {

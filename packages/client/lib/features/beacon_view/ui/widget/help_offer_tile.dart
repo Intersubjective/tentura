@@ -29,8 +29,22 @@ import '../bloc/beacon_view_state.dart';
 // for now only withdrawn is labeled in-row; active helpOffers have no status chip.
 // TODO(contract): [HelpOfferType] wire keys vs product enum — map helpType strings when schema aligns.
 
+enum HelpOfferTilePresentation { people, attentionPanel }
+
 /// Compact helpOffer row: technical / minimal; capability help_type as read-only chips.
 class HelpOfferTile extends StatelessWidget {
+  static String formatTimestamp(
+    DateTime when, {
+    required DateTime now,
+    required L10n l10n,
+  }) => relativeOrDate(
+    when: when,
+    now: now,
+    l10n: l10n,
+    style: RelativeTimeStyle.ago,
+    dayBasis: RelativeDayBasis.calendarWithElapsedCutoff,
+  );
+
   const HelpOfferTile({
     required this.helpOffer,
     required this.beaconId,
@@ -47,10 +61,20 @@ class HelpOfferTile extends StatelessWidget {
     this.onReleaseCommitment,
     this.participant,
     this.showAuthorStar = false,
+    this.preapproved = false,
     this.hasHelpOffer = true,
     this.showBackupHint = true,
     this.peopleTagsEnabled = kPeopleTagsEnabled,
     this.isOnline = false,
+    this.presentation = HelpOfferTilePresentation.people,
+    this.reviewCount = 0,
+    this.moreOffersCount = 0,
+    this.onReviewAll,
+    this.onNextOffer,
+    this.decisionNotice,
+    this.showDisabledDecisions = false,
+    this.showStandby = false,
+    this.onKeepStandby,
     super.key,
   });
 
@@ -77,6 +101,7 @@ class HelpOfferTile extends StatelessWidget {
   final VoidCallback? onReleaseCommitment;
   final BeaconParticipant? participant;
   final bool showAuthorStar;
+  final bool preapproved;
   final bool hasHelpOffer;
 
   /// Live presence dot on the avatar, also said to screen readers (#533).
@@ -86,6 +111,16 @@ class HelpOfferTile extends StatelessWidget {
   /// under the header instead of repeating it on every tile.
   final bool showBackupHint;
 
+  final HelpOfferTilePresentation presentation;
+  final int reviewCount;
+  final int moreOffersCount;
+  final VoidCallback? onReviewAll;
+  final VoidCallback? onNextOffer;
+  final String? decisionNotice;
+  final bool showDisabledDecisions;
+  final bool showStandby;
+  final VoidCallback? onKeepStandby;
+
   static const double _contentGap = 10;
   static const double _rowGap = 12;
 
@@ -94,25 +129,32 @@ class HelpOfferTile extends StatelessWidget {
     final l10n = L10n.of(context)!;
     final theme = Theme.of(context);
     final tt = context.tt;
+    final attentionPanel =
+        presentation == HelpOfferTilePresentation.attentionPanel;
     final isWithdrawn = helpOffer.isWithdrawn;
     // A declined or ended offer is stored as withdrawn too (status 1). The
     // badge follows the end reason, which a non-author can still read from
     // stake and response after admission fields are stripped (#783). A later
     // active offer (a backup kept as standby, a re-offer) is not declined
     // (#708): that requires the row to still be withdrawn.
-    final endKind = helpOfferEndKind(
-      isWithdrawn: isWithdrawn,
-      admissionAction: helpOffer.admissionAction,
-      stakeState: helpOffer.stakeState,
-      withdrawReason: helpOffer.withdrawReason,
-      coordinationResponse: helpOffer.coordinationResponse,
-    );
+    final endKind = helpOffer.endKind;
     final isDeclinedByAuthor =
         isWithdrawn &&
         helpOffer.admissionAction == HelpOfferAdmissionAction.decline;
     final dateShown = isWithdrawn ? helpOffer.updatedAt : helpOffer.createdAt;
     final roomAccess = helpOffer.roomAccess ?? participant?.roomAccess;
     final isAdmitted = roomAccess == RoomAccessBits.admitted;
+    final isPendingReview =
+        hasHelpOffer && !isAdmitted && !isWithdrawn && isAuthorView && !isMine;
+    final attention =
+        attentionPanel ||
+        (isPendingReview &&
+            (onAccept != null || onDecline != null || showStandby));
+    final roleLabel = helpOffer.roleLabel?.trim() ?? '';
+    final showRole =
+        !showAuthorStar &&
+        helpOffer.roleLabel != null &&
+        (!isPendingReview || roleLabel.isNotEmpty);
     final authorSeenAt =
         helpOffer.authorSeenAt != null &&
             !helpOffer.authorSeenAt!.isBefore(helpOffer.createdAt)
@@ -168,14 +210,35 @@ class HelpOfferTile extends StatelessWidget {
         !isMine &&
         helpOffer.user.id != context.read<ProfileCubit>().state.profile.id;
 
-    final card = TenturaTechCardStatic(
-      isOwned: isMine && !isWithdrawn,
-      showShadow: !isWithdrawn,
-      surfaceOverride: isWithdrawn ? tt.bg : null,
-      borderOverride: isWithdrawn ? tt.borderSubtle : null,
+    final message = ShowMoreText(
+      helpOffer.message,
+      trimLines: attention ? 4 : kMaxLines,
+      style: TenturaText.body(
+        attention ? tt.onAttentionContainer : theme.colorScheme.onSurface,
+      ),
+      colorClickableText: theme.colorScheme.primary,
+      annotations: buildUrlAnnotations(linkColor: tt.info),
+    );
+    Widget surface({required Widget child}) => attention
+        ? TenturaTechCard.attention(child: child)
+        : TenturaTechCardStatic(
+            isOwned: isMine && !isWithdrawn,
+            showShadow: !isWithdrawn,
+            surfaceOverride: isWithdrawn ? tt.bg : null,
+            borderOverride: isWithdrawn ? tt.borderSubtle : null,
+            child: child,
+          );
+    final card = surface(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (attentionPanel && reviewCount > 0) ...[
+            Text(
+              l10n.requestOfferToReviewEyebrow(reviewCount),
+              style: TenturaText.eyebrow(tt.onAttentionContainer),
+            ),
+            SizedBox(height: tt.rowGap),
+          ],
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -274,6 +337,13 @@ class HelpOfferTile extends StatelessWidget {
                           ),
                           SizedBox(height: tt.tightGap / 2),
                         ],
+                        if (isAuthorView &&
+                            viewerIsAuthor &&
+                            helpOffer.isDirectAuthorForward)
+                          TenturaMetaText(
+                            l10n.helpOfferDirectForwardChip,
+                            maxLines: 2,
+                          ),
                         // Relative like the My Work card that opens this
                         // tile; the exact stamp stays one hover away.
                         Tooltip(
@@ -281,7 +351,7 @@ class HelpOfferTile extends StatelessWidget {
                               '${dateFormatDay(dateShown.toLocal(), locale: l10n.localeName)} · '
                               '${timeFormatHm(dateShown.toLocal(), locale: l10n.localeName)}',
                           child: TenturaMetaText(
-                            '${_offerWhen(dateShown, l10n)}'
+                            '${formatTimestamp(dateShown, now: DateTime.now(), l10n: l10n)}'
                             '${helpOffer.isEdited ? ' · ${l10n.labelEdited}' : ''}',
                           ),
                         ),
@@ -333,7 +403,7 @@ class HelpOfferTile extends StatelessWidget {
             const SizedBox(height: _rowGap),
             ForwardCapabilityChips(slugs: helpTypeSlugs),
           ],
-          if (!showAuthorStar && helpOffer.roleLabel != null) ...[
+          if (showRole) ...[
             const SizedBox(height: _rowGap),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -350,9 +420,9 @@ class HelpOfferTile extends StatelessWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        helpOffer.roleLabel!.trim().isEmpty
+                        roleLabel.isEmpty
                             ? l10n.helpOfferRoleLabelPlaceholder
-                            : helpOffer.roleLabel!.trim(),
+                            : roleLabel,
                         style: TenturaText.bodySmall(
                           theme.colorScheme.onSurface,
                         ),
@@ -371,11 +441,9 @@ class HelpOfferTile extends StatelessWidget {
               ],
             ),
           ],
-          if (isAuthorView &&
-              viewerIsAuthor &&
-              helpOffer.isDirectAuthorForward) ...[
-            const SizedBox(height: _rowGap),
-            _DirectForwardChip(label: l10n.helpOfferDirectForwardChip),
+          if (preapproved) ...[
+            SizedBox(height: tt.tightGap),
+            TenturaStatusText(l10n.forwardPreapproved, maxLines: null),
           ],
           if (helpOffer.offerKind == 1 && !isWithdrawn) ...[
             const SizedBox(height: _rowGap),
@@ -395,7 +463,10 @@ class HelpOfferTile extends StatelessWidget {
               SizedBox(height: tt.tightGap),
               _AuthorSeenRow(authorSeenAt: authorSeenAt),
             ],
-            if (isAuthorView && onAccept == null && !isAdmitted) ...[
+            if (!attention &&
+                isAuthorView &&
+                onAccept == null &&
+                !isAdmitted) ...[
               SizedBox(height: tt.tightGap),
               Text(
                 l10n.helpOfferBackupAuthorNote,
@@ -406,12 +477,10 @@ class HelpOfferTile extends StatelessWidget {
           if (helpOffer.message.isNotEmpty) ...[
             if (!showHelpTypeChips) const SizedBox(height: _rowGap),
             if (showHelpTypeChips) const SizedBox(height: 6),
-            ShowMoreText(
-              helpOffer.message,
-              style: TenturaText.body(theme.colorScheme.onSurface),
-              colorClickableText: theme.colorScheme.primary,
-              annotations: buildUrlAnnotations(linkColor: tt.info),
-            ),
+            if (attention)
+              TenturaInsetBox.attention(child: message)
+            else
+              message,
           ],
           if (nextMove != null && nextMove.isNotEmpty) ...[
             const SizedBox(height: _rowGap),
@@ -427,14 +496,17 @@ class HelpOfferTile extends StatelessWidget {
               style: TenturaText.status(theme.colorScheme.onSurfaceVariant),
             ),
           ],
-          if ((!isWithdrawn || isDeclinedByAuthor) &&
-              !showAuthorStar &&
-              !(helpOffer.offerKind == 1 &&
-                  !isAdmitted &&
-                  !(isMine && helpOffer.admissionAction != null))) ...[
-            const SizedBox(height: _rowGap),
-            const TenturaHairlineDivider(subtle: false),
-            const SizedBox(height: 8),
+          if (attention ||
+              ((!isWithdrawn || isDeclinedByAuthor) &&
+                  !showAuthorStar &&
+                  !(helpOffer.isBackup &&
+                      !isAdmitted &&
+                      !(isMine && helpOffer.admissionAction != null)))) ...[
+            SizedBox(height: attention ? tt.rowGap : _rowGap),
+            if (!attention) ...[
+              const TenturaHairlineDivider(subtle: false),
+              const SizedBox(height: 8),
+            ],
             _AdmissionFooter(
               l10n: l10n,
               tt: tt,
@@ -451,7 +523,44 @@ class HelpOfferTile extends StatelessWidget {
               onReleaseCommitment: onReleaseCommitment,
               offerUserId: helpOffer.user.id,
               authorSeenAt: authorSeenAt,
+              attention: attention,
+              offererName: attentionPanel ? helpOffer.user.shownName : null,
+              showDisabledDecisions: showDisabledDecisions,
+              showStandby: showStandby,
+              onKeepStandby: onKeepStandby,
             ),
+          ],
+          if (attentionPanel) ...[
+            if (decisionNotice case final notice?)
+              Text(
+                notice,
+                style: TenturaText.bodySmall(tt.onAttentionContainer),
+              )
+            else if (!showStandby &&
+                (onAccept != null || showDisabledDecisions))
+              Text(
+                l10n.requestOfferAdmissionNote,
+                style: TenturaText.bodySmall(tt.onAttentionContainer),
+              ),
+            if (onReviewAll != null || onNextOffer != null)
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: Wrap(
+                  spacing: tt.rowGap,
+                  children: [
+                    if (onReviewAll != null)
+                      TenturaTextAction(
+                        label: l10n.requestOffersMoreReviewAll(moreOffersCount),
+                        onPressed: onReviewAll,
+                      ),
+                    if (onNextOffer != null)
+                      TenturaTextAction(
+                        label: l10n.requestOfferNext,
+                        onPressed: onNextOffer,
+                      ),
+                  ],
+                ),
+              ),
           ],
           if (isMine && !isWithdrawn && (onEdit != null || onWithdraw != null))
             Padding(
@@ -504,51 +613,6 @@ String _backupHintText({
         : l10n.helpOfferBackupHintAdmitted;
   }
   return isMine ? l10n.helpOfferBackupHintMine : l10n.helpOfferBackupHint;
-}
-
-/// "12m ago" for the past week, then the calendar date.
-String _offerWhen(DateTime when, L10n l10n) {
-  final now = DateTime.now();
-  final local = when.toLocal();
-  if (now.difference(local).inDays >= 7) {
-    return dateFormatDay(local, locale: l10n.localeName);
-  }
-  return compactRelativeTimeAgo(when: when, now: now, l10n: l10n);
-}
-
-class _DirectForwardChip extends StatelessWidget {
-  const _DirectForwardChip({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final tt = context.tt;
-    // Hug the label: in the stretched card column a bare DecoratedBox
-    // became a full-width highlight band.
-    return Align(
-      alignment: AlignmentDirectional.centerStart,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: theme.colorScheme.secondaryContainer,
-          borderRadius: BorderRadius.circular(tt.buttonRadius),
-        ),
-        child: Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: tt.tightGap,
-            vertical: tt.tightGap / 2,
-          ),
-          child: Text(
-            label,
-            style: TenturaText.labelSmall(
-              theme.colorScheme.onSecondaryContainer,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 class _AuthorSeenRow extends StatelessWidget {
@@ -608,6 +672,11 @@ class _AdmissionFooter extends StatelessWidget {
     required this.onAccept,
     required this.onDecline,
     required this.offerUserId,
+    required this.offererName,
+    required this.attention,
+    required this.showDisabledDecisions,
+    required this.showStandby,
+    required this.onKeepStandby,
     this.authorSeenAt,
     this.onReleaseCommitment,
   });
@@ -631,6 +700,11 @@ class _AdmissionFooter extends StatelessWidget {
   final VoidCallback? onDecline;
   final VoidCallback? onReleaseCommitment;
   final String offerUserId;
+  final String? offererName;
+  final bool attention;
+  final bool showDisabledDecisions;
+  final bool showStandby;
+  final VoidCallback? onKeepStandby;
 
   @override
   Widget build(BuildContext context) {
@@ -655,6 +729,11 @@ class _AdmissionFooter extends StatelessWidget {
         onDecline: onDecline,
         onReleaseCommitment: onReleaseCommitment,
         offerUserId: offerUserId,
+        offererName: offererName,
+        attention: attention,
+        showDisabledDecisions: showDisabledDecisions,
+        showStandby: showStandby,
+        onKeepStandby: onKeepStandby,
       );
     }
 
@@ -693,6 +772,11 @@ class _AuthorAdmissionFooter extends StatelessWidget {
     required this.onAccept,
     required this.onDecline,
     required this.offerUserId,
+    required this.offererName,
+    required this.attention,
+    required this.showDisabledDecisions,
+    required this.showStandby,
+    required this.onKeepStandby,
     this.onReleaseCommitment,
   });
 
@@ -707,6 +791,27 @@ class _AuthorAdmissionFooter extends StatelessWidget {
   final VoidCallback? onDecline;
   final VoidCallback? onReleaseCommitment;
   final String offerUserId;
+  final String? offererName;
+  final bool attention;
+  final bool showDisabledDecisions;
+  final bool showStandby;
+  final VoidCallback? onKeepStandby;
+
+  Widget _decisionControl({
+    required String identifier,
+    required String label,
+    required VoidCallback? onPressed,
+    required Widget child,
+  }) => Semantics(
+    identifier: identifier,
+    button: true,
+    enabled: onPressed != null,
+    focusable: onPressed != null,
+    label: offererName == null ? label : '$label: $offererName',
+    onTap: onPressed,
+    excludeSemantics: true,
+    child: child,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -780,66 +885,71 @@ class _AuthorAdmissionFooter extends StatelessWidget {
         l10n.helpOfferPreviousRemoveContext(reason!),
       _ => null,
     };
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (contextText != null) ...[
-          Text(
-            contextText,
-            style: TenturaText.bodySmall(tt.textMuted),
-          ),
-          SizedBox(height: tt.tightGap),
-        ],
-        // A real decision row (UI review, People tab): tonal Accept as the
-        // primary answer, quiet Decline beside it — not two coloured text
-        // links stacked on phones.
-        // The test identifier wraps the whole button (as TenturaTextAction
-        // does): on the label it split off a child node, leaving the button
-        // node itself unnamed for screen readers.
-        Row(
-          children: [
-            if (onAccept != null)
-              // An identifier-only Semantics forms its own unnamed node above
-              // the button's node, so the button is restated on this one node
-              // (name, tap, identifier together) and its own node excluded,
-              // as CapabilityTagChip does (#360, #617).
-              Semantics(
-                identifier: TestIds.helpOfferAccept(offerUserId),
-                button: true,
-                enabled: true,
-                focusable: true,
-                label: l10n.helpOfferAdmissionAccept,
-                onTap: onAccept,
-                excludeSemantics: true,
-                child: FilledButton.tonalIcon(
-                  key: TestIds.key(TestIds.helpOfferAccept(offerUserId)),
+    final acceptId = TestIds.helpOfferAccept(offerUserId);
+    final declineId = TestIds.helpOfferDecline(offerUserId);
+    final acceptLabel = l10n.helpOfferAdmissionAccept;
+    final declineLabel = l10n.helpOfferAdmissionDecline;
+    final showAccept =
+        !showStandby && (onAccept != null || showDisabledDecisions);
+    final showDecline = onDecline != null || showDisabledDecisions;
+    final decisions = [
+      if (showAccept)
+        _decisionControl(
+          identifier: acceptId,
+          label: acceptLabel,
+          onPressed: onAccept,
+          child: attention
+              ? FilledButton(
+                  key: TestIds.key(acceptId),
+                  onPressed: onAccept,
+                  style: TenturaButtonStyles.attention(context),
+                  child: Text(acceptLabel),
+                )
+              : FilledButton.tonalIcon(
+                  key: TestIds.key(acceptId),
                   onPressed: onAccept,
                   icon: const Icon(Icons.check),
-                  label: Text(l10n.helpOfferAdmissionAccept),
+                  label: Text(acceptLabel),
                 ),
-              ),
-            if (onAccept != null && onDecline != null)
-              SizedBox(width: tt.rowGap),
-            if (onDecline != null)
-              Semantics(
-                identifier: TestIds.helpOfferDecline(offerUserId),
-                button: true,
-                enabled: true,
-                focusable: true,
-                label: l10n.helpOfferAdmissionDecline,
-                onTap: onDecline,
-                excludeSemantics: true,
-                child: TextButton(
-                  key: TestIds.key(TestIds.helpOfferDecline(offerUserId)),
+        ),
+      if (showStandby)
+        OutlinedButton(
+          onPressed: onKeepStandby,
+          child: Text(l10n.helpOfferKeepStandby),
+        ),
+      if (!attention && showAccept && showDecline) SizedBox(width: tt.rowGap),
+      if (showDecline)
+        _decisionControl(
+          identifier: declineId,
+          label: declineLabel,
+          onPressed: onDecline,
+          child: attention
+              ? OutlinedButton(
+                  key: TestIds.key(declineId),
+                  onPressed: onDecline,
+                  child: Text(declineLabel),
+                )
+              : TextButton(
+                  key: TestIds.key(declineId),
                   onPressed: onDecline,
                   style: TextButton.styleFrom(
                     foregroundColor: Theme.of(context).colorScheme.error,
                   ),
-                  child: Text(l10n.helpOfferAdmissionDecline),
+                  child: Text(declineLabel),
                 ),
-              ),
-          ],
         ),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (contextText != null) ...[
+          Text(contextText, style: TenturaText.bodySmall(tt.textMuted)),
+          SizedBox(height: tt.tightGap),
+        ],
+        if (attention)
+          Wrap(spacing: tt.rowGap, runSpacing: tt.tightGap, children: decisions)
+        else
+          Row(children: decisions),
       ],
     );
   }

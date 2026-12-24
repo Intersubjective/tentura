@@ -16,11 +16,13 @@ class MyWorkLatestMessageLine extends StatelessWidget {
     required this.vm,
     required this.currentUserId,
     this.now,
+    this.muted = false,
     super.key,
   });
 
   final MyWorkCardViewModel vm;
   final String currentUserId;
+  final bool muted;
 
   /// Fixed clock for tests; the card passes none and follows the shared
   /// relative-time clock.
@@ -71,7 +73,7 @@ class MyWorkLatestMessageLine extends StatelessWidget {
     final at = vm.roomLatestMessageAt;
     final age = at == null
         ? ''
-        : ' · ${cardRelativeAge(when: at, now: clock, l10n: l10n)}';
+        : ' · ${relativeOrDate(when: at, now: clock, l10n: l10n)}';
     final unread = vm.roomUnreadCount;
     // One spoken sentence for the whole line (#541 review): the visible
     // text uses abbreviations ("1m") meant for the eye.
@@ -89,7 +91,11 @@ class MyWorkLatestMessageLine extends StatelessWidget {
       details.isEmpty ? '' : '$separator$details',
     );
     final style = theme.textTheme.bodySmall!.copyWith(
-      color: unread > 0 ? scheme.onSurface : tt.textFaint,
+      color: muted
+          ? tt.textMuted
+          : unread > 0
+          ? scheme.onSurface
+          : tt.textFaint,
     );
     return Padding(
       padding: EdgeInsets.only(top: tt.tightGap),
@@ -102,7 +108,9 @@ class MyWorkLatestMessageLine extends StatelessWidget {
               Expanded(
                 child: Text(
                   '${l10n.myWorkLatestMessage(name, text)}$age',
-                  maxLines: 1,
+                  // Room for a long name at large text instead of cutting
+                  // the age off a single line.
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: style,
                 ),

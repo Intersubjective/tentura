@@ -23,6 +23,7 @@ import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
+import '../../support/typography_expectations.dart';
 
 const _viewerId = 'Uviewer000001';
 const _viewer = Profile(id: _viewerId, displayName: 'Анна');
@@ -170,6 +171,7 @@ const _forwardGraphResponse = {
   },
 };
 void main() {
+  setUpAll(loadBundledBodyFont);
   for (final direction in TextDirection.values) {
     final phone = direction == TextDirection.ltr;
     testWidgets(

@@ -253,7 +253,7 @@ void main() {
 
       final ok = await cubit.createBatonPlanStep(o, title: ' Bring 4 straps ');
 
-      expect(ok, isTrue);
+      expect(ok, isNull);
       final saved = planRepo.saveCalls.single.$2;
       final step = saved[_stepId]!;
       expect(step.title, 'Bring 4 straps');
@@ -272,9 +272,8 @@ void main() {
       final first = await cubit.createBatonPlanStep(o, title: 'Bring straps');
       final second = await cubit.createBatonPlanStep(o, title: 'Bring straps');
 
-      expect(first, isFalse);
-      expect(effects.emitted.whereType<ShowError>(), hasLength(1));
-      expect(second, isTrue);
+      expect(first, isA<PlanRateLimitedException>());
+      expect(second, isNull);
       expect(planRepo.saveCalls, hasLength(2));
       expect(
         planRepo.saveCalls.map((c) => c.$2.ids.where((id) => id == _stepId)),
@@ -289,17 +288,16 @@ void main() {
 
       final ok = await cubit.createBatonPlanStep(o, title: 'Bring straps');
 
-      expect(ok, isFalse);
-      expect(
-        effects.emitted.whereType<ShowMessage>().map((e) => e.message),
-        contains(isA<BatonPlanStepAssigneeLeftMessage>()),
-      );
+      expect(ok, isA<BatonPlanStepAssigneeLeftMessage>());
     });
 
     test('an empty title saves nothing', () async {
       final o = await offer();
 
-      expect(await cubit.createBatonPlanStep(o, title: '   '), isFalse);
+      expect(
+        await cubit.createBatonPlanStep(o, title: '   '),
+        isA<PlanInvalidException>(),
+      );
       expect(planRepo.saveCalls, isEmpty);
     });
   });

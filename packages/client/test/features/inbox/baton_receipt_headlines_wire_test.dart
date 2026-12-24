@@ -2,11 +2,8 @@
 library;
 
 import 'dart:convert';
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -24,6 +21,7 @@ import 'package:tentura/features/inbox/ui/widget/request_attention_card.dart';
 import 'package:tentura/features/inbox/ui/widget/request_attention_card_mapper.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../support/typography_expectations.dart';
 import '../../support/phone_surface.dart';
 import '../../support/production_receipt_transport.dart';
 
@@ -297,12 +295,7 @@ void main() {
   setUpAll(() async {
     // Flutter widget tests default to Ahem. Use the app's font metrics when
     // checking whether a real headline would be clipped on a phone.
-    final inter = FontLoader('Inter');
-    for (final weight in ['Regular', 'Medium', 'SemiBold', 'Bold']) {
-      final bytes = File('fonts/Inter-$weight.ttf').readAsBytesSync();
-      inter.addFont(Future.value(ByteData.sublistView(bytes)));
-    }
-    await inter.load();
+    await loadBundledBodyFont();
     transport = await ProductionReceiptTransport.start(
       serverFixture: 'test/support/baton_receipt_transport.dart',
     );

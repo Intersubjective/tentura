@@ -3,7 +3,7 @@
 // it, or «Изменить» in its trailing overflow menu, opens the Post composer on
 // that draft; «Удалить» asks the Post discard question first and only then
 // deletes the draft on the server, which removes its row and lowers the
-// «Черновики: N» count under «Активные».
+// count on the «Черновики» chip.
 //
 // The rows come from the real `myPosts` transport response through the
 // mapper, PostsCubit and the real Conversations screen, at phone and desktop
@@ -12,9 +12,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/features/beacon_create/ui/screen/post_create_screen.dart';
 
+import '../../support/phone_surface.dart';
 import 'posts_tab_wire_test_support.dart';
 
 const _draftId = 'Bdraftbike01';
@@ -108,6 +110,140 @@ double _rowOpacity(WidgetTester tester, String excerpt) {
 
 void main() {
   final l10n = lookupL10n(const Locale('ru'));
+
+  group('Draft composer and discard actions', () {
+    testWidgets(
+      'Edit and Continue each open the same saved draft exactly once',
+      (
+        tester,
+      ) async {
+        await withPostsTab(
+          tester,
+          size: kPhoneSurface,
+          locale: const Locale('en'),
+          wire: PostsTabWire(_rows()),
+          body: (h) async {
+            await pickPostsFilter(tester, current: 'Active', next: 'Drafts');
+            final card = postRowWith(_draftText);
+            expect(card, findsOneWidget);
+            expect(
+              find.descendant(
+                of: card,
+                matching: find.byType(TenturaAvatarStack),
+              ),
+              findsNothing,
+            );
+            expect(
+              find.descendant(
+                of: card,
+                matching: find.textContaining(RegExp(r'people|repl(?:y|ies)')),
+              ),
+              findsNothing,
+            );
+            expect(
+              find.descendant(
+                of: card,
+                matching: find.widgetWithText(TextButton, 'Open'),
+              ),
+              findsNothing,
+            );
+
+            await _openOverflow(tester, _draftText);
+            await _pickMenuItem(tester, 'Edit');
+            expect(
+              h.navigator.named('createPost').map((i) => i.args['draftId']),
+              [_draftId],
+            );
+            expect(find.byType(PostCreateScreen), findsOneWidget);
+            Navigator.of(tester.element(find.byType(PostCreateScreen))).pop();
+            await settlePostsTab(tester);
+
+            final action = find.descendant(
+              of: card,
+              matching: find.widgetWithText(FilledButton, 'Continue'),
+            );
+            expect(action.hitTestable(), findsOneWidget);
+            await tester.tap(action);
+            await settlePostsTab(tester);
+            expect(
+              h.navigator.named('createPost').map((i) => i.args['draftId']),
+              [_draftId, _draftId],
+            );
+            expect(find.byType(PostCreateScreen), findsOneWidget);
+            expect(h.openedChats, isEmpty);
+          },
+        );
+      },
+    );
+
+    testWidgets(
+      'cancelling discard keeps the draft; confirming removes only that draft after refetch',
+      (
+        tester,
+      ) async {
+        final en = lookupL10n(const Locale('en'));
+        await withPostsTab(
+          tester,
+          size: kPhoneSurface,
+          locale: const Locale('en'),
+          wire: PostsTabWire(_rows()),
+          body: (h) async {
+            h.wire.onWrite =
+                null; // No realtime hint to hide a missing refetch.
+            await pickPostsFilter(tester, current: 'Active', next: 'Drafts');
+            final dialog = find.byType(TenturaConfirmDialog);
+            Future<void> openDiscard() async {
+              await _openOverflow(tester, _draftText);
+              await _pickMenuItem(tester, 'Delete');
+              expect(dialog, findsOneWidget);
+              for (final copy in [
+                en.postCreateDiscardTitle,
+                en.postCreateDiscardBody,
+              ]) {
+                expect(
+                  find.descendant(of: dialog, matching: find.text(copy)),
+                  findsOneWidget,
+                );
+              }
+              expect(h.wire.deletedIds, isEmpty);
+            }
+
+            await openDiscard();
+            await tester.tap(
+              find.descendant(of: dialog, matching: find.text(en.buttonCancel)),
+            );
+            await settlePostsTab(tester);
+            expect(dialog, findsNothing);
+            expect(postRowWith(_draftText), findsOneWidget);
+            expect(h.wire.deletedIds, isEmpty);
+
+            await openDiscard();
+            final fetches = h.wire.calls('MyPosts').length;
+            await tester.tap(
+              find.descendant(
+                of: dialog,
+                matching: find.text(en.postCreateDiscardConfirm),
+              ),
+            );
+            await settlePostsTab(tester);
+            expect(dialog, findsNothing);
+            expect(h.wire.deletedIds, [_draftId]);
+            expect(h.wire.calls('MyPosts').length, greaterThan(fetches));
+            expect(find.text(_draftText), findsNothing);
+            expect(
+              find.descendant(
+                of: postRowWith(_otherDraftText),
+                matching: find.widgetWithText(FilledButton, 'Continue'),
+              ),
+              findsOneWidget,
+              reason:
+                  'the remaining draft still offers Continue after the refetch',
+            );
+          },
+        );
+      },
+    );
+  });
 
   for (final viewport in postsTabViewports) {
     group('Post draft rows (${viewport.name})', () {
@@ -277,8 +413,7 @@ void main() {
       );
 
       testWidgets(
-        'a draft deleted through BeaconRepository leaves the Drafts list and '
-        '«Черновики: N» at once, with no realtime change',
+        'a repository delete removes the draft row and lowers the Drafts chip count without realtime',
         (tester) async {
           await withPostsTab(
             tester,
@@ -303,7 +438,7 @@ void main() {
                 next: 'Активные',
               );
               expect(
-                find.text('Черновики: 1', findRichText: true),
+                postsDraftBadge('Черновики', count: 1),
                 findsOneWidget,
               );
             },
@@ -313,7 +448,7 @@ void main() {
 
       testWidgets(
         'confirming «Удалить» deletes the draft on the server, drops its row '
-        'and lowers «Черновики: N»',
+        'and lowers the Drafts chip count',
         (tester) async {
           await withPostsTab(
             tester,
@@ -321,7 +456,7 @@ void main() {
             wire: PostsTabWire(_rows()),
             body: (h) async {
               expect(
-                find.text('Черновики: 2', findRichText: true),
+                postsDraftBadge('Черновики', count: 2),
                 findsOneWidget,
               );
               await _openDrafts(tester);
@@ -353,11 +488,11 @@ void main() {
                 next: 'Активные',
               );
               expect(
-                find.text('Черновики: 1', findRichText: true),
+                postsDraftBadge('Черновики', count: 1),
                 findsOneWidget,
               );
               expect(
-                find.text('Черновики: 2', findRichText: true),
+                postsDraftBadge('Черновики', count: 2),
                 findsNothing,
               );
             },

@@ -1,4 +1,4 @@
-// #416: the three "Dismiss update" controls beside the mini card's — the
+// The three dismiss controls beside the mini card's — the
 // Post row, the tombstone row and the Activity feed row — are each announced
 // once, and that one announced control is the one that dismisses.
 import 'package:flutter/material.dart';
@@ -105,9 +105,10 @@ void _expectOneDismiss(
   WidgetTester tester, {
   required int Function() dismissed,
   required int Function() opened,
+  String label = _dismiss,
 }) {
-  expect(spokenCount(_dismiss), 1, reason: spokenNodes().join(' | '));
-  tester.semantics.tap(find.semantics.byLabel(_dismiss));
+  expect(spokenCount(label), 1, reason: spokenNodes().join(' | '));
+  tester.semantics.tap(find.semantics.byLabel(label));
   expect(dismissed(), 1);
   expect(opened(), 0);
 }
@@ -188,10 +189,15 @@ void main() {
         ),
       );
 
+      final headline = tester.widget<Text>(
+        find.textContaining('Anna Lee offered help'),
+      );
+      final line = headline.data ?? headline.textSpan!.toPlainText();
       _expectOneDismiss(
         tester,
         dismissed: () => dismissed,
         opened: () => opened,
+        label: 'Dismiss: $line',
       );
     } finally {
       handle.dispose();

@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
+import 'package:tentura/design_system/components/server_image_provider.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/beacon_fact_card.dart';
@@ -116,25 +117,44 @@ Future<void> _tabToButton(WidgetTester tester, Finder button) async {
   _expectButtonFocus(button);
 }
 
+final _roomPhotos = [
+  for (var i = 0; i < 3; i++)
+    RoomMessageAttachment(
+      id: 'attachment-$i',
+      kind: BeaconRoomMessageAttachmentKind.image,
+      position: i,
+      mime: 'image/png',
+      sizeBytes: 100,
+      imageId: 'image-$i',
+      imageAuthorId: 'author',
+    ),
+];
+
 Future<_Page> _album(WidgetTester tester, {int initialIndex = 0}) async {
   final page = await _page(tester);
   page.watch(
-    openRoomAttachmentImageAlbum(page.context, [
-      for (var i = 0; i < 3; i++)
-        RoomMessageAttachment(
-          id: 'attachment-$i',
-          kind: BeaconRoomMessageAttachmentKind.image,
-          position: i,
-          mime: 'image/png',
-          sizeBytes: 100,
-          imageId: 'image-$i',
-          imageAuthorId: 'author',
-        ),
-    ], initialIndex),
+    openRoomAttachmentImageAlbum(page.context, _roomPhotos, initialIndex),
   );
   await tester.pumpAndSettle();
-  expect(find.byType(RoomAttachmentFullscreenGallery), findsOneWidget);
-  expect(find.text('${initialIndex + 1} / 3'), findsOneWidget);
+  final openingPage = initialIndex.clamp(0, _roomPhotos.length - 1);
+  expect(
+    find.text('${openingPage + 1} / ${_roomPhotos.length}'),
+    findsOneWidget,
+  );
+  final image = find.descendant(
+    of: find.byType(InteractiveViewer),
+    matching: find.byType(Image),
+  );
+  expect(image, findsOneWidget);
+  expect(
+    tester.widget<Image>(image).image,
+    isA<UploadedImageProvider>().having(
+      (image) => image.uri.toString(),
+      'visible attachment URL',
+      roomAttachmentImageUrl(_roomPhotos[openingPage]),
+    ),
+  );
+  expect(find.byType(TenturaFullscreenImageViewer), findsOneWidget);
   expect(page.completed, isFalse);
   return page;
 }
@@ -603,12 +623,27 @@ void main() {
   _stackedSheetTests();
 
   group('Chat photo album keyboard navigation', () {
+    testWidgets('empty room albums leave the route in place and an oversized '
+        'start opens the last photo in the shared viewer', (tester) async {
+      final page = await _page(tester);
+      page.watch(openRoomAttachmentImageAlbum(page.context, const [], 0));
+      await tester.pumpAndSettle();
+      _closed(page, find.byType(TenturaFullscreenImageViewer));
+      expect(ModalRoute.of(page.context)!.isCurrent, isTrue);
+
+      await _album(tester, initialIndex: 9);
+      expect(
+        find.descendant(of: find.byType(AppBar), matching: find.text('3 / 3')),
+        findsOneWidget,
+      );
+    });
+
     testWidgets(
       'Escape dismisses an untouched album and completes its future',
       (tester) async {
         final page = await _album(tester);
         await _key(tester, LogicalKeyboardKey.escape);
-        _closed(page, find.byType(RoomAttachmentFullscreenGallery));
+        _closed(page, find.byType(TenturaFullscreenImageViewer));
       },
     );
 
@@ -665,7 +700,7 @@ void main() {
         find.widgetWithIcon(IconButton, Icons.chevron_right),
       );
       await _key(tester, LogicalKeyboardKey.escape);
-      _closed(page, find.byType(RoomAttachmentFullscreenGallery));
+      _closed(page, find.byType(TenturaFullscreenImageViewer));
     });
   });
 

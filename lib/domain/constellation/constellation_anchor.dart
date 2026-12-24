@@ -2,6 +2,10 @@ import 'package:meta/meta.dart';
 
 import 'constellation_geometry.dart';
 
+/// A rebuild snapshot with this operation prefix is provisional until the
+/// same viewer submits the first anchor operation with that exact id.
+const kConstellationShapeOpPrefix = 'shape:';
+
 /// Wire / GraphQL target kind for constellation anchors (C1).
 enum ConstellationAnchorTargetKind {
   person('PERSON'),

@@ -60,5 +60,18 @@ void main() {
       expect(html, contains('Return to your invite'));
       expect(html, contains('href="$origin/invite/Iabc123"'));
     });
+
+    test('localizes the optional invite return CTA in Russian', () {
+      final html = renderAuthInviteRequiredPage(
+        landingUrl: '$origin/',
+        ru: true,
+        inviteUrl: '$origin/invite/Iabc123',
+      );
+      expect(
+        html,
+        contains('href="$origin/invite/Iabc123">Вернуться к приглашению'),
+      );
+      expect(html, isNot(contains('Return to your invite')));
+    });
   });
 }

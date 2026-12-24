@@ -27,6 +27,8 @@ mutation SetEmailDiscoverability($enabled: Boolean!) {
   emailDiscoverabilitySet(enabled: $enabled)
 }
 ''';
+const _getDismissed = '{ emailDiscoverabilityExplainerDismissed }';
+const _dismiss = 'mutation { emailDiscoverabilityExplainerDismiss }';
 const _notificationPreferences = '{ notificationPreferences { accountId } }';
 const _origin = 'http://127.0.0.1:2080';
 
@@ -350,6 +352,72 @@ Future<void> main() async {
         expect(await storedValues(_owner), isEmpty);
       },
     );
+
+    Future<Object?> explainerDismissed({String caller = _owner}) async =>
+        (await data(
+          _getDismissed,
+          caller: caller,
+        ))['emailDiscoverabilityExplainerDismissed'];
+
+    test(
+      'an account that never chose has not dismissed the explainer',
+      () async {
+        expect(await explainerDismissed(), isFalse);
+      },
+    );
+
+    test(
+      'dismissing the explainer is stored for the account without choosing a setting',
+      () async {
+        expect(
+          (await data(_dismiss))['emailDiscoverabilityExplainerDismiss'],
+          isTrue,
+        );
+        expect(await explainerDismissed(), isTrue);
+        // Dismissing is not a choice: discoverability keeps its default ON.
+        expect(await read(), isTrue);
+        expect(await explainerDismissed(caller: _other), isFalse);
+      },
+    );
+
+    test('dismissing the explainer twice is harmless', () async {
+      expect(
+        (await data(_dismiss))['emailDiscoverabilityExplainerDismiss'],
+        isTrue,
+      );
+      expect(
+        (await data(_dismiss))['emailDiscoverabilityExplainerDismiss'],
+        isTrue,
+      );
+      expect(await explainerDismissed(), isTrue);
+      expect(await explainerDismissed(caller: _other), isFalse);
+    });
+
+    test(
+      'a caller without a valid bearer cannot read or change the dismissal',
+      () async {
+        for (final token in [null, '${tokens[_owner]}invalid']) {
+          for (final query in [_getDismissed, _dismiss]) {
+            final denied = await request(query, token: token);
+            final body = await denied.readAsString();
+            expect(
+              denied.statusCode == 401 ||
+                  (jsonDecode(body) as Map)['errors'] != null,
+              isTrue,
+              reason: body,
+            );
+          }
+        }
+        expect(await explainerDismissed(), isFalse);
+      },
+    );
+
+    test('dismissal survives a later change of the setting', () async {
+      await data(_dismiss);
+      expect(await write(enabled: false), isFalse);
+      expect(await write(enabled: true), isTrue);
+      expect(await explainerDismissed(), isTrue);
+    });
 
     test('deleting an account also deletes its stored preference', () async {
       expect(await write(enabled: false), isFalse);

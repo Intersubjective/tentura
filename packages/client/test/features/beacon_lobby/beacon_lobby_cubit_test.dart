@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
@@ -140,4 +142,104 @@ void main() {
     expect(port.calls, isNot(contains('ban Uomar')));
     await c.close();
   });
+
+  for (final (label, kind) in [
+    ('forward', RealtimeEntityKind.forward),
+    ('inbox', RealtimeEntityKind.inboxItem),
+    ('beacon status', RealtimeEntityKind.beacon),
+    ('block', RealtimeEntityKind.constellationField),
+  ]) {
+    test('a $label hint re-opens Questions', () async {
+      final port = FakeLobbyPort(viewerId: 'Unina');
+      final c = cubitFor(port);
+      await c.load();
+      int opens() => port.calls.where((x) => x == 'open').length;
+      final before = opens();
+      port
+        ..canPost = false
+        ..limitReason = BeaconLobbyLimitReason.declined;
+      final aggregate = kind == RealtimeEntityKind.constellationField
+          ? 'Ublocked'
+          : 'B1';
+      sync.hint(kind, aggregate);
+      await settle();
+      await settle();
+      expect(opens(), before + 1);
+      expect(c.state.canPost, isFalse);
+      await c.close();
+    });
+  }
+
+  test('realtime catch-up re-opens Questions', () async {
+    final port = FakeLobbyPort(viewerId: 'Unina');
+    final c = cubitFor(port);
+    await c.load();
+    int opens() => port.calls.where((x) => x == 'open').length;
+    final before = opens();
+    port
+      ..canPost = false
+      ..limitReason = BeaconLobbyLimitReason.declined;
+    sync.emitCatchUp();
+    await settle();
+    await settle();
+    expect(opens(), before + 1);
+    expect(c.state.canPost, isFalse);
+    await c.close();
+  });
+
+  test('overlapping standing hints run one more open, not two in parallel', () async {
+    final port = _GatedOpenPort(viewerId: 'Unina');
+    final c = BeaconLobbyCubit(
+      lobbyCaseFor(port, sync),
+      effects,
+      beaconId: 'B1',
+    );
+    await c.load();
+    port.gate = Completer<void>();
+    final held = port.gate;
+    sync
+      ..hint(RealtimeEntityKind.participant, 'B1')
+      ..hint(RealtimeEntityKind.participant, 'B1');
+    await settle();
+    expect(port.inFlightOpens, 1);
+    held.complete();
+    await settle();
+    await settle();
+    expect(port.inFlightOpens, 0);
+    expect(port.calls.where((x) => x == 'open').length, 3);
+    await c.close();
+  });
+
+  test('close cancels the standing subscription', () async {
+    final port = FakeLobbyPort(viewerId: 'Unina');
+    final c = cubitFor(port);
+    await c.load();
+    await c.close();
+    final opens = port.calls.where((x) => x == 'open').length;
+    sync.hint(RealtimeEntityKind.participant, 'B1');
+    await settle();
+    await settle();
+    expect(port.calls.where((x) => x == 'open').length, opens);
+  });
+}
+
+/// Lets tests hold [open] until [gate] completes.
+final class _GatedOpenPort extends FakeLobbyPort {
+  _GatedOpenPort({required super.viewerId}) : gate = Completer<void>()..complete();
+
+  Completer<void> gate;
+  int inFlightOpens = 0;
+
+  @override
+  Future<BeaconLobbyInfo> open(String beaconId) async {
+    inFlightOpens++;
+    late final BeaconLobbyInfo info;
+    try {
+      await gate.future;
+      info = await super.open(beaconId);
+    } finally {
+      inFlightOpens--;
+    }
+    return info;
+  }
 }

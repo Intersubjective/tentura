@@ -1,6 +1,7 @@
 import 'package:intl/intl.dart';
 
 import '../l10n/l10n.dart';
+import 'date_format.dart';
 
 /// Absolute schedule date for the card "when" line, e.g. "8 May" — or
 /// "8 May 2027" when the date is not in the current year. Locale-aware.
@@ -42,9 +43,7 @@ String formatScheduleRange(
   required String localeName,
   required DateTime now,
 }) {
-  final s = start.toLocal();
-  final e = end.toLocal();
-  if (s.year == e.year && s.month == e.month && s.day == e.day) {
+  if (isSameLocalDay(start, end)) {
     return formatScheduleDate(start, localeName: localeName, now: now);
   }
   return '${formatScheduleDate(start, localeName: localeName, now: now)}'

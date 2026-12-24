@@ -6,15 +6,18 @@ import 'package:get_it/get_it.dart';
 import 'package:tentura/app/router/root_router.dart';
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
-import 'package:tentura/ui/widget/auto_leading_with_fallback.dart';
+import 'package:tentura/features/home/ui/widget/home_rail_frame.dart';
 import 'package:tentura/features/people_tags/domain/entity/people_tags_entities.dart';
 import 'package:tentura/features/people_tags/domain/use_case/people_tag_suggestion_case.dart';
 import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
+import 'package:tentura/ui/widget/auto_leading_with_fallback.dart';
+import 'package:tentura/ui/widget/screen_load_error_panel.dart';
 import 'package:tentura/ui/widget/undo_snack_bar.dart';
 
 import '../widget/person_auto_tag_name.dart';
+import '../widget/tag_editor_dialog.dart';
 
 /// The viewer's own tags (reorder, delete with Undo) and the switches that
 /// put the automatic tags into the Field filters.
@@ -29,17 +32,49 @@ class PeopleTagsScreen extends StatefulWidget {
 class _PeopleTagsScreenState extends State<PeopleTagsScreen> {
   final _peopleTags = GetIt.I<PeopleTagsCase>();
 
+  late final StreamSubscription<void> _reconnects;
+  Object? _loadError;
+
   @override
   void initState() {
     super.initState();
-    unawaited(
-      _run(() async {
-        await _peopleTags.ensureLoaded();
-        await _peopleTags.loadAutoTags();
-        await _peopleTags.loadSuggestionState();
-      }),
-    );
+    _reconnects = _peopleTags.reconnects.listen((_) => _retry());
+    unawaited(_load());
   }
+
+  @override
+  void dispose() {
+    unawaited(_reconnects.cancel());
+    super.dispose();
+  }
+
+  void _retry() {
+    if (_loadError == null) return;
+    setState(() => _loadError = null);
+    unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    try {
+      await _peopleTags.ensureLoaded();
+    } catch (error, stack) {
+      _peopleTags.logger.warning('people tags load failed', error, stack);
+      if (mounted) setState(() => _loadError = error);
+      return;
+    }
+    await _run(() async {
+      await _peopleTags.loadAutoTags();
+      await _peopleTags.loadSuggestionState();
+    });
+  }
+
+  void _addTag() => unawaited(
+    showTagEditorDialog(
+      context,
+      onSave: (name, glyph, color) =>
+          _peopleTags.createTag(name: name, glyph: glyph, color: color),
+    ),
+  );
 
   Future<void> _run(Future<void> Function() action) async {
     try {
@@ -63,8 +98,18 @@ class _PeopleTagsScreenState extends State<PeopleTagsScreen> {
     await _peopleTags.loadSuggestionState();
   });
 
-  Future<void> _delete(String id) => _run(() async {
-    final snapshot = await _peopleTags.deleteTag(id);
+  Future<void> _delete(PersonTag tag) => _run(() async {
+    final l10n = L10n.of(context)!;
+    final confirmed = await TenturaConfirmDialog.show(
+      context: context,
+      title: l10n.peopleTagsDelete,
+      content: l10n.peopleTagsDeleteConfirm(tag.count),
+      cancelLabel: l10n.buttonCancel,
+      confirmLabel: l10n.buttonDelete,
+      destructive: true,
+    );
+    if (!mounted || confirmed != true) return;
+    final snapshot = await _peopleTags.deleteTag(tag.id);
     if (!mounted) return;
     showUndoSnackBar(
       context,
@@ -77,7 +122,7 @@ class _PeopleTagsScreenState extends State<PeopleTagsScreen> {
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
     final tt = context.tt;
-    return Scaffold(
+    final page = Scaffold(
       appBar: TenturaTopBar.of(
         context,
         leading: const AutoLeadingWithFallback(fallbackPath: kPathNetwork),
@@ -88,12 +133,32 @@ class _PeopleTagsScreenState extends State<PeopleTagsScreen> {
           child: StreamBuilder<void>(
             stream: _peopleTags.changes,
             builder: (context, _) {
+              if (!_peopleTags.hasLoaded) {
+                final error = _loadError;
+                return error == null
+                    ? const Center(child: TenturaCircularProgress())
+                    : ScreenLoadErrorPanel(
+                        details: describeScreenLoadError(
+                          error: error,
+                          l10n: l10n,
+                        ),
+                        onRetry: _retry,
+                      );
+              }
               final tags = _peopleTags.tags;
               final auto = _peopleTags.autoTags;
               return ListView(
                 padding: EdgeInsets.all(tt.screenHPadding),
                 children: [
                   TenturaSectionHeader(label: l10n.peopleTagsYourTags),
+                  if (tags.isEmpty)
+                    TenturaEmptyState(
+                      icon: Icons.sell_outlined,
+                      title: l10n.peopleTagsEmpty,
+                      actionLabel: l10n.peopleTagsNewTag,
+                      onAction: _addTag,
+                      inline: true,
+                    ),
                   for (var i = 0; i < tags.length; i++)
                     _TagRow(
                       tag: tags[i],
@@ -104,7 +169,7 @@ class _PeopleTagsScreenState extends State<PeopleTagsScreen> {
                           () => _peopleTags.moveTag(id: tags[i].id, ord: ord),
                         ),
                       ),
-                      onDelete: () => unawaited(_delete(tags[i].id)),
+                      onDelete: () => unawaited(_delete(tags[i])),
                       position: i + 1,
                     ),
                   if (auto.isNotEmpty) ...[
@@ -113,19 +178,29 @@ class _PeopleTagsScreenState extends State<PeopleTagsScreen> {
                     for (final a in auto)
                       ListTile(
                         onTap: () => unawaited(
-                          context.router.push(PeopleAutoTagRoute(kind: a.kind)),
+                          context.router.push(
+                            PeopleAutoTagRoute(kind: a.kind),
+                          ),
                         ),
                         title: Text(personAutoTagName(l10n, a.kind)),
-                        subtitle: Text(l10n.peopleTagsShowInFilters),
+                        subtitle: ExcludeSemantics(
+                          child: Text(l10n.peopleTagsShowInFilters),
+                        ),
                         leading: Text('${a.count}'),
-                        trailing: Switch(
-                          key: Key('people-tags-auto-switch-${a.kind}'),
-                          value: a.showInFilters,
-                          onChanged: (v) => unawaited(
-                            _run(
-                              () => _peopleTags.setAutoTagShownInFilters(
-                                kind: a.kind,
-                                show: v,
+                        trailing: Semantics(
+                          container: true,
+                          label:
+                              '${personAutoTagName(l10n, a.kind)}, '
+                              '${l10n.peopleTagsShowInFilters}',
+                          child: Switch(
+                            key: Key('people-tags-auto-switch-${a.kind}'),
+                            value: a.showInFilters,
+                            onChanged: (v) => unawaited(
+                              _run(
+                                () => _peopleTags.setAutoTagShownInFilters(
+                                  kind: a.kind,
+                                  show: v,
+                                ),
                               ),
                             ),
                           ),
@@ -133,21 +208,26 @@ class _PeopleTagsScreenState extends State<PeopleTagsScreen> {
                       ),
                   ],
                   SizedBox(height: tt.sectionGap),
-                  ListTile(
-                    title: Text(l10n.peopleTagsSuggestEnable),
-                    // Until the server state is known, a spinner instead of
-                    // a switch that would show a wrong OFF (#699).
-                    trailing: _peopleTags.suggestionsLoaded
-                        ? Switch(
-                            key: const Key('people-tags-suggestions-switch'),
-                            value: _peopleTags.suggestionsEnabled,
-                            onChanged: (v) => unawaited(_setSuggestions(on: v)),
-                          )
-                        : const SizedBox.square(
-                            key: Key('people-tags-suggestions-loading'),
-                            dimension: 18,
-                            child: TenturaCircularProgress(strokeWidth: 2),
-                          ),
+                  MergeSemantics(
+                    child: ListTile(
+                      title: Text(l10n.peopleTagsSuggestEnable),
+                      // Until the server state is known, a spinner instead of
+                      // a switch that would show a wrong OFF (#699).
+                      trailing: _peopleTags.suggestionsLoaded
+                          ? Switch(
+                              key: const Key(
+                                'people-tags-suggestions-switch',
+                              ),
+                              value: _peopleTags.suggestionsEnabled,
+                              onChanged: (v) =>
+                                  unawaited(_setSuggestions(on: v)),
+                            )
+                          : const SizedBox.square(
+                              key: Key('people-tags-suggestions-loading'),
+                              dimension: 18,
+                              child: TenturaCircularProgress(strokeWidth: 2),
+                            ),
+                    ),
                   ),
                 ],
               );
@@ -156,6 +236,7 @@ class _PeopleTagsScreenState extends State<PeopleTagsScreen> {
         ),
       ),
     );
+    return HomeRailFrame(selectedTab: HomeTab.me, child: page);
   }
 }
 

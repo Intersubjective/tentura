@@ -4,7 +4,8 @@ import 'owner_graph_transaction_port.dart';
 
 enum AnchorOpKind {
   upsert('UPSERT'),
-  delete('DELETE');
+  delete('DELETE'),
+  unpin('UNPIN');
 
   const AnchorOpKind(this.wireValue);
   final String wireValue;
@@ -123,9 +124,24 @@ abstract interface class ConstellationAnchorRepositoryPort {
   });
 }
 
+typedef LayoutAnchors = ({
+  Map<String, ConstellationAnchorRevision> revisions,
+  Map<String, ConstellationAnchorPosition> pins,
+});
+
 /// Anchor writes that participate in an existing owner-graph transaction.
 abstract interface class ScopedConstellationAnchorRepositoryPort
     implements ConstellationAnchorRepositoryPort {
+  /// Include watermarks for previously deleted targets of conditional writes.
+  Future<LayoutAnchors> layoutAnchors(String viewerId, Set<String> selected);
+
+  /// Take the layout write locks before inserting a history row.
+  Future<void> lockLayout(
+    OwnerGraphScope scope,
+    String viewerId,
+    List<AnchorApplyOp> ops,
+  );
+
   /// Invalidates older conditional writes without changing the placements.
   Future<void> advanceScopedWatermarks({
     required OwnerGraphScope scope,

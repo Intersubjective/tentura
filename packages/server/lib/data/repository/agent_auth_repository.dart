@@ -7,6 +7,7 @@ import 'package:tentura_server/domain/entity/agent_redirect_uris.dart';
 import 'package:tentura_server/domain/port/agent_auth_repository_port.dart';
 
 import '../database/tentura_db.dart';
+import '../mapper/agent_grant_mapper.dart';
 import '../mapper/user_mapper.dart';
 
 enum _AuthorizationClaim { decision, switchAccount, profileSetup }
@@ -174,6 +175,20 @@ WHERE client.kind = 'dcr'
   }
 
   @override
+  Future<void> ensureResource(Uri uri) async {
+    await _db.customUpdate(
+      r'''
+INSERT INTO public.oauth_resource (uri, scopes)
+SELECT $1, scopes FROM public.oauth_resource WHERE uri = 'https://tentura.io/mcp'
+ON CONFLICT (uri) DO NOTHING
+''',
+      variables: [Variable(uri.toString())],
+      updates: {_db.oAuthResources},
+      updateKind: UpdateKind.insert,
+    );
+  }
+
+  @override
   Future<OAuthResource?> readResource(String uri) async {
     final row = await (_db.select(
       _db.oAuthResources,
@@ -185,20 +200,45 @@ WHERE client.kind = 'dcr'
 
   @override
   Future<void> createGrant(AgentConsent consent) async {
-    await _db
-        .into(_db.agentGrants)
-        .insert(
-          AgentGrantsCompanion.insert(
-            id: Value(UuidValue.fromString(consent.id)),
-            userId: consent.userId,
-            clientId: consent.clientId,
-            resource: consent.resource,
-            scopes: List.of(consent.scopes),
-            policy: agentGrantPolicyJson(consent.policy),
-            label: consent.label,
-            termsVersion: consent.termsVersion,
-          ),
-        );
+    await _db.into(_db.agentGrants).insert(consent.toCompanion());
+  }
+
+  @override
+  Future<Map<String, int>> livePreapprovalCounts(String userId) async {
+    // An operation id alone is attributable only when unique for this owner.
+    // New writes persist the grant as well, so callers may reuse operation ids.
+    final rows = await _db
+        .customSelect(
+          r'''
+WITH live AS (
+  SELECT preapproved_by_grant, preapproved_by_operation
+  FROM public.beacon_forward_edge
+  WHERE sender_id = $1 AND cancelled_at IS NULL AND preapproved_by_operation IS NOT NULL
+    AND preapproval_consumed_at IS NULL AND preapproval_revoked_at IS NULL
+  UNION ALL
+  SELECT preapproved_by_grant, preapproved_by_operation
+  FROM public.phantom_pending_forward
+  WHERE sender_id = $1 AND state IN ('pending', 'claimed') AND preapproved_by_operation IS NOT NULL
+    AND preapproval_consumed_at IS NULL AND preapproval_revoked_at IS NULL
+), attributed AS (
+  SELECT coalesce(preapproved_by_grant, (
+    SELECT min(g.id::text)::uuid FROM public.agent_operation op
+    JOIN public.agent_grant g ON g.id = op.grant_id
+    WHERE g.user_id = $1 AND op.tool = 'tentura_request_share'
+      AND op.operation_id = live.preapproved_by_operation
+    HAVING count(*) = 1
+  )) AS grant_id FROM live
+)
+SELECT grant_id::text AS grant_id, count(*) AS approvals FROM attributed
+WHERE grant_id IS NOT NULL GROUP BY grant_id
+''',
+          variables: [Variable.withString(userId)],
+        )
+        .get();
+    return {
+      for (final row in rows)
+        row.read<String>('grant_id'): row.read<int>('approvals'),
+    };
   }
 
   @override
@@ -210,7 +250,7 @@ WHERE client.kind = 'dcr'
       ..where((grant) => grant.userId.equals(userId))
       ..orderBy([(grant) => OrderingTerm.desc(grant.createdAt)]);
     if (!includeRevoked) query.where((grant) => grant.revokedAt.isNull());
-    return (await query.get()).map(_grant).toList();
+    return (await query.get()).map((row) => row.toEntity()).toList();
   }
 
   @override
@@ -219,18 +259,21 @@ WHERE client.kind = 'dcr'
     required String grantId,
     required List<String> scopes,
     required AgentGrantPolicy policy,
+    required String version,
   }) async {
     final changed = await _db.customUpdate(
       r'''
 UPDATE public.agent_grant
-SET scopes = $3, policy = $4
+SET scopes = $3, policy = $4, version = gen_random_uuid()
 WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL AND $3 <@ scopes
+  AND version::text = $5
 ''',
       variables: [
         Variable(UuidValue.fromString(grantId), PgTypes.uuid),
         Variable(userId),
         Variable(scopes, PgTypes.textArray),
         Variable(agentGrantPolicyJson(policy), PgTypes.jsonb),
+        Variable(version),
       ],
       updates: {_db.agentGrants},
     );
@@ -360,7 +403,7 @@ WHERE grant_row.id = $1 AND family.grant_id = grant_row.id
     final row = await query.getSingleOrNull();
     if (row == null) return null;
     final family = _family(row.readTable(families));
-    final grant = _grant(row.readTable(grants));
+    final grant = row.readTable(grants).toEntity();
     return (
       token: _token(row.readTable(tokens)),
       family: family,
@@ -808,38 +851,6 @@ List<String> _effectiveScopes(
   final allowed = grantScopes.toSet();
   return List<String>.unmodifiable(familyScopes.where(allowed.contains));
 }
-
-AgentGrant _grant(AgentGrantRow row) => (
-  consent: (
-    id: row.id.uuid,
-    userId: row.userId,
-    clientId: row.clientId,
-    resource: row.resource,
-    scopes: List<String>.unmodifiable(row.scopes),
-    policy: switch (row.policy) {
-      {
-        'confirm_mode': final String confirm,
-        'admission_mode': final String admission,
-        'daily_outward_budget': final int? budget,
-      } =>
-        (
-          confirmMode: AgentConfirmMode.values.firstWhere(
-            (mode) => mode.value == confirm,
-          ),
-          admissionMode: AgentAdmissionMode.values.firstWhere(
-            (mode) => mode.value == admission,
-          ),
-          dailyOutwardBudget: budget,
-        ),
-      _ => throw const FormatException('Invalid agent grant policy'),
-    },
-    label: row.label,
-    termsVersion: row.termsVersion,
-  ),
-  createdAt: row.createdAt.dateTime,
-  lastUsedAt: row.lastUsedAt?.dateTime,
-  revokedAt: row.revokedAt?.dateTime,
-);
 
 AgentTokenFamily _family(AgentTokenFamilyRow row) => (
   id: row.id.uuid,

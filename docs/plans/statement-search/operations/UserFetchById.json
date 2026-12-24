@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "owner": "A01",
+  "status": "current",
+  "name": "UserFetchById",
+  "request": {
+    "query": "fragment ImageModel on image {\n  id\n  hash\n  height\n  width\n  author_id\n  created_at\n}\n\n\nfragment UserModel on user {\n  id\n  display_name\n  handle\n  description\n  my_vote\n  trusts_viewer\n  is_mutual_friend\n  image {\n    ...ImageModel\n  }\n  scores {\n    src_score\n    dst_score\n  }\n  user_presence {\n    last_seen_at\n    status\n  }\n  user_availability {\n    is_limited\n    resume_on\n  }\n}\n\n# Profile-only user fields (keep off shared UserModel so other wire fixtures stay minimal).\n\nfragment ProfileUserFields on user {\n  created_at\n  shares_active_context\n}\n\n\nquery UserFetchById($id: String!) {\n  user_by_pk(id: $id) {\n    ...UserModel\n    ...ProfileUserFields\n  }\n}\n"
+  },
+  "responseShape": {
+    "user_by_pk": [
+      "id",
+      "display_name",
+      "handle",
+      "description",
+      "my_vote",
+      "trusts_viewer",
+      "is_mutual_friend",
+      "image",
+      "scores",
+      "user_presence",
+      "user_availability",
+      "created_at",
+      "shares_active_context"
+    ]
+  }
+}

@@ -22,11 +22,13 @@ import '../../domain/constellation_post_fade.dart';
 import '../../domain/entity/constellation_field.dart';
 import '../bloc/constellation_cubit.dart';
 import '../bloc/constellation_tag_lens_cubit.dart';
+import '../util/field_search_edit_shortcuts.dart';
 import 'constellation_field_item_actions.dart';
 import 'constellation_anchor_controls.dart';
 import '../../domain/entity/constellation_field_target_kind.dart';
 import 'constellation_no_contacts.dart';
 import 'constellation_overflow_group.dart';
+import 'constellation_presence_halo_layer.dart';
 import 'constellation_request_label.dart';
 import 'constellation_request_status_marker.dart';
 
@@ -50,14 +52,59 @@ class ConstellationTextView extends StatefulWidget {
 class _ConstellationTextViewState extends State<ConstellationTextView> {
   final Set<String> _announcedOverflowAuthors = {};
   final _search = TextEditingController();
+  final _searchFocus = FocusNode();
   final PeopleTagsCase? _peopleTags = GetIt.I.isRegistered<PeopleTagsCase>()
       ? GetIt.I<PeopleTagsCase>()
       : null;
   String _query = '';
   bool _groupByTags = false;
 
+  // The List unmounts while Map is visible. Its controls are independent of
+  // the offset saved by the ListView's PageStorageKey.
+  late final _controlsKey = (
+    'constellation.text.controls',
+    context.read<ConstellationCubit>().viewerId,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    final saved = PageStorage.maybeOf(context)?.readState(
+      context,
+      identifier: _controlsKey,
+    );
+    if (saved case (final String query, final bool grouped)) {
+      _query = _search.text = query;
+      _groupByTags = grouped;
+    }
+    _search.addListener(() {
+      final query = _search.value.committedSearchText;
+      if (query != null && query != _query) {
+        _updateControls(query: query);
+      }
+    });
+    FocusManager.instance.addEarlyKeyEventHandler(_searchShortcut);
+  }
+
+  void _updateControls({String? query, bool? grouped}) {
+    setState(() {
+      _query = query ?? _query;
+      _groupByTags = grouped ?? _groupByTags;
+    });
+    PageStorage.maybeOf(context)?.writeState(
+      context,
+      (_query, _groupByTags),
+      identifier: _controlsKey,
+    );
+  }
+
+  KeyEventResult _searchShortcut(KeyEvent event) =>
+      handleFieldSearchEditShortcut(event, _search);
+
   @override
   void dispose() {
+    FocusManager.instance.removeEarlyKeyEventHandler(_searchShortcut);
+    _searchFocus.dispose();
     _search.dispose();
     super.dispose();
   }
@@ -176,16 +223,26 @@ class _ConstellationTextViewState extends State<ConstellationTextView> {
           return const ConstellationNoContactsEmptyState();
         }
         if (people.isEmpty && phantoms.isEmpty) {
+          final layers = state.visibility;
+          final layersOff =
+              !layers.requests &&
+              !layers.posts &&
+              !layers.firstDegree &&
+              !layers.secondDegree &&
+              !layers.furtherDegrees &&
+              (!layers.phantoms || field.mapPlaceholders.isEmpty);
+          final message = layersOff
+              ? l10n.constellationLayersOff
+              : cubit.hasActiveFilters || cubit.hasHiddenLayers
+              ? l10n.constellationEmptyFiltered
+              : l10n.constellationTextEmptyField;
           return Semantics(
             liveRegion: true,
-            label: l10n.constellationEmptyFiltered,
             child: Center(
               child: Padding(
                 padding: EdgeInsets.all(tt.screenHPadding),
                 child: Text(
-                  cubit.hasActiveFilters || cubit.hasHiddenLayers
-                      ? l10n.constellationEmptyFiltered
-                      : l10n.constellationTextEmptyField,
+                  message,
                   key: const Key('constellation.text.empty'),
                   style: theme.textTheme.bodyMedium,
                 ),
@@ -202,17 +259,19 @@ class _ConstellationTextViewState extends State<ConstellationTextView> {
           ownTagIdsOf: ownTagIdsOf,
           viewerId: cubit.viewerId,
         );
+        final taggedPeople = people.where(
+          (person) => !lens.isAuthorDimmed(person.id),
+        );
+        final taggedPhantoms = phantoms.where(filter.matchesPhantom);
+        final tagNoMatch =
+            lens.isActive && taggedPeople.isEmpty && taggedPhantoms.isEmpty;
         final matching = [
-          for (final person in people)
-            if (constellationPersonMatches(person, _query) &&
-                !lens.isAuthorDimmed(person.id))
-              person,
+          for (final person in taggedPeople)
+            if (constellationPersonMatches(person, _query)) person,
         ];
         final matchingPhantoms = [
-          for (final phantom in phantoms)
-            if (constellationNameMatches(phantom.displayName, _query) &&
-                filter.matchesPhantom(phantom))
-              phantom,
+          for (final phantom in taggedPhantoms)
+            if (constellationNameMatches(phantom.displayName, _query)) phantom,
         ];
         final store = _peopleTags;
         final ownTags = {
@@ -250,6 +309,7 @@ class _ConstellationTextViewState extends State<ConstellationTextView> {
           id: phantom.id,
           name: phantom.displayName,
           privateAvatarObjectKey: phantom.privateAvatarObjectKey,
+          showPhantomAvatar: true,
           status: l10n.constellationPhantomStatus,
           tagNames: [
             for (final tag
@@ -273,7 +333,17 @@ class _ConstellationTextViewState extends State<ConstellationTextView> {
                 ),
               ),
             ),
-          if (matching.isEmpty && matchingPhantoms.isEmpty)
+          if (tagNoMatch)
+            Semantics(
+              liveRegion: true,
+              child: TenturaNotice(
+                message: l10n.constellationEmptyFiltered,
+                messageKey: const Key('constellation.text.empty'),
+                actionLabel: l10n.constellationTagsClearAll,
+                onAction: maybeConstellationTagLens(context)?.clearAll,
+              ),
+            )
+          else if (matching.isEmpty && matchingPhantoms.isEmpty)
             Semantics(
               liveRegion: true,
               child: Text(
@@ -333,24 +403,25 @@ class _ConstellationTextViewState extends State<ConstellationTextView> {
               child: Row(
                 children: [
                   Expanded(
-                    child: SearchBar(
-                      key: const Key('constellation.text.search'),
-                      controller: _search,
-                      hintText: l10n.constellationFieldSearchHint,
-                      leading: const Icon(Icons.search),
-                      trailing: [
-                        if (_query.isNotEmpty)
-                          IconButton(
-                            key: const Key('constellation.text.search.clear'),
-                            tooltip: l10n.constellationSearchClear,
-                            icon: const Icon(Icons.close),
-                            onPressed: () {
-                              _search.clear();
-                              setState(() => _query = '');
-                            },
-                          ),
-                      ],
-                      onChanged: (value) => setState(() => _query = value),
+                    child: ValueListenableBuilder(
+                      valueListenable: _search,
+                      builder: (context, value, _) => SearchBar(
+                        key: const Key('constellation.text.search'),
+                        controller: _search,
+                        focusNode: _searchFocus,
+                        onTapOutside: (_) => _searchFocus.unfocus(),
+                        hintText: l10n.constellationFieldSearchHint,
+                        leading: const Icon(Icons.search),
+                        trailing: [
+                          if (value.text.isNotEmpty)
+                            IconButton(
+                              key: const Key('constellation.text.search.clear'),
+                              tooltip: l10n.constellationSearchClear,
+                              icon: const Icon(Icons.close),
+                              onPressed: _search.clear,
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                   if (store != null) ...[
@@ -359,8 +430,7 @@ class _ConstellationTextViewState extends State<ConstellationTextView> {
                       key: const Key('constellation.text.group_by_tags'),
                       label: Text(l10n.constellationListGroupByTags),
                       selected: _groupByTags,
-                      onSelected: (value) =>
-                          setState(() => _groupByTags = value),
+                      onSelected: (value) => _updateControls(grouped: value),
                     ),
                   ],
                 ],
@@ -469,6 +539,29 @@ class _PersonRequestGroup extends StatelessWidget {
     final posts = cubit.postsForPerson(authorId);
     final paths = cubit.state.paths;
 
+    final rows = <Widget>[
+      for (final request in eligible)
+        if (visibleIds.contains(request.id))
+          _RequestTile(
+            request: request,
+            selected: selectedRequestId == request.id,
+            connectionLabel: suppressConnections || paths == null
+                ? null
+                : constellationConnectionLabelText(
+                    l10n,
+                    throughPeerName: _throughPeerName(cubit, request),
+                  ),
+            loadedAt: loadedAt,
+            onSelect: () => onSelectRequest(request.id),
+          ),
+      for (final post in posts)
+        _PostTile(
+          post: post,
+          selected: selectedRequestId == post.id,
+          onSelect: () => onSelectRequest(post.id),
+        ),
+    ];
+
     return Semantics(
       container: true,
       header: true,
@@ -499,38 +592,31 @@ class _PersonRequestGroup extends StatelessWidget {
                 maxLines: 3,
               ),
             ),
-          for (final request in eligible)
-            if (visibleIds.contains(request.id))
-              _RequestTile(
-                request: request,
-                selected: selectedRequestId == request.id,
-                connectionLabel: suppressConnections || paths == null
-                    ? null
-                    : constellationConnectionLabelText(
-                        l10n,
-                        throughPeerName: _throughPeerName(cubit, request),
+          TenturaTechCard(
+            padding: EdgeInsets.zero,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var i = 0; i < rows.length; i++) ...[
+                  if (i > 0) Divider(height: tt.tightGap, color: tt.divider),
+                  rows[i],
+                ],
+                if (hiddenCount > 0)
+                  Padding(
+                    padding: EdgeInsetsDirectional.only(top: tt.tightGap),
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: ConstellationOverflowGroup(
+                        authorId: authorId,
+                        authorName: shownName,
+                        hiddenCount: hiddenCount,
+                        textOnly: true,
                       ),
-                loadedAt: loadedAt,
-                onSelect: () => onSelectRequest(request.id),
-              ),
-          for (final post in posts)
-            _PostTile(
-              post: post,
-              selected: selectedRequestId == post.id,
-              onSelect: () => onSelectRequest(post.id),
+                    ),
+                  ),
+              ],
             ),
-          if (hiddenCount > 0)
-            Padding(
-              padding: EdgeInsets.only(top: tt.tightGap),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: ConstellationOverflowGroup(
-                  authorId: authorId,
-                  authorName: shownName,
-                  hiddenCount: hiddenCount,
-                ),
-              ),
-            ),
+          ),
         ],
       ),
     );
@@ -570,6 +656,7 @@ class _PersonRow extends StatelessWidget {
     this.isNewOnField = false,
     this.status,
     this.tagNames = const [],
+    this.showPhantomAvatar = false,
   });
 
   final Key rowKey;
@@ -578,6 +665,7 @@ class _PersonRow extends StatelessWidget {
   final Profile? profile;
   final bool isViewer;
   final String? privateAvatarObjectKey;
+  final bool showPhantomAvatar;
   final bool selected;
   final bool isNewOnField;
   final String? status;
@@ -585,12 +673,17 @@ class _PersonRow extends StatelessWidget {
   final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ConstellationPersonPresenceBuilder(
+    personId: isViewer || profile == null ? null : id,
+    builder: _buildRow,
+  );
+
+  Widget _buildRow(BuildContext context, bool online) {
     final tt = context.tt;
     final theme = Theme.of(context);
     final l10n = L10n.of(context)!;
     final profile = this.profile;
-    final status = this.status;
+    final status = this.status ?? (online ? l10n.chatPresenceOnline : null);
     final label = Text(
       name,
       style: theme.textTheme.titleSmall?.copyWith(
@@ -615,17 +708,26 @@ class _PersonRow extends StatelessWidget {
             ),
             child: Row(
               children: [
-                if (profile != null || privateAvatarObjectKey != null) ...[
-                  PrivatePersonAvatar(
-                    objectKey: privateAvatarObjectKey,
-                    size: tt.avatarTinySize,
-                    fallback: profile == null
-                        ? const SizedBox.shrink()
-                        : TenturaAvatar.tiny(
-                            profile: profile,
-                            isSelf: isViewer,
-                          ),
-                  ),
+                if (profile != null ||
+                    privateAvatarObjectKey != null ||
+                    showPhantomAvatar) ...[
+                  if (showPhantomAvatar && profile == null)
+                    PrivatePersonAvatar.phantom(
+                      size: tt.avatarTinySize,
+                      displayName: name,
+                      objectKey: privateAvatarObjectKey,
+                    )
+                  else
+                    PrivatePersonAvatar(
+                      objectKey: privateAvatarObjectKey,
+                      size: tt.avatarTinySize,
+                      fallback: profile == null
+                          ? const SizedBox.shrink()
+                          : TenturaAvatar.tiny(
+                              profile: profile,
+                              isSelf: isViewer,
+                            ),
+                    ),
                   SizedBox(width: tt.avatarTextGap),
                 ],
                 Expanded(
@@ -658,40 +760,6 @@ class _PersonRow extends StatelessWidget {
   }
 }
 
-/// Trailing unread marker for Field list beacon rows (#256 xdle.5, #258).
-class _ConstellationFieldListUnreadDot extends StatelessWidget {
-  const _ConstellationFieldListUnreadDot({required this.beaconId});
-
-  final String beaconId;
-
-  static Key dotKey(String beaconId) =>
-      Key('constellation.text.unreadDot.$beaconId');
-
-  @override
-  Widget build(BuildContext context) {
-    final tt = context.tt;
-    return DecoratedBox(
-      key: dotKey(beaconId),
-      decoration: BoxDecoration(
-        color: tt.info,
-        shape: BoxShape.circle,
-        border: Border.all(color: tt.bg, width: tt.tightGap),
-      ),
-      child: SizedBox.square(dimension: tt.unreadDotSize),
-    );
-  }
-}
-
-TextStyle _constellationFieldListBeaconTitleStyle(
-  ThemeData theme, {
-  required bool hasUnread,
-}) {
-  final base = theme.textTheme.bodyMedium!;
-  return base.copyWith(
-    fontWeight: hasUnread ? FontWeight.w600 : FontWeight.w400,
-  );
-}
-
 /// Title line with optional trailing unread dot (#256 xdle.5).
 class _ConstellationFieldListBeaconTitleRow extends StatelessWidget {
   const _ConstellationFieldListBeaconTitleRow({
@@ -708,7 +776,6 @@ class _ConstellationFieldListBeaconTitleRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final tt = context.tt;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -716,9 +783,8 @@ class _ConstellationFieldListBeaconTitleRow extends StatelessWidget {
         Expanded(
           child: Text(
             title,
-            style: _constellationFieldListBeaconTitleStyle(
-              theme,
-              hasUnread: hasUnread,
+            style: TenturaText.titleSmall(tt.text).copyWith(
+              fontWeight: hasUnread ? FontWeight.w600 : FontWeight.w400,
             ),
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
@@ -727,7 +793,10 @@ class _ConstellationFieldListBeaconTitleRow extends StatelessWidget {
         ...trailingBeforeDot,
         if (hasUnread) ...[
           SizedBox(width: tt.iconTextGap),
-          _ConstellationFieldListUnreadDot(beaconId: beaconId),
+          TenturaUnreadDot(
+            key: Key('constellation.text.unreadDot.$beaconId'),
+            ringColor: tt.bg,
+          ),
         ],
       ],
     );
@@ -763,9 +832,8 @@ class _PostTile extends StatelessWidget {
       excludeSemantics: true,
       child: Material(
         key: Key('constellation.text.post.${post.id}'),
-        color: selected
-            ? theme.colorScheme.primaryContainer.withValues(alpha: 0.35)
-            : theme.colorScheme.surfaceContainerHighest,
+        type: selected ? MaterialType.canvas : MaterialType.transparency,
+        color: selected ? tt.selection : null,
         borderRadius: BorderRadius.circular(tt.cardRadius),
         child: Padding(
           padding: tt.cardPadding,
@@ -851,7 +919,6 @@ class _RequestTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
     final tt = context.tt;
-    final theme = Theme.of(context);
     final held = constellationHeldAnnotation(l10n, request);
     final card = constellationRequestCardText(
       l10n,
@@ -888,9 +955,8 @@ class _RequestTile extends StatelessWidget {
       ].join('. '),
       child: Material(
         key: Key('constellation.text.request.${request.id}'),
-        color: selected
-            ? theme.colorScheme.primaryContainer.withValues(alpha: 0.35)
-            : theme.colorScheme.surfaceContainerHighest,
+        type: selected ? MaterialType.canvas : MaterialType.transparency,
+        color: selected ? tt.selection : null,
         borderRadius: BorderRadius.circular(tt.cardRadius),
         child: Padding(
           padding: tt.cardPadding,
@@ -918,15 +984,14 @@ class _RequestTile extends StatelessWidget {
                                 ConstellationRequestStatusMarker(
                                   rawStatus: request.status,
                                   isPinned: isPinned,
+                                  showStatusTooltip: true,
                                 ),
                               ],
                             ),
                             if (meta != null)
                               Text(
                                 meta,
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: theme.colorScheme.onSurfaceVariant,
-                                ),
+                                style: TenturaText.meta(tt.textMuted),
                               ),
                           ],
                         ),
@@ -949,9 +1014,7 @@ class _RequestTile extends StatelessWidget {
                   child: Text(
                     connectionLabel!,
                     key: Key('constellation.text.connection.${request.id}'),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
+                    style: TenturaText.meta(tt.textMuted),
                   ),
                 ),
               ],

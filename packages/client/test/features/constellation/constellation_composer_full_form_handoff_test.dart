@@ -224,6 +224,10 @@ void main() {
       }
     });
     composer.start(BeaconKind.request, Offset.zero);
+    // The viewer picks everyone by hand; starting next to them picks nobody.
+    for (final id in _positions.keys) {
+      await composer.toggle(id);
+    }
     tester.view
       ..physicalSize = const Size(420, 900)
       ..devicePixelRatio = 1;

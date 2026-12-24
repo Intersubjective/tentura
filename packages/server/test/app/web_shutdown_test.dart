@@ -4,7 +4,9 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
-const _shutdownBudget = Duration(seconds: 5);
+// A hang guard, not a latency contract: a loaded machine (bead gates run
+// many suites at once) can take seconds to schedule the child's shutdown.
+const _shutdownBudget = Duration(seconds: 30);
 
 void main() {
   group(
@@ -96,7 +98,10 @@ void main() {
                 'The app must send stop to the worker and await cleanup.\n'
                 '${child.output}',
           );
-          await Future<void>.delayed(const Duration(milliseconds: 100));
+          // No sleep: cleanup is held until 'release' is written below, so
+          // returning here already is a bug. The line order checked at the
+          // end (DISPOSAL_FINISHED before APP_RETURNED) proves the wait
+          // without a wall-clock window.
           expect(
             child.returned.isCompleted,
             isFalse,

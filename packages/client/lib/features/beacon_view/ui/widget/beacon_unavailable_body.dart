@@ -10,62 +10,43 @@ class BeaconUnavailableBody extends StatelessWidget {
     required this.onRetry,
     required this.onGoBack,
     super.key,
-  });
+  }) : _isPost = false;
+
+  BeaconUnavailableBody.post({
+    required String? authorName,
+    required this.onRetry,
+    required this.onGoBack,
+    super.key,
+  }) : load = BeaconViewUnavailable(authorName: authorName),
+       _isPost = true;
 
   final BeaconViewLoad load;
+  final bool _isPost;
   final VoidCallback onRetry;
   final VoidCallback onGoBack;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final tt = context.tt;
     final l10n = L10n.of(context)!;
-    return Center(
-      child: Padding(
-        padding: EdgeInsets.all(tt.screenHPadding),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.error_outline,
-              size: tt.iconSize * 2,
-              color: scheme.error,
-            ),
-            SizedBox(height: tt.sectionGap),
-            Text(
-              l10n.beaconHudBeaconUnavailable,
-              style: theme.textTheme.titleMedium?.copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
-              textAlign: TextAlign.center,
-            ),
-            SizedBox(height: tt.rowGap),
-            Text(
-              l10n.beaconViewUnavailableBody,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
-              textAlign: TextAlign.center,
-            ),
-            if (load case BeaconViewUnavailable(authorName: final String name))
-              Padding(
-                padding: EdgeInsets.only(top: tt.rowGap),
-                child: TenturaMetaText(l10n.beaconViewAuthorLine(name)),
-              ),
-            SizedBox(height: tt.sectionGap),
-            FilledButton(
-              onPressed: onRetry,
-              child: Text(l10n.myWorkRetry),
-            ),
-            TextButton(
-              onPressed: onGoBack,
-              child: Text(l10n.beaconViewErrorGoBack),
-            ),
-          ],
-        ),
-      ),
+    final (title, body) = _isPost
+        ? (l10n.postViewUnavailableTitle, l10n.postViewUnavailableBody)
+        : (l10n.beaconHudBeaconUnavailable, l10n.beaconViewUnavailableBody);
+    final author = switch (load) {
+      BeaconViewUnavailable(:final authorName) => authorName,
+      _ => null,
+    };
+    return TenturaEmptyState(
+      icon: Icons.error_outline,
+      iconTone: TenturaTone.danger,
+      title: title,
+      body: body,
+      extraContent: author == null
+          ? null
+          : TenturaMetaText(l10n.beaconViewAuthorLine(author)),
+      actionLabel: l10n.myWorkRetry,
+      onAction: onRetry,
+      secondaryActionLabel: l10n.beaconViewErrorGoBack,
+      onSecondaryAction: onGoBack,
     );
   }
 }

@@ -1,13 +1,21 @@
 @Tags(['pg'])
 library;
 
+import 'package:get_it/get_it.dart';
+import 'package:graphql_schema2/graphql_schema2.dart';
+import 'package:graphql_server2/graphql_server2.dart';
 import 'package:injectable/injectable.dart' show Environment;
 import 'package:logging/logging.dart';
 import 'package:test/test.dart';
 
+import 'package:tentura_server/api/controllers/graphql/input/_input_types.dart';
+import 'package:tentura_server/api/controllers/graphql/query/query_user_block.dart';
 import 'package:tentura_server/data/database/tentura_db.dart'
     hide isNotNull, isNull;
+import 'package:tentura_server/data/repository/user_availability_repository.dart';
 import 'package:tentura_server/data/repository/user_block_repository.dart';
+import 'package:tentura_server/data/repository/user_profile_batch_lookup.dart';
+import 'package:tentura_server/domain/entity/jwt_entity.dart';
 import 'package:tentura_server/domain/invite_genealogy/invite_genealogy_node_key.dart';
 import 'package:tentura_server/domain/use_case/block_cascade_case.dart';
 import 'package:tentura_server/env.dart';
@@ -335,7 +343,7 @@ WHERE blocker_id = '$blockerId' AND blocked_id = '$blockedId'
   }
 
   test(
-    'T-B8: mode-1 materialization ends done with materialized_count = 3',
+    'T-B8: BlockInherited returns profiles after mode-1 materialization',
     () async {
       bindHarness(_testEnv(target));
       await seedCanonicalFixture();
@@ -349,6 +357,34 @@ WHERE blocker_id = '$blockerId' AND blocked_id = '$blockedId'
         await blockedIdsForAlice(),
         {bobId, p1Id, p2Id, p3Id},
       );
+
+      GetIt.I.registerSingleton<Env>(env);
+      addTearDown(() => GetIt.I.unregister<Env>());
+      final query = QueryUserBlock(
+        blockRepository: repo,
+        profileLookup: DriftUserProfileBatchLookup(
+          db,
+          UserAvailabilityRepository(db),
+        ),
+      );
+      final graphQL = GraphQL(
+        GraphQLSchema(
+          queryType: GraphQLObjectType('Query', null)
+            ..fields.add(query.blockInherited),
+        ),
+      );
+      final result = await graphQL.parseAndExecute(
+        'query BlockInherited { blockInherited(originId: "$bobId") '
+        '{ id displayName } }',
+        globalVariables: {
+          kGlobalInputQueryJwt: const JwtEntity(sub: aliceId),
+        },
+      );
+      expect(result, {
+        'blockInherited': [
+          for (final id in [p1Id, p2Id, p3Id]) {'id': id, 'displayName': id},
+        ],
+      });
     },
     skip: skipReason,
   );

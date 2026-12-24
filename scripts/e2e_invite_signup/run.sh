@@ -61,4 +61,4 @@ if ! reachable "$landing"; then
   wait_until_ready "$landing" "$!" "$caddy_log"
 fi
 
-timeout 110s node --test scripts/e2e_invite_signup/request_invite_phone.test.mjs
+timeout "${INVITE_SIGNUP_TIMEOUT:-110s}" node --test "${@:-scripts/e2e_invite_signup/request_invite_phone.test.mjs}"

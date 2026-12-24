@@ -45,12 +45,14 @@ double beaconHudMetadataRowWidth(
   return MediaQuery.sizeOf(context).width;
 }
 
-/// Two-column metadata block: fixed 32px centered icon column + expanded body.
+/// Two-column metadata block: fixed icon column + expanded body.
 ///
 /// Pass [buildEntries] so row visibility uses the same allocated width as layout.
 class BeaconHudMetadataTable extends StatelessWidget {
   const BeaconHudMetadataTable({
     required this.buildEntries,
+    this.header,
+    this.topGap = 0,
     this.leadWidth = kBeaconHudRowLeadWidth,
     this.leadIconExtent,
     super.key,
@@ -58,13 +60,14 @@ class BeaconHudMetadataTable extends StatelessWidget {
 
   final List<BeaconHudMetadataEntry> Function(double rowWidth) buildEntries;
 
-  /// Where the body text starts. A card that has its own content keyline
-  /// (tile + gap) passes it, so these rows share one text column with the
-  /// header and the event rows.
+  /// Optional logistics row and spacing above the non-empty group.
+  final Widget? header;
+  final double topGap;
+
+  /// Width of the icon slot and the gap before the text.
   final double leadWidth;
 
-  /// Width the icon is centred in, at the start of [leadWidth] — the header
-  /// tile's width, so icons sit on the tile's axis. Defaults to [leadWidth].
+  /// Width the icon is centered in. Defaults to the entire [leadWidth].
   final double? leadIconExtent;
 
   @override
@@ -73,33 +76,27 @@ class BeaconHudMetadataTable extends StatelessWidget {
       builder: (context, constraints) {
         final rowWidth = beaconHudMetadataRowWidth(constraints, context);
         final entries = buildEntries(rowWidth);
-        if (entries.isEmpty) {
+        if (entries.isEmpty && header == null) {
           return const SizedBox.shrink();
         }
 
         final scheme = Theme.of(context).colorScheme;
-        final rows = <Widget>[];
-
-        for (var i = 0; i < entries.length; i++) {
-          if (i > 0) {
-            rows.add(const SizedBox(height: kBeaconHudRowGap));
-          }
-          rows.add(
-            _MetadataTableRow(
-              entry: entries[i],
-              iconColor: scheme.onSurfaceVariant,
-              leadWidth: leadWidth,
-              leadIconExtent: leadIconExtent ?? leadWidth,
-            ),
-          );
-        }
-
-        return ClipRect(
-          clipBehavior: Clip.none,
+        return Padding(
+          padding: EdgeInsets.only(top: topGap),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
-            children: rows,
+            spacing: kBeaconHudRowGap,
+            children: [
+              ?header,
+              for (final entry in entries)
+                _MetadataTableRow(
+                  entry: entry,
+                  iconColor: scheme.onSurfaceVariant,
+                  leadWidth: leadWidth,
+                  leadIconExtent: leadIconExtent ?? leadWidth,
+                ),
+            ],
           ),
         );
       },

@@ -3,9 +3,17 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/features/context/data/repository/context_repository.dart';
+import 'package:tentura/features/context/ui/bloc/context_cubit.dart';
 import 'package:tentura/features/context/ui/dialog/context_add_dialog.dart';
+import 'package:tentura/features/context/ui/widget/context_drop_down.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/string_input_validator.dart';
+
+import '../../support/phone_surface.dart';
+import '../../support/remote_wire_harness.dart';
+import '../../ui/effect/fake_ui_effect_port.dart';
+import '../auth/auth_test_helpers.dart';
 
 // #603 (follow-up of #356): this field capped with TextField.maxLength, whose
 // counter and cap count user-perceived characters, while the validator and
@@ -78,12 +86,52 @@ void main() {
     expect(_cutsEmoji.characters.length, 32);
   });
 
+  testWidgets('OK closes the topic prompt and returns the trimmed title', (
+    tester,
+  ) async {
+    final outcome = await _open(tester);
+    final prompt = find.byType(TenturaTextPromptDialog<String>);
+    final openedPromptCount = prompt.evaluate().length;
+    expect(find.text(l10n.addNewTopic), findsOneWidget);
+    expect(find.text(l10n.buttonOk), findsOneWidget);
+    expect(find.text(l10n.buttonCancel), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), '  Neighbours  ');
+    await tester.tap(find.text(l10n.buttonOk));
+    await tester.pumpAndSettle();
+
+    expect(prompt, findsNothing);
+    expect(outcome.closed, isTrue);
+    expect(outcome.result, 'Neighbours');
+    expect(openedPromptCount, 1, reason: 'OK used the shared text prompt');
+  });
+
+  testWidgets('Cancel closes the topic prompt and discards the title', (
+    tester,
+  ) async {
+    final outcome = await _open(tester);
+    final prompt = find.byType(TenturaTextPromptDialog<String>);
+    final openedPromptCount = prompt.evaluate().length;
+    expect(find.text(l10n.addNewTopic), findsOneWidget);
+    expect(outcome.closed, isFalse);
+
+    await tester.enterText(find.byType(TextField), 'Neighbours');
+    await tester.tap(find.text(l10n.buttonCancel));
+    await tester.pumpAndSettle();
+
+    expect(prompt, findsNothing);
+    expect(outcome.closed, isTrue);
+    expect(outcome.result, isNull);
+    expect(openedPromptCount, 1, reason: 'Cancel used the shared text prompt');
+  });
+
   group('New topic dialog title field', () {
     testWidgets('emoji input is capped at 32 code units and is accepted', (
       tester,
     ) async {
       final outcome = await _open(tester);
 
+      expect(find.byType(TenturaTextPromptDialog<String>), findsOneWidget);
       await tester.enterText(find.byType(TextField), _typed);
       await tester.pumpAndSettle();
 
@@ -120,5 +168,90 @@ void main() {
       expect(_fieldText(tester), _exact);
       expect(_Validator().titleValidator(l10n, _exact), isNull);
     });
+  });
+
+  testWidgets('the topic menu saves and selects the trimmed title on the wire', (
+    tester,
+  ) async {
+    await usePhoneSurface(tester);
+    const locale = Locale('ru');
+    final copy = lookupL10n(locale);
+    const name = 'Соседи 🚐';
+    final sent = <WireSent>[];
+
+    await tester.runAsync(
+      () => withRemoteWire(
+        {
+          'ContextAdd': {
+            '__typename': 'mutation_root',
+            'insert_user_context_one': {
+              '__typename': 'user_context',
+              'context_name': name,
+            },
+          },
+        },
+        sent,
+        (remote) async {
+          final repository = ContextRepository(remote);
+          final effects = FakeUiEffectPort();
+          final cubit = ContextCubit(
+            authCase: buildTestAuthCase(EmptyAuthLocal(), EmptyAuthRemote()),
+            contextRepository: repository,
+            effects: effects,
+          );
+          addTearDown(repository.dispose);
+          addTearDown(cubit.close);
+          await tester.pumpWidget(
+            MaterialApp(
+              locale: locale,
+              localizationsDelegates: L10n.localizationsDelegates,
+              supportedLocales: L10n.supportedLocales,
+              theme: TenturaTheme.light(),
+              home: BlocProvider.value(
+                value: cubit,
+                child: const Scaffold(body: ContextDropDown()),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          Future<int> openPrompt() async {
+            await tester.tap(find.byType(ContextDropDown));
+            await tester.pumpAndSettle();
+            await tester.tap(find.text(copy.addNewTopic));
+            await tester.pumpAndSettle();
+            return find
+                .byType(TenturaTextPromptDialog<String>)
+                .evaluate()
+                .length;
+          }
+
+          final cancelPromptCount = await openPrompt();
+          await tester.enterText(find.byType(TextField), 'discarded');
+          await tester.tap(find.text(copy.buttonCancel));
+          await tester.pumpAndSettle();
+          expect(find.byType(TenturaTextPromptDialog<String>), findsNothing);
+          expect(sent, isEmpty);
+          expect(find.text('discarded'), findsNothing);
+
+          final savePromptCount = await openPrompt();
+          await tester.enterText(find.byType(TextField), '  $name  ');
+          final created = repository.changes.first;
+          await tester.tap(find.text(copy.buttonOk));
+          // The dropdown updates from the repository event driven by this response.
+          await created.timeout(const Duration(seconds: 5));
+          await tester.pumpAndSettle();
+
+          expect(sent, hasLength(1));
+          expect(sent.single.operationName, 'ContextAdd');
+          expect(sent.single.variables, {'context_name': name});
+          expect(find.byType(TenturaTextPromptDialog<String>), findsNothing);
+          expect(find.text(name), findsOneWidget);
+          expect(tester.takeException(), isNull);
+          expect(cancelPromptCount, 1, reason: 'Cancel used the shared prompt');
+          expect(savePromptCount, 1, reason: 'OK used the shared prompt');
+        },
+      ),
+    );
   });
 }

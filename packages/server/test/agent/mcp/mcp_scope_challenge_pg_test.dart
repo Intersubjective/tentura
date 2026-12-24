@@ -1,11 +1,16 @@
 @Tags(['pg'])
 library;
 
+import 'dart:convert';
+
 import 'package:test/test.dart';
 
 import '../../../tool/mcp_conformance/probe.dart';
+import '../../support/field_arrange_pg_fixture.dart';
+import '../trust/mcp_trust_pg_fixture.dart';
 import 'mcp_people_read_pg_fixture.dart';
 import 'mcp_pg_fixture.dart';
+import 'mcp_transport_fixture.dart';
 
 Future<void> main() {
   const scopes = ['people.write', 'trust.write'];
@@ -14,6 +19,76 @@ Future<void> main() {
   return McpPgFixture.register(
     'scope',
     (fixture) {
+      group('Trust tool scope challenges', () {
+        for (final tool in trustTools) {
+          test(
+            '$tool requires trust.write without changing trust state',
+            () async {
+              final harness = fixture();
+              final accounts = PeopleReadPgFixture(harness);
+              final owner = await accounts.createUser('Garden owner');
+              final people = TrustPeoplePgFixture(harness, owner);
+              final target = await people.createPerson();
+              await people.prepareTargets(tool, [target]);
+              final before = await people.snapshot();
+              final token = await accounts.token(
+                owner,
+                scopes: ['tentura.read', 'people.write'],
+              );
+
+              final denied = await harness.probe.post(
+                'tools/call',
+                token: token,
+                revision: '2025-11-25',
+                params: {
+                  'name': tool,
+                  'arguments': {
+                    'person_id': target,
+                    'operation_id': 'trust-write',
+                  },
+                },
+              );
+              expect(denied.statusCode, 403, reason: denied.body);
+              final challenge = denied.headers['www-authenticate'];
+              expect(challenge, startsWith('Bearer '));
+              expect(challenge, contains('error="insufficient_scope"'));
+              expect(challenge, contains('scope="trust.write"'));
+              requireNoRpcResult(denied);
+              expect(await people.snapshot(), before);
+            },
+          );
+        }
+      });
+
+      group('Field pin tool scope challenges', () {
+        for (final tool in ['tentura_field_pin', 'tentura_field_unpin']) {
+          test('$tool requires field.write without changing anchors', () async {
+            final harness = fixture();
+            final field = FieldArrangeFixture();
+            await field.reset(harness);
+            final person = await field.peer();
+            await field.pin({person: (x: 4, y: -7)});
+            final token = await field.people.token(
+              field.owner,
+              scopes: ['tentura.read', 'people.write'],
+            );
+            final before = await field.rows('constellation_anchor');
+            expect(before, hasLength(1));
+            final denied = await callPeopleReadTool(harness, token, tool, {
+              'ids': [person],
+            });
+
+            expect(denied.statusCode, 403, reason: denied.body);
+            final challenge = denied.headers['www-authenticate'];
+            expect(challenge, startsWith('Bearer '));
+            expect(challenge, contains('error="insufficient_scope"'));
+            expect(challenge, contains('scope="field.write"'));
+            requireNoRpcResult(denied);
+            expect(await field.rows('constellation_anchor'), before);
+          });
+        }
+      });
+
       group('People and Field tool scope challenges', () {
         for (final tool in peopleReadTools) {
           test('$tool challenges a grant without tentura.read', () async {
@@ -36,7 +111,194 @@ Future<void> main() {
         }
       });
 
+      group('People reachability and batch context access', () {
+        for (final (name, required) in [
+          ('tentura_person_explain_reachability', 'person_id'),
+          ('tentura_people_context', 'person_ids'),
+        ]) {
+          test(
+            'tentura.read advertises $name as a read-only people read',
+            () async {
+              final harness = fixture();
+              final token = (await harness.issue(
+                scopes: ['tentura.read'],
+              )).access;
+              final probe = createMcpProbe(
+                harness.oauth.api,
+                Uri.parse(harness.oauth.origin),
+                requestContext: const {},
+              );
+              final tools = listedMcpTools(await listMcpTools(probe, token));
+              final matches = tools.where((tool) => tool['name'] == name);
+              expect(
+                matches,
+                hasLength(1),
+                reason: 'Missing $name for tentura.read',
+              );
+              final tool = matches.single;
+              expect(tool['kind'], 'read', reason: name);
+              expect(tool['scopes'], ['tentura.read'], reason: name);
+              expect(
+                tool['annotations'],
+                allOf(
+                  containsPair('readOnlyHint', true),
+                  containsPair('openWorldHint', false),
+                  containsPair('destructiveHint', false),
+                ),
+              );
+              expect(
+                tool['securitySchemes'],
+                contains(
+                  allOf(
+                    containsPair('type', 'oauth2'),
+                    containsPair('scopes', ['tentura.read']),
+                  ),
+                ),
+              );
+              final input = tool['inputSchema']! as JsonObject;
+              expect(input['required'], contains(required));
+              expect(
+                (input['properties']! as JsonObject)[required],
+                isA<JsonObject>(),
+              );
+              expect(tool['outputSchema'], isA<JsonObject>());
+            },
+          );
+        }
+
+        for (final (tool, args) in [
+          (
+            'tentura_person_explain_reachability',
+            (String person) => <String, Object?>{'person_id': person},
+          ),
+          (
+            'tentura_people_context',
+            (String person) => <String, Object?>{
+              'person_ids': [person],
+            },
+          ),
+        ]) {
+          test(
+            '$tool is listed for tentura.read and challenges a grant without it',
+            () async {
+              final harness = fixture();
+              final data = PeopleReadPgFixture(harness);
+              final owner = await data.createUser('Garden owner');
+              final person = await data.createUser('Anna K.');
+              await data.voteFor(owner, person);
+              final full = await data.token(owner);
+              // Independent consents in one test reuse the fixture OAuth state.
+              await harness.oauth.query(
+                'DELETE FROM public.oauth_authorize_tx',
+              );
+              final token = await data.token(owner, scopes: ['people.write']);
+              expect(
+                listedMcpToolNames(await listMcpTools(harness.probe, full)),
+                contains(tool),
+              );
+              expect(
+                listedMcpToolNames(await listMcpTools(harness.probe, token)),
+                isNot(contains(tool)),
+              );
+              final denied = await callPeopleReadTool(
+                harness,
+                token,
+                tool,
+                args(person),
+              );
+              expectMcpScopeDenial(denied, 'scope="tentura.read"');
+              requireNoRpcResult(denied);
+            },
+          );
+
+          test('$tool is refused once the grant is revoked', () async {
+            final harness = fixture();
+            final data = PeopleReadPgFixture(harness);
+            final owner = await data.createUser('Garden owner');
+            final person = await data.createUser('Anna K.');
+            await data.voteFor(owner, person);
+            final token = await data.token(owner);
+            final allowed = requireResult(
+              await callPeopleReadTool(harness, token, tool, args(person)),
+            );
+            expect(allowed['isError'], isNot(true), reason: '$allowed');
+            await harness.oauth.query(
+              'UPDATE public.agent_grant SET revoked_at = clock_timestamp() '
+              'WHERE user_id = @owner AND revoked_at IS NULL',
+              {'owner': owner},
+            );
+            expectMcpUnauthenticated(
+              await callPeopleReadTool(harness, token, tool, args(person)),
+            );
+          });
+        }
+      });
+
       group('Request read scope challenges', () {
+        test(
+          'Request state is hidden and challenges grants without tentura.read',
+          () async {
+            const tool = 'tentura_request_state';
+            final harness = fixture();
+            final people = PeopleReadPgFixture(harness);
+            final author = await people.createUser('Garden organizer');
+            final id = await people.createRequest(author, 'Plant new trees');
+            final token = await people.token(author, scopes: ['people.write']);
+            expect(
+              listedMcpToolNames(await listMcpTools(harness.probe, token)),
+              isNot(contains(tool)),
+            );
+            final denied = await callPeopleReadTool(harness, token, tool, {
+              'request_id': id,
+            });
+            expectMcpScopeDenial(denied, 'scope="tentura.read"');
+            requireNoRpcResult(denied);
+          },
+        );
+
+        test(
+          'Request search (tentura_request_search) is hidden and challenges '
+          'grants without tentura.read',
+          () async {
+            const tool = 'tentura_request_search';
+            final harness = fixture();
+            final people = PeopleReadPgFixture(harness);
+            final author = await people.createUser('Garden organizer');
+            await people.createRequest(author, 'Plant new trees');
+            final token = await people.token(author, scopes: ['people.write']);
+            // Independent consents in one test reuse the fixture OAuth state.
+            await harness.oauth.query('DELETE FROM public.oauth_authorize_tx');
+            final full = await people.token(author);
+            expect(
+              listedMcpToolNames(await listMcpTools(harness.probe, full)),
+              contains(tool),
+            );
+            expect(
+              listedMcpToolNames(await listMcpTools(harness.probe, token)),
+              isNot(contains(tool)),
+            );
+            final denied = await callPeopleReadTool(harness, token, tool, {
+              'query': 'trees',
+            });
+            expectMcpScopeDenial(denied, 'scope="tentura.read"');
+            requireNoRpcResult(denied);
+            // The same denial the Request list gives this token.
+            final listed = await callPeopleReadTool(
+              harness,
+              token,
+              'tentura_requests_list',
+              {},
+            );
+            expectMcpScopeDenial(listed, 'scope="tentura.read"');
+            expect(denied.statusCode, listed.statusCode);
+            expect(
+              denied.headers['www-authenticate'],
+              listed.headers['www-authenticate'],
+            );
+            expect(_withoutRpcId(denied.body), _withoutRpcId(listed.body));
+          },
+        );
+
         for (final (label, tool) in [
           ('Request list', 'tentura_requests_list'),
           ('Request detail', 'tentura_request_get'),
@@ -101,4 +363,17 @@ Future<void> main() {
     },
     requestContext: method.requestContext,
   );
+}
+
+/// A response body with its per-call JSON-RPC id removed, for comparing two
+/// denials of different calls.
+Object? _withoutRpcId(String body) {
+  try {
+    final decoded = jsonDecode(body);
+    return decoded is Map<String, Object?>
+        ? ({...decoded}..remove('id'))
+        : decoded;
+  } on FormatException {
+    return body;
+  }
 }

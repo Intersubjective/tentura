@@ -123,7 +123,7 @@ S3_ACCESS_KEY=<spaces-access-key>
 S3_SECRET_KEY=<spaces-secret-key>
 S3_PATH_STYLE=false
 S3_USE_SSL=true
-# S3_OBJECT_ACL=omit   # uncomment if using a bucket policy for public reads
+# S3_OBJECT_ACL=omit   # only if privacy is enforced by bucket policy
 
 # === EMAIL (Resend) ===
 RESEND_API_KEY=re_...
@@ -148,12 +148,9 @@ TRUSTED_PROXY_CIDRS=172.19.0.0/16
 
 # === AGENT API (MCP + OAuth, off by default) ===
 # Both reach the container through compose.prod.yaml. When on, /mcp and the
-# OAuth routes are registered (404 when off). Before turning it on for a host
-# other than tentura.io, register that host's resource (m0365 seeds only
-# https://tentura.io/mcp):
-#   INSERT INTO public.oauth_resource (uri, scopes)
-#   SELECT 'https://<SERVER_NAME>/mcp', scopes FROM public.oauth_resource
-#   WHERE uri = 'https://tentura.io/mcp';
+# OAuth routes are registered (404 when off). On startup the server registers
+# its own /mcp resource using the origin of SERVER_NAME, with the canonical
+# scopes unless that resource already has scopes configured.
 # AGENT_API_ENABLED=true
 # AGENT_TERMS_VERSION=1
 
@@ -170,15 +167,16 @@ FB_PRIVATE_KEY=-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n
 # When unset, Sentry is fully disabled — no overhead.
 # SENTRY_RELEASE and SENTRY_DIST are baked into the image by CI; do not set them here.
 SERVER_SENTRY_DSN=https://xxx@oyyy.ingest.sentry.io/zzz
-SENTRY_TRACES_SAMPLE_RATE=1.0   # reduce (e.g. 0.1) once traffic grows
+SENTRY_TRACES_SAMPLE_RATE=0.1   # optional; default for new traces
 EOF
 
 chmod 600 .env
 ```
 
-With `S3_OBJECT_ACL=omit`, any bucket policy granting anonymous `s3:GetObject`
-must limit that grant to `images/*`. Keep `private/*` unreadable without
-credentials and outside every public-read policy.
+Any bucket policy granting anonymous `s3:GetObject` must limit that grant to
+`images/placeholder/avatar.jpg` and `images/placeholder/beacon.jpg`. Uploaded
+images are served through the app’s authenticated route. For existing objects
+and CDN caches, follow the cutover in [ADR 0015](adr/0015-private-image-urls.md).
 
 ---
 
@@ -295,13 +293,6 @@ SELECT calls, round(total_exec_time::numeric, 1) AS total_ms, left(query, 120) A
 FROM pg_stat_statements ORDER BY calls DESC LIMIT 20;
 ```
 
-Counters accumulate since the last reset. Clear them before measuring a
-specific change:
-
-```sql
-SELECT pg_stat_statements_reset();
-```
-
 `auto_explain` plans and slow-statement lines go to the postgres container log,
 which the compose file ships to journald:
 
@@ -310,6 +301,42 @@ journalctl CONTAINER_NAME=postgres --since "1 hour ago" | grep -A40 'duration:'
 ```
 
 Changing these settings needs a postgres restart (`shared_preload_libraries`).
+
+#### Postgres statistics report
+
+**Never reset stats on dev.** `pg_stat_statements_reset()` clears shared
+history. Instead, from the repo root, measure an interval with two read-only
+snapshots of the `postgres` database:
+
+```bash
+scripts/pg_stat_top.sh dev report
+scripts/pg_stat_top.sh dev snapshot a
+# Run the workload once, e.g. load the same set of scores.
+scripts/pg_stat_top.sh dev snapshot b
+scripts/pg_stat_top.sh dev diff a b
+```
+
+Repeat with names `c` and `d` after the change. Compare `mr_*` calls and
+milliseconds for the same workload in `diff a b` and `diff c d`. Example
+from dev (excerpt):
+
+```text
+       calls     total_ms  [focus]
+           2         1.15  mr_*
+           2         1.62  beacon_can_read_content
+```
+
+The diff mean is interval milliseconds / interval calls; the ratio compares
+it with the first snapshot's cumulative mean. New IDs have no baseline;
+disappeared IDs may have been evicted. If counters fall or reset timestamps
+change, take a fresh pair. On quiet runs the sampler's own `SELECT
+json_build_object(...)` and `pg_stat_statements` function may lead the list.
+
+`report` and `diff` accept `--limit N` (default 15) and `--json`. Snapshots
+stay in `${TMPDIR:-/tmp}/pg_stat_top/<target>/<name>.json`; diff is offline.
+`dev` needs SSH access. Use `local` for the running Docker stack with
+`pg_stat_statements` preloaded (PG 17); function counts need `track_functions`.
+The script does not start or reconfigure Postgres.
 
 ## 6. First deploy — start the stack
 
@@ -347,36 +374,32 @@ The Tentura server applies pending SQL migrations on startup. The history was sq
 
 ### Deploy order and mixed-version window
 
-Follow the same order for a manual deploy as `deploy.sh` uses in CI.
+1. `deploy.sh` takes a web archive and a validated commit SHA. It stages the
+   archive, pulls `tentura:sha-<SHA>`, and resolves the image digest.
+2. The inactive app slot starts alongside the serving slot. It must pass the
+   server `/health`, Hasura metadata apply and consistency, and private Caddy
+   smoke checks before the public proxy is stopped or live files are changed.
+3. The script publishes the web files, starts the candidate public proxy, and
+   removes the old app containers. Successful deploys record the commit, server
+   image digest, and archive checksum in `/opt/tentura/deploy.log`.
 
-1. Stop the old stack and publish the staged web archive into the bind-mounted
-   web directory. The new entry points will be live when the proxy starts and
-   clients can receive the API's new client version announcement.
-2. Start the new Tentura server. It applies pending migrations on startup before
-   reporting healthy. `docker compose up -d --wait` waits for Tentura and Hasura
-   to become healthy.
-3. Apply `hasura/metadata.json` using `scripts/hasura_apply_metadata.sh` over the
-   internal Docker network.
+Before publishing a staged `privacy.html`, deploy makes anonymous GETs to
+`STORAGE_CUTOVER_BUCKET_URL` and `STORAGE_CUTOVER_CDN_URL`. Set these to the
+unsigned bucket and CDN URLs for the same private object in `/opt/tentura/.env`
+(or the deploy environment). Only a direct bucket 403 and a direct CDN 403 or
+404 allow the policy to go live. Missing URLs or failed checks leave the
+previous policy in place and do not block the rest of the deploy.
 
-Run one Tentura server instance per host. Never run rolling or side-by-side
-deploys of two server versions against the same database. `deploy.sh` stops the
-old container before the new server runs migrations. The window from migration
-to metadata apply normally lasts seconds on the single dev or prod host. The
-proxy can accept requests during that window, when metadata-dependent requests
-can fail.
+Postgres and MeritRank stay in the original `tentura` Compose project. The app
+projects alternate between `tentura-blue` and `tentura-green`; each uses a
+private bridge to the shared database. If you recreate the Postgres container
+manually, reattach it to the active slot's `<project>_data` network with the
+`postgres` alias. Use `.deploy-active` to find the serving slot after a deploy.
 
-- `m0320` drops `beacon_bud_observer`. A server built before `m0320` fails when
-  it tries to write to that table once the migration has run.
-- `m0321` renames `beacon.lineage_parent_beacon_id` and
-  `beacon.lineage_root_beacon_id` to `stored_lineage_parent_beacon_id` and
-  `stored_lineage_root_beacon_id` and adds the
-  `beacon_get_lineage_parent_beacon_id` and `beacon_get_lineage_root_beacon_id`
-  computed fields. Between the migration and the metadata apply, old servers
-  fail when reading the old column names. Hasura with pre-m0321 metadata fails
-  until the new metadata is applied.
-
-There is no compatibility shim for old servers or old clients. Server or
-client versions older than this release are expected to fail until updated.
+On an unsuccessful cutover the script removes the candidate and restores the
+previous proxy and web files. This is not a database rollback: both slots use
+one database and Hasura metadata catalog. Migrations and metadata changes must
+be compatible with the previous app during the overlap and after a rollback.
 
 If the metadata apply fails or is skipped after migration, rerun
 `bash /opt/tentura/scripts/hasura_apply_metadata.sh` from a container that can
@@ -437,7 +460,8 @@ Then on the server:
 
 ```bash
 cd /opt/tentura
-OVERRIDE_FILE=compose.override.yaml ./deploy.sh /tmp/web-*.tar.gz
+# The matching server image must already be published as tentura:sha-<SHA>.
+OVERRIDE_FILE=compose.override.yaml ./deploy.sh /tmp/web-YYYYMMDD.tar.gz "$VALIDATED_SHA"
 ```
 
 ---
@@ -492,8 +516,11 @@ Push to `main` → deploys to `dev`. Push to `release` → deploys to `prod`.
 ## 11. Verify
 
 ```bash
-# All containers running
+# Persistent services and the serving proxy/API/Hasura after an automated deploy.
 docker compose -f compose.prod.yaml ps
+slot=$(cat .deploy-active)
+DEPLOY_WEB_ROOT="$PWD/web" DEPLOY_LANDING_ROOT="$PWD/landing" \
+  docker compose -p "$slot" -f compose.prod.yaml -f ".deploy-slots/$slot.yaml" ps
 
 # TLS cert provisioned (give Caddy ~60s on first start)
 curl -I https://dev.tentura.io

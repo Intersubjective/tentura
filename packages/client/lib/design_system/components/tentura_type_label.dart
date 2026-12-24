@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../tentura_text.dart';
 import '../tentura_tokens.dart';
 
-/// Uppercase type / offer line (`TenturaText.typeLabel`, Inter + letter spacing).
+/// Uppercase type and offer labels use the eyebrow style.
 class TenturaTypeLabel extends StatelessWidget {
   const TenturaTypeLabel(
     this.text, {
@@ -16,7 +16,7 @@ class TenturaTypeLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Text(
       text.toUpperCase(),
-      style: TenturaText.typeLabel(context.tt.textMuted),
+      style: TenturaText.eyebrow(context.tt.textMuted),
     );
   }
 }

@@ -1,9 +1,9 @@
-import 'package:intl/intl.dart';
 import 'package:tentura_root/domain/plan/plan.dart';
 
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/exception/generic_exception.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/util/date_format.dart';
 import 'package:tentura/ui/util/duration_format.dart';
 
 import '../../domain/entity/beacon_plan.dart';
@@ -46,11 +46,11 @@ final class PlanPeople {
 
 /// `HH:mm` in the viewer's zone.
 String planTime(DateTime t, String localeName) =>
-    DateFormat.Hm(localeName).format(t.toLocal());
+    timeFormatHm(t, locale: localeName);
 
 /// Day header of a plan group, e.g. «сб, 12 окт.».
 String planDayLabel(DateTime t, String localeName) =>
-    DateFormat.MMMEd(localeName).format(t.toLocal());
+    formatShortWeekdayDate(t, locale: localeName);
 
 /// Short day + time used in sheets and history (`сб, 12 окт. 10:00`).
 String planDayTime(DateTime t, String localeName) =>
@@ -79,7 +79,7 @@ String planStepWhenLabel({
 }) {
   final loc = l10n.localeName;
   if (startAt != null && endAt != null) {
-    final sameDay = PlanDays.isSameDayLocal(startAt.toLocal(), endAt.toLocal());
+    final sameDay = isSameLocalDay(startAt, endAt);
     return sameDay
         ? '${planDayTime(startAt, loc)} – ${planTime(endAt, loc)}'
         : '${planDayTime(startAt, loc)} – ${planDayTime(endAt, loc)}';
@@ -268,7 +268,7 @@ List<PlanListItem> buildPlanListItems({
       nowPlaced = true;
     }
     if (anchor != null &&
-        (lastDay == null || !PlanDays.isSameDayLocal(lastDay, anchor))) {
+        (lastDay == null || !isSameLocalDay(lastDay, anchor))) {
       items.add(PlanListDay(anchor));
       lastDay = anchor;
     }
@@ -293,8 +293,7 @@ List<PlanListItem> buildPlanEditItems(List<PlanStepSnapshot> steps) {
     endOf: (s) => s.endAt,
   )) {
     final anchor = step.startAt ?? step.endAt;
-    if (anchor != null &&
-        (day == null || !PlanDays.isSameDayLocal(day, anchor))) {
+    if (anchor != null && (day == null || !isSameLocalDay(day, anchor))) {
       if (day != null) items[dayIndex] = PlanEditDay(day, lastAt);
       day = anchor;
       lastAt = anchor;
@@ -303,7 +302,7 @@ List<PlanListItem> buildPlanEditItems(List<PlanStepSnapshot> steps) {
     }
     if (day != null) {
       for (final t in [step.startAt, step.endAt]) {
-        if (t != null && PlanDays.isSameDayLocal(day, t) && t.isAfter(lastAt)) {
+        if (t != null && isSameLocalDay(day, t) && t.isAfter(lastAt)) {
           lastAt = t;
         }
       }
@@ -430,12 +429,3 @@ String planPendingChangeText(
         : l10n.planChangeHandedTo(nameOf(c.toAssigneeId)),
   PlanChangeOp.redescribed || PlanChangeOp.moved => l10n.planChangeRenamed,
 };
-
-/// Helper that compares local calendar days.
-abstract final class PlanDays {
-  static bool isSameDayLocal(DateTime a, DateTime b) {
-    final x = a.toLocal();
-    final y = b.toLocal();
-    return x.year == y.year && x.month == y.month && x.day == y.day;
-  }
-}

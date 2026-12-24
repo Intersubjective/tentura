@@ -27,8 +27,8 @@ class CaughtUpPanel extends StatelessWidget {
 
   static const panelKey = Key('caught-up-panel');
   static const illustrationKey = Key('caught-up-illustration');
-  static const titleKey = Key('caught-up-title');
-  static const detailKey = Key('caught-up-detail');
+  static const titleKey = TenturaEmptyState.titleKey;
+  static const detailKey = TenturaEmptyState.bodyKey;
   static const clearedKey = Key('caught-up-cleared');
 
   /// "You're caught up" — the headline, never a promise about the whole
@@ -55,16 +55,16 @@ class CaughtUpPanel extends StatelessWidget {
       container: true,
       label: label,
       child: ExcludeSemantics(
-        child: Padding(
-          key: panelKey,
-          padding: compact
-              ? EdgeInsets.symmetric(
+        child: compact
+            ? Padding(
+                key: panelKey,
+                padding: EdgeInsets.symmetric(
                   horizontal: tt.rowGap,
                   vertical: tt.tightGap,
-                )
-              : tt.cardPadding,
-          child: compact ? _compact(tt) : _full(tt),
-        ),
+                ),
+                child: _compact(tt),
+              )
+            : _full(tt),
       ),
     );
   }
@@ -72,53 +72,35 @@ class CaughtUpPanel extends StatelessWidget {
   Widget _compact(TenturaTokens tt) => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
-      Icon(Icons.check_circle_outline, size: tt.iconSize, color: tt.good),
+      Icon(Icons.check_circle_outline, size: tt.iconSize, color: tt.textMuted),
       SizedBox(width: tt.iconTextGap),
       Flexible(
         child: Text(
           title,
           key: titleKey,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
           style: TenturaText.bodySmall(tt.textMuted),
         ),
       ),
     ],
   );
 
-  Widget _full(TenturaTokens tt) => Column(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      _CaughtUpIllustration(tt: tt),
-      SizedBox(height: tt.rowGap),
-      Text(
-        title,
-        key: titleKey,
+  Widget _full(TenturaTokens tt) => TenturaEmptyState(
+    key: panelKey,
+    inline: true,
+    icon: Icons.task_alt,
+    iconTone: TenturaTone.good,
+    illustrationBuilder: (glyph) => _CaughtUpIllustration(child: glyph),
+    title: title,
+    body: detail,
+    extraContent: switch (clearedLabel) {
+      final label? => Text(
+        label,
+        key: clearedKey,
         textAlign: TextAlign.center,
-        style: TenturaText.title(tt.text),
+        style: TenturaText.bodySmall(tt.good),
       ),
-      if (detail != null) ...[
-        SizedBox(height: tt.tightGap),
-        // Unclipped and unellipsised: at narrow width and large text scale
-        // this is the block that would otherwise be quietly cut, taking the
-        // count below it with it.
-        Text(
-          detail!,
-          key: detailKey,
-          textAlign: TextAlign.center,
-          style: TenturaText.bodySmall(tt.textMuted),
-        ),
-      ],
-      if (clearedLabel != null) ...[
-        SizedBox(height: tt.tightGap),
-        Text(
-          clearedLabel!,
-          key: clearedKey,
-          textAlign: TextAlign.center,
-          style: TenturaText.bodySmall(tt.good),
-        ),
-      ],
-    ],
+      null => null,
+    },
   );
 }
 
@@ -126,9 +108,9 @@ class CaughtUpPanel extends StatelessWidget {
 /// "good" token, that fades in once — and does not fade at all when the
 /// platform asks for reduced motion.
 class _CaughtUpIllustration extends StatelessWidget {
-  const _CaughtUpIllustration({required this.tt});
+  const _CaughtUpIllustration({required this.child});
 
-  final TenturaTokens tt;
+  final Widget child;
 
   @override
   Widget build(BuildContext context) {
@@ -140,14 +122,8 @@ class _CaughtUpIllustration extends StatelessWidget {
           ? Duration.zero
           : const Duration(milliseconds: 240),
       curve: Curves.easeOut,
-      builder: (context, value, child) =>
-          Opacity(opacity: value, child: child),
-      child: Icon(
-        Icons.task_alt,
-        // Twice a row icon: an illustration, still a token multiple.
-        size: tt.iconSize * 2,
-        color: tt.good,
-      ),
+      builder: (context, value, child) => Opacity(opacity: value, child: child),
+      child: child,
     );
   }
 }

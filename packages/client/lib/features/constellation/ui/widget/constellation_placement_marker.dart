@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../util/constellation_hover.dart';
+
 enum ConstellationPlacementMarkerStatus { notSaved, saving }
 
 /// Cue on a node whose placement write is slow or did not reach the server.
@@ -73,8 +75,16 @@ class _ConstellationPlacementMarkerState
       child: TapRegion(
         onTapOutside: _pinned ? (_) => setState(() => _pinned = false) : null,
         child: MouseRegion(
-          onEnter: (_) => setState(() => _hovered = true),
-          onExit: (_) => setState(() => _hovered = false),
+          onEnter: (event) {
+            if (isConstellationHoverPointer(event.kind)) {
+              setState(() => _hovered = true);
+            }
+          },
+          onExit: (event) {
+            if (isConstellationHoverPointer(event.kind)) {
+              setState(() => _hovered = false);
+            }
+          },
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -209,7 +219,7 @@ class _PlacementPlate extends StatelessWidget {
       decoration: BoxDecoration(
         color: scheme.surface,
         borderRadius: BorderRadius.circular(context.tt.buttonRadius),
-        border: Border.all(color: scheme.outlineVariant),
+        border: Border.all(color: context.fieldColors.labelPlateHairline),
       ),
       child: child,
     );

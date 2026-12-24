@@ -234,34 +234,40 @@ class _RecoverScreenState extends State<RecoverScreen> {
                     SizedBox(height: tt.sectionGap),
                     Row(
                       children: [
-                        TextButton.icon(
-                          onPressed: () async {
-                            final data = await Clipboard.getData(
-                              Clipboard.kTextPlain,
-                            );
-                            final text = data?.text?.trim();
-                            if (text != null && text.isNotEmpty && mounted) {
-                              _seedController.text = text;
-                            }
-                          },
-                          icon: const Icon(Icons.paste_rounded),
-                          label: Text(l10n.buttonPaste),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
+                        Flexible(
                           child: Align(
-                            alignment: Alignment.centerRight,
-                            child: ValueListenableBuilder<TextEditingValue>(
-                              valueListenable: _seedController,
-                              builder: (context, seed, _) => FilledButton(
-                                onPressed: isLoading || seed.text.trim().isEmpty
-                                    ? null
-                                    : () => _recover(_seedController.text),
-                                child: Text(
-                                  l10n.recoverFromSeedAction,
-                                  textAlign: TextAlign.center,
-                                ),
+                            alignment: Alignment.centerLeft,
+                            child: TextButton.icon(
+                              onPressed: () async {
+                                final data = await Clipboard.getData(
+                                  Clipboard.kTextPlain,
+                                );
+                                final text = data?.text?.trim();
+                                if (text != null &&
+                                    text.isNotEmpty &&
+                                    mounted) {
+                                  _seedController.text = text;
+                                }
+                              },
+                              icon: const Icon(Icons.paste_rounded),
+                              label: Text(l10n.buttonPaste),
+                            ),
+                          ),
+                        ),
+                        ValueListenableBuilder<TextEditingValue>(
+                          valueListenable: _seedController,
+                          builder: (context, seed, _) => FilledButton(
+                            style: FilledButton.styleFrom(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: tt.buttonHPaddingCompact,
                               ),
+                            ),
+                            onPressed: isLoading || seed.text.trim().isEmpty
+                                ? null
+                                : () => _recover(_seedController.text),
+                            child: Text(
+                              l10n.recoverFromSeedAction,
+                              textAlign: TextAlign.center,
                             ),
                           ),
                         ),

@@ -194,6 +194,7 @@ final class EmailBrowser {
   Future<Response> send(
     Uri uri, {
     Map<String, List<String>>? fields,
+    String? acceptLanguage,
   }) async {
     expect(uri.origin, fixture.origin);
     return receive(
@@ -202,6 +203,7 @@ final class EmailBrowser {
           fields == null ? 'GET' : 'POST',
           uri,
           headers: {
+            'accept-language': ?acceptLanguage,
             if (_cookies.isNotEmpty)
               'cookie': _cookies.entries
                   .map((c) => '${c.key}=${c.value}')
