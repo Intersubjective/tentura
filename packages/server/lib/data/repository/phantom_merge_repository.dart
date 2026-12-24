@@ -28,6 +28,7 @@ import 'owner_graph_unit_of_work.dart';
 import 'people_tag_capacity.dart';
 import 'phantom_tag_transfer.dart';
 import 'post_lock_repository.dart';
+import 'statement_review_delivery_repository.dart';
 
 // Separate keys and lifetimes, but identical claim, fencing and retry rules.
 enum _Queue {
@@ -1015,6 +1016,7 @@ WHERE id = \$2 AND phantom_id IN (SELECT id FROM reactivated)
         r'SELECT public.trust_project_pair($1, $2)',
         pair,
       );
+      await StatementReviewDeliveryRepository(_database).reconcile(pair);
     }
   }
 

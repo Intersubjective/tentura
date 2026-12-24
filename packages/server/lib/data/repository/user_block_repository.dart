@@ -10,6 +10,7 @@ import 'package:tentura_server/env.dart';
 
 import '../database/tentura_db.dart';
 import 'post_lock_repository.dart';
+import 'statement_review_delivery_repository.dart';
 
 @Injectable(
   as: UserBlockRepositoryPort,
@@ -153,7 +154,12 @@ ON CONFLICT DO NOTHING
         object: vote.read<String>('object'),
       );
     }
+    await _deliverReviews([blockerId, blockedId]);
   }, actorUserId: blockerId);
+
+  /// Hides or shows the pending reviews that a changed block decides.
+  Future<void> _deliverReviews(Iterable<String> userIds) =>
+      StatementReviewDeliveryRepository(_db).reconcile(userIds);
 
   @override
   Future<void> applyWithdrawal({
@@ -236,6 +242,7 @@ WHERE blocker_id = $1 AND blocked_id = $2
       );
       await invalidateWitnessWindowsForPair(_witnessWindow, blockerId, pair);
     }
+    await _deliverReviews([blockerId, ...affectedPairs]);
   }, actorUserId: blockerId);
 
   @override
@@ -290,6 +297,7 @@ ON CONFLICT (blocker_id, blocked_id) DO NOTHING
 ''',
       [blockerId, blockedId],
     );
+    await _deliverReviews([blockerId, blockedId]);
   }, actorUserId: blockerId);
 
   @override
@@ -641,6 +649,7 @@ ON CONFLICT DO NOTHING
           );
           await applyWithdrawal(blockerId: blockerId, blockedId: userId);
         }
+        await _deliverReviews([blockerId, ...batch]);
 
         final done = batch.length == pending.length;
         if (done) {
@@ -748,6 +757,7 @@ SELECT blocked_id FROM inserted
     for (final userId in inserted) {
       await applyWithdrawal(blockerId: blockerId, blockedId: userId);
     }
+    if (inserted.isNotEmpty) await _deliverReviews([blockerId, ...inserted]);
     return inserted.length;
   }
 
@@ -893,6 +903,13 @@ SELECT EXISTS (
           blockedId,
         );
       }
+
+      await _deliverReviews({
+        for (final row in deleted) ...[
+          row.read<String>('blocker_id'),
+          row.read<String>('blocked_id'),
+        ],
+      });
 
       return (
         deletedCount: deleted.length,

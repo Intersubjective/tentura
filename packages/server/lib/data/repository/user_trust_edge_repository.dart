@@ -6,6 +6,7 @@ import 'package:tentura_server/domain/port/user_trust_edge_repository_port.dart'
 import 'package:tentura_server/domain/port/witness_window_port.dart';
 
 import '../database/tentura_db.dart';
+import 'statement_review_delivery_repository.dart';
 
 @Injectable(
   as: UserTrustEdgeRepositoryPort,
@@ -113,6 +114,9 @@ FOR UPDATE
       r'SELECT public.trust_project_pair($1, $2)',
       [subjectUserId, objectUserId],
     );
+    await StatementReviewDeliveryRepository(
+      _db,
+    ).reconcile([subjectUserId, objectUserId]);
   }
 
   Future<int> _voteAmount({

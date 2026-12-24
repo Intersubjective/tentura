@@ -1,0 +1,85 @@
+{
+  "breaks": [
+    {
+      "id": "repository_open_unmapped",
+      "file": "packages/client/lib/features/beacon_lobby/data/repository/beacon_lobby_repository.dart",
+      "mutant": "omit authorId, banned, or readOnlyReason in BeaconLobbyInfo mapping",
+      "tests": ["issue_862_lobby_access_wire_test.dart"]
+    },
+    {
+      "id": "repository_ban_noop",
+      "file": "packages/client/lib/features/beacon_lobby/data/repository/beacon_lobby_repository.dart",
+      "mutant": "return before GBeaconLobbyBanReq",
+      "tests": ["issue_862_lobby_access_wire_test.dart"]
+    },
+    {
+      "id": "entry_cubit_ignore_message_hint",
+      "file": "packages/client/lib/features/beacon_lobby/ui/bloc/beacon_lobby_entry_cubit.dart",
+      "mutant": "remove messageChanges from MergeStream listener setup",
+      "tests": ["beacon_lobby_entry_cubit_test.dart"]
+    },
+    {
+      "id": "entry_cubit_ignore_access_hints",
+      "file": "packages/client/lib/features/beacon_lobby/domain/use_case/beacon_lobby_case.dart",
+      "mutant": "drop forward, inboxItem, beacon, or blockMarkers from accessChanges",
+      "tests": [
+        "beacon_lobby_entry_cubit_test.dart",
+        "beacon_lobby_cubit_test.dart"
+      ]
+    },
+    {
+      "id": "entry_cubit_no_retry",
+      "file": "packages/client/lib/features/beacon_lobby/ui/bloc/beacon_lobby_entry_cubit.dart",
+      "mutant": "skip Timer retry in catch branch",
+      "tests": ["beacon_lobby_entry_cubit_test.dart", "beacon_lobby_view_test.dart"]
+    },
+    {
+      "id": "entry_cubit_no_close_cleanup",
+      "file": "packages/client/lib/features/beacon_lobby/ui/bloc/beacon_lobby_entry_cubit.dart",
+      "mutant": "omit _changes.cancel or _retry?.cancel in close",
+      "tests": ["beacon_lobby_entry_cubit_test.dart"]
+    },
+    {
+      "id": "lobby_cubit_no_overlap_coalesce",
+      "file": "packages/client/lib/features/beacon_lobby/ui/bloc/beacon_lobby_cubit.dart",
+      "mutant": "drop _refreshAgain do-while loop",
+      "tests": ["beacon_lobby_cubit_test.dart"]
+    },
+    {
+      "id": "confirm_ban_already_removed",
+      "file": "packages/client/lib/features/beacon_lobby/ui/widget/beacon_lobby_chat.dart",
+      "mutant": "remove isBanned guard in _confirmBan",
+      "tests": ["beacon_lobby_view_test.dart"]
+    },
+    {
+      "id": "entry_row_prominent_no_tap",
+      "file": "packages/client/lib/features/beacon_lobby/ui/widget/beacon_lobby_entry_row.dart",
+      "mutant": "onTap: () {} on _EntryCard",
+      "tests": ["beacon_lobby_entry_row_card_test.dart"]
+    },
+    {
+      "id": "chat_retry_noop",
+      "file": "packages/client/lib/features/beacon_lobby/ui/widget/beacon_lobby_chat.dart",
+      "mutant": "onRetry: () {} on ScreenLoadErrorPanel",
+      "tests": ["beacon_lobby_view_test.dart"]
+    },
+    {
+      "id": "entry_count_line_swap",
+      "file": "packages/client/lib/features/beacon_lobby/ui/widget/beacon_lobby_entry_row.dart",
+      "mutant": "use messageCount in unread branch of _CountLine",
+      "tests": ["beacon_lobby_entry_row_card_test.dart"]
+    },
+    {
+      "id": "entry_row_no_reload_after_open",
+      "file": "packages/client/lib/features/beacon_lobby/ui/widget/beacon_lobby_entry_row.dart",
+      "mutant": "omit load() after openBeaconLobby in open()",
+      "tests": ["beacon_lobby_entry_row_card_test.dart"]
+    },
+    {
+      "id": "lobby_screen_empty_title",
+      "file": "packages/client/lib/features/beacon_lobby/ui/screen/beacon_lobby_screen.dart",
+      "mutant": "title: const Text('') in TenturaTopBar",
+      "tests": ["beacon_lobby_view_test.dart", "questions_back_nav_test.dart"]
+    }
+  ]
+}

@@ -1,10 +1,13 @@
 import 'package:drift_postgres/drift_postgres.dart';
 import 'package:injectable/injectable.dart';
 
+import 'package:tentura_server/domain/attention/attention_models.dart';
 import 'package:tentura_server/domain/entity/inbox_item_entity.dart';
 import 'package:tentura_server/domain/port/inbox_repository_port.dart';
 
+import '../database/query_row_timestamp.dart';
 import '../database/tentura_db.dart';
+import 'statement_review_delivery_repository.dart';
 
 @Injectable(
   as: InboxRepositoryPort,
@@ -16,12 +19,53 @@ class InboxRepository implements InboxRepositoryPort {
 
   final TenturaDb _database;
 
+  /// Forwarded Requests and, outside a [context], pending statement reviews.
   @override
   Future<List<InboxItemEntity>> fetchByUserId(
     String userId, {
     String? context,
     int limit = 50,
     int offset = 0,
+  }) async {
+    if (context != null) {
+      return _fetchRequests(userId, context, limit: limit, offset: offset);
+    }
+    // Either kind can fill the whole page, so merge before skipping to it.
+    final items = [
+      ...await _fetchReviews(userId),
+      ...await _fetchRequests(userId, null, limit: offset + limit, offset: 0),
+    ]..sort((a, b) => b.latestForwardAt.compareTo(a.latestForwardAt));
+    return items.skip(offset).take(limit).toList();
+  }
+
+  Future<List<InboxItemEntity>> _fetchReviews(String userId) async {
+    await StatementReviewDeliveryRepository(_database).reconcile([userId]);
+    final rows = await _database
+        .customSelect(
+          '''
+SELECT (visible.receipt).target_entity_id AS revision_id,
+       (visible.receipt).created_at AS created_at
+FROM public.visible_attention_receipts(\$1) visible
+WHERE (visible.receipt).presentation_key = '$kStatementReviewPresentationKey'
+''',
+          variables: [Variable<String>(userId)],
+        )
+        .get();
+    return [
+      for (final row in rows)
+        InboxItemEntity(
+          userId: userId,
+          reviewRevisionId: row.read<String>('revision_id'),
+          latestForwardAt: readRowTimestamp(row, 'created_at')!,
+        ),
+    ];
+  }
+
+  Future<List<InboxItemEntity>> _fetchRequests(
+    String userId,
+    String? context, {
+    required int limit,
+    required int offset,
   }) => _database.managers.inboxItems
       .filter(
         context == null

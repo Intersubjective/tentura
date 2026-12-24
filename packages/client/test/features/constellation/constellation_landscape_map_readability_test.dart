@@ -8,30 +8,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
-import 'package:tentura/domain/entity/profile.dart';
-import 'package:tentura/features/constellation/data/repository/constellation_repository.dart';
-import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
 import 'package:tentura/features/constellation/ui/screen/constellation_screen.dart';
 import 'package:tentura/features/constellation/ui/util/constellation_presentation_frame.dart'
     show kConstellationDistrictMarkerDiameter;
-import 'package:tentura/features/home/ui/bloc/home_tab_reselect_cubit.dart';
 import 'package:tentura/features/home/ui/widget/home_bottom_navigation_bar.dart';
-import 'package:tentura/features/home/ui/widget/home_nav_destinations.dart';
-import 'package:tentura/features/home/ui/widget/home_rail_layout.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
-import 'package:tentura/ui/navigation/home_tab.dart';
 import 'package:tentura/ui/test_ids.dart';
 
 import '../../support/constellation_field_wire_fixture.dart';
-import '../../support/constellation_store_fixture.dart';
 import '../../support/phone_surface.dart';
-import '../../support/remote_wire_harness.dart';
 import '../../support/typography_expectations.dart';
-import 'fixtures/constellation_reference_fixture.dart'
-    show pumpConstellationBody;
+import 'fixtures/field_caption_screen.dart';
+import 'fixtures/field_caption_zoom.dart';
 
 const _landscape = Size(667, 375);
-const _viewer = Profile(id: 'bob', displayName: 'Боб');
+const _viewer = captionViewer;
 
 // A saved neighborhood, not an extreme placement range: two nearby columns
 // with four people each. No coincident pins or distant outlier require overview.
@@ -79,89 +70,7 @@ Future<void> _withOpenField(
   WidgetTester tester,
   Size surface,
   FutureOr<void> Function() check,
-) async {
-  tester.view
-    ..devicePixelRatio = 1
-    ..physicalSize = surface;
-  addTearDown(tester.view.resetDevicePixelRatio);
-  addTearDown(tester.view.resetPhysicalSize);
-  final fieldTab = HomeTabSpec.forTab(HomeTab.constellation).index;
-  await withRemoteWire(
-    {'ConstellationFieldFetch': _wireField()},
-    [],
-    (remote) async {
-      final store = ConstellationStoreFixture(
-        ConstellationRepository(remote),
-        accountId: _viewer.id,
-      );
-      final cubit = store.createCubit(viewer: _viewer);
-      try {
-        final loaded = cubit.stream.firstWhere(
-          (state) => state.status is StateIsSuccess,
-        );
-        unawaited(cubit.load());
-        await tester.runAsync(
-          () => loaded.timeout(const Duration(seconds: 10)),
-        );
-        await pumpConstellationBody(
-          tester,
-          cubit,
-          size: surface,
-          stabilizeFieldChrome: false,
-          wrapBody: (_) => Builder(
-            builder: (context) {
-              final screen = BlocProvider(
-                create: (_) => HomeTabReselectCubit(),
-                child: const ConstellationScreen(),
-              );
-              // Match HomeScreen's breakpoint and content constraints without
-              // mounting the unrelated Home tab routes.
-              if (context.windowClass != WindowClass.compact) {
-                return Material(
-                  color: context.tt.frame,
-                  child: HomeRailLayout(
-                    selectedTabIndex: fieldTab,
-                    onTabSelected: (_) {},
-                    badged: false,
-                    child: Scaffold(
-                      resizeToAvoidBottomInset: false,
-                      body: screen,
-                    ),
-                  ),
-                );
-              }
-              return HomeRailLayout.compact(
-                bottomBar: HomeBottomNavigationBar(
-                  selectedIndex: HomeTabSpec.destinationIndexFor(fieldTab),
-                  onDestinationSelected: (_) {},
-                  destinations: [
-                    for (final d in homeNavDestinations(
-                      L10n.of(context)!,
-                      badged: false,
-                    ))
-                      HomeNavDestination(
-                        icon: d.icon,
-                        selectedIcon: d.selectedIcon,
-                        label: d.label,
-                      ),
-                  ],
-                ),
-                child: screen,
-              );
-            },
-          ),
-        );
-        await tester.pumpAndSettle();
-        await check();
-      } finally {
-        await tester.pumpWidget(const SizedBox.shrink());
-        await tester.pump();
-        await cubit.close();
-        await tester.pump();
-      }
-    },
-  );
-}
+) => withCaptionScreen(tester, surface, _wireField(), (_) => check());
 
 Finder get _field => find.byType(ConstellationScreen);
 
@@ -176,6 +85,30 @@ bool _isFullyReadable(WidgetTester tester, Finder text, Rect bounds) =>
 
 void main() {
   setUpAll(loadBundledBodyFont);
+
+  testWidgets(
+    'landscape contact names remain fully readable after zooming out and back',
+    (tester) async {
+      await withCaptionScreen(tester, _landscape, _wireField(), (cubit) async {
+        Set<String> readable() => {
+          for (final (name, _, _) in _contacts.values)
+            if (_isFullyReadable(
+              tester,
+              find.descendant(of: _field, matching: find.text(name)),
+              _mapBounds(tester),
+            ))
+              name,
+        };
+        final names = readable();
+        expect(
+          names.length,
+          greaterThanOrEqualTo((_contacts.length / 2).ceil()),
+        );
+        await zoomRoundTrip(tester, cubit);
+        expect(readable(), names);
+      });
+    },
+  );
 
   const surfaces = {
     'Phone landscape (667×375)': _landscape,

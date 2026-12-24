@@ -184,6 +184,12 @@ DECLARED_MARKER = re.compile(r"^.*affected-tests-input.*$", re.M)
 # A string naming a Dart file under a bin/ directory (`bin/tentura.dart`,
 # `../bin/tentura.dart`, `$root/bin/utils/x.dart`): it runs the program.
 BIN_PATH = re.compile(r"(?:^|[/}])bin/[^'\"]+\.dart$")
+# `bin/$entrypoint` names a program without a literal `.dart` suffix.
+BIN_INTERP = re.compile(r"(?:^|[/}])bin/(?:\\)?\$\w+")
+# p.join(root, 'bin', 'tentura.dart') or p.join('$root/bin', 'tentura.dart').
+BIN_JOIN_DIR = re.compile(r"(?:^|[/}'\"])\$?[\w.{}]*/bin$")
+# bash -c 'dart run bin/tentura.dart' and similar one-liners.
+DART_RUN_BIN = re.compile(r"\bdart\s+run\s+\S*bin/\S+\.dart\b")
 ASSETS_COMPONENT = re.compile(r"(?:^|[/}]|\$\w+/?)(assets(?:/|$))")
 ARB_READER = re.compile(r"\.arb\b|l10n/app_")
 L10N_SUBTYPE = re.compile(r"\b(?:implements|extends)\s+L10n\b")
@@ -408,9 +414,7 @@ class Graph:
                 continue
             text = self.text(f)
             literals = [_normalise(lit) for lit in STRING.findall(self.code(f))]
-            runs_program = any(BIN_PATH.search(lit) for lit in literals) or (
-                "bin" in literals and not programs.isdisjoint(literals)
-            )
+            runs_program = _runs_package_program(literals, programs)
             if runs_program or any(n in text for n in names):
                 out.add(f)
         return out
@@ -444,6 +448,8 @@ class Graph:
         path = raw[:-1] if raw.endswith("/") else raw
         if not path or path.startswith("/") or os.path.normpath(path) != path or path == ".":
             return "", "not a canonical repo-relative path"
+        if _wildcard_component(path):
+            return "", "wildcard path"
         target = root / path
         if not target.exists() and not target.is_symlink():
             return "", "missing"
@@ -668,6 +674,24 @@ def _normalise(literal: str) -> str:
     return "/".join(parts) if parts else literal
 
 
+def _wildcard_component(path: str) -> bool:
+    """Whether [path] names a glob (git ls-files `assets/**/*.md`, ...)."""
+    return any("*" in part or "?" in part or "[" in part for part in path.split("/"))
+
+
+def _runs_package_program(literals: list[str], programs: set[str]) -> bool:
+    """Whether string literals of a file launch a Dart program under bin/."""
+    if any(BIN_PATH.search(lit) for lit in literals):
+        return True
+    if any(BIN_INTERP.search(lit) for lit in literals):
+        return True
+    if any(DART_RUN_BIN.search(lit) for lit in literals):
+        return True
+    if any(BIN_JOIN_DIR.search(lit) for lit in literals) and not programs.isdisjoint(literals):
+        return True
+    return "bin" in literals and not programs.isdisjoint(literals)
+
+
 def _leaf(entry: str) -> str:
     """The last path component of a declared entry (`agent_guide`)."""
     return os.path.basename(entry.rstrip("/"))
@@ -683,7 +707,7 @@ def _spells_or_leaves(tail: str, rel: list[str]) -> bool:
         if n >= len(parts) or parts[n] == "":
             return False
         got = parts[n]
-        if "$" in got:
+        if "$" in got or "*" in got or "?" in got or "[" in got:
             return False
         if got != want:
             # Diverges at a literal component: a sibling, unless the

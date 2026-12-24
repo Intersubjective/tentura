@@ -9,6 +9,7 @@ import 'package:tentura/features/beacon_lobby/domain/entity/beacon_lobby.dart';
 import 'package:tentura/features/beacon_lobby/domain/use_case/beacon_lobby_case.dart';
 import 'package:tentura/features/beacon_lobby/ui/widget/beacon_lobby_entry_row.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/navigation/app_navigator.dart';
 
 import '../../support/fake_app_navigator.dart';
 import '../../support/phone_surface.dart';
@@ -42,6 +43,7 @@ Future<void> _pumpRow(
   WidgetTester tester,
   BeaconLobbyCase lobbyCase, {
   bool isAuthor = false,
+  bool prominent = false,
   Locale locale = const Locale('en'),
 }) async {
   GetIt.I.registerSingleton<BeaconLobbyCase>(lobbyCase);
@@ -52,7 +54,11 @@ Future<void> _pumpRow(
       localizationsDelegates: L10n.localizationsDelegates,
       supportedLocales: L10n.supportedLocales,
       home: Scaffold(
-        body: BeaconLobbyEntryRow(beaconId: _requestId, isAuthor: isAuthor),
+        body: BeaconLobbyEntryRow(
+          beaconId: _requestId,
+          isAuthor: isAuthor,
+          prominent: prominent,
+        ),
       ),
     ),
   );
@@ -165,6 +171,107 @@ void main() {
           expect(tester.takeException(), isNull);
         });
       },
+    );
+  }
+
+  testWidgets('prominent card with messages opens Questions', (tester) async {
+    final navigator = registerFakeAppNavigator();
+    final port = FakeLobbyPort(viewerId: 'viewer')
+      ..accessAnswer = const BeaconLobbyAccess(
+        canRead: true,
+        canPost: true,
+        messageCount: 4,
+      );
+    await _pumpRow(
+      tester,
+      lobbyCaseFor(port, sync),
+      prominent: true,
+    );
+    await tester.tap(find.byKey(BeaconLobbyEntryRow.entryKey));
+    await tester.pumpAndSettle();
+    expect(navigator.intents, [
+      const NavIntent('openBeaconLobby', {'beaconId': _requestId}),
+    ]);
+  });
+
+  testWidgets('prominent card shows unread count in the count line, not total',
+      (tester) async {
+    final port = FakeLobbyPort(viewerId: 'viewer')
+      ..accessAnswer = const BeaconLobbyAccess(
+        canRead: true,
+        canPost: true,
+        messageCount: 9,
+        unreadCount: 2,
+      );
+    await _pumpRow(
+      tester,
+      lobbyCaseFor(port, sync),
+      prominent: true,
+    );
+    expect(find.text('2 new'), findsOneWidget);
+    expect(find.text('9 messages'), findsNothing);
+  });
+
+  testWidgets('returning from Questions reloads the entry counts', (
+    tester,
+  ) async {
+    final port = FakeLobbyPort(viewerId: 'viewer')
+      ..accessAnswer = const BeaconLobbyAccess(
+        canRead: true,
+        canPost: true,
+        messageCount: 2,
+      );
+    final navigator = _ReloadNavigator(port);
+    if (GetIt.I.isRegistered<AppNavigator>()) {
+      await GetIt.I.unregister<AppNavigator>();
+    }
+    GetIt.I
+      ..registerSingleton<AppNavigator>(navigator)
+      ..registerSingleton<BeaconLobbyCase>(lobbyCaseFor(port, sync));
+    addTearDown(() async {
+      if (GetIt.I.isRegistered<AppNavigator>(instance: navigator)) {
+        await GetIt.I.unregister<AppNavigator>(instance: navigator);
+      }
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: TenturaTheme.light(),
+        localizationsDelegates: L10n.localizationsDelegates,
+        supportedLocales: L10n.supportedLocales,
+        home: const Scaffold(
+          body: BeaconLobbyEntryRow(beaconId: _requestId, prominent: true),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final l10n = lookupL10n(const Locale('en'));
+    expect(find.text(l10n.beaconLobbyEntryCount(2)), findsOneWidget);
+    final accessReads = port.calls.where((c) => c == 'access').length;
+    await tester.tap(find.byKey(BeaconLobbyEntryRow.entryKey));
+    await tester.pumpAndSettle();
+    expect(port.messageCount, 6);
+    expect(
+      port.calls.where((c) => c == 'access').length,
+      greaterThan(accessReads),
+    );
+    expect(find.text(l10n.beaconLobbyEntryCount(6)), findsOneWidget);
+  });
+}
+
+/// Simulates returning from Questions with a higher server count.
+final class _ReloadNavigator extends FakeAppNavigator {
+  _ReloadNavigator(this.port);
+
+  final FakeLobbyPort port;
+
+  @override
+  Future<void> openBeaconLobby(String beaconId) async {
+    await super.openBeaconLobby(beaconId);
+    port.messageCount = 6;
+    port.accessAnswer = const BeaconLobbyAccess(
+      canRead: true,
+      canPost: true,
+      messageCount: 6,
     );
   }
 }

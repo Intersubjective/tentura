@@ -69,6 +69,7 @@ import 'table/beacon_room_states.dart';
 import 'table/beacon_stewards.dart';
 import 'table/complaints.dart';
 import 'table/fcm_tokens.dart';
+import 'table/feedback_prompt_tables.dart';
 import 'table/field_content_documents.dart';
 import 'table/images.dart';
 import 'table/image_object_gcs.dart';
@@ -136,6 +137,8 @@ part 'tentura_db.g.dart';
     AttributedStatements,
     StatementRevisions,
     StatementReservations,
+    FeedbackPrompts,
+    FeedbackPromptActions,
     StatementDecisions,
     StatementDocuments,
     StatementResponses,

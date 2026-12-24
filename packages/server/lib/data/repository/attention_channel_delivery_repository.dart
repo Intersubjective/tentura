@@ -11,6 +11,7 @@ import 'package:tentura_server/domain/entity/notification_priority.dart';
 import 'package:tentura_server/domain/port/attention_channel_delivery_port.dart';
 
 import '../database/tentura_db.dart';
+import 'statement_review_delivery_repository.dart';
 
 @Singleton(as: AttentionChannelDeliveryPort)
 class AttentionChannelDeliveryRepository
@@ -75,7 +76,11 @@ RETURNING job.id, job.payload::text AS payload''',
           payload['presentationPayload'] is! Map) {
         // Rewritten by the pre-m0317 erasure trigger: it can never be
         // delivered, so end it here instead of failing the whole batch.
-        await _deadLetterUndeliverable(id: id, workerId: workerId);
+        await _deadLetterUndeliverable(
+          id: id,
+          workerId: workerId,
+          reason: 'payload has no presentation identity',
+        );
         continue;
       }
       jobs.add(AttentionChannelDelivery(id: id, decision: _decision(payload)));
@@ -86,15 +91,36 @@ RETURNING job.id, job.payload::text AS payload''',
   Future<void> _deadLetterUndeliverable({
     required String id,
     required String workerId,
+    required String reason,
   }) => _database.customStatement(
     r'''
 UPDATE public.attention_channel_delivery
 SET status = 'dead', dead_lettered_at = now(),
-    last_error = 'payload has no presentation identity',
+    last_error = $3,
     lease_owner = NULL, lease_until = NULL
 WHERE id = $1 AND status = 'leased' AND lease_owner = $2''',
-    [id, workerId],
+    [id, workerId, reason],
   );
+
+  @override
+  Future<bool> authorizeSend({
+    required AttentionChannelDelivery job,
+    required String workerId,
+  }) async {
+    final decision = job.decision;
+    if (decision.presentationKey != kStatementReviewPresentationKey) {
+      return true;
+    }
+    final reviews = StatementReviewDeliveryRepository(_database);
+    await reviews.reconcile([decision.recipientId]);
+    if (await reviews.isShown(decision.receiptId)) return true;
+    await _deadLetterUndeliverable(
+      id: job.id,
+      workerId: workerId,
+      reason: 'review is no longer available to its recipient',
+    );
+    return false;
+  }
 
   @override
   Future<void> markDelivered({required String id, required String workerId}) =>

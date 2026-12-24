@@ -38,13 +38,7 @@ Future<void> main() => registerGrantTests('plan_history', (fixture) {
     'history defaults to fifty and returns at most one hundred revisions per page',
     () async {
       final room = await PlanRoom.create(fixture());
-      // Rotate real editors to stay within the per-person edit quota.
-      for (var seq = 2; seq <= 101; seq += 20) {
-        final editor = await room.offer.volunteer('Editor $seq', admit: true);
-        for (var i = seq; i < seq + 20; i++) {
-          await room.save(i, actor: editor);
-        }
-      }
+      await room.insertRevisionsBulk(fromSeq: 2, toSeq: 101);
       final reader = await room.viewer(room.author);
       for (final limit in [null, 100]) {
         final page = await reader.history(room.id, limit: limit);

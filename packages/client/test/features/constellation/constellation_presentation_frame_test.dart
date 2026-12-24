@@ -54,6 +54,57 @@ void main() {
   }
 
   group('computeConstellationPresentationFrame', () {
+    test(
+      'fitted and free overview use available slots and omit blocked names',
+      () {
+        // Small dots block each immediate slot around both people. The first
+        // still has a clear row above. The second has no room even there.
+        final people = [
+          for (final (id, x) in [('open', 100.0), ('blocked', 300.0)]) ...[
+            node(id: id, centre: Offset(x, 200), bodyDiameter: 10, priority: 1),
+            for (final offset in [
+              const Offset(0, -16),
+              const Offset(0, 16),
+              const Offset(-50, 0),
+              const Offset(50, 0),
+              if (id == 'blocked') ...[
+                const Offset(0, -36),
+                const Offset(0, 36),
+              ],
+            ])
+              node(
+                id: '$id:$offset',
+                centre: Offset(x, 200) + offset,
+                bodyDiameter: 5,
+                labelCandidate: false,
+              ),
+          ],
+        ];
+        ConstellationPresentationFrame layout({Rect? fitted}) =>
+            computeConstellationPresentationFrame(
+              snapshot: snapshot,
+              cameraRevision: 1,
+              detail: ConstellationDetailLevel.overview,
+              viewport: viewport,
+              fittedViewport: fitted,
+              nodesInPaintOrder: people,
+              chips: const [],
+              gap: gap,
+              minTarget: minTarget,
+              rtl: false,
+            );
+        final fit = layout(fitted: Offset.zero & viewport);
+        final free = layout();
+        for (final frame in [fit, free]) {
+          expect(frame.forcedLabels, isEmpty);
+          expect(frame.labels.keys, unorderedEquals(['open']));
+          for (final marker in frame.bodies.values) {
+            expect(frame.labels['open']!.overlaps(marker), isFalse);
+          }
+        }
+      },
+    );
+
     test('two distant nodes place labels below', () {
       final frame = compute(
         nodes: [

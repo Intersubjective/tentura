@@ -21,6 +21,7 @@ import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
 import '../../support/typography_expectations.dart';
+import 'fixtures/field_caption_zoom.dart';
 
 const _tag = PersonTag(
   id: 'T-qa',
@@ -61,7 +62,7 @@ Map<String, dynamic> _peer(String id) => {
   'bondContexts': <dynamic>[],
 };
 
-Map<String, dynamic> _fieldResponse() {
+Map<String, dynamic> _fieldResponse({bool spacedRows = false}) {
   const loadedAt = '2026-11-19T12:00:00.000Z';
   final contacts = _anchors.keys.where((id) => id != 'ego').toList();
   return {
@@ -96,7 +97,7 @@ Map<String, dynamic> _fieldResponse() {
               'targetKind': 'PERSON',
               'targetId': key,
               'xUnits': value.$1,
-              'yUnits': value.$2,
+              'yUnits': spacedRows ? value.$2 * 5 : value.$2,
               'coordinateSpaceVersion': 1,
               'revision': '1',
               'placedAt': loadedAt,
@@ -113,8 +114,7 @@ Map<String, dynamic> _fieldResponse() {
   };
 }
 
-Map<String, dynamic> _savedTagResponse() {
-  final point = _tagScenePoint;
+Map<String, dynamic> _savedTagResponse(Offset point) {
   final units = constellationPointToV1Anchor((x: point.dx, y: point.dy));
   return {
     '__typename': 'query_root',
@@ -147,6 +147,8 @@ Future<void> _withField(
   Size size,
   Future<void> Function(ConstellationCubit cubit) run, {
   bool restoreSavedTag = false,
+  Offset? savedPoint,
+  bool spacedRows = false,
   List<PersonTagMembers>? memberList,
 }) async {
   if (size == kPhoneSurface) await usePhoneSurface(tester);
@@ -155,8 +157,11 @@ Future<void> _withField(
   final sent = <WireSent>[];
   await withRemoteWire(
     {
-      'ConstellationFieldFetch': _fieldResponse(),
-      if (restoreSavedTag) 'ConstellationTagMagnets': _savedTagResponse(),
+      'ConstellationFieldFetch': _fieldResponse(spacedRows: spacedRows),
+      if (restoreSavedTag)
+        'ConstellationTagMagnets': _savedTagResponse(
+          savedPoint ?? _tagScenePoint,
+        ),
     },
     sent,
     (remote) async {
@@ -304,6 +309,63 @@ void main() {
   setUpAll(loadBundledBodyFont);
 
   testWidgets(
+    'placed phone tag stays at the same map edge after zooming out and back',
+    (tester) async {
+      await _withField(
+        tester,
+        kPhoneSurface,
+        (cubit) async {
+          // A mouse keeps placed tags visible even if the fit lands in overview.
+          final mouse = await tester.createGesture(
+            kind: PointerDeviceKind.mouse,
+          );
+          await mouse.addPointer(
+            location: tester.getCenter(find.byType(Scaffold)),
+          );
+          addTearDown(mouse.removePointer);
+          await _settle(tester);
+          final map = Offset.zero & tester.getSize(_magnetLayer);
+          Rect visibleChip() {
+            expect(_visibleMagnetLabel, findsOneWidget);
+            final rect = _controlRect(tester);
+            expect(rect.isEmpty, isFalse);
+            expect(_inside(rect, map), isTrue, reason: '$rect outside $map');
+            return rect;
+          }
+
+          Future<void> checkPlacement() async {
+            final first = visibleChip();
+            expect(first.left, lessThan(kMinInteractiveDimension));
+            final names = captionKeys(tester);
+            await zoomRoundTrip(tester, cubit);
+            final returned = visibleChip();
+            expect(
+              (returned.topLeft - first.topLeft).distance,
+              lessThanOrEqualTo(1),
+              reason: 'Tag moved from $first to $returned at the same camera',
+            );
+            expect(
+              (returned.bottomRight - first.bottomRight).distance,
+              lessThanOrEqualTo(1),
+            );
+            expect(captionKeys(tester), names);
+          }
+
+          // Check the cold fit first, then the explicit fit with the tag
+          // measured and a neighbouring name competing for the edge slot.
+          await checkPlacement();
+          await _tapFitAll(tester);
+          expect(captionKeys(tester), isNotEmpty);
+          await checkPlacement();
+        },
+        spacedRows: true,
+        restoreSavedTag: true,
+        savedPoint: _tagScenePoint - const Offset(0, 180),
+      );
+    },
+  );
+
+  testWidgets(
     'Show whole field frames a placed tag chip and every node on desktop and phone',
     (tester) async {
       await _withField(tester, const Size(1280, 800), (cubit) async {
@@ -429,7 +491,7 @@ void main() {
   );
 
   testWidgets(
-    'Field tag and magnet labels follow the node zoom threshold only for touch input',
+    'touch overview hides tag names but keeps readable person captions',
     (tester) async {
       await _withField(
         tester,
@@ -481,12 +543,16 @@ void main() {
           expectReadableLabels();
 
           await zoomTo(overview);
-          expect(nodeLabel, findsNothing);
+          final peopleFromNear = captionKeys(tester);
+          expect(peopleFromNear, isNotEmpty);
           final overviewFromNear = mountedMapLabels();
 
+          await zoomTo(kConstellationBareDetailScale - 0.01);
+          expect(nodeLabel, findsNothing);
+          expect(captionKeys(tester), isEmpty);
           await zoomTo(overview - 0.05);
           await zoomTo(overview);
-          expect(nodeLabel, findsNothing);
+          expect(captionKeys(tester), peopleFromNear);
           final overviewFromFar = mountedMapLabels();
 
           await zoomTo(detail);
@@ -509,16 +575,17 @@ void main() {
           await frameAt(detail);
           expectReadableLabels();
           await zoomTo(overview);
-          expect(nodeLabel, findsNothing);
+          expect(captionKeys(tester), isNotEmpty);
           expectReadableLabels();
+          await zoomTo(kConstellationBareDetailScale - 0.01);
+          expect(nodeLabel, findsNothing);
           expect(tester.takeException(), isNull);
 
           expect(
             {'zoomed out': overviewFromNear, 'zoomed in': overviewFromFar},
             {'zoomed out': <String>{}, 'zoomed in': <String>{}},
             reason:
-                'Touch overview hides both map captions at the same '
-                'scale that hides the node name, from either direction.',
+                'Touch overview hides both tag labels from either direction.',
           );
         },
         restoreSavedTag: true,

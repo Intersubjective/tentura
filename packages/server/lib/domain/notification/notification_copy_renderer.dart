@@ -170,6 +170,16 @@ class NotificationCopyRenderer {
       );
     }
 
+    if (presentationKey == kStatementReviewPresentationKey) {
+      return NotificationCopy(
+        headline: t('Ready for review', 'Ждёт проверки'),
+        sentence: t(
+          'Something in Activity is waiting for your review',
+          'В «Активности» кое-что ждёт вашей проверки',
+        ),
+      );
+    }
+
     final bookmarkOnly = presentationKey == 'closure_opened_bookmark_only';
     final type = bookmarkOnly
         ? AttentionEventType.closureOpened
@@ -749,6 +759,7 @@ class NotificationCopyRenderer {
       key == 'closure_opened_bookmark_only' ||
       key == kRequestForwardLapsedPresentationKey ||
       key == kRequestForwardOfferedPresentationKey ||
+      key == kStatementReviewPresentationKey ||
       AttentionEventType.values.any((type) => _snake(type.name) == key);
 
   static AttentionEventType _eventTypeOf(String key) {
