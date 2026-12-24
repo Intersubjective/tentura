@@ -1062,7 +1062,6 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
         const TenturaHairlineDivider(),
         SizedBox(height: tt.rowGap),
         SizedBox(
-          height: tt.buttonHeight,
           width: double.infinity,
           child: onInvites
               ? BlocSelector<ForwardCubit, ForwardState, bool>(
