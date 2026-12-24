@@ -521,10 +521,15 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
   }
 
   Future<void> _exitFlow() async {
-    final forward = _forwardCubit?.state;
+    final forward = _forwardCubit;
+    final state = forward?.state;
+    // The picker applies the preselection only once its people load.
+    final selectedIds = state != null && state.candidatesLoad.isLoaded
+        ? state.selectedIds
+        : forward?.initialSelectedIds ?? widget.initialRecipientIds;
     widget.onRecipientsChanged?.call(
-      {...(forward?.selectedIds ?? widget.initialRecipientIds)},
-      {...(forward?.perRecipientNotes ?? widget.initialNotes)},
+      {...selectedIds},
+      {...(state?.perRecipientNotes ?? widget.initialNotes)},
     );
     // PopScope.canPop is false, so maybePop re-enters _leaveForm. Pop
     // bypasses that guard; isFirst ignores PopScope for the deep-link case.
