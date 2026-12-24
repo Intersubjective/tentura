@@ -887,6 +887,7 @@ class SinceSnapshotTest(unittest.TestCase):
         bwrap = shutil.which("bwrap")
         if bwrap:
             mount = [bwrap, "--die-with-parent", "--bind", "/", "/",
+                     "--dev-bind", "/dev", "/dev",
                      "--ro-bind", str(git_dir), str(git_dir), "--"]
             probe = subprocess.run(
                 [*mount, sys.executable, "-c",
@@ -1208,6 +1209,24 @@ class AssetInputsTest(unittest.TestCase):
             self.names(sel), ["guide_files_test.dart", "router_test.dart", "topic_test.dart"]
         )
 
+    def test_git_ls_files_glob_pattern_selects_the_whole_package(self):
+        files = dict(ASSET_FILES)
+        files[f"{SERVER}/test/glob_reader_test.dart"] = (
+            "import 'dart:io';\n"
+            "final _ = Process.run('git', ['ls-files', 'assets/**/*.md']);\n"
+        )
+        sel = self.select(files, f"{SERVER}/assets/guide/en/a.md")
+        self.assertEqual(sel.fallbacks, ["assets/guide/en/a.md"])
+
+    def test_wildcard_asset_declaration_selects_the_whole_package(self):
+        files = dict(ASSET_FILES)
+        files[ASSET_READER] = (
+            "// affected-tests-input: packages/server/assets/**/*.md\n"
+            "import 'dart:io';\nfinal d = Directory('assets/guide/');\n"
+        )
+        sel = self.select(files, f"{SERVER}/assets/guide/en/a.md")
+        self.assertEqual(sel.fallbacks, ["assets/guide/en/a.md"])
+
     def test_undeclared_asset_selects_the_whole_package(self):
         sel = self.select(
             ASSET_FILES, f"{SERVER}/assets/guide/en/a.md", f"{SERVER}/assets/logo.png"
@@ -1340,10 +1359,16 @@ class AssetInputsTest(unittest.TestCase):
             "Process.run('dart', [Platform.script.resolve('../bin/server.dart').path])",
             "Process.run('dart', [p.join(root, 'bin', 'server.dart')])",
             "Process.run('dart', ['run', 'bin/utils/tool.dart'])",
+            "Process.run('dart', [p.join(root, 'bin', 'tentura.dart')])",
+            r"Process.run('dart', ['run', 'bin/\$entrypoint'])",
+            "Process.run('bash', ['-c', 'dart run bin/tentura.dart'])",
         ):
             with self.subTest(launch=launch):
                 files = dict(ASSET_FILES)
                 files[f"{SERVER}/bin/server.dart"] = (
+                    "import 'package:tentura_server/router.dart';\n"
+                )
+                files[f"{SERVER}/bin/tentura.dart"] = (
                     "import 'package:tentura_server/router.dart';\n"
                 )
                 files[f"{SERVER}/test/process_test.dart"] = (
