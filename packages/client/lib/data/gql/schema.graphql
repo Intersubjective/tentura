@@ -4189,7 +4189,7 @@ type mutation_root {
   inviteSeedPromptAnswer(slugs: [String!], subjectId: String!): Boolean!
   inviteSeedPromptSkip(subjectId: String!): Boolean!
   meritrankInit(forceCalculate: Boolean): Int!
-  notificationPreferencesUpdate(clearQuietHours: Boolean, clearSnooze: Boolean, emailCategories: [String!], emailDigest: String, locale: String, lockScreenSafe: Boolean, mutedInAppEventClasses: [String!], pushCategories: [String!], quietHoursEnd: Int, quietHoursStart: Int, snoozeUntil: String, tzOffsetMinutes: Int): v2_NotificationPreferences!
+  notificationPreferencesUpdate(clearQuietHours: Boolean, clearSnooze: Boolean, emailCategories: [String!], emailDigest: String, locale: String, lockScreenSafe: Boolean, mutedInAppEventClasses: [String!], pushCategories: [String!], quietHoursEnd: Int, quietHoursStart: Int, snoozeUntil: String, statementReviewDigest: Boolean, tzOffsetMinutes: Int): v2_NotificationPreferences!
   personNoteUpsert(subjectUserId: String, subjectPhantomId: String, body: String!): Boolean!
   personPrivateAvatarDelete(subjectUserId: String, subjectPhantomId: String): Boolean!
   personPrivateAvatarUpload(subjectUserId: String, subjectPhantomId: String, file: v2_Upload = {}): Boolean!
@@ -9254,6 +9254,7 @@ type v2_NotificationPreferences {
   quietHoursEnd: Int
   quietHoursStart: Int
   snoozeUntil: String
+  statementReviewDigest: Boolean!
   tzOffsetMinutes: Int!
 }
 

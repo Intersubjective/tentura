@@ -21,9 +21,10 @@ import 'package:tentura_server/env.dart';
 
 /// Sends the batched "what's waiting / what moved" digest to due accounts.
 ///
-/// emailed_at on the outbox rows is the cadence watermark — once a digest is
-/// sent its rows are marked emailed, so the account only re-qualifies after new
-/// activity and the cadence window has elapsed.
+/// Ordinary receipts are marked after success. Review summaries use a separate
+/// weekly watermark claimed before sending: a lost reply must not cause a
+/// second handoff. Only a successful send counts toward the digest cadence, so
+/// a failed one leaves ordinary rows free to retry.
 ///
 /// Every row is rendered at send time from its presentation key and facts
 /// plus the recipient's live identity (docs/plans/notification-identity-spec.md
@@ -69,7 +70,8 @@ class EmailDigestCase {
       try {
         await _maybeSendFor(accountId, at);
       } on Object catch (e, s) {
-        _logger.warning('[Digest] failed for $accountId', e, s);
+        // Transport exceptions can contain the message body.
+        _logger.warning('[Digest] failed: ${e.runtimeType}', null, s);
       }
     }
   }
@@ -106,7 +108,8 @@ class EmailDigestCase {
     if (legacy.isNotEmpty) {
       await _outbox.markEmailed([for (final p in legacy) p.id]);
     }
-    if (eligible.isEmpty) {
+    final checkReviews = prefs.statementReviewDigest && !prefs.isSnoozedAt(now);
+    if (eligible.isEmpty && !checkReviews) {
       return;
     }
     final identityRequests = <IdentityRequest>[];
@@ -150,7 +153,14 @@ class EmailDigestCase {
                 : null,
           ),
     ];
-    if (rows.isEmpty) {
+    final includeReviews =
+        checkReviews &&
+        await _outbox.claimReviewDigest(
+          accountId,
+          now,
+          now.subtract(_weeklyWindow),
+        );
+    if (rows.isEmpty && !includeReviews) {
       return;
     }
 
@@ -162,13 +172,21 @@ class EmailDigestCase {
       to: email,
       locale: prefs.locale,
       content: EmailDigestContent(
-        sections: _buildSections(rows, prefs, now),
+        sections: _buildSections(
+          rows,
+          prefs,
+          now,
+          includeReviews: includeReviews,
+        ),
         unsubscribeUrl: unsubscribeUrl,
         managePrefsUrl: _links.manageUrl(),
         lockScreenSafe: prefs.lockScreenSafe,
       ),
       listUnsubscribeUrl: unsubscribeUrl,
     );
+    if (includeReviews) {
+      await _outbox.markReviewDigestSent(accountId, now);
+    }
     // Dropped rows stay pending, as filtered rows always have.
     await _outbox.markEmailed([for (final row in rows) row.item.id]);
   }
@@ -205,8 +223,9 @@ class EmailDigestCase {
     >
     rows,
     NotificationPreferencesEntity prefs,
-    DateTime now,
-  ) {
+    DateTime now, {
+    required bool includeReviews,
+  }) {
     final headings = _copyBuilder.digestHeadings(prefs.locale);
     final order = [
       headings.postsShared,
@@ -245,6 +264,14 @@ class EmailDigestCase {
         heading:
             <({String? key, String? label, String url, List<String> lines})>[],
     };
+    if (includeReviews) {
+      drafts[headings.waiting]!.add((
+        key: null,
+        label: null,
+        url: _links.absolute('/#/home/inbox'),
+        lines: [_copyBuilder.statementReviewDigest(prefs.locale)],
+      ));
+    }
     for (final (:item, :key, :identity, :coTaker) in rows) {
       final copy = _renderer.render(
         presentationKey: key,
@@ -325,6 +352,8 @@ class EmailDigestCase {
     return local.hour == _env.emailDigestHour;
   }
 
+  static const _weeklyWindow = Duration(days: 6, hours: 12);
+
   bool _cadenceElapsed(
     NotificationPreferencesEntity prefs,
     DateTime? lastEmailed,
@@ -335,7 +364,7 @@ class EmailDigestCase {
     }
     // Slightly under the nominal period so a fixed send-hour isn't skipped.
     final window = prefs.emailDigest == DigestCadence.weekly
-        ? const Duration(days: 6, hours: 12)
+        ? _weeklyWindow
         : const Duration(hours: 20);
     return now.difference(lastEmailed) >= window;
   }

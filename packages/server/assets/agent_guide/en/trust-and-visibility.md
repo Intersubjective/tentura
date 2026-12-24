@@ -45,7 +45,7 @@ Other people notice discoverability and availability, so ask the user before cha
 
 The next two are private to the user:
 
-- `tentura_notification_preferences_set` (`profile.write`) changes only the fields you pass. An empty list turns off every category of that channel. Quiet hours are minutes after midnight (0–1439) at `tz_offset_minutes` from UTC. Use `clear_quiet_hours: true` or `clear_snooze: true` to remove them.
+- `tentura_notification_preferences_set` (`profile.write`) changes only the fields you pass. An empty list turns off every category of that channel. Quiet hours are minutes after midnight (0–1439) at `tz_offset_minutes` from UTC. Use `clear_quiet_hours: true` or `clear_snooze: true` to remove them. Set `statement_review_digest: true` to opt in to a generic summary of new outstanding statement reviews at most once a week in a daily or weekly email digest. It defaults to false. `email_digest: "off"` also stops it. Read `notifications.statementReviewDigest` in `tentura_personal_settings`.
 - `tentura_noisy_wall_set` (`trust.write`) with `enabled` lets Tentura lower, for a while and only in the user's own view, people whose forwards they keep ignoring. Those people may be unable to forward Requests to the user meanwhile. Nobody is notified.
 
 ## Blocked people

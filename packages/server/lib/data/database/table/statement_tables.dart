@@ -159,3 +159,18 @@ class StatementReservations extends Table with _CreatedAt {
   @override
   String get tableName => 'statement_reservation';
 }
+
+/// Revisions already covered by an email review summary.
+class StatementReviewDigestReceipts extends Table {
+  late final revisionId = text().references(
+    StatementRevisions,
+    #id,
+    onDelete: KeyAction.cascade,
+  )();
+
+  @override
+  Set<Column<Object>> get primaryKey => {revisionId};
+
+  @override
+  String get tableName => 'statement_review_digest_receipt';
+}

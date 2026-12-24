@@ -27,6 +27,7 @@ class NotificationPreferenceCase {
     bool clearQuietHours = false,
     int? tzOffsetMinutes,
     String? emailDigest,
+    bool? statementReviewDigest,
     DateTime? snoozeUntil,
     bool clearSnooze = false,
     bool? lockScreenSafe,
@@ -55,6 +56,8 @@ class NotificationPreferenceCase {
       emailDigest: emailDigest == null
           ? current.emailDigest
           : digestCadenceFromName(emailDigest),
+      statementReviewDigest:
+          statementReviewDigest ?? current.statementReviewDigest,
       snoozeUntil: clearSnooze ? null : (snoozeUntil ?? current.snoozeUntil),
       lockScreenSafe: lockScreenSafe ?? current.lockScreenSafe,
       locale: locale ?? current.locale,

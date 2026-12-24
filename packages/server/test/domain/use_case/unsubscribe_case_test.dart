@@ -43,12 +43,11 @@ void main() {
       NotificationCategory.coordination,
     },
     DigestCadence digest = DigestCadence.daily,
-  }) =>
-      NotificationPreferencesEntity(
-        accountId: accountId,
-        emailCategories: email,
-        emailDigest: digest,
-      );
+  }) => NotificationPreferencesEntity(
+    accountId: accountId,
+    emailCategories: email,
+    emailDigest: digest,
+  );
 
   group('UnsubscribeCase.peek', () {
     test('returns payload for valid token without mutating prefs', () {
@@ -85,6 +84,22 @@ void main() {
       expect(repo.lastUpserted, isNotNull);
       expect(repo.lastUpserted!.emailCategories, isEmpty);
       expect(repo.lastUpserted!.emailDigest, DigestCadence.off);
+    });
+
+    test('scope all clears the statement review digest opt-in as well as '
+        'the cadence', () async {
+      const optedIn = NotificationPreferencesEntity(
+        accountId: accountId,
+        emailDigest: DigestCadence.weekly,
+        statementReviewDigest: true,
+      );
+      expect(optedIn.statementReviewDigest, isTrue);
+      final repo = _CapturingPrefs(optedIn);
+      final token = tokenSigner.sign(accountId: accountId, scope: 'all');
+      expect(await UnsubscribeCase(repo, env).apply(token), 'all');
+      final stored = await repo.getForAccount(accountId);
+      expect(stored.emailDigest, DigestCadence.off);
+      expect(stored.statementReviewDigest, isFalse);
     });
 
     test('category scope removes that category from email opt-in', () async {

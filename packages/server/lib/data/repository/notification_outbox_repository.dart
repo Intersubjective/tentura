@@ -3,6 +3,7 @@ import 'package:tentura_server/domain/entity/forward_helped_content.dart';
 
 import 'package:injectable/injectable.dart';
 
+import 'package:tentura_server/consts/constellation_consts.dart';
 import 'package:tentura_server/domain/attention/attention_models.dart';
 import 'package:tentura_server/domain/entity/notification_category.dart';
 import 'package:tentura_server/domain/entity/digest_post_content.dart';
@@ -15,6 +16,8 @@ import 'package:tentura_server/domain/port/notification_outbox_repository_port.d
 import '../database/query_row_timestamp.dart';
 import '../database/tentura_db.dart';
 import 'attention_dismissible_sql.dart';
+import 'person_visibility_repository.dart';
+import 'statement_revision_projection.dart';
 
 @Singleton(
   as: NotificationOutboxRepositoryPort,
@@ -80,27 +83,98 @@ in_app_preference_class, suppression_class, access_policy
     );
   }
 
+  static const _uncoveredReviews =
+      '''
+FROM public.attributed_statement s
+JOIN public.statement_revision r ON r.id = s.current_revision_id
+WHERE s.subject_id = p.account_id AND $undecidedReview
+  AND NOT EXISTS (
+    SELECT 1 FROM public.statement_review_digest_receipt WHERE revision_id = r.id
+  )
+''';
+
   @override
   Future<List<String>> accountsWithPendingEmail() async {
-    final rows = await _database
-        .customSelect(
-          'SELECT DISTINCT account_id FROM public.notification_outbox '
-          'WHERE emailed_at IS NULL AND $_emailEligible',
-        )
-        .get();
+    final rows = await _database.customSelect('''
+SELECT account_id FROM public.notification_outbox
+WHERE emailed_at IS NULL AND $_emailEligible
+UNION
+SELECT p.account_id FROM public.notification_preference p
+WHERE p.statement_review_digest AND p.email_digest <> 'off'
+  AND EXISTS (SELECT 1 $_uncoveredReviews)
+''').get();
     return [for (final row in rows) row.read<String>('account_id')];
   }
 
+  /// Serialize on the preference row, not on individual reviews: concurrent
+  /// workers must never split different revisions into separate emails. The
+  /// receipts and watermark commit together before the transport handoff.
+  @override
+  Future<bool> claimReviewDigest(
+    String accountId,
+    DateTime now,
+    DateTime cutoff,
+  ) async {
+    final row = await _database
+        .customSelect(
+          '''
+WITH due AS (
+  SELECT account_id FROM public.notification_preference
+  WHERE account_id = \$1 AND statement_review_digest AND email_digest <> 'off'
+    AND (snooze_until IS NULL OR snooze_until <= \$2)
+    AND (last_statement_review_digest_at IS NULL OR last_statement_review_digest_at <= \$3)
+  FOR UPDATE
+), covered AS (
+  INSERT INTO public.statement_review_digest_receipt (revision_id)
+  SELECT review.id FROM due p CROSS JOIN LATERAL (
+    SELECT r.id $_uncoveredReviews
+      AND r.created_at > \$4
+      AND (SELECT ${PersonVisibilityRepository.mutualPeer}
+           FROM (SELECT s.subject_id AS ego, s.author_id AS peer,
+                        \$5::text AS context) pair)
+  ) review
+  ON CONFLICT DO NOTHING RETURNING 1
+)
+UPDATE public.notification_preference SET last_statement_review_digest_at = \$2
+WHERE account_id = \$1 AND EXISTS (SELECT 1 FROM covered)
+RETURNING 1
+''',
+          variables: [
+            Variable.withString(accountId),
+            statementTime(now),
+            statementTime(cutoff),
+            pendingCutoff(now),
+            Variable.withString(kConstellationContext),
+          ],
+        )
+        .getSingleOrNull();
+    return row != null;
+  }
+
+  @override
+  Future<void> markReviewDigestSent(String accountId, DateTime now) =>
+      _database.customUpdate(
+        'UPDATE public.notification_preference '
+        r'SET statement_review_digest_sent_at = $2 WHERE account_id = $1',
+        variables: [Variable.withString(accountId), statementTime(now)],
+        updateKind: UpdateKind.update,
+      );
+
   @override
   Future<DateTime?> lastEmailedAt(String accountId) async {
-    final rows = await _database
+    final row = await _database
         .customSelect(
-          'SELECT MAX(emailed_at) AS m FROM public.notification_outbox '
-          r'WHERE account_id = $1',
+          r'''
+SELECT greatest(
+  (SELECT max(emailed_at) FROM public.notification_outbox WHERE account_id = $1),
+  (SELECT statement_review_digest_sent_at FROM public.notification_preference
+   WHERE account_id = $1 AND email_digest = 'weekly')
+) AS m
+''',
           variables: [Variable<String>(accountId)],
         )
-        .get();
-    return rows.isEmpty ? null : readRowTimestamp(rows.first, 'm');
+        .getSingle();
+    return readRowTimestamp(row, 'm');
   }
 
   /// Inspection includes emailed, read and seen receipts, without marking any.

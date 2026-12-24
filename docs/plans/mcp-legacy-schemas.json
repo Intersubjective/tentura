@@ -5865,6 +5865,9 @@
               "weekly"
             ]
           },
+          "statement_review_digest": {
+            "type": "boolean"
+          },
           "snooze_until": {
             "type": "string",
             "format": "date-time"
@@ -8016,6 +8019,9 @@
               },
               "emailDigest": {
                 "type": "string"
+              },
+              "statementReviewDigest": {
+                "type": "boolean"
               },
               "snoozeUntil": {
                 "type": [

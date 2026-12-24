@@ -38,6 +38,7 @@ const _settingsFields = {
       'quietHoursEnd': _personalMinute,
       'tzOffsetMinutes': _personalInteger,
       'emailDigest': _activityString,
+      'statementReviewDigest': _personalBoolean,
       'snoozeUntil': _activityNullableString,
       'lockScreenSafe': _personalBoolean,
       'locale': _activityString,

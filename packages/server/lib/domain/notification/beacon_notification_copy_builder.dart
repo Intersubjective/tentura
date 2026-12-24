@@ -57,6 +57,11 @@ class BeaconNotificationCopyBuilder {
           people: 'People',
         );
 
+  String statementReviewDigest(String locale) =>
+      locale.toLowerCase().startsWith('ru')
+      ? 'В разделе «Активность» есть утверждения на проверку.'
+      : 'You have statements to review in Activity.';
+
   /// One readable Post per event section; each note stays beside its sender.
   EmailNotificationItem digestPostItem({
     required List<NotificationOutboxItemEntity> receipts,

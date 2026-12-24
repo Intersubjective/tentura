@@ -9786,7 +9786,7 @@
       "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_notification_preferences.dart#QueryNotificationPreferences.notificationPreferences; MCP tentura_personal_settings (packages/server/lib/api/controllers/mcp/mcp_personal_reads.dart#_PersonalReads)",
       "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
       "inputSchema": "variables of query NotificationPreferencesFetch in packages/client/lib/features/notification_settings/data/gql/notification_preferences_fetch.graphql; tools/list inputSchema of tentura_personal_settings",
-      "outputSchema": "selection set of NotificationPreferencesFetch (notificationPreferences) in packages/client/lib/features/notification_settings/data/gql/notification_preferences_fetch.graphql; tools/list outputSchema of tentura_personal_settings",
+      "outputSchema": "selection set of NotificationPreferencesFetch (notificationPreferences) in packages/client/lib/features/notification_settings/data/gql/notification_preferences_fetch.graphql; tools/list outputSchema of tentura_personal_settings including notifications.statementReviewDigest (Boolean!)",
       "tools": [
         "tentura_personal_settings"
       ],
@@ -9810,7 +9810,7 @@
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
       "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_notification_preferences.dart#MutationNotificationPreferences.notificationPreferencesUpdate; MCP tentura_notification_preferences_set (packages/server/lib/api/controllers/mcp/mcp_personal_writes.dart#mcpPersonalWrites)",
       "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope profile.write",
-      "inputSchema": "variables of mutation NotificationPreferencesUpdate in packages/client/lib/features/notification_settings/data/gql/notification_preferences_update.graphql; tools/list inputSchema of tentura_notification_preferences_set",
+      "inputSchema": "variables of mutation NotificationPreferencesUpdate in packages/client/lib/features/notification_settings/data/gql/notification_preferences_update.graphql; tools/list inputSchema of tentura_notification_preferences_set including optional statement_review_digest (V2 statementReviewDigest)",
       "outputSchema": "selection set of NotificationPreferencesUpdate (notificationPreferencesUpdate) in packages/client/lib/features/notification_settings/data/gql/notification_preferences_update.graphql; tools/list outputSchema of tentura_notification_preferences_set",
       "tools": [
         "tentura_notification_preferences_set"

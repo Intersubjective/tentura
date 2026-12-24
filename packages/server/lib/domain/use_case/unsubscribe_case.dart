@@ -31,6 +31,7 @@ class UnsubscribeCase {
         prefs.copyWith(
           emailCategories: const {},
           emailDigest: DigestCadence.off,
+          statementReviewDigest: false,
         ),
       );
     } else {
