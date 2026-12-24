@@ -40,6 +40,9 @@ class TenturaSheetActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
+    final buttonPadding = EdgeInsets.symmetric(
+      horizontal: tt.buttonHPadding,
+    ).horizontal;
     final cancel = cancelLabel;
     final identifier = primaryIdentifier;
     final primary = FilledButton(
@@ -52,11 +55,12 @@ class TenturaSheetActions extends StatelessWidget {
       builder: (_, constraints) => Row(
         children: [
           if (cancel != null) ...[
-            // Keep the quiet action compact, but bound long translations so
-            // the primary always has the larger share of the row.
+            // Give Cancel one third of the space for labels, after reserving
+            // padding for both buttons and the gap between them.
             ConstrainedBox(
               constraints: BoxConstraints(
-                maxWidth: (constraints.maxWidth - tt.rowGap) / 3,
+                maxWidth:
+                    (constraints.maxWidth - tt.rowGap + buttonPadding) / 3,
               ),
               child: TextButton(
                 onPressed: onCancel,
