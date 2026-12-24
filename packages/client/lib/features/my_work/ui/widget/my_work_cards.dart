@@ -662,10 +662,16 @@ Widget _myWorkSharedPreviewHeader(
         alignment: AlignmentDirectional.topEnd,
         children: [
           menu,
-          PositionedDirectional(
-            end: 0,
+          // Centred under the menu glyph, not flush with the slot edge
+          // (#1652).
+          Positioned(
+            left: 0,
+            right: 0,
             bottom: 0,
-            child: MyWorkCardAttentionIndicators(vm: vm),
+            child: Center(
+              heightFactor: 1,
+              child: MyWorkCardAttentionIndicators(vm: vm),
+            ),
           ),
         ],
       ),

@@ -16,7 +16,7 @@ class TenturaListDetailLayout extends StatelessWidget {
   const TenturaListDetailLayout({
     required this.detail,
     this.list,
-    this.listPaneWidth = TenturaSpacing.listPaneWidth,
+    this.roomyListPaneWidth,
     super.key,
   });
 
@@ -24,19 +24,18 @@ class TenturaListDetailLayout extends StatelessWidget {
 
   /// Use the same admission rule on a list root that must fall back to
   /// the list (rather than the detail) on a narrow window.
-  static bool fits(
-    BoxConstraints constraints, {
-    double listPaneWidth = TenturaSpacing.listPaneWidth,
-  }) =>
+  static bool fits(BoxConstraints constraints) =>
       constraints.maxWidth >=
-      listPaneWidth + TenturaSpacing.supportingPrimaryMinWidth;
+      TenturaSpacing.listPaneWidth + TenturaSpacing.supportingPrimaryMinWidth;
 
   /// The source list, or null when the detail was not opened from one.
   final Widget? list;
 
-  final double listPaneWidth;
-
   final Widget detail;
+
+  /// A wider list pane, used only where it still leaves the detail its
+  /// minimum width. It never changes `fits`.
+  final double? roomyListPaneWidth;
 
   @override
   Widget build(BuildContext context) {
@@ -44,7 +43,14 @@ class TenturaListDetailLayout extends StatelessWidget {
     if (list == null) return detail;
     return LayoutBuilder(
       builder: (context, constraints) {
-        if (!fits(constraints, listPaneWidth: listPaneWidth)) return detail;
+        if (!fits(constraints)) return detail;
+        final roomy = roomyListPaneWidth;
+        final paneWidth =
+            roomy != null &&
+                constraints.maxWidth >=
+                    roomy + TenturaSpacing.supportingPrimaryMinWidth
+            ? roomy
+            : TenturaSpacing.listPaneWidth;
         // One Scaffold over both panes: two sibling Scaffolds would both be
         // roots of the app messenger and paint every SnackBar twice (#495).
         return Scaffold(
@@ -54,7 +60,7 @@ class TenturaListDetailLayout extends StatelessWidget {
             children: [
               SizedBox(
                 key: listPaneKey,
-                width: listPaneWidth,
+                width: paneWidth,
                 child: list,
               ),
               const TenturaVerticalHairline(),

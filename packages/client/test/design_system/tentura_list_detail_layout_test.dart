@@ -46,27 +46,41 @@ void main() {
     expect(tester.getSize(pane).width, 360);
   });
 
-  testWidgets('Refs #1658: custom list pane width is honored', (tester) async {
-    tester.view.physicalSize = const Size(1440, 900);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: TenturaTheme.light(),
-        home: TenturaResponsiveScope(
-          child: const Scaffold(
-            body: TenturaListDetailLayout(
-              listPaneWidth: TenturaSpacing.peopleListPaneWidth,
+  testWidgets('Refs #1658: the roomy pane applies only where it fits', (
+    tester,
+  ) async {
+    const split =
+        TenturaSpacing.listPaneWidth +
+        TenturaSpacing.supportingPrimaryMinWidth;
+    const roomy =
+        TenturaSpacing.peopleListPaneWidth +
+        TenturaSpacing.supportingPrimaryMinWidth;
+    for (final (width, pane) in [
+      (split, TenturaSpacing.listPaneWidth),
+      (roomy, TenturaSpacing.peopleListPaneWidth),
+    ]) {
+      tester.view
+        ..physicalSize = Size(width, 900)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: TenturaTheme.light(),
+          home: const TenturaResponsiveScope(
+            child: TenturaListDetailLayout(
+              roomyListPaneWidth: TenturaSpacing.peopleListPaneWidth,
               list: Text('list'),
               detail: Text('detail'),
             ),
           ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    final pane = find.byKey(TenturaListDetailLayout.listPaneKey);
-    expect(tester.getSize(pane).width, TenturaSpacing.peopleListPaneWidth);
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester.getSize(find.byKey(TenturaListDetailLayout.listPaneKey)).width,
+        pane,
+      );
+    }
   });
 
   testWidgets('narrow: detail only', (tester) async {

@@ -567,34 +567,22 @@ class _ActivityStreamScrollBody extends StatelessWidget {
             itemCount: placement.pinnedReceipts.length,
             itemBuilder: (context, index) {
               final receipt = placement.pinnedReceipts[index];
-              return Padding(
-                padding: EdgeInsetsDirectional.only(
-                  start: tt.listRowPadding.left,
-                  end: tt.listRowPadding.right,
-                ),
-                child: _ActivityStreamPromptPin(
-                  receipt: receipt,
-                  streamCubit: streamCubit,
-                ),
+              return _ActivityStreamPromptPin(
+                receipt: receipt,
+                streamCubit: streamCubit,
               );
             },
           ),
         if (hasCollapsedPrompt)
           SliverToBoxAdapter(
-            child: Padding(
-              padding: EdgeInsetsDirectional.only(
-                start: tt.listRowPadding.left,
-                end: tt.listRowPadding.right,
-              ),
-              child: UpdatesCollapsedInvitePromptRow(
-                receipts: placement.collapsedReceipts,
-                actors: streamState.actors,
-                onOpenBatch: () => unawaited(
-                  PromptBatchSheet.show(
-                    context: context,
-                    cubit: streamCubit,
-                    receipts: placement.collapsedReceipts,
-                  ),
+            child: UpdatesCollapsedInvitePromptRow(
+              receipts: placement.collapsedReceipts,
+              actors: streamState.actors,
+              onOpenBatch: () => unawaited(
+                PromptBatchSheet.show(
+                  context: context,
+                  cubit: streamCubit,
+                  receipts: placement.collapsedReceipts,
                 ),
               ),
             ),

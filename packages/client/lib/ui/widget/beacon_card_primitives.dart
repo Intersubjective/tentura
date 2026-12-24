@@ -176,20 +176,21 @@ class _BeaconCardShellState extends State<BeaconCardShell> {
     final headerBand = widget.headerBand;
     final hasSupportingContent =
         marker != null || footer != null || decisionPane != null;
-    Widget paddedChild(Widget child, {required bool last}) => Padding(
-      padding:
-          widget.padding ??
-          EdgeInsetsDirectional.fromSTEB(
-            start,
-            headerBand == null ? inset.top : 0,
-            end,
-            last && !hasSupportingContent ? inset.bottom : 0,
+    Widget paddedChild(Widget child, {required bool last, double? top}) =>
+        Padding(
+          padding:
+              widget.padding ??
+              EdgeInsetsDirectional.fromSTEB(
+                start,
+                top ?? inset.top,
+                end,
+                last && !hasSupportingContent ? inset.bottom : 0,
+              ),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: widget.bodyMinHeight),
+            child: child,
           ),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(minHeight: widget.bodyMinHeight),
-        child: child,
-      ),
-    );
+        );
     Widget support(Widget child, {required bool last}) => Padding(
       padding: EdgeInsetsDirectional.fromSTEB(
         start,
@@ -222,20 +223,40 @@ class _BeaconCardShellState extends State<BeaconCardShell> {
             ),
     );
 
-    Widget tappableBodyFor(Widget child, {required bool last}) =>
-        wrapTappable(paddedChild(child, last: last));
-
-    final headerPadding = headerBand == null
-        ? null
-        : Padding(
-            padding: EdgeInsetsDirectional.fromSTEB(
-              start,
-              inset.top,
-              end,
-              decisionPane == null ? 0 : tt.rowGap,
-            ),
-            child: headerBand,
+    // Stacked layouts keep the header inside the body and its padding.
+    final stackedChild = headerBand == null
+        ? widget.child
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [headerBand, widget.child],
           );
+
+    // The full-width header opens the card too; the body below already
+    // carries the card's one "open" semantics node.
+    Widget? wideHeader;
+    if (headerBand != null) {
+      wideHeader = Padding(
+        padding: EdgeInsetsDirectional.fromSTEB(
+          start,
+          inset.top,
+          end,
+          tt.rowGap,
+        ),
+        child: headerBand,
+      );
+      if (onTap != null) {
+        wideHeader = InkWell(
+          onTap: onTap,
+          mouseCursor: SystemMouseCursors.click,
+          overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+          splashFactory: NoSplash.splashFactory,
+          excludeFromSemantics: true,
+          canRequestFocus: false,
+          child: wideHeader,
+        );
+      }
+    }
 
     final content = Stack(
       children: [
@@ -271,18 +292,11 @@ class _BeaconCardShellState extends State<BeaconCardShell> {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (decisionPane == null)
-              tappableBodyFor(
-                headerBand == null
-                    ? widget.child
-                    : Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          ?headerPadding,
-                          widget.child,
-                        ],
-                      ),
-                last: marker == null && footer == null,
+              wrapTappable(
+                paddedChild(
+                  stackedChild,
+                  last: marker == null && footer == null,
+                ),
               )
             else
               LayoutBuilder(
@@ -292,49 +306,41 @@ class _BeaconCardShellState extends State<BeaconCardShell> {
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        tappableBodyFor(
-                          headerBand == null
-                              ? widget.child
-                              : Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    ?headerPadding,
-                                    widget.child,
-                                  ],
-                                ),
-                          last: last,
-                        ),
+                        wrapTappable(paddedChild(stackedChild, last: last)),
                         support(decisionPane, last: last),
                       ],
                     );
                   }
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                  final columns = Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      ?headerPadding,
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            flex: 3,
-                            child: tappableBodyFor(widget.child, last: last),
+                      Expanded(
+                        flex: 3,
+                        child: wrapTappable(
+                          paddedChild(
+                            widget.child,
+                            last: last,
+                            top: wideHeader == null ? null : 0,
                           ),
-                          Expanded(
-                            flex: 2,
-                            child: Padding(
-                              padding: EdgeInsetsDirectional.only(
-                                top: headerBand == null ? inset.top : 0,
-                                end: end,
-                                bottom: last ? inset.bottom : 0,
-                              ),
-                              child: decisionPane,
-                            ),
+                        ),
+                      ),
+                      Expanded(
+                        flex: 2,
+                        child: Padding(
+                          padding: EdgeInsetsDirectional.only(
+                            top: wideHeader == null ? inset.top : 0,
+                            end: end,
+                            bottom: last ? inset.bottom : 0,
                           ),
-                        ],
+                          child: decisionPane,
+                        ),
                       ),
                     ],
+                  );
+                  if (wideHeader == null) return columns;
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [wideHeader, columns],
                   );
                 },
               ),

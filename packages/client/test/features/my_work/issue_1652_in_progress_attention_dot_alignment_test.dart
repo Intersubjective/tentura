@@ -101,7 +101,12 @@ void main() {
         final menuRect = tester.getRect(menu);
         final dotRect = tester.getRect(dot);
         expect(menuRect.right, closeTo(end, _tol));
-        expect(dotRect.right, closeTo(menuRect.right, _tol));
+        // Against the painted glyph, not the slot edge.
+        final glyph = tester.getRect(
+          find.descendant(of: menu, matching: find.byType(Icon)),
+        );
+        expect(dotRect.center.dx, closeTo(glyph.center.dx, _tol));
+        expect(dotRect.top, greaterThanOrEqualTo(glyph.bottom));
         expect(tester.takeException(), isNull);
       },
     );

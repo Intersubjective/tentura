@@ -136,24 +136,23 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('Refs #1657a: role placeholder stays inside avatar gutter ru', (
+  testWidgets('Refs #1657a: role placeholder stays inside avatar gutter', (
     tester,
   ) async {
     await pumpTile(
       tester,
-      participants: [
-        _participant(
-          helpType: '["transport"]',
-          offerNote: 'На месте.',
-        ),
-      ],
+      participants: [_participant(helpType: '["transport"]')],
     );
-    final label = find.byKey(TestIds.key(TestIds.roomAuthorCommitmentGlyphs));
-    final avatar = find.byType(TenturaAvatar).first;
-    expect(
-      tester.getSize(label).width,
-      lessThanOrEqualTo(tester.getSize(avatar).width + 1),
+    // The painted text, not the fixed-width box around it.
+    final text = tester.getRect(
+      find.descendant(
+        of: find.byKey(TestIds.key(TestIds.roomAuthorCommitmentGlyphs)),
+        matching: find.byType(Text),
+      ),
     );
+    final avatar = tester.getRect(find.byType(TenturaAvatar).first);
+    expect(text.left, greaterThanOrEqualTo(avatar.left));
+    expect(text.right, lessThanOrEqualTo(avatar.right));
   });
 
   testWidgets(
@@ -164,6 +163,7 @@ void main() {
         participants: [
           _participant(
             helpType: '["transport","storage","tools","money"]',
+            roleLabel: '',
             offerNote: 'I can store the parts.',
           ),
         ],

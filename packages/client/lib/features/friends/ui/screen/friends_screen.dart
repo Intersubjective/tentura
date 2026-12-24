@@ -63,14 +63,11 @@ class FriendsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
-      if (!TenturaListDetailLayout.fits(
-        constraints,
-        listPaneWidth: TenturaSpacing.peopleListPaneWidth,
-      )) {
+      if (!TenturaListDetailLayout.fits(constraints)) {
         return PeopleListPane.singleColumn(initialTab: initialTab);
       }
       return TenturaListDetailLayout(
-        listPaneWidth: TenturaSpacing.peopleListPaneWidth,
+        roomyListPaneWidth: TenturaSpacing.peopleListPaneWidth,
         list: PeopleListPane(initialTab: initialTab),
         detail: peopleDetailHint,
       );

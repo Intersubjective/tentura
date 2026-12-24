@@ -389,10 +389,7 @@ void main() {
               expect(Localizations.localeOf(context), locale);
               expect(MediaQuery.textScalerOf(context).scale(10), 10 * scale);
               final feed = tester.getRect(find.byType(PostsTabView));
-              expect(
-                feed.width,
-                inInclusiveRange(1, TenturaSpacing.requestsContentMaxWidth),
-              );
+              expect(feed.width, inInclusiveRange(1, 720));
               expect(tester.getRect(card).overlaps(feed), isTrue);
               expect(
                 find.byKey(TenturaListDetailLayout.listPaneKey),
@@ -667,7 +664,7 @@ void main() {
       expect(find.byKey(TenturaListDetailLayout.listPaneKey), findsNothing);
       expect(
         tester.getSize(find.byType(PostsTabView)).width,
-        lessThanOrEqualTo(TenturaSpacing.requestsContentMaxWidth),
+        lessThanOrEqualTo(720),
       );
     });
 

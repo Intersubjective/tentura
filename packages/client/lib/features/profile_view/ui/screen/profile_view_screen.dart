@@ -68,6 +68,7 @@ class _ProfileViewScreenState extends State<ProfileViewScreen> {
             widget.entry == kProfileEntryPeople &&
             TenturaListDetailLayout.fits(constraints);
         return TenturaListDetailLayout(
+          roomyListPaneWidth: TenturaSpacing.peopleListPaneWidth,
           list: showPeople
               ? TenturaListDetailSelection(
                   selectedId: widget.id,

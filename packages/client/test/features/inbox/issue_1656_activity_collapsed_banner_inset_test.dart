@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tentura/features/inbox/ui/widget/activity_stream_view.dart';
 import 'package:get_it/get_it.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/updates/domain/use_case/invite_accepted_setup_case.dart';
 import 'package:tentura/features/updates/ui/widget/invite_accepted_receipt_card.dart';
-import 'package:tentura/features/updates/ui/widget/updates_feed_pane.dart';
 
 import '../../support/phone_surface.dart';
 import 'activity_offers_test_support.dart';
@@ -57,38 +57,32 @@ Future<void> _pumpCollapsedBanner(
     boot: boot,
     logicalSize: kPhoneSurface,
     locale: const Locale('ru'),
+    // The screen's own horizontal padding, as in InboxScreen.
+    body: Builder(
+      builder: (context) => SafeArea(
+        minimum: EdgeInsets.symmetric(horizontal: context.tt.screenHPadding),
+        child: const TenturaContentColumn(child: ActivityStreamView()),
+      ),
+    ),
   );
 }
 
 void main() {
-  testWidgets(
-    'Refs #1656: pinned setup prompt matches feed keyline N=1 ru 375',
-    (tester) async {
-      await _pumpCollapsedBanner(tester, count: 1);
-      final pin = find.byType(InviteAcceptedReceiptCard);
-      expect(pin, findsOneWidget);
-      final pinRect = tester.getRect(pin);
-      final tt = tester.element(pin).tt;
-      expect(pinRect.left, closeTo(tt.listRowPadding.left, 3));
-      expect(tester.takeException(), isNull);
-    },
-  );
-
-  testWidgets(
-    'Refs #1656: collapsed setup banner matches feed keyline N=20 ru 375',
-    (tester) async {
-      await _pumpCollapsedBanner(tester, count: 20);
-      final row = find.byType(UpdatesCollapsedInvitePromptRow);
-      expect(row, findsOneWidget);
-      final rowRect = tester.getRect(row);
-      final tt = tester.element(row).tt;
-      final surface = MediaQuery.sizeOf(tester.element(row));
-      expect(rowRect.left, closeTo(tt.listRowPadding.left, 3));
-      expect(
-        rowRect.right,
-        closeTo(surface.width - tt.listRowPadding.right, 3),
-      );
-      expect(tester.takeException(), isNull);
-    },
-  );
+  for (final (count, matching) in [
+    (1, InviteAcceptedReceiptCard),
+    (20, TenturaAttentionSummaryRow),
+  ]) {
+    testWidgets(
+      'Refs #1656: setup prompt shares the section header edges N=$count',
+      (tester) async {
+        await _pumpCollapsedBanner(tester, count: count);
+        final header = tester.getRect(find.byType(TenturaSectionHeader).first);
+        // The painted surface, not a padded wrapper around it.
+        final prompt = tester.getRect(find.byType(matching));
+        expect(prompt.left, header.left);
+        expect(prompt.right, header.right);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 }
