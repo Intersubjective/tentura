@@ -332,6 +332,23 @@ class _ConstellationScreenState extends State<ConstellationScreen> {
     if (_fieldVisible) _syncArrangingBrowserBackSentinel();
   }
 
+  /// Closes the map inspection sheet without touching arrange / forward-tree
+  /// modes. Used for Escape at the root focus scope (#1638).
+  bool _dismissContextPanelInspection() {
+    if (!_fieldVisible || ModalRoute.isCurrentOf(context) == false) {
+      return false;
+    }
+    final field = context.read<ConstellationCubit>();
+    if (field.state.forwardTreeOverlay != null) {
+      return false;
+    }
+    if (!field.state.hasContextPanel) {
+      return false;
+    }
+    field.clearInspection();
+    return true;
+  }
+
   bool _dismissFieldMode() {
     if (!_fieldVisible || ModalRoute.isCurrentOf(context) == false) {
       return false;
@@ -356,8 +373,10 @@ class _ConstellationScreenState extends State<ConstellationScreen> {
     if (event is! KeyDownEvent || focus.primaryFocus != focus.rootScope) {
       return KeyEventResult.ignored;
     }
-    if (event.logicalKey == LogicalKeyboardKey.escape && _dismissFieldMode()) {
-      return KeyEventResult.handled;
+    if (event.logicalKey == LogicalKeyboardKey.escape) {
+      if (_dismissContextPanelInspection() || _dismissFieldMode()) {
+        return KeyEventResult.handled;
+      }
     }
     if (event.logicalKey == LogicalKeyboardKey.tab &&
         _fieldVisible &&
