@@ -1679,6 +1679,11 @@
   "@profileOverflowEdit": {
     "context": "ProfileBody"
   },
+  "profileEditScreenTitle": "Редактирование",
+  "@profileEditScreenTitle": {
+    "context": "ProfileEditScreen",
+    "description": "Заголовок экрана редактирования профиля (короче, чем пункт меню)."
+  },
   "profileBioEmptyPrompt": "Расскажите немного о себе",
   "@profileBioEmptyPrompt": {
     "context": "ProfileBody"
@@ -1980,6 +1985,14 @@
   },
   "rankToYouHint": "Насколько за вас ручается их сеть доверия — считается так же.",
   "@rankToYouHint": {
+    "context": "RatingScreen"
+  },
+  "rankFromYouCompact": "От вас",
+  "@rankFromYouCompact": {
+    "context": "RatingScreen"
+  },
+  "rankToYouCompact": "К вам",
+  "@rankToYouCompact": {
     "context": "RatingScreen"
   },
   "classLabel": "Класс",
@@ -3029,7 +3042,7 @@
   "@myWorkEmptyDraftsBody": {
     "context": "MyWorkScreen"
   },
-  "myWorkEmptyArchivedBody": "Сюда переносятся закрытые и отменённые запросы. Новое можно найти в «Поле».",
+  "myWorkEmptyArchivedBody": "Сюда попадают запросы, которые вы сами отправили в архив. Новое можно найти в «Поле».",
   "@myWorkEmptyArchivedBody": {
     "context": "MyWorkScreen"
   },

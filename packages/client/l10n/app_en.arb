@@ -1916,6 +1916,11 @@
   "@profileOverflowEdit": {
     "context": "ProfileBody"
   },
+  "profileEditScreenTitle": "Edit profile",
+  "@profileEditScreenTitle": {
+    "context": "ProfileEditScreen",
+    "description": "App bar title on the edit-profile screen (may be shorter than the menu label in some locales)."
+  },
   "profileBioEmptyPrompt": "Add a few words about yourself",
   "@profileBioEmptyPrompt": {
     "context": "ProfileBody"
@@ -2224,6 +2229,16 @@
   "rankToYouHint": "How strongly their trust network vouches for you, counted the same way.",
   "@rankToYouHint": {
     "context": "RatingScreen"
+  },
+  "rankFromYouCompact": "From you",
+  "@rankFromYouCompact": {
+    "context": "RatingScreen",
+    "description": "Short column header on compact layouts; tooltips keep the full label."
+  },
+  "rankToYouCompact": "To you",
+  "@rankToYouCompact": {
+    "context": "RatingScreen",
+    "description": "Short column header on compact layouts; tooltips keep the full label."
   },
   "classLabel": "Class",
   "@classLabel": {
@@ -3376,7 +3391,7 @@
   "@myWorkEmptyDraftsBody": {
     "context": "MyWorkScreen"
   },
-  "myWorkEmptyArchivedBody": "Closed and cancelled requests move here. Find something new in the Field.",
+  "myWorkEmptyArchivedBody": "Requests you archive from Finished appear here. Find something new in the Field.",
   "@myWorkEmptyArchivedBody": {
     "context": "MyWorkScreen"
   },
