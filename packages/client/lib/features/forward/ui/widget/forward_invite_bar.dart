@@ -18,7 +18,8 @@ class ForwardInviteBar extends StatelessWidget {
     super.key,
   });
 
-  /// Pinned invite-row extent for [ForwardRecipientPicker] header math (48 dp).
+  /// Layout height of the button row: 40 dp painted, 48 dp with its tap target.
+  /// The vertical padding below is halved so the pinned header does not grow.
   static const double buttonHeight = kMinInteractiveDimension;
   static const placeholderButtonHeight = kMinInteractiveDimension;
 
@@ -35,9 +36,9 @@ class ForwardInviteBar extends StatelessWidget {
     return Padding(
       padding: EdgeInsets.fromLTRB(
         tt.screenHPadding,
-        tt.rowGap,
+        tt.rowGap / 2,
         tt.screenHPadding,
-        tt.rowGap,
+        tt.rowGap / 2,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

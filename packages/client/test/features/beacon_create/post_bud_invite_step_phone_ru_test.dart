@@ -559,10 +559,8 @@ void _expectPrivacyLine(WidgetTester tester, Finder line, {String? after}) {
   expect(tester.widget<Text>(line).style, TenturaText.bodySmall(tt.textMuted));
 }
 
-Finder _recipient(String id, {bool skipOffstage = false}) => find.byKey(
-  TestIds.key(TestIds.forwardRecipient(id)),
-  skipOffstage: skipOffstage,
-);
+Finder _recipient(String id) =>
+    find.byKey(TestIds.key(TestIds.forwardRecipient(id)));
 
 double _budBottomBarTop(WidgetTester tester) {
   final scaffold = tester.widget<Scaffold>(

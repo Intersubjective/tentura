@@ -212,73 +212,71 @@ class PersonTagChip extends StatelessWidget {
         else
           labelSemantics,
         if (onKeep != null)
-          SizedBox(
-            width: kMinInteractiveDimension,
-            height: tt.tagHeight,
-            child: OverflowBox(
-              maxHeight: kMinInteractiveDimension,
-              child: Semantics(
-                button: true,
-                label: keepSemanticsLabel ?? keepLabel,
-                excludeSemantics: true,
-                child: InkResponse(
-                  onTap: onKeep,
-                  radius: 14,
-                  child: actionTarget(
-                    Padding(
-                      padding: EdgeInsets.symmetric(horizontal: tt.tightGap),
-                      child: Text(
-                        keepLabel ?? '',
-                        style: labelStyle,
-                      ),
-                    ),
+          Semantics(
+            button: true,
+            label: keepSemanticsLabel ?? keepLabel,
+            excludeSemantics: true,
+            child: InkResponse(
+              onTap: onKeep,
+              radius: 14,
+              child: actionTarget(
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: tt.tightGap),
+                  child: Text(
+                    keepLabel ?? '',
+                    style: labelStyle,
                   ),
                 ),
               ),
             ),
           ),
         if (onRemove != null)
-          SizedBox(
-            width: kMinInteractiveDimension,
-            height: tt.tagHeight,
-            child: OverflowBox(
-              maxHeight: kMinInteractiveDimension,
-              child: Semantics(
-                button: true,
-                label: MaterialLocalizations.of(context).deleteButtonTooltip,
-                excludeSemantics: true,
-                child: InkResponse(
-                  onTap: onRemove,
-                  radius: 14,
-                  child: actionTarget(
-                    Icon(Icons.close, size: 16, color: scheme.onSurface),
-                  ),
-                ),
+          Semantics(
+            button: true,
+            label: MaterialLocalizations.of(context).deleteButtonTooltip,
+            excludeSemantics: true,
+            child: InkResponse(
+              onTap: onRemove,
+              radius: 14,
+              child: actionTarget(
+                Icon(Icons.close, size: 16, color: scheme.onSurface),
               ),
             ),
           ),
       ],
     );
-    Widget chip = DecoratedBox(
-      decoration: BoxDecoration(
-        color: fieldSwatch?.container ?? (isDark ? tt.chipInCard : tt.inset),
-        borderRadius: BorderRadius.circular(TenturaRadii.tag),
-        border: selected
-            ? Border.all(color: scheme.primary, width: 2)
-            : isDark && fieldSwatch == null
-            ? Border.all(color: tt.chipInCardBorder)
-            : null,
-      ),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(minHeight: tt.tagHeight),
-        child: Padding(
-          padding: compact
-              ? EdgeInsets.symmetric(horizontal: tt.tightGap * 2)
-              : _chipPadding(tt),
-          child: row,
-        ),
+    final decoration = BoxDecoration(
+      color: fieldSwatch?.container ?? (isDark ? tt.chipInCard : tt.inset),
+      borderRadius: BorderRadius.circular(TenturaRadii.tag),
+      border: selected
+          ? Border.all(color: scheme.primary, width: 2)
+          : isDark && fieldSwatch == null
+          ? Border.all(color: tt.chipInCardBorder)
+          : null,
+    );
+    final content = ConstrainedBox(
+      constraints: BoxConstraints(minHeight: tt.tagHeight),
+      child: Padding(
+        padding: compact
+            ? EdgeInsets.symmetric(horizontal: tt.tightGap * 2)
+            : _chipPadding(tt),
+        child: row,
       ),
     );
+    // A compact chip with actions keeps its short painted look while the
+    // whole 48 dp height stays inside the chip, so it is hit-tested.
+    Widget chip = compact && (onRemove != null || onKeep != null)
+        ? Stack(
+            children: [
+              Positioned.fill(
+                top: (kMinInteractiveDimension - tt.tagHeight) / 2,
+                bottom: (kMinInteractiveDimension - tt.tagHeight) / 2,
+                child: DecoratedBox(decoration: decoration),
+              ),
+              content,
+            ],
+          )
+        : DecoratedBox(decoration: decoration, child: content);
     if (maxWidth != null) {
       chip = ConstrainedBox(
         constraints: BoxConstraints(maxWidth: maxWidth),

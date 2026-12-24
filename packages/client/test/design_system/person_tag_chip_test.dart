@@ -312,20 +312,18 @@ void main() {
           locale: const Locale('ru'),
         );
         final content = label == '×' ? _removeControl : find.text(label);
-        final hitSlot = find
+        final control = find
             .ancestor(
               of: content,
               matching: find.byWidgetPredicate(
-                (widget) =>
-                    widget is SizedBox &&
-                    widget.width == kMinInteractiveDimension,
+                (widget) => widget is InkResponse && widget.onTap != null,
               ),
             )
             .first;
-        final region = tester.getRect(hitSlot);
-        await tester.tapAt(region.centerRight - const Offset(1, 0));
+        final region = tester.getRect(control);
+        await tester.tapAt(region.topCenter + const Offset(0, 1));
         expect(activated, [action]);
-        expect(region.width, greaterThanOrEqualTo(48));
+        expect(region.size.shortestSide, greaterThanOrEqualTo(48));
       });
     }
   });
@@ -382,18 +380,28 @@ void main() {
           ),
           locale: const Locale('ru'),
         );
-        final hitSlot = find.ancestor(
+        final control = find.ancestor(
           of: _removeControl,
           matching: find.byWidgetPredicate(
-            (w) => w is SizedBox && w.width == kMinInteractiveDimension,
+            (w) => w is InkResponse && w.onTap != null,
           ),
         );
-        final region = tester.getRect(hitSlot);
-        expect(region.width, greaterThanOrEqualTo(48));
-        await tester.tapAt(region.centerRight - const Offset(1, 0));
+        final region = tester.getRect(control);
+        expect(region.size.shortestSide, greaterThanOrEqualTo(48));
+        await tester.tapAt(region.topCenter + const Offset(0, 1));
+        await tester.tapAt(region.bottomCenter - const Offset(0, 1));
         await tester.pump();
-        expect(removed, 1);
-        expect(tester.getSize(find.byType(PersonTagChip)).height, 24);
+        expect(removed, 2);
+        final painted = find.descendant(
+          of: find.byType(PersonTagChip),
+          matching: find.byWidgetPredicate(
+            (w) =>
+                w is DecoratedBox &&
+                w.decoration is BoxDecoration &&
+                (w.decoration as BoxDecoration).borderRadius != null,
+          ),
+        );
+        expect(tester.getSize(painted.first).height, 24);
         expect(tester.takeException(), isNull);
       },
     );

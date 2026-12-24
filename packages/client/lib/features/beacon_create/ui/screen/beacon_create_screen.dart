@@ -851,7 +851,6 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
                   if (state.isEditMode) {
                     final canSave = state.editSaveBlocker == null;
                     return SizedBox(
-                      height: tt.buttonHeight,
                       width: double.infinity,
                       child: FilledButton(
                         key: const Key('BeaconEdit.SaveChangesButton'),
@@ -902,24 +901,21 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
                               ),
                             if (state.isLive)
                               Expanded(
-                                child: SizedBox(
-                                  height: tt.buttonHeight,
-                                  child: FilledButton(
-                                    key: const Key(
-                                      'BeaconCreate.SaveChangesButton',
-                                    ),
-                                    onPressed: state.isLoading
-                                        ? null
-                                        : () async {
-                                            await _beaconCreateCubit.saveEdit(
-                                              context: contextName,
-                                              navigateBack: false,
-                                            );
-                                          },
-                                    child: _BusyLabel(
-                                      isSaving: state.isLoading,
-                                      label: l10n.buttonSaveChanges,
-                                    ),
+                                child: FilledButton(
+                                  key: const Key(
+                                    'BeaconCreate.SaveChangesButton',
+                                  ),
+                                  onPressed: state.isLoading
+                                      ? null
+                                      : () async {
+                                          await _beaconCreateCubit.saveEdit(
+                                            context: contextName,
+                                            navigateBack: false,
+                                          );
+                                        },
+                                  child: _BusyLabel(
+                                    isSaving: state.isLoading,
+                                    label: l10n.buttonSaveChanges,
                                   ),
                                 ),
                               ),
@@ -1058,7 +1054,8 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const TenturaHairlineDivider(),
-        SizedBox(height: tt.rowGap),
+        // No spacer: the button's 48 dp tap target already adds 4 dp above
+        // its face, and the invite step needs the height (#1608).
         SizedBox(
           width: double.infinity,
           child: onInvites
