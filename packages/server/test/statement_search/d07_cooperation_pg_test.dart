@@ -29,6 +29,7 @@ import 'package:tentura_server/domain/port/closure_finalizer_port.dart';
 import 'package:tentura_server/domain/port/mutating_unit_of_work_port.dart';
 import 'package:tentura_server/domain/port/notification_outbox_repository_port.dart';
 import 'package:tentura_server/domain/port/statement_repository_port.dart';
+import 'package:tentura_server/domain/port/statement_review_delivery_port.dart';
 import 'package:tentura_server/domain/use_case/attention_channel_delivery_case.dart';
 import 'package:tentura_server/domain/use_case/closure_case.dart';
 import 'package:tentura_server/domain/use_case/task_worker_case.dart';
@@ -53,6 +54,7 @@ const _readerImages = {
   _forwarded: '11400000-0000-4000-8000-000000000005',
 };
 const _later = Duration(days: 3);
+const _promptLifetime = Duration(days: 30);
 const _tick = Duration(microseconds: 1);
 const _unknown = '00000000-0000-4000-8000-000000000000';
 
@@ -352,16 +354,8 @@ VALUES ('$request', $number, '$b', true), ('$request', $number, '$c', true)
 ''');
   }
 
-  Future<void> seed() async {
-    await f.reset();
-    f.devices.recipients = _names.keys.toSet();
+  Future<void> seedRequest() async {
     request = 'Bcoop${(++serial).toString().padLeft(8, '0')}';
-    for (final (left, right) in requiredPairs) {
-      await f.trust(left, right);
-    }
-    for (final person in _names.keys) {
-      await identify(person, _names[person]!, _images[person]!);
-    }
     await sql('''
 INSERT INTO public.beacon (id, user_id, title, description, kind, status, is_discoverable, published_at)
 VALUES ('$request', '$a', '$requestTitle', '', ${BeaconKind.request.value},
@@ -377,6 +371,18 @@ VALUES ('$request', '$b', ${BeaconParticipantRoleBits.helper}, ${RoomAccessBits.
 INSERT INTO public.beacon_closure_outcome (beacon_id, helper_id, outcome)
 VALUES ('$request', '$b', 1), ('$request', '$c', 1)
 ''');
+  }
+
+  Future<void> seed() async {
+    await f.reset();
+    f.devices.recipients = _names.keys.toSet();
+    for (final (left, right) in requiredPairs) {
+      await f.trust(left, right);
+    }
+    for (final person in _names.keys) {
+      await identify(person, _names[person]!, _images[person]!);
+    }
+    await seedRequest();
   }
 
   // New worker each pass: no cadence gates or in-memory work from the writer.
@@ -457,18 +463,21 @@ VALUES ('$request', 1, '$b', 1, 1, 1), ('$request', 1, '$c', 1, 1, 1)
   );
 
   /// Finalizes the first epoch again.
+  Future<void> replayFinalization() =>
+      getIt<MutatingUnitOfWorkPort>().run<void>(
+        actorUserId: a,
+        action: () async {
+          await getIt<ClosureCase>().lockRequest(request);
+          await getIt<ClosureFinalizerPort>().finalize(
+            beaconId: request,
+            epoch: 1,
+            reason: FinalizeReason.authorCloseNow,
+          );
+        },
+      );
+
   Future<void> replay() async {
-    await getIt<MutatingUnitOfWorkPort>().run<void>(
-      actorUserId: a,
-      action: () async {
-        await getIt<ClosureCase>().lockRequest(request);
-        await getIt<ClosureFinalizerPort>().finalize(
-          beaconId: request,
-          epoch: 1,
-          reason: FinalizeReason.authorCloseNow,
-        );
-      },
-    );
+    await replayFinalization();
     await sweep();
   }
 
@@ -635,6 +644,96 @@ WHERE beacon_id = '$request' AND presentation_key IN ('closure_finalized', 'clos
     return cards;
   }
 
+  Future<String> promptId() async =>
+      (await scalar("""
+SELECT id FROM public.feedback_prompt WHERE beacon_id = '$request' AND account_id = '$a'
+"""))!
+          as String;
+
+  Future<DateTime> promptCreatedAt() async =>
+      (await scalar("""
+SELECT created_at FROM public.feedback_prompt WHERE beacon_id = '$request' AND account_id = '$a'
+"""))!
+          as DateTime;
+
+  Future<void> setPromptCreation(DateTime at, {String? forRequest}) => sql("""
+UPDATE public.feedback_prompt SET created_at = '${at.toUtc().toIso8601String()}'
+WHERE beacon_id = '${forRequest ?? request}'
+""");
+
+  // Use the saved target ID even if expiry deletes the prompt itself. Include
+  // withheld receipts so a hidden but newly created card does not go unnoticed.
+  Future<List<String>> storedPromptCards(
+    String prompt, {
+    String? forRequest,
+  }) async => [
+    for (final row in await f.pg.execute("""
+SELECT id FROM public.notification_outbox
+WHERE presentation_key = '$kFeedbackPromptPresentationKey' AND account_id = '$a'
+  AND (target_entity_id = '$prompt' OR target_entity_id IN (
+    SELECT id FROM public.feedback_prompt WHERE beacon_id = ${forRequest == null ? 'NULL' : "'$forRequest'"}
+      AND account_id = '$a'
+  ))
+"""))
+      row.single! as String,
+  ];
+
+  // Count on the actual application connection, not by replaying SQL. The
+  // transaction pins the connection and lets us subtract any unflushed calls
+  // from previous transactions. SQL visibility wrappers can be inlined, so
+  // count the registered predicates including their PL/pgSQL callees.
+  Future<int> visibilityCalls(Future<void> Function() action) =>
+      f.primary.withTransaction(() async {
+        Future<int> count() async => (await f.primary.customSelect("""
+SELECT coalesce(sum(calls), 0)::int AS total
+FROM pg_stat_xact_user_functions
+WHERE schemaname = 'public' AND funcname IN (
+  'beacon_can_read_content', 'block_hides', 'person_are_mutually_visible',
+  'person_visible_peer_ids_tx'
+)
+""").getSingle()).read<int>('total');
+
+        await f.primary.customStatement("SET LOCAL track_functions = 'all'");
+        final before = await count();
+        await action();
+        return await count() - before;
+      });
+
+  // Add real finalized Requests for the same three participants. Project the
+  // first half while young; leave the second half never shown. Remove ordinary
+  // closure receipts so their unrelated visibility work cannot affect the
+  // comparison, and do not read between backdating and the measured read.
+  Future<void> addExpiredHistory(DateTime at) async {
+    final liveRequest = request;
+    final previouslyShown = <String>[];
+    final neverShown = <String>[];
+    for (var i = 0; i < 30; i++) {
+      await seedRequest();
+      await close();
+      await sql("""
+DELETE FROM public.notification_outbox
+WHERE beacon_id = '$request' AND presentation_key = 'closure_finalized'
+""");
+      if (i < 15) {
+        previouslyShown.add(await promptId());
+      } else {
+        neverShown.add(await promptId());
+      }
+      if (i == 14) await sweep();
+    }
+    for (final prompt in previouslyShown) {
+      expect(await storedPromptCards(prompt), hasLength(1));
+    }
+    for (final prompt in neverShown) {
+      expect(await storedPromptCards(prompt), isEmpty);
+    }
+    await sql("""
+UPDATE public.feedback_prompt SET created_at = '${at.toUtc().toIso8601String()}'
+WHERE beacon_id <> '$liveRequest'
+""");
+    request = liveRequest;
+  }
+
   group('While no client can answer a card', () {
     setUp(
       () =>
@@ -665,6 +764,344 @@ WHERE beacon_id = '$request' AND presentation_key IN ('closure_finalized', 'clos
       await sweep();
       await listed();
     });
+
+    for (final readFirst in [false, true]) {
+      test(
+        'turning cards on never gives an expired prompt its first card on ${readFirst ? 'a read' : 'a worker tick'}',
+        () async {
+          await finalize();
+          final old = await promptId();
+          final oldRequest = request;
+          await seedRequest();
+          await finalize();
+          final young = await promptId();
+          final now = await promptCreatedAt();
+          await setPromptCreation(
+            now.subtract(_promptLifetime),
+            forRequest: oldRequest,
+          );
+          expect(await storedPromptCards(old), isEmpty);
+          expect(await storedPromptCards(young), isEmpty);
+
+          StatementReviewDeliveryRepository.feedbackPromptCardsEnabled = true;
+          await withClock(Clock.fixed(now), () async {
+            final firstRead = readFirst
+                ? await phone.prompts(a)
+                : <AttentionReceipt>[];
+            final oldAfterRead = await storedPromptCards(old);
+            await sweep();
+            final oldAfterTick = await storedPromptCards(old);
+            final youngAfterTick = await storedPromptCards(young);
+            expect(youngAfterTick, hasLength(1));
+            final cards = await web.prompts(a);
+            expect(cards.map((card) => card.id), youngAfterTick);
+            _checkCard(cards.single, request, [b, c]);
+            expect(
+              firstRead.map((card) => card.targetEntityId),
+              isNot(contains(old)),
+            );
+            expect(oldAfterRead, isEmpty);
+            expect(oldAfterTick, isEmpty);
+            expect(await storedPromptCards(old), isEmpty);
+          });
+        },
+      );
+    }
+  });
+
+  group('Feedback prompt lifetime', () {
+    for (final badge in [true, false]) {
+      test(
+        'repeated ${badge ? 'badge' : 'unread Activity'} reads spend no visibility calls on expired history',
+        () async {
+          final id = await start();
+          final now = (await promptCreatedAt()).add(const Duration(days: 1));
+          Future<void> read() async {
+            if (badge) {
+              await phone.attention.surfaceSummary(accountId: a);
+            } else {
+              await phone.activity(a);
+            }
+          }
+
+          Future<int> measure() => withClock(
+            Clock.fixed(now),
+            () => visibilityCalls(read),
+          );
+          final baseline = await measure();
+          expect(
+            baseline,
+            greaterThan(0),
+            reason: 'The live prompt is checked',
+          );
+          await addExpiredHistory(now.subtract(_promptLifetime + _tick));
+          final withHistory = [await measure(), await measure()];
+          expect(withHistory, [baseline, baseline]);
+          await withClock(Clock.fixed(now), () => listed(id: id));
+        },
+      );
+    }
+
+    Future<void> disconnectRoster() async {
+      for (final (left, right) in requiredPairs) {
+        await f.disconnect(left, right);
+      }
+    }
+
+    test(
+      'background reconcile retires never-visible prompts even if a peer returns',
+      () async {
+        await disconnectRoster();
+        await finalize();
+        final prompt = await promptId();
+        final expires = (await promptCreatedAt()).add(_promptLifetime);
+        final delivery = getIt<StatementReviewDeliveryPort>();
+        Future<int> promptVisibilityCalls(DateTime at) => withClock(
+          Clock.fixed(at),
+          () async {
+            // Measure the same reconcile at the same time with only this
+            // viewer's prompt omitted. Roll back the control so all other
+            // prompts, closure data and review work remain the same.
+            final rollbackControl = StateError('roll back the control tick');
+            late final int withoutPrompt;
+            await expectLater(
+              f.primary.withTransaction<void>(() async {
+                await f.primary.customStatement(
+                  r'DELETE FROM public.feedback_prompt WHERE id = $1',
+                  [prompt],
+                );
+                withoutPrompt = await visibilityCalls(delivery.reconcileAll);
+                throw rollbackControl;
+              }),
+              throwsA(same(rollbackControl)),
+            );
+            return await visibilityCalls(delivery.reconcileAll) - withoutPrompt;
+          },
+        );
+
+        final before = await promptVisibilityCalls(expires.subtract(_tick));
+        expect(await storedPromptCards(prompt), isEmpty);
+        final expired = await promptVisibilityCalls(expires);
+        expect(await storedPromptCards(prompt), isEmpty);
+        await f.trust(a, b);
+        final afterTrust = await promptVisibilityCalls(expires.add(_tick));
+        final cardsAfterTrust = await storedPromptCards(
+          prompt,
+          forRequest: request,
+        );
+
+        expect(
+          before,
+          greaterThan(0),
+          reason: 'The never-visible roster is still tried before expiry',
+        );
+        expect(
+          {
+            'visibility calls at expiry': expired,
+            'visibility calls after trust returns': afterTrust,
+            'stored cards after trust returns': cardsAfterTrust,
+          },
+          {
+            'visibility calls at expiry': 0,
+            'visibility calls after trust returns': 0,
+            'stored cards after trust returns': isEmpty,
+          },
+          reason: 'The worker must not retry or project an expired prompt',
+        );
+      },
+    );
+
+    test(
+      'a worker picks up a newly visible peer on day 29 but not on day 30',
+      () async {
+        await disconnectRoster();
+        await finalize();
+        final old = await promptId();
+        final now = (await promptCreatedAt()).add(_promptLifetime);
+        await seedRequest();
+        await finalize();
+        await setPromptCreation(now.subtract(const Duration(days: 29)));
+        final young = await promptId();
+
+        await withClock(Clock.fixed(now), () async {
+          await sweep();
+          expect(await storedPromptCards(young), isEmpty);
+          expect(await storedPromptCards(old), isEmpty);
+          await f.trust(a, b);
+          await sweep();
+          // Observe the stored results before the Activity read can reconcile.
+          final cardsFromWorker = await storedPromptCards(young);
+          expect(cardsFromWorker, hasLength(1));
+          final oldAfterTick = await storedPromptCards(old);
+          final cards = await web.prompts(a);
+          final youngCard = cards.singleWhere(
+            (card) => card.id == cardsFromWorker.single,
+          );
+          _checkCard(youngCard, request, [b]);
+          expect(oldAfterTick, isEmpty);
+          expect(cards.map((card) => card.id), cardsFromWorker);
+          expect(await storedPromptCards(old), isEmpty);
+        });
+      },
+    );
+
+    for (final badgeFirst in [true, false]) {
+      test(
+        'a card expires on both devices at 30 days when the first read at expiry is the ${badgeFirst ? 'badge' : 'feed'}',
+        () async {
+          final id = await start();
+          final expires = (await promptCreatedAt()).add(_promptLifetime);
+          await withClock(Clock.fixed(expires.subtract(_tick)), () async {
+            for (final device in [phone, web]) {
+              await listed(on: device, id: id);
+              expect(
+                (await device.attention.surfaceSummary(accountId: a)).forYouDot,
+                isTrue,
+              );
+            }
+          });
+          await withClock(Clock.fixed(expires), () async {
+            if (badgeFirst) {
+              final badge = await web.attention.surfaceSummary(accountId: a);
+              expect(badge.historySummary.unreadTotal, 0);
+              expect(badge.forYouDot, isFalse);
+            } else {
+              final feed = await web.activity(a);
+              expect(feed.page.items, isEmpty);
+              expect(feed.summary.unreadTotal, 0);
+            }
+            await absent();
+          });
+        },
+      );
+    }
+
+    for (final (event, steps) in <(String, List<Future<void> Function()>)>[
+      ('another worker tick', [sweep]),
+      ('replayed finalization of the same epoch', [replayFinalization, sweep]),
+      (
+        'a peer disconnecting and returning',
+        [
+          () async {
+            await f.disconnect(a, b);
+            await f.disconnect(a, c);
+          },
+          () async {
+            await f.trust(a, b);
+            await f.trust(a, c);
+          },
+          sweep,
+        ],
+      ),
+    ]) {
+      test('an expired card stays gone after $event', () async {
+        final card = await start();
+        final prompt = await promptId();
+        Future<List<String>> receipts() =>
+            storedPromptCards(prompt, forRequest: request);
+        expect(await receipts(), [card]);
+        await withClock(
+          Clock.fixed((await promptCreatedAt()).add(_promptLifetime + _tick)),
+          () async {
+            // Let the first tick/transition happen before any expiry read.
+            // Even before the read retires the original receipt, no new one
+            // may have been created under the old or a replacement prompt ID.
+            await steps.first();
+            expect(await receipts(), everyElement(card));
+            await absent();
+            expect(await receipts(), isEmpty);
+            for (final step in steps.skip(1).followedBy([steps.first])) {
+              await step();
+              expect(await receipts(), isEmpty);
+              await absent();
+              expect(await receipts(), isEmpty);
+            }
+          },
+        );
+      });
+    }
+
+    test(
+      'Later on day 29 cannot restore a card when the snooze ends on day 32',
+      () async {
+        await close();
+        await clearClosure();
+        // The card is first projected well after the prompt was recorded.
+        // Expiry must not run from the receipt's newer creation time.
+        await setPromptCreation(
+          (await promptCreatedAt()).subtract(const Duration(days: 10)),
+        );
+        await sweep();
+        final id = await listed();
+        final day29 = (await promptCreatedAt()).add(const Duration(days: 29));
+        await withClock(Clock.fixed(day29), () async {
+          expect(
+            await phone.choose(a, id, _Choice.later, 'day-29'),
+            isNotEmpty,
+          );
+          await absent();
+        });
+        await withClock(Clock.fixed(day29.add(_later)), () async {
+          expect(await web.prompts(a), isEmpty);
+          await absent();
+          await sweep();
+          await absent();
+        });
+      },
+    );
+
+    for (final (name, action) in <(String, Future<Object> Function(String))>[
+      ('open', (id) => web.open(a, id)),
+      ('Later', (id) => web.choose(a, id, _Choice.later, 'stale-later')),
+      ('Dismiss', (id) => web.choose(a, id, _Choice.dismiss, 'stale-dismiss')),
+      ('submit a new statement', (id) => web.fromPicker(id, b)),
+    ]) {
+      test(
+        '$name treats an unread expired card ID as unknown without a refresh',
+        () async {
+          final id = await start();
+          // Establish the unknown-ID response while the real card is still
+          // live; open on an unknown ID may itself reconcile the account.
+          Future<Map<String, Object>?> notFound(String card) async {
+            try {
+              await action(card);
+            } on IdNotFoundException catch (error) {
+              return error.toMap;
+            }
+            return null;
+          }
+
+          final unknown = await notFound(_unknown);
+          expect(
+            unknown,
+            isNotNull,
+            reason: 'Unknown IDs return IdNotFoundException',
+          );
+          final expires = (await promptCreatedAt()).add(_promptLifetime);
+          // Inspect storage as well as listOwn: a statement hidden from the
+          // author must not conceal a committed write followed by an error.
+          Future<Object?> storedStatements() => scalar("""
+SELECT count(*)::int FROM public.attributed_statement WHERE author_id = '$a'
+""");
+          final before = await storedStatements();
+          expect(before, 0, reason: 'The viewer has not written a statement');
+          await withClock(Clock.fixed(expires), () async {
+            final expired = await notFound(id);
+            expect(
+              await storedStatements(),
+              before,
+              reason: 'An expired card action must not persist a statement',
+            );
+            expect(await f.author.listOwn(authorId: a), isEmpty);
+            expect(
+              expired,
+              unknown,
+              reason: 'Expired IDs must look like unknown IDs',
+            );
+          });
+        },
+      );
+    }
   });
 
   group('Finalized cooperation in For You', () {

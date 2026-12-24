@@ -1,5 +1,8 @@
 import 'package:tentura_server/domain/attention/attention_models.dart';
 
+/// Measured from prompt creation at closure finalization, not card delivery.
+const feedbackPromptLifetime = Duration(days: 30);
+
 // The undo window is `undo` in docs/plans/statement-search/policy.json.
 const feedbackSnooze = Duration(days: 3);
 const feedbackUndoWindow = Duration(seconds: 10);
@@ -26,7 +29,7 @@ typedef FeedbackPromptAction = ({
 });
 
 /// A card is addressed by the ID of its Activity receipt. Null stands for an
-/// unknown card and somebody else's alike.
+/// unknown card, somebody else's card, and an expired card alike.
 abstract interface class FeedbackPromptRepositoryPort {
   /// The card as it is listed now, or null when it is not.
   Future<AttentionReceipt?> readCard({

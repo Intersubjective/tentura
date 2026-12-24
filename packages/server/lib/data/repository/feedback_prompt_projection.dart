@@ -1,14 +1,23 @@
 import 'dart:convert';
 
 import 'package:clock/clock.dart';
+import 'package:drift_postgres/drift_postgres.dart' show PgDateTime;
 import 'package:postgres/postgres.dart' show Type, TypedValue;
 
 import 'package:tentura_server/consts/constellation_consts.dart';
 import 'package:tentura_server/domain/attention/attention_models.dart';
+import 'package:tentura_server/domain/port/feedback_prompt_repository_port.dart'
+    show feedbackPromptLifetime;
 
 import '../database/tentura_db.dart';
 import 'person_visibility_repository.dart';
 import 'statement_revision_projection.dart';
+
+Variable<PgDateTime> feedbackPromptCutoff(DateTime now) =>
+    statementTime(now.subtract(feedbackPromptLifetime));
+
+// All prompt queries that check expiry bind the cutoff as $3.
+const feedbackPromptIsLive = r'p.created_at > $3::timestamptz';
 
 // Every query here reads a prompt `p` and binds the visibility context as $2.
 
@@ -51,25 +60,31 @@ EXISTS (
 const feedbackPending = 'EXISTS (SELECT 1 $feedbackPeers AND NOT $_submitted)';
 
 /// The viewer has put the card away: until a time (Later) or for good
-/// (Dismiss). Binds the current time as $3.
+/// (Dismiss). Binds the current time as $4.
 const feedbackPutAway = r'''
 EXISTS (
   SELECT 1 FROM public.feedback_prompt_action action
   WHERE action.prompt_id = p.id AND action.undone_at IS NULL
-    AND (action.snoozed_until IS NULL OR action.snoozed_until > $3::timestamptz)
+    AND (action.snoozed_until IS NULL OR action.snoozed_until > $4::timestamptz)
 )''';
 
 /// The prompts of [accountIds] whose card differs from what they should see:
-/// no receipt yet, no prompt any more, or the wrong visibility. Without
-/// accounts, only the finalized prompts still waiting for their first card.
+/// no receipt yet, no live prompt, or the wrong visibility. The background
+/// pass only projects first cards and retires receipts without a live prompt.
+/// Keep expired prompt rows so replay cannot reset their creation time.
 Future<List<QueryRow>> feedbackCardChanges(
   TenturaDb db,
   List<String>? accountIds,
-) => db
-    .customSelect(
-      '''
-WITH prompt AS (
+) {
+  final now = clock.now().toUtc();
+  return db
+      .customSelect(
+        '''
+WITH live_prompt AS NOT MATERIALIZED (
   SELECT p.* FROM public.feedback_prompt p
+  WHERE $feedbackPromptIsLive
+), prompt AS (
+  SELECT p.* FROM live_prompt p
   WHERE p.account_id = ANY(\$1::text[]) OR (\$1::text[] IS NULL AND NOT EXISTS (
     SELECT 1 FROM public.notification_outbox n
     WHERE n.account_id = p.account_id AND n.target_entity_id = p.id
@@ -77,9 +92,11 @@ WITH prompt AS (
   ))
 ), card AS (
   SELECT id, target_entity_id AS prompt_id, withheld
-  FROM public.notification_outbox
-  WHERE account_id = ANY(\$1::text[])
-    AND presentation_key = '$kFeedbackPromptPresentationKey'
+  FROM public.notification_outbox n
+  WHERE n.presentation_key = '$kFeedbackPromptPresentationKey'
+    AND (n.account_id = ANY(\$1::text[]) OR (\$1::text[] IS NULL AND NOT EXISTS (
+      SELECT 1 FROM live_prompt p WHERE p.id = n.target_entity_id
+    )))
 ), wanted AS (
   SELECT card.id AS receipt_id, card.withheld, p.id AS prompt_id, p.account_id,
          CASE WHEN p.id IS NULL OR $feedbackPutAway THEN false
@@ -92,17 +109,19 @@ WHERE prompt_id IS NULL
    OR withheld = visible
 ORDER BY account_id, prompt_id, receipt_id
 ''',
-      variables: [
-        Variable(TypedValue(Type.textArray, accountIds)),
-        Variable.withString(kConstellationContext),
-        statementTime(clock.now().toUtc()),
-      ],
-    )
-    .get();
+        variables: [
+          Variable(TypedValue(Type.textArray, accountIds)),
+          Variable.withString(kConstellationContext),
+          feedbackPromptCutoff(now),
+          statementTime(now),
+        ],
+      )
+      .get();
+}
 
 /// Fills the feedback cards among [items] with their Request and the people to
 /// write about. The receipt itself stores neither. A card that has lost its
-/// last person since it was selected is left out.
+/// last person or expired since it was selected is left out.
 Future<List<AttentionReceipt>> attachFeedbackPeers(
   TenturaDb db,
   List<AttentionReceipt> items,
@@ -125,11 +144,13 @@ CROSS JOIN LATERAL (
   ) ORDER BY u.display_name, u.id) AS list
   $feedbackPeers
 ) peers
-WHERE p.id = ANY(\$1::text[]) AND peers.list IS NOT NULL
+WHERE p.id = ANY(\$1::text[]) AND $feedbackPromptIsLive
+  AND peers.list IS NOT NULL
 ''',
         variables: [
           Variable(TypedValue(Type.textArray, promptIds)),
           Variable.withString(kConstellationContext),
+          feedbackPromptCutoff(clock.now().toUtc()),
         ],
       )
       .get();
