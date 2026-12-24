@@ -70,14 +70,10 @@ class TenturaFilterChipRow<T extends Object> {
             : null,
         // An inside outline adds to RawChip's 32 px minimum. Paint it
         // outside that surface so both selection states have the same size.
-        side: !compact
-            ? null
-            : isSelected
-            ? BorderSide.none
-            : BorderSide(
-                color: Theme.of(context).colorScheme.outline,
-                strokeAlign: BorderSide.strokeAlignOutside,
-              ),
+        side: BorderSide(
+          color: Theme.of(context).colorScheme.outline,
+          strokeAlign: BorderSide.strokeAlignOutside,
+        ),
         onSelected: (_) => onSelected(item.value),
         label: item.count <= 0
             ? Text(item.label)

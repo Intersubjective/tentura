@@ -496,13 +496,22 @@ void main() {
               .having(
                 (shape) => shape.side,
                 'side',
-                BorderSide(color: scheme.outline),
+                BorderSide(
+                  color: scheme.outline,
+                  strokeAlign: BorderSide.strokeAlignOutside,
+                ),
               ),
         );
         expect(idle.color, Colors.transparent);
         final active = tester.widget<Ink>(ink).decoration! as ShapeDecoration;
         expect(active.color, scheme.secondaryContainer);
-        expect((active.shape as OutlinedBorder).side, BorderSide.none);
+        expect(
+          (active.shape as OutlinedBorder).side,
+          BorderSide(
+            color: scheme.outline,
+            strokeAlign: BorderSide.strokeAlignOutside,
+          ),
+        );
         expect(tester.takeException(), isNull);
       },
     );

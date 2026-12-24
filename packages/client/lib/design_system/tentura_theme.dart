@@ -162,9 +162,10 @@ abstract final class TenturaTheme {
           ),
         ),
         side: WidgetStateBorderSide.resolveWith(
-          (states) => states.contains(WidgetState.selected)
-              ? BorderSide.none
-              : BorderSide(color: colorScheme.outline),
+          (_) => BorderSide(
+            color: colorScheme.outline,
+            strokeAlign: BorderSide.strokeAlignOutside,
+          ),
         ),
         backgroundColor: Colors.transparent,
         selectedColor: colorScheme.secondaryContainer,
