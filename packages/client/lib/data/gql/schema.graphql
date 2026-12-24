@@ -4191,7 +4191,7 @@ type mutation_root {
   personPrivateAvatarDelete(subjectUserId: String, subjectPhantomId: String): Boolean!
   personPrivateAvatarUpload(subjectUserId: String, subjectPhantomId: String, file: v2_Upload = {}): Boolean!
   personNoteDelete(subjectUserId: String, subjectPhantomId: String): Boolean!
-  phantomCreate(name: String!, emoji: String, position: v2_ConstellationAnchorPositionInput): String!
+  phantomCreate(name: String!, emoji: String, position: v2_ConstellationAnchorPositionInput, note: String, tagIds: [String!], capabilities: [String!]): String!
   phantomCreateBatch(rows: [v2_PhantomImportContactInput!]!, keepContacts: Boolean, clientOpId: String): v2_PhantomImportResult!
   phantomUpdate(id: String!, name: String!, emoji: String): Boolean!
   phantomDelete(id: String!): Boolean!

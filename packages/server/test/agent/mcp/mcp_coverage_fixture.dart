@@ -10,11 +10,22 @@ const plans = '$repoRoot/docs/plans';
 const checker = 'tool/check_mcp_coverage.dart';
 const statuses = {'full', 'partial', 'missing', 'excluded'};
 
-/// Check the exact additive Baton, Activity and personal control contracts
-/// before comparing with snapshots from before those actions. Keep every earlier field and
-/// legacy call pinned.
+// Seed tools whose slugs became optional after the Baton actions, with their
+// exact remaining required fields.
+const _optionalSlugsRequired = {
+  'tentura_invite_seed_prompt_answer': ['operation_id', 'subject_id'],
+  'tentura_seed_routing_attestation': ['operation_id', 'person_id'],
+};
+
+/// Check the exact reviewed changes since the Baton actions landed (Activity,
+/// personal controls, optional seed slugs), then undo them to compare with
+/// snapshots from before those actions. Keep every earlier field and legacy call
+/// pinned.
 InventoryJson beforeBatonActions(String name, Object? tool) {
   if (tool is! InventoryJson) fail('Missing schema for $name');
+  if (_optionalSlugsRequired.containsKey(name)) {
+    return beforeOptionalSeedSlugs(name, tool);
+  }
   final current = _beforePersonalControls(
     name,
     _beforeActivityTargets(name, tool),
@@ -63,6 +74,23 @@ InventoryJson beforeBatonActions(String name, Object? tool) {
     }
   }
   fail('Expected the discussion action schemas');
+}
+
+/// Require slugs again on the two seed tools, after checking their exact
+/// remaining required fields. Other tools pass through unchanged.
+InventoryJson beforeOptionalSeedSlugs(String name, InventoryJson tool) {
+  final required = _optionalSlugsRequired[name];
+  if (required == null) return tool;
+  final input = tool['inputSchema'];
+  if (input is! InventoryJson) fail('Missing input schema for $name');
+  expect(input['required'], required, reason: name);
+  return {
+    ...tool,
+    'inputSchema': {
+      ...input,
+      'required': [...required, 'slugs'],
+    },
+  };
 }
 
 /// Restore the schemas from before a block could cascade and a Post could show

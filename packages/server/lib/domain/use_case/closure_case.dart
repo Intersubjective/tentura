@@ -493,7 +493,7 @@ final class ClosureCase extends UseCaseBase {
     required String subjectId,
     required String beaconId,
     required int expectedEpoch,
-    required List<String> slugs,
+    required List<String>? slugs,
     ConfirmationAttribution attribution = ConfirmationAttribution.named,
     bool fitTagLimit = false,
   }) => _inClosureTx<void>(
@@ -514,6 +514,7 @@ final class ClosureCase extends UseCaseBase {
         throw const ClosureException.notMember();
       }
 
+      if (slugs == null) return;
       var selected = slugs.toSet();
       final candidates = {
         ...beacon.needs,

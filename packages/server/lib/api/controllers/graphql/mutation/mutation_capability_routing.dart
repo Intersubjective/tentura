@@ -21,13 +21,7 @@ final class MutationCapabilityRouting extends GqlNodeBase {
   static final _slug = InputFieldString(fieldName: 'slug');
   static final _muted = InputFieldBool(fieldName: 'muted');
 
-  static final _slugs = GraphQLFieldInput(
-    'slugs',
-    GraphQLListType(graphQLString.nonNullable()),
-  );
-
-  static List<String> _slugsFromArgs(Map<String, dynamic> args) =>
-      List<String>.from(args['slugs']! as List);
+  static final _slugs = InputFieldStringList(fieldName: 'slugs');
 
   List<GraphQLObjectField<dynamic, dynamic>> get all => [
         revokeAcknowledgement,
@@ -74,23 +68,14 @@ final class MutationCapabilityRouting extends GqlNodeBase {
       GraphQLObjectField(
         'seedRoutingAttestation',
         graphQLBoolean.nonNullable(),
-        arguments: [_subjectId.field, _slugs],
+        arguments: [_subjectId.field, _slugs.field],
         resolve: (_, args) async {
           final jwt = getCredentials(args);
-          final subjectId = _subjectId.fromArgsNonNullable(args);
-          final slugs = _slugsFromArgs(args);
-          if (slugs.isEmpty) {
-            await _inviteSeedAttestationCase.withdraw(
-              actorId: jwt.sub,
-              subjectId: subjectId,
-            );
-          } else {
-            await _inviteSeedAttestationCase.replaceAttestation(
-              actorId: jwt.sub,
-              subjectId: subjectId,
-              slugs: slugs,
-            );
-          }
+          await _inviteSeedAttestationCase.replaceAttestation(
+            actorId: jwt.sub,
+            subjectId: _subjectId.fromArgsNonNullable(args),
+            slugs: _slugs.fromArgs(args),
+          );
           return true;
         },
       );
@@ -99,13 +84,13 @@ final class MutationCapabilityRouting extends GqlNodeBase {
       GraphQLObjectField(
         'inviteSeedPromptAnswer',
         graphQLBoolean.nonNullable(),
-        arguments: [_subjectId.field, _slugs],
+        arguments: [_subjectId.field, _slugs.field],
         resolve: (_, args) async {
           final jwt = getCredentials(args);
           await _inviteSeedAttestationCase.answer(
             actorId: jwt.sub,
             subjectId: _subjectId.fromArgsNonNullable(args),
-            slugs: _slugsFromArgs(args),
+            slugs: _slugs.fromArgs(args),
           );
           return true;
         },
