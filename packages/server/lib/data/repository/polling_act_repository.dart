@@ -140,17 +140,17 @@ class PollingActRepository implements PollingActRepositoryPort {
     required bool allowRevote,
     required int? score,
   }) async {
-    if (!allowRevote) {
-      final existing =
-          await (_database.select(_database.pollingActs)..where(
-                (a) =>
-                    a.pollingId.equals(pollingId) &
-                    a.authorId.equals(authorId) &
-                    a.pollingVariantId.equals(variantId),
-              ))
-              .get();
-      if (existing.isNotEmpty) return;
+    final rating = _database.managers.pollingActs.filter(
+      (a) =>
+          a.pollingId.id.equals(pollingId) &
+          a.authorId.id.equals(authorId) &
+          a.pollingVariantId.id.equals(variantId),
+    );
+    if (score == 0) {
+      if (allowRevote) await rating.delete();
+      return;
     }
+    if (!allowRevote && await rating.count() > 0) return;
     await _database
         .into(_database.pollingActs)
         .insertOnConflictUpdate(
