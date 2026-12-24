@@ -273,10 +273,15 @@ class _PostCreateScreenState extends State<PostCreateScreen>
         }
       }
       if (!mounted) return;
-      final forward = context.read<ForwardCubit>().state;
+      final forward = context.read<ForwardCubit>();
+      // The picker applies the preselection only once its people load.
       widget.onRecipientsChanged?.call(
-        {...forward.selectedIds},
-        {...forward.perRecipientNotes},
+        {
+          ...forward.state.candidatesLoad.isLoaded
+              ? forward.state.selectedIds
+              : forward.initialSelectedIds,
+        },
+        {...forward.state.perRecipientNotes},
       );
       // PopScope.canPop is false, so maybePop would re-enter this method.
       final route = ModalRoute.of(context);
@@ -452,7 +457,13 @@ class _PostCreateScreenState extends State<PostCreateScreen>
           CopyExistingAction(
             kind: BeaconKind.post,
             onSelected: (context, sourceId) => context.router.root.push(
-              PostCreateRoute(forkSourceId: sourceId),
+              PostCreateRoute(
+                forkSourceId: sourceId,
+                forwardToUserId: widget.forwardToUserId,
+                initialRecipientIds: widget.initialRecipientIds,
+                onRecipientsChanged: widget.onRecipientsChanged,
+                onPublished: widget.onPublished,
+              ),
             ),
           ),
         PostRootPinCard(
