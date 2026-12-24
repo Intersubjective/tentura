@@ -7,6 +7,7 @@
 // UI copy is asserted verbatim in Russian.
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
@@ -14,6 +15,7 @@ import 'package:tentura/features/inbox/ui/bloc/posts_cubit.dart';
 
 import '../../support/typography_expectations.dart';
 
+import 'posts_filter_row_expectations.dart';
 import 'posts_tab_wire_test_support.dart';
 
 const _pinned = 'Закреплённый пост Анны';
@@ -140,6 +142,7 @@ void _expectAbsent(List<String> excerpts) {
 
 void main() {
   _registerChromeTests();
+  _registerReachabilityTests();
   for (final viewport in postsTabViewports) {
     group('Posts tab filter (${viewport.name})', () {
       testWidgets(
@@ -684,4 +687,189 @@ void _registerChromeTests() {
       },
     );
   }
+}
+
+const _englishFilters = ['Active', 'Mine', 'Drafts', 'Archived'];
+const _russianFilters = ['Активные', 'Мои', 'Черновики', 'Архив'];
+const _narrowPhone = Size(320, 568);
+
+Map<String, double> _expectIntactLabels(
+  WidgetTester tester,
+  List<String> labels,
+) {
+  final sizes = <String, double>{};
+  for (final label in labels) {
+    final paragraph = tester.renderObject<RenderParagraph>(
+      find.descendant(
+        of: postsFilterChip(label),
+        matching: find.text(label),
+      ),
+    );
+    expect(paragraph.text.toPlainText(), label);
+    expect(paragraph.didExceedMaxLines, isFalse, reason: label);
+    final boxes = paragraph.getBoxesForSelection(
+      TextSelection(baseOffset: 0, extentOffset: label.length),
+    );
+    expect(boxes.map((box) => box.top).toSet(), hasLength(1), reason: label);
+    expect(
+      paragraph.size.width + 0.01,
+      greaterThanOrEqualTo(paragraph.getMaxIntrinsicWidth(double.infinity)),
+      reason: 'the full word $label fits without clipping',
+    );
+    final logicalSize = paragraph.textScaler.scale(
+      paragraph.text.style!.fontSize!,
+    );
+    final transform = paragraph.getTransformTo(null);
+    sizes[label] =
+        (MatrixUtils.transformPoint(transform, Offset(0, logicalSize)) -
+                MatrixUtils.transformPoint(transform, Offset.zero))
+            .distance;
+  }
+  final badge = postsDraftBadge(labels[2], count: 1);
+  expect(find.descendant(of: badge, matching: find.text('1')), findsOneWidget);
+  expect(
+    find.descendant(of: postsChipRow, matching: find.byType(FittedBox)),
+    findsNothing,
+  );
+  return sizes;
+}
+
+void _registerReachabilityTests() {
+  group('Posts filter chip reachability', () {
+    for (final (size, locale, labels) in [
+      (_narrowPhone, const Locale('en'), _englishFilters),
+      (_narrowPhone, const Locale('ru'), _russianFilters),
+      (const Size(375, 667), const Locale('ru'), _russianFilters),
+    ]) {
+      testWidgets(
+        'keeps one-draft filters legible and reachable at '
+        '${size.width.toInt()}×${size.height.toInt()} ${locale.languageCode}',
+        (tester) async {
+          await tester.runAsync(loadBundledBodyFont);
+          late Map<String, double> desktopFontSizes;
+          await withPostsTab(
+            tester,
+            size: const Size(1280, 800),
+            locale: locale,
+            wire: oneDraftPostsWire(),
+            body: (_) async {
+              final row = PostsFilterRowProbe(tester, labels);
+              desktopFontSizes = _expectIntactLabels(tester, labels);
+              if (locale.languageCode == 'en') {
+                expect(row.horizontal?.maxScrollExtent ?? 0, 0);
+                labels.forEach(row.expectVisible);
+                row
+                  ..recordFades('all chips fit on desktop')
+                  ..expectRecordedFades();
+              }
+            },
+          );
+          await withPostsTab(
+            tester,
+            size: size,
+            locale: locale,
+            wire: oneDraftPostsWire(),
+            body: (h) async {
+              final row = PostsFilterRowProbe(tester, labels);
+              final active = labels.first;
+              final archived = labels.last;
+              expect(selectedPostsChip(active), findsOneWidget);
+              expect(postRowWith(activeFilterFixturePost), findsOneWidget);
+              expect(find.text(archivedFilterFixturePost), findsNothing);
+              final phoneFontSizes = _expectIntactLabels(tester, labels);
+              for (final label in labels) {
+                // The global paint transforms include different translations.
+                expect(
+                  phoneFontSizes[label],
+                  closeTo(desktopFontSizes[label]!, 0.01),
+                  reason: '$label keeps its desktop painted font size',
+                );
+              }
+              expect(row.horizontal?.extentBefore ?? 0, closeTo(0, 0.01));
+              row
+                ..expectVisible(active)
+                ..recordFades('at the start');
+              final reached = labels.where(row.isFullyVisible).toSet();
+              await row.dragToEdge(end: true);
+              row
+                ..expectVisible(archived)
+                ..recordFades('at the end');
+              reached.addAll(labels.where(row.isFullyVisible));
+              for (final label in labels.where(
+                (label) => !reached.contains(label),
+              )) {
+                // A wider row may reveal a middle chip only at an intermediate
+                // scroll offset, not at either endpoint.
+                await row.dragToReveal(label);
+                row.expectVisible(label);
+              }
+              await row.dragToEdge(end: true);
+
+              if (size == _narrowPhone) {
+                final verticalOffset = row.vertical.pixels;
+                await tester.tap(row.chip(archived).hitTestable());
+                await settlePostsTab(tester);
+                expect(h.cubit.state.filter, PostsFilter.archived);
+                expect(selectedPostsChip(archived), findsOneWidget);
+                expect(postRowWith(archivedFilterFixturePost), findsOneWidget);
+                expect(find.text(activeFilterFixturePost), findsNothing);
+                row
+                  ..expectVisible(archived)
+                  ..recordFades('after selecting Archived');
+
+                // Tap Active directly if already hittable, including when
+                // partly clipped; otherwise bring it within reach by touch.
+                if (row.chip(active).hitTestable().evaluate().isEmpty) {
+                  await row.dragToReveal(active);
+                }
+                await tester.tap(row.chip(active).hitTestable());
+                await settlePostsTab(tester);
+                expect(h.cubit.state.filter, PostsFilter.active);
+                expect(selectedPostsChip(active), findsOneWidget);
+                expect(postRowWith(activeFilterFixturePost), findsOneWidget);
+                expect(find.text(archivedFilterFixturePost), findsNothing);
+                row.expectVisible(active);
+                expect(row.vertical.pixels, verticalOffset);
+                row.recordFades('after selecting Active');
+              }
+              await row.dragToEdge(end: false);
+              row.recordFades('back at the start');
+              expect(tester.takeException(), isNull);
+              row.expectRecordedFades();
+            },
+          );
+        },
+      );
+    }
+
+    testWidgets(
+      'large Russian text signals hidden chips and swaps the cue on drag',
+      (tester) async {
+        await tester.runAsync(loadBundledBodyFont);
+        await withPostsTab(
+          tester,
+          size: const Size(375, 667),
+          textScale: 1.3,
+          wire: oneDraftPostsWire(),
+          body: (_) async {
+            final row = PostsFilterRowProbe(tester, _russianFilters);
+            expect(selectedPostsChip(_russianFilters.first), findsOneWidget);
+            expect(row.horizontal?.maxScrollExtent, greaterThan(0.5));
+            expect(row.horizontal?.extentBefore, closeTo(0, 0.01));
+            row.recordFades('start at 1.3× text');
+            await row.dragToEdge(end: true);
+            row
+              ..expectVisible(_russianFilters.last)
+              ..recordFades('end at 1.3× text');
+            await row.dragToEdge(end: false);
+            row
+              ..expectVisible(_russianFilters.first)
+              ..recordFades('return to start at 1.3× text');
+            expect(tester.takeException(), isNull);
+            row.expectRecordedFades();
+          },
+        );
+      },
+    );
+  });
 }
