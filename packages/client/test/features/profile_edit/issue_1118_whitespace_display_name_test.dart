@@ -8,6 +8,7 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/entity/repository_event.dart';
 import 'package:tentura/features/profile/domain/port/profile_repository_port.dart';
+import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/features/profile_edit/ui/bloc/profile_edit_cubit.dart';
 import 'package:tentura/features/profile_edit/ui/screen/profile_edit_screen.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
@@ -16,6 +17,18 @@ import '../../support/phone_surface.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 
 class _FakeImageRepository extends Fake implements ImageRepository {}
+
+class _HarnessProfileCubit extends Fake implements ProfileCubit {
+  _HarnessProfileCubit(this.profile);
+
+  final Profile profile;
+
+  @override
+  ProfileState get state => ProfileState(profile: profile);
+
+  @override
+  Stream<ProfileState> get stream => const Stream.empty();
+}
 
 class _RecordingProfileRepository extends Fake implements ProfileRepositoryPort {
   String? lastDisplayName;
@@ -91,12 +104,13 @@ void main() {
   ) async {
     await usePhoneSurface(tester);
     final l10n = lookupL10n(const Locale('ru'));
+    const profile = Profile(
+      id: 'u1',
+      displayName: 'Alice',
+      handle: 'alice',
+    );
     final cubit = ProfileEditCubit(
-      profile: const Profile(
-        id: 'u1',
-        displayName: 'Alice',
-        handle: 'alice',
-      ),
+      profile: profile,
       imageRepository: _FakeImageRepository(),
       profileRepository: _RecordingProfileRepository(),
       effects: FakeUiEffectPort(),
@@ -110,8 +124,13 @@ void main() {
         supportedLocales: L10n.supportedLocales,
         theme: TenturaTheme.light(),
         home: TenturaResponsiveScope(
-          child: BlocProvider.value(
-            value: cubit,
+          child: MultiBlocProvider(
+            providers: [
+              BlocProvider<ProfileCubit>.value(
+                value: _HarnessProfileCubit(profile),
+              ),
+              BlocProvider.value(value: cubit),
+            ],
             child: const ProfileEditScreen(),
           ),
         ),

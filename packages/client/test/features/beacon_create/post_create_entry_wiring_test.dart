@@ -263,7 +263,11 @@ _baseHarness(WidgetTester tester) async {
   );
 }
 
-Widget _app({required List<BlocProvider> providers, required Widget screen}) =>
+Widget _app({
+  required List<BlocProvider> providers,
+  required Widget screen,
+  Size viewport = _viewport,
+}) =>
     StackRouterScope(
       controller: _HarnessRouter(),
       stateHash: 0,
@@ -275,7 +279,7 @@ Widget _app({required List<BlocProvider> providers, required Widget screen}) =>
           localizationsDelegates: L10n.localizationsDelegates,
           supportedLocales: L10n.supportedLocales,
           home: MediaQuery(
-            data: const MediaQueryData(size: _viewport),
+            data: MediaQueryData(size: viewport),
             child: TenturaResponsiveScope(child: screen),
           ),
         ),
@@ -332,8 +336,12 @@ Future<FakeUiEffectPort> _pumpConversations(
   return base.effects;
 }
 
-Future<FakeUiEffectPort> _pumpMyWork(WidgetTester tester) async {
+Future<FakeUiEffectPort> _pumpMyWork(
+  WidgetTester tester, {
+  Size viewport = _viewport,
+}) async {
   final base = await _baseHarness(tester);
+  tester.view.physicalSize = viewport;
   GetIt.I
     ..registerSingleton<BeaconRepository>(FakeBeaconRepository())
     ..registerSingleton<ClosureRepository>(ClosureRepositoryMock());
@@ -367,6 +375,7 @@ Future<FakeUiEffectPort> _pumpMyWork(WidgetTester tester) async {
   );
   await tester.pumpWidget(
     _app(
+      viewport: viewport,
       providers: [
         BlocProvider<MyWorkCubit>.value(value: cubit),
         BlocProvider<HomeActivationCubit>.value(value: homeActivation),
@@ -439,7 +448,10 @@ void main() {
     testWidgets('creates a Request directly, with no Post choice', (
       tester,
     ) async {
-      final effects = await _pumpMyWork(tester);
+      final effects = await _pumpMyWork(
+        tester,
+        viewport: const Size(390, 844),
+      );
 
       await tester.tap(_myWorkPlus);
       await _settle(tester);
