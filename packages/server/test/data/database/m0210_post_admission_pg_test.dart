@@ -131,6 +131,10 @@ Future<void> main() async {
     });
 
     tearDown(() async {
+      await writer.execute('TRUNCATE public.user_block');
+      await writer.execute(
+        "DELETE FROM public.beacon_steward WHERE beacon_id LIKE 'Bm0210%'",
+      );
       await writer.execute(
         "DELETE FROM public.beacon_forward_edge WHERE beacon_id LIKE 'Bm0210%'",
       );
@@ -384,6 +388,129 @@ VALUES ('$_post', '$_addressee', $_roleAddressee, $_accessAdmitted),
     });
 
     group('person bond', () {
+      // Author of the shared Request, a helper and a steward on it.
+      Future<void> seedCrew() async {
+        await writer.execute('''
+INSERT INTO public.beacon_participant (beacon_id, user_id, role, room_access)
+VALUES ('$_request', '$_addressee', $_roleHelper, $_accessAdmitted)
+''');
+        await writer.execute('''
+INSERT INTO public.beacon_steward (beacon_id, user_id)
+VALUES ('$_request', '$_otherAddressee')
+''');
+      }
+
+      Future<void> block(String blocker, String blocked) => writer.execute('''
+INSERT INTO public.user_block (blocker_id, blocked_id, origin_id)
+VALUES ('$blocker', '$blocked', '$blocker')
+''');
+
+      test("author, steward and participant are each other's peers", () async {
+        await seedCrew();
+
+        expect(await _bondPeers(writer, _author), {
+          _addressee,
+          _otherAddressee,
+        });
+        expect(await _bondPeers(writer, _addressee), {
+          _author,
+          _otherAddressee,
+        });
+        expect(await _bondPeers(writer, _otherAddressee), {
+          _author,
+          _addressee,
+        });
+        expect(await _bondPeers(writer, _sender), isEmpty);
+      });
+
+      test('a block between two co-members hides only that pair', () async {
+        await seedCrew();
+        for (final (blocker, blocked) in [
+          (_addressee, _otherAddressee),
+          (_otherAddressee, _addressee),
+        ]) {
+          await writer.execute('TRUNCATE public.user_block');
+          await block(blocker, blocked);
+          expect(await _bondPeers(writer, _addressee), {_author});
+          expect(await _bondPeers(writer, _otherAddressee), {_author});
+        }
+      });
+
+      test(
+        'a block between the author and a helper removes the membership of '
+        'the helper',
+        () async {
+          await seedCrew();
+          for (final (blocker, blocked) in [
+            (_addressee, _author),
+            (_author, _addressee),
+          ]) {
+            await writer.execute('TRUNCATE public.user_block');
+            await block(blocker, blocked);
+            // The third member keeps the author but not the blocked helper.
+            expect(await _bondPeers(writer, _otherAddressee), {_author});
+            expect(await _bondPeers(writer, _addressee), isEmpty);
+          }
+        },
+      );
+
+      test(
+        'a block between the viewer and the author leaves the viewer no '
+        'peers, unblocked co-members included',
+        () async {
+          await seedCrew();
+          for (final (blocker, blocked) in [
+            (_otherAddressee, _author),
+            (_author, _otherAddressee),
+          ]) {
+            await writer.execute('TRUNCATE public.user_block');
+            await block(blocker, blocked);
+            expect(await _bondPeers(writer, _otherAddressee), isEmpty);
+            expect(await _bondPeers(writer, _addressee), {_author});
+          }
+        },
+      );
+
+      test('only published live Requests create peers', () async {
+        await writer.execute('''
+INSERT INTO public.beacon
+  (id, user_id, title, description, status, published_at)
+SELECT 'Bm0210stat' || s, '$_author', 'Request', 'd', s, now()
+FROM unnest(ARRAY[0, 1, 2, 3, 5, 6, 7, 8]) s
+''');
+        for (final status in [0, 1, 2, 3, 5, 6, 7, 8]) {
+          await writer.execute(
+            'DELETE FROM public.beacon_participant '
+            "WHERE beacon_id LIKE 'Bm0210%'",
+          );
+          await writer.execute('''
+INSERT INTO public.beacon_participant (beacon_id, user_id, role, room_access)
+VALUES ('Bm0210stat$status', '$_addressee', $_roleHelper, $_accessAdmitted)
+''');
+          expect(
+            await _bondPeers(writer, _addressee),
+            [0, 5, 7, 8].contains(status) ? {_author} : isEmpty,
+            reason: 'status $status',
+          );
+        }
+      });
+
+      test('an unpublished Request creates no peers', () async {
+        await seedCrew();
+        await writer.execute('''
+UPDATE public.beacon SET published_at = NULL WHERE id = '$_request'
+''');
+        expect(await _bondPeers(writer, _addressee), isEmpty);
+        expect(await _bondPeers(writer, _author), isEmpty);
+      });
+
+      test('a Post creates no peers for its author or members', () async {
+        await _forward(writer, 'Fm0210bnd0009', _post, _sender, _addressee);
+        expect(await _isMember(writer, _post, _addressee), isTrue);
+        expect(await _bondPeers(writer, _author), isEmpty);
+        expect(await _bondPeers(writer, _addressee), isEmpty);
+      });
+
       test('two addressees of one post are not bonded', () async {
         await _forward(writer, 'Fm0210bnd0001', _post, _sender, _addressee);
         await _forward(

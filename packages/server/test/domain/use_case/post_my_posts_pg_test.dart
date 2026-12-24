@@ -773,6 +773,61 @@ INSERT INTO public.beacon_room_message_attachment
       expect(await posts.myPosts(_member), isEmpty);
     },
   );
+  group('myPosts membership starts from the viewer and hides nothing else', () {
+    Future<List<String>> ids(String viewer) async => [
+      for (final row in await posts.myPosts(viewer)) row.id,
+    ];
+
+    Future<void> pin() => writer.execute('''
+      INSERT INTO public.beacon_pinned (user_id, beacon_id)
+      VALUES ('$_member', '$_post')
+    ''');
+
+    test('an author who is also an addressee gets the Post once', () async {
+      await writer.execute('''
+        INSERT INTO public.beacon_participant
+          (id, beacon_id, user_id, role, status, room_access)
+        VALUES ('PauthorOwnRow', '$_post', '$_author', 6, 0, 3)
+      ''');
+      expect(await ids(_author), [_post]);
+    });
+
+    test('an expired Post is still listed', () async {
+      await writer.execute('''
+        UPDATE public.beacon SET expires_at = now() - interval '1 minute'
+        WHERE id = '$_post'
+      ''');
+      expect(await ids(_author), [_post]);
+      expect(await ids(_member), [_post]);
+    });
+
+    test('a Post hidden from the Field is still listed', () async {
+      await writer.execute('''
+        INSERT INTO public.field_hidden (viewer_id, target_kind, target_id)
+        VALUES ('$_member', 1, '$_post')
+      ''');
+      expect(await ids(_member), [_post]);
+    });
+
+    test('a closed Post stays listed when pinned', () async {
+      await writer.execute(
+        "UPDATE public.beacon SET status = 6 WHERE id = '$_post'",
+      );
+      await pin();
+      expect(await ids(_member), [_post]);
+    });
+
+    test('a pin does not reveal an unreadable Post', () async {
+      await pin();
+      expect(await ids(_member), [_post]);
+      await writer.execute('''
+        INSERT INTO public.user_block (blocker_id, blocked_id, origin_id)
+        VALUES ('$_author', '$_member', '$_author')
+      ''');
+      expect(await ids(_member), isEmpty);
+    });
+  });
+
   test('projects the author avatar URL', () async {
     const image = '00112233-4455-6677-8899-aabbccddeeff';
     await writer.execute(
