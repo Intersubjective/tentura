@@ -50,20 +50,24 @@ FOR UPDATE OF p
         )
         .getSingleOrNull();
     if (locked == null) return null;
-    // A new statement sees what the previous holder of the lock committed.
+    // Check lifetime and eligibility after any wait for the previous holder.
+    final now = clock.now().toUtc();
     final row = await _db
         .customSelect(
           '''
 SELECT p.beacon_id, $feedbackPending AS pending, $feedbackPutAway AS put_away
-FROM public.feedback_prompt p WHERE p.id = \$1
+FROM public.feedback_prompt p
+WHERE p.id = \$1 AND $feedbackPromptIsLive
 ''',
           variables: [
             Variable.withString(locked.read<String>('id')),
             Variable.withString(kConstellationContext),
-            statementTime(clock.now().toUtc()),
+            feedbackPromptCutoff(now),
+            statementTime(now),
           ],
         )
-        .getSingle();
+        .getSingleOrNull();
+    if (row == null) return null;
     return (
       id: locked.read<String>('id'),
       accountId: accountId,
