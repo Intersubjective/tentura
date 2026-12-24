@@ -23,7 +23,7 @@ class InviteGenealogyTitle extends StatelessWidget {
       maxLines: compact ? 2 : 1,
       // AppBar turns soft wrap off for its whole title subtree.
       softWrap: true,
-      overflow: TextOverflow.clip,
+      overflow: TextOverflow.ellipsis,
     );
   }
 }
