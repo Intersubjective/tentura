@@ -40,11 +40,17 @@ import 'post_bud_invite_step.dart';
 class InfoTab extends StatefulWidget {
   const InfoTab({
     this.openImagesInitially = false,
+    this.onCopySource,
     super.key,
   });
 
   /// When true (e.g. `?tab=image`), open/focus the Images editor after first frame.
   final bool openImagesInitially;
+
+  /// Opens a copy of the source picked through «Copy an existing one»; the
+  /// screen passes on what it was opened with.
+  final Future<void> Function(BuildContext context, String sourceId)?
+  onCopySource;
 
   /// «Child request of ‘…’» above a new child request's title (#735).
   static const childOfBannerKey = Key('BeaconCreate.ChildOfBanner');
@@ -611,10 +617,12 @@ class _InfoTabState extends State<InfoTab> with StringInputValidator {
         builder: (context, isBlankNew) => isBlankNew
             ? CopyExistingAction(
                 kind: BeaconKind.request,
-                onSelected: (context, sourceId) => runBeaconCreateFromAction(
-                  context,
-                  sourceBeaconId: sourceId,
-                ),
+                onSelected:
+                    widget.onCopySource ??
+                    (context, sourceId) => runBeaconCreateFromAction(
+                      context,
+                      sourceBeaconId: sourceId,
+                    ),
               )
             : const SizedBox.shrink(),
       );

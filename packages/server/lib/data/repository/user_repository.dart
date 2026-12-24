@@ -986,7 +986,22 @@ WHERE m.user_id = $1 AND m.undone_at IS NULL
 ''',
       [id],
     );
+    // The cascade erases this person's return notes, but not the Activity items
+    // of the authors who received them.
+    final authors = await _database
+        .customSelect(
+          r'''
+SELECT DISTINCT s.author_id FROM public.attributed_statement s
+JOIN public.statement_response response ON response.statement_id = s.id
+WHERE s.subject_id = $1
+''',
+          variables: [Variable.withString(id)],
+        )
+        .get();
     await _database.managers.users.filter((e) => e.id(id)).delete();
+    await StatementReviewDeliveryRepository(
+      _database,
+    ).reconcile(authors.map((row) => row.read<String>('author_id')));
   }
 
   @override

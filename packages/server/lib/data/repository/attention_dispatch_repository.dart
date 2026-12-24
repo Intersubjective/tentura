@@ -201,14 +201,45 @@ WHERE account_id = $1 AND beacon_id = $2 AND target_entity_id = $3
   Future<void> recordStatementReview({
     required String subjectId,
     required String revisionId,
+  }) => _recordStatementItem(
+    accountId: subjectId,
+    revisionId: revisionId,
+    eventType: 'statementReviewRequested',
+    presentationKey: kStatementReviewPresentationKey,
+    title: 'Ready for review',
+    body: 'Something in Activity is waiting for your review',
+    link: 'statementReview',
+  );
+
+  /// The same for a return note, addressed to the author. It names neither the
+  /// subject nor their decision and never carries the note.
+  Future<void> recordStatementResponse({
+    required String authorId,
+    required String revisionId,
+  }) => _recordStatementItem(
+    accountId: authorId,
+    revisionId: revisionId,
+    eventType: 'statementResponse',
+    presentationKey: kStatementResponsePresentationKey,
+    title: 'New response',
+    body: 'There is a private message for you in Activity',
+    link: 'statementResponse',
+  );
+
+  Future<void> _recordStatementItem({
+    required String accountId,
+    required String revisionId,
+    required String eventType,
+    required String presentationKey,
+    required String title,
+    required String body,
+    required String link,
   }) async {
-    const eventType = 'statementReviewRequested';
+    // The kind that is pushed at once, on its own and never by email.
     const kind = NotificationKind.reviewReady;
-    const payload = {'eventType': eventType};
-    const title = 'Ready for review';
-    const body = 'Something in Activity is waiting for your review';
+    final payload = {'eventType': eventType};
     final sourceEventKey = '$eventType:$revisionId';
-    final actionUrl = '/#/home/inbox?statementReview=$revisionId';
+    final actionUrl = '/#/home/inbox?$link=$revisionId';
     final occurrence = await _recordOccurrence(
       sourceEventKey: sourceEventKey,
       eventType: eventType,
@@ -219,7 +250,7 @@ WHERE account_id = $1 AND beacon_id = $2 AND target_entity_id = $3
     final occurrenceId = occurrence.read<String>('id');
     await _recordRecipients(occurrenceId, [
       {
-        'account_id': subjectId,
+        'account_id': accountId,
         'reasons': [eventType],
         'role_facts': {'targetEntityId': revisionId},
         'collapse_key': sourceEventKey,
@@ -237,12 +268,12 @@ WHERE account_id = $1 AND beacon_id = $2 AND target_entity_id = $3
       placement: AttentionPlacement.primary,
       rows: [
         {
-          'account_id': subjectId,
+          'account_id': accountId,
           'category': categoryOf(kind).name,
           'dedup_key': sourceEventKey,
           'destination_kind': AttentionDestinationKind.safeTerminal.wireName,
           'target_entity_id': revisionId,
-          'presentation_key': kStatementReviewPresentationKey,
+          'presentation_key': presentationKey,
           'presentation_payload': payload,
           'suppression_class': AttentionSuppressionClass.standard.name,
           'access_policy': AttentionAccessPolicy.recipientSafe.wireName,
@@ -253,13 +284,13 @@ WHERE account_id = $1 AND beacon_id = $2 AND target_entity_id = $3
     final receiptId = receipts.single.read<String>('id');
     await _queueDeliveries(occurrenceId, [
       {
-        'account_id': subjectId,
+        'account_id': accountId,
         'receipt_id': receiptId,
         'collapse_key': sourceEventKey,
         'payload': _decisionPayload(
           AttentionChannelDecision(
             receiptId: receiptId,
-            recipientId: subjectId,
+            recipientId: accountId,
             kind: kind,
             priority: NotificationPriority.normal,
             title: title,
@@ -268,7 +299,7 @@ WHERE account_id = $1 AND beacon_id = $2 AND target_entity_id = $3
             dedupKey: sourceEventKey,
             actorUserId: '',
             reason: eventType,
-            presentationKey: kStatementReviewPresentationKey,
+            presentationKey: presentationKey,
             presentationPayload: payload,
           ),
         ),

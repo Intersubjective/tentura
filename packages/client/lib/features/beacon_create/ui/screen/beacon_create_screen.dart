@@ -12,6 +12,7 @@ import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/port/unsaved_changes_guard_port.dart';
 import 'package:tentura/features/beacon/ui/util/beacon_delete_ui.dart';
+import 'package:tentura/features/beacon/ui/util/beacon_lineage_overflow_actions.dart';
 import 'package:tentura/features/beacon_plan/domain/entity/plan_fork_copy.dart';
 import 'package:tentura/features/context/ui/bloc/context_cubit.dart';
 import 'package:tentura/features/forward/domain/forward_target_profile.dart';
@@ -57,21 +58,31 @@ void syncDraftIdToBrowserUrl(StackRouter router, String draftId) {
     );
     return;
   }
-  final state = router.urlState;
-  final top = state.topMatch;
-  if (top == null ||
-      top.queryParams.optString(kQueryBeaconDraftId) == draftId) {
+  if (router.urlState.topMatch?.queryParams.optString(kQueryBeaconDraftId) ==
+      draftId) {
     return;
   }
+  _replaceUrlQueryParam(router, kQueryBeaconDraftId, draftId);
+}
+
+/// Rewrites one query parameter of the top route's URL without navigating, so
+/// the open editor keeps what was passed to it outside the URL. A null [value]
+/// drops the parameter.
+void _replaceUrlQueryParam(StackRouter router, String key, Object? value) {
+  final state = router.urlState;
+  final top = state.topMatch;
+  if (top == null) return;
   router.navigationHistory.onNewUrlState(
     UrlState.fromSegments(
       [
         ...state.segments.take(state.segments.length - 1),
         top.copyWith(
-          queryParams: Parameters({
-            ...top.queryParams.rawMap,
-            kQueryBeaconDraftId: draftId,
-          }),
+          queryParams: Parameters(
+            {
+              ...top.queryParams.rawMap,
+              key: value,
+            }..removeWhere((_, v) => v == null),
+          ),
         ),
       ],
       shouldReplace: true,
@@ -272,20 +283,16 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
   void _syncForkFactsToBrowserUrl(List<String> factIds) {
     if (!mounted) return;
     final router = context.router;
-    final String currentUrl;
+    // A host with no URL has nothing to keep in step.
     try {
-      currentUrl = router.currentUrl;
+      if (router.currentUrl.isEmpty) return;
     } on Object {
       return;
     }
-    if (currentUrl.isEmpty) return;
-    final uri = Uri.parse(currentUrl);
-    final query = Map<String, List<String>>.from(uri.queryParametersAll)
-      ..remove(kQueryBeaconForkFacts);
-    if (factIds.isNotEmpty) query[kQueryBeaconForkFacts] = factIds;
-    router.markUrlStateForReplace();
-    unawaited(
-      router.replacePath(uri.replace(queryParameters: query).toString()),
+    _replaceUrlQueryParam(
+      router,
+      kQueryBeaconForkFacts,
+      factIds.isEmpty ? null : factIds,
     );
   }
 
@@ -799,6 +806,19 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
                                       openImagesInitially:
                                           widget.initialTab ==
                                           kBeaconCreateTabImage,
+                                      onCopySource: (context, sourceId) =>
+                                          runBeaconCreateFromAction(
+                                            context,
+                                            sourceBeaconId: sourceId,
+                                            forwardToUserId:
+                                                widget.forwardToUserId,
+                                            initialRecipientIds:
+                                                widget.initialRecipientIds,
+                                            initialNotes: widget.initialNotes,
+                                            onRecipientsChanged:
+                                                widget.onRecipientsChanged,
+                                            onPublished: widget.onPublished,
+                                          ),
                                     ),
                                     if (state.postBud case final bud?)
                                       _buildBudInviteStep(bud)
