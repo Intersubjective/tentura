@@ -1,5 +1,6 @@
 // The poll footer (vote count and «Изменить ответ») inside an own-message
 // bubble on narrow phones: neither text may break inside a word.
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -198,6 +199,9 @@ void main() {
             await tester.ensureVisible(count);
             await tester.pumpAndSettle();
             await tester.tap(count);
+            // The bubble's double-tap window holds the tap; nothing animates
+            // meanwhile, so pumpAndSettle alone would stop before it ends.
+            await tester.pump(kDoubleTapTimeout);
             await tester.pumpAndSettle();
             expect(find.widgetWithText(ListTile, 'Алиса'), findsOneWidget);
             Navigator.of(tester.element(find.byType(ListTile))).pop();
@@ -206,6 +210,7 @@ void main() {
             await tester.ensureVisible(find.text(_change));
             await tester.pumpAndSettle();
             await tester.tap(find.text(_change));
+            await tester.pump(kDoubleTapTimeout);
             await tester.pumpAndSettle();
             expect(find.text(l10n.beaconRoomPollSubmitRatings), findsOneWidget);
           },

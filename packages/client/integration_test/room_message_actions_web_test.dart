@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:tentura/app/app.dart';
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/beacon_threads/domain/entity/request_thread.dart';
@@ -16,6 +17,7 @@ import 'package:tentura/main.dart' as app;
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:web/web.dart' as web;
 
+import '../test/features/beacon_threads/support/bubble_touch.dart';
 import '../test/support/room_message_actions_copy.dart';
 import 'support/e2e_test_helpers.dart';
 
@@ -31,7 +33,13 @@ Finder _replyText(Finder tile) => find.descendant(
   ),
 );
 
-Future<Finder> _openChat(WidgetTester tester, {required bool post}) async {
+/// Opens a chat with the invited member's reply at its end, after
+/// [earlierMessages] three-line messages of the author's own.
+Future<Finder> _openChat(
+  WidgetTester tester, {
+  required bool post,
+  int earlierMessages = 0,
+}) async {
   await launchApp(app.main);
   final fixture = await bootstrapFixture(runId: uniqueRunId('reply-actions'));
   await logout(tester);
@@ -73,6 +81,13 @@ Future<Finder> _openChat(WidgetTester tester, {required bool post}) async {
       ),
     );
     expect((admission['data'] as Map)['acceptHelpOffer'], isNotNull);
+  }
+  for (var i = 1; i <= earlierMessages; i++) {
+    final messageId = await GetIt.I<BeaconThreadsCase>().createMessage(
+      beaconId: id,
+      body: 'Plan, step $i\nMeet at the gate\nBring gloves',
+    );
+    expect(messageId, isNotNull);
   }
   await logout(tester);
   await loginAs(tester, fixture.helperEmail);
@@ -223,6 +238,117 @@ void main() {
       } finally {
         handle.dispose();
       }
+    },
+    variant: const TargetPlatformVariant({TargetPlatform.android}),
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
+
+  testWidgets(
+    'Chrome on touch leaves no message lifted and no hover toolbar after a drag, a stopped fling, a tap and a long press',
+    (tester) async {
+      // The server lets one author send 30 messages a minute.
+      final reply = await _openChat(tester, post: true, earlierMessages: 20);
+      final list = Scrollable.of(tester.element(reply));
+      final title = lookupL10n(
+        const Locale('en'),
+      ).beaconRoomMessageActionsTitle;
+
+      // launchApp and the app itself ask for reduced motion, which switches the
+      // growth off.
+      final previousFeatures = tester.platformDispatcher.accessibilityFeatures;
+      App.qaReducedMotion = false;
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures();
+      addTearDown(() {
+        App.qaReducedMotion = true;
+        tester.platformDispatcher.accessibilityFeaturesTestValue =
+            previousFeatures;
+      });
+      await scrollToMiddle(tester, list);
+      await pumpSettleBounded(tester);
+
+      final mouse = await TimedPointer.create(
+        tester,
+        kind: PointerDeviceKind.mouse,
+      );
+      final touched = <String>{};
+      Finder nextBubble() {
+        final id = messageInMiddle(tester, list, except: touched);
+        touched.add(id);
+        return bubbleOf(id);
+      }
+
+      void expectAtRest() {
+        expectNoBubbleLifted(tester);
+        expectNoHoverToolbar();
+      }
+
+      // Drag-scroll after a short rest.
+      final before = list.position.pixels;
+      var point = tester.getCenter(nextBubble());
+      var finger = await TimedPointer.create(tester);
+      final resting = Stopwatch()..start();
+      await finger.down(point);
+      while (resting.elapsedMilliseconds < 150) {
+        await tester.pump(const Duration(milliseconds: 8));
+        // Growth is only allowed once the press is longer than a tap.
+        if (resting.elapsedMilliseconds <= 200) expectAtRest();
+      }
+      for (var i = 0; i < 4; i++) {
+        await finger.moveBy(const Offset(0, 40));
+        await tester.pump(const Duration(milliseconds: 16));
+        expectAtRest();
+      }
+      expect((list.position.pixels - before).abs(), greaterThan(40));
+      await finger.up();
+      await mouse.hover(point + const Offset(0, 160));
+      await pumpSettleBounded(tester);
+      expectAtRest();
+      expect(find.text(title), findsNothing);
+
+      // Fling stopped by a touch that then stays down.
+      await scrollToMiddle(tester, list);
+      await flingChat(tester, list, tester.getCenter(nextBubble()));
+      point = tester.getCenter(nextBubble());
+      finger = await TimedPointer.create(tester);
+      await finger.down(point);
+      await pumpFrames(tester, const Duration(milliseconds: 700), () {
+        expectAtRest();
+        expect(find.text(title), findsNothing);
+      });
+      await finger.up();
+      await mouse.hover(point);
+      await pumpSettleBounded(tester);
+      expectAtRest();
+      expect(find.text(title), findsNothing);
+
+      // Tap.
+      point = tester.getCenter(nextBubble());
+      finger = await TimedPointer.create(tester);
+      await finger.down(point);
+      await tester.pump(const Duration(milliseconds: 50));
+      await finger.up();
+      await mouse.hover(point);
+      await _expectOneSheetAndDismiss(tester, title);
+      expectAtRest();
+
+      // Long press.
+      final pressed = nextBubble();
+      point = tester.getCenter(pressed);
+      finger = await TimedPointer.create(tester);
+      await finger.down(point);
+      var peak = 1.0;
+      await pumpFrames(tester, const Duration(milliseconds: 700), () {
+        final scale = bubbleScale(tester, pressed);
+        if (scale > peak) peak = scale;
+      });
+      expect(peak, greaterThan(1.0), reason: 'a real long press lifts');
+      await finger.up();
+      await tester.pump();
+      expect(bubbleScale(tester, pressed), 1.0);
+      await mouse.hover(point);
+      await _expectOneSheetAndDismiss(tester, title);
+      expectAtRest();
     },
     variant: const TargetPlatformVariant({TargetPlatform.android}),
     timeout: const Timeout(Duration(minutes: 3)),

@@ -45,6 +45,11 @@ import 'debug_error_overlay.dart';
 import 'tentura_widgets_binding.dart';
 
 class App extends StatelessWidget {
+  /// Integration builds run with reduced motion; a test of an animation turns
+  /// that off. Read only when [kQaIntegrationTestMode] is set.
+  @visibleForTesting
+  static bool qaReducedMotion = true;
+
   static Future<void> runner({
     bool debugErrors = false,
     bool useSentryWidget = false,
@@ -291,7 +296,7 @@ class App extends StatelessWidget {
               }
               return MediaQuery(
                 data: MediaQuery.of(context).copyWith(
-                  disableAnimations: true,
+                  disableAnimations: App.qaReducedMotion,
                 ),
                 child: focused,
               );

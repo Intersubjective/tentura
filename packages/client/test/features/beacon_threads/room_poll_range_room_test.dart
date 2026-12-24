@@ -4,6 +4,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
@@ -217,6 +218,9 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
   await tester.ensureVisible(finder);
   await tester.pumpAndSettle();
   await tester.tap(finder);
+  // The bubble's double-tap window holds the tap; nothing animates meanwhile,
+  // so pumpAndSettle alone would stop before it ends.
+  await tester.pump(kDoubleTapTimeout);
   await tester.pumpAndSettle();
 }
 

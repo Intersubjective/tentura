@@ -13,6 +13,8 @@ import 'package:tentura/ui/bloc/presence_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 
+import 'support/bubble_touch.dart';
+
 class _MockProfileCubit extends Mock implements ProfileCubit {
   _MockProfileCubit(this.profile);
 
@@ -183,5 +185,124 @@ void main() {
 
     expect(toggled, [('m1', pray)]);
     expect(find.text(l10n.beaconRoomReactionPickerHint), findsNothing);
+  });
+
+  RoomMessage peerMessage() => RoomMessage(
+    id: 'm1',
+    beaconId: 'b1',
+    authorId: 'other',
+    author: const Profile(id: 'other', displayName: 'Other'),
+    body: 'I can bring the ladder on Saturday morning',
+    createdAt: createdAt,
+  );
+
+  for (final delay in const [Duration.zero, Duration(milliseconds: 300)]) {
+    testWidgets(
+      'a mouse hover at the touch point ${delay.inMilliseconds} ms after a '
+      'touch tap shows no toolbar',
+      (tester) async {
+        await pumpTile(
+          tester,
+          message: peerMessage(),
+          onReplyPressed: (_) {},
+        );
+        final point = tester.getCenter(anyBubble);
+
+        final finger = await TimedPointer.create(tester);
+        await finger.down(point);
+        await tester.pump(const Duration(milliseconds: 50));
+        await finger.up();
+        await tester.pump(delay);
+        final mouse = await TimedPointer.create(
+          tester,
+          kind: PointerDeviceKind.mouse,
+        );
+        await mouse.hover(point);
+
+        // It stays away for as long as that hover is left where it is.
+        await pumpFrames(
+          tester,
+          const Duration(milliseconds: 1500),
+          expectNoHoverToolbar,
+        );
+      },
+    );
+  }
+
+  testWidgets('a mouse that moves within the bubble after a touch tap shows '
+      'the toolbar until it leaves', (tester) async {
+    await pumpTile(
+      tester,
+      message: peerMessage(),
+      onReplyPressed: (_) {},
+    );
+    final bubble = tester.getRect(anyBubble);
+    final touchPoint = bubble.centerLeft + const Offset(24, 0);
+    final mousePoint = bubble.centerRight - const Offset(24, 0);
+    expect((mousePoint - touchPoint).dx, greaterThan(60));
+
+    final finger = await TimedPointer.create(tester);
+    await finger.down(touchPoint);
+    await tester.pump(const Duration(milliseconds: 50));
+    await finger.up();
+    final mouse = await TimedPointer.create(
+      tester,
+      kind: PointerDeviceKind.mouse,
+    );
+    await mouse.hover(touchPoint);
+    await tester.pump();
+    expectNoHoverToolbar();
+
+    await tester.pump(const Duration(seconds: 1));
+    expectNoHoverToolbar();
+    await mouse.hover(mousePoint);
+    await tester.pumpAndSettle();
+    expectHoverToolbar();
+
+    await mouse.hover(const Offset(2, 2));
+    await tester.pumpAndSettle();
+    expectNoHoverToolbar();
+  });
+
+  testWidgets('a stylus never shows the toolbar and still long-presses for '
+      'actions', (tester) async {
+    var actionsCount = 0;
+    await pumpTile(
+      tester,
+      message: peerMessage(),
+      onReplyPressed: (_) {},
+      onActionsPressed: (_) => actionsCount++,
+    );
+    final point = tester.getCenter(anyBubble);
+    final stylus = await TimedPointer.create(
+      tester,
+      kind: PointerDeviceKind.stylus,
+    );
+
+    await stylus.hover(point);
+    await tester.pumpAndSettle();
+    expectNoHoverToolbar();
+
+    await stylus.down(point);
+    await tester.pump(const Duration(milliseconds: 50));
+    expectNoHoverToolbar();
+    await stylus.up();
+    await tester.pumpAndSettle();
+    expectNoHoverToolbar();
+
+    await stylus.hover(point + const Offset(10, 0));
+    await tester.pumpAndSettle();
+    expectNoHoverToolbar();
+
+    await stylus.down(point);
+    await pumpFrames(
+      tester,
+      const Duration(milliseconds: 560),
+      expectNoHoverToolbar,
+    );
+    await stylus.up();
+    await tester.pumpAndSettle();
+    expect(actionsCount, 1);
+    expectNoHoverToolbar();
   });
 }

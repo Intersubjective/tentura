@@ -36,6 +36,7 @@ import 'package:tentura/features/beacon_threads/domain/room_message_receipt.dart
 import 'package:tentura/features/beacon_threads/ui/bloc/room_cubit.dart';
 import 'package:tentura/features/beacon_threads/ui/coordination_room_navigation.dart';
 import 'package:tentura/features/beacon_threads/ui/sheet/author_commitment_sheet.dart';
+import 'package:tentura/features/beacon_threads/ui/util/touch_hover_echo.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/beacon_child_promotion_footer.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/beacon_hierarchy_notice.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/fact_actions_sheet.dart';
@@ -2953,8 +2954,9 @@ class _FoldableOfferQuoteState extends State<_FoldableOfferQuote> {
 /// Pointer-adaptive interaction wrapper for a message bubble.
 ///
 /// Touch: a plain tap opens the action sheet like Telegram (or the linked item,
-/// when the message has one); long-press grows the bubble ~4% during the hold,
-/// confirms with a haptic and opens the sheet too; double-tap quick-reacts.
+/// when the message has one); long-press grows the bubble ~4% while the finger
+/// and the chat stay still, confirms with a haptic and opens the sheet too;
+/// double-tap quick-reacts.
 /// Desktop/mouse/trackpad: secondary-tap (right-click / Mac ctrl-click /
 /// two-finger) anywhere on the bubble, its selectable text included, opens the
 /// sheet and a hover toolbar exposes reply, the reaction picker (heart) and
@@ -3001,15 +3003,17 @@ class _MessageBubbleInteractionState extends State<_MessageBubbleInteraction>
     PointerDeviceKind.stylus,
   };
 
-  /// Tops out just before [kLongPressTimeout] (500ms) so the peak is on screen
-  /// the frame the action sheet is requested.
-  static const _growDuration = Duration(milliseconds: 440);
+  /// Nothing moves until then: onLongPressDown fires on every touch-down, and
+  /// a plain tap or a scroll start must be over before the bubble grows.
+  static const _growDelay = Duration(milliseconds: 220);
+
+  /// With [_growDelay], tops out just before [kLongPressTimeout] (500ms) so the
+  /// peak is on screen the frame the action sheet is requested.
+  static const _growDuration = Duration(milliseconds: 220);
   static const _settleDuration = Duration(milliseconds: 120);
 
-  /// Nothing moves for the first ~110ms: onLongPressDown fires on every
-  /// touch-down, so plain taps and scroll starts must cancel before any
-  /// visible growth.
-  static const _growCurve = Interval(0.25, 1, curve: Curves.easeOutCubic);
+  /// Growth is already visible in its first frame.
+  static const _growFrom = 0.05;
   static const _pressedScale = 1.04;
 
   late final AnimationController _pressController = AnimationController(
@@ -3022,7 +3026,7 @@ class _MessageBubbleInteractionState extends State<_MessageBubbleInteraction>
     Tween<double>(
       begin: 1,
       end: _pressedScale,
-    ).chain(CurveTween(curve: _growCurve)),
+    ).chain(CurveTween(curve: Curves.easeOutCubic)),
   );
 
   /// How far the hover toolbar dips into the bubble's top padding (or its
@@ -3036,6 +3040,12 @@ class _MessageBubbleInteractionState extends State<_MessageBubbleInteraction>
   /// the first line of the text / caption (#478).
   final _toolbarController = OverlayPortalController();
 
+  Timer? _growTimer;
+
+  /// The chat's scrolling flag, watched while a press is held.
+  ValueNotifier<bool>? _pressScrolling;
+
+  /// A real mouse is on the bubble; touch and stylus never count as hover.
   bool _hovering = false;
 
   /// The pointer is on the toolbar itself (it sits outside the bubble).
@@ -3056,6 +3066,7 @@ class _MessageBubbleInteractionState extends State<_MessageBubbleInteraction>
   @override
   void initState() {
     super.initState();
+    TouchHoverEcho.attach();
     _focusNode.addListener(_onFocusChanged);
   }
 
@@ -3064,7 +3075,10 @@ class _MessageBubbleInteractionState extends State<_MessageBubbleInteraction>
     _focusNode
       ..removeListener(_onFocusChanged)
       ..dispose();
+    _pressScrolling?.removeListener(_onPressScrolling);
+    _growTimer?.cancel();
     _pressController.dispose();
+    TouchHoverEcho.detach();
     super.dispose();
   }
 
@@ -3128,20 +3142,58 @@ class _MessageBubbleInteractionState extends State<_MessageBubbleInteraction>
     }
   }
 
-  void _handlePressDown(LongPressDownDetails details) {
-    if (_reduceMotion) return;
-    _pressController.forward();
+  bool _isMouseHover(PointerEvent event) =>
+      event.kind == PointerDeviceKind.mouse && !TouchHoverEcho.matches(event);
+
+  void _setHovering(bool hovering) {
+    if (hovering == _hovering) return;
+    setState(() => _hovering = hovering);
+    _syncToolbar();
   }
 
-  void _settlePress() {
-    if (_pressController.value != 0) _pressController.reverse();
+  void _setHoveringToolbar(bool hovering) {
+    if (hovering == _hoveringToolbar) return;
+    _hoveringToolbar = hovering;
+    _syncToolbar();
+  }
+
+  void _handlePressDown(LongPressDownDetails details) {
+    if (_reduceMotion) return;
+    final scrolling = Scrollable.maybeOf(context)?.position.isScrollingNotifier;
+    if (scrolling?.value ?? false) return;
+    _pressScrolling = scrolling?..addListener(_onPressScrolling);
+    _growTimer = Timer(
+      _growDelay,
+      () => _pressController.forward(from: _growFrom),
+    );
+  }
+
+  /// The chat moved under a still finger. A scroll can also start during
+  /// layout, when the bubble may not rebuild.
+  void _onPressScrolling() {
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _dropPress();
+      });
+      return;
+    }
+    _dropPress();
+  }
+
+  /// Puts the bubble down at once, with no settle animation.
+  void _dropPress() {
+    _pressScrolling?.removeListener(_onPressScrolling);
+    _pressScrolling = null;
+    _growTimer?.cancel();
+    _pressController.reset();
   }
 
   /// Recognition point: confirm with haptic and let the bubble settle while the
   /// sheet animates in. Actions stay on `onLongPress` so they fire exactly once.
   void _handlePressStart(LongPressStartDetails details) {
     unawaited(HapticFeedback.selectionClick());
-    _settlePress();
+    _pressController.reverse();
   }
 
   /// The part of the overlay the hover toolbar may occupy: the enclosing
@@ -3195,10 +3247,10 @@ class _MessageBubbleInteractionState extends State<_MessageBubbleInteraction>
                 ),
                 (r) => r
                   ..onLongPressDown = _handlePressDown
-                  ..onLongPressCancel = _settlePress
+                  ..onLongPressCancel = _dropPress
                   ..onLongPressStart = _handlePressStart
                   ..onLongPress = onActions
-                  ..onLongPressEnd = ((_) => _settlePress()),
+                  ..onLongPressEnd = ((_) => _dropPress()),
               ),
         if (onTap != null)
           TapGestureRecognizer:
@@ -3301,15 +3353,9 @@ class _MessageBubbleInteractionState extends State<_MessageBubbleInteraction>
                       // is on it; onHover (not onEnter) so the bubble's region
                       // stays the only enter/exit one.
                       child: MouseRegion(
-                        onHover: (_) {
-                          if (_hoveringToolbar) return;
-                          _hoveringToolbar = true;
-                          _syncToolbar();
-                        },
-                        onExit: (_) {
-                          _hoveringToolbar = false;
-                          _syncToolbar();
-                        },
+                        onHover: (event) =>
+                            _setHoveringToolbar(_isMouseHover(event)),
+                        onExit: (_) => _setHoveringToolbar(false),
                         child: _HoverActionToolbar(
                           onReply: onReply,
                           onPickReaction: onPickReaction,
@@ -3336,14 +3382,9 @@ class _MessageBubbleInteractionState extends State<_MessageBubbleInteraction>
         _hovering ||
         _focusNode.hasFocus;
     return MouseRegion(
-      onEnter: (_) {
-        setState(() => _hovering = true);
-        _syncToolbar();
-      },
-      onExit: (_) {
-        setState(() => _hovering = false);
-        _syncToolbar();
-      },
+      onEnter: (event) => _setHovering(_isMouseHover(event)),
+      onHover: (event) => _setHovering(_isMouseHover(event)),
+      onExit: (_) => _setHovering(false),
       child: onActions == null
           ? content
           : Row(
