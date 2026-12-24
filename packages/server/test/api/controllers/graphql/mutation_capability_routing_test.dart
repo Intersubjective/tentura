@@ -150,6 +150,40 @@ void main() {
     });
   });
 
+  group('invitation setup without labels', () {
+    for (final name in ['seedRoutingAttestation', 'inviteSeedPromptAnswer']) {
+      test('$name accepts omission without withdrawing evidence', () async {
+        when(
+          promptPort.markAnswered(inviterId: actor, inviteeId: subject),
+        ).thenAnswer((_) async {});
+        final field = mutation.all.singleWhere((field) => field.name == name);
+        expect(
+          await field.resolve!(null, {
+            kGlobalInputQueryJwt: const JwtEntity(sub: actor),
+            'subjectId': subject,
+          }),
+          isTrue,
+        );
+        verifyNever(
+          capabilityEvidence.upsertSeedAttestation(
+            observerId: anyNamed('observerId'),
+            subjectId: anyNamed('subjectId'),
+            slugs: anyNamed('slugs'),
+          ),
+        );
+        if (name == 'inviteSeedPromptAnswer') {
+          verify(
+            promptPort.markAnswered(inviterId: actor, inviteeId: subject),
+          ).called(1);
+        } else {
+          verifyNever(
+            promptPort.markAnswered(inviterId: actor, inviteeId: subject),
+          );
+        }
+      });
+    }
+  });
+
   group('seedRoutingAttestation', () {
     test('non-empty slugs upsert attestation with jwt.sub as observer', () async {
       when(

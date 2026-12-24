@@ -118,20 +118,56 @@ final class PhantomCase {
     required String name,
     String? emoji,
     ConstellationAnchorPosition? position,
+    String? note,
+    List<String> tagIds = const [],
+    List<String> capabilities = const [],
   }) {
     final displayName = ContactCase.normalizeName(name);
     _validateEmoji(emoji);
-    return _ownerGraph.run(
-      {ownerId},
-      ownerId,
-      (scope) => _createInScope(
+    if (note != null) PersonNoteCase.validateBody(note);
+    final labels = validateCapabilitySlugPayload(capabilities);
+    return _ownerGraph.run({ownerId}, ownerId, (scope) async {
+      if (tagIds.isNotEmpty) {
+        await _peopleTags.requireOwnedTags(ownerId, tagIds);
+      }
+      final id = await _createInScope(
         scope,
         ownerId: ownerId,
         name: displayName,
         emoji: emoji,
         position: position,
-      ),
-    );
+      );
+      await _savePrivateDetails(scope, ownerId, id, note, labels);
+      if (tagIds.isNotEmpty) {
+        await _peopleTags.addImportedPhantoms(
+          scope,
+          ownerId: ownerId,
+          tagsByPhantom: {id: tagIds},
+          importedTag: false,
+        );
+      }
+      return id;
+    });
+  }
+
+  Future<void> _savePrivateDetails(
+    OwnerGraphScope scope,
+    String ownerId,
+    String id,
+    String? note,
+    List<String> capabilities,
+  ) async {
+    if (note != null) {
+      await _notes.upsert(scope, ownerId, PersonSubject.phantom(id), note);
+    }
+    if (capabilities.isNotEmpty) {
+      await _repository.replaceCapabilityLabels(
+        scope,
+        ownerId: ownerId,
+        id: id,
+        slugs: capabilities,
+      );
+    }
   }
 
   Future<String> _createInScope(
@@ -612,17 +648,7 @@ final class PhantomCase {
       name: row.name,
       emoji: row.emoji,
     );
-    if (row.note case final note?) {
-      await _notes.upsert(scope, ownerId, PersonSubject.phantom(id), note);
-    }
-    if (row.capabilities.isNotEmpty) {
-      await _repository.replaceCapabilityLabels(
-        scope,
-        ownerId: ownerId,
-        id: id,
-        slugs: row.capabilities,
-      );
-    }
+    await _savePrivateDetails(scope, ownerId, id, row.note, row.capabilities);
     // A cache hit can follow an unanswered email. Persist the exact
     // checked set as well as the prefix recognized by older servers.
     var reachedDailyLimit = false;
@@ -863,8 +889,12 @@ final class PhantomCase {
   Future<bool> setCapabilityLabels({
     required String ownerId,
     required String id,
-    required List<String> slugs,
-  }) {
+    required List<String>? slugs,
+  }) async {
+    if (slugs == null) {
+      await capabilityLabels(ownerId: ownerId, id: id);
+      return true;
+    }
     final validated = validateCapabilitySlugPayload(slugs);
     return _ownerGraph.run({ownerId}, ownerId, (scope) async {
       final found = await _repository.replaceCapabilityLabels(

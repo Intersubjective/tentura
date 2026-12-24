@@ -131,12 +131,15 @@ enum InvitationWrite {
   bool get bearerId =>
       this == create || this == rename || this == delete || this == accept;
 
+  Iterable<String> get requiredFields =>
+      this == answer ? _subject.keys : fields.keys;
+
   void validate(Map<String, Object?> args) {
-    if (args.length != fields.length) {
+    if (!args.keys.every(fields.containsKey) ||
+        !requiredFields.every(args.containsKey)) {
       throw const FormatException('Unexpected arguments');
     }
-    for (final key in fields.keys) {
-      final value = args[key];
+    for (final MapEntry(:key, :value) in args.entries) {
       if (fields[key] == _list) {
         if (value is! List<Object?> ||
             value.length > 100 ||
@@ -180,7 +183,7 @@ Map<String, McpPrincipalTool> mcpInvitationWrites({
           if (edit.outward || edit.destructive) 'confirm': {'type': 'boolean'},
           ...edit.fields,
         },
-        'required': ['operation_id', ...edit.fields.keys],
+        'required': ['operation_id', ...edit.requiredFields],
         'additionalProperties': false,
       },
       outputSchema: {
@@ -275,7 +278,7 @@ Map<String, McpPrincipalTool> mcpInvitationWrites({
               await seeds.answer(
                 actorId: owner,
                 subjectId: subject,
-                slugs: list('slugs'),
+                slugs: args.containsKey('slugs') ? list('slugs') : null,
               );
               return {'id': subject};
             case InvitationWrite.link:

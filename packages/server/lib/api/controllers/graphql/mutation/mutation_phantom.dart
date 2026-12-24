@@ -28,6 +28,8 @@ final class MutationPhantom extends GqlNodeBase {
   static final _phantomId = InputFieldString(fieldName: 'phantomId');
   static final _beaconId = InputFieldString(fieldName: 'beaconId');
   static final _note = InputFieldString(fieldName: 'note');
+  static final _tagIds = InputFieldStringList(fieldName: 'tagIds');
+  static final _capabilities = InputFieldStringList(fieldName: 'capabilities');
   static final _mergeId = InputFieldString(fieldName: 'mergeId');
   static final _userId = InputFieldString(fieldName: 'userId');
   static final _position = GraphQLFieldInput(
@@ -80,12 +82,22 @@ final class MutationPhantom extends GqlNodeBase {
     GraphQLObjectField(
       'phantomCreate',
       graphQLString.nonNullable(),
-      arguments: [_name.field, _emoji.fieldNullable, _position],
+      arguments: [
+        _name.field,
+        _emoji.fieldNullable,
+        _position,
+        _note.fieldNullable,
+        _tagIds.field,
+        _capabilities.field,
+      ],
       resolve: (_, args) async => _case.create(
         ownerId: getCredentials(args).sub,
         name: _name.fromArgsNonNullable(args),
         emoji: _emoji.fromArgs(args),
         position: _readPosition(args),
+        note: _note.fromArgs(args),
+        tagIds: _tagIds.fromArgs(args) ?? const [],
+        capabilities: _capabilities.fromArgs(args) ?? const [],
       ),
     ),
     GraphQLObjectField(

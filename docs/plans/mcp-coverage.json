@@ -6492,7 +6492,7 @@
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
       "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_closure.dart#MutationClosure.closureSaveAcknowledgements; MCP tentura_request_review_act (packages/server/lib/api/controllers/mcp/mcp_request_writes.dart#McpRequestWrites.tools)",
       "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope requests.write",
-      "inputSchema": "variables of mutation ClosureSaveAcknowledgements in packages/client/lib/features/closure/data/gql/closure_save_acknowledgements.graphql; tools/list inputSchema of tentura_request_review_act",
+      "inputSchema": "variables of mutation ClosureSaveAcknowledgements in packages/client/lib/features/closure/data/gql/closure_save_acknowledgements.graphql; tools/list inputSchema of tentura_request_review_act; V2 slugs are optional; omission keeps the selection, [] clears it",
       "outputSchema": "selection set of ClosureSaveAcknowledgements (closureSaveAcknowledgements) in packages/client/lib/features/closure/data/gql/closure_save_acknowledgements.graphql; tools/list outputSchema of tentura_request_review_act",
       "tools": [
         "tentura_request_review_act"
@@ -8394,7 +8394,7 @@
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
       "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_capability_routing.dart#MutationCapabilityRouting.inviteSeedPromptAnswer; MCP tentura_invite_seed_prompt_answer (packages/server/lib/api/controllers/mcp/mcp_invitation_writes.dart#InvitationWrite)",
       "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope people.write",
-      "inputSchema": "variables of mutation InviteSeedPromptAnswer in packages/client/lib/features/capability/data/gql/invite_seed_prompt_answer.graphql; tools/list inputSchema of tentura_invite_seed_prompt_answer",
+      "inputSchema": "variables of mutation InviteSeedPromptAnswer in packages/client/lib/features/capability/data/gql/invite_seed_prompt_answer.graphql; tools/list inputSchema of tentura_invite_seed_prompt_answer; optional slugs: omission answers without changing the attestation; [] withdraws it",
       "outputSchema": "selection set of InviteSeedPromptAnswer (inviteSeedPromptAnswer) in packages/client/lib/features/capability/data/gql/invite_seed_prompt_answer.graphql; tools/list outputSchema of tentura_invite_seed_prompt_answer",
       "tools": [
         "tentura_invite_seed_prompt_answer"
@@ -9680,7 +9680,7 @@
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
       "liveHandler": "packages/server/lib/api/controllers/graphql/phantom_capability_label_fields.dart#PhantomCapabilityLabelFields.replace",
       "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation PhantomCapabilityLabelsSet in packages/client/lib/features/capability/data/gql/phantom_capability_labels_set.graphql",
+      "inputSchema": "variables of mutation PhantomCapabilityLabelsSet in packages/client/lib/features/capability/data/gql/phantom_capability_labels_set.graphql; V2 slugs and tentura_person_update capabilities are optional; omission keeps labels, [] clears them",
       "outputSchema": "selection set of PhantomCapabilityLabelsSet (phantomCapabilityLabelsSet) in packages/client/lib/features/capability/data/gql/phantom_capability_labels_set.graphql",
       "tools": [
         "tentura_person_update"
@@ -9705,7 +9705,7 @@
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
       "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_phantom.dart#MutationPhantom.all; MCP tentura_people_add (packages/server/lib/api/controllers/mcp/mcp_people_add.dart#mcpPeopleAdd)",
       "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope people.write",
-      "inputSchema": "variables of mutation PhantomCreate in packages/client/lib/features/phantoms/data/gql/phantom_create.graphql; tools/list inputSchema of tentura_people_add (optional client_key per row and dry_run)",
+      "inputSchema": "variables of mutation PhantomCreate in packages/client/lib/features/phantoms/data/gql/phantom_create.graphql; tools/list inputSchema of tentura_people_add (optional client_key per row and dry_run); V2 also accepts optional note, tagIds and capabilities",
       "outputSchema": "selection set of PhantomCreate (phantomCreate) in packages/client/lib/features/phantoms/data/gql/phantom_create.graphql; tools/list outputSchema of tentura_people_add (created, existing, conflicts, refused and effective limits)",
       "tools": [
         "tentura_people_add"
@@ -11043,7 +11043,7 @@
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
       "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_capability_routing.dart#MutationCapabilityRouting.seedRoutingAttestation",
       "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation SeedRoutingAttestation in packages/client/lib/features/capability/data/gql/seed_routing_attestation.graphql",
+      "inputSchema": "variables of mutation SeedRoutingAttestation in packages/client/lib/features/capability/data/gql/seed_routing_attestation.graphql; tools/list inputSchema of tentura_seed_routing_attestation; optional slugs: omission keeps the attestation; [] withdraws it",
       "outputSchema": "selection set of SeedRoutingAttestation (seedRoutingAttestation) in packages/client/lib/features/capability/data/gql/seed_routing_attestation.graphql",
       "tools": [
         "tentura_seed_routing_attestation"
