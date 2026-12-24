@@ -148,7 +148,7 @@ class _MyWorkScreenState extends State<MyWorkScreen> {
           _titleScrolledOff ? l10n.myWork : null,
         ),
         actions: [
-          if (!useExpandedPane) createButton,
+          if (useCompactTopBar) createButton,
           if (useCompactTopBar)
             IconButton(
               tooltip: l10n.myWorkFilterSortTitle,
