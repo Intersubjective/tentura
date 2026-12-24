@@ -1127,7 +1127,7 @@ run_profile() (
     server-pg) server_pg ;;
     server-mr) server_mr ;;
     server-gates) gates packages/server ;;
-    client-gates) gates packages/client ;;
+    client-gates) local test_lane=cpu; gates packages/client ;;
     server-regression)
       gates packages/server && server_unit && server_pg || exit "$?"
       if touches_mr_area; then server_mr; else log "server-mr skipped: no Field/visibility/trust change"; fi
