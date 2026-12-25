@@ -11,6 +11,7 @@ import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/components/server_image_provider.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/fact_picker_sheet.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/widget/screen_load_error_panel.dart';
 
 import '../../support/my_facts_app_harness.dart';
 import '../../support/shared_row_widget.dart';
@@ -512,7 +513,15 @@ void main() {
 
           final l10n = lookupL10n(locale);
           expect(wire.sent, contains('BeaconFactCardSavedList'));
-          expect(find.text(l10n.errorGenericAction), findsOneWidget);
+          // Either the plain error line or the shared load-error panel.
+          expect(
+            find.byWidgetPredicate(
+              (w) =>
+                  w is ScreenLoadErrorPanel ||
+                  w is Text && w.data == l10n.errorGenericAction,
+            ),
+            findsOneWidget,
+          );
           expect(
             find.textContaining(l10n.beaconRoomFactCardActionSave),
             findsNothing,

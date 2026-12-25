@@ -27,6 +27,18 @@ class PollingActRepository implements PollingActRepositoryPort {
     required bool allowRevote,
     int? score,
   }) => _database.withTransaction(() async {
+    // Taking a vote back only deletes, which no write guard trigger sees. Lock
+    // and check the host Post first, so it cannot close under this vote.
+    await _database.customStatement(
+      r'''
+SELECT public.beacon_post_require_write(h.beacon_id)
+FROM (
+  SELECT DISTINCT m.beacon_id FROM public.beacon_room_message m
+  WHERE m.linked_polling_id = $1 ORDER BY m.beacon_id
+) h
+''',
+      [pollingId],
+    );
     // Check the whole selection before replacing or toggling any vote.
     final matched = await _database.managers.pollingVariants
         .filter((v) => v.pollingId.id.equals(pollingId) & v.id.isIn(variantIds))
