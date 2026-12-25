@@ -136,6 +136,13 @@ class ConstellationSceneController {
     rearrangePreviewScheduler?.dispose();
   }
 
+  /// Viewport, topology and seats of the last compact separation. A later
+  /// fit of those same seats keeps them (#1637). A layout that writes new
+  /// seats separates again.
+  Size? _compactSeparatedViewport;
+  int? _compactSeparatedTopology;
+  Map<GraphNodeId, ScenePoint>? _compactSeparatedPositions;
+
   late final GraphController<NodeDetails, EdgeDetails> graphController =
       GraphController(
         nodeIdOf: tenturaGraphNodeId,
@@ -1486,6 +1493,9 @@ class ConstellationSceneController {
         windowClassForWidth(viewport.width) != WindowClass.compact) {
       return;
     }
+    if (_compactSeparationStillHolds(viewport)) {
+      return;
+    }
     final snapshot = graphController.renderSnapshot;
     final nodes = snapshot.topology.nodesById;
     if (!nodes.values.any((node) => node.payload is FieldPhantomNode)) {
@@ -1536,7 +1546,10 @@ class ConstellationSceneController {
         displaced[id] = centre;
       }
     }
-    if (displaced.isEmpty) return;
+    if (displaced.isEmpty) {
+      _rememberCompactSeparation(viewport);
+      return;
+    }
     for (final MapEntry(key: id, value: origin) in displaced.entries) {
       Offset? nearest;
       var distance = double.infinity;
@@ -1556,6 +1569,36 @@ class ConstellationSceneController {
       targets[id] = ScenePoint(x: position.dx, y: position.dy);
     }
     graphController.animateTo(targets, animate: false);
+    _rememberCompactSeparation(viewport);
+  }
+
+  bool _compactSeparationStillHolds(Size viewport) {
+    final separated = _compactSeparatedPositions;
+    if (separated == null ||
+        _compactSeparatedViewport != viewport ||
+        _compactSeparatedTopology != graphController.topologyRevision.value) {
+      return false;
+    }
+    final snapshot = graphController.renderSnapshot;
+    if (snapshot.topology.nodesById.length != separated.length) {
+      return false;
+    }
+    for (final entry in separated.entries) {
+      if (snapshot.resolveTargetPosition(entry.key) != entry.value) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  void _rememberCompactSeparation(Size viewport) {
+    final snapshot = graphController.renderSnapshot;
+    _compactSeparatedViewport = viewport;
+    _compactSeparatedTopology = graphController.topologyRevision.value;
+    _compactSeparatedPositions = {
+      for (final id in snapshot.topology.nodesById.keys)
+        id: ?snapshot.resolveTargetPosition(id),
+    };
   }
 
   /// Scene pixels [GraphController.fitToRect] reserves around a fitted rect

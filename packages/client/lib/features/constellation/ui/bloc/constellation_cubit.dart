@@ -409,6 +409,20 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
   bool _fieldOverlayVisible = false;
   Size? _fieldPhysicalSize;
 
+  /// False while another Home tab covers the Field. Home then shows chrome
+  /// the Field itself hides, so the kept-alive map is laid out shorter; that
+  /// hidden size must not refit the camera or re-separate nodes (#1637).
+  bool _fieldMapVisible = true;
+
+  /// Camera of an untouched Field, saved when the tab is left. The hidden
+  /// map is laid out at another size; restoring this camera on return keeps
+  /// the framing the viewer left (#1637).
+  ({double scale, Offset sceneCentre})? _heldUntouchedFieldCamera;
+
+  /// After an untouched tab return the saved camera is already the one the
+  /// viewer left. A later automatic fit would move it by a fraction of a pixel.
+  bool _keepRestoredFieldCamera = false;
+
   /// A window resize or late tag magnets need a fit after layout, unless
   /// the camera now belongs to the user.
   bool _fieldFitAwaitsLayout = false;
@@ -1439,18 +1453,30 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     _scene.layoutViewportClass.current = constellationViewportClassForSize(
       width: windowWidth,
     );
+    if (!_fieldMapVisible) {
+      return;
+    }
     final resized =
         _fieldPhysicalSize != null && _fieldPhysicalSize != physicalSize;
+    if (resized) {
+      _keepRestoredFieldCamera = false;
+    }
     _fieldPhysicalSize = physicalSize;
     _fieldOverlayVisible = overlayVisible;
     final previous = graphController.viewportSize;
     if (previous == null ||
         previous == viewport ||
         _pendingFieldCamera != null) {
+      if (previous == viewport) {
+        _restoreHeldUntouchedFieldCamera(resized: resized);
+      }
       return;
     }
     graphController.setViewportSizeForLayout(viewport);
     _fieldCameraViewportSnapshot = insets;
+    if (_restoreHeldUntouchedFieldCamera(resized: resized)) {
+      return;
+    }
     if (resized && _userMovedCameraSinceProgrammaticFrame) {
       graphController.jumpToPosition(
         graphController.viewportLocalToScene(previous.center(Offset.zero)),
@@ -1458,6 +1484,31 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     } else {
       _runAutomaticFieldFramingIfNeeded();
     }
+  }
+
+  /// Puts back the camera saved when the Field tab was left, unless the
+  /// window itself changed size while the viewer was away.
+  bool _restoreHeldUntouchedFieldCamera({required bool resized}) {
+    final held = _heldUntouchedFieldCamera;
+    if (held == null) {
+      return false;
+    }
+    _heldUntouchedFieldCamera = null;
+    if (resized || _userMovedCameraSinceProgrammaticFrame) {
+      return false;
+    }
+    final scale = graphController.cameraScale;
+    if (scale == 0) {
+      return false;
+    }
+    graphController
+      ..zoomBy(held.scale / scale)
+      ..jumpToPosition(held.sceneCentre);
+    _recordProgrammaticFieldCamera(
+      fittedTags: _lastFieldFit.value?.fittedTags,
+    );
+    _keepRestoredFieldCamera = true;
+    return true;
   }
 
   /// §C insets for widgets under the Field screen (may be outside ConstellationBody).
@@ -1484,15 +1535,39 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
 
   /// Screen visibility contributes to the shared store's lease visibility.
   void setVisible(bool visible) {
-    if (!isClosed) _storeLease.setVisible(visible);
+    if (isClosed) {
+      return;
+    }
+    if (!visible &&
+        _fieldMapVisible &&
+        !_userMovedCameraSinceProgrammaticFrame) {
+      final viewport = graphController.viewportSize;
+      if (viewport != null && _fieldInitialFrameCompleted) {
+        _heldUntouchedFieldCamera = (
+          scale: graphController.cameraScale,
+          sceneCentre: graphController.viewportLocalToScene(
+            viewport.center(Offset.zero),
+          ),
+        );
+      }
+    }
+    _fieldMapVisible = visible;
+    _storeLease.setVisible(visible);
   }
 
   /// A new visit to the Field tab starts fitted, like the first one: the
-  /// previous visit's camera is not kept (#1200).
+  /// previous visit's camera is not kept (#1200). An untouched camera is
+  /// restored when the map is laid out at its visible size again.
   void startFieldVisit() {
     if (isClosed) {
       return;
     }
+    if (_heldUntouchedFieldCamera != null &&
+        !_userMovedCameraSinceProgrammaticFrame) {
+      return;
+    }
+    _heldUntouchedFieldCamera = null;
+    _keepRestoredFieldCamera = false;
     _resetFieldAutomaticFramingState();
     _scheduleAutomaticFieldFraming();
   }
@@ -3953,6 +4028,17 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
   }
 
   void _runAutomaticFieldFramingIfNeeded() {
+    // Hidden, the graph still reports the crushed map size. A compact fit
+    // then re-separates nodes for that size and the seats stay after return.
+    if (!_fieldMapVisible) return;
+    if (_keepRestoredFieldCamera) {
+      final previous = _fieldPeerIdsAtLastProgrammaticFrame;
+      if (previous == null ||
+          _fieldPeerIdsExceptViewer().difference(previous).isEmpty) {
+        return;
+      }
+      _keepRestoredFieldCamera = false;
+    }
     // The preview bar temporarily shrinks the viewport. A compact fit also
     // moves nodes, so keep the original frame until the bar is gone.
     if (state.rearrangePreview != null) return;
