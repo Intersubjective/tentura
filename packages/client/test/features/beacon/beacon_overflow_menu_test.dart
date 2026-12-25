@@ -11,7 +11,6 @@ import 'package:tentura/ui/test_ids.dart';
 import '../../support/menu_item_label_expectations.dart';
 import '../../support/people_tags_widget_harness.dart';
 import '../../support/phone_surface.dart';
-import '../../support/popup_menu_geometry.dart';
 import '../../support/tag_participants_harness.dart';
 
 void main() {

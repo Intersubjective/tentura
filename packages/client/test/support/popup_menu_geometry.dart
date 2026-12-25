@@ -53,15 +53,13 @@ List<String> openOverflowMenuLabels(WidgetTester tester) {
                 ),
               )
               .evaluate())
-        if (_plainText((row.widget as ListTile).title) case final label?)
-          label,
-    ];
+        ?_plainText((row.widget as ListTile).title),
+    ].nonNulls.toList();
   }
   return [
     for (final row in find.byType(PopupMenuItem).evaluate())
       ...[
-        if (_plainText((row.widget as PopupMenuItem).child) case final label?)
-          label,
+        ?_plainText((row.widget as PopupMenuItem).child),
         for (final text
             in find
                 .descendant(
@@ -69,8 +67,8 @@ List<String> openOverflowMenuLabels(WidgetTester tester) {
                   matching: find.byType(Text),
                 )
                 .evaluate())
-          if ((text.widget as Text).data case final label?) label,
-      ],
+          ?(text.widget as Text).data,
+      ].nonNulls,
   ];
 }
 

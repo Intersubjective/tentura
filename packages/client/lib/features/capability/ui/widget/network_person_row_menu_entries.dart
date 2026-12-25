@@ -13,7 +13,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/model/person_action_policy.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 
-/// Extra People row menu entries; other [PersonMenuButton] call sites omit these.
+/// Extra People network-row menu entries; other person-menu call sites omit these.
 List<PopupMenuEntry<void>> networkPersonRowMenuTrailing(
   BuildContext context, {
   required Profile profile,
