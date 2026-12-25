@@ -4782,7 +4782,7 @@
   "@myWorkSectionFinished": {
     "description": "My Work section header for finished requests without live obligations"
   },
-  "myWorkFinishedHint": "Closed requests go to Archived after 7 days. You can archive them sooner.",
+  "myWorkFinishedHint": "Closed requests go to Archived after 7 days. You can archive finished ones yourself.",
   "beaconPeopleLensWillingToHelpHeading": "Willing to help",
   "beaconPeopleLensNotFittingHeading": "Declined offers",
   "beaconHudActMarkEnoughHelp": "We have enough help",

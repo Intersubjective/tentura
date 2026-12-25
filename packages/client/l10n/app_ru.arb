@@ -4226,7 +4226,7 @@
   "@myWorkSectionFinished": {
     "description": "My Work section header for finished requests without live obligations"
   },
-  "myWorkFinishedHint": "Закрытые запросы уходят в архив через 7 дней. Можно отправить их туда раньше.",
+  "myWorkFinishedHint": "Закрытые запросы уходят в архив через 7 дней. Завершённые можно убрать туда и вручную.",
   "myWorkUnarchive": "Вернуть из архива",
   "@myWorkUnarchive": {
     "context": "MyWorkScreen"
