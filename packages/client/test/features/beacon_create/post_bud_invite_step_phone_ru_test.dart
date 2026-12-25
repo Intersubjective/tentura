@@ -49,6 +49,9 @@ import 'package:tentura/features/forward/domain/use_case/forward_case.dart';
 import 'package:tentura/features/forward/ui/bloc/forward_cubit.dart';
 import 'package:tentura/features/forward/ui/widget/forward_recipient_picker.dart';
 import 'package:tentura/features/forward/ui/widget/forward_recipient_row.dart';
+import 'package:tentura/features/forward_candidate_context/domain/entity/candidate_connection_context.dart';
+import 'package:tentura/features/forward_candidate_context/domain/port/forward_candidate_context_repository_port.dart';
+import 'package:tentura/features/forward_candidate_context/domain/use_case/load_forward_candidate_context_case.dart';
 import 'package:tentura/features/forward/ui/widget/per_recipient_note_input.dart';
 import 'package:tentura/features/invitation/data/repository/invitation_repository.dart';
 import 'package:tentura/features/profile/data/repository/profile_repository.dart';
@@ -56,8 +59,10 @@ import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
+import 'package:tentura/ui/widget/self_aware_profile_avatar.dart';
 
 import '../../domain/use_case/fake_beacon_hierarchy_ports.dart';
+import '../../support/min_interactive_hit.dart';
 import '../../support/notice_expectations.dart';
 import '../../support/phone_surface.dart';
 import '../../support/test_realtime_sync.dart';
@@ -93,6 +98,18 @@ Map<String, dynamic> _wireCandidate(
 };
 
 /// The fake server: what it answers and what the client sent it.
+class _FakeForwardCandidateContextRepo
+    implements ForwardCandidateContextRepositoryPort {
+  @override
+  Future<CandidateConnectionContext> load({
+    required String candidateId,
+    required String context,
+  }) async => const CandidateConnectionContext(
+    status: CandidateConnectionContextStatus.unavailable,
+    nodes: [],
+  );
+}
+
 final class _Server {
   _Server({
     required this.members,
@@ -325,21 +342,25 @@ Future<_Pumped> _pumpInviteStep(
     }),
   );
 
-  GetIt.I.registerSingleton<ForwardCase>(
-    ForwardCase(
-      ForwardRepository(
-        remote,
-        _NoBeaconRepository(),
-        buildTestRealtimeSync().port,
+  GetIt.I
+    ..registerSingleton<LoadForwardCandidateContextCase>(
+      LoadForwardCandidateContextCase(_FakeForwardCandidateContextRepo()),
+    )
+    ..registerSingleton<ForwardCase>(
+      ForwardCase(
+        ForwardRepository(
+          remote,
+          _NoBeaconRepository(),
+          buildTestRealtimeSync().port,
+        ),
+        authLocal,
+        _NoFactCards(),
+        ProfileRepository(remote),
+        contactsCase,
+        noopBlockCase(),
+        postBudPort: PostBudRepository(remote),
       ),
-      authLocal,
-      _NoFactCards(),
-      ProfileRepository(remote),
-      contactsCase,
-      noopBlockCase(),
-      postBudPort: PostBudRepository(remote),
-    ),
-  );
+    );
 
   final h = BudHarness(parent: budPost(authorId: postAuthor));
   final cubit = BeaconCreateCubit(
@@ -985,6 +1006,50 @@ void main() {
   }
 
   group('Bud invite step copy on a 375×667 RU phone', () {
+    testWidgets('with six ticked, the first recipient avatar has a full 48 dp '
+        'hit and opens details from the top edge', (tester) async {
+      await _pumpInviteStep(
+        tester,
+        _Server(
+          members: twelve,
+          preticked: twelve.take(6).toSet(),
+        ),
+        locale: const Locale('ru'),
+        phone: true,
+      );
+      _expectInviteStepIsThePicker();
+      final firstId = _member(1);
+      final row = _rowOf(firstId);
+      expect(row, findsOneWidget);
+      final avatarSlot = find.descendant(
+        of: row,
+        matching: find.ancestor(
+          of: find.byType(SelfAwareAvatar),
+          matching: find.byWidgetPredicate(
+            (w) =>
+                w is SizedBox &&
+                w.width == kMinInteractiveDimension &&
+                w.height == kMinInteractiveDimension,
+          ),
+        ),
+      );
+      expectMinInteractiveHit(tester, avatarSlot);
+      final semanticsHandle = tester.ensureSemantics();
+      try {
+        expectMinSemanticsHit(tester, avatarSlot);
+      } finally {
+        semanticsHandle.dispose();
+      }
+      await tapNearTopEdge(tester, avatarSlot);
+      await _settle(tester);
+      expect(
+        find.text(_nameOf(firstId), skipOffstage: false),
+        findsWidgets,
+        reason: 'the details sheet names the first recipient',
+      );
+      expect(_overflowExceptions(tester), isEmpty);
+    });
+
     testWidgets('title, explanation, warning and close-post label render in '
         'full, the voucher is named, no overflow', (tester) async {
       final p = await _pumpInviteStep(

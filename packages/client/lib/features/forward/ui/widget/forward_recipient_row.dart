@@ -531,6 +531,33 @@ class ForwardRecipientRow extends StatelessWidget {
       );
     }
 
+    Widget avatarTile() {
+      final face = SelfAwareAvatar.medium(profile: candidate.profile);
+      if (onOpenDetails == null) return face;
+      return Semantics(
+        button: true,
+        label: displayName,
+        onTap: onOpenDetails,
+        child: ExcludeSemantics(
+          child: SizedBox(
+            width: kMinInteractiveDimension,
+            height: kMinInteractiveDimension,
+            child: InkWell(
+              onTap: onOpenDetails,
+              customBorder: const CircleBorder(),
+              child: Center(child: face),
+            ),
+          ),
+        ),
+      );
+    }
+
+    Widget metadataTapTarget() => InkWell(
+      key: TestIds.key(TestIds.forwardRecipient(candidate.id)),
+      onTap: checkboxEnabled ? onToggle : null,
+      child: metaColumn(),
+    );
+
     final rowInkWell = Listener(
       // The person menu handles the secondary tap on pointer-up. Do not
       // open details first on pointer-down when the menu owns this gesture.
@@ -541,47 +568,41 @@ class ForwardRecipientRow extends StatelessWidget {
                 onOpenDetails?.call();
               }
             },
-      child: InkWell(
-        key: TestIds.key(TestIds.forwardRecipient(candidate.id)),
-        onTap: checkboxEnabled ? onToggle : null,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final face = SelfAwareAvatar.medium(profile: candidate.profile);
-            final avatar = onOpenDetails == null
-                ? face
-                : SizedBox(
-                    width: kMinInteractiveDimension,
-                    height: kMinInteractiveDimension,
-                    child: InkWell(
-                      onTap: onOpenDetails,
-                      customBorder: const CircleBorder(),
-                      child: Center(child: face),
-                    ),
-                  );
-            final metadata = metaColumn();
-            if (constraints.maxWidth < tt.avatarSize * 2 + tt.avatarTextGap) {
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: tt.tightGap,
-                children: [avatar, metadata],
-              );
-            }
-            return Row(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final avatar = avatarTile();
+          final metadata = metadataTapTarget();
+          if (constraints.maxWidth < tt.avatarSize * 2 + tt.avatarTextGap) {
+            return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                avatar,
-                SizedBox(width: tt.avatarTextGap),
-                Expanded(child: metadata),
-              ],
+              spacing: tt.tightGap,
+              children: [avatar, metadata],
             );
-          },
-        ),
+          }
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              avatar,
+              Expanded(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(width: tt.avatarTextGap),
+                    Expanded(child: metadata),
+                  ],
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
 
     return RepaintBoundary(
       child: Semantics(
         identifier: TestIds.forwardRecipient(candidate.id),
+        container: true,
+        explicitChildNodes: true,
         child: Padding(
           padding: EdgeInsets.symmetric(
             vertical: tt.rowGap / 2,

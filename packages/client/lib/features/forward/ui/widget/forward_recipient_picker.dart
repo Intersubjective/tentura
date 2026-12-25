@@ -152,6 +152,9 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
   InvitationCubit get _invitationCubit => _invitation ??= InvitationCubit();
   final _editNoteController = TextEditingController();
   final _scrollController = ScrollController();
+  final _embeddedSearchOverlapHandle = SliverOverlapAbsorberHandle();
+  final _postBudRevealRowKey = GlobalKey();
+  var _postBudRevealScheduled = false;
 
   bool _noteExpanded = false;
 
@@ -783,6 +786,7 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
                 state.activeFilter != ForwardFilter.alreadyInvolved &&
                 state.band.isNotEmpty;
             final counts = state.scopeCountsForSearch(searchQuery);
+            _schedulePostBudFirstRecipientReveal(profile, visible);
             final compactEmbedded =
                 widget.embedded && context.windowClass == WindowClass.compact;
             final embeddedSearchPadding = compactEmbedded
@@ -1044,44 +1048,48 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
                                   ),
                                 ),
                               if (widget.embedded)
-                                SliverPersistentHeader(
-                                  pinned: true,
-                                  delegate: ForwardPinnedSliverHeaderDelegate(
-                                    height:
-                                        tt.searchBarHeight +
-                                        (isFiltering
-                                            ? kMinInteractiveDimension +
-                                                  tt.tightGap
-                                            : 0) +
-                                        embeddedSearchPadding * 2,
-                                    child: Padding(
-                                      padding: EdgeInsets.fromLTRB(
-                                        tt.screenHPadding,
-                                        embeddedSearchPadding,
-                                        tt.screenHPadding,
-                                        embeddedSearchPadding,
-                                      ),
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.stretch,
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          _buildSearchField(
-                                            l10n: l10n,
-                                            autofocus: false,
-                                          ),
-                                          if (isFiltering) ...[
-                                            SizedBox(height: tt.tightGap),
-                                            Align(
-                                              alignment: Alignment.centerRight,
-                                              child: TextButton(
-                                                onPressed:
-                                                    _finishEmbeddedSearch,
-                                                child: Text(l10n.buttonOk),
-                                              ),
+                                SliverOverlapAbsorber(
+                                  handle: _embeddedSearchOverlapHandle,
+                                  sliver: SliverPersistentHeader(
+                                    pinned: true,
+                                    delegate: ForwardPinnedSliverHeaderDelegate(
+                                      height:
+                                          tt.searchBarHeight +
+                                          (isFiltering
+                                              ? kMinInteractiveDimension +
+                                                    tt.tightGap
+                                              : 0) +
+                                          embeddedSearchPadding * 2,
+                                      child: Padding(
+                                        padding: EdgeInsets.fromLTRB(
+                                          tt.screenHPadding,
+                                          embeddedSearchPadding,
+                                          tt.screenHPadding,
+                                          embeddedSearchPadding,
+                                        ),
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.stretch,
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            _buildSearchField(
+                                              l10n: l10n,
+                                              autofocus: false,
                                             ),
+                                            if (isFiltering) ...[
+                                              SizedBox(height: tt.tightGap),
+                                              Align(
+                                                alignment:
+                                                    Alignment.centerRight,
+                                                child: TextButton(
+                                                  onPressed:
+                                                      _finishEmbeddedSearch,
+                                                  child: Text(l10n.buttonOk),
+                                                ),
+                                              ),
+                                            ],
                                           ],
-                                        ],
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -1159,6 +1167,10 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
                                   ),
                                 )
                               else ...[
+                                if (widget.embedded)
+                                  SliverOverlapInjector(
+                                    handle: _embeddedSearchOverlapHandle,
+                                  ),
                                 SliverPadding(
                                   padding: EdgeInsets.only(bottom: tt.rowGap),
                                   sliver: () {
@@ -1169,15 +1181,29 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
                                           flattenGroups: isFiltering,
                                           now: cubit.now,
                                         );
+                                    final firstRecipientSlotIndex =
+                                        recipientSlots.indexWhere(
+                                          (slot) => slot is _RecipientListRow,
+                                        );
                                     return SliverList.list(
                                       children: [
-                                        for (final slot in recipientSlots)
+                                        for (final (index, slot)
+                                            in recipientSlots.indexed)
                                           _buildVisibleRecipientSlot(
                                             context: context,
                                             cubit: cubit,
                                             state: state,
                                             beacon: beacon,
                                             slot: slot,
+                                            entryKey:
+                                                widget.embedded &&
+                                                    profile ==
+                                                        ForwardTargetProfile
+                                                            .postBudInvite &&
+                                                    index ==
+                                                        firstRecipientSlotIndex
+                                                ? _postBudRevealRowKey
+                                                : null,
                                           ),
                                       ],
                                     );
@@ -1254,6 +1280,29 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
     );
   }
 
+  void _schedulePostBudFirstRecipientReveal(
+    ForwardTargetProfile profile,
+    List<ForwardCandidate> visible,
+  ) {
+    if (!widget.embedded ||
+        profile != ForwardTargetProfile.postBudInvite ||
+        visible.isEmpty ||
+        _postBudRevealScheduled) {
+      return;
+    }
+    _postBudRevealScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final rowContext = _postBudRevealRowKey.currentContext;
+      if (rowContext == null) return;
+      Scrollable.ensureVisible(
+        rowContext,
+        duration: Duration.zero,
+        alignment: 0,
+      );
+    });
+  }
+
   Widget _pickerEntry({
     required BuildContext context,
     required ForwardCubit cubit,
@@ -1264,11 +1313,12 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
     VoidCallback? onEditForward,
     VoidCallback? onCancelForward,
     VoidCallback? onBuild,
+    Key? entryKey,
   }) {
     final profile = _profile(state);
     final id = candidate.id;
     return ForwardRecipientPickerEntry(
-      key: ValueKey('forward-picker-entry-$id'),
+      key: entryKey ?? ValueKey('forward-picker-entry-$id'),
       candidate: candidate,
       host: host,
       beacon: beacon,
@@ -1537,6 +1587,7 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
     required ForwardState state,
     required Beacon? beacon,
     required _RecipientListSlot slot,
+    Key? entryKey,
   }) {
     final tt = context.tt;
     final l10n = L10n.of(context)!;
@@ -1578,6 +1629,7 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
         candidate: candidate,
         host: ForwardRecipientRowHost.pickerStandard,
         beacon: beacon,
+        entryKey: entryKey,
         onEditForward: _forwardEdgeActionsEnabled(candidate)
             ? () {
                 _editNoteController.text = candidate.myForwardNote ?? '';
