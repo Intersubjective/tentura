@@ -41,14 +41,17 @@ class ClosureReceiptsRepository implements ClosureReceiptsPort {
     await _writeFeedbackPrompts(beaconId, epoch);
   }
 
-  /// Everyone who took part may give feedback. Only the durable prompt is
+  /// Everyone who took part in the epoch may give feedback; a Request closed
+  /// without one asks nobody. Only the durable prompt is
   /// written here: its Activity card is projected after the commit, so that
   /// failing to show it cannot undo the closure.
   Future<void> _writeFeedbackPrompts(String beaconId, int epoch) =>
       _database.customStatement(
         r'''
 INSERT INTO public.feedback_prompt (account_id, beacon_id, epoch)
-SELECT user_id, $1, $2::int FROM public.beacon WHERE id = $1
+SELECT b.user_id, $1, $2::int FROM public.beacon b
+JOIN public.beacon_closure c ON c.beacon_id = b.id AND c.epoch = $2::int
+WHERE b.id = $1
 UNION
 SELECT user_id, $1, $2::int FROM public.beacon_closure_member
 WHERE beacon_id = $1 AND epoch = $2::int
@@ -69,6 +72,7 @@ ON CONFLICT DO NOTHING
     body: 'The results are in.',
     safeKey: 'closure_finalized',
     includeAuthor: true,
+    includeOfferers: true,
   );
 
   @override
@@ -127,16 +131,23 @@ WHERE outbox.beacon_id = \$1::text
     required String body,
     required String safeKey,
     required bool includeAuthor,
+    bool includeOfferers = false,
   }) => _database.customStatement(
     r'''
 WITH request AS (
   SELECT id, user_id AS author_id FROM public.beacon WHERE id = $1::text
-), people AS (
+), candidates AS (
   SELECT r.author_id AS uid, false AS gone FROM request r WHERE $9::boolean
-  UNION
+  UNION ALL
   SELECT m.user_id, m.departure IS NOT NULL
   FROM public.beacon_closure_member m
   WHERE m.beacon_id = $1::text AND m.epoch = $2::int
+  UNION ALL
+  SELECT h.user_id, false
+  FROM public.beacon_help_offer h
+  WHERE $13::boolean AND h.beacon_id = $1::text AND h.status = 0
+), people AS (
+  SELECT uid, bool_or(gone) AS gone FROM candidates GROUP BY uid
 ), audience AS (
   SELECT p.uid,
     p.gone OR EXISTS (
@@ -191,6 +202,7 @@ WHERE NOT EXISTS (
       body,
       '/#$kPathBeaconView/',
       safeKey,
+      includeOfferers,
     ],
   );
 }
