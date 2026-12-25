@@ -952,7 +952,7 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
                                             ? ForwardInviteBar
                                                   .placeholderButtonHeight
                                             : 0) +
-                                        tt.rowGap * 2,
+                                        tt.rowGap,
                                     child:
                                         BlocSelector<
                                           ForwardCubit,

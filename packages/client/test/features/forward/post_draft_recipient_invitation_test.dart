@@ -274,6 +274,14 @@ Future<void> _frames(WidgetTester tester) async {
   }
 }
 
+/// Lifetime segments sit below the fold after #1605 raised the 48 dp minimum.
+Future<void> _scrollPostCreateBody(WidgetTester tester) async {
+  final list = find.byType(ListView);
+  if (list.evaluate().isEmpty) return;
+  await tester.drag(list, const Offset(0, -500));
+  await tester.pump();
+}
+
 Future<void> _withComposer(
   WidgetTester tester,
   Locale locale,
@@ -755,6 +763,7 @@ void main() {
           );
           FocusManager.instance.primaryFocus?.unfocus();
           await _frames(tester);
+          await _scrollPostCreateBody(tester);
           final lifetime = find.text(l10n.postCreateLifetime24h);
           await tester.ensureVisible(lifetime);
           await tester.pump();

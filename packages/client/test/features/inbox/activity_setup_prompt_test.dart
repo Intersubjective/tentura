@@ -130,10 +130,21 @@ Finder _expectEnglishSingle(WidgetTester tester) {
     ),
   );
   expect(avatar, findsOneWidget);
-  expect(tester.getSize(avatar), const Size.square(40));
+  expect(
+    tester.getSize(avatar),
+    const Size.square(kMinInteractiveDimension),
+  );
+  final paintedFace = find.descendant(
+    of: avatar,
+    matching: find.byType(ClipOval),
+  );
+  expect(tester.getSize(paintedFace), const Size.square(40));
   final action = _inPin(find.widgetWithText(FilledButton, 'Set up access'));
   expect(action, findsOneWidget);
-  expect(tester.getSize(action).height, 40);
+  expect(
+    tester.getSize(action).height,
+    greaterThanOrEqualTo(kMinInteractiveDimension),
+  );
   final button = tester.widget<FilledButton>(action);
   final context = tester.element(action);
   expect(

@@ -358,6 +358,54 @@ void main() {
       expect(removed, 1);
     });
 
+    testWidgets(
+      'RU phone compact × delete keeps the chip short but hits 48 dp at the edge',
+      (tester) async {
+        tester.view.physicalSize = const Size(375, 667);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        var removed = 0;
+        await _pump(
+          tester,
+          Wrap(
+            children: [
+              PersonTagChip(
+                glyph: 'С',
+                name: 'Соседи',
+                colorIndex: 2,
+                compact: true,
+                onRemove: () => removed++,
+              ),
+            ],
+          ),
+          locale: const Locale('ru'),
+        );
+        final control = find.ancestor(
+          of: _removeControl,
+          matching: find.byWidgetPredicate(
+            (w) => w is InkResponse && w.onTap != null,
+          ),
+        );
+        final region = tester.getRect(control);
+        expect(region.size.shortestSide, greaterThanOrEqualTo(48));
+        await tester.tapAt(region.topCenter + const Offset(0, 1));
+        await tester.tapAt(region.bottomCenter - const Offset(0, 1));
+        await tester.pump();
+        expect(removed, 2);
+        final painted = find.descendant(
+          of: find.byType(PersonTagChip),
+          matching: find.byWidgetPredicate(
+            (w) =>
+                w is DecoratedBox &&
+                w.decoration is BoxDecoration &&
+                (w.decoration as BoxDecoration).borderRadius != null,
+          ),
+        );
+        expect(tester.getSize(painted.first).height, 24);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
     for (final brightness in [Brightness.light, Brightness.dark]) {
       testWidgets('$brightness: selected shows check and primary border', (
         tester,

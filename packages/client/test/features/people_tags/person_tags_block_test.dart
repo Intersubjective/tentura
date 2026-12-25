@@ -127,7 +127,18 @@ void main() {
       for (final tag in [_neighbours, _climbers]) {
         final chip = ownChip(tag.name);
         expect(chip, findsOneWidget);
-        expect(tester.getSize(chip).height, 24, reason: tag.name);
+        // Painted 24 dp; the chip itself is as tall as its × target (#1596).
+        final painted = find.descendant(
+          of: chip,
+          matching: find.byWidgetPredicate(
+            (w) =>
+                w is DecoratedBox &&
+                w.decoration is BoxDecoration &&
+                (w.decoration as BoxDecoration).borderRadius != null,
+          ),
+        );
+        expect(tester.getSize(painted.first).height, 24, reason: tag.name);
+        expect(tester.getSize(chip).height, 48, reason: tag.name);
       }
       expect(find.text('+ Add tag'), findsOneWidget);
     });
