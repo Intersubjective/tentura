@@ -486,13 +486,9 @@ void main() {
               greaterThan(width / 2),
             );
             expect(
-              ltr ? inset.left - title.right : title.left - inset.right,
-              greaterThanOrEqualTo(0),
-            );
-            expect(
               inset.top,
-              lessThan(title.bottom),
-              reason: 'Same row, not stacked',
+              greaterThanOrEqualTo(title.bottom),
+              reason: 'Header band stacks above the decision pane (#1653)',
             );
             expect(_buttons, findsOneWidget);
             final button = tester.getRect(_buttons);

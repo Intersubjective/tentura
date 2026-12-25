@@ -201,6 +201,35 @@ void main() {
     },
   );
 
+  testWidgets(
+    'RU phone: tappable medium avatar keeps a 40 dp face in a 48 dp hit',
+    (tester) async {
+      await usePhoneSurface(tester);
+      var taps = 0;
+      const profile = Profile(id: 'Utap', displayName: 'Иван Иванов');
+      await _pumpAvatar(
+        tester,
+        TenturaAvatar.medium(profile: profile, onTap: () => taps++),
+      );
+      final avatar = find.byType(TenturaAvatar);
+      expect(
+        tester.getSize(avatar),
+        const Size.square(kMinInteractiveDimension),
+      );
+      final paintedFace = find.descendant(
+        of: avatar,
+        matching: find.byType(ClipOval),
+      );
+      expect(tester.getSize(paintedFace), const Size.square(40));
+      await tester.tapAt(
+        tester.getRect(avatar).topCenter + const Offset(0, 1),
+      );
+      await tester.pump();
+      expect(taps, 1);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('signed-in profile avatar has one 2 px circular primary ring', (
     tester,
   ) async {

@@ -76,6 +76,26 @@ Widget withPeopleRowProviders(Widget child) => MultiBlocProvider(
 void main() {
   for (final locale in [_en, _ru]) {
     testWidgets(
+      '#1597: the empty People action is above the fold at 667×375 in '
+      '${locale.languageCode}',
+      (tester) async {
+        await _withPeople(
+          tester,
+          size: const Size(667, 375),
+          locale: locale,
+          friends: 0,
+          newFriends: 0,
+          (sent) async {
+            final action = find.byKey(TenturaEmptyState.actionKey);
+            expect(tester.getRect(action).bottom, lessThanOrEqualTo(375));
+          },
+        );
+      },
+    );
+  }
+
+  for (final locale in [_en, _ru]) {
+    testWidgets(
       'People groups share pane gutters and align label and count baselines in ${locale.languageCode}',
       (tester) async {
         final errors = <String>[];
@@ -207,7 +227,10 @@ void main() {
               expect(pane, findsOneWidget);
               expect(
                 tester.getSize(pane).width,
-                closeTo(360, tester.element(pane).tt.tightGap),
+                closeTo(
+                  TenturaSpacing.peopleListPaneWidth,
+                  tester.element(pane).tt.tightGap,
+                ),
               );
               final (title, body) = locale == _ru
                   ? ('Выберите человека', 'Здесь появятся профиль и действия')

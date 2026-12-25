@@ -231,9 +231,6 @@ class _InviteAcceptedReceiptCardState extends State<InviteAcceptedReceiptCard> {
         child: Semantics(
           identifier: TestIds.inviteAcceptedSetupOpen,
           child: FilledButton.tonal(
-            style: const ButtonStyle(
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
             onPressed: _openingSetup ? null : _openSetup,
             child: Text(l10n.activityPromptSetupAccess),
           ),

@@ -37,7 +37,8 @@
 # remove an active compiler kernel from a shared TMPDIR.
 #
 # TENTURA_TEST_LANE selects the cpu or shared-instance queue. Unclassified
-# commands take both locks. TENTURA_TEST_LOCK overrides the queue path;
+# commands take both locks, never holding one while waiting for the other.
+# TENTURA_TEST_LOCK overrides the queue path;
 # TENTURA_TEST_LOCK=off or --no-lock skips it. Nested runs inherit the lock.
 #
 # Usage:
@@ -770,20 +771,32 @@ run_reaper() {
 # so a SIGKILLed wrapper's suite keeps the queue blocked until the reaper ends it.
 # Wrapped commands must not inherit it: long-lived analyzer daemons can retain
 # the descriptor after a completed lint run and block the queue indefinitely.
-acquire_test_lock() {
-  local wait_secs="$1" lane="$2" fd="$3"
-  local lock="${TENTURA_TEST_LOCK:-${XDG_CACHE_HOME:-$HOME/.cache}/tentura-tests-$lane.lock}"
-  mkdir -p "$(dirname "$lock")" || return 1
-  if [[ "$fd" == 8 ]]; then
-    exec 8>>"$lock" || return 1
-  else
-    exec 9>>"$lock" || return 1
-  fi
-  local waited=0 next_note=0 label="$lane lock"
-  until flock -n "$fd"; do
-    if (( waited >= next_note )); then
-      log "queued behind another test run on $label ($(cat "$lock.holder" 2>/dev/null || echo unknown)); waited ${waited}s"
-      next_note=$(( next_note + 60 ))
+acquire_test_locks() {
+  local wait_secs="$1"; shift
+  local -a lanes=("$@") locks=() fds=(9 8)
+  local i lock busy noted="" waited=0 next_note=0
+  for i in "${!lanes[@]}"; do
+    lock="${TENTURA_TEST_LOCK:-${XDG_CACHE_HOME:-$HOME/.cache}/tentura-tests-${lanes[i]}.lock}"
+    mkdir -p "$(dirname "$lock")" || return 1
+    if (( i )); then
+      exec 8>>"$lock" || return 1
+    else
+      exec 9>>"$lock" || return 1
+    fi
+    locks+=("$lock")
+  done
+  # All or nothing: never hold one lock while waiting for another, or a run
+  # that needs only the held one stands still behind this one.
+  while true; do
+    busy=""
+    for i in "${!lanes[@]}"; do
+      flock -n "${fds[i]}" || { busy="$i"; break; }
+    done
+    [[ -n "$busy" ]] || break
+    for (( i = 0; i < busy; i++ )); do flock -u "${fds[i]}"; done
+    if [[ "$busy" != "$noted" ]] || (( waited >= next_note )); then
+      log "queued behind another test run on ${lanes[busy]} lock ($(cat "${locks[busy]}.holder" 2>/dev/null || echo unknown)); waited ${waited}s"
+      noted="$busy" next_note=$(( waited + 60 ))
     fi
     if (( waited >= wait_secs )); then
       log "gave up waiting for the test lock after ${wait_secs}s"
@@ -792,7 +805,9 @@ acquire_test_lock() {
     sleep 1
     waited=$(( waited + 1 ))
   done
-  printf 'pid %s since %s: %s\n' "$$" "$(date +%H:%M:%S)" "${CMD_SUMMARY:-?}" >"$lock.holder" 2>/dev/null || true
+  for lock in "${locks[@]}"; do
+    printf 'pid %s since %s: %s\n' "$$" "$(date +%H:%M:%S)" "${CMD_SUMMARY:-?}" >"$lock.holder" 2>/dev/null || true
+  done
 }
 
 acquire_run_locks() {
@@ -805,10 +820,9 @@ acquire_run_locks() {
     return 1
   fi
   if [[ -n "$lane" || -n "${TENTURA_TEST_LOCK:-}" ]]; then
-    acquire_test_lock "$wait_secs" "${lane:-shared-instance}" 9 || return
+    acquire_test_locks "$wait_secs" "${lane:-shared-instance}" || return
   else
-    acquire_test_lock "$wait_secs" shared-instance 9 || return
-    acquire_test_lock "$wait_secs" cpu 8 || return
+    acquire_test_locks "$wait_secs" shared-instance cpu || return
   fi
   export TENTURA_TEST_LOCK_HELD="${lane:-both}"
 }

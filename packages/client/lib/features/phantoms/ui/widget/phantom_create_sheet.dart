@@ -31,6 +31,7 @@ Future<void> showAddPerson(
   return showTenturaAdaptiveSheet<void>(
     context: context,
     showSnackBars: true,
+    useRootNavigator: true,
     builder: (_) => _PhantomCreateSheet(
       create: create,
       position: position,
@@ -555,12 +556,34 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
       ),
   ];
 
+  List<Widget> _draftActions(L10n l10n) => [
+    FilledButton(
+      onPressed: !_busy && !_noteTooLong && _validName != null ? _save : null,
+      child: Text(l10n.personCreateAddToMap),
+    ),
+    TextButton(
+      onPressed: _canEditDraft ? _importContacts : null,
+      child: Text(l10n.personCreateImportContacts),
+    ),
+  ];
+
+  Widget _footer(List<Widget> children) => SnackBarClearance(
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: children,
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
     final tt = context.tt;
     final textTheme = Theme.of(context).textTheme;
     final step = _inviteStep;
+    final actions = step == null
+        ? _draftActions(l10n)
+        : _inviteActions(l10n, step);
 
     return TenturaSheetDismissGuard(
       isDirty: _isDirty,
@@ -569,64 +592,73 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
         padding: EdgeInsets.only(
           bottom: MediaQuery.viewInsetsOf(context).bottom,
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Flexible(
-              child: SingleChildScrollView(
-                controller: _scroll,
-                padding: tt.cardPadding,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    TenturaSheetHeader(
-                      title: step == null
-                          ? l10n.personCreateTitle
-                          : l10n.personAddedToMapHeading(_name.trim()),
-                      titleFocusNode: step == null ? null : _savedHeading,
-                      closeEnabled: !_busy,
-                      onClose: _close,
-                    ),
-                    SizedBox(height: tt.rowGap),
-                    if (step == null)
-                      ..._draftFields(l10n, tt, textTheme)
-                    else
-                      ..._inviteFields(l10n, tt, step, textTheme),
-                  ],
-                ),
-              ),
-            ),
-            Padding(
-              padding: tt.cardPadding,
-              child: SnackBarClearance(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (step == null) ...[
-                      if (_saveError case final message?) ...[
-                        _status(message, TenturaTone.danger),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            // A soft keyboard leaves little height: keep only the primary
+            // action pinned, so the focused field has room above it.
+            final pinPrimary = constraints.maxHeight >= _kPinPrimaryMinHeight;
+            final pinAll = constraints.maxHeight >= _kPinAllMinHeight;
+            final primary = [
+              if (step == null)
+                if (_saveError case final message?) ...[
+                  _status(message, TenturaTone.danger),
+                  SizedBox(height: tt.rowGap),
+                ],
+              actions.first,
+              if (pinAll) ...actions.skip(1),
+            ];
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: SingleChildScrollView(
+                    controller: _scroll,
+                    padding: tt.cardPadding,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        TenturaSheetHeader(
+                          title: step == null
+                              ? l10n.personCreateTitle
+                              : l10n.personAddedToMapHeading(_name.trim()),
+                          titleFocusNode: step == null ? null : _savedHeading,
+                          closeEnabled: !_busy,
+                          onClose: _close,
+                          padding: EdgeInsets.zero,
+                        ),
                         SizedBox(height: tt.rowGap),
+                        if (step == null)
+                          ..._draftFields(l10n, tt, textTheme)
+                        else
+                          ..._inviteFields(l10n, tt, step, textTheme),
+                        if (!pinPrimary) ...[
+                          SizedBox(height: tt.sectionGap),
+                          _footer(primary),
+                        ],
+                        if (!pinAll) ...actions.skip(1),
                       ],
-                      FilledButton(
-                        onPressed: !_busy && !_noteTooLong && _validName != null
-                            ? _save
-                            : null,
-                        child: Text(l10n.personCreateAddToMap),
-                      ),
-                      TextButton(
-                        onPressed: _canEditDraft ? _importContacts : null,
-                        child: Text(l10n.personCreateImportContacts),
-                      ),
-                    ] else
-                      ..._inviteActions(l10n, step),
-                  ],
+                    ),
+                  ),
                 ),
-              ),
-            ),
-          ],
+                if (pinPrimary)
+                  Padding(
+                    padding: pinAll
+                        ? tt.cardPadding
+                        : tt.cardPadding.copyWith(
+                            top: tt.tightGap,
+                            bottom: tt.tightGap,
+                          ),
+                    child: _footer(primary),
+                  ),
+              ],
+            );
+          },
         ),
       ),
     );
   }
 }
+
+/// Sheet heights below which the footer gives room back to the fields.
+const _kPinPrimaryMinHeight = kMinInteractiveDimension * 4;
+const _kPinAllMinHeight = kMinInteractiveDimension * 9;

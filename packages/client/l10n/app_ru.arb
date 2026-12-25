@@ -1679,6 +1679,11 @@
   "@profileOverflowEdit": {
     "context": "ProfileBody"
   },
+  "profileEditScreenTitle": "Редактирование",
+  "@profileEditScreenTitle": {
+    "context": "ProfileEditScreen",
+    "description": "Заголовок экрана редактирования профиля (короче, чем пункт меню)."
+  },
   "profileBioEmptyPrompt": "Расскажите немного о себе",
   "@profileBioEmptyPrompt": {
     "context": "ProfileBody"
@@ -1980,6 +1985,14 @@
   },
   "rankToYouHint": "Насколько за вас ручается их сеть доверия — считается так же.",
   "@rankToYouHint": {
+    "context": "RatingScreen"
+  },
+  "rankFromYouCompact": "От вас",
+  "@rankFromYouCompact": {
+    "context": "RatingScreen"
+  },
+  "rankToYouCompact": "К вам",
+  "@rankToYouCompact": {
     "context": "RatingScreen"
   },
   "classLabel": "Класс",
@@ -3029,7 +3042,7 @@
   "@myWorkEmptyDraftsBody": {
     "context": "MyWorkScreen"
   },
-  "myWorkEmptyArchivedBody": "Сюда переносятся закрытые и отменённые запросы. Новое можно найти в «Поле».",
+  "myWorkEmptyArchivedBody": "Закрытые запросы попадают сюда через 7 дней или раньше, если отправить их в архив. Новое можно найти в «Поле».",
   "@myWorkEmptyArchivedBody": {
     "context": "MyWorkScreen"
   },
@@ -4213,7 +4226,7 @@
   "@myWorkSectionFinished": {
     "description": "My Work section header for finished requests without live obligations"
   },
-  "myWorkFinishedHint": "Завершённые запросы остаются здесь, пока вы их не архивируете.",
+  "myWorkFinishedHint": "Закрытые запросы уходят в архив через 7 дней. Завершённые можно убрать туда и вручную.",
   "myWorkUnarchive": "Вернуть из архива",
   "@myWorkUnarchive": {
     "context": "MyWorkScreen"
@@ -4810,6 +4823,8 @@
   "beaconRoomDeleteMessageConfirmBody": "Это сообщение будет удалено без возможности восстановления.",
   "beaconRoomDeleteMessageConfirmAction": "Удалить",
   "beaconRoomMessageViaAssistant": "через ассистента",
+  "beaconRoomMessageShowInFull": "Показать полностью",
+  "beaconRoomMessageCollapse": "Свернуть",
   "beaconRoomMessageEdited": "Изменено",
   "beaconRoomMessageEditedAt": "Изменено в {time}",
   "beaconPeopleParticipantUpdated": "Обновлено {when}",
@@ -6480,7 +6495,7 @@
       }
     }
   },
-  "roomPostClosedNotice": "Пост закрыт. Разговор продолжается в запросе «{title}».",
+  "roomPostClosedNotice": "Пост закрыт. Продолжить можно в запросе «{title}».",
   "@roomPostClosedNotice": {
     "placeholders": {
       "title": {
@@ -6492,7 +6507,7 @@
   "postArchivedMarker": "в архиве",
   "roomPostExpiredNotice": "Срок поста истёк. Пост в архиве.",
   "roomPostClosedByAuthorNotice": "Автор завершил пост. Пост в архиве.",
-  "postArchivedComposerHint": "Пост в архиве — писать нельзя. Продолжить разговор можно в запросе.",
+  "postArchivedComposerHint": "Пост в архиве — писать нельзя. Продолжить можно в запросе.",
   "postExpiredComposerNotice": "Срок действия поста истёк. Ответы доступны только для чтения.",
   "inviteCardTitle": "{name} зовёт вас помочь",
   "@inviteCardTitle": {
@@ -6723,6 +6738,35 @@
     "placeholders": {
       "name": {
         "type": "String"
+      }
+    }
+  },
+  "beaconRoomPollAgainst": "против",
+  "beaconRoomPollStronglyFor": "очень за",
+  "beaconRoomPollRatingSegment": "{option}, {score} из 5",
+  "@beaconRoomPollRatingSegment": {
+    "placeholders": {
+      "option": {
+        "type": "String"
+      },
+      "score": {
+        "type": "int"
+      }
+    }
+  },
+  "beaconRoomPollRatingAverage": "средняя оценка: {average}",
+  "@beaconRoomPollRatingAverage": {
+    "placeholders": {
+      "average": {
+        "type": "String"
+      }
+    }
+  },
+  "beaconRoomPollOwnRating": "ваша оценка: {score}",
+  "@beaconRoomPollOwnRating": {
+    "placeholders": {
+      "score": {
+        "type": "int"
       }
     }
   },
@@ -7409,5 +7453,10 @@
   "postInfoLifetimeExpires": "{left} · до {date}",
   "postInfoLifetimeExpired": "В архиве · срок истёк {date}",
   "profileUnavailableTitle": "Профиль недоступен",
-  "profileUnavailableBody": "Не удалось открыть этот профиль."
+  "profileUnavailableBody": "Не удалось открыть этот профиль.",
+  "myFactsTitle": "Мои факты",
+  "myFactsEmptyTitle": "Сохранённых фактов пока нет",
+  "myFactsEmptyBody": "Чтобы факт появился здесь, выберите «Сохранить в мои факты» в его меню.",
+  "myFactsFromRequest": "Из запроса",
+  "myFactsFromPost": "Из поста"
 }

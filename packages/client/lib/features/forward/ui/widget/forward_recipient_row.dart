@@ -516,7 +516,7 @@ class ForwardRecipientRow extends StatelessWidget {
     Widget? detailsButton;
     if (onOpenDetails != null) {
       final compact = context.windowClass == WindowClass.compact;
-      final detailTap = compact ? 36.0 : kMinInteractiveDimension;
+      final detailTap = kMinInteractiveDimension;
       detailsButton = IconButton(
         key: TestIds.key(TestIds.forwardRecipientDetails(candidate.id)),
         padding: EdgeInsets.zero,
@@ -546,11 +546,18 @@ class ForwardRecipientRow extends StatelessWidget {
         onTap: checkboxEnabled ? onToggle : null,
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final avatar = InkWell(
-              onTap: onOpenDetails,
-              customBorder: const CircleBorder(),
-              child: SelfAwareAvatar.medium(profile: candidate.profile),
-            );
+            final face = SelfAwareAvatar.medium(profile: candidate.profile);
+            final avatar = onOpenDetails == null
+                ? face
+                : SizedBox(
+                    width: kMinInteractiveDimension,
+                    height: kMinInteractiveDimension,
+                    child: InkWell(
+                      onTap: onOpenDetails,
+                      customBorder: const CircleBorder(),
+                      child: Center(child: face),
+                    ),
+                  );
             final metadata = metaColumn();
             if (constraints.maxWidth < tt.avatarSize * 2 + tt.avatarTextGap) {
               return Column(

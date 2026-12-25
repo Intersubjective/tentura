@@ -21,6 +21,8 @@ import 'package:tentura/ui/bloc/presence_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import 'support/folded_message_finders.dart';
+
 const _viewer = Profile(id: 'viewer', displayName: 'Viewer');
 const _author = Profile(id: 'u-alice', displayName: 'Alice');
 const _quoteKey = Key('room-participant-joined-offer-quote');
@@ -77,6 +79,7 @@ Future<void> _pump(
   List<BeaconParticipant> participants, {
   String? offerNote,
   Locale locale = const Locale('en'),
+  RoomMessage? message,
 }) async {
   await tester.pumpWidget(
     MultiBlocProvider(
@@ -96,7 +99,7 @@ Future<void> _pump(
             child: Scaffold(
               body: SingleChildScrollView(
                 child: RoomMessageTile(
-                  message: _joinedLine(offerNote: offerNote),
+                  message: message ?? _joinedLine(offerNote: offerNote),
                   myProfile: _viewer,
                   participants: participants,
                   onToggleReaction: (_, _) async {},
@@ -163,6 +166,86 @@ void main() {
       findsOneWidget,
     );
     expect(find.byKey(_quoteKey), findsNothing);
+  });
+
+  testWidgets('a long quote folds to two lines and opens on tap, with no '
+      'fold label, through the same widget that folds a long message', (
+    tester,
+  ) async {
+    final note = List.filled(60, 'van').join(' ');
+    await _pump(
+      tester,
+      [_omar()],
+      offerNote: note,
+      locale: const Locale('ru'),
+    );
+    final tile = find.byType(RoomMessageTile);
+    final quote = find.byKey(_quoteKey);
+    int lines() => visibleBodyLineRects(tester, tile, '\u00ab$note').length;
+    void expectNoLabel() {
+      for (final label in [
+        'Показать полностью',
+        'Свернуть',
+        'Show in full',
+        'Collapse',
+      ]) {
+        expect(foldControl(label), findsNothing);
+      }
+    }
+
+    expect(lines(), inInclusiveRange(1, 2));
+    expectNoLabel();
+
+    await tester.tap(quote);
+    await tester.pumpAndSettle();
+    expect(lines(), greaterThan(2));
+    expectNoLabel();
+
+    await tester.tap(quote);
+    await tester.pumpAndSettle();
+    expect(lines(), inInclusiveRange(1, 2));
+
+    // The admission line names the actor; the quote's fold does not hold it.
+    final aroundQuote = appWidgetsRendering(
+      quote,
+      outside: find.textContaining(_author.displayName),
+    );
+
+    await tester.pumpWidget(const SizedBox());
+    await _pump(
+      tester,
+      const [],
+      locale: const Locale('ru'),
+      message: RoomMessage(
+        id: 'R-long',
+        beaconId: 'B1',
+        authorId: _author.id,
+        author: _author,
+        body: numberedLines(30),
+        createdAt: DateTime.utc(2026, 10, 21, 10),
+      ),
+    );
+    // The fold of the message holds its text and its control, not the
+    // author's name above them.
+    final name = find.text(_author.displayName);
+    final control = foldControl('Показать полностью');
+    expect(control, findsOneWidget);
+    final aroundText = appWidgetsRendering(
+      find.descendant(
+        of: tile,
+        matching: find.textContaining(numberedLine(1), findRichText: true),
+      ),
+      outside: name,
+    );
+    final aroundControl = appWidgetsRendering(control, outside: name);
+
+    expect(
+      aroundQuote.intersection(aroundText).intersection(aroundControl),
+      isNotEmpty,
+      reason:
+          'quote: $aroundQuote, text: $aroundText, '
+          'control: $aroundControl',
+    );
   });
 
   testWidgets('shows no quote when the line has no snapshot', (tester) async {

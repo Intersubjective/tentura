@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
@@ -10,12 +13,17 @@ import 'package:tentura/features/updates/domain/use_case/invite_accepted_setup_c
 import 'package:tentura/features/updates/ui/widget/invite_accepted_setup_sheet.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/l10n/l10n_en.dart';
+import 'package:tentura/ui/l10n/l10n_ru.dart';
 import 'package:tentura/ui/test_ids.dart';
+
+import '../../support/phone_surface.dart';
 
 final class _FakeSetupCase implements InviteAcceptedSetupPort {
   final List<Exception?> renameOutcomes = [];
   final List<Exception?> answerOutcomes = [];
   final List<Exception?> skipOutcomes = [];
+
+  Completer<void>? answerGate;
 
   int renameCalls = 0;
   int answerCalls = 0;
@@ -43,6 +51,7 @@ final class _FakeSetupCase implements InviteAcceptedSetupPort {
   }) async {
     answerCalls++;
     answers.add(List<String>.from(slugs));
+    await answerGate?.future;
     if (_take(answerOutcomes) case final error?) throw error;
   }
 
@@ -271,6 +280,34 @@ void main() {
     });
   });
 
+  testWidgets('saving shows progress and disables both footer buttons', (
+    tester,
+  ) async {
+    final gate = setupCase.answerGate = Completer<void>();
+    await pumpAndOpen(tester);
+    selectCapability(tester);
+    await tester.pump();
+    final save = find.byKey(TestIds.key(TestIds.inviteAcceptedSetupSave));
+    final skip = find.byKey(TestIds.key(TestIds.inviteAcceptedSetupSkip));
+
+    await tester.tap(save);
+    await tester.pump();
+
+    expect(
+      find.descendant(
+        of: save,
+        matching: find.byType(TenturaCircularProgress),
+      ),
+      findsOneWidget,
+    );
+    expect(tester.widget<ButtonStyleButton>(save).onPressed, isNull);
+    expect(tester.widget<ButtonStyleButton>(skip).onPressed, isNull);
+
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(result?.action, InviteAcceptedSetupAction.saved);
+  });
+
   group('partial failure contract', () {
     testWidgets('rename failure prevents capability submission', (
       tester,
@@ -481,4 +518,250 @@ void main() {
       expect(find.text('31/32'), findsOneWidget);
     });
   });
+
+  for (final textScale in [1.0, 1.3]) {
+    group('Russian on a 375×667 phone at text scale $textScale', () {
+      const title = 'Настроить связь';
+      const skipLabel = 'Пропустить';
+      const saveLabel = 'Сохранить';
+      final close = find.byKey(TestIds.key(TestIds.inviteAcceptedSetupClose));
+      final skip = find.byKey(TestIds.key(TestIds.inviteAcceptedSetupSkip));
+      final save = find.byKey(TestIds.key(TestIds.inviteAcceptedSetupSave));
+      final transport = find.byKey(
+        TestIds.key(TestIds.capabilityChip('transport')),
+      );
+      final sheet = find.byType(InviteAcceptedSetupSheet);
+      var closed = false;
+
+      Future<void> openSheet(WidgetTester tester) async {
+        closed = false;
+        // The view and the platform text scale (not a MediaQuery around the
+        // home page) so that the modal route sees the phone too.
+        tester.view.physicalSize = kPhoneSurface;
+        tester.view.devicePixelRatio = 1;
+        tester.platformDispatcher.textScaleFactorTestValue = textScale;
+        addTearDown(tester.view.reset);
+        addTearDown(tester.platformDispatcher.clearAllTestValues);
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: const Locale('ru'),
+            localizationsDelegates: L10n.localizationsDelegates,
+            supportedLocales: L10n.supportedLocales,
+            theme: TenturaTheme.light(),
+            builder: (_, child) => TenturaResponsiveScope(child: child!),
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => TextButton(
+                  onPressed: () async {
+                    result = await InviteAcceptedSetupSheet.show(
+                      context: context,
+                      subjectId: 'invitee-1',
+                      profile: const Profile(
+                        id: 'invitee-1',
+                        displayName: 'Carol',
+                      ),
+                      prompt: prompt,
+                      setupCase: setupCase,
+                    );
+                    closed = true;
+                  },
+                  child: const Text('open'),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.text('open'));
+        await tester.pumpAndSettle();
+        expect(sheet, findsOneWidget);
+        expect(
+          MediaQuery.textScalerOf(tester.element(sheet)).scale(10),
+          closeTo(10 * textScale, 0.001),
+        );
+        expect(tester.takeException(), isNull, reason: 'on opening the sheet');
+      }
+
+      void expectOnScreen(WidgetTester tester, Finder finder) {
+        final rect = tester.getRect(finder);
+        expect(rect.left, greaterThanOrEqualTo(0), reason: '$finder');
+        expect(rect.top, greaterThanOrEqualTo(0), reason: '$finder');
+        expect(
+          rect.right,
+          lessThanOrEqualTo(kPhoneSurface.width),
+          reason: '$finder',
+        );
+        expect(
+          rect.bottom,
+          lessThanOrEqualTo(kPhoneSurface.height),
+          reason: '$finder',
+        );
+      }
+
+      void expectTappableInPlace(WidgetTester tester, Finder finder) {
+        expect(finder.hitTestable(), findsOneWidget);
+        expectOnScreen(tester, finder);
+      }
+
+      Future<void> scrollTo(WidgetTester tester, Finder finder) async {
+        await tester.ensureVisible(finder);
+        await tester.pumpAndSettle();
+        expectTappableInPlace(tester, finder);
+      }
+
+      Future<void> tapAndSettle(WidgetTester tester, Finder finder) async {
+        await tester.tap(finder);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: 'after tapping $finder');
+      }
+
+      Future<void> chooseTransport(WidgetTester tester) async {
+        if (transport.evaluate().isEmpty) {
+          final logistics = find.text(L10nRu().capabilityGroupLogistics);
+          await scrollTo(tester, logistics);
+          await tapAndSettle(tester, logistics);
+        }
+        await scrollTo(tester, transport);
+        await tapAndSettle(tester, transport);
+      }
+
+      testWidgets('the title and footer labels are shown in full', (
+        tester,
+      ) async {
+        await openSheet(tester);
+
+        for (final label in [title, skipLabel, saveLabel]) {
+          final text = find.descendant(of: sheet, matching: find.text(label));
+          expect(text, findsOneWidget);
+          expectOnScreen(tester, text);
+          final paragraph = tester.renderObject<RenderParagraph>(
+            find.descendant(of: text, matching: find.byType(RichText)),
+          );
+          expect(paragraph.didExceedMaxLines, isFalse, reason: label);
+          if (!paragraph.softWrap) {
+            expect(
+              paragraph.getMaxIntrinsicWidth(double.infinity),
+              lessThanOrEqualTo(paragraph.size.width + 0.5),
+              reason: '$label is clipped at the side',
+            );
+          }
+          expect(
+            paragraph.getMaxIntrinsicHeight(paragraph.size.width),
+            lessThanOrEqualTo(paragraph.size.height + 0.5),
+            reason: '$label is clipped at the bottom',
+          );
+        }
+        // A word split across lines is neither truncated nor clipped, so
+        // count the lines of the one-word footer labels.
+        for (final label in [skipLabel, saveLabel]) {
+          final paragraph = tester.renderObject<RenderParagraph>(
+            find.descendant(
+              of: find.descendant(of: sheet, matching: find.text(label)),
+              matching: find.byType(RichText),
+            ),
+          );
+          final lineTops = paragraph
+              .getBoxesForSelection(
+                TextSelection(baseOffset: 0, extentOffset: label.length),
+              )
+              .map((box) => box.top)
+              .toSet();
+          expect(lineTops, hasLength(1), reason: '$label is split');
+        }
+        for (final control in [close, skip, save]) {
+          expectTappableInPlace(tester, control);
+        }
+      });
+
+      testWidgets('Skip is tappable without scrolling and skips the invitee', (
+        tester,
+      ) async {
+        await openSheet(tester);
+        expectTappableInPlace(tester, skip);
+
+        await tapAndSettle(tester, skip);
+
+        expect(setupCase.skipCalls, 1);
+        expect(setupCase.answerCalls, 0);
+        expect(result?.action, InviteAcceptedSetupAction.skipped);
+        expect(sheet, findsNothing);
+      });
+
+      testWidgets('a chosen capability can be saved', (tester) async {
+        await openSheet(tester);
+        await chooseTransport(tester);
+        expectTappableInPlace(tester, save);
+
+        await tapAndSettle(tester, save);
+
+        expect(setupCase.answers, [
+          ['transport'],
+        ]);
+        expect(result?.action, InviteAcceptedSetupAction.saved);
+        expect(sheet, findsNothing);
+      });
+
+      testWidgets('a private name can be scrolled to, entered and saved', (
+        tester,
+      ) async {
+        await openSheet(tester);
+        await chooseTransport(tester);
+        final changeName = find.byKey(
+          TestIds.key(TestIds.inviteAcceptedSetupChangePrivateName),
+        );
+        final privateName = find.byKey(
+          TestIds.key(TestIds.inviteAcceptedSetupPrivateName),
+        );
+        await scrollTo(tester, changeName);
+        expect(find.text('Изменить личное имя'), findsOneWidget);
+        await tapAndSettle(tester, changeName);
+        expect(find.text('Личное имя'), findsOneWidget);
+        await scrollTo(tester, privateName);
+        await tester.enterText(privateName, 'Мама');
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: 'after typing a name');
+        expectTappableInPlace(tester, save);
+
+        await tapAndSettle(tester, save);
+
+        expect(setupCase.renamedNames, ['Мама']);
+        expect(setupCase.answers, [
+          ['transport'],
+        ]);
+        expect(result?.action, InviteAcceptedSetupAction.saved);
+      });
+
+      testWidgets('Save with nothing chosen shows a reachable error', (
+        tester,
+      ) async {
+        await openSheet(tester);
+        expectTappableInPlace(tester, save);
+
+        await tapAndSettle(tester, save);
+
+        final error = find.text('Выберите хотя бы одну возможность.');
+        expect(error, findsOneWidget);
+        await scrollTo(tester, error);
+        expect(tester.takeException(), isNull);
+        expect(sheet, findsOneWidget);
+        expect(setupCase.answerCalls, 0);
+        expectTappableInPlace(tester, skip);
+        expectTappableInPlace(tester, save);
+      });
+
+      testWidgets('the close button dismisses an unchanged sheet', (
+        tester,
+      ) async {
+        await openSheet(tester);
+        expectTappableInPlace(tester, close);
+
+        await tapAndSettle(tester, close);
+
+        expect(sheet, findsNothing);
+        expect(closed, isTrue);
+        expect(result, isNull);
+        expect(setupCase.skipCalls, 0);
+        expect(setupCase.answerCalls, 0);
+      });
+    });
+  }
 }

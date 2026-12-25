@@ -50,6 +50,7 @@ Cross-checked `root_router.dart` against all `@RoutePage()` annotations. **Widge
 | **UpdatesScreen** | `/home/inbox/history` | `lib/features/updates/ui/screen/updates_screen.dart` | Full notification history |
 | **NotificationSettingsScreen** | `/settings/notifications` | `lib/features/notification_settings/ui/screen/notification_settings_screen.dart` | Fullscreen notification preferences |
 | **RoutingMuteScreen** | `/settings/routing-mute` | `lib/features/capability/ui/screen/routing_mute_screen.dart` | Capability routing mutes |
+| **MyFactsScreen** | `/my-facts` | `lib/features/beacon_threads/ui/screen/my_facts_screen.dart` | The viewer's saved facts: open, copy, remove |
 | **PeopleTagsScreen** | `/settings/people-tags` | `lib/features/people_tags/ui/screen/people_tags_screen.dart` | Manage custom contact tags |
 | **PeopleAutoTagScreen** | `/settings/people-tags/auto/:kind` | `lib/features/people_tags/ui/screen/people_auto_tag_screen.dart` | Auto-tag rules configuration |
 | **PeopleTagScreen** | `/settings/people-tags/:tagId` | `lib/features/people_tags/ui/screen/people_tag_screen.dart` | View/edit single contact tag |

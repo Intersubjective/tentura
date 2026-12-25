@@ -6,17 +6,18 @@ import 'package:flutter/widgets.dart';
 /// Used by the chat composer and the Forward footer.
 class OneNodeButton extends StatefulWidget {
   const OneNodeButton({
-    required this.identifier,
     required this.enabled,
     required this.label,
     required this.onTap,
     required this.child,
+    this.identifier,
     this.hint,
     this.expanded,
+    this.selected,
     super.key,
   });
 
-  final String identifier;
+  final String? identifier;
   final bool enabled;
   final String label;
 
@@ -28,6 +29,9 @@ class OneNodeButton extends StatefulWidget {
   /// popover (#723: [Semantics.excludeSemantics] drops the child's own
   /// selected state). Null when the button opens nothing.
   final bool? expanded;
+
+  /// Whether this button represents the current choice on a scale.
+  final bool? selected;
   final VoidCallback? onTap;
   final Widget child;
 
@@ -49,6 +53,7 @@ class _OneNodeButtonState extends State<OneNodeButton> {
     label: widget.label,
     hint: widget.hint,
     expanded: widget.expanded,
+    selected: widget.selected,
     onTap: widget.onTap,
     excludeSemantics: true,
     // Follows the button's own focus without taking a Tab stop of its own.

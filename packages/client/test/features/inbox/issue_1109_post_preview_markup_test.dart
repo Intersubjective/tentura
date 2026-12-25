@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
+import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon.dart';
@@ -26,8 +27,6 @@ const _at = '2026-11-09T12:00:00.000Z';
 
 const _qaMarkupExcerpt =
     'QA-FX 1109 <b>bold</b> and <script>alert(1)</script> test';
-
-const _qaStrippedExcerpt = 'QA-FX 1109 bold and alert(1) test';
 
 class _FakeProfileCubit extends Mock implements ProfileCubit {
   @override
@@ -83,13 +82,6 @@ Map<String, dynamic> _beaconWire() => {
   'my_forward_edges': <dynamic>[],
 };
 
-void _expectNoLiteralMarkupOnScreen(WidgetTester tester) {
-  expect(find.textContaining('bold'), findsWidgets);
-  expect(find.textContaining('alert(1)'), findsWidgets);
-  expect(find.textContaining('<b>'), findsNothing);
-  expect(find.textContaining('<script>'), findsNothing);
-}
-
 Future<void> _pumpWatchlistRow(
   WidgetTester tester, {
   required Locale locale,
@@ -142,19 +134,10 @@ Future<void> _pumpWatchlistRow(
 
 void main() {
   group('Post feed card opening text', () {
-    for (final sample in [
-      (
-        description: 'keeps literal comparisons',
-        input: 'a<b and c>d',
-        visible: 'a<b and c>d',
-      ),
-      (
-        description: 'strips recognizable markup',
-        input: '<b>bold</b> x',
-        visible: 'bold x',
-      ),
-    ]) {
-      testWidgets(sample.description, (tester) async {
+    for (final input in ['a <b>bold</b> word', 'a<b and c>d', '2 <3']) {
+      testWidgets('shows “$input” as typed, up to three lines', (
+        tester,
+      ) async {
         final now = DateTime.utc(2030);
         await tester.pumpWidget(
           postCardHost(
@@ -162,22 +145,47 @@ void main() {
               id: 'P1',
               authorId: 'U1',
               authorName: 'Alex',
-              rootExcerpt: sample.input,
+              rootExcerpt: input,
               lastActivityAt: now,
             ),
             now: now,
           ),
         );
-        final body = find.text(sample.visible);
+        final body = find.text(input);
         expect(body, findsOneWidget);
-        if (sample.input != sample.visible) {
-          expect(find.text(sample.input), findsNothing);
-        }
         expect(
           tester.widget<Text>(body).maxLines,
           3,
           reason: 'the shared preview is the card body',
         );
+      });
+    }
+
+    for (final (description, status) in [
+      ('a published Post', BeaconStatus.open),
+      ('a draft', BeaconStatus.draft),
+    ]) {
+      testWidgets('$description made only of tags is not shown as textless', (
+        tester,
+      ) async {
+        final now = DateTime.utc(2030);
+        await tester.pumpWidget(
+          postCardHost(
+            PostSummary(
+              id: 'P1',
+              authorId: 'U1',
+              authorName: 'Alex',
+              isAuthor: true,
+              status: status,
+              rootExcerpt: '<b></b>',
+              lastActivityAt: now,
+            ),
+            now: now,
+          ),
+        );
+        final l10n = await L10n.delegate.load(const Locale('en'));
+        expect(find.text('<b></b>'), findsOneWidget);
+        expect(find.text(l10n.postDraftUntitled), findsNothing);
       });
     }
   });
@@ -233,38 +241,23 @@ void main() {
     },
   );
 
-  group('Activity watchlist strips Post preview markup', () {
-    testWidgets('RU 375×667 shows stripped excerpt, not literal tags', (
-      tester,
-    ) async {
-      await usePhoneSurface(tester);
-      await _pumpWatchlistRow(tester, locale: const Locale('ru'));
+  group('Activity watchlist shows the Post excerpt as typed', () {
+    for (final code in ['ru', 'en']) {
+      testWidgets('${code.toUpperCase()} 375×667 keeps the typed tags', (
+        tester,
+      ) async {
+        await usePhoneSurface(tester);
+        await _pumpWatchlistRow(tester, locale: Locale(code));
 
-      final l10n = await L10n.delegate.load(const Locale('ru'));
-      expect(
-        find.text(l10n.postRowSharedBy('Alex QA')),
-        findsOneWidget,
-      );
-      expect(find.text(_qaStrippedExcerpt), findsOneWidget);
-      expect(find.text(_qaMarkupExcerpt), findsNothing);
-      _expectNoLiteralMarkupOnScreen(tester);
-      expect(tester.takeException(), isNull);
-    });
-
-    testWidgets('EN 375×667 shows stripped excerpt, not literal tags', (
-      tester,
-    ) async {
-      await usePhoneSurface(tester);
-      await _pumpWatchlistRow(tester, locale: const Locale('en'));
-
-      final l10n = await L10n.delegate.load(const Locale('en'));
-      expect(
-        find.text(l10n.postRowSharedBy('Alex QA')),
-        findsOneWidget,
-      );
-      expect(find.text(_qaStrippedExcerpt), findsOneWidget);
-      _expectNoLiteralMarkupOnScreen(tester);
-      expect(tester.takeException(), isNull);
-    });
+        final l10n = await L10n.delegate.load(Locale(code));
+        expect(find.text(l10n.postRowSharedBy('Alex QA')), findsOneWidget);
+        expect(find.text(_qaMarkupExcerpt), findsOneWidget);
+        expect(
+          find.text('QA-FX 1109 bold and alert(1) test'),
+          findsNothing,
+        );
+        expect(tester.takeException(), isNull);
+      });
+    }
   });
 }

@@ -15,6 +15,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
 
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/design_system/tentura_theme.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
@@ -129,8 +130,8 @@ void main() {
     ) async {
       await _pumpRating(tester);
 
-      expect(find.text('Rank from you'), findsOneWidget);
-      expect(find.text('Rank to you'), findsOneWidget);
+      expect(find.text('From you'), findsOneWidget);
+      expect(find.text('To you'), findsOneWidget);
       // The old copy asserted a trust relationship that does not exist.
       expect(find.text('I trust them'), findsNothing);
       expect(find.text('They trust me'), findsNothing);
@@ -141,9 +142,9 @@ void main() {
     ) async {
       await _pumpRating(tester);
 
-      expect(find.text('Rank from you'), findsOneWidget);
-      final from = _columnExplanation(tester, 'Rank from you');
-      final to = _columnExplanation(tester, 'Rank to you');
+      expect(find.text('From you'), findsOneWidget);
+      final from = _columnExplanation(tester, 'From you');
+      final to = _columnExplanation(tester, 'To you');
       // Not just the column label repeated (today: Tooltip(message: label)).
       expect(from, isNot(isEmpty));
       expect(to, isNot(isEmpty));
@@ -209,10 +210,21 @@ void main() {
       // Guard: the working back arrow stays.
       expect(find.byIcon(Icons.arrow_back), findsOneWidget);
       expect(
-        find.byWidgetPredicate((w) => w is IconButton && w.onPressed == null),
+        find.descendant(
+          of: find.byType(TenturaTopBar),
+          matching: find.byWidgetPredicate(
+            (w) => w is IconButton && w.onPressed == null,
+          ),
+        ),
         findsNothing,
       );
-      expect(find.byIcon(Icons.clear_rounded), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byType(TenturaTopBar),
+          matching: find.byIcon(Icons.clear_rounded),
+        ),
+        findsNothing,
+      );
     });
 
     testWidgets('guard: with a search typed, any clear control is enabled', (

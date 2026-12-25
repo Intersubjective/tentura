@@ -8,15 +8,17 @@ import '../test/support/phone_surface.dart';
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   for (final people in TaggedPeople.values) {
-    testWidgets(
-      'phone browser shows the tag pill for ${people.name} people on load, after a pinch out and back and after a tab return',
-      (tester) async {
-        expect(
-          tester.view.physicalSize / tester.view.devicePixelRatio,
-          kPhoneSurface,
-        );
-        await checkPhonePill(tester, people);
-      },
-    );
+    for (final readingScale in [false, true]) {
+      testWidgets(
+        'phone browser ${readingScale ? "shows the tag pill at" : "hides the tag pill below"} reading scale for ${people.name} people on load, after a pinch out and back and after a tab return',
+        (tester) async {
+          expect(
+            tester.view.physicalSize / tester.view.devicePixelRatio,
+            kPhoneSurface,
+          );
+          await checkPhonePill(tester, people, readingScale: readingScale);
+        },
+      );
+    }
   }
 }

@@ -3,6 +3,7 @@ import 'package:web/web.dart';
 import 'package:flutter/widgets.dart';
 import 'package:get_it/get_it.dart';
 
+import 'package:tentura/app/platform/app_visibility.dart';
 import 'package:tentura/domain/entity/realtime/realtime_catch_up.dart';
 import 'package:tentura/domain/use_case/realtime_sync_case.dart';
 
@@ -28,7 +29,11 @@ class _LifecycleHandlerState extends State<LifecycleHandler> {
     super.initState();
     _webEvents = document.onVisibilityChange.listen(
       (_) {
-        if (document.visibilityState != 'visible') return;
+        if (document.visibilityState != 'visible') {
+          onAppHidden();
+          return;
+        }
+        onAppReturned();
         GetIt.I<RealtimeSyncCase>().requestCatchUp(
           RealtimeCatchUpReason.webVisibilityRestored,
         );

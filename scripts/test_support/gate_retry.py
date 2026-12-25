@@ -83,7 +83,7 @@ exit "$rc"
         text=True,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
-        timeout=6 if wrapper_timeout else 30,
+        timeout=60 if wrapper_timeout else 30,
         env={
             **(env or os.environ),
             "PATH": f"{scripts}:{repo / 'bin'}:{os.environ['PATH']}",

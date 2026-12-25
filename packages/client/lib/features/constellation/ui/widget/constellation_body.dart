@@ -700,30 +700,37 @@ class _ConstellationBodyState extends State<ConstellationBody>
     super.dispose();
   }
 
-  /// Keep area names on the whole-field view. In free overview only a
-  /// hovering pointer can pick labels; placed magnets always follow that rule.
+  /// A mouse can pick labels at any zoom. Without one, a phone follows the
+  /// zoom level alone, from the first framed camera on; a larger window also
+  /// keeps area names on the whole-field view. Placed magnets never do.
   Widget _tagLabelsVisibility({
     required Widget child,
     bool isMagnet = false,
   }) {
     final mouse = RendererBinding.instance.mouseTracker;
     final cubit = context.read<ConstellationCubit>();
+    final phone =
+        windowClassForWidth(MediaQuery.sizeOf(context).shortestSide) ==
+        WindowClass.compact;
     final overview = _detail == ConstellationDetailLevel.overview;
     return ListenableBuilder(
-      listenable: !isMagnet && overview
-          ? Listenable.merge([
-              mouse,
-              _graphController.cameraRevision,
-              cubit.fieldFitChanges,
-            ])
-          : mouse,
+      listenable: Listenable.merge([
+        mouse,
+        _graphController.cameraRevision,
+        cubit.fieldFitChanges,
+      ]),
       builder: (context, _) => Visibility(
         visible:
             mouse.mouseIsConnected ||
-            !overview ||
-            (!isMagnet &&
-                !constellationBareAtScale(_graphController.cameraScale) &&
-                cubit.isAtWholeFieldFit),
+            (phone
+                // Until the field is framed, the camera scale is a default.
+                ? cubit.hasFramedField && !overview
+                : !overview ||
+                      (!isMagnet &&
+                          !constellationBareAtScale(
+                            _graphController.cameraScale,
+                          ) &&
+                          cubit.isAtWholeFieldFit)),
         // Keep measuring placed controls for fit-all, even when hidden.
         maintainState: isMagnet,
         child: child,

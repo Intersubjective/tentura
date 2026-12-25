@@ -1,7 +1,9 @@
 """Exercise the real cleanup wrapper and its resource locks with tiny suites."""
 
 from pathlib import Path
+import re
 import subprocess
+import time
 import unittest
 
 if __package__:
@@ -350,6 +352,223 @@ cp "$kernel/test.dart_4.dill" "$LANE_TEST_FIXTURES/cached.dill"
         if process.poll() is None:
             process.kill()
         process.wait(timeout=3)
+
+
+class TestRunsNeedingBothLocks(unittest.TestCase):
+    """An unclassified run needs both locks; it must not sit on one of them."""
+
+    def setUp(self):
+        self.use_fresh_repo()
+
+    def use_fresh_repo(self):
+        self.repo = LaneTestRepo(self)
+        self.repo.write_command("probe", """#!/bin/sh
+: >"$LANE_TEST_FIXTURES/$1.start"
+while [ -e "$LANE_TEST_FIXTURES/$1.hold" ]; do sleep 0.05; done
+exit "${2:-0}"
+""")
+
+    def start_probe(self, name, *, lane=None, status=0, lock_wait="20s"):
+        return self.repo.start(
+            name, "bash", WRAPPER, "--timeout", "30s", "--lock-wait", lock_wait,
+            "--", "probe", name, str(status),
+            env={"TENTURA_TEST_LANE": lane} if lane else None,
+        )
+
+    def hold_lock(self, lane):
+        """Start a runner profile that keeps one lane's lock until released."""
+        profile, suite = {
+            "cpu": ("client-all", "client"),
+            "shared-instance": ("server-mr", "mr"),
+        }[lane]
+        self.repo.hold(suite)
+        holder, log = self.repo.start(f"{lane}-holder", "bash", RUNNER, profile)
+        self.repo.wait_for(self.repo.event(suite, "start").is_file,
+                           reason=f"The {lane} holder did not start.")
+        return holder, log, suite
+
+    def lock_is_free(self, lane):
+        lock = self.repo.root / "cache" / f"tentura-tests-{lane}.lock"
+        return subprocess.run(["flock", "-n", str(lock), "true"],
+                              timeout=5).returncode == 0
+
+    def wait_until_queued(self, log, lane):
+        name = {"cpu": r"\bcpu\b", "shared-instance": r"shared.instance"}[lane]
+        queued = re.compile(rf"(?i)(?:queue|wait).*{name}")
+        self.repo.wait_for(lambda: queued.search(log.read_text()),
+                           reason=f"The run did not queue on the {lane} lock.")
+
+    def assert_passes_queued_run(self, held, other):
+        holder, holder_log, _ = self.hold_lock(held)
+        queued, queued_log = self.start_probe("unclassified")
+        self.wait_until_queued(queued_log, held)
+
+        passing, log = self.start_probe("passing", lane=other, lock_wait="8s")
+        self.assertEqual(passing.wait(timeout=15), 0, log.read_text())
+        self.assertTrue(self.repo.event("passing", "start").is_file())
+        self.assertIsNone(holder.poll(), holder_log.read_text())
+        self.assertIsNone(queued.poll(), queued_log.read_text())
+        self.assertFalse(self.repo.event("unclassified", "start").exists(),
+                         queued_log.read_text())
+
+    def test_shared_instance_run_starts_while_unclassified_run_waits_for_cpu(self):
+        self.assert_passes_queued_run("cpu", "shared-instance")
+
+    def test_cpu_run_starts_while_unclassified_run_waits_for_shared_instance(self):
+        self.assert_passes_queued_run("shared-instance", "cpu")
+
+    def test_waiting_run_holds_neither_lock_after_the_busy_lock_changes(self):
+        _, _, cpu_suite = self.hold_lock("cpu")
+        queued, queued_log = self.start_probe("unclassified")
+        self.wait_until_queued(queued_log, "cpu")
+        self.repo.hold("second")
+        second, second_log = self.start_probe("second", lane="shared-instance")
+        self.repo.wait_for(
+            self.repo.event("second", "start").is_file, timeout=8,
+            reason="A shared-instance run could not pass the waiting run.",
+        )
+        # Now only the shared-instance lock is busy.
+        self.repo.release(cpu_suite)
+
+        passing, log = self.start_probe("passing", lane="cpu", lock_wait="8s")
+        self.assertEqual(passing.wait(timeout=15), 0, log.read_text())
+        self.assertIsNone(second.poll(), second_log.read_text())
+        self.assertIsNone(queued.poll(), queued_log.read_text())
+        self.assertFalse(self.repo.event("unclassified", "start").exists(),
+                         queued_log.read_text())
+
+    def test_released_lock_starts_the_run_with_both_locks_and_its_exit_status(self):
+        for held, other in (("cpu", "shared-instance"), ("shared-instance", "cpu")):
+            with self.subTest(held=held):
+                self.use_fresh_repo()
+                holder, holder_log, suite = self.hold_lock(held)
+                self.repo.hold("unclassified")
+                queued, log = self.start_probe("unclassified", status=7)
+                self.wait_until_queued(log, held)
+                self.repo.wait_for(
+                    lambda: self.lock_is_free(other),
+                    reason=f"The waiting run kept the {other} lock.",
+                )
+                self.assertFalse(self.repo.event("unclassified", "start").exists(),
+                                 log.read_text())
+
+                self.repo.release(suite)
+                self.assertEqual(holder.wait(timeout=8), 0, holder_log.read_text())
+                self.repo.wait_for(
+                    self.repo.event("unclassified", "start").is_file,
+                    reason="The queued command did not start after the release.",
+                )
+                self.assertFalse(self.lock_is_free("shared-instance"), log.read_text())
+                self.assertFalse(self.lock_is_free("cpu"), log.read_text())
+                self.repo.release("unclassified")
+                self.assertEqual(queued.wait(timeout=10), 7, log.read_text())
+
+    def assert_gave_up(self, run, log, limit):
+        self.assertEqual(run.returncode, 75, log.read_text())
+        self.assertIn(f"gave up waiting for the test lock after {limit}",
+                      log.read_text())
+        self.assertFalse(self.repo.event("unclassified", "start").exists(),
+                         log.read_text())
+
+    def test_lock_wait_limit_ends_a_run_that_never_gets_the_cpu_lock(self):
+        holder, holder_log, _ = self.hold_lock("cpu")
+        started = time.monotonic()
+        run, log = self.start_probe("unclassified", lock_wait="2s")
+        run.wait(timeout=8)
+        elapsed = time.monotonic() - started
+
+        self.assert_gave_up(run, log, "2s")
+        self.assertGreaterEqual(elapsed, 1.5, log.read_text())
+        self.assertLess(elapsed, 6, log.read_text())
+        self.assertTrue(self.lock_is_free("shared-instance"))
+        self.assertIsNone(holder.poll(), holder_log.read_text())
+
+    def test_lock_wait_limit_does_not_restart_when_the_busy_lock_changes(self):
+        _, _, cpu_suite = self.hold_lock("cpu")
+        started = time.monotonic()
+        run, log = self.start_probe("unclassified", lock_wait="6s")
+        self.wait_until_queued(log, "cpu")
+        self.repo.hold("second")
+        self.start_probe("second", lane="shared-instance")
+        self.repo.wait_for(
+            self.repo.event("second", "start").is_file, timeout=3,
+            reason="A shared-instance run could not pass the waiting run.",
+        )
+        time.sleep(max(0, started + 4 - time.monotonic()))
+        self.repo.release(cpu_suite)
+        # A limit per lock would end at 10 s or later.
+        run.wait(timeout=max(0.1, started + 8.5 - time.monotonic()))
+
+        self.assert_gave_up(run, log, "6s")
+
+
+class TestGateProfileLocks(unittest.TestCase):
+    """Client gates use only the CPU lock; server gates use both locks."""
+
+    setUp = TestRunsNeedingBothLocks.setUp
+    use_fresh_repo = TestRunsNeedingBothLocks.use_fresh_repo
+    hold_lock = TestRunsNeedingBothLocks.hold_lock
+    lock_is_free = TestRunsNeedingBothLocks.lock_is_free
+    wait_until_queued = TestRunsNeedingBothLocks.wait_until_queued
+
+    def start_gates(self, profile):
+        """Run a gate profile with stand-ins that record which checks ran."""
+        scripts = self.repo.root / "scripts"
+        (scripts / "check_cross_package_imports.py").write_text(
+            "import os, pathlib\n"
+            "pathlib.Path(os.environ['LANE_TEST_FIXTURES'], 'imports.start').touch()\n"
+        )
+        for script, name in (("check-analysis.sh", "analysis"),
+                             ("check_skwasm_single_thread.sh", "skwasm"),
+                             ("check_flutter_semantics_patch.sh", "semantics")):
+            (scripts / script).write_text(
+                f': >"$LANE_TEST_FIXTURES/{name}.start"\n'
+            )
+        return self.repo.start(profile, "bash", RUNNER, profile)
+
+    def started_checks(self):
+        return {name for name in ("imports", "analysis", "skwasm", "semantics")
+                if self.repo.event(name, "start").exists()}
+
+    def test_client_gates_run_while_the_shared_instance_lock_is_held(self):
+        holder, holder_log, _ = self.hold_lock("shared-instance")
+        gates, log = self.start_gates("client-gates")
+        self.repo.wait_for(lambda: gates.poll() is not None, timeout=10,
+                           reason="client-gates waited for the shared-instance lock.")
+        self.assertEqual(gates.returncode, 0, log.read_text())
+        self.assertEqual(self.started_checks(),
+                         {"imports", "analysis", "skwasm", "semantics"})
+        self.assertIsNone(holder.poll(), holder_log.read_text())
+
+    def test_client_gates_wait_for_the_cpu_lock_only(self):
+        holder, holder_log, suite = self.hold_lock("cpu")
+        gates, log = self.start_gates("client-gates")
+        self.wait_until_queued(log, "cpu")
+        self.repo.wait_for(
+            lambda: self.lock_is_free("shared-instance"),
+            reason="client-gates kept the shared-instance lock while waiting.",
+        )
+        self.assertEqual(self.started_checks(), set(), log.read_text())
+        self.assertIsNone(gates.poll(), log.read_text())
+
+        self.repo.release(suite)
+        self.assertEqual(holder.wait(timeout=8), 0, holder_log.read_text())
+        self.assertEqual(gates.wait(timeout=15), 0, log.read_text())
+
+    def test_server_gates_wait_for_either_lock(self):
+        for held in ("shared-instance", "cpu"):
+            with self.subTest(held=held):
+                self.use_fresh_repo()
+                holder, holder_log, suite = self.hold_lock(held)
+                gates, log = self.start_gates("server-gates")
+                self.wait_until_queued(log, held)
+                self.assertEqual(self.started_checks(), set(), log.read_text())
+                self.assertIsNone(gates.poll(), log.read_text())
+
+                self.repo.release(suite)
+                self.assertEqual(holder.wait(timeout=8), 0, holder_log.read_text())
+                self.assertEqual(gates.wait(timeout=15), 0, log.read_text())
+                self.assertEqual(self.started_checks(), {"imports", "analysis"})
 
 
 if __name__ == "__main__":

@@ -1,0 +1,202 @@
+// Refs #1605: Post composer «Далее» and lifetime segments need 48 dp hits at 375×667 RU.
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mockito/mockito.dart';
+import 'package:tentura_root/domain/enums.dart';
+
+import 'package:tentura/app/router/root_router.dart';
+import 'package:tentura/data/repository/clipboard_image_repository.dart';
+import 'package:tentura/data/repository/image_repository.dart';
+import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/domain/entity/beacon_kind.dart';
+import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/domain/port/post_publish_port.dart';
+import 'package:tentura/domain/use_case/post_publish_case.dart';
+import 'package:tentura/features/beacon_create/ui/bloc/beacon_create_cubit.dart';
+import 'package:tentura/features/beacon_create/ui/screen/post_create_screen.dart';
+import 'package:tentura/features/forward/ui/bloc/forward_cubit.dart';
+import 'package:tentura/features/forward/ui/widget/forward_recipient_picker.dart';
+import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
+import 'package:tentura/ui/bloc/presence_cubit.dart';
+import 'package:tentura/ui/bloc/screen_cubit.dart';
+import 'package:tentura/ui/effect/ui_effect_port.dart';
+import 'package:tentura/ui/l10n/l10n.dart';
+
+import '../../support/beacon_create_case_factory.dart';
+import '../../support/min_interactive_hit.dart';
+import '../../support/phone_surface.dart';
+import '../../ui/effect/fake_ui_effect_port.dart';
+
+const _viewer = Profile(id: 'Uviewer', displayName: 'Олег');
+
+class _ProfileCubit extends Mock implements ProfileCubit {
+  @override
+  ProfileState get state => const ProfileState(profile: _viewer);
+
+  @override
+  Stream<ProfileState> get stream => Stream<ProfileState>.value(state);
+
+  @override
+  bool get isClosed => false;
+
+  @override
+  Future<void> close() async {}
+}
+
+class _PresenceCubit extends Mock implements PresenceCubit {
+  @override
+  Map<String, UserPresenceStatus> get state => const {};
+
+  @override
+  Stream<Map<String, UserPresenceStatus>> get stream => const Stream.empty();
+}
+
+class _NoopPublishPort implements PostPublishPort {
+  @override
+  Future<PostPublishResult> postPublish({
+    required String beaconId,
+    required String body,
+    required List<String> mentionUserIds,
+    required List<int> mentionOffsets,
+    required List<int> mentionLengths,
+    required List<String> recipientIds,
+    required Map<String, String> notes,
+    required BeaconForwardPolicyValue forwardPolicy,
+    Duration? lifetime,
+  }) async => PostPublishResult(beaconId: beaconId, rootMessageId: 'root');
+}
+
+class _NavRouter extends Fake implements StackRouter {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => Future<dynamic>.value();
+
+  @override
+  PagelessRoutesObserver get pagelessRoutesObserver => PagelessRoutesObserver();
+
+  @override
+  bool canPop({
+    bool ignoreChildRoutes = false,
+    bool ignoreParentRoutes = false,
+    bool ignorePagelessRoutes = false,
+  }) => true;
+}
+
+Future<void> _pumpPostCreate(WidgetTester tester) async {
+  await usePhoneSurface(tester);
+  final effects = FakeUiEffectPort();
+  final getIt = GetIt.I;
+  await getIt.reset();
+  addTearDown(getIt.reset);
+  getIt
+    ..registerSingleton<UiEffectPort>(effects)
+    ..registerSingleton<ProfileCubit>(_ProfileCubit())
+    ..registerSingleton<ImageRepository>(ImageRepository())
+    ..registerSingleton<ClipboardImageRepository>(ClipboardImageRepository());
+
+  final cubit = BeaconCreateCubit(
+    kind: BeaconKind.post,
+    beaconCreateCase: buildBeaconCreateCase(),
+    postPublishCase: PostPublishCase(_NoopPublishPort()),
+    effects: effects,
+  );
+  addTearDown(cubit.close);
+  final forward = ForwardCubit(
+    beaconId: '',
+    embedded: true,
+    effects: effects,
+    debugSkipInitialLoad: true,
+  );
+  addTearDown(forward.close);
+
+  final router = _NavRouter();
+  await tester.pumpWidget(
+    MaterialApp(
+      locale: const Locale('ru'),
+      localizationsDelegates: L10n.localizationsDelegates,
+      supportedLocales: L10n.supportedLocales,
+      theme: TenturaTheme.light(),
+      home: RouterScope(
+        controller: router,
+        stateHash: 0,
+        inheritableObserversBuilder: () => const [],
+        child: StackRouterScope(
+          controller: router,
+          stateHash: 0,
+          child: TenturaResponsiveScope(
+            child: MultiBlocProvider(
+              providers: [
+                BlocProvider<ProfileCubit>.value(
+                  value: GetIt.I<ProfileCubit>(),
+                ),
+                BlocProvider<PresenceCubit>.value(value: _PresenceCubit()),
+                BlocProvider<ScreenCubit>(create: (_) => ScreenCubit(effects)),
+                BlocProvider<BeaconCreateCubit>.value(value: cubit),
+                BlocProvider<ForwardCubit>.value(value: forward),
+              ],
+              child: const PostCreateScreen(),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.pump();
+  for (var i = 0; i < 10; i++) {
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+}
+
+void main() {
+  testWidgets(
+    'RU phone: «Далее: получатели» has a 48 dp hit including the top edge',
+    (
+      tester,
+    ) async {
+      await _pumpPostCreate(tester);
+      final next = find.byKey(PostCreateScreen.nextButtonKey);
+      expectMinInteractiveHit(tester, next);
+      await tester.enterText(
+        find.byKey(PostCreateScreen.textFieldKey),
+        'Велосипед на выходные',
+      );
+      await tester.pump();
+      expectMinInteractiveHit(tester, next);
+      await tapNearTopEdge(tester, next);
+      await tester.pump();
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(find.byType(ForwardRecipientPicker), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('RU phone: lifetime segment answers a top-edge tap at 48 dp', (
+    tester,
+  ) async {
+    await _pumpPostCreate(tester);
+    final l10n = lookupL10n(const Locale('ru'));
+    final list = find.byType(ListView);
+    expect(list, findsOneWidget);
+    await tester.drag(list, const Offset(0, -500));
+    await tester.pump();
+    final segmented = find.byType(SegmentedButton<int>);
+    await tester.ensureVisible(segmented);
+    await tester.pump();
+    expectMinInteractiveHit(tester, segmented);
+    final firstSegment = find.descendant(
+      of: segmented,
+      matching: find.text(l10n.postCreateLifetime6h),
+    );
+    final segmentBounds = tester.getRect(firstSegment);
+    await tester.tapAt(segmentBounds.topCenter + const Offset(0, 1));
+    await tester.pump();
+    expect(
+      tester
+          .widget<SegmentedButton<int>>(find.byType(SegmentedButton<int>))
+          .selected,
+      {6},
+    );
+    expect(tester.takeException(), isNull);
+  });
+}

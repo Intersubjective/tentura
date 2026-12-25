@@ -55,17 +55,18 @@ Iterable<void> constellationRearrangeTagStagingSteps({
   required ConstellationLayout freeLayout,
   required void Function(ConstellationRearrangeTagStaging) onComplete,
 }) sync* {
-  void finish(ConstellationRearrangeTagStaging r) {
-    onComplete(r);
-  }
-
+  // Closures below read these copies, never the parameters: Dart's JIT on
+  // arm64 miscompiles a large sync* body whose parameters are captured
+  // (dart-lang/sdk#61311, fixed in Dart 3.15).
+  final closureInput = input;
+  final closureFreeLayout = freeLayout;
   final tagPeople = input.rearrangeOwnTagPeopleByTagId;
   if (tagPeople.isEmpty) {
-    finish((areaPositions: const {}, tagCentres: const {}));
+    onComplete((areaPositions: const {}, tagCentres: const {}));
     return;
   }
   if (!tagPeople.keys.any((id) => !id.startsWith('auto:'))) {
-    finish((areaPositions: const {}, tagCentres: const {}));
+    onComplete((areaPositions: const {}, tagCentres: const {}));
     return;
   }
   final canvasCentre = constellationCanvasCentrePoint();
@@ -92,7 +93,7 @@ Iterable<void> constellationRearrangeTagStagingSteps({
     yield null;
   }
   if (personOwnTags.isEmpty) {
-    finish((areaPositions: const {}, tagCentres: const {}));
+    onComplete((areaPositions: const {}, tagCentres: const {}));
     return;
   }
 
@@ -119,9 +120,9 @@ Iterable<void> constellationRearrangeTagStagingSteps({
         tagPeople[tagId]!
             .where(
               (id) =>
-                  id != input.egoId &&
+                  id != closureInput.egoId &&
                   onFieldPeople.contains(id) &&
-                  freeLayout.positions[id] != null,
+                  closureFreeLayout.positions[id] != null,
             )
             .toList()
           ..sort();
@@ -162,16 +163,16 @@ Iterable<void> constellationRearrangeTagStagingSteps({
         tagId: tagPeople[tagId]!
             .where(
               (id) =>
-                  id != input.egoId &&
+                  id != closureInput.egoId &&
                   onFieldPeople.contains(id) &&
-                  freeLayout.positions[id] != null,
+                  closureFreeLayout.positions[id] != null,
             )
             .length,
   };
 
   double cellFor(String id) {
-    final size = input.nodeSizes[id] ?? (width: 64, height: 64);
-    return math.max(size.width, size.height) + input.spacing;
+    final size = closureInput.nodeSizes[id] ?? (width: 64, height: 64);
+    return math.max(size.width, size.height) + closureInput.spacing;
   }
 
   double tagDiskRadius(String tagId) {
@@ -179,9 +180,9 @@ Iterable<void> constellationRearrangeTagStagingSteps({
     final members = tagPeople[tagId]!
         .where(
           (id) =>
-              id != input.egoId &&
+              id != closureInput.egoId &&
               onFieldPeople.contains(id) &&
-              freeLayout.positions[id] != null,
+              closureFreeLayout.positions[id] != null,
         )
         .toList();
     var maxCell = 0.0;
@@ -295,7 +296,7 @@ Iterable<void> constellationRearrangeTagStagingSteps({
         );
         q = constellationClampToDragBounds(
           q,
-          size: input.nodeSizes[movingId] ?? (width: 64, height: 64),
+          size: closureInput.nodeSizes[movingId] ?? (width: 64, height: 64),
         );
         adjusted = true;
       }
@@ -328,9 +329,9 @@ Iterable<void> constellationRearrangeTagStagingSteps({
         tagPeople[tagId]!
             .where(
               (id) =>
-                  id != input.egoId &&
+                  id != closureInput.egoId &&
                   onFieldPeople.contains(id) &&
-                  freeLayout.positions[id] != null &&
+                  closureFreeLayout.positions[id] != null &&
                   homeTagOf[id] == tagId,
             )
             .toList()
@@ -340,11 +341,15 @@ Iterable<void> constellationRearrangeTagStagingSteps({
     final sortedMembers = [...members]
       ..sort((a, b) {
         final da =
-            input.paths.depth[a] ??
-            (input.paths.ring.contains(a) ? input.maxHops + 1 : input.maxHops);
+            closureInput.paths.depth[a] ??
+            (closureInput.paths.ring.contains(a)
+                ? closureInput.maxHops + 1
+                : closureInput.maxHops);
         final db =
-            input.paths.depth[b] ??
-            (input.paths.ring.contains(b) ? input.maxHops + 1 : input.maxHops);
+            closureInput.paths.depth[b] ??
+            (closureInput.paths.ring.contains(b)
+                ? closureInput.maxHops + 1
+                : closureInput.maxHops);
         final byDepth = da.compareTo(db);
         return byDepth != 0 ? byDepth : a.compareTo(b);
       });
@@ -468,5 +473,5 @@ Iterable<void> constellationRearrangeTagStagingSteps({
     yield null;
   }
 
-  finish((areaPositions: out, tagCentres: tagCentres));
+  onComplete((areaPositions: out, tagCentres: tagCentres));
 }

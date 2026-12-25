@@ -84,6 +84,15 @@ class NetworkReachability implements NetworkReachabilityPort {
   /// The server answered a request (with data or with its own error).
   void reportSuccess() => _setOnline(true);
 
+  /// While offline, probes at once instead of waiting for the scheduled probe,
+  /// and starts the backoff again.
+  void probeNow() {
+    if (_online || _probe == null) return;
+    _stopProbing();
+    _probeDelay = probeFirstDelay;
+    unawaited(_runProbe(_probeGeneration));
+  }
+
   void _setOnline(bool online) {
     if (online == _online || _changes.isClosed) return;
     _online = online;
@@ -111,6 +120,8 @@ class NetworkReachability implements NetworkReachabilityPort {
   void _scheduleProbe() {
     final generation = _probeGeneration;
     _probeTimer = Timer(_probeDelay, () => unawaited(_runProbe(generation)));
+    final doubled = _probeDelay * 2;
+    _probeDelay = doubled > probeMaxDelay ? probeMaxDelay : doubled;
   }
 
   /// One immediate probe at start so [isOnline] is not only a stale browser
@@ -152,8 +163,6 @@ class NetworkReachability implements NetworkReachabilityPort {
       _setOnline(true);
       return;
     }
-    final doubled = _probeDelay * 2;
-    _probeDelay = doubled > probeMaxDelay ? probeMaxDelay : doubled;
     _scheduleProbe();
   }
 

@@ -1,5 +1,3 @@
-import 'dart:ui' show PointerDeviceKind;
-
 import 'package:flutter/foundation.dart' show SynchronousFuture, setEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -10,12 +8,13 @@ import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/entity/room_message.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/room_date_separator.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/room_message_receipt_glyph.dart';
-import 'package:tentura/features/beacon_threads/ui/widget/room_message_tile.dart';
+import 'package:tentura/features/people_tags/ui/widget/person_menu.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/l10n/l10n_en.dart';
 import 'package:tentura/ui/l10n/l10n_ru.dart';
 import 'package:tentura/ui/widget/basic_chat_body.dart';
 
+import '../../support/message_actions_semantics.dart';
 import '../../support/room_message_actions_copy.dart';
 import 'support/chat_surface_finders.dart';
 import 'support/room_body_harness.dart';
@@ -331,113 +330,176 @@ void main() {
     expect(tester.getSize(messageBubble('long')).width, lessThanOrEqualTo(480));
   });
 
-  testWidgets(
-    'Touch shows a labeled, full-size actions target at the bubble edge',
-    (
-      tester,
-    ) async {
-      final semantics = tester.ensureSemantics();
-      try {
-        await _pumpChat(tester, [_message('peer')]);
-        final l10n = L10n.of(tester.element(messageTile('peer')))!;
-        final label = roomMessageActionsCopy(l10n, _ann.displayName);
-        final actions = find.bySemanticsLabel(label).hitTestable();
-        expect(actions, findsOneWidget);
-        final button = tester.getRect(actions);
-        final bubble = tester.getRect(messageBubble('peer'));
-        final context = tester.element(actions);
-        final distance = Directionality.of(context) == TextDirection.ltr
-            ? button.left - bubble.right
-            : bubble.left - button.right;
-        expect(distance.abs(), lessThanOrEqualTo(8));
-        final targetSize = tester.getSize(actions);
-        expect(targetSize.width, greaterThanOrEqualTo(48));
-        expect(targetSize.height, greaterThanOrEqualTo(48));
-        final visual = find.descendant(
-          of: actions,
-          matching: find.byIcon(Icons.more_vert),
-          matchRoot: true,
+  final longText = List.filled(28, 'Bring the ladder').join(' ');
+
+  /// Own and others' messages; `peer` and `own` are each last in their group.
+  List<RoomMessage> conversation() => [
+    _message('other', author: _ben),
+    _message('peer', body: longText),
+    _message('own', author: _viewer, body: longText),
+    _message('short', author: _viewer, body: 'OK'),
+  ];
+
+  const phone = Size(375, 667);
+  const desktop = Size(1440, 900);
+
+  for (final size in [phone, desktop]) {
+    testWidgets(
+      'No overflow button stands beside any bubble at '
+      '${size.width.toInt()}x${size.height.toInt()}',
+      (tester) async {
+        await _pumpChat(
+          tester,
+          conversation(),
+          size: size,
+          locale: const Locale('ru'),
         );
-        final icon = tester.widget<Icon>(visual);
-        final iconTheme = IconTheme.of(tester.element(visual));
-        expect(icon.size ?? iconTheme.size, 18);
-        expect(icon.color ?? iconTheme.color, context.tt.icon);
-      } finally {
-        semantics.dispose();
-      }
+        for (final id in ['other', 'peer', 'own', 'short']) {
+          // The chat is taller than a phone screen.
+          await tester.dragUntilVisible(
+            messageTile(id),
+            find.byType(ListView),
+            const Offset(0, -100),
+          );
+          await tester.pumpAndSettle();
+          expect(messageBubble(id), findsOneWidget, reason: id);
+          expect(
+            find.descendant(
+              of: messageTile(id),
+              matching: find.byIcon(Icons.more_vert),
+            ),
+            findsNothing,
+            reason: 'no overflow button beside message $id',
+          );
+          expect(
+            find.descendant(
+              of: messageTile(id),
+              matching: find.byType(PersonMenuButton),
+            ),
+            findsNothing,
+            reason: 'no author menu button beside message $id',
+          );
+        }
+      },
+      variant: const TargetPlatformVariant({
+        TargetPlatform.android,
+        TargetPlatform.macOS,
+      }),
+    );
+  }
+
+  testWidgets(
+    'On a phone long bubbles take 85% of the whole row, own and others alike',
+    (tester) async {
+      await _pumpChat(
+        tester,
+        conversation(),
+        size: phone,
+        locale: const Locale('ru'),
+      );
+      final tt = tester.element(messageTile('own')).tt;
+      expect(
+        tester.getSize(messageBubble('own')).width,
+        closeTo(
+          0.85 * (phone.width - tt.bubbleFarGutter - tt.screenHPadding),
+          1,
+        ),
+        reason: 'own message',
+      );
+      expect(
+        tester.getSize(messageBubble('peer')).width,
+        closeTo(
+          0.85 * (phone.width - 2 * tt.screenHPadding - tt.avatarGutter),
+          1,
+        ),
+        reason: "another person's last message in a group",
+      );
     },
     variant: const TargetPlatformVariant({TargetPlatform.android}),
   );
 
-  Finder desktopActions() => find
-      .descendant(
-        of: messageTile('peer'),
-        matching: find.byIcon(Icons.more_vert),
-      )
-      .hitTestable();
-
   testWidgets(
-    'Desktop actions appear only while the mouse hovers the reply',
+    'On desktop own bubbles reach the right content edge and stay capped',
     (tester) async {
-      await _pumpChat(tester, [_message('peer')], size: const Size(900, 720));
-      final actions = desktopActions();
-      expect(actions, findsNothing);
-
-      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
-      await mouse.addPointer(location: const Offset(895, 5));
-      addTearDown(mouse.removePointer);
-      await mouse.moveTo(tester.getCenter(messageBubble('peer')));
-      await tester.pumpAndSettle();
-      expect(actions, findsOneWidget);
-      await mouse.moveTo(const Offset(895, 5));
-      await tester.pumpAndSettle();
-      expect(actions, findsNothing);
+      await _pumpChat(tester, conversation(), size: desktop);
+      for (final id in ['own', 'short']) {
+        final tt = tester.element(messageTile(id)).tt;
+        expect(
+          tester.getRect(messageBubble(id)).right,
+          closeTo(
+            tester.getRect(messageTile(id)).right - tt.screenHPadding,
+            1,
+          ),
+          reason: id,
+        );
+      }
+      expect(
+        tester.getSize(messageBubble('own')).width,
+        lessThanOrEqualTo(480),
+      );
+      expect(
+        tester.getSize(messageBubble('peer')).width,
+        lessThanOrEqualTo(480),
+      );
     },
     variant: const TargetPlatformVariant({TargetPlatform.macOS}),
   );
 
   testWidgets(
-    'Tab focuses the reply and reveals its actions, which Enter opens',
+    'On a phone a tap on the message text opens its actions, with no button '
+    'beside the bubble',
+    (tester) async {
+      const ru = Locale('ru');
+      await _pumpChat(tester, [_message('peer')], size: phone, locale: ru);
+      expect(
+        find.descendant(
+          of: messageTile('peer'),
+          matching: find.byIcon(Icons.more_vert),
+        ),
+        findsNothing,
+      );
+      await tester.tapAt(tester.getCenter(_body('peer', 'Reply peer')));
+      // Past the double-tap window.
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      expect(find.byType(TenturaSheetHeader), findsOneWidget);
+      expect(
+        find.text(lookupL10n(ru).beaconRoomMessageActionsTitle),
+        findsOneWidget,
+      );
+    },
+    variant: const TargetPlatformVariant({TargetPlatform.android}),
+  );
+
+  testWidgets(
+    'Tab focuses the reply without adding a button, Enter opens its actions '
+    'and the next Tab leaves it',
     (tester) async {
       await _pumpChat(tester, [
         _message('other', author: _ben),
         _message('peer'),
       ], size: const Size(900, 720));
-      final tile = messageTile('peer');
-      final actions = desktopActions();
       bool replyHasKeyboardFocus() {
         final focused = FocusManager.instance.primaryFocus?.context;
         if (focused == null) return false;
         final focusTarget = find.byElementPredicate(
           (element) => identical(element, focused),
         );
-        final focusIsInsideReply = find
-            .descendant(of: tile, matching: focusTarget, matchRoot: true)
-            .evaluate()
-            .isNotEmpty;
-        if (focusIsInsideReply) {
-          return find
-              .ancestor(
-                of: messageBubble('peer'),
-                matching: focusTarget,
-              )
-              .evaluate()
-              .isNotEmpty;
-        }
-        // A row can also place its focus target just outside the tile. It
-        // must own only this tile, not the entire scrollable or chat pane.
-        final focusedTiles = find
-            .descendant(
-              of: focusTarget,
-              matching: find.byType(RoomMessageTile),
-            )
-            .evaluate();
-        return focusedTiles.length == 1 &&
-            identical(focusedTiles.single, tester.element(tile));
+        return find
+                .descendant(
+                  of: messageTile('peer'),
+                  matching: focusTarget,
+                  matchRoot: true,
+                )
+                .evaluate()
+                .isNotEmpty &&
+            find
+                .ancestor(of: messageBubble('peer'), matching: focusTarget)
+                .evaluate()
+                .isNotEmpty;
       }
 
       expect(replyHasKeyboardFocus(), isFalse);
-      expect(actions, findsNothing);
       for (var step = 0; step < 40 && !replyHasKeyboardFocus(); step++) {
         await tester.sendKeyEvent(LogicalKeyboardKey.tab);
         await tester.pumpAndSettle();
@@ -447,7 +509,13 @@ void main() {
         isTrue,
         reason: 'Tab must reach this reply',
       );
-      expect(actions, findsOneWidget);
+      expect(
+        find.descendant(
+          of: messageTile('peer'),
+          matching: find.byIcon(Icons.more_vert),
+        ),
+        findsNothing,
+      );
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pumpAndSettle();
       expect(find.byType(TenturaSheetHeader), findsOneWidget);
@@ -455,39 +523,74 @@ void main() {
         find.text(lookupL10n(const Locale('en')).beaconRoomMessageActionsTitle),
         findsOneWidget,
       );
+      Navigator.of(tester.element(find.byType(TenturaSheetHeader))).pop();
+      await tester.pumpAndSettle();
+      for (var step = 0; step < 40 && !replyHasKeyboardFocus(); step++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pumpAndSettle();
+      }
+      expect(replyHasKeyboardFocus(), isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pumpAndSettle();
+      expect(
+        replyHasKeyboardFocus(),
+        isFalse,
+        reason: 'the message is a single tab stop',
+      );
     },
     variant: const TargetPlatformVariant({TargetPlatform.macOS}),
   );
 
-  testWidgets('Russian actions announce the generated label with the author', (
-    tester,
-  ) async {
-    final semantics = tester.ensureSemantics();
-    try {
-      const ru = Locale('ru');
-      await _pumpChat(tester, [_message('peer')], locale: ru);
-      final l10n = L10n.of(tester.element(messageTile('peer')))!;
-      final label = roomMessageActionsCopy(l10n, _ann.displayName);
-      final english = roomMessageActionsCopy(
-        lookupL10n(const Locale('en')),
-        _ann.displayName,
-      );
-      expect(l10n.localeName, 'ru');
-      expect(label, contains(_ann.displayName));
-      expect(label, isNot(english));
-      final actions = find.bySemanticsLabel(label).hitTestable();
-      expect(actions, findsOneWidget);
-      await tester.tap(actions);
-      await tester.pumpAndSettle();
-      expect(find.text(l10n.beaconRoomMessageActionsTitle), findsOneWidget);
-    } finally {
-      semantics.dispose();
-    }
-  }, variant: const TargetPlatformVariant({TargetPlatform.android}));
-
   for (final language in ['en', 'ru']) {
     testWidgets(
-      'Touch action semantics use the active $language localization',
+      'Every message has a labelled $language actions entry in semantics '
+      'without hover, and activating it opens the actions',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        try {
+          await _pumpChat(tester, [
+            _message('peer'),
+            _message('own', author: _viewer),
+          ], locale: Locale(language));
+          final l10n = L10n.of(tester.element(messageTile('peer')))!;
+          expect(l10n.localeName, language);
+          expect(find.byIcon(Icons.more_vert), findsNothing);
+          for (final (id, author) in [('peer', _ann), ('own', _viewer)]) {
+            final actions = messageActionsSemantics(
+              roomMessageActionsCopy(l10n, author.displayName),
+            );
+            expect(actions, findsOne, reason: id);
+            expect(
+              find.semantics.byPredicate(
+                (node) => node.label.contains('Reply $id'),
+              ),
+              findsAtLeast(1),
+              reason: 'the text of message $id is still read out',
+            );
+            tester.semantics.tap(actions);
+            await tester.pumpAndSettle();
+            expect(find.byType(TenturaSheetHeader), findsOneWidget);
+            expect(
+              find.text(l10n.beaconRoomMessageActionsTitle),
+              findsOneWidget,
+            );
+            Navigator.of(
+              tester.element(find.byType(TenturaSheetHeader)),
+            ).pop();
+            await tester.pumpAndSettle();
+          }
+        } finally {
+          semantics.dispose();
+        }
+      },
+      variant: const TargetPlatformVariant({
+        TargetPlatform.android,
+        TargetPlatform.macOS,
+      }),
+    );
+
+    testWidgets(
+      'The actions entry uses the active $language localization',
       (tester) async {
         final semantics = tester.ensureSemantics();
         try {
@@ -501,15 +604,16 @@ void main() {
           // catches the widget inlining either locale's current copy.
           final context = tester.element(messageTile('peer'));
           expect(L10n.of(context), isA<_ActionCopyProbe>());
+          expect(find.byIcon(Icons.more_vert), findsNothing);
           expect(
-            find.bySemanticsLabel(_probeLabel(_ann.displayName)).hitTestable(),
-            findsOneWidget,
+            messageActionsSemantics(_probeLabel(_ann.displayName)),
+            findsOne,
           );
         } finally {
           semantics.dispose();
         }
       },
-      variant: const TargetPlatformVariant({TargetPlatform.android}),
+      variant: const TargetPlatformVariant({TargetPlatform.macOS}),
     );
   }
 

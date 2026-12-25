@@ -318,16 +318,9 @@ void main() {
           matching: find.byType(RoomMessageTextBody),
         );
         await _hoverAt(tester, tester.getCenter(messageBody));
-        final author = tester.widget<RoomMessageTile>(tile).message.author;
+        // The overflow button of the hover toolbar.
         final actions = find
-            .descendant(
-              of: tile,
-              matching: find.bySemanticsLabel(
-                _l10n.roomMessageActionsFor(
-                  author.shownNameOr(_l10n.beaconRoomUnknownParticipant),
-                ),
-              ),
-            )
+            .descendant(of: tile, matching: find.byIcon(Icons.more_vert))
             .hitTestable();
         await pumpUntilVisible(tester, actions);
         await tester.tap(actions);

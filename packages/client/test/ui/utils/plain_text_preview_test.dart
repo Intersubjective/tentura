@@ -1,97 +1,53 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/ui/util/plain_text_preview.dart';
 
+/// Both preview entry points, applied to the same text.
+void _expectPreview(String input, String expected) {
+  expect(stripAngleBracketRegionsForPlainPreview(input), expected);
+  expect(postRootExcerptForPlainPreview(input), expected);
+}
+
 void main() {
-  group('plain preview keeps literal angles and normalizes whitespace', () {
-    test('only recognizable markup disappears from the preview', () {
-      const pairs = {
-        'a<b and c>d': 'a<b and c>d',
-        '2 <3 love': '2 <3 love',
-        'x <> y': 'x <> y',
-        'before <b>bold</b> after': 'before bold after',
-        'x <script>alert(1)</script> y': 'x alert(1) y',
-        'see <a href="u">link</a>': 'see link',
-        'one<br/>two': 'onetwo',
-      };
-      expect(
-        pairs.map(
-          (input, _) => MapEntry(
-            input,
-            stripAngleBracketRegionsForPlainPreview(input),
-          ),
-        ),
-        pairs,
-      );
-    });
-
-    test(
-      'ordinary text collapses internal whitespace and drops trailing whitespace',
-      () {
-        expect(
-          stripAngleBracketRegionsForPlainPreview('hello   world  \n'),
-          'hello world',
-        );
-      },
-    );
-
-    test('a padded post excerpt is trimmed without losing comparisons', () {
-      expect(
-        postRootExcerptForPlainPreview('  a<b and c>d   '),
-        'a<b and c>d',
-      );
-    });
+  group('plain preview shows typed tags verbatim', () {
+    for (final input in [
+      'a <b>bold</b> word',
+      'x <script>alert(1)</script> y',
+      'see <a href="u">link</a>',
+      'one<br/>two',
+      '<b></b>',
+      'QA-FX 1109 <b>bold</b> and <script>alert(1)</script> test',
+    ]) {
+      test(input, () => _expectPreview(input, input));
+    }
   });
 
-  group('postRootExcerptForPlainPreview', () {
-    test('strips tags from nullable excerpt', () {
-      expect(
-        postRootExcerptForPlainPreview(
-          'QA-FX 1109 <b>bold</b> and <script>alert(1)</script> test',
-        ),
-        'QA-FX 1109 bold and alert(1) test',
-      );
+  group('plain preview keeps angle text and entities as typed', () {
+    for (final input in [
+      'a<b and c>d',
+      '2 <3',
+      'x <> y',
+      'a &lt;b&gt; c',
+      'a < b',
+      '->',
+      '≤ 3',
+      'مرحبا plain 测试',
+    ]) {
+      test(input, () => _expectPreview(input, input));
+    }
+  });
+
+  group('plain preview shapes whitespace', () {
+    test('collapses runs and trims the ends', () {
+      _expectPreview('  hello   world  \n', 'hello world');
+    });
+
+    test('joins lines, including inside angle brackets', () {
+      _expectPreview('a <b\nc> d', 'a <b c> d');
+    });
+
+    test('is empty for a missing or blank excerpt', () {
       expect(postRootExcerptForPlainPreview(null), '');
-      expect(postRootExcerptForPlainPreview('  '), '');
-    });
-  });
-
-  group('stripAngleBracketRegionsForPlainPreview', () {
-    test('removes pseudo-markup tags while keeping surrounding words', () {
-      expect(
-        stripAngleBracketRegionsForPlainPreview(
-          r'before <b>bold</b> after',
-        ),
-        'before bold after',
-      );
-    });
-
-    test('removes script-like angle regions (inner text stays plain)', () {
-      expect(
-        stripAngleBracketRegionsForPlainPreview(
-          r'x <script>alert(1)</script> y',
-        ),
-        'x alert(1) y',
-      );
-    });
-
-    test('preserves standalone < and > (comparisons, arrows)', () {
-      expect(stripAngleBracketRegionsForPlainPreview('a < b'), 'a < b');
-      expect(stripAngleBracketRegionsForPlainPreview('->'), '->');
-      expect(stripAngleBracketRegionsForPlainPreview('≤ 3'), '≤ 3');
-    });
-
-    test('preserves unicode and ordinary text', () {
-      expect(
-        stripAngleBracketRegionsForPlainPreview('مرحبا plain 测试'),
-        'مرحبا plain 测试',
-      );
-    });
-
-    test('does not treat multiline angle junk as one tag', () {
-      expect(
-        stripAngleBracketRegionsForPlainPreview('a <b\nc> d'),
-        'a <b c> d',
-      );
+      _expectPreview('  ', '');
     });
   });
 }

@@ -18,8 +18,17 @@ import '../../support/fake_app_navigator.dart';
 
 const _expiredLine = 'Срок поста истёк. Пост в архиве.';
 const _closedByAuthorLine = 'Автор завершил пост. Пост в архиве.';
-const _buddedLine =
-    'Пост закрыт. Разговор продолжается в запросе «Велопрогулка в субботу».';
+const _requestTitle = 'Велопрогулка в субботу';
+
+Finder _buddedNotice(WidgetTester tester) {
+  final l10n = L10n.of(tester.element(find.byType(BeaconHierarchyNotice)))!;
+  return find.text(l10n.roomPostClosedNotice(_requestTitle));
+}
+
+Finder get _requestReference => find.descendant(
+  of: find.byType(BeaconHierarchyNotice),
+  matching: find.textContaining(RegExp('запрос', caseSensitive: false)),
+);
 
 RoomMessage _closedNotice(Map<String, Object?> payload) => RoomMessage(
   id: 'Mclosed',
@@ -61,12 +70,12 @@ void main() {
         _closedNotice({
           'reason': 'budded',
           'childBeaconId': 'Bchild01',
-          'title': 'Велопрогулка в субботу',
+          'title': _requestTitle,
         }),
       );
 
-      expect(find.text(_buddedLine), findsOneWidget);
-      await tester.tap(find.text(_buddedLine));
+      expect(_buddedNotice(tester), findsOneWidget);
+      await tester.tap(_buddedNotice(tester));
       await tester.pump();
       expect(navigator.intents, [
         const NavIntent('openBeacon', {'id': 'Bchild01'}),
@@ -78,14 +87,14 @@ void main() {
         tester,
         _closedNotice({
           'childBeaconId': 'Bchild01',
-          'title': 'Велопрогулка в субботу',
+          'title': _requestTitle,
         }),
       );
 
-      expect(find.text(_buddedLine), findsOneWidget);
+      expect(_buddedNotice(tester), findsOneWidget);
       expect(find.text(_expiredLine), findsNothing);
       expect(find.text(_closedByAuthorLine), findsNothing);
-      await tester.tap(find.text(_buddedLine));
+      await tester.tap(_buddedNotice(tester));
       await tester.pump();
       expect(navigator.intents, [
         const NavIntent('openBeacon', {'id': 'Bchild01'}),
@@ -102,7 +111,7 @@ void main() {
 
       expect(find.text(_expiredLine), findsOneWidget);
       expect(find.text(_closedByAuthorLine), findsNothing);
-      expect(find.textContaining('Разговор продолжается'), findsNothing);
+      expect(_requestReference, findsNothing);
       await tester.tap(find.text(_expiredLine), warnIfMissed: false);
       await tester.pump();
       expect(navigator.intents, isEmpty);
@@ -118,7 +127,7 @@ void main() {
 
       expect(find.text(_closedByAuthorLine), findsOneWidget);
       expect(find.text(_expiredLine), findsNothing);
-      expect(find.textContaining('Разговор продолжается'), findsNothing);
+      expect(_requestReference, findsNothing);
       await tester.tap(find.text(_closedByAuthorLine), warnIfMissed: false);
       await tester.pump();
       expect(navigator.intents, isEmpty);
