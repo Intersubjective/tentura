@@ -26,6 +26,16 @@ class _CapturingPrefs implements NotificationPreferenceRepositoryPort {
   }
 
   @override
+  Future<NotificationPreferencesEntity> updateForAccount(
+    String accountId,
+    NotificationPreferencesEntity Function(NotificationPreferencesEntity) apply,
+  ) async {
+    final next = apply(_prefs);
+    await upsert(next);
+    return next;
+  }
+
+  @override
   dynamic noSuchMethod(Invocation i) => throw UnimplementedError('$i');
 }
 
