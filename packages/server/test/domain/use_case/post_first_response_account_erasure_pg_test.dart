@@ -114,6 +114,25 @@ SELECT count(*)::int FROM public.beacon_room_message WHERE id = '$_erasedMessage
       expect(messages.single.single, 0);
     });
 
+    // A bare DELETE of the user row trips the message author check, so the
+    // production path has to remove the messages first.
+    test('erases a Post owner who has written messages in the Post', () async {
+      await writer.execute('''
+INSERT INTO public.beacon_room_message (id, beacon_id, author_id, body)
+VALUES ('$_erasedMessage', '$_post', '$_author', 'Who is in?')
+''');
+
+      expect(await userCase.deleteById(id: _author), isTrue);
+
+      final rows = await writer.execute('''
+SELECT
+  (SELECT count(*)::int FROM public."user" WHERE id = '$_author'),
+  (SELECT count(*)::int FROM public.beacon_room_message
+   WHERE id = '$_erasedMessage')
+''');
+      expect(rows.single, [0, 0]);
+    });
+
     test('leaves the erased account with no claim on any Post', () async {
       await userCase.deleteById(id: _erased);
 
