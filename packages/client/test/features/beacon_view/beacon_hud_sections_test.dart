@@ -11,6 +11,7 @@ import 'package:tentura/features/beacon_view/ui/widget/beacon_hud_sections.dart'
 import 'package:tentura/features/beacon_view/ui/widget/beacon_now_surface.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../support/phone_surface.dart';
 import 'beacon_view_screen_harness.dart';
 
 Future<void> _pump(WidgetTester tester, Widget child) => tester.pumpWidget(
@@ -172,6 +173,64 @@ void main() {
       expect(name('Alex'), findsOneWidget);
       expect(name('Sam'), findsOneWidget);
     });
+
+    testWidgets(
+      'a fourth admitted helper shows in the face pile and name overflow',
+      (tester) async {
+        const helpers = [
+          Profile(id: 'h1', displayName: 'Alex'),
+          Profile(id: 'h2', displayName: 'Sam'),
+          Profile(id: 'h3', displayName: 'Jo'),
+        ];
+        final closed = _beacon(BeaconStatus.closed).copyWith(
+          admittedHelperUsers: helpers,
+          admittedHelperCount: 4,
+        );
+        final section = find.byType(BeaconHudOutcomeSection);
+        final stack = _in(section, find.byType(TenturaAvatarStack));
+        await _pump(tester, BeaconHudOutcomeSection(beacon: closed));
+        expect(stack, findsOneWidget);
+        final pile = tester.widget<TenturaAvatarStack>(stack);
+        expect(pile.profiles, helpers);
+        expect(pile.overflowCount, 1);
+        expect(
+          _in(section, find.textContaining('Alex, Sam, Jo, +1')),
+          findsOneWidget,
+        );
+        expect(_in(section, find.textContaining('+2')), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'helper overflow fits on a Russian phone surface',
+      (tester) async {
+        await usePhoneSurface(tester);
+        const helpers = [
+          Profile(id: 'h1', displayName: 'Алекс'),
+          Profile(id: 'h2', displayName: 'Семён'),
+          Profile(id: 'h3', displayName: 'Юля'),
+        ];
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: TenturaTheme.light(),
+            locale: const Locale('ru'),
+            localizationsDelegates: L10n.localizationsDelegates,
+            supportedLocales: L10n.supportedLocales,
+            home: Scaffold(
+              body: BeaconHudOutcomeSection(
+                beacon: _beacon(BeaconStatus.closed).copyWith(
+                  admittedHelperUsers: helpers,
+                  admittedHelperCount: 4,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.textContaining('Алекс, Семён, Юля, +1'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
 
     testWidgets('a cancelled Request says so', (tester) async {
       await _pump(

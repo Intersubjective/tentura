@@ -876,7 +876,6 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
                   if (state.isEditMode) {
                     final canSave = state.editSaveBlocker == null;
                     return SizedBox(
-                      height: tt.buttonHeight,
                       width: double.infinity,
                       child: FilledButton(
                         key: const Key('BeaconEdit.SaveChangesButton'),
@@ -927,24 +926,21 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
                               ),
                             if (state.isLive)
                               Expanded(
-                                child: SizedBox(
-                                  height: tt.buttonHeight,
-                                  child: FilledButton(
-                                    key: const Key(
-                                      'BeaconCreate.SaveChangesButton',
-                                    ),
-                                    onPressed: state.isLoading
-                                        ? null
-                                        : () async {
-                                            await _beaconCreateCubit.saveEdit(
-                                              context: contextName,
-                                              navigateBack: false,
-                                            );
-                                          },
-                                    child: _BusyLabel(
-                                      isSaving: state.isLoading,
-                                      label: l10n.buttonSaveChanges,
-                                    ),
+                                child: FilledButton(
+                                  key: const Key(
+                                    'BeaconCreate.SaveChangesButton',
+                                  ),
+                                  onPressed: state.isLoading
+                                      ? null
+                                      : () async {
+                                          await _beaconCreateCubit.saveEdit(
+                                            context: contextName,
+                                            navigateBack: false,
+                                          );
+                                        },
+                                  child: _BusyLabel(
+                                    isSaving: state.isLoading,
+                                    label: l10n.buttonSaveChanges,
                                   ),
                                 ),
                               ),
@@ -1003,7 +999,6 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
                         // stays enabled but wears the neutral disabled colours
                         // instead of a 40 % washed-out brand (UI review #197).
                         SizedBox(
-                          height: tt.buttonHeight,
                           width: double.infinity,
                           child: FilledButton(
                             key: TestIds.key(TestIds.requestRecipientsTab),
@@ -1052,7 +1047,6 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
                       if (state.isLive) ...[
                         SizedBox(height: tt.rowGap),
                         SizedBox(
-                          height: tt.buttonHeight,
                           width: double.infinity,
                           child: OutlinedButton(
                             key: TestIds.key(TestIds.requestRecipientsTab),
@@ -1085,9 +1079,9 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const TenturaHairlineDivider(),
-        SizedBox(height: tt.rowGap),
+        // No spacer: the button's 48 dp tap target already adds 4 dp above
+        // its face, and the invite step needs the height (#1608).
         SizedBox(
-          height: tt.buttonHeight,
           width: double.infinity,
           child: onInvites
               ? BlocSelector<ForwardCubit, ForwardState, bool>(

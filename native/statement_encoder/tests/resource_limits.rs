@@ -58,7 +58,7 @@ fn default_and_explicit_limits_bound_tokenizer_and_runtime_workers() {
         let (loaded, after) = worker.join().unwrap();
         let maximum = peak.max(loaded).max(after);
         assert!(
-            maximum <= before + limit - 1,
+            maximum < before + limit,
             "limit={requested} before={before} loaded={loaded} peak={peak} after={after}"
         );
     });

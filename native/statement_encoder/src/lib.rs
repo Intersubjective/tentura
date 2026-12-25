@@ -1,4 +1,6 @@
 //! Offline statement embeddings for the pinned CPU model.
+pub mod ffi;
+
 use ort::{
     environment::Environment,
     ep,

@@ -4,10 +4,11 @@
 mod bundle_errors;
 mod support;
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use statement_encoder::{
-    centered_score, passage_mean, Encoder,
+    Encoder,
     Mode::{Passage, Query},
+    centered_score, passage_mean,
 };
 use std::{
     fs,

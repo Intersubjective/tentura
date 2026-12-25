@@ -8,7 +8,8 @@ import 'package:tentura/ui/widget/tentura_selection_area.dart';
 
 /// Message body with trailing inline metadata (timestamp) on the last line.
 ///
-/// No read-more trim — full body is shown when inline trailing meta is active.
+/// The whole body is shown unless [maxLines] folds it. With a [foldControl]
+/// the control follows the text and the meta goes under it.
 class RoomMessageTextBody extends StatelessWidget {
   const RoomMessageTextBody({
     required this.display,
@@ -22,6 +23,8 @@ class RoomMessageTextBody extends StatelessWidget {
     this.textAlign = TextAlign.start,
     this.trailingGlyph,
     this.dateLineWidget,
+    this.maxLines,
+    this.foldControl,
     super.key,
   });
 
@@ -39,6 +42,9 @@ class RoomMessageTextBody extends StatelessWidget {
   /// Replaces the plain [dateLine] text when the line needs a richer widget
   /// (e.g. a tooltip on the edited suffix); [dateLine] still drives layout.
   final Widget? dateLineWidget;
+
+  final int? maxLines;
+  final Widget? foldControl;
 
   @override
   Widget build(BuildContext context) {
@@ -74,8 +80,23 @@ class RoomMessageTextBody extends StatelessWidget {
         textDirection: textDirection,
         textScaler: textScaler,
         locale: locale,
+        maxLines: maxLines,
+        overflow: maxLines == null ? null : TextOverflow.ellipsis,
       ),
     );
+
+    final control = foldControl;
+    if (control != null) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          paragraph(body),
+          control,
+          Align(alignment: AlignmentDirectional.centerEnd, child: meta),
+        ],
+      );
+    }
 
     if (dateLine.isEmpty && dateLineWidget == null && glyph == null) {
       return paragraph(body);

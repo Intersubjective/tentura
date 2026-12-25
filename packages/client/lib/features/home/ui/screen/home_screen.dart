@@ -200,13 +200,16 @@ class _HomeShellState extends State<_HomeShell> {
             content: Column(
               children: [
                 assistantOnboardingBanner(
+                  // The Field map needs the whole height of a small phone.
                   hidden:
+                      HomeTabSpec.fromIndex(tabsRouter.activeIndex)?.tab ==
+                          HomeTab.constellation ||
                       (tabsRouter
-                              .stackRouterOfIndex(tabsRouter.activeIndex)
-                              ?.stackData
-                              .length ??
-                          1) >
-                      1,
+                                  .stackRouterOfIndex(tabsRouter.activeIndex)
+                                  ?.stackData
+                                  .length ??
+                              1) >
+                          1,
                 ),
                 Expanded(
                   child: RepositoryProvider.value(

@@ -99,21 +99,22 @@ Widget _localized(Widget child, {Locale locale = const Locale('en')}) =>
 Widget _cardHarness(
   RoomBatonData baton, {
   void Function(bool canHelp)? onRespond,
-}) =>
-    _localized(
-      RoomBatonCard(
-        baton: baton,
-        onRespond: onRespond == null
-            ? null
-            : (canHelp, {partnerUserId}) => onRespond(canHelp),
-      ),
-    );
+}) => _localized(
+  RoomBatonCard(
+    baton: baton,
+    onRespond: onRespond == null
+        ? null
+        : (canHelp, {partnerUserId}) => onRespond(canHelp),
+  ),
+);
 
 Widget _tileHarness(
   RoomMessage message, {
   List<BeaconParticipant> participants = const [],
   Locale locale = const Locale('en'),
   void Function(String batonId, bool canHelp)? onBatonRespond,
+  void Function(RoomMessage message)? onActionsPressed,
+  void Function(RoomMessage message)? onReplyPressed,
 }) => MultiBlocProvider(
   providers: [
     BlocProvider<ProfileCubit>.value(value: _MockProfileCubit()),
@@ -126,6 +127,8 @@ Widget _tileHarness(
       myProfile: _viewer,
       participants: participants,
       onToggleReaction: (_, _) async {},
+      onActionsPressed: onActionsPressed,
+      onReplyPressed: onReplyPressed,
       onBatonRespond: onBatonRespond == null
           ? null
           : (batonId, canHelp, {partnerUserId}) =>
@@ -701,6 +704,81 @@ void main() {
     });
   });
 
+  group('Message actions on a candidate baton card', () {
+    final body = find.textContaining(
+      'Can somebody drive the van on Saturday?',
+      findRichText: true,
+    );
+    // As the server writes it: the text is the card's title.
+    final batonMessage = _messageWithBaton(
+      _waiting,
+    ).copyWith(semanticMarker: BeaconRoomSemanticMarker.baton);
+
+    testWidgets(
+      'a touch tap on the message opens the actions once; an answer button '
+      'only answers',
+      (tester) async {
+        var actions = 0;
+        final answers = <({String batonId, bool canHelp})>[];
+        await tester.pumpWidget(
+          _tileHarness(
+            batonMessage,
+            onActionsPressed: (_) => actions++,
+            onBatonRespond: (batonId, canHelp) =>
+                answers.add((batonId: batonId, canHelp: canHelp)),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byIcon(Icons.more_vert), findsNothing);
+
+        await tester.tap(body);
+        await tester.pump(kDoubleTapTimeout);
+        await tester.pumpAndSettle();
+        expect(actions, 1);
+        expect(answers, isEmpty);
+
+        await tester.tap(find.text('Can help'));
+        await tester.pump(kDoubleTapTimeout);
+        expect(answers, [(batonId: 'baton-1', canHelp: true)]);
+        expect(actions, 1);
+      },
+      variant: const TargetPlatformVariant({TargetPlatform.android}),
+    );
+
+    testWidgets(
+      'mouse hover offers reply and overflow but no reaction',
+      (tester) async {
+        final l10n = lookupL10n(const Locale('en'));
+        await tester.pumpWidget(
+          _tileHarness(
+            batonMessage,
+            onActionsPressed: (_) {},
+            onReplyPressed: (_) {},
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byIcon(Icons.more_vert), findsNothing);
+
+        final at = tester.getCenter(body);
+        final mouse = await tester.createGesture(
+          kind: PointerDeviceKind.mouse,
+        );
+        await mouse.addPointer(location: at);
+        addTearDown(mouse.removePointer);
+        await mouse.moveTo(at);
+        await tester.pumpAndSettle();
+
+        expect(find.byTooltip(l10n.beaconRoomActionReply), findsOneWidget);
+        expect(find.byIcon(Icons.more_vert), findsOneWidget);
+        expect(
+          find.byTooltip(l10n.beaconRoomReactionAddTooltip),
+          findsNothing,
+        );
+      },
+      variant: const TargetPlatformVariant({TargetPlatform.macOS}),
+    );
+  });
+
   group('Room system line for a baton that was taken', () {
     final refusalCopy = RegExp(
       r"declin|refus|can't help|cannot|waiting|unanswered|не могу|отказ|ждём",
@@ -882,11 +960,11 @@ void main() {
                   onToggleReaction: (_, _) async {},
                   onBatonRespond: (batonId, canHelp, {partnerUserId}) =>
                       cubit.batonRespond(
-                    messageId: message.id,
-                    batonId: batonId,
-                    canHelp: canHelp,
-                    partnerUserId: partnerUserId,
-                  ),
+                        messageId: message.id,
+                        batonId: batonId,
+                        canHelp: canHelp,
+                        partnerUserId: partnerUserId,
+                      ),
                 );
               },
             ),

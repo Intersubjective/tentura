@@ -91,6 +91,7 @@ class _RatingScreenState extends State<RatingScreen> {
           p.searchFilter != c.searchFilter,
       builder: (context, state) {
         final tt = context.tt;
+        final compact = context.windowClass == WindowClass.compact;
         final filter = state.searchFilter;
         final items = filter.isEmpty
             ? state.items
@@ -113,12 +114,32 @@ class _RatingScreenState extends State<RatingScreen> {
         } else if (_isScatterView) {
           body = RatingScatterView(profiles: items);
         } else {
+          final rankFromLabel = compact
+              ? l10n.rankFromYouCompact
+              : l10n.rankFromYou;
+          final rankToLabel = compact ? l10n.rankToYouCompact : l10n.rankToYou;
           body = Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (compact)
+                Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    tt.screenHPadding,
+                    tt.rowGap,
+                    tt.screenHPadding,
+                    tt.tightGap,
+                  ),
+                  child: TenturaSearchField(
+                    controller: _searchController,
+                    hintText: l10n.searchBy,
+                    onChanged: cubit.setSearchFilter,
+                  ),
+                ),
               _RatingHeatmapHeader(
                 l10n: l10n,
                 cubit: cubit,
+                rankFromYouLabel: rankFromLabel,
+                rankToYouLabel: rankToLabel,
                 isSortedByReverse: state.isSortedByReverse,
                 isSortedByAsc: state.isSortedByAsc,
                 isSortedByAlter: state.isSortedByAlter,
@@ -186,7 +207,7 @@ class _RatingScreenState extends State<RatingScreen> {
                   ),
                 ),
               ],
-              title: _isScatterView
+              title: _isScatterView || compact
                   ? Text(l10n.rating)
                   : Row(
                       children: [
@@ -241,6 +262,8 @@ class _RatingHeatmapHeader extends StatelessWidget {
   const _RatingHeatmapHeader({
     required this.l10n,
     required this.cubit,
+    required this.rankFromYouLabel,
+    required this.rankToYouLabel,
     required this.isSortedByReverse,
     required this.isSortedByAsc,
     required this.isSortedByAlter,
@@ -249,6 +272,8 @@ class _RatingHeatmapHeader extends StatelessWidget {
 
   final L10n l10n;
   final RatingCubit cubit;
+  final String rankFromYouLabel;
+  final String rankToYouLabel;
   final bool isSortedByReverse;
   final bool isSortedByAsc;
   final bool isSortedByAlter;
@@ -294,7 +319,7 @@ class _RatingHeatmapHeader extends StatelessWidget {
             Expanded(
               flex: 2,
               child: _RatingSortHeader(
-                label: l10n.rankFromYou,
+                label: rankFromYouLabel,
                 tooltip: l10n.rankFromYouHint,
                 isActive:
                     !isSortedByReverse && !isSortedByAlter && !isSortedByClass,
@@ -308,7 +333,7 @@ class _RatingHeatmapHeader extends StatelessWidget {
             Expanded(
               flex: 2,
               child: _RatingSortHeader(
-                label: l10n.rankToYou,
+                label: rankToYouLabel,
                 tooltip: l10n.rankToYouHint,
                 isActive:
                     isSortedByReverse && !isSortedByAlter && !isSortedByClass,

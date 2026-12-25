@@ -18,8 +18,9 @@ class ForwardInviteBar extends StatelessWidget {
     super.key,
   });
 
-  /// Matches [TenturaCommandButton]'s own fixed compact height.
-  static const double buttonHeight = 40;
+  /// Layout height of the button row: 40 dp painted, 48 dp with its tap target.
+  /// The vertical padding below is halved so the pinned header does not grow.
+  static const double buttonHeight = kMinInteractiveDimension;
   static const placeholderButtonHeight = kMinInteractiveDimension;
 
   final bool hasSelection;
@@ -35,41 +36,38 @@ class ForwardInviteBar extends StatelessWidget {
     return Padding(
       padding: EdgeInsets.fromLTRB(
         tt.screenHPadding,
-        tt.rowGap,
+        tt.rowGap / 2,
         tt.screenHPadding,
-        tt.rowGap,
+        tt.rowGap / 2,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SizedBox(
-            height: buttonHeight,
-            child: Row(
-              children: [
-                Flexible(
-                  child: Semantics(
-                    identifier: TestIds.forwardInviteNewPerson,
-                    button: true,
-                    child: TenturaCommandButton(
-                      key: TestIds.key(TestIds.forwardInviteNewPerson),
-                      label: l10n.forwardInviteNewPerson,
-                      icon: const Icon(Icons.person_add_alt_1_outlined),
-                      onPressed: onInvite,
-                    ),
+          Row(
+            children: [
+              Flexible(
+                child: Semantics(
+                  identifier: TestIds.forwardInviteNewPerson,
+                  button: true,
+                  child: TenturaCommandButton(
+                    key: TestIds.key(TestIds.forwardInviteNewPerson),
+                    label: l10n.forwardInviteNewPerson,
+                    icon: const Icon(Icons.person_add_alt_1_outlined),
+                    onPressed: onInvite,
                   ),
                 ),
-                if (hasSelection)
-                  Semantics(
-                    identifier: TestIds.forwardClearSelection,
-                    child: IconButton(
-                      key: TestIds.key(TestIds.forwardClearSelection),
-                      tooltip: l10n.forwardClearSelection,
-                      icon: const Icon(Icons.deselect),
-                      onPressed: onClearSelection,
-                    ),
+              ),
+              if (hasSelection)
+                Semantics(
+                  identifier: TestIds.forwardClearSelection,
+                  child: IconButton(
+                    key: TestIds.key(TestIds.forwardClearSelection),
+                    tooltip: l10n.forwardClearSelection,
+                    icon: const Icon(Icons.deselect),
+                    onPressed: onClearSelection,
                   ),
-              ],
-            ),
+                ),
+            ],
           ),
           if (onPickPlaceholder case final pick?)
             SizedBox(

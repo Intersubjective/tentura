@@ -158,6 +158,35 @@ void main() {
     });
   });
 
+  testWidgets(
+    '667×375 keeps the primary CTA on screen when the viewport is short (#1597)',
+    (tester) async {
+      tester.view.physicalSize = const Size(667, 375);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      const actionLabel = 'Create invitation';
+      await _pump(
+        tester,
+        TenturaEmptyState(
+          icon: Icons.people_outline,
+          title: 'No people yet',
+          body: 'Invite someone you trust to join your network.',
+          actionLabel: actionLabel,
+          onAction: () {},
+        ),
+      );
+
+      expect(find.byIcon(Icons.people_outline), findsNothing);
+      final action = find.byKey(TenturaEmptyState.actionKey);
+      expect(action, findsOneWidget);
+      expect(
+        tester.getRect(action).bottom,
+        lessThanOrEqualTo(tester.getSize(find.byType(Scaffold)).height),
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('keeps a readable measure on wide screens', (tester) async {
     tester.view.physicalSize = const Size(1440, 900);
     tester.view.devicePixelRatio = 1;

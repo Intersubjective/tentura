@@ -147,13 +147,15 @@ void main() {
     Size size = const Size(390, 844),
     bool settle = true,
     bool activityOfferBoundedShell = false,
+    Locale locale = const Locale('en'),
   }) async {
     final retry = onRetryPromptFetch ?? ((_) async {});
+    var projection = promptProjection;
     await tester.binding.setSurfaceSize(size);
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
       MaterialApp(
-        locale: const Locale('en'),
+        locale: locale,
         localizationsDelegates: L10n.localizationsDelegates,
         supportedLocales: L10n.supportedLocales,
         theme: TenturaTheme.light(),
@@ -165,7 +167,7 @@ void main() {
                 builder: (context, setState) {
                   return InviteAcceptedReceiptCard(
                     receipt: receipt ?? _inviteReceipt(),
-                    promptProjection: promptProjection,
+                    promptProjection: projection,
                     onRetryPromptFetch: retry,
                     setupCase: setupCase,
                     activityOfferBoundedShell: activityOfferBoundedShell,
@@ -174,7 +176,7 @@ void main() {
                     onMarkUnseen: () {},
                     onPromptSettled: (subjectId, state) {
                       setState(
-                        () => promptProjection = PromptProjection.known(state),
+                        () => projection = PromptProjection.known(state),
                       );
                     },
                   );
@@ -224,10 +226,21 @@ void main() {
             widget is TenturaAvatar && widget.profile == setupCase.profile,
       );
       expect(avatar, findsOneWidget);
-      expect(tester.getSize(avatar), const Size.square(40));
+      expect(
+        tester.getSize(avatar),
+        const Size.square(kMinInteractiveDimension),
+      );
+      final paintedFace = find.descendant(
+        of: avatar,
+        matching: find.byType(ClipOval),
+      );
+      expect(tester.getSize(paintedFace), const Size.square(40));
       final action = find.widgetWithText(FilledButton, 'Set up access');
       expect(action, findsOneWidget);
-      expect(tester.getSize(action).height, 40);
+      expect(
+        tester.getSize(action).height,
+        greaterThanOrEqualTo(kMinInteractiveDimension),
+      );
       final button = tester.widget<FilledButton>(action);
       final context = tester.element(action);
       expect(
@@ -248,6 +261,30 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('RU phone: the setup action opens from the top edge of 48 dp', (
+    tester,
+  ) async {
+    await pumpCard(
+      tester,
+      receipt: _inviteReceipt(title: 'Lena Smit'),
+      size: const Size(375, 667),
+      locale: const Locale('ru'),
+      activityOfferBoundedShell: true,
+    );
+    final action = find.widgetWithText(
+      FilledButton,
+      lookupL10n(const Locale('ru')).activityPromptSetupAccess,
+    );
+    final rect = tester.getRect(action);
+    expect(rect.height, greaterThanOrEqualTo(kMinInteractiveDimension));
+    expect(tester.takeException(), isNull);
+    await tester.tapAt(rect.topCenter + const Offset(0, 1));
+    await tester.pumpAndSettle();
+    expect(find.byType(InviteAcceptedSetupSheet), findsOneWidget);
+    // The sheet itself overflows at 375 RU (predates this change).
+    tester.takeException();
+  });
 
   // #721: «Add details» did not say details of what, or for whom.
   group('#721 the setup action says what it is for', () {

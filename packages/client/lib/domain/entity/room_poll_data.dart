@@ -2,12 +2,15 @@ import 'dart:convert';
 
 enum PollType { single, multiple, range }
 
+const pollRatingMax = 5;
+
 class RoomPollVariant {
   const RoomPollVariant({
     required this.id,
     required this.description,
     required this.votesCount,
     this.avgScore,
+    this.myScore,
     this.voterIds,
   });
 
@@ -18,6 +21,9 @@ class RoomPollVariant {
   /// Average score (range polls only).
   final double? avgScore;
 
+  /// The viewer’s own range rating; null when they did not rate this option.
+  final int? myScore;
+
   /// Voter user IDs (open polls, visible only after the viewer has voted).
   final List<String>? voterIds;
 
@@ -26,6 +32,10 @@ class RoomPollVariant {
     description: j['description'] as String,
     votesCount: (j['votesCount'] as num).toInt(),
     avgScore: (j['avgScore'] as num?)?.toDouble(),
+    myScore: switch (j['myScore']) {
+      final int score when score >= 1 && score <= pollRatingMax => score,
+      _ => null,
+    },
     voterIds: (j['voterIds'] as List?)?.cast<String>(),
   );
 }
@@ -68,7 +78,6 @@ class RoomPollData {
   }) {
     final wasVoted = hasVoted;
     final previousIds = myVariantIds.toSet();
-    final newIds = variantIds.toSet();
 
     List<RoomPollVariant> updatedVariants;
     var updatedTotal = totalVotes;
@@ -137,23 +146,7 @@ class RoomPollData {
         );
 
       case PollType.range:
-        updatedTotal = wasVoted ? totalVotes : totalVotes + 1;
-        // Approximate avgScore optimistically
-        updatedVariants = [
-          for (final v in variants)
-            if (newIds.contains(v.id) && score != null)
-              RoomPollVariant(
-                id: v.id,
-                description: v.description,
-                votesCount: previousIds.contains(v.id)
-                    ? v.votesCount
-                    : v.votesCount + 1,
-                avgScore: score.toDouble(),
-                voterIds: v.voterIds,
-              )
-            else
-              v,
-        ];
+        return _withOptimisticRatings(variantIds.toSet(), score);
     }
 
     return RoomPollData(
@@ -165,6 +158,53 @@ class RoomPollData {
       myVariantIds: variantIds,
       totalVotes: updatedTotal,
       variants: updatedVariants,
+    );
+  }
+
+  RoomPollData _withOptimisticRatings(Set<String> ids, int? score) {
+    if (score == null || score < 0 || score > pollRatingMax) return this;
+    final ownIds = myVariantIds.toSet();
+    final updated = variants.map((variant) {
+      if (!ids.contains(variant.id)) return variant;
+      final hadRating = ownIds.contains(variant.id);
+      if (score == 0 ? !hadRating : variant.myScore == score) return variant;
+
+      final oldCount = variant.votesCount;
+      final otherCount = hadRating && oldCount > 0 ? oldCount - 1 : oldCount;
+      final newCount = otherCount + (score == 0 ? 0 : 1);
+      // Older snapshots only had the average. Use it as the previous rating
+      // for the optimistic estimate, never as the viewer's displayed score.
+      final oldAverage = variant.avgScore ?? score.toDouble();
+      final previous = hadRating && oldCount > 0
+          ? (variant.myScore ?? oldAverage)
+          : 0;
+      final sum = oldAverage * oldCount - previous + score;
+      if (score == 0) {
+        ownIds.remove(variant.id);
+      } else {
+        ownIds.add(variant.id);
+      }
+      return RoomPollVariant(
+        id: variant.id,
+        description: variant.description,
+        votesCount: newCount,
+        avgScore: newCount == 0
+            ? null
+            : (sum / newCount).clamp(1.0, pollRatingMax.toDouble()),
+        myScore: score == 0 ? null : score,
+        voterIds: variant.voterIds,
+      );
+    }).toList();
+    final voterDelta = (ownIds.isNotEmpty ? 1 : 0) - (hasVoted ? 1 : 0);
+    return RoomPollData(
+      id: id,
+      question: question,
+      pollType: pollType,
+      isAnonymous: isAnonymous,
+      allowRevote: allowRevote,
+      myVariantIds: ownIds.toList(),
+      totalVotes: totalVotes + voterDelta,
+      variants: updated,
     );
   }
 
@@ -183,6 +223,7 @@ class RoomPollData {
           'description': v.description,
           'votesCount': v.votesCount,
           if (v.avgScore != null) 'avgScore': v.avgScore,
+          if (v.myScore != null) 'myScore': v.myScore,
           if (v.voterIds != null) 'voterIds': v.voterIds,
         },
     ],

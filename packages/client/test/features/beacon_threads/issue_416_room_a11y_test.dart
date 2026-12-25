@@ -1,6 +1,9 @@
 // #416: screen-reader names in a room. A read mark is announced once, poll
 // bars say which option and how many votes they show, a photo has alt text,
 // and the author avatar is "<Name>, open profile", not the initials.
+import 'dart:convert';
+import 'dart:ui' show Tristate;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -24,6 +27,7 @@ import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/a11y_spoken.dart';
+import '../../support/range_poll_wire_fixture.dart';
 
 const _viewer = Profile(id: 'viewer', displayName: 'Me');
 const _helper = Profile(id: 'u-helper', displayName: 'Helper Two');
@@ -211,6 +215,168 @@ void main() {
       expect(labels[1], contains('1 голос'));
       handle.dispose();
     });
+  });
+
+  group('a rating bar is spoken', () {
+    RoomPollData rangePoll({
+      int? mine,
+      bool voted = false,
+      String variant = 'Range item A',
+    }) => RoomPollData.tryParse(
+      jsonEncode({
+        'id': 'poll-range',
+        'question': 'How useful?',
+        'pollType': 'range',
+        'myVariantIds': [if (voted && mine == null) 'b' else if (voted) 'a'],
+        'totalVotes': voted ? 3 : 0,
+        'variants': [
+          {
+            'id': 'a',
+            'description': variant,
+            'votesCount': voted ? 3 : 0,
+            'avgScore': voted ? 3.5 : null,
+            ...ownScoreFields(mine),
+          },
+          if (voted && mine == null)
+            {
+              'id': 'b',
+              'description': 'Another variant',
+              'votesCount': 1,
+              'avgScore': 4.0,
+              ...ownScoreFields(4),
+            },
+        ],
+      }),
+    )!;
+
+    Future<void> pumpRange(
+      WidgetTester tester,
+      RoomPollData poll, {
+      Locale locale = const Locale('en'),
+    }) async {
+      await tester.pumpWidget(
+        _host(
+          RoomPollCard(poll: poll, onVote: (_, {score}) {}),
+          locale: locale,
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    SemanticsData segment(String label) {
+      final nodes = find.semantics.byLabel(label).evaluate();
+      expect(nodes, hasLength(1), reason: spokenNodes().join(' | '));
+      return nodes.single.getSemanticsData();
+    }
+
+    for (final (locale, of, variant) in [
+      (const Locale('en'), 'of', 'Range item A'),
+      (const Locale('ru'), 'из', 'Вариант А'),
+    ]) {
+      testWidgets(
+        'five buttons named with variant and value (${locale.languageCode})',
+        (tester) async {
+          final handle = tester.ensureSemantics();
+          try {
+            await pumpRange(
+              tester,
+              rangePoll(variant: variant),
+              locale: locale,
+            );
+
+            for (var value = 1; value <= 5; value++) {
+              final data = segment('$variant, $value $of 5');
+              expect(data.flagsCollection.isButton, isTrue);
+              expect(data.flagsCollection.isSelected, isNot(Tristate.isTrue));
+              expect(data.hasAction(SemanticsAction.tap), isTrue);
+            }
+          } finally {
+            handle.dispose();
+          }
+        },
+      );
+    }
+
+    testWidgets('the tap action sets a score and clears the selected one', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      try {
+        await pumpRange(tester, rangePoll());
+        List<int> selected() => [
+          for (var value = 1; value <= 5; value++)
+            if (segment(
+                  'Range item A, $value of 5',
+                ).flagsCollection.isSelected ==
+                Tristate.isTrue)
+              value,
+        ];
+
+        final four = find.semantics.byLabel('Range item A, 4 of 5');
+        expect(four, findsOne);
+        tester.semantics.tap(four);
+        await tester.pumpAndSettle();
+        expect(selected(), [4]);
+
+        tester.semantics.tap(four);
+        await tester.pumpAndSettle();
+        expect(selected(), isEmpty);
+      } finally {
+        handle.dispose();
+      }
+    });
+
+    for (final (locale, of, variant, count) in [
+      (const Locale('en'), 'of', 'Range item A', '3 votes'),
+      (const Locale('ru'), 'из', 'Вариант А', '3 голоса'),
+    ]) {
+      for (final mine in [2, null]) {
+        testWidgets(
+          'a result is one node with count, average and '
+          '${mine == null ? 'no own score' : 'the own score'} '
+          '(${locale.languageCode})',
+          (tester) async {
+            final handle = tester.ensureSemantics();
+            try {
+              await pumpRange(
+                tester,
+                rangePoll(mine: mine, voted: true, variant: variant),
+                locale: locale,
+              );
+
+              expect(
+                find.semantics.byLabel(RegExp('^$variant, [1-5] $of 5\$')),
+                findsNothing,
+              );
+              final nodes = spokenNodes();
+              final results = nodes.where((text) => text.contains(variant));
+              expect(results, hasLength(1), reason: nodes.join(' | '));
+              final result = results.single;
+              expect(
+                result,
+                isNot(contains('How useful?')),
+                reason:
+                    'The result is a separate announcement from the poll question.',
+              );
+              final countPattern = RegExp('${RegExp.escape(count)}|\\(3\\)');
+              final averagePattern = RegExp('3[.,]5(?:/5)?');
+              expect(result, matches(countPattern));
+              expect(result, matches(averagePattern));
+              final rest = result
+                  .replaceFirst(variant, '')
+                  .replaceFirst(countPattern, '')
+                  .replaceFirst(averagePattern, '');
+              final scores = RegExp(
+                r'\b[1-5]\b',
+              ).allMatches(rest).map((m) => m[0]);
+              expect(scores, mine == null ? isEmpty : contains('$mine'));
+            } finally {
+              handle.dispose();
+            }
+          },
+        );
+      }
+    }
   });
 
   group('a photo has alt text', () {

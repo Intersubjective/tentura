@@ -17,6 +17,8 @@ import 'package:tentura/domain/entity/realtime/realtime_connection_status.dart';
 import 'package:tentura/domain/use_case/realtime_sync_case.dart';
 import 'package:tentura/ui/bloc/realtime_status_cubit.dart';
 
+import '../../support/app_resume_harness.dart';
+
 const _accountA = 'account-a';
 const _accountB = 'account-b';
 
@@ -358,6 +360,152 @@ void main() {
         expect(factory.sockets.length, greaterThanOrEqualTo(2));
         expect(first.closed, isTrue);
       },
+    );
+  });
+
+  group('Returning to the app', () {
+    const tick = Duration(milliseconds: 1);
+    // The longest production retry delay is 10 s plus 250 ms of jitter.
+    const longestRetry = Duration(milliseconds: 10250);
+
+    testWidgets(
+      'replaces a dead socket at once, exactly once, and starts the retry '
+      'delay from the beginning',
+      (tester) => withResumableApp(tester, (app) async {
+        await app.signIn();
+        for (var failure = 0; failure < 8; failure++) {
+          final before = app.sockets.length;
+          app.sockets.last.terminate();
+          await app.settle();
+          await app.elapse(longestRetry);
+          expect(app.sockets, hasLength(before + 1));
+        }
+        // The next retry is now at least 10 s away.
+        app.sockets.last.terminate();
+        await app.settle();
+        await app.hide();
+        await app.elapse(const Duration(seconds: 1));
+        final beforeReturn = app.sockets.length;
+
+        await app.returnToApp();
+        expect(app.sockets, hasLength(beforeReturn + 1));
+
+        await app.elapse(longestRetry);
+        expect(
+          app.sockets,
+          hasLength(beforeReturn + 1),
+          reason: 'The retry pending from before must not open another socket',
+        );
+
+        app.sockets.last.terminate();
+        await app.settle();
+        // The first retry waits 250 ms plus 0 to 250 ms of random jitter:
+        // none before 250 ms, one by 500 ms.
+        const earliestRetry = Duration(milliseconds: 250);
+        const latestRetry = Duration(milliseconds: 500);
+        await app.elapse(earliestRetry - tick);
+        expect(app.sockets, hasLength(beforeReturn + 1));
+        await app.elapse(latestRetry - (earliestRetry - tick));
+        expect(app.sockets, hasLength(beforeReturn + 2));
+      }),
+    );
+
+    // A 3 s ping interval gives the shortest production pong timeout, 10 s.
+    const pingInterval = Duration(seconds: 3);
+
+    testWidgets(
+      'pings a live socket at once and keeps it when the pong arrives, however '
+      'old the previous pong is',
+      (tester) => withResumableApp(tester, pingInterval: pingInterval, (
+        app,
+      ) async {
+        await app.signIn();
+        final socket = app.sockets.single;
+        expect(app.remote.realtimePongTimeout, const Duration(seconds: 10));
+        await app.elapse(const Duration(seconds: 2));
+        await app.hide();
+        // The age of a pong is read from the wall clock, which fake time does
+        // not move; only a real wait makes the last pong old.
+        await app.freezeFor(
+          app.remote.realtimePongTimeout + const Duration(milliseconds: 100),
+        );
+
+        socket.answersPings = false;
+        final pingsBefore = socket.pings;
+        await app.returnToApp();
+        expect(socket.pings, pingsBefore + 1);
+
+        // A regular ping falls due before the answer to the first one.
+        await app.elapse(const Duration(milliseconds: 1500));
+        expect(app.sockets, [socket], reason: 'The server still has time');
+
+        socket
+          ..answersPings = true
+          ..pong();
+        await app.settle();
+        for (var second = 0; second < 30; second++) {
+          await app.elapse(const Duration(seconds: 1));
+        }
+        expect(app.sockets, [socket]);
+        expect(socket.closed, isFalse);
+        expect(app.outageEverShown, isFalse);
+      }),
+    );
+
+    testWidgets(
+      'replaces a socket that claims to be live but sends no pong within the '
+      'pong timeout of the return',
+      (tester) => withResumableApp(tester, pingInterval: pingInterval, (
+        app,
+      ) async {
+        await app.signIn();
+        final socket = app.sockets.single..answersPings = false;
+        await app.elapse(const Duration(seconds: 1));
+        await app.hide();
+        final pingsBefore = socket.pings;
+        await app.returnToApp();
+        expect(socket.pings, pingsBefore + 1);
+
+        await app.elapse(app.remote.realtimePongTimeout - tick);
+        expect(app.sockets, [socket]);
+        // The age of a pong is read from the wall clock, which fake time does
+        // not move, so let the timeout pass there too. The deadline may be
+        // noticed by its own timer or by the next regular ping.
+        await app.freezeFor(
+          app.remote.realtimePongTimeout + const Duration(milliseconds: 100),
+        );
+        await app.elapse(pingInterval);
+        expect(app.sockets, hasLength(2));
+        expect(socket.closed, isTrue);
+      }),
+    );
+
+    testWidgets(
+      'opens a socket only for a signed-in account',
+      (tester) => withResumableApp(tester, (app) async {
+        await app.hide();
+        await app.elapse(const Duration(seconds: 5));
+        await app.returnToApp();
+        await app.elapse(longestRetry);
+        expect(app.sockets, isEmpty, reason: 'Never signed in');
+
+        await app.signIn();
+        app.sockets.last.drop();
+        await app.settle();
+        await app.signOut();
+        await app.hide();
+        await app.returnToApp();
+        await app.elapse(longestRetry);
+        expect(app.sockets, hasLength(1), reason: 'Signed out');
+        expect(tester.takeException(), isNull);
+
+        await app.signIn();
+        app.sockets.last.drop();
+        await app.settle();
+        await app.hide();
+        await app.returnToApp();
+        expect(app.sockets, hasLength(3), reason: 'Signed in again');
+      }),
     );
   });
 }

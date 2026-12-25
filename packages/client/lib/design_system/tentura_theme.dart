@@ -153,6 +153,10 @@ abstract final class TenturaTheme {
       segmentedButtonTheme: SegmentedButtonThemeData(
         style: ButtonStyle(
           textStyle: WidgetStatePropertyAll(textTheme.labelMedium),
+          minimumSize: const WidgetStatePropertyAll(
+            Size(0, kMinInteractiveDimension),
+          ),
+          tapTargetSize: MaterialTapTargetSize.padded,
         ),
       ),
       chipTheme: ChipThemeData(

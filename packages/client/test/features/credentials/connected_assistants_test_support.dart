@@ -485,6 +485,8 @@ class GrantServer {
   // GraphQL endpoint instead of slicing a local list of operations.
   final capturedPages = <String?, Map<String, dynamic>>{};
   final activityReads = <Map<String, dynamic>>[];
+  // Extra replies by root field name, for suites that drive other screens.
+  final replies = <String, Object? Function()>{};
   final undoRequests = <Map<String, dynamic>>[];
   bool rejectUndo = false;
   bool agentApiAvailable = true;
@@ -638,6 +640,7 @@ class GrantServer {
 
   Object? _resolve(String path, FieldNode field, Map<String, dynamic> vars) {
     final name = field.name.value;
+    if (replies[name] case final reply?) return reply();
     switch (name) {
       case 'signUp':
         expect(signedIn, isFalse, reason: 'registration starts signed out');

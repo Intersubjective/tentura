@@ -17,6 +17,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/copy_text_to_clipboard.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 import 'package:tentura/ui/widget/auto_leading_with_fallback.dart';
+import 'package:tentura/ui/widget/screen_load_error_panel.dart';
 
 import '../bloc/my_facts_cubit.dart';
 import '../message/beacon_room_fact_messages.dart';
@@ -24,7 +25,7 @@ import '../widget/fact_tile.dart';
 
 /// «My facts»: the viewer's saved facts, with open, copy and remove.
 @RoutePage()
-class MyFactsScreen extends StatelessWidget implements AutoRouteWrapper {
+class MyFactsScreen extends StatefulWidget implements AutoRouteWrapper {
   const MyFactsScreen({super.key});
 
   @override
@@ -36,6 +37,23 @@ class MyFactsScreen extends StatelessWidget implements AutoRouteWrapper {
     },
     child: this,
   );
+
+  @override
+  State<MyFactsScreen> createState() => _MyFactsScreenState();
+}
+
+class _MyFactsScreenState extends State<MyFactsScreen> {
+  bool _covered = false;
+
+  /// Facts change in the chats opened from here, so reload on return. A page
+  /// on top stops this one's tickers; a menu over it does not.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final covered = !TickerMode.valuesOf(context).enabled;
+    if (_covered && !covered) unawaited(context.read<MyFactsCubit>().load());
+    _covered = covered;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -54,8 +72,11 @@ class MyFactsScreen extends StatelessWidget implements AutoRouteWrapper {
               if (state.isLoading) {
                 return const Center(child: TenturaCircularProgress());
               }
-              if (state.failed) {
-                return Center(child: Text(l10n.errorGenericAction));
+              if (state.error case final error?) {
+                return ScreenLoadErrorPanel(
+                  details: describeScreenLoadError(error: error, l10n: l10n),
+                  onRetry: () => unawaited(context.read<MyFactsCubit>().load()),
+                );
               }
               if (state.facts.isEmpty) {
                 return TenturaEmptyState(

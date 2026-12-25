@@ -13,6 +13,8 @@ import 'package:tentura/design_system/components/room_message_bubble_shape.dart'
 import 'package:tentura/design_system/components/tentura_avatar.dart';
 import 'package:tentura/design_system/components/tentura_avatar_stack.dart';
 import 'package:tentura/design_system/components/tentura_focus_ring.dart';
+import 'package:tentura/design_system/components/tentura_menu_anchor.dart';
+import 'package:tentura/design_system/components/tentura_text_action.dart';
 import 'package:tentura/design_system/components/tentura_type_label.dart';
 import 'package:tentura/design_system/tentura_radii.dart';
 import 'package:tentura/design_system/tentura_spacing.dart';
@@ -37,6 +39,7 @@ import 'package:tentura/features/beacon_threads/domain/room_message_receipt.dart
 import 'package:tentura/features/beacon_threads/ui/bloc/room_cubit.dart';
 import 'package:tentura/features/beacon_threads/ui/coordination_room_navigation.dart';
 import 'package:tentura/features/beacon_threads/ui/sheet/author_commitment_sheet.dart';
+import 'package:tentura/features/beacon_threads/ui/util/touch_hover_echo.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/beacon_child_promotion_footer.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/beacon_hierarchy_notice.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/fact_actions_sheet.dart';
@@ -72,6 +75,7 @@ import 'package:tentura/ui/widget/coordination_participant_lookup.dart';
 import 'package:tentura/ui/widget/presence_avatar.dart';
 import 'package:tentura/ui/widget/self_user_highlight.dart';
 import 'package:tentura/ui/widget/show_more_text.dart';
+import 'package:tentura/ui/widget/tentura_fold.dart';
 import 'package:tentura/ui/widget/tentura_selection_area.dart';
 import 'package:tentura/ui/widget/url_link_annotations.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
@@ -1036,17 +1040,32 @@ class RoomMessageTile extends StatelessWidget {
                   children: [
                     joinedRow,
                     SizedBox(height: tt.tightGap),
-                    _FoldableOfferQuote(
-                      text: l10n.beaconRoomParticipantJoinedOfferQuote(
-                        offerNote,
-                      ),
-                      style:
-                          TenturaText.roomSystemLabel(
-                            scheme.onSurfaceVariant,
-                          ).copyWith(
-                            fontWeight: theme.textTheme.labelSmall?.fontWeight,
-                            fontStyle: FontStyle.italic,
+                    // What the helper offered: two lines, a tap shows the
+                    // rest.
+                    TenturaFold(
+                      builder: (_, expanded, toggle) => GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: toggle,
+                        child: Text(
+                          l10n.beaconRoomParticipantJoinedOfferQuote(offerNote),
+                          key: const Key(
+                            'room-participant-joined-offer-quote',
                           ),
+                          textAlign: TextAlign.center,
+                          maxLines: expanded ? null : 2,
+                          overflow: expanded
+                              ? TextOverflow.visible
+                              : TextOverflow.ellipsis,
+                          style:
+                              TenturaText.roomSystemLabel(
+                                scheme.onSurfaceVariant,
+                              ).copyWith(
+                                fontWeight:
+                                    theme.textTheme.labelSmall?.fontWeight,
+                                fontStyle: FontStyle.italic,
+                              ),
+                        ),
+                      ),
                     ),
                   ],
                 ),
@@ -1644,38 +1663,91 @@ class RoomMessageTile extends StatelessWidget {
             // Links in the text are Tab stops that open on Enter (#617).
             child: RoomMessageLinkFocus(
               text: display,
-              builder: (context, focusedUrl) {
+              builder: (_, focusedUrl) {
                 final annotations = focusedUrl == null
                     ? mentionAnnotations
                     : annotationsFor(focusedUrl);
-                return useInlineMeta && trailingMetrics != null
-                    ? RoomMessageTextBody(
-                        display: display,
-                        dateLine: dateLine,
-                        bodyStyle: bodyStyle,
-                        metaStyle: metaStyle,
-                        metrics: trailingMetrics,
-                        mentionAnnotations: annotations,
-                        explicitSpans: explicitMentionSpans,
-                        explicitMentionStyle: explicitMentionStyle,
-                        trailingGlyph: inlineReceiptGlyph,
-                        dateLineWidget: dateLineWidget,
-                      )
-                    // Full body either way: a reaction row must not
-                    // fold the text into "read more" (#351).
-                    : TenturaSelectionArea(
+                final bodySpan = buildRoomMessageBodySpanWithExplicitMentions(
+                  data: display,
+                  textStyle: bodyStyle,
+                  plainTextAnnotations: annotations,
+                  explicitSpans: explicitMentionSpans,
+                  explicitMentionStyle: explicitMentionStyle,
+                );
+                return TenturaFold(
+                  key: ValueKey('room-message-fold-${message.id}'),
+                  storageId: 'room-message-fold-${message.id}',
+                  builder: (_, expanded, toggle) => LayoutBuilder(
+                    builder: (_, constraints) {
+                      final long = isLongRoomMessageBody(
+                        bodySpan: bodySpan,
+                        maxWidth: constraints.maxWidth,
+                        textDirection: textDirection,
+                        textScaler: textScaler,
+                      );
+                      final maxLines = long && !expanded
+                          ? kRoomMessageFoldedLines
+                          : null;
+                      final foldControl = long
+                          ? TenturaTextAction(
+                              label: expanded
+                                  ? l10n.beaconRoomMessageCollapse
+                                  : l10n.beaconRoomMessageShowInFull,
+                              flushStart: true,
+                              flushEnd: true,
+                              onPressed: () {
+                                // Before folding: a row that shrinks far above
+                                // the screen is dropped by the list.
+                                if (expanded) {
+                                  Scrollable.ensureVisible(
+                                    context,
+                                    alignmentPolicy:
+                                        ScrollPositionAlignmentPolicy
+                                            .keepVisibleAtStart,
+                                  );
+                                }
+                                toggle();
+                              },
+                            )
+                          : null;
+                      if (useInlineMeta && trailingMetrics != null) {
+                        return RoomMessageTextBody(
+                          display: display,
+                          dateLine: dateLine,
+                          bodyStyle: bodyStyle,
+                          metaStyle: metaStyle,
+                          metrics: trailingMetrics,
+                          mentionAnnotations: annotations,
+                          explicitSpans: explicitMentionSpans,
+                          explicitMentionStyle: explicitMentionStyle,
+                          trailingGlyph: inlineReceiptGlyph,
+                          dateLineWidget: dateLineWidget,
+                          maxLines: maxLines,
+                          foldControl: foldControl,
+                        );
+                      }
+                      // A reaction row or an attachment does not change what
+                      // folds: only the length does (#351).
+                      final text = TenturaSelectionArea(
                         child: Text.rich(
-                          buildRoomMessageBodySpanWithExplicitMentions(
-                            data: display,
-                            textStyle: bodyStyle,
-                            plainTextAnnotations: annotations,
-                            explicitSpans: explicitMentionSpans,
-                            explicitMentionStyle: explicitMentionStyle,
-                          ),
+                          bodySpan,
                           style: bodyStyle,
                           textAlign: TextAlign.start,
+                          maxLines: maxLines,
+                          overflow: maxLines == null
+                              ? null
+                              : TextOverflow.ellipsis,
                         ),
                       );
+                      if (foldControl == null) return text;
+                      return Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [text, foldControl],
+                      );
+                    },
+                  ),
+                );
               },
             ),
           ),
@@ -1861,13 +1933,7 @@ class RoomMessageTile extends StatelessWidget {
 
     final measuredBubble = LayoutBuilder(
       builder: (context, constraints) {
-        final actionWidth = actionsCb == null
-            ? 0.0
-            : kMinInteractiveDimension + TenturaSpacing.chatActionGap;
-        final available = math.max<double>(
-          0,
-          constraints.maxWidth - actionWidth,
-        );
+        final available = constraints.maxWidth;
         final cardPaddingH = TenturaSpacing.chatBubblePadding.horizontal;
         final compact =
             windowClassForWidth(MediaQuery.sizeOf(context).width) ==
@@ -1898,7 +1964,15 @@ class RoomMessageTile extends StatelessWidget {
                     explicitSpans: explicitMentionSpans,
                     explicitMentionStyle: explicitMentionStyle,
                   );
-            if (useInlineMeta && trailingMetrics != null) {
+            if (isLongRoomMessageBody(
+              bodySpan: bodySpan,
+              maxWidth: contentCap,
+              textDirection: textDirection,
+              textScaler: textScaler,
+            )) {
+              // Folded or not, it takes the full width, control included.
+              tightTextWidth = contentCap;
+            } else if (useInlineMeta && trailingMetrics != null) {
               tightTextWidth = measureTightBodyWidthWithTrailingReserve(
                 bodySpan: bodySpan,
                 trailingReserveWidth: trailingMetrics.reserveWidth,
@@ -2133,7 +2207,7 @@ class RoomMessageTile extends StatelessWidget {
               ? AlignmentDirectional.centerEnd
               : AlignmentDirectional.centerStart,
           child: SizedBox(
-            width: bubbleWidth + actionWidth,
+            width: bubbleWidth,
             child: _MessageBubbleInteraction(
               isMine: isMine,
               onActions: actionsCb,
@@ -2206,7 +2280,6 @@ class RoomMessageTile extends StatelessWidget {
                               author: message.author,
                               participant: authorParticipant,
                               avatarGutter: tt.avatarGutter,
-                              screenHPadding: tt.screenHPadding,
                             ),
                           ],
                         ],
@@ -2214,11 +2287,6 @@ class RoomMessageTile extends StatelessWidget {
                     : const SizedBox.shrink(),
               ),
               Expanded(child: measuredBubble),
-              if (hasAuthorMenu)
-                PersonMenuButton(
-                  personId: message.author.id,
-                  leading: authorMenuLeading,
-                ),
             ],
           );
 
@@ -2947,7 +3015,6 @@ class _RoomReactionChipPill extends StatelessWidget {
                   profiles: reactors,
                   size: kReactorAvatarStripSize,
                   overlap: kReactorAvatarStripOverlap,
-                  max: kReactorAvatarStripMaxVisible,
                   selfUserId: viewerId,
                   faceBuilder: (context, profile) => TenturaAvatar.tiny(
                     profile: profile,
@@ -2970,39 +3037,12 @@ class _RoomReactionChipPill extends StatelessWidget {
 
 /// The helper's quoted offer under an admission line: folded to two lines,
 /// a tap shows all of it and another folds it again.
-class _FoldableOfferQuote extends StatefulWidget {
-  const _FoldableOfferQuote({required this.text, required this.style});
-
-  final String text;
-  final TextStyle? style;
-
-  @override
-  State<_FoldableOfferQuote> createState() => _FoldableOfferQuoteState();
-}
-
-class _FoldableOfferQuoteState extends State<_FoldableOfferQuote> {
-  bool _expanded = false;
-
-  @override
-  Widget build(BuildContext context) => GestureDetector(
-    behavior: HitTestBehavior.opaque,
-    onTap: () => setState(() => _expanded = !_expanded),
-    child: Text(
-      widget.text,
-      key: const Key('room-participant-joined-offer-quote'),
-      textAlign: TextAlign.center,
-      maxLines: _expanded ? null : 2,
-      overflow: _expanded ? TextOverflow.visible : TextOverflow.ellipsis,
-      style: widget.style,
-    ),
-  );
-}
-
 /// Pointer-adaptive interaction wrapper for a message bubble.
 ///
 /// Touch: a plain tap opens the action sheet like Telegram (or the linked item,
-/// when the message has one); long-press grows the bubble ~4% during the hold,
-/// confirms with a haptic and opens the sheet too; double-tap quick-reacts.
+/// when the message has one); long-press grows the bubble ~4% while the finger
+/// and the chat stay still, confirms with a haptic and opens the sheet too;
+/// double-tap quick-reacts.
 /// Desktop/mouse/trackpad: secondary-tap (right-click / Mac ctrl-click /
 /// two-finger) anywhere on the bubble, its selectable text included, opens the
 /// sheet and a hover toolbar exposes reply, the reaction picker (heart) and
@@ -3049,15 +3089,17 @@ class _MessageBubbleInteractionState extends State<_MessageBubbleInteraction>
     PointerDeviceKind.stylus,
   };
 
-  /// Tops out just before [kLongPressTimeout] (500ms) so the peak is on screen
-  /// the frame the action sheet is requested.
-  static const _growDuration = Duration(milliseconds: 440);
+  /// Nothing moves until then: onLongPressDown fires on every touch-down, and
+  /// a plain tap or a scroll start must be over before the bubble grows.
+  static const _growDelay = Duration(milliseconds: 220);
+
+  /// With [_growDelay], tops out just before [kLongPressTimeout] (500ms) so the
+  /// peak is on screen the frame the action sheet is requested.
+  static const _growDuration = Duration(milliseconds: 220);
   static const _settleDuration = Duration(milliseconds: 120);
 
-  /// Nothing moves for the first ~110ms: onLongPressDown fires on every
-  /// touch-down, so plain taps and scroll starts must cancel before any
-  /// visible growth.
-  static const _growCurve = Interval(0.25, 1, curve: Curves.easeOutCubic);
+  /// Growth is already visible in its first frame.
+  static const _growFrom = 0.05;
   static const _pressedScale = 1.04;
 
   late final AnimationController _pressController = AnimationController(
@@ -3070,7 +3112,7 @@ class _MessageBubbleInteractionState extends State<_MessageBubbleInteraction>
     Tween<double>(
       begin: 1,
       end: _pressedScale,
-    ).chain(CurveTween(curve: _growCurve)),
+    ).chain(CurveTween(curve: Curves.easeOutCubic)),
   );
 
   /// How far the hover toolbar dips into the bubble's top padding (or its
@@ -3084,6 +3126,12 @@ class _MessageBubbleInteractionState extends State<_MessageBubbleInteraction>
   /// the first line of the text / caption (#478).
   final _toolbarController = OverlayPortalController();
 
+  Timer? _growTimer;
+
+  /// The chat's scrolling flag, watched while a press is held.
+  ValueNotifier<bool>? _pressScrolling;
+
+  /// A real mouse is on the bubble; touch and stylus never count as hover.
   bool _hovering = false;
 
   /// The pointer is on the toolbar itself (it sits outside the bubble).
@@ -3104,6 +3152,7 @@ class _MessageBubbleInteractionState extends State<_MessageBubbleInteraction>
   @override
   void initState() {
     super.initState();
+    TouchHoverEcho.attach();
     _focusNode.addListener(_onFocusChanged);
   }
 
@@ -3112,7 +3161,10 @@ class _MessageBubbleInteractionState extends State<_MessageBubbleInteraction>
     _focusNode
       ..removeListener(_onFocusChanged)
       ..dispose();
+    _pressScrolling?.removeListener(_onPressScrolling);
+    _growTimer?.cancel();
     _pressController.dispose();
+    TouchHoverEcho.detach();
     super.dispose();
   }
 
@@ -3156,12 +3208,16 @@ class _MessageBubbleInteractionState extends State<_MessageBubbleInteraction>
     return KeyEventResult.handled;
   }
 
+  /// The toolbar has at least one button to show.
+  bool get _hasToolbar =>
+      widget.onActions != null ||
+      widget.onReply != null ||
+      widget.onPickReaction != null;
+
   /// Leaving the bubble for the toolbar delivers the bubble's exit and the
   /// toolbar's hover in the same pointer event, so the toolbar stays up.
   void _syncToolbar() {
-    if (!mounted || (widget.onReply == null && widget.onPickReaction == null)) {
-      return;
-    }
+    if (!mounted || !_hasToolbar) return;
     final show = _hovering || _hoveringToolbar || _pickerOpen;
     if (show == _toolbarController.isShowing) return;
     final binding = SchedulerBinding.instance;
@@ -3176,20 +3232,58 @@ class _MessageBubbleInteractionState extends State<_MessageBubbleInteraction>
     }
   }
 
-  void _handlePressDown(LongPressDownDetails details) {
-    if (_reduceMotion) return;
-    _pressController.forward();
+  bool _isMouseHover(PointerEvent event) =>
+      event.kind == PointerDeviceKind.mouse && !TouchHoverEcho.matches(event);
+
+  void _setHovering(bool hovering) {
+    if (hovering == _hovering) return;
+    _hovering = hovering;
+    _syncToolbar();
   }
 
-  void _settlePress() {
-    if (_pressController.value != 0) _pressController.reverse();
+  void _setHoveringToolbar(bool hovering) {
+    if (hovering == _hoveringToolbar) return;
+    _hoveringToolbar = hovering;
+    _syncToolbar();
+  }
+
+  void _handlePressDown(LongPressDownDetails details) {
+    if (_reduceMotion) return;
+    final scrolling = Scrollable.maybeOf(context)?.position.isScrollingNotifier;
+    if (scrolling?.value ?? false) return;
+    _pressScrolling = scrolling?..addListener(_onPressScrolling);
+    _growTimer = Timer(
+      _growDelay,
+      () => _pressController.forward(from: _growFrom),
+    );
+  }
+
+  /// The chat moved under a still finger. A scroll can also start during
+  /// layout, when the bubble may not rebuild.
+  void _onPressScrolling() {
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _dropPress();
+      });
+      return;
+    }
+    _dropPress();
+  }
+
+  /// Puts the bubble down at once, with no settle animation.
+  void _dropPress() {
+    _pressScrolling?.removeListener(_onPressScrolling);
+    _pressScrolling = null;
+    _growTimer?.cancel();
+    _pressController.reset();
   }
 
   /// Recognition point: confirm with haptic and let the bubble settle while the
   /// sheet animates in. Actions stay on `onLongPress` so they fire exactly once.
   void _handlePressStart(LongPressStartDetails details) {
     unawaited(HapticFeedback.selectionClick());
-    _settlePress();
+    _pressController.reverse();
   }
 
   /// The part of the overlay the hover toolbar may occupy: the enclosing
@@ -3243,10 +3337,10 @@ class _MessageBubbleInteractionState extends State<_MessageBubbleInteraction>
                 ),
                 (r) => r
                   ..onLongPressDown = _handlePressDown
-                  ..onLongPressCancel = _settlePress
+                  ..onLongPressCancel = _dropPress
                   ..onLongPressStart = _handlePressStart
                   ..onLongPress = onActions
-                  ..onLongPressEnd = ((_) => _settlePress()),
+                  ..onLongPressEnd = ((_) => _dropPress()),
               ),
         if (onTap != null)
           TapGestureRecognizer:
@@ -3296,8 +3390,14 @@ class _MessageBubbleInteractionState extends State<_MessageBubbleInteraction>
           // keyboard focus. Without it a Tab onto the bubble focused no
           // node, so on the web the browser's focus stayed on the control
           // before it, and that control seemed to take two presses.
+          // It also names the actions for screen readers and bots, which do
+          // not hover.
           child: Semantics(
             container: true,
+            // The message text stays in its own nodes, not in this label.
+            explicitChildNodes: true,
+            label: widget.actionsLabel,
+            onTap: onActions,
             focused: _focusNode.hasPrimaryFocus,
             onFocus: _focusNode.requestFocus,
             child: Listener(
@@ -3315,118 +3415,65 @@ class _MessageBubbleInteractionState extends State<_MessageBubbleInteraction>
       );
     }
 
-    if (onActions == null && onPickReaction == null && onReply == null) {
-      return content;
-    }
+    if (!_hasToolbar) return content;
 
     final scrollable = Scrollable.maybeOf(context);
-    // Keep the reaction/reply overlay anchored to the bubble, not the docked
-    // actions button. The button itself participates in row hit-testing.
-    if (onPickReaction != null || onReply != null) {
-      content = Stack(
-        clipBehavior: Clip.none,
-        children: [
-          content,
-          Positioned.fill(
-            child: IgnorePointer(
-              child: OverlayPortal.overlayChildLayoutBuilder(
-                controller: _toolbarController,
-                overlayChildBuilder: (context, info) {
-                  final bubble = MatrixUtils.transformRect(
-                    info.childPaintTransform,
-                    Offset.zero & info.childSize,
-                  );
-                  return Positioned.fill(
-                    child: CustomSingleChildLayout(
-                      delegate: HoverToolbarLayout(
-                        bubble: bubble,
-                        bounds: _toolbarBounds(context, info, scrollable),
-                        alignLeft: widget.isMine,
-                        overlap: _toolbarOverlap,
-                        clearanceBelowBubble: widget.toolbarClearanceBelow,
-                      ),
-                      // Its own region keeps the toolbar up while the pointer
-                      // is on it; onHover (not onEnter) so the bubble's region
-                      // stays the only enter/exit one.
-                      child: MouseRegion(
-                        onHover: (_) {
-                          if (_hoveringToolbar) return;
-                          _hoveringToolbar = true;
+    content = Stack(
+      clipBehavior: Clip.none,
+      children: [
+        content,
+        Positioned.fill(
+          child: IgnorePointer(
+            child: OverlayPortal.overlayChildLayoutBuilder(
+              controller: _toolbarController,
+              overlayChildBuilder: (context, info) {
+                final bubble = MatrixUtils.transformRect(
+                  info.childPaintTransform,
+                  Offset.zero & info.childSize,
+                );
+                return Positioned.fill(
+                  child: CustomSingleChildLayout(
+                    delegate: HoverToolbarLayout(
+                      bubble: bubble,
+                      bounds: _toolbarBounds(context, info, scrollable),
+                      alignLeft: widget.isMine,
+                      overlap: _toolbarOverlap,
+                      clearanceBelowBubble: widget.toolbarClearanceBelow,
+                    ),
+                    // Its own region keeps the toolbar up while the pointer
+                    // is on it; onHover (not onEnter) so the bubble's region
+                    // stays the only enter/exit one.
+                    child: MouseRegion(
+                      onHover: (event) =>
+                          _setHoveringToolbar(_isMouseHover(event)),
+                      onExit: (_) => _setHoveringToolbar(false),
+                      child: _HoverActionToolbar(
+                        onReply: onReply,
+                        onActions: onActions,
+                        actionsLabel: widget.actionsLabel,
+                        onPickReaction: onPickReaction,
+                        selectedReactions: widget.selectedReactions,
+                        onPickerOpenChanged: (open) {
+                          _pickerOpen = open;
                           _syncToolbar();
                         },
-                        onExit: (_) {
-                          _hoveringToolbar = false;
-                          _syncToolbar();
-                        },
-                        child: _HoverActionToolbar(
-                          onReply: onReply,
-                          onPickReaction: onPickReaction,
-                          selectedReactions: widget.selectedReactions,
-                          onPickerOpenChanged: (open) {
-                            _pickerOpen = open;
-                            _syncToolbar();
-                          },
-                        ),
                       ),
                     ),
-                  );
-                },
-                child: const SizedBox.expand(),
-              ),
+                  ),
+                );
+              },
+              child: const SizedBox.expand(),
             ),
           ),
-        ],
-      );
-    }
+        ),
+      ],
+    );
 
-    final showActions =
-        !tenturaDesktopSelectionEnabledFor(Theme.of(context)) ||
-        _hovering ||
-        _focusNode.hasFocus;
     return MouseRegion(
-      onEnter: (_) {
-        setState(() => _hovering = true);
-        _syncToolbar();
-      },
-      onExit: (_) {
-        setState(() => _hovering = false);
-        _syncToolbar();
-      },
-      child: onActions == null
-          ? content
-          : Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Expanded(child: content),
-                const SizedBox(width: TenturaSpacing.chatActionGap),
-                SizedBox.square(
-                  dimension: kMinInteractiveDimension,
-                  child: showActions
-                      ? Tooltip(
-                          message: widget.actionsLabel,
-                          excludeFromSemantics: true,
-                          child: Semantics(
-                            container: true,
-                            button: true,
-                            label: widget.actionsLabel,
-                            onTap: onActions,
-                            excludeSemantics: true,
-                            child: ExcludeFocus(
-                              child: IconButton(
-                                icon: Icon(
-                                  Icons.more_vert,
-                                  size: 18,
-                                  color: context.tt.icon,
-                                ),
-                                onPressed: onActions,
-                              ),
-                            ),
-                          ),
-                        )
-                      : null,
-                ),
-              ],
-            ),
+      onEnter: (event) => _setHovering(_isMouseHover(event)),
+      onHover: (event) => _setHovering(_isMouseHover(event)),
+      onExit: (_) => _setHovering(false),
+      child: content,
     );
   }
 }
@@ -3503,13 +3550,15 @@ class HoverToolbarLayout extends SingleChildLayoutDelegate {
       clearanceBelowBubble != oldDelegate.clearanceBelowBubble;
 }
 
-/// Desktop hover toolbar: reply and reaction picker, mirroring
-/// Slack/Discord chat rows.
+/// Desktop hover toolbar: reply, reaction picker and the message actions
+/// overflow, mirroring Slack/Discord chat rows.
 class _HoverActionToolbar extends StatelessWidget {
   const _HoverActionToolbar({
     required this.onPickReaction,
     required this.selectedReactions,
     required this.onPickerOpenChanged,
+    required this.actionsLabel,
+    this.onActions,
     this.onReply,
   });
 
@@ -3527,6 +3576,8 @@ class _HoverActionToolbar extends StatelessWidget {
 
   final VoidCallback? onReply;
   final ValueChanged<String>? onPickReaction;
+  final VoidCallback? onActions;
+  final String actionsLabel;
   final Set<String> selectedReactions;
   final ValueChanged<bool> onPickerOpenChanged;
 
@@ -3552,7 +3603,7 @@ class _HoverActionToolbar extends StatelessWidget {
               onPressed: onReply,
             ),
           if (onPickReaction != null)
-            MenuAnchor(
+            TenturaMenuAnchor(
               onOpen: () => onPickerOpenChanged(true),
               onClose: () => onPickerOpenChanged(false),
               menuChildren: [
@@ -3582,6 +3633,14 @@ class _HoverActionToolbar extends StatelessWidget {
                     controller.isOpen ? controller.close() : controller.open(),
               ),
             ),
+          if (onActions != null)
+            IconButton(
+              style: _targetStyle,
+              iconSize: 18,
+              tooltip: actionsLabel,
+              icon: const Icon(Icons.more_vert),
+              onPressed: onActions,
+            ),
         ],
       ),
     );
@@ -3595,14 +3654,12 @@ class _AuthorRoleLabel extends StatelessWidget {
     required this.author,
     required this.participant,
     required this.avatarGutter,
-    required this.screenHPadding,
   });
 
   final String roleLabel;
   final Profile author;
   final BeaconParticipant participant;
   final double avatarGutter;
-  final double screenHPadding;
 
   @override
   Widget build(BuildContext context) {
@@ -3627,36 +3684,26 @@ class _AuthorRoleLabel extends StatelessWidget {
           child: SizedBox(
             width: avatarGutter,
             height: kMinInteractiveDimension,
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Positioned(
-                  left: -screenHPadding,
-                  right: 0,
-                  top: 0,
-                  bottom: 0,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.translucent,
-                    onTap: () => unawaited(
-                      showAuthorCommitmentSheet(
-                        context,
-                        author: author,
-                        participant: participant,
-                      ),
-                    ),
-                    child: Align(
-                      alignment: Alignment.topCenter,
-                      child: Text(
-                        display,
-                        textAlign: TextAlign.center,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TenturaText.status(scheme.onSurfaceVariant),
-                      ),
-                    ),
-                  ),
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onTap: () => unawaited(
+                showAuthorCommitmentSheet(
+                  context,
+                  author: author,
+                  participant: participant,
                 ),
-              ],
+              ),
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: Text(
+                  display,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  softWrap: true,
+                  style: TenturaText.status(scheme.onSurfaceVariant),
+                ),
+              ),
             ),
           ),
         ),

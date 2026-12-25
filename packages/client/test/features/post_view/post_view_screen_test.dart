@@ -2112,6 +2112,45 @@ void _postReadingTests() {
       });
     }
 
+    testWidgets(
+      'a tall phone opens a short Post expanded with its reply field',
+      (
+        tester,
+      ) async {
+        const body = 'Bike ride on Saturday?';
+        await pumpPostScreen(
+          tester,
+          beacon: active,
+          viewer: postFixtureReader,
+          messages: [fixturePostRootMessage().copyWith(body: body)],
+          locale: english,
+          surface: phone,
+          clock: () => now,
+        );
+        await tester.pumpAndSettle();
+        final expanded = find.byKey(const Key('PostRootPinCard.expanded'));
+        expect(expanded, findsOneWidget);
+        expect(
+          find.descendant(
+            of: expanded,
+            matching: find.text(body, findRichText: true),
+          ),
+          findsOneWidget,
+        );
+        final reply = find.descendant(
+          of: find.byType(BasicChatBody),
+          matching: find.byType(TextField),
+        );
+        expect(reply.hitTestable(), findsOneWidget);
+        final bounds = tester.getRect(reply);
+        expect(bounds.top, greaterThanOrEqualTo(0));
+        expect(bounds.bottom, lessThanOrEqualTo(phone.height));
+        expect(bounds.left, greaterThanOrEqualTo(0));
+        expect(bounds.right, lessThanOrEqualTo(phone.width));
+        expect(tester.takeException(), isNull);
+      },
+    );
+
     testWidgets('scroll past 12 pixels collapses the root to one line; '
         'tapping restores the full root', (tester) async {
       const text =

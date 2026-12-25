@@ -186,6 +186,7 @@ Future<void> mountRequests(
   Locale locale = const Locale('en'),
   LocalizationsDelegate<L10n>? localizationsOverride,
   double textScale = 1,
+  Widget Function(Widget child)? wrap,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
@@ -240,7 +241,7 @@ Future<void> mountRequests(
                     ..report(needsMeCount: 0, loadComplete: true),
             ),
           ],
-          child: const MyWorkScreen(),
+          child: wrap?.call(const MyWorkScreen()) ?? const MyWorkScreen(),
         ),
       ),
     ),

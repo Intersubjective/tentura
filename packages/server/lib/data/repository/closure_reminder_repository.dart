@@ -138,8 +138,10 @@ WHERE b.kind = 0
   });
 
   @override
-  Future<int> archiveClosedUpTo(DateTime cutoff) => _database.customUpdate(
-    '''
+  Future<int> archiveClosedUpTo(DateTime cutoff) =>
+      _database.withMutatingSystem(() async {
+        final inserted = await _database.customUpdate(
+          '''
 INSERT INTO public.beacon_archived (user_id, beacon_id)
 SELECT p.user_id, b.id
 FROM public.beacon b,
@@ -157,6 +159,17 @@ WHERE b.kind = 0
     WHERE e.user_id = p.user_id AND e.beacon_id = b.id)
 ON CONFLICT DO NOTHING
 ''',
-    variables: [Variable<String>(cutoff.toUtc().toIso8601String())],
-  );
+          variables: [Variable<String>(cutoff.toUtc().toIso8601String())],
+        );
+        // An unarchive that was still committing is invisible to the insert's
+        // snapshot, though the insert waited for it. A new statement sees its
+        // exemption; archived_at = now() picks out this transaction's rows.
+        final undone = await _database.customUpdate('''
+DELETE FROM public.beacon_archived a
+USING public.beacon_auto_archive_exemption e
+WHERE a.archived_at = now()
+  AND e.user_id = a.user_id AND e.beacon_id = a.beacon_id
+''');
+        return inserted - undone;
+      });
 }

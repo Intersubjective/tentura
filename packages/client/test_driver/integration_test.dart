@@ -16,6 +16,7 @@ Future<void> main() => integrationDriver(
       'type-field-query',
       'type-discussion-draft',
       'request-phone-viewport',
+      'room-poll-touch-path',
       'activate-field-rule',
       'start-field-pan',
       'finish-field-pan',
@@ -45,6 +46,32 @@ Future<void> main() => integrationDriver(
           'mobile': false,
         },
       });
+      return true;
+    }
+    if (step == 'room-poll-touch-path') {
+      final points = (args!['points']! as List).cast<Map<String, Object?>>();
+      Future<void> touch(String phase, List<Map<String, Object?>> path) =>
+          browser.postRequest('goog/cdp/execute', {
+            'cmd': 'Input.dispatchTouchEvent',
+            'params': {'type': 'touch$phase', 'touchPoints': path},
+          });
+      await touch('Start', [points.first]);
+      for (var leg = 1; leg < points.length; leg++) {
+        final from = points[leg - 1];
+        final to = points[leg];
+        for (var part = 1; part <= 8; part++) {
+          double at(String axis) {
+            final start = from[axis]! as num;
+            return start + ((to[axis]! as num) - start) * part / 8;
+          }
+
+          await touch('Move', [
+            {'x': at('x'), 'y': at('y')},
+          ]);
+          await Future<void>.delayed(const Duration(milliseconds: 16));
+        }
+      }
+      await touch('End', []);
       return true;
     }
     if (step == 'start-field-pan' || step == 'finish-field-pan') {

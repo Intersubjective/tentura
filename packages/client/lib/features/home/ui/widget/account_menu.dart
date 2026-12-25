@@ -62,16 +62,10 @@ List<Widget> buildAccountMenuChildren(BuildContext context) {
         closeMenu();
         GetIt.I<ScreenCubit>().showSettings();
       },
-      child: SizedBox(
-        width: double.infinity,
-        height: kMinInteractiveDimension,
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: Text(
-            l10n.labelSettings,
-            style: theme.textTheme.titleSmall,
-          ),
-        ),
+      child: _accountMenuLabeledRow(
+        context,
+        text: l10n.labelSettings,
+        style: theme.textTheme.titleSmall!,
       ),
     ),
     const Divider(height: 1),
@@ -81,19 +75,38 @@ List<Widget> buildAccountMenuChildren(BuildContext context) {
         closeMenu();
         await confirmAndSignOut(context);
       },
-      child: SizedBox(
-        width: double.infinity,
-        height: kMinInteractiveDimension,
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: Text(
-            l10n.logout,
-            style: theme.textTheme.titleSmall?.copyWith(color: tt.danger),
-          ),
-        ),
+      child: _accountMenuLabeledRow(
+        context,
+        text: l10n.logout,
+        style: theme.textTheme.titleSmall!.copyWith(color: tt.danger),
       ),
     ),
   ];
+}
+
+Widget _accountMenuLabeledRow(
+  BuildContext context, {
+  required String text,
+  required TextStyle style,
+}) {
+  final tt = context.tt;
+  return SizedBox(
+    width: double.infinity,
+    height: kMinInteractiveDimension,
+    child: Row(
+      children: [
+        SizedBox(
+          width: tt.metadataAvatarSize + tt.avatarTextGap,
+        ),
+        Expanded(
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Text(text, style: style),
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 ButtonStyle _menuItemStyle(BuildContext context) {

@@ -18,9 +18,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
 import 'package:tentura_root/domain/enums.dart';
 
-import 'package:tentura/design_system/components/tentura_confirm_dialog.dart';
-import 'package:tentura/design_system/tentura_responsive_scope.dart';
-import 'package:tentura/design_system/tentura_theme.dart';
+import 'package:tentura/design_system/components/room_message_bubble_shape.dart';
+import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/domain/entity/beacon_room_consts.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/entity/room_baton_data.dart';
 import 'package:tentura/domain/entity/room_message.dart';
@@ -145,6 +145,9 @@ Widget _tileHarness(
   RoomBatonData baton, {
   void Function(String batonId, String? userId)? onBatonSelect,
   void Function(String batonId)? onBatonCancel,
+  void Function(RoomMessage message)? onActionsPressed,
+  void Function(RoomMessage message)? onReplyPressed,
+  int? semanticMarker,
 }) => MultiBlocProvider(
   providers: [
     BlocProvider<ProfileCubit>.value(value: _MockProfileCubit()),
@@ -160,11 +163,14 @@ Widget _tileHarness(
         author: _author,
         body: 'Can somebody drive the van on Saturday?',
         createdAt: DateTime.utc(2026, 10, 3, 12),
+        semanticMarker: semanticMarker,
         baton: baton,
       ),
       myProfile: _author,
       participants: const [],
       onToggleReaction: (_, _) async {},
+      onActionsPressed: onActionsPressed,
+      onReplyPressed: onReplyPressed,
       onBatonSelect: onBatonSelect,
       onBatonCancel: onBatonCancel,
     ),
@@ -181,10 +187,11 @@ const _everyName = [
 
 /// Every string rendered by `Text` widgets under [root].
 List<String> _textsUnder(Finder root) => [
-  for (final w in find
-      .descendant(of: root, matching: find.byType(Text))
-      .evaluate()
-      .map((e) => e.widget as Text))
+  for (final w
+      in find
+          .descendant(of: root, matching: find.byType(Text))
+          .evaluate()
+          .map((e) => e.widget as Text))
     w.data ?? w.textSpan?.toPlainText() ?? '',
 ];
 
@@ -234,14 +241,16 @@ Finder _sheetContent(WidgetTester tester) {
   return find.byWidget(sheet.widget);
 }
 
-ButtonStyleButton _buttonLabelled(String label) => find
-    .ancestor(
-      of: find.text(label),
-      matching: find.byWidgetPredicate((w) => w is ButtonStyleButton),
-    )
-    .evaluate()
-    .first
-    .widget as ButtonStyleButton;
+ButtonStyleButton _buttonLabelled(String label) =>
+    find
+            .ancestor(
+              of: find.text(label),
+              matching: find.byWidgetPredicate((w) => w is ButtonStyleButton),
+            )
+            .evaluate()
+            .first
+            .widget
+        as ButtonStyleButton;
 
 Future<void> _openChooseSheet(WidgetTester tester) async {
   await tester.tap(find.text('Choose now'));
@@ -431,9 +440,11 @@ void main() {
       await _openChooseSheet(tester);
 
       final sheet = _sheetContent(tester);
-      double top(String text) => tester.getTopLeft(
-        find.descendant(of: sheet, matching: find.text(text)),
-      ).dy;
+      double top(String text) => tester
+          .getTopLeft(
+            find.descendant(of: sheet, matching: find.text(text)),
+          )
+          .dy;
 
       expect(top('Priority 1'), lessThan(top('Eva Helper')));
       expect(top('Eva Helper'), lessThan(top('Priority 2')));
@@ -661,5 +672,125 @@ void main() {
 
       expect(cancelled, ['baton-1']);
     });
+  });
+
+  group('Message actions on the author baton card', () {
+    final l10n = lookupL10n(const Locale('en'));
+
+    testWidgets(
+      'a touch tap on the message opens the actions once; a card button only '
+      'does its own job',
+      (tester) async {
+        var actions = 0;
+        final cancelled = <String>[];
+        await tester.pumpWidget(
+          _tileHarness(
+            _mixedAnswers,
+            semanticMarker: BeaconRoomSemanticMarker.baton,
+            onBatonSelect: (_, _) {},
+            onBatonCancel: cancelled.add,
+            onActionsPressed: (_) => actions++,
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byIcon(Icons.more_vert), findsNothing);
+
+        await tester.tap(
+          find.textContaining(
+            'Can somebody drive the van',
+            findRichText: true,
+          ),
+        );
+        await tester.pump(kDoubleTapTimeout);
+        await tester.pumpAndSettle();
+        expect(actions, 1);
+
+        await tester.tap(find.text('Cancel'));
+        await tester.pump(kDoubleTapTimeout);
+        await tester.pumpAndSettle();
+        expect(find.byType(TenturaConfirmDialog), findsOneWidget);
+        await tester.tap(
+          find.descendant(
+            of: find.byType(TenturaConfirmDialog),
+            matching: find.byType(FilledButton),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(cancelled, ['baton-1']);
+        expect(actions, 1);
+      },
+      variant: const TargetPlatformVariant({TargetPlatform.android}),
+    );
+
+    testWidgets(
+      'mouse hover offers reply and overflow but no reaction',
+      (tester) async {
+        await tester.pumpWidget(
+          _tileHarness(
+            _mixedAnswers,
+            semanticMarker: BeaconRoomSemanticMarker.baton,
+            onActionsPressed: (_) {},
+            onReplyPressed: (_) {},
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byIcon(Icons.more_vert), findsNothing);
+
+        final at = tester.getCenter(
+          find.textContaining(
+            'Can somebody drive the van',
+            findRichText: true,
+          ),
+        );
+        final mouse = await tester.createGesture(
+          kind: PointerDeviceKind.mouse,
+        );
+        await mouse.addPointer(location: at);
+        addTearDown(mouse.removePointer);
+        await mouse.moveTo(at);
+        await tester.pumpAndSettle();
+
+        expect(find.byTooltip(l10n.beaconRoomActionReply), findsOneWidget);
+        expect(find.byIcon(Icons.more_vert), findsOneWidget);
+        expect(
+          find.byTooltip(l10n.beaconRoomReactionAddTooltip),
+          findsNothing,
+        );
+      },
+      variant: const TargetPlatformVariant({TargetPlatform.macOS}),
+    );
+
+    testWidgets(
+      'a full-width card message spans the whole row on desktop',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(1440, 900));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.pumpWidget(
+          _tileHarness(
+            _tiered,
+            semanticMarker: BeaconRoomSemanticMarker.baton,
+            onActionsPressed: (_) {},
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final tile = tester.getRect(find.byType(RoomMessageTile));
+        final bubble = tester.getRect(
+          find.byWidgetPredicate(
+            (w) => w is Material && w.shape is RoomMessageBubbleShape,
+          ),
+        );
+        final tt = tester.element(find.byType(RoomMessageTile)).tt;
+        expect(
+          bubble.width,
+          closeTo(
+            tile.width - tt.bubbleFarGutter - tt.screenHPadding,
+            1,
+          ),
+        );
+        expect(bubble.right, closeTo(tile.right - tt.screenHPadding, 1));
+      },
+      variant: const TargetPlatformVariant({TargetPlatform.macOS}),
+    );
   });
 }

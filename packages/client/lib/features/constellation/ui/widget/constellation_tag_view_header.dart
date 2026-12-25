@@ -165,7 +165,7 @@ class _ConstellationTagViewHeaderState
           tooltip: l10n.constellationTagViewExit,
           icon: const Icon(Icons.close),
         ),
-        MenuAnchor(
+        TenturaMenuAnchor(
           menuChildren: [
             MenuItemButton(
               onPressed: () => setState(() => _finding = !_finding),

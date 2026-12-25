@@ -20,7 +20,7 @@ class FactAddMenuButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
-    return MenuAnchor(
+    return TenturaMenuAnchor(
       menuChildren: [
         MenuItemButton(
           key: TestIds.key(TestIds.beaconFactsAddNew),

@@ -243,6 +243,7 @@ class _UpdatesFeedPaneState extends State<UpdatesFeedPane>
         Expanded(
           child: BlocBuilder<UpdatesFeedCubit, UpdatesFeedState>(
             builder: (context, state) {
+              final tt = context.tt;
               final now = DateTime.now();
               final placement = computeInvitePromptPinPlacement(
                 items: state.items,
@@ -302,14 +303,20 @@ class _UpdatesFeedPaneState extends State<UpdatesFeedPane>
                       ),
                     if (placement.collapsedCount >= 3)
                       SliverToBoxAdapter(
-                        child: UpdatesCollapsedInvitePromptRow(
-                          receipts: placement.collapsedReceipts,
-                          actors: state.actors,
-                          onOpenBatch: () => unawaited(
-                            PromptBatchSheet.show(
-                              context: context,
-                              cubit: cubit,
-                              receipts: placement.collapsedReceipts,
+                        child: Padding(
+                          padding: EdgeInsetsDirectional.only(
+                            start: tt.listRowPadding.left,
+                            end: tt.listRowPadding.right,
+                          ),
+                          child: UpdatesCollapsedInvitePromptRow(
+                            receipts: placement.collapsedReceipts,
+                            actors: state.actors,
+                            onOpenBatch: () => unawaited(
+                              PromptBatchSheet.show(
+                                context: context,
+                                cubit: cubit,
+                                receipts: placement.collapsedReceipts,
+                              ),
                             ),
                           ),
                         ),
@@ -602,11 +609,9 @@ class UpdatesCollapsedInvitePromptRow extends StatelessWidget {
     ];
 
     return Padding(
-      padding: EdgeInsetsDirectional.fromSTEB(
-        tt.listRowPadding.left,
-        tt.tightGap,
-        tt.listRowPadding.right,
-        tt.tightGap,
+      padding: EdgeInsetsDirectional.only(
+        top: tt.tightGap,
+        bottom: tt.cardGap,
       ),
       child: TenturaAttentionSummaryRow(
         label: title,

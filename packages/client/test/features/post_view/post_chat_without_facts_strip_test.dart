@@ -218,7 +218,7 @@ Future<RoomCubit> pumpPostChatScreen(
   Brightness brightness = Brightness.light,
   TextScaler textScaler = TextScaler.noScaling,
   Locale locale = const Locale('en'),
-  Size size = const Size(700, 900),
+  Size? size = const Size(700, 900),
 }) async {
   final getIt = GetIt.I;
   await getIt.reset();
@@ -290,8 +290,11 @@ Future<RoomCubit> pumpPostChatScreen(
     await closing;
   });
 
-  await tester.binding.setSurfaceSize(size);
-  addTearDown(() => tester.binding.setSurfaceSize(null));
+  // A null size leaves layout and MediaQuery driven by the live test view.
+  if (size != null) {
+    await tester.binding.setSurfaceSize(size);
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+  }
 
   await tester.pumpWidget(
     StackRouterScope(
@@ -304,37 +307,40 @@ Future<RoomCubit> pumpPostChatScreen(
         localizationsDelegates: L10n.localizationsDelegates,
         supportedLocales: L10n.supportedLocales,
         locale: locale,
-        home: MediaQuery(
-          data: MediaQueryData(size: size, textScaler: textScaler),
-          child: TenturaResponsiveScope(
-            child: MultiBlocProvider(
-              providers: [
-                BlocProvider<PostViewCubit>.value(value: postCubit),
-                BlocProvider<ThreadsCubit>.value(
-                  value: _ThreadsCubit(
-                    ThreadsState(
-                      threads: [
-                        RequestThread(
-                          threadId: RequestThread.generalId,
-                          kind: RequestThreadKind.general,
-                          lastSeenAt: _createdAt,
-                        ),
-                      ],
-                      myUserId: viewer.id,
-                    ),
+        builder: (context, child) => MediaQuery(
+          data: size == null
+              ? MediaQuery.of(context).copyWith(textScaler: textScaler)
+              : MediaQueryData(size: size, textScaler: textScaler),
+          child: child!,
+        ),
+        home: TenturaResponsiveScope(
+          child: MultiBlocProvider(
+            providers: [
+              BlocProvider<PostViewCubit>.value(value: postCubit),
+              BlocProvider<ThreadsCubit>.value(
+                value: _ThreadsCubit(
+                  ThreadsState(
+                    threads: [
+                      RequestThread(
+                        threadId: RequestThread.generalId,
+                        kind: RequestThreadKind.general,
+                        lastSeenAt: _createdAt,
+                      ),
+                    ],
+                    myUserId: viewer.id,
                   ),
                 ),
-                BlocProvider<ThreadHostCubit>.value(value: threadHost),
-                BlocProvider<ProfileCubit>.value(value: profileCubit),
-                BlocProvider<PresenceCubit>.value(
-                  value: RoomBodyHarnessPresenceCubit(),
-                ),
-                BlocProvider<ScreenCubit>(
-                  create: (_) => ScreenCubit(screenEffects),
-                ),
-              ],
-              child: const PostViewScreen(id: postChatHarnessId),
-            ),
+              ),
+              BlocProvider<ThreadHostCubit>.value(value: threadHost),
+              BlocProvider<ProfileCubit>.value(value: profileCubit),
+              BlocProvider<PresenceCubit>.value(
+                value: RoomBodyHarnessPresenceCubit(),
+              ),
+              BlocProvider<ScreenCubit>(
+                create: (_) => ScreenCubit(screenEffects),
+              ),
+            ],
+            child: const PostViewScreen(id: postChatHarnessId),
           ),
         ),
       ),

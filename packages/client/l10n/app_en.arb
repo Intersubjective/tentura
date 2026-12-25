@@ -1916,6 +1916,11 @@
   "@profileOverflowEdit": {
     "context": "ProfileBody"
   },
+  "profileEditScreenTitle": "Edit profile",
+  "@profileEditScreenTitle": {
+    "context": "ProfileEditScreen",
+    "description": "App bar title on the edit-profile screen (may be shorter than the menu label in some locales)."
+  },
   "profileBioEmptyPrompt": "Add a few words about yourself",
   "@profileBioEmptyPrompt": {
     "context": "ProfileBody"
@@ -2224,6 +2229,16 @@
   "rankToYouHint": "How strongly their trust network vouches for you, counted the same way.",
   "@rankToYouHint": {
     "context": "RatingScreen"
+  },
+  "rankFromYouCompact": "From you",
+  "@rankFromYouCompact": {
+    "context": "RatingScreen",
+    "description": "Short column header on compact layouts; tooltips keep the full label."
+  },
+  "rankToYouCompact": "To you",
+  "@rankToYouCompact": {
+    "context": "RatingScreen",
+    "description": "Short column header on compact layouts; tooltips keep the full label."
   },
   "classLabel": "Class",
   "@classLabel": {
@@ -3376,7 +3391,7 @@
   "@myWorkEmptyDraftsBody": {
     "context": "MyWorkScreen"
   },
-  "myWorkEmptyArchivedBody": "Closed and cancelled requests move here. Find something new in the Field.",
+  "myWorkEmptyArchivedBody": "Closed requests appear here after 7 days, or sooner if you archive them. Find something new in the Field.",
   "@myWorkEmptyArchivedBody": {
     "context": "MyWorkScreen"
   },
@@ -4767,7 +4782,7 @@
   "@myWorkSectionFinished": {
     "description": "My Work section header for finished requests without live obligations"
   },
-  "myWorkFinishedHint": "Finished requests stay here until you archive them.",
+  "myWorkFinishedHint": "Closed requests go to Archived after 7 days. You can archive finished ones yourself.",
   "beaconPeopleLensWillingToHelpHeading": "Willing to help",
   "beaconPeopleLensNotFittingHeading": "Declined offers",
   "beaconHudActMarkEnoughHelp": "We have enough help",
@@ -5551,6 +5566,8 @@
   "beaconRoomDeleteMessageConfirmBody": "This message will be permanently deleted.",
   "beaconRoomDeleteMessageConfirmAction": "Delete",
   "beaconRoomMessageViaAssistant": "via assistant",
+  "beaconRoomMessageShowInFull": "Show in full",
+  "beaconRoomMessageCollapse": "Collapse",
   "beaconRoomMessageEdited": "Edited",
   "@beaconRoomMessageEdited": {
     "description": "Shown next to the message time when the message text was edited"
@@ -8858,7 +8875,7 @@
       }
     }
   },
-  "roomPostClosedNotice": "The post is closed. The conversation continues in the request «{title}».",
+  "roomPostClosedNotice": "The post is closed. Continue in the request «{title}».",
   "@roomPostClosedNotice": {
     "description": "Post room notice once the Post was closed by budding a Request.",
     "placeholders": {
@@ -8883,7 +8900,7 @@
   "@roomPostClosedByAuthorNotice": {
     "description": "Post room notice once the author closed the Post early."
   },
-  "postArchivedComposerHint": "The post is archived, so you can't write here. You can continue the conversation in a request.",
+  "postArchivedComposerHint": "The post is archived, so you can't write here. You can continue in a request.",
   "postExpiredComposerNotice": "This post has expired. Replies are read-only.",
   "@postArchivedComposerHint": {
     "description": "Archived Post room: shown instead of the composer, above the «Make a request» button."
@@ -10184,6 +10201,35 @@
     "placeholders": {
       "name": {
         "type": "String"
+      }
+    }
+  },
+  "beaconRoomPollAgainst": "against",
+  "beaconRoomPollStronglyFor": "strongly for",
+  "beaconRoomPollRatingSegment": "{option}, {score} of 5",
+  "@beaconRoomPollRatingSegment": {
+    "placeholders": {
+      "option": {
+        "type": "String"
+      },
+      "score": {
+        "type": "int"
+      }
+    }
+  },
+  "beaconRoomPollRatingAverage": "average: {average}",
+  "@beaconRoomPollRatingAverage": {
+    "placeholders": {
+      "average": {
+        "type": "String"
+      }
+    }
+  },
+  "beaconRoomPollOwnRating": "your rating: {score}",
+  "@beaconRoomPollOwnRating": {
+    "placeholders": {
+      "score": {
+        "type": "int"
       }
     }
   },

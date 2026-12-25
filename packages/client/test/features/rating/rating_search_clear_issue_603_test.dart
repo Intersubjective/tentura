@@ -25,6 +25,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
 
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/design_system/tentura_theme.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
@@ -150,7 +151,7 @@ void main() {
       await tester.pump();
       expect(find.text('Mutual Mia'), findsNothing);
 
-      await tester.tap(find.byIcon(Icons.clear_rounded));
+      await tester.tap(find.byIcon(Icons.clear));
       await tester.pump();
 
       expect(cubit.state.searchFilter, isEmpty);
@@ -158,7 +159,7 @@ void main() {
       expect(_fieldText(tester), isEmpty);
       expect(find.text('Mutual Mia'), findsOneWidget);
       expect(find.text('Jasper'), findsOneWidget);
-      expect(find.byIcon(Icons.clear_rounded), findsNothing);
+      expect(find.byIcon(Icons.clear).hitTestable(), findsNothing);
     });
 
     testWidgets('a programmatic reset of the filter empties the field', (
@@ -184,7 +185,7 @@ void main() {
 
       await tester.enterText(find.byType(TextField), 'jas');
       await tester.pump();
-      await tester.tap(find.byIcon(Icons.clear_rounded));
+      await tester.tap(find.byIcon(Icons.clear));
       await tester.pump();
 
       await tester.enterText(find.byType(TextField), 'mi');
@@ -208,7 +209,7 @@ void main() {
         expect(_fieldHasFocus(tester), isTrue);
 
         await tester.tap(
-          find.byIcon(Icons.clear_rounded),
+          find.byIcon(Icons.clear),
           kind: PointerDeviceKind.mouse,
         );
         await tester.pump();
@@ -237,7 +238,7 @@ void main() {
         await tester.enterText(find.byType(TextField), 'jas');
         await tester.pump();
         await tester.tap(
-          find.byIcon(Icons.clear_rounded),
+          find.byIcon(Icons.clear),
           kind: PointerDeviceKind.mouse,
         );
         await tester.pump();
@@ -262,17 +263,22 @@ void main() {
   group('#603 Rating search: the ✕ belongs to the field', () {
     testWidgets("the ✕ is the search field's suffix icon", (tester) async {
       await _pumpRating(tester);
-      expect(find.byIcon(Icons.clear_rounded), findsNothing);
+      expect(find.byIcon(Icons.clear).hitTestable(), findsNothing);
 
       await tester.enterText(find.byType(TextField), 'jas');
       await tester.pump();
 
-      final field = tester.widget<TextField>(find.byType(TextField));
-      expect(field.decoration?.suffixIcon, isA<IconButton>());
+      final search = find.byType(TenturaSearchField);
+      expect(
+        find.descendant(of: search, matching: find.byIcon(Icons.clear)),
+        findsOneWidget,
+      );
       expect(
         find.descendant(
-          of: find.byType(TextField),
-          matching: find.byIcon(Icons.clear_rounded),
+          of: search,
+          matching: find.byWidgetPredicate(
+            (w) => w is IconButton && w.onPressed != null,
+          ),
         ),
         findsOneWidget,
       );
@@ -287,7 +293,7 @@ void main() {
         tester.testTextInput.log.clear();
 
         await tester.tap(
-          find.byIcon(Icons.clear_rounded),
+          find.byIcon(Icons.clear),
           kind: PointerDeviceKind.mouse,
         );
         await tester.pump();
