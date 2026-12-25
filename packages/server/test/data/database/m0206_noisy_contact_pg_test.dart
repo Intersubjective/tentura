@@ -8,9 +8,9 @@ import 'package:tentura_server/data/database/migration/_migrations.dart';
 import 'package:tentura_server/data/database/tentura_db.dart'
     hide isNotNull, isNull;
 import 'package:tentura_server/data/repository/forward_edge_repository.dart';
-import 'package:tentura_server/data/repository/inbox_repository.dart';
 
 import '../../support/disposable_pg_target.dart';
+import '../../support/forward_contact_probe.dart';
 
 /// B2 (m0206): noisy contact — forward-edge contact columns, evidence kinds
 /// 6/7, deadline jitter and decay. Noisy evidence is folded, but it never
@@ -86,7 +86,6 @@ FROM public.beacon_forward_edge WHERE id = 'Fm0206old0001'
     late DisposablePgWriterSession session;
     late TenturaDb database;
     late ForwardEdgeRepository forwardEdges;
-    late InboxRepository inbox;
 
     if (reachable) {
       setUpAll(() async {
@@ -95,7 +94,6 @@ FROM public.beacon_forward_edge WHERE id = 'Fm0206old0001'
         // stay harmless even then.
         database = openDisposablePgDatabase(target);
         forwardEdges = ForwardEdgeRepository(database);
-        inbox = InboxRepository(database);
       });
 
       setUp(() async {
@@ -251,25 +249,122 @@ WHERE beacon_id = '$_beaconId' AND sender_id = '$_sender'
       skip: skipReason,
     );
 
-    group('transition: recipient declines', () {
+    group('recipient dismisses the Request without naming an action', () {
       test(
-        'rejecting in the inbox resolves as declined without evidence',
+        'an unanswered contact is recorded as removed, without evidence',
         () async {
           final edgeId = await _createEdge(forwardEdges, session.writer);
-          await inbox.setStatus(
+          await dismissPlainly(
+            session.writer,
             userId: _recipient,
             beaconId: _beaconId,
-            status: 2,
             rejectionMessage: 'no',
           );
 
           final row = await _edgeContact(session.writer, edgeId);
-          expect(row.outcome, 2);
+          expect(row.outcome, outcomeRemoved);
           expect(row.resolvedAt, isNotNull);
           expect(await _contactEvidenceKeys(session.writer), isEmpty);
         },
         skip: skipReason,
       );
+
+      for (final (before, after) in [
+        (null, outcomeRemoved),
+        (outcomeEngaged, outcomeEngaged),
+        (outcomeCantHelp, outcomeCantHelp),
+        (outcomeIgnored, outcomeRemoved),
+        (outcomeRemoved, outcomeRemoved),
+        (outcomeNotForMe, outcomeNotForMe),
+        (outcomeOpenedSilent, outcomeRemoved),
+        (outcomePassedOver, outcomeRemoved),
+        (outcomeNoEvidence, outcomeRemoved),
+      ]) {
+        for (final (label, privateNote, message) in [
+          ('no note', '', ''),
+          ('a private note', 'Not my part of town', ''),
+          ('a rejection message', '', 'Away that week'),
+        ]) {
+          test(
+            'outcome ${before ?? 'none'} becomes $after with $label, '
+            'and the read receipt stays as it was',
+            () async {
+              for (final read in [false, true]) {
+                await _cleanup(session.writer);
+                final edgeId = await _createEdge(forwardEdges, session.writer);
+                if (read) {
+                  await forwardEdges.markAsRead(edgeId, _recipient);
+                }
+                await seedContactOutcome(session.writer, edgeId, before);
+                final seeded = await readContact(session.writer, edgeId);
+                expect(seeded.readAt, read ? isNotNull : isNull);
+
+                await dismissPlainly(
+                  session.writer,
+                  userId: _recipient,
+                  beaconId: _beaconId,
+                  privateNote: privateNote,
+                  rejectionMessage: message,
+                );
+
+                final contact = await readContact(session.writer, edgeId);
+                expect(contact.outcome, after);
+                expect(contact.resolvedAt, isNotNull);
+                expect(contact.readAt, seeded.readAt);
+                expect(await _contactEvidenceKeys(session.writer), isEmpty);
+              }
+            },
+            skip: skipReason,
+          );
+        }
+      }
+
+      test(
+        'editing the note of a dismissed Request is not a new decision',
+        () async {
+          final edgeId = await _createEdge(forwardEdges, session.writer);
+          await dismissPlainly(
+            session.writer,
+            userId: _recipient,
+            beaconId: _beaconId,
+          );
+          expect(
+            (await readContact(session.writer, edgeId)).outcome,
+            outcomeRemoved,
+          );
+
+          for (final outcome in [null, 1, 2, 3, 4, 5, 6, 7, 8]) {
+            await seedContactOutcome(session.writer, edgeId, outcome);
+            final before = await readContact(session.writer, edgeId);
+            await dismissPlainly(
+              session.writer,
+              userId: _recipient,
+              beaconId: _beaconId,
+              privateNote: 'edited after $outcome',
+            );
+            await dismissPlainly(
+              session.writer,
+              userId: _recipient,
+              beaconId: _beaconId,
+              rejectionMessage: 'edited after $outcome',
+            );
+            expect(
+              await readContact(session.writer, edgeId),
+              before,
+              reason: 'outcome $outcome',
+            );
+          }
+        },
+        skip: skipReason,
+      );
+
+      test('the edge stores every outcome code from 1 to 8', () async {
+        final edgeId = await _createEdge(forwardEdges, session.writer);
+        for (var code = 1; code <= 8; code++) {
+          await seedContactOutcome(session.writer, edgeId, code);
+          expect((await readContact(session.writer, edgeId)).outcome, code);
+        }
+      }, skip: skipReason);
     });
 
     group('fold: decayed n_noisy', () {

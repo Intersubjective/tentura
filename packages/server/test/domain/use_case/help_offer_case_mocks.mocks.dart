@@ -1689,7 +1689,7 @@ class MockForwardEdgeRepositoryPort extends _i1.Mock
     String? context,
     String? parentEdgeId,
     _i3.Future<void> Function()? onAfterEdgesInserted,
-    bool Function(String)? sweepExemptFor,
+    bool Function(String)? authorInviteWarmFor,
   }) =>
       (super.noSuchMethod(
             Invocation.method(#createBatch, [], {
@@ -1701,7 +1701,7 @@ class MockForwardEdgeRepositoryPort extends _i1.Mock
               #context: context,
               #parentEdgeId: parentEdgeId,
               #onAfterEdgesInserted: onAfterEdgesInserted,
-              #sweepExemptFor: sweepExemptFor,
+              #authorInviteWarmFor: authorInviteWarmFor,
             }),
             returnValue: _i3.Future<_i5.ForwardBatchCreateResult>.value(
               _FakeForwardBatchCreateResult_3(
@@ -1715,7 +1715,7 @@ class MockForwardEdgeRepositoryPort extends _i1.Mock
                   #context: context,
                   #parentEdgeId: parentEdgeId,
                   #onAfterEdgesInserted: onAfterEdgesInserted,
-                  #sweepExemptFor: sweepExemptFor,
+                  #authorInviteWarmFor: authorInviteWarmFor,
                 }),
               ),
             ),
@@ -1979,6 +1979,20 @@ class MockForwardEdgeRepositoryPort extends _i1.Mock
               })
             >
           >);
+
+  @override
+  _i3.Future<bool> recordCantHelp({
+    required String? beaconId,
+    required String? recipientId,
+  }) =>
+      (super.noSuchMethod(
+            Invocation.method(#recordCantHelp, [], {
+              #beaconId: beaconId,
+              #recipientId: recipientId,
+            }),
+            returnValue: _i3.Future<bool>.value(false),
+          )
+          as _i3.Future<bool>);
 }
 
 /// A class which mocks [InboxRepositoryPort].

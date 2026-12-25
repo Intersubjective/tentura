@@ -292,6 +292,7 @@ final class ForwardCase extends UseCaseBase {
   /// same transaction — the author is the one who has to find someone else.
   /// The note goes to the author's receipt and nowhere public. Only the
   /// first decline tells the author; re-saving the note does not repeat it.
+  /// An earlier private dismissal is no answer: declining after it does tell.
   ///
   /// Returns false when the Request never reached the viewer, their row is
   /// already a closed-before-you-answered tombstone, or they hold an active
@@ -326,13 +327,17 @@ final class ForwardCase extends UseCaseBase {
         )) {
           return false;
         }
+        final isNewAnswer = await _forwardEdgeRepository.recordCantHelp(
+          beaconId: beaconId,
+          recipientId: userId,
+        );
         await _inboxRepository.setStatus(
           userId: userId,
           beaconId: beaconId,
           status: _inboxRejected,
           rejectionMessage: note,
         );
-        if (previous != _inboxRejected) {
+        if (isNewAnswer) {
           await transaction.record(
             await _attentionIntents!.forwardDeclined(
               beaconId: beaconId,

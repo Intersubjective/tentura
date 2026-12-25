@@ -14,6 +14,7 @@ import 'package:tentura_server/domain/use_case/auth_case.dart';
 import 'package:tentura_server/env.dart';
 
 import '../support/disposable_pg_target.dart';
+import '../support/forward_contact_probe.dart';
 import '../support/hasura_pg_jwt_keys.dart';
 import '../support/isolated_hasura_session.dart';
 
@@ -239,6 +240,210 @@ mutation {
         ]);
       },
     );
+
+    group('A dismissed Request and its sender', () {
+      const sender = 'Uhinboxsender01';
+      const stranger = 'Uhinboxstrang01';
+      const edgeId = 'Fhinboxedge0001';
+
+      /// Everything role `user` may read of a forward edge, relations aside.
+      const readableEdgeFields = {
+        'id',
+        'beacon_id',
+        'context',
+        'sender_id',
+        'recipient_id',
+        'note',
+        'parent_edge_id',
+        'batch_id',
+        'created_at',
+        'recipient_rejected',
+        'recipient_rejection_message',
+        'cancelled_at',
+        'recipient_read_at',
+      };
+
+      String tokenOf(String user) => authCase.issueAccessToken(user).rawToken;
+
+      setUpAll(() async {
+        for (final id in [sender, stranger]) {
+          await writer.execute('''
+INSERT INTO public."user" (id, display_name, public_key)
+VALUES ('$id', '$id', 'pk-$id')
+''');
+        }
+      });
+
+      setUp(() async {
+        await writer.execute('DELETE FROM public.beacon_forward_edge');
+        await writer.execute('''
+INSERT INTO public.beacon_forward_edge (id, beacon_id, sender_id, recipient_id)
+VALUES ('$edgeId', '$_request', '$sender', '$_member')
+''');
+      });
+
+      Future<Map<String, dynamic>> runDocument(
+        String file,
+        Map<String, Object?> variables,
+      ) async {
+        final response = await _graphql(
+          hasura,
+          tokenOf(_member),
+          File(
+            '../client/lib/features/inbox/data/gql/$file',
+          ).readAsStringSync(),
+          variables: {'beaconId': _request, ...variables},
+        );
+        expect(response['errors'], isNull);
+        return response['data'] as Map<String, dynamic>;
+      }
+
+      Future<Map<String, dynamic>> readForwards(String user) => _graphql(
+        hasura,
+        tokenOf(user),
+        '''
+query {
+  beacon_forward_edge(where: {beacon_id: {_eq: "$_request"}}) {
+    ${readableEdgeFields.join(' ')} blocked_recipient_name
+  }
+  inbox_item(where: {beacon_id: {_eq: "$_request"}}) {
+    user_id status private_note
+  }
+}
+''',
+      );
+
+      for (final note in ['', 'Too far away']) {
+        test('dismissing ${note.isEmpty ? 'without' : 'with'} a note records '
+            'the contact as removed', () async {
+          final data = await runDocument('inbox_dismiss.graphql', {
+            'privateNote': note,
+          });
+
+          expect(data['update_inbox_item'], {'affected_rows': 1});
+          final contact = await readContact(writer, edgeId);
+          expect(contact.outcome, outcomeRemoved);
+          expect(contact.resolvedAt, isNotNull);
+          expect(contact.readAt, isNull);
+        });
+
+        test('rejecting through the older status mutation '
+            '${note.isEmpty ? 'without' : 'with'} a message names no action, '
+            'so it is a removal too', () async {
+          await runDocument('inbox_set_status.graphql', {
+            'status': _inboxRejected,
+            'rejectionMessage': note,
+          });
+
+          expect(
+            (await readContact(writer, edgeId)).outcome,
+            outcomeRemoved,
+          );
+        });
+      }
+
+      test(
+        'the sender gets the same answer for a removed Request and for one '
+        'that is not for its recipient; the recipient keeps their own row',
+        () async {
+          await runDocument('inbox_dismiss.graphql', {
+            'privateNote': 'Too far away',
+          });
+          expect((await readContact(writer, edgeId)).outcome, outcomeRemoved);
+          final removed = await readForwards(sender);
+          expect(removed['errors'], isNull);
+          final data = removed['data'] as Map;
+          expect(
+            ((data['beacon_forward_edge'] as List).single
+                as Map)['recipient_rejected'],
+            isTrue,
+          );
+          expect(data['inbox_item'], isEmpty);
+
+          await seedContactOutcome(writer, edgeId, outcomeNotForMe);
+
+          expect(await readForwards(sender), removed);
+          final own = await readForwards(_member);
+          expect((own['data'] as Map)['inbox_item'], [
+            {
+              'user_id': _member,
+              'status': _inboxRejected,
+              'private_note': 'Too far away',
+            },
+          ]);
+          final other = await readForwards(stranger);
+          expect(other['data'], {
+          'beacon_forward_edge': isEmpty,
+          'inbox_item': isEmpty,
+        });
+        },
+      );
+
+      test('nobody can read or filter by how a contact was resolved', () async {
+        await runDocument('inbox_dismiss.graphql', {'privateNote': ''});
+        expect((await readContact(writer, edgeId)).outcome, outcomeRemoved);
+        final columns = [
+          for (final row in await writer.execute(
+            'SELECT column_name FROM information_schema.columns '
+            "WHERE table_schema = 'public' "
+            "AND table_name = 'beacon_forward_edge'",
+          ))
+            row.single! as String,
+        ];
+        final hidden = columns.where((c) => !readableEdgeFields.contains(c));
+        expect(
+          hidden,
+          containsAll([
+            'contact_outcome',
+            'contact_resolved_at',
+            'contact_deadline_at',
+            'contact_sweep_exempt',
+          ]),
+        );
+        for (final user in [sender, _member, stranger]) {
+          for (final column in hidden) {
+            final byValue = '{$column: {_is_null: false}}';
+            final sorted = '{$column: asc}';
+            for (final query in [
+              'query { beacon_forward_edge { $column } }',
+              'query { beacon_forward_edge(where: $byValue) { id } }',
+              'query { beacon_forward_edge(order_by: $sorted) { id } }',
+            ]) {
+              final response = await _graphql(hasura, tokenOf(user), query);
+              expect(response['data'], isNull, reason: '$user: $query');
+              expect(
+                '${(response['errors'] as List).first}',
+                allOf(contains(column), contains('not found')),
+                reason: '$user: $query',
+              );
+            }
+          }
+        }
+      });
+
+      test("a sender's attempt to dismiss the recipient's row changes nothing, "
+          "the recipient's own dismissal does", () async {
+        final forged = await _graphql(hasura, tokenOf(sender), '''
+mutation {
+  update_inbox_item(
+    where: {user_id: {_eq: "$_member"}, beacon_id: {_eq: "$_request"}},
+    _set: {status: $_inboxRejected, private_note: "forged"}
+  ) { affected_rows }
+}
+''');
+        expect(forged['errors'], isNull);
+        expect((forged['data'] as Map)['update_inbox_item'], {
+          'affected_rows': 0,
+        });
+        expect(await storedStatus(_request), _inboxNeedsMe);
+        final untouched = await readContact(writer, edgeId);
+        expect(untouched.outcome, isNull);
+        expect(untouched.resolvedAt, isNull);
+
+        await runDocument('inbox_dismiss.graphql', {'privateNote': ''});
+        expect((await readContact(writer, edgeId)).outcome, outcomeRemoved);
+      });
+    });
   }, skip: dockerReachable ? false : 'Docker not available');
 }
 

@@ -84,6 +84,7 @@ import '../../support/admission_row_set.dart';
 import '../../support/disposable_pg_target.dart';
 import '../../support/fake_beacon_access_guard.dart';
 import '../../support/fake_beacon_child_create_port.dart';
+import '../../support/forward_contact_probe.dart';
 import '../../support/pg_test_public_keys.dart';
 import '../../support/user_erasure_test_stack.dart';
 import '../../support/mocks/invite_seed_prompt_repository_mock.dart';
@@ -928,6 +929,137 @@ VALUES ('BIai4repair01', '$_child', '$_author', '$_cold', 'Fai4repair001',
           AuthorInviteStatus.withdrawn.code,
         );
       });
+    });
+
+    group('an invitation is told apart from an ordinary forward', () {
+      setUp(() async {
+        await installForwardKindTimeline(writer);
+        await installContactOutcomeAudit(writer);
+        await clearContactOutcomeAudit(writer);
+      });
+
+      tearDown(() async => removeForwardKindTimeline(writer));
+
+      /// An ordinary forward by the Request author, made the way people do it.
+      Future<String> forwardedTo(String recipient) async {
+        await s.forwardCase.forward(
+          senderId: _author,
+          beaconId: _child,
+          recipientIds: [recipient],
+        );
+        return (await s.forwardEdges.findActiveEdge(
+          beaconId: _child,
+          senderId: _author,
+          recipientId: recipient,
+        ))!.id;
+      }
+
+      Future<List<Object?>> deliveryFields(String edgeId) async =>
+          (await writer.execute(
+            Sql.named(
+              'SELECT id, created_at, contact_deadline_at, batch_id, note, '
+              'parent_edge_id FROM public.beacon_forward_edge WHERE id = @id',
+            ),
+            parameters: {'id': edgeId},
+          )).single.toList();
+
+      for (final (label, invitee) in [('warm', _warm), ('cold', _cold)]) {
+        test('a new edge for a $label candidate is an invitation from its '
+            'insertion on, unlike an ordinary forward', () async {
+          final edgeId = (await _invite(
+            writer,
+            await invited(invitee),
+          )).forwardEdgeId!;
+          final ordinary = await forwardedTo(_helper);
+
+          expect(await forwardKindTimeline(writer, edgeId), [
+            ('edge', authorInvitation),
+            ('invite', authorInvitation),
+          ]);
+          expect(await forwardKind(writer, edgeId), authorInvitation);
+          expect(await forwardKindTimeline(writer, ordinary), [
+            ('edge', ordinaryForward),
+          ]);
+          expect(await forwardKind(writer, ordinary), ordinaryForward);
+        });
+
+        test('an ordinary forward reused to invite a $label candidate becomes '
+            'an invitation before the invite exists and keeps its delivery '
+            'fields', () async {
+          final edgeId = await forwardedTo(invitee);
+          expect(await forwardKind(writer, edgeId), ordinaryForward);
+          final before = await deliveryFields(edgeId);
+
+          final invite = await _invite(writer, await invited(invitee));
+
+          expect(invite.forwardEdgeId, edgeId);
+          expect(await forwardKindTimeline(writer, edgeId), [
+            ('edge', ordinaryForward),
+            ('invite', authorInvitation),
+          ]);
+          expect(await forwardKind(writer, edgeId), authorInvitation);
+          expect(await deliveryFields(edgeId), before);
+        });
+
+        for (final (origin, reused, removed) in [
+          ('a new edge', false, false),
+          ('a reused forward', true, false),
+          ('a reused forward they had removed', true, true),
+        ]) {
+          test("declining a $label invitation on $origin is can't help, never "
+              'a removal, and can be taken back', () async {
+            if (reused) {
+              final forwarded = await forwardedTo(invitee);
+              if (removed) {
+                await dismissPlainly(
+                  writer,
+                  userId: invitee,
+                  beaconId: _child,
+                );
+                expect(
+                  (await _contact(writer, forwarded)).outcome,
+                  outcomeRemoved,
+                );
+              }
+            }
+            final id = await invited(invitee);
+            final edgeId = (await _invite(writer, id)).forwardEdgeId!;
+            await clearContactOutcomeAudit(writer);
+
+            await s.invites.decline(actorUserId: invitee, inviteId: id);
+
+            expect((await _contact(writer, edgeId)).outcome, outcomeCantHelp);
+            expect(
+              await auditedOutcomes(writer, edgeId),
+              isNot(contains(outcomeRemoved)),
+            );
+            expect(
+              (await _receipts(
+                writer,
+                kind: 'authorInviteDeclined',
+              )).map((r) => (r.account, r.cleared)),
+              [(_author, false)],
+            );
+            final forwardDeclined = await writer.execute(
+              'SELECT account_id FROM public.notification_outbox '
+              "WHERE presentation_key = 'forward_declined'",
+            );
+            expect(forwardDeclined, isEmpty);
+
+            final reverted = await s.invites.revertDecline(
+              actorUserId: invitee,
+              inviteId: id,
+            );
+
+            expect(reverted.status, AuthorInviteStatus.pending);
+            expect(await _contact(writer, edgeId), (
+              outcome: null,
+              resolvedAt: null,
+            ));
+            expect(await _inboxStatus(writer, invitee), 0);
+          });
+        }
+      }
     });
 
     group('withdraw', () {
@@ -2043,6 +2175,7 @@ final class _Stack {
     required this.erasure,
     required this.sweep,
     required this.forwardEdges,
+    required this.forwardCase,
   });
 
   final MutatingUnitOfWork uow;
@@ -2056,6 +2189,7 @@ final class _Stack {
   final UserErasureCase erasure;
   final ContactResolutionSweepCase sweep;
   final ForwardEdgeRepository forwardEdges;
+  final ForwardCase forwardCase;
 
   /// An ordinary forward [sender] → [recipient] on the child; returns the
   /// edge id.
@@ -2191,6 +2325,7 @@ final class _Stack {
       uow: uow,
       beacons: beacons,
       forwardEdges: forwardEdges,
+      forwardCase: forwardCase,
       invites: invites,
       closure: closure,
       helpOffers: HelpOfferCase(

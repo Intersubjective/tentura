@@ -87,6 +87,12 @@ class _NoopForwardEdgeRepositoryPort implements ForwardEdgeRepositoryPort {
       _d.claimIgnoredContacts(limit: limit);
 
   @override
+  Future<bool> recordCantHelp({
+    required String beaconId,
+    required String recipientId,
+  }) => _d.recordCantHelp(beaconId: beaconId, recipientId: recipientId);
+
+  @override
   Future<void> create({
     required String beaconId,
     required String senderId,
@@ -115,7 +121,7 @@ class _NoopForwardEdgeRepositoryPort implements ForwardEdgeRepositoryPort {
     String? context,
     String? parentEdgeId,
     Future<void> Function()? onAfterEdgesInserted,
-    bool Function(String recipientId)? sweepExemptFor,
+    bool Function(String recipientId)? authorInviteWarmFor,
   }) => _d.createBatch(
     beaconId: beaconId,
     senderId: senderId,
@@ -125,7 +131,7 @@ class _NoopForwardEdgeRepositoryPort implements ForwardEdgeRepositoryPort {
     context: context,
     parentEdgeId: parentEdgeId,
     onAfterEdgesInserted: onAfterEdgesInserted,
-    sweepExemptFor: sweepExemptFor,
+    authorInviteWarmFor: authorInviteWarmFor,
   );
 
   @override

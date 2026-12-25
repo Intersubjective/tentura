@@ -1163,6 +1163,11 @@ WHERE id = $1 AND kind = 1 AND status = 0''',
     required String beaconId,
     required String userId,
   }) async {
+    // Before the status, which alone means a plain dismissal.
+    await _database.customStatement(
+      r'SELECT public.contact_record_cant_help($1, $2)',
+      [beaconId, userId],
+    );
     await _database.customStatement(
       r'UPDATE public.inbox_item SET status = 2 '
       r'WHERE beacon_id = $1 AND user_id = $2',

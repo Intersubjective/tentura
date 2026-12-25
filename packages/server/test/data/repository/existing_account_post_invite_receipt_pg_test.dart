@@ -14,6 +14,7 @@ import 'package:tentura_server/domain/use_case/invitation_case.dart';
 import 'package:tentura_server/env.dart';
 
 import '../../support/disposable_pg_target.dart';
+import '../../support/forward_contact_probe.dart';
 import '../../support/pg_test_public_keys.dart';
 
 const _alice = 'Uexistingali01';
@@ -289,6 +290,92 @@ WHERE beacon_id = @beacon AND sender_id = @bob
           expect(remainingEdges.map((row) => row.single), [
             edges.single.single,
           ]);
+        },
+      );
+    }
+  });
+
+  group('Existing account Request invite', () {
+    for (final alreadyForwarded in [false, true]) {
+      test(
+        alreadyForwarded
+            ? 'keeps an earlier forward without a new receipt, and dismissing '
+                  'the Request records it as removed'
+            : 'is an ordinary forward, and dismissing the Request records it '
+                  'as removed',
+        () async {
+          final request = await getIt<BeaconRepositoryPort>().createBeacon(
+            authorId: _alice,
+            title: 'Move the piano',
+            description: 'Saturday',
+          );
+          await getIt<ForwardCase>().forward(
+            senderId: _alice,
+            beaconId: request.id,
+            recipientIds: [_bob],
+          );
+          Future<List<Object?>> edges() async => (await writer.execute(
+            Sql.named('''
+SELECT id FROM public.beacon_forward_edge
+WHERE beacon_id = @beacon AND sender_id = @bob AND recipient_id = @invitee
+  AND cancelled_at IS NULL
+'''),
+            parameters: {
+              'beacon': request.id,
+              'bob': _bob,
+              'invitee': _invitee,
+            },
+          )).map((row) => row.single).toList();
+          if (alreadyForwarded) {
+            await writer.execute(
+              Sql.named('''
+INSERT INTO public.beacon_forward_edge
+  (beacon_id, sender_id, recipient_id, parent_edge_id)
+SELECT @beacon, @bob, @invitee, id
+FROM public.beacon_forward_edge
+WHERE beacon_id = @beacon AND sender_id = @alice AND recipient_id = @bob
+'''),
+              parameters: {
+                'beacon': request.id,
+                'alice': _alice,
+                'bob': _bob,
+                'invitee': _invitee,
+              },
+            );
+          }
+          final before = await edges();
+          expect(before, hasLength(alreadyForwarded ? 1 : 0));
+
+          final invitations = getIt<InvitationCase>();
+          final invitation = await invitations.create(
+            userId: _bob,
+            addresseeName: 'Invitee',
+            beaconId: request.id,
+          );
+          expect(
+            await invitations.acceptAsExisting(
+              code: invitation.id,
+              userId: _invitee,
+            ),
+            InviteAcceptance.accepted,
+          );
+
+          final after = await edges();
+          expect(after, hasLength(1));
+          if (alreadyForwarded) expect(after, before);
+          if (alreadyForwarded) {
+            expect(await receivedPosts(request.id, _invitee), isEmpty);
+          }
+          final edgeId = after.single! as String;
+          await installForwardKindProbe(writer);
+          expect(await forwardKind(writer, edgeId), ordinaryForward);
+
+          await dismissPlainly(
+            writer,
+            userId: _invitee,
+            beaconId: request.id,
+          );
+          expect((await readContact(writer, edgeId)).outcome, outcomeRemoved);
         },
       );
     }
