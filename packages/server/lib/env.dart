@@ -123,6 +123,8 @@ class Env {
     // Search by meaning
     bool? semanticSearchEnabled,
     Duration? semanticSearchTimeout,
+    String? semanticHealthToken,
+    Duration? searchIndexRetryDelay,
     String? encoderLibrary,
     String? encoderDirectory,
 
@@ -265,6 +267,13 @@ class Env {
            semanticSearchTimeout ??
            Duration(
              milliseconds: _envInt('SEMANTIC_SEARCH_TIMEOUT_MS') ?? 500,
+           ),
+       semanticHealthToken =
+           semanticHealthToken ?? _env['SEMANTIC_HEALTH_TOKEN'] ?? '',
+       searchIndexRetryDelay =
+           searchIndexRetryDelay ??
+           Duration(
+             milliseconds: _envInt('SEARCH_INDEX_RETRY_DELAY_MS') ?? 60000,
            ),
        encoderLibrary = encoderLibrary ?? _env['TENTURA_ENCODER_LIBRARY'] ?? '',
        encoderDirectory = encoderDirectory ?? _env['TENTURA_ENCODER_DIR'] ?? '',
@@ -633,6 +642,12 @@ class Env {
 
   /// How long one query may wait for its vector.
   final Duration semanticSearchTimeout;
+
+  /// The operator's bearer token for `/health/semantic`. Empty: no such route.
+  final String semanticHealthToken;
+
+  /// How long a text that the encoder failed on waits for its second attempt.
+  final Duration searchIndexRetryDelay;
 
   /// Path of the native encoder's shared library.
   final String encoderLibrary;

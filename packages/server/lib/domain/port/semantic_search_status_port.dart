@@ -6,7 +6,8 @@ enum SemanticSearchState {
   /// Switched on, but the encoder is still loading (or already stopping).
   unavailable,
 
-  /// The encoder failed to load or ended; it stays so until a restart.
+  /// The encoder failed to load, ended, or is kept off after repeated crashes;
+  /// it stays so until a restart.
   degraded,
   ready,
 }

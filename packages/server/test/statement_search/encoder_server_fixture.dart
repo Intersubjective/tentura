@@ -92,7 +92,9 @@ final class EncoderServer {
   final _ports = <String, int>{};
   final _stopped = <String>{};
   var _taskWorkerStarted = false;
-  var _lastId = 0;
+
+  /// Never repeated: servers that follow each other share their answer files.
+  static var _lastId = 0;
   late final Future<void> _drained;
 
   String get output => _output.toString();
@@ -124,6 +126,29 @@ final class EncoderServer {
   }) async {
     final directory = await Directory.systemTemp.createTemp('encoder_server_');
     addTearDown(() => directory.delete(recursive: true));
+    final server = await launch(
+      command,
+      target,
+      directory: directory,
+      settings: settings,
+      library: library,
+      switches: switches,
+    );
+    await server.awaitServing();
+    return server;
+  }
+
+  /// Starts the process and returns at once: it may end before it serves.
+  /// Servers that share [directory] share its switches and events.
+  static Future<EncoderServer> launch(
+    List<String> command,
+    DisposablePgTarget target, {
+    required Directory directory,
+    Map<String, String> settings = const {},
+    String? library,
+    List<String> switches = const [],
+    String? workingDirectory,
+  }) async {
     for (final name in switches) {
       File('${directory.path}/$name').createSync();
     }
@@ -131,6 +156,7 @@ final class EncoderServer {
     final process = await Process.start(
       command.first,
       command.sublist(1),
+      workingDirectory: workingDirectory,
       includeParentEnvironment: false,
       environment: {
         'PROBE_DIR': directory.path,
@@ -160,22 +186,25 @@ final class EncoderServer {
       await process.exitCode;
       await server._drained;
     });
+    return server;
+  }
+
+  Future<void> awaitServing() async {
     int? exited;
     unawaited(process.exitCode.then((code) => exited = code));
     await eventually(
       () {
         if (exited != null) {
-          fail('The server exited with $exited.\n${server.output}');
+          fail('The server exited with $exited.\n$output');
         }
         final serving =
-            server._ports.length == webWorkers.length &&
-            server._taskWorkerStarted &&
-            server._handlesSigterm;
+            _ports.length == webWorkers.length &&
+            _taskWorkerStarted &&
+            _handlesSigterm;
         return serving ? true : null;
       },
-      () => 'The workers never started.\n${server.output}',
+      () => 'The workers never started.\n$output',
     );
-    return server;
   }
 
   bool get _handlesSigterm {
@@ -266,13 +295,44 @@ final class EncoderServer {
       ((await native('fixture_vector', text: text))! as List<Object?>)
           .cast<double>();
 
-  Future<({int status, String body})> get(String worker, String path) async {
+  Future<({int status, String body})> get(
+    String worker,
+    String path, {
+    String? bearer,
+  }) => _http('GET', worker, path, bearer: bearer);
+
+  Future<({int status, String body})> post(
+    String worker,
+    String path,
+    Object? body, {
+    String? bearer,
+  }) => _http('POST', worker, path, bearer: bearer, body: jsonEncode(body));
+
+  Future<({int status, String body})> _http(
+    String method,
+    String worker,
+    String path, {
+    String? bearer,
+    String? body,
+  }) async {
     final client = HttpClient();
     try {
-      final request = await client.get('127.0.0.1', _ports[worker]!, path);
+      final request = await client.open(
+        method,
+        '127.0.0.1',
+        _ports[worker]!,
+        path,
+      );
+      if (bearer != null) {
+        request.headers.set('authorization', 'Bearer $bearer');
+      }
+      if (body != null) {
+        request.headers.contentType = ContentType.json;
+        request.write(body);
+      }
       final response = await request.close();
-      final body = await utf8.decoder.bind(response).join();
-      return (status: response.statusCode, body: body);
+      final answer = await utf8.decoder.bind(response).join();
+      return (status: response.statusCode, body: answer);
     } finally {
       client.close(force: true);
     }
@@ -353,6 +413,16 @@ final class EncoderServer {
   /// Files mapped into the server, which include every opened library.
   String get mappedFiles =>
       File('/proc/${process.pid}/maps').readAsStringSync();
+
+  /// The exit code of a process that ends by itself, negative for a signal.
+  Future<int> get ended async {
+    final code = await process.exitCode.timeout(
+      _patience ~/ 2,
+      onTimeout: () => fail('The server did not end.\n$output'),
+    );
+    await _drained;
+    return code;
+  }
 
   void terminate() => expect(process.kill(), isTrue);
 

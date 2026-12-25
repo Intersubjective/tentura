@@ -1,8 +1,12 @@
 import 'dart:convert';
 import 'dart:ffi';
+import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
 
+import 'package:tentura_server/data/service/native_crash_output.dart';
+import 'package:tentura_server/domain/port/index_encoder_port.dart';
 import 'package:tentura_server/domain/port/query_encoder_port.dart';
 import 'package:tentura_server/env.dart';
 
@@ -10,7 +14,17 @@ import 'package:tentura_server/env.dart';
 const _abiVersion = 1;
 const _ok = 0;
 const _notReady = 1;
-const _interactiveQuery = 1;
+const _invalidArgument = 6;
+const _internalError = 8;
+
+enum _Kind {
+  query(1),
+  passage(2);
+
+  const _Kind(this.code);
+
+  final int code;
+}
 
 /// Requests that may wait in the library, and how many of those places are
 /// kept for queries when indexing uses the encoder too.
@@ -124,8 +138,19 @@ final class _Library {
 ///
 /// Loading blocks the calling isolate until the model is ready, so it belongs
 /// in an isolate of its own. The other calls return at once.
-final class NativeQueryEncoder extends QueryEncoderPort {
-  NativeQueryEncoder._(this._session) : super(_session.encode);
+final class NativeQueryEncoder extends QueryEncoderPort
+    implements IndexEncoderPort {
+  NativeQueryEncoder._(this._session, Duration timeout)
+    : super(
+        (query) async => switch (await _session.encode(
+          _Kind.query,
+          query,
+          timeout: timeout,
+        )) {
+          IndexEncoded(:final vector) => QueryEncoded(vector),
+          _ => const QueryEncodingUnavailable(),
+        },
+      );
 
   final _Session _session;
 
@@ -138,23 +163,38 @@ final class NativeQueryEncoder extends QueryEncoderPort {
         'TENTURA_ENCODER_LIBRARY and TENTURA_ENCODER_DIR must both be set',
       );
     }
+    silenceNativeCrashes();
     return NativeQueryEncoder._(
       _Session.open(
         _Library(DynamicLibrary.open(library)),
         bundle,
-        env.semanticSearchTimeout,
       ),
+      env.semanticSearchTimeout,
     );
   }
+
+  @override
+  Future<IndexEncoding> encodePassage(String text) =>
+      _session.encode(_Kind.passage, text);
+
+  @override
+  Future<IndexEncoding> encodeBackground(String text) =>
+      _session.encode(_Kind.query, text);
+
+  /// Whether the library is idle when nobody waits for it.
+  bool get isSettled => _session.lastAbandoned == null;
+
+  /// Lets nobody wait any longer; what waits now is refused.
+  void abandon() => _session.isAbandoned = true;
 
   /// Finishes the running request and joins the library's thread.
   void close() => _session.close();
 }
 
 final class _Session {
-  _Session._(this._library, this._handle, this._timeout);
+  _Session._(this._library, this._handle);
 
-  factory _Session.open(_Library library, String bundle, Duration timeout) {
+  factory _Session.open(_Library library, String bundle) {
     final version = library.abiVersion();
     if (version != _abiVersion) {
       throw StateError(
@@ -174,59 +214,72 @@ final class _Session {
       if (status != _ok) {
         throw StateError('The encoder library refused to open: $status');
       }
-      return _Session._(library, handle.value, timeout);
+      return _Session._(library, handle.value);
     });
   }
 
   final _Library _library;
   final int _handle;
 
-  /// After this nobody waits for a result, and the library may drop it.
-  final Duration _timeout;
+  bool isAbandoned = false;
 
-  Future<QueryEncoding> encode(String query) async {
-    final request = _enqueue(query);
-    if (request == null) return const QueryEncodingUnavailable();
+  /// The newest request that nobody waits for any more though it may still be
+  /// running. The library runs one request at a time, so the end of a newer one
+  /// shows that it is not.
+  int? lastAbandoned;
+
+  /// After [timeout] nobody waits for a result, and the library may drop it.
+  Future<IndexEncoding> encode(
+    _Kind kind,
+    String content, {
+    Duration? timeout,
+  }) async {
+    final (accepted, request) = _enqueue(kind, content);
+    if (accepted != _ok) return _notEncoded(accepted);
     final waited = Stopwatch()..start();
     while (true) {
       final (status, vector) = _collect(request);
-      if (vector != null) return QueryEncoded(vector);
-      if (status != _notReady) return const QueryEncodingUnavailable();
-      if (waited.elapsed >= _timeout) {
+      if (status != _notReady) {
+        if (lastAbandoned case final abandoned? when request > abandoned) {
+          lastAbandoned = null;
+        }
+        return vector == null ? _notEncoded(status) : IndexEncoded(vector);
+      }
+      if (isAbandoned || (timeout != null && waited.elapsed >= timeout)) {
         // A cancelled request keeps its ID until it is collected.
         _library.cancel(_handle, request);
         _collect(request);
-        return const QueryEncodingUnavailable();
+        lastAbandoned = max(lastAbandoned ?? 0, request);
+        return const IndexEncodingRefused();
       }
       await Future<void>.delayed(_pollInterval);
     }
   }
 
-  /// The request ID, or null when the library does not take the query.
-  int? _enqueue(String query) => using((arena) {
-    final (data, length) = _utf8(arena, query);
+  static IndexEncoding _notEncoded(int status) => switch (status) {
+    _invalidArgument || _internalError => const IndexEncodingFailed(),
+    _ => const IndexEncodingRefused(),
+  };
+
+  /// The status, and the request ID if that is [_ok].
+  (int, int) _enqueue(_Kind kind, String content) => using((arena) {
+    final (data, length) = _utf8(arena, content);
     final text = arena<_Text>();
     text.ref
       ..data = data
       ..length = length;
     final request = arena<Uint64>();
-    final status = _library.enqueue(
-      _handle,
-      _interactiveQuery,
-      text,
-      1,
-      request,
-    );
-    return status == _ok ? request.value : null;
+    final status = _library.enqueue(_handle, kind.code, text, 1, request);
+    return (status, request.value);
   });
 
   /// The vector is copied, so nothing of the library's memory gets out.
-  (int, List<double>?) _collect(int request) => using((arena) {
+  (int, Float32List?) _collect(int request) => using((arena) {
     final result = arena<Pointer<_Vectors>>();
     final status = _library.collect(_handle, request, result);
     if (status != _ok) return (status, null);
     final vectors = result.value;
-    final vector = List.of(
+    final vector = Float32List.fromList(
       vectors.ref.values.asTypedList(vectors.ref.dimension),
     );
     _library.release(vectors);

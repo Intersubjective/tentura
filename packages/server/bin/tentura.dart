@@ -6,6 +6,7 @@ import 'package:tentura_server/env.dart';
 
 import 'utils/issue_jwt.dart';
 import 'utils/convert_images.dart';
+import 'utils/semantic_recovery.dart';
 
 Future<void> main(List<String> args) async {
   switch (args.firstOrNull) {
@@ -25,6 +26,9 @@ Future<void> main(List<String> args) async {
 
     case 'convert_images':
       await convertImages();
+
+    case 'semantic_recovery':
+      exit(await recoverSemanticSearch(args.sublist(1)));
   }
   exit(0);
 }

@@ -264,6 +264,52 @@ docker stats --no-stream meritrank
 docker compose -f compose.prod.yaml -f compose.override.yaml logs --tail=100 meritrank
 ```
 
+### Semantic search: health, crashes and recovery
+
+With `SEMANTIC_SEARCH_ENABLED=true` the server loads a native encoder, which
+can end the whole process. Compose then restarts it (`unless-stopped`):
+
+- A text that was being indexed at the time is quarantined and not tried again.
+  So is a text that the encoder failed on three times. Editing it queues the new
+  revision.
+- After two crashes within ten minutes the server starts in safe mode: the
+  encoder is not loaded, whatever the number of restarts. `/health` reports
+  `semantic.state: "degraded"`; everything else, keyword search included, works.
+
+`GET /health` shows only `semantic.state`. For the operator, set
+`SEMANTIC_HEALTH_TOKEN` in the `tentura` service environment (without it the
+route does not exist):
+
+```bash
+docker compose -f compose.prod.yaml exec tentura sh -c \
+  'curl -fsS -H "Authorization: Bearer $SEMANTIC_HEALTH_TOKEN" http://127.0.0.1:2080/health/semantic'
+# {"state":"ready","safeMode":false,"queuedJobs":0,"quarantinedRevisions":1,"recentCrashes":1}
+```
+
+To end safe mode and forget the counted crashes, then load the encoder again:
+
+```bash
+docker compose -f compose.prod.yaml exec tentura /tentura semantic_recovery
+docker compose -f compose.prod.yaml restart tentura
+```
+
+To also give a quarantined text another chance, name its source as
+`statement:<id>`, `request:<id>` or `post:<id>`. A new crash quarantines it
+again. A quarantined text also holds up the switch to a new model, until it is
+edited, withdrawn or released.
+
+```sql
+SELECT source_type, source_id FROM search_index_job WHERE state = 'quarantined';
+```
+
+```bash
+docker compose -f compose.prod.yaml exec tentura \
+  /tentura semantic_recovery --release statement:<id>
+```
+
+While the encoder is loaded the server writes no core files and discards its
+stderr, because both could contain what people wrote. Its log is on stdout.
+
 ### Query observability with pg_stat_statements
 
 The prod `postgres` service preloads `pg_stat_statements` and `auto_explain`

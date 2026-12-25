@@ -236,6 +236,7 @@ part 'm0421.dart';
 part 'm0422.dart';
 part 'm0423.dart';
 part 'm0424.dart';
+part 'm0425.dart';
 
 /// `m0193` is a squashed baseline, not an ordinary migration: it is a generated
 /// `pg_dump` of the schema that `m0001`…`m0192` (plus the out-of-band `0161a`
@@ -493,6 +494,7 @@ final _allMigrations = <Migration>[
   m0422,
   m0423,
   m0424,
+  m0425,
 ];
 
 /// Test inventory in the exact order passed to migrant.

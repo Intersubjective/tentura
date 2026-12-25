@@ -1,4 +1,5 @@
 import 'package:drift/drift.dart';
+import 'package:drift_postgres/drift_postgres.dart';
 
 /// Model and background pairs. SQL keeps at most one per state.
 class SearchIndexGenerations extends Table {
@@ -38,6 +39,13 @@ mixin _SourceInGeneration on Table {
 
 /// Unfinished work only: completing a job replaces it with its vector.
 class SearchIndexJobs extends Table with _SourceInGeneration {
+  late final state = text().withDefault(const Constant('queued'))();
+  late final runId = integer().nullable()();
+  late final attempts = integer().withDefault(const Constant(0))();
+  late final availableAt = customType(
+    PgTypes.timestampWithTimezone,
+  ).withDefault(now())();
+
   @override
   String get tableName => 'search_index_job';
 }
@@ -51,4 +59,39 @@ class SearchIndexVectors extends Table with _SourceInGeneration {
 
   @override
   String get tableName => 'search_index_vector';
+}
+
+/// Server processes that have the native encoder. SQL numbers them and
+/// recognises a crashed one.
+class SemanticEncoderRuns extends Table {
+  late final id = integer().autoIncrement()();
+  late final nativeSince = customType(
+    PgTypes.timestampWithTimezone,
+  ).nullable()();
+
+  @override
+  String get tableName => 'semantic_encoder_run';
+}
+
+/// Recent native crashes: only that they happened, and when.
+class SemanticEncoderCrashes extends Table {
+  late final id = integer().autoIncrement()();
+  late final crashedAt = customType(PgTypes.timestampWithTimezone)();
+
+  @override
+  String get tableName => 'semantic_encoder_crash';
+}
+
+/// At most one row, and the encoder stays off while it exists.
+class SemanticSafeModes extends Table {
+  late final id = boolean().withDefault(const Constant(true))();
+  late final since = customType(
+    PgTypes.timestampWithTimezone,
+  ).withDefault(now())();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+
+  @override
+  String get tableName => 'semantic_safe_mode';
 }

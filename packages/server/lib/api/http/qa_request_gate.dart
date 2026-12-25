@@ -11,14 +11,22 @@ bool isQaRequestAllowed(Request request, Env env) {
   }
   final expected = env.qaAuthToken;
   final queryToken = request.url.queryParameters['_qa_token'];
-  final authorization = request.headers['authorization'] ?? '';
-  final bearerToken = authorization.toLowerCase().startsWith('bearer ')
-      ? authorization.substring(7).trim()
-      : null;
   // Evaluate both so the time taken does not depend on which one matched.
   final queryMatches = _constantTimeEquals(queryToken, expected);
-  final bearerMatches = _constantTimeEquals(bearerToken, expected);
+  final bearerMatches = hasBearerToken(request, expected);
   return queryMatches || bearerMatches;
+}
+
+/// Whether [request] carries `Authorization: Bearer` with [expected], which
+/// must not be empty.
+bool hasBearerToken(Request request, String expected) {
+  final authorization = request.headers['authorization'] ?? '';
+  return _constantTimeEquals(
+    authorization.toLowerCase().startsWith('bearer ')
+        ? authorization.substring(7).trim()
+        : null,
+    expected,
+  );
 }
 
 bool _constantTimeEquals(String? candidate, String expected) {

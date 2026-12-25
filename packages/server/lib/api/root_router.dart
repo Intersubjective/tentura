@@ -39,6 +39,7 @@ import 'package:tentura_server/data/repository/candidate_familiarity_repository.
 import 'package:tentura_server/data/repository/dev_participant_blocked_repository.dart';
 import 'package:tentura_server/data/repository/dev_request_deadline_repository.dart';
 import 'package:tentura_server/data/repository/notification_outbox_repository.dart';
+import 'package:tentura_server/data/repository/semantic_health_repository.dart';
 import 'package:tentura_server/data/service/email/qa_email_sink.dart';
 import 'package:tentura_server/data/service/guarded_fetcher.dart';
 import 'package:tentura_server/domain/notification/notification_identity.dart';
@@ -62,6 +63,7 @@ import 'package:tentura_server/domain/port/oauth_rate_limiter_port.dart';
 import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
 import 'package:tentura_server/domain/port/private_avatar_repository_port.dart';
 import 'package:tentura_server/domain/port/remote_storage_port.dart';
+import 'package:tentura_server/domain/port/semantic_search_status_port.dart';
 import 'package:tentura_server/domain/port/email_discoverability_port.dart';
 import 'package:tentura_server/domain/port/room_baton_repository_port.dart';
 import 'package:tentura_server/domain/port/user_contact_repository_port.dart';
@@ -195,6 +197,7 @@ import 'controllers/qa_send_fcm_controller.dart';
 import 'controllers/private_avatar_download_controller.dart';
 import 'controllers/push_action_controller.dart';
 import 'controllers/room_attachment_download_controller.dart';
+import 'controllers/semantic_health_controller.dart';
 import 'controllers/session_controller.dart';
 import 'http/client_ip_resolver.dart';
 import 'http/dev_login_path.dart';
@@ -568,6 +571,17 @@ class RootRouter {
         _accountProfileController.patch,
         use: _authMiddleware.extractJwtOrSessionClaims,
       );
+
+    if (_env.semanticHealthToken.isNotEmpty) {
+      router.get(
+        SemanticHealthController.path,
+        SemanticHealthController(
+          _env,
+          SemanticHealthRepository(GetIt.I<TenturaDb>()).read,
+          GetIt.I<SemanticSearchStatusPort>(),
+        ).handler,
+      );
+    }
 
     if (_env.isQaAuthEnabled) {
       router

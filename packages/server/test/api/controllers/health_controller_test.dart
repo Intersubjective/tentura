@@ -27,6 +27,7 @@ import 'package:shelf_plus/shelf_plus.dart';
 import 'package:test/test.dart';
 
 import 'package:tentura_server/api/controllers/health_controller.dart';
+import 'package:tentura_server/api/controllers/semantic_health_controller.dart';
 import 'package:tentura_server/domain/entity/meritrank_status.dart';
 import 'package:tentura_server/domain/port/meritrank_status_port.dart';
 import 'package:tentura_server/domain/port/semantic_search_status_port.dart';
@@ -229,7 +230,8 @@ void main() {
       test('reports $name beside an unchanged liveness answer', () async {
         final body = await _health(_status(), semantic: state);
         expect(body['status'], 'ok');
-        expect(body['semantic'], containsPair('state', name));
+        // Numbers and safe mode are for the operator's route only.
+        expect(body['semantic'], {'state': name});
         expect(body['meritrank'], {
           'available': true,
           'walksCacheSize': 300,
@@ -239,6 +241,56 @@ void main() {
           'snapshotBudgetBytes': 256 * _mib,
           'snapshotPressure': false,
         });
+      });
+    }
+  });
+
+  group('semantic health of the operator', () {
+    const token = 'operator-token-0123456789';
+
+    Future<Response> ask(Map<String, String> headers) =>
+        SemanticHealthController(
+          Env(semanticHealthToken: token),
+          () async => (
+            safeMode: true,
+            queuedJobs: 41,
+            quarantinedRevisions: 42,
+            recentCrashes: 43,
+          ),
+          const _FakeSemanticSearchStatus(SemanticSearchState.degraded),
+        ).handler(
+          Request(
+            'GET',
+            Uri.parse('http://localhost/health/semantic'),
+            headers: headers,
+          ),
+        );
+
+    test('tells the numbers to the holder of the token', () async {
+      final response = await ask({'Authorization': 'Bearer $token'});
+      expect(response.statusCode, 200);
+      expect(jsonDecode(await response.readAsString()), {
+        'state': 'degraded',
+        'safeMode': true,
+        'queuedJobs': 41,
+        'quarantinedRevisions': 42,
+        'recentCrashes': 43,
+      });
+    });
+
+    for (final (name, headers) in [
+      ('no token', <String, String>{}),
+      ('an empty token', {'Authorization': 'Bearer '}),
+      ('a wrong token', {'Authorization': 'Bearer ${token}0'}),
+      ('another scheme', {'Authorization': 'Basic $token'}),
+    ]) {
+      test('answers 401 without any value to $name', () async {
+        final response = await ask(headers);
+        expect(response.statusCode, 401);
+        final body = await response.readAsString();
+        for (final value in ['degraded', 'true', '41', '42', '43']) {
+          expect(body, isNot(contains(value)));
+        }
       });
     }
   });
