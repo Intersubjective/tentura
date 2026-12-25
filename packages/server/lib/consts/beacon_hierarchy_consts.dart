@@ -38,8 +38,9 @@ abstract final class BeaconRoomSystemMessageKind {
   /// (smallint statuses, `BeaconLifecycleChangeReason`).
   static const statusChanged = 7;
 
-  /// #528: someone changed the Request's next step or title. Author is the
-  /// actor; payload `{version: 1, field, from, to}` (`RequestEditField`).
+  /// #528: someone changed the Request's next step, title or schedule. Author
+  /// is the actor; payload `{version: 1, field, from, to}` (`RequestEditField`),
+  /// or the new dates under `BeaconRoomSemanticMarker.scheduleChanged`.
   /// A run of edits of one field by one person coalesces into one line
   /// ([kRequestEditLineCoalesceWindow]).
   static const requestEdited = 8;

@@ -22,6 +22,7 @@ to at most three channels. Each event declares which channels it uses; nothing e
 | Status change | kind 7 `statusChanged` | 16 `beaconLifecycleChanged` | `requestStatusChanged` | `recordBeaconStatusTransition` |
 | Next step edited | kind 8 `requestEdited`, `field: nextStep` (coalesced) | 26 `requestEdited` | `coordinationChanged` (existing, noisy) | `BeaconRoomCase.updateRoomNowLine` → `RequestChangeLogPort` |
 | Title edited | kind 8 `requestEdited`, `field: title` (coalesced) | 26 `requestEdited` | — | `BeaconCase.update` → `RequestChangeLogPort` |
+| Schedule changed or removed (#1316) | kind 8 `requestEdited` + marker 21 `scheduleChanged`, `field: schedule` (coalesced) | — | `deadlineChanged` → committed helpers, when the deadline itself changed | `BeaconCase.update` → `RequestChangeLogPort` |
 | Admitted helper withdrew | marker 18 `participantLeft` | 25 `participantLeft` | `helpWithdrawn` → author, stewards | `HelpOfferCase.withdraw` |
 | Pending offer withdrawn | — (never in the room) | — | `helpWithdrawn` → author, stewards | `HelpOfferCase.withdraw` |
 | Recipient: "Can't help" | — (private) | — | `forwardDeclined` → author only | `ForwardCase.cantHelp` (`beaconCantHelp`) |
@@ -34,6 +35,9 @@ to at most three channels. Each event declares which channels it uses; nothing e
 - **Edits coalesce.** One person's run of edits of one field is one line: while their line is still the newest
   General message and younger than 10 minutes (`kRequestEditLineCoalesceWindow`), the next edit updates it
   (`to`, `edits`, and moves it to now) instead of adding a line. The log keeps every edit.
+- **Schedule lines** are written only when `startAt`, `endAt` or `deadlineDate` of a published Request really
+  changed. Draft edits, publication, extending the Final check and the dev-only deadline tool write none. Like
+  every edit line they do not count as unread and do not bump activity.
 - **Optional updates, not obligations.** `helpWithdrawn` and `forwardDeclined` are optional updates on the
   author's Requests card (dot, ×, cleared on open). A withdrawal also supersedes the author's
   `helpOfferSubmitted` obligation — the update is what keeps that number from "falling on its own"
@@ -49,6 +53,9 @@ to at most three channels. Each event declares which channels it uses; nothing e
 ## Payloads
 
 - `requestEdited` line: `{version: 1, field: "nextStep"|"title", from, to, edits?}`, author = actor.
+- `scheduleChanged` line: `{version: 1, field: "schedule", startAt, endAt, deadlineDate, edits?}`, the schedule
+  **after** the change: instants in UTC ISO 8601, `deadlineDate` as `YYYY-MM-DD` (the day the author picked, shown
+  instead of `endAt`). All three null = the schedule was removed.
 - `requestEdited` activity event: `diff {field, from, to}`.
 - `helpWithdrawn` receipt payload: `withdrawReason` (a known key, gated like the excerpt), `leftDiscussion`, `nextStepMentionsActor`, `excerpt` (note);
   destination `beacon_people_offer` → the person.

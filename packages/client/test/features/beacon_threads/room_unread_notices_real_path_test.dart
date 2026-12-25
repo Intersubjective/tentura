@@ -19,11 +19,14 @@ import 'package:tentura/features/beacon_threads/ui/widget/room_unread_divider.da
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/presence_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/util/schedule_date_format.dart';
 
 import '../../support/phone_surface.dart';
 import 'room_cubit_fakes.dart';
 import 'support/room_body_harness.dart';
 import 'support/room_hint_wire_harness.dart';
+import 'support/room_system_line_finder.dart';
+import 'support/schedule_line_wire.dart';
 
 final _anchor = DateTime.utc(2026, 10, 21, 9);
 
@@ -425,6 +428,75 @@ void main() {
         expect(
           (cubit.state.unreadBandCount, cubit.state.unreadBandMessageId),
           (0, null),
+        );
+      },
+    );
+  }
+
+  for (final withMessage in [false, true]) {
+    testWidgets(
+      'RU phone Discussion shows a new deadline ${withMessage ? 'above the divider of a later message' : 'without a new messages divider'}',
+      (tester) async {
+        final server = RoomHintWireServer()
+          ..messageRows = [
+            {
+              ...roomHintWireMessageRow(
+                id: 'notice',
+                authorId: 'Uhelper000001',
+                authorTitle: 'Омар',
+                createdAt: _anchor
+                    .add(const Duration(minutes: 1))
+                    .toIso8601String(),
+              ),
+              'semanticMarker': scheduleLineMarker,
+              'systemMessageKind': scheduleLineKind,
+              'systemPayloadJson': jsonEncode(
+                scheduleLinePayload(
+                  endAt: DateTime.utc(2027, 9, 11, 21, 59, 59),
+                  deadlineDate: '2027-09-12',
+                ),
+              ),
+            },
+            if (withMessage)
+              roomHintWireMessageRow(
+                id: 'message',
+                authorId: 'Upeer0000001',
+                authorTitle: 'Анна',
+                body: 'Я помогу',
+                createdAt: _anchor
+                    .add(const Duration(minutes: 2))
+                    .toIso8601String(),
+              ),
+          ];
+        final cubit = await _openRoom(tester, server);
+        final day = formatScheduleDate(
+          DateTime.utc(2027, 9, 12),
+          localeName: 'ru',
+          now: DateTime.now(),
+          dateOnly: true,
+        );
+        expect(
+          find.descendant(
+            of: roomSystemLine,
+            matching: find.text('Омар: новый срок — $day'),
+          ),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+        if (withMessage) {
+          _expectDividerAfterNotice(tester, 'message');
+        } else {
+          expect(find.byType(RoomUnreadDivider), findsNothing);
+        }
+        expect(
+          (
+            cubit.state.unreadCount,
+            cubit.state.unreadBandCount,
+            cubit.state.unreadBandMessageId,
+          ),
+          // The room opens at the bottom, which reads it: the live count is
+          // back at 0 and the band keeps what was unread on arrival.
+          withMessage ? (0, 1, 'message') : (0, 0, null),
         );
       },
     );

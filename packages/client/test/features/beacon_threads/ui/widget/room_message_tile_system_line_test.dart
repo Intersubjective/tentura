@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon_participant.dart';
@@ -12,9 +13,11 @@ import 'package:tentura/domain/entity/room_message.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/room_message_tile.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/util/schedule_date_format.dart';
 
 import '../../support/room_body_harness.dart';
 import '../../support/room_system_line_finder.dart';
+import '../../support/schedule_line_wire.dart';
 
 const _viewer = Profile(id: 'viewer', displayName: 'Viewer');
 const _host = Profile(id: 'host', displayName: 'Sam');
@@ -129,7 +132,232 @@ void _expectSharedLine(
   }
 }
 
-void main() => group('room tile system notices', _testSystemNotices);
+void main() {
+  group('room tile system notices', _testSystemNotices);
+  group('room tile Request schedule line', _testScheduleLines);
+  group('room tile Request status lines on a Russian phone', _testStatusLines);
+}
+
+/// The one system line on the screen, whatever its words are.
+String _systemLineText(WidgetTester tester) {
+  expect(roomSystemLine, findsOneWidget);
+  final text = find.descendant(of: roomSystemLine, matching: find.byType(Text));
+  expect(text, findsOneWidget);
+  return tester.widget<Text>(text).data!;
+}
+
+RoomMessage _schedule({
+  DateTime? startAt,
+  DateTime? endAt,
+  String? deadlineDate,
+  Profile author = _host,
+}) => _message(
+  scheduleLinePayload(
+    startAt: startAt,
+    endAt: endAt,
+    deadlineDate: deadlineDate,
+  ),
+  marker: scheduleLineMarker,
+  kind: scheduleLineKind,
+  author: author,
+);
+
+void _testScheduleLines() {
+  final timedEnd = DateTime.utc(2099, 9, 20, 12);
+  // Call after the pump: the app's delegates load the locale's date symbols.
+  String date(Locale locale, DateTime value, {bool dateOnly = false}) =>
+      formatScheduleDate(
+        value,
+        localeName: locale.languageCode,
+        now: DateTime.now(),
+        dateOnly: dateOnly,
+      );
+
+  for (final (locale, moved, removed, own) in [
+    (
+      const Locale('en'),
+      (String date) => 'Sam moved the deadline to $date',
+      'Sam removed the deadline',
+      'You',
+    ),
+    (
+      const Locale('ru'),
+      (String date) => 'Sam: новый срок — $date',
+      'Sam убрал(а) срок',
+      'Вы',
+    ),
+  ]) {
+    final language = locale.languageCode;
+
+    testWidgets('names who moved the deadline and the new date ($language)', (
+      tester,
+    ) async {
+      await _pumpTile(tester, _schedule(endAt: timedEnd), locale: locale);
+      expect(tester.takeException(), isNull);
+      _expectSharedLine(
+        tester,
+        moved(date(locale, timedEnd)),
+        icon: null,
+        maxLines: 3,
+        announcedOnce: true,
+        centered: true,
+      );
+    });
+
+    // Neither instant falls on the 12th in any time zone, so a line built
+    // from endAt shows a wrong day wherever the test runs.
+    for (final (side, endAt) in [
+      ('before', DateTime.utc(2027, 9, 11, 9, 59, 59)),
+      ('after', DateTime.utc(2027, 9, 13, 12, 30)),
+    ]) {
+      testWidgets(
+        'shows the picked day when the cutoff falls $side it ($language)',
+        (tester) async {
+          await _pumpTile(
+            tester,
+            _schedule(endAt: endAt, deadlineDate: '2027-09-12'),
+            locale: locale,
+          );
+          expect(tester.takeException(), isNull);
+          final picked = date(
+            locale,
+            DateTime.utc(2027, 9, 12),
+            dateOnly: true,
+          );
+          expect(
+            picked,
+            language == 'ru' ? '12 сент. 2027\u202Fг.' : 'Sep 12, 2027',
+          );
+          _expectSharedLine(tester, moved(picked), icon: null);
+        },
+      );
+    }
+
+    testWidgets('shows both dates of a schedule with a start and an end '
+        '($language)', (tester) async {
+      final start = DateTime.utc(2099, 9, 10, 12);
+      await _pumpTile(
+        tester,
+        _schedule(startAt: start, endAt: timedEnd),
+        locale: locale,
+      );
+      expect(tester.takeException(), isNull);
+      final line = _systemLineText(tester);
+      expect(line, startsWith('Sam'));
+      expect(
+        line,
+        stringContainsInOrder([date(locale, start), date(locale, timedEnd)]),
+      );
+    });
+
+    testWidgets('shows the date of a schedule that only has a start '
+        '($language)', (tester) async {
+      final start = DateTime.utc(2099, 9, 10, 12);
+      await _pumpTile(tester, _schedule(startAt: start), locale: locale);
+      expect(tester.takeException(), isNull);
+      final line = _systemLineText(tester);
+      expect(line, startsWith('Sam'));
+      expect(line, contains(date(locale, start)));
+    });
+
+    testWidgets('says the deadline was removed without a date ($language)', (
+      tester,
+    ) async {
+      await _pumpTile(tester, _schedule(), locale: locale);
+      expect(tester.takeException(), isNull);
+      _expectSharedLine(tester, removed, icon: null, centered: true);
+    });
+
+    testWidgets("speaks to the viewer about the viewer's own change "
+        '($language)', (tester) async {
+      await _pumpTile(
+        tester,
+        _schedule(endAt: timedEnd, author: _viewer),
+        locale: locale,
+      );
+      expect(tester.takeException(), isNull);
+      final moved = _systemLineText(tester);
+      expect(moved, startsWith(own));
+      expect(moved, contains(date(locale, timedEnd)));
+      expect(moved, isNot(contains(_viewer.displayName)));
+
+      await _pumpTile(tester, _schedule(author: _viewer), locale: locale);
+      final removed = _systemLineText(tester);
+      expect(removed, startsWith(own));
+      expect(removed, isNot(contains(_viewer.displayName)));
+      expect(removed, isNot(matches(RegExp(r'\d'))));
+    });
+  }
+
+  testWidgets('a line of a deleted account names a former member', (
+    tester,
+  ) async {
+    final start = DateTime.utc(2099, 9, 10, 12);
+    for (final (message, words) in [
+      (
+        _schedule(endAt: timedEnd, author: const Profile()),
+        'A former member moved the deadline to Sep 20, 2099',
+      ),
+      (
+        _schedule(startAt: start, endAt: timedEnd, author: const Profile()),
+        'A former member changed the dates: Sep 10, 2099 – Sep 20, 2099',
+      ),
+      (
+        _schedule(author: const Profile()),
+        'A former member removed the deadline',
+      ),
+    ]) {
+      await _pumpTile(tester, message);
+      expect(_systemLineText(tester), words);
+    }
+  });
+
+  testWidgets('an unreadable date is not told as a removed deadline', (
+    tester,
+  ) async {
+    await _pumpTile(tester, _schedule(deadlineDate: '2027-02-31'));
+    expect(tester.takeException(), isNull);
+    expect(find.byType(Text), findsNothing);
+  });
+}
+
+void _testStatusLines() {
+  for (final (name, from, to, label) in [
+    (
+      'the start of Final check',
+      BeaconStatus.enoughHelp,
+      BeaconStatus.reviewOpen,
+      'Sam изменил(а) статус: Помощи хватает → Подводим итоги',
+    ),
+    (
+      'closing',
+      BeaconStatus.reviewOpen,
+      BeaconStatus.closed,
+      'Sam изменил(а) статус: Подводим итоги → Закрыт',
+    ),
+    (
+      'reopening',
+      BeaconStatus.reviewOpen,
+      BeaconStatus.open,
+      'Sam изменил(а) статус: Подводим итоги → Открыт',
+    ),
+  ]) {
+    testWidgets('$name is one centered line', (tester) async {
+      await _pumpTile(
+        tester,
+        _message({
+          'version': 1,
+          'fromStatus': from.smallintValue,
+          'toStatus': to.smallintValue,
+          'reason': '',
+        }, kind: BeaconRoomSystemMessageKind.statusChanged),
+        locale: const Locale('ru'),
+      );
+      expect(tester.takeException(), isNull);
+      _expectSharedLine(tester, label, icon: null, maxLines: 3, centered: true);
+    });
+  }
+}
 
 void _testSystemNotices() {
   for (final (name, message, label, icon, maxLines, centered) in [

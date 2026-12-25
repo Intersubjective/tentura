@@ -185,6 +185,19 @@ class _RecordingChangeLog implements RequestChangeLogPort {
     'from': from,
     'to': to,
   });
+
+  @override
+  Future<void> recordScheduleChange({
+    required String beaconId,
+    required String actorId,
+    required DateTime? startAt,
+    required DateTime? endAt,
+    required DateTime? deadlineDate,
+  }) async => edits.add({
+    'beaconId': beaconId,
+    'actorId': actorId,
+    'field': 'schedule',
+  });
 }
 
 void main() {

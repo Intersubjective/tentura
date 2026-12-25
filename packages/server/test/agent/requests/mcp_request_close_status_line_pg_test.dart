@@ -40,6 +40,21 @@ Future<void> main() => RequestPgFixture.register('close_history', (fixture) {
         expect(live['status'], ClosureEpochStatus.evaluating.dbValue);
         final epoch = live['epoch']! as int;
 
+        Future<Map<Object?, List<Object?>>> systemLines() async => {
+          for (final row in await data.mcp.oauth.query(
+            '''
+SELECT id, system_message_kind, (system_payload->>'fromStatus')::int,
+       (system_payload->>'toStatus')::int
+FROM public.beacon_room_message
+WHERE beacon_id = @id
+  AND (system_message_kind IS NOT NULL OR semantic_marker IS NOT NULL)
+''',
+            {'id': id},
+          ))
+            row[0]: row.skip(1).toList(),
+        };
+        final beforeClose = await systemLines();
+
         if (reason == FinalizeReason.expired) {
           // Move only the window into the past. The production sweep locks the
           // Request and calls ClosureFinalizeCase.finalize with reason expired.
@@ -102,6 +117,12 @@ WHERE beacon_id = @id AND system_message_kind = @kind
         expect(rows, hasLength(1));
         expect(rows.single[1], from);
         expect(rows.single[2], to);
+
+        final addedByClose = await systemLines()
+          ..removeWhere((lineId, _) => beforeClose.containsKey(lineId));
+        expect(addedByClose.values, [
+          [kind, from, to],
+        ], reason: 'closing adds no second line of any kind');
 
         final messages = await getIt<BeaconRoomCase>().listMessages(
           beaconId: id,

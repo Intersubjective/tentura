@@ -520,4 +520,50 @@ WHERE source_beacon_id = '$_beacon'
       ],
     ]);
   }, skip: skipReason);
+
+  test('Starting Final check and reopening each add one chat line', () async {
+    await admitHelpers(3);
+    Future<List<List<Object?>>> systemLines() => rows('''
+SELECT id, author_id, semantic_marker, system_message_kind,
+       (system_payload->>'fromStatus')::int, (system_payload->>'toStatus')::int
+FROM public.beacon_room_message
+WHERE beacon_id = '$_beacon'
+  AND (semantic_marker IS NOT NULL OR system_message_kind IS NOT NULL)
+ORDER BY created_at, id
+''');
+    final known = {for (final row in await systemLines()) row.first};
+    Future<List<List<Object?>>> added() async {
+      final fresh = [
+        for (final row in await systemLines())
+          if (known.add(row.first)) row.skip(1).toList(),
+      ];
+      return fresh;
+    }
+
+    await close.close(authorId: _author, beaconId: _beacon);
+    expect(await added(), [
+      [
+        _author,
+        null,
+        BeaconRoomSystemMessageKind.statusChanged,
+        BeaconStatus.enoughHelp.smallintValue,
+        BeaconStatus.reviewOpen.smallintValue,
+      ],
+    ]);
+
+    await close.reopen(authorId: _author, beaconId: _beacon);
+    expect(
+      (await beacons.getBeaconById(beaconId: _beacon)).status,
+      BeaconStatus.open,
+    );
+    expect(await added(), [
+      [
+        _author,
+        null,
+        BeaconRoomSystemMessageKind.statusChanged,
+        BeaconStatus.reviewOpen.smallintValue,
+        BeaconStatus.open.smallintValue,
+      ],
+    ]);
+  }, skip: skipReason);
 }

@@ -30,6 +30,7 @@ import 'package:tentura/domain/entity/room_message_attachment.dart';
 import 'package:tentura/domain/entity/room_message_mention_span.dart';
 import 'package:tentura/domain/entity/room_poll_data.dart';
 import 'package:tentura/domain/entity/room_request_edit.dart';
+import 'package:tentura/domain/entity/room_schedule_change.dart';
 import 'package:tentura/domain/entity/room_status_change.dart';
 import 'package:tentura/features/beacon_threads/domain/room_host.dart';
 import 'package:tentura/features/beacon_threads/domain/room_message_receipt.dart';
@@ -61,6 +62,7 @@ import 'package:tentura/features/people_tags/ui/widget/person_menu.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/util/schedule_date_format.dart';
 import 'package:tentura/ui/util/withdraw_reason_label.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
@@ -330,6 +332,44 @@ class RoomMessageTile extends StatelessWidget {
           ? l10n.roomTitleChangedByActor(actorName, edit.from, edit.to)
           : l10n.roomTitleChangedByFormerMember(edit.from, edit.to),
   };
+
+  /// The words of a `scheduleChanged` line (#1316), with [requestEditLine]'s
+  /// rules for the actor.
+  static String _scheduleChangeLine(
+    L10n l10n,
+    RoomScheduleChange change, {
+    required String actorName,
+    required bool isSelf,
+  }) {
+    final RoomScheduleChange(:startAt, :endAt, :deadlineDate) = change;
+    final now = DateTime.now();
+    if (startAt != null) {
+      final dates = formatScheduleSummary(startAt, endAt, l10n: l10n, now: now);
+      return isSelf
+          ? l10n.roomDatesChangedBySelf(dates)
+          : actorName.isNotEmpty
+          ? l10n.roomDatesChangedByActor(actorName, dates)
+          : l10n.roomDatesChangedByFormerMember(dates);
+    }
+    if (endAt != null) {
+      final date = formatScheduleDeadlineDate(
+        endAt,
+        localeName: l10n.localeName,
+        now: now,
+        deadlineDate: deadlineDate,
+      );
+      return isSelf
+          ? l10n.roomDeadlineChangedBySelf(date)
+          : actorName.isNotEmpty
+          ? l10n.updatesDeadlineChangedByHeadline(actorName, date)
+          : l10n.roomDeadlineChangedByFormerMember(date);
+    }
+    return isSelf
+        ? l10n.roomDeadlineRemovedBySelf
+        : actorName.isNotEmpty
+        ? l10n.updatesDeadlineRemovedByHeadline(actorName)
+        : l10n.roomDeadlineRemovedByFormerMember;
+  }
 
   /// `participantLeft` system payload (server contract, B084):
   /// `leftUserId`, `withdrawReason` (key) and an optional `note`.
@@ -883,8 +923,8 @@ class RoomMessageTile extends StatelessWidget {
 
     if (message.systemMessageKind ==
         BeaconRoomSystemMessageKind.requestEdited) {
+      final schedule = RoomScheduleChange.fromMessage(message);
       final edit = RoomRequestEdit.fromMessage(message);
-      if (edit == null) return const SizedBox.shrink();
       final shown = message.authorId.isEmpty
           ? ''
           : SelfUserHighlight.displayName(
@@ -892,16 +932,24 @@ class RoomMessageTile extends StatelessWidget {
               message.author,
               myProfile.id,
             ).trim();
+      final actorName = shown.isNotEmpty || message.authorId.isEmpty
+          ? shown
+          : participantLabel(message.authorId);
+      final isSelf =
+          message.authorId.isNotEmpty && message.authorId == myProfile.id;
+      if (schedule != null) {
+        return textOnlySystemLine(
+          _scheduleChangeLine(
+            l10n,
+            schedule,
+            actorName: actorName,
+            isSelf: isSelf,
+          ),
+        );
+      }
+      if (edit == null) return const SizedBox.shrink();
       return textOnlySystemLine(
-        requestEditLine(
-          l10n,
-          edit,
-          actorName: shown.isNotEmpty || message.authorId.isEmpty
-              ? shown
-              : participantLabel(message.authorId),
-          isSelf:
-              message.authorId.isNotEmpty && message.authorId == myProfile.id,
-        ),
+        requestEditLine(l10n, edit, actorName: actorName, isSelf: isSelf),
       );
     }
 
