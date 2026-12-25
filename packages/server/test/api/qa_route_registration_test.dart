@@ -8,7 +8,7 @@ import 'package:tentura_server/api/controllers/account_credentials_controller.da
 import 'package:tentura_server/api/controllers/account_profile_controller.dart';
 import 'package:tentura_server/api/controllers/auth_email_controller.dart';
 import 'package:tentura_server/api/controllers/unsubscribe_controller.dart';
-import 'package:tentura_server/api/controllers/auth_google_controller.dart';
+import 'package:tentura_server/api/controllers/auth_oidc_controller.dart';
 import 'package:tentura_server/api/controllers/firebase_sw_controller.dart';
 import 'package:tentura_server/api/controllers/websocket_controller.dart';
 import 'package:tentura_server/api/controllers/graphiql_controller.dart';
@@ -190,7 +190,7 @@ Future<Handler> _router(Env env) async => RootRouter(
   await _resolve<AccountCredentialsController>(),
   await _resolve<AccountProfileController>(),
   await _resolve<SessionController>(),
-  await _resolve<AuthGoogleController>(),
+  await _resolve<AuthOidcController>(),
   await _resolve<AuthEmailController>(),
   await _resolve<QaEmailSinkController>(),
   await _resolve<QaIntegrationController>(),
@@ -342,6 +342,55 @@ void main() {
             expect(line, isNot(contains(RegExp('owner123|photo[.]jpg'))));
           },
         );
+      }
+
+      if (!enabled) {
+        for (final route in const [
+          (method: 'GET', path: '/api/auth/telegram/start'),
+          (method: 'POST', path: '/api/auth/telegram/link/intent'),
+          (method: 'GET', path: '/api/auth/telegram/link/start'),
+          (method: 'GET', path: '/api/auth/telegram/callback'),
+        ]) {
+          test(
+            '${route.method} ${route.path} is not a registered route',
+            () async {
+              final missing = await handler(
+                Request(
+                  route.method,
+                  Uri.parse('https://test.tentura.local/api/auth/absent-route'),
+                ),
+              );
+              expect(missing.statusCode, 404);
+              final response = await handler(
+                Request(
+                  route.method,
+                  Uri.parse('https://test.tentura.local${route.path}'),
+                ),
+              );
+              expect(response.statusCode, 404);
+              expect(
+                await response.readAsString(),
+                await missing.readAsString(),
+              );
+            },
+          );
+        }
+
+        test('Google sign-in start reaches its controller', () async {
+          final response = await handler(
+            Request(
+              'GET',
+              Uri.parse('https://test.tentura.local/api/auth/google/start'),
+            ),
+          );
+          // This environment has no Google client, which only the controller
+          // reports.
+          expect(response.statusCode, 503);
+          expect(
+            await response.readAsString(),
+            'Google OAuth is not configured',
+          );
+        });
       }
 
       for (final route in _routes) {

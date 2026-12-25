@@ -1,12 +1,14 @@
 import 'dart:convert';
 
+import 'package:dart_jsonwebtoken/dart_jsonwebtoken.dart';
 import 'package:injectable/injectable.dart' show Environment;
 import 'package:logging/logging.dart';
 import 'package:mockito/mockito.dart';
+import 'package:sentry/sentry.dart';
 import 'package:shelf_plus/shelf_plus.dart';
 import 'package:test/test.dart';
 
-import 'package:tentura_server/api/controllers/auth_google_controller.dart';
+import 'package:tentura_server/api/controllers/auth_oidc_controller.dart';
 import 'package:tentura_server/api/http/auth_invite_required_page.dart';
 import 'package:tentura_server/api/http/oauth_state_codec.dart';
 import 'package:tentura_server/domain/entity/account_credential_entity.dart'
@@ -30,14 +32,28 @@ import '../../support/build_test_invitation_case.dart';
 
 const _accountId = 'Uabc123456789012345678901234567890';
 
-final class _FakeOidcProvider implements OidcProviderPort {
-  _FakeOidcProvider({this.failExchange = false});
+final _authorizeUris = {
+  OidcProviderId.google: Uri.parse(
+    'https://accounts.google.com/o/oauth2/v2/auth',
+  ),
+  OidcProviderId.telegram: Uri.parse('https://oauth.telegram.example/auth'),
+};
 
-  /// Simulates Google rejecting the authorization code (bogus/expired code).
-  final bool failExchange;
+final class _FakeOidcProvider implements OidcProviderPort {
+  _FakeOidcProvider({
+    this.id = OidcProviderId.google,
+    this.failExchange = false,
+  });
 
   @override
-  OidcProviderId get id => OidcProviderId.google;
+  final OidcProviderId id;
+
+  /// Simulates the provider rejecting the authorization code (bogus/expired).
+  final bool failExchange;
+
+  /// `redirect_uri` of every authorize URL built and every code exchanged.
+  final authorizeRedirectUris = <String>[];
+  final exchangeRedirectUris = <String>[];
 
   @override
   bool get isConfigured => true;
@@ -48,7 +64,10 @@ final class _FakeOidcProvider implements OidcProviderPort {
     required String state,
     required String codeChallenge,
     required String nonce,
-  }) => Uri.parse('https://accounts.google.com/o/oauth2/v2/auth');
+  }) {
+    authorizeRedirectUris.add(redirectUri);
+    return _authorizeUris[id]!;
+  }
 
   @override
   Future<OidcIdentity> exchangeCode({
@@ -57,8 +76,19 @@ final class _FakeOidcProvider implements OidcProviderPort {
     required String codeVerifier,
     required String expectedNonce,
   }) async {
+    exchangeRedirectUris.add(redirectUri);
     if (failExchange) throw Exception('invalid_grant');
-    return const OidcIdentity(sub: 'google-sub', email: 'a@b.com', name: 'Ada');
+    return switch (id) {
+      OidcProviderId.google => const OidcIdentity(
+        sub: 'google-sub',
+        email: 'a@b.com',
+        name: 'Ada',
+      ),
+      OidcProviderId.telegram => const OidcIdentity(
+        sub: 'telegram-sub',
+        name: 'Ada',
+      ),
+    };
   }
 
   @override
@@ -107,7 +137,7 @@ final class _FakeSessionRepository implements SessionRepositoryPort {
 void main() {
   late Env env;
   late OAuthStateCodec codec;
-  late AuthGoogleController controller;
+  late AuthOidcController controller;
   late MockUserRepositoryPort userRepo;
   late _FakeSessionRepository sessionRepo;
   late OidcCase oidcCase;
@@ -154,7 +184,7 @@ void main() {
       env: env,
       logger: Logger('AuthGoogleLinkTest'),
     );
-    controller = AuthGoogleController(
+    controller = AuthOidcController(
       env,
       _FakeOidcProvider(),
       oidcCase,
@@ -193,12 +223,16 @@ void main() {
   String loginStateCookie({
     String state = 'state123',
     String returnTo = '',
+    OidcProviderId provider = OidcProviderId.google,
+    String? linkAccountId,
   }) => codec.encode(
     OAuthStatePayload(
+      provider: provider,
       state: state,
       codeVerifier: 'verifier',
       nonce: 'nonce456',
       returnTo: returnTo,
+      linkAccountId: linkAccountId,
     ),
   );
 
@@ -303,7 +337,7 @@ void main() {
     test(
       'failed token exchange lands on the start page saying failed (#418)',
       () async {
-        final failing = AuthGoogleController(
+        final failing = AuthOidcController(
           env,
           _FakeOidcProvider(failExchange: true),
           oidcCase,
@@ -367,6 +401,7 @@ void main() {
       // Fails on the base: a link-mode cancel landed on the public start page.
       final oauthCookie = codec.encode(
         const OAuthStatePayload(
+          provider: OidcProviderId.google,
           state: 'state123',
           codeVerifier: 'verifier',
           nonce: 'nonce456',
@@ -417,7 +452,7 @@ void main() {
       });
 
       test('failed token exchange returns to the invite page', () async {
-        final failing = AuthGoogleController(
+        final failing = AuthOidcController(
           env,
           _FakeOidcProvider(failExchange: true),
           oidcCase,
@@ -563,6 +598,7 @@ void main() {
     const state = 'state123';
     final oauthCookie = codec.encode(
       const OAuthStatePayload(
+        provider: OidcProviderId.google,
         state: state,
         codeVerifier: 'verifier',
         nonce: 'nonce456',
@@ -651,7 +687,7 @@ void main() {
         env: env,
         logger: Logger('AuthGoogleLinkTest'),
       );
-      controller = AuthGoogleController(
+      controller = AuthOidcController(
         env,
         _FakeOidcProvider(),
         oidcCase,
@@ -672,6 +708,7 @@ void main() {
       const state = 'state-invite-required';
       final oauthCookie = codec.encode(
         const OAuthStatePayload(
+          provider: OidcProviderId.google,
           state: state,
           codeVerifier: 'verifier',
           nonce: 'nonce789',
@@ -722,4 +759,382 @@ void main() {
     expect(response.statusCode, 302);
     expect(response.headers['location'], contains('linked=error'));
   });
+
+  AuthOidcController controllerFor(_FakeOidcProvider provider) =>
+      AuthOidcController(env, provider, oidcCase, sessionCase, codec);
+
+  Request callbackRequest(
+    OidcProviderId provider, {
+    Map<String, String> query = const {'code': 'abc', 'state': 'state123'},
+    String? stateCookie,
+  }) => Request(
+    'GET',
+    Uri.parse(
+      'http://localhost/api/auth/${provider.slug}/callback',
+    ).replace(queryParameters: query),
+    headers: {
+      if (stateCookie != null) 'cookie': '$kCookieOAuthStateName=$stateCookie',
+    },
+  );
+
+  /// The link/start URL a signed-in [_accountId] gets from link intent.
+  Future<Uri> linkStartUrl(OidcProviderId provider) async {
+    final response = await controllerFor(_FakeOidcProvider(id: provider))
+        .linkIntent(
+          Request(
+            'POST',
+            Uri.parse(
+              'http://localhost/api/auth/${provider.slug}/link/intent',
+            ),
+            context: {kContextJwtKey: const JwtEntity(sub: _accountId)},
+          ),
+        );
+    expect(response.statusCode, 200);
+    final body = jsonDecode(await readBody(response)) as Map<String, dynamic>;
+    return Uri.parse(body['url'] as String);
+  }
+
+  /// The OAuth state cookie [response] leaves in the browser: null when it
+  /// sets none, empty when it clears it.
+  String? stateCookieSetBy(Response response) {
+    final cookies = (response.headersAll['set-cookie'] ?? <String>[])
+        .where((header) => header.startsWith('$kCookieOAuthStateName='))
+        .toList();
+    if (cookies.isEmpty) return null;
+    expect(cookies, hasLength(1));
+    final value = cookies.single.split(';').first.split('=').last;
+    if (value.isEmpty) expect(cookies.single, contains('Max-Age=0'));
+    return value;
+  }
+
+  for (final provider in OidcProviderId.values) {
+    final slug = provider.slug;
+    final other = OidcProviderId.values.firstWhere((id) => id != provider);
+
+    group('serving $slug', () {
+      setUp(() {
+        env = Env(
+          environment: Environment.test,
+          publicOrigin: 'https://app.example',
+        );
+        codec = OAuthStateCodec(env);
+      });
+
+      test('start sends the provider back to its own callback', () async {
+        final fake = _FakeOidcProvider(id: provider);
+        final response = await controllerFor(fake).start(
+          Request('GET', Uri.parse('http://localhost/api/auth/$slug/start')),
+        );
+        expect(fake.authorizeRedirectUris, [
+          '${env.publicOrigin}/api/auth/$slug/callback',
+        ]);
+        expect(codec.decode(stateCookieSetBy(response)!).provider, provider);
+      });
+
+      test('link intent returns its own link/start URL', () async {
+        final url = await linkStartUrl(provider);
+        expect(url.origin, Uri.parse(env.publicOrigin).origin);
+        expect(url.path, '/api/auth/$slug/link/start');
+        expect(url.queryParameters.keys, ['lt']);
+        expect(url.queryParameters['lt'], isNotEmpty);
+      });
+
+      test('link tokens carry its own purpose and audience', () async {
+        final url = await linkStartUrl(provider);
+        final token = JWT.verify(url.queryParameters['lt']!, env.publicKey);
+        final claims = token.payload as Map<String, dynamic>;
+        expect(claims['purpose'], '${slug}_link');
+        expect(token.audience, ['tentura:${slug}_link']);
+      });
+
+      test('link start accepts its own link token', () async {
+        sessionRepo.activeAccountId = _accountId;
+        final url = await linkStartUrl(provider);
+        final fake = _FakeOidcProvider(id: provider);
+        final response = await controllerFor(fake).linkStart(
+          Request(
+            'GET',
+            url,
+            headers: {'cookie': '$kCookieSessionName=opaque'},
+          ),
+        );
+        expect(response.statusCode, 302);
+        expect(
+          response.headers['location'],
+          _authorizeUris[provider].toString(),
+        );
+        expect(fake.authorizeRedirectUris, [
+          '${env.publicOrigin}/api/auth/$slug/callback',
+        ]);
+        final state = codec.decode(stateCookieSetBy(response)!);
+        expect(state.provider, provider);
+        expect(state.linkAccountId, _accountId);
+      });
+
+      test('link start refuses a ${other.slug} link token', () async {
+        // The session belongs to the token's account, so only the token's
+        // provider can cause the refusal.
+        sessionRepo.activeAccountId = _accountId;
+        final foreign = await linkStartUrl(other);
+        final fake = _FakeOidcProvider(id: provider);
+        final response = await controllerFor(fake).linkStart(
+          Request(
+            'GET',
+            foreign.replace(path: '/api/auth/$slug/link/start'),
+            headers: {'cookie': '$kCookieSessionName=opaque'},
+          ),
+        );
+        expect(response.statusCode, 302);
+        expect(
+          response.headers['location'],
+          endsWith('/#/settings/sign-in-methods?linked=error'),
+        );
+        expect(stateCookieSetBy(response), isNull);
+        expect(fake.authorizeRedirectUris, isEmpty);
+      });
+
+      test('a cancelled sign-in says ${slug}_cancelled', () async {
+        final response = await controllerFor(_FakeOidcProvider(id: provider))
+            .callback(
+              callbackRequest(
+                provider,
+                query: {'error': 'access_denied', 'state': 'state123'},
+                stateCookie: loginStateCookie(provider: provider),
+              ),
+            );
+        expectLandingWithAuthError(response, '${slug}_cancelled');
+      });
+
+      test('a failed code exchange says ${slug}_failed', () async {
+        final fake = _FakeOidcProvider(id: provider, failExchange: true);
+        final response = await controllerFor(fake).callback(
+          callbackRequest(
+            provider,
+            stateCookie: loginStateCookie(provider: provider),
+          ),
+        );
+        expect(fake.exchangeRedirectUris, hasLength(1));
+        expectLandingWithAuthError(response, '${slug}_failed');
+      });
+
+      test(
+        'callback refuses a sign-in state issued for ${other.slug}',
+        () async {
+          final fake = _FakeOidcProvider(id: provider);
+          final response = await controllerFor(fake).callback(
+            callbackRequest(
+              provider,
+              stateCookie: loginStateCookie(provider: other),
+            ),
+          );
+          expect(fake.exchangeRedirectUris, isEmpty);
+          expectLandingWithAuthError(response, '${slug}_failed');
+          expect(stateCookieSetBy(response), isEmpty);
+        },
+      );
+
+      test(
+        'callback links nothing for a link state issued for ${other.slug}',
+        () async {
+          final fake = _FakeOidcProvider(id: provider);
+          final response = await controllerFor(fake).callback(
+            callbackRequest(
+              provider,
+              stateCookie: loginStateCookie(
+                provider: other,
+                linkAccountId: _accountId,
+              ),
+            ),
+          );
+          expect(fake.exchangeRedirectUris, isEmpty);
+          verifyNever(
+            userRepo.linkCredentialToAccountStrict(
+              accountId: anyNamed('accountId'),
+              type: anyNamed('type'),
+              identifier: anyNamed('identifier'),
+              publicData: anyNamed('publicData'),
+              contacts: anyNamed('contacts'),
+            ),
+          );
+          expect(
+            setCookieHeader(response),
+            isNot(contains(kCookieSessionName)),
+          );
+          expect(stateCookieSetBy(response), isEmpty);
+        },
+      );
+
+      test('sign-in finds the account by its own credential type', () async {
+        when(
+          userRepo.getByCredential(
+            type: anyNamed('type'),
+            identifier: anyNamed('identifier'),
+          ),
+        ).thenThrow(const IdNotFoundException());
+        when(
+          userRepo.getByCredential(
+            type: provider.credentialType.wire,
+            identifier: '$slug-sub',
+          ),
+        ).thenAnswer((_) async => const UserEntity(id: _accountId));
+        when(
+          userRepo.addVerifiedContacts(
+            accountId: anyNamed('accountId'),
+            source: anyNamed('source'),
+            contacts: anyNamed('contacts'),
+          ),
+        ).thenAnswer((_) async {});
+        when(
+          userRepo.findCredentialId(
+            type: anyNamed('type'),
+            identifier: anyNamed('identifier'),
+          ),
+        ).thenAnswer((_) async => null);
+        final fake = _FakeOidcProvider(id: provider);
+        final response = await controllerFor(fake).callback(
+          callbackRequest(
+            provider,
+            stateCookie: loginStateCookie(provider: provider),
+          ),
+        );
+        expect(
+          setCookieHeader(response),
+          contains('$kCookieSessionName=session-tok'),
+        );
+        expect(fake.exchangeRedirectUris, [
+          '${env.publicOrigin}/api/auth/$slug/callback',
+        ]);
+      });
+
+      test('link callback stores its own credential type', () async {
+        when(
+          userRepo.linkCredentialToAccountStrict(
+            accountId: anyNamed('accountId'),
+            type: anyNamed('type'),
+            identifier: anyNamed('identifier'),
+            publicData: anyNamed('publicData'),
+            contacts: anyNamed('contacts'),
+          ),
+        ).thenAnswer(
+          (_) async => AccountCredentialEntity(
+            id: 'Clinked',
+            accountId: _accountId,
+            type: provider.credentialType,
+            identifier: '$slug-sub',
+          ),
+        );
+        final response = await controllerFor(_FakeOidcProvider(id: provider))
+            .callback(
+              callbackRequest(
+                provider,
+                stateCookie: loginStateCookie(
+                  provider: provider,
+                  linkAccountId: _accountId,
+                ),
+              ),
+            );
+        expect(response.statusCode, 302);
+        expect(
+          response.headers['location'],
+          endsWith('/#/settings/sign-in-methods?linked=$slug'),
+        );
+        expect(setCookieHeader(response), isNot(contains(kCookieSessionName)));
+        verify(
+          userRepo.linkCredentialToAccountStrict(
+            accountId: _accountId,
+            type: provider.credentialType,
+            identifier: '$slug-sub',
+            publicData: anyNamed('publicData'),
+            contacts: anyNamed('contacts'),
+          ),
+        ).called(1);
+      });
+
+      group('telemetry', () {
+        const attemptId = 'Gabc1234567890';
+
+        setUp(() async {
+          await Sentry.init((options) {
+            options
+              ..dsn = 'https://public@example.invalid/1'
+              ..sendClientReports = false
+              ..beforeSend = (event, hint) => null;
+          });
+          addTearDown(Sentry.close);
+          await Sentry.configureScope((scope) => scope.clear());
+        });
+
+        /// Expects exactly one auth breadcrumb, and the request tagged with
+        /// the provider as its sign-in method.
+        Future<void> expectAuthOutcome(String event, String outcome) async {
+          late List<Breadcrumb> crumbs;
+          late Map<String, String> tags;
+          await Sentry.configureScope((scope) {
+            crumbs = scope.breadcrumbs
+                .where((crumb) => crumb.category == 'auth')
+                .toList();
+            tags = scope.tags;
+          });
+          expect(crumbs.map((crumb) => crumb.message), ['auth:$event']);
+          expect(crumbs.single.data, {
+            'auth_outcome': outcome,
+            'auth_method': slug,
+            'auth_attempt_id': attemptId,
+          });
+          expect(tags['auth_method'], slug);
+        }
+
+        test('a redirected start is a ${slug}_start_outcome', () async {
+          await controllerFor(_FakeOidcProvider(id: provider)).start(
+            Request(
+              'GET',
+              Uri.parse(
+                'http://localhost/api/auth/$slug/start'
+                '?auth_attempt_id=$attemptId',
+              ),
+            ),
+          );
+          await expectAuthOutcome('${slug}_start_outcome', 'redirected');
+        });
+
+        for (final (outcome, query, cookieState) in [
+          (
+            'token_exchange_failed',
+            {'code': 'bogus', 'state': 'state123.$attemptId'},
+            'state123',
+          ),
+          (
+            'state_mismatch',
+            {'code': 'abc', 'state': 'state123.$attemptId'},
+            'other',
+          ),
+          (
+            'missing_state_cookie',
+            {'code': 'abc', 'state': 'state123.$attemptId'},
+            null,
+          ),
+          (
+            'missing_code_or_state',
+            {'error': 'access_denied', 'state': 'state123.$attemptId'},
+            'state123',
+          ),
+        ]) {
+          test('$outcome is a ${slug}_callback_outcome', () async {
+            await controllerFor(
+              _FakeOidcProvider(id: provider, failExchange: true),
+            ).callback(
+              callbackRequest(
+                provider,
+                query: query,
+                stateCookie: cookieState == null
+                    ? null
+                    : loginStateCookie(provider: provider, state: cookieState),
+              ),
+            );
+            await expectAuthOutcome('${slug}_callback_outcome', outcome);
+          });
+        }
+      });
+    });
+  }
 }

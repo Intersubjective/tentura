@@ -36,7 +36,7 @@ account.
 ### Session safety
 
 Link branches fork **before** the login tail that calls `createSession` in
-`auth_google_controller` and `auth_email_controller`. Google web `lt` is
+`auth_oidc_controller` and `auth_email_controller`. Google web `lt` is
 Bearer-minted; `link/start` additionally requires a matching
 `__Host-tentura_session` cookie.
 

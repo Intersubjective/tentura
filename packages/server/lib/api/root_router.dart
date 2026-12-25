@@ -145,7 +145,7 @@ import 'controllers/agent_client_registration_controller.dart';
 import 'controllers/auth_email_controller.dart';
 import 'controllers/dev_login_controller.dart';
 import 'controllers/unsubscribe_controller.dart';
-import 'controllers/auth_google_controller.dart';
+import 'controllers/auth_oidc_controller.dart';
 import 'controllers/firebase_sw_controller.dart';
 import 'controllers/websocket_controller.dart';
 import 'controllers/graphiql_controller.dart';
@@ -254,7 +254,7 @@ class RootRouter {
 
   final SessionController _sessionController;
 
-  final AuthGoogleController _authGoogleController;
+  final AuthOidcController _authGoogleController;
 
   final AuthEmailController _authEmailController;
 
