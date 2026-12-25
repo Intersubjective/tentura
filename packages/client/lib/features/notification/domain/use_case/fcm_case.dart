@@ -54,6 +54,13 @@ class FcmCase {
     return _fcmLocalRepository.requestPermission();
   }
 
+  /// For an explicit Turn on tap, which is itself the consent. Asks the system
+  /// without awaiting anything first: browsers only prompt inside the gesture.
+  Future<NotificationPermissions> requestPermissionInGesture() {
+    fcmLog('FcmCase: requestPermission (user gesture)');
+    return _fcmLocalRepository.requestPermission();
+  }
+
   /// Current permission, read without prompting.
   Future<NotificationPermissionStatus> permissionStatus() =>
       _fcmLocalRepository.permissionStatus();

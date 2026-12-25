@@ -9,6 +9,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../bloc/fcm_cubit.dart';
 import '../bloc/fcm_state.dart';
+import 'notification_explain_sheet.dart';
 
 /// Notification settings row for this device's permission. Offers "Turn on"
 /// while nobody has asked yet (also after the home banner was closed). Once
@@ -50,7 +51,8 @@ class NotificationPermissionDeviceTile extends StatelessWidget {
             trailing: TenturaTextAction(
               minInteractive: true,
               label: l10n.notificationPromptAllow,
-              onPressed: () => unawaited(fcmCubit.requestPermissionFromUser()),
+              onPressed: () =>
+                  unawaited(showNotificationExplainSheet(context, fcmCubit)),
               semanticsIdentifier: 'notification-permission-allow',
             ),
           ),

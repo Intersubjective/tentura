@@ -770,6 +770,8 @@ Future<void> _settle(WidgetTester tester) async {
 Future<void> _tap(WidgetTester tester, Finder finder) async {
   expect(finder, findsOneWidget);
   await tester.ensureVisible(finder);
+  // Lay out the scrolled position before hit testing it.
+  await tester.pump();
   await tester.tap(finder);
   await _settle(tester);
 }

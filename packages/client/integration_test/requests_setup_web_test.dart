@@ -17,6 +17,7 @@ import 'package:tentura/features/notification/data/repository/fcm_local_reposito
 import 'package:tentura/features/notification/domain/port/fcm_local_repository_port.dart';
 import 'package:tentura/features/notification/ui/bloc/fcm_cubit.dart';
 import 'package:tentura/features/notification/ui/widget/notification_permission_banner.dart';
+import 'package:tentura/features/notification/ui/widget/notification_permission_device_tile.dart';
 import 'package:tentura/features/settings/ui/bloc/email_discoverability_cubit.dart';
 import 'package:tentura/features/settings/ui/bloc/settings_cubit.dart';
 import 'package:tentura/features/settings/ui/widget/email_discoverability_control.dart';
@@ -131,6 +132,48 @@ void main() {
     await tapAndSettle(tester, turnOn);
     expect(browser.requests, 1);
   });
+
+  testWidgets(
+    'notification settings explain first and ask the browser from the sheet',
+    (tester) async {
+      final browser = await _launch(tester);
+      final fixture = await bootstrapFixture(
+        runId: uniqueRunId('settings-permission'),
+      );
+      await logout(tester);
+      await loginAs(tester, fixture.authorEmail);
+      await goToPath(tester, kPathNotificationSettings);
+      final row = find.byType(NotificationPermissionDeviceTile);
+      await pumpUntilVisible(
+        tester,
+        find.descendant(of: row, matching: find.byType(ListTile)),
+      );
+      final l10n = L10n.of(tester.element(row))!;
+      final sheet = find.byWidgetPredicate(
+        (w) => w is BottomSheet || w is Dialog,
+      );
+
+      await tapAndSettle(
+        tester,
+        find.descendant(
+          of: row,
+          matching: find.text(l10n.notificationPromptAllow),
+        ),
+      );
+      expect(sheet, findsOneWidget);
+      expect(browser.requests, 0, reason: 'the sheet must not prompt');
+
+      await tapAndSettle(
+        tester,
+        find.descendant(
+          of: sheet,
+          matching: find.text(l10n.notificationPromptAllow),
+        ),
+      );
+      expect(browser.requests, 1);
+      expect(sheet, findsNothing);
+    },
+  );
 }
 
 Future<_BrowserPermission> _launch(WidgetTester tester) async {

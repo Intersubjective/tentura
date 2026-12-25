@@ -149,10 +149,14 @@ class FcmCubit extends Cubit<FcmState> with WidgetsBindingObserver {
     final NotificationPermissions permissions;
     final NotificationPermissionStatus status;
     try {
-      await _fcmCase.setPushEnabled(true);
+      // Both start before the first await: the prompt must stay inside the
+      // tap, and the consent write goes first because Firebase reads it.
+      final enabling = _fcmCase.setPushEnabled(true);
+      final request = _fcmCase.requestPermissionInGesture()..ignore();
+      await enabling;
       if (isClosed) return;
       emit(state.copyWith(pushEnabled: true));
-      permissions = await _fcmCase.requestPermission();
+      permissions = await request;
       status = permissions.authorized
           ? NotificationPermissionStatus.granted
           : await _fcmCase.permissionStatus();

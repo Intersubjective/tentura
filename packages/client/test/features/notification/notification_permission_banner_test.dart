@@ -15,6 +15,7 @@ import '../auth/auth_test_helpers.dart';
 import '../my_work/requests_setup_test_support.dart';
 import '../my_work/requests_title_test_support.dart';
 import 'fcm_case_test.dart';
+import 'notification_explain_content.dart';
 
 class _Harness {
   _Harness(NotificationPermissionStatus status)
@@ -43,6 +44,7 @@ Future<_Harness> _pump(
   bool settingsTile = false,
   bool? inBrowserTab,
   bool dismissed = false,
+  bool bannerAndRow = false,
 }) async {
   FcmCubit.debugAsksOnLoad = false;
   addTearDown(() => FcmCubit.debugAsksOnLoad = null);
@@ -57,7 +59,16 @@ Future<_Harness> _pump(
       supportedLocales: L10n.supportedLocales,
       home: TenturaResponsiveScope(
         child: Scaffold(
-          body: settingsTile
+          body: bannerAndRow
+              ? SingleChildScrollView(
+                  child: Column(
+                    children: [
+                      NotificationPermissionBanner(cubit: h.cubit),
+                      NotificationPermissionDeviceTile(cubit: h.cubit),
+                    ],
+                  ),
+                )
+              : settingsTile
               ? NotificationPermissionDeviceTile(
                   cubit: h.cubit,
                   inBrowserTab: inBrowserTab,
@@ -174,12 +185,23 @@ void main() {
           await mountRequestsWithSetup(tester, locale: locale);
           final panel = await openSetup(tester);
           final localized = lookupL10n(locale);
-          final body = descendantOf(
-            panel,
-            find.text(localized.notificationPromptBody),
-          );
-          expect(body, findsOneWidget);
-          final text = tester.widget<Text>(body).data!;
+          // The copy may be one paragraph or several items.
+          final texts = tester
+              .widgetList<Text>(
+                descendantOf(
+                  find.byType(NotificationPermissionBanner),
+                  find.byType(Text),
+                ),
+              )
+              .map((widget) => widget.data ?? '')
+              .where(
+                (value) =>
+                    value != localized.notificationPromptAllow &&
+                    value != localized.notificationPromptDismiss,
+              )
+              .toList();
+          expect(panel, findsOneWidget);
+          final text = texts.join('\n');
           for (final example
               in locale.languageCode == 'ru'
                   ? [
@@ -194,7 +216,58 @@ void main() {
                     ]) {
             expect(text, contains(example));
           }
-          _expectDevicePromptInstructions(text, localized, locale);
+          final device = RegExp(
+            locale.languageCode == 'ru' ? 'устройств' : r'\bdevice\b',
+            caseSensitive: false,
+          );
+          final instructions = texts.where(
+            (value) =>
+                value.contains(localized.notificationPromptAllow) &&
+                device.hasMatch(value),
+          );
+          expect(instructions, isNotEmpty, reason: '$texts');
+          _expectDevicePromptInstructions(
+            instructions.join('\n'),
+            localized,
+            locale,
+          );
+        },
+      );
+    }
+  });
+
+  group('Setup notification explanation', () {
+    setUpRequestsTitleTests();
+
+    for (final locale in [const Locale('en'), const Locale('ru')]) {
+      testWidgets(
+        '${locale.languageCode}: Finish setup explains with separate examples '
+        'and a promise, and one "Turn on" asks without a second sheet',
+        (tester) async {
+          final fcm = await mountRequestsWithSetup(tester, locale: locale);
+          await openSetup(tester);
+          expectExplainContent(
+            tester,
+            find.byType(NotificationPermissionBanner),
+            locale,
+          );
+          final turnOn = setupAction(
+            lookupL10n(locale).notificationPromptAllow,
+          );
+          await tester.ensureVisible(turnOn);
+          await tester.pumpAndSettle();
+          // The setup panel may itself be a sheet; nothing may stack on it.
+          final modalsBefore = explainSheet.evaluate().length;
+
+          await tester.tap(turnOn);
+          expect(fcm.local.requestPermissionCalls, 1);
+          await tester.pumpAndSettle();
+
+          expect(fcm.local.requestPermissionCalls, 1);
+          expect(
+            explainSheet.evaluate().length,
+            lessThanOrEqualTo(modalsBefore),
+          );
         },
       );
     }
@@ -453,8 +526,10 @@ void main() {
       );
       expect(find.text('Notifications on this device'), findsOneWidget);
 
-      await tester.tap(_allow);
-      await tester.pump();
+      await _openSheetFromRow(tester, const Locale('en'));
+      expect(h.local.requestPermissionCalls, 0);
+      await tester.tap(sheetAction('Turn on'));
+      await tester.pumpAndSettle();
       expect(h.local.requestPermissionCalls, 1);
     });
 
@@ -517,7 +592,224 @@ void main() {
       );
       expect(find.text('Notifications on this device'), findsNothing);
     });
+
+    testWidgets('"Turn on" opens one explain sheet and asks nothing yet', (
+      tester,
+    ) async {
+      final h = await _pump(
+        tester,
+        NotificationPermissionStatus.notDetermined,
+        settingsTile: true,
+      );
+      expect(explainSheet, findsNothing);
+
+      await _openSheetFromRow(tester, const Locale('en'));
+
+      expect(sheetAction('Turn on').hitTestable(), findsOneWidget);
+      expect(sheetAction('Not now').hitTestable(), findsOneWidget);
+      expect(h.local.requestPermissionCalls, 0);
+      expect(h.remote.registerCalls, 0);
+    });
+
+    for (final locale in [const Locale('en'), const Locale('ru')]) {
+      testWidgets(
+        '${locale.languageCode}: the explain sheet has a title, an '
+        'explanation, three push examples and a promise',
+        (tester) async {
+          await _pump(
+            tester,
+            NotificationPermissionStatus.notDetermined,
+            settingsTile: true,
+            locale: locale,
+          );
+          await _openSheetFromRow(tester, locale);
+
+          final content = expectExplainContent(tester, explainSheet, locale);
+
+          expect(
+            content.other.length,
+            greaterThanOrEqualTo(2),
+            reason: 'a title and an explanation besides examples and promise',
+          );
+          if (locale.languageCode == 'ru') {
+            expect(
+              content.other.where(RegExp('[А-Яа-яЁё]').hasMatch).length,
+              greaterThanOrEqualTo(2),
+              reason: 'title and explanation are translated',
+            );
+          }
+        },
+      );
+
+      testWidgets(
+        '${locale.languageCode}: the notification banner shows the same '
+        'examples and promise as the sheet',
+        (tester) async {
+          await _pump(
+            tester,
+            NotificationPermissionStatus.notDetermined,
+            bannerAndRow: true,
+            locale: locale,
+          );
+          final banner = find.byType(NotificationPermissionBanner);
+          final inBanner = expectExplainContent(tester, banner, locale);
+
+          await _openSheetFromRow(tester, locale);
+          final inSheet = expectExplainContent(tester, explainSheet, locale);
+
+          expect(inSheet.promise, inBanner.promise);
+          expect(inSheet.examples, inBanner.examples);
+        },
+      );
+    }
+
+    testWidgets(
+      '"Turn on" in the sheet asks the system within the tap, only once',
+      (tester) async {
+        final h = await _pump(
+          tester,
+          NotificationPermissionStatus.notDetermined,
+          settingsTile: true,
+        );
+        h.local.permissionAfterRequest = NotificationPermissionStatus.granted;
+        await _openSheetFromRow(tester, const Locale('en'));
+
+        await tester.tap(sheetAction('Turn on'));
+        // No frame yet: a deferred request loses the browser gesture.
+        expect(h.local.requestPermissionCalls, 1);
+        await tester.pumpAndSettle();
+
+        expect(h.local.requestPermissionCalls, 1);
+        expect(h.remote.registerCalls, 1);
+        expect(explainSheet, findsNothing);
+      },
+    );
+
+    for (final (answer, status) in [
+      ('refused', NotificationPermissionStatus.denied),
+      ('closed without an answer', NotificationPermissionStatus.notDetermined),
+    ]) {
+      testWidgets(
+        'a system dialog $answer closes the sheet for good and registers '
+        'nothing',
+        (tester) async {
+          final h = await _pump(
+            tester,
+            NotificationPermissionStatus.notDetermined,
+            settingsTile: true,
+          );
+          h.local
+            ..permissionAfterRequest = status
+            ..permissionResult = const NotificationPermissions();
+          await _openSheetFromRow(tester, const Locale('en'));
+
+          await tester.tap(sheetAction('Turn on'));
+          await tester.pumpAndSettle();
+          await tester.pump(const Duration(seconds: 5));
+          await tester.pumpAndSettle();
+
+          expect(h.local.requestPermissionCalls, 1);
+          expect(explainSheet, findsNothing);
+          expect(h.remote.registerCalls, 0);
+          expect(h.settings.notificationPromptDismissed, isFalse);
+        },
+      );
+    }
+
+    testWidgets(
+      '"Not now" closes the sheet, is remembered, and the row still offers '
+      '"Turn on"',
+      (tester) async {
+        final h = await _pump(
+          tester,
+          NotificationPermissionStatus.notDetermined,
+          settingsTile: true,
+        );
+        await _openSheetFromRow(tester, const Locale('en'));
+
+        await tester.tap(sheetAction('Not now'));
+        await tester.pumpAndSettle();
+
+        expect(explainSheet, findsNothing);
+        expect(h.local.requestPermissionCalls, 0);
+        expect(h.settings.notificationPromptDismissed, isTrue);
+        expect(h.settings.pushNotificationsEnabled, isFalse);
+        await _openSheetFromRow(tester, const Locale('en'));
+      },
+    );
+
+    for (final (way, close) in <(String, Future<void> Function(WidgetTester))>[
+      ('a tap outside', (tester) => tester.tapAt(const Offset(5, 5))),
+      ('the system Back', (tester) => tester.binding.handlePopRoute()),
+    ]) {
+      testWidgets('closing the sheet by $way is not an answer', (tester) async {
+        final h = await _pump(
+          tester,
+          NotificationPermissionStatus.notDetermined,
+          settingsTile: true,
+        );
+        await _openSheetFromRow(tester, const Locale('en'));
+
+        await close(tester);
+        await tester.pumpAndSettle();
+
+        expect(explainSheet, findsNothing);
+        expect(h.local.requestPermissionCalls, 0);
+        expect(h.settings.pushNotificationsEnabled, isFalse);
+        expect(h.settings.notificationPromptDismissed, isFalse);
+      });
+    }
+
+    testWidgets('unsupported: the row offers no "Turn on" and no sheet', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        NotificationPermissionStatus.unsupported,
+        settingsTile: true,
+      );
+      expect(_allow, findsNothing);
+      expect(explainSheet, findsNothing);
+    });
+
+    for (final status in [
+      NotificationPermissionStatus.granted,
+      NotificationPermissionStatus.unsupported,
+    ]) {
+      testWidgets(
+        '${status.name}: neither banner nor row shows the explanation or '
+        '"Turn on"',
+        (tester) async {
+          await _pump(tester, status, bannerAndRow: true);
+
+          expect(_title, findsNothing);
+          expect(_allow, findsNothing);
+          expect(_notNow, findsNothing);
+          expect(
+            find.textContaining(
+              RegExp(
+                'sends? you a request|replies in your chat|accepts your offer',
+                caseSensitive: false,
+              ),
+            ),
+            findsNothing,
+          );
+          expect(explainSheet, findsNothing);
+        },
+      );
+    }
   });
+}
+
+Future<void> _openSheetFromRow(WidgetTester tester, Locale locale) async {
+  final allow = find.descendant(
+    of: find.byType(NotificationPermissionDeviceTile),
+    matching: find.text(lookupL10n(locale).notificationPromptAllow),
+  );
+  await tester.ensureVisible(allow);
+  await tester.tap(allow);
+  await tester.pumpAndSettle();
+  expect(explainSheet, findsOneWidget);
 }
 
 class _Counter extends StatefulWidget {

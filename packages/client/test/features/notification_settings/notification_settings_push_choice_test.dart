@@ -13,6 +13,7 @@ import 'package:mockito/mockito.dart' show Mock;
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/notification/data/repository/fcm_remote_repository.dart';
 import 'package:tentura/features/notification/domain/entity/notification_permission_status.dart';
+import 'package:tentura/features/notification/domain/entity/notification_permissions.dart';
 import 'package:tentura/features/notification/domain/use_case/fcm_case.dart';
 import 'package:tentura/features/notification/ui/bloc/fcm_cubit.dart';
 import 'package:tentura/features/notification_settings/data/repository/notification_settings_repository.dart';
@@ -29,9 +30,11 @@ import '../../support/remote_wire_harness.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import '../auth/auth_test_helpers.dart';
 import '../notification/fcm_case_test.dart';
+import '../notification/notification_explain_content.dart';
 
 const _account = 'Uviewer000001';
 const _appId = 'installed-app-id';
+final _l10n = lookupL10n(const Locale('ru'));
 final _choice = find.byWidgetPredicate(
   (widget) =>
       widget is Semantics &&
@@ -52,6 +55,16 @@ void main() {
         expect(h.fcmOperations, isEmpty);
 
         await h.toggle();
+        expect(explainSheet, findsOneWidget, reason: 'Explain before asking');
+        expect(h.switchValue, isFalse);
+        expect(h.local.requestPermissionCalls, 0);
+        expect(h.fcmOperations, isEmpty);
+
+        await tester.tap(sheetAction(_l10n.notificationPromptAllow));
+        // No frame yet: a deferred request loses the browser gesture.
+        expect(h.local.requestPermissionCalls, 1);
+        await tester.pumpAndSettle();
+        expect(explainSheet, findsNothing);
         expect(h.switchValue, isTrue);
         expect(h.local.requestPermissionCalls, 1);
         expect(h.fcmOperations.map((r) => r.operationName), [
@@ -74,6 +87,137 @@ void main() {
           reason: 'A new repository reads the saved on choice',
         );
       });
+    },
+  );
+
+  testWidgets(
+    '"Not now" on the explain sheet keeps push off and is remembered',
+    (tester) async {
+      await _exercise(tester, (h) async {
+        await h.toggle();
+        expect(explainSheet, findsOneWidget);
+
+        await tester.tap(sheetAction(_l10n.notificationPromptDismiss));
+        await tester.pumpAndSettle();
+
+        expect(explainSheet, findsNothing);
+        expect(h.switchValue, isFalse);
+        expect(h.local.requestPermissionCalls, 0);
+        expect(h.fcmOperations, isEmpty);
+        final stored = h.newRepository();
+        expect(await stored.getNotificationPromptDismissed(), isTrue);
+        expect(await stored.getPushNotificationsEnabled(), isFalse);
+        expect(
+          find.widgetWithText(
+            ListTile,
+            _l10n.notificationPermissionDeviceTitle,
+          ),
+          findsOneWidget,
+        );
+        expect(find.text(_l10n.notificationPromptAllow), findsOneWidget);
+      });
+    },
+  );
+
+  testWidgets(
+    'refusing the system dialog after the switch closes the sheet and '
+    'registers nothing',
+    (tester) async {
+      await _exercise(tester, (h) async {
+        h.local
+          ..permissionAfterRequest = NotificationPermissionStatus.denied
+          ..permissionResult = const NotificationPermissions();
+        await h.toggle();
+        expect(explainSheet, findsOneWidget);
+        expect(h.local.requestPermissionCalls, 0);
+
+        await tester.tap(sheetAction(_l10n.notificationPromptAllow));
+        await tester.pumpAndSettle();
+        await tester.pump(const Duration(seconds: 5));
+        await tester.pumpAndSettle();
+
+        expect(h.local.requestPermissionCalls, 1);
+        expect(explainSheet, findsNothing);
+        expect(h.fcmOperations, isEmpty);
+      });
+    },
+  );
+
+  for (final (way, close) in <(String, Future<void> Function(WidgetTester))>[
+    ('a tap outside', (tester) => tester.tapAt(const Offset(5, 5))),
+    ('the system Back', (tester) => tester.binding.handlePopRoute()),
+  ]) {
+    testWidgets(
+      'closing the sheet opened by the switch by $way leaves push off and is '
+      'not an answer',
+      (tester) async {
+        await _exercise(tester, (h) async {
+          await h.toggle();
+          expect(explainSheet, findsOneWidget);
+
+          await close(tester);
+          await tester.pumpAndSettle();
+
+          expect(explainSheet, findsNothing);
+          expect(h.switchValue, isFalse);
+          expect(h.local.requestPermissionCalls, 0);
+          expect(h.fcmOperations, isEmpty);
+          final stored = h.newRepository();
+          expect(await stored.getNotificationPromptDismissed(), isFalse);
+          expect(await stored.getPushNotificationsEnabled(), isFalse);
+        });
+      },
+    );
+  }
+
+  testWidgets(
+    'a system dialog closed without an answer after the switch leaves the '
+    'sheet closed and registers nothing',
+    (tester) async {
+      await _exercise(tester, (h) async {
+        h.local
+          ..permissionAfterRequest = NotificationPermissionStatus.notDetermined
+          ..permissionResult = const NotificationPermissions();
+        await h.toggle();
+        expect(explainSheet, findsOneWidget);
+
+        await tester.tap(sheetAction(_l10n.notificationPromptAllow));
+        await tester.pumpAndSettle();
+        await tester.pump(const Duration(seconds: 5));
+        await tester.pumpAndSettle();
+
+        expect(h.local.requestPermissionCalls, 1);
+        expect(explainSheet, findsNothing);
+        expect(h.fcmOperations, isEmpty);
+      });
+    },
+  );
+
+  testWidgets(
+    'where push is unsupported the switch opens no explain sheet',
+    (tester) async {
+      await _exercise(tester, (h) async {
+        await h.toggle();
+
+        expect(explainSheet, findsNothing);
+      }, permission: NotificationPermissionStatus.unsupported);
+    },
+  );
+
+  testWidgets(
+    'with permission already granted the switch registers without a sheet',
+    (tester) async {
+      await _exercise(tester, (h) async {
+        expect(h.switchValue, isFalse);
+
+        await h.toggle();
+
+        expect(explainSheet, findsNothing);
+        expect(h.switchValue, isTrue);
+        expect(h.fcmOperations.map((r) => r.operationName), [
+          'FcmRegisterToken',
+        ]);
+      }, permission: NotificationPermissionStatus.granted);
     },
   );
 
@@ -202,6 +346,8 @@ Future<void> _exercise(
   WidgetTester tester,
   Future<void> Function(_Harness) verify, {
   bool startEnrolled = false,
+  NotificationPermissionStatus permission =
+      NotificationPermissionStatus.notDetermined,
 }) async {
   await usePhoneSurface(tester);
   final log = Logger('push-choice');
@@ -213,7 +359,7 @@ Future<void> _exercise(
   addTearDown(account.close);
   addTearDown(refresh.close);
   final local = FakeFcmLocal()
-    ..status = NotificationPermissionStatus.notDetermined
+    ..status = permission
     ..permissionAfterRequest = NotificationPermissionStatus.granted
     ..token = 'device-token'
     ..onTokenRefreshOverride = refresh.stream;

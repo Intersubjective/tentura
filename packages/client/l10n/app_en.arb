@@ -10135,9 +10135,25 @@
   "@notificationPromptTitle": {
     "description": "Notification setup row when permission is still undecided."
   },
-  "notificationPromptBody": "We’ll tell you when someone sends you a request, replies in your chat, or accepts your offer. Tap “Turn on” and follow your device’s permission prompt.",
+  "notificationPromptBody": "So you don’t miss the moment someone needs you. Tap “Turn on” and follow your device’s permission prompt.",
   "@notificationPromptBody": {
-    "description": "Notification setup row: why the app wants permission and how to follow the device prompt."
+    "description": "Notification explanation: why the app wants permission and how to follow the device prompt."
+  },
+  "notificationExampleRequest": "Someone sends you a request",
+  "@notificationExampleRequest": {
+    "description": "Notification explanation: push example, a request sent to the person."
+  },
+  "notificationExampleReply": "Someone replies in your chat",
+  "@notificationExampleReply": {
+    "description": "Notification explanation: push example, a reply in their chat."
+  },
+  "notificationExampleAccept": "Someone accepts your offer",
+  "@notificationExampleAccept": {
+    "description": "Notification explanation: push example, their offer accepted."
+  },
+  "notificationPromptPromise": "Only what concerns you, and no ads. Choose what to get, or turn it all off, at any time in Settings.",
+  "@notificationPromptPromise": {
+    "description": "Notification explanation: only what concerns them is sent; can be turned off in Settings."
   },
   "notificationPromptAllow": "Turn on",
   "@notificationPromptAllow": {

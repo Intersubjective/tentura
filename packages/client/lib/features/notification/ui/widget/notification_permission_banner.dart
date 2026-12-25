@@ -7,6 +7,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../bloc/fcm_cubit.dart';
 import '../bloc/fcm_state.dart';
+import 'notification_explain_sheet.dart';
 
 /// The device permission row in Finish setup. Only the explicit Turn on
 /// action can ask the device for permission.
@@ -34,23 +35,31 @@ class NotificationPermissionBanner extends StatelessWidget {
               icon: Icons.notifications_outlined,
               title: l10n.notificationPromptTitle,
               message: l10n.notificationPromptBody,
-              child: Wrap(
-                spacing: context.tt.iconTextGap,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  TenturaTextAction(
-                    label: l10n.notificationPromptAllow,
-                    minInteractive: true,
-                    onPressed: () =>
-                        unawaited(cubit.requestPermissionFromUser()),
-                    semanticsIdentifier: 'notification-prompt-allow',
+                  Wrap(
+                    spacing: context.tt.iconTextGap,
+                    children: [
+                      TenturaTextAction(
+                        label: l10n.notificationPromptAllow,
+                        minInteractive: true,
+                        onPressed: () =>
+                            unawaited(cubit.requestPermissionFromUser()),
+                        semanticsIdentifier: 'notification-prompt-allow',
+                      ),
+                      TenturaTextAction(
+                        label: l10n.notificationPromptDismiss,
+                        minInteractive: true,
+                        tone: TenturaTone.neutral,
+                        onPressed: () =>
+                            unawaited(cubit.dismissPermissionPrompt()),
+                        semanticsIdentifier: 'notification-prompt-dismiss',
+                      ),
+                    ],
                   ),
-                  TenturaTextAction(
-                    label: l10n.notificationPromptDismiss,
-                    minInteractive: true,
-                    tone: TenturaTone.neutral,
-                    onPressed: () => unawaited(cubit.dismissPermissionPrompt()),
-                    semanticsIdentifier: 'notification-prompt-dismiss',
-                  ),
+                  // Below the actions, so Turn on stays in view at large text.
+                  const NotificationExplainDetails(),
                 ],
               ),
             );
