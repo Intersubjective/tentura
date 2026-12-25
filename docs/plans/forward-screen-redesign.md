@@ -44,7 +44,7 @@ Wide: the same list with the tag cloud above it, and the send form as a side pan
 |---|---|---|---|
 | `forwarded`, by others | arrow | In the chain · from {name} | yes, as today |
 | `forwardedByMe` | arrow | In the chain · from you, read / not read / forwarded on | no |
-| `helpOffered` | heart, green | Offers help | no |
+| `helpOffered` | heart, green | Already offered help, RU «Уже предложил(а) помощь» | no |
 | `watching` | arrow | existing watching label | yes, as today |
 | `withdrawn`, `offerDeclinedByAuthor`, `declined` | dash, muted | existing labels | no |
 | `author` | none | existing label | no |
