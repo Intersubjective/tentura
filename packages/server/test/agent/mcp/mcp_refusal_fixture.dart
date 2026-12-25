@@ -39,7 +39,7 @@ http.Response expectDocumentedCode(http.Response response) {
   if (response.statusCode != 200) return response;
   final body = jsonDecode(response.body);
   if (body case {
-    'result': {'isError': true, 'content': final List content},
+    'result': {'isError': true, 'content': final List<dynamic> content},
   }) {
     final Object? code = switch (body['result']) {
       {'structuredContent': {'code': final Object c}} => c,

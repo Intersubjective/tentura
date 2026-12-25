@@ -446,8 +446,8 @@ void main() {
   );
 
   testWidgets(
-    'On a phone a tap on the message text opens its actions, with no button '
-    'beside the bubble',
+    'On a phone a long press on the message text opens its actions, with no '
+    'button beside the bubble',
     (tester) async {
       const ru = Locale('ru');
       await _pumpChat(tester, [_message('peer')], size: phone, locale: ru);
@@ -458,9 +458,7 @@ void main() {
         ),
         findsNothing,
       );
-      await tester.tapAt(tester.getCenter(_body('peer', 'Reply peer')));
-      // Past the double-tap window.
-      await tester.pump(const Duration(milliseconds: 400));
+      await tester.longPress(_body('peer', 'Reply peer'));
       await tester.pumpAndSettle();
       expect(find.byType(TenturaSheetHeader), findsOneWidget);
       expect(

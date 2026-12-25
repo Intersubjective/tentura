@@ -246,11 +246,17 @@ void main() {
         expect(actions, isEmpty);
         expectFolded(tester);
 
-        // The text itself still opens them.
+        // A tap on the text does not open actions; long press does.
         await tester.tapAt(
           visibleTextRect(tester, _tile, numberedLine(2))!.center,
         );
         await tester.pump(const Duration(milliseconds: 400));
+        await tester.pumpAndSettle();
+        expect(actions, isEmpty);
+
+        await tester.longPressAt(
+          visibleTextRect(tester, _tile, numberedLine(2))!.center,
+        );
         await tester.pumpAndSettle();
         expect(actions, hasLength(1));
         expect(actions.single.body, numberedLines(30));

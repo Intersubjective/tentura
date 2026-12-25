@@ -150,7 +150,7 @@ Map<String, McpTool> mcpDevUserTools(
       } on IdWrongException catch (error) {
         throw McpOperatorToolRefusal(
           'invalid_display_name',
-          error.description ?? 'Invalid display name',
+          error.description,
         );
       }
     },
