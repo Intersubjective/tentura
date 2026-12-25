@@ -278,7 +278,7 @@ Badges, dots and counters default to **neutral** for collection sizes, new activ
 |---|---|---|---|
 | top-start | — | Object state (blocked, unavailable, deleted account, or Request status) if present, else trust disc | — |
 | top-end | Author star | Neutral unread dot | Forwarded on |
-| bottom-end | Presence dot | Forward-tree outcome marks | — |
+| bottom-end | Presence dot, or the chain status of a recipient on Forward | Forward-tree outcome marks | — |
 | bottom-start | — | +N count | +N count (anonymous-forwarder count wins over hidden-neighbour count) |
 | bottom-centre | — | — | Recipient marker label |
 
@@ -338,6 +338,7 @@ Find the role you need, then use or extend the listed widget: a parameter, a slo
 | Section header | `TenturaSectionHeader` (DS) | Optional count, subtitle, trailing action, and responsive gutter. Replaces `PlanDayHeader`, `LineageForwardSectionHeader` and the `_SectionHeader` copies in notification settings and shared Requests. |
 | Receipt feed day heading | `UpdatesFeedDayHeader` (Updates and Activity) | Localizes the calendar day and uses `TenturaSectionHeader` for layout and heading semantics. |
 | Count badge | `TenturaCountBadge` (DS) | |
+| Icon disc on an avatar | `TenturaAvatarBadge` (DS) | Decorative; the text beside the avatar says the same. `TenturaBadgeDisc` is the disc alone |
 | Inline notice | `TenturaNotice` (DS) | Plain, `.card`, `.inset` or `.bar`. `ClosedRequestBanner`, `RequestAccessReasonBanner` and `DeclinedOfferNotice` adapt it. Retired: `_UnreachableBanner`, `_AvailabilityPausedBanner`, `_Notice` (Post invite step), `_GroupErrorRow`, `_WithdrawalNotice`, `_ComposerUnsentNotice`, `_RealtimeOfflineBanner` and `_RealtimeBackOnlineBanner`. |
 | Room timeline system notice | `RoomSystemLine` (beacon threads) | Replaces `_CenteredSystemNotice`. `_CenteredLinkNotice`, `_CenteredTimelineBar` and `_FactSystemLine` keep their feature content/actions. |
 | Status line / lifecycle | `TenturaStatusText`, `TenturaStatusLine`, `TenturaStatusPill` (DS) | Use the status pill variant in detail headers. Profile retired `BeaconCardPill` and merged lifecycle into the Shared Requests meta line. |

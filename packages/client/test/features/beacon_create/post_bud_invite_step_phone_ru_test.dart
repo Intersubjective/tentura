@@ -50,6 +50,9 @@ import 'package:tentura/features/forward/ui/bloc/forward_cubit.dart';
 import 'package:tentura/features/forward/ui/widget/forward_recipient_picker.dart';
 import 'package:tentura/features/forward/ui/widget/forward_recipient_row.dart';
 import 'package:tentura/features/forward/ui/widget/per_recipient_note_input.dart';
+import 'package:tentura/features/forward_candidate_context/domain/entity/candidate_connection_context.dart';
+import 'package:tentura/features/forward_candidate_context/domain/port/forward_candidate_context_repository_port.dart';
+import 'package:tentura/features/forward_candidate_context/domain/use_case/load_forward_candidate_context_case.dart';
 import 'package:tentura/features/invitation/data/repository/invitation_repository.dart';
 import 'package:tentura/features/profile/data/repository/profile_repository.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
@@ -61,6 +64,7 @@ import '../../domain/use_case/fake_beacon_hierarchy_ports.dart';
 import '../../support/notice_expectations.dart';
 import '../../support/phone_surface.dart';
 import '../../support/test_realtime_sync.dart';
+import '../../support/typography_expectations.dart';
 import '../../support/users_fetch_by_ids_wire.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import '../auth/auth_test_helpers.dart';
@@ -325,6 +329,9 @@ Future<_Pumped> _pumpInviteStep(
     }),
   );
 
+  GetIt.I.registerSingleton<LoadForwardCandidateContextCase>(
+    LoadForwardCandidateContextCase(_NoConnectionPath()),
+  );
   GetIt.I.registerSingleton<ForwardCase>(
     ForwardCase(
       ForwardRepository(
@@ -436,6 +443,17 @@ void _expectInviteStepIsThePicker() {
     _picker(),
     findsOneWidget,
     reason: 'the invite step hosts the shared Forward recipient picker',
+  );
+}
+
+/// No path between the viewer and the person beyond what the row knows.
+class _NoConnectionPath implements ForwardCandidateContextRepositoryPort {
+  @override
+  Future<CandidateConnectionContext> load({
+    required String candidateId,
+    required String context,
+  }) async => const CandidateConnectionContext(
+    status: CandidateConnectionContextStatus.unavailable,
   );
 }
 
@@ -652,6 +670,8 @@ List<String> _dartFilesMentioning(RegExp pattern, List<String> roots) => [
 ];
 
 void main() {
+  // Real glyph widths: whether a line is cut depends on them.
+  setUpAll(loadBundledBodyFont);
   setUp(() async => GetIt.I.reset());
   tearDown(() async => GetIt.I.reset());
 
@@ -1050,9 +1070,19 @@ void main() {
           matching: find.text(reach, skipOffstage: false),
         ),
         findsOneWidget,
-        reason: 'the reach line names the voucher in full',
+        reason: 'the reach line names the voucher',
       );
-      _expectParagraphNotTruncated(tester, reach, within: _rowOf(_member(8)));
+      // The row keeps the reach to one line; the person card opened from the
+      // avatar shows it whole.
+      await tester.tap(
+        find.byKey(TestIds.key(TestIds.forwardRecipientDetails(_member(8)))),
+      );
+      await _settle(tester);
+      _expectParagraphNotTruncated(
+        tester,
+        reach,
+        within: find.byType(BottomSheet),
+      );
       expect(find.text(_ru.unknownPerson, skipOffstage: false), findsNothing);
       expect(_overflowExceptions(tester), isEmpty);
     });

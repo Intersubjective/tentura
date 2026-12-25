@@ -655,8 +655,8 @@ Future<void> _createRequestToRecipientsTab(
     await tapAndSettle(tester, chipFinder.first);
     await tapAndSettle(tester, find.text('Save').first);
     // Flush needs before Recipients: draft autosave from the title alone
-    // creates an empty-needs draft; opening Recipients immediately then
-    // loads an empty forward band (no "Seen helping with …").
+    // creates an empty-needs draft, and opening Recipients immediately
+    // would load the picker for it.
     await pumpUntilVisible(tester, formBody);
     final createCubit = tester.element(formBody).read<BeaconCreateCubit>();
     await pumpUntil(
@@ -682,11 +682,9 @@ Future<void> _createRequestToRecipientsTab(
 }
 
 /// Creates a request as [viewerEmail] and stops on the Recipients tab
-/// without forwarding to anyone — used to observe the forward band
-/// (`ForwardBandStrip`, same widget used here and on the standalone Forward
-/// screen — see `recipients_tab.dart`/`forward_beacon_screen.dart`) as a
-/// read-only probe of what evidence that ego currently sees, without
-/// completing an actual forward.
+/// without forwarding to anyone — a read-only look at the recipient picker
+/// that viewer gets (`ForwardRecipientPicker`, the same widget as on the
+/// standalone Forward screen).
 Future<String> createRequestReachRecipientsTab(
   WidgetTester tester, {
   required String viewerEmail,

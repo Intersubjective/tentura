@@ -2946,50 +2946,6 @@
     "context": "ForwardBeaconScreen",
     "description": "Title of the forward screen when the item forwarded is a post."
   },
-  "forwardBandSectionTitle": "For this request",
-  "@forwardBandSectionTitle": {
-    "context": "Forward band section header above contextual evidence rows"
-  },
-  "forwardBandExplorationDivider": "New to this kind of request",
-  "@forwardBandExplorationDivider": {
-    "context": "Divider label before exploration slots in the forward band"
-  },
-  "forwardBandTierOwnOutcome": "You worked together on {tag}",
-  "@forwardBandTierOwnOutcome": {
-    "context": "Forward band row copy for own-outcome tier evidence",
-    "placeholders": {
-      "tag": {
-        "type": "String"
-      }
-    }
-  },
-  "forwardBandTierOwnRouting": "You've routed here:\n{tag}",
-  "@forwardBandTierOwnRouting": {
-    "context": "Forward band row copy for own-routing tier evidence",
-    "placeholders": {
-      "tag": {
-        "type": "String"
-      }
-    }
-  },
-  "forwardBandTierNetworkOutcome": "Seen helping with {tag}",
-  "@forwardBandTierNetworkOutcome": {
-    "context": "Forward band row copy for network-outcome tier evidence",
-    "placeholders": {
-      "tag": {
-        "type": "String"
-      }
-    }
-  },
-  "forwardBandTierNetworkSeed": "Suggested for {tag}",
-  "@forwardBandTierNetworkSeed": {
-    "context": "Forward band row copy for network-seed tier evidence",
-    "placeholders": {
-      "tag": {
-        "type": "String"
-      }
-    }
-  },
   "forwardAttributionTitle": "Which forward prompted you to pass this request on?",
   "@forwardAttributionTitle": {
     "context": "First-forward attribution dialog title"
@@ -3128,6 +3084,11 @@
     "context": "ForwardBeaconScreen",
     "description": "Recipient row: this person already sent or received the forwarded Request."
   },
+  "forwardChainRow": "Already in the chain",
+  "@forwardChainRow": {
+    "context": "ForwardBeaconScreen",
+    "description": "Row that lists only the people this request already reached."
+  },
   "forwardChainFromYouNotRead": "from you, not read",
   "@forwardChainFromYouNotRead": {
     "context": "ForwardBeaconScreen",
@@ -3191,6 +3152,26 @@
   "forwardInviteNewPerson": "Invite new person",
   "@forwardInviteNewPerson": {
     "context": "ForwardBeaconScreen"
+  },
+  "forwardInviteNewPersonHint": "They get a link to this request",
+  "@forwardInviteNewPersonHint": {
+    "context": "ForwardBeaconScreen",
+    "description": "Second line of the invite row."
+  },
+  "forwardInviteNewPersonHintPost": "They get a link to this post",
+  "@forwardInviteNewPersonHintPost": {
+    "context": "ForwardBeaconScreen",
+    "description": "Second line of the invite row for a post."
+  },
+  "forwardInviteNamed": "Invite: {name}",
+  "@forwardInviteNamed": {
+    "context": "ForwardBeaconScreen",
+    "description": "The invite row when the search found no one; the name is what was typed.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
   },
   "forwardClearSelection": "Clear selection",
   "@forwardClearSelection": {
@@ -3284,32 +3265,6 @@
   "forwardUncoveredSharedNoteFieldHint": "Optional",
   "@forwardUncoveredSharedNoteFieldHint": {
     "context": "ForwardBeaconScreen uncovered recipients sheet field hint"
-  },
-  "forwardScopeUnseenShort": "Not yet seen",
-  "@forwardScopeUnseenShort": {
-    "context": "ForwardBeaconScreen"
-  },
-  "forwardScopeInvolvedShort": "Already involved",
-  "@forwardScopeInvolvedShort": {
-    "context": "ForwardBeaconScreen"
-  },
-  "forwardScopeUnseenHint": "People who haven't seen this request yet",
-  "@forwardScopeUnseenHint": {
-    "context": "ForwardBeaconScreen"
-  },
-  "forwardScopeInvolvedHint": "People already in this request's forward chain",
-  "@forwardScopeInvolvedHint": {
-    "context": "ForwardBeaconScreen"
-  },
-  "forwardScopeUnseenHintPost": "People who haven't seen this post yet",
-  "@forwardScopeUnseenHintPost": {
-    "context": "ForwardBeaconScreen",
-    "description": "Tooltip of the «Not yet seen» recipients tab when the item is a post."
-  },
-  "forwardScopeInvolvedHintPost": "People already in this post's forward chain",
-  "@forwardScopeInvolvedHintPost": {
-    "context": "ForwardBeaconScreen",
-    "description": "Tooltip of the «Already involved» recipients tab when the item is a post."
   },
   "myWorkSummaryNeedsYou": "{count, plural, one{{count} needs you} other{{count} need you}}",
   "@myWorkSummaryNeedsYou": {
@@ -6029,7 +5984,6 @@
   "composerDiscardConfirm": "Leave and discard",
   "composerDiscardKeepEditing": "Return to editing",
   "beaconRequirementsSubheading": "Looking for:",
-  "beaconForwardRequirementsHint": "Needs:",
   "beaconRequirementsSelectedCount": "{count, plural, =0{None selected} one{1 selected} other{{count} selected}}",
   "@beaconRequirementsSelectedCount": {
     "placeholders": {
@@ -10287,9 +10241,13 @@
   "@skipToContent": {
     "context": "Keyboard skip link before Home's navigation rail; moves focus to the page (#500)"
   },
-  "forwardEmptyNoContactsTitle": "No one to send to yet",
+  "forwardEmptyNoContactsTitle": "Your people will appear here",
   "@forwardEmptyNoContactsTitle": {
     "description": "Recipient picker empty state title when no one can be picked at all (#252). Truthful even when the viewer trusts someone who has not trusted back."
+  },
+  "forwardEmptyNoContactsBody": "Start with someone who can help or knows who can.",
+  "@forwardEmptyNoContactsBody": {
+    "context": "ForwardBeaconScreen"
   },
   "trustWidensReachHint": "People you trust, and who trust you back, widen whom you can see and send to.",
   "@trustWidensReachHint": {
@@ -10299,21 +10257,13 @@
   "@emptyInviteSomeoneAction": {
     "description": "Invite action in the empty forward recipient picker."
   },
-  "forwardSearchNoMatches": "No one found",
+  "forwardSearchNoMatches": "No one found among your people.",
   "@forwardSearchNoMatches": {
     "description": "Recipient picker: the name search matched nobody (filtered-empty, #252)."
   },
   "postBudInviteEmpty": "No one else in this post to invite",
   "@postBudInviteEmpty": {
     "description": "Post→Request invite step: the recipient picker's empty state when the post has no other member to invite."
-  },
-  "forwardScopeUnseenEmpty": "Everyone you can send to is already involved.",
-  "@forwardScopeUnseenEmpty": {
-    "description": "Recipient picker, «Not yet seen» tab empty while other candidates exist (#252)."
-  },
-  "forwardScopeInvolvedEmpty": "No one is involved yet.",
-  "@forwardScopeInvolvedEmpty": {
-    "description": "Recipient picker, «Already involved» tab empty (#252)."
   },
   "constellationInvitePeopleWithoutAccounts": "Invite those who aren't here yet",
   "constellationNoAccountsTitle": "No contacts with accounts on your Field yet",
@@ -10344,6 +10294,16 @@
   "forwardSectionDirectContacts": "Your connections",
   "@forwardSectionDirectContacts": {
     "description": "Recipient picker section: people the viewer trusts directly (#440)."
+  },
+  "forwardSectionCanHelp": "Can help",
+  "@forwardSectionCanHelp": {
+    "context": "ForwardBeaconScreen",
+    "description": "Section with suggested people."
+  },
+  "forwardSectionByName": "By name",
+  "@forwardSectionByName": {
+    "context": "ForwardBeaconScreen",
+    "description": "Search results that match the person's name."
   },
   "forwardSectionNewMutual": "New",
   "@forwardSectionNewMutual": {

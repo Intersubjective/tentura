@@ -101,8 +101,8 @@ ForwardCubit _cubit() {
             score: 20,
           ),
         ),
-        // Already forwarded by me: lives on the "Already involved" tab, so a
-        // search on "Not yet seen" must not surface it.
+        // Already forwarded by me: listed and found like anybody else, but
+        // cannot be picked.
         ForwardCandidate(
           profile: Profile(
             id: 'u3',
@@ -184,8 +184,11 @@ Future<void> _searchSelectsAndKeepsFooter(
   // from the list (filtered in place, not covered by another view).
   expect(_row('Clara'), findsOneWidget);
   expect(_row('Zed'), findsNothing);
-  // Scoped to the active tab ("Not yet seen").
-  expect(_row('Clarisse'), findsNothing);
+  expect(_row('Clarisse'), findsOneWidget);
+  expect(
+    find.byKey(TestIds.key(TestIds.forwardRecipientCheckbox('u3'))),
+    findsNothing,
+  );
 
   await tester.tap(
     find.byKey(TestIds.key(TestIds.forwardRecipientCheckbox('u1'))),
@@ -307,7 +310,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(_row('Zed'), findsNothing);
-    expect(_row('Clarisse'), findsNothing);
+    expect(_row('Clarisse'), findsOneWidget);
     await tester.tap(
       find.byKey(TestIds.key(TestIds.forwardRecipientCheckbox('u1'))),
     );
@@ -318,7 +321,7 @@ void main() {
 
     expect(_row('Clara'), findsOneWidget);
     expect(_row('Zed'), findsOneWidget);
-    expect(_row('Clarisse'), findsNothing);
+    expect(_row('Clarisse'), findsOneWidget);
     expect(cubit.state.selectedIds, {'u1'});
     expect(_forwardButton.hitTestable(), findsOneWidget);
   });

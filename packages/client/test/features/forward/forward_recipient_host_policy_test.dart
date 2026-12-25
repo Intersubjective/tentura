@@ -1,42 +1,20 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:logging/logging.dart';
 import 'package:mockito/mockito.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
-import 'package:tentura/domain/capability/forward_band_row.dart';
-import 'package:tentura/domain/capability/projection_tier.dart';
-import 'package:tentura/domain/contacts/contact_name_store.dart';
 import 'package:tentura/domain/entity/availability.dart';
-import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/profile.dart';
-import 'package:tentura/domain/port/capability_repository_port.dart';
-import 'package:tentura/env.dart';
-import 'package:tentura/features/beacon_threads/data/repository/beacon_fact_card_repository.dart';
-import 'package:tentura/features/contacts/domain/use_case/contacts_case.dart';
-import 'package:tentura/features/forward/data/repository/forward_repository.dart';
-import 'package:tentura/features/forward/domain/entity/lineage_suggestion_group.dart';
-import 'package:tentura/features/forward/domain/use_case/forward_case.dart';
 import 'package:tentura/features/forward/domain/entity/forward_candidate.dart';
 import 'package:tentura/features/forward/ui/model/forward_recipient_row_host.dart';
-import 'package:tentura/features/forward/ui/bloc/forward_state.dart';
 import 'package:tentura/features/forward/ui/widget/forward_recipient_row.dart';
-import 'package:tentura/features/forward/ui/widget/forward_scope_links.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
-import 'package:tentura/features/profile/domain/port/profile_repository_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura_root/domain/enums.dart';
 
 import 'package:tentura/features/forward/domain/entity/candidate_involvement.dart';
-
-import '../auth/auth_test_helpers.dart';
-import '../contacts/contacts_case_test.dart';
-import '../block/support/controllable_block_case.dart';
-import '../../support/test_realtime_sync.dart';
 
 class _MockProfileCubit extends Mock implements ProfileCubit {
   @override
@@ -71,14 +49,12 @@ ForwardCandidate _candidate({
 ForwardRecipientCaption? _line({
   required ForwardCandidate candidate,
   ForwardRecipientRowHost host = ForwardRecipientRowHost.pickerStandard,
-  String? tierEvidenceLabel,
   DateTime? todayUtc,
 }) => forwardRecipientCaption(
   candidate: candidate,
   host: host,
   todayUtc: todayUtc ?? _todayUtc,
   l10n: lookupL10n(const Locale('en')),
-  tierEvidenceLabel: tierEvidenceLabel,
 );
 
 Future<void> _pumpRecipientRow(
@@ -149,7 +125,6 @@ void main() {
         unorderedEquals(<String>[
           'pickerStandard',
           'pickerLineage',
-          'pickerBand',
           'lineagePreview',
         ]),
       );
@@ -172,14 +147,6 @@ void main() {
   });
 
   group('row precedence', () {
-    test('tier evidence stands alone', () {
-      final line = _line(
-        candidate: _candidate(id: 'u'),
-        tierEvidenceLabel: 'Band evidence',
-      );
-      expect(line?.text, 'Band evidence');
-    });
-
     test('an available direct contact has no caption', () {
       expect(_line(candidate: _candidate(id: 'u')), isNull);
       expect(
@@ -511,89 +478,6 @@ void main() {
     );
   });
 
-  group('ForwardScopeLinks.preferredHeight', () {
-    test('at default scale is at least buttonHeight', () {
-      final tt = TenturaTokens.light;
-      final height = ForwardScopeLinks.preferredHeight(
-        tt,
-        TextScaler.noScaling,
-      );
-      expect(height, greaterThanOrEqualTo(tt.buttonHeight));
-    });
-
-    test('grows with textScaler so content fits', () {
-      final tt = TenturaTokens.light;
-      final atDefault = ForwardScopeLinks.preferredHeight(
-        tt,
-        TextScaler.noScaling,
-      );
-      final atLarge = ForwardScopeLinks.preferredHeight(
-        tt,
-        const TextScaler.linear(1.5),
-      );
-      expect(atLarge, greaterThan(atDefault));
-      final metadata = TenturaTheme.light().textTheme.bodySmall;
-      final fontSize = metadata?.fontSize ?? fail('Metadata needs a font size');
-      final height = metadata?.height ?? fail('Metadata needs a line height');
-      final line = 1.5 * fontSize * height;
-      final need = 2 * tt.rowGap + line + tt.iconTextGap + 2;
-      expect(atLarge, greaterThanOrEqualTo(need));
-    });
-
-    testWidgets('builds inside preferredHeight without overflow', (
-      tester,
-    ) async {
-      final flutterError = <FlutterErrorDetails>[];
-      final oldHandler = FlutterError.onError;
-      FlutterError.onError = flutterError.add;
-      addTearDown(() => FlutterError.onError = oldHandler);
-
-      await tester.pumpWidget(
-        MaterialApp(
-          locale: const Locale('en'),
-          localizationsDelegates: L10n.localizationsDelegates,
-          supportedLocales: L10n.supportedLocales,
-          theme: TenturaTheme.light(),
-          builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(context).copyWith(
-              textScaler: const TextScaler.linear(1.5),
-            ),
-            child: child!,
-          ),
-          home: Builder(
-            builder: (context) {
-              final tt = context.tt;
-              final height = ForwardScopeLinks.preferredHeight(
-                tt,
-                MediaQuery.textScalerOf(context),
-              );
-              return Scaffold(
-                body: SizedBox(
-                  height: height,
-                  width: 400,
-                  child: ForwardScopeLinks(
-                    activeFilter: ForwardFilter.alreadyInvolved,
-                    counts: const ForwardScopeCounts(unseen: 3, involved: 5),
-                    onScopeChanged: (_) {},
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(
-        flutterError.where(
-          (e) => e.exceptionAsString().contains('overflowed'),
-        ),
-        isEmpty,
-      );
-      expect(find.textContaining('Already involved'), findsOneWidget);
-    });
-  });
-
   group('widget hosts', () {
     testWidgets('pickerStandard shows paused label', (tester) async {
       await tester.pumpWidget(
@@ -658,63 +542,6 @@ void main() {
     });
   });
 
-  group('ForwardCase band exclusion', () {
-    tearDown(() async {
-      if (GetIt.I.isRegistered<ContactNameStore>()) {
-        await GetIt.I.unregister<ContactNameStore>();
-      }
-      if (GetIt.I.isRegistered<CapabilityRepositoryPort>()) {
-        await GetIt.I.unregister<CapabilityRepositoryPort>();
-      }
-    });
-
-    test('removes paused candidates preserving band order', () async {
-      final band = [
-        ForwardBandRow(
-          userId: 'open',
-          rank: 0,
-          rowTier: ProjectionTier.ownOutcome,
-        ),
-        ForwardBandRow(
-          userId: 'paused',
-          rank: 1,
-          rowTier: ProjectionTier.ownOutcome,
-        ),
-        ForwardBandRow(
-          userId: 'ghost',
-          rank: 2,
-          rowTier: ProjectionTier.ownOutcome,
-        ),
-      ];
-      final candidates = [
-        Profile(
-          id: 'open',
-          displayName: 'Open',
-          score: 10,
-          rScore: 1,
-        ),
-        Profile(
-          id: 'paused',
-          displayName: 'Paused',
-          score: 20,
-          rScore: 1,
-          availability: Availability(resumeOn: _resumeOn),
-        ),
-      ];
-      final harness = await _buildForwardCaseHarness(
-        band: band,
-        candidates: candidates,
-      );
-
-      final load = await harness.forwardCase.loadForwardCandidates(
-        beaconId: 'beacon-1',
-      );
-
-      expect(load.band.map((r) => r.userId).toList(), ['open', 'ghost']);
-      expect(load.band.map((r) => r.rank).toList(), [0, 2]);
-    });
-  });
-
   group('the viewer’s own forward can be edited or cancelled', () {
     const sent = ForwardCandidate(
       profile: Profile(id: 'sent-user', displayName: 'Sent User'),
@@ -736,122 +563,4 @@ void main() {
       );
     });
   });
-}
-
-class _BandFilterForwardRepository implements ForwardRepository {
-  _BandFilterForwardRepository(this.candidates);
-
-  final List<Profile> candidates;
-  final _forwardChanges = StreamController<String>.broadcast();
-
-  @override
-  Stream<String> get forwardChanges => _forwardChanges.stream;
-
-  @override
-  Future<Iterable<Profile>> fetchForwardCandidates({
-    String context = '',
-  }) async => candidates;
-
-  @override
-  Future<BeaconInvolvementData> fetchBeaconInvolvement({
-    required String beaconId,
-  }) async => (
-    beacon: Beacon.empty.copyWith(id: beaconId),
-    forwardedToIds: <String>{},
-    helpOfferedIds: <String>{},
-    withdrawnIds: <String>{},
-    declinedOfferIds: <String>{},
-    rejectedIds: <String>{},
-    watchingIds: <String>{},
-    onwardForwarderIds: <String>{},
-    myForwardedRecipientNotes: <String, String>{},
-    myForwardedRecipientEdgeIds: <String, String>{},
-    myForwardedRecipientReadAts: <String, DateTime?>{},
-    myForwardedRecipientHasOnwardChild: <String, bool>{},
-    myForwardedRecipientRejected: <String, bool>{},
-  );
-
-  @override
-  Future<LineageForwardSuggestions> fetchLineageForwardSuggestions({
-    required String beaconId,
-  }) async => const LineageForwardSuggestions(
-    sourceBeaconId: '',
-    rootBeaconId: '',
-    suggestedNote: '',
-    suggestions: [],
-  );
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-
-  @override
-  Future<void> dispose() => _forwardChanges.close();
-}
-
-class _FakeCapabilityBandRepo implements CapabilityRepositoryPort {
-  _FakeCapabilityBandRepo(this.band);
-
-  final List<ForwardBandRow> band;
-
-  @override
-  Future<List<ForwardBandRow>> fetchForwardContext({
-    required String beaconId,
-    String? context,
-  }) async => band;
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class _ProfileRepoForBand implements ProfileRepositoryPort {
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class _FakeFactCards implements BeaconFactCardRepository {
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-Future<
-  ({
-    ForwardCase forwardCase,
-    ContactNameStore store,
-  })
->
-_buildForwardCaseHarness({
-  required List<ForwardBandRow> band,
-  required List<Profile> candidates,
-}) async {
-  final authLocal = StreamingAuthLocal('viewer');
-  final contactsRepo = FakeContactsRepository();
-  final store = ContactNameStore();
-  GetIt.I.registerSingleton<ContactNameStore>(store);
-  GetIt.I.registerSingleton<CapabilityRepositoryPort>(
-    _FakeCapabilityBandRepo(band),
-  );
-  final contactsCase = ContactsCase(
-    contactsRepo,
-    buildTestAuthCase(authLocal, EmptyAuthRemote()),
-    store,
-    buildTestRealtimeSync().case_,
-    env: const Env(),
-    logger: Logger('test'),
-  );
-  contactsRepo.fetchMineHandler = () async => {};
-  final syncReady = contactsRepo.nextSync();
-  authLocal.emit('viewer');
-  await syncReady;
-  await Future<void>.delayed(Duration.zero);
-
-  final forwardCase = ForwardCase(
-    _BandFilterForwardRepository(candidates),
-    authLocal,
-    _FakeFactCards(),
-    _ProfileRepoForBand(),
-    contactsCase,
-    noopBlockCase(),
-    clock: () => _todayUtc,
-  );
-  return (forwardCase: forwardCase, store: store);
 }

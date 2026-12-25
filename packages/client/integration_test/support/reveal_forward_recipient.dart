@@ -30,7 +30,7 @@ Future<Finder> revealForwardRecipientCheckbox(
   while (elapsed.elapsed < timeout) {
     if (tappableCheckbox.evaluate().isNotEmpty) return checkbox;
     if (checkbox.evaluate().firstOrNull case final row?) {
-      // A cached row is mounted but may be behind pinned search/scope bars.
+      // A cached row is mounted but may be behind the pinned search bar.
       // Lay it out in the middle, then re-evaluate after scroll correction.
       await Scrollable.ensureVisible(row, alignment: 0.5);
     } else {
@@ -79,8 +79,8 @@ Future<Finder> revealForwardRecipientCheckbox(
   );
 }
 
-/// Find an unbuilt row through the embedded picker's own search. Candidates
-/// outside this list, such as the contextual band, still use the scroll path.
+/// Find an unbuilt row through the picker's own search. People the search
+/// does not cover still use the scroll path.
 Future<Finder?> _searchForRecipient(
   WidgetTester tester,
   Finder picker,
@@ -98,12 +98,12 @@ Future<Finder?> _searchForRecipient(
   if (search.evaluate().isEmpty) return null;
   final searchField = tester.widget<TextField>(search);
   if (searchField.controller?.text.isNotEmpty ?? false) return null;
-  final candidates = context.read<ForwardCubit>().state.visibleRecipients;
+  final state = context.read<ForwardCubit>().state;
+  final candidates = [...state.lineageSuggestions, ...state.visibleRecipients];
   final candidate = candidates.where((c) => c.id == userId).firstOrNull;
   final name = candidate?.profile.shownName.trim();
   if (name == null || name.isEmpty) return null;
-  // Filtering adds pinned chrome on compact pickers. Use it only when it
-  // reduces the list.
+  // Search only when it reduces the list.
   if (ForwardState.filterCandidatesByQuery(candidates, name).length ==
       candidates.length) {
     return null;

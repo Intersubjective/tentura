@@ -6,7 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
 
 import 'package:tentura/design_system/tentura_theme.dart';
-import 'package:tentura/domain/capability/forward_band_row.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/forward/domain/entity/forward_candidate.dart';
@@ -27,7 +26,7 @@ class _ProfileCubit extends Mock implements ProfileCubit {
   Stream<ProfileState> get stream => Stream<ProfileState>.value(state);
 }
 
-enum _Surface { picker, requestRecipients, band }
+enum _Surface { picker, requestRecipients }
 
 const _otherField = Key('another-field');
 const _outsideArea = Key('outside-note');
@@ -65,11 +64,6 @@ Future<ForwardCubit> _openNote(
             ),
           ],
           selectedIds: const {'alex'},
-          band: surface == _Surface.band
-              ? const [
-                  ForwardBandRow(userId: 'alex', isExploration: true),
-                ]
-              : const [],
           candidatesLoad: const ForwardCandidatesReady(),
         ),
       );

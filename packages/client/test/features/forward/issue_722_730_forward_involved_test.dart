@@ -1,9 +1,8 @@
 // #730: someone who dismissed the Request stays out of the Forward picker.
 //
-// #722: "Already involved N" counted people the viewer cannot see as people
-// (no trust, no rank toward them, no shared Request), so the tab promised
-// names it could not show. The count and the list hold only people the
-// viewer can see.
+// #722: "Already in the chain N" must not count people the viewer cannot see
+// as people (no trust, no rank toward them, no shared Request). The count and
+// the list hold only people the viewer can see.
 
 import 'package:flutter_test/flutter_test.dart';
 
@@ -41,7 +40,7 @@ void main() {
     });
   });
 
-  group('#722 Already involved counts only people the viewer can see', () {
+  group('#722 the chain counts only people the viewer can see', () {
     const seen = ForwardCandidate(
       profile: Profile(id: 'dave', displayName: 'Dave', rScore: 1, score: 30),
       involvement: CandidateInvolvement.forwarded,
@@ -68,20 +67,28 @@ void main() {
     ForwardState state({List<ForwardCandidate>? candidates}) => ForwardState(
       beaconId: 'B1',
       candidates: candidates ?? const [seen, bonded, unseenByViewer],
-      activeFilter: ForwardFilter.alreadyInvolved,
+      showsChain: true,
     );
 
     test('the count leaves out people the viewer cannot see', () {
-      expect(state().scopeCounts.involved, 2);
+      expect(state().chainRecipients, hasLength(2));
     });
 
-    test('the count matches the rows the tab lists', () {
+    test('the count matches the rows the chain lists', () {
       final s = state();
       expect(
         s.visibleRecipients.map((c) => c.id).toSet(),
         {'dave', 'eve'},
       );
-      expect(s.visibleRecipients, hasLength(s.scopeCounts.involved));
+      expect(s.visibleRecipients, hasLength(s.chainRecipients.length));
+    });
+
+    test('the full list leaves them out too', () {
+      final s = state().copyWith(showsChain: false);
+      expect(
+        s.visibleRecipients.map((c) => c.id).toSet(),
+        {'dave', 'eve'},
+      );
     });
 
     test('a Post author still counts on a Post', () {
@@ -93,9 +100,9 @@ void main() {
         beaconId: 'P1',
         beacon: Beacon.empty.copyWith(id: 'P1', kind: BeaconKind.post),
         candidates: const [author, unseenByViewer],
-        activeFilter: ForwardFilter.alreadyInvolved,
+        showsChain: true,
       );
-      expect(s.scopeCounts.involved, 1);
+      expect(s.chainRecipients, hasLength(1));
       expect(s.visibleRecipients.single.id, 'alice');
     });
   });

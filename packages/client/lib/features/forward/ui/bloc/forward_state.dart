@@ -1,4 +1,3 @@
-import 'package:tentura/domain/capability/forward_band_row.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/beacon_kind.dart';
 import 'package:tentura/ui/bloc/state_base.dart';
@@ -10,8 +9,6 @@ import '../../domain/forward_target_profile.dart';
 export 'package:tentura/ui/bloc/state_base.dart';
 
 part 'forward_state.freezed.dart';
-
-enum ForwardFilter { all, bestNext, unseen, alreadyInvolved }
 
 /// Mutually exclusive load lifecycle for forward candidate lists.
 ///
@@ -73,46 +70,6 @@ class ForwardDeliveryOutcome {
   int get availabilitySkippedCount => availabilitySkippedRecipientIds.length;
 }
 
-/// Counts for compact scope links (full candidate list; scope only).
-@immutable
-class ForwardScopeCounts {
-  const ForwardScopeCounts({
-    required this.unseen,
-    required this.involved,
-  });
-
-  final int unseen;
-  final int involved;
-}
-
-/// Built once per UI rebuild via [ForwardState.computeBeaconListSections] —
-/// single search pass, one sort per bucket (no repeated getter work).
-class ForwardBeaconListSections {
-  const ForwardBeaconListSections({
-    required this.recommended,
-    required this.other,
-    required this.unavailable,
-    required this.notReachable,
-    required this.filteredFlatList,
-  });
-
-  final List<ForwardCandidate> recommended;
-  final List<ForwardCandidate> other;
-
-  /// Reachable beacon author or someone who declined — not in [other].
-  final List<ForwardCandidate> unavailable;
-  final List<ForwardCandidate> notReachable;
-
-  /// Non-empty when [ForwardFilter] is not [ForwardFilter.all].
-  final List<ForwardCandidate> filteredFlatList;
-
-  bool get isEmptyAllLayout =>
-      recommended.isEmpty &&
-      other.isEmpty &&
-      unavailable.isEmpty &&
-      notReachable.isEmpty;
-}
-
 @freezed
 abstract class ForwardState extends StateBase with _$ForwardState {
   const factory ForwardState({
@@ -131,7 +88,10 @@ abstract class ForwardState extends StateBase with _$ForwardState {
     @Default(<String>[]) List<String> lastDeliveredRecipientIds,
     @Default(<String, List<String>>{})
     Map<String, List<String>> recipientReasons,
-    @Default(ForwardFilter.unseen) ForwardFilter activeFilter,
+
+    /// Only the people already in the chain are listed. Never on together
+    /// with [tagFilter].
+    @Default(false) bool showsChain,
     Beacon? beacon,
     @Default(StateIsSuccess()) StateStatus status,
     @Default(ForwardCandidatesLoading()) ForwardCandidatesLoad candidatesLoad,
@@ -143,7 +103,6 @@ abstract class ForwardState extends StateBase with _$ForwardState {
     @Default(false) bool viewerIsAuthor,
     @Default(false) bool preapprove,
     @Default(false) bool viewerHasActiveHelpOffer,
-    @Default([]) List<ForwardBandRow> band,
 
     /// [ForwardTargetProfile.postBudInvite] only: everyone in the Post, the
     /// viewer and members who cannot be invited included; 0 until loaded.
@@ -158,8 +117,6 @@ abstract class ForwardState extends StateBase with _$ForwardState {
       (beacon?.kind == BeaconKind.post
           ? ForwardTargetProfile.post
           : ForwardTargetProfile.request);
-
-  Set<String> get bandMemberIds => band.map((row) => row.userId).toSet();
 
   static int _compareByMr(ForwardCandidate a, ForwardCandidate b) =>
       b.mrScore.compareTo(a.mrScore);
@@ -190,6 +147,13 @@ abstract class ForwardState extends StateBase with _$ForwardState {
     return bSince.compareTo(aSince);
   }
 
+  /// Whether [query] is part of the person's name, as shown or their own.
+  static bool matchesName(ForwardCandidate c, String query) {
+    final needle = query.trim().toLowerCase();
+    return c.profile.shownName.toLowerCase().contains(needle) ||
+        c.displayName.toLowerCase().contains(needle);
+  }
+
   /// Full-screen search: filter [candidates] by name/description (MR-sorted).
   static List<ForwardCandidate> filterCandidatesByQuery(
     List<ForwardCandidate> candidates,
@@ -201,12 +165,7 @@ abstract class ForwardState extends StateBase with _$ForwardState {
         : candidates
               .where(
                 (c) =>
-                    c.profile.shownName.toLowerCase().contains(
-                      trimmed.toLowerCase(),
-                    ) ||
-                    c.displayName.toLowerCase().contains(
-                      trimmed.toLowerCase(),
-                    ) ||
+                    matchesName(c, trimmed) ||
                     c.profile.description.toLowerCase().contains(
                       trimmed.toLowerCase(),
                     ),
@@ -227,7 +186,7 @@ abstract class ForwardState extends StateBase with _$ForwardState {
   ///
   /// #722: only people the viewer can see as people count and are listed —
   /// those they trust or rank, or share an active Request with. A count of
-  /// people the tab cannot show reads as a bug or a leak. A Post's author is
+  /// people the list cannot show reads as a bug or a leak. A Post's author is
   /// on the Post itself, so they always count.
   bool _inInvolvedScope(ForwardCandidate c) {
     final isPostAuthor =
@@ -242,145 +201,44 @@ abstract class ForwardState extends StateBase with _$ForwardState {
   static bool viewerCanSeeCandidate(ForwardCandidate c) =>
       c.profile.viewerCanSeeSubject || c.profile.sharesActiveContext;
 
-  List<ForwardCandidate> _candidatesBase() =>
-      List<ForwardCandidate>.from(candidates);
-
   /// Main + lineage rows deduped by id (main list wins over lineage row).
-  List<ForwardCandidate> _mergedCandidatesForInvolvedScope() {
-    final byId = {for (final c in _candidatesBase()) c.id: c};
+  List<ForwardCandidate> _allCandidates() {
+    final byId = {for (final c in candidates) c.id: c};
     for (final c in lineageSuggestions) {
       byId.putIfAbsent(c.id, () => c);
     }
     return byId.values.toList();
   }
 
-  /// Tab counts for the scope link row (`ForwardScopeLinks`). When `query` is
-  /// non-empty, counts people who match the query within each tab’s list
-  /// (embedded search #1084).
-  ForwardScopeCounts scopeCountsForSearch(String query) {
-    final trimmed = query.trim();
-    if (trimmed.isEmpty) {
-      final base = _candidatesBase();
-      return ForwardScopeCounts(
-        unseen: base.where((c) => c.isUnseen).length,
-        involved: base.where(_inInvolvedScope).length,
-      );
-    }
-    int unseenCount() => filterCandidatesByQuery(
-      copyWith(activeFilter: ForwardFilter.unseen).visibleRecipients,
-      trimmed,
-    ).length;
-    int involvedCount() => filterCandidatesByQuery(
-      copyWith(
-        activeFilter: ForwardFilter.alreadyInvolved,
-      ).visibleRecipients,
-      trimmed,
-    ).length;
-    return ForwardScopeCounts(
-      unseen: unseenCount(),
-      involved: involvedCount(),
-    );
-  }
-
-  /// Full-list scope sizes (no search filter).
-  ForwardScopeCounts get scopeCounts => scopeCountsForSearch('');
-
-  /// Recipients for the active scope, MR-sorted except Post bud invites,
-  /// which keep the server's member order.
-  ///
-  /// Unseen / all scopes exclude lineage block rows (shown separately).
-  /// Involved scope merges lineage rows so current-beacon involvement is
-  /// visible even when the person also appears in lineage suggestions.
-  List<ForwardCandidate> get visibleRecipients {
-    final setsAside = profile.setsAsideBandAndLineage;
-    final lineageIds = setsAside
-        ? lineageSuggestions.map((c) => c.id).toSet()
-        : const <String>{};
-    final bandIds = setsAside ? bandMemberIds : const <String>{};
-    final Iterable<ForwardCandidate> picked;
-    switch (activeFilter) {
-      case ForwardFilter.all:
-      case ForwardFilter.bestNext:
-        picked = _candidatesBase()
-            .where((c) => !lineageIds.contains(c.id))
-            .where((c) => !bandIds.contains(c.id))
-            .where((c) => c.canForwardTo);
-      case ForwardFilter.unseen:
-        picked = _candidatesBase()
-            .where((c) => !lineageIds.contains(c.id))
-            .where((c) => !bandIds.contains(c.id))
-            .where((c) => c.isUnseen);
-      case ForwardFilter.alreadyInvolved:
-        picked = _mergedCandidatesForInvolvedScope().where(
-          _inInvolvedScope,
-        );
-    }
-    final list = picked.toList();
-    if (profile != ForwardTargetProfile.postBudInvite) {
-      _sortByMr(list);
-    }
-    return list;
-  }
-
-  List<ForwardCandidate> _filteredFlatFromBase(List<ForwardCandidate> base) {
-    final Iterable<ForwardCandidate> picked;
-    switch (activeFilter) {
-      case ForwardFilter.all:
-        return [];
-      case ForwardFilter.bestNext:
-        picked = base.where((c) => c.canForwardTo);
-      case ForwardFilter.unseen:
-        picked = base.where((c) => c.isUnseen);
-      case ForwardFilter.alreadyInvolved:
-        picked = base.where(_inInvolvedScope);
-    }
-    final list = picked.toList();
+  /// Everyone already in the chain, MR-sorted: the count and the rows of the
+  /// chain row. An invite step has no chain.
+  List<ForwardCandidate> get chainRecipients {
+    if (!profile.showsChain) return const [];
+    final list = _allCandidates().where(_inInvolvedScope).toList();
     _sortByMr(list);
     return list;
   }
 
-  ForwardBeaconListSections computeBeaconListSections() {
-    final base = _candidatesBase();
-    if (activeFilter != ForwardFilter.all) {
-      return ForwardBeaconListSections(
-        recommended: const [],
-        other: const [],
-        unavailable: const [],
-        notReachable: const [],
-        filteredFlatList: _filteredFlatFromBase(base),
-      );
+  /// The listed people, MR-sorted except Post bud invites, which keep the
+  /// server's member order. Suggested people have a section of their own.
+  ///
+  /// Someone in the chain whom the viewer cannot see as a person stays out
+  /// (#722).
+  List<ForwardCandidate> get visibleRecipients {
+    if (showsChain) return chainRecipients;
+    final suggested = profile.setsAsideLineage
+        ? {for (final c in lineageSuggestions) c.id}
+        : const <String>{};
+    final list = [
+      for (final c in candidates)
+        if (!suggested.contains(c.id) &&
+            (c.isUnseen || _inInvolvedScope(c) || viewerCanSeeCandidate(c)))
+          c,
+    ];
+    if (profile != ForwardTargetProfile.postBudInvite) {
+      _sortByMr(list);
     }
-
-    final recommended = <ForwardCandidate>[];
-    final other = <ForwardCandidate>[];
-    final unavailable = <ForwardCandidate>[];
-    final notReachable = <ForwardCandidate>[];
-
-    for (final c in base) {
-      if (!c.isReachable) {
-        notReachable.add(c);
-      } else if (c.involvement == CandidateInvolvement.author ||
-          c.involvement == CandidateInvolvement.declined) {
-        unavailable.add(c);
-      } else if (c.canForwardTo) {
-        recommended.add(c);
-      } else {
-        other.add(c);
-      }
-    }
-
-    _sortByMr(recommended);
-    _sortByMr(other);
-    _sortByMr(unavailable);
-    _sortByMr(notReachable);
-
-    return ForwardBeaconListSections(
-      recommended: recommended,
-      other: other,
-      unavailable: unavailable,
-      notReachable: notReachable,
-      filteredFlatList: const [],
-    );
+    return list;
   }
 
   int get selectedCount => selectedIds.length;
@@ -391,9 +249,7 @@ abstract class ForwardState extends StateBase with _$ForwardState {
   /// picked, MR-sorted.
   List<ForwardCandidate> get tagFilteredRecipients {
     final members = {for (final ids in tagFilter.values) ...ids};
-    final list = _mergedCandidatesForInvolvedScope()
-        .where((c) => members.contains(c.id))
-        .toList();
+    final list = _allCandidates().where((c) => members.contains(c.id)).toList();
     _sortByMr(list);
     return list;
   }

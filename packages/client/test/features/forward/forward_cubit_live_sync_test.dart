@@ -562,7 +562,7 @@ void main() {
         addTearDown(cubit.close);
 
         await cubit.stream.firstWhere((s) => s.candidates.isNotEmpty);
-        final filterBefore = cubit.state.activeFilter;
+        expect(cubit.state.showsChain, isFalse);
         cubit.emit(
           cubit.state.copyWith(
             selectedIds: {'u-bob'},
@@ -588,8 +588,7 @@ void main() {
         );
         expect(effects.emitted.whereType<NavigateBack>(), isEmpty);
         expect(effects.emitted.whereType<ShowError>(), isEmpty);
-        expect(cubit.state.activeFilter, ForwardFilter.alreadyInvolved);
-        expect(cubit.state.activeFilter, isNot(filterBefore));
+        expect(cubit.state.showsChain, isTrue);
         expect(cubit.state.lastDeliveredRecipientIds, ['u-bob']);
         expect(cubit.state.selectedIds, isEmpty);
         expect(cubit.state.perRecipientNotes, isEmpty);
@@ -599,7 +598,7 @@ void main() {
     );
 
     test(
-      'all-paused early return emits no NavigateBack and keeps activeFilter',
+      'all-paused early return emits no NavigateBack and stays on the list',
       () async {
         final pausedUntil = DateTime.utc(2026, 8, 20);
         final harness = await _buildForwardCaseHarness();
@@ -632,7 +631,7 @@ void main() {
         addTearDown(cubit.close);
 
         await cubit.stream.firstWhere((s) => s.candidates.isNotEmpty);
-        final filterBefore = cubit.state.activeFilter;
+        expect(cubit.state.showsChain, isFalse);
         cubit.emit(
           cubit.state.copyWith(
             selectedIds: {'u-paused'},
@@ -652,7 +651,7 @@ void main() {
         expect(ok, isTrue);
         expect(harness.forwardRepo.forwardBeaconCalls, 0);
         expect(effects.emitted.whereType<NavigateBack>(), isEmpty);
-        expect(cubit.state.activeFilter, filterBefore);
+        expect(cubit.state.showsChain, isFalse);
         expect(cubit.state.lastDeliveredRecipientIds, isEmpty);
       },
     );

@@ -3,6 +3,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
 
+import 'package:tentura/design_system/components/tentura_search_field.dart';
 import 'package:tentura/design_system/tentura_theme.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/invitation_entity.dart';
@@ -10,7 +11,6 @@ import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/forward/domain/entity/forward_candidate.dart';
 import 'package:tentura/features/forward/ui/bloc/forward_cubit.dart';
 import 'package:tentura/features/forward/ui/widget/forward_recipient_picker.dart';
-import 'package:tentura/features/forward/ui/widget/forward_scope_links.dart';
 import 'package:tentura/features/forward/ui/widget/per_recipient_note_input.dart';
 import 'package:tentura/features/invitation/data/repository/invitation_repository.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
@@ -152,17 +152,21 @@ void main() {
       // The recipient section header (#440) sits above the first row, so a
       // tall keyboard leaves the note field below the lazily built range:
       // scroll it in under the pinned headers, as a user would.
+      final note = find.descendant(
+        of: find.byType(PerRecipientNoteInput),
+        matching: find.byType(TextField),
+      );
       await tester.scrollUntilVisible(
-        find.byType(TextField),
+        note,
         100,
         scrollable: scrollable,
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byType(TextField));
+      await tester.tap(note);
       await tester.pumpAndSettle();
 
-      final header = tester.getSemantics(find.byType(ForwardScopeLinks));
+      final header = tester.getSemantics(find.byType(TenturaSearchField));
       final field = tester.getSemantics(
         find.descendant(
           of: find.byType(PerRecipientNoteInput),

@@ -137,7 +137,6 @@ Future<ForwardCubit> _pump(
     ForwardState(
       beaconId: 'B1',
       beacon: Beacon.empty.copyWith(id: 'B1', title: 'T', needs: {'tools'}),
-      activeFilter: ForwardFilter.all,
       candidates:
           candidates ??
           [

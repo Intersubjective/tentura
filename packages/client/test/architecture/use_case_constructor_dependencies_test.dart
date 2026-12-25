@@ -7,11 +7,7 @@ import 'package:logging/logging.dart';
 import 'package:tentura/data/repository/presence_repository.dart';
 import 'package:tentura/data/service/bookkeeping_refresh_signal.dart';
 import 'package:tentura/data/service/invalidation_service.dart';
-import 'package:tentura/domain/capability/forward_band_row.dart';
 import 'package:tentura/domain/contacts/contact_name_store.dart';
-import 'package:tentura/domain/entity/availability.dart';
-import 'package:tentura/domain/entity/beacon.dart';
-import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/port/author_invite_port.dart';
 import 'package:tentura/domain/port/capability_repository_port.dart';
 import 'package:tentura/domain/port/post_bud_port.dart';
@@ -113,55 +109,6 @@ class _ForwardChangesRepository extends _FakeForwardRepository {
 
   @override
   final Stream<String> forwardChanges;
-}
-
-class _ForwardAvailabilityRepository extends _FakeForwardRepository {
-  _ForwardAvailabilityRepository(this.candidates);
-
-  final List<Profile> candidates;
-
-  @override
-  Future<Iterable<Profile>> fetchForwardCandidates({
-    String context = '',
-  }) async => candidates;
-
-  @override
-  Future<BeaconInvolvementData> fetchBeaconInvolvement({
-    required String beaconId,
-  }) async => (
-    beacon: Beacon.empty.copyWith(id: beaconId),
-    forwardedToIds: <String>{},
-    helpOfferedIds: <String>{},
-    withdrawnIds: <String>{},
-    declinedOfferIds: <String>{},
-    rejectedIds: <String>{},
-    watchingIds: <String>{},
-    onwardForwarderIds: <String>{},
-    myForwardedRecipientNotes: <String, String>{},
-    myForwardedRecipientEdgeIds: <String, String>{},
-    myForwardedRecipientReadAts: <String, DateTime?>{},
-    myForwardedRecipientHasOnwardChild: <String, bool>{},
-    myForwardedRecipientRejected: <String, bool>{},
-  );
-}
-
-class _ForwardBandRepository extends _FakeCapabilities {
-  _ForwardBandRepository(this.rows);
-
-  final List<ForwardBandRow> rows;
-
-  @override
-  Future<List<ForwardBandRow>> fetchForwardContext({
-    required String beaconId,
-    String? context,
-  }) async => rows;
-
-  @override
-  Future<Map<String, List<String>>> fetchTopCapabilitiesBatch({
-    required List<String> subjectIds,
-    int limit = 2,
-    List<String> prioritizeSlugs = const [],
-  }) async => {};
 }
 
 class _FakeClosureRepository extends Fake implements ClosureRepository {}
@@ -342,54 +289,6 @@ void main() {
         expect(
           await changedBeacon.timeout(const Duration(seconds: 3)),
           beaconId,
-        );
-      },
-    );
-
-    test(
-      'ForwardCase uses the current UTC date for recipient availability',
-      () async {
-        const resumed = 'Uresumed00001';
-        const paused = 'Upaused000001';
-        final now = DateTime.now().toUtc();
-        final today = DateTime.utc(now.year, now.month, now.day);
-        final tomorrow = today.add(const Duration(days: 1));
-        final repository = _ForwardAvailabilityRepository([
-          Profile(
-            id: resumed,
-            availability: Availability(resumeOn: today),
-          ),
-          Profile(
-            id: paused,
-            availability: Availability(resumeOn: tomorrow),
-          ),
-        ]);
-        GetIt.I.registerSingleton<CapabilityRepositoryPort>(
-          _ForwardBandRepository(const [
-            ForwardBandRow(userId: resumed),
-            ForwardBandRow(userId: paused),
-          ]),
-        );
-        addTearDown(() => GetIt.I.unregister<CapabilityRepositoryPort>());
-
-        final forward = _expectFeatureDependenciesOnly<ForwardCase>(
-          ForwardCase.new,
-          _forwardDependencies(repository),
-        );
-        final load = await forward.loadForwardCandidates(
-          beaconId: 'Bbeacon0000001',
-        );
-
-        final bandIds = load.band.map((row) => row.userId);
-        // Either result is possible if loading spanned UTC midnight.
-        expect(
-          bandIds,
-          DateTime.now().toUtc().isBefore(tomorrow)
-              ? orderedEquals([resumed])
-              : anyOf(
-                  orderedEquals([resumed]),
-                  orderedEquals([resumed, paused]),
-                ),
         );
       },
     );

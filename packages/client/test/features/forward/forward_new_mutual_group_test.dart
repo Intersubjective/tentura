@@ -28,7 +28,6 @@ final _fixedNow = DateTime.utc(2026, 11, 4, 12);
 
 ForwardCubit _cubit({
   required List<ForwardCandidate> candidates,
-  ForwardFilter filter = ForwardFilter.unseen,
 }) {
   return ForwardCubit(
     beaconId: 'draft-1',
@@ -41,7 +40,6 @@ ForwardCubit _cubit({
       beaconId: 'draft-1',
       beacon: Beacon.empty.copyWith(id: 'draft-1', title: 'Draft'),
       candidates: candidates,
-      activeFilter: filter,
       candidatesLoad: const ForwardCandidatesReady(),
     ),
   );

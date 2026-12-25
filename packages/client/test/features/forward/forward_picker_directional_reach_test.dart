@@ -8,7 +8,6 @@ import 'package:logging/logging.dart';
 import 'package:mockito/mockito.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
-import 'package:tentura/domain/capability/forward_band_row.dart';
 import 'package:tentura/domain/contacts/contact_name_store.dart';
 import 'package:tentura/domain/entity/availability.dart';
 import 'package:tentura/domain/entity/beacon.dart';
@@ -81,19 +80,16 @@ class _UnusedFactCards extends Fake implements BeaconFactCardRepository {}
 ForwardRecipientCaption? _line(
   ForwardCandidate candidate, {
   Locale locale = _ru,
-  String? tier,
 }) => forwardRecipientCaption(
   candidate: candidate,
   host: ForwardRecipientRowHost.pickerStandard,
   todayUtc: _today,
   l10n: lookupL10n(locale),
-  tierEvidenceLabel: tier,
 );
 
 ForwardCubit _cubitWith(
-  List<ForwardCandidate> candidates, {
-  List<ForwardBandRow> band = const [],
-}) {
+  List<ForwardCandidate> candidates,
+) {
   final cubit = ForwardCubit(
     beaconId: '',
     embedded: true,
@@ -102,7 +98,6 @@ ForwardCubit _cubitWith(
       beacon: Beacon.empty,
       candidates: candidates,
       candidatesLoad: const ForwardCandidatesReady(),
-      band: band,
     ),
     effects: FakeUiEffectPort(),
   );
@@ -316,7 +311,7 @@ void main() {
   });
 
   test(
-    'involvement outranks visibility and visibility outranks tier evidence',
+    'involvement outranks visibility',
     () {
       final ru = lookupL10n(_ru);
       const unseen = ForwardCandidate(profile: _viewerOnly);
@@ -331,14 +326,13 @@ void main() {
       final helped = _line(
         unseen.copyWith(involvement: CandidateInvolvement.helpOffered),
       );
-      final withTier = _line(unseen, tier: 'Suggested for transport');
       expect(helped?.text, ru.forwardHelpOffered);
-      expect(withTier?.text, _unreachableCopy[_viewerOnly]);
+      expect(_line(unseen)?.text, _unreachableCopy[_viewerOnly]);
     },
   );
 
   testWidgets(
-    'Request members keep server, pause and tier explanations ahead of shared context',
+    'Request members keep server and pause explanations ahead of shared context',
     (tester) async {
       final ru = lookupL10n(_ru);
       const member = ForwardCandidate(profile: _bond);
@@ -358,7 +352,6 @@ void main() {
           ),
         ),
       );
-      final withTier = _line(member, tier: 'Рекомендация');
       expect(withServerReach?.text, ru.forwardReachSharedRequest('Переезд'));
       expect(
         paused?.text,
@@ -366,7 +359,6 @@ void main() {
           formatFutureCalendarDayShortLabel(ru, resumeOn, _today),
         ),
       );
-      expect(withTier?.text, 'Рекомендация');
 
       final renderToday = availabilityTodayUtc();
       final renderResumeOn = renderToday.add(const Duration(days: 1));
@@ -419,31 +411,6 @@ void main() {
         reason:
             'People outside the Post still need their visibility explanation.',
       );
-    },
-  );
-
-  testWidgets(
-    'exploration rows explain blocked forwarding while shared context stays quiet',
-    (
-      tester,
-    ) async {
-      final cubit = _cubitWith(
-        const [
-          ForwardCandidate(profile: _viewerOnly),
-          ForwardCandidate(profile: _bond),
-        ],
-        band: const [
-          ForwardBandRow(userId: 'UviewerOnly1', isExploration: true),
-          ForwardBandRow(userId: 'Ubond0000001', isExploration: true),
-        ],
-      );
-      await usePhoneSurface(tester);
-      await _pumpPicker(tester, cubit);
-
-      expect(_row(_viewerOnly), findsOneWidget);
-      expect(_row(_bond), findsOneWidget);
-      expect(_rowShows(_bond, _bondCopy), isFalse);
-      expect(_rowShows(_viewerOnly, _unreachableCopy[_viewerOnly]!), isTrue);
     },
   );
 

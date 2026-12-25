@@ -22,11 +22,8 @@ import 'package:tentura/features/forward/domain/forward_target_profile.dart';
 import 'package:tentura/features/forward/domain/use_case/forward_case.dart';
 import 'package:tentura/features/forward/ui/bloc/forward_cubit.dart';
 import 'package:tentura/features/forward/ui/widget/forward_bottom_composer.dart';
-import 'package:tentura/features/forward/ui/widget/forward_invite_bar.dart';
 import 'package:tentura/features/forward/ui/widget/forward_recipient_picker.dart';
 import 'package:tentura/features/forward/ui/widget/forward_recipient_row.dart';
-import 'package:tentura/features/forward/ui/widget/forward_scope_links.dart';
-import 'package:tentura/features/forward/ui/widget/forward_tag_picker.dart';
 import 'package:tentura/features/forward/ui/widget/per_recipient_note_input.dart';
 import 'package:tentura/features/invitation/data/repository/invitation_repository.dart';
 import 'package:tentura/features/profile/data/repository/profile_repository.dart';
@@ -191,9 +188,10 @@ Future<ForwardCubit> _loadInviteCubit({
     },
     responseFor: (request) async => switch (request.operationName) {
       'PostBudInviteCandidates' => _inviteCandidates(empty),
-      'UsersFetchByIds' => wireDisplayName == null
-          ? cappedUsersAnswer(request)
-          : _usersWithDisplayName(request, wireDisplayName),
+      'UsersFetchByIds' =>
+        wireDisplayName == null
+            ? cappedUsersAnswer(request)
+            : _usersWithDisplayName(request, wireDisplayName),
       _ => const <String, dynamic>{},
     },
   );
@@ -277,15 +275,14 @@ void main() {
         );
 
         expect(
-          find.byType(ForwardInviteBar, skipOffstage: false),
+          find.byKey(
+            TestIds.key(TestIds.forwardInviteNewPerson),
+            skipOffstage: false,
+          ),
           findsNothing,
         );
         expect(
-          find.byType(ForwardTagPicker, skipOffstage: false),
-          findsNothing,
-        );
-        expect(
-          find.byType(ForwardScopeLinks, skipOffstage: false),
+          find.byKey(ForwardRecipientPicker.chainRowKey, skipOffstage: false),
           findsNothing,
         );
         expect(
@@ -313,7 +310,12 @@ void main() {
       await _pumpLoadedPicker(tester, empty: true);
 
       expect(find.text('No one else in this post to invite'), findsOneWidget);
-      expect(find.text('No one to send to yet'), findsNothing);
+      expect(
+        find.text(
+          lookupL10n(const Locale('en')).forwardEmptyNoContactsTitle,
+        ),
+        findsNothing,
+      );
     });
 
     testWidgets(

@@ -215,11 +215,8 @@ void main() {
     test('a new widget in the forward picker or the bud invite step '
         'composes an existing forward widget', () {
       const existing = {
-        'CompactBeaconContextStrip',
-        'ForwardBandStrip',
         'ForwardBottomComposer',
         'ForwardEditPanel',
-        'ForwardInviteBar',
         // The row's one caption line, shared with the person card.
         'ForwardRecipientCaptionText',
         'ForwardRecipientExpandedPersonalNote',
@@ -228,20 +225,14 @@ void main() {
         'ForwardRecipientPickerEntry',
         'ForwardRecipientRow',
         'ForwardRecipientWiderExpander',
-        'ForwardScopeLinks',
         // The chips of ForwardTagPicker, without its selection copy.
         'ForwardTagCloud',
         'ForwardTagPicker',
         'PerRecipientNoteInput',
         'PostBudFormWarnings',
         'PostBudInviteStep',
-        '_ForwardPickerContactAvatar',
         '_ForwardPickerEmptyState',
-        '_ForwardReadReceipt',
         '_ForwardRowCheckbox',
-        '_InviteeRow',
-        '_Line2Content',
-        '_Notice',
         '_PreviewBody',
         '_UncoveredRecipientsSheet',
       };

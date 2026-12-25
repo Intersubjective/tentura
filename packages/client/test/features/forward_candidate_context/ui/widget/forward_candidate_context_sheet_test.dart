@@ -404,7 +404,10 @@ void main() {
         status: CandidateConnectionContextStatus.unavailable,
       ),
     );
-    await pumpHost(tester, candidate());
+    await pumpHost(
+      tester,
+      candidate(reach: const ForwardReach(kind: ForwardReachKind.wider)),
+    );
     await tester.pumpAndSettle();
 
     double top(Finder f) => tester.getTopLeft(f).dy;
@@ -546,7 +549,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.widgetWithText(FilledButton, 'Select'), findsNothing);
-      expect(find.widgetWithText(OutlinedButton, 'View full profile'), findsOne);
+      expect(
+        find.widgetWithText(OutlinedButton, 'View full profile'),
+        findsOne,
+      );
     });
   });
 

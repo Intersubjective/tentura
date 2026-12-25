@@ -30,8 +30,6 @@ class ForwardRecipientRow extends StatelessWidget {
     this.personalNotePreview,
     this.isPersonalNoteExpanded = false,
     this.onOpenPersonalNote,
-    this.tierEvidenceLabel,
-    this.tierEvidenceTone,
     this.todayUtc,
     this.isPost = false,
     this.peopleTagsEnabled = kPeopleTagsEnabled,
@@ -59,13 +57,6 @@ class ForwardRecipientRow extends StatelessWidget {
   /// Opens this recipient's note; null where the row takes no note.
   final VoidCallback? onOpenPersonalNote;
 
-  /// Contextual band evidence, shown when the person has no status of their
-  /// own.
-  final String? tierEvidenceLabel;
-
-  /// Tone for [tierEvidenceLabel]; defaults to info.
-  final TenturaTone? tierEvidenceTone;
-
   /// UTC calendar date for availability; defaults to [availabilityTodayUtc].
   final DateTime? todayUtc;
 
@@ -87,8 +78,6 @@ class ForwardRecipientRow extends StatelessWidget {
       host: host,
       todayUtc: today,
       l10n: l10n,
-      tierEvidenceLabel: tierEvidenceLabel,
-      tierEvidenceTone: tierEvidenceTone,
       isPost: isPost,
     );
     final profile = profileWithContactOverlay(candidate.profile);
@@ -129,7 +118,7 @@ class ForwardRecipientRow extends StatelessWidget {
       verticalPadding: tt.tightGap,
       selected: isSelected,
       onTap: selectable ? onToggle : null,
-      leading: _avatar(l10n, profile.shownName),
+      leading: _avatar(tt, l10n, profile.shownName),
       title: name,
       subtitle: caption == null
           ? null
@@ -185,8 +174,15 @@ class ForwardRecipientRow extends StatelessWidget {
     );
   }
 
-  Widget _avatar(L10n l10n, String name) {
-    final face = SelfAwareAvatar.medium(profile: candidate.profile);
+  Widget _avatar(TenturaTokens tt, L10n l10n, String name) {
+    Widget face = SelfAwareAvatar.medium(profile: candidate.profile);
+    if (forwardRecipientBadge(candidate) case final badge?) {
+      face = TenturaAvatarBadge(
+        icon: badge.icon,
+        color: tenturaToneColor(tt, badge.tone),
+        child: face,
+      );
+    }
     final open = onOpenDetails;
     if (open == null) return face;
     final details = l10n.forwardPickerCandidateDetailsTooltip;

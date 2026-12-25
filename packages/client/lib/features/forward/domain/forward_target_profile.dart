@@ -11,8 +11,6 @@ enum ForwardTargetProfile {
 
   bool get _isPostBudInvite => this == postBudInvite;
 
-  bool get showsBand => _isRequest;
-
   bool get showsReasons => _isRequest;
 
   bool get showsPersonalNotes => _isRequest || _isPostBudInvite;
@@ -21,20 +19,18 @@ enum ForwardTargetProfile {
 
   bool get showsAttribution => _isRequest;
 
-  bool get showsRequirements => _isRequest;
-
   bool get nudgesOfferHelp => _isRequest;
 
   bool get showsInviteNewPersonBar => !_isPostBudInvite;
 
   bool get showsTagChips => !_isPostBudInvite;
 
-  /// «Not yet seen / Already involved» links.
-  bool get showsScopeLinks => !_isPostBudInvite;
+  /// The chain row and its view.
+  bool get showsChain => !_isPostBudInvite;
 
-  /// Whether band and lineage people leave the main list for their own
-  /// sections. The invite step has neither, so it lists every member.
-  bool get setsAsideBandAndLineage => !_isPostBudInvite;
+  /// Whether suggested people leave the main list for their own section. The
+  /// invite step has none, so it lists every member.
+  bool get setsAsideLineage => !_isPostBudInvite;
 
   /// The shared note and the picker's send composer.
   bool get showsSharedComposer => !_isPostBudInvite;

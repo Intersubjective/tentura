@@ -338,7 +338,6 @@ class ForwardCubit extends Cubit<ForwardState> {
               : load.viewerIsAuthor,
           postMemberCount: load.postMemberCount,
           viewerHasActiveHelpOffer: load.viewerHasActiveHelpOffer,
-          band: load.band,
           candidatesLoad: _candidatesLoadFor(
             candidates: load.candidates,
             lineageSuggestions: load.lineageSuggestions,
@@ -636,10 +635,6 @@ class ForwardCubit extends Cubit<ForwardState> {
       state.lineageSuggestions.where((c) => c.id == userId).firstOrNull ??
       state.candidates.where((c) => c.id == userId).firstOrNull;
 
-  void setFilter(ForwardFilter filter) {
-    emit(state.copyWith(activeFilter: filter));
-  }
-
   /// Clears every selected recipient along with their per-recipient state,
   /// mirroring the reset [forward] performs on a successful send.
   void clearSelection() {
@@ -681,8 +676,13 @@ class ForwardCubit extends Cubit<ForwardState> {
   void toggleTagFilter(String tagId, Iterable<String> memberIds) {
     final filter = Map<String, Set<String>>.from(state.tagFilter);
     if (filter.remove(tagId) == null) filter[tagId] = memberIds.toSet();
-    emit(state.copyWith(tagFilter: filter));
+    emit(state.copyWith(tagFilter: filter, showsChain: false));
   }
+
+  /// Lists only the people in the chain, in place of any tag filter, or goes
+  /// back to everyone. The selection does not change.
+  void showChain({required bool show}) =>
+      emit(state.copyWith(showsChain: show, tagFilter: const {}));
 
   void clearTagFilter() {
     if (state.hasTagFilter) emit(state.copyWith(tagFilter: const {}));
@@ -963,15 +963,6 @@ class ForwardCubit extends Cubit<ForwardState> {
         }
       }
       final composedNote = state.note.trim();
-      final bandByUserId = {
-        for (final row in state.band) row.userId: row,
-      };
-      final recipientBandProvenance =
-          <String, ({String? tier, bool isExploration})>{
-            for (final id in recipientIdsToSend)
-              if (bandByUserId[id] case final row?)
-                id: (tier: row.rowTier?.name, isExploration: row.isExploration),
-          };
       final result = await forwardCase.forwardBeacon(
         beaconId: state.beaconId,
         recipientIds: recipientIdsToSend,
@@ -983,9 +974,6 @@ class ForwardCubit extends Cubit<ForwardState> {
             ? null
             : recipientReasonsForSend,
         attributionParentEdgeIds: attributionParentEdgeIds,
-        recipientBandProvenance: recipientBandProvenance.isEmpty
-            ? null
-            : recipientBandProvenance,
       );
       final availabilitySkippedRecipientIds = requestedRecipientIds
           .where(
@@ -1013,14 +1001,15 @@ class ForwardCubit extends Cubit<ForwardState> {
       if (!embedded) {
         await _emitDeliveryMessage(outcome);
       }
-      // Standalone D7: reload chain and switch to Involved. Embedded create
+      // Standalone D7: reload chain and show the chain. Embedded create
       // pops immediately; skip the second full load.
       if (!embedded && outcome.deliveredRecipientIds.isNotEmpty) {
         await reloadCandidates();
         if (!isClosed) {
           emit(
             state.copyWith(
-              activeFilter: ForwardFilter.alreadyInvolved,
+              showsChain: true,
+              tagFilter: {},
               lastDeliveredRecipientIds: outcome.deliveredRecipientIds,
               selectedIds: {},
               perRecipientNotes: {},

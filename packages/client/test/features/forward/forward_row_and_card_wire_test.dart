@@ -128,4 +128,35 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   });
+
+  testWidgets('375x667 RU, text scale 2: rows grow and nothing is clipped', (
+    tester,
+  ) async {
+    await _wire().run(tester, textScale: 2, () async {
+      for (final id in [
+        'U00000000001',
+        'U00000000002',
+        'U00000000003',
+        'U00000000004',
+        'U00000000005',
+      ]) {
+        await revealInForwardList(tester, forwardRow(id));
+        final row = tester.getRect(forwardRow(id));
+        expect(row.height, greaterThanOrEqualTo(56));
+        for (final text in tester.widgetList<Text>(
+          find.descendant(of: forwardRow(id), matching: find.byType(Text)),
+        )) {
+          expect(text.maxLines, anyOf(isNull, 1));
+          final rect = tester.getRect(find.byWidget(text));
+          expect(row.contains(rect.topLeft), isTrue);
+          expect(row.expandToInclude(rect), row);
+        }
+      }
+      expect(
+        tester.getSize(forwardRow('U00000000005')).height,
+        greaterThan(56),
+      );
+      expect(tester.takeException(), isNull);
+    });
+  });
 }

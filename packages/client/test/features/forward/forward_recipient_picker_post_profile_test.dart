@@ -4,7 +4,6 @@ import 'package:mockito/mockito.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
-import 'package:tentura/domain/capability/forward_band_row.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/beacon_kind.dart';
 import 'package:tentura/domain/entity/invitation_entity.dart';
@@ -13,7 +12,6 @@ import 'package:tentura/features/forward/domain/entity/forward_candidate.dart';
 import 'package:tentura/features/forward/domain/entity/forward_inbound_source.dart';
 import 'package:tentura/features/forward/domain/forward_target_profile.dart';
 import 'package:tentura/features/forward/ui/bloc/forward_cubit.dart';
-import 'package:tentura/features/forward/ui/widget/forward_band_strip.dart';
 import 'package:tentura/features/forward/ui/widget/forward_recipient_picker.dart';
 import 'package:tentura/features/forward/ui/widget/per_recipient_note_input.dart';
 import 'package:tentura/features/invitation/data/repository/invitation_repository.dart';
@@ -21,7 +19,6 @@ import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
-import 'package:tentura/ui/widget/beacon_requirements_bar.dart';
 import 'package:tentura/ui/widget/tentura_info_hint_button.dart';
 
 import '../../ui/effect/fake_ui_effect_port.dart';
@@ -128,7 +125,6 @@ ForwardState _state(BeaconKind? kind) => ForwardState(
     ForwardCandidate(profile: _alex),
     ForwardCandidate(profile: _lena),
   ],
-  band: const [ForwardBandRow(userId: 'u1')],
   lineageSuggestions: const [
     ForwardCandidate(
       profile: _lena,
@@ -182,12 +178,7 @@ Future<_SendRecordingCubit> _pump(
   return cubit;
 }
 
-final _lineageTitle = find.textContaining(
-  RegExp(
-    RegExp.escape(lookupL10n(const Locale('en')).beaconLineageForwardSectionTitle),
-    caseSensitive: false,
-  ),
-);
+final _canHelp = find.byKey(ForwardRecipientPicker.canHelpSectionKey);
 
 void main() {
   setUp(() {
@@ -223,12 +214,12 @@ void main() {
     expect(find.byType(AlertDialog), findsNothing);
   });
 
-  for (final entry in {
-    BeaconStatus.open: 'Открыт',
-    BeaconStatus.needsMoreHelp: 'Нужна ещё или другая помощь',
-    BeaconStatus.closed: 'Закрыт',
-  }.entries) {
-    testWidgets('Request subtitle retains lifecycle ${entry.key.name}', (
+  for (final status in [
+    BeaconStatus.open,
+    BeaconStatus.needsMoreHelp,
+    BeaconStatus.closed,
+  ]) {
+    testWidgets('Request subtitle is its title alone when ${status.name}', (
       tester,
     ) async {
       await _pump(
@@ -238,27 +229,27 @@ void main() {
         beacon: Beacon.empty.copyWith(
           id: 'B1',
           title: 'Subject',
-          status: entry.key,
+          status: status,
         ),
       );
-      expect(find.text('Subject · ${entry.value}'), findsOneWidget);
+      expect(find.text('Subject'), findsOneWidget);
       expect(find.textContaining('осталось'), findsNothing);
     });
   }
 
   group('ForwardRecipientPicker for a Request', () {
-    testWidgets('shows band strip, lineage header and reasons button', (
-      tester,
-    ) async {
+    testWidgets('puts lineage suggestions under «Can help»', (tester) async {
       await _pump(tester, BeaconKind.request);
 
-      expect(find.byType(ForwardBandStrip), findsOneWidget);
-      expect(_lineageTitle, findsOneWidget);
-      expect(find.byType(BeaconRequirementsBar), findsOneWidget);
+      final l10n = lookupL10n(const Locale('en'));
       expect(
-        find.byTooltip('Why are you forwarding to this person?'),
-        findsWidgets,
+        find.descendant(
+          of: _canHelp,
+          matching: find.text(l10n.forwardSectionCanHelp),
+        ),
+        findsOneWidget,
       );
+      expect(find.text('Lena'), findsOneWidget);
     });
 
     testWidgets(
@@ -274,20 +265,21 @@ void main() {
           selectedIds: {'u1', 'u2'},
         );
         final l10n = lookupL10n(locale);
+        final help =
+            '${l10n.beaconLineageForwardSectionTitle}. '
+            '${l10n.beaconLineageForwardSectionHelp} '
+            '${l10n.beaconLineageAutoSelectHint}';
         final info = find.descendant(
           of: find.byType(TenturaInfoHintButton),
-          matching: find.byTooltip(l10n.beaconLineageForwardSectionHelp),
+          matching: find.byTooltip(help),
         );
         expect(info, findsOneWidget);
         final dialog = find.byType(AlertDialog);
-        expect(find.text(l10n.beaconLineageAutoSelectHint), findsOneWidget);
+        expect(find.text(help), findsNothing);
         await tester.tap(info);
         await tester.pumpAndSettle();
         expect(
-          find.descendant(
-            of: dialog,
-            matching: find.text(l10n.beaconLineageForwardSectionHelp),
-          ),
+          find.descendant(of: dialog, matching: find.text(help)),
           findsOneWidget,
         );
         await tester.tap(
@@ -295,7 +287,7 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(dialog, findsNothing);
-        expect(find.text(l10n.beaconLineageForwardSectionHelp), findsNothing);
+        expect(find.text(help), findsNothing);
         expect(cubit.state.selectedIds, {'u1', 'u2'});
         expect(cubit.lineageClears, 0);
 
@@ -307,12 +299,14 @@ void main() {
             .descendant(
               of: heading,
               matching: find.text(
-                l10n.beaconLineageForwardSectionTitle,
+                l10n.forwardSectionCanHelp,
               ),
             )
             .evaluate()
             .length;
-        await tester.tap(find.text(l10n.beaconLineageClearSuggestions));
+        await tester.tap(
+          find.byTooltip(l10n.beaconLineageClearSuggestions),
+        );
         await tester.pumpAndSettle();
         expect(cubit.lineageClears, 1);
         expect(cubit.state.selectedIds, {'u1'});
@@ -325,32 +319,23 @@ void main() {
     );
 
     // Guard: an unloaded beacon with no host profile stays a Request.
-    testWidgets('an unloaded beacon keeps the reasons button and band', (
+    testWidgets('an unloaded beacon keeps «Can help»', (
       tester,
     ) async {
       await _pump(tester, null);
 
-      expect(find.byType(ForwardBandStrip), findsOneWidget);
-      expect(
-        find.byTooltip('Why are you forwarding to this person?'),
-        findsWidgets,
-      );
+      expect(_canHelp, findsOneWidget);
     });
 
-    testWidgets('title and scope tab hints speak of the request', (
+    testWidgets('title and invite hint speak of the request', (
       tester,
     ) async {
       await _pump(tester, BeaconKind.request);
 
       expect(find.text('Forward request'), findsOneWidget);
-      expect(
-        find.byTooltip("People who haven't seen this request yet"),
-        findsOneWidget,
-      );
-      expect(
-        find.byTooltip("People already in this request's forward chain"),
-        findsOneWidget,
-      );
+      final l10n = lookupL10n(const Locale('en'));
+      expect(find.text(l10n.forwardInviteNewPersonHint), findsOneWidget);
+      expect(find.text(l10n.forwardInviteNewPersonHintPost), findsNothing);
     });
 
     testWidgets('asks for attribution when several inbound sources exist', (
@@ -366,61 +351,67 @@ void main() {
       expect(find.text('Sender One'), findsOneWidget);
     });
 
-    testWidgets('ticking 1 person shows + Note control without auto-expanded field', (
-      tester,
-    ) async {
-      tester.view
-        ..physicalSize = const Size(1200, 2400)
-        ..devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      final cubit = _SendRecordingCubit();
-      addTearDown(cubit.close);
-      final state = ForwardState(
-        beaconId: 'B1',
-        beacon: Beacon.empty.copyWith(
-          id: 'B1',
-          title: 'Subject',
-          kind: BeaconKind.request,
-        ),
-        candidates: const [
-          ForwardCandidate(profile: _alex),
-          ForwardCandidate(profile: _lena),
-        ],
-        selectedIds: const {'u1'},
-        candidatesLoad: const ForwardCandidatesReady(),
-      );
-      cubit.emit(state);
-      await tester.pumpWidget(
-        MaterialApp(
-          localizationsDelegates: L10n.localizationsDelegates,
-          supportedLocales: L10n.supportedLocales,
-          theme: TenturaTheme.light(),
-          home: MultiBlocProvider(
-            providers: [
-              BlocProvider<ForwardCubit>.value(value: cubit),
-              BlocProvider<ProfileCubit>.value(value: _MockProfileCubit()),
-            ],
-            child: const Scaffold(
-              body: ForwardRecipientPicker(
-                beaconId: 'B1',
-                recipientNoteHint: 'Add a note for this person (optional)',
+    testWidgets(
+      'ticking 1 person shows + Note control without auto-expanded field',
+      (
+        tester,
+      ) async {
+        tester.view
+          ..physicalSize = const Size(1200, 2400)
+          ..devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final cubit = _SendRecordingCubit();
+        addTearDown(cubit.close);
+        final state = ForwardState(
+          beaconId: 'B1',
+          beacon: Beacon.empty.copyWith(
+            id: 'B1',
+            title: 'Subject',
+            kind: BeaconKind.request,
+          ),
+          candidates: const [
+            ForwardCandidate(profile: _alex),
+            ForwardCandidate(profile: _lena),
+          ],
+          selectedIds: const {'u1'},
+          candidatesLoad: const ForwardCandidatesReady(),
+        );
+        cubit.emit(state);
+        await tester.pumpWidget(
+          MaterialApp(
+            localizationsDelegates: L10n.localizationsDelegates,
+            supportedLocales: L10n.supportedLocales,
+            theme: TenturaTheme.light(),
+            home: MultiBlocProvider(
+              providers: [
+                BlocProvider<ForwardCubit>.value(value: cubit),
+                BlocProvider<ProfileCubit>.value(value: _MockProfileCubit()),
+              ],
+              child: const Scaffold(
+                body: ForwardRecipientPicker(
+                  beaconId: 'B1',
+                  recipientNoteHint: 'Add a note for this person (optional)',
+                ),
               ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.byType(PerRecipientNoteInput), findsNothing);
-      expect(find.byTooltip('Add a note for Alex'), findsOneWidget);
-      await tester.tap(find.byTooltip('Add a note for Alex'));
-      await tester.pumpAndSettle();
-      expect(find.byType(PerRecipientNoteInput), findsOneWidget);
-      expect(
-        find.widgetWithText(TextField, 'Add a note for this person (optional)'),
-        findsOneWidget,
-      );
-    });
+        expect(find.byType(PerRecipientNoteInput), findsNothing);
+        expect(find.byTooltip('Add a note for Alex'), findsOneWidget);
+        await tester.tap(find.byTooltip('Add a note for Alex'));
+        await tester.pumpAndSettle();
+        expect(find.byType(PerRecipientNoteInput), findsOneWidget);
+        expect(
+          find.widgetWithText(
+            TextField,
+            'Add a note for this person (optional)',
+          ),
+          findsOneWidget,
+        );
+      },
+    );
 
     testWidgets(
       '#893 Request recipients step + Note focuses the note field',
@@ -487,18 +478,13 @@ void main() {
 
   group('ForwardRecipientPicker for a Post', () {
     // #455: the post's recipient step talked about "this request".
-    testWidgets('title and scope tab hints speak of the post', (tester) async {
+    testWidgets('title and invite hint speak of the post', (tester) async {
       await _pump(tester, BeaconKind.post);
 
       expect(find.text('Forward post'), findsOneWidget);
-      expect(
-        find.byTooltip("People who haven't seen this post yet"),
-        findsOneWidget,
-      );
-      expect(
-        find.byTooltip("People already in this post's forward chain"),
-        findsOneWidget,
-      );
+      final l10n = lookupL10n(const Locale('en'));
+      expect(find.text(l10n.forwardInviteNewPersonHintPost), findsOneWidget);
+      expect(find.text(l10n.forwardInviteNewPersonHint), findsNothing);
     });
 
     testWidgets('the Post composer sets the copy before a beacon is loaded', (
@@ -506,60 +492,25 @@ void main() {
     ) async {
       await _pump(tester, null, copyProfile: ForwardTargetProfile.post);
 
-      expect(
-        find.byTooltip("People who haven't seen this post yet"),
-        findsOneWidget,
-      );
-      expect(
-        find.byTooltip("People already in this post's forward chain"),
-        findsOneWidget,
-      );
+      final l10n = lookupL10n(const Locale('en'));
+      expect(find.text(l10n.forwardInviteNewPersonHintPost), findsOneWidget);
+      expect(find.text(l10n.forwardInviteNewPersonHint), findsNothing);
     });
 
-    // #501 (QA 7.52.0): New post › Recipients still offered the reason
-    // button and the band, as the draft has no beacon and the forward state
-    // read as a Request; the host's copyProfile now gates them too.
-    testWidgets('the Post composer offers no reasons button', (tester) async {
+    // #501: the draft of a new Post has no beacon, so the forward state reads
+    // as a Request; the host's copyProfile decides.
+    testWidgets('the Post composer shows no lineage suggestions', (
+      tester,
+    ) async {
       await _pump(tester, null, copyProfile: ForwardTargetProfile.post);
 
-      expect(
-        find.byTooltip('Why are you forwarding to this person?'),
-        findsNothing,
-      );
-    });
-
-    testWidgets('the Post composer shows no band or lineage', (tester) async {
-      await _pump(tester, null, copyProfile: ForwardTargetProfile.post);
-
-      expect(find.byType(ForwardBandStrip), findsNothing);
-      expect(_lineageTitle, findsNothing);
-    });
-
-    testWidgets('hides the band strip', (tester) async {
-      await _pump(tester, BeaconKind.post);
-
-      expect(find.byType(ForwardBandStrip), findsNothing);
+      expect(_canHelp, findsNothing);
     });
 
     testWidgets('hides the lineage suggestions header', (tester) async {
       await _pump(tester, BeaconKind.post);
 
-      expect(_lineageTitle, findsNothing);
-    });
-
-    testWidgets('offers no per-recipient reasons button', (tester) async {
-      await _pump(tester, BeaconKind.post);
-
-      expect(
-        find.byTooltip('Why are you forwarding to this person?'),
-        findsNothing,
-      );
-    });
-
-    testWidgets('hides the beacon requirements bar', (tester) async {
-      await _pump(tester, BeaconKind.post);
-
-      expect(find.byType(BeaconRequirementsBar), findsNothing);
+      expect(_canHelp, findsNothing);
     });
 
     testWidgets('sends without opening the attribution dialog', (
@@ -576,54 +527,60 @@ void main() {
       expect(cubit.lastAttributionIds, isNull);
     });
 
-    testWidgets('post profile with 3 selected people shows no note fields or skip action', (
-      tester,
-    ) async {
-      tester.view
-        ..physicalSize = const Size(1200, 2400)
-        ..devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      final cubit = _SendRecordingCubit();
-      addTearDown(cubit.close);
-      const state = ForwardState(
-        beaconId: 'B1',
-        candidates: [
-          ForwardCandidate(profile: _alex),
-          ForwardCandidate(profile: _lena),
-          ForwardCandidate(profile: _max),
-        ],
-        selectedIds: {'u1', 'u2', 'u3'},
-        candidatesLoad: ForwardCandidatesReady(),
-      );
-      cubit.emit(state);
-      await tester.pumpWidget(
-        MaterialApp(
-          localizationsDelegates: L10n.localizationsDelegates,
-          supportedLocales: L10n.supportedLocales,
-          theme: TenturaTheme.light(),
-          home: MultiBlocProvider(
-            providers: [
-              BlocProvider<ForwardCubit>.value(value: cubit),
-              BlocProvider<ProfileCubit>.value(value: _MockProfileCubit()),
-            ],
-            child: const Scaffold(
-              body: ForwardRecipientPicker(
-                beaconId: 'B1',
-                copyProfile: ForwardTargetProfile.post,
-                recipientNoteHint: 'Add a note for this person (optional)',
+    testWidgets(
+      'post profile with 3 selected people shows no note fields or skip action',
+      (
+        tester,
+      ) async {
+        tester.view
+          ..physicalSize = const Size(1200, 2400)
+          ..devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final cubit = _SendRecordingCubit();
+        addTearDown(cubit.close);
+        const state = ForwardState(
+          beaconId: 'B1',
+          candidates: [
+            ForwardCandidate(profile: _alex),
+            ForwardCandidate(profile: _lena),
+            ForwardCandidate(profile: _max),
+          ],
+          selectedIds: {'u1', 'u2', 'u3'},
+          candidatesLoad: ForwardCandidatesReady(),
+        );
+        cubit.emit(state);
+        await tester.pumpWidget(
+          MaterialApp(
+            localizationsDelegates: L10n.localizationsDelegates,
+            supportedLocales: L10n.supportedLocales,
+            theme: TenturaTheme.light(),
+            home: MultiBlocProvider(
+              providers: [
+                BlocProvider<ForwardCubit>.value(value: cubit),
+                BlocProvider<ProfileCubit>.value(value: _MockProfileCubit()),
+              ],
+              child: const Scaffold(
+                body: ForwardRecipientPicker(
+                  beaconId: 'B1',
+                  copyProfile: ForwardTargetProfile.post,
+                  recipientNoteHint: 'Add a note for this person (optional)',
+                ),
               ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.byType(PerRecipientNoteInput), findsNothing);
-      expect(
-        find.widgetWithText(TextField, 'Add a note for this person (optional)'),
-        findsNothing,
-      );
-      expect(find.byTooltip('Skip personal note'), findsNothing);
-    });
+        expect(find.byType(PerRecipientNoteInput), findsNothing);
+        expect(
+          find.widgetWithText(
+            TextField,
+            'Add a note for this person (optional)',
+          ),
+          findsNothing,
+        );
+        expect(find.byTooltip('Skip personal note'), findsNothing);
+      },
+    );
   });
 }

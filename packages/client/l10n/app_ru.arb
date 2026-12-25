@@ -2602,50 +2602,6 @@
   "@forwardPostTitle": {
     "context": "ForwardBeaconScreen"
   },
-  "forwardBandSectionTitle": "Для этого запроса",
-  "@forwardBandSectionTitle": {
-    "context": "Forward band section header above contextual evidence rows"
-  },
-  "forwardBandExplorationDivider": "Новые для такого запроса",
-  "@forwardBandExplorationDivider": {
-    "context": "Divider label before exploration slots in the forward band"
-  },
-  "forwardBandTierOwnOutcome": "Вы уже работали вместе: {tag}",
-  "@forwardBandTierOwnOutcome": {
-    "context": "Forward band row copy for own-outcome tier evidence",
-    "placeholders": {
-      "tag": {
-        "type": "String"
-      }
-    }
-  },
-  "forwardBandTierOwnRouting": "Вы уже направляли сюда:\n{tag}",
-  "@forwardBandTierOwnRouting": {
-    "context": "Forward band row copy for own-routing tier evidence",
-    "placeholders": {
-      "tag": {
-        "type": "String"
-      }
-    }
-  },
-  "forwardBandTierNetworkOutcome": "Помогает с: {tag}",
-  "@forwardBandTierNetworkOutcome": {
-    "context": "Forward band row copy for network-outcome tier evidence",
-    "placeholders": {
-      "tag": {
-        "type": "String"
-      }
-    }
-  },
-  "forwardBandTierNetworkSeed": "Подходит для: {tag}",
-  "@forwardBandTierNetworkSeed": {
-    "context": "Forward band row copy for network-seed tier evidence",
-    "placeholders": {
-      "tag": {
-        "type": "String"
-      }
-    }
-  },
   "forwardAttributionTitle": "Чей форвард побудил вас переслать этот запрос?",
   "@forwardAttributionTitle": {
     "context": "First-forward attribution dialog title"
@@ -2783,6 +2739,11 @@
     "context": "ForwardBeaconScreen",
     "description": "Recipient row: this person already sent or received the forwarded Request."
   },
+  "forwardChainRow": "Уже в цепочке",
+  "@forwardChainRow": {
+    "context": "ForwardBeaconScreen",
+    "description": "Row that lists only the people this request already reached."
+  },
   "forwardChainFromYouNotRead": "от вас, не прочитано",
   "@forwardChainFromYouNotRead": {
     "context": "ForwardBeaconScreen",
@@ -2846,6 +2807,26 @@
   "forwardInviteNewPerson": "Пригласить нового человека",
   "@forwardInviteNewPerson": {
     "context": "ForwardBeaconScreen"
+  },
+  "forwardInviteNewPersonHint": "Получит ссылку на этот запрос",
+  "@forwardInviteNewPersonHint": {
+    "context": "ForwardBeaconScreen",
+    "description": "Second line of the invite row."
+  },
+  "forwardInviteNewPersonHintPost": "Получит ссылку на этот пост",
+  "@forwardInviteNewPersonHintPost": {
+    "context": "ForwardBeaconScreen",
+    "description": "Second line of the invite row for a post."
+  },
+  "forwardInviteNamed": "Пригласить: {name}",
+  "@forwardInviteNamed": {
+    "context": "ForwardBeaconScreen",
+    "description": "The invite row when the search found no one; the name is what was typed.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
   },
   "forwardClearSelection": "Снять выбор",
   "@forwardClearSelection": {
@@ -2939,30 +2920,6 @@
   "forwardUncoveredSharedNoteFieldHint": "Необязательно",
   "@forwardUncoveredSharedNoteFieldHint": {
     "context": "ForwardBeaconScreen uncovered recipients sheet field hint"
-  },
-  "forwardScopeUnseenShort": "Пока не видели",
-  "@forwardScopeUnseenShort": {
-    "context": "ForwardBeaconScreen"
-  },
-  "forwardScopeInvolvedShort": "Уже в цепочке",
-  "@forwardScopeInvolvedShort": {
-    "context": "ForwardBeaconScreen"
-  },
-  "forwardScopeUnseenHint": "Люди, которые ещё не видели этот запрос",
-  "@forwardScopeUnseenHint": {
-    "context": "ForwardBeaconScreen"
-  },
-  "forwardScopeInvolvedHint": "Люди, уже участвующие в цепочке пересылки",
-  "@forwardScopeInvolvedHint": {
-    "context": "ForwardBeaconScreen"
-  },
-  "forwardScopeUnseenHintPost": "Люди, которые ещё не видели этот пост",
-  "@forwardScopeUnseenHintPost": {
-    "context": "ForwardBeaconScreen"
-  },
-  "forwardScopeInvolvedHintPost": "Люди, уже участвующие в цепочке пересылки поста",
-  "@forwardScopeInvolvedHintPost": {
-    "context": "ForwardBeaconScreen"
   },
   "myWorkSummaryNeedsYou": "{count, plural, one{{count} запрос требует внимания} few{{count} запроса требуют внимания} many{{count} запросов требуют внимания} other{{count} запроса требуют внимания}}",
   "@myWorkSummaryNeedsYou": {
@@ -5241,7 +5198,6 @@
   "composerDiscardConfirm": "Выйти и сбросить",
   "composerDiscardKeepEditing": "Вернуться к заполнению",
   "beaconRequirementsSubheading": "Нужны:",
-  "beaconForwardRequirementsHint": "Нужно:",
   "beaconRequirementsSelectedCount": "{count, plural, =0{Не выбрано} one{Выбран 1 тип} few{Выбрано {count} типа} many{Выбрано {count} типов} other{Выбрано {count} типов}}",
   "@beaconRequirementsSelectedCount": {
     "placeholders": {
@@ -6798,13 +6754,15 @@
   "homeNavLandmark": "Основная навигация",
   "unknownHashRouteSnackBar": "Эта ссылка недоступна",
   "skipToContent": "Перейти к содержимому",
-  "forwardEmptyNoContactsTitle": "Пока некому отправить",
+  "forwardEmptyNoContactsTitle": "Здесь появятся ваши люди",
+  "forwardEmptyNoContactsBody": "Начните с того, кто может помочь или знает, кто поможет.",
+  "@forwardEmptyNoContactsBody": {
+    "context": "ForwardBeaconScreen"
+  },
   "trustWidensReachHint": "Люди, которым вы доверяете и которые доверяют вам, расширяют круг тех, кого вы видите и кому можете отправлять.",
   "emptyInviteSomeoneAction": "Пригласить того, кому доверяете",
-  "forwardSearchNoMatches": "Никого не нашлось",
+  "forwardSearchNoMatches": "Среди ваших людей никого не нашли.",
   "postBudInviteEmpty": "В посте больше некого позвать",
-  "forwardScopeUnseenEmpty": "Все, кому вы можете отправить, уже участвуют.",
-  "forwardScopeInvolvedEmpty": "Пока никто не участвует.",
   "constellationInvitePeopleWithoutAccounts": "Пригласить тех, кто ещё не здесь",
   "constellationNoAccountsTitle": "В «Поле» пока нет контактов с аккаунтами",
   "constellationNoContactsTitle": "В «Поле» пока никого нет",
@@ -6814,6 +6772,16 @@
   "graphLegendConstellationWiderNetworkReachHint": "Вы и этот человек видите друг друга через сеть доверия, но «Поле» не может показать путь между вами.",
   "ratingColumnsInfoLabel": "Что значат эти числа",
   "forwardSectionDirectContacts": "Ваши связи",
+  "forwardSectionCanHelp": "Могут помочь",
+  "@forwardSectionCanHelp": {
+    "context": "ForwardBeaconScreen",
+    "description": "Section with suggested people."
+  },
+  "forwardSectionByName": "По имени",
+  "@forwardSectionByName": {
+    "context": "ForwardBeaconScreen",
+    "description": "Search results that match the person's name."
+  },
   "forwardSectionNewMutual": "Новые",
   "forwardSectionNewMutualHint": "Взаимное доверие за последнюю неделю",
   "forwardSectionNewMutualSelectAll": "Выбрать все",

@@ -22,9 +22,7 @@ import 'package:tentura/features/beacon_create/ui/screen/post_create_screen.dart
 import 'package:tentura/features/forward/domain/entity/forward_candidate.dart';
 import 'package:tentura/features/forward/ui/bloc/forward_cubit.dart';
 import 'package:tentura/features/forward/ui/screen/forward_beacon_screen.dart';
-import 'package:tentura/features/forward/ui/widget/forward_invite_bar.dart';
 import 'package:tentura/features/forward/ui/widget/forward_recipient_picker.dart';
-import 'package:tentura/features/forward/ui/widget/forward_scope_links.dart';
 import 'package:tentura/features/invitation/data/repository/invitation_repository.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/presence_cubit.dart';
@@ -297,7 +295,7 @@ _pumpPostRecipients(
   return (invitations: invitations, router: router, publishes: publishes);
 }
 
-Finder _invite(L10n l10n) => find.text(l10n.emptyInviteSomeoneAction);
+final _invite = find.byKey(TestIds.key(TestIds.forwardInviteNewPerson));
 
 void main() {
   for (final locale in _locales) {
@@ -306,16 +304,16 @@ void main() {
       final tag = '${locale.languageCode} ${size.key}';
 
       testWidgets('$tag: no contacts, the new-Post picker shows the empty '
-          'state with the trust hint and «${l10n.emptyInviteSomeoneAction}», '
-          'and no tab row', (tester) async {
+          'state and «${l10n.forwardInviteNewPerson}», and no search field or '
+          'chain row', (tester) async {
         await _pumpPostRecipients(tester, locale: locale, size: size.value);
 
         expect(find.text(l10n.forwardEmptyNoContactsTitle), findsOneWidget);
-        expect(find.text(l10n.trustWidensReachHint), findsOneWidget);
-        expect(_invite(l10n), findsOneWidget);
-        expect(find.byType(ForwardScopeLinks), findsNothing);
-        expect(find.text(l10n.forwardScopeUnseenShort), findsNothing);
-        expect(find.text(l10n.forwardScopeInvolvedShort), findsNothing);
+        expect(find.text(l10n.forwardEmptyNoContactsBody), findsOneWidget);
+        expect(_invite, findsOneWidget);
+        expect(find.text(l10n.forwardInviteNewPerson), findsOneWidget);
+        expect(find.byType(TenturaSearchField), findsNothing);
+        expect(find.byKey(ForwardRecipientPicker.chainRowKey), findsNothing);
         expect(tester.takeException(), isNull);
       });
 
@@ -335,9 +333,9 @@ void main() {
           await _settle(tester);
           expect(create.state.draftId, isNotEmpty);
 
-          await tester.ensureVisible(_invite(l10n));
+          await tester.ensureVisible(_invite);
           await tester.pump();
-          await tester.tap(_invite(l10n));
+          await tester.tap(_invite);
           await _settle(tester);
 
           expect(
@@ -410,7 +408,7 @@ void main() {
         },
       );
 
-      testWidgets('$tag: with some contacts the tab row still shows', (
+      testWidgets('$tag: with some contacts the search field shows', (
         tester,
       ) async {
         await _pumpPostRecipients(
@@ -419,7 +417,8 @@ void main() {
           size: size.value,
           candidates: const [_clara],
         );
-        expect(find.byType(ForwardScopeLinks), findsOneWidget);
+        expect(find.byType(TenturaSearchField), findsOneWidget);
+        expect(_invite, findsOneWidget);
         expect(find.text('Clara'), findsWidgets);
         expect(find.text(l10n.forwardEmptyNoContactsTitle), findsNothing);
         expect(tester.takeException(), isNull);
@@ -427,7 +426,7 @@ void main() {
     }
 
     testWidgets('${locale.languageCode} 375x667: the Request forward picker '
-        'keeps its empty state and «${l10n.forwardInviteNewPerson}» chip', (
+        'keeps its empty state and «${l10n.forwardInviteNewPerson}» row', (
       tester,
     ) async {
       _useSize(tester, const Size(375, 667));
@@ -474,14 +473,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(
-        find.byKey(TestIds.key(TestIds.forwardInviteNewPerson)),
-        findsOneWidget,
-      );
-      expect(find.byType(ForwardInviteBar), findsOneWidget);
       expect(find.text(l10n.forwardEmptyNoContactsTitle), findsOneWidget);
-      expect(find.text(l10n.trustWidensReachHint), findsOneWidget);
-      expect(_invite(l10n), findsOneWidget);
+      expect(find.text(l10n.forwardEmptyNoContactsBody), findsOneWidget);
+      expect(_invite, findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }

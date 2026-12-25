@@ -170,7 +170,6 @@ Future<ForwardCubit> _pump(
     ForwardState(
       beaconId: 'B1',
       beacon: Beacon.empty.copyWith(id: 'B1', title: 'T', needs: {'tools'}),
-      activeFilter: ForwardFilter.all,
       candidates:
           candidates ??
           [
@@ -387,7 +386,7 @@ void main() {
               .tt
               .textMuted;
           expect(nameColor('blocked'), muted);
-          expect(nameColor('sent'), muted);
+          expect(nameColor('sent'), isNot(muted));
           expect(nameColor('alex'), isNot(muted));
         },
       );

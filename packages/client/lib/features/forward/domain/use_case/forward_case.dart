@@ -1,7 +1,6 @@
 import 'package:get_it/get_it.dart';
 import 'package:injectable/injectable.dart';
 
-import 'package:tentura/domain/capability/forward_band_row.dart';
 import 'package:tentura/domain/contacts/contact_name_overlay.dart';
 import 'package:tentura/domain/attention/entity/attention_receipt.dart';
 import 'package:tentura/domain/entity/beacon.dart';
@@ -10,7 +9,6 @@ import 'package:tentura/domain/entity/beacon_kind.dart';
 import 'package:tentura/domain/entity/beacon_fact_card_consts.dart';
 import 'package:tentura/domain/entity/person_visibility_state.dart';
 import 'package:tentura/domain/entity/profile.dart';
-import 'package:tentura/domain/util/availability_presets.dart';
 import 'package:tentura/domain/port/capability_repository_port.dart';
 import 'package:tentura/domain/port/post_bud_port.dart';
 import 'package:tentura/features/auth/domain/port/auth_local_repository_port.dart';
@@ -39,10 +37,8 @@ final class ForwardCase {
     this._profileRepository,
     this._contactsCase,
     this._blockCase, {
-    @ignoreParam DateTime Function()? clock,
     @ignoreParam PostBudPort? postBudPort,
-  }) : _clock = clock ?? DateTime.now,
-       _postBudPortOverride = postBudPort;
+  }) : _postBudPortOverride = postBudPort;
 
   final ForwardRepository _forwardRepository;
 
@@ -55,8 +51,6 @@ final class ForwardCase {
   final ContactsCase _contactsCase;
 
   final BlockCase _blockCase;
-
-  final DateTime Function() _clock;
 
   final PostBudPort? _postBudPortOverride;
 
@@ -277,28 +271,6 @@ final class ForwardCase {
         .map((c) => c.id)
         .toSet();
 
-    var band = const <ForwardBandRow>[];
-    if (!effectiveIsPost && beaconId.isNotEmpty) {
-      try {
-        band = await GetIt.I<CapabilityRepositoryPort>().fetchForwardContext(
-          beaconId: beaconId,
-          context: context.isEmpty ? null : context,
-        );
-      } catch (_) {
-        // Non-critical: contextual band is best-effort enhancement.
-      }
-    }
-
-    if (band.isNotEmpty) {
-      final todayUtc = availabilityTodayUtc(_clock);
-      final candidateById = {for (final c in candidates) c.id: c};
-      band = band.where((row) {
-        final matched = candidateById[row.userId];
-        return matched == null ||
-            !matched.profile.availability.blocksNewRequestsOn(todayUtc);
-      }).toList();
-    }
-
     return ForwardLoad(
       candidates: applyContactOverlayAll(candidates),
       lineageSuggestions: applyContactOverlayAll(lineageSuggestions),
@@ -308,7 +280,6 @@ final class ForwardCase {
       hasMyOutgoingForward: involvement.myForwardedRecipientEdgeIds.isNotEmpty,
       viewerIsAuthor: involvement.beacon.author.id == myId,
       viewerHasActiveHelpOffer: involvement.helpOfferedIds.contains(myId),
-      band: band,
     );
   }
 
@@ -316,7 +287,7 @@ final class ForwardCase {
   /// [postId], as picker rows: invitable members only, in server order
   /// (writers first). A member brought in by someone the viewer may not know
   /// reads «via» that person. [ForwardLoad.autoSelectIds] is the server's
-  /// pretick. There is no beacon yet, so no involvement, lineage or band.
+  /// pretick. There is no beacon yet, so no involvement or lineage.
   Future<ForwardLoad> loadPostBudInviteCandidates(String postId) async {
     await _contactsCase.refresh();
     final members = await _postBudPort.inviteCandidates(postId: postId);

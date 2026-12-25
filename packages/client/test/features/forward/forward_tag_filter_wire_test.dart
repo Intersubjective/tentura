@@ -83,7 +83,10 @@ void main() {
       expect(
         find.descendant(
           of: find.byKey(ForwardRecipientPicker.filterBarKey),
-          matching: find.text('Соседи по дому, Музыканты'),
+          matching: find.text(
+            'Соседи по дому, Музыканты 4',
+            findRichText: true,
+          ),
         ),
         findsOneWidget,
       );
@@ -157,6 +160,26 @@ void main() {
     await wire.run(tester, initialTagIds: {'T-Музыканты'}, () async {
       expect(await forwardListed(tester), unorderedEquals({_marina, _olga}));
       expect(wire.cubit.state.selectedIds, {_marina, _olga});
+    });
+  });
+
+  testWidgets('375x667 RU, text scale 2: ten tags fit the menu', (
+    tester,
+  ) async {
+    final wire = _wire();
+    for (var i = 0; i < 8; i++) {
+      wire.tags['Очень длинное название тега $i'] = [_marina];
+    }
+    await wire.run(tester, textScale: 2, () async {
+      await tester.tap(_button);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(PeopleTagFilterMenu.doneKey));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(PeopleTagFilterMenu.doneKey).hitTestable(),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
     });
   });
 }

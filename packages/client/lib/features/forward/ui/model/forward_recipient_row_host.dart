@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/person_visibility_state.dart';
@@ -16,7 +16,6 @@ import 'forward_reach_label.dart';
 enum ForwardRecipientRowHost {
   pickerStandard,
   pickerLineage,
-  pickerBand,
   lineagePreview,
 }
 
@@ -80,6 +79,30 @@ ForwardRecipientCaption? forwardRecipientChainStatus(
   ),
 };
 
+/// The avatar badge of [candidate]'s place in the chain; the caption says the
+/// same in words.
+({IconData icon, TenturaTone tone})? forwardRecipientBadge(
+  ForwardCandidate candidate,
+) => switch (candidate.involvement) {
+  CandidateInvolvement.forwarded ||
+  CandidateInvolvement.forwardedByMe ||
+  CandidateInvolvement.watching => (
+    icon: Icons.arrow_forward,
+    tone: TenturaTone.info,
+  ),
+  CandidateInvolvement.helpOffered => (
+    icon: Icons.favorite,
+    tone: TenturaTone.good,
+  ),
+  CandidateInvolvement.withdrawn ||
+  CandidateInvolvement.offerDeclinedByAuthor ||
+  CandidateInvolvement.declined => (
+    icon: Icons.remove,
+    tone: TenturaTone.neutral,
+  ),
+  CandidateInvolvement.unseen || CandidateInvolvement.author => null,
+};
+
 /// Through whom the viewer knows [candidate]; null for the viewer's own and
 /// distant connections, whose section already says so.
 String? forwardRecipientThroughLabel(L10n l10n, ForwardCandidate candidate) {
@@ -100,14 +123,12 @@ String? forwardRecipientThroughLabel(L10n l10n, ForwardCandidate candidate) {
 }
 
 /// The first caption that applies: chain status, why the person cannot be
-/// picked, why they are suggested, through whom.
+/// picked, through whom.
 ForwardRecipientCaption? forwardRecipientCaption({
   required ForwardCandidate candidate,
   required ForwardRecipientRowHost host,
   required DateTime todayUtc,
   required L10n l10n,
-  String? tierEvidenceLabel,
-  TenturaTone? tierEvidenceTone,
   bool isPost = false,
 }) {
   if (host == ForwardRecipientRowHost.lineagePreview) {
@@ -144,13 +165,6 @@ ForwardRecipientCaption? forwardRecipientCaption({
           todayUtc,
         ),
       ),
-    );
-  }
-
-  if (tierEvidenceLabel != null) {
-    return ForwardRecipientCaption(
-      status: tierEvidenceLabel,
-      tone: tierEvidenceTone ?? TenturaTone.info,
     );
   }
 
