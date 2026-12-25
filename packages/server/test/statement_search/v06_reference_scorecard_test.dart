@@ -77,6 +77,10 @@ ProcessResult _scorecard({
   Map<String, String> replacements = const {},
   Directory? evidence,
 }) {
+  assert(
+    _bundleExists,
+  'Scorecard tests that mount the encoder bundle are skipped when absent',
+  );
   final scratch = Directory.systemTemp.createTempSync('scorecard-test-');
   try {
     final mounts = <String>[];
@@ -116,7 +120,13 @@ ProcessResult _scorecard({
 // Lazy, like every top-level final: only a test that reads the report pays for
 // the encoder. One real run serves every reader of a successful report.
 final _evidence = Directory.systemTemp.createTempSync('scorecard-evidence-');
-final _successful = _scorecard(evidence: _evidence);
+final _bundleExists = Directory(_bundle).existsSync();
+final Object? _skipWithoutBundle = _bundleExists
+    ? null
+    : 'Encoder model bundle absent at $_bundle (CI audit has no models/encoder)';
+final ProcessResult? _successful = _bundleExists
+    ? _scorecard(evidence: _evidence)
+    : null;
 
 String _output(ProcessResult result, {int exit = 0}) {
   final report = '${result.stdout}\n${result.stderr}';
@@ -317,7 +327,7 @@ void main() {
   group('A scorecard run on the pinned encoder without a network', () {
     test('matches the reference vectors and means in every language', () {
       _parity(
-        _output(_successful),
+        _output(_successful!),
         contract('model/reference')['cpuTolerance']! as num,
       );
       // Check the encoder output itself, not just the script's account of it.
@@ -335,7 +345,7 @@ void main() {
     });
 
     test('reports the expected passage order for each query', () {
-      final report = _output(_successful);
+      final report = _output(_successful!);
       for (final MapEntry(key: query, value: order) in _orders.entries) {
         expect(_reportedOrder(report, query), order, reason: query);
       }
@@ -344,7 +354,7 @@ void main() {
     test(
       'encodes vectors that rank the same again and with passages reversed',
       () {
-        final report = _output(_successful);
+        final report = _output(_successful!);
         final observed =
             jsonDecode(
                   File('${_evidence.path}/observed.json').readAsStringSync(),
@@ -366,13 +376,13 @@ void main() {
     );
 
     test('rejects its deliberately bad copy of a query vector', () {
-      final line = _line(_output(_successful), '^bad vector:.*query-nl');
+      final line = _line(_output(_successful!), '^bad vector:.*query-nl');
       expect(line, matches(RegExp(r'\brejected\b', caseSensitive: false)));
       expect(line, isNot(matches(RegExp(r'\bnot\b', caseSensitive: false))));
     });
 
     test('shows cold and warm resident memory beside the reference', () {
-      final figures = _memory(_output(_successful), 600);
+      final figures = _memory(_output(_successful!), 600);
       // Smaller than any process holding this model: the wrong process or
       // kilobytes printed as bytes.
       expect(figures.values, everyElement(greaterThan(10000000)));
@@ -380,18 +390,18 @@ void main() {
 
     test(
       'shows cold and warm p95 latency beside the reference',
-      () => _latency(_output(_successful), 800),
+      () => _latency(_output(_successful!), 800),
       tags: ['timing'],
     );
 
     test(
       'projects the backlog time and queue depth from its measured rates',
-      () => _queue(_output(_successful), backlog: 2000, budget: 800),
+      () => _queue(_output(_successful!), backlog: 2000, budget: 800),
       tags: ['timing'],
     );
 
     test('identifies synthetic examples without content or quality claims', () {
-      final report = _output(_successful);
+      final report = _output(_successful!);
       expect(report.toLowerCase(), contains('synthetic'));
       for (final MapEntry(key: query, value: passages) in _orders.entries) {
         expect(report, contains(query));
@@ -407,7 +417,7 @@ void main() {
         isEmpty,
       );
     });
-  });
+  }, skip: _skipWithoutBundle);
 
   group('Only numeric checks decide the scorecard result', () {
     test('an encoder that disagrees with the reference fails by name', () {
@@ -486,7 +496,7 @@ void main() {
       },
       tags: ['timing'],
     );
-  });
+  }, skip: _skipWithoutBundle);
 
   group('Without a mounted model', () {
     for (final state in ['unset', 'missing']) {
