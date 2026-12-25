@@ -44,7 +44,7 @@ void main() {
         () => throwIfBeaconFactCardError(1318, {'currentSeq': 4}),
         throwsA(
           isA<BeaconFactEditConflictException>().having(
-            (e) => (e as BeaconFactEditConflictException).currentSeq,
+            (e) => e.currentSeq,
             'currentSeq',
             4,
           ),

@@ -200,6 +200,7 @@ void main() {
         people: people,
       );
       final request = GraphLayoutRequest(
+        // ignore: invalid_use_of_internal_member
         ticket: mintGraphLayoutTicket(
           owner: Object(),
           topologyRevision: 1,

@@ -408,14 +408,14 @@ void main() {
           holderIds: {'h'},
           edges: shuffledEdges,
         );
-        baseline ??= result;
-        expect(result.depth, baseline!.depth);
-        expect(result.derived, baseline.derived);
-        expect(result.parent, baseline.parent);
-        expect(result.parentTier, baseline.parentTier);
-        expect(result.attributed, baseline.attributed);
-        expect(result.keep, baseline.keep);
-        expect(result.ring, baseline.ring);
+        final expected = baseline ??= result;
+        expect(result.depth, expected.depth);
+        expect(result.derived, expected.derived);
+        expect(result.parent, expected.parent);
+        expect(result.parentTier, expected.parentTier);
+        expect(result.attributed, expected.attributed);
+        expect(result.keep, expected.keep);
+        expect(result.ring, expected.ring);
       }
     });
   });

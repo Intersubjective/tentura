@@ -47,7 +47,7 @@ void main() {
     final fn = options.getProperty('beforeSend'.toJS);
     expect(fn, isNotNull);
     expect(fn!.isA<JSFunction>(), isTrue);
-    return fn! as JSFunction;
+    return fn as JSFunction;
   }
 
   JSObject makeEvent({

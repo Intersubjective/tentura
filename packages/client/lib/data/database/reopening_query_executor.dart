@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:drift/drift.dart';
+// ignore: experimental_member_use
 import 'package:drift/remote.dart' show DriftRemoteException;
 import 'package:logging/logging.dart';
 import 'package:sqlite3/common.dart' show SqliteException;

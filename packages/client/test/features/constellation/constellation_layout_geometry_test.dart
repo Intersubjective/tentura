@@ -25,7 +25,8 @@ void main() {
 
     test('LPoint and LSize are usable as map values and set members', () {
       final positions = <String, LPoint>{'a': (x: 1, y: 2)};
-      final sizes = <LSize>{(w: 1, h: 2), (w: 1, h: 2)};
+      final sizes = <LSize>{(w: 1, h: 2)};
+      sizes.add((w: 1, h: 2));
 
       expect(positions['a'], (x: 1.0, y: 2.0));
       expect(sizes, hasLength(1));

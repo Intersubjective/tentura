@@ -114,7 +114,9 @@ void main() {
 
       final sweep = Completer<AttentionDismissAllResult>();
       repository.pendingDismissAll.add(sweep);
-      unawaited(attention.dismissAll().catchError((_) {}));
+      unawaited(
+        attention.dismissAll().catchError((_) => _swallowedDismissAllResult),
+      );
       await attentionCaseTestSettle();
 
       final session = attention.feedSession(
@@ -189,6 +191,13 @@ AttentionReconcileResult _result() => const AttentionReconcileResult(
   ),
   createdObligationCount: 1,
   settledObligationCount: 2,
+);
+
+const _swallowedDismissAllResult = AttentionDismissAllResult(
+  operationId: 'swallowed',
+  status: AttentionOperationStatus.complete,
+  appliedReceiptIds: [],
+  appliedCount: 0,
 );
 
 AttentionReceipt _optional({required String id}) => AttentionReceipt(
