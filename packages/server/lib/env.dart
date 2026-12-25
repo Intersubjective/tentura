@@ -120,6 +120,12 @@ class Env {
     String? trustedProxyCidrs,
     bool? printEnv,
 
+    // Search by meaning
+    bool? semanticSearchEnabled,
+    Duration? semanticSearchTimeout,
+    String? encoderLibrary,
+    String? encoderDirectory,
+
     // Auth
     bool? isNeedInvite,
     Duration? jwtExpiresIn,
@@ -251,6 +257,17 @@ class Env {
            workersCount ??
            _envInt('WORKERS_COUNT') ??
            Platform.numberOfProcessors,
+
+       // Search by meaning
+       semanticSearchEnabled =
+           semanticSearchEnabled ?? _envIsTrue('SEMANTIC_SEARCH_ENABLED'),
+       semanticSearchTimeout =
+           semanticSearchTimeout ??
+           Duration(
+             milliseconds: _envInt('SEMANTIC_SEARCH_TIMEOUT_MS') ?? 500,
+           ),
+       encoderLibrary = encoderLibrary ?? _env['TENTURA_ENCODER_LIBRARY'] ?? '',
+       encoderDirectory = encoderDirectory ?? _env['TENTURA_ENCODER_DIR'] ?? '',
 
        // Auth
        invitationTTL = invitationTTL ?? kInvitationTTL,
@@ -609,6 +626,19 @@ class Env {
   final int workersCount;
 
   late final isolatesCount = isDebugModeOn ? 1 : workersCount;
+
+  // Search by meaning
+  /// While false nothing of the native encoder is loaded or started.
+  final bool semanticSearchEnabled;
+
+  /// How long one query may wait for its vector.
+  final Duration semanticSearchTimeout;
+
+  /// Path of the native encoder's shared library.
+  final String encoderLibrary;
+
+  /// Directory of the mounted model bundle.
+  final String encoderDirectory;
 
   // Auth
   final bool isNeedInvite;
