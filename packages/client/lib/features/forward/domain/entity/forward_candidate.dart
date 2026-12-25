@@ -12,6 +12,9 @@ import 'lineage_suggestion_group.dart';
 
 part 'forward_candidate.freezed.dart';
 
+/// How the viewer marked their own person who has no account.
+typedef ForwardPlaceholder = ({String? emoji, String? avatarObjectKey});
+
 @freezed
 abstract class ForwardCandidate with _$ForwardCandidate {
   const factory ForwardCandidate({
@@ -38,6 +41,10 @@ abstract class ForwardCandidate with _$ForwardCandidate {
     @Default(false) bool isBudPostMember,
     DateTime? mutualSince,
     ForwardReach? reach,
+
+    /// Set for the viewer's own person without an account (a phantom): they
+    /// get a link through the viewer instead of a forward.
+    ForwardPlaceholder? placeholder,
   }) = _ForwardCandidate;
 
   const ForwardCandidate._();
@@ -46,7 +53,10 @@ abstract class ForwardCandidate with _$ForwardCandidate {
 
   String get displayName => profile.displayName;
 
-  bool get isReachable => isBudPostMember || visibility.isReachable(profile);
+  bool get isPlaceholder => placeholder != null;
+
+  bool get isReachable =>
+      isBudPostMember || isPlaceholder || visibility.isReachable(profile);
 
   double get mrScore => profile.score;
 

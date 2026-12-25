@@ -9,6 +9,8 @@ import 'package:logging/logging.dart';
 
 import 'package:tentura/env.dart';
 import 'package:tentura/features/beacon/data/repository/beacon_repository.dart';
+import 'package:tentura/features/constellation/data/repository/constellation_repository.dart';
+import 'package:tentura/features/constellation/domain/port/constellation_repository_port.dart';
 import 'package:tentura/features/forward/data/repository/forward_repository.dart';
 import 'package:tentura/features/forward/ui/bloc/forward_cubit.dart';
 import 'package:tentura/features/forward_candidate_context/data/repository/forward_candidate_context_repository.dart';
@@ -17,8 +19,11 @@ import 'package:tentura/features/invitation/data/repository/invitation_repositor
 import 'package:tentura/features/people_tags/data/repository/people_tags_repository.dart';
 import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
 import 'package:tentura/features/forward/ui/widget/forward_recipient_row.dart';
+import 'package:tentura/features/phantoms/data/repository/phantom_repository.dart';
+import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.dart';
 import 'package:tentura/ui/test_ids.dart';
 
+import '../../../support/constellation_field_wire_fixture.dart';
 import '../../../support/fake_app_navigator.dart';
 import '../../../support/phone_surface.dart';
 import '../../../support/remote_wire_harness.dart';
@@ -115,6 +120,10 @@ Map<String, dynamic> wireForwardEdge(
   },
 };
 
+/// The link the server makes for person [phantomId].
+String forwardPhantomLink(String phantomId) =>
+    '/invite/I-$phantomId?r=$forwardRequestId';
+
 /// Mutable server state behind the Forward page.
 class ForwardScreenWire {
   ForwardScreenWire({required this.people});
@@ -136,6 +145,18 @@ class ForwardScreenWire {
   /// Whether the Request is the viewer's own.
   bool authoredByViewer = false;
 
+  /// The viewer's own people without an account, id → name.
+  final phantoms = <String, String>{};
+
+  /// People without an account that someone else shared, id → name.
+  final foreignPhantoms = <String, String>{};
+
+  /// Rows of `beaconPendingForwards`, see [forwardedToPhantom].
+  final _phantomForwards = <Map<String, dynamic>>[];
+
+  /// People without an account whose link the server refuses to make.
+  final failingPhantoms = <String>{};
+
   /// Every request the page sent.
   final sent = <WireSent>[];
 
@@ -146,6 +167,7 @@ class ForwardScreenWire {
   final responses = <String, Map<String, dynamic>>{};
 
   late final ForwardCubit cubit;
+  final effects = FakeUiEffectPort();
   late final TestRealtimeSyncPort realtime;
   late final FakeAppNavigator navigator;
 
@@ -173,6 +195,31 @@ class ForwardScreenWire {
       'hasOnwardChild': onward,
       'recipientRejected': false,
     });
+  }
+
+  /// Adds a Request sent by [senderId] to someone without an account.
+  void forwardedToPhantom(
+    String id, {
+    String? senderId,
+    String state = 'pending',
+  }) => _phantomForwards.add({
+    '__typename': 'v2_PendingForward',
+    'id': 'W-$id',
+    'phantomId': id,
+    'senderId': senderId ?? forwardViewer.id,
+    'displayName': phantoms[id] ?? id,
+    'state': state,
+    'isAccount': false,
+    'mergeId': null,
+  });
+
+  Map<String, dynamic> _sendToPhantom(WireSent request) {
+    final id = request.variables['phantomId'] as String;
+    forwardedToPhantom(id);
+    return {
+      '__typename': 'mutation_root',
+      'beaconForwardToPhantom': forwardPhantomLink(id),
+    };
   }
 
   Map<String, dynamic> _respond(WireSent request) {
@@ -261,6 +308,32 @@ class ForwardScreenWire {
           'blockedSkippedRecipientIds': <String>[],
         },
       },
+      'ConstellationFieldFetch' => constellationFieldWire(
+        now: DateTime.utc(2026, 12, 20),
+        viewerId: forwardViewer.id,
+        phantoms: [
+          for (final MapEntry(key: id, value: name) in {
+            ...phantoms,
+            ...foreignPhantoms,
+          }.entries)
+            {
+              ...constellationPhantomWire(
+                id,
+                name,
+                now: DateTime.utc(2026, 12, 20),
+              ),
+              'ownerId': phantoms.containsKey(id)
+                  ? forwardViewer.id
+                  : 'Uother0000001',
+            },
+        ],
+      ),
+      'ForwardReasonsFetch' => {
+        '__typename': 'query_root',
+        'forwardReasonsByBeacon': <Object>[],
+        'beaconPendingForwards': _phantomForwards,
+      },
+      'ForwardRequestToPlaceholder' => _sendToPhantom(request),
       'InvitationCreate' => {
         '__typename': 'mutation_root',
         'invitationCreate': {
@@ -339,6 +412,10 @@ class ForwardScreenWire {
         GetIt.I
           ..registerSingleton<InvitationRepository>(invitations)
           ..registerSingleton<PeopleTagsCase>(peopleTags)
+          ..registerSingleton<ConstellationRepositoryPort>(
+            ConstellationRepository(remote),
+          )
+          ..registerSingleton<PhantomRepositoryPort>(PhantomRepository(remote))
           ..registerSingleton<LoadForwardCandidateContextCase>(
             LoadForwardCandidateContextCase(
               ForwardCandidateContextRepository(remote),
@@ -347,6 +424,8 @@ class ForwardScreenWire {
         addTearDown(() async {
           await GetIt.I.unregister<LoadForwardCandidateContextCase>();
           await GetIt.I.unregister<InvitationRepository>();
+          await GetIt.I.unregister<ConstellationRepositoryPort>();
+          await GetIt.I.unregister<PhantomRepositoryPort>();
           await invitations.dispose();
           await GetIt.I.unregister<PeopleTagsCase>();
           await peopleTags.dispose();
@@ -360,7 +439,7 @@ class ForwardScreenWire {
             forwards,
             accountId: forwardViewer.id,
           ),
-          effects: FakeUiEffectPort(),
+          effects: effects,
           checkForwardPermission: true,
           initialTagIds: initialTagIds,
         );
@@ -372,7 +451,10 @@ class ForwardScreenWire {
         );
         await body();
       },
-      errorFor: (request) => errors[request.operationName],
+      errorFor: (request) =>
+          failingPhantoms.contains(request.variables['phantomId'])
+          ? const {'message': 'phantom'}
+          : errors[request.operationName],
       responseFor: (request) async => _respond(request),
       sessionSubject: forwardViewer.id,
       deferClose: addTearDown,

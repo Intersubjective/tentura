@@ -352,7 +352,7 @@ Find the role you need, then use or extend the listed widget: a parameter, a slo
 | Empty / caught-up / error / first load | `TenturaEmptyState` (DS); `CaughtUpPanel`, `ScreenLoadErrorPanel`, `TenturaFirstLoadGate`, `FirstLoadStatusPanel` (ui) | `TenturaEmptyState` replaces `_PlanEmpty`, `_AcceptedEmptyState` and `PendingInvitesEmptyState`. Use `ScreenLoadErrorPanel` for classified screen load failures and retry. |
 | Progress | `TenturaCircularProgress` (DS); `TenturaTopBar.loadingBar`, `LinearPiActive` (ui) | Raw `CircularProgressIndicator` is linted |
 | Divider | `TenturaHairlineDivider`, `TenturaVerticalHairline` (DS) | |
-| Avatar | `TenturaAvatar` (DS); `SelfAwareAvatar`, `PresenceAvatar` (ui); `PrivatePersonAvatar` (phantoms) | Profiles go through `SelfAwareAvatar`; Field placeholder avatars use `PrivatePersonAvatar.phantom` (photo, emoji, then initials) |
+| Avatar | `TenturaAvatar` (DS); `SelfAwareAvatar`, `PresenceAvatar` (ui); `PrivatePersonAvatar` (phantoms) | Profiles go through `SelfAwareAvatar`; Field placeholder avatars use `PrivatePersonAvatar.phantom` (photo, emoji, then initials). `buildForwardPersonAvatar` (forward) picks between the two for a recipient and draws the dashed `ConstellationTemporaryOutline` around a person without an account |
 | Face pile | `TenturaAvatarStack` (DS); `OverlappingPeopleAvatars` (ui, presence and author markers); `BeaconInvolvedPeopleFacePile` (ui, author + helpers) | The stack replaces `CompactForwarderAvatars` and `_ReactorAvatarStrip`; the involved-people adapter replaces `_PreviewFacePile`. |
 | Request identity tile | `BeaconIdentityTile` (ui) on `TenturaIdentityTileFrame` (DS) | |
 | Images | `TenturaPhoto`, `TenturaPhotoCollage` (DS); `BeaconImage`, `BeaconImageGallery`, `BeaconGalleryViewer` (ui) | Use `TenturaPhoto` for fact thumbnails and the media adapters for Request loading and gallery navigation. |
@@ -363,6 +363,7 @@ Find the role you need, then use or extend the listed widget: a parameter, a slo
 | Row dismiss action | `TenturaDismissButton` (DS) | 48 dp target with a single spoken label and an optional focus node. Replaces `_DismissControl` (mini-card and tombstone) and `_ActivityDismissControl`. |
 | Unread activity marker | `TenturaUnreadDot` (DS) | Token-sized dot with an optional ring. Replaces `_ConstellationFieldListUnreadDot` and inline indicators. |
 | Last step before sending to several people | `ForwardSendForm` (forward) | Recipients with a note each, shared note, send button. Changes go to `ForwardCubit` at once, so it needs no `TenturaSheetDismissGuard` |
+| Links to pass on after sending | `showForwardHandoverLinks` (forward) | One row per person without an account: tap opens `ShareCodeDialog`, the button copies |
 | Bottom sheet / side sheet | `showTenturaAdaptiveSheet` + `TenturaSheetActions` footer, `TenturaSheetDismissGuard`, `TenturaSheetSnackBarHost`, `UnfocusSheetBody` | Not `showModalBottomSheet` |
 | Sheet header | `TenturaSheetHeader` (DS) | Accessible title, optional subtitle and leading widget, and a close action |
 | Sheet body | `TenturaSheetBody` (DS) | Keyboard inset, scrolling content, and footer placement |

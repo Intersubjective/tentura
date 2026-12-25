@@ -4,6 +4,7 @@ import 'package:tentura/ui/bloc/state_base.dart';
 
 import '../../domain/entity/candidate_involvement.dart';
 import '../../domain/entity/forward_candidate.dart';
+import '../../domain/entity/forward_handover_link.dart';
 import '../../domain/forward_target_profile.dart';
 
 export 'package:tentura/ui/bloc/state_base.dart';
@@ -96,6 +97,9 @@ abstract class ForwardState extends StateBase with _$ForwardState {
     String? editingRecipientId,
     @Default('') String editNote,
     ForwardDeliveryOutcome? lastDeliveryOutcome,
+
+    /// Links from the last send, for the viewer to pass on.
+    @Default([]) List<ForwardHandoverLink> handoverLinks,
     @Default(false) bool hasMyOutgoingForward,
     @Default(false) bool viewerIsAuthor,
     @Default(false) bool preapprove,
@@ -124,8 +128,14 @@ abstract class ForwardState extends StateBase with _$ForwardState {
     return [for (final id in selectedIds) ?byId[id]];
   }
 
-  static int _compareByMr(ForwardCandidate a, ForwardCandidate b) =>
-      b.mrScore.compareTo(a.mrScore);
+  /// The viewer's people without an account have no score: they follow the
+  /// others, by name.
+  static int _compareByMr(ForwardCandidate a, ForwardCandidate b) {
+    final byScore = b.mrScore.compareTo(a.mrScore);
+    if (byScore != 0) return byScore;
+    if (a.isPlaceholder != b.isPlaceholder) return a.isPlaceholder ? 1 : -1;
+    return a.isPlaceholder ? a.displayName.compareTo(b.displayName) : 0;
+  }
 
   static void _sortByMr(List<ForwardCandidate> list) => list.sort(_compareByMr);
 
@@ -205,7 +215,9 @@ abstract class ForwardState extends StateBase with _$ForwardState {
   /// #722: the viewer can see [c] as a person (trust or a positive rank
   /// toward them, or a shared active Request).
   static bool viewerCanSeeCandidate(ForwardCandidate c) =>
-      c.profile.viewerCanSeeSubject || c.profile.sharesActiveContext;
+      c.isPlaceholder ||
+      c.profile.viewerCanSeeSubject ||
+      c.profile.sharesActiveContext;
 
   /// Main + lineage rows deduped by id (main list wins over lineage row).
   List<ForwardCandidate> _allCandidates() {

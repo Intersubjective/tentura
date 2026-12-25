@@ -7,7 +7,6 @@ import 'package:tentura/domain/contacts/contact_name_overlay.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/util/snack_bar_clearance.dart';
-import 'package:tentura/ui/widget/self_aware_profile_avatar.dart';
 import 'package:tentura/ui/widget/unfocus_sheet_body.dart';
 
 import '../../domain/entity/forward_candidate.dart';
@@ -15,6 +14,7 @@ import '../../domain/forward_target_profile.dart';
 import '../bloc/forward_cubit.dart';
 import '../model/forward_recipient_row_host.dart';
 import 'forward_input_decoration.dart';
+import 'forward_person_avatar.dart';
 import 'forward_recipient_row.dart';
 import 'per_recipient_note_input.dart';
 
@@ -164,6 +164,10 @@ class _ForwardSendFormState extends State<ForwardSendForm> {
       },
       builder: (context, state) {
         final recipients = state.selectedRecipients;
+        final noAccount = [
+          for (final c in recipients)
+            if (c.isPlaceholder) c.displayName,
+        ];
         final personalNotes = widget.profile.showsPersonalNotes;
         // One person already has a note of their own to write (#669).
         final showsSharedNote =
@@ -193,6 +197,15 @@ class _ForwardSendFormState extends State<ForwardSendForm> {
                   takesNote: personalNotes,
                   noteHint: widget.noteHint,
                 ),
+              if (noAccount.isNotEmpty) ...[
+                SizedBox(height: tt.rowGap),
+                TenturaNotice(
+                  message: l10n.forwardNoAccountNotice(
+                    noAccount.length,
+                    noAccount.join(', '),
+                  ),
+                ),
+              ],
               if (showsSharedNote) ...[
                 SizedBox(height: tt.rowGap),
                 if (state.lineageSuggestions.isNotEmpty &&
@@ -328,7 +341,11 @@ class _SendFormRecipientState extends State<_SendFormRecipient> {
           inset: TenturaListRowInset.none,
           verticalPadding: 0,
           minHeight: kMinInteractiveDimension,
-          leading: SelfAwareAvatar.small(profile: widget.candidate.profile),
+          leading: buildForwardPersonAvatar(
+            context,
+            widget.candidate,
+            small: true,
+          ),
           title: Text(name, style: TenturaText.titleSmall(tt.text)),
           subtitle: chain == null
               ? null

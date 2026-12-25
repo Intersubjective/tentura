@@ -3094,6 +3094,11 @@
       }
     }
   },
+  "forwardChainFromYou": "from you",
+  "@forwardChainFromYou": {
+    "context": "ForwardBeaconScreen",
+    "description": "The viewer sent the request to this person, who has no account and cannot have read it; follows «In the chain · »."
+  },
   "forwardChainRow": "Already in the chain",
   "@forwardChainRow": {
     "context": "ForwardBeaconScreen",
@@ -3305,6 +3310,39 @@
   "@forwardSharedNoteInfo": {
     "context": "ForwardBeaconScreen",
     "description": "Under the shared note in the send form."
+  },
+  "forwardNoAccountNotice": "{count, plural, one{{names} has no account yet. After you send, you get a link to pass on yourself.} other{{names} have no account yet. After you send, you get links to pass on yourself.}}",
+  "@forwardNoAccountNotice": {
+    "context": "ForwardBeaconScreen",
+    "description": "In the send form, when some of the picked people have no account.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "forwardHandOverTitle": "{count, plural, one{Pass on the link yourself} other{Pass on the links yourself}}",
+  "@forwardHandOverTitle": {
+    "context": "ForwardBeaconScreen",
+    "description": "Title of the sheet with one link per person without an account, shown after sending.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "forwardHandOverBody": "{count, plural, one{This person has no account yet. The link opens this request.} other{These people have no account yet. Their link opens this request.}}",
+  "@forwardHandOverBody": {
+    "context": "ForwardBeaconScreen",
+    "description": "Under the title of the sheet with links.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "myWorkSummaryNeedsYou": "{count, plural, one{{count} needs you} other{{count} need you}}",
   "@myWorkSummaryNeedsYou": {
@@ -11216,8 +11254,6 @@
   "personNoteAddHint": "Add a note",
   "personNoteTooLong": "Use 4,000 characters or fewer.",
   "personNoteRetry": "Try again",
-  "forwardPickMyPlaceholders": "Pick from my placeholders",
-  "forwardNoPlaceholders": "You have no saved people to choose from.",
   "personAttachRequest": "Attach a request",
   "personNoForwardableRequests": "You have no requests available to forward.",
   "placeholderForwardName": "{name} (not on Tentura yet)",

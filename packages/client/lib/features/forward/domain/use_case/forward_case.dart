@@ -1,6 +1,7 @@
 import 'package:get_it/get_it.dart';
 import 'package:injectable/injectable.dart';
 
+import 'package:tentura/consts.dart';
 import 'package:tentura/domain/contacts/contact_name_overlay.dart';
 import 'package:tentura/domain/attention/entity/attention_receipt.dart';
 import 'package:tentura/domain/entity/beacon.dart';
@@ -13,6 +14,7 @@ import 'package:tentura/domain/port/capability_repository_port.dart';
 import 'package:tentura/domain/port/post_bud_port.dart';
 import 'package:tentura/features/auth/domain/port/auth_local_repository_port.dart';
 import 'package:tentura/features/beacon_threads/data/repository/beacon_fact_card_repository.dart';
+import 'package:tentura/features/constellation/domain/port/constellation_repository_port.dart';
 import 'package:tentura/features/contacts/domain/use_case/contacts_case.dart';
 import 'package:tentura/features/block/domain/use_case/block_case.dart';
 import 'package:tentura/features/profile/domain/port/profile_repository_port.dart';
@@ -26,6 +28,7 @@ import '../entity/forward_graph.dart';
 import '../entity/forward_load.dart';
 import '../entity/forward_reach.dart';
 import '../entity/lineage_suggestion_group.dart';
+import '../entity/placeholder_forward.dart';
 import '../exception.dart';
 
 @singleton
@@ -38,7 +41,9 @@ final class ForwardCase {
     this._contactsCase,
     this._blockCase, {
     @ignoreParam PostBudPort? postBudPort,
-  }) : _postBudPortOverride = postBudPort;
+    @ignoreParam ConstellationRepositoryPort? ownPeople,
+  }) : _postBudPortOverride = postBudPort,
+       _ownPeopleOverride = ownPeople;
 
   final ForwardRepository _forwardRepository;
 
@@ -53,6 +58,8 @@ final class ForwardCase {
   final BlockCase _blockCase;
 
   final PostBudPort? _postBudPortOverride;
+
+  final ConstellationRepositoryPort? _ownPeopleOverride;
 
   PostBudPort get _postBudPort =>
       _postBudPortOverride ?? GetIt.I<PostBudPort>();
@@ -134,6 +141,60 @@ final class ForwardCase {
           Profile(id: edge.senderId, displayName: edge.senderDisplayName!),
         ),
     };
+  }
+
+  /// The viewer's own people without an account, by name. Those already sent
+  /// [beaconId] are in the chain; the server treats a repeat as a no-op, so not
+  /// knowing it only costs the mark.
+  Future<List<ForwardCandidate>> fetchOwnPlaceholders({
+    required String beaconId,
+  }) async {
+    final ownPeople =
+        _ownPeopleOverride ??
+        (GetIt.I.isRegistered<ConstellationRepositoryPort>()
+            ? GetIt.I<ConstellationRepositoryPort>()
+            : null);
+    if (!kPhantomsEnabled || ownPeople == null) return const [];
+    final myId = await getCurrentAccountId();
+    final (field, sent) = await (
+      ownPeople.fetch(),
+      _placeholdersSentBy(myId, beaconId: beaconId),
+    ).wait;
+    return [
+      for (final person in field.phantoms)
+        if (person.ownerId == myId)
+          ForwardCandidate(
+            profile: Profile(id: person.id, displayName: person.displayName),
+            placeholder: (
+              emoji: person.emoji,
+              avatarObjectKey: person.privateAvatarObjectKey,
+            ),
+            reach: const ForwardReach(kind: ForwardReachKind.direct),
+            involvement: sent.contains(person.id)
+                ? CandidateInvolvement.forwardedByMe
+                : CandidateInvolvement.unseen,
+          ),
+    ]..sort((a, b) => a.displayName.compareTo(b.displayName));
+  }
+
+  Future<Set<String>> _placeholdersSentBy(
+    String senderId, {
+    required String beaconId,
+  }) async {
+    try {
+      final trail = await _forwardRepository.fetchTrailDetails(
+        beaconId: beaconId,
+        includePlaceholders: true,
+      );
+      return {
+        for (final forward in trail.placeholders)
+          if (forward.senderId == senderId &&
+              forward is! LapsedPlaceholderForward)
+            forward.phantomId,
+      };
+    } on Exception {
+      return const {};
+    }
   }
 
   Future<String> getCurrentAccountId() =>

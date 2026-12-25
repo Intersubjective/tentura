@@ -2749,6 +2749,11 @@
       }
     }
   },
+  "forwardChainFromYou": "от вас",
+  "@forwardChainFromYou": {
+    "context": "ForwardBeaconScreen",
+    "description": "The viewer sent the request to this person, who has no account and cannot have read it; follows «In the chain · »."
+  },
   "forwardChainRow": "Уже в цепочке",
   "@forwardChainRow": {
     "context": "ForwardBeaconScreen",
@@ -2960,6 +2965,39 @@
   "@forwardSharedNoteInfo": {
     "context": "ForwardBeaconScreen",
     "description": "Under the shared note in the send form."
+  },
+  "forwardNoAccountNotice": "{count, plural, one{{names} пока без аккаунта. После отправки покажем ссылку, передайте её сами.} few{{names} пока без аккаунтов. После отправки покажем ссылки, передайте их сами.} many{{names} пока без аккаунтов. После отправки покажем ссылки, передайте их сами.} other{{names} пока без аккаунтов. После отправки покажем ссылки, передайте их сами.}}",
+  "@forwardNoAccountNotice": {
+    "context": "ForwardBeaconScreen",
+    "description": "In the send form, when some of the picked people have no account.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "forwardHandOverTitle": "{count, plural, one{Передайте ссылку сами} few{Передайте ссылки сами} many{Передайте ссылки сами} other{Передайте ссылки сами}}",
+  "@forwardHandOverTitle": {
+    "context": "ForwardBeaconScreen",
+    "description": "Title of the sheet with one link per person without an account, shown after sending.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "forwardHandOverBody": "{count, plural, one{У этого человека пока нет аккаунта. По ссылке откроется этот запрос.} few{Эти люди пока без аккаунта. По ссылке им откроется этот запрос.} many{Эти люди пока без аккаунта. По ссылке им откроется этот запрос.} other{Эти люди пока без аккаунта. По ссылке им откроется этот запрос.}}",
+  "@forwardHandOverBody": {
+    "context": "ForwardBeaconScreen",
+    "description": "Under the title of the sheet with links.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "myWorkSummaryNeedsYou": "{count, plural, one{{count} запрос требует внимания} few{{count} запроса требуют внимания} many{{count} запросов требуют внимания} other{{count} запроса требуют внимания}}",
   "@myWorkSummaryNeedsYou": {
@@ -7043,8 +7081,6 @@
   "personNoteAddHint": "Добавить заметку",
   "personNoteTooLong": "Введите не более 4 000 символов.",
   "personNoteRetry": "Попробовать ещё раз",
-  "forwardPickMyPlaceholders": "Выбрать из своих записей",
-  "forwardNoPlaceholders": "У вас нет записей для выбора.",
   "personAttachRequest": "Прикрепить запрос",
   "personNoForwardableRequests": "У вас нет запросов, которые можно переслать.",
   "placeholderForwardName": "{name} (ещё не в Тентуре)",

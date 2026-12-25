@@ -11,7 +11,6 @@ import 'package:tentura/domain/entity/beacon_kind.dart';
 import 'package:tentura/domain/util/availability_presets.dart';
 import 'package:tentura/features/beacon_create/ui/bloc/beacon_create_cubit.dart';
 import 'package:tentura/features/context/ui/bloc/context_cubit.dart';
-import 'package:tentura/features/constellation/domain/port/constellation_repository_port.dart';
 import 'package:tentura/features/forward/domain/entity/forward_candidate.dart';
 import 'package:tentura/features/forward/domain/entity/forward_reach.dart';
 import 'package:tentura/features/forward/domain/invite_new_person_enabled.dart';
@@ -20,21 +19,20 @@ import 'package:tentura/features/forward_candidate_context/ui/widget/forward_can
 import 'package:tentura/features/invitation/ui/bloc/invitation_cubit.dart';
 import 'package:tentura/features/people_tags/ui/widget/people_tag_filter_menu.dart';
 import 'package:tentura/features/people_tags/ui/widget/people_tag_filter_options.dart';
-import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.dart';
-import 'package:tentura/features/phantoms/ui/widget/phantom_invite_presentation.dart';
+import 'package:tentura/features/phantoms/ui/widget/phantom_context_sheet.dart';
 import 'package:tentura/features/post_view/ui/post_remaining_label.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/navigation/app_navigator.dart';
 import 'package:tentura/ui/test_ids.dart';
-import 'package:tentura/ui/util/ui_utils.dart';
 import 'package:tentura/ui/widget/screen_load_error_panel.dart';
 
 import '../bloc/forward_cubit.dart';
 import 'beacon_invite_flow.dart';
 import 'forward_attribution_dialog.dart';
 import 'forward_bottom_composer.dart';
+import 'forward_handover_links_sheet.dart';
 import 'forward_input_decoration.dart';
 import '../model/forward_recipient_row_host.dart';
 import 'forward_recipient_picker_entry.dart';
@@ -278,7 +276,6 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
     required VoidCallback onInvite,
   }) {
     final tt = context.tt;
-    final showsPlaceholders = _canPickPlaceholder(context, state);
     return Column(
       key: _inviteRowKey,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -314,11 +311,6 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
             ),
           ),
         ),
-        if (showsPlaceholders)
-          TextButton(
-            onPressed: () => unawaited(_pickPlaceholder(context)),
-            child: Text(l10n.forwardPickMyPlaceholders),
-          ),
       ],
     );
   }
@@ -525,7 +517,8 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
     final cubit = context.read<ForwardCubit>();
     List<String>? attributionParentEdgeIds;
     if (_profile(cubit.state).showsAttribution &&
-        !cubit.state.hasMyOutgoingForward) {
+        !cubit.state.hasMyOutgoingForward &&
+        cubit.state.selectedRecipients.any((c) => !c.isPlaceholder)) {
       try {
         final sources = await cubit.fetchInboundSources();
         if (!context.mounted) return;
@@ -599,61 +592,6 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
       _inviteFlowActive = false;
     }
   }
-
-  Future<void> _pickPlaceholder(BuildContext context) async {
-    if (_inviteFlowActive) return;
-    final state = context.read<ForwardCubit>().state;
-    final ownerId = context.read<ProfileCubit>().state.profile.id;
-    if (ownerId.isEmpty) return;
-    _inviteFlowActive = true;
-    try {
-      final field = await GetIt.I<ConstellationRepositoryPort>().fetch();
-      if (!context.mounted) return;
-      final l10n = L10n.of(context)!;
-      var note = state.note;
-      final picked = await pickPlaceholderForwardItem(
-        context,
-        title: l10n.forwardPickMyPlaceholders,
-        empty: l10n.forwardNoPlaceholders,
-        items: [
-          for (final person in field.phantoms)
-            if (person.ownerId == ownerId)
-              (id: person.id, name: person.displayName),
-        ],
-        input: TextFormField(
-          initialValue: note,
-          decoration: InputDecoration(labelText: l10n.forwardSharedNoteHint),
-          onChanged: (value) => note = value,
-        ),
-      );
-      if (picked == null || !context.mounted) return;
-      await sharePlaceholderRequest(
-        context,
-        phantomId: picked,
-        beaconId: state.beaconId,
-        note: note.trim(),
-      );
-    } on Exception catch (error, stackTrace) {
-      if (context.mounted) {
-        showSnackBar(
-          context,
-          isError: true,
-          text: L10n.of(context)!.errorGenericAction,
-          error: error,
-          stackTrace: stackTrace,
-        );
-      }
-    } finally {
-      _inviteFlowActive = false;
-    }
-  }
-
-  bool _canPickPlaceholder(BuildContext context, ForwardState state) =>
-      kPhantomsEnabled &&
-      state.beacon?.isRequest == true &&
-      !_needsMakeLiveBeforeInvite(context) &&
-      GetIt.I.isRegistered<ConstellationRepositoryPort>() &&
-      GetIt.I.isRegistered<PhantomRepositoryPort>();
 
   /// Whether the copy speaks of a Post (#501): the host's `copyProfile`
   /// wins, as a new Post's draft is not a loaded beacon.
@@ -736,6 +674,14 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
       create: (_) => _invitationCubit,
       child: MultiBlocListener(
         listeners: [
+          BlocListener<ForwardCubit, ForwardState>(
+            listenWhen: (prev, next) =>
+                prev.handoverLinks != next.handoverLinks &&
+                next.handoverLinks.isNotEmpty,
+            listener: (context, state) => unawaited(
+              showForwardHandoverLinks(context, state.handoverLinks),
+            ),
+          ),
           BlocListener<ForwardCubit, ForwardState>(
             listenWhen: (prev, next) =>
                 prev.selectedIds != next.selectedIds ||
@@ -1183,13 +1129,19 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
       expandedPersonalNoteRecipientId: _expandedPersonalNoteRecipientId,
       onToggle: () => _toggle(cubit, id),
       onOpenDetails: () => unawaited(
-        showForwardCandidateContextSheet(
-          sourceContext: context,
-          forwardCubit: cubit,
-          candidate: candidate,
-          isPost: _isPost(state),
-          onEditForward: () => _startEditForward(cubit, id),
-        ),
+        candidate.isPlaceholder
+            ? showPhantomContextSheet(
+                context,
+                id: id,
+                displayName: candidate.displayName,
+              )
+            : showForwardCandidateContextSheet(
+                sourceContext: context,
+                forwardCubit: cubit,
+                candidate: candidate,
+                isPost: _isPost(state),
+                onEditForward: () => _startEditForward(cubit, id),
+              ),
       ),
       onOpenPersonalNote: () => _expandedPersonalNoteRecipientId.value = id,
       onPersonalNoteCollapsed: _collapseExpandedPersonalNote,

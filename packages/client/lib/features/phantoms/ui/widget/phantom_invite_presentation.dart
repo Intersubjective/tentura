@@ -54,7 +54,6 @@ Future<String?> pickPlaceholderForwardItem(
   required String title,
   required String empty,
   required List<({String id, String name})> items,
-  Widget? input,
   String? searchHint,
 }) {
   var query = '';
@@ -85,7 +84,6 @@ Future<String?> pickPlaceholderForwardItem(
               if (items.isEmpty)
                 Text(empty)
               else ...[
-                ?input,
                 if (searchHint != null) ...[
                   TenturaSearchField(
                     hintText: searchHint,

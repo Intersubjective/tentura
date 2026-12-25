@@ -214,7 +214,8 @@ void _testWiring(String description, Map<String, String> casePaths) {
               if (!_hasForwardConstructorParameters(constructor, members)) {
                 violations.add(
                   '$path must take ${_forwardDependencyTypes.join(', ')} in order '
-                  'and only the optional @ignoreParam override postBudPort',
+                  'and only the optional @ignoreParam overrides postBudPort and '
+                  'ownPeople',
                 );
               }
             }
@@ -424,8 +425,11 @@ bool _hasForwardConstructorParameters(
         return parameter.isRequiredPositional &&
             type == _forwardDependencyTypes[index];
       }) &&
-      named.length == 1 &&
-      named.single.name?.lexeme == 'postBudPort' &&
+      named.length == 2 &&
+      named.map((parameter) => parameter.name?.lexeme).toSet().containsAll({
+        'postBudPort',
+        'ownPeople',
+      }) &&
       named.every(
         (parameter) =>
             parameter.isOptionalNamed &&

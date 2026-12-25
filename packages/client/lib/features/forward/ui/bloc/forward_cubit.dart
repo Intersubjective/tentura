@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:collection/collection.dart';
 import 'package:get_it/get_it.dart';
 
+import 'package:tentura/app/di/phantom_actions.dart';
 import 'package:tentura/consts.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/util/availability_presets.dart';
@@ -13,10 +14,12 @@ import 'package:tentura/ui/effect/ui_effect.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
 
 import '../../domain/entity/forward_inbound_source.dart';
+import '../../domain/forward_draft_policy.dart';
 import '../../domain/forward_target_profile.dart';
 import '../../domain/use_case/forward_case.dart';
 import '../../domain/entity/candidate_involvement.dart';
 import '../../domain/entity/forward_candidate.dart';
+import '../../domain/entity/forward_handover_link.dart';
 import '../../domain/exception.dart';
 import '../message/forward_messages.dart';
 import 'forward_state.dart';
@@ -281,14 +284,16 @@ class ForwardCubit extends Cubit<ForwardState> {
       }
       _loadMemoKey = memoKey;
 
+      // Kept until this load has read them again.
+      final candidates = [...load.candidates, ..._placeholders];
       final todayUtc = _todayUtc();
       final candidateById = _candidateById(
-        candidates: load.candidates,
+        candidates: candidates,
         lineageSuggestions: load.lineageSuggestions,
       );
       final selectableIds = _selectableIdsOn(
         todayUtc,
-        candidates: load.candidates,
+        candidates: candidates,
         lineageSuggestions: load.lineageSuggestions,
       );
       final preservedSelection = state.selectedIds.intersection(selectableIds);
@@ -328,7 +333,7 @@ class ForwardCubit extends Cubit<ForwardState> {
       emit(
         state.copyWith(
           beacon: load.beacon,
-          candidates: _withSenders(load.candidates),
+          candidates: _withSenders(candidates),
           lineageSuggestions: _withSenders(load.lineageSuggestions),
           selectedIds: nextSelectedIds,
           droppedPreselectedIds: droppedPreselected,
@@ -340,13 +345,21 @@ class ForwardCubit extends Cubit<ForwardState> {
           postMemberCount: load.postMemberCount,
           viewerHasActiveHelpOffer: load.viewerHasActiveHelpOffer,
           candidatesLoad: _candidatesLoadFor(
-            candidates: load.candidates,
+            candidates: candidates,
             lineageSuggestions: load.lineageSuggestions,
           ),
           status: const StateIsSuccess(),
         ),
       );
       unawaited(_loadSenders(forwardCase, isCurrentLoad));
+      final placeholders = _loadPlaceholders(forwardCase, isCurrentLoad);
+      if (initialTagIds.isNotEmpty && !_appliedInitialTags) {
+        // A tag may hold them too.
+        await placeholders;
+        if (!isCurrentLoad()) return;
+      } else {
+        unawaited(placeholders);
+      }
       await _applyInitialTags();
     } catch (e) {
       if (!isCurrentLoad()) return;
@@ -403,6 +416,81 @@ class ForwardCubit extends Cubit<ForwardState> {
         lineageSuggestions: _withSenders(state.lineageSuggestions),
       ),
     );
+  }
+
+  /// The viewer's own people without an account, from the last load.
+  List<ForwardCandidate> _placeholders = const [];
+
+  /// Adds the viewer's own people without an account, who can only be sent a
+  /// Request. The list is already on screen and stays usable without them.
+  Future<void> _loadPlaceholders(
+    ForwardCase forwardCase,
+    bool Function() isCurrentLoad,
+  ) async {
+    if (embedded ||
+        budPostId != null ||
+        state.beaconId.isEmpty ||
+        state.profile != ForwardTargetProfile.request) {
+      return;
+    }
+    try {
+      final placeholders = await forwardCase.fetchOwnPlaceholders(
+        beaconId: state.beaconId,
+      );
+      if (!isCurrentLoad()) return;
+      _placeholders = placeholders;
+    } catch (_) {
+      return;
+    }
+    final candidates = [
+      for (final c in state.candidates)
+        if (!c.isPlaceholder) c,
+      ..._placeholders,
+    ];
+    final selectable = _selectableIdsOn(
+      _todayUtc(),
+      candidates: candidates,
+      lineageSuggestions: state.lineageSuggestions,
+    );
+    emit(
+      state.copyWith(
+        candidates: candidates,
+        selectedIds: state.selectedIds.intersection(selectable),
+        candidatesLoad: _candidatesLoadFor(
+          candidates: candidates,
+          lineageSuggestions: state.lineageSuggestions,
+        ),
+      ),
+    );
+  }
+
+  /// One link per person: the server has no batch for them, and one failure
+  /// must not cost the others their link.
+  Future<({List<ForwardHandoverLink> links, Set<String> failedIds})>
+  _forwardToPlaceholders(List<ForwardCandidate> people) async {
+    final links = <ForwardHandoverLink>[];
+    final failedIds = <String>{};
+    for (final person in people) {
+      try {
+        final link = await PhantomActions().forwardRequest(
+          phantomId: person.id,
+          beaconId: state.beaconId,
+          note: effectiveForwardNote(
+            personal: state.perRecipientNotes[person.id],
+            shared: state.note,
+          ),
+          preapprove: canPreapprove && state.preapprove,
+        );
+        links.add((
+          phantomId: person.id,
+          name: person.displayName,
+          link: link,
+        ));
+      } catch (_) {
+        failedIds.add(person.id);
+      }
+    }
+    return (links: links, failedIds: failedIds);
   }
 
   void _showForwardDenial(ForwardPermissionDenied denied) {
@@ -894,7 +982,7 @@ class ForwardCubit extends Cubit<ForwardState> {
       candidates: state.candidates,
       lineageSuggestions: state.lineageSuggestions,
     );
-    final requestedRecipientIds = _stableRequestedRecipientOrder(
+    final requestedIds = _stableRequestedRecipientOrder(
       droppedPreselectedIds: state.droppedPreselectedIds,
       selectedIds: state.selectedIds,
       candidates: state.candidates,
@@ -925,8 +1013,13 @@ class ForwardCubit extends Cubit<ForwardState> {
 
     final localAvailabilitySkipped = <String>[];
     final recipientIdsToSend = <String>[];
-    for (final id in requestedRecipientIds) {
+    final placeholders = <ForwardCandidate>[];
+    for (final id in requestedIds) {
       final candidate = candidateById[id];
+      if (candidate != null && candidate.isPlaceholder) {
+        placeholders.add(candidate);
+        continue;
+      }
       if (candidate != null &&
           candidate.profile.availability.blocksNewRequestsOn(todayUtc)) {
         localAvailabilitySkipped.add(id);
@@ -937,10 +1030,16 @@ class ForwardCubit extends Cubit<ForwardState> {
       }
     }
 
-    emit(state.copyWith(status: StateStatus.isLoading));
+    // The delivery outcome counts accounts; the others get links.
+    final requestedRecipientIds = [
+      for (final id in requestedIds)
+        if (candidateById[id]?.isPlaceholder != true) id,
+    ];
+
+    emit(state.copyWith(status: StateStatus.isLoading, handoverLinks: []));
     _suppressForwardChangeReload = true;
     try {
-      if (recipientIdsToSend.isEmpty) {
+      if (recipientIdsToSend.isEmpty && placeholders.isEmpty) {
         final outcome = _buildDeliveryOutcome(
           requestedRecipientIds: requestedRecipientIds,
           deliveredRecipientIds: const [],
@@ -971,54 +1070,79 @@ class ForwardCubit extends Cubit<ForwardState> {
         }
       }
       final composedNote = state.note.trim();
-      final result = await forwardCase.forwardBeacon(
-        beaconId: state.beaconId,
-        recipientIds: recipientIdsToSend,
-        preapprove: canPreapprove && state.preapprove,
-        note: composedNote.isEmpty ? null : composedNote,
-        perRecipientNotes: perNotes.isEmpty ? null : perNotes,
-        context: state.context.isEmpty ? null : state.context,
-        attributionParentEdgeIds: attributionParentEdgeIds,
-      );
+      // Accounts first: when that fails, nobody was sent anything.
+      final result = recipientIdsToSend.isEmpty
+          ? null
+          : await forwardCase.forwardBeacon(
+              beaconId: state.beaconId,
+              recipientIds: recipientIdsToSend,
+              preapprove: canPreapprove && state.preapprove,
+              note: composedNote.isEmpty ? null : composedNote,
+              perRecipientNotes: perNotes.isEmpty ? null : perNotes,
+              context: state.context.isEmpty ? null : state.context,
+              attributionParentEdgeIds: attributionParentEdgeIds,
+            );
+      final (:links, :failedIds) = await _forwardToPlaceholders(placeholders);
       final availabilitySkippedRecipientIds = requestedRecipientIds
           .where(
             (id) =>
                 localAvailabilitySkipped.contains(id) ||
-                result.availabilitySkippedRecipientIds.contains(id),
+                (result?.availabilitySkippedRecipientIds.contains(id) ?? false),
           )
           .toList();
       final outcome = _buildDeliveryOutcome(
         requestedRecipientIds: requestedRecipientIds,
-        deliveredRecipientIds: result.deliveredRecipientIds,
+        deliveredRecipientIds: result?.deliveredRecipientIds ?? const [],
         availabilitySkippedRecipientIds: availabilitySkippedRecipientIds,
-        alreadyForwardedRecipientIds: result.alreadyForwardedRecipientIds,
-        blockedSkippedRecipientIds: result.blockedSkippedRecipientIds,
+        alreadyForwardedRecipientIds:
+            result?.alreadyForwardedRecipientIds ?? const [],
+        blockedSkippedRecipientIds:
+            result?.blockedSkippedRecipientIds ?? const [],
       );
       if (!isClosed) {
         emit(
           state.copyWith(
-            preapprove: false,
+            // Kept for the retry of a failed link.
+            preapprove: failedIds.isNotEmpty && state.preapprove,
+            handoverLinks: links,
             lastDeliveryOutcome: outcome,
             status: const StateIsSuccess(),
           ),
         );
       }
-      if (!embedded) {
+      if (!embedded && requestedRecipientIds.isNotEmpty) {
         await _emitDeliveryMessage(outcome);
       }
+      if (failedIds.isNotEmpty) {
+        _effects.emit(
+          ShowMessage(
+            ForwardLinksFailedMessage([
+              for (final person in placeholders)
+                if (failedIds.contains(person.id)) person.displayName,
+            ]),
+          ),
+        );
+      }
       // Standalone D7: reload chain and show the chain. Embedded create
-      // pops immediately; skip the second full load.
-      if (!embedded && outcome.deliveredRecipientIds.isNotEmpty) {
+      // pops immediately; skip the second full load. Whoever got no link stays
+      // picked, with their note, in the list.
+      if (!embedded &&
+          (outcome.deliveredRecipientIds.isNotEmpty ||
+              placeholders.isNotEmpty)) {
         await reloadCandidates();
         if (!isClosed) {
           emit(
             state.copyWith(
-              showsChain: true,
+              showsChain: failedIds.isEmpty,
               tagFilter: {},
               lastDeliveredRecipientIds: outcome.deliveredRecipientIds,
-              selectedIds: {},
-              perRecipientNotes: {},
-              note: '',
+              selectedIds: failedIds,
+              perRecipientNotes: {
+                for (final MapEntry(:key, :value)
+                    in state.perRecipientNotes.entries)
+                  if (failedIds.contains(key)) key: value,
+              },
+              note: failedIds.isEmpty ? '' : state.note,
             ),
           );
         }

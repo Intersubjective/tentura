@@ -55,7 +55,9 @@ ForwardRecipientCaption? forwardRecipientChainStatus(
   CandidateInvolvement.forwardedByMe => ForwardRecipientCaption(
     status: l10n.forwardInChain,
     tone: TenturaTone.info,
-    detail: candidate.hasOnwardChild
+    detail: candidate.isPlaceholder
+        ? l10n.forwardChainFromYou
+        : candidate.hasOnwardChild
         ? l10n.forwardChainFromYouForwardedOn
         : candidate.recipientReadAt != null
         ? l10n.forwardChainFromYouRead
@@ -170,6 +172,10 @@ ForwardRecipientCaption? forwardRecipientCaption({
         ),
       ),
     );
+  }
+
+  if (candidate.isPlaceholder) {
+    return ForwardRecipientCaption(detail: l10n.constellationPhantomStatus);
   }
 
   final through = forwardRecipientThroughLabel(l10n, candidate);

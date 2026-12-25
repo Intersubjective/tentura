@@ -9,12 +9,12 @@ import 'package:tentura/features/people_tags/ui/widget/person_menu.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
-import 'package:tentura/ui/widget/self_aware_profile_avatar.dart';
 import 'package:tentura/ui/widget/self_user_highlight.dart';
 
 import '../../domain/entity/candidate_involvement.dart';
 import '../../domain/entity/forward_candidate.dart';
 import '../model/forward_recipient_row_host.dart';
+import 'forward_person_avatar.dart';
 import 'forward_recipient_personal_note_slot.dart';
 
 /// One recipient: avatar, name, at most one caption line, checkbox. The avatar
@@ -83,6 +83,7 @@ class ForwardRecipientRow extends StatelessWidget {
     final profile = profileWithContactOverlay(candidate.profile);
     final hasPersonMenu =
         peopleTagsEnabled &&
+        !candidate.isPlaceholder &&
         !SelfUserHighlight.profileIsSelf(
           candidate.profile,
           context.read<ProfileCubit>().state.profile.id,
@@ -118,7 +119,7 @@ class ForwardRecipientRow extends StatelessWidget {
       verticalPadding: tt.tightGap,
       selected: isSelected,
       onTap: selectable ? onToggle : null,
-      leading: _avatar(tt, l10n, profile.shownName),
+      leading: _avatar(context, l10n, profile.shownName),
       title: name,
       subtitle: caption == null
           ? null
@@ -174,12 +175,12 @@ class ForwardRecipientRow extends StatelessWidget {
     );
   }
 
-  Widget _avatar(TenturaTokens tt, L10n l10n, String name) {
-    Widget face = SelfAwareAvatar.medium(profile: candidate.profile);
+  Widget _avatar(BuildContext context, L10n l10n, String name) {
+    var face = buildForwardPersonAvatar(context, candidate);
     if (forwardRecipientBadge(candidate) case final badge?) {
       face = TenturaAvatarBadge(
         icon: badge.icon,
-        color: tenturaToneColor(tt, badge.tone),
+        color: tenturaToneColor(context.tt, badge.tone),
         child: face,
       );
     }
