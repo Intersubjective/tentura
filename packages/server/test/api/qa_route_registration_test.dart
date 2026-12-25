@@ -145,6 +145,8 @@ Env _env({required bool enabled}) => Env(
   qaAuthEnabled: enabled,
   qaAuthToken: _token,
   qaEmailDomains: const ['test.tentura.local'],
+  telegramLoginClientId: '',
+  telegramLoginClientSecret: '',
 );
 
 Request _request(
@@ -345,36 +347,36 @@ void main() {
       }
 
       if (!enabled) {
-        for (final route in const [
-          (method: 'GET', path: '/api/auth/telegram/start'),
-          (method: 'POST', path: '/api/auth/telegram/link/intent'),
-          (method: 'GET', path: '/api/auth/telegram/link/start'),
-          (method: 'GET', path: '/api/auth/telegram/callback'),
+        for (final path in const [
+          '/api/auth/telegram/start',
+          '/api/auth/telegram/link/start',
+          '/api/auth/telegram/callback',
         ]) {
-          test(
-            '${route.method} ${route.path} is not a registered route',
-            () async {
-              final missing = await handler(
-                Request(
-                  route.method,
-                  Uri.parse('https://test.tentura.local/api/auth/absent-route'),
-                ),
-              );
-              expect(missing.statusCode, 404);
-              final response = await handler(
-                Request(
-                  route.method,
-                  Uri.parse('https://test.tentura.local${route.path}'),
-                ),
-              );
-              expect(response.statusCode, 404);
-              expect(
-                await response.readAsString(),
-                await missing.readAsString(),
-              );
-            },
-          );
+          test('GET $path reaches its controller', () async {
+            final response = await handler(
+              Request('GET', Uri.parse('https://test.tentura.local$path')),
+            );
+            // This environment has no Telegram client, which only the
+            // controller reports.
+            expect(response.statusCode, 503);
+            expect(
+              await response.readAsString(),
+              'Telegram OAuth is not configured',
+            );
+          });
         }
+
+        test('Telegram link intent asks for a bearer token first', () async {
+          final response = await handler(
+            Request(
+              'POST',
+              Uri.parse(
+                'https://test.tentura.local/api/auth/telegram/link/intent',
+              ),
+            ),
+          );
+          expect(response.statusCode, 401);
+        });
 
         test('Google sign-in start reaches its controller', () async {
           final response = await handler(

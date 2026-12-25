@@ -20,6 +20,8 @@ Future<Connection> setUpAgentClientDatabase(
   bool captureOutgoingEmail = false,
   String? googleClientId,
   String? googleClientSecret,
+  String? telegramLoginClientId,
+  String? telegramLoginClientSecret,
   bool? oauthPreloadEnabled,
   String? contactMatchHmacKeys,
 }) async {
@@ -44,6 +46,8 @@ Future<Connection> setUpAgentClientDatabase(
     captureOutgoingEmail: captureOutgoingEmail,
     googleClientId: googleClientId,
     googleClientSecret: googleClientSecret,
+    telegramLoginClientId: telegramLoginClientId,
+    telegramLoginClientSecret: telegramLoginClientSecret,
     oauthPreloadEnabled: oauthPreloadEnabled,
     contactMatchHmacKeys: contactMatchHmacKeys,
   );
@@ -60,6 +64,8 @@ Future<void> configureAgentClientTestDependencies(
   bool captureOutgoingEmail = false,
   String? googleClientId,
   String? googleClientSecret,
+  String? telegramLoginClientId,
+  String? telegramLoginClientSecret,
   bool? oauthPreloadEnabled,
   String? contactMatchHmacKeys,
 }) async {
@@ -85,6 +91,8 @@ Future<void> configureAgentClientTestDependencies(
       constellationDbMaxConcurrent: db.constellationDbMaxConcurrent,
       googleClientId: googleClientId,
       googleClientSecret: googleClientSecret,
+      telegramLoginClientId: telegramLoginClientId,
+      telegramLoginClientSecret: telegramLoginClientSecret,
       oauthPreloadEnabled: oauthPreloadEnabled,
       resendApiKey: captureOutgoingEmail ? 'test-resend-key' : null,
       resendFromEmail: captureOutgoingEmail

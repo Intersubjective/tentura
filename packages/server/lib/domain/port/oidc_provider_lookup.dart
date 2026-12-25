@@ -2,6 +2,9 @@ import 'package:tentura_server/domain/entity/oidc_provider_id.dart';
 
 import 'oidc_provider_port.dart';
 
+/// DI name of the Telegram [OidcProviderPort]; the unnamed one is Google.
+const kTelegramOidcProvider = 'telegram';
+
 /// The registered OIDC providers by their [OidcProviderPort.id].
 class OidcProviderLookup {
   OidcProviderLookup(Iterable<OidcProviderPort> providers)

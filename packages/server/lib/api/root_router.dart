@@ -20,12 +20,15 @@ import 'package:tentura_server/data/repository/agent_people_read_repository.dart
 import 'package:tentura_server/data/repository/field_search_reader.dart';
 import 'package:tentura_server/data/repository/agent_context_repository.dart';
 import 'package:tentura_server/domain/port/person_capability_event_repository_port.dart';
+import 'package:tentura_server/domain/port/oidc_provider_lookup.dart';
+import 'package:tentura_server/domain/port/oidc_provider_port.dart';
 import 'package:tentura_server/domain/port/user_block_repository_port.dart';
 import 'package:tentura_server/domain/port/user_profile_batch_lookup_port.dart';
 import 'package:tentura_server/domain/use_case/beacon_forward_graph_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_help_offerer_forward_path_case.dart';
 import 'package:tentura_server/domain/use_case/capability_case.dart';
 import 'package:tentura_server/domain/use_case/forward_inbound_query_case.dart';
+import 'package:tentura_server/domain/use_case/oidc_case.dart';
 import 'package:tentura_server/domain/use_case/people_list_meta_case.dart';
 import 'package:tentura_server/domain/use_case/invite_genealogy_case.dart';
 import 'package:tentura_server/domain/use_case/constellation_trust_chain_case.dart';
@@ -199,6 +202,7 @@ import 'controllers/session_controller.dart';
 import 'http/client_ip_resolver.dart';
 import 'http/dev_login_path.dart';
 import 'http/oauth_google_sign_in.dart';
+import 'http/oauth_state_codec.dart';
 import 'http/qa_request_gate.dart';
 import 'http/request_log_sanitizer.dart';
 import 'middleware/auth_middleware.dart';
@@ -414,6 +418,16 @@ class RootRouter {
       termsVersion: _env.agentTermsVersion,
       users: GetIt.I<UserCase>(),
     );
+    late final onNewOAuthAccount = _env.agentApiEnabled
+        ? oauthAuthorize.requireProfileSetup
+        : null;
+    final authTelegramController = AuthOidcController(
+      _env,
+      GetIt.I<OidcProviderPort>(instanceName: kTelegramOidcProvider),
+      GetIt.I<OidcCase>(),
+      GetIt.I<SessionCase>(),
+      GetIt.I<OAuthStateCodec>(),
+    );
     late final images = ImageDownloadController(GetIt.I<RemoteStoragePort>());
     final router = Router().plus
       ..use(
@@ -493,9 +507,27 @@ class RootRouter {
         '/api/auth/google/callback',
         (Request request) => _authGoogleController.callback(
           request,
-          onNewOAuthAccount: _env.agentApiEnabled
-              ? oauthAuthorize.requireProfileSetup
-              : null,
+          onNewOAuthAccount: onNewOAuthAccount,
+        ),
+      )
+      ..get(
+        '/api/auth/telegram/start',
+        authTelegramController.start,
+      )
+      ..post(
+        '/api/auth/telegram/link/intent',
+        authTelegramController.linkIntent,
+        use: _authMiddleware.verifyBearerJwt,
+      )
+      ..get(
+        '/api/auth/telegram/link/start',
+        authTelegramController.linkStart,
+      )
+      ..get(
+        '/api/auth/telegram/callback',
+        (Request request) => authTelegramController.callback(
+          request,
+          onNewOAuthAccount: onNewOAuthAccount,
         ),
       )
       ..post(
