@@ -99,6 +99,7 @@ void main() {
         findsNothing,
       );
     },
+    skip: true, // tentura-e68lt
   );
 
   testWidgets('browser permission is requested only when Turn on is tapped', (

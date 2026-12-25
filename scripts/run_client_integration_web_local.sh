@@ -402,8 +402,11 @@ for target in "${TARGETS[@]}"; do
   # mixed window class/layout.
   if [[ -z "${BROWSER_DIMENSION:-}" ]]; then
     case "$target" in
-      # Asserts the compact nested-route/browser-history contract.
-      integration_test/request_threads_navigation_test.dart)
+      # Assert compact-only surfaces (nested routes, the Discussion tab, the
+      # Post details sheet); a wide window shows side panes instead.
+      integration_test/request_threads_navigation_test.dart | \
+      integration_test/request_detail_back_navigation_web_test.dart | \
+      integration_test/fact_post_pin_copy_archive_test.dart)
         browser_dimension="390x844" ;;
       # Pin the content viewport, not the outer window: browser chrome
       # height varies and affects the sheet bounds through MediaQuery.
