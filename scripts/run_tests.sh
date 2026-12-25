@@ -74,6 +74,8 @@
 # 10 % and, for client and server-pg, pushed the peak above 12 GB.
 # The server-affected multi-connection group went 1 -> 3 on 2026-12-15
 # (-59 % median, 5.1 GB peak, same failure set in every run).
+# TENTURA_TEST_MAX_JOBS=N lowers every computed -j to at most N, for hosts
+# smaller than the measured one. It never raises -j, and -j N overrides it.
 
 set -euo pipefail
 
@@ -108,6 +110,9 @@ declare -A OVERLAP_ALLOW_MATRIX=(
 
 dry_run=0
 force_j=""
+max_jobs="${TENTURA_TEST_MAX_JOBS:-0}"
+[[ "$max_jobs" =~ ^[0-9]+$ ]] || { echo "TENTURA_TEST_MAX_JOBS must be a whole number: $max_jobs" >&2; exit 2; }
+max_jobs=$(( 10#$max_jobs ))
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --dry-run) dry_run=1; shift ;;
@@ -134,6 +139,7 @@ concurrency() {
   else
     j=$(( avail / budget ))
     (( j > cap )) && j=$cap
+    (( max_jobs > 0 && j > max_jobs )) && j=$max_jobs
     (( j < 1 )) && j=1
   fi
   log "$profile ${test_lane:-exclusive} MemAvailable=$avail MiB -j $j"
@@ -1121,7 +1127,7 @@ run_profile() (
     server-pg) server_pg ;;
     server-mr) server_mr ;;
     server-gates) gates packages/server ;;
-    client-gates) gates packages/client ;;
+    client-gates) local test_lane=cpu; gates packages/client ;;
     server-regression)
       gates packages/server && server_unit && server_pg || exit "$?"
       if touches_mr_area; then server_mr; else log "server-mr skipped: no Field/visibility/trust change"; fi

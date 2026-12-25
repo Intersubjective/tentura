@@ -368,8 +368,8 @@ void main() {
     });
   });
 
-  group('#1109 shared Post preview strips angle-bracket debris', () {
-    test('removes pseudo-tags from post excerpt and note (EN)', () {
+  group('shared Post preview keeps the typed text', () {
+    test('keeps tags typed in the post excerpt and note (EN)', () {
       final copy = resolveUpdatesFeedRowCopy(
         title: 'Bob Q',
         body: '',
@@ -384,11 +384,11 @@ void main() {
         l10n: l10n,
         isPost: true,
         actorName: 'Bob Q',
-        postRootExcerpt: r'Hello <b>bold</b> · <script>alert(1)</script> end',
+        postRootExcerpt: 'Hello <b>bold</b> end',
       );
 
       expect(copy.headline, l10n.postRowSharedBy('Bob Q'));
-      expect(copy.body, 'Hello bold · alert(1) end · note');
+      expect(copy.body, 'Hello <b>bold</b> end · <i>note</i>');
     });
 
     test('preserves comparisons and unicode (RU)', () {
@@ -406,6 +406,21 @@ void main() {
 
       expect(copy.headline, ru.postRowSharedBy('Боб'));
       expect(copy.body, 'если a < b то ок مرحبا');
+    });
+
+    test('keeps typed tags in a first response to a Post (EN)', () {
+      final copy = resolveUpdatesFeedRowCopy(
+        title: 'Bob Q',
+        body: '',
+        presentationKey: 'post_first_response',
+        presentationPayloadJson: jsonEncode({'excerpt': '2 <3'}),
+        l10n: l10n,
+        isPost: true,
+        actorName: 'Bob Q',
+        postRootExcerpt: 'a <b>bold</b> word',
+      );
+
+      expect(copy.body, 'Post: a <b>bold</b> word · 2 <3');
     });
   });
 }

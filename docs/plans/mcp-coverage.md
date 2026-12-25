@@ -54,18 +54,18 @@ Negative fixture: `packages/server/tool/mcp_coverage/negative_manifest.json` (`n
 
 | Status | Rows |
 |---|---|
-| full | 308 |
+| full | 309 |
 | partial | 57 |
 | missing | 0 |
-| excluded | 128 |
+| excluded | 129 |
 
-Total rows: 493.
+Total rows: 495.
 
 By surface:
 
 - GraphQL: full 276, partial 39, missing 0, excluded 22
 - REST/media: full 10, partial 0, missing 0, excluded 47
-- non-GQL: full 17, partial 18, missing 0, excluded 49
+- non-GQL: full 18, partial 18, missing 0, excluded 50
 - MCP-only: full 5, partial 0, missing 0, excluded 10
 
 ## Row contract
@@ -93,7 +93,7 @@ Non-GQL rows list each routed screen once and each device call site (clipboard, 
 - account deletion: 1 rows
 - complaints: 2 rows
 - credentials: 23 rows
-- device-only: 43 rows
+- device-only: 44 rows
 - dormant feature: 3 rows
 - grant management: 13 rows
 - internal/dev: 33 rows
@@ -487,6 +487,7 @@ Evidence: `packages/server/test/agent/parity/f02_pg_test.dart`. Run `scripts/run
 - `gql.BeaconFactCardCopy` full: Beacon Fact Card Copy (mutation, beacon_threads) — `tentura_fact_copy` (discussions.write)
 - `gql.BeaconFactCardSave` full: Beacon Fact Card Save (mutation, beacon_threads) — `tentura_fact_save` (discussions.write)
 - `gql.BeaconFactCardSavedList` full: Beacon Fact Card Saved List (query, beacon_threads) — `tentura_facts_saved` (tentura.read)
+- `screen.MyFactsScreen` full: Open My Facts Screen (navigation) — `tentura_facts_saved` (`tentura.read`). `tentura_fact_unsave` (`discussions.write`) removes a listed fact.
 - `gql.BeaconFactCardUnsave` full: Beacon Fact Card Unsave (mutation, beacon_threads) — `tentura_fact_unsave` (discussions.write)
 
 Evidence: `packages/server/test/agent/parity/f03_pg_test.dart`. Run `scripts/run_tests.sh server-files test/agent/parity/f03_pg_test.dart` for HTTP MCP, PostgreSQL and app GraphQL comparisons. Personal saves spend no outward units; `saved_fact_limit_reached` means the list has 200 pointers. Unavailable entries retain only their ID and availability. Copying is outward, including into own drafts. The tests cover confirmation, replay, per-user limits, access loss, duplicate races, independent histories and attachment ownership.

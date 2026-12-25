@@ -65,13 +65,6 @@ const _rootImageId = 'Iroot00000001';
 const _qaMarkupExcerpt =
     'QA-FX 1109 <b>bold</b> and <script>alert(1)</script> test';
 
-void _expectNoLiteralMarkupOnScreen(WidgetTester tester) {
-  expect(find.textContaining('bold'), findsWidgets);
-  expect(find.textContaining('alert(1)'), findsWidgets);
-  expect(find.textContaining('<b>'), findsNothing);
-  expect(find.textContaining('<script>'), findsNothing);
-}
-
 void main() {
   group('Post reply presentation', () {
     testWidgets('the newest distinct repliers lead my post, while the author '
@@ -173,7 +166,7 @@ void main() {
       });
     }
 
-    testWidgets('headline, plain post title and age with names read in order', (
+    testWidgets('headline, typed post title and age with names read in order', (
       tester,
     ) async {
       final age = _pinReplyAge();
@@ -192,7 +185,7 @@ void main() {
 
       final row = _postRow(_postId);
       final headline = _inRow(row, find.text('3 replies on your post'));
-      final title = _inRow(row, find.text('Weekend ride a<b and c>d'));
+      final title = _inRow(row, find.text('Weekend <b>ride</b> a<b and c>d'));
       final meta = _inRow(row, find.text('$age · Anna, Joris and 1 more'));
       expect(meta, findsOneWidget);
       expect(_inRow(row, find.text(age)), findsNothing);
@@ -396,7 +389,7 @@ void main() {
   group('Post excerpts stay plain text', () {
     for (final history in [false, true]) {
       final surface = history ? 'Notification history' : 'Activity';
-      testWidgets('$surface keeps comparisons while removing markup debris', (
+      testWidgets('$surface shows typed tags and comparisons as plain text', (
         tester,
       ) async {
         const comparisons = 'a<b and c>d and 2 <3 love';
@@ -435,17 +428,7 @@ void main() {
             ),
           );
         }
-        _expectPlainExcerpt(tester, rows, 'QA-FX 1109 bold and alert(1) test');
-        expect(
-          _inRow(
-            rows,
-            find.textContaining(
-              RegExp('</?(?:b|script)>'),
-              findRichText: true,
-            ),
-          ),
-          findsNothing,
-        );
+        _expectPlainExcerpt(tester, rows, _qaMarkupExcerpt);
         for (final text in tester.widgetList<RichText>(
           _inRow(rows, find.byType(RichText)),
         )) {
@@ -868,7 +851,7 @@ void main() {
     });
   });
 
-  group('#1109 For You PostAttentionRow preview strips markup', () {
+  group('For You Post row shows the excerpt as typed', () {
     testWidgets('RU 375×667 via wire-mapped Activity stream', (tester) async {
       await usePhoneSurface(tester);
       await _pumpFeed(
@@ -885,8 +868,7 @@ void main() {
       );
 
       expect(find.byType(PostAttentionRow), findsOneWidget);
-      _expectNoLiteralMarkupOnScreen(tester);
-      expect(find.textContaining(_qaMarkupExcerpt), findsNothing);
+      expect(find.text(_qaMarkupExcerpt), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
@@ -930,7 +912,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      _expectNoLiteralMarkupOnScreen(tester);
+      expect(find.text(_qaMarkupExcerpt), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   });
@@ -956,7 +938,7 @@ void _expectPlainExcerpt(WidgetTester tester, Finder rows, String excerpt) {
   final plainText = _inRow(rows, find.textContaining(excerpt));
   expect(plainText, findsOneWidget);
   final data = tester.widget<Text>(plainText).data;
-  expect(data, contains(excerpt));
+  expect(data, excerpt, reason: 'nothing added to or removed from the text');
 
   // Flutter renders a plain Text via RichText internally. Require that sole
   // paragraph to belong to the Text above, with no styled child spans; a

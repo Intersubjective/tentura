@@ -51,7 +51,7 @@ facts (pointers) feeds the chat fact picker.
 | D17 | Post UI | Facts are pinned and picked in the Post's Chat and **listed in the Post info sheet**. See R6: there is no facts strip in any room today. |
 | D18 | Saved facts | A saved fact is a **pointer** (user id + fact id). The list shows the fact's current text, checked against the viewer's current rights. Unreadable, unpinned or deleted rows show «No longer available». |
 | D19 | Picking a saved fact | Copies it into the current episode (D4, D10 apply) and attaches it to the message being written as a quote. |
-| D20 | Managing saved facts | «Save to my facts» / «Remove from my facts» in the fact actions sheet; the «Saved» tab is the only list. Cap 200. No separate screen. |
+| D20 | Managing saved facts | «Save to my facts» / «Remove from my facts» in the fact actions sheet. Saved facts are listed in the picker's «Saved» tab and, since 2026-12-24, on the own-profile «My facts» screen: the same rows, with open, copy, remove and the origin by kind only. Lost access: a removed, deleted or no longer readable fact keeps its saved row, returns only its id with `available:false`, and can only be removed. Cap 200. |
 
 ### Review-driven decisions R1–R6
 

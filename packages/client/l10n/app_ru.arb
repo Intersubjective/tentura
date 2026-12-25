@@ -7433,5 +7433,10 @@
   "postInfoLifetimeExpires": "{left} · до {date}",
   "postInfoLifetimeExpired": "В архиве · срок истёк {date}",
   "profileUnavailableTitle": "Профиль недоступен",
-  "profileUnavailableBody": "Не удалось открыть этот профиль."
+  "profileUnavailableBody": "Не удалось открыть этот профиль.",
+  "myFactsTitle": "Мои факты",
+  "myFactsEmptyTitle": "Сохранённых фактов пока нет",
+  "myFactsEmptyBody": "Чтобы факт появился здесь, выберите «Сохранить в мои факты» в его меню.",
+  "myFactsFromRequest": "Из запроса",
+  "myFactsFromPost": "Из поста"
 }

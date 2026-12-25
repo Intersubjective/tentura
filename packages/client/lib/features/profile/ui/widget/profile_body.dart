@@ -210,6 +210,11 @@ class ProfileBody extends StatelessWidget {
                     title: l10n.showBeacons,
                     onTap: () => screenCubit.showBeaconsOf(profile.id),
                   ),
+                  TenturaMenuTile(
+                    icon: Icons.fact_check_outlined,
+                    title: l10n.myFactsTitle,
+                    onTap: screenCubit.showMyFacts,
+                  ),
                 ],
               ),
             ),

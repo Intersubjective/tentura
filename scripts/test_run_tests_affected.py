@@ -352,7 +352,8 @@ class GateBaseTest(unittest.TestCase):
         tree = snapshot.stdout.decode().strip()
         self.assertEqual(tree, self.git("rev-parse", "HEAD^{tree}"))
         path = self.git("rev-parse", "--git-path", "tentura-affected-green-packages-client")
-        self.write(path, f"{self.git('rev-parse', 'HEAD')} {tree}\n")
+        # The last field is the green run's executed test count; any number will do.
+        self.write(path, f"{self.git('rev-parse', 'HEAD')} {tree} 7\n")
 
         message = b"nothing changed since the last green affected run"
         self.assertIn(message, self.dry_run("client").stderr)

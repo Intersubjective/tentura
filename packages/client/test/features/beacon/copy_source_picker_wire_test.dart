@@ -30,6 +30,31 @@ Future<void> _settlePickerReads(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('a Post is listed and searchable by the tags typed in it', (
+    tester,
+  ) async {
+    // The adaptive sheet sizes itself from MediaQuery's view dimensions.
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1000, 1150);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final wire = PickerWire(
+      posts: [
+        postSource('Btagged00001', 'a <b>bold</b> word'),
+        postSource('Bplain000001', 'Plain neighbour'),
+      ],
+    );
+    await withPicker(tester, BeaconKind.post, wire, (host) async {
+      await host.open();
+      await waitForPicker(tester, find.text('Plain neighbour'));
+      expect(find.text('a <b>bold</b> word'), findsOneWidget);
+
+      await typePickerSearch(tester, '<b>');
+      expect(find.text('a <b>bold</b> word'), findsOneWidget);
+      expect(find.text('Plain neighbour'), findsNothing);
+    });
+  });
+
   testWidgets(
     'Requests are grouped once by ownership, draft and archive state',
     (tester) async {

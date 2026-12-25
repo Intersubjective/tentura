@@ -316,4 +316,46 @@ void main() {
     expect(action.hitTestable(), findsOneWidget);
     expect(_inPin(find.text('Set up access')), findsNothing);
   });
+
+  for (final textScale in [1.0, 1.3]) {
+    testWidgets(
+      'the setup button on a Russian prompt opens a sheet that fits the phone '
+      'at text scale $textScale',
+      (tester) async {
+        // The platform value reaches the modal route, not only the stream.
+        tester.platformDispatcher.textScaleFactorTestValue = textScale;
+        addTearDown(tester.platformDispatcher.clearAllTestValues);
+        await _pumpPrompts(
+          tester,
+          count: 1,
+          size: kPhoneSurface,
+          locale: const Locale('ru'),
+          textScale: textScale,
+        );
+
+        await tester.tap(_inPin(find.byType(FilledButton)));
+        await pumpActivityFrames(tester);
+
+        final sheet = find.byType(InviteAcceptedSetupSheet);
+        expect(sheet, findsOneWidget);
+        expect(
+          tester.widget<InviteAcceptedSetupSheet>(sheet).subjectId,
+          'invitee-batch-0',
+        );
+        expect(tester.takeException(), isNull);
+        for (final id in [
+          TestIds.inviteAcceptedSetupSkip,
+          TestIds.inviteAcceptedSetupSave,
+        ]) {
+          final button = find.byKey(TestIds.key(id));
+          expect(button.hitTestable(), findsOneWidget);
+          expect(tester.getRect(button).left, greaterThanOrEqualTo(0));
+          expect(
+            tester.getRect(button).right,
+            lessThanOrEqualTo(kPhoneSurface.width),
+          );
+        }
+      },
+    );
+  }
 }

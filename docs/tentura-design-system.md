@@ -343,6 +343,7 @@ Find the role you need, then use or extend the listed widget: a parameter, a slo
 | Other person’s availability | `OtherProfileAvailabilityLine` (ui) | Replaces both `_OtherProfileAvailabilityLine` copies (profile and Field person panel). Open availability takes no space. |
 | Read-only tonal chip | `TenturaToneChip` (DS) | Compact label with optional icon and outline. Replaces `TenturaRelationChip`, `_CapabilityHintChip` and `_LineageMemoryBadge`. |
 | Lifetime | `TenturaLifetimePill`, `TenturaLifetimeBar` (DS) | Both render the snapshot from `PostLifetimeTicker.state` |
+| Fact in a list | `FactTile` (`features/beacon_threads/ui/widget/fact_tile.dart`) | Shared by the fact picker scopes and «My facts»: thumbnail, ★, ⋮ menu, unavailable state |
 | Room file attachment chips | `RoomFileAttachmentChips` (`features/beacon_threads/ui/widget/room_attachment_widgets.dart`) | Shared by message bubbles and pinned attachments; the filename ellipsizes before the size. |
 | Notification setup | `TenturaSetupChip` (DS) | The caller supplies the action |
 | Muted meta line / type label | `TenturaMetaText`, `TenturaTypeLabel` (DS) | |

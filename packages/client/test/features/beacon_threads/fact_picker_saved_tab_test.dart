@@ -43,6 +43,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/fact_sheet_feedback.dart';
 import '../../support/phone_surface.dart';
+import '../../support/shared_row_widget.dart';
 import 'fact_origin_test_support.dart';
 import 'room_cubit_fakes.dart';
 
@@ -443,6 +444,36 @@ void main() {
         await tester.tap(find.text(_removeFromSaved));
         await tester.pumpAndSettle();
         expectPhoneFeedback(tester, 'Something went wrong. Please try again.');
+      },
+    );
+  });
+
+  group('rows', () {
+    testWidgets(
+      'the «Saved» and «All my facts» rows are drawn by one row widget',
+      (tester) async {
+        final repo = _SearchableRepo();
+        await _openPicker(tester, repo);
+        await _openSavedTab(tester);
+        final saved = rowWidgetOf(
+          tester,
+          _inSheet(find.text(_elsewhereText)),
+        );
+
+        await tester.tap(_tab(lookupL10n(const Locale('en')).factPickerTabAll));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          _inSheet(find.byType(TextField)),
+          'shed',
+        );
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pumpAndSettle();
+        final all = rowWidgetOf(
+          tester,
+          _inSheet(find.text(_elsewhereText)),
+        );
+
+        expect(all, saved, reason: 'one row widget serves both tabs');
       },
     );
   });
@@ -1282,4 +1313,23 @@ class _UnsaveFailureRepo extends _SavedRepo {
   @override
   Future<void> unsave({required String factCardId}) async =>
       throw StateError('offline');
+}
+
+class _SearchableRepo extends _SavedRepo {
+  _SearchableRepo() : super(saved: [_saved(_elsewhereId, _elsewhereText)]);
+
+  @override
+  Future<List<BeaconFactSearchHit>> search({
+    required String query,
+    String? excludeBeaconId,
+  }) async => [
+    (
+      factCardId: _elsewhereId,
+      beaconId: _otherBeacon,
+      beaconKind: 0,
+      factText: _elsewhereText,
+      attachmentsJson: '[]',
+      saved: true,
+    ),
+  ];
 }

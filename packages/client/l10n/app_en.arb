@@ -12906,5 +12906,15 @@
     }
   },
   "profileUnavailableTitle": "Profile unavailable",
-  "profileUnavailableBody": "This profile could not be opened."
+  "profileUnavailableBody": "This profile could not be opened.",
+  "myFactsTitle": "My facts",
+  "@myFactsTitle": {"description": "Own-profile entry and screen title: the saved facts list"},
+  "myFactsEmptyTitle": "No saved facts yet",
+  "@myFactsEmptyTitle": {"description": "«My facts» empty state title"},
+  "myFactsEmptyBody": "To keep a fact here, choose «Save to my facts» in its menu.",
+  "@myFactsEmptyBody": {"description": "«My facts» empty state: how to save a fact; quotes the fact menu action"},
+  "myFactsFromRequest": "From a Request",
+  "@myFactsFromRequest": {"description": "«My facts» row: the saved fact lives in a Request"},
+  "myFactsFromPost": "From a Post",
+  "@myFactsFromPost": {"description": "«My facts» row: the saved fact lives in a Post"}
 }
