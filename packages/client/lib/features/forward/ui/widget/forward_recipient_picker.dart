@@ -785,7 +785,8 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
             final counts = state.scopeCountsForSearch(searchQuery);
             final compactEmbedded =
                 widget.embedded && context.windowClass == WindowClass.compact;
-            final embeddedSearchPadding = compactEmbedded
+            final shortViewport = context.shortViewportHeight;
+            final embeddedSearchPadding = compactEmbedded || shortViewport
                 ? tt.tightGap
                 : tt.rowGap;
             final showNewMutualHeader = _showsGroupedNewMutualHeader(
