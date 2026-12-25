@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
@@ -287,6 +288,33 @@ double requestTitleKeyline(WidgetTester tester, Finder card) {
   return requestCardInset(tester, card).left +
       tt.compactMediaSlotSize +
       tt.avatarTextGap;
+}
+
+/// The painted lines of [title], without the space each one ends with.
+List<Rect> paintedLines(WidgetTester tester, String title) {
+  final paragraph = tester.renderObject<RenderParagraph>(
+    find.descendant(
+      of: find.text(title),
+      matching: find.byType(RichText),
+      matchRoot: true,
+    ),
+  );
+  final origin = paragraph.localToGlobal(Offset.zero);
+  final lines = <Rect>[];
+  for (var i = 0; i < title.length; i++) {
+    if (title[i] == ' ') continue;
+    for (final box in paragraph.getBoxesForSelection(
+      TextSelection(baseOffset: i, extentOffset: i + 1),
+    )) {
+      final rect = box.toRect().shift(origin);
+      if (lines.isEmpty || rect.top > lines.last.center.dy) {
+        lines.add(rect);
+      } else {
+        lines.last = lines.last.expandToInclude(rect);
+      }
+    }
+  }
+  return lines;
 }
 
 RequestsDeskStub stubRequestsDesk(MyWorkState state) {

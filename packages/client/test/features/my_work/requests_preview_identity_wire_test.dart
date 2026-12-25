@@ -324,18 +324,12 @@ void main() {
             tester.getRect(card),
             tt.screenHPadding,
           );
-          final inner = requestCardInset(tester, card);
-          final paintedEnd = tester
-              .getRect(
-                find
-                    .descendant(
-                      of: action,
-                      matching: find.byType(Material),
-                    )
-                    .first,
-              )
-              .right;
-          expect(paintedEnd, closeTo(inner.right, .5));
+          // Footer actions end at the card's content edge, a lone one too
+          // (#1625).
+          expect(
+            tester.getRect(action).right,
+            closeTo(tester.getRect(card).right - tt.cardPadding.right, .01),
+          );
           await tester.tap(offer);
           await tester.pump();
           final intent = navigator.named('openBeacon').single;

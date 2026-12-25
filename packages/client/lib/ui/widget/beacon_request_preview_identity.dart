@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:tentura_root/domain/entity/beacon_cover_source.dart';
 import 'package:tentura_root/domain/entity/beacon_hierarchy_owner_summary.dart';
@@ -321,12 +323,24 @@ class BeaconRequestPreviewIdentity extends StatelessWidget {
           reserveMenuWidth(statusText),
           const SizedBox(height: TenturaSpacing.cardStatusToTitle),
         ],
-        Text(
-          data.title.isEmpty ? '—' : data.title,
-          style: titleStyle,
-          maxLines: titleMaxLines,
-          overflow: TextOverflow.ellipsis,
-        ),
+        // Under an eyebrow line only the title's first line is level with the
+        // menu glyph; without one the first two are.
+        if (menuReserve > 0 && redesigned)
+          _TitleBesideMenu(
+            data.title.isEmpty ? '—' : data.title,
+            style: titleStyle,
+            maxLines: titleMaxLines,
+            menuReserve: menuReserve,
+          )
+        else
+          reserveMenuWidth(
+            Text(
+              data.title.isEmpty ? '—' : data.title,
+              style: titleStyle,
+              maxLines: titleMaxLines,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
         if (!statusAsEyebrow && statusText != null)
           reserveMenuWidth(statusText),
         if (titleContext case final context?) ...[
@@ -335,7 +349,8 @@ class BeaconRequestPreviewIdentity extends StatelessWidget {
         ],
       ],
     );
-    // Title line 2 may paint under the overflow menu; the menu stays 48×48 on top.
+    // The menu lies on top at 48×48; the head is at least as tall, so the
+    // whole target stays inside the Stack and can be hit.
     final titleColumn = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
@@ -343,7 +358,12 @@ class BeaconRequestPreviewIdentity extends StatelessWidget {
         Stack(
           clipBehavior: Clip.none,
           children: [
-            headColumn,
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: trailing == null ? 0 : kBeaconCardMenuSlotHeight,
+              ),
+              child: headColumn,
+            ),
             if (trailing != null)
               PositionedDirectional(
                 top: 0,
@@ -449,6 +469,71 @@ class BeaconRequestPreviewIdentity extends StatelessWidget {
       ],
     );
   }
+}
+
+/// A title whose first line ends before the overflow menu while the next ones
+/// use the full width below it.
+///
+/// It stays one [Text] with the title as its plain text: the space at the end
+/// of the first line is widened by [menuReserve], so the next word wraps as
+/// if the line were that much shorter. No design-system text does this;
+/// a plain [Text] can only be narrowed as a whole.
+class _TitleBesideMenu extends StatelessWidget {
+  const _TitleBesideMenu(
+    this.title, {
+    required this.style,
+    required this.maxLines,
+    required this.menuReserve,
+  });
+
+  final String title;
+  final TextStyle style;
+  final int maxLines;
+  final double menuReserve;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final painter = TextPainter(
+        text: TextSpan(
+          text: title,
+          style: DefaultTextStyle.of(context).style.merge(style),
+        ),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+        locale: Localizations.maybeLocaleOf(context),
+      )..layout(maxWidth: math.max(0, constraints.maxWidth - menuReserve));
+      final firstLineEnd = painter
+          .getLineBoundary(const TextPosition(offset: 0))
+          .end;
+      painter.dispose();
+
+      final firstLine = title.substring(0, firstLineEnd).characters;
+      if (firstLineEnd >= title.length || firstLine.isEmpty) {
+        return Text(
+          title,
+          style: style,
+          maxLines: maxLines,
+          overflow: TextOverflow.ellipsis,
+        );
+      }
+      return Text.rich(
+        TextSpan(
+          children: [
+            TextSpan(text: firstLine.skipLast(1).string),
+            TextSpan(
+              text: firstLine.last,
+              style: style.copyWith(letterSpacing: menuReserve),
+            ),
+            TextSpan(text: title.substring(firstLineEnd)),
+          ],
+        ),
+        style: style,
+        maxLines: maxLines,
+        overflow: TextOverflow.ellipsis,
+      );
+    },
+  );
 }
 
 class _PreviewIdentityTile extends StatelessWidget {
