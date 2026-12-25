@@ -196,7 +196,8 @@ WHERE o.beacon_id = '$_beacon'
     );
 
     final receipts = await rows('''
-SELECT account_id, requires_action, cleared_at IS NULL, settlement_kind
+SELECT account_id, source_event_key, requires_action, cleared_at IS NULL,
+       settlement_kind
 FROM public.notification_outbox
 WHERE beacon_id = '$_beacon'
   AND source_event_key LIKE 'closure_finalized:%' ORDER BY account_id
@@ -204,9 +205,16 @@ WHERE beacon_id = '$_beacon'
     expect(
       receipts,
       unorderedEquals([
-        for (final id in [_author, ..._helpers.take(2)])
-          [id, false, true, null],
+        for (final id in _helpers.take(2))
+          [
+            id,
+            'closure_finalized:$_beacon:${epoch.epoch}:$id',
+            false,
+            true,
+            null,
+          ],
       ]),
+      reason: 'The author closed the Request, so only the helpers are told',
     );
     expect(
       await rows('''
@@ -509,6 +517,52 @@ WHERE source_beacon_id = '$_beacon'
       [
         BeaconStatus.enoughHelp.smallintValue,
         BeaconStatus.reviewOpen.smallintValue,
+      ],
+    ]);
+  }, skip: skipReason);
+
+  test('Starting Final check and reopening each add one chat line', () async {
+    await admitHelpers(3);
+    Future<List<List<Object?>>> systemLines() => rows('''
+SELECT id, author_id, semantic_marker, system_message_kind,
+       (system_payload->>'fromStatus')::int, (system_payload->>'toStatus')::int
+FROM public.beacon_room_message
+WHERE beacon_id = '$_beacon'
+  AND (semantic_marker IS NOT NULL OR system_message_kind IS NOT NULL)
+ORDER BY created_at, id
+''');
+    final known = {for (final row in await systemLines()) row.first};
+    Future<List<List<Object?>>> added() async {
+      final fresh = [
+        for (final row in await systemLines())
+          if (known.add(row.first)) row.skip(1).toList(),
+      ];
+      return fresh;
+    }
+
+    await close.close(authorId: _author, beaconId: _beacon);
+    expect(await added(), [
+      [
+        _author,
+        null,
+        BeaconRoomSystemMessageKind.statusChanged,
+        BeaconStatus.enoughHelp.smallintValue,
+        BeaconStatus.reviewOpen.smallintValue,
+      ],
+    ]);
+
+    await close.reopen(authorId: _author, beaconId: _beacon);
+    expect(
+      (await beacons.getBeaconById(beaconId: _beacon)).status,
+      BeaconStatus.open,
+    );
+    expect(await added(), [
+      [
+        _author,
+        null,
+        BeaconRoomSystemMessageKind.statusChanged,
+        BeaconStatus.reviewOpen.smallintValue,
+        BeaconStatus.open.smallintValue,
       ],
     ]);
   }, skip: skipReason);

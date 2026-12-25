@@ -62,13 +62,19 @@ WHERE account_id = @peer AND beacon_id = @request
   });
 
   test('a completed Request leaves one closure change', () async {
-    final f = await AttentionFixture.create(fixture());
+    final f = await AttentionFixture.create(fixture(), asHelper: true);
     await f.offer();
     await f.admit();
     await getIt<ClosureCase>().close(authorId: f.owner, beaconId: f.request);
-    final receipt = await f.receipt(
-      "presentation_payload->>'eventType' = 'closureFinalized'",
+    final rows = await f.api.oauth.query(
+      '''
+SELECT id FROM public.notification_outbox
+WHERE account_id = @peer AND beacon_id = @request
+  AND presentation_payload->>'eventType' = 'closureFinalized'
+''',
+      {'peer': f.peer, 'request': f.request},
     );
+    final receipt = rows.single.single;
     await clearLag();
     expect(singleChange(await f.page(), 'closureFinalized')['id'], receipt);
   });

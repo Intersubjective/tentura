@@ -1839,7 +1839,10 @@ WHERE presentation_key = 'closure_finalized' AND beacon_id = '$request'
 '''))
             row[0]! as String: row[1]! as String,
         };
-        expect(closures.values, unorderedEquals(_names.keys));
+        expect(
+          closures.values,
+          unorderedEquals(_names.keys.where((id) => id != a)),
+        );
         // Neither an immediate alert nor the email digest may pick up a card.
         Future<void> onlyClosureQueued() async {
           for (final job in await f.jobs()) {

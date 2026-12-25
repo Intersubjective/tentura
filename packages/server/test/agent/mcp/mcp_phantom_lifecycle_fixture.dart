@@ -36,8 +36,12 @@ export 'mcp_phantom_lifecycle_tools.dart';
 
 /// One client factory per suite. Only successful tools/call results count
 /// as evidence; discovery, unknown tools and denials cannot satisfy a row.
+/// The exception is [foreignEntryActions], which can only ever be refused.
 final class LifecycleActors {
   final successful = <String>{};
+
+  /// Filled while the tests run, so a suite can hand it out at registration.
+  final evidence = <String>{};
 
   // Only owner-side writes are specified to require people.write.
   Future<KnowledgeViewer> call(
@@ -53,7 +57,14 @@ final class LifecycleActors {
     viewer.onToolResponse = (tool, response) {
       if (response.statusCode != 200) return;
       if (jsonDecode(response.body) case {'result': final JsonObject result}) {
-        if (result['isError'] != true) successful.add(tool);
+        if (result['isError'] != true) {
+          successful.add(tool);
+          evidence.add(tool);
+        } else if (result['structuredContent'] case {
+          'code': 'not_found' || 'phantom_unavailable',
+        } when foreignEntryActions.contains(tool)) {
+          evidence.add(tool);
+        }
       }
     };
     return viewer;
@@ -155,16 +166,28 @@ extension Lifecycle on KnowledgeViewer {
         as String;
   }
 
-  Future<void> expectShared(String phantom, {required bool visible}) async {
+  /// The owner may be on my Field, but their entry never is.
+  Future<void> expectNotShared(String phantom, {String? visibleOwner}) async {
     final app =
         (await graph(
               'constellationField',
-              'constellationField { foreignPhantoms { id } }',
+              'constellationField { peers { id } foreignPhantoms { id } ties { id fromId toId } }',
             ))!
             as JsonObject;
-    final entry = contains(containsPair('id', phantom));
-    expect(app['foreignPhantoms'], visible ? entry : isNot(entry));
+    if (visibleOwner != null) {
+      expect(app['peers'], contains(containsPair('id', visibleOwner)));
+    }
+    expect(app['foreignPhantoms'], isEmpty);
+    expect(jsonEncode(app), isNot(contains(phantom)));
   }
+
+  /// Stores a hide made while entries were shared across owners.
+  Future<void> storeHide(String phantom) => people.ownerWrite(
+    id,
+    'INSERT INTO public.phantom_viewer_hide (viewer_id, phantom_id) '
+    'VALUES (@viewer, @phantom)',
+    {'viewer': id, 'phantom': phantom},
+  );
 
   // As in the GraphQL shared-map suite, fix the external visibility input,
   // not the authorization result (ownership, hide and blocks still apply).

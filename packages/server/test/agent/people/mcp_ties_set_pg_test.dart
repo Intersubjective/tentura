@@ -1,6 +1,8 @@
 @Tags(['pg'])
 library;
 
+import 'dart:convert';
+
 import 'package:http/http.dart' as http;
 import 'package:postgres/postgres.dart';
 import 'package:test/test.dart';
@@ -10,6 +12,7 @@ import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/domain/entity/person_subject.dart';
 import 'package:tentura_server/domain/use_case/phantom_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_tie_case.dart';
+import 'package:tentura_server/utils/id.dart';
 
 import '../../../tool/mcp_conformance/probe.dart';
 import '../mcp/mcp_people_read_pg_fixture.dart';
@@ -17,6 +20,12 @@ import '../mcp/mcp_pg_fixture.dart';
 import '../mcp/mcp_transport_fixture.dart';
 
 const _tool = 'tentura_ties_set';
+
+// Any claim that a tie can be seen by whoever sees the phantom.
+final _sharedVisibility = RegExp(
+  'visible to (?:people|others|anyone|everyone|users) who can see',
+  caseSensitive: false,
+);
 
 Future<void> main() => McpPgFixture.register('ties_set', (fixture) {
   group('Managing suggested ties through MCP', () {
@@ -26,6 +35,7 @@ Future<void> main() => McpPgFixture.register('ties_set', (fixture) {
     late String token;
     late String phantom;
     late JsonObject properties;
+    late String advertised;
 
     setUp(() async {
       harness = fixture();
@@ -37,6 +47,10 @@ Future<void> main() => McpPgFixture.register('ties_set', (fixture) {
       );
       phantom = await people.createPhantom(owner, 'Anna');
       final tools = listedMcpTools(await listMcpTools(harness.probe, token));
+      advertised = jsonEncode([
+        for (final tool in tools)
+          if (tool['name'] == _tool) tool,
+      ]);
       final schema = tools
           .where((tool) => tool['name'] == _tool)
           .map((tool) => tool['inputSchema']! as JsonObject)
@@ -57,13 +71,17 @@ Future<void> main() => McpPgFixture.register('ties_set', (fixture) {
           params: {'name': _tool, 'arguments': arguments},
         );
 
-    Future<http.Response> create(String from, String to, {String? bearer}) =>
-        call({
-          'operation_id': 'create-tie',
-          field(['from', 'from_id', 'fromId']): from,
-          field(['to', 'to_id', 'toId']): to,
-          'kind': 'know_each_other',
-        }, bearer: bearer);
+    Future<http.Response> create(
+      String from,
+      String to, {
+      String? bearer,
+      String operation = 'create-tie',
+    }) => call({
+      'operation_id': operation,
+      field(['from', 'from_id', 'fromId']): from,
+      field(['to', 'to_id', 'toId']): to,
+      'kind': 'know_each_other',
+    }, bearer: bearer);
 
     Future<http.Response> remove(String id) => call({
       'operation_id': 'remove-tie',
@@ -115,13 +133,8 @@ FROM public.phantom_tie WHERE author_id = @author
       });
       expect(
         response.body,
-        matches(
-          RegExp(
-            'ties on shared phantoms (?:are )?visible to people who can see that phantom',
-            caseSensitive: false,
-          ),
-        ),
-        reason: 'Every successful create explains shared tie visibility',
+        isNot(matches(_sharedVisibility)),
+        reason: 'Only the author can see a suggested tie',
       );
       return id! as String;
     }
@@ -210,12 +223,18 @@ FROM public.phantom_tie WHERE author_id = @author
       );
     });
 
+    test('the tool does not say that ties are visible to others', () async {
+      final response = await create(owner, phantom);
+      await expectCreated(response, fromUser: owner, toPhantom: phantom);
+      expect(advertised, contains(_tool));
+      expect(advertised, isNot(matches(_sharedVisibility)));
+    });
+
     test(
-      'a visible shared phantom cannot start a tie for its viewer',
+      'a visible peer’s phantom is refused at either end like a missing one',
       () async {
-        final peer = await people.createUser('Sharing neighbour');
-        final shared = await people.createPhantom(peer, 'Shared contact');
-        // Seed the same Field visibility cache used by the shared dossier test.
+        final peer = await people.createUser('Visible neighbour');
+        final foreign = await people.createPhantom(peer, 'Their contact');
         await harness.oauth.query(
           '''
 INSERT INTO public.person_visible_set_cache
@@ -232,10 +251,33 @@ VALUES (
             'peers': TypedValue(Type.textArray, [peer]),
           },
         );
-        await expectVisible(shared);
-        final response = await create(shared, phantom);
-        expect(await ties(owner), isEmpty);
-        expectRefused(response);
+        final visible = await harness.oauth.query(
+          "SELECT unnest(public.person_visible_peer_ids_tx(@viewer, '')) AS id",
+          {'viewer': owner},
+        );
+        expect(visible.map((row) => row.toColumnMap()['id']), contains(peer));
+        final missing = generateId('PH');
+        var attempt = 0;
+        for (final (from, to) in <(String?, String?)>[
+          (owner, null),
+          (phantom, null),
+          (null, phantom),
+          (null, owner),
+        ]) {
+          final refusals = [
+            for (final id in [foreign, missing])
+              expectRefused(
+                await create(
+                  from ?? id,
+                  to ?? id,
+                  operation: 'refused-${attempt++}',
+                ),
+              )['structuredContent'],
+          ];
+          expect(await ties(owner), isEmpty);
+          expect(refusals.first, containsPair('code', 'tie_unavailable'));
+          expect(refusals.first, refusals.last);
+        }
       },
     );
 

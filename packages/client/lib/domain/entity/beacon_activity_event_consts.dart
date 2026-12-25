@@ -39,6 +39,9 @@ abstract final class BeaconActivityEventTypeBits {
 abstract final class RequestEditField {
   static const nextStep = 'nextStep';
   static const title = 'title';
+
+  /// Line payload only (#1316).
+  static const schedule = 'schedule';
 }
 
 /// [`beacon_activity_event.diff.reason`] for type [BeaconActivityEventTypeBits.beaconLifecycleChanged].

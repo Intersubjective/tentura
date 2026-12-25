@@ -1,4 +1,4 @@
-@Tags(['pg'])
+@Tags(['pg', 'repo-files'])
 library;
 
 import 'dart:convert';
@@ -18,10 +18,14 @@ import 'package:tentura_server/domain/use_case/contact_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_tie_case.dart';
 import 'package:tentura_server/utils/id.dart';
 
+import 'mcp_knowledge_pg_fixture.dart' show refusal;
 import 'mcp_people_read_pg_fixture.dart';
 import 'mcp_pg_fixture.dart';
 
 Future<void> main() => McpPgFixture.register('person_get', (fixture) {
+  // People context reads a visible peer's MeritRank scores.
+  setUpAll(() => PeopleReadPgFixture(fixture()).installForwardGraph());
+
   group('Person dossier visibility', () {
     late McpPgFixture harness;
     late PeopleReadPgFixture data;
@@ -90,15 +94,15 @@ Future<void> main() => McpPgFixture.register('person_get', (fixture) {
     );
 
     test(
-      'shows only the shared entry and owner names even when a tie is visible in the Field',
+      'refuses a visible person’s private entry like an id that does not exist',
       () async {
-        const peerName = 'Garden neighbour';
-        final peer = await data.createUser(peerName);
-        final foreign = await data.createPhantom(peer, 'Anna K.');
+        const name = 'Anna K.';
+        final peer = await data.createUser('Garden neighbour');
+        final foreign = await data.createPhantom(peer, name);
         final tag = await data.createTag(peer, 'Private to my neighbour');
         await data.tagPhantom(peer, tag, foreign);
         await _addPrivateDetails(data, peer, foreign);
-        await data.invite(peer, foreign, 'Anna K.');
+        await data.invite(peer, foreign, name);
         final tie = await _createTie(
           peer,
           PersonSubject.user(peer),
@@ -109,23 +113,59 @@ Future<void> main() => McpPgFixture.register('person_get', (fixture) {
           viewerId: owner,
           context: kConstellationContext,
         );
-        expect(
-          field.foreignPhantoms.map((entry) => entry.id),
-          contains(foreign),
-        );
-        expect(field.ties.map((entry) => entry.id), contains(tie));
+        expect(field.peers.map((entry) => entry.id), contains(peer));
 
         final token = await data.token(owner);
-        final dossier = readToolOutput(
-          await callPeopleReadTool(harness, token, personGetTool, {
-            'person_id': foreign,
-          }),
+        Future<JsonObject> refused(String id) async {
+          final response = await callPeopleReadTool(
+            harness,
+            token,
+            personGetTool,
+            {'person_id': id},
+          );
+          for (final secret in [name, tag, tie]) {
+            expect(response.body, isNot(contains(secret)));
+          }
+          return refusal(response);
+        }
+
+        final missing = generateId('PH');
+        final denied = await refused(foreign);
+        expect(denied['code'], 'person_unavailable');
+        expect(denied, await refused(missing));
+
+        final context = await callPeopleReadTool(
+          harness,
+          token,
+          'tentura_people_context',
+          {
+            'person_ids': [foreign, missing, peer],
+          },
         );
-        expect(dossier, {
-          'id': foreign,
-          'displayName': readText('Anna K.'),
-          'ownerDisplayName': readText(peerName),
-        });
+        expect(readToolOutput(context)['items'], [
+          {'id': foreign, 'status': 'unavailable'},
+          {'id': missing, 'status': 'unavailable'},
+          allOf(containsPair('id', peer), contains('displayName')),
+        ]);
+        expect(context.body, isNot(contains(name)));
+
+        expect(field.foreignPhantoms, isEmpty);
+        expect(field.ties, isEmpty);
+
+        // The same id is a full dossier for the entry's owner. The OAuth fixture
+        // reuses one state, so clear the viewer's finished authorization first.
+        await harness.oauth.query('DELETE FROM public.oauth_authorize_tx');
+        final owners = readToolOutput(
+          await callPeopleReadTool(
+            harness,
+            await data.token(peer),
+            personGetTool,
+            {'person_id': foreign},
+          ),
+        );
+        expect(owners['displayName'], readText(name));
+        expect(owners['tagIds'], [tag]);
+        expect(owners['ties'], [_tie(tie, peer, foreign)]);
       },
     );
 

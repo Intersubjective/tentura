@@ -10,9 +10,12 @@ import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/data/database/tentura_db.dart';
+import 'package:tentura_server/domain/closure/finalize_reason.dart';
 import 'package:tentura_server/domain/port/closure_receipts_port.dart';
 import 'package:tentura_server/domain/port/mutating_unit_of_work_port.dart';
+import 'package:tentura_server/domain/use_case/closure_case.dart';
 import 'package:tentura_server/domain/use_case/closure_draft_reminder_sweep_case.dart';
+import 'package:tentura_server/domain/use_case/closure_finalize_sweep_case.dart';
 import 'package:tentura_server/domain/use_case/stale_request_reminder_sweep_case.dart';
 import 'package:tentura_server/env.dart';
 
@@ -145,6 +148,7 @@ WHERE source_event_key LIKE '$keyPrefix%' ORDER BY source_event_key
       await sql('''
 TRUNCATE public.beacon_closure_result, public.beacon_closure_member,
   public.beacon_closure, public.beacon_closure_support,
+  public.beacon_closure_outcome, public.feedback_prompt,
   public.beacon_closure_commit, public.notification_outbox,
   public.user_block, public.beacon_help_offer,
   public.beacon_activity_event, public.beacon_commitment_event,
@@ -485,6 +489,107 @@ VALUES ('$_author', '$_m3', '$_author')
       );
       expect(await keys('closure_'), isEmpty);
     }, skip: skipReason);
+  });
+
+  group('who is told that a Request closed', () {
+    Future<void> seedReviewWithOutcomes({String? closesAt}) async {
+      await seedEpoch(closesAt: closesAt ?? "now() + interval '1 day'");
+      await member(_m1);
+      await member(_m2);
+      await member(_m3);
+      await member(_removed, departure: 2);
+      for (final id in [_m1, _m2, _m3, _removed]) {
+        await sql('''
+INSERT INTO public.beacon_closure_outcome (beacon_id, helper_id, outcome)
+VALUES ('$_beacon', '$id', 1)
+''');
+      }
+    }
+
+    // One entry per stored row, so a second receipt for anyone shows up.
+    Future<List<(String, String)>> finalizedRows() async {
+      final got = await outbox('closure_finalized:$_beacon:1:');
+      for (final r in got) {
+        expect(r[0], 'closure_finalized:$_beacon:1:${r[1]}');
+      }
+      return [for (final r in got) (r[1]! as String, r[2]! as String)];
+    }
+
+    test(
+      'finishing Final check tells every member but not the author who did it',
+      () async {
+        await seedReviewWithOutcomes();
+        await uow.run<void>(
+          actorUserId: _author,
+          action: () => receipts.opened(_beacon, 1),
+        );
+
+        await getIt<ClosureCase>().closeNow(
+          authorId: _author,
+          beaconId: _beacon,
+        );
+
+        expect(
+          await finalizedRows(),
+          unorderedEquals([
+            (_m1, 'beacon_content'),
+            (_m2, 'beacon_content'),
+            (_m3, 'beacon_content'),
+            (_removed, 'recipient_safe'),
+          ]),
+        );
+        expect(
+          await rows('''
+SELECT account_id FROM public.feedback_prompt
+WHERE beacon_id = '$_beacon' AND epoch = 1 ORDER BY account_id
+'''),
+          unorderedEquals([
+            for (final id in _users) [id],
+          ]),
+          reason: 'the author is still asked for feedback',
+        );
+        expect(
+          await rows('''
+SELECT account_id FROM public.notification_outbox
+WHERE source_event_key LIKE 'closure_opened:$_beacon:1:%'
+  AND cleared_at IS NULL
+'''),
+          isEmpty,
+          reason: 'no "closing window is open" notice outlives the closure',
+        );
+      },
+      skip: skipReason,
+    );
+
+    test(
+      'a timed auto-close tells the author as well as every member',
+      () async {
+        await seedReviewWithOutcomes(closesAt: "now() - interval '1 hour'");
+
+        await getIt<ClosureFinalizeSweepCase>().runDue();
+
+        expect(
+          await rows(
+            'SELECT finalize_reason FROM public.beacon_closure '
+            "WHERE beacon_id = '$_beacon' AND epoch = 1",
+          ),
+          [
+            [FinalizeReason.expired.dbValue],
+          ],
+        );
+        expect(
+          await finalizedRows(),
+          unorderedEquals([
+            (_author, 'beacon_content'),
+            (_m1, 'beacon_content'),
+            (_m2, 'beacon_content'),
+            (_m3, 'beacon_content'),
+            (_removed, 'recipient_safe'),
+          ]),
+        );
+      },
+      skip: skipReason,
+    );
   });
 
   group('draft reminder sweep', () {

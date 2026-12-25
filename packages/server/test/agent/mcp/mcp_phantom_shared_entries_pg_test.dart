@@ -5,8 +5,8 @@ import 'dart:convert';
 
 import 'package:test/test.dart';
 
-import 'package:tentura_server/domain/use_case/phantom_case.dart'
-    show kPhantomRemovalRequestLimit;
+import 'package:tentura_server/domain/exception.dart';
+import 'package:tentura_server/utils/id.dart';
 
 import 'mcp_phantom_lifecycle_fixture.dart';
 import 'mcp_transport_fixture.dart';
@@ -22,100 +22,183 @@ Future<void> main() => McpPgFixture.register('shared_entries', (fixture) {
     viewer = await actor(fixture(), 'Neighbour');
     source = await owner.people.createPhantom(owner.id, 'Market helper');
     await viewer.sees(owner.id);
-    await viewer.expectShared(source, visible: true);
   });
 
-  void expectPublicEntry(JsonObject entry) {
-    expect(
-      entry.keys,
-      unorderedEquals(['id', 'displayName', 'ownerDisplayName']),
-    );
-    expect(entry['id'], source);
-    expect(entry['displayName'], readText('Market helper'));
-    expect(entry['ownerDisplayName'], readText('Map owner'));
-  }
+  const unavailable = ['not_found', 'phantom_unavailable'];
 
   test(
-    'a visible shared person reveals only the entry id and the two public names',
+    'a visible owner’s entry cannot be read by id',
     () async {
       await _privateDetails(owner, source);
       expect(
         (await _counts(owner, source)).values,
         everyElement(greaterThan(0)),
       );
-      expectPublicEntry(await viewer.person(source));
+      await viewer.expectNotShared(source, visibleOwner: owner.id);
+
+      Future<JsonObject> refused(String id) async => refusal(
+        await viewer.call('tentura_person_get', {'person_id': id}),
+      );
+      final denied = await refused(source);
+      expect(denied['code'], 'person_unavailable');
+      expect(denied, await refused(generateId('PH')));
+      expect(
+        (await owner.person(source))['displayName'],
+        readText('Market helper'),
+      );
     },
   );
 
-  Future<void> checkHidden({required bool hidden}) async {
+  test(
+    'people and Field searches find an entry only for its owner',
+    () async {
+      const name = 'Anna K.';
+      final anna = await owner.people.createPhantom(owner.id, name);
+      final own = await viewer.people.createPhantom(viewer.id, 'Annabel');
+      await viewer.expectNotShared(anna, visibleOwner: owner.id);
+
+      const peopleList = 'tentura_people_list';
+      const byName = {'query': 'anna'};
+      const byKind = {'kind': 'phantom'};
+      List<Object?> idsOf(JsonObject result) => [
+        for (final person in jsonRows(result['people'])) person['id'],
+      ];
+      for (final filter in [byName, byKind]) {
+        final mine = await viewer.read(peopleList, filter);
+        expect(idsOf(mine), [own], reason: '$filter');
+        expect(jsonEncode(mine), isNot(contains(name)), reason: '$filter');
+      }
+      final search = jsonEncode(
+        await viewer.read('tentura_field_search', byName),
+      );
+      expect(search, isNot(contains(anna)));
+      expect(search, isNot(contains(name)));
+
+      expect(idsOf(await owner.read(peopleList, byName)), [anna]);
+      expect(
+        idsOf(await owner.read(peopleList, byKind)),
+        unorderedEquals([source, anna]),
+      );
+    },
+  );
+
+  test('an owner’s new entry changes none of the viewer’s counts', () async {
+    Future<JsonObject> counts() async {
+      final overview = await viewer.read('tentura_overview');
+      return {
+        'counts': overview['counts'],
+        'phantom capacity':
+            (overview['remainingCapacity']! as JsonObject)['phantoms'],
+      };
+    }
+
+    await viewer.people.createPhantom(viewer.id, 'My helper');
+    final before = await counts();
+    expect(before['counts'], containsPair('phantoms', 1));
+    final added = await owner.people.createPhantom(owner.id, 'Anna K.');
+    await viewer.expectNotShared(added, visibleOwner: owner.id);
+    expect(await counts(), before);
+  });
+
+  Future<void> expectNothingHidden() async {
     final listed = await viewer.read(hiddenEntries);
     final app = await viewer.graph(
       'phantomHiddenEntries',
       'phantomHiddenEntries { id displayName ownerDisplayName }',
     );
-    expect(app, [
-      if (hidden)
-        {
-          'id': source,
-          'displayName': 'Market helper',
-          'ownerDisplayName': 'Map owner',
-        },
-    ]);
-    final entries = jsonRows(listed['entries']);
-    expect(entries, hasLength(hidden ? 1 : 0));
-    if (hidden) expectPublicEntry(entries.single);
+    expect(app, isEmpty);
+    expect(listed['entries'], isEmpty);
+    final wire = jsonEncode([listed, app]);
+    for (final text in [source, 'Market helper', 'Map owner']) {
+      expect(wire, isNot(contains(text)));
+    }
   }
 
   test(
-    'hide and unhide agree with the viewer’s app list; a second unhide is not found',
+    'an earlier hide lists no names and can be cleared once',
     () async {
       final args = {'phantom_id': source};
-      await viewer.apply(hide, 'hide', args);
-      await checkHidden(hidden: true);
+      final hides = [
+        {'viewer_id': viewer.id, 'phantom_id': source},
+      ];
+      Future<List<JsonObject>> stored() => viewer.sql(
+        'SELECT viewer_id, phantom_id FROM public.phantom_viewer_hide',
+      );
+      await viewer.storeHide(source);
+      await expectNothingHidden();
+      expect(await stored(), hides);
+
       await viewer.apply(unhide, 'show', args);
-      await checkHidden(hidden: false);
+      expect(await stored(), isEmpty);
+      await expectNothingHidden();
+      await viewer.expectNotShared(source, visibleOwner: owner.id);
       expect(
-        (await viewer.denied(unhide, 'already-visible', args))['code'],
+        (await viewer.denied(unhide, 'already-cleared', args))['code'],
         'not_found',
       );
-      await checkHidden(hidden: false);
     },
   );
 
-  test(
-    'removal requests deduplicate across transports and share the viewer quota',
-    () async {
-      Future<List<String>> requested() async => [
-        for (final row in await viewer.sql(
-          'SELECT phantom_id FROM public.phantom_removal_request WHERE asker_id = @viewer',
-          {'viewer': viewer.id},
-        ))
-          row['phantom_id']! as String,
-      ];
-      await viewer.apply(requestRemoval, 'ask', {'phantom_id': source});
-      expect(await requested(), [source]);
-      expect(
-        await viewer.mutate('phantomRequestRemoval', 'id: "$source"'),
-        isTrue,
-      );
-      expect(await requested(), [source]);
-      for (var i = 1; i < kPhantomRemovalRequestLimit; i++) {
-        final id = await owner.people.createPhantom(owner.id, 'Helper $i');
-        expect(
-          await viewer.mutate('phantomRequestRemoval', 'id: "$id"'),
-          isTrue,
+  for (final (tool, mutation) in [
+    (hide, 'phantomHide'),
+    (requestRemoval, 'phantomRequestRemoval'),
+    (addToMap, 'phantomAddToMyMap'),
+    (inviteFromShared, 'phantomInviteFromShared'),
+  ]) {
+    test(
+      '$tool and $mutation refuse a visible owner’s entry and store nothing',
+      () async {
+        await _privateDetails(owner, source);
+        final details = await _counts(owner, source);
+        const tables = [
+          ...claimTables,
+          'phantom_viewer_hide',
+          'phantom_removal_request',
+          'phantom_removal_request_quota',
+          'phantom_shared_copy',
+          'phantom_tie',
+        ];
+        final before = await viewer.snapshot(tables);
+
+        final denied = await viewer.denied(tool, 'foreign', {
+          'phantom_id': source,
+        });
+        final missing = await viewer.denied(tool, 'missing', {
+          'phantom_id': generateId('PH'),
+        });
+        final app = await fixture().graphqlBody(
+          viewer.jwt,
+          'mutation { $mutation(id: "$source") }',
         );
-      }
-      final limit = await requested();
-      expect(limit, hasLength(kPhantomRemovalRequestLimit));
-      final extra = await owner.people.createPhantom(
-        owner.id,
-        'Another helper',
-      );
-      await viewer.denied(requestRemoval, 'over-limit', {'phantom_id': extra});
-      expect(await requested(), unorderedEquals(limit));
-    },
-  );
+
+        expect(denied['code'], isIn(unavailable));
+        expect(denied, missing);
+        expect(app['errors'], [
+          containsPair(
+            'extensions',
+            containsPair(
+              'code',
+              '${const IdNotFoundException().code.codeNumber}',
+            ),
+          ),
+        ]);
+        expect(await viewer.snapshot(tables), before);
+        expect(await _counts(owner, source), details);
+        final wire = jsonEncode([denied, app]);
+        for (final secret in [
+          'Market helper',
+          'Private reminder',
+          '+12025550123',
+          'private@example.test',
+          'private/avatar.webp',
+          'Private tag',
+          'pets',
+        ]) {
+          expect(wire, isNot(contains(secret)));
+        }
+      },
+    );
+  }
 
   test('dismissal records the same owner hint pair as the app', () async {
     Future<List<JsonObject>> dismissals() => owner.sql(
@@ -238,75 +321,6 @@ Future<void> main() => McpPgFixture.register('shared_entries', (fixture) {
       expect(await remove(owner, member, source, viaMcp: true), expected);
     },
   );
-
-  for (final tool in [addToMap, inviteFromShared]) {
-    test(
-      '$tool copies only the name and discloses no private source data',
-      () async {
-        await _privateDetails(owner, source);
-        final original = await _counts(owner, source);
-        expect(original.values, everyElement(greaterThan(0)));
-        final result = await viewer.apply(tool, 'copy', {'phantom_id': source});
-        final copy = (await viewer.sql(
-          'SELECT id, display_name, emoji, merged_user_id FROM public.phantom WHERE owner_id = @owner',
-          {'owner': viewer.id},
-        )).single;
-        final id = copy['id']! as String;
-        expect(id, isNot(source));
-        expect(copy, {
-          'id': id,
-          'display_name': 'Market helper',
-          'emoji': null,
-          'merged_user_id': null,
-        });
-        expect(await _counts(owner, source), original);
-        expect((await _counts(viewer, id)).values, everyElement(0));
-        final links = await viewer.sql(
-          'SELECT phantom_id FROM public.invitation WHERE user_id = @owner AND invited_id IS NULL',
-          {'owner': viewer.id},
-        );
-        if (tool == inviteFromShared) {
-          expect(links.single['phantom_id'], id);
-          final code = await viewer.personalCode(id);
-          expect(jsonEncode(result), contains(code));
-        } else {
-          expect(links, isEmpty);
-          expect(result.values, contains(id));
-        }
-        final dossier = await viewer.person(id);
-        expect(dossier['displayName'], readText('Market helper'));
-        expect(dossier['hasPrivateAvatar'], isNot(true));
-        for (final field in [
-          'note',
-          'contacts',
-          'emails',
-          'tagIds',
-          'ties',
-          'capabilities',
-          'privateLabels',
-        ]) {
-          expect(dossier[field], anyOf(isNull, isEmpty), reason: field);
-        }
-        await viewer.apply(hide, 'hide-original', {'phantom_id': source});
-        await checkHidden(hidden: true);
-        final wire = jsonEncode([
-          result,
-          dossier,
-          await viewer.read(hiddenEntries),
-        ]);
-        for (final secret in [
-          'Private reminder',
-          '+12025550123',
-          'private@example.test',
-          'private/avatar.webp',
-          'Private tag',
-          'pets',
-        ]) {
-          expect(wire, isNot(contains(secret)));
-        }
-      },
-    );
-  }
 });
 
 Future<void> _privateDetails(KnowledgeViewer owner, String source) async {

@@ -10,8 +10,6 @@ import 'mcp_tool_call.dart';
 
 const mcpTiesSetName = 'tentura_ties_set';
 const _string = {'type': 'string'};
-const _visibility =
-    'Ties on shared phantoms are visible to people who can see that phantom.';
 final _personId = RegExp(r'^(PH|U)[0-9a-f]{12}$');
 final _tieId = RegExp(r'^PTI[0-9a-f]{12}$');
 
@@ -59,12 +57,10 @@ McpPrincipalTool mcpTiesSet(
       throw const FormatException('Expected operation_id');
     }
     final Future<String> Function(Future<void> Function(String)) write;
-    final bool creates;
     final author = agent.user.id;
     if (arguments case {
       'tie_id': final String id,
     } when arguments.length == 2 && _tieId.hasMatch(id)) {
-      creates = false;
       write = (complete) async {
         await ties.delete(author, id, onWritten: complete);
         return id;
@@ -78,7 +74,6 @@ McpPrincipalTool mcpTiesSet(
       final to = _subject(toId);
       final kind = PhantomTieKind.fromValue(value);
       if (kind == null) throw const FormatException('Unknown tie kind');
-      creates = true;
       write = (complete) => ties.create(
         author: author,
         from: from,
@@ -111,7 +106,7 @@ McpPrincipalTool mcpTiesSet(
         },
         completesInTransaction: true,
       );
-      return {...result.fields, if (creates) 'notice': _visibility};
+      return result.fields;
     } on IdWrongException {
       throw const McpPrivateWriteRefusal({
         'code': 'invalid_tie_endpoints',

@@ -29,7 +29,7 @@ Future<void> main() async {
   for (final suite in suites.entries) {
     final (run, clients) = suite.value;
     await run();
-    registered[suite.key] = clients.successful;
+    registered[suite.key] = clients.evidence;
   }
   guide.invitationLifecycleGuideTests();
   coverage.coverageTests(registered: registered);

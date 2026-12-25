@@ -1091,8 +1091,11 @@ final class _RecordingReceipts implements ClosureReceiptsPort {
       openedCalls.add((beaconId, epoch));
 
   @override
-  Future<void> finalized(String beaconId, int epoch) async =>
-      finalizedCalls.add((beaconId, epoch));
+  Future<void> finalized(
+    String beaconId,
+    int epoch, {
+    String? actorUserId,
+  }) async => finalizedCalls.add((beaconId, epoch));
 
   @override
   Future<void> cancelled(String beaconId, int epoch) async =>

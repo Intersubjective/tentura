@@ -1988,19 +1988,13 @@ SELECT 'capability', owner_id, phantom_id, tag_slug FROM public.phantom_capabili
           return data['constellationField']! as Map<String, Object?>;
         }
 
-        final sharedRows = unorderedEquals([
-          {'id': personId, 'displayName': 'Anna Lane'},
-          {'id': discardedId, 'displayName': 'Boris Lane'},
-        ]);
-        // Verify the trust setup even before the details fields exist.
-        final sharedField = await readField(_other, '''
-query SharedImportedPeople {
-  constellationField(projection: FULL) {
-    foreignPhantoms { id displayName }
-  }
+        // Verify the trust setup, so an empty result is not a missing peer.
+        final otherPeers = await readField(_other, '''
+query ImporterVisibility {
+  constellationField(projection: FULL) { peers { id } }
 }
 ''');
-        expect(sharedField['foreignPhantoms'], sharedRows);
+        expect(otherPeers['peers'], contains(containsPair('id', _owner)));
 
         const details = '''
 query ImportedPersonDetails {
@@ -2033,8 +2027,12 @@ query ImportedPersonDetails {
         }
         final otherField = await readField(_other, details);
         expect(otherField['phantoms'], isEmpty);
-        expect(otherField['foreignPhantoms'], sharedRows);
+        expect(otherField['foreignPhantoms'], isEmpty);
         for (final detail in [
+          personId! as String,
+          discardedId! as String,
+          'Anna Lane',
+          'Boris Lane',
           _normalizedEmail,
           _phone,
           discardedEmail,

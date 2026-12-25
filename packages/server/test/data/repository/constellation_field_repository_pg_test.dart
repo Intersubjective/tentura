@@ -456,7 +456,7 @@ VALUES (@id, @author, @fromUser, @fromPhantom, @toUser, @toPhantom,
       }, skip: skipReason);
 
       test(
-        'blocking a person filters both my ties and ties shared by contacts',
+        'blocking a person filters my tie, and contacts’ ties are never mine to see',
         () async {
           const contact = 'Ucfblkshr001';
           const blocked = 'Ucfblkshr002';
@@ -477,27 +477,19 @@ VALUES (@id, @author, @fromUser, @fromPhantom, @toUser, @toPhantom,
             fromPhantom: contactEntry,
             toUser: blocked,
           );
-          final tieByBlocked = await insertTie(
+          await insertTie(
             author: blocked,
             fromUser: blocked,
             toPhantom: ownEntry,
           );
-          final unaffectedTie = await insertTie(
+          final tieToMe = await insertTie(
             author: contact,
             fromPhantom: contactEntry,
             toUser: egoId,
           );
           final before = await loadField(egoId);
           expect(personNodeIds(before), containsAll([contact, blocked]));
-          expect(
-            tieIds(before),
-            unorderedEquals([
-              ownTieToBlocked,
-              tieToBlocked,
-              tieByBlocked,
-              unaffectedTie,
-            ]),
-          );
+          expect(tieIds(before), [ownTieToBlocked]);
 
           await insertBlock(egoId, blocked);
 
@@ -506,7 +498,11 @@ VALUES (@id, @author, @fromUser, @fromPhantom, @toUser, @toPhantom,
           expect(nodeIds, contains(contact));
           expect(nodeIds, isNot(contains(blocked)));
           expect(snapshot.directContactIds, isNot(contains(blocked)));
-          expect(tieIds(snapshot), [unaffectedTie]);
+          expect(tieIds(snapshot), isEmpty);
+          expect(
+            tieIds(await loadField(contact)),
+            unorderedEquals([tieToBlocked, tieToMe]),
+          );
         },
         skip: skipReason,
       );
