@@ -42,17 +42,19 @@ class PersonMenuButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => IconButton(
     icon: const Icon(Icons.more_vert),
-    onPressed: () async {
-      await showAnchoredPopupMenu<void>(
+    tooltip: MaterialLocalizations.of(context).showMenuTooltip,
+    onPressed: () => unawaited(
+      showAnchoredPopupMenu<void>(
         anchorContext: context,
+        sheetTitle: L10n.of(context)!.beaconHudOverflowMore,
         items: personMenuEntries(
           context,
           personId: personId,
           leading: leading,
           trailing: trailing,
         ),
-      );
-    },
+      ),
+    ),
   );
 }
 
@@ -65,6 +67,7 @@ class PersonMenuGestures extends StatelessWidget {
     required this.personId,
     required this.child,
     this.leading = const [],
+    this.trailing = const [],
     super.key,
   });
 
@@ -73,6 +76,8 @@ class PersonMenuGestures extends StatelessWidget {
   final String personId;
 
   final List<PopupMenuEntry<void>> leading;
+
+  final List<PopupMenuEntry<void>> trailing;
 
   final Widget child;
 
@@ -91,7 +96,13 @@ class PersonMenuGestures extends StatelessWidget {
         context: context,
         globalPosition: globalPosition,
         pointerDeviceKind: pointerDeviceKind,
-        items: personMenuEntries(context, personId: personId, leading: leading),
+        sheetTitle: L10n.of(context)!.beaconHudOverflowMore,
+        items: personMenuEntries(
+          context,
+          personId: personId,
+          leading: leading,
+          trailing: trailing,
+        ),
       ),
     );
   }

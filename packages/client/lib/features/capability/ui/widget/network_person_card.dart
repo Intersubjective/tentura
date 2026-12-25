@@ -144,9 +144,14 @@ class NetworkPersonCard extends StatelessWidget {
           isSelf,
         );
 
+        final menuTrailing = hasMenu
+            ? networkPersonRowMenuTrailing(context, profile: profile)
+            : const <PopupMenuEntry<void>>[];
+
         return PersonMenuGestures(
           enabled: hasMenu,
           personId: profile.id,
+          trailing: menuTrailing,
           child: TenturaListRow(
             selected: selected,
             inset: TenturaListRowInset.card,
@@ -184,10 +189,7 @@ class NetworkPersonCard extends StatelessWidget {
                       if (trailing case final action?) Flexible(child: action),
                       PersonMenuButton(
                         personId: profile.id,
-                        trailing: networkPersonRowMenuTrailing(
-                          context,
-                          profile: profile,
-                        ),
+                        trailing: menuTrailing,
                       ),
                     ],
                   )
