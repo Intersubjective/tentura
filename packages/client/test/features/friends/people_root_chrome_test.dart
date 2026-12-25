@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
@@ -25,11 +27,11 @@ import 'package:tentura/features/friends/ui/widget/people_list_pane.dart';
 import 'package:tentura/features/home/ui/widget/home_account_avatar_button.dart';
 import 'package:tentura/features/home/ui/widget/home_rail_layout.dart';
 import 'package:tentura/features/invitation/data/repository/invitation_repository.dart';
+import 'package:tentura/features/like/data/repository/like_remote_repository.dart';
+import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/features/settings/ui/bloc/settings_cubit.dart';
 import 'package:tentura/features/settings/ui/bloc/settings_state.dart';
 import 'package:tentura/features/settings/ui/sheet/assistant_onboarding.dart';
-import 'package:tentura/features/like/data/repository/like_remote_repository.dart';
-import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/presence_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
@@ -55,6 +57,7 @@ final _topBar = find.byType(TenturaTopBar);
 final _title = find.byType(TenturaPageTitle);
 final _tabs = find.byType(TenturaPrimaryTabBar);
 final _screen = find.byType(FriendsScreen);
+const _bottomBar = Key('home-bottom-bar');
 final _more = find.byKey(TestIds.key(TestIds.friendsMore));
 
 Finder _in(Finder parent, Finder child) =>
@@ -102,69 +105,50 @@ void main() {
     );
   }
 
-  for (final locale in [_en, _ru]) {
-    testWidgets(
-      '#1597: with the network banner, the empty People action stays on screen '
-      'at 667×375 in ${locale.languageCode}',
-      (tester) async {
-        const size = Size(667, 375);
-        const bottomNavHeight = 56.0;
-        await _withPeople(
-          tester,
-          size: size,
-          locale: locale,
-          friends: 0,
-          newFriends: 0,
-          freshAccountBanner: true,
-          bottomNavHeight: bottomNavHeight,
-          (sent) async {
-            final l10n = lookupL10n(locale);
-            expect(
-              find
-                  .text(l10n.assistantOnboardingTitle, findRichText: true)
-                  .hitTestable(),
-              findsOneWidget,
-            );
-            final action = find.byKey(TenturaEmptyState.actionKey);
-            expect(action, findsOneWidget);
-            expect(
-              tester.getRect(action).bottom,
-              lessThanOrEqualTo(size.height - bottomNavHeight),
-            );
-            expect(action.hitTestable(), findsOneWidget);
-          },
-        );
-      },
-    );
-  }
-
-  testWidgets(
-    '#1597: with the network banner, the ru People empty action clears the '
-    'bottom bar at 375×667',
-    (tester) async {
-      const bottomNavHeight = 56.0;
-      await _withPeople(
-        tester,
-        locale: _ru,
-        friends: 0,
-        newFriends: 0,
-        freshAccountBanner: true,
-        bottomNavHeight: bottomNavHeight,
-        (sent) async {
-          final action = find.byKey(TenturaEmptyState.actionKey);
-          expect(action.hitTestable(), findsOneWidget);
-          expect(
-            tester.getRect(action).bottom,
-            lessThanOrEqualTo(kPhoneSurface.height - bottomNavHeight),
-          );
-          expect(
-            find.text(lookupL10n(_ru).personCreateEntry).hitTestable(),
-            findsOneWidget,
+  for (final size in [
+    const Size(667, 375),
+    kPhoneSurface,
+    const Size(320, 568),
+  ]) {
+    for (final locale in [_en, _ru]) {
+      testWidgets(
+        '#1597: with the network banner, the empty People action is whole '
+        'above the bottom bar at ${size.width.toInt()}×${size.height.toInt()} '
+        'in ${locale.languageCode}',
+        (tester) async {
+          await tester.runAsync(loadBundledBodyFont);
+          await _withPeople(
+            tester,
+            size: size,
+            locale: locale,
+            friends: 0,
+            newFriends: 0,
+            freshAccountBanner: true,
+            (sent) async {
+              final l10n = lookupL10n(locale);
+              expect(
+                find.text(l10n.assistantOnboardingTitle).hitTestable(),
+                findsOneWidget,
+              );
+              final action = find.byKey(TenturaEmptyState.actionKey);
+              final bar = find.byKey(_bottomBar);
+              expect(action.hitTestable(), findsOneWidget);
+              expect(
+                tester.getRect(action).bottom,
+                lessThanOrEqualTo(
+                  bar.evaluate().isEmpty
+                      ? size.height
+                      : tester.getRect(bar).top,
+                ),
+              );
+              expect(find.text(l10n.personCreateEntry), findsOneWidget);
+              expect(tester.takeException(), isNull);
+            },
           );
         },
       );
-    },
-  );
+    }
+  }
 
   for (final locale in [_en, _ru]) {
     testWidgets(
@@ -687,18 +671,9 @@ Future<void> _withPeople(
   FriendsState? friendsState,
   int pending = 0,
   bool freshAccountBanner = false,
-  double bottomNavHeight = 0,
 }) async {
   if (scale > 1) await tester.runAsync(loadBundledBodyFont);
-  if (size == kPhoneSurface && scale == 1) {
-    await usePhoneSurface(tester);
-    tester.view
-      ..devicePixelRatio = 1
-      ..physicalSize = kPhoneSurface;
-    addTearDown(tester.view.reset);
-  } else {
-    useTitleTestViewport(tester, size, scale);
-  }
+  useTitleTestViewport(tester, size, scale);
   final sent = <WireSent>[];
   await withRemoteWire(
     const {},
@@ -730,6 +705,11 @@ Future<void> _withPeople(
         realtime.case_,
         FakeBlockCase(),
       );
+      final loaded = friendsState ?? _friendsState(friends, newFriends);
+      // A fresh account opens People before its (empty) list has loaded.
+      final friendsCubit = _Friends(
+        freshAccountBanner ? const FriendsState(friends: {}) : loaded,
+      );
       GetIt.I.pushNewScope(
         init: (scope) {
           scope
@@ -737,9 +717,7 @@ Future<void> _withPeople(
             ..registerSingleton<UiEffectPort>(effects)
             ..registerSingleton<InvitationRepository>(invitations)
             ..registerSingleton<FriendsCase>(friendsCase)
-            ..registerSingleton<FriendsCubit>(
-              _Friends(friendsState ?? _friendsState(friends, newFriends)),
-            );
+            ..registerSingleton<FriendsCubit>(friendsCubit);
           if (freshAccountBanner) {
             scope
               ..registerSingleton<AuthCubit>(_FreshAccountAuth())
@@ -769,24 +747,34 @@ Future<void> _withPeople(
           ],
           child: const FriendsScreen(),
         );
-        final shell = freshAccountBanner
-            ? HomeRailLayout.compact(
-                bottomBar: SizedBox(
-                  height: bottomNavHeight,
-                  child: ColoredBox(
-                    color: (dark ? TenturaTheme.dark() : TenturaTheme.light())
-                        .colorScheme
-                        .surfaceContainerHighest,
-                  ),
-                ),
-                child: Column(
-                  children: [
-                    assistantOnboardingBanner(hidden: false),
-                    Expanded(child: people),
-                  ],
-                ),
-              )
-            : people;
+        // Home's frame: the banner over the page, a rail beside it from 600 px
+        // and the bottom bar under it on a phone.
+        Widget home(Widget page) {
+          final content = Column(
+            children: [
+              assistantOnboardingBanner(hidden: false),
+              Expanded(child: page),
+            ],
+          );
+          if (size.width >= 600) {
+            return Row(
+              children: [
+                const SizedBox(width: 88),
+                Expanded(child: content),
+              ],
+            );
+          }
+          return HomeRailLayout.compact(
+            bottomBar: Builder(
+              builder: (context) => SizedBox(
+                key: _bottomBar,
+                height: context.tt.bottomNavHeight,
+              ),
+            ),
+            child: content,
+          );
+        }
+
         await tester.pumpWidget(
           MaterialApp(
             theme: dark ? TenturaTheme.dark() : TenturaTheme.light(),
@@ -794,16 +782,13 @@ Future<void> _withPeople(
             localizationsDelegates: L10n.localizationsDelegates,
             supportedLocales: L10n.supportedLocales,
             home: TenturaResponsiveScope(
-              child: SizedBox(
-                width: size.width,
-                height: size.height,
-                child: shell,
-              ),
+              child: freshAccountBanner ? home(people) : people,
             ),
           ),
         );
         await _advanceFrames(tester);
         if (freshAccountBanner) {
+          friendsCubit.emitState(loaded);
           await tester.pump(const Duration(milliseconds: 100));
           await _advanceFrames(tester);
         }
@@ -880,11 +865,15 @@ class _SignedInAuthLocal extends EmptyAuthLocal {
 class _Friends extends Mock implements FriendsCubit {
   _Friends(this.state);
 
-  @override
-  final FriendsState state;
+  final _states = StreamController<FriendsState>.broadcast();
 
   @override
-  Stream<FriendsState> get stream => const Stream.empty();
+  FriendsState state;
+
+  @override
+  Stream<FriendsState> get stream => _states.stream;
+
+  void emitState(FriendsState next) => _states.add(state = next);
 }
 
 class _Viewer extends Mock implements ProfileCubit {

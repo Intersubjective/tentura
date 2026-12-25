@@ -74,25 +74,24 @@ Widget _offer(BuildContext context, {required bool registeredHere}) =>
           if (!offered) return const SizedBox.shrink();
           final l10n = L10n.of(context)!;
           final tt = context.tt;
-          final compact = MediaQuery.sizeOf(context).height < 420;
+          // In a short window (a phone on its side) the explanation gives way
+          // to the page under the banner (#1597).
+          final short = MediaQuery.sizeOf(context).height < 420;
           return Material(
             type: MaterialType.transparency,
             child: SafeArea(
               bottom: false,
               child: Padding(
-                padding: compact
-                    ? EdgeInsetsDirectional.fromSTEB(
-                        tt.screenHPadding,
-                        tt.tightGap,
-                        tt.screenHPadding,
-                        tt.tightGap,
+                padding: short
+                    ? EdgeInsets.symmetric(
+                        horizontal: tt.screenHPadding,
+                        vertical: tt.tightGap,
                       )
                     : tt.cardPadding,
                 child: TenturaNotice.card(
                   icon: Icons.group_add_outlined,
                   title: l10n.assistantOnboardingTitle,
-                  message: l10n.assistantOnboardingExplanation,
-                  messageMaxLines: compact ? 1 : null,
+                  message: short ? null : l10n.assistantOnboardingExplanation,
                   child: Wrap(
                     children: [
                       TenturaTextAction(
