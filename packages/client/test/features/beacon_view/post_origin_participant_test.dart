@@ -116,7 +116,7 @@ const _viewer = Profile(id: 'uViewer', displayName: 'Viewer');
 // Russian copy is pinned verbatim from the Post mockups (M8).
 const _cardTitle = 'Участник из поста';
 const _leaveChat = 'Выйти из чата';
-const _peopleSectionTitle = 'ИЗ ПОСТА';
+const _peopleSectionTitle = 'Из поста';
 
 BeaconParticipant _participant(
   String userId,

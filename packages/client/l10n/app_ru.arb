@@ -6046,7 +6046,7 @@
     }
   },
   "postParticipantAuthor": "Автор",
-  "postParticipantsInConversation": "В ПОСТЕ · {count}",
+  "postParticipantsInConversation": "В посте · {count}",
   "@postParticipantsInConversation": {
     "placeholders": {
       "count": {
@@ -6054,7 +6054,7 @@
       }
     }
   },
-  "postParticipantsUnopened": "ЕЩЁ НЕ ОТКРЫЛИ · {count}",
+  "postParticipantsUnopened": "Ещё не открыли · {count}",
   "@postParticipantsUnopened": {
     "placeholders": {
       "count": {
@@ -6135,7 +6135,7 @@
   "postOriginCardTitle": "Участник из поста",
   "postOriginCardBody": "Вы в чате. Чтобы участвовать в деле — предложите помощь.",
   "postOriginLeaveChat": "Выйти из чата",
-  "postOriginPeopleSection": "ИЗ ПОСТА · {count}",
+  "postOriginPeopleSection": "Из поста · {count}",
   "postHeaderOpenInfo": "Открыть сведения о посте",
   "postScreenTitle": "Пост",
   "postMenuDetails": "О посте",

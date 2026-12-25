@@ -366,7 +366,7 @@ class _SettingsCommandList extends StatelessWidget {
   }
 }
 
-/// A segmented setting under its own section label, on the menu keyline.
+/// A segmented setting under its own section label, both on the card edge.
 class _LabelledControl extends StatelessWidget {
   const _LabelledControl({required this.label, required this.child});
 

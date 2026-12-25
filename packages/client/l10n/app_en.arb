@@ -7662,7 +7662,7 @@
   "@postParticipantAuthor": {
     "description": "Label next to the Post author in the participants sheet."
   },
-  "postParticipantsInConversation": "IN THE POST · {count}",
+  "postParticipantsInConversation": "In the post · {count}",
   "@postParticipantsInConversation": {
     "description": "Heading of the Post participants list for members who are in the conversation.",
     "placeholders": {
@@ -7671,7 +7671,7 @@
       }
     }
   },
-  "postParticipantsUnopened": "NOT OPENED YET · {count}",
+  "postParticipantsUnopened": "Not opened yet · {count}",
   "@postParticipantsUnopened": {
     "description": "Heading of the Post participants list for admitted members who have not opened the Post.",
     "placeholders": {
@@ -7894,7 +7894,7 @@
   "@postOriginLeaveChat": {
     "description": "Former Post member leaves the Request chat (postLeave)."
   },
-  "postOriginPeopleSection": "FROM POST · {count}",
+  "postOriginPeopleSection": "From post · {count}",
   "@postOriginPeopleSection": {
     "description": "Author People tab section: former Post members still in the chat.",
     "placeholders": {

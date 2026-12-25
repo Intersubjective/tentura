@@ -110,9 +110,9 @@ void main() {
       final beforeDetails = reads();
       await _open(tester);
       final sheet = tester.element(find.byType(PostInfoSheet));
-      final bothUnopened = inPostDetails(find.text('NOT OPENED YET · 2'));
-      final oneUnopened = inPostDetails(find.text('NOT OPENED YET · 1'));
-      final inPost = inPostDetails(find.text('IN THE POST · 2'));
+      final bothUnopened = inPostDetails(find.text('Not opened yet · 2'));
+      final oneUnopened = inPostDetails(find.text('Not opened yet · 1'));
+      final inPost = inPostDetails(find.text('In the post · 2'));
       final recipient = inPostDetails(find.text(_recipient.displayName));
       final other = inPostDetails(find.text(_otherRecipient.displayName));
       expect(bothUnopened, findsOneWidget);

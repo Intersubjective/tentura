@@ -1,5 +1,5 @@
 // The Post participants list (a section of «О посте») lists who is in the
-// conversation («В ПОСТЕ») and who has not opened it yet («ЕЩЁ НЕ
+// conversation («В посте») and who has not opened it yet («ЕЩЁ НЕ
 // ОТКРЫЛИ»), shows who brought a member in from server attribution, opens a
 // profile on tap, offers «Позвать» to a member who may forward and links to
 // the forwarding graph. Rows are located by what they show and where they sit,
@@ -224,8 +224,8 @@ void main() {
       'People hides the group eyebrow only when everyone has opened the Post',
       (tester) async {
         await _pump(tester, locale: const Locale('en'));
-        expect(find.text('IN THE POST · 5'), findsOneWidget);
-        expect(find.text('NOT OPENED YET · 2'), findsOneWidget);
+        expect(find.text('In the post · 5'), findsOneWidget);
+        expect(find.text('Not opened yet · 2'), findsOneWidget);
         expect(find.text('Катя'), findsOneWidget);
         await _pump(
           tester,
@@ -235,8 +235,8 @@ void main() {
           ],
         );
         expect(find.text('Катя'), findsOneWidget);
-        expect(find.textContaining('NOT OPENED YET'), findsNothing);
-        expect(find.textContaining('IN THE POST'), findsNothing);
+        expect(find.textContaining('Not opened yet'), findsNothing);
+        expect(find.textContaining('In the post'), findsNothing);
       },
     );
 
@@ -369,7 +369,7 @@ void main() {
     ) async {
       await _pump(tester);
 
-      expect(find.text('В ПОСТЕ · 5'), findsOneWidget);
+      expect(find.text('В посте · 5'), findsOneWidget);
       for (final name in ['Олег', 'Мария', 'Дима', 'Света', 'Вы']) {
         expect(find.text(name), findsOneWidget, reason: name);
       }
@@ -390,14 +390,14 @@ void main() {
     ) async {
       await _pump(tester);
 
-      expect(find.text('ЕЩЁ НЕ ОТКРЫЛИ · 2'), findsOneWidget);
+      expect(find.text('Ещё не открыли · 2'), findsOneWidget);
     });
 
     testWidgets('lists the names of the members who have not opened it '
         'under the unopened heading', (tester) async {
       final h = await _pump(tester);
 
-      final heading = h.top(find.text('ЕЩЁ НЕ ОТКРЫЛИ · 2'));
+      final heading = h.top(find.text('Ещё не открыли · 2'));
       expect(h.top(find.text('Катя')), greaterThan(heading));
       expect(h.top(find.text('Павел')), greaterThan(heading));
     });
@@ -406,8 +406,8 @@ void main() {
         'unopened section', (tester) async {
       final h = await _pump(tester);
 
-      final conversation = h.top(find.text('В ПОСТЕ · 5'));
-      final unopened = h.top(find.text('ЕЩЁ НЕ ОТКРЫЛИ · 2'));
+      final conversation = h.top(find.text('В посте · 5'));
+      final unopened = h.top(find.text('Ещё не открыли · 2'));
       for (final name in ['Олег', 'Мария', 'Дима', 'Света', 'Вы']) {
         final y = h.top(find.text(name));
         expect(y, greaterThan(conversation), reason: name);
@@ -436,9 +436,9 @@ void main() {
         ],
       );
 
-      expect(find.text('В ПОСТЕ · 4'), findsOneWidget);
-      expect(find.text('ЕЩЁ НЕ ОТКРЫЛИ · 1'), findsOneWidget);
-      final heading = h.top(find.text('ЕЩЁ НЕ ОТКРЫЛИ · 1'));
+      expect(find.text('В посте · 4'), findsOneWidget);
+      expect(find.text('Ещё не открыли · 1'), findsOneWidget);
+      final heading = h.top(find.text('Ещё не открыли · 1'));
       expect(h.top(find.text('Катя')), greaterThan(heading));
       expect(h.top(find.text('Дима')), lessThan(heading));
       expect(h.top(find.text('Мария')), lessThan(heading));
@@ -469,9 +469,9 @@ void main() {
         ],
       );
 
-      expect(find.textContaining('В ПОСТЕ'), findsNothing);
+      expect(find.textContaining('В посте ·'), findsNothing);
       expect(find.widgetWithText(TenturaCountBadge, '2'), findsOneWidget);
-      expect(find.textContaining('ЕЩЁ НЕ ОТКРЫЛИ'), findsNothing);
+      expect(find.textContaining('Ещё не открыли'), findsNothing);
     });
 
     testWidgets('names who brought a member in, from server attribution', (
@@ -578,7 +578,7 @@ void main() {
           findsOneWidget,
         );
         expect(find.widgetWithText(TenturaCountBadge, '7'), findsOneWidget);
-        expect(find.text('В ПОСТЕ · 5'), findsOneWidget);
+        expect(find.text('В посте · 5'), findsOneWidget);
         expect(h.hasSubtitleFor('Света', find.text('через Мария')), isTrue);
         expect(find.byType(Switch), findsNothing);
       },
