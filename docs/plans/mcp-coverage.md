@@ -57,15 +57,15 @@ Negative fixture: `packages/server/tool/mcp_coverage/negative_manifest.json` (`n
 | full | 309 |
 | partial | 57 |
 | missing | 0 |
-| excluded | 129 |
+| excluded | 130 |
 
-Total rows: 495.
+Total rows: 496.
 
 By surface:
 
 - GraphQL: full 276, partial 39, missing 0, excluded 22
 - REST/media: full 10, partial 0, missing 0, excluded 47
-- non-GQL: full 18, partial 18, missing 0, excluded 50
+- non-GQL: full 18, partial 18, missing 0, excluded 51
 - MCP-only: full 5, partial 0, missing 0, excluded 10
 
 ## Row contract
@@ -93,7 +93,7 @@ Non-GQL rows list each routed screen once and each device call site (clipboard, 
 - account deletion: 1 rows
 - complaints: 2 rows
 - credentials: 23 rows
-- device-only: 44 rows
+- device-only: 45 rows
 - dormant feature: 3 rows
 - grant management: 13 rows
 - internal/dev: 33 rows

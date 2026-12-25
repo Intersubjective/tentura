@@ -15081,6 +15081,24 @@
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {
+      "id": "device.forward_handover_links_sheet.copyShareLink.1",
+      "action": "Copy a share link to the clipboard in showForwardHandoverLinks",
+      "surface": "non-GQL",
+      "deviceCall": "copyShareLink",
+      "uiEntry": "packages/client/lib/features/forward/ui/widget/forward_handover_links_sheet.dart",
+      "transport": "device platform API, no server call",
+      "liveHandler": "packages/client/lib/features/forward/ui/widget/forward_handover_links_sheet.dart#showForwardHandoverLinks",
+      "authorization": "local device user",
+      "inputSchema": "arguments of copyShareLink",
+      "outputSchema": "device side effect only",
+      "tools": [],
+      "visibleUnder": [],
+      "status": "excluded",
+      "exclusion": "device-only",
+      "exclusionReason": "copyShareLink in forward_handover_links_sheet.dart copies a share link to this device's clipboard. An assistant has no device; it returns links and text in its tool results and reads the same data through its own tools.",
+      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
+    },
+    {
       "id": "device.friends_screen.copyShareLink.1",
       "action": "Copy a share link to the clipboard in _InvitesSegmentList",
       "surface": "non-GQL",
