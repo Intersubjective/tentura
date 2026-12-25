@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:get_it/get_it.dart';
+import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/contacts/contact_name_overlay.dart';
 import 'package:tentura/domain/util/availability_presets.dart';
@@ -10,7 +13,12 @@ import 'package:tentura/features/forward/domain/entity/forward_candidate.dart';
 import 'package:tentura/features/forward/domain/forward_target_profile.dart';
 import 'package:tentura/features/forward/ui/bloc/forward_cubit.dart';
 import 'package:tentura/features/forward/ui/model/forward_reach_label.dart';
+import 'package:tentura/features/forward/ui/model/forward_recipient_row_host.dart';
+import 'package:tentura/features/forward/ui/widget/forward_recipient_row.dart'
+    show ForwardRecipientCaptionText;
 import 'package:tentura/features/forward/ui/widget/lineage_forward_section.dart';
+import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
+import 'package:tentura/features/people_tags/ui/widget/person_tags_block.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/navigation/app_navigator.dart';
 import 'package:tentura/ui/util/availability_line.dart';
@@ -24,11 +32,10 @@ import '../bloc/forward_candidate_context_cubit.dart';
 import '../bloc/forward_candidate_context_state.dart';
 import 'forward_candidate_context_sheet_presenter.dart';
 
-enum _ForwardCandidateSheetResult { closed, unavailable, dismissedByThem }
+enum _ForwardCandidateSheetResult { closed, unavailable, editForward }
 
 /// #730: the author of a Request cannot forward it to someone who dismissed
-/// it, but can still invite them from People › Invite; the sheet and its
-/// Select say so instead of a bare "no longer available".
+/// it, but can still invite them from People › Invite; the card says so.
 bool _authorSeesDismissed(
   ForwardCandidate candidate,
   ForwardState state, {
@@ -40,13 +47,15 @@ bool _authorSeesDismissed(
     state.profile != ForwardTargetProfile.post;
 
 /// [isPost]: the host speaks of a Post (a new Post's draft has no loaded
-/// beacon, so the forward state alone cannot tell).
+/// beacon, so the forward state alone cannot tell). [onEditForward] edits the
+/// note of a forward the viewer already sent; it runs after the card closes.
 Future<void> showForwardCandidateContextSheet({
   required BuildContext sourceContext,
   required ForwardCubit forwardCubit,
   required ForwardCandidate candidate,
   String? relevanceLabel,
   bool isPost = false,
+  VoidCallback? onEditForward,
 }) async {
   final priorFocus = FocusManager.instance.primaryFocus;
   final result = await showTenturaAdaptiveSheet<_ForwardCandidateSheetResult>(
@@ -67,6 +76,7 @@ Future<void> showForwardCandidateContextSheet({
         candidate: candidate,
         relevanceLabel: relevanceLabel,
         isPost: isPost,
+        canEditForward: onEditForward != null,
       ),
     ),
   );
@@ -79,8 +89,9 @@ Future<void> showForwardCandidateContextSheet({
           sourceContext,
           text: l10n.forwardCandidateUnavailableMessage,
         );
-      case _ForwardCandidateSheetResult.dismissedByThem:
-        showSnackBar(sourceContext, text: l10n.forwardDeclinedUseInvite);
+      case _ForwardCandidateSheetResult.editForward:
+        onEditForward?.call();
+        return;
       case _ForwardCandidateSheetResult.closed:
       case null:
         break;
@@ -95,12 +106,14 @@ class _ForwardCandidateContextSheet extends StatefulWidget {
   const _ForwardCandidateContextSheet({
     required this.candidate,
     required this.isPost,
+    required this.canEditForward,
     this.relevanceLabel,
   });
 
   final ForwardCandidate candidate;
   final String? relevanceLabel;
   final bool isPost;
+  final bool canEditForward;
 
   @override
   State<_ForwardCandidateContextSheet> createState() =>
@@ -144,20 +157,18 @@ class _ForwardCandidateContextSheetState
     if (cubit.isClosed ||
         cubit.toggleSelection(candidate.id) ==
             ForwardSelectionResult.unavailable) {
-      final dismissed =
-          !cubit.isClosed &&
-          _currentCandidate(cubit.state) != null &&
-          _authorSeesDismissed(
-            candidate,
-            cubit.state,
-            isPost: widget.isPost,
-          );
       Navigator.of(context, rootNavigator: true).pop(
-        dismissed
-            ? _ForwardCandidateSheetResult.dismissedByThem
-            : _ForwardCandidateSheetResult.unavailable,
+        _ForwardCandidateSheetResult.unavailable,
       );
     }
+  }
+
+  void _cancelForward(BuildContext context, ForwardCandidate candidate) {
+    final cubit = context.read<ForwardCubit>();
+    Navigator.of(context, rootNavigator: true).pop(
+      _ForwardCandidateSheetResult.closed,
+    );
+    if (!cubit.isClosed) unawaited(cubit.cancelForward(candidate.id));
   }
 
   @override
@@ -172,7 +183,7 @@ class _ForwardCandidateContextSheetState
         return _SheetBody(
           candidate: candidate,
           relevanceLabel: widget.relevanceLabel,
-          requiredCapabilitySlugs: state.beacon?.needs ?? const {},
+          isPost: widget.isPost || state.profile == ForwardTargetProfile.post,
           selected: state.selectedIds.contains(candidate.id),
           selectionEnabled: !context.read<ForwardCubit>().isClosed,
           dismissedHint:
@@ -181,6 +192,14 @@ class _ForwardCandidateContextSheetState
               : null,
           onToggleSelection: () => _toggleSelection(context, candidate),
           onViewProfile: () => _viewProfile(context, candidate.id),
+          onEditForward: widget.canEditForward && candidate.canManageMyForward
+              ? () => Navigator.of(context, rootNavigator: true).pop(
+                  _ForwardCandidateSheetResult.editForward,
+                )
+              : null,
+          onCancelForward: candidate.canManageMyForward
+              ? () => _cancelForward(context, candidate)
+              : null,
           onClose: () => Navigator.of(context, rootNavigator: true).pop(
             _ForwardCandidateSheetResult.closed,
           ),
@@ -195,17 +214,19 @@ class _SheetBody extends StatelessWidget {
     required this.candidate,
     required this.selected,
     required this.selectionEnabled,
-    required this.requiredCapabilitySlugs,
+    required this.isPost,
     required this.onToggleSelection,
     required this.onViewProfile,
     required this.onClose,
+    this.onEditForward,
+    this.onCancelForward,
     this.relevanceLabel,
     this.dismissedHint,
   });
 
   final ForwardCandidate candidate;
   final String? relevanceLabel;
-  final Set<String> requiredCapabilitySlugs;
+  final bool isPost;
 
   /// #730: the author's way to still ask someone who dismissed the Request.
   final String? dismissedHint;
@@ -214,6 +235,8 @@ class _SheetBody extends StatelessWidget {
   final VoidCallback onToggleSelection;
   final VoidCallback onViewProfile;
   final VoidCallback onClose;
+  final VoidCallback? onEditForward;
+  final VoidCallback? onCancelForward;
 
   @override
   Widget build(BuildContext context) {
@@ -235,11 +258,15 @@ class _SheetBody extends StatelessWidget {
             arg: candidate.lineageReasonArg,
           );
     final effectiveRelevance = relevanceLabel ?? lineageLabel;
-    final matchesLine = forwardCandidateMatchesLine(
-      l10n: l10n,
-      requiredSlugs: requiredCapabilitySlugs,
-      candidateSlugs: candidate.topCapabilities,
-    );
+    final today = availabilityTodayUtc();
+    final chain = forwardRecipientChainStatus(l10n, candidate, isPost: isPost);
+    final myNote = candidate.myForwardNote?.trim() ?? '';
+    // Someone who cannot be picked gets the reason above, not a dead button.
+    final canSelect = selected || candidate.canForwardToOn(today);
+    final showsTags =
+        kPeopleTagsEnabled &&
+        GetIt.I.isRegistered<PeopleTagsCase>() &&
+        GetIt.I<PeopleTagsCase>().tagsOfPerson(profile.id).isNotEmpty;
 
     return BlocBuilder<
       ForwardCandidateContextCubit,
@@ -275,37 +302,29 @@ class _SheetBody extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   onClose: onClose,
                 ),
-                SizedBox(height: tt.sectionGap),
-                Text(
-                  l10n.forwardCandidateConnectionHeading,
-                  style: TenturaText.titleSmall(tt.text),
-                ),
-                SizedBox(height: tt.rowGap),
-                _ConnectionSection(candidate: candidate),
+                if (candidate.reach != null ||
+                    ctxState.phase !=
+                        ForwardCandidateContextPhase.unavailable) ...[
+                  SizedBox(height: tt.sectionGap),
+                  Text(
+                    l10n.forwardCandidateConnectionHeading,
+                    style: TenturaText.titleSmall(tt.text),
+                  ),
+                  SizedBox(height: tt.rowGap),
+                  _ConnectionSection(candidate: candidate),
+                ],
                 if (effectiveRelevance != null &&
-                        effectiveRelevance.trim().isNotEmpty ||
-                    matchesLine != null) ...[
+                    effectiveRelevance.trim().isNotEmpty) ...[
                   SizedBox(height: tt.sectionGap),
                   Text(
                     l10n.forwardCandidateRelevanceHeading,
                     style: TenturaText.titleSmall(tt.text),
                   ),
                   SizedBox(height: tt.tightGap),
-                  if (effectiveRelevance != null &&
-                      effectiveRelevance.trim().isNotEmpty)
-                    TenturaStatusText(
-                      effectiveRelevance,
-                      tone: TenturaTone.info,
-                    ),
-                  if (matchesLine != null) ...[
-                    if (effectiveRelevance != null &&
-                        effectiveRelevance.trim().isNotEmpty)
-                      SizedBox(height: tt.tightGap),
-                    Text(
-                      matchesLine,
-                      style: TenturaText.bodySmall(tt.text),
-                    ),
-                  ],
+                  TenturaStatusText(
+                    effectiveRelevance,
+                    tone: TenturaTone.info,
+                  ),
                 ],
                 if (profile.description.trim().isNotEmpty) ...[
                   SizedBox(height: tt.sectionGap),
@@ -323,6 +342,30 @@ class _SheetBody extends StatelessWidget {
                     ),
                   ),
                 ],
+                if (chain != null) ...[
+                  SizedBox(height: tt.sectionGap),
+                  ForwardRecipientCaptionText(chain, wrap: true),
+                  if (myNote.isNotEmpty) ...[
+                    SizedBox(height: tt.tightGap),
+                    Text(myNote, style: TenturaText.body(tt.text)),
+                  ],
+                  if (onEditForward != null || onCancelForward != null)
+                    Wrap(
+                      spacing: tt.rowGap,
+                      children: [
+                        if (onEditForward != null)
+                          TextButton(
+                            onPressed: onEditForward,
+                            child: Text(l10n.forwardEditAction),
+                          ),
+                        if (onCancelForward != null)
+                          TextButton(
+                            onPressed: onCancelForward,
+                            child: Text(l10n.forwardCancelAction),
+                          ),
+                      ],
+                    ),
+                ],
                 if (dismissedHint != null) ...[
                   SizedBox(height: tt.rowGap),
                   TenturaStatusText(
@@ -335,6 +378,10 @@ class _SheetBody extends StatelessWidget {
                 if (availability != null) ...[
                   SizedBox(height: tt.sectionGap),
                   TenturaStatusText(availability, tone: TenturaTone.neutral),
+                ],
+                if (showsTags) ...[
+                  SizedBox(height: tt.sectionGap),
+                  PersonTagsBlock(personId: profile.id, showAutomatic: false),
                 ],
                 SizedBox(height: tt.sectionGap),
                 LayoutBuilder(
@@ -354,6 +401,9 @@ class _SheetBody extends StatelessWidget {
                       onPressed: onViewProfile,
                       child: Text(l10n.forwardCandidateViewProfile),
                     );
+                    if (!canSelect) {
+                      return SizedBox(width: double.infinity, child: secondary);
+                    }
                     if (compact) {
                       return Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,

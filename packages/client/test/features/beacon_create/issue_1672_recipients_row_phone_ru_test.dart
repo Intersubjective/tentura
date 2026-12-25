@@ -104,9 +104,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final l10n = lookupL10n(const Locale('ru'));
     _expectNameReadable(tester, _name);
-    expect(find.textContaining(l10n.forwardReachYouTrustThem), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

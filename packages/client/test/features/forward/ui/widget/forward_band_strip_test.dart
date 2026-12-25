@@ -76,8 +76,6 @@ Widget _wrapBand({
             candidates: candidates,
             selectedIds: const {},
             onToggle: (_) {},
-            onEditReasons: (_) {},
-            recipientReasons: const {},
             recipientNoteControllers: const {},
             onRecipientNoteChanged: (_, __) {},
             showsPersonalNotes: true,

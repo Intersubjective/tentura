@@ -31,7 +31,7 @@ import 'package:tentura/features/profile/data/repository/profile_repository.dart
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
-import 'package:tentura/ui/util/availability_line.dart';
+import 'package:tentura/ui/util/calendar_day_display.dart';
 
 import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
@@ -78,21 +78,16 @@ class _UnusedBeaconRepository extends Fake implements BeaconRepository {}
 
 class _UnusedFactCards extends Fake implements BeaconFactCardRepository {}
 
-ForwardRecipientLine2 _line(
+ForwardRecipientCaption? _line(
   ForwardCandidate candidate, {
   Locale locale = _ru,
   String? tier,
-  bool exploration = false,
-}) => computeForwardRecipientLine2(
+}) => forwardRecipientCaption(
   candidate: candidate,
-  host: exploration
-      ? ForwardRecipientRowHost.pickerBand
-      : ForwardRecipientRowHost.pickerStandard,
+  host: ForwardRecipientRowHost.pickerStandard,
   todayUtc: _today,
   l10n: lookupL10n(locale),
-  locale: locale,
   tierEvidenceLabel: tier,
-  showPresenceLine: !exploration,
 );
 
 ForwardCubit _cubitWith(
@@ -310,25 +305,15 @@ void main() {
     },
   );
 
-  test(
-    'each visibility direction and shared Request has its own status and tone',
-    () {
-      final statuses = [
+  test('each visibility direction and shared Request has its own caption', () {
+    expect(
+      [
         for (final profile in _reachCopy.keys)
-          _line(ForwardCandidate(profile: profile)),
-      ];
-      expect(
-        statuses
-            .map((line) => (line.relationLabel, line.relationTone))
-            .toList(),
-        [
-          for (final copy in _unreachableCopy.values)
-            (copy, TenturaTone.neutral),
-          (_bondCopy, TenturaTone.info),
-        ],
-      );
-    },
-  );
+          _line(ForwardCandidate(profile: profile))?.text,
+      ],
+      _reachCopy.values.toList(),
+    );
+  });
 
   test(
     'involvement outranks visibility and visibility outranks tier evidence',
@@ -340,21 +325,15 @@ void main() {
         (CandidateInvolvement.declined, ru.forwardDeclined),
       ]) {
         final line = _line(unseen.copyWith(involvement: involvement));
-        expect(line.relationLabel, label, reason: involvement.name);
+        expect(line?.text, label, reason: involvement.name);
       }
 
       final helped = _line(
         unseen.copyWith(involvement: CandidateInvolvement.helpOffered),
       );
       final withTier = _line(unseen, tier: 'Suggested for transport');
-      expect(
-        (
-          helped.relationLabel,
-          withTier.relationLabel,
-          withTier.tierEvidenceLabel,
-        ),
-        (ru.forwardHelpOffered, _unreachableCopy[_viewerOnly], null),
-      );
+      expect(helped?.text, ru.forwardHelpOffered);
+      expect(withTier?.text, _unreachableCopy[_viewerOnly]);
     },
   );
 
@@ -380,17 +359,14 @@ void main() {
         ),
       );
       final withTier = _line(member, tier: 'Рекомендация');
+      expect(withServerReach?.text, ru.forwardReachSharedRequest('Переезд'));
       expect(
-        withServerReach.relationLabel,
-        ru.forwardReachSharedRequest('Переезд'),
+        paused?.text,
+        ru.forwardNotTakingUntil(
+          formatFutureCalendarDayShortLabel(ru, resumeOn, _today),
+        ),
       );
-      expect(
-        paused.presenceOrAvailabilityLine,
-        ru.availabilityPausedUntil(availabilityWhenLabel(ru, resumeOn, _today)),
-      );
-      expect(withTier.tierEvidenceLabel, 'Рекомендация');
-      expect(paused.relationLabel, isNull);
-      expect(withTier.relationLabel, isNull);
+      expect(withTier?.text, 'Рекомендация');
 
       final renderToday = availabilityTodayUtc();
       final renderResumeOn = renderToday.add(const Duration(days: 1));
@@ -403,8 +379,8 @@ void main() {
       await usePhoneSurface(tester);
       await _pumpPicker(tester, cubit);
 
-      final pauseCopy = ru.availabilityPausedUntil(
-        availabilityWhenLabel(ru, renderResumeOn, renderToday),
+      final pauseCopy = ru.forwardNotTakingUntil(
+        formatFutureCalendarDayShortLabel(ru, renderResumeOn, renderToday),
       );
       expect(_row(pausedProfile), findsOneWidget);
       expect(
@@ -415,53 +391,29 @@ void main() {
         findsOneWidget,
       );
       expect(_rowShows(pausedProfile, _bondCopy), isFalse);
-      expect(_rowShows(pausedProfile, ru.forwardFilterUnseen), isFalse);
       expect(tester.takeException(), isNull);
 
       // The control without a higher-priority explanation must show the bond.
-      expect(_line(member).relationLabel, _bondCopy);
+      expect(_line(member)?.text, _bondCopy);
     },
   );
 
   test(
     'Post members remain eligible for invitations regardless of visibility',
     () {
-      final reachLabels = {'Недоступен', ..._reachCopy.values};
-
-      List<String> visibleLabels(ForwardRecipientLine2 line) => [
-        if (!line.suppressed) ...[
-          ?line.relationLabel,
-          ?line.tierEvidenceLabel,
-          ?line.presenceOrAvailabilityLine,
-        ],
-      ];
-
       for (final profile in _unreachableCopy.keys) {
         final member = ForwardCandidate(
           profile: profile,
           isBudPostMember: true,
         );
-        final mutualMember = member.copyWith(
-          profile: profile.copyWith(score: 1, rScore: 1),
-        );
         expect(member.canForwardToOn(_today), isTrue);
-        final labels = visibleLabels(_line(member));
-        expect(
-          labels.where(reachLabels.contains),
-          isEmpty,
-          reason: profile.displayName,
-        );
-        expect(
-          labels,
-          visibleLabels(_line(mutualMember)),
-          reason: profile.displayName,
-        );
+        expect(_line(member), isNull, reason: profile.displayName);
       }
 
       expect(
         [
           for (final profile in _unreachableCopy.keys)
-            _line(ForwardCandidate(profile: profile)).relationLabel,
+            _line(ForwardCandidate(profile: profile))?.text,
         ],
         _unreachableCopy.values.toList(),
         reason:
@@ -491,7 +443,6 @@ void main() {
       expect(_row(_viewerOnly), findsOneWidget);
       expect(_row(_bond), findsOneWidget);
       expect(_rowShows(_bond, _bondCopy), isFalse);
-      expect(_rowShows(_bond, lookupL10n(_ru).forwardFilterUnseen), isFalse);
       expect(_rowShows(_viewerOnly, _unreachableCopy[_viewerOnly]!), isTrue);
     },
   );
@@ -576,7 +527,7 @@ void main() {
           profile: _line(
             ForwardCandidate(profile: profile),
             locale: _en,
-          ).relationLabel,
+          )?.text,
       };
       expect(labels.values.toSet(), hasLength(_reachCopy.length));
       expect(

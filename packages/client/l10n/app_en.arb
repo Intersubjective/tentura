@@ -3103,10 +3103,6 @@
       }
     }
   },
-  "forwardRecipientCapabilityMatchesNeed": "Matches this request’s stated needs",
-  "@forwardRecipientCapabilityMatchesNeed": {
-    "context": "ForwardRecipientRow capability chip (tooltip / accessibility)"
-  },
   "forwardRequestNotAllowed": "You can’t forward this Request.",
   "forwardPostNotAllowed": "You can’t forward this Post.",
   "forwardToCount": "Forward to {count}",
@@ -3123,38 +3119,37 @@
     "context": "ForwardBeaconScreen",
     "description": "Helper line under the disabled send button on a recipients step while nobody is picked (#720)."
   },
-  "forwardFilterUnseen": "Unseen",
-  "@forwardFilterUnseen": {
+  "forwardHelpOffered": "Already offered help",
+  "@forwardHelpOffered": {
     "context": "ForwardBeaconScreen"
   },
-  "forwardAlreadyForwarded": "Already forwarded by others",
-  "@forwardAlreadyForwarded": {
-    "context": "ForwardBeaconScreen"
-  },
-  "forwardedByMe": "Forwarded by you",
-  "@forwardedByMe": {
-    "context": "ForwardBeaconScreen"
-  },
-  "forwardedByMeWithNote": "Forwarded by you: {note}",
-  "@forwardedByMeWithNote": {
+  "forwardInChain": "In the chain",
+  "@forwardInChain": {
     "context": "ForwardBeaconScreen",
+    "description": "Recipient row: this person already sent or received the forwarded Request."
+  },
+  "forwardChainFromYouNotRead": "from you, not read",
+  "@forwardChainFromYouNotRead": {
+    "context": "ForwardBeaconScreen",
+    "description": "Follows forwardInChain after a dot."
+  },
+  "forwardChainFromYouRead": "from you, read",
+  "@forwardChainFromYouRead": {
+    "context": "ForwardBeaconScreen"
+  },
+  "forwardChainFromYouForwardedOn": "from you, forwarded on",
+  "@forwardChainFromYouForwardedOn": {
+    "context": "ForwardBeaconScreen"
+  },
+  "forwardNotTakingUntil": "Not taking requests until {when}",
+  "@forwardNotTakingUntil": {
+    "context": "ForwardBeaconScreen",
+    "description": "One-line recipient row caption; the card shows availabilityPausedUntil.",
     "placeholders": {
-      "note": {
+      "when": {
         "type": "String"
       }
     }
-  },
-  "forwardMyNoteViewMore": "View more",
-  "@forwardMyNoteViewMore": {
-    "context": "ForwardBeaconScreen"
-  },
-  "forwardMyNoteShowLess": "Show less",
-  "@forwardMyNoteShowLess": {
-    "context": "ForwardBeaconScreen"
-  },
-  "forwardHelpOffered": "Help offered",
-  "@forwardHelpOffered": {
-    "context": "ForwardBeaconScreen"
   },
   "forwardWithdrawn": "Withdrew commitment",
   "@forwardWithdrawn": {
@@ -4306,15 +4301,6 @@
   "forwardStatusNotYetSeen": "Not yet seen",
   "@forwardStatusNotYetSeen": {
     "description": "Read receipt label: recipient has not seen the forward yet"
-  },
-  "forwardStatusSeenAt": "Seen {time}",
-  "@forwardStatusSeenAt": {
-    "description": "Read receipt tooltip: recipient saw the forward at a relative time",
-    "placeholders": {
-      "time": {
-        "type": "String"
-      }
-    }
   },
   "dialogOfferHelpTitle": "Offer help on request",
   "@dialogOfferHelpTitle": {
@@ -5878,7 +5864,6 @@
   "capabilityTagTime": "Time",
   "capabilityTagContact": "Contact",
   "capabilityTagOther": "Other",
-  "forwardReasonPrompt": "Why are you forwarding to this person?",
   "capabilityCueForwardedFor": "Often forwarded for: {tags}",
   "@capabilityCueForwardedFor": {
     "placeholders": {
@@ -6146,7 +6131,6 @@
   "beaconLineageForwardSectionHelp": "Based only on your own past activity — not a ranking.",
   "beaconLineageAutoSelectHint": "Suggestions are pre-checked — uncheck any you don't want.",
   "beaconLineageClearSuggestions": "Clear suggestions",
-  "beaconLineageForwardBadge": "From a previous request",
   "beaconLineageSuggestedNoteHelper": "Suggested text — edit before sending",
   "lineageReasonHelpedBefore": "Helped in a previous related request",
   "lineageReasonReviewedHelpful": "You marked this person as helpful before",
@@ -6830,14 +6814,6 @@
   "@forwardCandidateMemberSinceShort": {
     "placeholders": {
       "date": {
-        "type": "String"
-      }
-    }
-  },
-  "forwardCandidateMatchesNamed": "Matches: {names}",
-  "@forwardCandidateMatchesNamed": {
-    "placeholders": {
-      "names": {
         "type": "String"
       }
     }
@@ -10377,10 +10353,6 @@
   "@forwardWiderNetworkExpanderHint": {
     "description": "Secondary line under the wider-network expander (#440 mn5y.4)."
   },
-  "forwardReachYouTrustThem": "You trust them",
-  "@forwardReachYouTrustThem": {
-    "description": "Forward picker row reason when the viewer trusts the candidate directly (#440)."
-  },
   "forwardReachVouchedByOne": "Vouched for by {name}",
   "@forwardReachVouchedByOne": {
     "description": "Via-connection reason with one named voucher (#440).",
@@ -10431,6 +10403,10 @@
   "personReachSubjectOnly": "You can't see this person",
   "personReachNeither": "You can't see each other",
   "personReachSharedContext": "In a Request together",
+  "@personReachSharedContext": {
+    "context": "ForwardBeaconScreen",
+    "description": "Recipient row: known only through a Request both take part in."
+  },
   "forwardPickerCandidateDetailsTooltip": "Details",
   "@forwardPickerCandidateDetailsTooltip": {
     "description": "Tooltip on the ⓘ control that opens forward candidate details (#440 mn5y.5)."

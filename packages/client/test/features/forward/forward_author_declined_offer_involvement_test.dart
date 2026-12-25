@@ -107,7 +107,7 @@ void main() {
     });
 
     String label(Locale locale) =>
-        forwardRecipientRelationLabel(lookupL10n(locale), candidate);
+        forwardRecipientChainStatus(lookupL10n(locale), candidate)!.status!;
 
     test('English says "Offer declined"', () {
       expect(label(const Locale('en')), 'Offer declined');

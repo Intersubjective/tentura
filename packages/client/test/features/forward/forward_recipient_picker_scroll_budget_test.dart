@@ -689,7 +689,6 @@ void main() {
                   ),
                 );
                 expect(row.isSelected, isTrue);
-                expect(row.showsPersonalNoteSlot, isTrue);
                 expect(row.onOpenPersonalNote, isNotNull);
               }
               position.jumpTo(startingOffset);

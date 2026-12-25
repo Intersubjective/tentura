@@ -1,19 +1,18 @@
-import 'package:flutter/widgets.dart';
+import 'package:flutter/foundation.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/person_visibility_state.dart';
-import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
-import 'package:tentura/ui/util/availability_line.dart';
-import 'package:tentura/ui/util/profile_presence_line.dart';
+import 'package:tentura/ui/util/calendar_day_display.dart';
 import 'package:tentura_root/domain/enums.dart';
 
 import '../../domain/entity/candidate_involvement.dart';
 import '../../domain/entity/forward_candidate.dart';
 import '../../domain/entity/forward_reach.dart';
+import '../widget/lineage_forward_section.dart' show lineageReasonLabel;
 import 'forward_reach_label.dart';
 
-/// D19 host inventory — every [ForwardRecipientRow] must pass one explicitly.
+/// D19 host inventory — every `ForwardRecipientRow` must pass one explicitly.
 enum ForwardRecipientRowHost {
   pickerStandard,
   pickerLineage,
@@ -21,271 +20,142 @@ enum ForwardRecipientRowHost {
   lineagePreview,
 }
 
-extension ForwardRecipientRowHostAvailability on ForwardRecipientRowHost {
-  bool get showsAvailability => this != ForwardRecipientRowHost.lineagePreview;
-}
-
-/// Computed line-2 slots for recipient rows (architecture §9.4).
-class ForwardRecipientLine2 {
-  const ForwardRecipientLine2({
-    this.tierEvidenceLabel,
-    this.tierEvidenceTone,
-    this.presenceOrAvailabilityLine,
-    this.presenceOrAvailabilityTone,
-    this.presenceOrAvailabilityUsesStatusText = false,
-    this.relationLabel,
-    this.relationTone,
-    this.forwardedByMeWithNote = false,
-    this.suppressed = false,
-    this.reachViaAvatars = const [],
+/// The one line under a recipient's name: a [status] in its [tone], then a
+/// muted [detail]. Either may be missing, never both.
+@immutable
+class ForwardRecipientCaption {
+  const ForwardRecipientCaption({
+    this.status,
+    this.tone = TenturaTone.neutral,
+    this.detail,
   });
 
-  final String? tierEvidenceLabel;
-  final TenturaTone? tierEvidenceTone;
-  final String? presenceOrAvailabilityLine;
-  final TenturaTone? presenceOrAvailabilityTone;
-  final bool presenceOrAvailabilityUsesStatusText;
-  final String? relationLabel;
-  final TenturaTone? relationTone;
-  final bool forwardedByMeWithNote;
-  final bool suppressed;
-  final List<Profile> reachViaAvatars;
+  final String? status;
+  final TenturaTone tone;
+  final String? detail;
+
+  String get text => [?status, ?detail].join(' · ');
 }
 
-bool forwardRecipientAlreadyIneligibleInvolvement(CandidateInvolvement i) =>
-    i == CandidateInvolvement.author ||
-    i == CandidateInvolvement.declined ||
-    i == CandidateInvolvement.helpOffered ||
-    i == CandidateInvolvement.withdrawn ||
-    i == CandidateInvolvement.offerDeclinedByAuthor ||
-    i == CandidateInvolvement.forwardedByMe;
-
-/// [isPost]: the forwarded beacon is a Post, so its author is the Post's
-/// author (#501).
-///
-/// [viewerIsAuthor]: the viewer wrote this Request. Someone who dismissed it
-/// stays out of the picker; its author is told where they can still ask
-/// them (#730: People › Invite, which carries the invitation).
-String forwardRecipientRelationLabel(
+/// Where [candidate] stands with the forwarded Request or Post, or null when
+/// they have nothing to do with it yet.
+ForwardRecipientCaption? forwardRecipientChainStatus(
   L10n l10n,
   ForwardCandidate candidate, {
   bool isPost = false,
-  bool viewerIsAuthor = false,
-}) {
-  return switch (candidate.involvement) {
-    CandidateInvolvement.declined =>
-      viewerIsAuthor && !isPost
-          ? l10n.forwardDeclinedUseInvite
-          : l10n.forwardDeclined,
-    CandidateInvolvement.author =>
-      isPost ? l10n.forwardAuthorPost : l10n.forwardAuthor,
-    CandidateInvolvement.forwardedByMe =>
-      candidate.myForwardNote != null && candidate.myForwardNote!.isNotEmpty
-          ? l10n.forwardedByMeWithNote(candidate.myForwardNote!)
-          : l10n.forwardedByMe,
-    CandidateInvolvement.forwarded => l10n.forwardAlreadyForwarded,
-    CandidateInvolvement.watching => l10n.forwardWatching,
-    CandidateInvolvement.helpOffered => l10n.forwardHelpOffered,
-    CandidateInvolvement.withdrawn => l10n.forwardWithdrawn,
-    CandidateInvolvement.offerDeclinedByAuthor =>
-      l10n.forwardOfferDeclinedByAuthor,
-    CandidateInvolvement.unseen => l10n.forwardFilterUnseen,
+}) => switch (candidate.involvement) {
+  CandidateInvolvement.unseen => null,
+  CandidateInvolvement.forwarded => ForwardRecipientCaption(
+    status: l10n.forwardInChain,
+    tone: TenturaTone.info,
+  ),
+  CandidateInvolvement.forwardedByMe => ForwardRecipientCaption(
+    status: l10n.forwardInChain,
+    tone: TenturaTone.info,
+    detail: candidate.hasOnwardChild
+        ? l10n.forwardChainFromYouForwardedOn
+        : candidate.recipientReadAt != null
+        ? l10n.forwardChainFromYouRead
+        : l10n.forwardChainFromYouNotRead,
+  ),
+  CandidateInvolvement.watching => ForwardRecipientCaption(
+    status: l10n.forwardWatching,
+    tone: TenturaTone.info,
+  ),
+  CandidateInvolvement.helpOffered => ForwardRecipientCaption(
+    status: l10n.forwardHelpOffered,
+    tone: TenturaTone.good,
+  ),
+  CandidateInvolvement.withdrawn => ForwardRecipientCaption(
+    status: l10n.forwardWithdrawn,
+  ),
+  CandidateInvolvement.offerDeclinedByAuthor => ForwardRecipientCaption(
+    status: l10n.forwardOfferDeclinedByAuthor,
+  ),
+  CandidateInvolvement.declined => ForwardRecipientCaption(
+    status: l10n.forwardDeclined,
+  ),
+  CandidateInvolvement.author => ForwardRecipientCaption(
+    status: isPost ? l10n.forwardAuthorPost : l10n.forwardAuthor,
+  ),
+};
+
+/// Through whom the viewer knows [candidate]; null for the viewer's own and
+/// distant connections, whose section already says so.
+String? forwardRecipientThroughLabel(L10n l10n, ForwardCandidate candidate) {
+  final reach = candidate.reach;
+  return switch (reach?.kind) {
+    ForwardReachKind.viaConnection when candidate.reachViaProfiles.isNotEmpty =>
+      forwardReachVouchedLabel(l10n, candidate),
+    ForwardReachKind.sharedRequest
+        when reach!.sharedRequest?.title.isNotEmpty ?? false =>
+      l10n.forwardReachSharedRequest(reach.sharedRequest!.title),
+    _
+        when !candidate.isBudPostMember &&
+            personVisibilityStateOf(candidate.profile) ==
+                PersonVisibilityState.sharedContext =>
+      l10n.personReachSharedContext,
+    _ => null,
   };
 }
 
-TenturaTone forwardRecipientRelationTone(
-  ForwardCandidate candidate, {
-  required DateTime todayUtc,
-}) {
-  if (candidate.involvement == CandidateInvolvement.unseen) {
-    return candidate.canForwardToOn(todayUtc)
-        ? TenturaTone.good
-        : TenturaTone.neutral;
-  }
-  return TenturaTone.warn;
-}
-
-bool _hostShowsForwardReachReason({
-  required ForwardRecipientRowHost host,
-  required ForwardCandidate candidate,
-}) {
-  if (candidate.reach == null) {
-    return false;
-  }
-  return switch (host) {
-    ForwardRecipientRowHost.pickerStandard ||
-    ForwardRecipientRowHost.pickerLineage => true,
-    _ => false,
-  };
-}
-
-String forwardReachReasonLabel(L10n l10n, ForwardCandidate candidate) {
-  final reach = candidate.reach!;
-  return switch (reach.kind) {
-    ForwardReachKind.direct => l10n.forwardReachYouTrustThem,
-    ForwardReachKind.viaConnection => forwardReachVouchedLabel(l10n, candidate),
-    ForwardReachKind.sharedRequest => l10n.forwardReachSharedRequest(
-      reach.sharedRequest?.title ?? '',
-    ),
-    ForwardReachKind.wider => l10n.forwardReachDistantConnection,
-  };
-}
-
-ForwardRecipientLine2? _forwardReachReasonLine2({
-  required ForwardCandidate candidate,
-  required ForwardRecipientRowHost host,
-  required L10n l10n,
-}) {
-  if (!_hostShowsForwardReachReason(host: host, candidate: candidate)) {
-    return null;
-  }
-
-  final label = forwardReachReasonLabel(l10n, candidate);
-  final reach = candidate.reach!;
-  if (reach.kind == ForwardReachKind.direct) {
-    return ForwardRecipientLine2(
-      relationLabel: label,
-      relationTone: TenturaTone.good,
-    );
-  }
-  if (reach.kind == ForwardReachKind.viaConnection) {
-    return ForwardRecipientLine2(
-      relationLabel: label,
-      relationTone: TenturaTone.info,
-      reachViaAvatars: candidate.reachViaProfiles,
-    );
-  }
-  return ForwardRecipientLine2(
-    relationLabel: label,
-    relationTone: reach.kind == ForwardReachKind.wider
-        ? TenturaTone.neutral
-        : TenturaTone.info,
-  );
-}
-
-ForwardRecipientLine2 computeForwardRecipientLine2({
+/// The first caption that applies: chain status, why the person cannot be
+/// picked, why they are suggested, through whom.
+ForwardRecipientCaption? forwardRecipientCaption({
   required ForwardCandidate candidate,
   required ForwardRecipientRowHost host,
   required DateTime todayUtc,
   required L10n l10n,
-  required Locale locale,
   String? tierEvidenceLabel,
   TenturaTone? tierEvidenceTone,
-  bool showPresenceLine = true,
   bool isPost = false,
-  bool viewerIsAuthor = false,
 }) {
-  if (forwardRecipientAlreadyIneligibleInvolvement(candidate.involvement)) {
-    return ForwardRecipientLine2(
-      relationLabel: forwardRecipientRelationLabel(
+  if (host == ForwardRecipientRowHost.lineagePreview) {
+    return ForwardRecipientCaption(
+      detail: lineageReasonLabel(
         l10n,
-        candidate,
-        isPost: isPost,
-        viewerIsAuthor: viewerIsAuthor,
+        candidate.lineageReasonCode ?? '',
+        arg: candidate.lineageReasonArg,
       ),
-      relationTone: TenturaTone.warn,
-      forwardedByMeWithNote:
-          candidate.involvement == CandidateInvolvement.forwardedByMe &&
-          (candidate.myForwardNote?.isNotEmpty ?? false),
     );
   }
 
-  final visibility = personVisibilityStateOf(candidate.profile);
+  final chain = forwardRecipientChainStatus(l10n, candidate, isPost: isPost);
+  if (chain != null) return chain;
+
   if (!candidate.isReachable) {
-    return ForwardRecipientLine2(
-      relationLabel: switch (visibility) {
-        PersonVisibilityState.viewerOnly => l10n.personReachViewerOnly,
-        PersonVisibilityState.subjectOnly => l10n.personReachSubjectOnly,
-        PersonVisibilityState.neither => l10n.personReachNeither,
-        PersonVisibilityState.mutual ||
-        PersonVisibilityState.sharedContext => null,
-      },
-      relationTone: TenturaTone.neutral,
-    );
+    final reason = switch (personVisibilityStateOf(candidate.profile)) {
+      PersonVisibilityState.viewerOnly => l10n.personReachViewerOnly,
+      PersonVisibilityState.subjectOnly => l10n.personReachSubjectOnly,
+      PersonVisibilityState.neither => l10n.personReachNeither,
+      PersonVisibilityState.mutual ||
+      PersonVisibilityState.sharedContext => null,
+    };
+    if (reason != null) return ForwardRecipientCaption(detail: reason);
   }
 
-  final reachLine = _forwardReachReasonLine2(
-    candidate: candidate,
-    host: host,
-    l10n: l10n,
-  );
-  if (reachLine != null) {
-    return reachLine;
-  }
-
-  // A paused person cannot be picked; say why even where a tier label or
-  // the suppressed exploration line would otherwise take the slot.
   final availability = candidate.profile.availability;
-  final availabilityView = host.showsAvailability
-      ? availability.effectiveOn(todayUtc)
-      : AvailabilityView.open;
-  if (availabilityView == AvailabilityView.paused) {
-    final resumeOn = availability.resumeOn;
-    assert(resumeOn != null, 'paused availability must carry resumeOn');
-    return ForwardRecipientLine2(
-      presenceOrAvailabilityLine: l10n.availabilityPausedUntil(
-        availabilityWhenLabel(l10n, resumeOn!, todayUtc),
+  if (availability.effectiveOn(todayUtc) == AvailabilityView.paused) {
+    return ForwardRecipientCaption(
+      detail: l10n.forwardNotTakingUntil(
+        formatFutureCalendarDayShortLabel(
+          l10n,
+          availability.resumeOn!,
+          todayUtc,
+        ),
       ),
-      presenceOrAvailabilityTone: TenturaTone.neutral,
-      presenceOrAvailabilityUsesStatusText: true,
     );
   }
 
   if (tierEvidenceLabel != null) {
-    return ForwardRecipientLine2(
-      tierEvidenceLabel: tierEvidenceLabel,
-      tierEvidenceTone: tierEvidenceTone ?? TenturaTone.info,
+    return ForwardRecipientCaption(
+      status: tierEvidenceLabel,
+      tone: tierEvidenceTone ?? TenturaTone.info,
     );
   }
 
-  if (!showPresenceLine) {
-    return const ForwardRecipientLine2(suppressed: true);
-  }
-
-  if (visibility == PersonVisibilityState.sharedContext) {
-    return ForwardRecipientLine2(
-      relationLabel: l10n.personReachSharedContext,
-      relationTone: TenturaTone.info,
-    );
-  }
-
-  final presence = profilePresenceDisplayLine(
-    l10n: l10n,
-    locale: locale,
-    status: candidate.profile.presenceStatus,
-    lastSeenAt: candidate.profile.presenceLastSeenAt,
-  );
-  final presenceHidden = presence.isEmpty;
-
-  final relationLabel = forwardRecipientRelationLabel(
-    l10n,
-    candidate,
-    isPost: isPost,
-    viewerIsAuthor: viewerIsAuthor,
-  );
-  final relationTone = forwardRecipientRelationTone(
-    candidate,
-    todayUtc: todayUtc,
-  );
-  if (availabilityView == AvailabilityView.limited) {
-    return ForwardRecipientLine2(
-      presenceOrAvailabilityLine: l10n.availabilityLimitedTitle,
-      presenceOrAvailabilityTone: TenturaTone.neutral,
-      presenceOrAvailabilityUsesStatusText: true,
-      relationLabel: relationLabel,
-      relationTone: relationTone,
-    );
-  }
-
-  final redundantUnseen =
-      !presenceHidden &&
-      candidate.involvement == CandidateInvolvement.unseen &&
-      relationTone == TenturaTone.good;
-  // Presence lives on the candidate details sheet (#440 mn5y.6).
-  return ForwardRecipientLine2(
-    relationLabel: redundantUnseen ? null : relationLabel,
-    relationTone: relationTone,
-  );
+  final through = forwardRecipientThroughLabel(l10n, candidate);
+  return through == null ? null : ForwardRecipientCaption(detail: through);
 }
 
 bool forwardRecipientCheckboxEnabled({

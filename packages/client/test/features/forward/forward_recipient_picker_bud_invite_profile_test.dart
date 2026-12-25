@@ -379,12 +379,7 @@ void main() {
       await _pump(tester);
       await _tapRow(tester, _anna.id);
 
-      expect(
-        find.byWidgetPredicate(
-          (w) => w is ForwardRecipientRow && w.onEditReasons != null,
-        ),
-        findsNothing,
-      );
+      expect(find.byIcon(Icons.label_outline), findsNothing);
     });
 
     testWidgets('ticking people never asks for attribution', (tester) async {
@@ -630,7 +625,7 @@ void main() {
       });
 
       testWidgets(
-        'rows keep the reach line, and reason editing only on a Request',
+        'rows keep the reach line',
         (tester) async {
           await pumpForward(tester, candidates: _threeMembers());
 
@@ -640,14 +635,6 @@ void main() {
               matching: find.textContaining('Viktor'),
             ),
             findsOneWidget,
-          );
-          expect(
-            find.byWidgetPredicate(
-              (w) => w is ForwardRecipientRow && w.onEditReasons != null,
-            ),
-            profile == ForwardTargetProfile.request
-                ? findsNWidgets(3)
-                : findsNothing,
           );
         },
       );

@@ -11,8 +11,12 @@ import 'package:tentura/env.dart';
 import 'package:tentura/features/beacon/data/repository/beacon_repository.dart';
 import 'package:tentura/features/forward/data/repository/forward_repository.dart';
 import 'package:tentura/features/forward/ui/bloc/forward_cubit.dart';
+import 'package:tentura/features/forward_candidate_context/data/repository/forward_candidate_context_repository.dart';
+import 'package:tentura/features/forward_candidate_context/domain/use_case/load_forward_candidate_context_case.dart';
+import 'package:tentura/features/invitation/data/repository/invitation_repository.dart';
 import 'package:tentura/features/people_tags/data/repository/people_tags_repository.dart';
 import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
+import 'package:tentura/features/forward/ui/widget/forward_recipient_row.dart';
 import 'package:tentura/ui/test_ids.dart';
 
 import '../../../support/fake_app_navigator.dart';
@@ -85,6 +89,9 @@ class ForwardScreenWire {
   /// Own tag name → member ids; the tag id is `T-<name>`.
   final tags = <String, List<String>>{};
 
+  /// Ids suggested from the viewer's similar past Requests.
+  final suggested = <String>[];
+
   /// Every request the page sent.
   final sent = <WireSent>[];
 
@@ -149,6 +156,46 @@ class ForwardScreenWire {
             field: involvement[field] ?? const <Object>[],
         },
       },
+      'BeaconFetchById' => {
+        '__typename': 'query_root',
+        'beacon_by_pk': {
+          ...forwardTransparencyWireResponses['BeaconFetchById']!['beacon_by_pk']
+              as Map<String, dynamic>,
+          if (suggested.isNotEmpty) 'lineage_parent_beacon_id': 'Bparent000001',
+        },
+      },
+      'BeaconLineageForwardSuggestions' => {
+        '__typename': 'query_root',
+        'beaconLineageForwardSuggestions': {
+          '__typename': 'v2_BeaconLineageForwardSuggestions',
+          'sourceBeaconId': 'Bparent000001',
+          'rootBeaconId': 'Bparent000001',
+          'suggestedNote': '',
+          'suggestions': [
+            for (final id in suggested)
+              {
+                '__typename': 'v2_LineageForwardSuggestion',
+                'userId': id,
+                'group': 'involved',
+                'reasonCode': 'lineageReasonHelpedBefore',
+                'reasonArg': null,
+                'autoSelect': false,
+              },
+          ],
+        },
+      },
+      'InvitationCreate' => {
+        '__typename': 'mutation_root',
+        'invitationCreate': {
+          '__typename': 'v2_Invitation',
+          'id': 'Iinvite000001',
+          'beacon_id': forwardRequestId,
+          'invited_id': null,
+          'addressee_name': request.variables['addresseeName'],
+          'created_at': '2026-10-20T12:00:00Z',
+          'updated_at': '2026-10-20T12:00:00Z',
+        },
+      },
       'PersonTags' => {
         '__typename': 'query_root',
         'personTags': [
@@ -189,12 +236,13 @@ class ForwardScreenWire {
     double textScale = 1,
     Set<String> initialTagIds = const {},
   }) async {
-    await tester.binding.setSurfaceSize(size);
+    // The view, not the surface: MediaQuery must see the phone too.
+    tester.view
+      ..physicalSize = size
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     tester.platformDispatcher.textScaleFactorTestValue = textScale;
-    addTearDown(() {
-      tester.platformDispatcher.clearTextScaleFactorTestValue();
-      return tester.binding.setSurfaceSize(null);
-    });
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     navigator = registerFakeAppNavigator();
     await withRemoteWire(
       const {},
@@ -210,8 +258,19 @@ class ForwardScreenWire {
           env: const Env(),
           logger: Logger('ForwardScreenWire'),
         );
-        GetIt.I.registerSingleton<PeopleTagsCase>(peopleTags);
+        final invitations = InvitationRepository(remote);
+        GetIt.I
+          ..registerSingleton<InvitationRepository>(invitations)
+          ..registerSingleton<PeopleTagsCase>(peopleTags)
+          ..registerSingleton<LoadForwardCandidateContextCase>(
+            LoadForwardCandidateContextCase(
+              ForwardCandidateContextRepository(remote),
+            ),
+          );
         addTearDown(() async {
+          await GetIt.I.unregister<LoadForwardCandidateContextCase>();
+          await GetIt.I.unregister<InvitationRepository>();
+          await invitations.dispose();
           await GetIt.I.unregister<PeopleTagsCase>();
           await peopleTags.dispose();
           await forwards.dispose();
@@ -242,6 +301,44 @@ class ForwardScreenWire {
       deferClose: addTearDown,
     );
   }
+}
+
+/// The recipient list itself, not a text field or menu that scrolls too.
+final forwardList = find
+    .descendant(
+      of: find.byType(CustomScrollView),
+      matching: find.byType(Scrollable),
+    )
+    .first;
+
+/// Scrolls the lazy list until [target] can be tapped.
+Future<void> revealInForwardList(WidgetTester tester, Finder target) async {
+  await tester.scrollUntilVisible(target, 100, scrollable: forwardList);
+  await tester.pumpAndSettle();
+}
+
+/// Everyone the list holds, top to bottom, wherever it is scrolled to.
+Future<List<String>> forwardListed(WidgetTester tester) async {
+  final position = tester.state<ScrollableState>(forwardList).position;
+  final start = position.pixels;
+  final ids = <String>{};
+  position.jumpTo(0);
+  while (true) {
+    await tester.pumpAndSettle();
+    ids.addAll([
+      for (final row in tester.widgetList<ForwardRecipientRow>(
+        find.byType(ForwardRecipientRow),
+      ))
+        row.candidate.id,
+    ]);
+    if (position.pixels >= position.maxScrollExtent) break;
+    position.jumpTo(
+      (position.pixels + 200).clamp(0, position.maxScrollExtent),
+    );
+  }
+  position.jumpTo(start);
+  await tester.pumpAndSettle();
+  return ids.toList();
 }
 
 Finder forwardRow(String id) =>

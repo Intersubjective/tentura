@@ -342,21 +342,12 @@ void main() {
           expect(
             find.descendant(
               of: find.byKey(TestIds.key(TestIds.forwardRecipient('sent'))),
-              matching: find.text(l10n.forwardedByMe),
+              matching: find.textContaining(l10n.forwardInChain),
             ),
             findsOneWidget,
           );
-          // The row's checkbox is a custom widget, not a Material Checkbox.
           for (final id in ['blocked', 'sent']) {
-            expect(
-              tester.getSemantics(_checkbox(id)),
-              isSemantics(
-                hasCheckedState: true,
-                isChecked: false,
-                hasEnabledState: true,
-                isEnabled: false,
-              ),
-            );
+            expect(_checkbox(id), findsNothing);
           }
 
           Color? nameColor(String id) => tester

@@ -12,10 +12,10 @@ void main() {
   const second = Profile(contactName: '  ', displayName: 'Борис');
   for (final (description, count, profiles, expected) in [
     (
-      'no vouchers means a distant connection',
+      'no vouchers says nothing: the section names the distance',
       0,
       const <Profile>[],
-      l10n.forwardReachDistantConnection,
+      null,
     ),
     (
       'one voucher names the contact alias',
@@ -51,7 +51,7 @@ void main() {
           via: profiles,
         ),
       );
-      expect(forwardReachReasonLabel(l10n, candidate), expected);
+      expect(forwardRecipientThroughLabel(l10n, candidate), expected);
     });
   }
 }

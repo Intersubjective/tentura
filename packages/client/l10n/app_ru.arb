@@ -2759,10 +2759,6 @@
       }
     }
   },
-  "forwardRecipientCapabilityMatchesNeed": "Совпадает с заявленными потребностями запроса",
-  "@forwardRecipientCapabilityMatchesNeed": {
-    "context": "ForwardRecipientRow capability chip (tooltip / accessibility)"
-  },
   "forwardRequestNotAllowed": "Вы не можете переслать этот запрос.",
   "forwardPostNotAllowed": "Вы не можете переслать этот пост.",
   "forwardToCount": "Переслать ({count})",
@@ -2778,38 +2774,37 @@
   "@selectRecipients": {
     "context": "ForwardBeaconScreen"
   },
-  "forwardFilterUnseen": "Не видели",
-  "@forwardFilterUnseen": {
+  "forwardHelpOffered": "Уже предложил(а) помощь",
+  "@forwardHelpOffered": {
     "context": "ForwardBeaconScreen"
   },
-  "forwardAlreadyForwarded": "Уже переслано другими",
-  "@forwardAlreadyForwarded": {
-    "context": "ForwardBeaconScreen"
-  },
-  "forwardedByMe": "Переслано вами",
-  "@forwardedByMe": {
-    "context": "ForwardBeaconScreen"
-  },
-  "forwardedByMeWithNote": "Переслано вами: {note}",
-  "@forwardedByMeWithNote": {
+  "forwardInChain": "В цепочке",
+  "@forwardInChain": {
     "context": "ForwardBeaconScreen",
+    "description": "Recipient row: this person already sent or received the forwarded Request."
+  },
+  "forwardChainFromYouNotRead": "от вас, не прочитано",
+  "@forwardChainFromYouNotRead": {
+    "context": "ForwardBeaconScreen",
+    "description": "Follows forwardInChain after a dot."
+  },
+  "forwardChainFromYouRead": "от вас, прочитано",
+  "@forwardChainFromYouRead": {
+    "context": "ForwardBeaconScreen"
+  },
+  "forwardChainFromYouForwardedOn": "от вас, переслано дальше",
+  "@forwardChainFromYouForwardedOn": {
+    "context": "ForwardBeaconScreen"
+  },
+  "forwardNotTakingUntil": "Не берёт запросы до {when}",
+  "@forwardNotTakingUntil": {
+    "context": "ForwardBeaconScreen",
+    "description": "One-line recipient row caption; the card shows availabilityPausedUntil.",
     "placeholders": {
-      "note": {
+      "when": {
         "type": "String"
       }
     }
-  },
-  "forwardMyNoteViewMore": "Ещё",
-  "@forwardMyNoteViewMore": {
-    "context": "ForwardBeaconScreen"
-  },
-  "forwardMyNoteShowLess": "Свернуть",
-  "@forwardMyNoteShowLess": {
-    "context": "ForwardBeaconScreen"
-  },
-  "forwardHelpOffered": "Предложили помощь",
-  "@forwardHelpOffered": {
-    "context": "ForwardBeaconScreen"
   },
   "forwardWithdrawn": "Отозвали обязательство",
   "@forwardWithdrawn": {
@@ -3841,15 +3836,6 @@
   "forwardStatusNotYetSeen": "Ещё не просмотрено",
   "@forwardStatusNotYetSeen": {
     "description": "Read receipt label: recipient has not seen the forward yet"
-  },
-  "forwardStatusSeenAt": "Просмотрено {time}",
-  "@forwardStatusSeenAt": {
-    "description": "Read receipt tooltip: recipient saw the forward at a relative time",
-    "placeholders": {
-      "time": {
-        "type": "String"
-      }
-    }
   },
   "dialogOfferHelpTitle": "Предложить помощь по запросу",
   "@dialogOfferHelpTitle": {
@@ -5091,7 +5077,6 @@
   "capabilityTagTime": "Время",
   "capabilityTagContact": "Контакт",
   "capabilityTagOther": "Другое",
-  "forwardReasonPrompt": "Почему вы пересылаете этому человеку?",
   "capabilityCueForwardedFor": "Часто пересылаю для: {tags}",
   "@capabilityCueForwardedFor": {
     "placeholders": {
@@ -5299,7 +5284,6 @@
   "beaconLineageForwardSectionHelp": "Только на основе вашей собственной прошлой активности — не рейтинг.",
   "beaconLineageAutoSelectHint": "Предложения отмечены заранее — снимите отметку с ненужных.",
   "beaconLineageClearSuggestions": "Очистить предложения",
-  "beaconLineageForwardBadge": "Из прошлого запроса",
   "beaconLineageSuggestedNoteHelper": "Предложенный текст — отредактируйте перед отправкой",
   "lineageReasonHelpedBefore": "Помогал в похожем прошлом запросе",
   "lineageReasonReviewedHelpful": "Вы отмечали этого человека как полезного",
@@ -5828,7 +5812,6 @@
   "forwardCandidateDistantSteps": "Далеко: 3+ шага",
   "forwardCandidateNoDirectVouch": "Никто из ваших доверенных не ручается за них напрямую.",
   "forwardCandidateMemberSinceShort": "В сообществе с {date}",
-  "forwardCandidateMatchesNamed": "Совпадает: {names}",
   "forwardCandidateFindingPath": "Ищем путь в вашей сети…",
   "forwardCandidateLongPathTitle": "Дальняя связь",
   "forwardCandidateContextUnavailable": "Сведения о связи недоступны",
@@ -6813,7 +6796,6 @@
   "forwardSectionWiderNetwork": "Широкая сеть",
   "forwardWiderNetworkMorePeople": "{count, plural, one{Ещё {count} человек в широкой сети} few{Ещё {count} человека в широкой сети} many{Ещё {count} человек в широкой сети} other{Ещё {count} человека в широкой сети}}",
   "forwardWiderNetworkExpanderHint": "Вы не знаете их лично.",
-  "forwardReachYouTrustThem": "Вы им доверяете",
   "forwardReachVouchedByOne": "За них поручился {name}",
   "forwardReachVouchedByTwo": "За них поручились {first} и {second}",
   "forwardReachVouchedByOneAndOthers": "За них поручился {name} и ещё {others}",
@@ -6823,6 +6805,10 @@
   "personReachSubjectOnly": "Вы не видите этого человека",
   "personReachNeither": "Вы не видите друг друга",
   "personReachSharedContext": "Вместе в запросе",
+  "@personReachSharedContext": {
+    "context": "ForwardBeaconScreen",
+    "description": "Recipient row: known only through a Request both take part in."
+  },
   "forwardPickerCandidateDetailsTooltip": "Подробнее",
   "beaconPublishWithoutSendingDiscoverableHint": "Его могут найти в «Поле» те, кто видит вас. Напрямую его никто не получит, пока вы его не отправите.",
   "beaconPublishWithoutSendingHiddenHint": "Не виден в «Поле»: его увидят только те, кому его отправят или перешлют.",

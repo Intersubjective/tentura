@@ -149,7 +149,7 @@ void main() {
         const locale = Locale('ru');
         final candidate = await _candidateFromWire(tester);
         final l10n = lookupL10n(locale);
-        final copy = forwardRecipientRelationLabel(l10n, candidate);
+        final copy = forwardRecipientChainStatus(l10n, candidate)!.status!;
         expect(copy, isNot(l10n.forwardWithdrawn));
         expect(copy, isNot('Offer declined'), reason: 'untranslated');
 

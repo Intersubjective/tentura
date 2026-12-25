@@ -21,7 +21,6 @@ import 'package:tentura/features/forward/data/repository/forward_repository.dart
 import 'package:tentura/features/forward/domain/entity/lineage_suggestion_group.dart';
 import 'package:tentura/features/forward/domain/use_case/forward_case.dart';
 import 'package:tentura/features/forward/domain/entity/forward_candidate.dart';
-import 'package:tentura/features/forward/domain/forward_draft_policy.dart';
 import 'package:tentura/features/forward/ui/model/forward_recipient_row_host.dart';
 import 'package:tentura/features/forward/ui/bloc/forward_state.dart';
 import 'package:tentura/features/forward/ui/widget/forward_recipient_row.dart';
@@ -57,8 +56,6 @@ ForwardCandidate _candidate({
   Availability availability = const Availability(),
   bool reachable = true,
   UserPresenceStatus? presenceStatus,
-  DateTime? presenceLastSeenAt,
-  String? myForwardNote,
 }) => ForwardCandidate(
   profile: Profile(
     id: id,
@@ -66,31 +63,23 @@ ForwardCandidate _candidate({
     score: reachable ? 10 : 0,
     rScore: reachable ? 1 : 0,
     presenceStatus: presenceStatus,
-    presenceLastSeenAt: presenceLastSeenAt,
     availability: availability,
   ),
   involvement: involvement,
-  myForwardNote: myForwardNote,
 );
 
-ForwardRecipientLine2 _line({
+ForwardRecipientCaption? _line({
   required ForwardCandidate candidate,
   ForwardRecipientRowHost host = ForwardRecipientRowHost.pickerStandard,
   String? tierEvidenceLabel,
-  bool showPresenceLine = true,
   DateTime? todayUtc,
-}) {
-  final l10n = lookupL10n(const Locale('en'));
-  return computeForwardRecipientLine2(
-    candidate: candidate,
-    host: host,
-    todayUtc: todayUtc ?? _todayUtc,
-    l10n: l10n,
-    locale: const Locale('en'),
-    tierEvidenceLabel: tierEvidenceLabel,
-    showPresenceLine: showPresenceLine,
-  );
-}
+}) => forwardRecipientCaption(
+  candidate: candidate,
+  host: host,
+  todayUtc: todayUtc ?? _todayUtc,
+  l10n: lookupL10n(const Locale('en')),
+  tierEvidenceLabel: tierEvidenceLabel,
+);
 
 Future<void> _pumpRecipientRow(
   WidgetTester tester, {
@@ -98,7 +87,6 @@ Future<void> _pumpRecipientRow(
   required bool isSelected,
   required VoidCallback? onToggle,
   VoidCallback? onOpenDetails,
-  VoidCallback? onEditReasons,
   DateTime? todayUtc,
   ForwardRecipientRowHost host = ForwardRecipientRowHost.pickerStandard,
 }) async {
@@ -117,7 +105,6 @@ Future<void> _pumpRecipientRow(
             isSelected: isSelected,
             onToggle: onToggle,
             onOpenDetails: onOpenDetails,
-            onEditReasons: onEditReasons,
             todayUtc: todayUtc ?? _todayUtc,
           ),
         ),
@@ -153,9 +140,7 @@ void main() {
         candidate: candidate,
         host: ForwardRecipientRowHost.lineagePreview,
       );
-      expect(line.presenceOrAvailabilityUsesStatusText, isFalse);
-      expect(line.presenceOrAvailabilityLine, isNull);
-      expect(line.relationLabel, isNotNull);
+      expect(line?.text, isNot(contains('Not taking requests')));
     });
 
     test('host inventory is exactly the hosts that render rows (#453)', () {
@@ -181,31 +166,33 @@ void main() {
           ),
           host: host,
         );
-        expect(line.presenceOrAvailabilityUsesStatusText, isTrue);
-        expect(
-          line.presenceOrAvailabilityLine,
-          contains('Not taking new requests until'),
-        );
-        expect(line.relationLabel, isNull);
+        expect(line?.text, startsWith('Not taking requests until'));
       });
     }
   });
 
   group('row precedence', () {
-    test('tier evidence replaces full line', () {
+    test('tier evidence stands alone', () {
       final line = _line(
         candidate: _candidate(id: 'u'),
         tierEvidenceLabel: 'Band evidence',
       );
-      expect(line.tierEvidenceLabel, 'Band evidence');
-      expect(line.relationLabel, isNull);
-      expect(line.presenceOrAvailabilityLine, isNull);
+      expect(line?.text, 'Band evidence');
     });
 
-    test('hidden presence suppresses presence but keeps relation', () {
-      final line = _line(candidate: _candidate(id: 'u'));
-      expect(line.presenceOrAvailabilityLine, isNull);
-      expect(line.relationLabel, isNotNull);
+    test('an available direct contact has no caption', () {
+      expect(_line(candidate: _candidate(id: 'u')), isNull);
+      expect(
+        _line(
+          candidate: _candidate(
+            id: 'u',
+            presenceStatus: UserPresenceStatus.online,
+            availability: const Availability(isLimited: true),
+          ),
+        ),
+        isNull,
+        reason: 'presence and "limited" belong to the person card',
+      );
     });
 
     test('not reachable wins over pause', () {
@@ -216,11 +203,41 @@ void main() {
           availability: Availability(resumeOn: _resumeOn),
         ),
       );
-      expect(
-        line.relationLabel,
-        lookupL10n(const Locale('en')).personReachNeither,
+      expect(line?.text, lookupL10n(const Locale('en')).personReachNeither);
+    });
+
+    test('the viewer’s own forward reports how far it got', () {
+      const sent = ForwardCandidate(
+        profile: Profile(id: 'u', displayName: 'U', score: 1, rScore: 1),
+        involvement: CandidateInvolvement.forwardedByMe,
       );
-      expect(line.presenceOrAvailabilityLine, isNull);
+      expect(
+        _line(candidate: sent)?.text,
+        'In the chain · from you, not read',
+      );
+      expect(
+        _line(candidate: sent.copyWith(recipientReadAt: _todayUtc))?.text,
+        'In the chain · from you, read',
+      );
+      expect(
+        _line(
+          candidate: sent.copyWith(
+            recipientReadAt: _todayUtc,
+            hasOnwardChild: true,
+          ),
+        )?.text,
+        'In the chain · from you, forwarded on',
+      );
+    });
+
+    test('a forward from someone else is just "in the chain"', () {
+      final line = _line(
+        candidate: _candidate(
+          id: 'u',
+          involvement: CandidateInvolvement.forwarded,
+        ),
+      );
+      expect(line?.text, 'In the chain');
     });
 
     test('author label wins over pause', () {
@@ -232,10 +249,9 @@ void main() {
         ),
       );
       expect(
-        line.relationLabel,
+        line?.status,
         lookupL10n(const Locale('en')).forwardAuthor,
       );
-      expect(line.presenceOrAvailabilityLine, isNull);
     });
 
     test('declined label wins over pause', () {
@@ -247,7 +263,7 @@ void main() {
         ),
       );
       expect(
-        line.relationLabel,
+        line?.status,
         lookupL10n(const Locale('en')).forwardDeclined,
       );
     });
@@ -261,7 +277,7 @@ void main() {
         ),
       );
       expect(
-        line.relationLabel,
+        line?.status,
         lookupL10n(const Locale('en')).forwardHelpOffered,
       );
     });
@@ -275,7 +291,7 @@ void main() {
         ),
       );
       expect(
-        line.relationLabel,
+        line?.status,
         lookupL10n(const Locale('en')).forwardWithdrawn,
       );
     });
@@ -289,32 +305,9 @@ void main() {
         ),
       );
       expect(
-        line.relationLabel,
-        lookupL10n(const Locale('en')).forwardedByMe,
+        line?.status,
+        lookupL10n(const Locale('en')).forwardInChain,
       );
-    });
-
-    test('limited replaces presence and keeps relation', () {
-      final line = _line(
-        candidate: _candidate(
-          id: 'u',
-          presenceStatus: UserPresenceStatus.online,
-          availability: const Availability(isLimited: true),
-        ),
-      );
-      expect(
-        line.presenceOrAvailabilityLine,
-        lookupL10n(const Locale('en')).availabilityLimitedTitle,
-      );
-      expect(line.relationLabel, isNotNull);
-    });
-
-    test('showPresenceLine false suppresses line (band exploration)', () {
-      final line = _line(
-        candidate: _candidate(id: 'u'),
-        showPresenceLine: false,
-      );
-      expect(line.suppressed, isTrue);
     });
   });
 
@@ -371,23 +364,6 @@ void main() {
     );
     final dayBeforeResume = DateTime.utc(2026, 8, 13);
 
-    test('relation tone uses injected todayUtc on resume boundary', () {
-      expect(
-        forwardRecipientRelationTone(
-          boundaryCandidate,
-          todayUtc: dayBeforeResume,
-        ),
-        TenturaTone.neutral,
-      );
-      expect(
-        forwardRecipientRelationTone(
-          boundaryCandidate,
-          todayUtc: _resumeBoundary,
-        ),
-        TenturaTone.good,
-      );
-    });
-
     test('checkbox policy flips on resume day without using process clock', () {
       expect(
         forwardRecipientCheckboxEnabled(
@@ -412,22 +388,12 @@ void main() {
         candidate: boundaryCandidate,
         todayUtc: dayBeforeResume,
       );
-      expect(
-        pausedLine.presenceOrAvailabilityLine,
-        contains('Not taking new requests until'),
-      );
-      expect(pausedLine.relationLabel, isNull);
+      expect(pausedLine?.text, startsWith('Not taking requests until'));
 
-      final resumedLine = _line(
-        candidate: boundaryCandidate,
-        todayUtc: _resumeBoundary,
-      );
       expect(
-        resumedLine.presenceOrAvailabilityLine,
-        isNot(contains('Not taking new requests until')),
+        _line(candidate: boundaryCandidate, todayUtc: _resumeBoundary),
+        isNull,
       );
-      expect(resumedLine.relationLabel, isNotNull);
-      expect(resumedLine.relationTone, TenturaTone.good);
     });
   });
 
@@ -482,26 +448,6 @@ void main() {
       expect(taps, 1);
     });
 
-    testWidgets('trailing reason control is independent', (tester) async {
-      var toggles = 0;
-      var opens = 0;
-      var edits = 0;
-      await _pumpRecipientRow(
-        tester,
-        candidate: _candidate(id: 'available-user'),
-        isSelected: true,
-        onToggle: () => toggles++,
-        onOpenDetails: () => opens++,
-        onEditReasons: () => edits++,
-      );
-
-      await tester.tap(find.byIcon(Icons.label_outline));
-      await tester.pump();
-      expect(edits, 1);
-      expect(toggles, 0);
-      expect(opens, 0);
-    });
-
     testWidgets('unselected paused row tap invokes no callback', (
       tester,
     ) async {
@@ -524,10 +470,9 @@ void main() {
       expect(taps, 0);
     });
 
-    testWidgets('unselected paused checkbox tap invokes no callback', (
+    testWidgets('an unselected paused person has no checkbox at all', (
       tester,
     ) async {
-      var taps = 0;
       await _pumpRecipientRow(
         tester,
         candidate: _candidate(
@@ -535,38 +480,14 @@ void main() {
           availability: Availability(resumeOn: _resumeOn),
         ),
         isSelected: false,
-        onToggle: () => taps++,
+        onToggle: () {},
       );
 
-      await _tapRowCheckbox(tester, pausedId);
-      await tester.pump();
-
-      expect(taps, 0);
+      expect(
+        find.byKey(TestIds.key(TestIds.forwardRecipientCheckbox(pausedId))),
+        findsNothing,
+      );
     });
-
-    testWidgets(
-      'disabled checkbox tap does not open details',
-      (tester) async {
-        var taps = 0;
-        var opens = 0;
-        await _pumpRecipientRow(
-          tester,
-          candidate: _candidate(
-            id: pausedId,
-            availability: Availability(resumeOn: _resumeOn),
-          ),
-          isSelected: false,
-          onToggle: () => taps++,
-          onOpenDetails: () => opens++,
-        );
-
-        await _tapRowCheckbox(tester, pausedId);
-        await tester.pump();
-
-        expect(taps, 0);
-        expect(opens, 0);
-      },
-    );
 
     testWidgets(
       'enabled checkbox tap toggles without opening details',
@@ -586,30 +507,6 @@ void main() {
 
         expect(taps, 1);
         expect(opens, 0);
-      },
-    );
-
-    testWidgets(
-      'pickerBand identity tap opens details without toggling',
-      (tester) async {
-        var taps = 0;
-        var opens = 0;
-        await _pumpRecipientRow(
-          tester,
-          host: ForwardRecipientRowHost.pickerBand,
-          candidate: _candidate(id: 'available-user'),
-          isSelected: false,
-          onToggle: () => taps++,
-          onOpenDetails: () => opens++,
-        );
-
-        await tester.tap(
-          find.byKey(TestIds.key(TestIds.forwardRecipient('available-user'))),
-        );
-        await tester.pump();
-
-        expect(taps, 0);
-        expect(opens, 1);
       },
     );
   });
@@ -724,76 +621,10 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(
-        find.textContaining('Not taking new requests until'),
+        find.textContaining('Not taking requests until'),
         findsOneWidget,
       );
     });
-
-    for (final band in [
-      (name: 'tier label', tier: 'Band evidence', presence: true),
-      (name: 'exploration', tier: null, presence: false),
-    ]) {
-      testWidgets('pickerBand ${band.name}: paused row says why, disabled', (
-        tester,
-      ) async {
-        await tester.pumpWidget(
-          MaterialApp(
-            locale: const Locale('en'),
-            localizationsDelegates: L10n.localizationsDelegates,
-            supportedLocales: L10n.supportedLocales,
-            theme: TenturaTheme.light(),
-            home: BlocProvider<ProfileCubit>.value(
-              value: _MockProfileCubit(),
-              child: Scaffold(
-                body: Column(
-                  children: [
-                    ForwardRecipientRow(
-                      host: ForwardRecipientRowHost.pickerBand,
-                      candidate: _candidate(
-                        id: 'Paused User',
-                        availability: Availability(resumeOn: _resumeOn),
-                      ),
-                      isSelected: false,
-                      onToggle: () {},
-                      tierEvidenceLabel: band.tier,
-                      showPresenceLine: band.presence,
-                      todayUtc: _todayUtc,
-                    ),
-                    ForwardRecipientRow(
-                      host: ForwardRecipientRowHost.pickerBand,
-                      candidate: _candidate(id: 'Open User'),
-                      isSelected: false,
-                      onToggle: () {},
-                      tierEvidenceLabel: band.tier,
-                      showPresenceLine: band.presence,
-                      todayUtc: _todayUtc,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        );
-        await tester.pumpAndSettle();
-        expect(
-          find.textContaining('Not taking new requests until'),
-          findsOneWidget,
-        );
-        final paused = tester.widget<InkWell>(
-          find
-              .descendant(
-                of: find.byKey(
-                  TestIds.key(
-                    TestIds.forwardRecipientCheckbox('Paused User'),
-                  ),
-                ),
-                matching: find.byType(InkWell),
-              )
-              .first,
-        );
-        expect(paused.onTap, isNull);
-      });
-    }
 
     testWidgets('lineagePreview hides availability', (tester) async {
       await tester.pumpWidget(
@@ -821,7 +652,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(
-        find.textContaining('Not taking new requests until'),
+        find.textContaining('Not taking requests until'),
         findsNothing,
       );
     });
@@ -884,136 +715,25 @@ void main() {
     });
   });
 
-  group('D14 cancel chrome', () {
-    ForwardCandidate _forwardedCandidate({
-      bool hasOnwardChild = false,
-      bool recipientDeclined = false,
-    }) => ForwardCandidate(
-      profile: const Profile(id: 'sent-user', displayName: 'Sent User'),
+  group('the viewer’s own forward can be edited or cancelled', () {
+    const sent = ForwardCandidate(
+      profile: Profile(id: 'sent-user', displayName: 'Sent User'),
       involvement: CandidateInvolvement.forwardedByMe,
       forwardEdgeId: 'edge-1',
-      hasOnwardChild: hasOnwardChild,
-      recipientDeclined: recipientDeclined,
     );
 
-    testWidgets('cancel icon shown when forward edge is cancellable', (
-      tester,
-    ) async {
-      final candidate = _forwardedCandidate();
+    test('only until the recipient acted on it', () {
+      expect(sent.canManageMyForward, isTrue);
+      expect(sent.copyWith(forwardEdgeId: null).canManageMyForward, isFalse);
+      expect(sent.copyWith(hasOnwardChild: true).canManageMyForward, isFalse);
       expect(
-        forwardEdgeIsCancellable(
-          recipientReadAt: candidate.recipientReadAt,
-          hasOnwardChild: candidate.hasOnwardChild,
-          recipientHasActiveHelpOffer: candidate.recipientHasActiveHelpOffer,
-          recipientDeclined: candidate.recipientDeclined,
-        ),
-        isTrue,
-      );
-
-      await tester.pumpWidget(
-        MaterialApp(
-          locale: const Locale('en'),
-          localizationsDelegates: L10n.localizationsDelegates,
-          supportedLocales: L10n.supportedLocales,
-          theme: TenturaTheme.light(),
-          home: BlocProvider<ProfileCubit>.value(
-            value: _MockProfileCubit(),
-            child: Scaffold(
-              body: ForwardRecipientRow(
-                host: ForwardRecipientRowHost.pickerStandard,
-                candidate: candidate,
-                isSelected: false,
-                onToggle: () {},
-                onCancelForward: () {},
-                todayUtc: _todayUtc,
-              ),
-            ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.byTooltip('Cancel forward'), findsOneWidget);
-    });
-
-    testWidgets('cancel icon hidden when hasOnwardChild blocks cancel', (
-      tester,
-    ) async {
-      final candidate = _forwardedCandidate(hasOnwardChild: true);
-      expect(
-        forwardEdgeIsCancellable(
-          recipientReadAt: candidate.recipientReadAt,
-          hasOnwardChild: candidate.hasOnwardChild,
-          recipientHasActiveHelpOffer: candidate.recipientHasActiveHelpOffer,
-          recipientDeclined: candidate.recipientDeclined,
-        ),
+        sent.copyWith(recipientDeclined: true).canManageMyForward,
         isFalse,
       );
-
-      await tester.pumpWidget(
-        MaterialApp(
-          locale: const Locale('en'),
-          localizationsDelegates: L10n.localizationsDelegates,
-          supportedLocales: L10n.supportedLocales,
-          theme: TenturaTheme.light(),
-          home: BlocProvider<ProfileCubit>.value(
-            value: _MockProfileCubit(),
-            child: Scaffold(
-              body: ForwardRecipientRow(
-                host: ForwardRecipientRowHost.pickerStandard,
-                candidate: candidate,
-                isSelected: false,
-                onToggle: () {},
-                onCancelForward: null,
-                todayUtc: _todayUtc,
-              ),
-            ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.byTooltip('Cancel forward'), findsNothing);
-    });
-
-    testWidgets('cancel icon hidden when recipientDeclined blocks cancel', (
-      tester,
-    ) async {
-      final candidate = _forwardedCandidate(recipientDeclined: true);
       expect(
-        forwardEdgeIsCancellable(
-          recipientReadAt: candidate.recipientReadAt,
-          hasOnwardChild: candidate.hasOnwardChild,
-          recipientHasActiveHelpOffer: candidate.recipientHasActiveHelpOffer,
-          recipientDeclined: candidate.recipientDeclined,
-        ),
+        sent.copyWith(recipientReadAt: _todayUtc).canManageMyForward,
         isFalse,
       );
-
-      await tester.pumpWidget(
-        MaterialApp(
-          locale: const Locale('en'),
-          localizationsDelegates: L10n.localizationsDelegates,
-          supportedLocales: L10n.supportedLocales,
-          theme: TenturaTheme.light(),
-          home: BlocProvider<ProfileCubit>.value(
-            value: _MockProfileCubit(),
-            child: Scaffold(
-              body: ForwardRecipientRow(
-                host: ForwardRecipientRowHost.pickerStandard,
-                candidate: candidate,
-                isSelected: false,
-                onToggle: () {},
-                onCancelForward: null,
-                todayUtc: _todayUtc,
-              ),
-            ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.byTooltip('Cancel forward'), findsNothing);
     });
   });
 }

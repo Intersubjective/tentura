@@ -5,6 +5,7 @@ import 'package:tentura/domain/entity/person_visibility_state.dart'
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/util/availability_presets.dart';
 
+import '../forward_draft_policy.dart';
 import 'candidate_involvement.dart';
 import 'forward_reach.dart';
 import 'lineage_suggestion_group.dart';
@@ -56,6 +57,17 @@ abstract class ForwardCandidate with _$ForwardCandidate {
       involvement != CandidateInvolvement.offerDeclinedByAuthor;
 
   bool get canForwardTo => canForwardToOn(availabilityTodayUtc());
+
+  /// The viewer's own forward to this person can still be edited or cancelled.
+  bool get canManageMyForward =>
+      forwardEdgeId != null &&
+      involvement == CandidateInvolvement.forwardedByMe &&
+      forwardEdgeIsCancellable(
+        recipientReadAt: recipientReadAt,
+        hasOnwardChild: hasOnwardChild,
+        recipientHasActiveHelpOffer: recipientHasActiveHelpOffer,
+        recipientDeclined: recipientDeclined,
+      );
 
   bool get isUnseen => involvement == CandidateInvolvement.unseen;
 

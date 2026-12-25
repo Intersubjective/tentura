@@ -7,7 +7,6 @@ import 'package:tentura/domain/capability/capability_tag.dart';
 import 'package:tentura/domain/capability/forward_band_row.dart';
 import 'package:tentura/domain/capability/projection_tier.dart';
 import 'package:tentura/domain/capability/tag_projection.dart';
-import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/features/forward/domain/entity/forward_candidate.dart';
 import 'package:tentura/features/forward_candidate_context/ui/widget/forward_candidate_context_sheet.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
@@ -26,8 +25,6 @@ class ForwardBandStrip extends StatelessWidget {
     required this.candidates,
     required this.selectedIds,
     required this.onToggle,
-    required this.onEditReasons,
-    required this.recipientReasons,
     required this.recipientNoteControllers,
     required this.onRecipientNoteChanged,
     required this.showsPersonalNotes,
@@ -35,7 +32,6 @@ class ForwardBandStrip extends StatelessWidget {
     required this.onOpenPersonalNote,
     required this.onPersonalNoteCollapsed,
     required this.perRecipientNotes,
-    this.beacon,
     this.recipientNoteHint,
     super.key,
   });
@@ -44,8 +40,6 @@ class ForwardBandStrip extends StatelessWidget {
   final List<ForwardCandidate> candidates;
   final Set<String> selectedIds;
   final void Function(String userId) onToggle;
-  final void Function(String userId) onEditReasons;
-  final Map<String, List<String>> recipientReasons;
   final Map<String, TextEditingController> recipientNoteControllers;
   final void Function(String userId, String text) onRecipientNoteChanged;
   final bool showsPersonalNotes;
@@ -53,7 +47,6 @@ class ForwardBandStrip extends StatelessWidget {
   final void Function(String userId) onOpenPersonalNote;
   final VoidCallback onPersonalNoteCollapsed;
   final Map<String, String> perRecipientNotes;
-  final Beacon? beacon;
 
   /// Optional hint for the per-recipient note field (author step overrides).
   final String? recipientNoteHint;
@@ -110,7 +103,6 @@ class ForwardBandStrip extends StatelessWidget {
     final l10n = L10n.of(context)!;
     final tt = context.tt;
     final theme = Theme.of(context);
-    final needs = beacon?.needs ?? const {};
     final evidenceRows = band.where((row) => !row.isExploration).toList();
     final explorationRows = band.where((row) => row.isExploration).toList();
 
@@ -146,7 +138,6 @@ class ForwardBandStrip extends StatelessWidget {
             ForwardRecipientRow(
               host: ForwardRecipientRowHost.pickerBand,
               candidate: candidate,
-              requiredCapabilitySlugs: needs,
               isSelected: isSelected,
               onToggle: () => onToggle(candidate.id),
               onOpenDetails: () => unawaited(
@@ -157,17 +148,13 @@ class ForwardBandStrip extends StatelessWidget {
                   relevanceLabel: tierLabel,
                 ),
               ),
-              reasonSlugs: recipientReasons[candidate.id] ?? const [],
-              onEditReasons: () => onEditReasons(candidate.id),
               tierEvidenceLabel: tierLabel,
               tierEvidenceTone: row.rowTier == null
                   ? null
                   : tierEvidenceTone(row.rowTier!),
-              showPresenceLine: !exploration,
-              showsPersonalNoteSlot: showsPersonalNotes,
               personalNotePreview: perRecipientNotes[candidate.id],
               isPersonalNoteExpanded: expandedId == candidate.id,
-              onOpenPersonalNote: isSelected
+              onOpenPersonalNote: showsPersonalNotes && isSelected
                   ? () => onOpenPersonalNote(candidate.id)
                   : null,
             ),

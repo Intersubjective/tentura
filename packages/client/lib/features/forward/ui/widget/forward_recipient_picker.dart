@@ -2,18 +2,15 @@ import 'dart:async';
 
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
-import 'package:logging/logging.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/beacon_kind.dart';
-import 'package:tentura/domain/port/capability_repository_port.dart';
 import 'package:tentura/features/beacon_create/ui/bloc/beacon_create_cubit.dart';
 import 'package:tentura/features/context/ui/bloc/context_cubit.dart';
 import 'package:tentura/features/constellation/domain/port/constellation_repository_port.dart';
-import 'package:tentura/features/capability/ui/widget/capability_chip_set.dart';
 import 'package:tentura/features/forward/domain/entity/forward_candidate.dart';
 import 'package:tentura/features/forward/domain/entity/forward_reach.dart';
 import 'package:tentura/features/forward/domain/invite_new_person_enabled.dart';
@@ -49,8 +46,6 @@ import 'forward_scope_links.dart';
 import 'forward_tag_picker.dart';
 import 'forward_beacon_subtitle.dart';
 import 'lineage_forward_section.dart';
-
-final _logger = Logger('ForwardRecipientPicker');
 
 /// Shared recipient picker body for the forward route and beacon-create tab.
 class ForwardRecipientPicker extends StatefulWidget {
@@ -272,16 +267,6 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
     }
   }
 
-  bool _forwardEdgeActionsEnabled(ForwardCandidate candidate) {
-    return candidate.forwardEdgeId != null &&
-        forwardEdgeIsCancellable(
-          recipientReadAt: candidate.recipientReadAt,
-          hasOnwardChild: candidate.hasOnwardChild,
-          recipientHasActiveHelpOffer: candidate.recipientHasActiveHelpOffer,
-          recipientDeclined: candidate.recipientDeclined,
-        );
-  }
-
   Future<void> _handleForwardPressed(BuildContext context) async {
     final cubit = context.read<ForwardCubit>();
     final uncovered = uncoveredRecipientIds(
@@ -379,102 +364,6 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
     _searchController.dispose();
     unawaited(_invitation?.close());
     super.dispose();
-  }
-
-  Future<void> _editReasons(
-    BuildContext context,
-    ForwardCubit cubit,
-    String recipientId,
-    List<String> currentSlugs,
-  ) async {
-    final l10n = L10n.of(context)!;
-    final baseline = Set<String>.from(currentSlugs);
-    var selected = Set<String>.from(currentSlugs);
-
-    var existingSlugs = <String>{};
-    try {
-      final cues = await GetIt.I<CapabilityRepositoryPort>().fetchCues(
-        recipientId,
-      );
-      existingSlugs = cues.viewerVisible.map((c) => c.slug).toSet();
-    } catch (e, st) {
-      _logger.warning('fetchCues failed', e, st);
-    }
-
-    if (!context.mounted) return;
-
-    await showTenturaAdaptiveSheet<void>(
-      context: context,
-      showDragHandle: false,
-      builder: (_) => UnfocusSheetBody(
-        child: StatefulBuilder(
-          builder: (ctx, setModalState) {
-            final modalTt = ctx.tt;
-            final isDirty =
-                selected.length != baseline.length ||
-                !selected.containsAll(baseline);
-            return TenturaSheetDismissGuard(
-              isDirty: isDirty,
-              child: DraggableScrollableSheet(
-                expand: false,
-                initialChildSize: 0.7,
-                minChildSize: 0.4,
-                maxChildSize: 0.95,
-                builder: (_, scrollController) => Column(
-                  children: [
-                    Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        modalTt.screenHPadding,
-                        modalTt.screenHPadding,
-                        modalTt.screenHPadding,
-                        modalTt.rowGap,
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              l10n.forwardReasonPrompt,
-                              style: TenturaText.title(modalTt.text),
-                            ),
-                          ),
-                          FilledButton(
-                            onPressed: () {
-                              cubit.setRecipientReasons(
-                                recipientId,
-                                selected.toList(),
-                              );
-                              Navigator.of(ctx).pop();
-                            },
-                            child: Text(l10n.buttonSave),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Expanded(
-                      child: ListView(
-                        controller: scrollController,
-                        padding: EdgeInsets.only(
-                          left: modalTt.screenHPadding,
-                          right: modalTt.screenHPadding,
-                          bottom: modalTt.sectionGap,
-                        ),
-                        children: [
-                          CapabilityChipSet(
-                            selectedSlugs: selected,
-                            automaticSlugs: existingSlugs,
-                            onChanged: (s) => setModalState(() => selected = s),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        ),
-      ),
-    );
   }
 
   Future<void> _inviteNewPerson(BuildContext context) async {
@@ -992,19 +881,14 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
                                         prev.band != next.band ||
                                         prev.selectedIds != next.selectedIds ||
                                         prev.perRecipientNotes !=
-                                            next.perRecipientNotes ||
-                                        prev.recipientReasons !=
-                                            next.recipientReasons,
+                                            next.perRecipientNotes,
                                     builder: (context, bandState) =>
                                         ForwardBandStrip(
                                           band: bandState.band,
                                           candidates: bandState.candidates,
                                           selectedIds: bandState.selectedIds,
-                                          beacon: beacon,
                                           recipientNoteHint:
                                               widget.recipientNoteHint,
-                                          recipientReasons:
-                                              bandState.recipientReasons,
                                           recipientNoteControllers:
                                               _recipientNoteControllers,
                                           onRecipientNoteChanged:
@@ -1023,16 +907,6 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
                                               bandState.perRecipientNotes,
                                           onToggle: (userId) =>
                                               _toggle(cubit, userId),
-                                          onEditReasons: (userId) => unawaited(
-                                            _editReasons(
-                                              context,
-                                              cubit,
-                                              userId,
-                                              bandState
-                                                      .recipientReasons[userId] ??
-                                                  const [],
-                                            ),
-                                          ),
                                         ),
                                   ),
                                 ),
@@ -1125,7 +999,6 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
                                       cubit: cubit,
                                       state: state,
                                       lineage: lineage,
-                                      beacon: beacon,
                                     ),
                                   ),
                                 ),
@@ -1177,7 +1050,6 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
                                             context: context,
                                             cubit: cubit,
                                             state: state,
-                                            beacon: beacon,
                                             slot: slot,
                                           ),
                                       ],
@@ -1261,9 +1133,6 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
     required ForwardState state,
     required ForwardCandidate candidate,
     required ForwardRecipientRowHost host,
-    required Beacon? beacon,
-    VoidCallback? onEditForward,
-    VoidCallback? onCancelForward,
     VoidCallback? onBuild,
   }) {
     final profile = _profile(state);
@@ -1272,9 +1141,7 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
       key: ValueKey('forward-picker-entry-$id'),
       candidate: candidate,
       host: host,
-      beacon: beacon,
       profile: profile,
-      viewerIsAuthor: state.viewerIsAuthor,
       expandedPersonalNoteRecipientId: _expandedPersonalNoteRecipientId,
       onToggle: () => _toggle(cubit, id),
       onOpenDetails: () => unawaited(
@@ -1283,20 +1150,9 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
           forwardCubit: cubit,
           candidate: candidate,
           isPost: _isPost(state),
+          onEditForward: () => _startEditForward(cubit, id),
         ),
       ),
-      onEditReasons: !profile.showsReasons
-          ? null
-          : () => unawaited(
-              _editReasons(
-                context,
-                cubit,
-                id,
-                state.recipientReasons[id] ?? const [],
-              ),
-            ),
-      onEditForward: onEditForward,
-      onCancelForward: onCancelForward,
       onOpenPersonalNote: () => _expandedPersonalNoteRecipientId.value = id,
       onPersonalNoteCollapsed: _collapseExpandedPersonalNote,
       recipientNoteController: null,
@@ -1311,12 +1167,20 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
     );
   }
 
+  void _startEditForward(ForwardCubit cubit, String id) {
+    final candidate = cubit.state.candidates
+        .where((c) => c.id == id)
+        .firstOrNull;
+    if (candidate == null) return;
+    _editNoteController.text = candidate.myForwardNote ?? '';
+    cubit.startEditForward(id);
+  }
+
   List<Widget> _buildLineageList({
     required BuildContext context,
     required ForwardCubit cubit,
     required ForwardState state,
     required List<ForwardCandidate> lineage,
-    required Beacon? beacon,
   }) {
     final children = <Widget>[
       buildLineageForwardSection(
@@ -1331,7 +1195,6 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
           state: state,
           candidate: lineage[i],
           host: ForwardRecipientRowHost.pickerLineage,
-          beacon: beacon,
         ),
       ],
       const TenturaHairlineDivider(),
@@ -1536,7 +1399,6 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
     required BuildContext context,
     required ForwardCubit cubit,
     required ForwardState state,
-    required Beacon? beacon,
     required _RecipientListSlot slot,
   }) {
     final tt = context.tt;
@@ -1578,16 +1440,6 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
         state: state,
         candidate: candidate,
         host: ForwardRecipientRowHost.pickerStandard,
-        beacon: beacon,
-        onEditForward: _forwardEdgeActionsEnabled(candidate)
-            ? () {
-                _editNoteController.text = candidate.myForwardNote ?? '';
-                cubit.startEditForward(candidate.id);
-              }
-            : null,
-        onCancelForward: _forwardEdgeActionsEnabled(candidate)
-            ? () => unawaited(cubit.cancelForward(candidate.id))
-            : null,
       ),
     };
   }
