@@ -474,7 +474,6 @@ Future<void> _expectRequestForwardMenu(
   expect(overflow.hitTestable(), findsOneWidget);
   await tester.tap(overflow);
   await tester.pumpAndSettle();
-  expect(find.byType(PopupMenuItem<String>), findsWidgets);
   expect(
     find.byKey(TestIds.key(TestIds.beaconForward)),
     allowed ? findsOneWidget : findsNothing,

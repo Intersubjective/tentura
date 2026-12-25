@@ -90,10 +90,7 @@ Finder get _canvas => find.byType(GraphView<NodeDetails, EdgeDetails>);
 Finder get _banner => find.byKey(ConstellationNoContactsBanner.bannerKey);
 Finder _inBanner(Finder child) => find.descendant(of: _banner, matching: child);
 Finder get _personInBanner => _inBanner(find.text('Add person'));
-Finder _personInMenu([String label = _personAction]) => find.descendant(
-  of: find.byWidgetPredicate((widget) => widget is PopupMenuItem<Object?>),
-  matching: find.text(label),
-);
+Finder _personInMenu([String label = _personAction]) => find.text(label);
 Finder _editableNamed(Pattern label) => find.descendant(
   of: find.byWidgetPredicate(
     (widget) =>

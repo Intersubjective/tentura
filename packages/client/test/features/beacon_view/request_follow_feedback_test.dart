@@ -23,6 +23,7 @@ import 'package:tentura/ui/test_ids.dart';
 
 import '../../support/graphql_round_trip_server.dart';
 import '../../support/phone_surface.dart';
+import '../../support/popup_menu_geometry.dart';
 import '../../support/test_realtime_sync.dart';
 import '../../support/typography_expectations.dart';
 import 'beacon_view_screen_harness.dart';
@@ -230,10 +231,7 @@ void main() {
               }
               final subtitle = find.text(guidance!, findRichText: true);
               final tooltip = find.byTooltip(guidance);
-              final row = find.ancestor(
-                of: follow,
-                matching: find.byType(PopupMenuItem<String>),
-              );
+              final row = overflowMenuRowFor(l10n.actionWatch);
               final rowSubtitle = find.descendant(of: row, matching: subtitle);
               if (rowSubtitle.evaluate().isNotEmpty) {
                 expect(rowSubtitle, findsOneWidget);

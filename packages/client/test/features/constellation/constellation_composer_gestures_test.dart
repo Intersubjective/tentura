@@ -272,8 +272,12 @@ void main() {
 
   Future<void> startViaSecondaryTap(WidgetTester tester) async {
     await secondaryTapAt(tester, canvas(tester).topLeft + emptyLocal(tester));
-    await tester.tap(find.byKey(_kindMenuRequest));
-    await tester.pump();
+    await tester.pumpAndSettle();
+    final request = find.byKey(_kindMenuRequest);
+    await tester.ensureVisible(request);
+    await tester.pumpAndSettle();
+    await tester.tap(request);
+    await tester.pumpAndSettle();
   }
 
   for (final longPress in [false, true]) {

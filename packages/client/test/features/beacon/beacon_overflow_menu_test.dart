@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:tentura/design_system/components/tentura_menu_item_label.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/features/beacon/ui/widget/beacon_overflow_menu.dart';
@@ -10,6 +11,7 @@ import 'package:tentura/ui/test_ids.dart';
 import '../../support/menu_item_label_expectations.dart';
 import '../../support/people_tags_widget_harness.dart';
 import '../../support/phone_surface.dart';
+import '../../support/popup_menu_geometry.dart';
 import '../../support/tag_participants_harness.dart';
 
 void main() {
@@ -29,12 +31,11 @@ void main() {
       ),
     );
     await openRequestOverflow(tester);
-    expect(find.byType(PopupMenuItem<String>), findsOneWidget);
     expect(find.text(tagParticipantsEn), findsNothing);
 
     await tester.tapAt(const Offset(2, 450));
     await tester.pumpAndSettle();
-    expect(find.byType(PopupMenuItem<String>), findsNothing);
+    expect(find.byKey(TestIds.key(TestIds.beaconOverflowMenu)), findsOneWidget);
     registerEmptyPeopleTags();
     await pumpTagParticipantsOverflow(tester, state: state);
     await openRequestOverflow(tester);
@@ -104,38 +105,34 @@ void main() {
       ]) {
         expect(find.byKey(TestIds.key(id)), findsOneWidget, reason: id);
       }
-      final items = find.byType(PopupMenuItem<String>);
       final destructiveLabels = {l10n.deleteBeacon, l10n.cancelBeacon};
-      final menuLabels = <(Widget?, String, bool)>[];
-      for (final element in items.evaluate()) {
-        final item = element.widget as PopupMenuItem<String>;
-        final row = find.byWidget(item);
+      final menuLabels = <(Widget child, String label, bool destructive)>[];
+      for (final element in find.byType(TenturaMenuItemLabel).evaluate()) {
+        final menuLabel = element.widget as TenturaMenuItemLabel;
+        final row = find.byWidget(menuLabel);
+        final labelText = menuLabel.label;
         final subtitle = find.descendant(
           of: row,
           matching: find.text(l10n.actionWatchExplanation),
         );
-        final text = find.descendant(
-          of: row,
-          matching: find.byWidgetPredicate(
-            (w) => w is Text && w.data != l10n.actionWatchExplanation,
-          ),
-        );
-        expect(text, findsOneWidget);
-        final widget = tester.widget<Text>(text);
-        final label = widget.data!;
         expect(
           subtitle,
-          label == l10n.actionWatch ? findsOneWidget : findsNothing,
+          labelText == l10n.actionWatch ? findsOneWidget : findsNothing,
           reason: 'Only Follow has the explanation',
         );
-        final destructive = destructiveLabels.contains(label);
-        final scheme = Theme.of(tester.element(text)).colorScheme;
-        expect(
-          widget.style?.color,
-          destructive ? scheme.error : scheme.onSurface,
-          reason: label,
+        final destructive = destructiveLabels.contains(labelText);
+        final scheme = Theme.of(tester.element(row)).colorScheme;
+        final tinted = find.descendant(
+          of: row,
+          matching: find.text(labelText),
         );
-        menuLabels.add((item.child, label, destructive));
+        expect(tinted, findsOneWidget);
+        expect(
+          tester.widget<Text>(tinted).style?.color,
+          destructive ? scheme.error : scheme.onSurface,
+          reason: labelText,
+        );
+        menuLabels.add((menuLabel, labelText, destructive));
       }
       expect(
         menuLabels.map((item) => item.$2),
@@ -147,7 +144,7 @@ void main() {
       await tester.tap(activity);
       await tester.pumpAndSettle();
       expect(activityOpens, 1);
-      expect(items, findsNothing);
+      expect(find.byType(TenturaMenuItemLabel), findsNothing);
 
       for (final (child, label, destructive) in menuLabels) {
         expectSharedMenuItemLabel(

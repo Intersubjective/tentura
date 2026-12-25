@@ -70,6 +70,7 @@ void main() {
     WidgetTester tester, {
     Profile profile = _peer,
     bool? peopleTagsEnabled,
+    Size surface = const Size(400, 800),
   }) async {
     final screenCubit = ScreenCubit.local();
     addTearDown(screenCubit.close);
@@ -80,7 +81,7 @@ void main() {
         localizationsDelegates: L10n.localizationsDelegates,
         supportedLocales: L10n.supportedLocales,
         home: MediaQuery(
-          data: const MediaQueryData(size: Size(400, 800)),
+          data: MediaQueryData(size: surface),
           child: TenturaResponsiveScope(
             child: MultiBlocProvider(
               providers: [
@@ -180,10 +181,10 @@ void main() {
       testWidgets('a People card $label opens tagging at the pointer', (
         tester,
       ) async {
-        const surface = Size(800, 600);
+        const surface = Size(1440, 900);
         await tester.binding.setSurfaceSize(surface);
         addTearDown(() => tester.binding.setSurfaceSize(null));
-        await pumpCard(tester, peopleTagsEnabled: true);
+        await pumpCard(tester, peopleTagsEnabled: true, surface: surface);
 
         final bounds = tester.getRect(find.byType(NetworkPersonCard));
         final pointer = Offset(surface.width / 2 + 60, bounds.center.dy);

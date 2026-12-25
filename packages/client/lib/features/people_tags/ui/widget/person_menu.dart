@@ -14,12 +14,14 @@ List<PopupMenuEntry<void>> personMenuEntries(
   BuildContext context, {
   required String personId,
   List<PopupMenuEntry<void>> leading = const [],
+  List<PopupMenuEntry<void>> trailing = const [],
 }) => [
   ...leading,
   PopupMenuItem<void>(
     onTap: () => unawaited(showAddToTagSheet(context, personId: personId)),
     child: Text(L10n.of(context)!.peopleTagsAddToTag),
   ),
+  ...trailing,
 ];
 
 /// The visible overflow button of a person's row; opens the person menu.
@@ -27,6 +29,7 @@ class PersonMenuButton extends StatelessWidget {
   const PersonMenuButton({
     required this.personId,
     this.leading = const [],
+    this.trailing = const [],
     super.key,
   });
 
@@ -34,10 +37,22 @@ class PersonMenuButton extends StatelessWidget {
 
   final List<PopupMenuEntry<void>> leading;
 
+  final List<PopupMenuEntry<void>> trailing;
+
   @override
-  Widget build(BuildContext context) => PopupMenuButton<void>(
-    itemBuilder: (_) =>
-        personMenuEntries(context, personId: personId, leading: leading),
+  Widget build(BuildContext context) => IconButton(
+    icon: const Icon(Icons.more_vert),
+    onPressed: () async {
+      await showAnchoredPopupMenu<void>(
+        anchorContext: context,
+        items: personMenuEntries(
+          context,
+          personId: personId,
+          leading: leading,
+          trailing: trailing,
+        ),
+      );
+    },
   );
 }
 
@@ -66,11 +81,16 @@ class PersonMenuGestures extends StatelessWidget {
     PointerDeviceKind.stylus,
   };
 
-  void _showMenuAt(BuildContext context, Offset globalPosition) {
+  void _showMenuAt(
+    BuildContext context,
+    Offset globalPosition, {
+    PointerDeviceKind? pointerDeviceKind,
+  }) {
     unawaited(
       showPointerPopupMenu<void>(
         context: context,
         globalPosition: globalPosition,
+        pointerDeviceKind: pointerDeviceKind,
         items: personMenuEntries(context, personId: personId, leading: leading),
       ),
     );
@@ -87,18 +107,22 @@ class PersonMenuGestures extends StatelessWidget {
               () => LongPressGestureRecognizer(
                 supportedDevices: _touchOrStylus,
               ),
-              (r) =>
-                  r
-                    ..onLongPressStart = (details) =>
-                        _showMenuAt(context, details.globalPosition),
+              (r) => r
+                ..onLongPressStart = (details) => _showMenuAt(
+                  context,
+                  details.globalPosition,
+                  pointerDeviceKind: PointerDeviceKind.touch,
+                ),
             ),
         TapGestureRecognizer:
             GestureRecognizerFactoryWithHandlers<TapGestureRecognizer>(
               TapGestureRecognizer.new,
-              (r) =>
-                  r
-                    ..onSecondaryTapUp = (details) =>
-                        _showMenuAt(context, details.globalPosition),
+              (r) => r
+                ..onSecondaryTapUp = (details) => _showMenuAt(
+                  context,
+                  details.globalPosition,
+                  pointerDeviceKind: details.kind,
+                ),
             ),
       },
       child: child,

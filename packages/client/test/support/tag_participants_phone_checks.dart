@@ -8,6 +8,7 @@ import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.da
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import 'fake_people_tags_repository.dart';
+import 'popup_menu_geometry.dart';
 import 'tag_participants_harness.dart';
 
 final longNamedHelpers = [
@@ -150,10 +151,7 @@ Future<void> checkTagParticipantsPhone(WidgetTester tester) async {
     await openRequestOverflow(tester);
     final label = find.text(tagParticipantsRu);
     expect(label, findsOneWidget);
-    final menuItem = find.ancestor(
-      of: label,
-      matching: find.byType(PopupMenuItem<String>),
-    );
+    final menuItem = overflowMenuRowFor(tagParticipantsRu);
     await tester.ensureVisible(menuItem);
     await tester.pumpAndSettle();
     expect(tester.getSize(menuItem).height, greaterThanOrEqualTo(48));
