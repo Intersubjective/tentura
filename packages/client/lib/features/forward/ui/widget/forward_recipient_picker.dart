@@ -1295,10 +1295,16 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
       if (!mounted) return;
       final rowContext = _postBudRevealRowKey.currentContext;
       if (rowContext == null) return;
-      Scrollable.ensureVisible(
-        rowContext,
-        duration: Duration.zero,
-        alignment: 0,
+      final renderObject = rowContext.findRenderObject();
+      if (renderObject is! RenderBox || !renderObject.hasSize) return;
+      final viewport = RenderAbstractViewport.maybeOf(renderObject);
+      if (viewport == null) return;
+      final reveal = viewport.getOffsetToReveal(renderObject, 0);
+      final position = Scrollable.of(rowContext).position;
+      final overflow = reveal.rect.bottom - position.viewportDimension;
+      if (overflow <= 0) return;
+      position.jumpTo(
+        (position.pixels + overflow).clamp(0.0, position.maxScrollExtent),
       );
     });
   }
