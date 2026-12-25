@@ -293,7 +293,11 @@ final class ClosureFinalizeCase extends UseCaseBase
     }
 
     await _settlement.completeForwardHelped(beaconId: beaconId, epoch: epoch);
-    await _receipts.finalized(beaconId, epoch);
+    await _receipts.finalized(
+      beaconId,
+      epoch,
+      actorUserId: closedByAuthor ? authorId : null,
+    );
     _publisher.nudge();
   }
 

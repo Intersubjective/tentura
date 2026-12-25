@@ -154,7 +154,7 @@ WHERE r.account_id = @owner AND o.event_type = 'inviteAccepted'
   );
 
   test('final closure receipts retain the closing transaction time', () async {
-    final f = await AttentionFixture.create(fixture());
+    final f = await AttentionFixture.create(fixture(), asHelper: true);
     await f.offer();
     await f.admit();
     final start = await delayedWrite(
@@ -167,10 +167,10 @@ WHERE r.account_id = @owner AND o.event_type = 'inviteAccepted'
     final rows = await f.api.oauth.query(
       '''
 SELECT created_at, id FROM public.notification_outbox
-WHERE account_id = @owner AND beacon_id = @request
+WHERE account_id = @peer AND beacon_id = @request
   AND presentation_payload->>'eventType' = 'closureFinalized'
 ''',
-      {'owner': f.owner, 'request': f.request},
+      {'peer': f.peer, 'request': f.request},
     );
     expect(rows.single.first, start);
     await expectDelivered(f, rows.single.last, 'closureFinalized');

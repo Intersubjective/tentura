@@ -1,7 +1,9 @@
 abstract interface class ClosureReceiptsPort {
   Future<void> opened(String beaconId, int epoch);
 
-  Future<void> finalized(String beaconId, int epoch);
+  /// [actorUserId] is whoever closed the Request, and is not told about it;
+  /// null when it closed on its own.
+  Future<void> finalized(String beaconId, int epoch, {String? actorUserId});
 
   Future<void> cancelled(String beaconId, int epoch);
 }
@@ -15,7 +17,11 @@ class NoopClosureReceipts implements ClosureReceiptsPort {
   Future<void> opened(String beaconId, int epoch) async {}
 
   @override
-  Future<void> finalized(String beaconId, int epoch) async {}
+  Future<void> finalized(
+    String beaconId,
+    int epoch, {
+    String? actorUserId,
+  }) async {}
 
   @override
   Future<void> cancelled(String beaconId, int epoch) async {}

@@ -196,7 +196,8 @@ WHERE o.beacon_id = '$_beacon'
     );
 
     final receipts = await rows('''
-SELECT account_id, requires_action, cleared_at IS NULL, settlement_kind
+SELECT account_id, source_event_key, requires_action, cleared_at IS NULL,
+       settlement_kind
 FROM public.notification_outbox
 WHERE beacon_id = '$_beacon'
   AND source_event_key LIKE 'closure_finalized:%' ORDER BY account_id
@@ -204,9 +205,16 @@ WHERE beacon_id = '$_beacon'
     expect(
       receipts,
       unorderedEquals([
-        for (final id in [_author, ..._helpers.take(2)])
-          [id, false, true, null],
+        for (final id in _helpers.take(2))
+          [
+            id,
+            'closure_finalized:$_beacon:${epoch.epoch}:$id',
+            false,
+            true,
+            null,
+          ],
       ]),
+      reason: 'The author closed the Request, so only the helpers are told',
     );
     expect(
       await rows('''
