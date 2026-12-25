@@ -85,6 +85,29 @@ double measureTightTextWidth({
   return painter.size.width;
 }
 
+/// A message body laid out to more lines than this is folded …
+const int kRoomMessageFoldAboveLines = 12;
+
+/// … to this many.
+const int kRoomMessageFoldedLines = 8;
+
+/// Whether [bodySpan] is long enough to fold at [maxWidth].
+bool isLongRoomMessageBody({
+  required InlineSpan bodySpan,
+  required double maxWidth,
+  required TextDirection textDirection,
+  required TextScaler textScaler,
+}) {
+  final painter = TextPainter(
+    text: bodySpan,
+    textDirection: textDirection,
+    textScaler: textScaler,
+  )..layout(maxWidth: maxWidth);
+  final lines = painter.computeLineMetrics().length;
+  painter.dispose();
+  return lines > kRoomMessageFoldAboveLines;
+}
+
 /// Tight width for body text with trailing metadata reserve on the last line.
 ///
 /// [WidgetSpan] cannot be measured without a widget tree, so reserve width is

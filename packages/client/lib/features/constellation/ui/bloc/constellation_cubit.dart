@@ -3994,8 +3994,12 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     fitWholeField(insets: insets);
   }
 
+  /// Whether the camera has been framed on the Field; before that its scale
+  /// says nothing about what the viewer will see.
+  bool get hasFramedField => _fieldInitialFrameCompleted;
+
   @visibleForTesting
-  bool get fieldInitialFrameCompletedForTest => _fieldInitialFrameCompleted;
+  bool get fieldInitialFrameCompletedForTest => hasFramedField;
 
   @visibleForTesting
   int get fieldPeerCountAtLastProgrammaticFrameForTest =>

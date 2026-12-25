@@ -8,6 +8,8 @@ import 'package:tentura/domain/entity/room_poll_data.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/self_aware_profile_avatar.dart';
 
+import 'room_poll_rating_bar.dart';
+
 class RoomPollCard extends StatefulWidget {
   const RoomPollCard({
     required this.poll,
@@ -42,13 +44,12 @@ class RoomPollCard extends StatefulWidget {
 class _RoomPollCardState extends State<RoomPollCard> {
   static const _kVoterAvatarSize = 18.0;
   static const _kMaxShownVoterAvatars = 8;
-  static const _kRangeScores = [1, 2, 3, 4, 5];
 
   // For multiple: currently selected variant IDs (pending submit)
   late Set<String> _pendingMultiple;
 
-  // For range: score per variant (null = not yet set)
-  late Map<String, int> _pendingRange;
+  // Overrides only: a null override clears a previously submitted score.
+  final _pendingRange = <String, int?>{};
 
   // Whether we're showing the edit view again after revote
   bool _revoting = false;
@@ -57,7 +58,6 @@ class _RoomPollCardState extends State<RoomPollCard> {
   void initState() {
     super.initState();
     _pendingMultiple = widget.poll.myVariantIds.toSet();
-    _pendingRange = {};
   }
 
   bool get _isReadOnly => widget.isClosed || widget.onVote == null;
@@ -137,66 +137,94 @@ class _RoomPollCardState extends State<RoomPollCard> {
     ),
   );
 
+  int? _originalRating(RoomPollVariant variant) =>
+      _revoting ? variant.myScore : null;
+
+  void _editRating(RoomPollVariant variant, int? score) {
+    setState(() {
+      if (score == _originalRating(variant)) {
+        _pendingRange.remove(variant.id);
+      } else {
+        _pendingRange[variant.id] = score;
+      }
+    });
+  }
+
+  void _submitRatings() {
+    final changes = _pendingRange.entries.toList();
+    setState(() {
+      _pendingRange.clear();
+      _revoting = false;
+    });
+    for (final change in changes) {
+      widget.onVote?.call([change.key], score: change.value ?? 0);
+    }
+  }
+
   Widget _buildRangeUnvoted(
     BuildContext context,
     ThemeData theme,
     RoomPollVariant v,
   ) {
-    final score = _pendingRange[v.id];
-    return Padding(
-      padding: EdgeInsets.symmetric(vertical: context.tt.tightGap),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(v.description, style: theme.textTheme.bodyMedium),
+    final score = _pendingRange.containsKey(v.id)
+        ? _pendingRange[v.id]
+        : _originalRating(v);
+    final l10n = L10n.of(context)!;
+    final captionStyle = theme.textTheme.labelMedium?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(v.description, style: theme.textTheme.bodyMedium),
+            ),
+            if (widget.isAuthor)
+              Flexible(
+                child: Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: context.tt.tightGap * 2,
+                  children: _buildResultLabels(
+                    context,
+                    theme,
+                    v,
+                    inline: false,
+                  ),
+                ),
               ),
-              if (widget.isAuthor) ...[
-                ..._buildResultLabels(context, theme, v),
-                if (score != null) SizedBox(width: context.tt.tightGap * 2),
-              ],
-              if (score != null)
-                Container(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: context.tt.iconTextGap,
-                    vertical: context.tt.tightGap,
-                  ),
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.primaryContainer,
-                    borderRadius: BorderRadius.circular(TenturaRadii.avatar),
-                  ),
-                  child: Text(
-                    '$score',
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: theme.colorScheme.onPrimaryContainer,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-            ],
-          ),
-          SizedBox(height: context.tt.iconTextGap),
-          // Flutter Web's mobile semantics for Slider can create empty
-          // full-screen hit-test nodes that swallow taps on the chat composer.
-          // Range votes are already integer 1-5 scores, so use explicit chips.
-          Wrap(
-            spacing: context.tt.iconTextGap,
-            runSpacing: context.tt.iconTextGap,
-            children: [
-              for (final value in _kRangeScores)
-                ChoiceChip(
-                  label: Text('$value'),
-                  selected: score == value,
-                  onSelected: (_) => setState(
-                    () => _pendingRange[v.id] = value,
-                  ),
-                ),
-            ],
-          ),
-        ],
-      ),
+            SizedBox(width: context.tt.iconTextGap),
+            Text(
+              score?.toString() ?? '—',
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: theme.colorScheme.primary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+        RoomPollRatingBar.editable(
+          key: ValueKey('poll-rating-bar-${v.id}'),
+          variant: v.description,
+          selected: score,
+          onChanged: (value) => _editRating(v, value),
+        ),
+        Row(
+          children: [
+            Expanded(
+              child: Text(l10n.beaconRoomPollAgainst, style: captionStyle),
+            ),
+            Expanded(
+              child: Text(
+                l10n.beaconRoomPollStronglyFor,
+                style: captionStyle,
+                textAlign: TextAlign.end,
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 
@@ -205,7 +233,10 @@ class _RoomPollCardState extends State<RoomPollCard> {
   String _primaryResultLabel(RoomPollVariant v) {
     final poll = widget.poll;
     if (poll.pollType == PollType.range) {
-      return v.avgScore != null ? '${v.avgScore!.toStringAsFixed(1)}/5' : '—';
+      return switch (v.avgScore) {
+        final average? => '${average.toStringAsFixed(1)}/$pollRatingMax',
+        null => '—',
+      };
     }
     return '${(poll.percentageFor(v.id) * 100).round()}%';
   }
@@ -215,14 +246,15 @@ class _RoomPollCardState extends State<RoomPollCard> {
   List<Widget> _buildResultLabels(
     BuildContext context,
     ThemeData theme,
-    RoomPollVariant v,
-  ) {
+    RoomPollVariant v, {
+    bool inline = true,
+  }) {
     final style = theme.textTheme.bodySmall?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
     return [
       Text(_primaryResultLabel(v), style: style),
-      SizedBox(width: context.tt.tightGap * 2),
+      if (inline) SizedBox(width: context.tt.tightGap * 2),
       Text('(${v.votesCount})', style: style),
     ];
   }
@@ -236,13 +268,26 @@ class _RoomPollCardState extends State<RoomPollCard> {
     final isMine = widget.poll.isMyVote(v.id);
     final poll = widget.poll;
 
-    final pct = poll.pollType == PollType.range
-        ? (v.avgScore ?? 0) / 5
-        : poll.percentageFor(v.id);
+    final isRange = poll.pollType == PollType.range;
     final primaryLabel = _primaryResultLabel(v);
     final l10n = L10n.of(context)!;
+    final optionLabel = l10n.beaconRoomPollOptionSemantic(
+      v.description,
+      l10n.beaconRoomPollVotesCount(v.votesCount),
+    );
+    final label = Text(
+      primaryLabel,
+      style: theme.textTheme.bodySmall?.copyWith(
+        color: isMine ? cs.primary : cs.onSurfaceVariant,
+        fontWeight: isMine ? FontWeight.w600 : FontWeight.normal,
+      ),
+    );
+    final count = Text(
+      '(${v.votesCount})',
+      style: theme.textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+    );
 
-    return Container(
+    final row = Container(
       decoration: isMine
           ? BoxDecoration(
               color: cs.primaryContainer.withValues(alpha: 0.4),
@@ -285,41 +330,56 @@ class _RoomPollCardState extends State<RoomPollCard> {
                   ),
                 ),
               ),
-              Text(
-                primaryLabel,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: isMine ? cs.primary : cs.onSurfaceVariant,
-                  fontWeight: isMine ? FontWeight.w600 : FontWeight.normal,
-                ),
-              ),
-              SizedBox(width: context.tt.tightGap * 2),
-              Text(
-                '(${v.votesCount})',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: cs.onSurfaceVariant,
-                ),
-              ),
+              if (isRange)
+                Flexible(
+                  child: Wrap(
+                    alignment: WrapAlignment.end,
+                    spacing: context.tt.tightGap * 2,
+                    children: [label, count],
+                  ),
+                )
+              else ...[
+                label,
+                SizedBox(width: context.tt.tightGap * 2),
+                count,
+              ],
             ],
           ),
           SizedBox(height: context.tt.tightGap * 2),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(TenturaRadii.accentBar),
-            child: LinearProgressIndicator(
-              value: pct,
-              minHeight: 4,
-              // #416: name the bar, or a screen reader says only "0"/"100".
-              semanticsLabel: l10n.beaconRoomPollOptionSemantic(
-                v.description,
-                l10n.beaconRoomPollVotesCount(v.votesCount),
-              ),
-              backgroundColor: cs.surfaceContainerHighest,
-              valueColor: AlwaysStoppedAnimation<Color>(
-                isMine ? cs.primary : cs.secondary,
+          if (isRange)
+            RoomPollRatingBar.result(
+              key: ValueKey('poll-rating-bar-${v.id}'),
+              variant: v.description,
+              average: v.avgScore,
+              ownScore: v.myScore,
+            )
+          else
+            ClipRRect(
+              borderRadius: BorderRadius.circular(TenturaRadii.accentBar),
+              child: LinearProgressIndicator(
+                value: poll.percentageFor(v.id),
+                minHeight: 4,
+                semanticsLabel: optionLabel,
+                backgroundColor: cs.surfaceContainerHighest,
+                valueColor: AlwaysStoppedAnimation<Color>(
+                  isMine ? cs.primary : cs.secondary,
+                ),
               ),
             ),
-          ),
         ],
       ),
+    );
+    if (!isRange) return row;
+    final own = v.myScore;
+    return Semantics(
+      container: true,
+      excludeSemantics: true,
+      label: [
+        optionLabel,
+        l10n.beaconRoomPollRatingAverage(primaryLabel),
+        if (own != null) l10n.beaconRoomPollOwnRating(own),
+      ].join(', '),
+      child: row,
     );
   }
 
@@ -497,19 +557,8 @@ class _RoomPollCardState extends State<RoomPollCard> {
                           () {
                             _submitVote(_pendingMultiple.toList());
                           },
-                        PollType.range when _pendingRange.isNotEmpty => () {
-                          final scored = _pendingRange.entries
-                              .where((e) => e.value >= 1)
-                              .toList();
-                          if (scored.isEmpty) return;
-                          for (final entry in scored) {
-                            widget.onVote?.call(
-                              [entry.key],
-                              score: entry.value,
-                            );
-                          }
-                          setState(() => _revoting = false);
-                        },
+                        PollType.range when _pendingRange.isNotEmpty =>
+                          _submitRatings,
                         _ => null,
                       },
                       child: Text(
@@ -527,47 +576,48 @@ class _RoomPollCardState extends State<RoomPollCard> {
             // Anonymous closed polls carry only the count in the header.
             if (!_isReadOnly || voterIds.isNotEmpty) ...[
               SizedBox(height: context.tt.rowGap),
-              Row(
+              Wrap(
+                spacing: context.tt.rowGap,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Expanded(
-                    child: voterIds.isEmpty
-                        ? voteCount
-                        : TextButton(
-                            style: TextButton.styleFrom(
-                              alignment: AlignmentDirectional.centerStart,
-                              minimumSize: const Size(
-                                kMinInteractiveDimension,
-                                kMinInteractiveDimension,
+                  if (voterIds.isEmpty)
+                    voteCount
+                  else
+                    TextButton(
+                      style: TextButton.styleFrom(
+                        alignment: AlignmentDirectional.centerStart,
+                        minimumSize: const Size(
+                          kMinInteractiveDimension,
+                          kMinInteractiveDimension,
+                        ),
+                      ),
+                      onPressed: () => showTenturaAdaptiveSheet<void>(
+                        context: context,
+                        builder: (sheetContext) => ListView(
+                          shrinkWrap: true,
+                          padding: sheetContext.tt.cardPadding,
+                          children: [
+                            for (final id in voterIds)
+                              ListTile(
+                                title: Text(
+                                  participantsByUserId[id]?.displayLabel(
+                                        l10n.unknownPerson,
+                                      ) ??
+                                      l10n.unknownPerson,
+                                ),
                               ),
-                            ),
-                            onPressed: () => showTenturaAdaptiveSheet<void>(
-                              context: context,
-                              builder: (sheetContext) => ListView(
-                                shrinkWrap: true,
-                                padding: sheetContext.tt.cardPadding,
-                                children: [
-                                  for (final id in voterIds)
-                                    ListTile(
-                                      title: Text(
-                                        participantsByUserId[id]?.displayLabel(
-                                              l10n.unknownPerson,
-                                            ) ??
-                                            l10n.unknownPerson,
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
-                            child: voteCount,
-                          ),
-                  ),
+                          ],
+                        ),
+                      ),
+                      child: voteCount,
+                    ),
                   if (!_isReadOnly && voted && poll.allowRevote)
                     ExcludeFocus(
                       child: TextButton(
                         onPressed: () => setState(() {
                           _revoting = true;
                           _pendingMultiple = poll.myVariantIds.toSet();
-                          _pendingRange = {};
+                          _pendingRange.clear();
                         }),
                         child: Text(l10n.beaconRoomPollChangeAnswer),
                       ),

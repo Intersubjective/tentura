@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/data/service/network_reachability.dart';
 
+import '../../support/app_resume_harness.dart';
+
 /// While offline the app must find out on its own when the server is back:
 /// [NetworkReachability] probes with a growing backoff (from 2 s, capped at
 /// 30 s), goes online on the first probe that reaches the server, and stops
@@ -200,25 +202,27 @@ void main() {
       });
     });
 
-    test('startup runs one immediate probe instead of trusting a stale flag',
-        () {
-      fakeAsync((async) {
-        var probes = 0;
-        final reachability = NetworkReachability.forTesting(
-          initialOnline: false,
-          probe: () async {
-            probes++;
-            return true;
-          },
-        );
-        async.flushMicrotasks();
-        expect(probes, 1);
-        expect(reachability.isOnline, isTrue);
+    test(
+      'startup runs one immediate probe instead of trusting a stale flag',
+      () {
+        fakeAsync((async) {
+          var probes = 0;
+          final reachability = NetworkReachability.forTesting(
+            initialOnline: false,
+            probe: () async {
+              probes++;
+              return true;
+            },
+          );
+          async.flushMicrotasks();
+          expect(probes, 1);
+          expect(reachability.isOnline, isTrue);
 
-        unawaited(reachability.dispose());
-        async.flushMicrotasks();
-      });
-    });
+          unawaited(reachability.dispose());
+          async.flushMicrotasks();
+        });
+      },
+    );
 
     test('an online service that never fails makes no probe calls', () {
       fakeAsync((async) {
@@ -311,5 +315,59 @@ void main() {
         expect(probes, probesAtDispose);
       });
     });
+  });
+
+  group('Returning to the app while offline', () {
+    /// The server is lost while the app is hidden, for long enough that the
+    /// next scheduled probe is most of 30 s away. No banner is up before that.
+    Future<void> growBackoff(ResumableApp app) async {
+      await app.signIn();
+      await app.hide();
+      await app.loseServer();
+      await app.elapse(const Duration(seconds: 63));
+      expect(app.reachability.isOnline, isFalse);
+      app.probeTimes.clear();
+    }
+
+    testWidgets(
+      'probes the server once at once and goes online when it answers',
+      (tester) => withResumableApp(tester, (app) async {
+        await growBackoff(app);
+        app.serverReachable = true;
+        await app.returnToApp();
+
+        expect(app.probeTimes, hasLength(1));
+        expect(app.reachability.isOnline, isTrue);
+
+        await app.elapse(const Duration(minutes: 2));
+        expect(app.probeTimes, hasLength(1), reason: 'Online needs no probe');
+        expect(
+          app.bannerStates.any((state) => state.showOfflineBanner),
+          isFalse,
+          reason: 'The banner must not flash before the probe answers',
+        );
+      }),
+    );
+
+    testWidgets(
+      'keeps a single probe chain, backing off from 2 s again, when the '
+      'server does not answer',
+      (tester) => withResumableApp(tester, (app) async {
+        await growBackoff(app);
+        final returnedAt = app.now;
+        await app.returnToApp();
+        expect(app.probeTimes, hasLength(1));
+
+        await app.elapse(const Duration(seconds: 45));
+        expect(
+          [
+            for (final time in app.probeTimes)
+              time.difference(returnedAt).inSeconds,
+          ],
+          [0, 2, 6, 14, 30],
+          reason: 'The probe scheduled before the return must not also run',
+        );
+      }),
+    );
   });
 }

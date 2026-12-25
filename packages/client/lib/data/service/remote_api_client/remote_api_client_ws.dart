@@ -15,6 +15,8 @@ import 'realtime_transport_status.dart';
 import 'remote_api_client_base.dart';
 
 base mixin RemoteApiClientWs on RemoteApiClientBase {
+  static const _pingFrame = '{"type":"ping"}';
+
   final _messagesController =
       StreamController<Map<String, dynamic>>.broadcast();
   final _stateController = StreamController<WebSocketState>.broadcast();
@@ -152,6 +154,23 @@ base mixin RemoteApiClientWs on RemoteApiClientBase {
     if (_transportStatus.phase == RealtimeTransportPhase.authenticated) {
       _webSocket?.send(message);
     }
+  }
+
+  /// Checks the connection without waiting for a timer: a socket that claims to
+  /// be live must answer a ping within [realtimePongTimeout] from now, any
+  /// other is replaced with the retry backoff starting again.
+  void checkRealtimeNow() {
+    final socket = _webSocket;
+    // Signed out, or a replacement is already on its way.
+    if (socket == null) return;
+    if (_transportStatus.phase == RealtimeTransportPhase.authenticated) {
+      _lastPongAt = DateTime.timestamp();
+      socket.send(_pingFrame);
+      return;
+    }
+    _authFailures = 0;
+    _supervisorFailures = 0;
+    unawaited(_reconstructSocket(RealtimeReconnectCause.network));
   }
 
   Future<void> _startSocket(RealtimeReconnectCause cause) async {
@@ -384,7 +403,7 @@ base mixin RemoteApiClientWs on RemoteApiClientBase {
       unawaited(_reconstructSocket(RealtimeReconnectCause.pongTimeout));
       return;
     }
-    _webSocket?.send('{"type":"ping"}');
+    _webSocket?.send(_pingFrame);
   }
 
   void _onSocketDone(int epoch) {

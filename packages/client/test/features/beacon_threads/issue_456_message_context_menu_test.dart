@@ -301,32 +301,33 @@ void main() {
       await gesture.moveTo(center);
       await tester.pumpAndSettle();
 
+      final moreLabel = l10n.roomMessageActionsFor(_viewer.shownName);
       for (final tooltip in [
         l10n.beaconRoomActionReply,
         l10n.beaconRoomReactionAddTooltip,
+        moreLabel,
       ]) {
         // The tap target is the IconButton, not the Tooltip's child.
         final button = find.ancestor(
-          of: find.byTooltip(tooltip),
+          of: tooltip == moreLabel
+              ? find.byIcon(Icons.more_vert)
+              : find.byTooltip(tooltip),
           matching: find.byType(IconButton),
         );
         expect(button, findsOneWidget, reason: tooltip);
         final size = tester.getSize(button);
         expect(size.width, greaterThanOrEqualTo(40), reason: tooltip);
         expect(size.height, greaterThanOrEqualTo(40), reason: tooltip);
+        expect(
+          tester.getCenter(button).dy,
+          closeTo(
+            tester.getCenter(find.byTooltip(l10n.beaconRoomActionReply)).dy,
+            1,
+          ),
+          reason: '$tooltip is in the hover strip',
+        );
       }
-
-      final more = find.byTooltip(
-        l10n.roomMessageActionsFor(_viewer.shownName),
-      );
-      final dockedButton = find.descendant(
-        of: more,
-        matching: find.byType(IconButton),
-      );
-      expect(dockedButton.hitTestable(), findsOneWidget);
-      final target = tester.getSize(dockedButton);
-      expect(target.width, greaterThanOrEqualTo(48));
-      expect(target.height, greaterThanOrEqualTo(48));
+      expect(find.byTooltip(moreLabel), findsOneWidget);
     },
     variant: _desktop,
   );

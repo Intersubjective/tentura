@@ -40,6 +40,12 @@ import 'field_caption_screen.dart';
 import 'field_caption_zoom.dart';
 
 const importedTagName = 'Imported';
+
+/// Saved-arrangement spacings that place the 375×667 whole-field fit in each
+/// zoom band. Every test asserts the band it needs.
+const phoneOverviewSpacing = 1.0; // 0.30 <= fit < 0.45
+const phoneBareSpacing = 1.7; // fit < 0.30, captions dropped too
+const phoneDistrictSpacing = 0.75; // fit >= 0.45
 const _tagId = 'T-imported';
 
 /// Who carries the tag: people with accounts, or CSV-imported people who have
@@ -212,9 +218,33 @@ final class ImportedTagField {
 
   TabsRouter get _tabs => _router.innerRouterOf<TabsRouter>(HomeRoute.name)!;
 
+  /// The tag pill as far as the user can see or reach it.
+  Finder get pill => find.descendant(
+    of: find.byType(ConstellationScreen),
+    matching: find.widgetWithText(TextButton, importedTagName),
+  );
+
+  /// Captions of people other than the viewer.
+  Set<String> get otherCaptions =>
+      fieldKeys(tester, 'constellation.label.')
+        ..remove('constellation.label.fp:${captionViewer.id}');
+
   Future<void> _choose(HomeTab tab) async {
     _tabs.setActiveIndex(HomeTabSpec.forTab(tab).index);
     await tester.pumpAndSettle();
+  }
+
+  /// Chooses the Field tab and reports every frame until it settles.
+  Future<void> _openFrameByFrame(
+    void Function(ImportedTagField field, int frame) onFrame,
+  ) async {
+    _tabs.setActiveIndex(HomeTabSpec.forTab(HomeTab.constellation).index);
+    var frame = 0;
+    do {
+      await tester.pump(const Duration(milliseconds: 16));
+      onFrame(this, frame++);
+    } while (tester.binding.hasScheduledFrame && frame < 600);
+    expect(tester.binding.hasScheduledFrame, isFalse);
   }
 
   /// Leaves the Field for People and comes back to the same mounted screen
@@ -231,10 +261,6 @@ final class ImportedTagField {
   }
 
   PillMoment look(String name) {
-    final pill = find.descendant(
-      of: find.byType(ConstellationScreen),
-      matching: find.widgetWithText(TextButton, importedTagName),
-    );
     final shown = pill.hitTestable();
     final pills = [
       for (var i = 0; i < shown.evaluate().length; i++)
@@ -294,6 +320,7 @@ Future<void> withImportedTagField(
   Map<String, Map<String, dynamic>> wire,
   Future<void> Function(ImportedTagField field) check, {
   bool mouse = false,
+  void Function(ImportedTagField field, int frame)? onOpeningFrame,
 }) async {
   if (!kIsWeb) {
     tester.view
@@ -377,7 +404,11 @@ Future<void> withImportedTagField(
           final field = ImportedTagField._(tester, cubit, router);
           void recordFit() => field._fit = fieldCamera(cubit);
           cubit.fieldFitChanges.addListener(recordFit);
-          await field._choose(HomeTab.constellation);
+          if (onOpeningFrame == null) {
+            await field._choose(HomeTab.constellation);
+          } else {
+            await field._openFrameByFrame(onOpeningFrame);
+          }
           cubit.fieldFitChanges.removeListener(recordFit);
           final context = tester.element(find.byType(ConstellationScreen));
           expect(MediaQuery.sizeOf(context), surface);
@@ -428,7 +459,7 @@ Future<List<PillMoment>> lookOnLoadAfterZoomAndAfterTabReturn(
 /// Compare every snapshot to the automatic fit, including the first one.
 /// Check camera, pointer and hover before making any visibility assertion,
 /// so the failure reports all three moments even when no pill was mounted.
-void expectFittedPill(
+void expectAtFit(
   List<PillMoment> moments, {
   List<bool> mouse = const [false, false, false],
   Matcher? fitScale,
@@ -455,6 +486,16 @@ void expectFittedPill(
     expect(m.hoveredNode, isNull, reason: report);
     expect(m.selectedNode, isNull, reason: report);
   }
+}
+
+/// At the automatic fit, exactly one reachable pill, in the same place.
+void expectFittedPill(
+  List<PillMoment> moments, {
+  List<bool> mouse = const [false, false, false],
+  Matcher? fitScale,
+}) {
+  expectAtFit(moments, mouse: mouse, fitScale: fitScale);
+  final report = moments.join('\n');
   expect(
     {for (final m in moments) m.name: (m.mountedPills, m.pills.length)},
     {for (final m in moments) m.name: (1, 1)},
@@ -479,18 +520,50 @@ void expectFittedPill(
   }
 }
 
-/// Exercise the same touch journey in the VM and a phone-sized browser.
-Future<void> checkPhonePill(WidgetTester tester, TaggedPeople people) async {
+/// At the automatic fit, no tag pill is mounted or reachable.
+void expectNoPill(List<PillMoment> moments, {Matcher? fitScale}) {
+  expectAtFit(
+    moments,
+    mouse: [for (final _ in moments) false],
+    fitScale: fitScale,
+  );
+  expectPillsHidden(moments);
+}
+
+void expectPillsHidden(List<PillMoment> moments) {
+  expect(
+    {for (final m in moments) m.name: (m.mountedPills, m.pills.length)},
+    {for (final m in moments) m.name: (0, 0)},
+    reason:
+        '(mounted, reachable) «$importedTagName» pills\n'
+        '${moments.join('\n')}',
+  );
+}
+
+/// Exercise the same touch journey in the VM and a phone-sized browser. The
+/// pill is there only when the fit reaches the scale where labels are read.
+Future<void> checkPhonePill(
+  WidgetTester tester,
+  TaggedPeople people, {
+  required bool readingScale,
+}) async {
   await withImportedTagField(
     tester,
     kPhoneSurface,
-    importedTagWire(people),
+    importedTagWire(
+      people,
+      spacing: readingScale ? phoneDistrictSpacing : phoneOverviewSpacing,
+    ),
     (field) async {
       final moments = await lookOnLoadAfterZoomAndAfterTabReturn(
         field,
         FieldZoom.pinch,
       );
-      expectFittedPill(moments);
+      if (readingScale) {
+        expectFittedPill(moments, fitScale: greaterThanOrEqualTo(0.45));
+      } else {
+        expectNoPill(moments, fitScale: inClosedOpenRange(0.30, 0.45));
+      }
     },
   );
 }

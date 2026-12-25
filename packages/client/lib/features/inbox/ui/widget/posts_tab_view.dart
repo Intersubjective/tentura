@@ -160,20 +160,24 @@ class _PostsTabViewState extends State<PostsTabView> {
             SliverPadding(
               padding: EdgeInsetsDirectional.only(bottom: context.tt.tightGap),
               sliver: SliverToBoxAdapter(
-                child: _filters.build(
-                  context,
-                  items: [
-                    for (final filter in PostsFilter.values)
-                      (
-                        value: filter,
-                        label: postsFilterLabel(l10n, filter),
-                        count: filter == PostsFilter.drafts
-                            ? state.drafts.length
-                            : 0,
-                      ),
-                  ],
-                  selected: state.filter,
-                  onSelected: cubit.setFilter,
+                child: TenturaEdgeFadedRow(
+                  fadeKeyPrefix: 'posts.filters',
+                  color: Theme.of(context).colorScheme.surface,
+                  child: _filters.build(
+                    context,
+                    items: [
+                      for (final filter in PostsFilter.values)
+                        (
+                          value: filter,
+                          label: postsFilterLabel(l10n, filter),
+                          count: filter == PostsFilter.drafts
+                              ? state.drafts.length
+                              : 0,
+                        ),
+                    ],
+                    selected: state.filter,
+                    onSelected: cubit.setFilter,
+                  ),
                 ),
               ),
             ),

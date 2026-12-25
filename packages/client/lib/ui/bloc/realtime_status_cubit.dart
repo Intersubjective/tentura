@@ -81,6 +81,29 @@ final class RealtimeStatusCubit extends Cubit<RealtimeStatusState> {
   bool _reachabilityOffline = false;
   RealtimeConnectionStatus? _connection;
   bool _hasAuthenticated = false;
+  bool _appHidden = false;
+
+  /// No banner delay runs while nobody can see the app. Banners already on
+  /// screen stay: their outage is not over.
+  void onAppHidden() {
+    _appHidden = true;
+    _cancelPausedTimer();
+    _offlineBannerTimer?.cancel();
+  }
+
+  /// An outage that is still going on gets its full banner delay from now.
+  void onAppReturned() {
+    _appHidden = false;
+    if (_reachabilityOffline) _scheduleOfflineBanner();
+    _schedulePausedBanner();
+  }
+
+  bool get _isBound {
+    final connection = _connection;
+    return connection != null &&
+        connection.phase != RealtimeConnectionPhase.unbound &&
+        connection.accountId?.isNotEmpty == true;
+  }
 
   void _onOnline(bool online) {
     _reachabilityOffline = !online;
@@ -121,6 +144,7 @@ final class RealtimeStatusCubit extends Cubit<RealtimeStatusState> {
   }
 
   void _scheduleOfflineBanner() {
+    if (_appHidden) return;
     if (state.showOfflineBanner || _offlineBannerDelay == Duration.zero) {
       if (_reachabilityOffline && !state.showOfflineBanner) {
         emit(_copyReachability(showOfflineBanner: true));
@@ -151,9 +175,7 @@ final class RealtimeStatusCubit extends Cubit<RealtimeStatusState> {
     final wasSameAccount = _connection?.accountId == status.accountId;
     _connection = status;
     final phase = status.phase;
-    final bound =
-        phase != RealtimeConnectionPhase.unbound &&
-        status.accountId?.isNotEmpty == true;
+    final bound = _isBound;
     if (!bound || !wasSameAccount) {
       _hasAuthenticated = false;
       _cancelPausedTimer();
@@ -177,12 +199,20 @@ final class RealtimeStatusCubit extends Cubit<RealtimeStatusState> {
         showPausedBanner: wasSameAccount && state.showPausedBanner,
       ),
     );
-    if (!state.showPausedBanner) {
-      _pausedTimer ??= Timer(_pausedDelay, () {
-        _pausedTimer = null;
-        if (!isClosed) emit(_copyReachability(showPausedBanner: true));
-      });
+    _schedulePausedBanner();
+  }
+
+  void _schedulePausedBanner() {
+    if (_appHidden ||
+        !_isBound ||
+        state.showPausedBanner ||
+        state.phase == RealtimeConnectionPhase.authenticated) {
+      return;
     }
+    _pausedTimer ??= Timer(_pausedDelay, () {
+      _pausedTimer = null;
+      if (!isClosed) emit(_copyReachability(showPausedBanner: true));
+    });
   }
 
   void _onCatchUp(RealtimeCatchUp catchUp) {

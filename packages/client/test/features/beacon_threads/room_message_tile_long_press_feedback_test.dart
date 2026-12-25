@@ -17,6 +17,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura_root/domain/enums.dart';
 
+import 'support/bubble_touch.dart';
 import 'support/chat_surface_finders.dart';
 import 'support/room_body_harness.dart';
 
@@ -144,10 +145,67 @@ void main() {
     expect(actionsCount, 1);
 
     await gesture.up();
+    await tester.pump();
+    expect(
+      _bubbleScale(tester),
+      1.0,
+      reason: 'the first frame after release is already flat',
+    );
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
 
     expect(_bubbleScale(tester), closeTo(1.0, 0.001));
+    expect(actionsCount, 1);
+  });
+
+  testWidgets('a 200 ms tap never lifts the bubble and opens actions once', (
+    tester,
+  ) async {
+    var actionsCount = 0;
+
+    await tester.pumpWidget(
+      _harness(_messageTile(onActionsPressed: (_) => actionsCount++)),
+    );
+    await tester.pumpAndSettle();
+    void expectQuiet() {
+      expect(_bubbleScale(tester), 1.0);
+      expectNoHoverToolbar();
+    }
+
+    final gesture = await tester.startGesture(tester.getCenter(_scaleFinder));
+    await tester.pump();
+    expectQuiet();
+    await pumpFrames(tester, const Duration(milliseconds: 200), expectQuiet);
+    await gesture.up();
+    await tester.pump();
+    expectQuiet();
+    await pumpFrames(tester, const Duration(milliseconds: 700), expectQuiet);
+
+    expect(actionsCount, 1);
+  });
+
+  testWidgets('finger jitter within the touch slop keeps the long press', (
+    tester,
+  ) async {
+    var actionsCount = 0;
+
+    await tester.pumpWidget(
+      _harness(_messageTile(onActionsPressed: (_) => actionsCount++)),
+    );
+    await tester.pumpAndSettle();
+
+    final gesture = await tester.startGesture(tester.getCenter(_scaleFinder));
+    await tester.pump(const Duration(milliseconds: 100));
+    await gesture.moveBy(const Offset(3, 4));
+    await tester.pump(const Duration(milliseconds: 100));
+    await gesture.moveBy(const Offset(-4, -3));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(_bubbleScale(tester), greaterThan(1.0));
+
+    await tester.pump(const Duration(milliseconds: 260));
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(actionsCount, 1);
   });
 
   testWidgets('pointer cancel resets scale without opening actions', (
@@ -170,6 +228,13 @@ void main() {
     expect(_bubbleScale(tester), greaterThan(1.0));
 
     await gesture.cancel();
+    await tester.pump();
+    expect(
+      _bubbleScale(tester),
+      1.0,
+      reason: 'the first frame after cancel is already flat',
+    );
+    await tester.pump(const Duration(milliseconds: 700));
     await tester.pumpAndSettle();
 
     expect(_bubbleScale(tester), closeTo(1.0, 0.001));
@@ -193,7 +258,14 @@ void main() {
     await tester.pump();
 
     await tester.pump(const Duration(milliseconds: 300));
+    expect(_bubbleScale(tester), greaterThan(1.0));
     await gesture.up();
+    await tester.pump();
+    expect(
+      _bubbleScale(tester),
+      1.0,
+      reason: 'the first frame after release is already flat',
+    );
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
 

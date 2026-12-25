@@ -4,6 +4,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/widgets.dart';
 import 'package:get_it/get_it.dart';
 
+import 'package:tentura/app/platform/app_visibility.dart';
 import 'package:tentura/app/platform/orientation_policy.dart';
 import 'package:tentura/app/router/root_router.dart';
 import 'package:tentura/domain/entity/realtime/realtime_catch_up.dart';
@@ -25,6 +26,9 @@ class LifecycleHandler extends StatefulWidget {
 
 class _LifecycleHandlerState extends State<LifecycleHandler>
     with WidgetsBindingObserver {
+  /// [AppLifecycleState.inactive] alone only means lost focus, not hidden.
+  bool _hidden = false;
+
   @override
   void initState() {
     super.initState();
@@ -45,7 +49,16 @@ class _LifecycleHandlerState extends State<LifecycleHandler>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused) {
+      _hidden = true;
+      onAppHidden();
+    }
     if (state != AppLifecycleState.resumed) return;
+    if (_hidden) {
+      _hidden = false;
+      onAppReturned();
+    }
     GetIt.I<RealtimeSyncCase>().requestCatchUp(
       RealtimeCatchUpReason.appResumed,
     );
