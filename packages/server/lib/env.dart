@@ -988,9 +988,9 @@ class Env {
   /// Cadence of the contact resolution sweep.
   final Duration contactResolutionSweepInterval;
 
-  /// Publishes the noisy-contact wall to MeritRank. Off by default: noisy
-  /// evidence is still recorded, the projection just ignores it. Written to
-  /// `trust_config.noisy_wall_enabled` on boot (m0216). Ban walls are separate.
+  /// Default of the noisy-contact switch, written to
+  /// `trust_config.noisy_wall_enabled` on boot (m0216). It no longer affects
+  /// trust weights (m0425).
   final bool trustNoisyWallEnabled;
 
   /// Budding C7 kill switch (Arch §7): a helper admitted through an accepted

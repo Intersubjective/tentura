@@ -30,8 +30,8 @@ class App {
       await checkStoredContactMatchKeys(connection, env.contactMatchKeyRing);
       await backfillFieldContent(connection);
       await connection.execute('ALTER EXTENSION pgmer2 UPDATE');
-      // The boot-time maintenance sweep re-projects existing pairs, so a
-      // changed value reaches MR shortly after start.
+      // The stored default of the noisy-contact switch; no trust weight
+      // depends on it (m0425).
       await connection.execute(
         Sql.named(
           'INSERT INTO public.trust_config (key, value) '

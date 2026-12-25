@@ -36,7 +36,6 @@ LEFT JOIN public.user_trust_preference p ON p.user_id = $1
     required String userId,
     required bool enabled,
   }) async {
-    // The row trigger re-projects the user's pairs in this statement.
     await _database.customStatement(
       r'''
 INSERT INTO public.user_trust_preference (user_id, noisy_wall_enabled)

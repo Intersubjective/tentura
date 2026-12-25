@@ -14,8 +14,9 @@ import 'package:tentura_server/data/repository/inbox_repository.dart';
 
 import '../../support/disposable_pg_target.dart';
 
-/// B2 (m0206): noisy-contact wall — forward-edge contact columns, evidence
-/// kinds 6/7, deadline jitter, decay and wall levels in the projection.
+/// B2 (m0206): noisy contact — forward-edge contact columns, evidence kinds
+/// 6/7, deadline jitter and decay. Noisy evidence is folded, but it never
+/// reaches the projected target: a pair keeps its own trust, or has no edge.
 /// See `docs/plans/episode-closure-implementation-steps.md` § B2 and
 /// `docs/plans/episode-closure-architecture.md` § 6.
 const _author = 'Um0206author01';
@@ -92,7 +93,8 @@ FROM public.beacon_forward_edge WHERE id = 'Fm0206old0001'
     if (reachable) {
       setUpAll(() async {
         session = await setUpDisposablePgWriter(target: target);
-        // m0216 ships the noisy wall off; this suite tests the wall itself.
+        // The most permissive settings: noisy contact must stay harmless even
+        // with the switch on, by default and by the recipient's own choice.
         await session.writer.execute(
           "UPDATE public.trust_config SET value = 'true' "
           "WHERE key = 'noisy_wall_enabled'",
@@ -104,6 +106,10 @@ FROM public.beacon_forward_edge WHERE id = 'Fm0206old0001'
 
       setUp(() async {
         await _seedFixture(session.writer);
+        await session.writer.execute('''
+INSERT INTO public.user_trust_preference (user_id, noisy_wall_enabled)
+VALUES ('$_recipient', true) ON CONFLICT (user_id) DO NOTHING
+''');
       });
 
       tearDown(() async {
@@ -275,7 +281,7 @@ WHERE beacon_id = '$_beaconId' AND sender_id = '$_sender'
     group('fold: decayed n_noisy', () {
       test(
         'three count-1 observations at the same instant give n_noisy 3 '
-        'and target -0.1',
+        'and target 0',
         () async {
           final at = await _dbNow(session.writer);
           for (var i = 0; i < 3; i++) {
@@ -290,19 +296,19 @@ WHERE beacon_id = '$_beaconId' AND sender_id = '$_sender'
               expect(
                 await _projectedTarget(session.writer),
                 closeTo(0, 1e-9),
-                reason: '${i + 1} observation(s) are below the wall threshold',
+                reason: '${i + 1} observation(s) without trust',
               );
             }
           }
           final fold = await _fold(session.writer);
           expect(fold.nNoisy, closeTo(3, 1e-4));
-          expect(await _projectedTarget(session.writer), closeTo(-0.1, 1e-9));
+          expect(await _projectedTarget(session.writer), closeTo(0, 1e-9));
         },
         skip: skipReason,
       );
 
       test(
-        'observations aged 0 / 7 / 14 days give n_noisy 2.2071 and no wall',
+        'observations aged 0 / 7 / 14 days give n_noisy 2.2071 and target 0',
         () async {
           final now = await _dbNow(session.writer);
           var i = 0;
@@ -321,23 +327,16 @@ WHERE beacon_id = '$_beaconId' AND sender_id = '$_sender'
           expect(
             await _projectedTarget(session.writer),
             closeTo(0, 1e-9),
-            reason: 'n_noisy 2.2071 < 3: no wall and no trust, so target 0',
+            reason: 'no trust, so target 0',
           );
         },
         skip: skipReason,
       );
 
-      for (final (n, level) in [
-        (2.0, 0.0),
-        (3.0, -0.1),
-        (5.0, -0.1),
-        (6.0, -0.3),
-        (9.0, -0.3),
-        (10.0, -0.6),
-        (25.0, -0.6),
-      ]) {
+      for (final n in [2.0, 3.0, 5.0, 6.0, 9.0, 10.0, 25.0]) {
         test(
-          'n_noisy $n projects target $level',
+          'n_noisy $n without trust is folded but leaves no edge and '
+          'publishes nothing',
           () async {
             await _insertEvidence(
               session.writer,
@@ -345,9 +344,22 @@ WHERE beacon_id = '$_beaconId' AND sender_id = '$_sender'
               count: n,
               sourceKey: 'm0206:level:$n',
             );
+            await _projectedTarget(session.writer);
+            expect((await _fold(session.writer)).nNoisy, closeTo(n, 1e-3));
             expect(
-              await _projectedTarget(session.writer),
-              closeTo(level, 1e-3),
+              await session.writer.execute(
+                'SELECT target_w, wall_d FROM public.user_trust_edge '
+                "WHERE subject = '$_recipient' AND object = '$_sender'",
+              ),
+              isEmpty,
+            );
+            expect(
+              await session.writer.execute(
+                'SELECT 1 FROM public.trust_publish_queue '
+                "WHERE subject_user_id = '$_recipient' "
+                "AND object_user_id = '$_sender'",
+              ),
+              isEmpty,
             );
           },
           skip: skipReason,
@@ -355,7 +367,7 @@ WHERE beacon_id = '$_beaconId' AND sender_id = '$_sender'
       }
     });
 
-    group('immunity (T_recent >= 0.05)', () {
+    group('positive trust survives noisy contact at any age', () {
       Future<void> threeNoisy() async {
         final at = await _dbNow(session.writer);
         for (var i = 0; i < 3; i++) {
@@ -370,7 +382,7 @@ WHERE beacon_id = '$_beaconId' AND sender_id = '$_sender'
       }
 
       test(
-        'a helped row 179 days old keeps the wall off',
+        'a helped row 179 days old is still recent and sets the target',
         () async {
           await threeNoisy();
           await _insertEvidence(
@@ -386,15 +398,14 @@ WHERE beacon_id = '$_beaconId' AND sender_id = '$_sender'
           expect(
             await _projectedTarget(session.writer),
             allOf(closeTo(fold.trustW, 1e-9), closeTo(0.4157, 1e-2)),
-            reason: 'immunized: target is the positive helped trust '
-                '(0.712 / 1.712), not the -0.1 wall',
+            reason: 'target is the positive helped trust (0.712 / 1.712)',
           );
         },
         skip: skipReason,
       );
 
       test(
-        'the same row 181 days old no longer immunizes: wall applies',
+        'the same row 181 days old is no longer recent but sets the target',
         () async {
           await threeNoisy();
           await _insertEvidence(
@@ -406,8 +417,12 @@ WHERE beacon_id = '$_beaconId' AND sender_id = '$_sender'
           );
           final fold = await _fold(session.writer);
           expect(fold.trustW, greaterThan(0));
+          expect(fold.nNoisy, closeTo(3, 1e-3));
           expect(fold.trustRecent, lessThan(0.05));
-          expect(await _projectedTarget(session.writer), closeTo(-0.1, 1e-9));
+          expect(
+            await _projectedTarget(session.writer),
+            closeTo(fold.trustW, 1e-6),
+          );
         },
         skip: skipReason,
       );
@@ -444,6 +459,9 @@ Future<void> _cleanup(Connection writer) async {
   await writer.execute(
     'DELETE FROM public.user_trust_edge '
     'WHERE subject IN ($ids) OR object IN ($ids)',
+  );
+  await writer.execute(
+    'DELETE FROM public.user_trust_preference WHERE user_id IN ($ids)',
   );
   await writer.execute(
     "DELETE FROM public.beacon_forward_edge WHERE beacon_id = '$_beaconId'",
