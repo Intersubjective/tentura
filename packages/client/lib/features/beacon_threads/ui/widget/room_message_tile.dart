@@ -3274,7 +3274,7 @@ class _MessageBubbleInteractionState extends State<_MessageBubbleInteraction>
     final onOpenItem = widget.onOpenItem;
     final onQuickReact = widget.onQuickReact;
     final onPickReaction = widget.onPickReaction;
-    final onTap = onOpenItem ?? onActions;
+    final onTap = onOpenItem;
 
     _reduceMotion = MediaQuery.disableAnimationsOf(context);
 
