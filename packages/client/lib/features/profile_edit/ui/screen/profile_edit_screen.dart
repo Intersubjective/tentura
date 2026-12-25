@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:math' show max, min;
+import 'dart:math' show min;
 
 import 'package:flutter/material.dart';
 import 'package:image_cropper/image_cropper.dart';
@@ -70,7 +70,6 @@ class _ProfileEditScreenState extends State<ProfileEditScreen>
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
     final tt = context.tt;
-    final compact = context.windowClass == WindowClass.compact;
     final fieldPadding = EdgeInsets.all(tt.screenHPadding);
     final cubit = context.read<ProfileEditCubit>();
     final cropUiSettings = _avatarCropUiSettings(context, l10n);
@@ -82,9 +81,13 @@ class _ProfileEditScreenState extends State<ProfileEditScreen>
       unawaited(cubit.cropCurrentImage(cropUiSettings));
     }
 
-    return BlocSelector<ProfileEditCubit, ProfileEditState, bool>(
-      selector: (state) => state.hasChanges,
-      builder: (context, hasChanges) {
+    return BlocSelector<ProfileEditCubit, ProfileEditState, (bool, bool)>(
+      selector: (state) => (
+        state.hasChanges,
+        state.hasChanges && state.canSave && !state.isLoading,
+      ),
+      builder: (context, form) {
+        final (hasChanges, canSubmit) = form;
         return PopScope(
           canPop: !hasChanges,
           onPopInvokedWithResult: (didPop, _) async {
@@ -120,27 +123,15 @@ class _ProfileEditScreenState extends State<ProfileEditScreen>
                       ),
                     ),
                     actions: [
-                      BlocSelector<
-                        ProfileEditCubit,
-                        ProfileEditState,
-                        (bool, bool, bool)
-                      >(
-                        selector: (state) => (
-                          state.hasChanges,
-                          state.isLoading,
-                          state.canSave,
-                        ),
-                        builder: (_, state) {
-                          final (hasChanges, isLoading, canSave) = state;
-                          return TenturaTopBarControl(
-                            label: l10n.buttonSave,
-                            icon: Icons.check,
-                            tooltip: l10n.buttonSave,
-                            onPressed: hasChanges && canSave && !isLoading
-                                ? () => _save(cubit)
-                                : null,
-                          );
-                        },
+                      // Directly in the bar, not behind a builder: the bar
+                      // shrinks it to an icon when the title needs the room
+                      // (#1600).
+                      TenturaTopBarControl(
+                        label: l10n.buttonSave,
+                        icon: Icons.check,
+                        tooltip: l10n.buttonSave,
+                        primary: true,
+                        onPressed: canSubmit ? () => _save(cubit) : null,
                       ),
                     ],
                     progress:
@@ -149,87 +140,175 @@ class _ProfileEditScreenState extends State<ProfileEditScreen>
                           builder: TenturaTopBar.loadingBar,
                         ),
                   ),
-                  resizeToAvoidBottomInset: false,
                   body: SafeArea(
-                    child: TenturaContentColumn(
-                      child: compact
-                          ? CustomScrollView(
-                              slivers: [
-                                SliverToBoxAdapter(
-                                  child: _avatarSection(
-                                    tt: tt,
-                                    cubit: cubit,
-                                    l10n: l10n,
-                                    cropAvatar: cropAvatar,
-                                    uploadAvatar: uploadAvatar,
+                    // Scrolls rather than squeezing the description to
+                    // nothing on a short screen or above the keyboard (#1679).
+                    child: SingleChildScrollView(
+                      child: TenturaContentColumn(
+                        child: Column(
+                          children: [
+                            Padding(
+                              padding: EdgeInsets.fromLTRB(
+                                tt.screenHPadding,
+                                tt.sectionGap,
+                                tt.screenHPadding,
+                                tt.rowGap,
+                              ),
+                              child:
+                                  BlocBuilder<
+                                    ProfileEditCubit,
+                                    ProfileEditState
+                                  >(
+                                    buildWhen: (p, c) =>
+                                        p.image != c.image ||
+                                        p.willDropImage != c.willDropImage ||
+                                        p.isLoading != c.isLoading,
+                                    builder: (_, state) {
+                                      return Column(
+                                        children: [
+                                          if (state.hasNoImage ||
+                                              state.willDropImage)
+                                            SelfAwareAvatar.big(
+                                              profile: state.willDropImage
+                                                  ? cubit.state.original
+                                                        .copyWith(
+                                                          image: null,
+                                                        )
+                                                  : cubit.state.original,
+                                            )
+                                          else
+                                            SizedBox.square(
+                                              dimension: tt.avatarBigSize,
+                                              child: ClipOval(
+                                                child: Image.memory(
+                                                  state.image!.imageBytes!,
+                                                  fit: BoxFit.cover,
+                                                ),
+                                              ),
+                                            ),
+                                          SizedBox(height: tt.rowGap),
+                                          _ProfileAvatarActions(
+                                            canRemove:
+                                                state.canDropImage ||
+                                                state.hasImage,
+                                            canCrop:
+                                                state.hasImage ||
+                                                (state.canDropImage &&
+                                                    state.hasNoImage &&
+                                                    cubit
+                                                        .state
+                                                        .original
+                                                        .hasAvatar),
+                                            isLoading: state.isLoading,
+                                            onRemove: cubit.clearImage,
+                                            onCrop: cropAvatar,
+                                            onUpload: uploadAvatar,
+                                            uploadLabel:
+                                                l10n.profilePhotoUpload,
+                                            cropLabel: l10n.profilePhotoCrop,
+                                            removeLabel: l10n.buttonRemove,
+                                          ),
+                                        ],
+                                      );
+                                    },
                                   ),
-                                ),
-                                SliverToBoxAdapter(
-                                  child: _displayNameField(
-                                    context: context,
-                                    l10n: l10n,
-                                    fieldPadding: fieldPadding,
-                                    originalId: originalId,
-                                    cubit: cubit,
-                                  ),
-                                ),
-                                SliverToBoxAdapter(
-                                  child: _handleField(
-                                    context: context,
-                                    l10n: l10n,
-                                    fieldPadding: fieldPadding,
-                                    originalId: originalId,
-                                    cubit: cubit,
-                                  ),
-                                ),
-                                SliverFillRemaining(
-                                  hasScrollBody: false,
-                                  child: _descriptionField(
-                                    context: context,
-                                    l10n: l10n,
-                                    fieldPadding: fieldPadding,
-                                    originalId: originalId,
-                                    cubit: cubit,
-                                    fillViewport: true,
-                                  ),
-                                ),
-                              ],
-                            )
-                          : Column(
-                              children: [
-                                _avatarSection(
-                                  tt: tt,
-                                  cubit: cubit,
-                                  l10n: l10n,
-                                  cropAvatar: cropAvatar,
-                                  uploadAvatar: uploadAvatar,
-                                ),
-                                _displayNameField(
-                                  context: context,
-                                  l10n: l10n,
-                                  fieldPadding: fieldPadding,
-                                  originalId: originalId,
-                                  cubit: cubit,
-                                ),
-                                _handleField(
-                                  context: context,
-                                  l10n: l10n,
-                                  fieldPadding: fieldPadding,
-                                  originalId: originalId,
-                                  cubit: cubit,
-                                ),
-                                Expanded(
-                                  child: _descriptionField(
-                                    context: context,
-                                    l10n: l10n,
-                                    fieldPadding: fieldPadding,
-                                    originalId: originalId,
-                                    cubit: cubit,
-                                    fillViewport: false,
-                                  ),
-                                ),
-                              ],
                             ),
+
+                            Padding(
+                              padding: fieldPadding,
+                              child: TextFormField(
+                                autovalidateMode:
+                                    AutovalidateMode.onUserInteraction,
+                                decoration: tenturaFormFieldDecoration(
+                                  context,
+                                  labelText: l10n.labelDisplayName,
+                                  hintText: l10n.pleaseFillDisplayName,
+                                ),
+                                key: ValueKey('displayName-$originalId'),
+                                initialValue: cubit.state.displayName,
+                                maxLength: kTitleMaxLength,
+                                // Code units, as the validator and the server
+                                // count the name (#356, #603).
+                                inputFormatters: const [
+                                  CodeUnitLengthLimitingTextInputFormatter(
+                                    kTitleMaxLength,
+                                  ),
+                                ],
+                                buildCounter: tenturaCodeUnitCounter(
+                                  () => cubit.state.displayName,
+                                  render: tenturaCounterNearLimit,
+                                ),
+                                style: tenturaFormFieldTextStyle(context),
+                                onChanged: cubit.setDisplayName,
+                                onTapOutside: (_) =>
+                                    FocusScope.of(context).unfocus(),
+                                validator: (text) =>
+                                    displayNameValidator(l10n, text),
+                              ),
+                            ),
+
+                            Padding(
+                              padding: fieldPadding,
+                              child: TextFormField(
+                                autovalidateMode: AutovalidateMode.onUnfocus,
+                                decoration: tenturaFormFieldDecoration(
+                                  context,
+                                  labelText: l10n.labelUserHandle,
+                                  hintText: l10n.userHandleHint,
+                                  helperText: l10n.userHandleHelper,
+                                  prefixText: '@',
+                                ),
+                                key: ValueKey('handle-$originalId'),
+                                initialValue: cubit.state.handle,
+                                maxLength: kUserHandleMaxLength,
+                                buildCounter: tenturaCounterNearLimit,
+                                keyboardType: TextInputType.text,
+                                inputFormatters: const [
+                                  UserHandleInputFormatter(),
+                                ],
+                                style: tenturaFormFieldTextStyle(context),
+                                onChanged: cubit.setHandle,
+                                onTapOutside: (_) =>
+                                    FocusScope.of(context).unfocus(),
+                                validator: (text) {
+                                  final t = (text ?? '').trim().toLowerCase();
+                                  if (t.isEmpty) return null;
+                                  if (!isValidUserHandleFormat(t)) {
+                                    return l10n.userHandleInvalidFormat;
+                                  }
+                                  return null;
+                                },
+                              ),
+                            ),
+
+                            Padding(
+                              padding: fieldPadding,
+                              child: TextFormField(
+                                minLines: 3,
+                                maxLines: null,
+                                maxLength: kDescriptionMaxLength,
+                                keyboardType: TextInputType.multiline,
+                                key: ValueKey('description-$originalId'),
+                                initialValue: cubit.state.description,
+                                autovalidateMode: AutovalidateMode.onUnfocus,
+                                buildCounter: tenturaCounterNearLimit,
+                                decoration: tenturaFormFieldDecoration(
+                                  context,
+                                  labelText: l10n.labelDescription,
+                                  helperText: l10n.profileDescriptionHelper,
+                                  alignLabelWithHint: true,
+                                ),
+                                style: tenturaFormFieldTextStyle(context),
+                                onChanged: cubit.setDescription,
+                                onTapOutside: (_) =>
+                                    FocusScope.of(context).unfocus(),
+                                validator: (text) =>
+                                    descriptionValidator(l10n, text),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -238,208 +317,6 @@ class _ProfileEditScreenState extends State<ProfileEditScreen>
           ),
         );
       },
-    );
-  }
-
-  Widget _avatarSection({
-    required TenturaTokens tt,
-    required ProfileEditCubit cubit,
-    required L10n l10n,
-    required VoidCallback cropAvatar,
-    required VoidCallback uploadAvatar,
-  }) {
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        tt.screenHPadding,
-        tt.sectionGap,
-        tt.screenHPadding,
-        tt.rowGap,
-      ),
-      child: BlocBuilder<ProfileEditCubit, ProfileEditState>(
-        buildWhen: (p, c) =>
-            p.image != c.image ||
-            p.willDropImage != c.willDropImage ||
-            p.isLoading != c.isLoading,
-        builder: (_, state) {
-          return Column(
-            children: [
-              if (state.hasNoImage || state.willDropImage)
-                SelfAwareAvatar.big(
-                  profile: state.willDropImage
-                      ? cubit.state.original.copyWith(image: null)
-                      : cubit.state.original,
-                )
-              else
-                SizedBox.square(
-                  dimension: tt.avatarBigSize,
-                  child: ClipOval(
-                    child: Image.memory(
-                      state.image!.imageBytes!,
-                      fit: BoxFit.cover,
-                    ),
-                  ),
-                ),
-              SizedBox(height: tt.rowGap),
-              _ProfileAvatarActions(
-                canRemove: state.canDropImage || state.hasImage,
-                canCrop:
-                    state.hasImage ||
-                    (state.canDropImage &&
-                        state.hasNoImage &&
-                        cubit.state.original.hasAvatar),
-                isLoading: state.isLoading,
-                onRemove: cubit.clearImage,
-                onCrop: cropAvatar,
-                onUpload: uploadAvatar,
-                uploadLabel: l10n.profilePhotoUpload,
-                cropLabel: l10n.profilePhotoCrop,
-                removeLabel: l10n.buttonRemove,
-              ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _displayNameField({
-    required BuildContext context,
-    required L10n l10n,
-    required EdgeInsets fieldPadding,
-    required String originalId,
-    required ProfileEditCubit cubit,
-  }) {
-    return Padding(
-      padding: fieldPadding,
-      child: TextFormField(
-        autovalidateMode: AutovalidateMode.onUserInteraction,
-        decoration: tenturaFormFieldDecoration(
-          context,
-          labelText: l10n.labelDisplayName,
-          hintText: l10n.pleaseFillDisplayName,
-        ),
-        key: ValueKey('displayName-$originalId'),
-        initialValue: cubit.state.displayName,
-        maxLength: kTitleMaxLength,
-        inputFormatters: const [
-          CodeUnitLengthLimitingTextInputFormatter(kTitleMaxLength),
-        ],
-        buildCounter: tenturaCodeUnitCounter(
-          () => cubit.state.displayName,
-          render: tenturaCounterNearLimit,
-        ),
-        style: tenturaFormFieldTextStyle(context),
-        onChanged: cubit.setDisplayName,
-        onTapOutside: (_) => FocusScope.of(context).unfocus(),
-        validator: (text) => displayNameValidator(l10n, text),
-      ),
-    );
-  }
-
-  Widget _handleField({
-    required BuildContext context,
-    required L10n l10n,
-    required EdgeInsets fieldPadding,
-    required String originalId,
-    required ProfileEditCubit cubit,
-  }) {
-    return Padding(
-      padding: fieldPadding,
-      child: TextFormField(
-        autovalidateMode: AutovalidateMode.onUnfocus,
-        decoration: tenturaFormFieldDecoration(
-          context,
-          labelText: l10n.labelUserHandle,
-          hintText: l10n.userHandleHint,
-          helperText: l10n.userHandleHelper,
-          prefixText: '@',
-        ),
-        key: ValueKey('handle-$originalId'),
-        initialValue: cubit.state.handle,
-        maxLength: kUserHandleMaxLength,
-        buildCounter: tenturaCounterNearLimit,
-        keyboardType: TextInputType.text,
-        inputFormatters: const [UserHandleInputFormatter()],
-        style: tenturaFormFieldTextStyle(context),
-        onChanged: cubit.setHandle,
-        onTapOutside: (_) => FocusScope.of(context).unfocus(),
-        validator: (text) {
-          final t = (text ?? '').trim().toLowerCase();
-          if (t.isEmpty) return null;
-          if (!isValidUserHandleFormat(t)) {
-            return l10n.userHandleInvalidFormat;
-          }
-          return null;
-        },
-      ),
-    );
-  }
-
-  Widget _descriptionField({
-    required BuildContext context,
-    required L10n l10n,
-    required EdgeInsets fieldPadding,
-    required String originalId,
-    required ProfileEditCubit cubit,
-    required bool fillViewport,
-  }) {
-    if (fillViewport) {
-      return Padding(
-        padding: fieldPadding,
-        child: TextFormField(
-          expands: true,
-          maxLines: null,
-          maxLength: kDescriptionMaxLength,
-          keyboardType: TextInputType.multiline,
-          key: ValueKey('description-$originalId'),
-          initialValue: cubit.state.description,
-          autovalidateMode: AutovalidateMode.onUnfocus,
-          buildCounter: tenturaCounterNearLimit,
-          decoration: tenturaFormFieldDecoration(
-            context,
-            labelText: l10n.labelDescription,
-            helperText: l10n.profileDescriptionHelper,
-            alignLabelWithHint: true,
-          ),
-          style: tenturaFormFieldTextStyle(context),
-          onChanged: cubit.setDescription,
-          onTapOutside: (_) => FocusScope.of(context).unfocus(),
-          validator: (text) => descriptionValidator(l10n, text),
-        ),
-      );
-    }
-    return Padding(
-      padding: fieldPadding,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final textStyle = tenturaFormFieldTextStyle(context);
-          final maxLines = _descriptionFieldMaxLines(
-            constraints,
-            textStyle,
-            Directionality.of(context),
-          );
-          return TextFormField(
-            maxLines: maxLines,
-            minLines: min(_kProfileDescriptionMinLines, maxLines),
-            maxLength: kDescriptionMaxLength,
-            keyboardType: TextInputType.multiline,
-            key: ValueKey('description-$originalId'),
-            initialValue: cubit.state.description,
-            autovalidateMode: AutovalidateMode.onUnfocus,
-            buildCounter: tenturaCounterNearLimit,
-            decoration: tenturaFormFieldDecoration(
-              context,
-              labelText: l10n.labelDescription,
-              helperText: l10n.profileDescriptionHelper,
-              alignLabelWithHint: true,
-            ),
-            style: textStyle,
-            onChanged: cubit.setDescription,
-            onTapOutside: (_) => FocusScope.of(context).unfocus(),
-            validator: (text) => descriptionValidator(l10n, text),
-          );
-        },
-      ),
     );
   }
 }
@@ -501,33 +378,6 @@ class _ProfileAvatarActions extends StatelessWidget {
       children: children,
     );
   }
-}
-
-const _kProfileDescriptionMinLines = 3;
-
-/// Multiline description height inside the edit form's remaining space.
-int _descriptionFieldMaxLines(
-  BoxConstraints constraints,
-  TextStyle style,
-  TextDirection textDirection,
-) {
-  if (!constraints.maxHeight.isFinite || constraints.maxHeight <= 0) {
-    return _kProfileDescriptionMinLines;
-  }
-  final painter = TextPainter(
-    text: TextSpan(text: 'A', style: style),
-    maxLines: 1,
-    textDirection: textDirection,
-  )..layout();
-  final lineHeight = painter.height;
-  if (lineHeight <= 0) {
-    return _kProfileDescriptionMinLines;
-  }
-  final fromHeight = max(
-    _kProfileDescriptionMinLines,
-    (constraints.maxHeight / lineHeight).floor(),
-  );
-  return fromHeight.clamp(_kProfileDescriptionMinLines, 48);
 }
 
 /// Web cropper area: fits viewport so AppBar / tool chrome stay tappable.

@@ -1,90 +1,82 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:tentura/data/repository/image_repository.dart';
-import 'package:tentura/design_system/tentura_design_system.dart';
-import 'package:tentura/domain/entity/profile.dart';
-import 'package:tentura/features/profile/domain/port/profile_repository_port.dart';
-import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
-import 'package:tentura/features/profile_edit/ui/bloc/profile_edit_cubit.dart';
-import 'package:tentura/features/profile_edit/ui/screen/profile_edit_screen.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/phone_surface.dart';
-import '../../ui/effect/fake_ui_effect_port.dart';
+import 'profile_edit_test_support.dart';
 
-class _FakeImageRepository extends Fake implements ImageRepository {}
+const _description = 'Проверка описания';
 
-class _FakeProfileRepository extends Fake implements ProfileRepositoryPort {}
+final Finder _field = find.ancestor(
+  of: find.text(_description),
+  matching: find.byType(TextFormField),
+);
 
-class _ProfileCubit extends Fake implements ProfileCubit {
-  _ProfileCubit(this.profile);
-
-  final Profile profile;
-
-  @override
-  ProfileState get state => ProfileState(profile: profile);
-
-  @override
-  Stream<ProfileState> get stream => const Stream.empty();
-}
-
-Future<void> _pumpEdit(
-  WidgetTester tester, {
-  Locale locale = const Locale('ru'),
-}) async {
-  const profile = Profile(
-    id: 'u1',
-    displayName: 'Alice',
-    handle: 'alice',
-    description: 'Проверка описания',
-  );
-  final cubit = ProfileEditCubit(
-    profile: profile,
-    imageRepository: _FakeImageRepository(),
-    profileRepository: _FakeProfileRepository(),
-    effects: FakeUiEffectPort(),
-  );
-  addTearDown(cubit.close);
-
-  await tester.pumpWidget(
-    MaterialApp(
-      locale: locale,
-      localizationsDelegates: L10n.localizationsDelegates,
-      supportedLocales: L10n.supportedLocales,
-      theme: TenturaTheme.light(),
-      home: MediaQuery(
-        data: const MediaQueryData(size: kNarrowPhoneSurface),
-        child: TenturaResponsiveScope(
-          child: MultiBlocProvider(
-            providers: [
-              BlocProvider<ProfileCubit>.value(value: _ProfileCubit(profile)),
-              BlocProvider.value(value: cubit),
-            ],
-            child: const ProfileEditScreen(),
-          ),
-        ),
-      ),
-    ),
-  );
-  await tester.pumpAndSettle();
-}
+final Finder _editable = find.descendant(
+  of: _field,
+  matching: find.byType(EditableText),
+);
 
 void main() {
+  for (final (size, locale) in const [
+    (kNarrowPhoneSurface, Locale('ru')),
+    (kNarrowPhoneSurface, Locale('en')),
+    (kPhoneSurface, Locale('ru')),
+    (Size(667, 375), Locale('ru')),
+  ]) {
+    testWidgets(
+      '${locale.languageCode} ${size.width.toInt()}×${size.height.toInt()} '
+      'Description is a text area that shows its text (#1679)',
+      (tester) async {
+        await pumpProfileEdit(
+          tester,
+          size: size,
+          locale: locale,
+          description: _description,
+        );
+        final editable = tester.widget<EditableText>(_editable);
+        final line = editable.style.fontSize! * editable.style.height!;
+        expect(
+          tester.getSize(_editable).height,
+          greaterThanOrEqualTo(3 * line - 1),
+          reason: 'room for three lines',
+        );
+
+        // The whole field, helper included, can be scrolled on screen.
+        final helper = find.text(lookupL10n(locale).profileDescriptionHelper);
+        await tester.ensureVisible(helper);
+        await tester.pumpAndSettle();
+        expect(helper.hitTestable(), findsOneWidget);
+        expect(tester.getRect(helper).bottom, lessThanOrEqualTo(size.height));
+        expect(find.text(_description).hitTestable(), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   testWidgets(
-    'RU 320×568 description field fills remaining height (#1679)',
+    'ru 320×568 typing in Description keeps the text above the keyboard '
+    '(#1679)',
     (tester) async {
-      await useNarrowPhoneSurface(tester);
-      await _pumpEdit(tester);
+      const keyboard = 260.0;
+      await pumpProfileEdit(
+        tester,
+        size: kNarrowPhoneSurface,
+        locale: const Locale('ru'),
+        description: _description,
+      );
+      await tester.showKeyboard(_field);
+      tester.view.viewInsets = const FakeViewPadding(bottom: keyboard);
+      await tester.pumpAndSettle();
 
-      final fields = find.byType(TextFormField);
-      expect(fields, findsNWidgets(3));
-      final descriptionField = fields.at(2);
-      expect(tester.getSize(descriptionField).height, greaterThan(100));
-
-      final l10n = L10n.of(tester.element(find.byType(ProfileEditScreen)))!;
-      expect(find.text('Проверка описания'), findsOneWidget);
-      expect(find.text(l10n.profileDescriptionHelper), findsOneWidget);
+      final text = tester.getRect(_editable);
+      expect(text.top, greaterThanOrEqualTo(0));
+      expect(
+        text.top + 20,
+        lessThanOrEqualTo(kNarrowPhoneSurface.height - keyboard),
+        reason: 'the first line is not under the keyboard',
+      );
       expect(tester.takeException(), isNull);
     },
   );

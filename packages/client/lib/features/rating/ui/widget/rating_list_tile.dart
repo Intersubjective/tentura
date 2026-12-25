@@ -38,6 +38,20 @@ class RatingListTile extends StatelessWidget {
 
   final Profile profile;
 
+  static double _widestWord(
+    BuildContext context,
+    Iterable<String> words,
+    TextStyle? style,
+  ) => words
+      .map(
+        (word) => TenturaTopBarControl.textWidth(
+          context,
+          word,
+          DefaultTextStyle.of(context).style.merge(style),
+        ),
+      )
+      .fold(0, math.max);
+
   static double _heatmapAlpha(double score) {
     final v = score / 100;
     if (v <= 0) return 0.08;
@@ -96,6 +110,8 @@ class RatingListTile extends StatelessWidget {
         badgeFg = colorScheme.onSurfaceVariant;
     }
 
+    final badgeStyle = TenturaText.status(badgeFg);
+
     const rowHeight = 56.0;
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
@@ -115,44 +131,49 @@ class RatingListTile extends StatelessWidget {
                     SelfAwareAvatar(profile: profile, meritDebugChrome: true),
                     const SizedBox(width: kSpacingSmall),
                     Expanded(
-                      child: LayoutBuilder(
-                        builder: (context, constraints) {
-                          // Below ~80 logical px, two lines wrap mid-word
-                          // (#1678); one line with ellipsis keeps whole words.
-                          final nameMaxLines = constraints.maxWidth < 80
-                              ? 1
-                              : 2;
-                          return Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              BlocBuilder<ProfileCubit, ProfileState>(
-                                buildWhen: (p, c) =>
-                                    p.profile.id != c.profile.id,
-                                builder: (context, state) {
-                                  final l10n = L10n.of(context)!;
-                                  return Text(
-                                    SelfUserHighlight.displayName(
-                                      l10n,
-                                      profile,
-                                      state.profile.id,
-                                    ),
-                                    style: SelfUserHighlight.nameStyle(
-                                      Theme.of(context),
-                                      textTheme.titleSmall,
-                                      SelfUserHighlight.profileIsSelf(
-                                        profile,
-                                        state.profile.id,
-                                      ),
-                                    ),
-                                    maxLines: nameMaxLines,
-                                    overflow: TextOverflow.ellipsis,
-                                  );
-                                },
-                              ),
-                            ],
-                          );
-                        },
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          BlocBuilder<ProfileCubit, ProfileState>(
+                            buildWhen: (p, c) => p.profile.id != c.profile.id,
+                            builder: (context, state) {
+                              final l10n = L10n.of(context)!;
+                              final name = SelfUserHighlight.displayName(
+                                l10n,
+                                profile,
+                                state.profile.id,
+                              );
+                              final style = SelfUserHighlight.nameStyle(
+                                Theme.of(context),
+                                textTheme.titleSmall,
+                                SelfUserHighlight.profileIsSelf(
+                                  profile,
+                                  state.profile.id,
+                                ),
+                              );
+                              return LayoutBuilder(
+                                builder: (context, constraints) => Text(
+                                  name,
+                                  style: style,
+                                  // A first word wider than the column would
+                                  // break inside the word: ellipsize it on
+                                  // one line instead (#1678).
+                                  maxLines:
+                                      _widestWord(
+                                            context,
+                                            name.split(' ').take(1),
+                                            style,
+                                          ) >
+                                          constraints.maxWidth
+                                      ? 1
+                                      : 2,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              );
+                            },
+                          ),
+                        ],
                       ),
                     ),
                   ],
@@ -217,13 +238,28 @@ class RatingListTile extends StatelessWidget {
                 child: Center(
                   // Plain status text, not a pill (design-system principle 2,
                   // UI review #208); wraps instead of truncating to "one-…".
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      badgeLabel,
-                      style: TenturaText.status(badgeFg),
-                      maxLines: 1,
-                      textAlign: TextAlign.center,
+                  // A word wider than the column shrinks rather than breaking
+                  // inside («взаимн / о» at 320 px, #1678).
+                  child: LayoutBuilder(
+                    builder: (context, constraints) => FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: math.max(
+                            constraints.maxWidth,
+                            _widestWord(
+                              context,
+                              badgeLabel.split(' '),
+                              badgeStyle,
+                            ),
+                          ),
+                        ),
+                        child: Text(
+                          badgeLabel,
+                          style: badgeStyle,
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
                     ),
                   ),
                 ),
