@@ -12,6 +12,7 @@ bool isAuthoritativeEmail({
     case CredentialType.oidcGoogle:
     case CredentialType.oidcApple:
       return providerEmailVerified;
+    case CredentialType.oidcTelegram:
     case CredentialType.ed25519Device:
     case CredentialType.webauthn:
       return false;
@@ -19,11 +20,13 @@ bool isAuthoritativeEmail({
 }
 
 /// Builds email [AssertedContact]s for a credential [source].
+/// Telegram asserts no contacts, whatever its payload claims.
 List<AssertedContact> emailContactsForCredential({
   required CredentialType source,
   required String rawEmail,
   required bool providerEmailVerified,
 }) {
+  if (source == CredentialType.oidcTelegram) return const [];
   final authoritative = isAuthoritativeEmail(
     source: source,
     providerEmailVerified: providerEmailVerified,

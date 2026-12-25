@@ -10,6 +10,7 @@ enum CredentialType {
   webauthn('webauthn'),
   oidcGoogle('oidc:google'),
   oidcApple('oidc:apple'),
+  oidcTelegram('oidc:telegram'),
   emailOtp('email_otp');
 
   const CredentialType(this.wire);

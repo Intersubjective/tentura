@@ -20,7 +20,8 @@ final class OidcCase extends UseCaseBase {
   final CredentialAuthCase _credentialAuthCase;
   final UserRepositoryPort _userRepository;
 
-  /// Resolve or create the account for a verified Google OIDC identity (login).
+  /// Resolve or create the account for a verified OIDC identity (login).
+  /// [type] names the provider that verified it.
   /// Returns the account id, the linked credential id (session attribution),
   /// and whether a brand-new account was created (drives post-signup UX).
   Future<
@@ -31,18 +32,19 @@ final class OidcCase extends UseCaseBase {
       bool? requestLapsed,
     })
   >
-  completeGoogle(
+  complete(
     OidcIdentity identity, {
+    required CredentialType type,
     String? inviteId,
   }) async {
     final contacts = emailContactsForCredential(
-      source: CredentialType.oidcGoogle,
+      source: type,
       rawEmail: identity.email,
       providerEmailVerified: identity.emailVerified,
     );
     var requestLapsed = false;
     final resolved = await _credentialAuthCase.resolveOrCreate(
-      type: CredentialType.oidcGoogle,
+      type: type,
       identifier: identity.sub,
       displayName: identity.displayName,
       inviteId: inviteId,
@@ -51,7 +53,7 @@ final class OidcCase extends UseCaseBase {
       onRequestLapsed: () => requestLapsed = true,
     );
     final credentialId = await _userRepository.findCredentialId(
-      type: CredentialType.oidcGoogle,
+      type: type,
       identifier: identity.sub,
     );
     return (
@@ -62,21 +64,22 @@ final class OidcCase extends UseCaseBase {
     );
   }
 
-  /// Settings link mode: strict-link a verified Google identity to [accountId]
+  /// Settings link mode: strict-link a verified OIDC identity to [accountId]
   /// (never resolve-or-create, never switch accounts). Authoritative email is
   /// attached only when the provider says it is verified.
-  Future<AccountCredentialEntity> linkGoogle({
+  Future<AccountCredentialEntity> link({
     required String accountId,
+    required CredentialType type,
     required OidcIdentity identity,
   }) {
     final contacts = emailContactsForCredential(
-      source: CredentialType.oidcGoogle,
+      source: type,
       rawEmail: identity.email,
       providerEmailVerified: identity.emailVerified,
     );
     return _userRepository.linkCredentialToAccountStrict(
       accountId: accountId,
-      type: CredentialType.oidcGoogle,
+      type: type,
       identifier: identity.sub,
       publicData: identity.publicData,
       contacts: contacts,

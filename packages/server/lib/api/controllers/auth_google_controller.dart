@@ -15,6 +15,7 @@ import 'package:tentura_server/api/http/oauth_state_codec.dart';
 import 'package:tentura_server/api/http/oauth_warmup_interstitial_page.dart';
 import 'package:tentura_server/app/sentry/auth_telemetry.dart';
 import 'package:tentura_server/consts.dart';
+import 'package:tentura_server/domain/entity/account_credential_entity.dart';
 import 'package:tentura_server/domain/entity/jwt_entity.dart';
 import 'package:tentura_server/domain/entity/oidc_identity.dart';
 import 'package:tentura_server/domain/exception.dart';
@@ -288,7 +289,7 @@ final class AuthGoogleController extends BaseController {
     }
 
     // Settings link mode: strict-link to the existing account; NEVER call
-    // completeGoogle/createSession (that would switch/mint a session).
+    // complete/createSession (that would switch/mint a session).
     final linkAccountId = payload.linkAccountId;
     if (linkAccountId != null && linkAccountId.isNotEmpty) {
       final clearOauth = withSetCookie(
@@ -296,8 +297,9 @@ final class AuthGoogleController extends BaseController {
         buildClearCookie(kCookieOAuthStateName),
       );
       try {
-        await _oidcCase.linkGoogle(
+        await _oidcCase.link(
           accountId: linkAccountId,
+          type: CredentialType.oidcGoogle,
           identity: identity,
         );
       } on CredentialConflictException {
@@ -323,8 +325,9 @@ final class AuthGoogleController extends BaseController {
     }
 
     try {
-      final resolved = await _oidcCase.completeGoogle(
+      final resolved = await _oidcCase.complete(
         identity,
+        type: CredentialType.oidcGoogle,
         inviteId: payload.inviteId,
       );
       if (resolved.isNewAccount && onNewOAuthAccount != null) {

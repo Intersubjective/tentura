@@ -20,6 +20,8 @@ import 'invitation_case_mocks.mocks.dart';
 import '../../support/build_test_invitation_case.dart';
 
 final class _FakeOidcProvider implements OidcProviderPort {
+  static const nativeIdentity = OidcIdentity(sub: 'google-sub', name: 'Ada');
+
   @override
   bool get isConfigured => false;
 
@@ -43,7 +45,7 @@ final class _FakeOidcProvider implements OidcProviderPort {
   Future<OidcIdentity> verifyGoogleIdToken(
     String idToken, {
     String? expectedNonce,
-  }) => throw UnimplementedError();
+  }) async => nativeIdentity;
 }
 
 // Reuse the server's default Ed25519 key pair as a test "device key" (the pair
@@ -121,6 +123,39 @@ void main() {
       env: env,
       logger: Logger('CredentialCaseTest'),
     );
+  });
+
+  test('native Google linking stores an oidc:google credential', () async {
+    const linked = AccountCredentialEntity(
+      id: 'Cgoogle',
+      accountId: 'Uacc',
+      type: CredentialType.oidcGoogle,
+      identifier: 'google-sub',
+    );
+    when(
+      userRepo.linkCredentialToAccountStrict(
+        accountId: anyNamed('accountId'),
+        type: anyNamed('type'),
+        identifier: anyNamed('identifier'),
+        publicData: anyNamed('publicData'),
+        contacts: anyNamed('contacts'),
+      ),
+    ).thenAnswer((_) async => linked);
+
+    final result = await case_.linkGoogleNative(
+      accountId: 'Uacc',
+      idToken: 'id-token',
+    );
+
+    expect(result, same(linked));
+    verify(
+      userRepo.linkCredentialToAccountStrict(
+        accountId: 'Uacc',
+        type: CredentialType.oidcGoogle,
+        identifier: 'google-sub',
+        contacts: anyNamed('contacts'),
+      ),
+    ).called(1);
   });
 
   test('list returns the account credentials', () async {

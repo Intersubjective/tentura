@@ -58,6 +58,41 @@ void main() {
       );
     });
 
+    test('the Telegram credential type is stored as oidc:telegram', () {
+      expect(CredentialType.oidcTelegram.wire, 'oidc:telegram');
+      expect(
+        CredentialType.fromWire('oidc:telegram'),
+        CredentialType.oidcTelegram,
+      );
+    });
+
+    test('Telegram is never authoritative for an email', () {
+      for (final verified in [true, false]) {
+        expect(
+          isAuthoritativeEmail(
+            source: CredentialType.oidcTelegram,
+            providerEmailVerified: verified,
+          ),
+          isFalse,
+          reason: 'providerEmailVerified: $verified',
+        );
+      }
+    });
+
+    test('a Telegram identity asserts no email contacts', () {
+      for (final verified in [true, false]) {
+        expect(
+          emailContactsForCredential(
+            source: CredentialType.oidcTelegram,
+            rawEmail: 'ada@example.com',
+            providerEmailVerified: verified,
+          ),
+          isEmpty,
+          reason: 'providerEmailVerified: $verified',
+        );
+      }
+    });
+
     test('emailContactsForCredential normalizes and filters invalid email', () {
       final contacts = emailContactsForCredential(
         source: CredentialType.oidcGoogle,

@@ -75,7 +75,11 @@ final class CredentialCase extends UseCaseBase {
     required String idToken,
   }) async {
     final identity = await _oidcProvider.verifyGoogleIdToken(idToken);
-    return _oidcCase.linkGoogle(accountId: accountId, identity: identity);
+    return _oidcCase.link(
+      accountId: accountId,
+      type: CredentialType.oidcGoogle,
+      identity: identity,
+    );
   }
 
   /// Remove credential [credentialId] from [accountId].
