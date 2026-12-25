@@ -12,9 +12,6 @@ import 'package:tentura/features/forward/domain/entity/forward_reach.dart';
 import 'package:tentura/features/forward/domain/entity/lineage_suggestion_group.dart';
 import 'package:tentura/features/forward/ui/model/forward_recipient_row_host.dart';
 import 'package:tentura/features/forward/ui/widget/forward_recipient_row.dart';
-import 'package:tentura/features/forward_candidate_context/domain/entity/candidate_connection_context.dart';
-import 'package:tentura/features/forward_candidate_context/domain/port/forward_candidate_context_repository_port.dart';
-import 'package:tentura/features/forward_candidate_context/domain/use_case/load_forward_candidate_context_case.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/ui_utils.dart' as dates;
@@ -30,17 +27,6 @@ class _MockProfileCubit extends Mock implements ProfileCubit {
 
   @override
   Stream<ProfileState> get stream => Stream<ProfileState>.value(state);
-}
-
-class _FakeContextRepo implements ForwardCandidateContextRepositoryPort {
-  @override
-  Future<CandidateConnectionContext> load({
-    required String candidateId,
-    required String context,
-  }) async => const CandidateConnectionContext(
-    status: CandidateConnectionContextStatus.unavailable,
-    nodes: [],
-  );
 }
 
 ForwardCandidate _candidate({
@@ -101,16 +87,6 @@ Future<void> _pumpRow(
 }
 
 void main() {
-  setUpAll(() {
-    GetIt.I.registerSingleton<LoadForwardCandidateContextCase>(
-      LoadForwardCandidateContextCase(
-        _FakeContextRepo(),
-      ),
-    );
-  });
-
-  tearDownAll(GetIt.I.reset);
-
   for (final language in ['en', 'ru']) {
     testWidgets(
       'forward read tooltip date copy includes the locale-preferred time ($language)',
@@ -264,53 +240,6 @@ void main() {
     await tester.pump();
 
     expect(opens, 1);
-  });
-
-  testWidgets('pickerStandard: mouse hover on name shows reason card', (
-    tester,
-  ) async {
-    await _pumpRow(
-      tester,
-      candidate: _candidate(
-        id: 'u1',
-        name: 'Alex',
-        reach: const ForwardReach(kind: ForwardReachKind.wider),
-      ),
-    );
-
-    final center = tester.getCenter(find.text('Alex'));
-    final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
-    await gesture.addPointer(location: center);
-    addTearDown(gesture.removePointer);
-    await gesture.moveTo(center);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
-    await tester.pump();
-
-    expect(find.text('Distant connection'), findsWidgets);
-    expect(
-      find.byKey(const Key('forward.picker.hover.card.u1')),
-      findsOneWidget,
-    );
-  });
-
-  testWidgets('pickerStandard: touch pointer does not show hover card', (
-    tester,
-  ) async {
-    await _pumpRow(
-      tester,
-      candidate: _candidate(id: 'u1', name: 'Alex'),
-    );
-
-    final gesture = await tester.createGesture(kind: PointerDeviceKind.touch);
-    await gesture.moveTo(tester.getCenter(find.text('Alex')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 600));
-
-    expect(
-      find.byKey(const Key('forward.picker.hover.card.u1')),
-      findsNothing,
-    );
   });
 
   testWidgets('375x667 RU: secondary click opens the person menu only', (

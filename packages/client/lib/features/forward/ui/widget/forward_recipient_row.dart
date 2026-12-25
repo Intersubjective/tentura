@@ -21,7 +21,6 @@ import '../../domain/entity/forward_candidate.dart';
 import '../../domain/entity/lineage_suggestion_group.dart';
 import '../model/forward_recipient_row_host.dart';
 import 'forward_recipient_personal_note_slot.dart';
-import 'forward_recipient_picker_hover_card.dart';
 import 'lineage_forward_section.dart';
 
 class ForwardRecipientRow extends StatelessWidget {
@@ -47,7 +46,6 @@ class ForwardRecipientRow extends StatelessWidget {
     this.isPost = false,
     this.viewerIsAuthor = false,
     this.peopleTagsEnabled = kPeopleTagsEnabled,
-    this.connectionContextQuery = '',
     super.key,
   });
 
@@ -100,9 +98,6 @@ class ForwardRecipientRow extends StatelessWidget {
 
   /// UTC calendar date for availability; defaults to [availabilityTodayUtc].
   final DateTime? todayUtc;
-
-  /// Beacon routing context for connection-path hover preview (#440 mn5y.5).
-  final String connectionContextQuery;
 
   @override
   Widget build(BuildContext context) {
@@ -242,7 +237,6 @@ class ForwardRecipientRow extends StatelessWidget {
         checkboxEnabled: checkboxEnabled,
         nameBaseStyle: nameBaseStyle,
         hasPersonMenu: hasPersonMenu,
-        requiredSet: requiredSet,
         capabilityHints: capabilityHints,
         lineageBadge: lineageBadge,
         displayName: displayName,
@@ -428,7 +422,6 @@ class ForwardRecipientRow extends StatelessWidget {
     required bool checkboxEnabled,
     required TextStyle nameBaseStyle,
     required bool hasPersonMenu,
-    required Set<String> requiredSet,
     required Widget? capabilityHints,
     required Widget? lineageBadge,
     required String displayName,
@@ -468,15 +461,7 @@ class ForwardRecipientRow extends StatelessWidget {
         children: [
           BlocBuilder<ProfileCubit, ProfileState>(
             buildWhen: (p, c) => p.profile.id != c.profile.id,
-            builder: (context, state) {
-              return ForwardRecipientPickerNameHover(
-                candidate: candidate,
-                line2: line2,
-                requiredCapabilitySlugs: requiredSet,
-                connectionContextQuery: connectionContextQuery,
-                nameChild: nameLine(state),
-              );
-            },
+            builder: (context, state) => nameLine(state),
           ),
           SizedBox(height: tt.tightGap),
           if (!line2.suppressed)
