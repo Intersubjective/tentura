@@ -160,7 +160,7 @@ final class AuthGoogleController extends BaseController {
     final oauthStateParam = authAttemptId != null && authAttemptId.isNotEmpty
         ? '$state.$authAttemptId'
         : state;
-    final authorizeUri = _oidcProvider.buildGoogleAuthorizeUri(
+    final authorizeUri = _oidcProvider.buildAuthorizeUri(
       redirectUri: redirectUri,
       state: oauthStateParam,
       codeChallenge: _codeChallenge(codeVerifier),
@@ -270,7 +270,7 @@ final class AuthGoogleController extends BaseController {
     final redirectUri = _callbackUri().toString();
     OidcIdentity identity;
     try {
-      identity = await _oidcProvider.exchangeGoogleCode(
+      identity = await _oidcProvider.exchangeCode(
         code: code,
         redirectUri: redirectUri,
         codeVerifier: payload.codeVerifier,

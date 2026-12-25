@@ -1,0 +1,14 @@
+import 'package:tentura_server/domain/entity/oidc_provider_id.dart';
+
+import 'oidc_provider_port.dart';
+
+/// The registered OIDC providers by their [OidcProviderPort.id].
+class OidcProviderLookup {
+  OidcProviderLookup(Iterable<OidcProviderPort> providers)
+    : _providers = {for (final provider in providers) provider.id: provider};
+
+  final Map<OidcProviderId, OidcProviderPort> _providers;
+
+  /// The provider with [id], or null when it is not registered.
+  OidcProviderPort? byId(OidcProviderId id) => _providers[id];
+}

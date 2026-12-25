@@ -14,6 +14,7 @@ import 'package:tentura_server/domain/entity/account_credential_entity.dart'
 import 'package:tentura_server/domain/entity/account_session_entity.dart';
 import 'package:tentura_server/domain/entity/jwt_entity.dart';
 import 'package:tentura_server/domain/entity/oidc_identity.dart';
+import 'package:tentura_server/domain/entity/oidc_provider_id.dart';
 import 'package:tentura_server/domain/entity/user_entity.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/port/oidc_provider_port.dart';
@@ -36,10 +37,13 @@ final class _FakeOidcProvider implements OidcProviderPort {
   final bool failExchange;
 
   @override
+  OidcProviderId get id => OidcProviderId.google;
+
+  @override
   bool get isConfigured => true;
 
   @override
-  Uri buildGoogleAuthorizeUri({
+  Uri buildAuthorizeUri({
     required String redirectUri,
     required String state,
     required String codeChallenge,
@@ -47,7 +51,7 @@ final class _FakeOidcProvider implements OidcProviderPort {
   }) => Uri.parse('https://accounts.google.com/o/oauth2/v2/auth');
 
   @override
-  Future<OidcIdentity> exchangeGoogleCode({
+  Future<OidcIdentity> exchangeCode({
     required String code,
     required String redirectUri,
     required String codeVerifier,
@@ -58,7 +62,7 @@ final class _FakeOidcProvider implements OidcProviderPort {
   }
 
   @override
-  Future<OidcIdentity> verifyGoogleIdToken(
+  Future<OidcIdentity> verifyIdToken(
     String idToken, {
     String? expectedNonce,
   }) => throw UnimplementedError();

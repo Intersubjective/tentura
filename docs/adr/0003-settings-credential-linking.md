@@ -29,7 +29,7 @@ account.
 | Method | Client | Server |
 |--------|--------|--------|
 | Recovery seed | Generate Ed25519 seed → `POST /accounts/me/credentials` `{authRequestToken}` | `CredentialCase.linkDevice` → strict-link `ed25519_device` |
-| Google native | `google_sign_in` id token → `POST /accounts/me/credentials/google` | `verifyGoogleIdToken` (nonce optional) → strict-link `oidc:google` |
+| Google native | `google_sign_in` id token → `POST /accounts/me/credentials/google` | `verifyIdToken` (nonce optional) → strict-link `oidc:google` |
 | Google web | Bearer `POST /auth/google/link/intent` → top-level nav to `link/start?lt=` → OAuth callback | OAuth state carries `linkAccountId`; callback strict-links, **no** `createSession` |
 | Email | `POST /auth/email/link/start` `{email}` | Transaction stores `link_account_id`; verify strict-links `email_otp` + contact, static success page |
 

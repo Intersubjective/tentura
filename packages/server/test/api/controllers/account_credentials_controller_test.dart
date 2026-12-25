@@ -30,7 +30,7 @@ final class _FakeOidcProvider implements OidcProviderPort {
   Exception error = const ContactConflictException();
 
   @override
-  Future<OidcIdentity> verifyGoogleIdToken(
+  Future<OidcIdentity> verifyIdToken(
     String idToken, {
     String? expectedNonce,
   }) async => throw error;

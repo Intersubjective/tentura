@@ -9,6 +9,7 @@ import 'package:dart_jsonwebtoken/dart_jsonwebtoken.dart';
 import 'package:tentura_server/env.dart';
 import 'package:tentura_server/domain/entity/account_credential_entity.dart';
 import 'package:tentura_server/domain/entity/oidc_identity.dart';
+import 'package:tentura_server/domain/entity/oidc_provider_id.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/port/oidc_provider_port.dart';
 import 'package:tentura_server/domain/use_case/auth_case.dart';
@@ -23,10 +24,13 @@ final class _FakeOidcProvider implements OidcProviderPort {
   static const nativeIdentity = OidcIdentity(sub: 'google-sub', name: 'Ada');
 
   @override
+  OidcProviderId get id => OidcProviderId.google;
+
+  @override
   bool get isConfigured => false;
 
   @override
-  Uri buildGoogleAuthorizeUri({
+  Uri buildAuthorizeUri({
     required String redirectUri,
     required String state,
     required String codeChallenge,
@@ -34,7 +38,7 @@ final class _FakeOidcProvider implements OidcProviderPort {
   }) => throw UnimplementedError();
 
   @override
-  Future<OidcIdentity> exchangeGoogleCode({
+  Future<OidcIdentity> exchangeCode({
     required String code,
     required String redirectUri,
     required String codeVerifier,
@@ -42,7 +46,7 @@ final class _FakeOidcProvider implements OidcProviderPort {
   }) => throw UnimplementedError();
 
   @override
-  Future<OidcIdentity> verifyGoogleIdToken(
+  Future<OidcIdentity> verifyIdToken(
     String idToken, {
     String? expectedNonce,
   }) async => nativeIdentity;
