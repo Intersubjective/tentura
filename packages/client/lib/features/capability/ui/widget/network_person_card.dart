@@ -13,6 +13,7 @@ import 'package:tentura/ui/widget/presence_avatar.dart';
 import 'package:tentura/ui/widget/self_user_highlight.dart';
 
 import 'capability_cue_strip.dart';
+import 'network_person_row_menu_entries.dart';
 
 /// Network/Friends surface card for a peer.
 ///
@@ -181,7 +182,13 @@ class NetworkPersonCard extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       if (trailing case final action?) Flexible(child: action),
-                      PersonMenuButton(personId: profile.id),
+                      PersonMenuButton(
+                        personId: profile.id,
+                        trailing: networkPersonRowMenuTrailing(
+                          context,
+                          profile: profile,
+                        ),
+                      ),
                     ],
                   )
                 : trailing,

@@ -5,6 +5,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/capability/ui/widget/network_person_card.dart';
+import 'package:tentura/features/constellation/domain/entity/constellation_field_hidden_item.dart';
+import 'package:tentura/features/constellation/domain/port/constellation_field_hide_port.dart';
+import 'package:tentura/features/constellation/domain/use_case/constellation_field_hide_case.dart';
 import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/presence_cubit.dart';
@@ -15,10 +18,18 @@ import 'package:tentura_root/domain/enums.dart';
 import '../../support/add_to_tag_sheet_probe.dart';
 import '../../support/fake_people_tags_repository.dart';
 import '../../support/optional_gate_call.dart';
+import '../../support/phone_surface.dart';
 import '../../support/popup_menu_geometry.dart';
+import '../constellation/fixtures/constellation_case_builders.dart';
+import '../constellation/fixtures/constellation_reference_fixture.dart';
 
 const _viewer = Profile(id: 'U-viewer', displayName: 'Viewer');
-const _peer = Profile(id: 'U-peer', displayName: 'Peer Person');
+const _peer = Profile(
+  id: 'U-peer',
+  displayName: 'Peer Person',
+  myVote: 1,
+  subjectExplicitlyTrustsViewer: true,
+);
 
 class _FakeProfileCubit implements ProfileCubit {
   _FakeProfileCubit(Profile profile) : _state = ProfileState(profile: profile);
@@ -71,12 +82,13 @@ void main() {
     Profile profile = _peer,
     bool? peopleTagsEnabled,
     Size surface = const Size(400, 800),
+    Locale locale = const Locale('en'),
   }) async {
     final screenCubit = ScreenCubit.local();
     addTearDown(screenCubit.close);
     await tester.pumpWidget(
       MaterialApp(
-        locale: const Locale('en'),
+        locale: locale,
         theme: TenturaTheme.light(),
         localizationsDelegates: L10n.localizationsDelegates,
         supportedLocales: L10n.supportedLocales,
@@ -241,7 +253,49 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Add to tag…'), findsNothing);
     });
+
+    testWidgets(
+      'RU phone overflow lists hide from Field and send request',
+      (tester) async {
+        await usePhoneSurface(tester);
+        final l10n = lookupL10n(const Locale('ru'));
+        final store = constellationCaseForField(constellationReferenceField());
+        GetIt.I.registerSingleton<ConstellationFieldHideCase>(
+          buildTestFieldHideCase(_MenuHidePort(), store),
+        );
+
+        await pumpCard(
+          tester,
+          peopleTagsEnabled: true,
+          surface: kPhoneSurface,
+          locale: const Locale('ru'),
+        );
+        await tester.tap(overflowButton);
+        await tester.pumpAndSettle();
+
+        expect(find.text(l10n.constellationHideFromField), findsOneWidget);
+        expect(find.text(l10n.profileSendRequestTo), findsOneWidget);
+        expect(find.text(l10n.peopleTagsAddToTag), findsOneWidget);
+      },
+    );
   });
+}
+
+final class _MenuHidePort extends Fake implements ConstellationFieldHidePort {
+  @override
+  Future<void> hide({required int targetKind, required String targetId}) async {}
+
+  @override
+  Future<void> unhide({
+    required int targetKind,
+    required String targetId,
+  }) async {}
+
+  @override
+  Future<List<ConstellationFieldHiddenItem>> fetchHiddenItems({
+    String? cursor,
+  }) async =>
+      const [];
 }
 
 /// The three ways a person opens a Friends card's menu.
