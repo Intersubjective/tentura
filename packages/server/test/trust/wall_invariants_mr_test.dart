@@ -217,11 +217,7 @@ VALUES ('Tb4noisy$n', '$owner', '$walled', 7, $n, 'b4:noisy:$n', now())
       await writer.execute('SET check_function_bodies = false');
       await writer.execute('CREATE EXTENSION IF NOT EXISTS pgmer2');
       await migrateDbSchema(writer);
-      // Noisy contact must stay harmless with its switch on.
-      await writer.execute(
-        "UPDATE public.trust_config SET value = 'true' "
-        "WHERE key = 'noisy_wall_enabled'",
-      );
+      // Noisy contact with the preference saved on: m0216_noisy_wall_flag.
       db = TenturaDb(target.databaseEnv);
       blockRepo = UserBlockRepository(target.databaseEnv, db);
       publishRepo = TrustPublishRepository(db);

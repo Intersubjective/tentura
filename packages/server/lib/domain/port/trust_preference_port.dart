@@ -1,8 +1,7 @@
-/// A user's stored trust preferences (m0216). Only the noisy-contact switch,
-/// which no longer affects trust weights (m0425).
+/// A user's stored trust preferences (m0216). Only "quiet automatically",
+/// stored under its noisy-wall names; it affects no trust weight (m0425).
 abstract interface class TrustPreferencePort {
-  /// The stored noisy-contact switch of [userId]: the user's own choice, else
-  /// the server default (`TRUST_NOISY_WALL_ENABLED`).
+  /// The saved choice of [userId]; off when they never saved one.
   Future<bool> noisyWallEnabled(String userId);
 
   /// Stores [userId]'s explicit choice. Returns the effective value.

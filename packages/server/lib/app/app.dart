@@ -30,16 +30,6 @@ class App {
       await checkStoredContactMatchKeys(connection, env.contactMatchKeyRing);
       await backfillFieldContent(connection);
       await connection.execute('ALTER EXTENSION pgmer2 UPDATE');
-      // The stored default of the noisy-contact switch; no trust weight
-      // depends on it (m0425).
-      await connection.execute(
-        Sql.named(
-          'INSERT INTO public.trust_config (key, value) '
-          "VALUES ('noisy_wall_enabled', to_jsonb(@enabled::boolean)) "
-          'ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value',
-        ),
-        parameters: {'enabled': env.trustNoisyWallEnabled},
-      );
       final getIt = await configureDependencies(env);
       await getIt.allReady();
       await getIt<TrustCutoverCase>().runIfPending();

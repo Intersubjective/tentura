@@ -49,6 +49,29 @@ InventoryJson _tools() =>
 
 void main() {
   test(
+    'the committed client schema declares the forward-quieting setting under '
+    'its one query and one mutation name',
+    () {
+      // Notification quiet hours are a different setting.
+      final declaration = RegExp(
+        r'^\s+(?!quietHours)\w*(noisy|quiet)\w*[(:]',
+        caseSensitive: false,
+      );
+      final declared = File('../client/lib/data/gql/schema.graphql')
+          .readAsLinesSync()
+          .where(declaration.hasMatch)
+          .map((line) => line.trim());
+      expect(
+        declared,
+        unorderedEquals([
+          'noisyWallEnabled: Boolean!',
+          'setNoisyWallEnabled(enabled: Boolean!): Boolean!',
+        ]),
+      );
+    },
+  );
+
+  test(
     'the personal controls audit records live tools, scope, evidence and explicit exclusions',
     () {
       final inventory = readInventory();

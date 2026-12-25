@@ -218,7 +218,6 @@ class Env {
     int? contactResolutionRunRowBudget,
     Duration? contactResolutionRunTimeBudget,
     Duration? contactResolutionSweepInterval,
-    bool? trustNoisyWallEnabled,
     bool? trustBudRouteCreditEnabled,
 
     // User presence (WS offline delay; env CHAT_OFFLINE_DELAY)
@@ -512,9 +511,6 @@ class Env {
              minutes:
                  _envInt('CONTACT_RESOLUTION_SWEEP_INTERVAL_MINUTES') ?? 10,
            ),
-       trustNoisyWallEnabled =
-           trustNoisyWallEnabled ??
-           _env['TRUST_NOISY_WALL_ENABLED']?.trim().toLowerCase() == 'true',
        trustBudRouteCreditEnabled =
            trustBudRouteCreditEnabled ??
            _env['TRUST_BUD_ROUTE_CREDIT_ENABLED']?.trim().toLowerCase() !=
@@ -987,11 +983,6 @@ class Env {
 
   /// Cadence of the contact resolution sweep.
   final Duration contactResolutionSweepInterval;
-
-  /// Default of the noisy-contact switch, written to
-  /// `trust_config.noisy_wall_enabled` on boot (m0216). It no longer affects
-  /// trust weights (m0425).
-  final bool trustNoisyWallEnabled;
 
   /// Budding C7 kill switch (Arch §7): a helper admitted through an accepted
   /// Post invite credits their recorded Post arrival chain (approval and

@@ -1,8 +1,6 @@
 @Tags(['pg'])
 library;
 
-import 'dart:convert';
-
 import 'package:postgres/postgres.dart';
 import 'package:test/test.dart';
 
@@ -93,12 +91,8 @@ FROM public.beacon_forward_edge WHERE id = 'Fm0206old0001'
     if (reachable) {
       setUpAll(() async {
         session = await setUpDisposablePgWriter(target: target);
-        // The most permissive settings: noisy contact must stay harmless even
-        // with the switch on, by default and by the recipient's own choice.
-        await session.writer.execute(
-          "UPDATE public.trust_config SET value = 'true' "
-          "WHERE key = 'noisy_wall_enabled'",
-        );
+        // The recipient's own choice is saved as on below: noisy contact must
+        // stay harmless even then.
         database = openDisposablePgDatabase(target);
         forwardEdges = ForwardEdgeRepository(database);
         inbox = InboxRepository(database);
@@ -156,25 +150,25 @@ WHERE schemaname = 'public' AND tablename = 'beacon_forward_edge'
       );
 
       test(
-        'kinds 6 engaged and 7 noisy are seeded with the wall levels',
+        'kinds 6 engaged and 7 noisy are seeded; noisy has no wall levels',
         () async {
           final rows = await session.writer.execute('''
-SELECT kind, slug, polarity, half_life_s, wall_levels::text
-FROM public.trust_kind_config WHERE kind IN (6, 7) ORDER BY kind
+SELECT kind, slug, polarity::int, half_life_s::float8, k_sat::float8,
+       mix_weight::float8, counts_for_immunity, to_jsonb(k)->>'wall_levels'
+FROM public.trust_kind_config k WHERE kind IN (6, 7) ORDER BY kind
 ''');
           expect(rows, hasLength(2));
           expect(rows[0][1], 'engaged');
-          expect(rows[1][1], 'noisy');
-          expect(rows[1][2], 1);
-          expect(rows[1][3], closeTo(14 * 86400, 1e-6));
-          expect(
-            jsonDecode(rows[1][4]! as String),
-            [
-              {'min_n': 3, 'level': 0.1},
-              {'min_n': 6, 'level': 0.3},
-              {'min_n': 10, 'level': 0.6},
-            ],
-          );
+          expect(rows[1].toList(), [
+            7,
+            'noisy',
+            1,
+            closeTo(14 * 86400, 1e-6),
+            1,
+            0,
+            false,
+            null,
+          ]);
         },
         skip: skipReason,
       );

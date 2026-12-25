@@ -60,6 +60,71 @@ Future<void> main() {
         );
       });
 
+      test(
+        'the forward-quieting setting is titled as automatic quiet and keeps '
+        'its one name, input and scope',
+        () async {
+          const name = 'tentura_noisy_wall_set';
+          final harness = fixture();
+          final token = (await harness.issue(
+            scopes: ['trust.write', 'tentura.read'],
+          )).access;
+          final probe = createMcpProbe(
+            harness.oauth.api,
+            Uri.parse(harness.oauth.origin),
+            requestContext: const {},
+          );
+          final tools = listedMcpTools(await listMcpTools(probe, token));
+          final setting = RegExp('noisy|quiet', caseSensitive: false);
+          expect(
+            tools
+                .map((tool) => tool['name']! as String)
+                .where(setting.hasMatch),
+            [name],
+          );
+          final tool = tools.singleWhere((tool) => tool['name'] == name);
+          final titles = [
+            tool['title'],
+            (tool['annotations'] as Map?)?['title'],
+          ].nonNulls.cast<String>().map((title) => title.toLowerCase());
+          expect(titles, isNotEmpty);
+          for (final title in titles) {
+            expect(title, contains('quiet'));
+            expect(title, contains('forward'));
+            expect(title, isNot(contains('wall')));
+            expect(title, isNot(contains('noisy')));
+          }
+          final input = tool['inputSchema']! as Map<String, Object?>;
+          expect(
+            input['required'],
+            unorderedEquals(['enabled', 'operation_id']),
+          );
+          final properties = input['properties']! as Map<String, Object?>;
+          expect(properties.keys, unorderedEquals(['enabled', 'operation_id']));
+          expect(properties['enabled'], containsPair('type', 'boolean'));
+          expect(
+            tool['securitySchemes'],
+            contains(
+              allOf(
+                containsPair('type', 'oauth2'),
+                containsPair('scopes', ['trust.write']),
+              ),
+            ),
+          );
+
+          final read = tools.singleWhere(
+            (tool) => tool['name'] == 'tentura_personal_settings',
+          );
+          final output = read['outputSchema']! as Map<String, Object?>;
+          expect(
+            (output['properties']! as Map<String, Object?>).keys.where(
+              setting.hasMatch,
+            ),
+            ['noisyWallEnabled'],
+          );
+        },
+      );
+
       group('Trust tool action hints', () {
         for (final (name, destructive) in [
           (connectTool, false),
