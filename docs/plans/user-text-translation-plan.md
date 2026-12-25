@@ -1,6 +1,7 @@
 # Translating user-written text: deferred plan
 
 **Status:** DEFERRED, 2026-12-25 (owner). Do not cut beads or start work until a trigger in §2 occurs.
+**Issue:** [#1684](https://github.com/Intersubjective/tentura/issues/1684), in Backlog.
 **Scope:** machine translation of text that people write: Requests, Posts, chat messages, forward notes, help offers, profiles. App copy (ARB files) is out of scope.
 **Base:** code references were read on main `9b73f7beb`. Re-check them, and all prices, before starting.
 
