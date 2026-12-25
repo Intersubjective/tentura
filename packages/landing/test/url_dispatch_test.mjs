@@ -96,7 +96,7 @@ test('createSignInReveal uses buildSignInOptionItems with Sign in label', () => 
 test('createSignInReveal offers invite-mode undo', () => {
   const block = mainJs.slice(
     mainJs.indexOf('function createSignInReveal'),
-    mainJs.indexOf('// Email, Google, and seed recovery for invite pages.'),
+    mainJs.indexOf('function renderInviteAuthOptions'),
   );
   assert.match(block, /Have an invite link\?/);
   assert.match(block, /track\('cta_invite_mode'\)/);
