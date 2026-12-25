@@ -541,7 +541,8 @@ affected_tests() {
   while IFS= read -r file; do
     [[ -n "$file" ]] || continue
     case "$file" in
-      test/statement_search/n02_native_encoder_test.dart|test/statement_search/i00_native_ci_test.dart|\
+      test/statement_search/n02_native_encoder_test.dart|test/statement_search/n03_ffi_queue_test.dart|\
+      test/statement_search/i00_native_ci_test.dart|\
       test/statement_search/v06_reference_scorecard_test.dart)
         if (( ! model_enabled )); then
           log "skipping $file: TENTURA_ENCODER_DIR is unavailable"

@@ -1,6 +1,6 @@
 //! Reject each broken bundle independently, then prove a usable encoder
 //! can still be created in this process without restarting the runtime.
-use super::{assert_vector, batch, cases, copy_bundle, Encoder, Query, GRAPH, TOKENIZER, WEIGHTS};
+use super::{Encoder, GRAPH, Query, TOKENIZER, WEIGHTS, assert_vector, batch, cases, copy_bundle};
 use serde_json::json;
 use std::{fs, io::Read, path::Path};
 

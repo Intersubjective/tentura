@@ -1,5 +1,5 @@
 //! Model-free consumers of the same operations used for real embeddings.
-use statement_encoder::{centered_score, normalize, passage_mean, Encoder};
+use statement_encoder::{Encoder, centered_score, normalize, passage_mean};
 
 #[test]
 fn normalization_preserves_zero_and_scales_to_unit_length() {
