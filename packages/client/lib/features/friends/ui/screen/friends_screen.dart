@@ -408,7 +408,7 @@ class PeopleListPaneState extends State<PeopleListPane>
                           ),
                         )
                         .toList(growable: false);
-              final content = Column(
+              Widget pane({required bool titleInColumn}) => Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (split)
@@ -418,6 +418,7 @@ class PeopleListPaneState extends State<PeopleListPane>
                         actions,
                       ],
                     ),
+                  if (titleInColumn && !replaceTitle) title,
                   if (split || replaceTitle) ?searchField,
                   tabBar,
                   if (!split && !replaceTitle) ?searchField,
@@ -469,21 +470,39 @@ class PeopleListPaneState extends State<PeopleListPane>
                   ),
                 ],
               );
-              if (split) {
-                // Each route has a separate default bucket. Keep the keyed
-                // tab offsets with the shared list, not the profile route.
-                return PageStorage(
-                  bucket: _listStorage[friendsCubit] ??= PageStorageBucket(),
-                  child: content,
-                );
-              }
-              return _watchPageTitle(
-                NestedScrollView(
-                  headerSliverBuilder: (context, _) => [
-                    if (!replaceTitle) SliverToBoxAdapter(child: title),
-                  ],
-                  body: content,
-                ),
+
+              return LayoutBuilder(
+                builder: (context, viewport) {
+                  final emptyTrusted =
+                      friendsCubit.state.firstLoadDone &&
+                      friendsCubit.state.friends.isEmpty &&
+                      !_searchActive;
+                  final tightEmptyChrome =
+                      !split && emptyTrusted && viewport.maxHeight < 520;
+                  if (split) {
+                    // Each route has a separate default bucket. Keep the keyed
+                    // tab offsets with the shared list, not the profile route.
+                    return PageStorage(
+                      bucket: _listStorage[friendsCubit] ??=
+                          PageStorageBucket(),
+                      child: pane(titleInColumn: false),
+                    );
+                  }
+                  if (tightEmptyChrome) {
+                    // The assistant banner and bottom bar leave little room;
+                    // keep tabs and the empty action, not a second page title
+                    // (#1597).
+                    return _watchPageTitle(pane(titleInColumn: false));
+                  }
+                  return _watchPageTitle(
+                    NestedScrollView(
+                      headerSliverBuilder: (context, _) => [
+                        if (!replaceTitle) SliverToBoxAdapter(child: title),
+                      ],
+                      body: pane(titleInColumn: false),
+                    ),
+                  );
+                },
               );
             },
           ),
@@ -616,21 +635,28 @@ class FriendsListBody extends StatelessWidget {
           child: RefreshIndicator.adaptive(
             onRefresh: friendsCubit.fetch,
             child: listEmpty && !searchActive
-                ? CustomScrollView(
+                ? LayoutBuilder(
                     key: const PageStorageKey('people-trusted'),
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    slivers: [
-                      SliverFillRemaining(
-                        hasScrollBody: false,
-                        child: TenturaEmptyState(
-                          icon: Icons.people_outline,
-                          title: l10n.friendsEmptyTitle,
-                          body: l10n.friendsEmptyBody,
-                          actionLabel: l10n.personCreateEntry,
-                          onAction: onCreateInvitation,
+                    builder: (context, slot) {
+                      final slotHeight = slot.maxHeight;
+                      final empty = TenturaEmptyState(
+                        layoutSlotHeight: slotHeight.isFinite
+                            ? slotHeight
+                            : null,
+                        icon: Icons.people_outline,
+                        title: l10n.friendsEmptyTitle,
+                        body: l10n.friendsEmptyBody,
+                        actionLabel: l10n.personCreateEntry,
+                        onAction: onCreateInvitation,
+                      );
+                      return SingleChildScrollView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        child: SizedBox(
+                          height: slotHeight.isFinite ? slotHeight : null,
+                          child: empty,
                         ),
-                      ),
-                    ],
+                      );
+                    },
                   )
                 : CustomScrollView(
                     key: const PageStorageKey('people-trusted'),

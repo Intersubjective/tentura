@@ -15,10 +15,18 @@ import 'package:tentura/features/friends/data/repository/friends_remote_reposito
 import 'package:tentura/features/friends/domain/entity/person_list_meta.dart';
 import 'package:tentura/features/friends/domain/use_case/friends_case.dart';
 import 'package:tentura/features/friends/ui/bloc/friends_cubit.dart';
+import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
+import 'package:tentura/features/auth/ui/bloc/auth_state.dart';
+import 'package:tentura/features/credentials/domain/use_case/credentials_case.dart';
+import 'package:tentura/features/credentials/data/repository/credentials_repository.dart';
 import 'package:tentura/features/friends/ui/screen/friends_screen.dart';
 import 'package:tentura/features/friends/ui/widget/people_detail_hint.dart';
 import 'package:tentura/features/friends/ui/widget/people_list_pane.dart';
 import 'package:tentura/features/home/ui/widget/home_account_avatar_button.dart';
+import 'package:tentura/features/home/ui/widget/home_rail_layout.dart';
+import 'package:tentura/features/settings/ui/bloc/settings_cubit.dart';
+import 'package:tentura/features/settings/ui/bloc/settings_state.dart';
+import 'package:tentura/features/settings/ui/sheet/assistant_onboarding.dart';
 import 'package:tentura/features/invitation/data/repository/invitation_repository.dart';
 import 'package:tentura/features/like/data/repository/like_remote_repository.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
@@ -93,6 +101,70 @@ void main() {
       },
     );
   }
+
+  for (final locale in [_en, _ru]) {
+    testWidgets(
+      '#1597: with the network banner, the empty People action stays on screen '
+      'at 667×375 in ${locale.languageCode}',
+      (tester) async {
+        const size = Size(667, 375);
+        const bottomNavHeight = 56.0;
+        await _withPeople(
+          tester,
+          size: size,
+          locale: locale,
+          friends: 0,
+          newFriends: 0,
+          freshAccountBanner: true,
+          bottomNavHeight: bottomNavHeight,
+          (sent) async {
+            final l10n = lookupL10n(locale);
+            expect(
+              find
+                  .text(l10n.assistantOnboardingTitle, findRichText: true)
+                  .hitTestable(),
+              findsOneWidget,
+            );
+            final action = find.byKey(TenturaEmptyState.actionKey);
+            expect(action, findsOneWidget);
+            expect(
+              tester.getRect(action).bottom,
+              lessThanOrEqualTo(size.height - bottomNavHeight),
+            );
+            expect(action.hitTestable(), findsOneWidget);
+          },
+        );
+      },
+    );
+  }
+
+  testWidgets(
+    '#1597: with the network banner, the ru People empty action clears the '
+    'bottom bar at 375×667',
+    (tester) async {
+      const bottomNavHeight = 56.0;
+      await _withPeople(
+        tester,
+        locale: _ru,
+        friends: 0,
+        newFriends: 0,
+        freshAccountBanner: true,
+        bottomNavHeight: bottomNavHeight,
+        (sent) async {
+          final action = find.byKey(TenturaEmptyState.actionKey);
+          expect(action.hitTestable(), findsOneWidget);
+          expect(
+            tester.getRect(action).bottom,
+            lessThanOrEqualTo(kPhoneSurface.height - bottomNavHeight),
+          );
+          expect(
+            find.text(lookupL10n(_ru).personCreateEntry).hitTestable(),
+            findsOneWidget,
+          );
+        },
+      );
+    },
+  );
 
   for (final locale in [_en, _ru]) {
     testWidgets(
@@ -614,9 +686,19 @@ Future<void> _withPeople(
   int newFriends = 1,
   FriendsState? friendsState,
   int pending = 0,
+  bool freshAccountBanner = false,
+  double bottomNavHeight = 0,
 }) async {
   if (scale > 1) await tester.runAsync(loadBundledBodyFont);
-  useTitleTestViewport(tester, size, scale);
+  if (size == kPhoneSurface && scale == 1) {
+    await usePhoneSurface(tester);
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = kPhoneSurface;
+    addTearDown(tester.view.reset);
+  } else {
+    useTitleTestViewport(tester, size, scale);
+  }
   final sent = <WireSent>[];
   await withRemoteWire(
     const {},
@@ -649,14 +731,27 @@ Future<void> _withPeople(
         FakeBlockCase(),
       );
       GetIt.I.pushNewScope(
-        init: (scope) => scope
-          ..registerSingleton<AuthCase>(auth)
-          ..registerSingleton<UiEffectPort>(effects)
-          ..registerSingleton<InvitationRepository>(invitations)
-          ..registerSingleton<FriendsCase>(friendsCase)
-          ..registerSingleton<FriendsCubit>(
-            _Friends(friendsState ?? _friendsState(friends, newFriends)),
-          ),
+        init: (scope) {
+          scope
+            ..registerSingleton<AuthCase>(auth)
+            ..registerSingleton<UiEffectPort>(effects)
+            ..registerSingleton<InvitationRepository>(invitations)
+            ..registerSingleton<FriendsCase>(friendsCase)
+            ..registerSingleton<FriendsCubit>(
+              _Friends(friendsState ?? _friendsState(friends, newFriends)),
+            );
+          if (freshAccountBanner) {
+            scope
+              ..registerSingleton<AuthCubit>(_FreshAccountAuth())
+              ..registerSingleton<SettingsCubit>(_FreshAccountSettings())
+              ..registerSingleton<CredentialsCase>(
+                CredentialsCase(
+                  _BannerCredentialsRepository(),
+                  _SignedInAuthLocal(),
+                ),
+              );
+          }
+        },
       );
       addTearDown(() async {
         await GetIt.I.popScope();
@@ -666,6 +761,32 @@ Future<void> _withPeople(
         await realtime.port.dispose();
       });
       try {
+        final people = MultiBlocProvider(
+          providers: [
+            BlocProvider<ScreenCubit>.value(value: screen),
+            BlocProvider<ProfileCubit>.value(value: _Viewer()),
+            BlocProvider(create: (_) => PresenceCubit(presence)),
+          ],
+          child: const FriendsScreen(),
+        );
+        final shell = freshAccountBanner
+            ? HomeRailLayout.compact(
+                bottomBar: SizedBox(
+                  height: bottomNavHeight,
+                  child: ColoredBox(
+                    color: (dark ? TenturaTheme.dark() : TenturaTheme.light())
+                        .colorScheme
+                        .surfaceContainerHighest,
+                  ),
+                ),
+                child: Column(
+                  children: [
+                    assistantOnboardingBanner(hidden: false),
+                    Expanded(child: people),
+                  ],
+                ),
+              )
+            : people;
         await tester.pumpWidget(
           MaterialApp(
             theme: dark ? TenturaTheme.dark() : TenturaTheme.light(),
@@ -673,18 +794,19 @@ Future<void> _withPeople(
             localizationsDelegates: L10n.localizationsDelegates,
             supportedLocales: L10n.supportedLocales,
             home: TenturaResponsiveScope(
-              child: MultiBlocProvider(
-                providers: [
-                  BlocProvider<ScreenCubit>.value(value: screen),
-                  BlocProvider<ProfileCubit>.value(value: _Viewer()),
-                  BlocProvider(create: (_) => PresenceCubit(presence)),
-                ],
-                child: const FriendsScreen(),
+              child: SizedBox(
+                width: size.width,
+                height: size.height,
+                child: shell,
               ),
             ),
           ),
         );
         await _advanceFrames(tester);
+        if (freshAccountBanner) {
+          await tester.pump(const Duration(milliseconds: 100));
+          await _advanceFrames(tester);
+        }
         await scenario(sent);
       } finally {
         await tester.pumpWidget(const SizedBox.shrink());
@@ -786,3 +908,26 @@ class _Capabilities extends Fake implements CapabilityRepositoryPort {}
 class _Likes extends Fake implements LikeRemoteRepository {}
 
 class _FriendsRepository extends Fake implements FriendsRemoteRepository {}
+
+class _FreshAccountAuth extends Mock implements AuthCubit {
+  @override
+  AuthState get state => AuthState(
+    updatedAt: DateTime.utc(2026, 12, 25),
+    currentAccountId: 'Uviewer000001',
+    registeredThisSession: true,
+  );
+
+  @override
+  Stream<AuthState> get stream => const Stream.empty();
+}
+
+class _FreshAccountSettings extends Mock implements SettingsCubit {
+  @override
+  SettingsState get state => const SettingsState();
+
+  @override
+  Stream<SettingsState> get stream => const Stream.empty();
+}
+
+class _BannerCredentialsRepository extends Fake
+    implements CredentialsRepository {}

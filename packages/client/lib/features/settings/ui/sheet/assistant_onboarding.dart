@@ -74,16 +74,25 @@ Widget _offer(BuildContext context, {required bool registeredHere}) =>
           if (!offered) return const SizedBox.shrink();
           final l10n = L10n.of(context)!;
           final tt = context.tt;
+          final compact = MediaQuery.sizeOf(context).height < 420;
           return Material(
             type: MaterialType.transparency,
             child: SafeArea(
               bottom: false,
               child: Padding(
-                padding: tt.cardPadding,
+                padding: compact
+                    ? EdgeInsetsDirectional.fromSTEB(
+                        tt.screenHPadding,
+                        tt.tightGap,
+                        tt.screenHPadding,
+                        tt.tightGap,
+                      )
+                    : tt.cardPadding,
                 child: TenturaNotice.card(
                   icon: Icons.group_add_outlined,
                   title: l10n.assistantOnboardingTitle,
                   message: l10n.assistantOnboardingExplanation,
+                  messageMaxLines: compact ? 1 : null,
                   child: Wrap(
                     children: [
                       TenturaTextAction(

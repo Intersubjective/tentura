@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../tentura_spacing.dart';
@@ -28,6 +30,7 @@ class TenturaEmptyState extends StatelessWidget {
     this.onSecondaryAction,
     this.iconTone = TenturaTone.neutral,
     this.inline = false,
+    this.layoutSlotHeight,
     this.illustrationBuilder,
     super.key,
   });
@@ -53,14 +56,29 @@ class TenturaEmptyState extends StatelessWidget {
   final TenturaTone iconTone;
   final bool inline;
 
+  /// Height the parent allots when it is smaller than [MediaQuery] height (for
+  /// example below Home chrome and the assistant banner). Omit in unbounded
+  /// parents such as a full-screen scaffold.
+  final double? layoutSlotHeight;
+
   /// Optionally wraps the decorative glyph, for example to animate it.
   final Widget Function(Widget glyph)? illustrationBuilder;
+
+  /// When the parent allots less than this height, drop the explanation and
+  /// top-align so the primary action stays visible (#1597).
+  static const _crampedSlotHeight = 320.0;
+
+  static const _hideCopySlotHeight = 300.0;
 
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
     final viewportHeight = MediaQuery.sizeOf(context).height;
+    final slotHeight = layoutSlotHeight ?? viewportHeight;
     final shortViewport = !inline && viewportHeight < 420;
+    final crampedSlot =
+        !inline && layoutSlotHeight != null && slotHeight < _crampedSlotHeight;
+    final hideCopy = crampedSlot && slotHeight < _hideCopySlotHeight;
     final primaryLabel = actionLabel;
     final primaryCallback = onAction;
     final primaryIcon = actionIcon;
@@ -79,6 +97,20 @@ class TenturaEmptyState extends StatelessWidget {
     final illustration = glyph == null
         ? null
         : illustrationBuilder?.call(glyph) ?? glyph;
+    final padding = crampedSlot
+        ? EdgeInsetsDirectional.fromSTEB(
+            tt.screenHPadding,
+            tt.tightGap,
+            tt.screenHPadding,
+            tt.tightGap,
+          )
+        : tt.cardPadding;
+    final minContentHeight = inline || layoutSlotHeight == null
+        ? 0.0
+        : math.max(0.0, slotHeight - padding.vertical);
+    final alignStart = crampedSlot || shortViewport;
+    final explanation = body != null && !crampedSlot ? body : null;
+    final heading = hideCopy ? null : title;
     final content = ConstrainedBox(
       // A short viewport has width to spare: a wider measure saves lines so
       // the action stays above the fold (#1597).
@@ -86,9 +118,13 @@ class TenturaEmptyState extends StatelessWidget {
         maxWidth: shortViewport
             ? TenturaSpacing.emptyStateMaxWidth * 2
             : TenturaSpacing.emptyStateMaxWidth,
+        minHeight: minContentHeight,
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: alignStart
+            ? MainAxisAlignment.start
+            : MainAxisAlignment.center,
         children: [
           if (illustration != null) ...[
             ExcludeSemantics(
@@ -107,18 +143,19 @@ class TenturaEmptyState extends StatelessWidget {
             ),
             SizedBox(height: shortViewport ? tt.tightGap : tt.rowGap),
           ],
-          Text(
-            title,
-            key: titleKey,
-            textAlign: TextAlign.center,
-            style: inline
-                ? TenturaText.cardTitle(tt.text)
-                : TenturaText.titleSmall(tt.text),
-          ),
-          if (body != null) ...[
+          if (heading != null)
+            Text(
+              heading,
+              key: titleKey,
+              textAlign: TextAlign.center,
+              style: inline
+                  ? TenturaText.cardTitle(tt.text)
+                  : TenturaText.titleSmall(tt.text),
+            ),
+          if (explanation != null) ...[
             SizedBox(height: tt.tightGap * 2),
             Text(
-              body!,
+              explanation,
               key: bodyKey,
               textAlign: TextAlign.center,
               style: inline
@@ -156,10 +193,14 @@ class TenturaEmptyState extends StatelessWidget {
         ],
       ),
     );
-    return Center(
-      child: inline
-          ? Padding(padding: tt.cardPadding, child: content)
-          : SingleChildScrollView(padding: tt.cardPadding, child: content),
+    final framed = inline
+        ? Padding(padding: padding, child: content)
+        : crampedSlot
+        ? Padding(padding: padding, child: content)
+        : SingleChildScrollView(padding: padding, child: content);
+    return Align(
+      alignment: inline ? Alignment.center : Alignment.topCenter,
+      child: framed,
     );
   }
 }
