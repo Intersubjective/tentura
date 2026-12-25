@@ -133,7 +133,7 @@ Map<String, McpTool> mcpDevUserTools(
       final trimmed = displayName.trim();
       final nameLength = trimmed.runes.length;
       if (nameLength < kTitleMinLength || nameLength > kTitleMaxLength) {
-        throw McpOperatorToolRefusal(
+        throw const McpOperatorToolRefusal(
           'invalid_display_name',
           'Display name must be $kTitleMinLength–$kTitleMaxLength characters long',
         );
