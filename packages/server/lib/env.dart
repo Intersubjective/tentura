@@ -131,6 +131,8 @@ class Env {
     String? googleClientId,
     String? googleClientSecret,
     String? googleIosClientId,
+    String? telegramLoginClientId,
+    String? telegramLoginClientSecret,
     bool? oauthPreloadEnabled,
     bool? agentApiEnabled,
     bool? devMcpEnabled,
@@ -267,6 +269,12 @@ class Env {
            googleClientSecret ?? _env['GOOGLE_CLIENT_SECRET'] ?? '',
        googleIosClientId =
            googleIosClientId ?? _env['GOOGLE_IOS_CLIENT_ID'] ?? '',
+       telegramLoginClientId =
+           telegramLoginClientId ?? _env['TELEGRAM_LOGIN_CLIENT_ID'] ?? '',
+       telegramLoginClientSecret =
+           telegramLoginClientSecret ??
+           _env['TELEGRAM_LOGIN_CLIENT_SECRET'] ??
+           '',
        oauthPreloadEnabled =
            oauthPreloadEnabled ?? _envIsTrue('OAUTH_PRELOAD_ENABLED'),
        agentApiEnabled = agentApiEnabled ?? _envIsTrue('AGENT_API_ENABLED'),
@@ -550,6 +558,10 @@ class Env {
         googleClientId: this.googleClientId,
         googleClientSecret: this.googleClientSecret,
       );
+      _assertTelegramLoginPair(
+        clientId: this.telegramLoginClientId,
+        clientSecret: this.telegramLoginClientSecret,
+      );
       final envJwtPrivate = _env['JWT_PRIVATE_PEM']?.trim();
       final envJwtPublic = _env['JWT_PUBLIC_PEM']?.trim();
       if (envJwtPrivate != null &&
@@ -645,6 +657,12 @@ class Env {
   /// whose `aud` is this client (not the web client), so it joins the verify
   /// `aud` allow-list. Empty disables the iOS audience.
   final String googleIosClientId;
+
+  /// Telegram OpenID Connect client id; empty (with the secret) turns Telegram
+  /// login off.
+  final String telegramLoginClientId;
+
+  final String telegramLoginClientSecret;
 
   /// When true, Google OAuth start/callback return HTML that warms WASM assets.
   final bool oauthPreloadEnabled;
@@ -1057,6 +1075,18 @@ class Env {
         'GOOGLE_CLIENT_SECRET is required when GOOGLE_CLIENT_ID is set.',
       );
     }
+  }
+
+  static void _assertTelegramLoginPair({
+    required String clientId,
+    required String clientSecret,
+  }) {
+    final hasId = clientId.trim().isNotEmpty;
+    if (hasId == clientSecret.trim().isNotEmpty) return;
+    final (missing, present) = hasId
+        ? ('TELEGRAM_LOGIN_CLIENT_SECRET', 'TELEGRAM_LOGIN_CLIENT_ID')
+        : ('TELEGRAM_LOGIN_CLIENT_ID', 'TELEGRAM_LOGIN_CLIENT_SECRET');
+    throw StateError('$missing is required when $present is set.');
   }
 
   static void _assertJwtKeys() {
