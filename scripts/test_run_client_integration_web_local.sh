@@ -166,4 +166,230 @@ grep -qF "[integration] ERROR: QA_AUTH_TOKEN not set in env or $ROOT/.env" "$OUT
   || fail "must say that QA_AUTH_TOKEN is missing"
 ok "reports a missing QA_AUTH_TOKEN instead of exiting silently"
 
+# --- leftover debug entrypoints ----------------------------------------------
+# A DDC run writes packages/client/tentura_web_e2e_<suffix>.dart for flutter
+# drive. SIGKILL skips the EXIT trap, and the leftover later breaks the package
+# analyzer. These cases drive the runner all the way to a stubbed `flutter drive`
+# and produce leftovers by really killing a run.
+REAL_PGREP="$(command -v pgrep)"
+RUN_PIDS=()
+
+# Parents come before children.
+process_tree() {
+  local child
+  echo "$1"
+  for child in $(ps -eo pid=,ppid= | awk -v parent="$1" '$2 == parent { print $1 }'); do
+    process_tree "$child"
+  done
+}
+
+# SIGKILL a whole run. Stop it first so no parent can react to a dying child.
+kill_run() {
+  local pids pid
+  pids="$(process_tree "$1")"
+  for pid in $pids; do kill -STOP "$pid" 2>/dev/null || true; done
+  for pid in $pids; do kill -KILL "$pid" 2>/dev/null || true; done
+  wait "$1" 2>/dev/null || true
+  for pid in $pids; do
+    for _ in $(seq 1 100); do
+      [[ "$(ps -o stat= -p "$pid" 2>/dev/null)" == [!Z]* ]] || break
+      sleep 0.05
+    done
+  done
+}
+
+stop_runs() {
+  local pid
+  for pid in ${RUN_PIDS[@]+"${RUN_PIDS[@]}"}; do
+    kill -0 "$pid" 2>/dev/null && kill_run "$pid"
+  done
+  RUN_PIDS=()
+}
+trap 'stop_runs; rm -rf "$TMP_BASE"' EXIT
+
+# make_checkout <name>: a scratch checkout in which a whole run succeeds.
+make_checkout() {
+  T="$TMP_BASE/$1"
+  ROOT="$T/root"
+  CLIENT="$ROOT/packages/client"
+  BIN="$T/bin"
+  OUT="$T/out.log"
+  mkdir -p "$ROOT/scripts" "$ROOT/hasura" "$CLIENT/env" "$CLIENT/web" "$BIN"
+  cp "$SCRIPT" "$REAL_ROOT/scripts/"{hasura_apply_metadata,with_web_compiler_tmp}.sh "$ROOT/scripts/"
+  cp "$REAL_ROOT/hasura/metadata.json" "$ROOT/hasura/"
+  printf 'QA_AUTH_ENABLED=true\nQA_SIMPLE_LOGIN_MODE=true\nQA_AUTH_TOKEN=tok\n' >"$ROOT/.env"
+  : >"$CLIENT/env/integration-web-caddy.env"
+
+  stub "$BIN/curl" '
+url="" write_out="" output=""
+while (($#)); do
+  case "$1" in
+    http*) url="$1"; shift ;;
+    -w|--write-out) write_out="$2"; shift 2 ;;
+    -o|--output) output="$2"; shift 2 ;;
+    *) shift ;;
+  esac
+done
+case "$url" in
+  */v1/metadata)
+    body="{\"is_consistent\":true,\"inconsistent_objects\":[]}"
+    if [[ -n "$output" ]]; then printf "%s" "$body" >"$output"; else printf "%s" "$body"; fi
+    printf "%b" "${write_out//\%\{http_code\}/200}" ;;
+  */api/v2/graphql) echo "{\"data\":{\"__type\":{\"name\":\"ConstellationAnchorOpInput\"},\"post\":{\"name\":\"ConstellationPost\",\"fields\":[{\"name\":\"coverThumb\"}]},\"peer\":{\"name\":\"ConstellationPeer\",\"fields\":[{\"name\":\"autoTagKinds\"}]}}}" ;;
+  https://dev.lvh.me:9443/) printf "cross-origin-embedder-policy: require-corp\n\nflutter_bootstrap.js\n" ;;
+esac
+exit 0'
+
+  # Records which entrypoints exist when the drive starts. With BLOCK=1 the run
+  # stays alive until the harness releases it.
+  stub "$BIN/flutter" '
+target=""
+for arg in "$@"; do
+  case "$arg" in --target=*) target="${arg#--target=}" ;; esac
+done
+ls -1 tentura_web_e2e_*.dart >"$RUN_DIR/seen_at_drive" 2>/dev/null
+echo "$target" >"$RUN_DIR/target"
+: >"$RUN_DIR/driving"
+if [[ "${BLOCK:-}" == 1 ]]; then
+  for _ in $(seq 1 600); do
+    [[ -e "$RUN_DIR/release" ]] && break
+    sleep 0.05
+  done
+fi
+[[ -f "$target" ]]  || [[ "$target" == integration_test/* ]]'
+
+  stub "$BIN/docker" 'exit 0'
+  stub "$BIN/caddy" 'exit 0'
+  stub "$BIN/google-chrome" 'echo "Google Chrome 120.0.1.2"'
+  stub "$ROOT/.local/chromedriver/chromedriver" 'echo "ChromeDriver 120.0.1.2"'
+  stub "$BIN/ss" '[[ "$TENTURA_WEB_E2E_WASM" == 1 ]] && echo "LISTEN 0 4096 *:9443 *:*"
+exit 0'
+  # The runner kills new Chrome processes: never let it see the host browsers.
+  stub "$BIN/pgrep" "case \"\$*\" in *scoped_dir*) exit 1 ;; esac
+exec '$REAL_PGREP' \"\$@\""
+  stub "$BIN/pkill" 'exit 0'
+}
+
+# start_run <run name> [BLOCK] [WASM]: sets RUN_DIR and RUN_PID.
+start_run() {
+  RUN_DIR="$T/$1"
+  mkdir -p "$RUN_DIR"
+  (
+    cd "$ROOT"
+    exec env -u QA_AUTH_TOKEN -u HASURA_URL -u METADATA_FILE -u TENTURA_WEB_E2E_UNDER_TIMEOUT \
+      PATH="$BIN:$PATH" TMPDIR="$T" RUN_DIR="$RUN_DIR" BLOCK="${2:-0}" \
+      TENTURA_WEB_E2E_WASM="${3:-0}" \
+      timeout 45 ./scripts/run_client_integration_web_local.sh integration_test/probe_test.dart
+  ) >"$RUN_DIR/out.log" 2>&1 &
+  RUN_PID=$!
+  RUN_PIDS+=("$RUN_PID")
+  OUT="$RUN_DIR/out.log"
+}
+
+wait_until_driving() {
+  for _ in $(seq 1 400); do
+    [[ -e "$RUN_DIR/driving" ]] && return 0
+    kill -0 "$RUN_PID" 2>/dev/null || break
+    sleep 0.05
+  done
+  fail "fixture: the run never reached flutter drive"
+}
+
+finish_run() {
+  local rc=0
+  wait "$RUN_PID" || rc=$?
+  [[ "$rc" == 0 ]] || fail "the run must succeed (rc=$rc)"
+}
+
+entrypoint_of() { cat "$RUN_DIR/target"; }
+
+# Sets LEFTOVER to the entrypoint a SIGKILLed run left behind.
+leave_killed_run_behind() {
+  start_run "$1" 1
+  wait_until_driving
+  LEFTOVER="$(entrypoint_of)"
+  kill_run "$RUN_PID"
+  [[ "$LEFTOVER" == tentura_web_e2e_*.dart && -f "$CLIENT/$LEFTOVER" ]] \
+    || fail "fixture: a SIGKILLed run must leave its entrypoint behind"
+}
+
+seen_at_drive() { grep -Fxq "$1" "$RUN_DIR/seen_at_drive"; }
+
+assert_no_entrypoints() {
+  local left
+  left="$(cd "$CLIENT" && ls -1 tentura_web_e2e_*.dart 2>/dev/null || true)"
+  [[ -z "$left" ]] || fail "$1: ${left//$'\n'/ }"
+}
+
+case_removes_leftovers_of_killed_runs() {
+  make_checkout killed_run
+  leave_killed_run_behind killed
+  local killed="$LEFTOVER"
+  # Ownerless, like a leftover of an earlier runner version.
+  local older=tentura_web_e2e_208ec145b2d99d483e1a978063837c87.dart
+  echo "export 'integration_test/gone_test.dart' show main;" >"$CLIENT/$older"
+  echo '// unrelated' >"$CLIENT/tentura_web_notes.dart"
+
+  start_run next
+  finish_run
+  ! seen_at_drive "$killed" \
+    || fail "the killed run's entrypoint must be gone before the next run drives its target"
+  ! seen_at_drive "$older" \
+    || fail "an older ownerless entrypoint must be gone before the next run drives its target"
+  assert_no_entrypoints "no entrypoint may remain after the next run"
+  [[ -f "$CLIENT/tentura_web_notes.dart" ]] || fail "only tentura_web_e2e_*.dart may be removed"
+  ok "removes the entrypoints of killed runs before starting its own target"
+}
+
+case_keeps_entrypoint_of_live_run() {
+  make_checkout live_run
+  start_run live 1
+  wait_until_driving
+  local live_pid="$RUN_PID" live_dir="$RUN_DIR" live
+  live="$(entrypoint_of)"
+  leave_killed_run_behind killed
+  local killed="$LEFTOVER"
+
+  start_run next
+  finish_run
+  seen_at_drive "$live" && [[ -f "$CLIENT/$live" ]] \
+    || fail "the entrypoint of a run that is still alive must not be removed"
+  ! seen_at_drive "$killed" && [[ ! -f "$CLIENT/$killed" ]] \
+    || fail "a killed run's entrypoint must be removed even while another run is alive"
+
+  RUN_PID="$live_pid" RUN_DIR="$live_dir" OUT="$live_dir/out.log"
+  : >"$RUN_DIR/release"
+  finish_run
+  assert_no_entrypoints "each finished run must still remove its own entrypoint"
+  ok "keeps a live run's entrypoint while removing a killed run's"
+}
+
+case_wasm_run_removes_leftovers() {
+  make_checkout wasm_after_killed_run
+  leave_killed_run_behind killed
+  start_run wasm 0 1
+  finish_run
+  ! seen_at_drive "$LEFTOVER" && [[ ! -f "$CLIENT/$LEFTOVER" ]] \
+    || fail "a wasm run must also remove a killed run's entrypoint before driving"
+  ok "a wasm run removes the entrypoint of a killed run"
+}
+
+leftover_failures=0
+for leftover_case in \
+  case_removes_leftovers_of_killed_runs \
+  case_keeps_entrypoint_of_live_run \
+  case_wasm_run_removes_leftovers; do
+  # Not in an `||` list: that would switch errexit off inside the case.
+  set +e
+  (
+    set -e
+    RUN_PIDS=()
+    trap stop_runs EXIT
+    "$leftover_case"
+  )
+  [[ $? == 0 ]] || leftover_failures=$((leftover_failures + 1))
+  set -e
+done
+[[ "$leftover_failures" == 0 ]] || exit 1
+
 echo "All run_client_integration_web_local tests passed."
