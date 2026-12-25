@@ -1007,6 +1007,44 @@ void main() {
     );
   }
 
+  testWidgets('667×375 RU: every member scrolls into full view', (
+    tester,
+  ) async {
+    const landscape = Size(667, 375);
+    // The view, not only the surface: MediaQuery must see the short window.
+    tester.view
+      ..physicalSize = landscape
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await _pumpInviteStep(
+      tester,
+      _Server(members: twelve, preticked: twelve.take(6).toSet()),
+      locale: const Locale('ru'),
+      surface: landscape,
+    );
+    _expectInviteStepIsThePicker();
+    final list = find
+        .descendant(
+          of: find.byType(ForwardRecipientPicker),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    final area = tester.getRect(find.byType(ForwardRecipientPicker));
+    for (var i = 1; i <= 12; i++) {
+      final row = _rowOf(_member(i));
+      await tester.scrollUntilVisible(row, 60, scrollable: list);
+      await tester.ensureVisible(row);
+      await _settle(tester);
+      expect(
+        tester.getRect(row).bottom,
+        lessThanOrEqualTo(area.bottom),
+        reason: _nameOf(_member(i)),
+      );
+      expect(row.hitTestable(), findsOneWidget, reason: _nameOf(_member(i)));
+    }
+    expect(_overflowExceptions(tester), isEmpty);
+  });
+
   group('Bud invite step copy on a 375×667 RU phone', () {
     testWidgets('with six ticked, the first recipient avatar has a full 48 dp '
         'hit and opens details from the top edge', (tester) async {
