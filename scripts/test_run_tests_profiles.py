@@ -270,6 +270,7 @@ class FastProfileTest(unittest.TestCase):
         for name in ("gate_test_durations.py", "gate_test_durations.json"):
             shutil.copy2(ROOT / "scripts" / name, self.repo / "scripts" / name)
         model_suites = ["test/statement_search/n02_native_encoder_test.dart",
+                        "test/statement_search/n03_ffi_queue_test.dart",
                         "test/statement_search/v06_reference_scorecard_test.dart"]
         canary = "test/statement_search/a01_toolchain_canary_test.dart"
         for suite in model_suites:

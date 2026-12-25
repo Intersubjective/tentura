@@ -1803,7 +1803,8 @@ int _previewKindForSemanticMarker(int marker) => switch (marker) {
   BeaconRoomSemanticMarker.factEdited => ThreadMessagePreviewKind.factEdited,
   BeaconRoomSemanticMarker.factUnpinned =>
     ThreadMessagePreviewKind.factUnpinned,
-  BeaconRoomSemanticMarker.batonTaken => ThreadMessagePreviewKind.text,
+  BeaconRoomSemanticMarker.batonTaken ||
+  BeaconRoomSemanticMarker.scheduleChanged => ThreadMessagePreviewKind.text,
   BeaconRoomSemanticMarker.planRevised ||
   BeaconRoomSemanticMarker.planCantMake ||
   BeaconRoomSemanticMarker.planCopied => ThreadMessagePreviewKind.planUpdated,

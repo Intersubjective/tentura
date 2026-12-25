@@ -19,3 +19,10 @@ serde_json = "1"
 [dev-dependencies]
 serde_json = "1"
 tempfile = "3"
+
+# The C ABI over the model-free test runtime, for tests that cross dart:ffi.
+# It is a separate library: nothing in it reaches libstatement_encoder.so.
+[[example]]
+name = "ffi_test_runtime"
+path = "tests/support/ffi_test_runtime.rs"
+crate-type = ["cdylib"]

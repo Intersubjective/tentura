@@ -7,6 +7,7 @@
 // screen behind the «My facts» entry is reached the way a user reaches it,
 // whatever its class or route is called.
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -117,6 +118,13 @@ final class SavedFactsWire {
   bool failUnsave = false;
   String? unsavedFactText;
 
+  /// Whether a fact removed in its chat stays in the saved list as no longer
+  /// available, instead of leaving it.
+  bool keepRemovedRow = true;
+
+  /// While set, the saved list is not answered until it completes.
+  Completer<void>? holdList;
+
   static Future<SavedFactsWire> start(
     WidgetTester tester, {
     List<Map<String, Object?>> rows = const [],
@@ -169,11 +177,14 @@ final class SavedFactsWire {
     sent.add(name);
     switch (name) {
       case 'BeaconFactCardSavedList':
+        // A held answer names the facts as they were when it was asked for.
+        final listed = List.of(rows);
+        await holdList?.future;
         if (failList) return json(failure());
         return json({
           'data': {
             '__typename': 'query_root',
-            'BeaconFactCardSavedList': rows,
+            'BeaconFactCardSavedList': listed,
           },
         });
       case 'BeaconFactCardSearch' when unsavedFactText != null:
@@ -191,6 +202,32 @@ final class SavedFactsWire {
                 'saved': false,
               },
             ],
+          },
+        });
+      case 'BeaconFactCardCorrect':
+        final row = rows.indexWhere(
+          (r) => r['factCardId'] == vars['factCardId'],
+        );
+        rows[row] = {...rows[row], 'factText': vars['newText']};
+        return json({
+          'data': {
+            '__typename': 'mutation_root',
+            'BeaconFactCardCorrect': 2,
+          },
+        });
+      case 'BeaconFactCardRemove':
+        final row = rows.indexWhere(
+          (r) => r['factCardId'] == vars['factCardId'],
+        );
+        if (keepRemovedRow) {
+          rows[row] = unavailableRow(vars['factCardId'] as String);
+        } else {
+          rows.removeAt(row);
+        }
+        return json({
+          'data': {
+            '__typename': 'mutation_root',
+            'BeaconFactCardRemove': true,
           },
         });
       case 'BeaconFactCardUnsave':

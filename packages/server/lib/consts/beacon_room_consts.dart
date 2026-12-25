@@ -75,6 +75,12 @@ abstract final class BeaconRoomSemanticMarker {
 
   /// Several fact cards copied into this Room (system line; count in payload).
   static const factsBrought = 20;
+
+  /// The author changed or removed a published Request's schedule (#1316).
+  /// A `requestEdited` system line (kind 8), so it never counts as unread;
+  /// `systemPayload` is `{version: 1, field: "schedule", startAt, endAt,
+  /// deadlineDate, edits?}` with the schedule after the change.
+  static const scheduleChanged = 21;
 }
 
 /// Membership lines remain visible in previews but never count as unread.

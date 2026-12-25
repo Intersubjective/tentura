@@ -60,12 +60,16 @@ abstract final class BeaconActivityEventTypeBits {
 }
 
 /// [`beacon_activity_event.diff.field`] / `requestEdited` line payload
-/// `field` (#528): which Request text changed.
+/// `field` (#528): what changed on the Request.
 abstract final class RequestEditField {
   static const nextStep = 'nextStep';
   static const title = 'title';
 
-  static const all = {nextStep, title};
+  /// The dates (#1316): a chat line only, never an activity `diff`.
+  static const schedule = 'schedule';
+
+  /// The fields whose change is a text `{from, to}`.
+  static const texts = {nextStep, title};
 }
 
 /// [`beacon_activity_event.diff.reason`] for type [BeaconActivityEventTypeBits.beaconLifecycleChanged].

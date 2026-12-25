@@ -1,9 +1,11 @@
 import 'dart:convert';
 
 import 'package:injectable/injectable.dart';
+import 'package:tentura_root/domain/deadline_date.dart';
 
 import 'package:tentura_server/consts/beacon_activity_event_consts.dart';
 import 'package:tentura_server/consts/beacon_hierarchy_consts.dart';
+import 'package:tentura_server/consts/beacon_room_consts.dart';
 import 'package:tentura_server/domain/port/request_change_log_port.dart';
 
 import '../database/tentura_db.dart';
@@ -23,25 +25,18 @@ class RequestChangeLogRepository implements RequestChangeLogPort {
     required String from,
     required String to,
   }) async {
-    if (!RequestEditField.all.contains(field)) {
-      throw ArgumentError.value(field, 'field', 'not a RequestEditField');
+    if (!RequestEditField.texts.contains(field)) {
+      throw ArgumentError.value(field, 'field', 'not a text RequestEditField');
     }
     if (from == to) return;
     await _db.withMutatingUser(actorId, () async {
-      final lineId =
-          await _coalesceIntoTail(
-            beaconId: beaconId,
-            actorId: actorId,
-            field: field,
-            to: to,
-          ) ??
-          await _insertLine(
-            beaconId: beaconId,
-            actorId: actorId,
-            field: field,
-            from: from,
-            to: to,
-          );
+      final lineId = await _writeLine(
+        beaconId: beaconId,
+        actorId: actorId,
+        field: field,
+        before: {'from': from},
+        after: {'to': to},
+      );
       // A Post (or a missing Request) gets no line and no log entry.
       if (lineId == null) return;
       await _db.customStatement(
@@ -62,13 +57,60 @@ VALUES ($1, $2, $3, $4, $5, $6::text::jsonb)
     });
   }
 
-  /// The id of the tail line that took [to], or null when the newest General
+  @override
+  Future<void> recordScheduleChange({
+    required String beaconId,
+    required String actorId,
+    required DateTime? startAt,
+    required DateTime? endAt,
+    required DateTime? deadlineDate,
+  }) => _db.withMutatingUser(
+    actorId,
+    () => _writeLine(
+      beaconId: beaconId,
+      actorId: actorId,
+      field: RequestEditField.schedule,
+      semanticMarker: BeaconRoomSemanticMarker.scheduleChanged,
+      after: {
+        'startAt': startAt?.toUtc().toIso8601String(),
+        'endAt': endAt?.toUtc().toIso8601String(),
+        'deadlineDate': deadlineDate == null
+            ? null
+            : calendarDateToWire(deadlineDate),
+      },
+    ),
+  );
+
+  /// The id of the line that now says [after]: the coalesced tail or a new
+  /// row, which also keeps [before]. Null when [beaconId] is not a Request.
+  Future<String?> _writeLine({
+    required String beaconId,
+    required String actorId,
+    required String field,
+    required Map<String, Object?> after,
+    Map<String, Object?> before = const {},
+    int? semanticMarker,
+  }) async =>
+      await _coalesceIntoTail(
+        beaconId: beaconId,
+        actorId: actorId,
+        field: field,
+        after: after,
+      ) ??
+      await _insertLine(
+        beaconId: beaconId,
+        actorId: actorId,
+        semanticMarker: semanticMarker,
+        payload: {'version': 1, 'field': field, ...before, ...after},
+      );
+
+  /// The id of the tail line that took [after], or null when the newest General
   /// message is not this person's fresh line for [field].
   Future<String?> _coalesceIntoTail({
     required String beaconId,
     required String actorId,
     required String field,
-    required String to,
+    required Map<String, Object?> after,
   }) async {
     final tail = await _db
         .customSelect(
@@ -111,7 +153,7 @@ WHERE id = $1
         id,
         jsonEncode({
           ...payload.cast<String, Object?>(),
-          'to': to,
+          ...after,
           'edits': (edits is num ? edits.toInt() : 1) + 1,
         }),
       ],
@@ -122,16 +164,16 @@ WHERE id = $1
   Future<String?> _insertLine({
     required String beaconId,
     required String actorId,
-    required String field,
-    required String from,
-    required String to,
+    required int? semanticMarker,
+    required Map<String, Object?> payload,
   }) async {
     final row = await _db
         .customSelect(
           r'''
 INSERT INTO public.beacon_room_message
-  (beacon_id, author_id, body, system_message_kind, system_payload)
-SELECT b.id, $2, '', $3, $4::text::jsonb
+  (beacon_id, author_id, body, system_message_kind, system_payload,
+   semantic_marker)
+SELECT b.id, $2, '', $3, $4::text::jsonb, $5
 FROM public.beacon b
 WHERE b.id = $1 AND b.kind = 0
 RETURNING id
@@ -140,14 +182,8 @@ RETURNING id
             Variable<String>(beaconId),
             Variable<String>(actorId),
             const Variable<int>(BeaconRoomSystemMessageKind.requestEdited),
-            Variable<String>(
-              jsonEncode({
-                'version': 1,
-                'field': field,
-                'from': from,
-                'to': to,
-              }),
-            ),
+            Variable<String>(jsonEncode(payload)),
+            Variable<int>(semanticMarker),
           ],
         )
         .getSingleOrNull();

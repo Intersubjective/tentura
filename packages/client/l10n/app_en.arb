@@ -11698,6 +11698,62 @@
       }
     }
   },
+  "roomDeadlineChangedBySelf": "You moved the deadline to {date}",
+  "@roomDeadlineChangedBySelf": {
+    "description": "Chat line (#1316): the viewer moved the request's deadline.",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "roomDeadlineChangedByFormerMember": "A former member moved the deadline to {date}",
+  "@roomDeadlineChangedByFormerMember": {
+    "description": "Chat line (#1316): the deadline was moved by an account deleted since.",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "roomDeadlineRemovedBySelf": "You removed the deadline",
+  "@roomDeadlineRemovedBySelf": {
+    "description": "Chat line (#1316): the viewer removed the request's deadline."
+  },
+  "roomDeadlineRemovedByFormerMember": "A former member removed the deadline",
+  "@roomDeadlineRemovedByFormerMember": {
+    "description": "Chat line (#1316): the deadline was removed by an account deleted since."
+  },
+  "roomDatesChangedByActor": "{actor} changed the dates: {dates}",
+  "@roomDatesChangedByActor": {
+    "description": "Chat line (#1316): a member changed the request's start, or its start and end.",
+    "placeholders": {
+      "actor": {
+        "type": "String"
+      },
+      "dates": {
+        "type": "String"
+      }
+    }
+  },
+  "roomDatesChangedBySelf": "You changed the dates: {dates}",
+  "@roomDatesChangedBySelf": {
+    "description": "Chat line (#1316): the viewer changed the request's start, or its start and end.",
+    "placeholders": {
+      "dates": {
+        "type": "String"
+      }
+    }
+  },
+  "roomDatesChangedByFormerMember": "A former member changed the dates: {dates}",
+  "@roomDatesChangedByFormerMember": {
+    "description": "Chat line (#1316): the dates were changed by an account deleted since.",
+    "placeholders": {
+      "dates": {
+        "type": "String"
+      }
+    }
+  },
   "beaconActivityNextStepChanged": "Next step changed",
   "@beaconActivityNextStepChanged": {
     "description": "Request log (#528): someone changed the next step."

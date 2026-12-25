@@ -488,7 +488,7 @@ final class BeaconCase extends UseCaseBase {
     );
     // The row is locked before the old values are read, and this enclosing
     // transaction also commits the occurrence/receipts/channel work and the
-    // title line (#528): the observed old title and deadline are the
+    // edit lines (#528): the observed old title and schedule are the
     // serialised values, so two overlapping edits cannot both read the same
     // "before".
     return _attention!.runAction(
@@ -528,8 +528,19 @@ final class BeaconCase extends UseCaseBase {
             from: before.title,
             to: updated.title,
           );
-          if (before.endAt != updated.endAt ||
-              before.deadlineDate != updated.deadlineDate) {
+          final deadlineChanged =
+              before.endAt != updated.endAt ||
+              before.deadlineDate != updated.deadlineDate;
+          if (deadlineChanged || before.startAt != updated.startAt) {
+            await _changeLog?.recordScheduleChange(
+              beaconId: beaconId,
+              actorId: userId,
+              startAt: updated.startAt,
+              endAt: updated.endAt,
+              deadlineDate: updated.deadlineDate,
+            );
+          }
+          if (deadlineChanged) {
             final recipients = await _commitmentQueryCase
                 .currentCommitterUserIds(
                   beaconId,

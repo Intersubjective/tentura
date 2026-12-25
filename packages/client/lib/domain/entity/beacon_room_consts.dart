@@ -88,6 +88,10 @@ abstract final class BeaconRoomSemanticMarker {
 
   /// Several fact cards copied into this Room (system line; count in payload).
   static const factsBrought = 20;
+
+  /// The author changed or removed the Request's schedule (#1316); a
+  /// [BeaconRoomSystemMessageKind.requestEdited] line (`RoomScheduleChange`).
+  static const scheduleChanged = 21;
 }
 
 /// Mirrors server [BeaconRoomSystemMessageKind].
@@ -108,7 +112,8 @@ abstract final class BeaconRoomSystemMessageKind {
   /// Author is the actor, empty for an automatic change.
   static const statusChanged = 7;
 
-  /// #528: someone changed the Request's next step or title; payload
+  /// #528: someone changed the Request's next step, title or schedule
+  /// ([BeaconRoomSemanticMarker.scheduleChanged]); a text edit's payload is
   /// `{version: 1, field, from, to, edits?}` (`RequestEditField`). Author is
   /// the actor. A run of one person's edits is one line ([RoomRequestEdit]).
   static const requestEdited = 8;

@@ -4,6 +4,8 @@ import 'package:tentura/domain/entity/beacon_room_consts.dart';
 import 'package:tentura/domain/entity/room_message.dart';
 import 'package:tentura/features/beacon_threads/ui/bloc/room_state.dart';
 
+import 'support/schedule_line_wire.dart';
+
 final _anchor = DateTime.utc(2026, 10, 21, 9);
 
 void main() {
@@ -40,6 +42,7 @@ void main() {
       marker: null,
       kind: BeaconRoomSystemMessageKind.requestEdited,
     ),
+    'schedule changed': (marker: scheduleLineMarker, kind: scheduleLineKind),
   };
 
   group('Discussion unread messages exclude notices', () {

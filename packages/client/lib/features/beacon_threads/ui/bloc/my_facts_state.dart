@@ -4,12 +4,12 @@ import 'package:tentura/ui/bloc/state_base.dart';
 class MyFactsState extends StateBase {
   const MyFactsState({
     this.facts = const [],
-    this.failed = false,
+    this.error,
     super.status,
   });
 
   final List<BeaconSavedFact> facts;
 
-  /// The list could not be loaded.
-  final bool failed;
+  /// Why the list could not be loaded.
+  final Object? error;
 }
