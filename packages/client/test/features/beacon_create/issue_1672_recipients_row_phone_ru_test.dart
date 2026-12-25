@@ -39,7 +39,7 @@ ForwardCubit _embeddedCubit() {
     ForwardState(
       beaconId: 'draft-1672',
       beacon: Beacon.empty.copyWith(id: 'draft-1672', title: 'Draft'),
-      candidates: [
+      candidates: const [
         ForwardCandidate(
           profile: Profile(
             id: 'r1',
@@ -48,8 +48,7 @@ ForwardCubit _embeddedCubit() {
             score: 90,
             myVote: 1,
           ),
-          involvement: CandidateInvolvement.unseen,
-          reach: const ForwardReach(kind: ForwardReachKind.direct),
+          reach: ForwardReach(kind: ForwardReachKind.direct),
         ),
       ],
       candidatesLoad: const ForwardCandidatesReady(),
@@ -96,7 +95,6 @@ void main() {
             body: ForwardRecipientPicker(
               beaconId: 'draft-1672',
               embedded: true,
-              sendEnabled: false,
             ),
           ),
         ),

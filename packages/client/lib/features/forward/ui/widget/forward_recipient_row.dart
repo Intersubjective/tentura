@@ -519,7 +519,7 @@ class ForwardRecipientRow extends StatelessWidget {
     Widget? detailsButton;
     if (onOpenDetails != null) {
       final compact = context.windowClass == WindowClass.compact;
-      final detailTap = kMinInteractiveDimension;
+      const detailTap = kMinInteractiveDimension;
       detailsButton = IconButton(
         key: TestIds.key(TestIds.forwardRecipientDetails(candidate.id)),
         padding: EdgeInsets.zero,
