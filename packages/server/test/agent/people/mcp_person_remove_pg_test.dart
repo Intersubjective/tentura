@@ -9,6 +9,7 @@ import '../mcp/mcp_confirmation_pg_fixture.dart'
     show expectConfirmationRequired;
 import '../mcp/mcp_people_read_pg_fixture.dart';
 import '../mcp/mcp_pg_fixture.dart';
+import '../mcp/mcp_tool_error_fixture.dart';
 
 const _tool = 'tentura_person_remove';
 const _operation = 'remove-contact';
@@ -106,9 +107,7 @@ Future<void> main() => McpPgFixture.register('person_remove', (fixture) {
         final pending = await remove(phantom);
         expect(await ownersOf(phantom), [other]);
         final pendingResult = requireResult(pending);
-        final challenged =
-            (pendingResult['structuredContent'] as JsonObject?)?['code'] ==
-            'confirmation_required';
+        final challenged = asksConfirmation(pendingResult);
         final operation = challenged
             ? expectConfirmationRequired(pending)
             : _operation;
@@ -121,7 +120,7 @@ Future<void> main() => McpPgFixture.register('person_remove', (fixture) {
         final result = requireResult(response);
         expect(result['isError'], isTrue, reason: response.body);
         expect(
-          result['structuredContent'],
+          toolErrorDetails(result),
           containsPair(
             'code',
             allOf(

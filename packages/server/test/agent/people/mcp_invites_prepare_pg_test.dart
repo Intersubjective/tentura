@@ -18,6 +18,7 @@ import '../../support/phantom_invite_batch_locks.dart';
 import '../mcp/mcp_confirmation_pg_fixture.dart';
 import '../mcp/mcp_people_read_pg_fixture.dart';
 import '../mcp/mcp_pg_fixture.dart';
+import '../mcp/mcp_tool_error_fixture.dart';
 import '../requests/mcp_request_draft_pg_fixture.dart';
 import '../requests/mcp_request_pg_fixture.dart';
 import '../token/oauth_token_pg_fixture.dart';
@@ -458,7 +459,7 @@ WHERE id = @grant::uuid
             );
             final result = requireResult(response);
             expect(result['isError'], isTrue, reason: response.body);
-            final refusal = result['structuredContent']! as JsonObject;
+            final refusal = toolErrorDetails(result);
             expect(refusal['code'], 'rate_limited', reason: response.body);
             expect(await units() - before, 0);
             expect(await anyForward(request), 0);
@@ -613,7 +614,7 @@ WHERE i.id = @code AND i.invited_id = @account
       } else {
         final result = requireResult(response);
         expect(result['isError'], isTrue, reason: response.body);
-        expect(result['structuredContent'], containsPair('code', isNotEmpty));
+        expect(toolErrorDetails(result), containsPair('code', isNotEmpty));
       }
       final valid = await prepare([ids.first], operation: 'one-person');
       _link(valid[ids.first]!);

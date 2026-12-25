@@ -7,6 +7,7 @@ import 'package:postgres/postgres.dart';
 import 'package:test/test.dart';
 
 import '../../../tool/mcp_conformance/probe.dart' show requireResult;
+import '../mcp/mcp_tool_error_fixture.dart';
 import 'agent_attention_pg_fixture.dart';
 
 /// Longer than the safety lag plus the fixture's writes, so a fixture that only
@@ -57,7 +58,7 @@ WHERE id = @window
       final acked = requireResult(response);
       expect(acked['isError'], isTrue, reason: response.body);
       expect(
-        acked['structuredContent'],
+        toolErrorDetails(acked),
         containsPair('code', 'window_not_complete'),
       );
       expect(await f.checkpoint(), before);

@@ -8,6 +8,7 @@ import 'package:tentura_server/consts/beacon_activity_event_consts.dart';
 import 'package:tentura_server/consts/beacon_room_consts.dart';
 
 import '../../../tool/mcp_conformance/probe.dart';
+import '../mcp/mcp_tool_error_fixture.dart';
 import '../requests/mcp_request_pg_fixture.dart';
 import 'mcp_discussion_actions_pg_fixture.dart';
 import 'mcp_discussion_pg_fixture.dart';
@@ -92,7 +93,7 @@ WHERE beacon_id = @id AND type = @type AND actor_id = @actor
       final result = requireResult(response);
       expect(result['isError'], isTrue, reason: response.body);
       expect(
-        result['structuredContent'],
+        toolErrorDetails(result),
         allOf(
           containsPair('code', allOf(isA<String>(), isNotEmpty)),
           containsPair('current_line', {

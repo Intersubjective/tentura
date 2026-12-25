@@ -4,6 +4,7 @@ library;
 import 'package:test/test.dart';
 
 import 'mcp_confirmation_pg_fixture.dart';
+import 'mcp_tool_error_fixture.dart';
 
 Future<void> main() => ConfirmationPgFixture.register('id', (fixture) {
   test(
@@ -42,8 +43,6 @@ Future<void> main() => ConfirmationPgFixture.register('id', (fixture) {
     final mismatch = confirmationResult(
       await harness.call(grant, id: id, target: 'Morgan', confirm: true),
     );
-    expect(mismatch['isError'], isTrue);
-    expect(mismatch['structuredContent'], isNull);
     expect(toolErrorDetails(mismatch)['code'], 'operation_id_reused');
     expect(await harness.effects(), isEmpty);
     expect(await harness.expectPending(grant, id, 'confirm_id'), hash);
@@ -109,29 +108,27 @@ Future<void> main() => ConfirmationPgFixture.register('id', (fixture) {
         final id = expectConfirmationRequired(await harness.call(grant));
         final response = await harness.call(grant, id: id, confirm: confirm);
         final result = confirmationResult(response);
-        expect(result['isError'], isTrue);
-        expect(result['structuredContent'], isNull);
-        expect(
-          toolErrorDetails(result)['code'],
-          'confirmation_required',
-        );
+        expect(toolErrorDetails(result)['code'], 'confirmation_required');
         expect(await harness.effects(), isEmpty);
         await harness.expectPending(grant, id, 'confirm_id');
       },
     );
   }
 
-  test('confirmation errors omit structuredContent', () async {
+  test('confirming with nothing pending says how to start over', () async {
     final harness = fixture();
     final grant = await harness.issue();
-    final required = confirmationResult(await harness.call(grant));
-    expect(required['isError'], isTrue);
-    expect(required['structuredContent'], isNull);
-    expect(toolErrorDetails(required)['operation_id'], isNotEmpty);
-
-    expectConfirmationRefused(
+    final result = confirmationResult(
       await harness.call(grant, id: 'fresh-id', confirm: true),
     );
+    expect(toolErrorDetails(result), {
+      'code': 'confirmation_refused',
+      'next_step': allOf(
+        contains('No confirmation is pending'),
+        contains('without confirm'),
+      ),
+    });
+    expect(await harness.effects(), isEmpty);
   });
 
   test('a confirmation cannot authorize a different registered tool', () async {

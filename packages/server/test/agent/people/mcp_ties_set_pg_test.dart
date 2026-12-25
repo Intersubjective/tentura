@@ -17,6 +17,7 @@ import 'package:tentura_server/utils/id.dart';
 import '../../../tool/mcp_conformance/probe.dart';
 import '../mcp/mcp_people_read_pg_fixture.dart';
 import '../mcp/mcp_pg_fixture.dart';
+import '../mcp/mcp_tool_error_fixture.dart';
 import '../mcp/mcp_transport_fixture.dart';
 
 const _tool = 'tentura_ties_set';
@@ -142,8 +143,9 @@ FROM public.phantom_tie WHERE author_id = @author
     JsonObject expectRefused(http.Response response) {
       final result = requireResult(response);
       expect(result['isError'], isTrue, reason: response.body);
-      expect(result['structuredContent'], containsPair('code', isNotEmpty));
-      return result;
+      final details = toolErrorDetails(result);
+      expect(details, containsPair('code', isNotEmpty));
+      return details;
     }
 
     test('a tie between two real users explains the endpoint rule', () async {
@@ -272,7 +274,7 @@ VALUES (
                   to ?? id,
                   operation: 'refused-${attempt++}',
                 ),
-              )['structuredContent'],
+              ),
           ];
           expect(await ties(owner), isEmpty);
           expect(refusals.first, containsPair('code', 'tie_unavailable'));

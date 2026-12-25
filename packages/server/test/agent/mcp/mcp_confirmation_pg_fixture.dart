@@ -13,6 +13,7 @@ import '../../../tool/mcp_conformance/probe.dart';
 import '../../support/disposable_pg_target.dart';
 import '../authorize/oauth_authorize_pg_fixture.dart';
 import '../token/oauth_token_pg_fixture.dart';
+import 'mcp_tool_error_fixture.dart';
 import 'mcp_transport_fixture.dart';
 
 const legacyMcp = '2025-11-25';
@@ -355,19 +356,6 @@ final humanSummary = isA<String>().having(
   matches(RegExp(r'[A-Za-z]{2,}\s+[A-Za-z]{2,}')),
 );
 
-Map<String, Object?> toolErrorDetails(Map<String, Object?> result) {
-  final structured = result['structuredContent'];
-  if (structured is Map<String, Object?>) return structured;
-  expect(structured, isNull, reason: 'tool errors omit structuredContent');
-  final content = result['content'];
-  expect(content, isA<List<Object?>>());
-  final entries = content! as List;
-  expect(entries, isNotEmpty);
-  final text = (entries.first as Map)['text'];
-  expect(text, isA<String>());
-  return jsonDecode(text! as String) as Map<String, Object?>;
-}
-
 String expectConfirmationRequired(
   http.Response response, {
   String rpcId = 'mcp-probe',
@@ -386,17 +374,21 @@ String expectConfirmationRequired(
   return details['operation_id']! as String;
 }
 
-void expectConfirmationRefused(
+/// Checks that a call sent with `confirm` changed nothing and returns the
+/// error's fields. The code depends on what is wrong: nothing is pending, or
+/// the confirmed call differs from the pending one.
+Map<String, Object?> expectConfirmationRefused(
   http.Response response, {
   String rpcId = 'mcp-probe',
 }) {
   final result = confirmationResult(response, rpcId: rpcId);
-  expect(result['isError'], isTrue, reason: 'Expected a tool-call error');
+  final details = toolErrorDetails(result);
   expect(
-    toolErrorDetails(result)['code'],
-    'confirmation_refused',
+    details['code'],
+    isIn(['confirmation_refused', 'operation_id_reused']),
     reason: response.body,
   );
+  return details;
 }
 
 void expectEffectResult(http.Response response, {String rpcId = 'mcp-probe'}) {

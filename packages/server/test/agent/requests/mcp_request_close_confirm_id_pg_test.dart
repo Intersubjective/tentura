@@ -80,4 +80,30 @@ FROM public.beacon b WHERE id = @id
       expect(await trace(), after, reason: 'No second change');
     },
   );
+
+  test('confirming a close nobody asked for leaves the Request open', () async {
+    final data = fixture();
+    final id = await data.seed(published: true);
+
+    final refusal = expectConfirmationRefused(
+      await data.privacy.call(
+        data.grant,
+        via: data.mcp.probe,
+        tool: closeTool,
+        id: 'close-unasked',
+        arguments: {'request_id': id},
+        confirm: true,
+      ),
+    );
+    expect(refusal['code'], 'confirmation_refused');
+
+    final rows = await data.mcp.oauth.query(
+      'SELECT status FROM public.beacon WHERE id = @id',
+      {'id': id},
+    );
+    expect(
+      BeaconStatus.fromSmallint(rows.single[0]! as int),
+      BeaconStatus.open,
+    );
+  });
 }, grouped: true);

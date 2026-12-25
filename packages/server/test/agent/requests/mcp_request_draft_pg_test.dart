@@ -9,6 +9,7 @@ import '../../../tool/mcp_conformance/probe.dart';
 import '../mcp/mcp_confirmation_pg_fixture.dart';
 import '../mcp/mcp_exfiltration_pg_fixture.dart';
 import '../mcp/mcp_people_read_pg_fixture.dart';
+import '../mcp/mcp_tool_error_fixture.dart';
 import '../mcp/mcp_transport_fixture.dart';
 import 'mcp_request_draft_pg_fixture.dart';
 import 'mcp_request_pg_fixture.dart';
@@ -553,7 +554,7 @@ Future<void> main() => RequestPgFixture.register('request_draft', (fixture) {
         );
         expect(result['isError'], isTrue);
         expect(
-          result['structuredContent'],
+          toolErrorDetails(result),
           containsPair('code', 'operation_id_reused'),
         );
         expect(await storedRequest(data, id), stored);
@@ -674,7 +675,7 @@ Future<void> main() => RequestPgFixture.register('request_draft', (fixture) {
         );
         expect(result['isError'], isTrue);
         expect(
-          result['structuredContent'],
+          toolErrorDetails(result),
           containsPair('code', 'request_unavailable'),
         );
         expect(await storedRequest(data, foreign), before);

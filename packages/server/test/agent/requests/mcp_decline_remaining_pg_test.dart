@@ -14,6 +14,7 @@ import '../grants/agent_grants_pg_fixture.dart';
 import '../mcp/mcp_confirmation_pg_fixture.dart';
 import '../mcp/mcp_knowledge_pg_fixture.dart';
 import '../mcp/mcp_people_read_pg_fixture.dart';
+import '../mcp/mcp_tool_error_fixture.dart';
 import 'mcp_admission_pg_fixture.dart';
 import 'mcp_participants_fixture.dart';
 import 'mcp_respond_pg_fixture.dart';
@@ -130,7 +131,7 @@ Future<void> main() async {
           await data.call(tool(), 'rest', args, confirm: true),
         );
         expect(
-          refused['structuredContent'],
+          toolErrorDetails(refused),
           containsPair('code', 'rate_limited'),
         );
         expect(await withdrawn(), 0);

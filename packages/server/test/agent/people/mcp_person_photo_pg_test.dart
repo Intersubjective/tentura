@@ -24,6 +24,7 @@ import '../authorize/oauth_authorize_pg_fixture.dart';
 import '../client/agent_client_pg_fixture.dart';
 import '../mcp/mcp_people_read_pg_fixture.dart';
 import '../mcp/mcp_pg_fixture.dart';
+import '../mcp/mcp_tool_error_fixture.dart';
 
 const _decodedLimit = 2 * 1024 * 1024;
 const _httpsPhoto = 'https://example.test/avatar.png';
@@ -136,7 +137,7 @@ Future<void> main() async {
       );
       if (refused) {
         expect(
-          result['structuredContent'],
+          toolErrorDetails(result),
           containsPair(
             'code',
             isA<String>().having((code) => code, 'code', isNotEmpty),
@@ -378,7 +379,7 @@ ON CONFLICT (user_id, usage_date) DO UPDATE SET bytes = EXCLUDED.bytes
       void expectToolRefusal(http.Response response, String code) {
         final result = requireResult(response);
         expect(result['isError'], isTrue, reason: response.body);
-        expect(result['structuredContent'], containsPair('code', code));
+        expect(toolErrorDetails(result), containsPair('code', code));
       }
 
       Future<void> expectNoPublishedPhoto({int charged = 0}) async {
@@ -393,7 +394,6 @@ ON CONFLICT (user_id, usage_date) DO UPDATE SET bytes = EXCLUDED.bytes
         final response = await callUpdate(wire, photo, operation: operation);
         final result = requireResult(response);
         final content = result['structuredContent'];
-        expect(content, isNot(containsPair('code', 'operation_in_progress')));
         expect(result['isError'], isNot(true), reason: response.body);
         expect(content, containsPair('person_id', phantom));
         final row = await avatar();

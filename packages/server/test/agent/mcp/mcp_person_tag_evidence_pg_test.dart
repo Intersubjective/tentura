@@ -20,6 +20,7 @@ import '../../support/tag_evidence_cursor_expectations.dart';
 import '../grants/agent_grants_pg_fixture.dart';
 import 'mcp_people_read_pg_fixture.dart';
 import 'mcp_pg_fixture.dart';
+import 'mcp_tool_error_fixture.dart';
 
 const _tool = 'tentura_person_tag_evidence';
 const _tag = 'transport';
@@ -554,10 +555,8 @@ VALUES (@request, 1, @subject, 1, 3, @impact)
           expect(error['code'], -32602, reason: response.body);
           expect(error['message'], isNot('Unknown tool'));
         } else {
-          expect(result?['isError'], isTrue, reason: response.body);
+          expect(toolErrorDetails(result!), isNot(contains('events')));
         }
-        final structured = result?['structuredContent'] as JsonObject?;
-        expect(structured?.containsKey('events'), isNot(isTrue));
       }
 
       for (final tied in [false, true]) {
@@ -685,11 +684,7 @@ WHERE subject_user_id = @subject AND tag_slug = @tag AND beacon_id = @request
             expect(error['message'], isNot('Unknown tool'));
           } else {
             final result = body['result']! as JsonObject;
-            expect(result['isError'], isTrue, reason: response.body);
-            expect(
-              result['structuredContent'],
-              isNot(containsPair('events', anything)),
-            );
+            expect(toolErrorDetails(result), isNot(contains('events')));
           }
         }
       },

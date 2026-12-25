@@ -10,6 +10,7 @@ import '../mcp/mcp_confirmation_pg_fixture.dart';
 import '../mcp/mcp_exfiltration_pg_fixture.dart';
 import '../mcp/mcp_people_read_pg_fixture.dart';
 import '../mcp/mcp_pg_fixture.dart';
+import '../mcp/mcp_tool_error_fixture.dart';
 import '../requests/mcp_request_pg_fixture.dart';
 
 const discussionPost = 'tentura_discussion_post';
@@ -123,7 +124,7 @@ void expectWriteDenied(http.Response response) {
   final result = requireResult(response);
   expect(result['isError'], isTrue, reason: response.body);
   expect(
-    result['structuredContent'],
+    toolErrorDetails(result),
     isNot(containsPair('code', 'confirmation_required')),
   );
 }
