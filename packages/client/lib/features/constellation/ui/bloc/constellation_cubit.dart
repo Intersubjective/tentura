@@ -1432,7 +1432,13 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     EdgeInsets insets, {
     required Size physicalSize,
     required bool overlayVisible,
+    required double windowWidth,
   }) {
+    // Class follows the window being laid out now, not the label-budget
+    // size that is written after the frame.
+    _scene.layoutViewportClass.current = constellationViewportClassForSize(
+      width: windowWidth,
+    );
     final resized =
         _fieldPhysicalSize != null && _fieldPhysicalSize != physicalSize;
     _fieldPhysicalSize = physicalSize;
@@ -1857,6 +1863,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
       _finishDropReflowSpans();
     }
     if (outcome is GraphLayoutOutcomeSucceeded) {
+      _scene.layoutViewportClass.computed = _scene.layoutViewportClass.current;
       // Fitting a compact Field can move overlapping nodes. Wait for the
       // scene notification to finish before changing their positions.
       scheduleMicrotask(() {

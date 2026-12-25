@@ -2051,6 +2051,9 @@ class _ConstellationBodyState extends State<ConstellationBody>
                                                 overlayVisible:
                                                     panelVisible ||
                                                     view.viewInsets.bottom > 0,
+                                                windowWidth: MediaQuery.sizeOf(
+                                                  context,
+                                                ).width,
                                               );
                                             }
                                             // The empty canvas establishes its

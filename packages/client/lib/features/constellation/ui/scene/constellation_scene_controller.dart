@@ -215,6 +215,11 @@ class ConstellationSceneController {
   int _constellationLayoutAlgorithmRevision = -1;
   ConstellationSceneLayoutAlgorithm? _constellationLayoutAlgorithm;
 
+  /// Window class of the live Field. Hints stay keyed by the class they
+  /// were computed in, so a resize across the phone breakpoint cannot
+  /// reuse seats from the other class.
+  final layoutViewportClass = ConstellationViewportLayoutClass();
+
   late final ConstellationInteractionController interaction =
       ConstellationInteractionController(this);
 
@@ -303,7 +308,8 @@ class ConstellationSceneController {
   }) {
     final cached = _constellationLayoutAlgorithm;
     if (cached != null &&
-        _constellationLayoutAlgorithmRevision == graphRevision) {
+        _constellationLayoutAlgorithmRevision == graphRevision &&
+        cached.viewportClass == layoutViewportClass.current) {
       return cached;
     }
     _constellationLayoutAlgorithmRevision = graphRevision;
@@ -332,6 +338,8 @@ class ConstellationSceneController {
           anchorByNodeId: layoutAnchorByNodeId,
           forgetPriorHintNodeIds: forgetPriorHints,
           footprints: layoutFootprints,
+          viewportClass: layoutViewportClass.current,
+          viewportLayoutClass: layoutViewportClass,
           slicer: layoutSliceScheduler,
         );
     // The forgotten prior hints only matter to the layout that consumed them.
