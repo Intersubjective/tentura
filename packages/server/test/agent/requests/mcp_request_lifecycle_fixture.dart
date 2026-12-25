@@ -15,6 +15,7 @@ import 'package:tentura_server/domain/port/beacon_repository_port.dart';
 import 'package:tentura_server/domain/port/remote_storage_port.dart';
 import 'package:tentura_server/domain/use_case/closure_case.dart';
 import 'package:tentura_server/domain/use_case/coordination_case.dart';
+import 'package:tentura_server/domain/use_case/task_worker_case.dart';
 
 import '../../support/disposable_pg_target.dart';
 import '../../support/room_message_storage_fixture.dart';
@@ -404,4 +405,47 @@ final class Lifecycle {
     }
     expect((await app(id)).status, BeaconStatus.reviewOpen);
   }
+}
+
+/// Time and the server's own scheduled work, for behaviour nobody requests.
+extension ScheduledWorkFixture on Lifecycle {
+  /// An open Request with one accepted helper, then closed in the app.
+  Future<(String, KnowledgeViewer)> closedWithHelper() async {
+    final id = await seed();
+    final helper = await writer(
+      api,
+      (await data.admitCommitters(id, count: 1)).single,
+    );
+    await getIt<ClosureCase>().close(authorId: author.id, beaconId: id);
+    expect(
+      (await data.row(id))['status'],
+      BeaconStatus.closed.smallintValue,
+    );
+    return (id, helper);
+  }
+
+  /// Moves the Request's latest status change [age] (a Postgres interval) into
+  /// the past.
+  Future<void> ageStatusChange(String id, String age) => api.oauth.query(
+    'UPDATE public.beacon SET status_changed_at = now() - @age::text::interval '
+    'WHERE id = @id',
+    {'id': id, 'age': age},
+  );
+
+  /// One pass of a freshly started production worker, so that no cadence
+  /// interval can skip a job.
+  Future<void> runTaskWorker() async {
+    final worker = await getIt.getAsync<TaskWorkerCase>();
+    await worker.tick();
+    await getIt.resetLazySingleton<TaskWorkerCase>();
+  }
+
+  /// Who has this Request in Archived.
+  Future<Set<String>> archivedFor(String id) async => {
+    for (final row in await api.oauth.query(
+      'SELECT user_id FROM public.beacon_archived WHERE beacon_id = @id',
+      {'id': id},
+    ))
+      row.single! as String,
+  };
 }

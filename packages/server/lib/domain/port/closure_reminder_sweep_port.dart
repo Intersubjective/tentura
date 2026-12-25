@@ -1,6 +1,6 @@
-/// Outbox writes of the two hourly closure reminder sweeps (Arch §9). Both
-/// methods are idempotent per source event key and join the ambient
-/// transaction; each returns the number of rows written.
+/// Writes of the hourly closure sweeps: the two reminders (Arch §9) and the
+/// automatic archive. All are idempotent and join the ambient transaction;
+/// each returns the number of rows written.
 abstract interface class ClosureReminderSweepPort {
   /// Epochs with `status = 0` closing 23–24 h after [now]: one row per voter
   /// whose draft differs from what they committed (or who has a draft and no
@@ -14,4 +14,9 @@ abstract interface class ClosureReminderSweepPort {
     required String weekKey,
     String? beaconId,
   });
+
+  /// Archives every Request (not Post) closed at or before [cutoff] for its
+  /// author and active helpers, except those who unarchived it themselves.
+  /// Existing archive rows keep their time.
+  Future<int> archiveClosedUpTo(DateTime cutoff);
 }

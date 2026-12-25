@@ -14,6 +14,7 @@ void main() {
     'contactResolution',
     'budAnchor',
     'attentionCaptureSettlement',
+    'closedRequestAutoArchive',
     'staleRequestReminder',
     'attentionDelivery',
     'hierarchyDelivery',
@@ -69,6 +70,7 @@ void main() {
       'contactResolution': 211, // env: 2 min in the harness
       'budAnchor': 2521, // 10 s
       'attentionCaptureSettlement': 421, // 1 min
+      'closedRequestAutoArchive': 8, // 1 h
       'staleRequestReminder': 8, // 1 h
       'attentionDelivery': 2521, // 10 s
       'hierarchyDelivery': 2521, // 10 s
