@@ -35,19 +35,18 @@ final class _ShiftedGridAlgorithm implements SceneLayoutAlgorithm {
   }
 }
 
-/// Counts the [TextPainter] layouts run on behalf of chip measurement: a
-/// text layout asks its scaler for the scaled size, so the call stack tells a
-/// real measurement from a render-object layout or a label plate measurement.
 final class _LayoutCount {
   int painterLayouts = 0;
 }
 
+/// Counts the [TextPainter] layouts run on behalf of chip measurement: a
+/// text layout asks its scaler for the scaled size, so the call stack tells a
+/// real measurement from a render-object layout or a label plate measurement.
 final class _PainterCountingTextScaler extends TextScaler {
-  _PainterCountingTextScaler({this.factor = 1, _LayoutCount? layoutCount})
-    : layoutCount = layoutCount ?? _LayoutCount();
+  _PainterCountingTextScaler({this.factor = 1});
 
   final double factor;
-  final _LayoutCount layoutCount;
+  final layoutCount = _LayoutCount();
 
   @override
   double scale(double fontSize) {
