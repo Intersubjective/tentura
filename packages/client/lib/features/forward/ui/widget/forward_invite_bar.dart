@@ -45,7 +45,7 @@ class ForwardInviteBar extends StatelessWidget {
         children: [
           Row(
             children: [
-              Flexible(
+              Expanded(
                 child: Semantics(
                   identifier: TestIds.forwardInviteNewPerson,
                   button: true,

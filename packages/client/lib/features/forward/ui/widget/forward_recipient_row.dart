@@ -434,6 +434,7 @@ class ForwardRecipientRow extends StatelessWidget {
   }) {
     final compactPhone = context.windowClass == WindowClass.compact;
     final leadingCheckbox = compactPhone;
+    final showTrailingActionChrome = !compactPhone || isSelected;
     Widget nameLine(ProfileState profileState) {
       final displayProfile = profileWithContactOverlay(candidate.profile);
       return Text(
@@ -442,8 +443,10 @@ class ForwardRecipientRow extends StatelessWidget {
           displayProfile,
           profileState.profile.id,
         ),
-        maxLines: compactPhone ? 2 : 1,
-        overflow: TextOverflow.ellipsis,
+        maxLines: compactPhone && showTrailingActionChrome ? 2 : null,
+        overflow: compactPhone && !showTrailingActionChrome
+            ? TextOverflow.clip
+            : TextOverflow.ellipsis,
         style: SelfUserHighlight.nameStyle(
           theme,
           nameBaseStyle,
@@ -595,7 +598,6 @@ class ForwardRecipientRow extends StatelessWidget {
                   child: rowInkWell,
                 ),
               ),
-              SizedBox(width: tt.rowGap),
               if (!stackForwardManageActions && hasForwardManageActions) ...[
                 ?editForwardButton,
                 if (editForwardButton != null && cancelForwardButton != null)
@@ -603,7 +605,7 @@ class ForwardRecipientRow extends StatelessWidget {
                 ?cancelForwardButton,
                 SizedBox(width: tt.iconTextGap),
               ],
-              if (onEditReasons != null) ...[
+              if (showTrailingActionChrome && onEditReasons != null) ...[
                 if (isSelected && canSelectNew)
                   IconButton(
                     padding: EdgeInsets.zero,
@@ -626,7 +628,7 @@ class ForwardRecipientRow extends StatelessWidget {
                   ),
                 SizedBox(width: tt.iconTextGap),
               ],
-              if (showsPersonalNoteSlot) ...[
+              if (showTrailingActionChrome && showsPersonalNoteSlot) ...[
                 if (ForwardRecipientPersonalNoteSlot.showsPreview(
                   isSelected: isSelected && canSelectNew,
                   isExpanded: isPersonalNoteExpanded,

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/design_system/tentura_window_class.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/util/snack_bar_clearance.dart';
@@ -42,6 +43,8 @@ class ForwardBottomComposer extends StatelessWidget {
     final l10n = L10n.of(context)!;
     final enabled = onForward != null;
     final label = (sendLabel ?? l10n.forwardToCount)(selectedIds.length);
+    final compactVertical = context.shortViewportHeight;
+    final edgePadding = compactVertical ? tt.tightGap : tt.rowGap;
 
     // Notice bars float above this composer instead of covering «Forward to
     // N» (#406).
@@ -51,9 +54,9 @@ class ForwardBottomComposer extends StatelessWidget {
         child: Padding(
           padding: EdgeInsets.fromLTRB(
             tt.screenHPadding,
-            tt.rowGap,
+            edgePadding,
             tt.screenHPadding,
-            tt.rowGap,
+            edgePadding,
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -100,7 +103,7 @@ class ForwardBottomComposer extends StatelessWidget {
               ],
               // Nobody picked: say what is missing beside the disabled
               // button instead of on it (#720).
-              if (selectedIds.isEmpty) ...[
+              if (selectedIds.isEmpty && !compactVertical) ...[
                 Text(
                   l10n.selectRecipients,
                   textAlign: TextAlign.center,
