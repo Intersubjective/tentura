@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:tentura/ui/l10n/l10n_en.dart';
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -368,13 +369,13 @@ void main() {
         final tt = tester.element(card).tt;
         expectCountBadge(
           tester,
-          badge: sectionHeaderCountBadge('NEEDS YOU', '1'),
+          badge: sectionHeaderCountBadge(L10nEn().myWorkSectionNeedsYou, '1'),
           count: '1',
           background: tt.attentionCounter,
           foreground: tt.onAttentionCounter,
         );
         expect(find.byType(BeaconCardShell), findsOneWidget);
-        expect(find.text('IN PROGRESS'), findsNothing);
+        expect(find.text(L10nEn().myWorkSectionInProgress), findsNothing);
       },
       now: now,
       requestAttention: MyWorkBeaconAttention(
@@ -425,7 +426,7 @@ void main() {
               final context = tester.element(card);
               final l10n = L10n.of(context)!;
               final tt = context.tt;
-              final title = l10n.myWorkSectionFinished.toUpperCase();
+              final title = l10n.myWorkSectionFinished;
               expectCountBadge(
                 tester,
                 badge: sectionHeaderCountBadge(title, '1'),

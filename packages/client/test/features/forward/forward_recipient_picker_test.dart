@@ -1526,9 +1526,10 @@ void main() {
 
       final direct = find.byKey(ForwardRecipientPicker.directSectionKey);
       expect(direct, findsOneWidget);
-      expect(find.text('YOUR CONNECTIONS'), findsOneWidget);
-      expect(find.text('WIDER NETWORK'), findsNothing);
-      expect(find.text('OTHERS YOU CAN REACH'), findsNothing);
+      final l10n = lookupL10n(const Locale('en'));
+      expect(find.text(l10n.forwardSectionDirectContacts), findsOneWidget);
+      expect(find.text(l10n.forwardSectionWiderNetwork), findsNothing);
+      expect(find.text(l10n.forwardSectionThroughConnections), findsNothing);
       expect(
         find.byKey(ForwardRecipientPicker.widerExpanderKey),
         findsOneWidget,

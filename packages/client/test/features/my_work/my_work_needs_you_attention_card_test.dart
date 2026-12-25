@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:tentura/ui/l10n/l10n_en.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/attention/entity/attention_feed.dart';
 import 'package:tentura/domain/attention/entity/attention_receipt.dart';
@@ -285,7 +286,7 @@ void main() {
             size: size,
             brightness: brightness,
           );
-          expect(find.text('NEEDS YOU'), findsOneWidget);
+          expect(find.text(L10nEn().myWorkSectionNeedsYou), findsOneWidget);
           expect(_card, findsOneWidget);
           final tt = tester.element(_card).tt;
           final surface = descendantOf(
@@ -592,7 +593,7 @@ void main() {
         final desk = _planDesk(withDueStep: withDueStep);
         await mountRequests(tester, desk);
         expect(_card, findsOneWidget);
-        expect(find.text('NEEDS YOU'), findsOneWidget);
+        expect(find.text(L10nEn().myWorkSectionNeedsYou), findsOneWidget);
         final decisions = descendantOf(
           _card,
           find.byWidgetPredicate(

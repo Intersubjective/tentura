@@ -83,7 +83,6 @@ Widget _content(Locale locale, bool multiline) {
         TenturaSectionHeader(
           key: _heading,
           label: copy(ru ? 'Люди' : 'People'),
-          uppercase: false,
           subtitle: copy(detail),
           count: 1,
           trailing: IconButton(

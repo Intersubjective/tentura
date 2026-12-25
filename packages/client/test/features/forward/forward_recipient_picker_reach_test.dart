@@ -152,7 +152,6 @@ void main() {
     await _pumpRuPhone(tester, cubit: cubit);
 
     final l10n = lookupL10n(const Locale('ru'));
-
     final directY = tester
         .getTopLeft(find.byKey(ForwardRecipientPicker.directSectionKey))
         .dy;

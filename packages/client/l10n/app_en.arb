@@ -835,7 +835,7 @@
   "@beaconCreateDescriptionHint": {
     "context": "BeaconCreateScreen"
   },
-  "beaconCreateDetailsLabel": "DETAILS",
+  "beaconCreateDetailsLabel": "Details",
   "@beaconCreateDetailsLabel": {
     "context": "BeaconCreateScreen"
   },

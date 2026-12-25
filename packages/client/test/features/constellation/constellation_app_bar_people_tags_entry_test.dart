@@ -389,6 +389,11 @@ void main() {
             size: phone,
             selection: selection,
           );
+          final navigator = Navigator.of(tester.element(more));
+          while (navigator.canPop()) {
+            navigator.pop();
+            await tester.pumpAndSettle();
+          }
           await openOverflow(tester);
         }
 

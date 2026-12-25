@@ -314,7 +314,7 @@ void main() {
         final server = (helping ? _helperDesk() : DeskOfferWireServer())
           ..status = BeaconStatus.reviewOpen;
         final finished = find.text(
-          lookupL10n(const Locale('en')).myWorkSectionFinished.toUpperCase(),
+          lookupL10n(const Locale('en')).myWorkSectionFinished,
         );
         await withOfferDesk(tester, server, (desk, sent, _, _) async {
           if (helping) await _filter(tester, 'Helping');

@@ -54,9 +54,7 @@ void main() {
           wire.expectNameSearch(_query);
           expect(_annaRow, findsOneWidget, reason: 'Anna matches only by note');
           expect(_inRow(_annaRow, 'Anna'), findsOneWidget);
-          final header = find.text(
-            copy['constellationFieldSearchPeople'].toUpperCase(),
-          );
+          final header = find.text(copy['constellationFieldSearchPeople']!);
           expect(header, findsOneWidget);
           expect(
             tester.getTopLeft(header).dy,

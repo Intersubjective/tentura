@@ -26,6 +26,7 @@ import 'package:tentura/features/my_work/data/repository/my_work_repository.dart
 import 'package:tentura/features/my_work/ui/bloc/my_work_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/l10n/l10n_en.dart';
 import 'package:tentura/ui/widget/beacon_card_primitives.dart';
 
 import '../../support/attention_case_factory.dart';
@@ -476,7 +477,7 @@ final wireOfferCard = find.ancestor(
   of: find.text(offerDeskTitle),
   matching: find.byType(BeaconCardShell),
 );
-final wireNeedsYou = find.text('NEEDS YOU');
+final wireNeedsYou = find.text(L10nEn().myWorkSectionNeedsYou);
 final wireReviewOffer = descendantOf(
   wireOfferCard,
   find.widgetWithText(FilledButton, 'Review offer'),

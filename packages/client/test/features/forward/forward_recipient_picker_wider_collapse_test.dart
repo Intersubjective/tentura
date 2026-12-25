@@ -173,7 +173,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('9 more people in your wider network'), findsNothing);
-    expect(find.text('WIDER NETWORK'), findsOneWidget);
+    expect(
+      find.text(lookupL10n(const Locale('en')).forwardSectionWiderNetwork),
+      findsOneWidget,
+    );
     for (final c in wider) {
       await _scrollPickerUntilVisible(
         tester,
@@ -264,7 +267,10 @@ void main() {
     await tester.tap(find.byKey(ForwardRecipientPicker.widerExpanderKey));
     await tester.pumpAndSettle();
 
-    expect(find.text('ШИРОКАЯ СЕТЬ'), findsOneWidget);
+    expect(
+      find.text(lookupL10n(const Locale('ru')).forwardSectionWiderNetwork),
+      findsOneWidget,
+    );
     expect(find.text('Kesi'), findsOneWidget);
   });
 }

@@ -375,15 +375,11 @@ class _LabelledControl extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tt = context.tt;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Padding(
-          padding: EdgeInsets.only(left: tt.menuIconStart),
-          child: TenturaSectionHeader(label: label),
-        ),
+        TenturaSectionHeader(label: label),
         child,
       ],
     );
