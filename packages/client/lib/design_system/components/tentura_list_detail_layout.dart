@@ -16,6 +16,7 @@ class TenturaListDetailLayout extends StatelessWidget {
   const TenturaListDetailLayout({
     required this.detail,
     this.list,
+    this.roomyListPaneWidth,
     super.key,
   });
 
@@ -32,6 +33,10 @@ class TenturaListDetailLayout extends StatelessWidget {
 
   final Widget detail;
 
+  /// A wider list pane, used only where it still leaves the detail its
+  /// minimum width. It never changes `fits`.
+  final double? roomyListPaneWidth;
+
   @override
   Widget build(BuildContext context) {
     final list = this.list;
@@ -39,6 +44,13 @@ class TenturaListDetailLayout extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         if (!fits(constraints)) return detail;
+        final roomy = roomyListPaneWidth;
+        final paneWidth =
+            roomy != null &&
+                constraints.maxWidth >=
+                    roomy + TenturaSpacing.supportingPrimaryMinWidth
+            ? roomy
+            : TenturaSpacing.listPaneWidth;
         // One Scaffold over both panes: two sibling Scaffolds would both be
         // roots of the app messenger and paint every SnackBar twice (#495).
         return Scaffold(
@@ -48,7 +60,7 @@ class TenturaListDetailLayout extends StatelessWidget {
             children: [
               SizedBox(
                 key: listPaneKey,
-                width: TenturaSpacing.listPaneWidth,
+                width: paneWidth,
                 child: list,
               ),
               const TenturaVerticalHairline(),

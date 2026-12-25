@@ -2232,7 +2232,6 @@ class RoomMessageTile extends StatelessWidget {
                               author: message.author,
                               participant: authorParticipant,
                               avatarGutter: tt.avatarGutter,
-                              screenHPadding: tt.screenHPadding,
                             ),
                           ],
                         ],
@@ -2968,7 +2967,6 @@ class _RoomReactionChipPill extends StatelessWidget {
                   profiles: reactors,
                   size: kReactorAvatarStripSize,
                   overlap: kReactorAvatarStripOverlap,
-                  max: kReactorAvatarStripMaxVisible,
                   selfUserId: viewerId,
                   faceBuilder: (context, profile) => TenturaAvatar.tiny(
                     profile: profile,
@@ -3608,14 +3606,12 @@ class _AuthorRoleLabel extends StatelessWidget {
     required this.author,
     required this.participant,
     required this.avatarGutter,
-    required this.screenHPadding,
   });
 
   final String roleLabel;
   final Profile author;
   final BeaconParticipant participant;
   final double avatarGutter;
-  final double screenHPadding;
 
   @override
   Widget build(BuildContext context) {
@@ -3640,36 +3636,26 @@ class _AuthorRoleLabel extends StatelessWidget {
           child: SizedBox(
             width: avatarGutter,
             height: kMinInteractiveDimension,
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Positioned(
-                  left: -screenHPadding,
-                  right: 0,
-                  top: 0,
-                  bottom: 0,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.translucent,
-                    onTap: () => unawaited(
-                      showAuthorCommitmentSheet(
-                        context,
-                        author: author,
-                        participant: participant,
-                      ),
-                    ),
-                    child: Align(
-                      alignment: Alignment.topCenter,
-                      child: Text(
-                        display,
-                        textAlign: TextAlign.center,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TenturaText.status(scheme.onSurfaceVariant),
-                      ),
-                    ),
-                  ),
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onTap: () => unawaited(
+                showAuthorCommitmentSheet(
+                  context,
+                  author: author,
+                  participant: participant,
                 ),
-              ],
+              ),
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: Text(
+                  display,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  softWrap: true,
+                  style: TenturaText.status(scheme.onSurfaceVariant),
+                ),
+              ),
             ),
           ),
         ),

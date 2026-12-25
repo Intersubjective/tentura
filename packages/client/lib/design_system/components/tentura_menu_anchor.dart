@@ -24,6 +24,7 @@ class TenturaMenuAnchor extends StatefulWidget {
     required this.builder,
     this.onOpen,
     this.onClose,
+    this.style,
     super.key,
   });
 
@@ -31,6 +32,7 @@ class TenturaMenuAnchor extends StatefulWidget {
   final MenuAnchorChildBuilder builder;
   final VoidCallback? onOpen;
   final VoidCallback? onClose;
+  final MenuStyle? style;
 
   @override
   State<TenturaMenuAnchor> createState() => _TenturaMenuAnchorState();
@@ -48,6 +50,7 @@ class _TenturaMenuAnchorState extends State<TenturaMenuAnchor> {
   @override
   Widget build(BuildContext context) => MenuAnchor(
     controller: _controller,
+    style: widget.style,
     menuChildren: widget.menuChildren,
     builder: widget.builder,
     onOpen: () {

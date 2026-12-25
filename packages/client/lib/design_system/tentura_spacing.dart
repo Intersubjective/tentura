@@ -71,6 +71,10 @@ abstract final class TenturaSpacing {
   /// Width of the list pane beside a detail.
   static const double listPaneWidth = 360;
 
+  /// People split view only — wider than [listPaneWidth] so invite subtitles
+  /// and names fit without changing the global list pane token (#1658).
+  static const double peopleListPaneWidth = 420;
+
   /// Narrowest primary pane beside a supporting pane; below it the two
   /// stack into one column.
   static const double supportingPrimaryMinWidth = 560;

@@ -68,16 +68,16 @@ class TenturaFilterChipRow<T extends Object> {
                 vertical: TenturaSpacing.photoGap,
               )
             : null,
-        // An inside outline adds to RawChip's 32 px minimum. Paint it
-        // outside that surface so both selection states have the same size.
-        side: !compact
-            ? null
-            : isSelected
-            ? BorderSide.none
-            : BorderSide(
-                color: Theme.of(context).colorScheme.outline,
-                strokeAlign: BorderSide.strokeAlignOutside,
-              ),
+        // Selected chips keep the outline so the row reads as one group
+        // (#1654). Compact chips paint it outside: an inside outline adds to
+        // RawChip's 32 px minimum. Full-size rows have no padding, so an
+        // outside outline would be clipped at the row edge.
+        side: BorderSide(
+          color: Theme.of(context).colorScheme.outline,
+          strokeAlign: compact
+              ? BorderSide.strokeAlignOutside
+              : BorderSide.strokeAlignInside,
+        ),
         onSelected: (_) => onSelected(item.value),
         label: item.count <= 0
             ? Text(item.label)

@@ -64,6 +64,14 @@ class HomeAccountAvatarButton extends StatelessWidget {
         final l10n = L10n.of(context)!;
         final tooltip = profile.shownNameOr(l10n.profile);
         return TenturaMenuAnchor(
+          style: MenuStyle(
+            surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
+            shape: WidgetStatePropertyAll(
+              RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(context.tt.cardRadius),
+              ),
+            ),
+          ),
           menuChildren: buildAccountMenuChildren(context),
           builder: (context, controller, _) {
             void openMenu() {

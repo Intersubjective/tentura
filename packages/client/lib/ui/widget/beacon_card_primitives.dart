@@ -76,6 +76,7 @@ class BeaconCardShell extends StatefulWidget {
     this.marker,
     this.footer,
     this.decisionPane,
+    this.headerBand,
     this.muted = false,
     this.selected = false,
     this.attention = false,
@@ -102,6 +103,10 @@ class BeaconCardShell extends StatefulWidget {
 
   /// A decision and its preview, beside the body at card widths of 720+.
   final Widget? decisionPane;
+
+  /// Identity header that spans the full card width when [decisionPane] sits
+  /// beside the body on wide layouts (#1653).
+  final Widget? headerBand;
 
   /// Retained for existing callers; muting no longer changes the surface.
   final bool muted;
@@ -168,22 +173,24 @@ class _BeaconCardShellState extends State<BeaconCardShell> {
     final start = isLtr ? inset.left : inset.right;
     final end = isLtr ? inset.right : inset.left;
     final decisionPane = widget.decisionPane;
+    final headerBand = widget.headerBand;
     final hasSupportingContent =
         marker != null || footer != null || decisionPane != null;
-    final body = Padding(
-      padding:
-          widget.padding ??
-          EdgeInsetsDirectional.fromSTEB(
-            start,
-            inset.top,
-            end,
-            hasSupportingContent ? 0 : inset.bottom,
+    Widget paddedChild(Widget child, {required bool last, double? top}) =>
+        Padding(
+          padding:
+              widget.padding ??
+              EdgeInsetsDirectional.fromSTEB(
+                start,
+                top ?? inset.top,
+                end,
+                last && !hasSupportingContent ? inset.bottom : 0,
+              ),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: widget.bodyMinHeight),
+            child: child,
           ),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(minHeight: widget.bodyMinHeight),
-        child: widget.child,
-      ),
-    );
+        );
     Widget support(Widget child, {required bool last}) => Padding(
       padding: EdgeInsetsDirectional.fromSTEB(
         start,
@@ -194,7 +201,7 @@ class _BeaconCardShellState extends State<BeaconCardShell> {
       child: child,
     );
 
-    final tappableBody = Semantics(
+    Widget wrapTappable(Widget content) => Semantics(
       selected: widget.selected,
       button: onTap != null ? true : null,
       label: onTap == null
@@ -203,7 +210,7 @@ class _BeaconCardShellState extends State<BeaconCardShell> {
                 L10n.of(context)?.openBeacon ??
                 'Open request',
       child: onTap == null
-          ? body
+          ? content
           : InkWell(
               onTap: onTap,
               mouseCursor: SystemMouseCursors.click,
@@ -212,9 +219,44 @@ class _BeaconCardShellState extends State<BeaconCardShell> {
                 Colors.transparent,
               ),
               splashFactory: NoSplash.splashFactory,
-              child: body,
+              child: content,
             ),
     );
+
+    // Stacked layouts keep the header inside the body and its padding.
+    final stackedChild = headerBand == null
+        ? widget.child
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [headerBand, widget.child],
+          );
+
+    // The full-width header opens the card too; the body below already
+    // carries the card's one "open" semantics node.
+    Widget? wideHeader;
+    if (headerBand != null) {
+      wideHeader = Padding(
+        padding: EdgeInsetsDirectional.fromSTEB(
+          start,
+          inset.top,
+          end,
+          tt.rowGap,
+        ),
+        child: headerBand,
+      );
+      if (onTap != null) {
+        wideHeader = InkWell(
+          onTap: onTap,
+          mouseCursor: SystemMouseCursors.click,
+          overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+          splashFactory: NoSplash.splashFactory,
+          excludeFromSemantics: true,
+          canRequestFocus: false,
+          child: wideHeader,
+        );
+      }
+    }
 
     final content = Stack(
       children: [
@@ -250,7 +292,12 @@ class _BeaconCardShellState extends State<BeaconCardShell> {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (decisionPane == null)
-              tappableBody
+              wrapTappable(
+                paddedChild(
+                  stackedChild,
+                  last: marker == null && footer == null,
+                ),
+              )
             else
               LayoutBuilder(
                 builder: (context, constraints) {
@@ -259,20 +306,29 @@ class _BeaconCardShellState extends State<BeaconCardShell> {
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        tappableBody,
+                        wrapTappable(paddedChild(stackedChild, last: last)),
                         support(decisionPane, last: last),
                       ],
                     );
                   }
-                  return Row(
+                  final columns = Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(flex: 3, child: tappableBody),
+                      Expanded(
+                        flex: 3,
+                        child: wrapTappable(
+                          paddedChild(
+                            widget.child,
+                            last: last,
+                            top: wideHeader == null ? null : 0,
+                          ),
+                        ),
+                      ),
                       Expanded(
                         flex: 2,
                         child: Padding(
                           padding: EdgeInsetsDirectional.only(
-                            top: inset.top,
+                            top: wideHeader == null ? inset.top : 0,
                             end: end,
                             bottom: last ? inset.bottom : 0,
                           ),
@@ -280,6 +336,11 @@ class _BeaconCardShellState extends State<BeaconCardShell> {
                         ),
                       ),
                     ],
+                  );
+                  if (wideHeader == null) return columns;
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [wideHeader, columns],
                   );
                 },
               ),
