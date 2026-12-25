@@ -8,6 +8,14 @@ import 'package:tentura/design_system/components/tentura_sheet_body.dart';
 bool overflowMenuUsesSheet(WidgetTester tester) =>
     find.byType(TenturaSheetBody).evaluate().isNotEmpty;
 
+/// Opens an overflow trigger and waits until its menu or sheet is on screen.
+Future<void> tapOverflowMenuTrigger(WidgetTester tester, Finder trigger) async {
+  await tester.ensureVisible(trigger);
+  await tester.tap(trigger);
+  await tester.pump();
+  await tester.pumpAndSettle();
+}
+
 /// The tappable row hosting [label] in an open popup or compact sheet menu.
 Finder overflowMenuRowFor(String label) {
   final text = find.text(label);
@@ -56,7 +64,7 @@ List<String> openOverflowMenuLabels(WidgetTester tester) {
         ?_plainText((row.widget as ListTile).title),
     ].nonNulls.toList();
   }
-  return [
+  final fromItems = [
     for (final row in find.byType(PopupMenuItem).evaluate())
       ...[
         ?_plainText((row.widget as PopupMenuItem).child),
@@ -70,6 +78,19 @@ List<String> openOverflowMenuLabels(WidgetTester tester) {
           ?(text.widget as Text).data,
       ].nonNulls,
   ];
+  if (fromItems.isNotEmpty) return fromItems;
+  // Fallback: some routes paint menu labels without PopupMenuItem nodes in the
+  // tester tree (wide layouts using showMenu).
+  return [
+    for (final text
+        in find
+            .descendant(
+              of: find.bySubtype<PopupMenuEntry<void>>(),
+              matching: find.byType(Text),
+            )
+            .evaluate())
+      ?(text.widget as Text).data,
+  ].nonNulls.toList();
 }
 
 /// Whether [label] is shown in the open overflow menu.

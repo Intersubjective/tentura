@@ -59,14 +59,14 @@ Future<void> _openDrafts(WidgetTester tester) =>
 /// The trailing overflow button of the row showing [excerpt].
 Finder _overflowOf(String excerpt) => find.descendant(
   of: postRowWith(excerpt),
-  matching: find.byWidgetPredicate(
-    (w) =>
-        w is Icon &&
-        (w.icon == Icons.more_vert ||
-            w.icon == Icons.more_horiz ||
-            w.icon == Icons.more_vert_rounded ||
-            w.icon == Icons.more_horiz_rounded),
-  ),
+  matching: find.byWidgetPredicate((w) {
+    if (w is! IconButton || w.icon is! Icon) return false;
+    final icon = (w.icon! as Icon).icon;
+    return icon == Icons.more_vert ||
+        icon == Icons.more_horiz ||
+        icon == Icons.more_vert_rounded ||
+        icon == Icons.more_horiz_rounded;
+  }),
 );
 
 Future<void> _openOverflow(WidgetTester tester, String excerpt) async {
@@ -76,8 +76,7 @@ Future<void> _openOverflow(WidgetTester tester, String excerpt) async {
     findsOneWidget,
     reason: 'the draft row has a trailing overflow button',
   );
-  await tester.tap(overflow);
-  await settlePostsTab(tester);
+  await tapOverflowMenuTrigger(tester, overflow);
 }
 
 Future<void> _pickMenuItem(WidgetTester tester, String label) async {

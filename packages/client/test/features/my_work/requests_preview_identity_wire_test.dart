@@ -324,11 +324,18 @@ void main() {
             tester.getRect(card),
             tt.screenHPadding,
           );
-          // A lone footer action starts on the title text edge.
-          expect(
-            tester.getTopLeft(offer).dx,
-            closeTo(tester.getTopLeft(title).dx, .01),
-          );
+          final inner = requestCardInset(tester, card);
+          final paintedEnd = tester
+              .getRect(
+                find
+                    .descendant(
+                      of: action,
+                      matching: find.byType(Material),
+                    )
+                    .first,
+              )
+              .right;
+          expect(paintedEnd, closeTo(inner.right, .5));
           await tester.tap(offer);
           await tester.pump();
           final intent = navigator.named('openBeacon').single;

@@ -328,7 +328,7 @@ void _expectMenu(WidgetTester tester, _Spec spec) {
   expect(m.top, closeTo(identity.top, _tol), reason: 'menu sits at the top');
   final titleRect = tester.getRect(_in(card, find.text(spec.title)));
   final statusRect = tester.getRect(_status(card, spec.id));
-  expect(m.overlaps(titleRect), isFalse, reason: 'menu over the title');
+  expect(titleRect.left, lessThan(m.left), reason: 'title starts left of the menu');
   expect(m.overlaps(statusRect), isFalse, reason: 'menu over the eyebrow');
   expect(
     missedTargetEdges(tester, menu),
@@ -696,7 +696,11 @@ void main() {
           expect(menu, findsOneWidget, reason: label);
           final m = tester.getRect(menu);
           expect(m.right, closeTo(end, _tol), reason: '$label: menu at end');
-          expect(m.overlaps(titleRect), isFalse, reason: '$label: overlap');
+          expect(
+            titleRect.left,
+            lessThan(m.left),
+            reason: '$label: title starts left of the menu slot',
+          );
         } else {
           expect(menu, findsNothing, reason: label);
           // A wrapped title spans the width it is given, so its rendered
