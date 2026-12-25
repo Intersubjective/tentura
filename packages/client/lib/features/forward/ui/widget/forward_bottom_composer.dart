@@ -7,36 +7,25 @@ import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/util/snack_bar_clearance.dart';
 import 'package:tentura/ui/widget/one_node_button.dart';
 
-import 'forward_input_decoration.dart';
-
+/// The footer of the picker: how many are picked, Clear and Forward. The notes
+/// are in the `ForwardSendForm` it opens.
 class ForwardBottomComposer extends StatelessWidget {
   const ForwardBottomComposer({
     required this.selectedIds,
-    required this.noteExpanded,
-    required this.onToggleNoteExpanded,
-    required this.sharedNoteController,
-    required this.onSharedNoteChanged,
     required this.onForward,
     this.onClear,
-    this.showSuggestedNoteHelper = false,
     this.sendLabel,
     super.key,
   });
 
   final Set<String> selectedIds;
-
-  final bool noteExpanded;
-  final VoidCallback onToggleNoteExpanded;
-  final TextEditingController sharedNoteController;
-  final ValueChanged<String> onSharedNoteChanged;
   final VoidCallback? onForward;
 
   /// Clears the selection; null hides the button.
   final VoidCallback? onClear;
-  final bool showSuggestedNoteHelper;
 
   /// Label of the send button for `count` recipients; defaults to
-  /// «Forward to {count}». It stays on the disabled button too («Send to 0»,
+  /// «Forward ({count})». It stays on the disabled button too («Send to 0»,
   /// #441, #720): the hint to pick someone is a line above it.
   final String Function(int count)? sendLabel;
 
@@ -73,45 +62,6 @@ class ForwardBottomComposer extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (noteExpanded) ...[
-                  if (showSuggestedNoteHelper)
-                    Padding(
-                      padding: EdgeInsets.only(bottom: tt.rowGap / 2),
-                      child: Text(
-                        l10n.beaconLineageSuggestedNoteHelper,
-                        style: TenturaText.bodySmall(tt.textMuted),
-                      ),
-                    ),
-                  SizedBox(
-                    height: 64,
-                    child: Semantics(
-                      identifier: TestIds.forwardNote,
-                      textField: true,
-                      child: TextField(
-                        key: TestIds.key(TestIds.forwardNote),
-                        controller: sharedNoteController,
-                        onChanged: onSharedNoteChanged,
-                        maxLines: null,
-                        expands: true,
-                        textAlignVertical: TextAlignVertical.top,
-                        cursorColor: tt.info,
-                        style: TenturaText.body(tt.text),
-                        decoration: forwardNoteInputDecoration(
-                          context,
-                          hintText: l10n.forwardSharedNoteHint.toLowerCase(),
-                          suffixIcon: IconButton(
-                            icon: Icon(Icons.expand_less, color: tt.textMuted),
-                            tooltip: MaterialLocalizations.of(
-                              context,
-                            ).closeButtonTooltip,
-                            onPressed: onToggleNoteExpanded,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  SizedBox(height: tt.rowGap),
-                ],
                 // Nobody picked: say what is missing beside the disabled
                 // button instead of on it (#720).
                 if (selectedIds.isEmpty && !compactVertical) ...[

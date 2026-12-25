@@ -2798,10 +2798,6 @@
   "@forwardAuthor": {
     "context": "ForwardBeaconScreen"
   },
-  "forwardBeaconAuthorLabel": "Автор:",
-  "@forwardBeaconAuthorLabel": {
-    "context": "ForwardBeaconScreen"
-  },
   "forwardRecipientNoteHint": "Добавьте заметку для {name} (необязательно)",
   "@forwardRecipientNoteHint": {
     "context": "ForwardBeaconScreen",
@@ -2843,7 +2839,7 @@
       }
     }
   },
-  "forwardClearSelection": "Снять выбор",
+  "forwardClearSelection": "Сбросить",
   "@forwardClearSelection": {
     "context": "ForwardBeaconScreen — replaces the invite affordance once at least one recipient is selected"
   },
@@ -2920,21 +2916,50 @@
       }
     }
   },
-  "forwardUncoveredRecipientsTitle": "Общая заметка",
-  "@forwardUncoveredRecipientsTitle": {
-    "context": "ForwardBeaconScreen uncovered recipients sheet title"
+  "forwardSendFormTitle": "{count, plural, one{Переслать {count} человеку} few{Переслать {count} людям} many{Переслать {count} людям} other{Переслать {count} людям}}",
+  "@forwardSendFormTitle": {
+    "context": "ForwardBeaconScreen",
+    "description": "Title of the form that sends a request to the picked people.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
-  "forwardUncoveredSharedNoteInfo": "Отправляется всем, у кого нет личной заметки.",
-  "@forwardUncoveredSharedNoteInfo": {
-    "context": "ForwardBeaconScreen uncovered recipients sheet visible helper"
+  "beaconCreateSendFormTitle": "{count, plural, one{Отправить {count} человеку} few{Отправить {count} людям} many{Отправить {count} людям} other{Отправить {count} людям}}",
+  "@beaconCreateSendFormTitle": {
+    "context": "BeaconCreateScreen",
+    "description": "Title of the same form for a request that is not live yet.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
-  "forwardUncoveredRecipientsListCaption": "Без личной заметки",
-  "@forwardUncoveredRecipientsListCaption": {
-    "context": "ForwardBeaconScreen uncovered recipients sheet list caption"
+  "forwardNoteAction": "Заметка",
+  "@forwardNoteAction": {
+    "context": "ForwardBeaconScreen",
+    "description": "Opens the note for one person in the send form."
   },
-  "forwardUncoveredSharedNoteFieldHint": "Необязательно",
-  "@forwardUncoveredSharedNoteFieldHint": {
-    "context": "ForwardBeaconScreen uncovered recipients sheet field hint"
+  "forwardNoteEditAction": "Изменить",
+  "@forwardNoteEditAction": {
+    "context": "ForwardBeaconScreen",
+    "description": "Opens the note already written for one person in the send form."
+  },
+  "forwardRemoveRecipientName": "Убрать: {name}",
+  "@forwardRemoveRecipientName": {
+    "context": "ForwardBeaconScreen",
+    "description": "Tooltip of the button that takes one person out of the send form.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "forwardSharedNoteInfo": "Отправляется всем, у кого нет личной заметки.",
+  "@forwardSharedNoteInfo": {
+    "context": "ForwardBeaconScreen",
+    "description": "Under the shared note in the send form."
   },
   "myWorkSummaryNeedsYou": "{count, plural, one{{count} запрос требует внимания} few{{count} запроса требуют внимания} many{{count} запросов требуют внимания} other{{count} запроса требуют внимания}}",
   "@myWorkSummaryNeedsYou": {

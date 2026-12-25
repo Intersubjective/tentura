@@ -97,10 +97,6 @@ void main() {
         ForwardBottomComposer(
           selectedIds: const {'peer'},
           onForward: () {},
-          onToggleNoteExpanded: () {},
-          noteExpanded: false,
-          sharedNoteController: TextEditingController(),
-          onSharedNoteChanged: (_) {},
         ),
       );
       final send = find.byKey(TestIds.key(TestIds.forwardSubmit));

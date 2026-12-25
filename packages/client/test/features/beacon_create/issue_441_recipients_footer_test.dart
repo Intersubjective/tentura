@@ -345,18 +345,6 @@ void main() {
       await _settle(tester);
       expect(cubit.state.selectedIds, contains('u1'));
       recordCompositing('selected');
-      await tester.tap(
-        find.descendant(
-          of: entries,
-          matching: find.byIcon(Icons.add_comment_outlined),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(
-        find.descendant(of: entries, matching: find.byType(TextField)),
-        findsOneWidget,
-      );
-      recordCompositing('note open');
       expect(tester.takeException(), isNull);
       expect(violations, isEmpty);
     },

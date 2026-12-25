@@ -15,13 +15,17 @@ Rect visibleSnackBarRect(WidgetTester tester) {
   );
 }
 
-/// Asserts that the bar with [message] is fully on screen and sits above
+/// Asserts that the bar with [message] is fully on screen and does not cover
 /// [button], and that a tap on the centre of [button] reaches the button
 /// rather than the bar.
+///
+/// The bar must also sit above the button, unless the button is not in a
+/// bottom action bar ([inBottomBar] is false).
 void expectSnackBarClearsButton(
   WidgetTester tester, {
   required String message,
   required Finder button,
+  bool inBottomBar = true,
 }) {
   expect(
     find.descendant(
@@ -54,11 +58,13 @@ void expectSnackBarClearsButton(
     isFalse,
     reason: 'bar $bar is drawn over the primary button $target',
   );
-  expect(
-    bar.bottom,
-    lessThanOrEqualTo(target.top + 0.5),
-    reason: 'the bar must sit above the bottom action bar',
-  );
+  if (inBottomBar) {
+    expect(
+      bar.bottom,
+      lessThanOrEqualTo(target.top + 0.5),
+      reason: 'the bar must sit above the bottom action bar',
+    );
+  }
 
   final hit = tester.hitTestOnBinding(target.center);
   final buttonBox = tester.renderObject(button);

@@ -456,7 +456,6 @@ final class ForwardCase {
     bool preapprove = false,
     String? note,
     Map<String, String>? perRecipientNotes,
-    Map<String, List<String>>? recipientReasons,
     String? context,
     String? parentEdgeId,
     List<String>? attributionParentEdgeIds,
@@ -467,7 +466,6 @@ final class ForwardCase {
     preapprove: preapprove,
     note: note,
     perRecipientNotes: perRecipientNotes,
-    recipientReasons: recipientReasons,
     context: context,
     parentEdgeId: parentEdgeId,
     attributionParentEdgeIds: attributionParentEdgeIds,
@@ -492,11 +490,9 @@ final class ForwardCase {
   Future<bool> updateForward({
     required String edgeId,
     String? note,
-    List<String>? reasonSlugs,
   }) => _forwardRepository.updateForward(
     edgeId: edgeId,
     note: note,
-    reasonSlugs: reasonSlugs,
   );
 
   ForwardReach? _forwardReachFor(String userId) {

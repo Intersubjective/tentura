@@ -133,6 +133,9 @@ class ForwardScreenWire {
   /// Edges of the forward graph, see [wireForwardEdge].
   final edges = <Map<String, dynamic>>[];
 
+  /// Whether the Request is the viewer's own.
+  bool authoredByViewer = false;
+
   /// Every request the page sent.
   final sent = <WireSent>[];
 
@@ -202,6 +205,13 @@ class ForwardScreenWire {
         'beacon_by_pk': {
           ...forwardTransparencyWireResponses['BeaconFetchById']!['beacon_by_pk']
               as Map<String, dynamic>,
+          if (authoredByViewer)
+            'author': {
+              ...(forwardTransparencyWireResponses['BeaconFetchById']!['beacon_by_pk']
+                      as Map<String, dynamic>)['author']
+                  as Map<String, dynamic>,
+              'id': forwardViewer.id,
+            },
           if (suggested.isNotEmpty) 'lineage_parent_beacon_id': 'Bparent000001',
         },
       },
@@ -234,6 +244,21 @@ class ForwardScreenWire {
           'viewerId': forwardViewer.id,
           'helpOffererIds': <String>[],
           'edges': edges,
+        },
+      },
+      'ForwardInboundSources' => {
+        '__typename': 'query_root',
+        'beaconEligibleInboundForwards': <Object>[],
+      },
+      'ForwardBeacon' => {
+        '__typename': 'mutation_root',
+        'beaconForward': {
+          '__typename': 'v2_ForwardDeliveryResult',
+          'batchId': 'Fbatch0000001',
+          'deliveredRecipientIds': request.variables['recipientIds'],
+          'availabilitySkippedRecipientIds': <String>[],
+          'alreadyForwardedRecipientIds': <String>[],
+          'blockedSkippedRecipientIds': <String>[],
         },
       },
       'InvitationCreate' => {

@@ -47,7 +47,7 @@ void main() {
     expect(cubit.state.perRecipientNotes, {'u1': 'hello'});
   });
 
-  test('tag-chip select all then untick tag keeps notes for re-tick', () {
+  test('unticking people selected by a tag keeps notes for re-tick', () {
     final cubit = ForwardCubit(
       beaconId: 'draft-1',
       debugSkipInitialLoad: true,
@@ -87,11 +87,17 @@ void main() {
     expect(cubit.state.selectedIds, {'u1', 'u2'});
     expect(cubit.state.perRecipientNotes, {'u1': 'n1', 'u2': 'n2'});
 
-    cubit.clearSelection();
+    cubit
+      ..toggleSelection('u1')
+      ..toggleSelection('u2');
     expect(cubit.state.selectedIds, isEmpty);
     expect(cubit.state.perRecipientNotes, {'u1': 'n1', 'u2': 'n2'});
 
     cubit.selectAllFromTagFilter();
+    expect(cubit.state.selectedIds, {'u1', 'u2'});
+    expect(cubit.state.perRecipientNotes, {'u1': 'n1', 'u2': 'n2'});
+
+    cubit.clearTagFilter();
     expect(cubit.state.selectedIds, {'u1', 'u2'});
     expect(cubit.state.perRecipientNotes, {'u1': 'n1', 'u2': 'n2'});
   });

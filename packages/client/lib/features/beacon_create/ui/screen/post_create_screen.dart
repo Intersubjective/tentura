@@ -653,9 +653,8 @@ class _PostCreateScreenState extends State<PostCreateScreen>
           sendEnabled: hasRecipients && !busy,
           externalActionLoading: busy,
           sendLabel: l10n.postCreateSendToCount,
-          promptUncoveredNotes: false,
+          opensSendForm: false,
           copyProfile: ForwardTargetProfile.post,
-          recipientNoteHint: l10n.beaconCreateRecipientNoteHint,
           onSendPressed: () => unawaited(_send()),
           header: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,

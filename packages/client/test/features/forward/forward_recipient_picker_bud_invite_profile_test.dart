@@ -186,9 +186,8 @@ List<ForwardCandidate> _threeMembers({
   ),
 ];
 
-/// Bud-invite state as the cubit would hold it. Reasons, and with
-/// [withForwardOnlyData] lineage suggestions, are Forward-only
-/// data this profile must never surface.
+/// Bud-invite state as the cubit would hold it. The lineage suggestions of
+/// [withForwardOnlyData] are Forward-only data this profile must never surface.
 ForwardState _budInviteState({
   List<ForwardCandidate>? candidates,
   Set<String> selectedIds = const {},
@@ -207,11 +206,6 @@ ForwardState _budInviteState({
             ),
           ]
         : const [],
-    recipientReasons: list.isEmpty
-        ? const {}
-        : {
-            list.first.id: const ['knows_topic'],
-          },
     candidatesLoad: list.isEmpty
         ? const ForwardCandidatesEmpty()
         : const ForwardCandidatesReady(),

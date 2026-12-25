@@ -54,11 +54,11 @@ Iterable<File> _libSources() => Directory('lib')
 String _rel(File f) => f.path.replaceAll(r'\', '/');
 
 void main() {
-  testWidgets('Cancel on the shared note keeps a draft or closes unchanged', (
+  testWidgets('Closing the send form keeps the draft and sends nothing', (
     tester,
   ) async {
     await usePhoneSurface(tester);
-    await checkUncoveredRecipientsDiscard(tester, viewport: kPhoneSurface);
+    await checkSendFormKeepsDraft(tester, viewport: kPhoneSurface);
   });
 
   group('The invite empty-state copy', () {
@@ -225,6 +225,8 @@ void main() {
         'ForwardRecipientPickerEntry',
         'ForwardRecipientRow',
         'ForwardRecipientWiderExpander',
+        // The last step before sending; it lists who is picked.
+        'ForwardSendForm',
         // The chips of ForwardTagPicker, without its selection copy.
         'ForwardTagCloud',
         'ForwardTagPicker',
@@ -234,7 +236,6 @@ void main() {
         '_ForwardPickerEmptyState',
         '_ForwardRowCheckbox',
         '_PreviewBody',
-        '_UncoveredRecipientsSheet',
       };
       final forwardWidgets = {
         for (final n in existing)

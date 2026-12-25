@@ -175,6 +175,7 @@ class BeaconRecipientsTab extends StatelessWidget {
               sendEnabled: sendEnabled,
               externalActionLoading: createState.isLoading,
               sendLabel: l10n.beaconCreateSendToCount,
+              sendFormTitle: l10n.beaconCreateSendFormTitle,
               recipientNoteHint: l10n.beaconCreateRecipientNoteHint,
             );
           },

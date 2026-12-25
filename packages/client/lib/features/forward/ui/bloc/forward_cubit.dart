@@ -13,7 +13,6 @@ import 'package:tentura/ui/effect/ui_effect.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
 
 import '../../domain/entity/forward_inbound_source.dart';
-import '../../domain/forward_draft_policy.dart';
 import '../../domain/forward_target_profile.dart';
 import '../../domain/use_case/forward_case.dart';
 import '../../domain/entity/candidate_involvement.dart';
@@ -686,7 +685,6 @@ class ForwardCubit extends Cubit<ForwardState> {
       state.copyWith(
         selectedIds: {},
         perRecipientNotes: {},
-        recipientReasons: {},
         note: '',
       ),
     );
@@ -758,7 +756,7 @@ class ForwardCubit extends Cubit<ForwardState> {
     }
   }
 
-  /// Replaces the selected set; stored notes and reasons stay until draft reset.
+  /// Replaces the selected set; stored notes stay until draft reset.
   void setSelection(Set<String> ids) {
     emit(state.copyWith(selectedIds: Set.of(ids)));
   }
@@ -772,16 +770,6 @@ class ForwardCubit extends Cubit<ForwardState> {
       if (c.canForwardToOn(today)) selected.add(c.id);
     }
     emit(state.copyWith(selectedIds: selected));
-  }
-
-  void setRecipientReasons(String userId, List<String> slugs) {
-    final next = Map<String, List<String>>.from(state.recipientReasons);
-    if (slugs.isEmpty) {
-      next.remove(userId);
-    } else {
-      next[userId] = slugs;
-    }
-    emit(state.copyWith(recipientReasons: next));
   }
 
   bool get canPreapprove =>
@@ -819,15 +807,11 @@ class ForwardCubit extends Cubit<ForwardState> {
       state.copyWith(
         editingRecipientId: recipientId,
         editNote: candidate.myForwardNote ?? '',
-        editReasons: null,
       ),
     );
   }
 
   void setEditNote(String note) => emit(state.copyWith(editNote: note));
-
-  void setEditReasons(List<String> slugs) =>
-      emit(state.copyWith(editReasons: slugs));
 
   void cancelEditForward() => emit(state.copyWith(editingRecipientId: null));
 
@@ -844,7 +828,6 @@ class ForwardCubit extends Cubit<ForwardState> {
       await forwardCase.updateForward(
         edgeId: edgeId,
         note: state.editNote.trim().isEmpty ? null : state.editNote.trim(),
-        reasonSlugs: state.editReasons,
       );
       emit(state.copyWith(editingRecipientId: null));
       await reloadCandidates();
@@ -940,16 +923,6 @@ class ForwardCubit extends Cubit<ForwardState> {
       return false;
     }
 
-    final uncovered = uncoveredRecipientIds(
-      selectedIds: state.selectedIds,
-      perRecipientNotes: state.perRecipientNotes,
-    );
-    if (state.profile.showsPersonalNotes &&
-        state.note.trim().isEmpty &&
-        uncovered.length > 1) {
-      return false;
-    }
-
     final localAvailabilitySkipped = <String>[];
     final recipientIdsToSend = <String>[];
     for (final id in requestedRecipientIds) {
@@ -997,14 +970,6 @@ class ForwardCubit extends Cubit<ForwardState> {
           }
         }
       }
-      final recipientReasonsForSend = <String, List<String>>{};
-      for (final id in recipientIdsToSend) {
-        if (!state.selectedIds.contains(id)) continue;
-        final slugs = state.recipientReasons[id];
-        if (slugs != null && slugs.isNotEmpty) {
-          recipientReasonsForSend[id] = slugs;
-        }
-      }
       final composedNote = state.note.trim();
       final result = await forwardCase.forwardBeacon(
         beaconId: state.beaconId,
@@ -1013,9 +978,6 @@ class ForwardCubit extends Cubit<ForwardState> {
         note: composedNote.isEmpty ? null : composedNote,
         perRecipientNotes: perNotes.isEmpty ? null : perNotes,
         context: state.context.isEmpty ? null : state.context,
-        recipientReasons: recipientReasonsForSend.isEmpty
-            ? null
-            : recipientReasonsForSend,
         attributionParentEdgeIds: attributionParentEdgeIds,
       );
       final availabilitySkippedRecipientIds = requestedRecipientIds

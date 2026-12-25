@@ -12,6 +12,7 @@ abstract final class TestIds {
   static const forwardClearSelection = 'forward.clear_selection';
   static const forwardNote = 'forward.note';
   static const forwardSubmit = 'forward.submit';
+  static const forwardSendFormSubmit = 'forward.send_form.submit';
 
   static String forwardRecipient(String userId) => 'forward.recipient.$userId';
 

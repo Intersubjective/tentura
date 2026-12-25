@@ -700,26 +700,25 @@ Future<String> createRequestReachRecipientsTab(
   return title;
 }
 
-Future<void> confirmUncoveredForwardNoteIfPresent(WidgetTester tester) async {
-  final sheetTitle = find.text('Shared note');
-  if (await tryPumpUntilVisible(
+/// Sends from the Forward picker once people are picked: a wide window has the
+/// send form beside the list, a narrow one opens it from the footer.
+Future<void> sendFromForwardPicker(WidgetTester tester) async {
+  final send = find.byKey(TestIds.key(TestIds.forwardSendFormSubmit));
+  final footer = find.byKey(TestIds.key(TestIds.forwardSubmit));
+  await pumpUntil(
     tester,
-    sheetTitle,
-    timeout: const Duration(seconds: 3),
-  )) {
-    // Empty optional note: primary Forward / Send commits without a
-    // skip-send CTA. The author's new-Request step reads «Send to N» (#439).
-    final primary = find.descendant(
-      of: find.byType(FilledButton),
-      matching: find.textContaining(RegExp('Forward to|Send to')),
-    );
-    expect(
-      primary,
-      findsWidgets,
-      reason: 'Uncovered sheet must expose an always-enabled Forward CTA',
-    );
-    await tapAndSettle(tester, primary.first);
+    () =>
+        finderHasMatch(send) ||
+        (finderHasMatch(footer) &&
+            tester.widget<OutlinedButton>(footer).onPressed != null),
+    timeout: const Duration(seconds: 30),
+    label: 'the forward picker can send',
+  );
+  if (!finderHasMatch(send)) {
+    await tapAndSettle(tester, footer);
+    await pumpUntilVisible(tester, send, label: 'forward send form');
   }
+  await tapAndSettle(tester, send);
 }
 
 Future<String> createAndForwardRequest(
@@ -773,22 +772,7 @@ Future<String> createAndForwardRequest(
       reason: 'Recipient tap must change selection. ${_screenDump()}',
     );
   });
-  final forwardSubmit = find.byKey(TestIds.key(TestIds.forwardSubmit));
-  await runE2eStep(
-    'enabled submit',
-    () => pumpUntil(
-      tester,
-      () =>
-          finderHasMatch(forwardSubmit) &&
-          tester.widget<OutlinedButton>(forwardSubmit).onPressed != null,
-      timeout: const Duration(seconds: 30),
-    ),
-  );
-  await tapAndSettle(tester, forwardSubmit);
-  await runE2eStep(
-    'note confirmation',
-    () => confirmUncoveredForwardNoteIfPresent(tester),
-  );
+  await runE2eStep('send', () => sendFromForwardPicker(tester));
   await runE2eStep('delivery confirmation', () async {
     await pumpUntilVisible(tester, find.byType(BeaconSendConfirmationDialog));
     final outcome = tester

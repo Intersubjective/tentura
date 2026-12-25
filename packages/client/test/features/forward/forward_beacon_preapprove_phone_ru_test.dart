@@ -13,6 +13,7 @@ void main() {
     (tester) async {
       await usePhoneSurface(tester);
       await pumpPreapprovalForwardScreen(tester, locale: ru);
+      await openPreapprovalForm(tester);
       final label = find.text(preapprovalLabelRu);
       await checkPreapprovalOption(tester, label);
       expect(label, findsOneWidget);

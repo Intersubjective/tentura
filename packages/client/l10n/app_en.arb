@@ -3061,7 +3061,7 @@
   },
   "forwardRequestNotAllowed": "You can’t forward this Request.",
   "forwardPostNotAllowed": "You can’t forward this Post.",
-  "forwardToCount": "Forward to {count}",
+  "forwardToCount": "Forward ({count})",
   "@forwardToCount": {
     "context": "ForwardBeaconScreen",
     "placeholders": {
@@ -3143,10 +3143,6 @@
   "@forwardAuthor": {
     "context": "ForwardBeaconScreen"
   },
-  "forwardBeaconAuthorLabel": "Author:",
-  "@forwardBeaconAuthorLabel": {
-    "context": "ForwardBeaconScreen"
-  },
   "forwardRecipientNoteHint": "Add a note for {name} (optional)",
   "@forwardRecipientNoteHint": {
     "context": "ForwardBeaconScreen",
@@ -3188,7 +3184,7 @@
       }
     }
   },
-  "forwardClearSelection": "Clear selection",
+  "forwardClearSelection": "Clear",
   "@forwardClearSelection": {
     "context": "ForwardBeaconScreen — replaces the invite affordance once at least one recipient is selected"
   },
@@ -3265,21 +3261,50 @@
       }
     }
   },
-  "forwardUncoveredRecipientsTitle": "Shared note",
-  "@forwardUncoveredRecipientsTitle": {
-    "context": "ForwardBeaconScreen uncovered recipients sheet title"
+  "forwardSendFormTitle": "{count, plural, one{Forward to {count} person} other{Forward to {count} people}}",
+  "@forwardSendFormTitle": {
+    "context": "ForwardBeaconScreen",
+    "description": "Title of the form that sends a request to the picked people.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
-  "forwardUncoveredSharedNoteInfo": "Sent to anyone who doesn't have a personal note.",
-  "@forwardUncoveredSharedNoteInfo": {
-    "context": "ForwardBeaconScreen uncovered recipients sheet visible helper"
+  "beaconCreateSendFormTitle": "{count, plural, one{Send to {count} person} other{Send to {count} people}}",
+  "@beaconCreateSendFormTitle": {
+    "context": "BeaconCreateScreen",
+    "description": "Title of the same form for a request that is not live yet.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
-  "forwardUncoveredRecipientsListCaption": "People without a personal note",
-  "@forwardUncoveredRecipientsListCaption": {
-    "context": "ForwardBeaconScreen uncovered recipients sheet list caption"
+  "forwardNoteAction": "Note",
+  "@forwardNoteAction": {
+    "context": "ForwardBeaconScreen",
+    "description": "Opens the note for one person in the send form."
   },
-  "forwardUncoveredSharedNoteFieldHint": "Optional",
-  "@forwardUncoveredSharedNoteFieldHint": {
-    "context": "ForwardBeaconScreen uncovered recipients sheet field hint"
+  "forwardNoteEditAction": "Edit",
+  "@forwardNoteEditAction": {
+    "context": "ForwardBeaconScreen",
+    "description": "Opens the note already written for one person in the send form."
+  },
+  "forwardRemoveRecipientName": "Remove {name}",
+  "@forwardRemoveRecipientName": {
+    "context": "ForwardBeaconScreen",
+    "description": "Tooltip of the button that takes one person out of the send form.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "forwardSharedNoteInfo": "Sent to anyone who doesn't have a personal note.",
+  "@forwardSharedNoteInfo": {
+    "context": "ForwardBeaconScreen",
+    "description": "Under the shared note in the send form."
   },
   "myWorkSummaryNeedsYou": "{count, plural, one{{count} needs you} other{{count} need you}}",
   "@myWorkSummaryNeedsYou": {

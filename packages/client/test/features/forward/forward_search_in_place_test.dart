@@ -17,6 +17,7 @@ import 'package:tentura/features/invitation/data/repository/invitation_repositor
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/l10n/l10n_en.dart';
 import 'package:tentura/ui/test_ids.dart';
 
 import '../../ui/effect/fake_ui_effect_port.dart';
@@ -159,8 +160,12 @@ final _searchField = find.byWidgetPredicate(
 
 Finder _row(String name) => find.widgetWithText(ForwardRecipientRow, name);
 
-Finder get _forwardButton =>
-    find.widgetWithText(OutlinedButton, 'Forward to 1');
+/// The enabled Forward (1): in the footer on a phone, in the send form beside
+/// the list on a desktop.
+Finder get _forwardButton => find.ancestor(
+  of: find.text(L10nEn().forwardToCount(1)),
+  matching: find.byWidgetPredicate((w) => w is ButtonStyleButton),
+);
 
 Future<void> _search(WidgetTester tester, String query) async {
   expect(_searchField, findsOneWidget);
@@ -201,7 +206,7 @@ Future<void> _searchSelectsAndKeepsFooter(
   // while search is still active.
   expect(_searchField, findsOneWidget);
   expect(_forwardButton.hitTestable(), findsOneWidget);
-  expect(tester.widget<OutlinedButton>(_forwardButton).onPressed, isNotNull);
+  expect(tester.widget<ButtonStyleButton>(_forwardButton).onPressed, isNotNull);
 }
 
 final _homeKey = GlobalKey(debugLabel: 'home');

@@ -477,7 +477,7 @@ void main() {
     },
   );
   testWidgets(
-    'recipient entries avoid compositing widgets before and after selecting and opening a note',
+    'recipient entries avoid compositing widgets before and after selecting',
     (tester) async {
       await _withPicker(
         tester,
@@ -494,18 +494,6 @@ void main() {
           await tester.pumpAndSettle();
           expect(cubit.state.selectedIds, contains(id));
           violations.addAll(_compositingViolations(entry, 'selected'));
-          await tester.tap(
-            find.descendant(
-              of: entry,
-              matching: find.byIcon(Icons.add_comment_outlined),
-            ),
-          );
-          await tester.pumpAndSettle();
-          expect(
-            find.descendant(of: entry, matching: find.byType(TextField)),
-            findsOneWidget,
-          );
-          violations.addAll(_compositingViolations(entry, 'note open'));
           expect(tester.takeException(), isNull);
           expect(violations, isEmpty);
         },
@@ -631,18 +619,6 @@ void main() {
                   reason:
                       'each selected recipient must be mounted before the measured drag',
                 );
-                expect(
-                  find.descendant(
-                    of: entry,
-                    matching: find.byIcon(
-                      Icons.add_comment_outlined,
-                      skipOffstage: false,
-                    ),
-                  ),
-                  findsOneWidget,
-                  reason:
-                      'selected recipient $id must expose its + Note control before scrolling',
-                );
                 final row = tester.widget<ForwardRecipientRow>(
                   find.descendant(
                     of: entry,
@@ -653,7 +629,6 @@ void main() {
                   ),
                 );
                 expect(row.isSelected, isTrue);
-                expect(row.onOpenPersonalNote, isNotNull);
               }
               position.jumpTo(startingOffset);
               await tester.pumpAndSettle();

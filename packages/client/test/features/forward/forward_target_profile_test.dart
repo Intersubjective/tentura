@@ -11,16 +11,14 @@ void main() {
   group('ForwardTargetProfile capabilities', () {
     test('Request profile shows every Request-only forward affordance', () {
       const p = ForwardTargetProfile.request;
-      expect(p.showsReasons, isTrue);
       expect(p.showsLineage, isTrue);
       expect(p.showsAttribution, isTrue);
       expect(p.nudgesOfferHelp, isTrue);
     });
 
-    test('Post profile hides reasons, lineage, attribution and the '
+    test('Post profile hides lineage, attribution and the '
         'offer-help nudge', () {
       const p = ForwardTargetProfile.post;
-      expect(p.showsReasons, isFalse);
       expect(p.showsLineage, isFalse);
       expect(p.showsAttribution, isFalse);
       expect(p.nudgesOfferHelp, isFalse);

@@ -16,6 +16,7 @@ import 'package:tentura/features/forward/ui/bloc/forward_cubit.dart';
 import 'package:tentura/features/forward/ui/screen/forward_beacon_screen.dart';
 import 'package:tentura/features/forward/ui/widget/forward_recipient_picker.dart';
 import 'package:tentura/features/forward/ui/widget/forward_recipient_picker_entry.dart';
+import 'package:tentura/features/forward/ui/widget/forward_send_form.dart';
 import 'package:tentura/features/invitation/data/repository/invitation_repository.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
@@ -27,6 +28,7 @@ import '../../support/test_forward_case.dart';
 import '../../support/test_realtime_sync.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import 'support/forward_preapproval_test_support.dart';
+import 'support/forward_send_form_driver.dart';
 
 class _MockProfileCubit extends Mock implements ProfileCubit {
   @override
@@ -180,34 +182,28 @@ void main() {
   group('Request share pre-approval', () {
     testWidgets('only the author sees the option in English', (tester) async {
       final label = find.text(preapprovalLabelEn);
-      await pumpPreapprovalForwardScreen(tester, viewer: preapprovalViewer);
-      expect(find.byType(ForwardBeaconScreen), findsOneWidget);
-      expect(find.text('Ира'), findsOneWidget);
-      expect(label, findsNothing);
-      // Recipient selectors are still available but are not the batch option.
-      final recipientSelectors = preapprovalRecipients
-          .map(TestIds.forwardRecipientCheckbox)
-          .toSet();
-      final batchCheckbox = find.descendant(
-        of: find.byType(ForwardBeaconScreen),
+      final checkbox = find.descendant(
+        of: find.byType(ForwardSendForm),
         matching: find.byWidgetPredicate(
-          (widget) =>
-              widget is Checkbox ||
-              widget is CheckboxListTile ||
-              (widget is Semantics &&
-                  widget.properties.checked != null &&
-                  !recipientSelectors.contains(widget.properties.identifier)),
+          (widget) => widget is Checkbox || widget is CheckboxListTile,
         ),
       );
-      expect(batchCheckbox, findsNothing);
+      await pumpPreapprovalForwardScreen(tester, viewer: preapprovalViewer);
+      await openPreapprovalForm(tester);
+      expect(label, findsNothing);
+      expect(checkbox, findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
 
       await pumpPreapprovalForwardScreen(tester);
+      expect(label, findsNothing, reason: 'the option is in the send form');
+      await openPreapprovalForm(tester);
       expect(label, findsOneWidget);
-      expect(batchCheckbox, findsWidgets);
+      expect(checkbox, findsWidgets);
     });
 
     testWidgets('the author sees the formal Russian label', (tester) async {
       await pumpPreapprovalForwardScreen(tester, locale: const Locale('ru'));
+      await openPreapprovalForm(tester);
       expect(find.text(preapprovalLabelRu), findsOneWidget);
     });
 
@@ -234,12 +230,13 @@ void main() {
                 accountId: preapprovalAuthor.id,
               ),
             );
+            await openPreapprovalForm(tester);
             final label = find.text(preapprovalLabelEn);
             final initial = preapprovalCheckboxValue(tester, label);
             if (checked) {
               await checkPreapprovalOption(tester, label);
             }
-            await sendPreapprovalBatch(tester);
+            await sendFromForwardForm(tester);
             final shares = sent.where(
               (r) => r.operationName == 'ForwardBeacon',
             );
@@ -328,18 +325,6 @@ void main() {
       await tester.pumpAndSettle();
       expect(cubit.state.selectedIds, contains('u1'));
       recordCompositing('selected');
-      await tester.tap(
-        find.descendant(
-          of: entries,
-          matching: find.byIcon(Icons.add_comment_outlined),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(
-        find.descendant(of: entries, matching: find.byType(TextField)),
-        findsOneWidget,
-      );
-      recordCompositing('note open');
       expect(tester.takeException(), isNull);
       expect(violations, isEmpty);
     },
@@ -482,39 +467,6 @@ void main() {
 
     expect(find.text('Name or skill'), findsOneWidget);
     expect(find.byType(TextField), findsOneWidget);
-  });
-
-  testWidgets('collapsed composer has no proactive add-shared-note button', (
-    tester,
-  ) async {
-    _registerInvitationRepository();
-    _registerUiEffectPort();
-
-    final cubit = _forwardCubitWithBeacon(selectedIds: {'u1'});
-    addTearDown(cubit.close);
-
-    await tester.pumpWidget(
-      MaterialApp(
-        locale: const Locale('en'),
-        localizationsDelegates: L10n.localizationsDelegates,
-        supportedLocales: L10n.supportedLocales,
-        theme: TenturaTheme.light(),
-        home: MultiBlocProvider(
-          providers: [
-            BlocProvider<ForwardCubit>.value(value: cubit),
-            BlocProvider<ProfileCubit>.value(value: _MockProfileCubit()),
-          ],
-          child: const ForwardBeaconPage(beaconId: 'b1'),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    // Removed: the reminder sheet shown on Forward-press already nudges
-    // the user to add a shared note, so there's no proactive affordance.
-    expect(find.byKey(TestIds.key(TestIds.forwardSubmit)), findsOneWidget);
-    expect(find.byKey(TestIds.key(TestIds.forwardNote)), findsNothing);
-    expect(find.text('Add shared note'), findsNothing);
   });
 
   testWidgets(

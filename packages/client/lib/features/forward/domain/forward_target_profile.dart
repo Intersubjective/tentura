@@ -11,9 +11,10 @@ enum ForwardTargetProfile {
 
   bool get _isPostBudInvite => this == postBudInvite;
 
-  bool get showsReasons => _isRequest;
-
   bool get showsPersonalNotes => _isRequest || _isPostBudInvite;
+
+  /// Notes are written on the rows; elsewhere in the send form.
+  bool get showsNotesOnRows => _isPostBudInvite;
 
   bool get showsLineage => _isRequest;
 
@@ -32,6 +33,6 @@ enum ForwardTargetProfile {
   /// invite step has none, so it lists every member.
   bool get setsAsideLineage => !_isPostBudInvite;
 
-  /// The shared note and the picker's send composer.
+  /// The picker's send footer and form.
   bool get showsSharedComposer => !_isPostBudInvite;
 }

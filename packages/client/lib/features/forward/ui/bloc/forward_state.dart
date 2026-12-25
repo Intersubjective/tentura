@@ -86,8 +86,6 @@ abstract class ForwardState extends StateBase with _$ForwardState {
     @Default(<String>{}) Set<String> droppedPreselectedIds,
     @Default(<String, String>{}) Map<String, String> perRecipientNotes,
     @Default(<String>[]) List<String> lastDeliveredRecipientIds,
-    @Default(<String, List<String>>{})
-    Map<String, List<String>> recipientReasons,
 
     /// Only the people already in the chain are listed. Never on together
     /// with [tagFilter].
@@ -97,7 +95,6 @@ abstract class ForwardState extends StateBase with _$ForwardState {
     @Default(ForwardCandidatesLoading()) ForwardCandidatesLoad candidatesLoad,
     String? editingRecipientId,
     @Default('') String editNote,
-    List<String>? editReasons,
     ForwardDeliveryOutcome? lastDeliveryOutcome,
     @Default(false) bool hasMyOutgoingForward,
     @Default(false) bool viewerIsAuthor,
@@ -117,6 +114,15 @@ abstract class ForwardState extends StateBase with _$ForwardState {
       (beacon?.kind == BeaconKind.post
           ? ForwardTargetProfile.post
           : ForwardTargetProfile.request);
+
+  /// The people to send to, in the order they were picked.
+  List<ForwardCandidate> get selectedRecipients {
+    if (selectedIds.isEmpty) return const [];
+    final byId = {
+      for (final c in [...lineageSuggestions, ...candidates]) c.id: c,
+    };
+    return [for (final id in selectedIds) ?byId[id]];
+  }
 
   static int _compareByMr(ForwardCandidate a, ForwardCandidate b) =>
       b.mrScore.compareTo(a.mrScore);

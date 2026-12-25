@@ -13,16 +13,17 @@ import 'package:tentura/features/forward/domain/entity/forward_inbound_source.da
 import 'package:tentura/features/forward/domain/forward_target_profile.dart';
 import 'package:tentura/features/forward/ui/bloc/forward_cubit.dart';
 import 'package:tentura/features/forward/ui/widget/forward_recipient_picker.dart';
+import 'package:tentura/features/forward/ui/widget/forward_send_form.dart';
 import 'package:tentura/features/forward/ui/widget/per_recipient_note_input.dart';
 import 'package:tentura/features/invitation/data/repository/invitation_repository.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
-import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/widget/tentura_info_hint_button.dart';
 
 import '../../ui/effect/fake_ui_effect_port.dart';
 import '../../support/phone_surface.dart';
+import 'support/forward_send_form_driver.dart';
 
 class _MockProfileCubit extends Mock implements ProfileCubit {
   @override
@@ -120,6 +121,7 @@ ForwardState _state(BeaconKind? kind) => ForwardState(
           title: 'Subject',
           kind: kind,
           needs: const {'tools'},
+          viewerCanForward: true,
         ),
   candidates: const [
     ForwardCandidate(profile: _alex),
@@ -131,9 +133,6 @@ ForwardState _state(BeaconKind? kind) => ForwardState(
       lineageReasonCode: 'prior_forward',
     ),
   ],
-  recipientReasons: const {
-    'u1': ['knows_topic'],
-  },
   selectedIds: const {'u1'},
   candidatesLoad: const ForwardCandidatesReady(),
 );
@@ -145,6 +144,7 @@ Future<_SendRecordingCubit> _pump(
   Beacon? beacon,
   Locale locale = const Locale('en'),
   Set<String>? selectedIds,
+  bool isLive = false,
 }) async {
   tester.view
     ..physicalSize = const Size(1200, 2400)
@@ -169,6 +169,7 @@ Future<_SendRecordingCubit> _pump(
           body: ForwardRecipientPicker(
             beaconId: 'B1',
             copyProfile: copyProfile,
+            isLive: isLive,
           ),
         ),
       ),
@@ -208,8 +209,7 @@ void main() {
     );
 
     expect(find.text('Subject · осталось 2 ч'), findsOneWidget);
-    await tester.tap(find.byKey(TestIds.key(TestIds.forwardSubmit)));
-    await tester.pumpAndSettle();
+    await sendFromForwardForm(tester);
     expect(cubit.forwardCalls, 1);
     expect(find.byType(AlertDialog), findsNothing);
   });
@@ -343,8 +343,7 @@ void main() {
     ) async {
       final cubit = await _pump(tester, BeaconKind.request);
 
-      await tester.tap(find.byKey(TestIds.key(TestIds.forwardSubmit)));
-      await tester.pumpAndSettle();
+      await sendFromForwardForm(tester);
 
       expect(cubit.inboundSourceFetches, 1);
       expect(find.byType(AlertDialog), findsOneWidget);
@@ -352,7 +351,7 @@ void main() {
     });
 
     testWidgets(
-      'ticking 1 person shows + Note control without auto-expanded field',
+      'the form offers one person a note with the hint of the host',
       (
         tester,
       ) async {
@@ -398,10 +397,9 @@ void main() {
         );
         await tester.pumpAndSettle();
 
+        await openForwardSendForm(tester);
         expect(find.byType(PerRecipientNoteInput), findsNothing);
-        expect(find.byTooltip('Add a note for Alex'), findsOneWidget);
-        await tester.tap(find.byTooltip('Add a note for Alex'));
-        await tester.pumpAndSettle();
+        await openForwardFormNote(tester, 'u1');
         expect(find.byType(PerRecipientNoteInput), findsOneWidget);
         expect(
           find.widgetWithText(
@@ -414,7 +412,7 @@ void main() {
     );
 
     testWidgets(
-      '#893 Request recipients step + Note focuses the note field',
+      'a note opened in the form takes typing at once (#893)',
       (tester) async {
         tester.view
           ..physicalSize = kPhoneSurface
@@ -436,20 +434,23 @@ void main() {
           ),
         );
         await tester.pumpWidget(
-          MaterialApp(
-            locale: const Locale('ru'),
-            localizationsDelegates: L10n.localizationsDelegates,
-            supportedLocales: L10n.supportedLocales,
-            theme: TenturaTheme.light(),
-            home: MultiBlocProvider(
-              providers: [
-                BlocProvider<ForwardCubit>.value(value: cubit),
-                BlocProvider<ProfileCubit>.value(value: _MockProfileCubit()),
-              ],
-              child: const Scaffold(
-                body: ForwardRecipientPicker(
-                  beaconId: 'B1',
-                  recipientNoteHint: 'Add a note for this person (optional)',
+          // Above the navigator, as in the app: the send form reads it too.
+          BlocProvider<ProfileCubit>.value(
+            value: _MockProfileCubit(),
+            child: MaterialApp(
+              locale: const Locale('ru'),
+              localizationsDelegates: L10n.localizationsDelegates,
+              supportedLocales: L10n.supportedLocales,
+              theme: TenturaTheme.light(),
+              home: MultiBlocProvider(
+                providers: [
+                  BlocProvider<ForwardCubit>.value(value: cubit),
+                ],
+                child: const Scaffold(
+                  body: ForwardRecipientPicker(
+                    beaconId: 'B1',
+                    recipientNoteHint: 'Add a note for this person (optional)',
+                  ),
                 ),
               ),
             ),
@@ -457,9 +458,8 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        await tester.tap(find.byTooltip('Добавить заметку для Alex'));
-        await tester.pump();
-        await tester.pump();
+        await openForwardSendForm(tester);
+        await openForwardFormNote(tester, 'u1');
 
         final editor = tester.widget<EditableText>(
           find.descendant(
@@ -490,7 +490,12 @@ void main() {
     testWidgets('the Post composer sets the copy before a beacon is loaded', (
       tester,
     ) async {
-      await _pump(tester, null, copyProfile: ForwardTargetProfile.post);
+      await _pump(
+        tester,
+        null,
+        copyProfile: ForwardTargetProfile.post,
+        isLive: true,
+      );
 
       final l10n = lookupL10n(const Locale('en'));
       expect(find.text(l10n.forwardInviteNewPersonHintPost), findsOneWidget);
@@ -518,8 +523,7 @@ void main() {
     ) async {
       final cubit = await _pump(tester, BeaconKind.post);
 
-      await tester.tap(find.byKey(TestIds.key(TestIds.forwardSubmit)));
-      await tester.pumpAndSettle();
+      await sendFromForwardForm(tester);
 
       expect(find.byType(AlertDialog), findsNothing);
       expect(find.text('Sender One'), findsNothing);
@@ -528,7 +532,7 @@ void main() {
     });
 
     testWidgets(
-      'post profile with 3 selected people shows no note fields or skip action',
+      'the form for a Post offers no personal notes',
       (
         tester,
       ) async {
@@ -571,15 +575,12 @@ void main() {
         );
         await tester.pumpAndSettle();
 
+        await openForwardSendForm(tester);
+        for (final id in ['u1', 'u2', 'u3']) {
+          expect(find.byKey(ForwardSendForm.recipientKey(id)), findsOneWidget);
+          expect(find.byKey(ForwardSendForm.noteButtonKey(id)), findsNothing);
+        }
         expect(find.byType(PerRecipientNoteInput), findsNothing);
-        expect(
-          find.widgetWithText(
-            TextField,
-            'Add a note for this person (optional)',
-          ),
-          findsNothing,
-        );
-        expect(find.byTooltip('Skip personal note'), findsNothing);
       },
     );
   });

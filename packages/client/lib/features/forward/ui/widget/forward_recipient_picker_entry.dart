@@ -52,7 +52,7 @@ class ForwardRecipientPickerEntry extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final id = candidate.id;
-    final showsNotes = profile.showsPersonalNotes;
+    final showsNotes = profile.showsNotesOnRows;
 
     return BlocSelector<ForwardCubit, ForwardState, _ForwardPickerRowView>(
       selector: (state) => _ForwardPickerRowView(

@@ -1,16 +1,5 @@
 import 'forward_target_profile.dart';
 
-Set<String> uncoveredRecipientIds({
-  required Set<String> selectedIds,
-  required Map<String, String> perRecipientNotes,
-}) {
-  return selectedIds
-      .where(
-        (id) => perRecipientNotes[id]?.trim().isEmpty ?? true,
-      )
-      .toSet();
-}
-
 String? effectiveForwardNote({String? personal, String? shared}) {
   final trimmedPersonal = personal?.trim();
   if (trimmedPersonal != null && trimmedPersonal.isNotEmpty) {
