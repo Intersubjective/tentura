@@ -92,13 +92,10 @@ class GoogleOidcService implements OidcProviderPort {
         description: 'Google token exchange failed: ${tokenResponse.statusCode}',
       );
     }
-    final tokenJson =
-        jsonDecode(tokenResponse.body) as Map<String, dynamic>;
-    final idToken = tokenJson['id_token'] as String?;
-    if (idToken == null || idToken.isEmpty) {
-      throw const OidcIdTokenInvalidException();
-    }
-    return _verifyIdToken(idToken, expectedNonce: expectedNonce);
+    return _verifyIdToken(
+      _idTokenOf(tokenResponse.body),
+      expectedNonce: expectedNonce,
+    );
   }
 
   @override
@@ -145,5 +142,20 @@ class GoogleOidcService implements OidcProviderPort {
           'email_verified': payload['email_verified'],
       },
     );
+  }
+
+  /// The `id_token` of a token reply. A body that cannot be read is not
+  /// reported as a parse error, whose text would quote the body.
+  static String _idTokenOf(String body) {
+    Object? json;
+    try {
+      json = jsonDecode(body);
+    } on FormatException {
+      throw const OidcIdTokenInvalidException();
+    }
+    if (json case {'id_token': final String idToken} when idToken.isNotEmpty) {
+      return idToken;
+    }
+    throw const OidcIdTokenInvalidException();
   }
 }

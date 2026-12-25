@@ -418,5 +418,29 @@ void main() {
       expect(error, isA<OidcIdTokenInvalidException>());
       expectNoSecrets(error, output, idToken);
     });
+
+    final unreadableReplies = <String, String Function(String)>{
+      'not JSON': (idToken) => 'id_token=$idToken',
+      'cut-off JSON': (idToken) => '{"id_token":"$idToken"',
+      'not a JSON object': (idToken) => jsonEncode([idToken]),
+      'JSON with a non-string id_token': (idToken) => jsonEncode({
+        'id_token': [idToken],
+      }),
+    };
+    for (final MapEntry(key: name, value: body) in unreadableReplies.entries) {
+      test('a token reply that is $name is rejected without leaking it',
+          () async {
+        final service = _service();
+        final idToken = key.sign(claims());
+        final (error, output) = await errorAndOutput(
+          () => errorOf(
+            () => exchange(service),
+            google((_) async => http.Response(body(idToken), 200)),
+          ),
+        );
+        expect(error, isA<OidcIdTokenInvalidException>());
+        expectNoSecrets(error, output, idToken);
+      });
+    }
   });
 }
