@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
+import 'package:get_it/get_it.dart';
 import 'package:injectable/injectable.dart';
 
 import 'package:tentura/app/platform/platform_info.dart';
@@ -9,6 +10,7 @@ import 'package:tentura/features/auth/domain/use_case/auth_case.dart';
 import '../../domain/entity/notification_permissions.dart';
 import '../../domain/exception.dart';
 import '../../domain/use_case/fcm_case.dart';
+import '../../domain/use_case/notification_offer_case.dart';
 import '../../fcm_debug_log.dart';
 import 'fcm_state.dart';
 
@@ -193,10 +195,15 @@ class FcmCubit extends Cubit<FcmState> with WidgetsBindingObserver {
     }
   }
 
-  /// "Not now" on the in-app prompt; remembered on this device.
+  /// "Not now" on the in-app prompt; remembered on this device, and pauses
+  /// the account's offers.
   Future<void> dismissPermissionPrompt() async {
+    final accountId = _activeAccountId;
     emit(state.copyWith(permissionPromptDismissed: true));
     await _fcmCase.dismissPermissionPrompt();
+    if (accountId.isNotEmpty && GetIt.I.isRegistered<NotificationOfferCase>()) {
+      await GetIt.I<NotificationOfferCase>().snooze(accountId: accountId);
+    }
   }
 
   @override

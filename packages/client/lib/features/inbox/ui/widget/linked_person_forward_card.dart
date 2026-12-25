@@ -6,6 +6,7 @@ import 'package:tentura/domain/attention/entity/attention_receipt.dart';
 import 'package:tentura/features/forward/domain/use_case/forward_case.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
+import 'package:tentura/features/notification/ui/report_notification_moment.dart';
 
 class LinkedPersonForwardCard extends StatefulWidget {
   const LinkedPersonForwardCard({
@@ -33,6 +34,7 @@ class _LinkedPersonForwardCardState extends State<LinkedPersonForwardCard> {
       final forwards = GetIt.I<ForwardCase>();
       if (confirm) {
         await forwards.forwardOfferedRequest(widget.offer);
+        reportNotificationMoment(NotificationOfferTrigger.requestShared);
       } else {
         await forwards.cancelOfferedRequest(widget.offer);
       }

@@ -19,6 +19,7 @@ import 'package:tentura/ui/util/ui_utils.dart';
 import '../../domain/entity/inbox_item.dart';
 import '../../domain/enum.dart';
 import '../bloc/inbox_cubit.dart';
+import 'package:tentura/features/notification/ui/report_notification_moment.dart';
 
 bool inboxCardAllowsOfferHelp(InboxItem item) {
   final b = item.beacon;
@@ -55,7 +56,9 @@ Future<void> inboxOfferHelp(BuildContext context, Beacon beacon) async {
     effects.emit(ShowError(error));
     return;
   }
-  if (!context.mounted || !ok) return;
+  if (!ok) return;
+  reportNotificationMoment(NotificationOfferTrigger.helpOffered);
+  if (!context.mounted) return;
   effects.emit(
     ShowMessage(
       useOfferHelpAnyway

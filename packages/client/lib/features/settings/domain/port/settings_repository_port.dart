@@ -1,4 +1,5 @@
 import 'package:tentura/features/notification/domain/entity/last_fcm_registration.dart';
+import 'package:tentura/features/notification/domain/entity/notification_offer_history.dart';
 
 /// Drift-backed settings (implemented by `SettingsRepository`).
 abstract class SettingsRepositoryPort {
@@ -35,6 +36,15 @@ abstract class SettingsRepositoryPort {
   Future<bool> getNotificationPromptDismissed();
 
   Future<void> setNotificationPromptDismissed(bool value);
+
+  Future<NotificationOfferHistory> getNotificationOfferHistory(
+    String accountId,
+  );
+
+  Future<void> setNotificationOfferHistory(
+    String accountId,
+    NotificationOfferHistory value,
+  );
 
   Future<bool> getAssistantConnectionHintDismissed();
 

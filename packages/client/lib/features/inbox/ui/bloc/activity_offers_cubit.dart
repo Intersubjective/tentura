@@ -11,6 +11,7 @@ import 'package:tentura/domain/entity/author_invite.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/use_case/author_invite_case.dart';
 import 'package:tentura/features/forward/domain/entity/help_offer_event.dart';
+import 'package:tentura/features/notification/ui/report_notification_moment.dart';
 import 'package:tentura/ui/bloc/reload_when_online.dart';
 import 'package:tentura/ui/effect/ui_effect.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
@@ -226,7 +227,10 @@ final class ActivityOffersCubit extends Cubit<ActivityOffersState> {
   /// with its invite, if the server refuses (expired, withdrawn, …).
   Future<void> acceptInvite(String beaconId) => _answerInvite(
     beaconId,
-    (inviteId) => _invites.accept(inviteId),
+    (inviteId) async {
+      await _invites.accept(inviteId);
+      reportNotificationMoment(NotificationOfferTrigger.invitationAccepted);
+    },
   );
 
   /// «Не смогу» on the invite card: the existing decline (the rejection
@@ -455,8 +459,7 @@ final class ActivityOffersCubit extends Cubit<ActivityOffersState> {
     try {
       final totalCount = await _attention.activityOffersCount();
       if (isClosed) return;
-      final visiblePinned =
-          state.items.length + state.heldBackIds.length;
+      final visiblePinned = state.items.length + state.heldBackIds.length;
       final reconciled = state.hasMore ? totalCount : visiblePinned;
       emit(
         state.copyWith(
