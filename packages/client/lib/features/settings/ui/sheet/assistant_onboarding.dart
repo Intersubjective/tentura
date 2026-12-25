@@ -29,8 +29,9 @@ const _kMcpServerName = 'tentura';
 
 enum _Assistant { claude, claudeCode, unlisted }
 
-/// The skippable offer on Home. It stays out of the way of invite context:
-/// it is hidden while anything is open above Home or inside a Home tab.
+/// The skippable offer on Home. It stays out of the way of invite context and
+/// of the Field: the caller passes [hidden] there, and it also hides itself
+/// while anything is open above Home.
 Widget assistantOnboardingBanner({required bool hidden}) => Builder(
   builder: (context) {
     if (hidden || !(ModalRoute.isCurrentOf(context) ?? true)) {

@@ -386,14 +386,16 @@ class _InviteAcceptedSetupSheetState extends State<InviteAcceptedSetupSheet>
                       tt.screenHPadding,
                       tt.rowGap,
                     ),
-                    child: Row(
+                    // Stacks when the labels do not fit side by side.
+                    child: OverflowBar(
+                      alignment: MainAxisAlignment.spaceBetween,
+                      overflowAlignment: OverflowBarAlignment.end,
                       children: [
                         TextButton(
                           key: TestIds.key(TestIds.inviteAcceptedSetupSkip),
                           onPressed: _busy ? null : _skip,
                           child: Text(l10n.inviteAcceptedSetupSkip),
                         ),
-                        const Spacer(),
                         FilledButton(
                           key: TestIds.key(TestIds.inviteAcceptedSetupSave),
                           onPressed: _busy ? null : _save,

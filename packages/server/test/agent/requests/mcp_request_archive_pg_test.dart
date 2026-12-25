@@ -1,6 +1,8 @@
 @Tags(['pg', 'repo-files'])
 library;
 
+import 'dart:io';
+
 import 'package:test/test.dart';
 
 import 'mcp_request_lifecycle_fixture.dart';
@@ -80,6 +82,104 @@ Future<void> main() async {
         }
       },
       skip: skip,
+    );
+    test(
+      'a Request closed seven days ago moves from active My Work to Archived '
+      'for author and helper',
+      () async {
+        final f = fixture();
+        final (id, helper) = await f.closedWithHelper();
+        final graph = await startKnowledgeHasura(f.api);
+        final card = containsPair('id', id);
+        final nested = containsPair('beacon', card);
+        Future<void> expectLists({required bool inArchive}) async {
+          for (final viewer in [f.author, helper]) {
+            final offered = viewer == helper;
+            final active = await graph(
+              viewer,
+              myWorkQuery('MyWorkInit'),
+              variables: {
+                'userId': viewer.id,
+                'obligationBeaconIds': <String>[],
+              },
+            );
+            final archive = await graph(
+              viewer,
+              myWorkQuery('MyWorkArchived'),
+              variables: {'userId': viewer.id},
+            );
+            expect(
+              active['authoredNonArchived'],
+              !offered && !inArchive ? [card] : isEmpty,
+            );
+            expect(
+              active['helpOfferedNonArchived'],
+              offered && !inArchive ? [nested] : isEmpty,
+            );
+            expect(archive['archivedRows'], inArchive ? [nested] : isEmpty);
+            expect(
+              archive['helpOfferedArchived'],
+              offered && inArchive ? [nested] : isEmpty,
+            );
+          }
+        }
+
+        await expectLists(inArchive: false);
+        await f.ageStatusChange(id, '7 days');
+        await f.runTaskWorker();
+        await expectLists(inArchive: true);
+      },
+      skip: skip,
+    );
+    test(
+      'an automatically archived Request restored in the app stays restored',
+      () async {
+        final f = fixture();
+        final (id, helper) = await f.closedWithHelper();
+        final graph = await startKnowledgeHasura(f.api);
+        final restore = File(
+          '../client/lib/features/my_work/data/gql/beacon_unarchive.graphql',
+        ).readAsStringSync();
+        await f.ageStatusChange(id, '7 days');
+        await f.runTaskWorker();
+        expect(await f.archivedFor(id), {f.author.id, helper.id});
+
+        for (final viewer in [f.author, helper]) {
+          final result = await graph(
+            viewer,
+            restore,
+            variables: {'beaconId': id, 'userId': viewer.id},
+          );
+          expect(result['delete_beacon_archived'], {'affected_rows': 1});
+        }
+        expect(await f.archivedFor(id), isEmpty);
+        await f.runTaskWorker();
+        expect(await f.archivedFor(id), isEmpty);
+        await f.ageStatusChange(id, '37 days');
+        await f.runTaskWorker();
+        expect(await f.archivedFor(id), isEmpty);
+      },
+      skip: skip,
+    );
+    test(
+      'an automatically archived Request restored by an agent stays restored',
+      () async {
+        final f = fixture();
+        final (id, helper) = await f.closedWithHelper();
+        await f.ageStatusChange(id, '7 days');
+        await f.runTaskWorker();
+        expect(await f.archivedFor(id), {f.author.id, helper.id});
+
+        for (final viewer in [f.author, helper]) {
+          await f.apply(unarchiveTool, id, caller: viewer);
+        }
+        expect(await f.archivedFor(id), isEmpty);
+        await f.runTaskWorker();
+        expect(await f.archivedFor(id), isEmpty);
+        await f.ageStatusChange(id, '37 days');
+        await f.runTaskWorker();
+        expect(await f.archivedFor(id), isEmpty);
+      },
     );
     test(
       'My Work archive and restore are private, independent and idempotent for author and helper',

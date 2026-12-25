@@ -80,7 +80,9 @@ void main() {
     });
   });
 
-  testWidgets('The add action fits above the phone navigation bar', (
+  testWidgets(
+    'The add action stays on the root sheet above the home navigation bar',
+    (
     tester,
   ) async {
     final owner = _RecordingOwner();
@@ -100,7 +102,8 @@ void main() {
         final button = tester.getRect(save);
         final view = tester.getRect(find.byType(BottomSheet));
         expect(button.top, greaterThanOrEqualTo(view.top));
-        expect(button.bottom, lessThanOrEqualTo(tester.getTopLeft(nav).dy));
+        expect(view.bottom, greaterThan(tester.getTopLeft(nav).dy));
+        expect(button.bottom, lessThanOrEqualTo(view.bottom));
         expect(save.hitTestable(at: const Alignment(0, -0.9)), findsOneWidget);
         expect(save.hitTestable(at: const Alignment(0, 0.9)), findsOneWidget);
         await tester.tap(save);

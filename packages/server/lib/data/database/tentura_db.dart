@@ -50,6 +50,7 @@ import 'table/constellation_anchors.dart';
 import 'table/beacon_commitment_events.dart';
 import 'table/beacon_help_offer_coordinations.dart';
 import 'table/beacon_activity_events.dart';
+import 'table/beacon_auto_archive_exemptions.dart';
 import 'table/beacon_fact_card_revisions.dart';
 import 'table/beacon_fact_cards.dart';
 import 'table/beacon_forward_edges.dart';
@@ -144,8 +145,10 @@ part 'tentura_db.g.dart';
     StatementResponses,
     StatementReportCopies,
     StatementChanges,
+    StatementReviewDigestReceipts,
     BeaconHelpOfferCoordinations,
     BeaconActivityEvents,
+    BeaconAutoArchiveExemptions,
     BeaconFactCards,
     BeaconFactCardRevisions,
     BeaconForwardEdges,

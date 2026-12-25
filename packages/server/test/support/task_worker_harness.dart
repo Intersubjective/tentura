@@ -321,6 +321,7 @@ final class TaskWorkerHarness {
       env: env,
       logger: logger,
     );
+    closureSweeps = _Reminders(log, 'closedRequestAutoArchive');
     contactResolutionSweep = ContactResolutionSweepCase(
       unitOfWork: uow,
       forwardEdgeRepository: _ForwardEdges(log, 'contactResolution'),
@@ -419,6 +420,7 @@ final class TaskWorkerHarness {
   late final ClosureDraftReminderSweepCase closureDraftReminderSweep;
   late final StaleRequestReminderSweepCase staleRequestReminderSweep;
   late final ContactResolutionSweepCase contactResolutionSweep;
+  late final ClosureReminderSweepPort closureSweeps;
   late final BudAnchorSweepCase budAnchorSweep;
   late final PlanStepSweepCase planStepSweep;
   late final PostExpirySweepCase postExpirySweep;
@@ -454,6 +456,7 @@ final class TaskWorkerHarness {
     postExpirySweep: postExpirySweep,
     postExpiryWarningSweep: postExpiryWarningSweep,
     attentionCaptureSettlement: attentionCaptureSettlement,
+    closureSweeps: closureSweeps,
     clock: () => now,
     env: env,
     logger: Logger('TaskWorkerHarness'),
@@ -495,6 +498,7 @@ final class TaskWorkerHarness {
         postExpirySweep,
         postExpiryWarningSweep,
         attentionCaptureSettlement,
+        closureSweeps,
       );
     } finally {
       if (!hadBeaconCase) await getIt.unregister<BeaconCase>();

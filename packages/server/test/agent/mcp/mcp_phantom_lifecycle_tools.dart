@@ -28,6 +28,15 @@ const tiesSet = 'tentura_ties_set';
 const updatePerson = 'tentura_person_update';
 const removePerson = 'tentura_person_remove';
 
+/// Actions that start from another owner's entry. Entries are visible to their
+/// owner only, so every call is refused and a refusal is their evidence.
+const foreignEntryActions = {
+  hide,
+  requestRemoval,
+  addToMap,
+  inviteFromShared,
+};
+
 const lifecycleReads = {
   invitationGet,
   invitationsList,

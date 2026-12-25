@@ -17,6 +17,7 @@ Map<String, dynamic> mapNotificationPreferences(
   'quietHoursEnd': p.quietHoursEndMinute,
   'tzOffsetMinutes': p.tzOffsetMinutes,
   'emailDigest': p.emailDigest.name,
+  'statementReviewDigest': p.statementReviewDigest,
   'snoozeUntil': p.snoozeUntil?.toUtc().toIso8601String(),
   'lockScreenSafe': p.lockScreenSafe,
   'locale': p.locale,

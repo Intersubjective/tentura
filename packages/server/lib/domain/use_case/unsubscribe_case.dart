@@ -25,22 +25,19 @@ class UnsubscribeCase {
     if (payload == null) {
       return null;
     }
-    final prefs = await _preferences.getForAccount(payload.accountId);
-    if (payload.scope == 'all') {
-      await _preferences.upsert(
-        prefs.copyWith(
+    await _preferences.updateForAccount(payload.accountId, (current) {
+      if (payload.scope == 'all') {
+        return current.copyWith(
           emailCategories: const {},
           emailDigest: DigestCadence.off,
-        ),
-      );
-    } else {
+          statementReviewDigest: false,
+        );
+      }
       final category = notificationCategoryFromName(payload.scope);
-      await _preferences.upsert(
-        prefs.copyWith(
-          emailCategories: {...prefs.emailCategories}..remove(category),
-        ),
+      return current.copyWith(
+        emailCategories: {...current.emailCategories}..remove(category),
       );
-    }
+    });
     return payload.scope;
   }
 }

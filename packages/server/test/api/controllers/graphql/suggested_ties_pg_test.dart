@@ -88,45 +88,34 @@ Future<void> main() async {
 
     group('Suggested ties in the Field snapshot', () {
       test(
-        'visible authors share ties and an unconfirmed link changes none of '
-        'them',
+        'visible authors keep their ties private before and after an '
+        'unconfirmed link',
         () async {
-          const p1 = _ownEntry;
-          final p2 = generateId('PH');
-          // P2 is a separate entry on A's Field. B can suggest a tie to it
-          // because A is visible to B, while B is also visible to A.
-          await fixtures.seedEntry(_author, p2);
-          final ownId = await api.create(_author, p1);
-          final foreignId = await api.create(
-            _peer,
-            p2,
-            actor: _peer,
-          );
-          final linkTieId = await api.create(_peerEntry, p2, actor: _peer);
-          final ownTie = _listedTie(ownId, _author, p1);
-          final foreignTie = _listedTie(foreignId, _peer, p2);
-          final linkTie = _listedTie(linkTieId, _peerEntry, p2);
-          expect(
-            await api.list(actor: _peer),
-            unorderedEquals([foreignTie, linkTie]),
-          );
-          final field = _snapshotData(
-            await api.fieldSnapshot(includeTies: false),
-          );
-          expect(field['peers'], contains(containsPair('id', _peer)));
-          expect(
-            field['phantoms'],
-            allOf(
-              contains(containsPair('id', p1)),
-              contains(containsPair('id', p2)),
-            ),
-          );
+          final ownId = await api.create(_author, _ownEntry);
+          final peerId = await api.create(_peer, _peerEntry, actor: _peer);
+          final linkTieId = await api.create(_peerEntry, _author, actor: _peer);
+          final ownTie = _listedTie(ownId, _author, _ownEntry);
+          final peerTies = unorderedEquals([
+            _listedTie(peerId, _peer, _peerEntry),
+            _listedTie(linkTieId, _peerEntry, _author),
+          ]);
 
-          expect(
-            _snapshotTies(await api.fieldSnapshot()),
-            unorderedEquals([ownTie, foreignTie, linkTie]),
-          );
+          Future<void> expectSeparate() async {
+            final mine = _snapshotData(await api.fieldSnapshot());
+            expect(mine['peers'], contains(containsPair('id', _peer)));
+            expect(mine['foreignPhantoms'], isEmpty);
+            expect(mine['ties'], [ownTie]);
+            final theirs = _snapshotData(
+              await api.fieldSnapshot(actor: _peer),
+            );
+            expect(theirs['peers'], contains(containsPair('id', _author)));
+            expect(theirs['foreignPhantoms'], isEmpty);
+            expect(theirs['ties'], peerTies);
+            expect(await api.list(), [ownTie]);
+            expect(await api.list(actor: _peer), peerTies);
+          }
 
+          await expectSeparate();
           expect(
             _success(
               await api.linkResponse(_peerEntry, _author, actor: _peer),
@@ -134,17 +123,7 @@ Future<void> main() async {
             ),
             isTrue,
           );
-
-          // The link only proposes the merge, so the peer's entry and its
-          // tie stay as they were until the author answers.
-          expect(
-            await api.list(actor: _peer),
-            unorderedEquals([foreignTie, linkTie]),
-          );
-          expect(
-            _snapshotTies(await api.fieldSnapshot()),
-            unorderedEquals([ownTie, foreignTie, linkTie]),
-          );
+          await expectSeparate();
         },
       );
 
@@ -333,18 +312,6 @@ Future<void> main() async {
       },
     );
 
-    test('a visible peer’s active map entry can be the destination', () async {
-      expect(await fixtures.visiblePeers(_author), contains(_peer));
-      expect(await fixtures.blockHides(_author, _peer), isFalse);
-
-      final id = await api.create(_author, _peerEntry);
-
-      expect(await fixtures.ties(), [
-        _storedTie(id, fromUser: _author, toEntry: _peerEntry),
-      ]);
-      expect(await api.list(), [_listedTie(id, _author, _peerEntry)]);
-    });
-
     Future<void> expectCreateRefused(
       String from,
       String to, {
@@ -355,6 +322,55 @@ Future<void> main() async {
         'phantomTieCreate',
       );
       expect(await fixtures.ties(), isEmpty);
+    }
+
+    for (final (label, from) in [
+      ('the author', _author),
+      ('the author’s own entry', _ownEntry),
+    ]) {
+      test(
+        'a visible peer’s entry cannot be the destination of a tie from $label',
+        () async {
+          expect(await fixtures.visiblePeers(_author), contains(_peer));
+          expect(await fixtures.blockHides(_author, _peer), isFalse);
+
+          await expectCreateRefused(from, _peerEntry);
+          expect(
+            (await api.createResponse(
+              from,
+              _peerEntry,
+              kind: _knowEachOther,
+            ))['errors'],
+            (await api.createResponse(
+              from,
+              generateId('PH'),
+              kind: _knowEachOther,
+            ))['errors'],
+            reason: 'The same answer as for an entry that does not exist',
+          );
+        },
+      );
+
+      test(
+        'an earlier tie from $label to a peer’s entry is hidden but kept',
+        () async {
+          final hidden = await fixtures.storeTie(from, _peerEntry);
+          final row = await fixtures.tieRow(hidden);
+          expect(row, isNotNull);
+          final own = await api.create(_author, _otherOwnEntry);
+          final ownTie = _listedTie(own, _author, _otherOwnEntry);
+
+          final list = await api.list();
+          final field = _snapshotData(await api.fieldSnapshot());
+
+          expect(field['peers'], contains(containsPair('id', _peer)));
+          expect(list, [ownTie]);
+          expect(field['ties'], [ownTie]);
+          expect(field['foreignPhantoms'], isEmpty);
+          expect(jsonEncode([list, field]), isNot(contains(_peerEntry)));
+          expect(await fixtures.tieRow(hidden), row);
+        },
+      );
     }
 
     test('two visible registered accounts cannot be tied together', () async {
@@ -418,166 +434,66 @@ Future<void> main() async {
       },
     );
 
-    group('Suggested ties to personally hidden destinations', () {
+    group('Ties to another owner’s entry with a stored personal hide', () {
       setUp(() => fixtures.cacheVisiblePeers(_outsider, [_author, _peer]));
 
-      Future<Matcher> blockedDestinationError(String source) async {
-        await fixtures.blockPeer();
+      Future<Object?> refusal(String source, {String actor = _author}) async {
         final reply = await api.createResponse(
           source,
           _peerEntry,
-          kind: _knowEachOther,
+          kind: _fromVouchesTo,
+          actor: actor,
         );
         _expectRefusal(reply, 'phantomTieCreate');
-        const description = 'Suggested tie endpoint is unavailable';
-        final errors = reply['errors']! as List<Object?>;
-        final error = errors.single! as Map<String, Object?>;
-        expect(error['message'], description);
-        final extensions = error['extensions']! as Map<String, Object?>;
-        return allOf(
-          containsPair('message', description),
-          containsPair('extensions', containsPair('code', extensions['code'])),
-        );
+        final error = (reply['errors']! as List).single! as Map;
+        return error['message'];
       }
 
       test(
-        'a stale Field cannot submit an account tie after the author hides its destination',
+        'the refusal is the same with and without the hide and after a block',
         () async {
-          expect(await fixtures.visiblePeers(_author), contains(_peer));
-          expect(await fixtures.blockHides(_author, _peer), isFalse);
-          expect(await fixtures.authorHides(), isEmpty);
+          const description = 'Suggested tie endpoint is unavailable';
+          expect(await refusal(_author), description);
 
-          final visibleTie = await api.create(_author, _peerEntry);
-          expect(await fixtures.ties(), [
-            _storedTie(visibleTie, fromUser: _author, toEntry: _peerEntry),
-          ]);
-          expect(await api.list(), [
-            _listedTie(visibleTie, _author, _peerEntry),
-          ]);
-          expect(
-            _success(await api.delete(visibleTie), 'phantomTieDelete'),
-            isTrue,
-          );
-          expect(await fixtures.ties(), isEmpty);
+          await fixtures.hidePeerEntry();
+          expect(await refusal(_author), description);
 
-          final staleField = _snapshotData(await api.fieldSnapshot());
-          final destination = contains(containsPair('id', _peerEntry));
-          expect(staleField['foreignPhantoms'], destination);
-
-          await api.hideEntry(_peerEntry);
-          // Submit the destination from the open Field without refreshing it.
-          final reply = await api.createResponse(
-            _author,
-            _peerEntry,
-            kind: _knowEachOther,
-          );
-          expect(await fixtures.authorHides(), [
-            [_author, _peerEntry],
-          ]);
-          expect(
-            _snapshotData(await api.fieldSnapshot())['foreignPhantoms'],
-            allOf(isA<List<Object?>>(), isNot(destination)),
-          );
-
-          final ownerField = _snapshotData(
-            await api.fieldSnapshot(actor: _peer),
-          );
-          final otherField = _snapshotData(
-            await api.fieldSnapshot(actor: _outsider),
-          );
-          for (final field in [ownerField, otherField]) {
-            expect(field['peers'], contains(containsPair('id', _author)));
+          // Read every Field while the seeded visibility is still current.
+          for (final actor in [_author, _peer, _outsider]) {
+            final field = _snapshotData(await api.fieldSnapshot(actor: actor));
+            expect(field['foreignPhantoms'], isEmpty, reason: actor);
+            expect(field['ties'], isEmpty, reason: actor);
           }
-          expect(ownerField['phantoms'], destination);
-          expect(otherField['foreignPhantoms'], destination);
 
-          final observed = {
-            'errors': reply['errors'],
-            'returned tie ID': _field(reply, 'phantomTieCreate'),
-            'stored ties': await fixtures.ties(),
-            'author’s list': await api.list(),
-            'owner’s list': await api.list(actor: _peer),
-            'other viewer’s list': await api.list(actor: _outsider),
-            'owner’s Field ties': ownerField['ties'],
-            'other viewer’s Field ties': otherField['ties'],
-          };
-          expect(observed, {
-            'errors': [await blockedDestinationError(_author)],
-            'returned tie ID': isNull,
-            'stored ties': isEmpty,
-            'author’s list': isEmpty,
-            'owner’s list': isEmpty,
-            'other viewer’s list': isEmpty,
-            'owner’s Field ties': isEmpty,
-            'other viewer’s Field ties': isEmpty,
-          });
+          await fixtures.blockPeer();
+          expect(await refusal(_author), description);
+          expect(await fixtures.ties(), isEmpty);
         },
       );
 
       test(
-        'a personal hide refuses a tie from the author’s map entry and preserves another author’s ties',
+        'the hide leaves another author’s earlier tie stored and hidden',
         () async {
-          final beforeHide = await api.create(
+          final id = await fixtures.storeTie(
             _outsider,
             _peerEntry,
-            actor: _outsider,
+            author: _outsider,
           );
-          final existingTie = _listedTie(beforeHide, _outsider, _peerEntry);
-          final existingRow = _storedTie(
-            beforeHide,
+          final row = _storedTie(
+            id,
             author: _outsider,
             fromUser: _outsider,
             toEntry: _peerEntry,
           );
-          expect(await api.list(actor: _outsider), [existingTie]);
-          expect(await fixtures.ties(), [existingRow]);
+          await fixtures.hidePeerEntry();
 
-          await api.hideEntry(_peerEntry);
-          final reply = await api.createResponse(
-            _ownEntry,
-            _peerEntry,
-            kind: _knowEachOther,
-          );
-          expect(await api.list(actor: _outsider), [existingTie]);
+          await refusal(_ownEntry);
+          await refusal(_outsider, actor: _outsider);
 
-          final afterHide = await api.create(
-            _outsider,
-            _peerEntry,
-            kind: _fromVouchesTo,
-            actor: _outsider,
-          );
-          expect(
-            await api.list(actor: _outsider),
-            unorderedEquals([
-              existingTie,
-              _listedTie(
-                afterHide,
-                _outsider,
-                _peerEntry,
-                kind: _fromVouchesTo,
-              ),
-            ]),
-          );
-
-          final observed = {
-            'errors': reply['errors'],
-            'returned tie ID': _field(reply, 'phantomTieCreate'),
-            'stored ties': await fixtures.ties(),
-          };
-          expect(observed, {
-            'errors': [await blockedDestinationError(_ownEntry)],
-            'returned tie ID': isNull,
-            'stored ties': unorderedEquals([
-              existingRow,
-              _storedTie(
-                afterHide,
-                author: _outsider,
-                fromUser: _outsider,
-                toEntry: _peerEntry,
-                kind: _fromVouchesTo,
-              ),
-            ]),
-          });
+          expect(await fixtures.ties(), [row]);
+          for (final actor in [_author, _peer, _outsider]) {
+            expect(await api.list(actor: actor), isEmpty, reason: actor);
+          }
         },
       );
     });
@@ -818,10 +734,11 @@ Future<void> main() async {
       );
 
       test(
-        'a peer linking the only private end removes the author’s tie',
+        'a peer linking the only private end removes the author’s earlier tie',
         () async {
-          final id = await api.create(_author, _peerEntry);
-          expect(await api.list(), [_listedTie(id, _author, _peerEntry)]);
+          final id = await fixtures.storeTie(_author, _peerEntry);
+          expect(await fixtures.tieRow(id), isNotNull);
+          expect(await api.list(), isEmpty);
 
           await whileOwnerGraphScopeHeld(
             getIt<OwnerGraphTransactionPort>(),
@@ -835,9 +752,9 @@ Future<void> main() async {
       );
 
       test(
-        'a peer’s linked destination stays private until confirmed',
+        'an earlier tie to a peer’s entry appears only once an account confirms',
         () async {
-          final id = await api.create(_ownEntry, _peerEntry);
+          final id = await fixtures.storeTie(_ownEntry, _peerEntry);
           final row = await fixtures.tieRow(id);
           expect(
             row,
@@ -847,9 +764,8 @@ Future<void> main() async {
             ),
           );
 
-          final original = [_listedTie(id, _ownEntry, _peerEntry)];
-          expect(await api.list(), original);
-          expect(_snapshotTies(await api.fieldSnapshot()), original);
+          expect(await api.list(), isEmpty);
+          expect(_snapshotTies(await api.fieldSnapshot()), isEmpty);
 
           expect(
             _success(
@@ -873,9 +789,9 @@ Future<void> main() async {
           await api.linkEntry(_ownEntry, _peer);
 
           expect(await readTie(id), absentTie);
-          // Until the account confirms, the peer's entry is still a
-          // placeholder, so the tie keeps pointing at it.
-          expect(pendingReads, {'tie list': original, 'Field ties': original});
+          // Until the account confirms, the tie still points at the peer's
+          // entry, so showing it would expose that entry's ID.
+          expect(pendingReads, {'tie list': isEmpty, 'Field ties': isEmpty});
         },
       );
 
@@ -1008,22 +924,20 @@ Future<void> main() async {
                   as int;
 
           final remainingTies = <String>[];
-          for (final (owner, account, createFirst) in [
-            (_author, _peer, true),
-            (_author, _peer, false),
-            (_peer, _outsider, true),
-            (_peer, _outsider, false),
-          ]) {
+          // A tie can only touch the author's own entries, so only the
+          // author's own link can race with its creation.
+          const account = _peer;
+          for (final createFirst in [true, false]) {
             for (var iteration = 0; iteration < 5; iteration++) {
               final entry = generateId('PH');
-              await fixtures.seedEntry(owner, entry);
+              await fixtures.seedEntry(_author, entry);
               Future<Map<String, Object?>> create() =>
                   api.createResponse(_author, entry, kind: _knowEachOther);
               // The merge, and so the tie cleanup, happens when the
               // account confirms the owner's link.
               expect(
                 _success(
-                  await api.linkResponse(entry, account, actor: owner),
+                  await api.linkResponse(entry, account),
                   'phantomLink',
                 ),
                 isTrue,
@@ -1147,14 +1061,6 @@ final class _TieApi {
     const {},
     actor: actor,
   );
-
-  Future<void> hideEntry(String id) async {
-    final reply = await _post(
-      r'mutation HideEntry($id: String!) { phantomHide(id: $id) }',
-      {'id': id},
-    );
-    expect(_success(reply, 'phantomHide'), isTrue);
-  }
 
   Future<Map<String, Object?>> createResponse(
     String from,
@@ -1401,6 +1307,42 @@ VALUES (@author, @peer, @author)
     await cacheVisiblePeers(_author, [_peer]);
   }
 
+  Future<void> hidePeerEntry() => _writer.executeWithOwnerScopes(
+    [_author],
+    Sql.named('''
+INSERT INTO public.phantom_viewer_hide (viewer_id, phantom_id)
+VALUES (@viewer, @id)
+'''),
+    parameters: {'viewer': _author, 'id': _peerEntry},
+  );
+
+  /// Stores a tie that was allowed while entries were shared across owners.
+  Future<String> storeTie(
+    String from,
+    String to, {
+    String author = _author,
+  }) async {
+    final id = generateId('PTI');
+    final fromEntry = from.startsWith('PH');
+    await _writer.executeWithOwnerScopes(
+      [author],
+      Sql.named('''
+INSERT INTO public.phantom_tie
+  (id, author_id, from_user_id, from_phantom_id, to_phantom_id, kind)
+VALUES (@id, @author, @fromUser, @fromEntry, @to, @kind)
+'''),
+      parameters: {
+        'id': id,
+        'author': author,
+        'fromUser': fromEntry ? null : from,
+        'fromEntry': fromEntry ? from : null,
+        'to': to,
+        'kind': _knowEachOther,
+      },
+    );
+    return id;
+  }
+
   Future<void> erasePeer() async {
     final result = await _writer.execute(
       Sql.named('DELETE FROM public."user" WHERE id = @id RETURNING id'),
@@ -1426,11 +1368,6 @@ FROM public.phantom_tie
 '''))
       row.toColumnMap(),
   ];
-
-  Future<Result> authorHides() => _writer.executeWithOwnerScopes(
-    [_author],
-    'SELECT viewer_id, phantom_id FROM public.phantom_viewer_hide',
-  );
 
   Future<Map<String, Object?>?> tieRow(String id) async =>
       (await _writer.execute(

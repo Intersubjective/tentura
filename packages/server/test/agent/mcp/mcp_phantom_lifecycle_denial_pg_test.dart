@@ -129,7 +129,7 @@ Future<void> main() => McpPgFixture.register('lifecycle_access', (fixture) {
   for (final visible in [false, true]) {
     test(
       visible
-          ? 'seeing a shared person grants no control over the owner’s entry, invitation, ties or another viewer’s hide'
+          ? 'seeing an owner grants no control over their entry, invitation, ties or another viewer’s hide'
           : 'foreign invitations, private people and ties have the same denial as missing IDs and no effects',
       () async {
         final owner = await actor(fixture(), 'Owner');
@@ -153,13 +153,13 @@ Future<void> main() => McpPgFixture.register('lifecycle_access', (fixture) {
         if (visible) {
           final neighbour = await actor(fixture(), 'Neighbour');
           await neighbour.sees(owner.id);
-          expect(
-            await neighbour.mutate('phantomHide', 'id: "$person"'),
-            isTrue,
-          );
+          await neighbour.storeHide(person);
           await outsider.sees(owner.id);
         }
-        await outsider.expectShared(person, visible: visible);
+        await outsider.expectNotShared(
+          person,
+          visibleOwner: visible ? owner.id : null,
+        );
         final missing = generateId('PH');
         final before = await owner.snapshot([
           ...claimTables,
@@ -207,17 +207,19 @@ Future<void> main() => McpPgFixture.register('lifecycle_access', (fixture) {
         await compare(tiesSet, 'tie_id', tie, generateId('PTI'), [
           'tie_unavailable',
         ]);
-        await compare(
-          tiesSet,
-          visible ? 'from_id' : 'to_id',
-          person,
-          missing,
-          ['tie_unavailable'],
-          {
-            if (visible) 'to_id': outsider.id else 'from_id': outsider.id,
-            'kind': 'know_each_other',
-          },
-        );
+        for (final (foreign, own) in [
+          ('from_id', 'to_id'),
+          ('to_id', 'from_id'),
+        ]) {
+          await compare(
+            tiesSet,
+            foreign,
+            person,
+            missing,
+            ['tie_unavailable'],
+            {own: outsider.id, 'kind': 'know_each_other'},
+          );
+        }
         for (final tool in [invitationUpdate, invitationDelete]) {
           await compare(
             tool,
@@ -236,10 +238,7 @@ Future<void> main() => McpPgFixture.register('lifecycle_access', (fixture) {
           unmerge,
           hintDismiss,
           unhide,
-          // A visible source allows viewer-local copies, hides and removal
-          // requests, never edits to the owner's entry. Exercise loss of
-          // those viewer permissions separately after a block.
-          if (!visible) ...[addToMap, inviteFromShared, hide, requestRemoval],
+          ...foreignEntryActions,
         ]) {
           await compare(tool, 'phantom_id', person, missing, unavailable, {
             if (tool == link || tool == hintDismiss) 'user_id': target,
@@ -264,7 +263,7 @@ Future<void> main() => McpPgFixture.register('lifecycle_access', (fixture) {
   }
 
   test(
-    'blocking a viewer revokes shared actions even with a previously visible id',
+    'a blocked viewer gets the same refusal for an entry as for a missing id',
     () async {
       final owner = await actor(fixture(), 'Map owner');
       final viewer = await actor(fixture(), 'Viewer');
@@ -273,7 +272,7 @@ Future<void> main() => McpPgFixture.register('lifecycle_access', (fixture) {
         'Shared helper',
       );
       await viewer.sees(owner.id);
-      await viewer.expectShared(source, visible: true);
+      await viewer.expectNotShared(source, visibleOwner: owner.id);
       await owner.people.ownerWrite(
         owner.id,
         'INSERT INTO public.user_block (blocker_id, blocked_id, origin_id) VALUES (@owner, @viewer, @owner)',
@@ -281,7 +280,7 @@ Future<void> main() => McpPgFixture.register('lifecycle_access', (fixture) {
       );
       // Keep the owner in the peer set so it is the block that denies access.
       await viewer.sees(owner.id);
-      await viewer.expectShared(source, visible: false);
+      await viewer.expectNotShared(source);
       final before = await viewer.snapshot([
         ...claimTables,
         'phantom_viewer_hide',

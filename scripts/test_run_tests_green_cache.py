@@ -100,8 +100,8 @@ class GreenCacheTest(unittest.TestCase):
         self.assertIn("check-analysis.sh packages/client", dry.stderr, "dry-run prints, never skips")
         stamp = Path(subprocess.run(["git", "rev-parse", "--absolute-git-dir"], cwd=self.repo,
                                     capture_output=True, text=True).stdout.strip()) / "tentura-green-client-gates"
-        head, tree, when = stamp.read_text().split()
-        stamp.write_text(f"{head} {tree} {int(when) - 3600}\n")
+        head, tree, when, executed = stamp.read_text().split()
+        stamp.write_text(f"{head} {tree} {int(when) - 3600} {executed}\n")
         self.assertFalse(self.run_profile("client-gates")[1], "within the default 240 min")
         self.assertTrue(self.run_profile("client-gates", RUN_TESTS_GREEN_TTL_MIN="30")[1], "older than the TTL")
 

@@ -111,8 +111,9 @@ WHERE h.viewer_id = $1
   AND p.owner_id <> $1
   AND p.merged_at IS NULL
   AND p.merged_user_id IS NULL
-ORDER BY p.display_name, p.id
-''',
+'''
+        'AND $sharedPhantomsEnabledSql '
+        'ORDER BY p.display_name, p.id',
         variables: [Variable.withString(viewerId)],
       )
       .map(

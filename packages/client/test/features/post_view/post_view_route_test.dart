@@ -1008,7 +1008,10 @@ void main() {
         _expectPostAboveHome(tester, router);
         expect(hasPane, isFalse);
         expect(hasPlaceholder, isFalse);
-        expect(feed.width, inInclusiveRange(1, 720));
+        expect(
+          feed.width,
+          inInclusiveRange(1, TenturaSpacing.requestsContentMaxWidth),
+        );
 
         await tester.pageBack();
         await tester.pumpAndSettle();

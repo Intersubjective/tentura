@@ -80,12 +80,8 @@ WITH waiting AS (
   FROM public.attributed_statement s
   JOIN public.statement_revision r ON r.id = s.current_revision_id
   WHERE (\$1::text[] IS NULL OR s.subject_id = ANY(\$1))
-    AND s.subject_id <> s.author_id
-    AND s.withdrawn_at IS NULL
+    AND $undecidedReview
     AND r.created_at > \$2::timestamptz
-    AND NOT EXISTS (
-      SELECT 1 FROM public.statement_decision d WHERE d.revision_id = r.id
-    )
   UNION ALL
   SELECT '$kStatementResponsePresentationKey',
          response.revision_id, s.author_id, s.subject_id

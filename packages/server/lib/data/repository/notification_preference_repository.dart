@@ -28,7 +28,7 @@ array_to_string(email_categories, ',') AS email_categories,
 array_to_string(muted_in_app_event_classes, ',')
   AS muted_in_app_event_classes,
 quiet_hours_start, quiet_hours_end, tz_offset_minutes,
-email_digest, snooze_until, lock_screen_safe, locale
+email_digest, statement_review_digest, snooze_until, lock_screen_safe, locale
 ''';
 
   @override
@@ -76,20 +76,35 @@ email_digest, snooze_until, lock_screen_safe, locale
   }
 
   @override
+  Future<NotificationPreferencesEntity> updateForAccount(
+    String accountId,
+    NotificationPreferencesEntity Function(NotificationPreferencesEntity) apply,
+  ) => _database.withTransaction(() async {
+    // Lock before reading, even when there is no preference row to lock yet.
+    await _database.customStatement(
+      r"SELECT pg_advisory_xact_lock(hashtextextended('notification_preference:' || $1, 0))",
+      [accountId],
+    );
+    final next = apply(await getForAccount(accountId));
+    await upsert(next);
+    return next;
+  }, actorUserId: accountId);
+
+  @override
   Future<void> upsert(NotificationPreferencesEntity prefs) async {
     await _database.customStatement(
       r'''
 INSERT INTO public.notification_preference (
   account_id, push_categories, email_categories, muted_in_app_event_classes,
   quiet_hours_start, quiet_hours_end, tz_offset_minutes,
-  email_digest, snooze_until, lock_screen_safe, locale, updated_at
+  email_digest, statement_review_digest, snooze_until, lock_screen_safe, locale, updated_at
 ) VALUES (
   $1,
   string_to_array($2, ','),
   string_to_array($3, ','),
   string_to_array($4, ','),
   $5, $6, $7,
-  $8,
+  $8, $12,
   CASE WHEN $9 = '' THEN NULL ELSE $9::timestamptz END,
   $10, $11, now()
 )
@@ -101,6 +116,7 @@ ON CONFLICT (account_id) DO UPDATE SET
   quiet_hours_end   = EXCLUDED.quiet_hours_end,
   tz_offset_minutes = EXCLUDED.tz_offset_minutes,
   email_digest      = EXCLUDED.email_digest,
+  statement_review_digest = EXCLUDED.statement_review_digest,
   snooze_until      = EXCLUDED.snooze_until,
   lock_screen_safe  = EXCLUDED.lock_screen_safe,
   locale            = EXCLUDED.locale,
@@ -118,6 +134,7 @@ ON CONFLICT (account_id) DO UPDATE SET
         prefs.snoozeUntil?.toUtc().toIso8601String() ?? '',
         prefs.lockScreenSafe,
         prefs.locale,
+        prefs.statementReviewDigest,
       ],
     );
   }
@@ -216,6 +233,7 @@ DO UPDATE SET muted_until = EXCLUDED.muted_until
       quietHoursEndMinute: row.readNullable<int>('quiet_hours_end'),
       tzOffsetMinutes: row.read<int>('tz_offset_minutes'),
       emailDigest: digestCadenceFromName(row.read<String>('email_digest')),
+      statementReviewDigest: row.read<bool>('statement_review_digest'),
       snoozeUntil: readRowTimestamp(row, 'snooze_until'),
       lockScreenSafe: row.read<bool>('lock_screen_safe'),
       locale: row.read<String>('locale'),

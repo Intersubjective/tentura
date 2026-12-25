@@ -7,8 +7,19 @@ import 'package:tentura_server/domain/port/statement_repository_port.dart';
 Variable<PgDateTime> statementTime(DateTime time) =>
     Variable(PgDateTime(time), PgTypes.timestampWithTimezone);
 
-Variable<PgDateTime> pendingCutoff() =>
-    statementTime(clock.now().toUtc().subtract(statementPendingExpiry));
+Variable<PgDateTime> pendingCutoff([DateTime? now]) => statementTime(
+  (now ?? clock.now()).toUtc().subtract(statementPendingExpiry),
+);
+
+/// Shared by the Activity projection and digest. Callers apply the expiry
+/// cutoff at the time of the read and check the pair's live visibility.
+const undecidedReview = '''
+  s.subject_id <> s.author_id
+  AND s.withdrawn_at IS NULL
+  AND NOT EXISTS (
+    SELECT 1 FROM public.statement_decision d WHERE d.revision_id = r.id
+  )
+''';
 
 /// Whether `s.author_id` and `s.subject_id` share the Request `b`. Membership
 /// excludes drafts, deletions and nonparticipants, but survives closure.

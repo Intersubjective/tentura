@@ -33,11 +33,15 @@ class ClosureReceiptsRepository implements ClosureReceiptsPort {
   );
 
   @override
-  Future<void> finalized(String beaconId, int epoch) async {
+  Future<void> finalized(
+    String beaconId,
+    int epoch, {
+    String? actorUserId,
+  }) async {
     // Same cause as a reopen: once the Request is closed, "The closing window
     // is open" and "Finish your review" are no longer true.
     await _retireEpochReceipts(beaconId, epoch);
-    await _writeFinalized(beaconId, epoch);
+    await _writeFinalized(beaconId, epoch, actorUserId);
     await _writeFeedbackPrompts(beaconId, epoch);
   }
 
@@ -60,9 +64,14 @@ ON CONFLICT DO NOTHING
         [beaconId, epoch],
       );
 
-  Future<void> _writeFinalized(String beaconId, int epoch) => _write(
+  Future<void> _writeFinalized(
+    String beaconId,
+    int epoch,
+    String? actorUserId,
+  ) => _write(
     beaconId,
     epoch,
+    actorUserId: actorUserId,
     type: 'closure_finalized',
     eventType: 'closureFinalized',
     kind: 'reviewReady',
@@ -132,6 +141,7 @@ WHERE outbox.beacon_id = \$1::text
     required String safeKey,
     required bool includeAuthor,
     bool includeOfferers = false,
+    String? actorUserId,
   }) => _database.customStatement(
     r'''
 WITH request AS (
@@ -156,6 +166,7 @@ WITH request AS (
          OR (ub.blocker_id = p.uid AND ub.blocked_id = r.author_id)
     ) AS safe
   FROM people p
+  WHERE p.uid IS DISTINCT FROM $14::text
 ), keyed AS (
   SELECT a.uid, a.safe,
     $3::text || ':' || $1::text || ':' || $2::text || ':' || a.uid AS skey
@@ -203,6 +214,7 @@ WHERE NOT EXISTS (
       '/#$kPathBeaconView/',
       safeKey,
       includeOfferers,
+      actorUserId,
     ],
   );
 }

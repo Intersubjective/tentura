@@ -93,6 +93,7 @@ enum PersonalWrite {
         'maximum': _maxTzOffset,
       },
       'email_digest': {'enum': _cadences},
+      'statement_review_digest': _boolean,
       'snooze_until': _instant,
       'clear_snooze': _boolean,
       'lock_screen_safe': _boolean,
@@ -243,6 +244,7 @@ Future<void> Function(NotificationPreferenceCase, String) _preferenceChange(
     (value) => value >= _minTzOffset && value <= _maxTzOffset,
   );
   final digest = field<String>('email_digest', _cadences.contains);
+  final reviewDigest = flag('statement_review_digest');
   final snooze = args.containsKey('snooze_until')
       ? mcpInstant(args['snooze_until'])
       : null;
@@ -266,6 +268,7 @@ Future<void> Function(NotificationPreferenceCase, String) _preferenceChange(
         end,
         offset,
         digest,
+        reviewDigest,
         snooze,
         safe,
         locale,
@@ -282,6 +285,7 @@ Future<void> Function(NotificationPreferenceCase, String) _preferenceChange(
     clearQuietHours: clearQuietHours,
     tzOffsetMinutes: offset,
     emailDigest: digest,
+    statementReviewDigest: reviewDigest,
     snoozeUntil: snooze,
     clearSnooze: clearSnooze,
     lockScreenSafe: safe,

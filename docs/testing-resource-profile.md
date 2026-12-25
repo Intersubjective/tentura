@@ -14,13 +14,15 @@ breaking each other. CI is unaffected (ephemeral runners, its own selection).
 2. **One wrapped run per resource lane, machine-wide.** A second run in the
    same lane waits on its `flock` and logs the lock and holder. The lock
    directory uses `XDG_CACHE_HOME` when set. Nested wraps inherit the lock.
-   Untyped commands take both locks, in shared-instance then CPU order.
+   Untyped commands take both locks together and hold neither while either is
+   busy (`--lock-wait` limits the whole wait), so single-lane runs may overtake
+   them.
    Reserve `--no-lock` / `TENTURA_TEST_LOCK=off` for isolated runs.
 
    | Lane | Default lock path | Profiles |
    |---|---|---|
    | shared-instance | `~/.cache/tentura-tests-shared-instance.lock` | `server-pg`, `server-mr`, multi-connection, perf, load, rss-isolated |
-   | CPU | `~/.cache/tentura-tests-cpu.lock` | PostgreSQL-free `client-all`, `client-files`, and `client-affected` work, plus `server-unit` |
+   | CPU | `~/.cache/tentura-tests-cpu.lock` | PostgreSQL-free `client-all`, `client-files`, and `client-affected` work, plus `server-unit` and `client-gates` |
 
    Client files with `pg`-tagged tests need both locks. Generated CI bundles
    also take both because they can import tagged suites. `client-files`
@@ -71,6 +73,8 @@ breaking each other. CI is unaffected (ephemeral runners, its own selection).
    free, and refuses to start rather than use disk. `run_tests.sh` runs big
    server file lists in chunks of `TENTURA_TEST_CHUNK` (80) files, so one
    `dart test` call holds ~2 GB of kernels instead of 15-20 GB.
+   On a host smaller than the measured one, `TENTURA_TEST_MAX_JOBS=N` lowers
+   every computed `-j` to at most N.
 
 ## Profiles
 

@@ -12,6 +12,7 @@ import 'package:tentura_server/data/repository/polling_act_repository.dart';
 import 'package:tentura_server/env.dart';
 
 import '../../support/disposable_pg_target.dart';
+import '../../support/pg_test_public_keys.dart';
 
 /// Postgres integration — guards the m0104 re-key of `polling_act`.
 ///
@@ -69,7 +70,7 @@ Future<void> main() async {
     });
   }
 
-  Future<void> seedFixture() async {
+  Future<void> seedFixture({bool allowRevote = true}) async {
     final key = '${'r' * 43}1';
     await db.customStatement(
       r'''
@@ -82,7 +83,7 @@ ON CONFLICT (id) DO UPDATE SET public_key = EXCLUDED.public_key
     await db.customStatement(
       '''
 INSERT INTO public.polling (id, author_id, question, poll_type, is_anonymous, allow_revote, created_at, updated_at)
-VALUES ('Prangeupsert', 'Urangeupsertvoter', 'Rate these', 'range', true, true, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')
+VALUES ('Prangeupsert', 'Urangeupsertvoter', 'Rate these', 'range', true, $allowRevote, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')
 ON CONFLICT (id) DO NOTHING
 ''',
     );
@@ -149,6 +150,131 @@ WHERE polling_id = 'Prangeupsert' AND author_id = 'Urangeupsertvoter'
 ''',
       ).getSingle();
       expect(rowCount.read<int>('c'), 2);
+    },
+    skip: skipReason,
+  );
+
+  Future<void> rate(
+    List<String> variantIds,
+    int score, {
+    String voterId = 'Urangeupsertvoter',
+    bool allowRevote = true,
+  }) => repo.upsert(
+    authorId: voterId,
+    pollingId: 'Prangeupsert',
+    variantIds: variantIds,
+    pollType: 'range',
+    allowRevote: allowRevote,
+    score: score,
+  );
+
+  /// Every stored rating in the fixture poll as `voter/variant` -> score.
+  Future<Map<String, int?>> storedRatings() async {
+    final rows = await db.customSelect(
+      '''
+SELECT author_id, polling_variant_id, score::int AS s
+FROM public.polling_act
+WHERE polling_id = 'Prangeupsert'
+''',
+    ).get();
+    return {
+      for (final row in rows)
+        '${row.read<String>('author_id')}/'
+            '${row.read<String>('polling_variant_id')}': row.read<int?>(
+          's',
+        ),
+    };
+  }
+
+  test(
+    'score 0 deletes only the rating of that voter for that variant',
+    () async {
+      await seedFixture();
+      await db.customStatement(
+        r'''
+INSERT INTO public."user" (id, display_name, public_key, created_at, updated_at)
+VALUES ('Urangeupsertsecond', 'Second', $1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')
+''',
+        [pgTestPublicKey('rangeupsert', 2)],
+      );
+      await rate(const ['PVrangeupsert1', 'PVrangeupsert2'], 2);
+      await rate(
+        const ['PVrangeupsert1'],
+        2,
+        voterId: 'Urangeupsertsecond',
+      );
+
+      await rate(const ['PVrangeupsert1'], 0);
+
+      expect(await storedRatings(), {
+        'Urangeupsertvoter/PVrangeupsert2': 2,
+        'Urangeupsertsecond/PVrangeupsert1': 2,
+      });
+    },
+    skip: skipReason,
+  );
+
+  test(
+    'score 0 for several variants removes the rating of each of them',
+    () async {
+      await seedFixture();
+      await rate(const ['PVrangeupsert1'], 4);
+      await rate(const ['PVrangeupsert2'], 2);
+      expect(await storedRatings(), {
+        'Urangeupsertvoter/PVrangeupsert1': 4,
+        'Urangeupsertvoter/PVrangeupsert2': 2,
+      });
+
+      await rate(const ['PVrangeupsert1', 'PVrangeupsert2'], 0);
+
+      expect(await storedRatings(), isEmpty);
+    },
+    skip: skipReason,
+  );
+
+  for (final (label, allowRevote) in const [
+    ('revotable', true),
+    ('non-revotable', false),
+  ]) {
+    test(
+      'score 0 stores nothing and permits a first rating on a $label poll',
+      () async {
+        await seedFixture(allowRevote: allowRevote);
+        const variant = ['PVrangeupsert1'];
+        await rate(variant, 0, allowRevote: allowRevote);
+        final afterZero = await storedRatings();
+
+        await rate(variant, 3, allowRevote: allowRevote);
+        expect(
+          [afterZero, await storedRatings()],
+          [
+            <String, int?>{},
+            {'Urangeupsertvoter/PVrangeupsert1': 3},
+          ],
+        );
+      },
+      skip: skipReason,
+    );
+  }
+
+  test(
+    'a variant can be rated again after its rating was removed',
+    () async {
+      await seedFixture();
+      await rate(const ['PVrangeupsert1'], 4);
+      expect(await readScore('PVrangeupsert1'), 4);
+
+      await rate(const ['PVrangeupsert1'], 0);
+      final afterZero = await storedRatings();
+
+      await rate(const ['PVrangeupsert1'], 3);
+      expect(
+        [afterZero, await storedRatings()],
+        [
+          <String, int?>{},
+          {'Urangeupsertvoter/PVrangeupsert1': 3},
+        ],
+      );
     },
     skip: skipReason,
   );

@@ -4,6 +4,7 @@ import 'dart:io' show File, Platform;
 import 'package:clock/clock.dart';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:mockito/mockito.dart' show Fake;
+import 'package:postgres/postgres.dart' show Connection;
 import 'package:shelf_plus/shelf_plus.dart' show Handler, Request;
 import 'package:test/test.dart';
 import 'package:uuid/uuid.dart';
@@ -11,6 +12,7 @@ import 'package:uuid/uuid.dart';
 import 'package:tentura_server/api/root_router.dart';
 import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/consts/constellation_consts.dart';
+import 'package:tentura_server/data/database/migration/_migrations.dart';
 import 'package:tentura_server/data/database/tentura_db.dart' show TenturaDb;
 import 'package:tentura_server/data/service/pg_notification_connection.dart';
 import 'package:tentura_server/data/service/pg_notification_service.dart';
@@ -154,6 +156,7 @@ final class StatementConsentFixture extends StatementVisibilityFixture {
   static Future<StatementConsentFixture> provision({
     bool scores = false,
     bool realtime = false,
+    ({String version, Future<void> Function(Connection) seed})? upgrade,
   }) async {
     final suffix = scores ? '_mr' : '';
     final target = DisposablePgTarget.fromNamedEnvironment(
@@ -164,6 +167,7 @@ final class StatementConsentFixture extends StatementVisibilityFixture {
     final session = await setUpDisposablePgWriter(
       target: target,
       createPgmer2Extension: scores,
+      lastInclusiveVersion: upgrade?.version,
     );
     final previous = driftRuntimeOptions.dontWarnAboutMultipleDatabases;
     driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
@@ -174,6 +178,10 @@ final class StatementConsentFixture extends StatementVisibilityFixture {
     addTearDown(
       () => tearDownDisposablePgWriter(session: session, drift: f.db),
     );
+    if (upgrade != null) {
+      await upgrade.seed(f.pg);
+      await migrateDbSchema(f.pg);
+    }
     if (!scores) {
       await f.pg.execute('DROP EXTENSION IF EXISTS pgmer2 CASCADE');
       await f.pg.execute(

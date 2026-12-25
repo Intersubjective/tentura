@@ -259,6 +259,16 @@ class _FakePrefs implements NotificationPreferenceRepositoryPort {
       _prefs;
 
   @override
+  Future<NotificationPreferencesEntity> updateForAccount(
+    String accountId,
+    NotificationPreferencesEntity Function(NotificationPreferencesEntity) apply,
+  ) async {
+    final next = apply(await getForAccount(accountId));
+    await upsert(next);
+    return next;
+  }
+
+  @override
   Future<void> upsert(NotificationPreferencesEntity prefs) async {
     lastUpsert = prefs;
     _prefs = prefs;

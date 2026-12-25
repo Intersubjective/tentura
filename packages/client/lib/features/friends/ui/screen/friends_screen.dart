@@ -67,6 +67,7 @@ class FriendsScreen extends StatelessWidget {
         return PeopleListPane.singleColumn(initialTab: initialTab);
       }
       return TenturaListDetailLayout(
+        roomyListPaneWidth: TenturaSpacing.peopleListPaneWidth,
         list: PeopleListPane(initialTab: initialTab),
         detail: peopleDetailHint,
       );

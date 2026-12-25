@@ -4,7 +4,7 @@ import 'package:tentura_server/domain/use_case/task_worker_case.dart';
 
 import '../../support/task_worker_harness.dart';
 
-/// The sweeps added for closures (A14, A17) and trust publishing: the
+/// The sweeps for closures, closed-Request archiving and trust publishing: the
 /// production factory forwards each one, the worker runs it on its first
 /// tick, again exactly when its interval has elapsed and not before, and a
 /// `runDue(now:)` sweep gets the worker's clock.
@@ -33,6 +33,7 @@ void main() {
       'closureFinalize',
       'closureDraftReminder',
       'staleRequestReminder',
+      'closedRequestAutoArchive',
     ]) {
       test('forwards the $job sweep', () async {
         final h = TaskWorkerHarness();
@@ -85,6 +86,25 @@ void main() {
     final call = h.lastCall('staleRequestReminder');
     expect(call.memberName, #writeStaleRequestReminders);
     expect(call.namedArguments[#now], h.now);
+  });
+
+  test('closed Request auto-archive runs hourly on the worker clock', () async {
+    final h = TaskWorkerHarness();
+    expect(
+      await ranAt(h, 'closedRequestAutoArchive', const [
+        Duration.zero,
+        Duration(minutes: 59, seconds: 55),
+        Duration(hours: 1),
+      ]),
+      const [Duration.zero, Duration(hours: 1)],
+    );
+    // The port receives either the worker's instant or the seven-day cutoff
+    // derived from it.
+    final call = h.lastCall('closedRequestAutoArchive');
+    expect(
+      [...call.positionalArguments, ...call.namedArguments.values],
+      contains(anyOf(h.now, h.now.subtract(const Duration(days: 7)))),
+    );
   });
 
   test('trust publisher runs every 10 s', () async {

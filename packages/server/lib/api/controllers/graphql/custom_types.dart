@@ -237,6 +237,7 @@ final gqlTypeNotificationPreferences =
         field('quietHoursEnd', graphQLInt),
         field('tzOffsetMinutes', graphQLInt.nonNullable()),
         field('emailDigest', graphQLString.nonNullable()),
+        field('statementReviewDigest', graphQLBoolean.nonNullable()),
         field('snoozeUntil', graphQLString),
         field('lockScreenSafe', graphQLBoolean.nonNullable()),
         field('locale', graphQLString.nonNullable()),

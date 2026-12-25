@@ -10,6 +10,7 @@ import 'package:web/web.dart' as web;
 
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/features/forward/data/gql/_g/beacon_offer_help.req.gql.dart';
 import 'package:tentura/features/home/ui/widget/my_work_navbar_item.dart';
 import 'package:tentura/features/my_work/ui/widget/my_work_cards.dart';
 import 'package:tentura/features/settings/ui/bloc/settings_cubit.dart';
@@ -28,10 +29,20 @@ void main() {
     final pair = await bootstrapFixture(runId: uniqueRunId('closed-card'));
     await logout(tester);
     await loginAs(tester, pair.authorEmail);
-    await GetIt.I<SettingsCubit>().setLocalePreference('ru');
     final title = uniqueRequestTitle('Garden tools');
     final id = await createPublishedBeacon(title: title);
+    await forwardBeaconTo(beaconId: id, recipientId: pair.helperUserId);
+    final offer = await postGraphQlAsUser(
+      email: pair.helperEmail,
+      restoreEmail: pair.authorEmail,
+      request: GBeaconOfferHelpReq((b) => b.vars.beaconId = id),
+    );
+    expect(offer['data'], containsPair('beaconOfferHelp', true));
     await closeBeaconForReview(id);
+    // The author is not told about their own closure; the helper is.
+    await logout(tester);
+    await loginAs(tester, pair.helperEmail);
+    await GetIt.I<SettingsCubit>().setLocalePreference('ru');
 
     final card = find.byWidgetPredicate(
       (w) => w is MyWorkCardRouter && w.vm.beaconId == id,

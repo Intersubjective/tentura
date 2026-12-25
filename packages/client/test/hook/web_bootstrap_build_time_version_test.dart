@@ -583,6 +583,9 @@ void main() => runApp(const Directionality(
       '${sdk.path}/bin/cache',
     ).listSync(followLinks: false)) {
       final name = entry.path.split(Platform.pathSeparator).last;
+      // The SDK is shared: each Flutter start creates engine.stamp.tmp.<pid>
+      // and renames it away, so it can vanish between listing and copying.
+      if (name.contains('.tmp.')) continue;
       if (entry is File) {
         entry.copySync('${cache.path}/$name');
       } else {

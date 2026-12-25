@@ -15,11 +15,22 @@ abstract interface class NotificationOutboxRepositoryPort {
   /// Marks the given outbox ids emailed.
   Future<int> markEmailed(List<String> ids);
 
-  /// Distinct account ids that have at least one not-yet-emailed row.
+  /// Accounts with ordinary digest candidates or unsummarized reviews.
   Future<List<String>> accountsWithPendingEmail();
 
-  /// Most recent emailed_at across the account's rows (digest cadence
-  /// watermark), or null when no email has ever been sent.
+  /// Atomically cover all currently visible, outstanding review revisions.
+  /// Returns true only for the worker that should include the generic line.
+  Future<bool> claimReviewDigest(
+    String accountId,
+    DateTime now,
+    DateTime cutoff,
+  );
+
+  /// Records that a digest with the claimed review line was sent at [now].
+  Future<void> markReviewDigestSent(String accountId, DateTime now);
+
+  /// Digest cadence watermark, including review-only sends on weekly cadence.
+  /// A claim whose send failed does not count.
   Future<DateTime?> lastEmailedAt(String accountId);
 
   /// Not-yet-emailed rows for an account (for the digest).

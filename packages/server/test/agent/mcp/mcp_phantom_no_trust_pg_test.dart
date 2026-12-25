@@ -29,12 +29,6 @@ Future<void> main() => McpPgFixture.register('invitation_trust', (fixture) {
         neighbour.id,
         'Neighbour helper',
       );
-      // The app may reuse an active copy of a source. Exercise the two
-      // creation actions independently rather than demanding duplicates.
-      final toInvite = await neighbour.people.createPhantom(
-        neighbour.id,
-        'Neighbour helper',
-      );
       await owner.sees(account);
       await owner.personalCode(person);
       Future<JsonObject> trust() async => {
@@ -115,25 +109,24 @@ ORDER BY src, dst, weight
         isEmpty,
       );
       await owner.sees(neighbour.id);
-      for (final tool in [
-        addToMap,
-        inviteFromShared,
-        hide,
-        unhide,
-        requestRemoval,
-      ]) {
-        await perform(tool, {
-          'phantom_id': tool == inviteFromShared ? toInvite : shared,
+      await owner.expectNotShared(shared, visibleOwner: neighbour.id);
+      for (final tool in foreignEntryActions) {
+        final error = await owner.denied(tool, 'introduce-${step++}', {
+          'phantom_id': shared,
         });
+        expect(error['code'], isIn(['not_found', 'phantom_unavailable']));
+        expect(await trust(), before, reason: tool);
       }
+      await owner.storeHide(shared);
+      await perform(unhide, {'phantom_id': shared});
       expect(
         await owner.sql(
           'SELECT id FROM public.phantom WHERE owner_id = @owner AND display_name = @name',
           {'owner': owner.id, 'name': 'Neighbour helper'},
         ),
-        hasLength(2),
+        isEmpty,
       );
-      expect(await owner.rows('phantom_removal_request'), hasLength(1));
+      expect(await owner.rows('phantom_removal_request'), isEmpty);
     },
   );
 });

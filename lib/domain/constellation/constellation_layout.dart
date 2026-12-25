@@ -328,6 +328,11 @@ Iterable<void> constellationPlacedLayoutSteps({
   double residualRingFactor = 1.6,
   double satelliteOffset = 56,
 }) sync* {
+  // Closures below read these copies, never the parameters: Dart's JIT on
+  // arm64 miscompiles a large sync* body whose parameters are captured
+  // (dart-lang/sdk#61311, fixed in Dart 3.15).
+  final closureInput = input;
+  final closureUnchangedNodeIds = unchangedNodeIds;
   final index = newIndex?.call();
   final centre = constellationCanvasCentrePoint();
   var maxDepth = 0;
@@ -408,8 +413,8 @@ Iterable<void> constellationPlacedLayoutSteps({
   );
 
   bool isHardPinnedPerson(String id) =>
-      input.pinnedPersonIds.contains(id) &&
-      input.anchorByNodeId.containsKey(id);
+      closureInput.pinnedPersonIds.contains(id) &&
+      closureInput.anchorByNodeId.containsKey(id);
 
   final automaticPeople = <String>[];
   for (final id in input.automaticKeptPeerIds) {
@@ -470,12 +475,12 @@ Iterable<void> constellationPlacedLayoutSteps({
   final scan = _PlacedScan(positions, input.nodeSizes);
 
   void recordPlacedObstacle(String nodeId, ConstellationPoint point) {
-    final footprint = input.footprints[nodeId];
+    final footprint = closureInput.footprints[nodeId];
     final bounds = footprint != null
         ? _absoluteFootprintBounds(centre: point, footprint: footprint)
         : constellationRenderedBounds(
             centre: point,
-            size: _sizeFor(nodeId, input.nodeSizes),
+            size: _sizeFor(nodeId, closureInput.nodeSizes),
           );
     obstacles[nodeId] = bounds;
     index?.insert(nodeId, bounds);
@@ -499,18 +504,18 @@ Iterable<void> constellationPlacedLayoutSteps({
   }
 
   Iterable<void> placeAutomatic(String nodeId, ConstellationPoint ideal) sync* {
-    final size = _sizeFor(nodeId, input.nodeSizes);
+    final size = _sizeFor(nodeId, closureInput.nodeSizes);
     final isRequest = requestAuthors.containsKey(nodeId);
     final requestFootprint = isRequest
-        ? (input.footprints[nodeId] ?? _symmetricBodyFootprint(size))
+        ? (closureInput.footprints[nodeId] ?? _symmetricBodyFootprint(size))
         : null;
     // Attachment-crossing still uses requestAuthorById only (may be empty on
     // the scene path). Hint-skip resolves author from satellite maps separately
     // so we do not turn on crossing preference for every satellite.
     final requestAuthorId = isRequest
-        ? (input.egoOwnRequestIds.contains(nodeId)
-              ? input.egoId
-              : input.requestAuthorById[nodeId])
+        ? (closureInput.egoOwnRequestIds.contains(nodeId)
+              ? closureInput.egoId
+              : closureInput.requestAuthorById[nodeId])
         : null;
     final hintSkipAuthorId = requestAuthors[nodeId];
     final chosen = _LayoutValue<({ConstellationPoint point, int? ring})>();
@@ -518,14 +523,14 @@ Iterable<void> constellationPlacedLayoutSteps({
       nodeId: nodeId,
       ideal: ideal,
       size: size,
-      spacing: input.spacing,
+      spacing: closureInput.spacing,
       placed: positions,
-      placedSizes: input.nodeSizes,
+      placedSizes: closureInput.nodeSizes,
       scan: scan,
-      priorHints: input.priorHints,
-      paths: input.paths,
+      priorHints: closureInput.priorHints,
+      paths: closureInput.paths,
       ring: ring,
-      viewportClass: input.viewportClass,
+      viewportClass: closureInput.viewportClass,
       isRequest: isRequest,
       requestFootprint: requestFootprint,
       obstacles: obstacles,
@@ -542,8 +547,10 @@ Iterable<void> constellationPlacedLayoutSteps({
   }
 
   int personRing(String personId) =>
-      input.paths.depth[personId] ??
-      (input.paths.ring.contains(personId) ? input.maxHops + 1 : input.maxHops);
+      closureInput.paths.depth[personId] ??
+      (closureInput.paths.ring.contains(personId)
+          ? closureInput.maxHops + 1
+          : closureInput.maxHops);
 
   // Stability contract (I3): a free node whose inputs are unchanged and that
   // overlaps nothing already placed keeps its previous spot. Every such node
@@ -554,21 +561,22 @@ Iterable<void> constellationPlacedLayoutSteps({
     Iterable<String> nodeIds, {
     required bool requests,
   }) sync* {
-    if (prior == null || prior.viewportClass != input.viewportClass) {
+    if (prior == null || prior.viewportClass != closureInput.viewportClass) {
       return;
     }
     for (final nodeId in nodeIds) {
       yield null;
       final hint = prior.positions[nodeId];
-      if ((unchangedNodeIds != null && !unchangedNodeIds.contains(nodeId)) ||
+      if ((closureUnchangedNodeIds != null &&
+              !closureUnchangedNodeIds.contains(nodeId)) ||
           hint == null ||
           positions.containsKey(nodeId) ||
           (!requests && ideals[nodeId] == null)) {
         continue;
       }
-      final size = _sizeFor(nodeId, input.nodeSizes);
+      final size = _sizeFor(nodeId, closureInput.nodeSizes);
       final footprint = requests
-          ? (input.footprints[nodeId] ?? _symmetricBodyFootprint(size))
+          ? (closureInput.footprints[nodeId] ?? _symmetricBodyFootprint(size))
           : null;
       if (!_priorHintEligible(
         nodeId: nodeId,
@@ -579,7 +587,7 @@ Iterable<void> constellationPlacedLayoutSteps({
                 width: footprint.left + footprint.right,
                 height: footprint.top + footprint.bottom,
               ),
-        paths: input.paths,
+        paths: closureInput.paths,
         priorRing: prior.ring[nodeId],
         maxDepth: maxDepth,
       )) {
@@ -603,7 +611,7 @@ Iterable<void> constellationPlacedLayoutSteps({
         yield* _totalObstacleIntersectionArea(
           candidate: hint,
           footprint: footprint,
-          spacing: input.spacing,
+          spacing: closureInput.spacing,
           obstacles: obstacles,
           result: overlap,
           stopAtFirstOverlap: true,
@@ -612,7 +620,7 @@ Iterable<void> constellationPlacedLayoutSteps({
         yield* _totalIntersectionArea(
           candidate: hint,
           size: size,
-          spacing: input.spacing,
+          spacing: closureInput.spacing,
           scan: scan,
           result: overlap,
           stopAtFirstOverlap: true,

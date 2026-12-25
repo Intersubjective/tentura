@@ -37,6 +37,32 @@ void main() {
     getIt.skipDoubleRegistration = false;
   });
 
+  test('statement review digest is optional on write and non-null on both '
+      'preference results in V2 and the client schema', () {
+    const field = 'statementReviewDigest';
+    const update = 'notificationPreferencesUpdate';
+    for (final (root, served, name) in [
+      ('query_root', queries, 'notificationPreferences'),
+      ('mutation_root', mutations, update),
+    ]) {
+      final operation = served[name]!;
+      final client = _committed(sdl, root)[name]!;
+      final live = _served(operation);
+      if (name == update) {
+        expect(live.args[field], 'Boolean', reason: 'V2 update argument');
+        expect(client.args[field], 'Boolean', reason: 'client update argument');
+      }
+      expect(client.type, live.type, reason: name);
+      final type = live.type.replaceAll('!', '');
+      expect(
+        _reachable([operation])[type]?[field]?.type,
+        'Boolean!',
+        reason: name,
+      );
+      expect(_committed(sdl, type)[field]?.type, 'Boolean!', reason: name);
+    }
+  });
+
   bool isStatement(String name) => name.startsWith('statement');
 
   test('the committed client schema has every statement operation with the '

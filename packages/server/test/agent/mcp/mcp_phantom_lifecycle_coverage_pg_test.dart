@@ -67,7 +67,8 @@ void coverageTests({Map<String, Set<String>>? registered}) {
           registered[entry.key],
           containsAll(entry.value),
           reason:
-              '${entry.key} must successfully call the tools it is cited for',
+              '${entry.key} must successfully call the tools it is cited for, '
+              'or be refused by one that needs another owner’s entry',
         );
       }
     });

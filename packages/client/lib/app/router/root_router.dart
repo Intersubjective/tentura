@@ -33,6 +33,7 @@ import 'entity_path_param_guard.dart';
 import 'credential_link_deep_link.dart';
 import 'home_tab_branches.dart';
 import 'invite_deep_link.dart';
+import 'overlay_back_observer.dart';
 import 'recover_route_guard.dart';
 import 'root_router.gr.dart';
 import 'unknown_hash_route_notice.dart';
@@ -84,6 +85,8 @@ class RootRouter extends RootStackRouter implements AppNavigator {
 
   final Logger _logger;
 
+  late final _overlayBack = OverlayBackObserver(this);
+
   final AuthCubit _authCubit;
 
   final SettingsCubit _settingsCubit;
@@ -108,8 +111,23 @@ class RootRouter extends RootStackRouter implements AppNavigator {
   @override
   @disposeMethod
   void dispose() {
+    _overlayBack.dispose();
     reevaluateListenable.dispose();
     super.dispose();
+  }
+
+  /// `config()` asks for the provider before the `Router` listens to it, which
+  /// puts the overlay observer ahead of it.
+  @override
+  AutoRouteInformationProvider routeInfoProvider({
+    RouteInformation? initialRouteInformation,
+    bool Function(String? location)? neglectWhen,
+  }) {
+    _overlayBack.attach();
+    return super.routeInfoProvider(
+      initialRouteInformation: initialRouteInformation,
+      neglectWhen: neglectWhen,
+    );
   }
 
   @override
@@ -235,6 +253,17 @@ class RootRouter extends RootStackRouter implements AppNavigator {
     AutoRoute(
       page: PeopleTagsRoute.page,
       path: kPathPeopleTags,
+      guards: [
+        AutoRouteGuard.redirect(
+          (_) => _introPending ? const IntroRoute() : null,
+        ),
+        AutoRouteGuard.redirect((_) => _redirectIfUnauthenticated()),
+      ],
+    ),
+
+    AutoRoute(
+      page: MyFactsRoute.page,
+      path: kPathMyFacts,
       guards: [
         AutoRouteGuard.redirect(
           (_) => _introPending ? const IntroRoute() : null,

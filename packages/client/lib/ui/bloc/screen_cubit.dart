@@ -133,6 +133,8 @@ class ScreenCubit extends Cubit<ScreenState> {
 
   void showSettings() => _navigateTo(kPathSettings);
 
+  void showMyFacts() => _navigateTo(kPathMyFacts);
+
   void showBlockedUsers() => _effects.emit(const NavigateBlockedUsers());
 
   void showComplaint(String id) => _navigateTo('$kPathComplaint/$id');

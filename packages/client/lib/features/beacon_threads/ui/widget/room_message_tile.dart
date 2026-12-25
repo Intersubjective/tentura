@@ -13,6 +13,7 @@ import 'package:tentura/design_system/components/room_message_bubble_shape.dart'
 import 'package:tentura/design_system/components/tentura_avatar.dart';
 import 'package:tentura/design_system/components/tentura_avatar_stack.dart';
 import 'package:tentura/design_system/components/tentura_focus_ring.dart';
+import 'package:tentura/design_system/components/tentura_menu_anchor.dart';
 import 'package:tentura/design_system/components/tentura_text_action.dart';
 import 'package:tentura/design_system/components/tentura_type_label.dart';
 import 'package:tentura/design_system/tentura_radii.dart';
@@ -2231,7 +2232,6 @@ class RoomMessageTile extends StatelessWidget {
                               author: message.author,
                               participant: authorParticipant,
                               avatarGutter: tt.avatarGutter,
-                              screenHPadding: tt.screenHPadding,
                             ),
                           ],
                         ],
@@ -2967,7 +2967,6 @@ class _RoomReactionChipPill extends StatelessWidget {
                   profiles: reactors,
                   size: kReactorAvatarStripSize,
                   overlap: kReactorAvatarStripOverlap,
-                  max: kReactorAvatarStripMaxVisible,
                   selfUserId: viewerId,
                   faceBuilder: (context, profile) => TenturaAvatar.tiny(
                     profile: profile,
@@ -3556,7 +3555,7 @@ class _HoverActionToolbar extends StatelessWidget {
               onPressed: onReply,
             ),
           if (onPickReaction != null)
-            MenuAnchor(
+            TenturaMenuAnchor(
               onOpen: () => onPickerOpenChanged(true),
               onClose: () => onPickerOpenChanged(false),
               menuChildren: [
@@ -3607,14 +3606,12 @@ class _AuthorRoleLabel extends StatelessWidget {
     required this.author,
     required this.participant,
     required this.avatarGutter,
-    required this.screenHPadding,
   });
 
   final String roleLabel;
   final Profile author;
   final BeaconParticipant participant;
   final double avatarGutter;
-  final double screenHPadding;
 
   @override
   Widget build(BuildContext context) {
@@ -3639,36 +3636,26 @@ class _AuthorRoleLabel extends StatelessWidget {
           child: SizedBox(
             width: avatarGutter,
             height: kMinInteractiveDimension,
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Positioned(
-                  left: -screenHPadding,
-                  right: 0,
-                  top: 0,
-                  bottom: 0,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.translucent,
-                    onTap: () => unawaited(
-                      showAuthorCommitmentSheet(
-                        context,
-                        author: author,
-                        participant: participant,
-                      ),
-                    ),
-                    child: Align(
-                      alignment: Alignment.topCenter,
-                      child: Text(
-                        display,
-                        textAlign: TextAlign.center,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TenturaText.status(scheme.onSurfaceVariant),
-                      ),
-                    ),
-                  ),
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onTap: () => unawaited(
+                showAuthorCommitmentSheet(
+                  context,
+                  author: author,
+                  participant: participant,
                 ),
-              ],
+              ),
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: Text(
+                  display,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  softWrap: true,
+                  style: TenturaText.status(scheme.onSurfaceVariant),
+                ),
+              ),
             ),
           ),
         ),

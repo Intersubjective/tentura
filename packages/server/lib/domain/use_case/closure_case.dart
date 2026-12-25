@@ -216,9 +216,10 @@ final class ClosureCase extends UseCaseBase {
         );
       }
       if (!opensEpoch) {
-        // No epoch to finalize, but the Request is still news to its author
-        // and to whoever has an active offer. Epoch 0 = closed without one.
-        await _receipts.finalized(beaconId, 0);
+        // No epoch to finalize, but the closure is still news to whoever has
+        // an active offer (not to the author, who just did it). Epoch 0 =
+        // closed without one.
+        await _receipts.finalized(beaconId, 0, actorUserId: authorId);
         return;
       }
 

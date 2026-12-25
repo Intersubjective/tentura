@@ -32,6 +32,7 @@ const _name = 'Anna K.';
 const _add = 'phantomAddToMyMap';
 const _invite = 'phantomInviteFromShared';
 const _ask = 'phantomRequestRemoval';
+const _hide = 'phantomHide';
 const _origin = 'http://127.0.0.1:2080';
 const _cap = 200;
 
@@ -94,66 +95,47 @@ Future<void> main() async {
       await fixture.visibleOwners(_third, [_owner]);
     });
 
-    test('adding copies only the name into a new entry on my map', () async {
-      await fixture.seedPrivateDetails(source);
-      final original = (await fixture.entries(_owner)).single;
-      final privateDetails = await fixture.privateDetails(source);
-      expect(privateDetails[0], [containsPair('body', 'Private reminder')]);
-      expect(privateDetails[1], [containsPair('owner_id', _owner)]);
-      expect(privateDetails[2], [
-        containsPair('object_key', 'private/anna.webp'),
-      ]);
-      expect(privateDetails[3], [containsPair('value', '+12025550123')]);
-      expect(original, containsPair('emoji', '🌻'));
-      await api.expectVisible(_asker, source, visible: true);
+    test(
+      'adding a visible owner’s entry reveals none of its details',
+      () async {
+        await fixture.seedPrivateDetails(source);
+        final original = (await fixture.entries(_owner)).single;
+        final privateDetails = await fixture.privateDetails(source);
+        expect(privateDetails[0], [containsPair('body', 'Private reminder')]);
+        expect(privateDetails[1], [containsPair('owner_id', _owner)]);
+        expect(privateDetails[2], [
+          containsPair('object_key', 'private/anna.webp'),
+        ]);
+        expect(privateDetails[3], [containsPair('value', '+12025550123')]);
+        expect(original, containsPair('emoji', '🌻'));
+        expect(await api.visiblePeers(_asker), contains(_owner));
 
-      final id = _result(await api.act(_add, source), _add);
+        final reply = await api.act(_add, source);
 
-      expect(id, matches(r'^PH[0-9a-f]{12}$'));
-      expect(id, isNot(source));
-      expect(await fixture.entries(_asker), [_entry(id)]);
-      expect(await fixture.privateDetails(id! as String), const <List<Object?>>[
-        [],
-        [],
-        [],
-        [],
-      ]);
-      expect(await fixture.entries(_owner), [original]);
-      expect(await fixture.privateDetails(source), privateDetails);
-    });
-
-    test('inviting creates my own entry and returns its open invite', () async {
-      await api.expectVisible(_asker, source, visible: true);
-      final original = await fixture.entries(_owner);
-      expect(await fixture.invitations(), isEmpty);
-
-      final code = _result(await api.act(_invite, source), _invite);
-
-      expect(code, isA<String>().having((s) => s.isNotEmpty, 'nonempty', true));
-      final newEntry = (await fixture.entries(_asker)).single;
-      final id = newEntry['id'];
-      expect(id, matches(r'^PH[0-9a-f]{12}$'));
-      expect(id, isNot(source));
-      expect(newEntry, _entry(id));
-      expect(await fixture.entries(_owner), original);
-      expect(await fixture.invitations(), [
-        {
-          'id': code,
-          'user_id': _asker,
-          'phantom_id': id,
-          'invited_id': null,
-          'accepted_at': null,
-        },
-      ]);
-    });
+        _error(reply, _add, const IdNotFoundException());
+        for (final secret in [
+          _name,
+          'Private reminder',
+          'private/anna.webp',
+          '+12025550123',
+        ]) {
+          expect(jsonEncode(reply), isNot(contains(secret)));
+        }
+        expect(await fixture.entries(_asker), isEmpty);
+        expect(await fixture.entries(_owner), [original]);
+        expect(await fixture.privateDetails(source), privateDetails);
+      },
+    );
 
     for (final (mutation, label) in [
       (_add, 'Adding to my map'),
       (_invite, 'Inviting'),
       (_ask, 'Asking the owner to remove an entry'),
+      (_hide, 'Hiding'),
     ]) {
       group(label, () {
         for (final condition in [
+          'the owner is visible',
           'the owner is outside my visible set',
           'I blocked the owner',
           'the owner blocked me',
@@ -165,6 +147,8 @@ Future<void> main() async {
             () async {
               var inaccessible = source;
               switch (condition) {
+                case 'the owner is visible':
+                  expect(await api.visiblePeers(_asker), contains(_owner));
                 case 'the owner is outside my visible set':
                   await fixture.visibleOwners(_asker, []);
                 case 'I blocked the owner':
@@ -194,9 +178,8 @@ mutation {
                 await fixture.seedEntries(_owner);
                 await fixture.seedEntries(_asker);
               }
-              await api.expectVisible(_asker, inaccessible, visible: false);
-              final entries = await fixture.entries(_asker);
-              final original = await fixture.entries(_owner);
+              await api.expectNotShared(_asker, inaccessible);
+              final before = await fixture.actionRows();
               final missing = generateId('PH');
 
               final absent = await api.act(mutation, missing);
@@ -219,9 +202,7 @@ mutation {
                 ),
                 (missingError['message']! as String).replaceAll(missing, ''),
               );
-              expect(await fixture.entries(_asker), entries);
-              expect(await fixture.entries(_owner), original);
-              expect(await fixture.invitations(), isEmpty);
+              expect(await fixture.actionRows(), before);
               if (mutation == _ask) {
                 expect(await api.removalCards(_owner), isEmpty);
                 expect(await api.removalCards(_asker), isEmpty);
@@ -230,33 +211,26 @@ mutation {
           );
         }
 
-        if (mutation != _ask) {
+        if (mutation == _add || mutation == _invite) {
           test(
-            'uses the same 200-entry cap as adding a person by name',
+            'a full map gets the same not-found answer, not the entry cap',
             () async {
               await fixture.seedEntries(_asker, count: _cap);
-              await api.expectVisible(_asker, source, visible: true);
               final entries = await fixture.entries(_asker);
               expect(entries, hasLength(_cap));
               expect(entries, everyElement(containsPair('merged_at', null)));
-              final manual = await api.send(
-                _asker,
-                'mutation { phantomCreate(name: "One too many") }',
-              );
-              final expected = _error(
-                manual,
+              _error(
+                await api.send(
+                  _asker,
+                  'mutation { phantomCreate(name: "One too many") }',
+                ),
                 'phantomCreate',
                 const PhantomCapReachedException(),
               );
 
               final reply = await api.act(mutation, source);
 
-              final error = _error(
-                reply,
-                mutation,
-                const PhantomCapReachedException(),
-              );
-              expect(error['message'], expected['message']);
+              _error(reply, mutation, const IdNotFoundException());
               expect(await fixture.entries(_asker), entries);
               expect(await fixture.invitations(), isEmpty);
             },
@@ -266,13 +240,17 @@ mutation {
     }
 
     test(
-      'a removal request names the asker and leaves the entry intact',
+      'an earlier removal request names its asker only to the owner',
       () async {
-        await api.expectVisible(_asker, source, visible: true);
+        await fixture.seedEntries(_asker);
+        await fixture.seedEntries(_third);
+        await fixture.storeRemovalRequest(_asker, source);
 
-        expect(_result(await api.act(_ask, source), _ask), isTrue);
-
+        await api.expectNotShared(_asker, source);
+        await api.expectNotShared(_third, source);
         expect(await api.removalCards(_owner), [_card(source, _asker, 'Ivan')]);
+        expect(await api.removalCards(_asker), isEmpty);
+        expect(await api.removalCards(_third), isEmpty);
         expect(await fixture.entries(_owner), [
           allOf(
             containsPair('id', source),
@@ -285,174 +263,134 @@ mutation {
       },
     );
 
-    test('only the owner can read a removal request card', () async {
-      await fixture.seedEntries(_asker);
-      await fixture.seedEntries(_third);
-      await api.expectVisible(_third, source, visible: true);
-      expect(_result(await api.act(_ask, source), _ask), isTrue);
+    Future<
+      ({PgNotificationRecorder recorder, Future<void> Function(String) barrier})
+    >
+    listen() async {
+      final db = target.databaseEnv;
+      final listener = await Connection.open(
+        db.pgEndpoint,
+        settings: db.pgEndpointSettings,
+      );
+      addTearDown(listener.close);
+      await listener.execute('LISTEN entity_changes');
+      final recorder = PgNotificationRecorder(
+        listener.channels['entity_changes'],
+      );
+      addTearDown(recorder.cancel);
+      Future<void> barrier(String token) async {
+        await fixture.writer.execute(
+          Sql.named("SELECT pg_notify('entity_changes', @payload)"),
+          parameters: {
+            'payload': jsonEncode({'entity': 'barrier', 'id': token}),
+          },
+        );
+      }
 
-      expect(await api.removalCards(_owner), [_card(source, _asker, 'Ivan')]);
-      expect(await api.removalCards(_asker), isEmpty);
-      expect(await api.removalCards(_third), isEmpty);
-    });
+      await recorder.drain(sendBarrier: barrier);
+      return (recorder: recorder, barrier: barrier);
+    }
+
+    final ownerFieldUpdate = allOf(
+      containsPair('entity', 'phantom'),
+      containsPair('id', _owner),
+      containsPair('event', 'update'),
+      containsPair('user_ids', [_owner]),
+    );
 
     test(
-      'only a newly committed removal request invalidates the owner’s Field',
+      'a refused removal request sends the owner no Field update',
       () async {
-        await api.expectVisible(_asker, source, visible: true);
-        await api.expectVisible(_third, source, visible: true);
-        expect(await api.removalCards(_owner), isEmpty);
-
-        final db = target.databaseEnv;
-        final listener = await Connection.open(
-          db.pgEndpoint,
-          settings: db.pgEndpointSettings,
-        );
-        addTearDown(listener.close);
-        await listener.execute('LISTEN entity_changes');
-        final recorder = PgNotificationRecorder(
-          listener.channels['entity_changes'],
-        );
-        addTearDown(recorder.cancel);
-
-        Future<void> barrier(String token) async {
-          await fixture.writer.execute(
-            Sql.named("SELECT pg_notify('entity_changes', @payload)"),
-            parameters: {
-              'payload': jsonEncode({'entity': 'barrier', 'id': token}),
-            },
-          );
-        }
-
-        final ownerFieldUpdate = allOf(
-          containsPair('entity', 'phantom'),
-          containsPair('id', _owner),
-          containsPair('event', 'update'),
-          containsPair('user_ids', [_owner]),
-        );
+        final (:recorder, :barrier) = await listen();
         Iterable<Map<String, dynamic>> phantomMessages() => recorder.messages
             .where((message) => message['entity'] == 'phantom');
 
-        await recorder.drain(sendBarrier: barrier);
-        final otherEntry = (await fixture.seedEntries(_owner)).single;
+        // The recorder does see a change to the owner's Field.
+        await fixture.seedEntries(_owner);
         await recorder.flush(sendBarrier: barrier);
         expect(phantomMessages(), [ownerFieldUpdate]);
         recorder.messages.clear();
-        await api.expectVisible(_asker, otherEntry, visible: true);
-
-        expect(_result(await api.act(_ask, source), _ask), isTrue);
-        await recorder.flush(sendBarrier: barrier);
-        final committedMessages = List.of(recorder.messages);
-        recorder.messages.clear();
-
-        final card = _card(source, _asker, 'Ivan');
-        expect(await api.removalCards(_owner), [card]);
-        expect(
-          (await fixture.entries(_owner)).singleWhere(
-            (entry) => entry['id'] == source,
-          ),
-          allOf(
-            containsPair('display_name', _name),
-            containsPair('emoji', '🌻'),
-            containsPair('merged_at', null),
-            containsPair('removal_requested_at', null),
-          ),
-        );
-
-        expect(_result(await api.act(_ask, source), _ask), isTrue);
-        await recorder.flush(sendBarrier: barrier);
-        expect(phantomMessages(), isEmpty, reason: 'Duplicate request');
-        recorder.messages.clear();
-
-        final quota = await fixture.writer.executeWithOwnerScopes(
-          [_asker],
-          Sql.named('''
-UPDATE public.phantom_removal_request_quota
-SET request_count = @limit
-WHERE asker_id = @asker
-RETURNING request_count
-'''),
-          parameters: {'asker': _asker, 'limit': kPhantomRemovalRequestLimit},
-        );
-        expect(quota.single[0], kPhantomRemovalRequestLimit);
-        await recorder.flush(sendBarrier: barrier);
-        expect(phantomMessages(), isEmpty, reason: 'Quota-only update');
-        recorder.messages.clear();
 
         _error(
-          await api.act(_ask, otherEntry),
+          await api.act(_ask, source),
           _ask,
-          const RateLimitedException(),
+          const IdNotFoundException(),
         );
         await recorder.flush(sendBarrier: barrier);
-        expect(phantomMessages(), isEmpty, reason: 'Rate-limited request');
-        expect(await api.removalCards(_owner), [card]);
-
-        expect(
-          committedMessages.where((message) => message['entity'] == 'phantom'),
-          [ownerFieldUpdate],
-          reason: 'The committed request must send exactly one Field update',
-        );
-        expect(
-          committedMessages,
-          everyElement(containsPair('user_ids', [_owner])),
-        );
+        expect(phantomMessages(), isEmpty);
+        expect(await api.removalCards(_owner), isEmpty);
       },
       timeout: const Timeout(Duration(seconds: 45)),
     );
 
-    test('each asker has a separate removal request allowance', () async {
-      expect(_result(await api.act(_ask, source), _ask), isTrue);
-      const limit = kPhantomRemovalRequestLimit;
-      expect(limit, greaterThan(0));
-      final more = await fixture.seedEntries(_owner, count: limit);
-      final otherOwnersEntry = (await fixture.seedEntries(_third)).single;
-      await fixture.visibleOwners(_asker, [_owner, _third]);
-      await api.expectVisible(_asker, otherOwnersEntry, visible: true);
-      for (final id in more.take(limit - 1)) {
-        expect(_result(await api.act(_ask, id), _ask), isTrue);
-      }
-      final accepted = [
-        _card(source, _asker, 'Ivan'),
-        for (final id in more.take(limit - 1)) _card(id, _asker, 'Ivan'),
-      ];
-      expect(await api.removalCards(_owner), unorderedEquals(accepted));
+    test(
+      'an owner’s entry and tie changes notify only the owner',
+      () async {
+        expect(await api.visiblePeers(_asker), contains(_owner));
+        final (:recorder, :barrier) = await listen();
 
-      _error(
-        await api.act(_ask, more.last),
-        _ask,
-        const RateLimitedException(),
-      );
-      _error(
-        await api.act(_ask, otherOwnersEntry),
-        _ask,
-        const RateLimitedException(),
-      );
+        Future<Object?> change(
+          String mutation,
+          String arguments,
+        ) async {
+          final result = _result(
+            await api.send(_owner, 'mutation { $mutation($arguments) }'),
+            mutation,
+          );
+          await recorder.flush(sendBarrier: barrier);
+          final messages = List.of(recorder.messages);
+          recorder.messages.clear();
+          final updates = messages.where((m) => m['entity'] == 'phantom');
+          expect(updates, isNotEmpty, reason: mutation);
+          expect(updates, everyElement(ownerFieldUpdate), reason: mutation);
+          for (final message in messages) {
+            for (final viewer in [_asker, _third]) {
+              expect(
+                message['user_ids'],
+                anyOf(isNull, isNot(contains(viewer))),
+                reason: '$mutation: $message',
+              );
+            }
+          }
+          return result;
+        }
 
-      expect(await api.removalCards(_owner), unorderedEquals(accepted));
-      expect(await api.removalCards(_third), isEmpty);
-      expect(
-        _result(await api.act(_ask, more.last, actor: _third), _ask),
-        isTrue,
-      );
-      expect(
-        await api.removalCards(_owner),
-        unorderedEquals([
-          ...accepted,
-          _card(more.last, _third, 'Mira'),
-        ]),
-      );
-    }, timeout: const Timeout(Duration(seconds: 45)));
+        final id = await change('phantomCreate', 'name: "Boris L."');
+        await change('phantomUpdate', 'id: "$id", name: "Boris Lane"');
+        await change(
+          'phantomTieCreate',
+          'fromId: "$_owner", toId: "$id", kind: "know_each_other"',
+        );
+        await change('phantomDelete', 'id: "$id"');
+
+        final notified = await fixture.attentionRecipients();
+        expect(notified, isNot(contains(_asker)));
+        expect(notified, isNot(contains(_third)));
+      },
+      timeout: const Timeout(Duration(seconds: 45)),
+    );
+
+    test(
+      'refused removal requests use none of the asker’s allowance',
+      () async {
+        const limit = kPhantomRemovalRequestLimit;
+        expect(limit, greaterThan(0));
+        final more = await fixture.seedEntries(_owner, count: limit);
+        final before = await fixture.actionRows();
+        for (final id in [source, ...more]) {
+          _error(
+            await api.act(_ask, id),
+            _ask,
+            const IdNotFoundException(),
+          );
+        }
+        expect(await fixture.actionRows(), before);
+        expect(await api.removalCards(_owner), isEmpty);
+      },
+      timeout: const Timeout(Duration(seconds: 45)),
+    );
   }, skip: skip);
 }
-
-Matcher _entry(Object? id) => allOf(
-  containsPair('id', id),
-  containsPair('owner_id', _asker),
-  containsPair('display_name', _name),
-  containsPair('emoji', null),
-  containsPair('merged_at', null),
-);
 
 Map<String, Object?> _card(String id, String who, String displayName) => {
   'id': id,
@@ -516,20 +454,27 @@ final class _MapApi {
     String actor = _asker,
   }) => send(actor, 'mutation { $mutation(id: "$id") }');
 
-  Future<void> expectVisible(
-    String viewer,
-    String id, {
-    required bool visible,
-  }) async {
-    const field = 'constellationField';
-    final snapshot =
-        _result(
-              await send(viewer, '{ $field { foreignPhantoms { id } } }'),
-              field,
-            )!
-            as Map<String, Object?>;
-    final entry = contains(containsPair('id', id));
-    expect(snapshot['foreignPhantoms'], visible ? entry : isNot(entry));
+  Future<Map<String, Object?>> _field(String viewer) async =>
+      _result(
+            await send(
+              viewer,
+              '{ constellationField { peers { id } foreignPhantoms { id } } }',
+            ),
+            'constellationField',
+          )!
+          as Map<String, Object?>;
+
+  Future<List<Object?>> visiblePeers(String viewer) async => [
+    for (final peer
+        in ((await _field(viewer))['peers']! as List)
+            .cast<Map<String, Object?>>())
+      peer['id'],
+  ];
+
+  Future<void> expectNotShared(String viewer, String id) async {
+    final snapshot = await _field(viewer);
+    expect(snapshot['foreignPhantoms'], isEmpty);
+    expect(jsonEncode(snapshot), isNot(contains(id)));
   }
 
   Future<List<Map<String, Object?>>> removalCards(String viewer) async {
@@ -703,6 +648,44 @@ SELECT
       parameters: {'owner': owner},
     ))
       row.toColumnMap(),
+  ];
+
+  /// Complete rows of every table an action on an entry could write.
+  Future<Map<String, List<Object?>>> actionRows() async => {
+    for (final table in [
+      'phantom',
+      'invitation',
+      'phantom_shared_copy',
+      'phantom_viewer_hide',
+      'phantom_removal_request',
+      'phantom_removal_request_quota',
+      'complaint',
+    ])
+      table: [
+        for (final row in await writer.execute(
+          'SELECT to_jsonb(t)::text FROM public.$table t ORDER BY 1',
+        ))
+          row.single,
+      ],
+  };
+
+  Future<void> storeRemovalRequest(String asker, String id) =>
+      writer.executeWithOwnerScopes(
+        [asker],
+        Sql.named('''
+INSERT INTO public.phantom_removal_request (asker_id, phantom_id)
+VALUES (@asker, @id)
+'''),
+        parameters: {'asker': asker, 'id': id},
+      );
+
+  Future<List<Object?>> attentionRecipients() async => [
+    for (final row in await writer.execute('''
+SELECT account_id FROM public.attention_occurrence_recipient
+UNION ALL
+SELECT account_id FROM public.notification_outbox
+'''))
+      row.single,
   ];
 
   Future<List<Map<String, Object?>>> invitations() async => [

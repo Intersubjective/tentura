@@ -9786,7 +9786,7 @@
       "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_notification_preferences.dart#QueryNotificationPreferences.notificationPreferences; MCP tentura_personal_settings (packages/server/lib/api/controllers/mcp/mcp_personal_reads.dart#_PersonalReads)",
       "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
       "inputSchema": "variables of query NotificationPreferencesFetch in packages/client/lib/features/notification_settings/data/gql/notification_preferences_fetch.graphql; tools/list inputSchema of tentura_personal_settings",
-      "outputSchema": "selection set of NotificationPreferencesFetch (notificationPreferences) in packages/client/lib/features/notification_settings/data/gql/notification_preferences_fetch.graphql; tools/list outputSchema of tentura_personal_settings",
+      "outputSchema": "selection set of NotificationPreferencesFetch (notificationPreferences) in packages/client/lib/features/notification_settings/data/gql/notification_preferences_fetch.graphql; tools/list outputSchema of tentura_personal_settings including notifications.statementReviewDigest (Boolean!)",
       "tools": [
         "tentura_personal_settings"
       ],
@@ -9810,7 +9810,7 @@
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
       "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_notification_preferences.dart#MutationNotificationPreferences.notificationPreferencesUpdate; MCP tentura_notification_preferences_set (packages/server/lib/api/controllers/mcp/mcp_personal_writes.dart#mcpPersonalWrites)",
       "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope profile.write",
-      "inputSchema": "variables of mutation NotificationPreferencesUpdate in packages/client/lib/features/notification_settings/data/gql/notification_preferences_update.graphql; tools/list inputSchema of tentura_notification_preferences_set",
+      "inputSchema": "variables of mutation NotificationPreferencesUpdate in packages/client/lib/features/notification_settings/data/gql/notification_preferences_update.graphql; tools/list inputSchema of tentura_notification_preferences_set including optional statement_review_digest (V2 statementReviewDigest)",
       "outputSchema": "selection set of NotificationPreferencesUpdate (notificationPreferencesUpdate) in packages/client/lib/features/notification_settings/data/gql/notification_preferences_update.graphql; tools/list outputSchema of tentura_notification_preferences_set",
       "tools": [
         "tentura_notification_preferences_set"
@@ -14203,6 +14203,30 @@
       "gap": "MCP cannot narrow the Requests forwarded to me to one author. Follow-up: G01."
     },
     {
+      "id": "screen.MyFactsScreen",
+      "action": "Open My Facts Screen (navigation)",
+      "surface": "non-GQL",
+      "screen": "MyFactsScreen",
+      "uiEntry": "packages/client/lib/features/beacon_threads/ui/screen/my_facts_screen.dart#MyFactsScreen",
+      "transport": "in-app navigation (auto_route); data via the GraphQL rows of its feature",
+      "liveHandler": "packages/client/lib/features/beacon_threads/ui/screen/my_facts_screen.dart#MyFactsScreen; MCP tentura_facts_saved (packages/server/lib/api/controllers/graphql/query/query_saved_fact.dart#QuerySavedFact.beaconFactCardSavedList)",
+      "authorization": "signed-in client session; MCP OAuth scope tentura.read. Remove with `tentura_fact_unsave` (`discussions.write`), as recorded under `gql.BeaconFactCardUnsave`.",
+      "inputSchema": "route parameters of the screen; tools/list inputSchema of tentura_facts_saved",
+      "outputSchema": "rendered screen; tools/list outputSchema of tentura_facts_saved",
+      "tools": [
+        "tentura_facts_saved"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/agent/parity/f03_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
+    },
+    {
       "id": "screen.MyWorkScreen",
       "action": "Open My Work Screen (navigation)",
       "surface": "non-GQL",
@@ -14838,6 +14862,24 @@
       "status": "excluded",
       "exclusion": "device-only",
       "exclusionReason": "copyTextToClipboard in fact_actions_sheet.dart writes to this device's clipboard. An assistant has no device; it returns links and text in its tool results and reads the same data through its own tools.",
+      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
+    },
+    {
+      "id": "device.my_facts_screen.copyTextToClipboard.1",
+      "action": "Copy text to the clipboard in _SavedFactEntry",
+      "surface": "non-GQL",
+      "deviceCall": "copyTextToClipboard",
+      "uiEntry": "packages/client/lib/features/beacon_threads/ui/screen/my_facts_screen.dart",
+      "transport": "device platform API, no server call",
+      "liveHandler": "packages/client/lib/features/beacon_threads/ui/screen/my_facts_screen.dart#_SavedFactEntry",
+      "authorization": "local device user",
+      "inputSchema": "arguments of copyTextToClipboard",
+      "outputSchema": "device side effect only",
+      "tools": [],
+      "visibleUnder": [],
+      "status": "excluded",
+      "exclusion": "device-only",
+      "exclusionReason": "copyTextToClipboard in my_facts_screen.dart writes to this device's clipboard. An assistant has no device; it returns links and text in its tool results and reads the same data through its own tools.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {

@@ -93,14 +93,14 @@ class MultiConnectionBudgetDryRunTest(unittest.TestCase):
         path.write_text("#!/bin/bash\n" + body)
         path.chmod(0o755)
 
-    def jobs(self, available_mib):
+    def jobs(self, available_mib, **env):
         meminfo = self.repo / "meminfo"
         meminfo.write_text(f"MemTotal: 64000000 kB\nMemAvailable: {available_mib * 1024} kB\n")
         result = subprocess.run(
             ["bash", "scripts/run_tests.sh", "--dry-run", "server-affected"],
             cwd=self.repo, text=True, capture_output=True, timeout=30, check=True,
             env={**os.environ, "PATH": f"{self.repo / 'bin'}:{os.environ['PATH']}",
-                 "FIXTURE_MEMINFO": str(meminfo)},
+                 "FIXTURE_MEMINFO": str(meminfo), "TENTURA_TEST_MAX_JOBS": "", **env},
         )
         prefix = "[run-tests] dart test "
         for line in result.stderr.splitlines():
@@ -117,6 +117,11 @@ class MultiConnectionBudgetDryRunTest(unittest.TestCase):
                                 (3 * budget - 1, 2), (3 * budget, 3), (40_000, cap)):
             with self.subTest(mem_available_mib=available):
                 self.assertEqual(self.jobs(available), jobs)
+
+    def test_max_jobs_lowers_the_job_count_and_never_raises_it(self):
+        for limit, available, jobs in (("2", 40_000, 2), ("8", 40_000, 3), ("2", 1500, 1), ("0", 40_000, 3)):
+            with self.subTest(max_jobs=limit, mem_available_mib=available):
+                self.assertEqual(self.jobs(available, TENTURA_TEST_MAX_JOBS=limit), jobs)
 
 
 if __name__ == "__main__":

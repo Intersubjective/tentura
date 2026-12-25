@@ -4,8 +4,62 @@ library;
 import 'package:test/test.dart';
 
 import 'mcp_cooperation_fixture.dart';
+import 'mcp_pg_fixture.dart' show expectMcpScopeDenial;
 
 Future<void> main() => controlTests('personal_alerts', (fixture) {
+  test('statement review digest requires profile.write and changes only '
+      'the signed-in preference in the app and assistant', () async {
+    final c = fixture();
+    final before = await c.appPreferences(
+      'emailDigest: "weekly", locale: "ru", quietHoursStart: 1200, quietHoursEnd: 480',
+    );
+    final reader = await c.asUser(c.owner, 'tentura.read');
+    final writer = await c.asUser(c.owner, 'profile.write');
+    final rows = await c.viewer.rows('notification_preference');
+    expect(rows, isNotEmpty);
+    JsonObject input({required bool enabled}) => {
+      'statement_review_digest': enabled,
+      'operation_id': enabled ? 'reviews-on' : 'reviews-off',
+    };
+    expectMcpScopeDenial(
+      await reader.call(notifications, input(enabled: true)),
+      'profile.write',
+    );
+    expect(await c.viewer.rows('notification_preference'), rows);
+    for (final enabled in [true, false]) {
+      final result = expectApplied(
+        await writer.call(notifications, input(enabled: enabled)),
+      );
+      expect(result['structuredContent'], containsPair('performed_count', 1));
+      final expected = {...before, 'statementReviewDigest': enabled};
+      expect(await c.preferences(), expected);
+      expect((await c.personal())['notifications'], expected);
+    }
+  });
+
+  test('statement review digest refuses non-booleans without applying '
+      'any part of the patch', () async {
+    final c = fixture();
+    expectApplied(
+      await c.write(notifications, {'statement_review_digest': true}),
+    );
+    final before = await c.viewer.rows('notification_preference');
+    expect(before, isNotEmpty);
+    for (final invalid in ['false', 0]) {
+      expectInvalid(
+        await c.write(notifications, {
+          'statement_review_digest': invalid,
+          'locale': 'ru',
+        }),
+      );
+      expect(await c.viewer.rows('notification_preference'), before);
+      expect(
+        (await c.personal())['notifications'],
+        containsPair('statementReviewDigest', true),
+      );
+    }
+  });
+
   test(
     'each preference patch changes only its field in both app and assistant',
     () async {

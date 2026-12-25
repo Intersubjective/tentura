@@ -85,7 +85,7 @@ void main() {
     ('ru', false, 'Выберите человека', 'Здесь появятся профиль и действия'),
   ]) {
     testWidgets(
-      'desktop People opens with remote friends in a 360 px list and a '
+      'desktop People opens with remote friends in a 420 px list and a '
       'localized hint without loading a profile ($language, ${dark ? 'dark' : 'light'})',
       (tester) async {
         final observer = _ProfileCreations();
@@ -108,7 +108,10 @@ void main() {
           expect(_rootPane, findsOneWidget);
           expect(
             tester.getSize(_rootPane).width,
-            closeTo(360, tester.element(_rootPane).tt.tightGap),
+            closeTo(
+              TenturaSpacing.peopleListPaneWidth,
+              tester.element(_rootPane).tt.tightGap,
+            ),
           );
           expect(_rootList, findsOneWidget);
           expect(_in(_rootList, _cards), findsNWidgets(_people.length));

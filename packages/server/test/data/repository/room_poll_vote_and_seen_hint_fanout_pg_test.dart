@@ -180,6 +180,68 @@ INSERT INTO public.beacon_participant (
       );
 
       test(
+        'removing a range rating with score 0 hints the Request author and '
+        'every admitted member',
+        () async {
+          const rangePollId = 'Phintrange01';
+          const rangeVariantId = 'Vhintrange01';
+          await session.writer.execute(
+            'INSERT INTO public.polling '
+            '(id, author_id, question, poll_type, allow_revote) '
+            "VALUES ('$rangePollId', '$authorId', 'Rate it', 'range', true)",
+          );
+          await session.writer.execute(
+            'INSERT INTO public.polling_variant (id, polling_id, description) '
+            "VALUES ('$rangeVariantId', '$rangePollId', 'Monday')",
+          );
+          await session.writer.execute(
+            'INSERT INTO public.beacon_room_message '
+            '(id, beacon_id, author_id, body, linked_polling_id) '
+            "VALUES ('Mhintrange01', '$beaconId', '$authorId', '', "
+            "'$rangePollId')",
+          );
+          Future<void> rate(int score) => pollingActs.upsert(
+            authorId: voterId,
+            pollingId: rangePollId,
+            variantIds: const [rangeVariantId],
+            pollType: 'range',
+            allowRevote: true,
+            score: score,
+          );
+          await rate(4);
+          await recorder.drain(sendBarrier: barrier);
+
+          await rate(0);
+          await recorder.flush(sendBarrier: barrier);
+
+          final recipients = recipientsOf('room_poll');
+          expect(
+            recipients,
+            containsAll(roomMembers),
+            reason:
+                'removing a rating must publish a room_poll removal hint '
+                '(recorded ${recorder.messages})',
+          );
+          expect(recipients, isNot(contains(outsiderId)));
+
+          // A vote update also sends a hint. Check what a member sees when
+          // refreshing the message in response, regardless of the event type.
+          final messages = await room.listMessagesEnriched(
+            beaconId: beaconId,
+            viewerUserId: readerId,
+          );
+          final message = messages.singleWhere(
+            (m) => m['id'] == 'Mhintrange01',
+          );
+          final poll =
+              jsonDecode(message['pollDataJson']! as String)
+                  as Map<String, dynamic>;
+          expect(poll['totalVotes'], 0);
+        },
+        skip: skipReason,
+      );
+
+      test(
         'a read mark hints the Request author and every admitted member',
         () async {
           await recorder.drain(sendBarrier: barrier);

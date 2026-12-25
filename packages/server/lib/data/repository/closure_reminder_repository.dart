@@ -7,7 +7,8 @@ import 'package:tentura_server/domain/port/closure_reminder_sweep_port.dart';
 import '../database/tentura_db.dart';
 
 /// A17: raw-SQL audience selection and outbox writes of the two hourly
-/// reminder sweeps (Arch §9). Keys make both idempotent.
+/// reminder sweeps (Arch §9), idempotent by key, and the automatic archive of
+/// closed Requests.
 @Singleton(as: ClosureReminderSweepPort, order: 1)
 class ClosureReminderRepository implements ClosureReminderSweepPort {
   const ClosureReminderRepository(this._database);
@@ -135,4 +136,27 @@ WHERE b.kind = 0
       ],
     );
   });
+
+  @override
+  Future<int> archiveClosedUpTo(DateTime cutoff) => _database.customUpdate(
+    '''
+INSERT INTO public.beacon_archived (user_id, beacon_id)
+SELECT p.user_id, b.id
+FROM public.beacon b,
+LATERAL (
+  SELECT b.user_id
+  UNION
+  SELECT h.user_id FROM public.beacon_help_offer h
+  WHERE h.beacon_id = b.id AND h.status = 0
+) p
+WHERE b.kind = 0
+  AND b.status = ${BeaconStatus.closed.smallintValue}
+  AND b.status_changed_at <= \$1::timestamptz
+  AND NOT EXISTS (
+    SELECT 1 FROM public.beacon_auto_archive_exemption e
+    WHERE e.user_id = p.user_id AND e.beacon_id = b.id)
+ON CONFLICT DO NOTHING
+''',
+    variables: [Variable<String>(cutoff.toUtc().toIso8601String())],
+  );
 }

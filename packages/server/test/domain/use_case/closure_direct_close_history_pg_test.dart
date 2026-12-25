@@ -198,7 +198,8 @@ WHERE o.beacon_id = '$_beacon'
     );
 
     final receipts = await rows('''
-SELECT account_id, requires_action, cleared_at IS NULL, settlement_kind
+SELECT account_id, source_event_key, requires_action, cleared_at IS NULL,
+       settlement_kind
 FROM public.notification_outbox
 WHERE beacon_id = '$_beacon'
   AND source_event_key LIKE 'closure_finalized:%' ORDER BY account_id
@@ -206,9 +207,16 @@ WHERE beacon_id = '$_beacon'
     expect(
       receipts,
       unorderedEquals([
-        for (final id in [_author, ..._helpers.take(2)])
-          [id, false, true, null],
+        for (final id in _helpers.take(2))
+          [
+            id,
+            'closure_finalized:$_beacon:${epoch.epoch}:$id',
+            false,
+            true,
+            null,
+          ],
       ]),
+      reason: 'The author closed the Request, so only the helpers are told',
     );
     expect(
       await rows('''
@@ -574,17 +582,32 @@ WHERE source_beacon_id = '$_beacon'
       }
     }
 
-    test('for the author of a Request nobody offered to help with', () async {
+    // The author closed it, so the closure is not news to them.
+    Future<void> expectOnlyTold(List<String> accounts) async {
+      await expectNewClosureFor(accounts);
+      expect(
+        await rows('''
+SELECT account_id FROM public.notification_outbox
+WHERE beacon_id = '$_beacon'
+  AND source_event_key LIKE 'closure_finalized:%'
+'''),
+        unorderedEquals([
+          for (final id in accounts) [id],
+        ]),
+      );
+    }
+
+    test('for nobody when no one offered to help', () async {
       await close.close(authorId: _author, beaconId: _beacon);
-      await expectNewClosureFor([_author]);
+      await expectOnlyTold([]);
     }, skip: skipReason);
 
     test(
-      'for the author and a helper whose active offer was never answered',
+      'for a helper whose active offer was never answered, not the author',
       () async {
         await offerWithoutAnswer(_helpers[0]);
         await close.close(authorId: _author, beaconId: _beacon);
-        await expectNewClosureFor([_author, _helpers[0]]);
+        await expectOnlyTold([_helpers[0]]);
       },
       skip: skipReason,
     );
@@ -595,7 +618,7 @@ WHERE source_beacon_id = '$_beacon'
         await admitHelpers(2);
         await offerWithoutAnswer(_helpers[2]);
         await close.close(authorId: _author, beaconId: _beacon);
-        await expectNewClosureFor([_author, ..._helpers]);
+        await expectOnlyTold(_helpers);
       },
       skip: skipReason,
     );

@@ -31,6 +31,7 @@ final class MutationNotificationPreferences extends GqlNodeBase {
           _clearQuietHours.fieldNullable,
           _tzOffsetMinutes.fieldNullable,
           _emailDigest.fieldNullable,
+          _statementReviewDigest.fieldNullable,
           _snoozeUntil.fieldNullable,
           _clearSnooze.fieldNullable,
           _lockScreenSafe.fieldNullable,
@@ -48,6 +49,7 @@ final class MutationNotificationPreferences extends GqlNodeBase {
             clearQuietHours: _clearQuietHours.fromArgs(args) ?? false,
             tzOffsetMinutes: _tzOffsetMinutes.fromArgs(args),
             emailDigest: _emailDigest.fromArgs(args),
+            statementReviewDigest: _statementReviewDigest.fromArgs(args),
             snoozeUntil: _snoozeUntil.fromArgs(args),
             clearSnooze: _clearSnooze.fromArgs(args) ?? false,
             lockScreenSafe: _lockScreenSafe.fromArgs(args),
@@ -106,6 +108,9 @@ final class MutationNotificationPreferences extends GqlNodeBase {
   static final _clearQuietHours = InputFieldBool(fieldName: 'clearQuietHours');
   static final _tzOffsetMinutes = InputFieldInt(fieldName: 'tzOffsetMinutes');
   static final _emailDigest = InputFieldString(fieldName: 'emailDigest');
+  static final _statementReviewDigest = InputFieldBool(
+    fieldName: 'statementReviewDigest',
+  );
   static final _snoozeUntil = InputFieldDatetime(fieldName: 'snoozeUntil');
   static final _clearSnooze = InputFieldBool(fieldName: 'clearSnooze');
   static final _lockScreenSafe = InputFieldBool(fieldName: 'lockScreenSafe');

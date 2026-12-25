@@ -201,12 +201,7 @@ class PersonTagChip extends StatelessWidget {
       child: labelRow,
     );
     Widget actionTarget(Widget child) => ConstrainedBox(
-      constraints: compact
-          ? BoxConstraints(
-              minWidth: kMinInteractiveDimension,
-              minHeight: tt.tagHeight,
-            )
-          : TenturaSpacing.interactiveMinConstraints,
+      constraints: TenturaSpacing.interactiveMinConstraints,
       child: Center(widthFactor: 1, heightFactor: 1, child: child),
     );
     final row = Row(
@@ -250,26 +245,38 @@ class PersonTagChip extends StatelessWidget {
           ),
       ],
     );
-    Widget chip = DecoratedBox(
-      decoration: BoxDecoration(
-        color: fieldSwatch?.container ?? (isDark ? tt.chipInCard : tt.inset),
-        borderRadius: BorderRadius.circular(TenturaRadii.tag),
-        border: selected
-            ? Border.all(color: scheme.primary, width: 2)
-            : isDark && fieldSwatch == null
-            ? Border.all(color: tt.chipInCardBorder)
-            : null,
-      ),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(minHeight: tt.tagHeight),
-        child: Padding(
-          padding: compact
-              ? EdgeInsets.symmetric(horizontal: tt.tightGap * 2)
-              : _chipPadding(tt),
-          child: row,
-        ),
+    final decoration = BoxDecoration(
+      color: fieldSwatch?.container ?? (isDark ? tt.chipInCard : tt.inset),
+      borderRadius: BorderRadius.circular(TenturaRadii.tag),
+      border: selected
+          ? Border.all(color: scheme.primary, width: 2)
+          : isDark && fieldSwatch == null
+          ? Border.all(color: tt.chipInCardBorder)
+          : null,
+    );
+    final content = ConstrainedBox(
+      constraints: BoxConstraints(minHeight: tt.tagHeight),
+      child: Padding(
+        padding: compact
+            ? EdgeInsets.symmetric(horizontal: tt.tightGap * 2)
+            : _chipPadding(tt),
+        child: row,
       ),
     );
+    // A compact chip with actions keeps its short painted look while the
+    // whole 48 dp height stays inside the chip, so it is hit-tested.
+    Widget chip = compact && (onRemove != null || onKeep != null)
+        ? Stack(
+            children: [
+              Positioned.fill(
+                top: (kMinInteractiveDimension - tt.tagHeight) / 2,
+                bottom: (kMinInteractiveDimension - tt.tagHeight) / 2,
+                child: DecoratedBox(decoration: decoration),
+              ),
+              content,
+            ],
+          )
+        : DecoratedBox(decoration: decoration, child: content);
     if (maxWidth != null) {
       chip = ConstrainedBox(
         constraints: BoxConstraints(maxWidth: maxWidth),

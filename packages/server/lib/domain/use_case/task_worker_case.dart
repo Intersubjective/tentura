@@ -12,6 +12,7 @@ import 'package:tentura_server/domain/port/agent_auth_repository_port.dart';
 import 'package:tentura_server/domain/port/image_object_gc_port.dart';
 import 'package:tentura_server/domain/port/image_repository_port.dart';
 import 'package:tentura_server/domain/port/capability_cell_port.dart';
+import 'package:tentura_server/domain/port/closure_reminder_sweep_port.dart';
 import 'package:tentura_server/domain/port/notification_outbox_repository_port.dart';
 import 'package:tentura_server/domain/port/oauth_rate_limiter_port.dart';
 import 'package:tentura_server/domain/port/phantom_repository_port.dart';
@@ -81,7 +82,8 @@ final class TaskWorkerCase extends UseCaseBase {
     PlanStepSweepCase planStepSweep,
     PostExpirySweepCase postExpirySweep,
     PostExpiryWarningSweepCase postExpiryWarningSweep,
-    AttentionCaptureSettlementCase attentionCaptureSettlement, {
+    AttentionCaptureSettlementCase attentionCaptureSettlement,
+    ClosureReminderSweepPort closureSweeps, {
     StatementModerationPort? statementModeration,
     StatementReviewDeliveryPort? statementReviewDelivery,
     PhantomRepositoryPort? phantomRepository,
@@ -122,6 +124,7 @@ final class TaskWorkerCase extends UseCaseBase {
       postExpirySweep: postExpirySweep,
       postExpiryWarningSweep: postExpiryWarningSweep,
       attentionCaptureSettlement: attentionCaptureSettlement,
+      closureSweeps: closureSweeps,
       statementModeration: statementModeration,
       statementReviewDelivery: statementReviewDelivery,
       phantomRepository: phantomRepository,
@@ -167,6 +170,7 @@ final class TaskWorkerCase extends UseCaseBase {
     this._postExpirySweep,
     this._postExpiryWarningSweep,
     this._attentionCaptureSettlement,
+    this._closureSweeps,
     this._statementModeration,
     this._statementReviewDelivery,
     this._phantomRepository,
@@ -210,6 +214,7 @@ final class TaskWorkerCase extends UseCaseBase {
   final PostExpirySweepCase? _postExpirySweep;
   final PostExpiryWarningSweepCase? _postExpiryWarningSweep;
   final AttentionCaptureSettlementCase? _attentionCaptureSettlement;
+  final ClosureReminderSweepPort? _closureSweeps;
   final StatementModerationPort? _statementModeration;
   final StatementReviewDeliveryPort? _statementReviewDelivery;
   final PhantomRepositoryPort? _phantomRepository;
@@ -288,6 +293,13 @@ final class TaskWorkerCase extends UseCaseBase {
     _Job(
       const Duration(minutes: 1),
       (_) => _attentionCaptureSettlement?.runDue(),
+    ),
+    // A Request closed for seven days moves to its participants' Archived.
+    _Job(
+      const Duration(hours: 1),
+      (now) => _closureSweeps?.archiveClosedUpTo(
+        now.subtract(const Duration(days: 7)),
+      ),
     ),
     // Weekly nudge to the author of a stale open request.
     _Job(

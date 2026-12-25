@@ -56,7 +56,7 @@ Future<void> main() async {
   });
 
   test('RSS growth guard rejects the limit regardless of baseline', () {
-    const limit = 64 * 1024 * 1024;
+    const limit = _maxRssGrowth;
     for (final baseline in [0, 256 * 1024 * 1024]) {
       _expectBoundedRssGrowth(baseline, baseline + limit - 1);
       for (final growth in [limit, 2 * limit]) {
@@ -195,8 +195,8 @@ Future<void> main() async {
         authWarmup.stop();
         final held = await harness.holdMainSlots();
         final tickets = <_Ticket>[];
-        const offered = 512;
         const payloadBytes = 256 * 1024;
+        const offered = _burstBytes ~/ payloadBytes;
         final baselineRss = ProcessInfo.currentRss;
         var peakRss = baselineRss;
         var executedMutations = 0;
@@ -747,12 +747,17 @@ final class _EmptyProfiles implements UserProfileBatchLookup {
   }) async => {};
 }
 
+// Payloads already released but not yet collected can add about 120 MiB. The
+// burst is large enough that half of it stays clear of that.
+const _burstBytes = 512 * 1024 * 1024;
+const _maxRssGrowth = _burstBytes ~/ 2;
+
 void _expectBoundedRssGrowth(int baselineRss, int peakRss) {
   expect(
     peakRss - baselineRss,
-    lessThan(64 * 1024 * 1024),
+    lessThan(_maxRssGrowth),
     reason:
-        'A bounded queue must not retain the full 128 MiB burst '
+        'A bounded queue must not retain the full 512 MiB burst '
         'of request payloads. The allowance includes VM overhead.',
   );
 }

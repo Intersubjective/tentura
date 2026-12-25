@@ -25,6 +25,7 @@ abstract class NotificationPreferencesEntity
     int? quietHoursEndMinute,
     @Default(0) int tzOffsetMinutes,
     @Default(DigestCadence.daily) DigestCadence emailDigest,
+    @Default(false) bool statementReviewDigest,
 
     /// Global snooze: suppress all push/email until this instant.
     DateTime? snoozeUntil,

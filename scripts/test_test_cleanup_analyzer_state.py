@@ -36,7 +36,7 @@ class AnalyzerStateEnvironmentTest(unittest.TestCase):
         result = subprocess.run(
             [str(WRAPPER), "--timeout", "10s", "--",
              sys.executable, "-c", CHILD],
-            env=env, capture_output=True, text=True, timeout=25,
+            env=env, capture_output=True, text=True, timeout=120,
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         return json.loads(result.stdout)

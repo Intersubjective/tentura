@@ -7,6 +7,7 @@ typedef PageTitleBuilder =
       required String title,
       String? subtitle,
       Widget? trailing,
+      String? reservedSubtitle,
     });
 
 const _title = 'Requests';
@@ -35,6 +36,7 @@ void registerPageTitleTests({
               title: _title,
               subtitle: _subtitle,
               trailing: const Icon(Icons.info_outline, key: _trailingKey),
+              reservedSubtitle: null,
             ) ??
             const SizedBox.shrink(),
       );
@@ -102,7 +104,8 @@ void registerPageTitleTests({
       final title = find.text(_title);
       await _pumpTitle(
         tester,
-        box?.call(title: _title) ?? const SizedBox.shrink(),
+        box?.call(title: _title, reservedSubtitle: null) ??
+            const SizedBox.shrink(),
       );
       final boxStyles = tester
           .widgetList<Text>(title)

@@ -51,7 +51,7 @@ void expectInvalid(http.Response response) {
 
 const notificationFields = '''
   accountId pushCategories emailCategories mutedInAppEventClasses
-  quietHoursStart quietHoursEnd tzOffsetMinutes emailDigest snoozeUntil
+  quietHoursStart quietHoursEnd tzOffsetMinutes emailDigest statementReviewDigest snoozeUntil
   lockScreenSafe locale
 ''';
 

@@ -16,6 +16,7 @@ import 'package:tentura_server/api/controllers/graphql/query/query_constellation
 import 'package:tentura_server/api/controllers/graphql_controller.dart';
 import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/consts/constellation_consts.dart';
+import 'package:tentura_server/domain/entity/constellation_anchor_projection.dart';
 import 'package:tentura_server/domain/entity/constellation_field.dart';
 import 'package:tentura_server/domain/entity/jwt_entity.dart';
 import 'package:tentura_server/domain/use_case/constellation_field_case.dart';
@@ -356,8 +357,8 @@ Future<void> main() async {
     );
 
     group('Shared Field entries', () {
-      // Run the real resolver and wire mapper so every case can inspect the
-      // snapshot even while the new GraphQL fields are pending.
+      // Run the real resolver and wire mapper so every case inspects the
+      // complete snapshot, not just a selected field.
       Future<Map<String, Object?>> readField({
         required List<String> visiblePeers,
         String viewer = _owner,
@@ -375,65 +376,110 @@ Future<void> main() async {
             as Map<String, Object?>;
       }
 
-      test('show the name and attribution with no private details', () async {
-        final id = await fixture.addPhantom(
-          owner: _other,
-          name: 'Anna K',
-          emoji: '🌻',
-        );
-        await fixture.addTag('Neighbours', id, owner: _other);
-        await fixture.addPrivateAvatar(_other, id, 'private/anna.webp');
-        await fixture.addPrivateNoteAndPhone(_other, id);
+      Matcher onlyEntries(Iterable<String> ids) => unorderedEquals([
+        for (final id in ids) containsPair('id', id),
+      ]);
 
-        final snapshot = await readField(visiblePeers: [_other]);
-        expect(snapshot['foreignPhantoms'], [_sharedAnna(id)]);
-      });
-
-      test('can be selected in a GraphQL Field query', () async {
-        final id = await fixture.addPhantom(owner: _other, name: 'Anna K');
-        await fixture.cacheVisiblePeers(_owner, [_other]);
-
-        expect(
-          await graphqlOperation(
-            '''
-query {
-  constellationField {
+      // The V2 enum has no people projection: only the server's own readers
+      // (MCP, Arranging) use it, so read that one through the use case.
+      for (final projection in [
+        ConstellationProjection.full,
+        ConstellationProjection.people,
+      ]) {
+        test(
+          'a ${projection.name} read returns a visible owner without their entries',
+          () async {
+            const name = 'Anna K.';
+            final id = await fixture.addPhantom(
+              owner: _other,
+              name: name,
+              emoji: '🌻',
+            );
+            final tag = await fixture.addTag('Neighbours', id, owner: _other);
+            await fixture.addPrivateAvatar(_other, id, 'private/anna.webp');
+            await fixture.addPrivateNoteAndPhone(_other, id);
+            final own = await fixture.addPhantom();
+            await fixture.cacheVisiblePeers(_owner, [_other]);
+            await fixture.cacheVisiblePeers(_other, [_owner]);
+            const query = '''
+{
+  constellationField(projection: FULL) {
+    peers { id displayName }
+    phantoms { id displayName emoji ownTagIds emails phones }
     foreignPhantoms {
       id
       displayName
-      attribution {
-        visibleOwners { id displayName }
-        otherOwnerCount
-      }
+      attribution { visibleOwners { id displayName } otherOwnerCount }
     }
+    ties { id fromId toId kind }
   }
 }
-''',
-            'constellationField',
-            const {},
-          ),
-          {
-            'foreignPhantoms': [_sharedAnna(id)],
+''';
+            Future<Map<String, Object?>> read(String actor) async {
+              if (projection == ConstellationProjection.people) {
+                return constellationFieldToGqlMap(
+                  await getIt<ConstellationFieldCase>().readSnapshot(
+                    viewerId: actor,
+                    context: kConstellationContext,
+                    params: (
+                      filters: ConstellationFieldMembershipFilters.defaults,
+                      projection: projection,
+                    ),
+                  ),
+                );
+              }
+              final reply = await graphqlReply(query, const {}, actor: actor);
+              expect(reply['errors'], isNull, reason: jsonEncode(reply));
+              return (reply['data']! as Map)['constellationField']!
+                  as Map<String, Object?>;
+            }
+
+            final mine = await read(_owner);
+            final theirs = await read(_other);
+
+            expect(theirs['phantoms'], [
+              allOf(
+                containsPair('id', id),
+                containsPair('displayName', name),
+                containsPair('emoji', '🌻'),
+                containsPair('ownTagIds', [tag]),
+                containsPair('emails', isEmpty),
+                containsPair('phones', ['+12025550123']),
+              ),
+            ]);
+            expect(mine['peers'], [
+              allOf(
+                containsPair('id', _other),
+                containsPair('displayName', _otherName),
+              ),
+            ]);
+            expect(mine['phantoms'], onlyEntries([own]));
+            expect(mine['foreignPhantoms'], isEmpty);
+            expect(mine['ties'], isEmpty);
+            final wire = jsonEncode(mine, toEncodable: (value) => '$value');
+            expect(wire, isNot(contains(id)));
+            expect(wire, isNot(contains(name)));
           },
         );
-      });
+      }
 
-      test('appear only while their owner is visible', () async {
-        final id = await fixture.addPhantom(owner: _other);
+      test('stay hidden whether or not their owner is visible', () async {
+        await fixture.addPhantom(owner: _other);
 
         final withoutOwner = await readField(visiblePeers: []);
         final withOwner = await readField(visiblePeers: [_other]);
 
-        expect(withOwner['foreignPhantoms'], [containsPair('id', id)]);
+        expect(_peerIds(withOwner), [_other]);
+        expect(withOwner['foreignPhantoms'], isEmpty);
         expect(withoutOwner['foreignPhantoms'], isEmpty);
       });
 
       for (final (label, blocker, blocked) in [
-        ('the viewer has blocked the owner', _owner, _other),
-        ('the owner has blocked the viewer', _other, _owner),
+        ('the viewer blocks the owner', _owner, _other),
+        ('the owner blocks the viewer', _other, _owner),
       ]) {
-        test('disappear when $label', () async {
-          final id = await fixture.addPhantom(owner: _other);
+        test('stay hidden before and after $label', () async {
+          await fixture.addPhantom(owner: _other);
           final before = await readField(visiblePeers: [_other]);
 
           await fixture.addBlock(blocker: blocker, blocked: blocked);
@@ -442,45 +488,29 @@ query {
 
           expect(
             [before['foreignPhantoms'], after['foreignPhantoms']],
-            [
-              [containsPair('id', id)],
-              isEmpty,
-            ],
+            [isEmpty, isEmpty],
           );
         });
       }
 
-      test('stay visible to other viewers after a personal hide', () async {
+      test('stay with their owner even after a viewer’s stored hide', () async {
         final hidden = await fixture.addPhantom(owner: _other);
         final kept = await fixture.addPhantom(owner: _other);
-        final both = unorderedEquals([
-          containsPair('id', hidden),
-          containsPair('id', kept),
-        ]);
-        const visibleOwners = [_other];
-        final viewerBefore = await readField(visiblePeers: visibleOwners);
-        final otherBefore = await readField(
-          viewer: _anotherViewer,
-          visiblePeers: visibleOwners,
-        );
-        expect(await fixture.visiblePeerIds(_anotherViewer), visibleOwners);
-        expect(viewerBefore['foreignPhantoms'], both);
-        expect(otherBefore['foreignPhantoms'], both);
-
         await fixture.hidePhantom(viewer: _owner, phantom: hidden);
-        final viewerSnapshot = await readField(visiblePeers: visibleOwners);
-        final otherSnapshot = await readField(
-          viewer: _anotherViewer,
-          visiblePeers: visibleOwners,
-        );
 
-        final remaining = viewerSnapshot['foreignPhantoms'];
-        expect(remaining, hasLength(1));
-        expect(remaining, [containsPair('id', kept)]);
-        expect(otherSnapshot['foreignPhantoms'], both);
+        for (final viewer in [_owner, _anotherViewer]) {
+          final snapshot = await readField(
+            viewer: viewer,
+            visiblePeers: [_other],
+          );
+          expect(_peerIds(snapshot), [_other], reason: viewer);
+          expect(snapshot['foreignPhantoms'], isEmpty, reason: viewer);
+        }
+        final owners = await readField(viewer: _other, visiblePeers: [_owner]);
+        expect(owners['phantoms'], onlyEntries([hidden, kept]));
       });
 
-      test('show active entries and omit entries linked to accounts', () async {
+      test('stay hidden both while active and once linked', () async {
         final active = await fixture.addPhantom(owner: _other);
         final merged = await fixture.addPhantom(owner: _other);
         await fixture.linkPhantom(
@@ -489,17 +519,19 @@ query {
           person: _anotherViewer,
         );
 
-        expect((await readField(visiblePeers: [_other]))['foreignPhantoms'], [
-          containsPair('id', active),
-        ]);
+        final snapshot = await readField(visiblePeers: [_other]);
+        final owners = await readField(viewer: _other, visiblePeers: [_owner]);
+
+        expect(snapshot['foreignPhantoms'], isEmpty);
+        expect(owners['phantoms'], onlyEntries([active]));
       });
 
-      test('keep the viewer’s own entries in their private list', () async {
+      test('do not affect the viewer’s own private list', () async {
         final own = await fixture.addPhantom(emoji: '🌻');
         final ownTag = await fixture.addTag('Friends', own);
         const avatar = 'private/own.webp';
         await fixture.addPrivateAvatar(_owner, own, avatar);
-        final foreign = await fixture.addPhantom(owner: _other);
+        await fixture.addPhantom(owner: _other);
 
         final snapshot = await readField(visiblePeers: [_other]);
 
@@ -512,33 +544,31 @@ query {
             containsPair('privateAvatarObjectKey', avatar),
           ),
         ]);
-        expect(snapshot['foreignPhantoms'], [containsPair('id', foreign)]);
+        expect(snapshot['foreignPhantoms'], isEmpty);
+      });
+
+      test('stay hidden however many the owner has', () async {
+        final entries = await fixture.addPhantoms(
+          55,
+          owner: _other,
+          creationStepSeconds: 1,
+        );
+
+        final snapshot = await readField(visiblePeers: [_other]);
+        final owners = await readField(viewer: _other, visiblePeers: [_owner]);
+
+        expect(snapshot['foreignPhantoms'], isEmpty);
+        expect(owners['phantoms'], onlyEntries(entries));
       });
 
       test(
-        'return the 50 newest visible entries in newest-first order',
-        () async {
-          final oldestFirst = await fixture.addPhantoms(
-            55,
-            owner: _other,
-            creationStepSeconds: 1,
-          );
-
-          expect((await readField(visiblePeers: [_other]))['foreignPhantoms'], [
-            for (final id in oldestFirst.reversed.take(50))
-              containsPair('id', id),
-          ]);
-        },
-      );
-
-      test(
-        'leave the same peer slots available with a full shared list',
+        'leave the viewer’s peer slots and own entries unchanged',
         () async {
           final visible = [_other, ...await fixture.addPeerCandidates()];
           final withoutOwn = await readField(visiblePeers: visible);
           final own = await fixture.addPhantoms(2);
           final before = await readField(visiblePeers: visible);
-          final foreign = await fixture.addPhantoms(50, owner: _other);
+          await fixture.addPhantoms(50, owner: _other);
           final after = await readField(visiblePeers: visible);
           final peerBudgetWithOwnEntries = 400 - own.length;
           final beforePeerIds = _peerIds(before);
@@ -552,34 +582,15 @@ query {
           expect(beforePeerIds, everyElement(isIn(visible)));
           expect(afterPeerIds, hasLength(peerBudgetWithOwnEntries));
           expect(afterPeerIds, unorderedEquals(beforePeerIds));
-          final ownEntries = unorderedEquals([
-            for (final id in own) containsPair('id', id),
-          ]);
-          expect(before['phantoms'], ownEntries);
-          expect(after['phantoms'], ownEntries);
-          expect(
-            after['foreignPhantoms'],
-            unorderedEquals([
-              for (final id in foreign) containsPair('id', id),
-            ]),
-          );
+          expect(before['phantoms'], onlyEntries(own));
+          expect(after['phantoms'], onlyEntries(own));
           expect(before['foreignPhantoms'], isEmpty);
+          expect(after['foreignPhantoms'], isEmpty);
         },
       );
     });
   }, skip: skip);
 }
-
-Map<String, Object?> _sharedAnna(String id) => {
-  'id': id,
-  'displayName': 'Anna K',
-  'attribution': {
-    'visibleOwners': [
-      {'id': _other, 'displayName': _otherName},
-    ],
-    'otherOwnerCount': 0,
-  },
-};
 
 List<Object?> _peerIds(Map<String, Object?> snapshot) => [
   for (final peer in snapshot['peers']! as List<Map<String, Object?>>)
