@@ -10230,8 +10230,6 @@
       }
     }
   },
-  "beaconRoomPollAgainst": "against",
-  "beaconRoomPollStronglyFor": "strongly for",
   "beaconRoomPollRatingSegment": "{option}, {score} of 5",
   "@beaconRoomPollRatingSegment": {
     "placeholders": {

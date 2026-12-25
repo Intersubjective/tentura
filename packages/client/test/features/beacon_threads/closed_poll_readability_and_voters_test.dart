@@ -11,7 +11,7 @@ import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
-import 'support/poll_rating_bar.dart';
+import 'support/poll_result_row.dart';
 import 'support/room_body_harness.dart';
 
 const _viewer = Profile(id: 'viewer', displayName: 'Viewer');
@@ -115,13 +115,9 @@ Future<void> _pumpPoll(
   expect(find.byType(RoomPollCard), findsOneWidget);
 }
 
-void _expectResultBars(PollType type) {
-  if (type == PollType.range) {
-    expect(ratingBar('sunday'), findsOneWidget);
-    expect(ratingBar('saturday'), findsOneWidget);
-    expect(find.byType(LinearProgressIndicator), findsNothing);
-  } else {
-    expect(find.byType(LinearProgressIndicator), findsNWidgets(2));
+Future<void> _expectResultBars(WidgetTester tester) async {
+  for (final label in ['Sunday', 'Saturday']) {
+    expect(await readResultBar(tester, label), isNotNull, reason: label);
   }
 }
 
@@ -137,27 +133,23 @@ Color? _textColor(WidgetTester tester, String label) {
   ).style.merge(text.style).color;
 }
 
-Decoration? _rowDecoration(WidgetTester tester, String label) {
-  Container? rowContainer;
+/// Backgrounds of the boxes a row sits in, inside the card.
+List<Decoration?> _rowDecorations(WidgetTester tester, String label) {
+  final decorations = <Decoration?>[];
   tester.element(find.text(label)).visitAncestorElements((element) {
+    if (element.widget is RoomPollCard) return false;
     if (element.widget case final Container container) {
-      rowContainer = container;
-      return false;
+      decorations.add(container.decoration);
     }
     return true;
   });
-  expect(rowContainer, isNotNull);
-  return rowContainer!.decoration;
+  return decorations;
 }
 
-Color? _rowIconColor(WidgetTester tester, String label) {
-  final row = find
-      .ancestor(of: find.text(label), matching: find.byType(Row))
-      .first;
-  final icons = find.descendant(of: row, matching: find.byType(Icon));
-  expect(icons, findsOneWidget);
-  return tester.widget<Icon>(icons).color;
-}
+List<Color?> _checkColors(WidgetTester tester) => [
+  for (final icon in iconsInRow(tester, const ['Sunday', 'Saturday'], 'Sunday'))
+    icon.color,
+];
 
 void main() {
   for (final inRoom in [false, true]) {
@@ -174,16 +166,17 @@ void main() {
               tester,
               inRoom: inRoom,
               closed: false,
+              voted: true,
               locale: locale,
               size: size,
             );
-            // An open author sees secondary result labels before voting.
             final openColors = {
               for (final label in labels) label: _textColor(tester, label),
             };
             await _pumpPoll(
               tester,
               inRoom: inRoom,
+              voted: true,
               locale: locale,
               size: size,
             );
@@ -201,8 +194,8 @@ void main() {
 
       for (final pollType in PollType.values) {
         testWidgets(
-          '${pollType.name} results retain selected and unselected row '
-          'backgrounds, readable icons and result bars after closing',
+          '${pollType.name} results retain row backgrounds, the own-choice '
+          'check and result bars after closing',
           (tester) async {
             await _pumpPoll(
               tester,
@@ -213,18 +206,16 @@ void main() {
             );
             // This baseline is genuinely open and voted, with voting enabled.
             expect(find.textContaining('Poll closed'), findsNothing);
-            _expectResultBars(pollType);
+            await _expectResultBars(tester);
+            const options = ['Sunday', 'Saturday'];
             final openDecorations = {
-              for (final label in ['Sunday', 'Saturday'])
-                label: _rowDecoration(tester, label),
+              for (final label in options)
+                label: _rowDecorations(tester, label),
             };
-            final openIcons = {
-              for (final label in ['Sunday', 'Saturday'])
-                label: _rowIconColor(tester, label),
-            };
+            final openChecks = _checkColors(tester);
             final resultLabels = [
               if (pollType == PollType.range) ...[
-                '4.0/5',
+                '4.0',
                 '—',
               ] else ...[
                 '100%',
@@ -232,8 +223,7 @@ void main() {
               ],
               '(1)',
               '(0)',
-              'Sunday',
-              'Saturday',
+              ...options,
             ];
             final openText = {
               for (final label in resultLabels)
@@ -245,39 +235,18 @@ void main() {
               voted: true,
               pollType: pollType,
             );
-            _expectResultBars(pollType);
+            await _expectResultBars(tester);
             expect({
               for (final label in resultLabels)
                 label: _textColor(tester, label),
             }, openText);
-
-            final cs = Theme.of(
-              tester.element(find.byType(RoomPollCard)),
-            ).colorScheme;
-            final rowStyles = <String, Object?>{};
-            for (final label in ['Sunday', 'Saturday']) {
-              final row = find
-                  .ancestor(
-                    of: find.text(label),
-                    matching: find.byType(Row),
-                  )
-                  .first;
-              final icons = find.descendant(
-                of: row,
-                matching: find.byType(Icon),
-              );
-              expect(icons, findsOneWidget);
-              rowStyles['$label icon'] = tester.widget<Icon>(icons).color;
-              rowStyles['$label decoration'] = _rowDecoration(tester, label);
-            }
-            expect(rowStyles, {
-              'Sunday icon': openIcons['Sunday'],
-              'Sunday decoration': openDecorations['Sunday'],
-              'Saturday icon': openIcons['Saturday'],
-              'Saturday decoration': openDecorations['Saturday'],
-            });
-            // Equality alone cannot detect shared faint styling in both states.
-            expect(_rowIconColor(tester, 'Saturday'), cs.onSurfaceVariant);
+            expect({
+              for (final label in options)
+                label: _rowDecorations(tester, label),
+            }, openDecorations);
+            expect(checksInRow(tester, options, 'Sunday'), 1);
+            expect(checksInRow(tester, options, 'Saturday'), 0);
+            expect(_checkColors(tester), openChecks);
           },
         );
       }
@@ -300,13 +269,23 @@ void main() {
               );
               final context = tester.element(find.byType(RoomPollCard));
               final l10n = L10n.of(context)!;
-              final countLabel = l10n.beaconRoomPollVotesCount(1);
+              final countLabel = l10n.beaconRoomPollClosedVotesCount(1);
               final semantics = tester.ensureSemantics();
               try {
                 final count = anonymous
-                    ? find.text(l10n.beaconRoomPollClosedVotesCount(1))
+                    ? find.text(countLabel)
                     : find.bySemanticsLabel(countLabel);
                 expect(count, findsOneWidget);
+                expect(
+                  tester.getRect(count).top,
+                  greaterThan(tester.getRect(find.text('Saturday')).bottom),
+                  reason: 'The total stands under the list.',
+                );
+                expect(
+                  find.textContaining(l10n.beaconRoomPollVotesCount(1)),
+                  findsOneWidget,
+                  reason: 'There is no second total.',
+                );
                 expect(
                   tester
                       .getSemantics(count)
