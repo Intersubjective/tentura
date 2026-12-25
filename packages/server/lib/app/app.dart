@@ -7,20 +7,24 @@ import 'package:tentura_server/env.dart';
 import 'package:tentura_server/data/database/contact_match_storage.dart';
 import 'package:tentura_server/data/database/field_content_backfill.dart';
 import 'package:tentura_server/data/database/migration/_migrations.dart';
+import 'package:tentura_server/data/service/native_query_encoder.dart';
 import 'package:tentura_server/domain/use_case/attention_cutover_case.dart';
 import 'package:tentura_server/domain/use_case/trust_cutover_case.dart';
 
 import 'di.dart';
 import 'worker.dart';
+import 'workers/encoder_worker.dart';
 
 class App {
   ///
   /// Run App with given environment
-  /// Default [Env.prod]
   ///
-  Future<void> run([Env? env]) async {
-    env ??= Env.prod();
-
+  /// [loadQueryEncoder] replaces the native encoder in the encoder isolate.
+  ///
+  Future<void> run(
+    Env env, {
+    LoadQueryEncoder loadQueryEncoder = NativeQueryEncoder.load,
+  }) async {
     final connection = await Connection.open(
       env.pgEndpoint,
       settings: env.pgEndpointSettings,
@@ -53,15 +57,24 @@ class App {
       await connection.close();
     }
 
+    final encoder = env.semanticSearchEnabled
+        ? await EncoderWorker.spawn(env: env, load: loadQueryEncoder)
+        : null;
     final workers = await Future.wait([
-      Worker.spawnTaskWorker(env: env),
+      Worker.spawnTaskWorker(env: env, encoder: encoder?.requests),
       for (var i = 0; i < env.isolatesCount; i += 1)
-        Worker.spawnWebWorker(env: env, debugName: 'Worker #$i'),
+        Worker.spawnWebWorker(
+          env: env,
+          encoder: encoder?.requests,
+          debugName: 'Worker #$i',
+        ),
     ]);
 
     await _stopSignal();
 
-    await Future.wait(workers.map((e) => e.close()));
+    // The encoder first: it answers the queries that workers still wait for.
+    await Future.wait([?encoder?.stop(), ...workers.map((e) => e.close())]);
+    encoder?.close();
   }
 
   ///

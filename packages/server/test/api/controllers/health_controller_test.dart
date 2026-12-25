@@ -5,13 +5,15 @@
 // Contract pinned here:
 //  * `MeritrankStatusPort.status()` returns a `MeritrankStatus` with the walks
 //    cache size, the number of active readers, and snapshot bytes used / budget.
-//  * `HealthController(env, statusPort).handler` answers 200 with JSON
+//  * `HealthController(env, statusPort, semanticStatusPort).handler` answers 200 with JSON
 //    `{"status": "ok", "meritrank": {...}}`. The `meritrank` object has
 //    `available`, `walksCacheSize`, `activeReaders`, `walksCacheOverCapacity`
 //    (readers > cache size), `snapshotBytes`, `snapshotBudgetBytes` and
 //    `snapshotPressure` (snapshot bytes at or over the budget).
 //  * An unreachable MeritRank never turns `/health` into an error: the route
 //    still answers 200 with `"available": false`.
+//  * `semantic.state` next to it says whether search by meaning can encode.
+//    It never changes the status, `"status": "ok"` or the MeritRank object.
 //  * `RootRouter` serves `/health` through that controller.
 
 @Tags(['repo-files'])
@@ -27,6 +29,7 @@ import 'package:test/test.dart';
 import 'package:tentura_server/api/controllers/health_controller.dart';
 import 'package:tentura_server/domain/entity/meritrank_status.dart';
 import 'package:tentura_server/domain/port/meritrank_status_port.dart';
+import 'package:tentura_server/domain/port/semantic_search_status_port.dart';
 import 'package:tentura_server/env.dart';
 
 class _FakeMeritrankStatus implements MeritrankStatusPort {
@@ -50,6 +53,15 @@ class _FakeMeritrankStatus implements MeritrankStatusPort {
   }
 }
 
+class _FakeSemanticSearchStatus implements SemanticSearchStatusPort {
+  const _FakeSemanticSearchStatus(this._state);
+
+  final SemanticSearchState _state;
+
+  @override
+  Future<SemanticSearchState> status() async => _state;
+}
+
 const _mib = 1024 * 1024;
 
 MeritrankStatus _status({
@@ -68,10 +80,12 @@ Future<Map<String, dynamic>> _health(
   MeritrankStatus status, {
   bool fails = false,
   bool hangs = false,
+  SemanticSearchState semantic = SemanticSearchState.disabled,
 }) async {
   final controller = HealthController(
     Env(),
     _FakeMeritrankStatus(status, fails: fails, hangs: hangs),
+    _FakeSemanticSearchStatus(semantic),
   );
   final response = await controller.handler(
     Request('GET', Uri.parse('http://localhost/health')),
@@ -203,6 +217,30 @@ void main() {
       expect(mr['snapshotPressure'], isNull);
       expect(mr['snapshotBytes'], isNull);
     });
+  });
+
+  group('health response, search by meaning', () {
+    for (final (state, name) in [
+      (SemanticSearchState.disabled, 'disabled'),
+      (SemanticSearchState.unavailable, 'unavailable'),
+      (SemanticSearchState.degraded, 'degraded'),
+      (SemanticSearchState.ready, 'ready'),
+    ]) {
+      test('reports $name beside an unchanged liveness answer', () async {
+        final body = await _health(_status(), semantic: state);
+        expect(body['status'], 'ok');
+        expect(body['semantic'], containsPair('state', name));
+        expect(body['meritrank'], {
+          'available': true,
+          'walksCacheSize': 300,
+          'activeReaders': 202,
+          'walksCacheOverCapacity': false,
+          'snapshotBytes': 100 * _mib,
+          'snapshotBudgetBytes': 256 * _mib,
+          'snapshotPressure': false,
+        });
+      });
+    }
   });
 
   group('root router health route', () {
