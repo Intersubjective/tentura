@@ -10,8 +10,8 @@ import '../../support/disposable_pg_target.dart' show pgTestsRequiredEnvVar;
 
 /// The Request state suite needs Docker only for its isolated Hasura engine.
 /// Its PostgreSQL-only checks (expansion, limits, cursors bound to one
-/// Request and principal) must still run on the CI pg shards, which have
-/// PostgreSQL but no Docker.
+/// Request and principal) must still run where there is PostgreSQL but no
+/// Docker.
 const _suite = 'test/agent/mcp/mcp_request_state_pg_test.dart';
 
 const _postgresOnly = [

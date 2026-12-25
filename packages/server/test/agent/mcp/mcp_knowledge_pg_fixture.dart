@@ -181,9 +181,9 @@ Future<McpPgFixture> startWithAvatarStorage(
   return McpPgFixture(oauth, requestContext: const {});
 }
 
-/// `skip:` value for every test that calls [startKnowledgeHasura]: the CI pg
-/// shards have no Docker, so such a test is skipped there with this reason
-/// instead of failing, and runs wherever Docker is available.
+/// `skip:` value for every test that calls [startKnowledgeHasura]: it runs
+/// wherever Docker is available (the CI pg shards require it) and is skipped
+/// elsewhere with this reason.
 Future<String?> knowledgeHasuraSkipReason() =>
     IsolatedHasuraSession.skipReasonWithoutDocker();
 

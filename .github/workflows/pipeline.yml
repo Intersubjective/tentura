@@ -400,6 +400,12 @@ jobs:
         with:
           node-version: '22'
 
+      # The pg shards start isolated Hasura engines. Pulled here so that the
+      # download is not counted against a test's health timeout.
+      - name: Pull the Hasura image
+        if: startsWith(matrix.target, 'pg-')
+        run: docker pull -q hasura/graphql-engine:v2.51.11
+
       - name: Run ${{ matrix.target }} checks in builder container
         run: |
           set -euo pipefail
@@ -413,15 +419,20 @@ jobs:
           if [ "$target" = client ]; then
             bash scripts/test_resolve_deploy_web_config.sh
           fi
-          network_args=()
+          pg_args=()
           if [ "$target" = "pg" ]; then
-            # share the runner's network so 127.0.0.1:5432 reaches the Postgres
-            # container started above
-            network_args+=(--network host)
+            # share the runner's network so 127.0.0.1 reaches the Postgres
+            # container started above and the Hasura containers of the tests
+            pg_args+=(--network host)
             node_root=$(dirname "$(dirname "$(command -v node)")")
-            network_args+=(-v "$node_root:/opt/consent-node:ro")
+            pg_args+=(-v "$node_root:/opt/consent-node:ro")
+            # the tests start those on the runner's Docker; a missing Docker
+            # or Postgres fails the shard instead of skipping
+            pg_args+=(-v /var/run/docker.sock:/var/run/docker.sock)
+            pg_args+=(-v "$(command -v docker):/usr/local/bin/docker:ro")
+            pg_args+=(--env TENTURA_PG_TESTS_REQUIRED=1)
           fi
-          docker run --rm "${network_args[@]}" \
+          docker run --rm "${pg_args[@]}" \
             -v "${{ github.workspace }}":/app -w /app \
             -v "${{ github.workspace }}/.pub-cache":/root/.pub-cache \
             --env TEST_TARGET="$target" \
