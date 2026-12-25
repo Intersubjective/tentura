@@ -389,7 +389,6 @@ class _ProfileEditScreenState extends State<ProfileEditScreen>
         child: TextFormField(
           expands: true,
           maxLines: null,
-          minLines: null,
           maxLength: kDescriptionMaxLength,
           keyboardType: TextInputType.multiline,
           key: ValueKey('description-$originalId'),

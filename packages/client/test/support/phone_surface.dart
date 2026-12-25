@@ -29,8 +29,6 @@ Future<void> usePhoneSurface2x(WidgetTester tester) async {
 
 /// 320×568 logical (same viewport setup as other feature phone tests).
 Future<void> useNarrowPhoneSurface(WidgetTester tester) async {
-  tester.view
-    ..physicalSize = kNarrowPhoneSurface
-    ..devicePixelRatio = 1;
-  addTearDown(() => tester.view.reset());
+  await tester.binding.setSurfaceSize(kNarrowPhoneSurface);
+  addTearDown(() => tester.binding.setSurfaceSize(null));
 }
