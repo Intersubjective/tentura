@@ -163,8 +163,6 @@ Photo-library access is requested when selecting an image. Contact import uses a
 
 Push notifications use Firebase Cloud Messaging. Notification payloads can contain a title, message preview and link. Your device may display previews according to its settings.
 
-The statement review email summary is off by default. If you opt in, your digest can include a generic link to Activity at most once per week for newly available reviews. It includes no names, statement text, notes, counts or Request details.
-
 You can decline optional features and revoke device or browser permissions. Manage digest preferences in Notification settings or use a digest’s unsubscribe link. Contact us to withdraw consent for optional processing. Withdrawal stops future consent-based processing; you can separately request removal of information already saved.
 
 ## Cookies, local storage and diagnostics
