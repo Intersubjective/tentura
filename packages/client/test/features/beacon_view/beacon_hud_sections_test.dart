@@ -73,21 +73,23 @@ Future<void> _revealAbout(WidgetTester tester) async {
 void main() {
   group('BeaconHudOutcomeSection', () {
     testWidgets('a live Request has no outcome', (tester) async {
+      final l10n = lookupL10n(const Locale('en'));
       await _pump(
         tester,
         BeaconHudOutcomeSection(beacon: _beacon(BeaconStatus.open)),
       );
-      expect(find.text('OUTCOME'), findsNothing);
+      expect(find.text(l10n.beaconOutcomeSection), findsNothing);
     });
 
     testWidgets('a closed Request is completed and its chat readable', (
       tester,
     ) async {
+      final l10n = lookupL10n(const Locale('en'));
       await _pump(
         tester,
         BeaconHudOutcomeSection(beacon: _beacon(BeaconStatus.closed)),
       );
-      expect(find.text('OUTCOME'), findsOneWidget);
+      expect(find.text(l10n.beaconOutcomeSection), findsOneWidget);
       expect(find.text('Completed'), findsOneWidget);
       expect(
         find.text('No new offers or messages. The discussion stays readable.'),

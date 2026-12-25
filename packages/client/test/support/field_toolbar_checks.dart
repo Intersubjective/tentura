@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart' show SemanticsNode;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tentura/design_system/components/tentura_sheet_body.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
@@ -121,6 +122,7 @@ Future<void> escapeFieldPopup(WidgetTester tester, Finder opener) async {
   await tester.pumpAndSettle();
   expect(fieldSearchInput, findsNothing);
   expect(find.bySubtype<PopupMenuItem<dynamic>>(), findsNothing);
+  expect(find.byType(TenturaSheetBody), findsNothing);
   expectFieldFocus(tester, opener);
 }
 

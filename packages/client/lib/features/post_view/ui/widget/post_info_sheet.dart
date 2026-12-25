@@ -243,7 +243,6 @@ class _PostDetailsContentState extends State<PostDetailsContent> {
         ],
         TenturaSectionHeader(
           label: l10n.postInfoAboutHeading,
-          uppercase: false,
           inset: true,
         ),
         _Fact(
@@ -398,7 +397,6 @@ class _Facts extends StatelessWidget {
       children: [
         TenturaSectionHeader(
           label: l10n.postInfoFactsHeading,
-          uppercase: false,
           count: facts.isEmpty ? null : facts.length,
           inset: true,
           trailing: canAdd

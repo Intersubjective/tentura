@@ -40,7 +40,6 @@ class PeopleWithoutAccounts extends StatelessWidget {
           TenturaSectionHeader(
             label: L10n.of(context)!.peopleWithoutAccounts,
             count: people.length,
-            uppercase: false,
           ),
           TenturaTechCard(
             padding: EdgeInsets.zero,

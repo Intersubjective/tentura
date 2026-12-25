@@ -1097,7 +1097,6 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
     return TenturaSectionHeader(
       key: beaconSplitChatHeaderKey,
       label: l10n.requestDiscussionPaneTitle,
-      uppercase: false,
       inset: true,
       subtitle: onlyAuthor ? l10n.requestDiscussionOnlyYou : null,
       subtitleContent: onlyAuthor

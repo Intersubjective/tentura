@@ -107,11 +107,7 @@ class _TenturaMenuGroupState extends State<TenturaMenuGroup> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (title != null)
-          Padding(
-            padding: EdgeInsets.only(left: tt.menuIconStart),
-            child: TenturaSectionHeader(label: title),
-          ),
+        if (title != null) TenturaSectionHeader(label: title),
         Card(
           clipBehavior: Clip.antiAlias,
           child: NotificationListener<SizeChangedLayoutNotification>(

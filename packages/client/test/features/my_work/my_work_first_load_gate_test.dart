@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:tentura/ui/l10n/l10n_en.dart';
 import 'package:flutter/material.dart';
 import 'package:tentura/data/repository/mock/client_repository_mocks.dart';
 import 'package:tentura/features/closure/data/repository/closure_repository.dart';
@@ -263,8 +264,8 @@ typedef _VisibleFrame = ({
 _VisibleFrame _visibleFrame() => (
   gateSpinners: firstLoadGateOverlayCount(),
   allSpinners: find.byType(CircularProgressIndicator).evaluate().length,
-  needsYou: find.textContaining('NEEDS YOU').evaluate().length,
-  inProgress: find.textContaining('IN PROGRESS').evaluate().length,
+  needsYou: find.textContaining(L10nEn().myWorkSectionNeedsYou).evaluate().length,
+  inProgress: find.textContaining(L10nEn().myWorkSectionInProgress).evaluate().length,
   cards:
       find.text('Active request').evaluate().length +
       find.text('Review request').evaluate().length,
@@ -377,10 +378,10 @@ _startMyWork(
 }
 
 void _expectLoadedSections(WidgetTester tester) {
-  final needsYou = find.text('NEEDS YOU');
-  expect(sectionHeaderCountBadge('NEEDS YOU', '1'), findsOneWidget);
+  final needsYou = find.text(L10nEn().myWorkSectionNeedsYou);
+  expect(sectionHeaderCountBadge(L10nEn().myWorkSectionNeedsYou, '1'), findsOneWidget);
   final review = find.text('Review request');
-  final inProgress = find.textContaining('IN PROGRESS');
+  final inProgress = find.textContaining(L10nEn().myWorkSectionInProgress);
   final active = find.text('Active request');
   for (final finder in [needsYou, review, inProgress, active]) {
     expect(finder, findsOneWidget);
@@ -522,7 +523,7 @@ void main() {
       attentionRepo.response.complete(attentionRepo.myWorkAttentionResult);
       await _flush(tester);
       expect(_visibleFrame(), _loaded);
-      expect(sectionHeaderCountBadge('NEEDS YOU', '1'), findsOneWidget);
+      expect(sectionHeaderCountBadge(L10nEn().myWorkSectionNeedsYou, '1'), findsOneWidget);
       _expectLoadedSections(tester);
 
       // A background signal starts another real read. Both source waits must
@@ -575,8 +576,8 @@ void main() {
       expect(find.text('Updated active request'), findsOneWidget);
       expect(find.text('Active request'), findsNothing);
       expect(find.text('Review request'), findsOneWidget);
-      expect(sectionHeaderCountBadge('NEEDS YOU', '1'), findsOneWidget);
-      expect(find.textContaining('IN PROGRESS'), findsOneWidget);
+      expect(sectionHeaderCountBadge(L10nEn().myWorkSectionNeedsYou, '1'), findsOneWidget);
+      expect(find.textContaining(L10nEn().myWorkSectionInProgress), findsOneWidget);
       expect(find.byType(CircularProgressIndicator), findsNothing);
 
       // Assert captured frames last so today's implementation also exercises
@@ -628,7 +629,7 @@ void main() {
         const Duration(milliseconds: 2501),
       );
       expect(attentionRepo.response.isCompleted, isFalse);
-      expect(find.textContaining('IN PROGRESS'), findsNothing);
+      expect(find.textContaining(L10nEn().myWorkSectionInProgress), findsNothing);
       expect(find.text('Active request'), findsNothing);
       expect(find.text('Review request'), findsNothing);
       expect(_visibleFrame(), _waiting);
@@ -636,14 +637,14 @@ void main() {
       attentionRepo.response.complete(attentionRepo.myWorkAttentionResult);
       await _flush(tester);
       expect(_visibleFrame(), _loaded);
-      expect(sectionHeaderCountBadge('NEEDS YOU', '1'), findsOneWidget);
+      expect(sectionHeaderCountBadge(L10nEn().myWorkSectionNeedsYou, '1'), findsOneWidget);
       _expectLoadedSections(tester);
 
       expect(
         beforeTimeout,
         everyElement(_waiting),
         reason:
-            'No IN PROGRESS grouping before the attention read returns, '
+            'No In progress grouping before the attention read returns, '
             'including past 2.5 s',
       );
     },

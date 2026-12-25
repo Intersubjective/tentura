@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
+import 'package:tentura/ui/l10n/l10n_en.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/my_work/data/repository/my_work_repository.dart';
 import 'package:tentura/features/my_work/domain/entity/my_work_card_view_model.dart';
@@ -170,7 +171,7 @@ void main() {
               contains('MyWorkInit'),
             );
             await mountRequests(tester, desk, size: requestsDesktop);
-            expect(find.text('IN PROGRESS'), findsOneWidget);
+            expect(find.text(L10nEn().myWorkSectionInProgress), findsOneWidget);
             final cards = await _cardRects(tester, _openTitles);
             expect(tester.getSize(_list).width, greaterThanOrEqualTo(960));
             _expectGrid(
@@ -298,7 +299,7 @@ void main() {
       );
       await mountRequests(tester, desk, size: requestsDesktop);
       final column = tester.getRect(_list);
-      expect(find.text('NEEDS YOU'), findsOneWidget);
+      expect(find.text(L10nEn().myWorkSectionNeedsYou), findsOneWidget);
       _expectList(
         await _cardRects(tester, [
           'Garden project review-0',
@@ -412,7 +413,7 @@ void main() {
         l10n.myWorkSectionInProgress,
         l10n.myWorkSectionFinished,
       ].indexed) {
-        await _reveal(tester, find.text(label.toUpperCase()));
+        await _reveal(tester, find.text(label));
         await _reveal(tester, find.text(titles[index]));
         expect(find.text(titles[index]).hitTestable(), findsOneWidget);
         expect(tester.takeException(), isNull);

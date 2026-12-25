@@ -135,7 +135,10 @@ void main() {
       await _pumpEmbedded(tester, cubit: cubit);
 
       expect(find.byKey(ForwardRecipientPicker.newSectionKey), findsOneWidget);
-      expect(find.text('NEW'), findsOneWidget);
+      expect(
+        find.text(lookupL10n(const Locale('en')).forwardSectionNewMutual),
+        findsOneWidget,
+      );
 
       final newY = tester.getTopLeft(find.text('Newer Mutual')).dy;
       final oldMutualY = tester.getTopLeft(find.text('Older Mutual')).dy;
@@ -162,7 +165,10 @@ void main() {
     await _pumpEmbedded(tester, cubit: cubit);
 
     expect(find.byKey(ForwardRecipientPicker.newSectionKey), findsNothing);
-    expect(find.text('NEW'), findsNothing);
+    expect(
+      find.text(lookupL10n(const Locale('en')).forwardSectionNewMutual),
+      findsNothing,
+    );
   });
 
   testWidgets('embedded search flattens groups and filters across them', (
@@ -183,12 +189,13 @@ void main() {
     await _pumpEmbedded(tester, cubit: cubit, locale: const Locale('ru'));
 
     expect(_embeddedSearchField, findsOneWidget);
-    expect(find.text('НОВЫЕ'), findsOneWidget);
+    final newHeader = lookupL10n(const Locale('ru')).forwardSectionNewMutual;
+    expect(find.text(newHeader), findsOneWidget);
 
     await tester.enterText(_embeddedSearchField, 'даль');
     await tester.pumpAndSettle();
 
-    expect(find.text('НОВЫЕ'), findsNothing);
+    expect(find.text(newHeader), findsNothing);
     expect(find.byKey(ForwardRecipientPicker.newSectionKey), findsNothing);
     expect(find.byKey(ForwardRecipientPicker.directSectionKey), findsNothing);
     expect(find.text('Дальний знакомый'), findsOneWidget);
@@ -211,7 +218,10 @@ void main() {
     addTearDown(cubit.close);
     await _pumpEmbedded(tester, cubit: cubit, locale: const Locale('ru'));
 
-    expect(find.text('НОВЫЕ'), findsOneWidget);
+    expect(
+      find.text(lookupL10n(const Locale('ru')).forwardSectionNewMutual),
+      findsOneWidget,
+    );
     expect(
       find.text('Взаимное доверие за последнюю неделю'),
       findsOneWidget,

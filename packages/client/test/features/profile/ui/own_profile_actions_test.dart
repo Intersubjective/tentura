@@ -8,6 +8,7 @@ import 'package:tentura/ui/effect/ui_effect.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/share_code_icon_button.dart';
 
+import '../../../support/popup_menu_geometry.dart';
 import '../../../support/profile_screen_harness.dart';
 import '../../../ui/effect/fake_ui_effect_port.dart';
 import 'own_profile_screen_fixture.dart';
@@ -22,7 +23,7 @@ void main() {
       final l10n = lookupL10n(const Locale('en'));
       final bar = find.byType(TenturaTopBar);
       final share = inside(bar, find.byType(ShareCodeIconButton));
-      final overflow = inside(bar, find.byType(PopupMenuButton<String>));
+      final overflow = inside(bar, overflowMenuButton);
       expect(share, findsOneWidget);
       expect(overflow, findsOneWidget);
 

@@ -24,6 +24,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'my_work_test_support.dart';
 
 import '../../support/fake_app_navigator.dart';
+import '../../support/popup_menu_geometry.dart';
 
 const _viewerId = 'helper-1';
 const _beaconId = 'open-597';
@@ -134,7 +135,7 @@ Future<_RecordingRouter> _pump(
   return router;
 }
 
-final _forwardCta = find.widgetWithText(PopupMenuItem<String>, 'Forward');
+Finder _forwardCta() => overflowMenuRowFor('Forward');
 
 Future<void> _openOverflow(WidgetTester tester) async {
   await tester.tap(find.byType(BeaconOverflowMenu));
@@ -173,9 +174,9 @@ void main() {
 
     expect(find.text('Forward'), findsNothing);
     await _openOverflow(tester);
-    expect(_forwardCta, findsOneWidget);
+    expect(_forwardCta(), findsOneWidget);
 
-    await tester.tap(_forwardCta);
+    await tester.tap(_forwardCta());
     await tester.pump();
 
     expect(navigator.intents, [
@@ -190,7 +191,7 @@ void main() {
     final router = await _pump(tester, viewerCanForward: false);
 
     await _openOverflow(tester);
-    expect(_forwardCta, findsNothing);
+    expect(_forwardCta(), findsNothing);
     expect(router.pushes, isEmpty);
     expect(navigator.intents, isEmpty);
   });
@@ -202,13 +203,7 @@ void main() {
 
     expect(find.text('Archive'), findsNothing);
     await _openOverflow(tester);
-    expect(
-      find.widgetWithText(PopupMenuItem<String>, 'Archive'),
-      findsOneWidget,
-    );
-    expect(
-      find.widgetWithText(PopupMenuItem<String>, 'Withdraw help offer'),
-      findsOneWidget,
-    );
+    expect(overflowMenuShowsLabel(tester, 'Archive'), isTrue);
+    expect(overflowMenuShowsLabel(tester, 'Withdraw help offer'), isTrue);
   });
 }

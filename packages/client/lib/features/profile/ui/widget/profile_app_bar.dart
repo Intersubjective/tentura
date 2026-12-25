@@ -9,6 +9,7 @@ import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/profile_app_bar_title.dart';
 import 'package:tentura/ui/widget/share_code_icon_button.dart';
+import 'package:tentura/ui/widget/show_anchored_popup_menu.dart';
 
 PreferredSizeWidget buildProfileAppBar(
   BuildContext context, {
@@ -30,51 +31,56 @@ PreferredSizeWidget buildProfileAppBar(
         profile.id,
         displayName: profile.displayName,
       ),
-      PopupMenuButton<String>(
-        icon: const Icon(Icons.more_vert),
-        tooltip: MaterialLocalizations.of(context).showMenuTooltip,
-        padding: EdgeInsets.zero,
-        style: IconButton.styleFrom(
-          minimumSize: TenturaSpacing.interactiveMinConstraints.smallest,
+      Builder(
+        builder: (anchor) => IconButton(
+          icon: const Icon(Icons.more_vert),
+          tooltip: MaterialLocalizations.of(context).showMenuTooltip,
+          padding: EdgeInsets.zero,
+          onPressed: () async {
+            final selected = await showAnchoredPopupMenu<String>(
+              anchorContext: anchor,
+              sheetTitle: l10n.beaconHudOverflowMore,
+              items: [
+                PopupMenuItem<String>(
+                  value: 'rating',
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.leaderboard,
+                        size: tt.iconSize,
+                        color: Theme.of(context).colorScheme.onSurface,
+                      ),
+                      SizedBox(width: tt.rowGap),
+                      Text(l10n.rating),
+                    ],
+                  ),
+                ),
+                PopupMenuItem<String>(
+                  value: 'logout',
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.logout,
+                        size: tt.iconSize,
+                        color: Theme.of(context).colorScheme.onSurface,
+                      ),
+                      SizedBox(width: tt.rowGap),
+                      Text(l10n.logout),
+                    ],
+                  ),
+                ),
+              ],
+            );
+            if (selected == null) return;
+            if (!context.mounted) return;
+            switch (selected) {
+              case 'rating':
+                context.read<ScreenCubit>().showRating();
+              case 'logout':
+                unawaited(confirmAndSignOut(context));
+            }
+          },
         ),
-        onSelected: (value) {
-          switch (value) {
-            case 'rating':
-              context.read<ScreenCubit>().showRating();
-            case 'logout':
-              unawaited(confirmAndSignOut(context));
-          }
-        },
-        itemBuilder: (menuContext) => [
-          PopupMenuItem<String>(
-            value: 'rating',
-            child: Row(
-              children: [
-                Icon(
-                  Icons.leaderboard,
-                  size: tt.iconSize,
-                  color: Theme.of(menuContext).colorScheme.onSurface,
-                ),
-                SizedBox(width: tt.rowGap),
-                Text(l10n.rating),
-              ],
-            ),
-          ),
-          PopupMenuItem<String>(
-            value: 'logout',
-            child: Row(
-              children: [
-                Icon(
-                  Icons.logout,
-                  size: tt.iconSize,
-                  color: Theme.of(menuContext).colorScheme.onSurface,
-                ),
-                SizedBox(width: tt.rowGap),
-                Text(l10n.logout),
-              ],
-            ),
-          ),
-        ],
       ),
     ],
   );

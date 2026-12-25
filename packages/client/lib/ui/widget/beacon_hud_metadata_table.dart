@@ -53,6 +53,7 @@ class BeaconHudMetadataTable extends StatelessWidget {
     required this.buildEntries,
     this.header,
     this.topGap = 0,
+    this.startInset = 0,
     this.leadWidth = kBeaconHudRowLeadWidth,
     this.leadIconExtent,
     super.key,
@@ -63,6 +64,9 @@ class BeaconHudMetadataTable extends StatelessWidget {
   /// Optional logistics row and spacing above the non-empty group.
   final Widget? header;
   final double topGap;
+
+  /// Insets the whole block from the card content start (title keyline).
+  final double startInset;
 
   /// Width of the icon slot and the gap before the text.
   final double leadWidth;
@@ -88,13 +92,20 @@ class BeaconHudMetadataTable extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             spacing: kBeaconHudRowGap,
             children: [
-              ?header,
+              if (header != null)
+                Padding(
+                  padding: EdgeInsetsDirectional.only(start: startInset),
+                  child: header,
+                ),
               for (final entry in entries)
-                _MetadataTableRow(
-                  entry: entry,
-                  iconColor: scheme.onSurfaceVariant,
-                  leadWidth: leadWidth,
-                  leadIconExtent: leadIconExtent ?? leadWidth,
+                Padding(
+                  padding: EdgeInsetsDirectional.only(start: startInset),
+                  child: _MetadataTableRow(
+                    entry: entry,
+                    iconColor: scheme.onSurfaceVariant,
+                    leadWidth: leadWidth,
+                    leadIconExtent: leadIconExtent ?? leadWidth,
+                  ),
                 ),
             ],
           ),
@@ -158,7 +169,6 @@ class _MetadataTableRow extends StatelessWidget {
 
     if (entry.onTap != null) {
       return Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Expanded(
             child: Material(
@@ -198,7 +208,6 @@ class _MetadataTableRow extends StatelessWidget {
     return ClipRect(
       clipBehavior: Clip.none,
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           iconColumn,
           Expanded(child: bodyContent),

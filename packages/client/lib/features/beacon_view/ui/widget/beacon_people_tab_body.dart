@@ -133,7 +133,6 @@ class _BeaconPeopleTabBodyState extends State<BeaconPeopleTabBody> {
           label: label,
           count: count,
           attentionCount: attention,
-          uppercase: false,
           trailing: trailing,
         ),
         children: [

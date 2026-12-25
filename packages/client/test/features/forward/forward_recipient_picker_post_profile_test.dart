@@ -307,7 +307,7 @@ void main() {
             .descendant(
               of: heading,
               matching: find.text(
-                l10n.beaconLineageForwardSectionTitle.toUpperCase(),
+                l10n.beaconLineageForwardSectionTitle,
               ),
             )
             .evaluate()

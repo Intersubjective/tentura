@@ -151,9 +151,7 @@ void main() {
     addTearDown(cubit.close);
     await _pumpRuPhone(tester, cubit: cubit);
 
-    expect(find.text('OTHERS YOU CAN REACH'), findsNothing);
-    expect(find.textContaining('Last seen'), findsNothing);
-
+    final l10n = lookupL10n(const Locale('ru'));
     final directY = tester
         .getTopLeft(find.byKey(ForwardRecipientPicker.directSectionKey))
         .dy;
@@ -162,8 +160,8 @@ void main() {
         .dy;
     expect(directY, lessThan(throughY));
 
-    expect(find.text('ВАШИ СВЯЗИ'), findsOneWidget);
-    expect(find.text('ЧЕРЕЗ ВАШИ СВЯЗИ'), findsOneWidget);
+    expect(find.text(l10n.forwardSectionDirectContacts), findsOneWidget);
+    expect(find.text(l10n.forwardSectionThroughConnections), findsOneWidget);
     expect(find.text('Kesi'), findsNothing);
     expect(
       find.byKey(ForwardRecipientPicker.widerSectionKey),
@@ -190,7 +188,7 @@ void main() {
       tester,
       find.byKey(ForwardRecipientPicker.widerSectionKey),
     );
-    expect(find.text('ШИРОКАЯ СЕТЬ'), findsOneWidget);
+    expect(find.text(l10n.forwardSectionWiderNetwork), findsOneWidget);
     await _scrollPickerUntilVisible(tester, find.text('Kesi'));
     expect(find.text('Kesi'), findsOneWidget);
     expect(find.text('Дальняя связь'), findsOneWidget);

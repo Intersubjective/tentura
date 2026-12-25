@@ -92,7 +92,7 @@ Future<SwitchListTile> _emailRow(
     tester.element(find.byType(NotificationSettingsScreen)),
   )!;
   final emailHeading = find.text(
-    l10n.notificationSettingsEmail.toUpperCase(),
+    l10n.notificationSettingsEmail,
   );
   // The navigation rail can have its own Scrollable beside the settings list.
   final settingsScrollable = find.descendant(
@@ -203,7 +203,7 @@ void main() {
         final sharedHeadings = <String>[];
         final semanticHeadings = <String>[];
         for (final label in labels) {
-          final title = find.text(label.toUpperCase());
+          final title = find.text(label);
           await tester.scrollUntilVisible(
             title,
             200,
