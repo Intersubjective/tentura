@@ -107,7 +107,7 @@ class TenturaEmptyState extends StatelessWidget {
         : tt.cardPadding;
     final minContentHeight = inline || layoutSlotHeight == null
         ? 0.0
-        : math.max(0.0, slotHeight - padding.vertical);
+        : math.max<double>(0, slotHeight - padding.vertical);
     final alignStart = crampedSlot || shortViewport;
     final explanation = body != null && !crampedSlot ? body : null;
     final heading = hideCopy ? null : title;
