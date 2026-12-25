@@ -105,7 +105,6 @@ class _FakeForwardCandidateContextRepo
     required String context,
   }) async => const CandidateConnectionContext(
     status: CandidateConnectionContextStatus.unavailable,
-    nodes: [],
   );
 }
 
