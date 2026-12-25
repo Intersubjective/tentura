@@ -10186,6 +10186,16 @@
   "@notificationPermissionDeviceOff": {
     "description": "Notification settings: permission not asked yet."
   },
+  "notificationStepsBlockedChromium": "Open the site settings (the icon left of the address bar).\nSet Notifications to Allow.",
+  "@notificationStepsBlockedChromium": {"description": "Steps after a refusal in a Chrome or Edge tab, one per line."},
+  "notificationStepsBlockedFirefox": "Click the permissions icon left of the address bar.\nRemove the block on notifications.",
+  "@notificationStepsBlockedFirefox": {"description": "Steps after a refusal in a desktop Firefox tab, one per line."},
+  "notificationStepsBlockedMacSafari": "Open Safari › Settings › Websites › Notifications.\nAllow notifications for Tentura.",
+  "@notificationStepsBlockedMacSafari": {"description": "Steps after a refusal in Safari on a Mac, one per line."},
+  "notificationStepsBlockedIphoneApp": "Open iPhone Settings › Notifications › Tentura.\nAllow notifications.",
+  "@notificationStepsBlockedIphoneApp": {"description": "Steps after a refusal in the iPhone Home Screen app, one per line."},
+  "notificationStepsAddToHomeScreen": "Tap Share.\nChoose “Add to Home Screen”.\nOpen Tentura from your Home Screen and turn on notifications there.",
+  "@notificationStepsAddToHomeScreen": {"description": "Shown in iPhone Safari, where only the Home Screen app gets notifications. One step per line."},
   "notificationPermissionBlocked": "Blocked in this browser. To allow them, open the site settings (the icon left of the address bar) and set Notifications to Allow.",
   "@notificationPermissionBlocked": {
     "description": "Notification settings: the browser permission is denied (in a browser tab)."

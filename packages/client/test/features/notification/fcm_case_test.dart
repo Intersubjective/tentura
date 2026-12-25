@@ -381,6 +381,14 @@ void main() {
 }
 
 class FakeFcmLocal implements FcmLocalRepositoryPort {
+  /// The browser's user agent; null outside a web build.
+  @override
+  String? browserUserAgent;
+
+  /// Opened from the Home Screen or installed, not in a browser tab.
+  @override
+  bool isInstalledWebApp = false;
+
   String? token;
   int getTokenCalls = 0;
   int requestPermissionCalls = 0;

@@ -12,5 +12,8 @@ String get platformName =>
                 ? 'macos'
                 : 'android';
 
+/// Null outside a web build.
+String? get browserUserAgent => null;
+
 /// Native builds are never an installed web app.
 bool get isInstalledWebApp => false;

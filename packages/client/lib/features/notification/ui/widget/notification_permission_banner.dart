@@ -8,6 +8,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import '../bloc/fcm_cubit.dart';
 import '../bloc/fcm_state.dart';
 import 'notification_explain_sheet.dart';
+import 'notification_permission_help.dart';
 
 /// The device permission row in Finish setup. Only the explicit Turn on
 /// action can ask the device for permission.
@@ -21,7 +22,7 @@ class NotificationPermissionBanner extends StatelessWidget {
       BlocSelector<
         FcmCubit,
         FcmState,
-        ({NotificationPermissionStatus permission, bool canAsk})
+        ({NotificationPermissionStatus? permission, bool canAsk})
       >(
         bloc: cubit,
         selector: (state) => (
@@ -65,10 +66,12 @@ class NotificationPermissionBanner extends StatelessWidget {
             );
           }
           final reason = switch (state.permission) {
-            NotificationPermissionStatus.denied =>
+            NotificationPermissionStatus.denied => [
               l10n.setupNotificationsBlocked,
+              ?notificationUnblockSteps(l10n, cubit.browser),
+            ].join('\n'),
             NotificationPermissionStatus.unsupported =>
-              l10n.setupNotificationsUnsupported,
+              notificationUnsupportedReason(l10n, cubit.browser),
             _ => null,
           };
           return reason == null

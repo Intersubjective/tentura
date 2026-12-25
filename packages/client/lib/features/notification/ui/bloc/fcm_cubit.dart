@@ -7,6 +7,7 @@ import 'package:injectable/injectable.dart';
 import 'package:tentura/app/platform/platform_info.dart';
 import 'package:tentura/features/auth/domain/use_case/auth_case.dart';
 
+import '../../domain/entity/notification_browser.dart';
 import '../../domain/entity/notification_permissions.dart';
 import '../../domain/exception.dart';
 import '../../domain/use_case/fcm_case.dart';
@@ -59,6 +60,9 @@ class FcmCubit extends Cubit<FcmState> with WidgetsBindingObserver {
   final FcmCase _fcmCase;
 
   final AuthCase _authCase;
+
+  /// Fixed for the life of the page, so not part of the state.
+  NotificationBrowser get browser => _fcmCase.browser;
 
   late final StreamSubscription<String> _tokenRefreshSubscription;
 

@@ -5,6 +5,7 @@ import 'package:web/web.dart' as web;
 
 bool get isDesktopPlatform => false;
 String get platformName => 'web';
+String? get browserUserAgent => web.window.navigator.userAgent;
 
 /// Running as an installed web app (home-screen or desktop PWA), not in a
 /// browser tab. Such a window has no address bar, so browser-chrome

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
@@ -11,6 +12,7 @@ import 'package:tentura/features/notification/ui/widget/notification_permission_
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/features/settings/ui/widget/email_discoverability_control.dart';
 
+import '../../support/phone_surface.dart';
 import '../auth/auth_test_helpers.dart';
 import '../my_work/requests_setup_test_support.dart';
 import '../my_work/requests_title_test_support.dart';
@@ -799,6 +801,8 @@ void main() {
       );
     }
   });
+
+  _browserHelpTests();
 }
 
 Future<void> _openSheetFromRow(WidgetTester tester, Locale locale) async {
@@ -874,4 +878,738 @@ void _expectDevicePromptInstructions(String text, L10n l10n, Locale locale) {
           : RegExp('prompt|asks|instructions', caseSensitive: false),
     ),
   );
+}
+
+const _locales = [Locale('en'), Locale('ru')];
+
+const _chromeDesktop =
+    'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) '
+    'Chrome/131.0.0.0 Safari/537.36';
+const _chromeMac =
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 '
+    '(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+const _chromeAndroid =
+    'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 '
+    '(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36';
+const _edge =
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
+    '(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0';
+const _firefoxDesktop =
+    'Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0';
+const _firefoxMac =
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:133.0) Gecko/20100101 '
+    'Firefox/133.0';
+const _firefoxAndroid =
+    'Mozilla/5.0 (Android 14; Mobile; rv:133.0) Gecko/133.0 Firefox/133.0';
+const _safariMac =
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 '
+    '(KHTML, like Gecko) Version/17.4 Safari/605.1.15';
+const _iphoneSafari =
+    'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) '
+    'AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 '
+    'Safari/604.1';
+// A Home Screen web app on iOS reports no "Safari" token.
+const _iphoneHomeScreen =
+    'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) '
+    'AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148';
+const _iphoneChrome =
+    'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) '
+    'AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0.0.0 Mobile/15E148 '
+    'Safari/604.1';
+const _iphoneFirefox =
+    'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) '
+    'AppleWebKit/605.1.15 (KHTML, like Gecko) FxiOS/133.0 Mobile/15E148 '
+    'Safari/605.1.15';
+const _iphoneEdge =
+    'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) '
+    'AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 EdgiOS/131.0 '
+    'Mobile/15E148 Safari/604.1';
+const _unknownBrowser = 'Mozilla/5.0 (X11; Linux x86_64) SomethingElse/1.0';
+
+/// The device and browser a person is on, and what each help text must say.
+class _Env {
+  const _Env(this.name, this.userAgent, {this.installed = false});
+
+  final String name;
+  final String userAgent;
+  final bool installed;
+}
+
+const _chromeEnvs = [
+  _Env('desktop Chrome', _chromeDesktop),
+  _Env('Chrome on a Mac', _chromeMac),
+  _Env('Android Chrome', _chromeAndroid),
+  _Env('Edge', _edge),
+];
+const _firefoxEnvs = [
+  _Env('desktop Firefox', _firefoxDesktop),
+  _Env('Firefox on a Mac', _firefoxMac),
+];
+const _safariEnv = _Env('Safari on a Mac', _safariMac);
+const _iphoneAppEnv = _Env(
+  'the installed iPhone app',
+  _iphoneHomeScreen,
+  installed: true,
+);
+const _iphoneTabEnv = _Env('iPhone Safari', _iphoneSafari);
+
+RegExp _re(String pattern) =>
+    RegExp(pattern, caseSensitive: false, unicode: true);
+
+// Phrases each help must contain, in this order.
+List<RegExp> _chromeSteps(Locale locale) => locale.languageCode == 'ru'
+    ? [_re('настройк[а-яё]* сайта'), _re('разреш')]
+    : [_re('site settings'), _re(r'\bAllow')];
+List<RegExp> _firefoxSteps(Locale locale) => locale.languageCode == 'ru'
+    ? [_re('значок[^\n]*разрешени'), _re('блокиров|запрет')]
+    : [_re('permissions? icon|icon[^\n]*permissions?'), _re('block')];
+List<RegExp> _safariSteps(Locale locale) => locale.languageCode == 'ru'
+    ? [
+        _re('Safari'),
+        _re('Настройки'),
+        _re('(веб-)?сайты'),
+        _re('Уведомления'),
+        _re('разреш'),
+      ]
+    : [
+        _re('Safari'),
+        _re('Settings'),
+        _re('Websites'),
+        _re('Notifications'),
+        _re('allow'),
+      ];
+List<RegExp> _iphoneAppSteps(Locale locale) => locale.languageCode == 'ru'
+    ? [
+        _re('Настройки'),
+        _re('Уведомления'),
+        _re('Tentura|Тентур'),
+        _re('разреш|допуск|включ'),
+      ]
+    : [
+        _re('Settings'),
+        _re('Notifications'),
+        _re('Tentura'),
+        _re('allow|turn on'),
+      ];
+List<RegExp> _homeScreenSteps(Locale locale) => locale.languageCode == 'ru'
+    ? [
+        _re('Поделиться'),
+        _re('на (главный )?экран'),
+        _re('откройте'),
+        _re('включ|разреш'),
+      ]
+    : [
+        _re(r'\bShare\b'),
+        _re('Add to Home Screen'),
+        _re(r'\bopen\b'),
+        _re('turn[^\n]*on|enable|allow'),
+      ];
+
+/// Text that belongs to one kind of help only.
+final _addressBar = _re('address bar|адресн');
+final _homeScreen = _re('Home Screen|на (главный )?экран|экран[а-яё]* .?Домой');
+final _siteSettings = _re('site settings|настройк[а-яё]* сайта');
+final _firefoxOnly = _re('permissions? icon|значок разрешени');
+final _safariOnly = _re('Websites|веб-сайты');
+final _anyHelp = _re(
+  [
+    'Home Screen',
+    'site settings',
+    'address bar',
+    'Websites',
+    'Settings ›',
+    'permissions? icon',
+    'на (главный )?экран',
+    'настройк[а-яё]* сайта',
+    'адресн',
+    'веб-сайты',
+    'Настройки ›',
+    'значок разрешени',
+  ].join('|'),
+);
+
+/// The paragraphs a person reads under [of], in order, without the titles.
+List<String> _paragraphs(WidgetTester tester, Finder of, Locale locale) {
+  final l10n = lookupL10n(locale);
+  final titles = {
+    l10n.notificationPermissionDeviceTitle,
+    l10n.notificationSettings,
+  };
+  return [
+    for (final text in tester.widgetList<RichText>(
+      find.descendant(of: of, matching: find.byType(RichText)),
+    ))
+      for (final line in text.text.toPlainText().split('\n'))
+        // Skips icon glyphs and bare step numbers or bullets.
+        if (RegExp(r'\p{L}', unicode: true).hasMatch(line) &&
+            !titles.contains(line.trim()))
+          line.trim(),
+  ];
+}
+
+final _row = find.byType(NotificationPermissionDeviceTile);
+final _notice = find.byType(NotificationPermissionBanner);
+
+/// The settings row and the Finish setup notice on a phone.
+Future<_Harness> _pumpPhone(
+  WidgetTester tester,
+  NotificationPermissionStatus status,
+  _Env env, {
+  Locale locale = const Locale('en'),
+}) async {
+  tester.view
+    ..physicalSize = kPhoneSurface
+    ..devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  FcmCubit.debugAsksOnLoad = false;
+  addTearDown(() => FcmCubit.debugAsksOnLoad = null);
+  final h = _Harness(status);
+  h.local
+    ..browserUserAgent = env.userAgent
+    ..isInstalledWebApp = env.installed;
+  addTearDown(h.cubit.close);
+  await tester.pumpWidget(
+    MaterialApp(
+      locale: locale,
+      theme: TenturaTheme.light(),
+      localizationsDelegates: L10n.localizationsDelegates,
+      supportedLocales: L10n.supportedLocales,
+      home: TenturaResponsiveScope(
+        child: Scaffold(
+          body: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                NotificationPermissionBanner(cubit: h.cubit),
+                NotificationPermissionDeviceTile(cubit: h.cubit),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  return h;
+}
+
+void _expectInOrder(List<String> paragraphs, List<RegExp> phrases) {
+  final text = paragraphs.join('\n');
+  var from = 0;
+  for (final phrase in phrases) {
+    final match = phrase.allMatches(text, from).firstOrNull;
+    expect(
+      match,
+      isNotNull,
+      reason: '"${phrase.pattern}" missing or out of order in: $text',
+    );
+    from = match!.end;
+  }
+}
+
+/// The step lines. A lead line introducing them ends with a colon and is not a
+/// step.
+List<String> _steps(List<String> paragraphs) => [
+  if (paragraphs.isNotEmpty && !paragraphs.first.endsWith(':'))
+    paragraphs.first,
+  ...paragraphs.skip(1),
+];
+
+/// Steps are separate lines, at most three of them.
+void _expectShortSteps(List<String> paragraphs, {int atLeast = 1}) {
+  expect(
+    _steps(paragraphs).length,
+    inInclusiveRange(atLeast, 3),
+    reason: '$paragraphs',
+  );
+}
+
+void _expectLanguage(List<String> paragraphs, Locale locale) {
+  final cyrillic = RegExp('[А-Яа-яЁё]');
+  // A line made of product names only needs no translation.
+  final names = RegExp('Tentura|Safari|iPhone|Chrome|Firefox|Edge');
+  final letters = RegExp(r'\p{L}', unicode: true);
+  if (locale.languageCode == 'ru') {
+    final worded = paragraphs
+        .where((p) => letters.hasMatch(p.replaceAll(names, '')))
+        .toList();
+    expect(worded, isNotEmpty, reason: '$paragraphs');
+    expect(worded.where((p) => !cyrillic.hasMatch(p)), isEmpty);
+  } else {
+    expect(paragraphs.where(cyrillic.hasMatch), isEmpty);
+  }
+}
+
+void _expectNothingCutOff(WidgetTester tester, Finder of) {
+  expect(tester.takeException(), isNull);
+  final texts = find.descendant(of: of, matching: find.byType(RichText));
+  for (final element in texts.evaluate()) {
+    final paragraph = element.renderObject! as RenderParagraph;
+    final text = paragraph.text.toPlainText();
+    expect(paragraph.didExceedMaxLines, isFalse, reason: text);
+    final left = paragraph.localToGlobal(Offset.zero).dx;
+    expect(left, greaterThanOrEqualTo(0), reason: text);
+    expect(
+      left + paragraph.size.width,
+      lessThanOrEqualTo(kPhoneSurface.width),
+      reason: text,
+    );
+  }
+}
+
+/// No way to turn notifications on from [of], whatever widget would offer it.
+void _expectNoAction(Finder of, Locale locale) {
+  expect(
+    find.descendant(of: of, matching: find.byType(TenturaTextAction)),
+    findsNothing,
+  );
+  for (final label in {
+    lookupL10n(locale).notificationPromptAllow,
+    'Turn on',
+  }) {
+    expect(
+      find.descendant(of: of, matching: find.text(label)),
+      findsNothing,
+      reason: label,
+    );
+  }
+}
+
+/// The notice's help for a refusal: what follows its "blocked" sentence.
+List<String> _noticeRefusalHelp(
+  WidgetTester tester,
+  Finder notice,
+  Locale locale,
+) {
+  final paragraphs = _paragraphs(tester, notice, locale);
+  final blocked = lookupL10n(locale).setupNotificationsBlocked;
+  expect(paragraphs.join('\n'), contains(blocked));
+  return paragraphs.where((p) => p != blocked).toList();
+}
+
+void _browserHelpTests() {
+  final refused =
+      <
+        ({
+          _Env env,
+          List<RegExp> Function(Locale) steps,
+          List<RegExp> never,
+          int atLeast,
+        })
+      >[
+        for (final env in _chromeEnvs)
+          (
+            env: env,
+            steps: _chromeSteps,
+            never: [_firefoxOnly, _safariOnly, _homeScreen, _re('Tentura ›')],
+            atLeast: 2,
+          ),
+        for (final env in _firefoxEnvs)
+          (
+            env: env,
+            steps: _firefoxSteps,
+            never: [_siteSettings, _safariOnly, _homeScreen],
+            atLeast: 2,
+          ),
+        (
+          env: _safariEnv,
+          steps: _safariSteps,
+          never: [
+            _addressBar,
+            _siteSettings,
+            _firefoxOnly,
+            _homeScreen,
+            _re('icon|значок'),
+          ],
+          atLeast: 1,
+        ),
+        (
+          env: _iphoneAppEnv,
+          steps: _iphoneAppSteps,
+          never: [
+            _addressBar,
+            _siteSettings,
+            _firefoxOnly,
+            _safariOnly,
+            _homeScreen,
+          ],
+          atLeast: 1,
+        ),
+      ];
+
+  group('Notification settings row after a refusal', () {
+    for (final locale in _locales) {
+      for (final c in refused) {
+        testWidgets(
+          '${locale.languageCode}: ${c.env.name} gets its own short steps and '
+          'no Turn on, uncut on a phone',
+          (tester) async {
+            final h = await _pumpPhone(
+              tester,
+              NotificationPermissionStatus.denied,
+              c.env,
+              locale: locale,
+            );
+            final l10n = lookupL10n(locale);
+            final help = _paragraphs(tester, _row, locale);
+
+            _expectShortSteps(help, atLeast: c.atLeast);
+            _expectInOrder(help, c.steps(locale));
+            _expectLanguage(help, locale);
+            final text = help.join('\n');
+            for (final other in c.never) {
+              expect(text, isNot(matches(other)));
+            }
+            expect(text, isNot(contains(l10n.notificationPermissionBlocked)));
+            expect(
+              text,
+              isNot(contains(l10n.notificationPermissionBlockedApp)),
+            );
+            _expectNoAction(_row, locale);
+            _expectNothingCutOff(tester, _row);
+            expect(h.local.requestPermissionCalls, 0);
+          },
+        );
+      }
+
+      for (final env in const [
+        _Env('an unknown browser', _unknownBrowser),
+        _Env('an installed desktop app', _chromeDesktop, installed: true),
+        _Env('an installed Android app', _chromeAndroid, installed: true),
+        _Env('an installed Mac Safari app', _safariMac, installed: true),
+        _Env('an unknown installed app', _unknownBrowser, installed: true),
+      ]) {
+        testWidgets(
+          '${locale.languageCode}: ${env.name} keeps the general text',
+          (tester) async {
+            await _pumpPhone(
+              tester,
+              NotificationPermissionStatus.denied,
+              env,
+              locale: locale,
+            );
+            final l10n = lookupL10n(locale);
+
+            expect(_paragraphs(tester, _row, locale), [
+              if (env.installed)
+                l10n.notificationPermissionBlockedApp
+              else
+                l10n.notificationPermissionBlocked,
+            ]);
+            _expectNoAction(_row, locale);
+            _expectNothingCutOff(tester, _row);
+          },
+        );
+      }
+    }
+  });
+
+  group('Finish setup notice after a refusal', () {
+    for (final locale in _locales) {
+      for (final c in refused) {
+        testWidgets(
+          '${locale.languageCode}: ${c.env.name} refusing replaces Turn on '
+          'with the same steps as the settings row',
+          (tester) async {
+            final h = await _pumpPhone(
+              tester,
+              NotificationPermissionStatus.notDetermined,
+              c.env,
+              locale: locale,
+            );
+            h.local
+              ..permissionAfterRequest = NotificationPermissionStatus.denied
+              ..permissionResult = const NotificationPermissions();
+            final l10n = lookupL10n(locale);
+
+            await tester.tap(
+              find.descendant(
+                of: _notice,
+                matching: find.text(l10n.notificationPromptAllow),
+              ),
+            );
+            await tester.pumpAndSettle();
+
+            final help = _noticeRefusalHelp(tester, _notice, locale);
+            final rowSteps = _steps(_paragraphs(tester, _row, locale));
+            expect(rowSteps, isNotEmpty);
+            _expectInOrder(help, [
+              for (final step in rowSteps) _re(RegExp.escape(step)),
+            ]);
+            _expectInOrder(help, c.steps(locale));
+            _expectNoAction(_notice, locale);
+            _expectNothingCutOff(tester, _notice);
+            expect(h.local.requestPermissionCalls, 1);
+            expect(h.remote.registerCalls, 0);
+            expect(explainSheet, findsNothing);
+          },
+        );
+      }
+
+      for (final env in const [
+        _Env('an unknown browser', _unknownBrowser),
+        _Env('an installed desktop app', _chromeDesktop, installed: true),
+        _Env('an installed Android app', _chromeAndroid, installed: true),
+        _Env('an installed Mac Safari app', _safariMac, installed: true),
+        _Env('an unknown installed app', _unknownBrowser, installed: true),
+      ]) {
+        testWidgets(
+          '${locale.languageCode}: ${env.name} refusing shows no '
+          'per-browser steps',
+          (tester) async {
+            final h = await _pumpPhone(
+              tester,
+              NotificationPermissionStatus.notDetermined,
+              env,
+              locale: locale,
+            );
+            h.local
+              ..permissionAfterRequest = NotificationPermissionStatus.denied
+              ..permissionResult = const NotificationPermissions();
+            final l10n = lookupL10n(locale);
+
+            await tester.tap(
+              find.descendant(
+                of: _notice,
+                matching: find.text(l10n.notificationPromptAllow),
+              ),
+            );
+            await tester.pumpAndSettle();
+
+            final general = env.installed
+                ? l10n.notificationPermissionBlockedApp
+                : l10n.notificationPermissionBlocked;
+            final otherGeneral = env.installed
+                ? l10n.notificationPermissionBlocked
+                : l10n.notificationPermissionBlockedApp;
+            expect(_paragraphs(tester, _row, locale), [general]);
+            final help = _noticeRefusalHelp(
+              tester,
+              _notice,
+              locale,
+            ).join('\n');
+            expect(help, isNot(contains(otherGeneral)));
+            // The notice may repeat the row's general text, nothing more
+            // specific.
+            final beyondGeneral = help.replaceAll(general, '');
+            expect(beyondGeneral, isNot(matches(_anyHelp)));
+            expect(beyondGeneral, isNot(matches(_re('Safari|Tentura ›'))));
+            _expectNoAction(_notice, locale);
+            _expectNothingCutOff(tester, _notice);
+            expect(h.local.requestPermissionCalls, 1);
+            expect(h.remote.registerCalls, 0);
+            expect(explainSheet, findsNothing);
+          },
+        );
+      }
+    }
+  });
+
+  group('iPhone Safari without the Home Screen app', () {
+    for (final locale in _locales) {
+      testWidgets(
+        '${locale.languageCode}: notice and row explain Add to Home Screen '
+        'first, in order, uncut on a phone',
+        (tester) async {
+          final h = await _pumpPhone(
+            tester,
+            NotificationPermissionStatus.unsupported,
+            _iphoneTabEnv,
+            locale: locale,
+          );
+          final l10n = lookupL10n(locale);
+
+          for (final place in [_notice, _row]) {
+            final help = _paragraphs(tester, place, locale);
+            _expectShortSteps(help, atLeast: 3);
+            _expectInOrder(help, _homeScreenSteps(locale));
+            _expectLanguage(help, locale);
+            expect(
+              help.join('\n'),
+              isNot(contains(l10n.setupNotificationsUnsupported)),
+            );
+            _expectNoAction(place, locale);
+            _expectNothingCutOff(tester, place);
+          }
+          expect(h.local.requestPermissionCalls, 0);
+        },
+      );
+    }
+  });
+
+  group('Notifications unsupported elsewhere', () {
+    for (final locale in _locales) {
+      for (final env in const [
+        ..._chromeEnvs,
+        ..._firefoxEnvs,
+        _Env('desktop Safari', _safariMac),
+        _Env('Android Firefox', _firefoxAndroid),
+        _Env('an unknown browser', _unknownBrowser),
+        _Env('an installed desktop app', _chromeDesktop, installed: true),
+        _Env('an installed Android app', _chromeAndroid, installed: true),
+        _Env('iOS Chrome', _iphoneChrome),
+        _Env('iOS Firefox', _iphoneFirefox),
+        _Env('iOS Edge', _iphoneEdge),
+        _iphoneAppEnv,
+      ]) {
+        testWidgets(
+          '${locale.languageCode}: ${env.name} shows only the unsupported '
+          'reason in notice and row',
+          (tester) async {
+            final h = await _pumpPhone(
+              tester,
+              NotificationPermissionStatus.unsupported,
+              env,
+              locale: locale,
+            );
+            final reason = lookupL10n(locale).setupNotificationsUnsupported;
+
+            for (final place in [_notice, _row]) {
+              expect(_paragraphs(tester, place, locale), [reason]);
+              _expectNoAction(place, locale);
+              _expectNothingCutOff(tester, place);
+            }
+            expect(h.local.requestPermissionCalls, 0);
+          },
+        );
+      }
+    }
+  });
+
+  group('No notification help when none is needed', () {
+    const envs = [
+      _Env('desktop Chrome', _chromeDesktop),
+      _Env('desktop Firefox', _firefoxDesktop),
+      _Env('Safari on a Mac', _safariMac),
+      _iphoneTabEnv,
+      _iphoneAppEnv,
+    ];
+    for (final env in envs) {
+      testWidgets('granted on ${env.name} shows nothing', (tester) async {
+        await _pumpPhone(tester, NotificationPermissionStatus.granted, env);
+        for (final place in [_notice, _row]) {
+          expect(
+            _paragraphs(tester, place, const Locale('en')),
+            isEmpty,
+          );
+        }
+      });
+
+      testWidgets('not asked yet on ${env.name} only offers Turn on', (
+        tester,
+      ) async {
+        await _pumpPhone(
+          tester,
+          NotificationPermissionStatus.notDetermined,
+          env,
+        );
+        for (final place in [_notice, _row]) {
+          expect(
+            _paragraphs(tester, place, const Locale('en')).join('\n'),
+            isNot(matches(_anyHelp)),
+          );
+          expect(
+            find.descendant(
+              of: place,
+              matching: find.text(
+                lookupL10n(const Locale('en')).notificationPromptAllow,
+              ),
+            ),
+            findsOneWidget,
+          );
+        }
+      });
+    }
+  });
+
+  group('Finish setup sheet on a phone', () {
+    setUpRequestsTitleTests();
+
+    for (final locale in _locales) {
+      for (final (state, status, env, steps) in [
+        (
+          'refused',
+          NotificationPermissionStatus.denied,
+          _chromeEnvs[2],
+          _chromeSteps,
+        ),
+        (
+          'iPhone Safari without the app',
+          NotificationPermissionStatus.unsupported,
+          _iphoneTabEnv,
+          _homeScreenSteps,
+        ),
+        (
+          'unsupported',
+          NotificationPermissionStatus.unsupported,
+          const _Env('iOS Chrome', _iphoneChrome),
+          null,
+        ),
+      ]) {
+        testWidgets(
+          '${locale.languageCode}: $state shows its help uncut, without '
+          'adding to the chip count',
+          (tester) async {
+            final fcm = await mountRequestsWithSetup(
+              tester,
+              permission: status,
+              locale: locale,
+              size: kPhoneSurface,
+              browserUserAgent: env.userAgent,
+            );
+            expectSetupCount(1);
+            await openSetup(tester);
+            final help = _paragraphs(tester, _notice, locale);
+
+            if (steps == null) {
+              expect(help, [
+                lookupL10n(locale).setupNotificationsUnsupported,
+              ]);
+            } else {
+              _expectInOrder(help, steps(locale));
+              _expectLanguage(help, locale);
+            }
+            _expectNoAction(_notice, locale);
+            _expectNothingCutOff(tester, _notice);
+            expect(fcm.local.requestPermissionCalls, 0);
+          },
+        );
+      }
+
+      testWidgets(
+        '${locale.languageCode}: refusing inside the open sheet shows the '
+        'steps there',
+        (tester) async {
+          final fcm = await mountRequestsWithSetup(
+            tester,
+            locale: locale,
+            size: kPhoneSurface,
+            browserUserAgent: _chromeAndroid,
+          );
+          fcm.local
+            ..permissionAfterRequest = NotificationPermissionStatus.denied
+            ..permissionResult = const NotificationPermissions();
+          await openSetup(tester);
+          final turnOn = setupAction(
+            lookupL10n(locale).notificationPromptAllow,
+          );
+          await tester.ensureVisible(turnOn);
+          await tester.pumpAndSettle();
+          final modalsBefore = setupPanel.evaluate().length;
+
+          await tester.tap(turnOn);
+          await tester.pumpAndSettle();
+
+          _expectInOrder(
+            _noticeRefusalHelp(tester, _notice, locale),
+            _chromeSteps(locale),
+          );
+          _expectNoAction(_notice, locale);
+          _expectNothingCutOff(tester, _notice);
+          expect(setupPanel.evaluate().length, modalsBefore);
+          expect(fcm.local.requestPermissionCalls, 1);
+        },
+      );
+    }
+  });
 }

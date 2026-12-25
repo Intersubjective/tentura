@@ -54,12 +54,16 @@ Future<SetupFcmCubit> mountRequestsWithSetup(
   Brightness brightness = Brightness.light,
   Locale locale = const Locale('en'),
   double textScale = 1,
+  String? browserUserAgent,
+  bool installedWebApp = false,
 }) async {
   final previous = FcmCubit.debugAsksOnLoad;
   FcmCubit.debugAsksOnLoad = false;
   addTearDown(() => FcmCubit.debugAsksOnLoad = previous);
   final local = FakeFcmLocal()
     ..status = permission
+    ..browserUserAgent = browserUserAgent
+    ..isInstalledWebApp = installedWebApp
     ..token = 'setup-device-token';
   final preferences = FakeSettings(appId: 'setup-app')
     ..notificationPromptDismissed = notificationDismissed;
