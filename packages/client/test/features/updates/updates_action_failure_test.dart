@@ -20,6 +20,7 @@ import 'package:tentura/ui/test_ids.dart';
 import '../../support/attention_case_factory.dart';
 import '../block/support/controllable_block_case.dart';
 import '../../support/noop_attention_actor_profiles.dart';
+import '../../support/popup_menu_geometry.dart';
 import '../../support/test_realtime_sync.dart';
 import 'support/mark_seen_server_fake.dart';
 import 'support/noop_invite_setup_port.dart';
@@ -41,7 +42,7 @@ void main() {
     expect(row, findsOneWidget);
 
     await tester.tap(
-      find.descendant(of: row, matching: find.byType(PopupMenuButton<void>)),
+      find.descendant(of: row, matching: overflowMenuButton),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.text(h.l10n.updatesMarkUnseen).last);

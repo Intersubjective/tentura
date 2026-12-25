@@ -39,6 +39,7 @@ import '../../support/fake_block_case.dart';
 import '../../support/pending_invite_actions.dart';
 import '../../support/person_sheet_test_harness.dart';
 import '../../support/phone_surface.dart';
+import '../../support/popup_menu_geometry.dart';
 import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
@@ -546,9 +547,7 @@ void main() {
             expect(menu, findsOneWidget);
             await tester.ensureVisible(menu);
             await tapAndSettle(tester, menu.hitTestable());
-            final menuItems = find.byWidgetPredicate(
-              (widget) => widget is PopupMenuItem,
-            );
+            final menuItems = overflowMenuRows;
             expect(menuItems, findsOneWidget);
             final delete = _inside(menuItems, find.text(l10n.buttonDelete));
             expect(delete, findsOneWidget);

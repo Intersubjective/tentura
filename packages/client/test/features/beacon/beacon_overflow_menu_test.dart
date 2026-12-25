@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:tentura/design_system/components/tentura_menu_item_label.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/features/beacon/ui/widget/beacon_overflow_menu.dart';
@@ -11,6 +10,7 @@ import 'package:tentura/ui/test_ids.dart';
 import '../../support/menu_item_label_expectations.dart';
 import '../../support/people_tags_widget_harness.dart';
 import '../../support/phone_surface.dart';
+import '../../support/popup_menu_geometry.dart';
 import '../../support/tag_participants_harness.dart';
 
 void main() {
@@ -30,11 +30,12 @@ void main() {
       ),
     );
     await openRequestOverflow(tester);
+    expect(openOverflowMenuLabels(tester), hasLength(1));
     expect(find.text(tagParticipantsEn), findsNothing);
 
     await tester.tapAt(const Offset(2, 450));
     await tester.pumpAndSettle();
-    expect(find.byKey(TestIds.key(TestIds.beaconOverflowMenu)), findsOneWidget);
+    expect(openOverflowMenuLabels(tester), isEmpty);
     registerEmptyPeopleTags();
     await pumpTagParticipantsOverflow(tester, state: state);
     await openRequestOverflow(tester);

@@ -59,6 +59,7 @@ import '../updates/support/noop_invite_setup_port.dart';
 import 'inbox_case_test.dart'
     show FakeInboxRepository, buildTestBeaconThreadsCase, buildTestInboxCase;
 import '../../support/noop_attention_actor_profiles.dart';
+import '../../support/popup_menu_geometry.dart';
 
 class _HarnessRouter extends Mock implements StackRouter {
   PageRouteInfo? lastPush;
@@ -439,16 +440,11 @@ Finder _titleText(String text) => find.descendant(
   matching: find.text(text),
 );
 
-Finder _menuItem(String label) => find.ancestor(
-  of: find.text(label),
-  matching: find.byWidgetPredicate(
-    (widget) => widget is PopupMenuItem<Object?>,
-  ),
-);
+Finder _menuItem(String label) => overflowMenuRowFor(label);
 
 String _dismissMenuLabel(L10n l10n) {
   expect(
-    find.byType(PopupMenuDivider),
+    overflowMenuDividers,
     findsOneWidget,
     reason: 'Bulk dismiss has its own section in the Activity overflow',
   );
@@ -1121,13 +1117,10 @@ void _activityChromeTests() {
       _menuItem('${l10n.inboxWatching} (1)'),
       _menuItem(l10n.inboxRejectedTitle),
       _menuItem(l10n.notificationHistoryTitle),
-      find.byType(PopupMenuDivider),
+      overflowMenuDividers,
       _menuItem(_dismissMenuLabel(l10n)),
     ];
-    expect(
-      find.byWidgetPredicate((widget) => widget is PopupMenuEntry<Object?>),
-      findsNWidgets(ordered.length),
-    );
+    expect(overflowMenuRows, findsNWidgets(ordered.length - 1));
     var previousY = double.negativeInfinity;
     for (final entry in ordered) {
       expect(entry, findsOneWidget);
@@ -1150,7 +1143,7 @@ void _activityChromeTests() {
 
     final dismiss = _menuItem(_dismissMenuLabel(L10nEn()));
     expect(dismiss, findsOneWidget);
-    expect(tester.widget<PopupMenuItem<Object?>>(dismiss).enabled, isFalse);
+    expect(overflowMenuRowEnabled(tester, dismiss), isFalse);
     await tester.tap(dismiss);
     await _settle(tester);
     expect(dismiss, findsOneWidget);
@@ -1169,7 +1162,7 @@ void _activityChromeTests() {
 
     final dismiss = _menuItem(_dismissMenuLabel(L10nEn()));
     expect(dismiss, findsOneWidget);
-    expect(tester.widget<PopupMenuItem<Object?>>(dismiss).enabled, isTrue);
+    expect(overflowMenuRowEnabled(tester, dismiss), isTrue);
   });
 
   testWidgets('bulk dismissal clears once and never marks seen', (
@@ -1630,7 +1623,7 @@ void _activityChromeTests() {
             final action = _menuItem(dismissLabel);
             expect(action, findsOneWidget);
             expect(
-              tester.widget<PopupMenuItem<Object?>>(action).enabled,
+              overflowMenuRowEnabled(tester, action),
               eligible,
             );
             _expectWholeLine(tester, dismissLabel);

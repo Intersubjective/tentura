@@ -21,7 +21,6 @@ import 'package:tentura/features/inbox/ui/widget/request_attention_indicators.da
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
 
-import '../../support/popup_menu_geometry.dart';
 import '../../support/attachment_photo_fixture.dart';
 import '../../support/filled_button_emphasis.dart';
 import '../../support/request_schedule_cases.dart';
@@ -327,21 +326,31 @@ void main() {
       );
       final decline = find.text(l10n.actionCantHelp);
       expect(decline, findsNothing);
-      await tapOverflowMenuTrigger(
-        tester,
+      await tester.tap(
         _cardContent(find.byKey(RequestAttentionCard.overflowKey)),
       );
+      await pumpActivityFrames(tester);
       expect(decline.hitTestable(), findsOneWidget);
-      await tester.tap(decline.hitTestable());
+      await tester.tap(decline);
       await pumpActivityFrames(tester);
+      // The menu sheet swallows taps for a moment after it closes (#684).
+      await tester.pump(kTenturaSheetCloseTapShield);
 
-      expect(find.text(l10n.rejectionDialogTitle), findsOneWidget);
+      final dialog = find.widgetWithText(
+        AlertDialog,
+        l10n.rejectionDialogTitle,
+      );
+      expect(dialog, findsOneWidget);
       const message = 'Не смогу на этой неделе';
-      await tester.enterText(find.byType(TextField), message);
-      final ok = find.widgetWithText(FilledButton, l10n.buttonOk);
-      tester.widget<FilledButton>(ok).onPressed?.call();
+      await tester.enterText(
+        find.descendant(of: dialog, matching: find.byType(TextField)),
+        message,
+      );
+      await tester.tap(
+        find.descendant(of: dialog, matching: find.text(l10n.buttonOk)),
+      );
       await pumpActivityFrames(tester);
-      expect(find.text(l10n.rejectionDialogTitle), findsNothing);
+      expect(dialog, findsNothing);
       expect(inbox.rejected, [(beaconId: offer.beaconId, message: message)]);
       expect(
         hadLegacyBadge,

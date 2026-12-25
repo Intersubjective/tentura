@@ -65,6 +65,7 @@ import '../../support/typography_expectations.dart';
 import '../auth/auth_test_helpers.dart';
 import '../constellation/fixtures/constellation_reference_fixture.dart';
 import '../../support/fake_block_case.dart';
+import '../../support/popup_menu_geometry.dart';
 import '../../support/test_realtime_sync.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import '../contacts/contacts_case_test.dart';
@@ -243,7 +244,6 @@ void main() {
             expect(tester.widget<IconButton>(button).tooltip, tooltip);
           }
           expect(_more, findsOneWidget);
-          expect(tester.widget(_more), isA<PopupMenuButton<Object?>>());
           expect(find.byTooltip('More'), findsOneWidget);
           expect(find.byTooltip('Scan invite code'), findsNothing);
           expect(find.byTooltip(l10n.trustInfoTitle), findsNothing);
@@ -253,7 +253,7 @@ void main() {
               of: find.byType(FriendsAppBarActions),
               matching: find.byType(IconButton),
             ),
-            findsNWidgets(3), // Includes the IconButton rendered by More.
+            findsNWidgets(3),
           );
         },
       );
@@ -272,23 +272,18 @@ void main() {
             onBlockedPeople: () {},
           );
           await _openMore(tester);
-          final items = find.byWidgetPredicate(
-            (widget) => widget is PopupMenuItem<Object?>,
-          );
+          final items = overflowMenuRows;
           expect(items, findsNWidgets(3));
           expect(
             find.descendant(of: items, matching: find.text('Scan invite code')),
             findsOneWidget,
           );
-          expect(
-            tester.widget(find.byKey(_scanInvite)),
-            isA<PopupMenuItem<Object?>>(),
-          );
+          expect(find.byKey(_scanInvite), findsOneWidget);
           expect(
             find.descendant(of: items, matching: find.text('How trust works')),
             findsOneWidget,
           );
-          expect(tester.widget(_trustInfo), isA<PopupMenuItem<Object?>>());
+          expect(_trustInfo, findsOneWidget);
           expect(
             find.descendant(of: items, matching: find.text('Blocked people')),
             findsOneWidget,
@@ -318,7 +313,7 @@ void main() {
           );
 
           await _openMore(tester);
-          expect(tester.widget(_trustInfo), isA<PopupMenuItem<Object?>>());
+          expect(_trustInfo, findsOneWidget);
           await tester.tap(_trustInfo);
           await tester.pumpAndSettle();
 

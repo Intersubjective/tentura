@@ -50,8 +50,9 @@ Future<T?> showAnchoredPopupMenu<T>({
 /// Shows a popup menu with its top-left at [globalPosition], adjusted to fit
 /// inside the navigator's overlay. Returns the selected value or null.
 ///
-/// At compact width, touch and stylus long-press use the same bottom sheet as
-/// [showAnchoredPopupMenu]; mouse secondary tap keeps the pointer popup.
+/// At compact width a touch or stylus long-press ([pointerDeviceKind]) opens
+/// the same bottom sheet as [showAnchoredPopupMenu]. A mouse, or a caller that
+/// does not name its pointer, keeps the popup at the pointer.
 Future<T?> showPointerPopupMenu<T>({
   required BuildContext context,
   required Offset globalPosition,
@@ -62,7 +63,6 @@ Future<T?> showPointerPopupMenu<T>({
 }) async {
   if (items.isEmpty) return null;
   final touchPointer =
-      pointerDeviceKind == null ||
       pointerDeviceKind == PointerDeviceKind.touch ||
       pointerDeviceKind == PointerDeviceKind.stylus;
   if (context.windowClass == WindowClass.compact && touchPointer) {
@@ -88,68 +88,44 @@ Future<T?> _showPopupMenuSheet<T>({
   required BuildContext context,
   required List<PopupMenuEntry<T>> items,
   String? title,
-}) {
-  return showTenturaAdaptiveSheet<T>(
-    context: context,
-    useRootNavigator: true,
-    useBottomSafeArea: true,
-    builder: (sheetContext) {
-      final tt = sheetContext.tt;
-      final rows = <Widget>[];
-      for (final entry in items) {
-        switch (entry) {
-          case PopupMenuDivider():
-            if (rows.isNotEmpty) {
-              rows.add(Divider(height: 1, indent: tt.menuTextStart));
-            }
-          case final PopupMenuItem<T> item:
-            if (!item.enabled) {
-              rows.add(
-                Padding(
-                  padding: EdgeInsetsDirectional.only(
-                    start: tt.screenHPadding,
-                    end: tt.screenHPadding,
-                    top: tt.tightGap,
-                    bottom: tt.tightGap,
-                  ),
-                  child: DefaultTextStyle.merge(
-                    style: TenturaText.labelLarge(tt.textMuted),
-                    child: item.child ?? const SizedBox.shrink(),
-                  ),
-                ),
-              );
-              continue;
-            }
-            rows.add(
-              ListTile(
+}) => showTenturaAdaptiveSheet<T>(
+  context: context,
+  useRootNavigator: true,
+  useBottomSafeArea: true,
+  builder: (sheetContext) {
+    final tt = sheetContext.tt;
+    return TenturaSheetBody(
+      header: title == null ? null : TenturaSheetHeader(title: title),
+      // The rows bring their own side gutter.
+      padding: EdgeInsetsDirectional.only(bottom: tt.rowGap),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final entry in items)
+            switch (entry) {
+              PopupMenuDivider() => const Divider(height: 1),
+              final PopupMenuItem<T> item => ListTile(
                 key: item.key,
                 enabled: item.enabled,
-                contentPadding: EdgeInsetsDirectional.only(
-                  start: tt.screenHPadding,
-                  end: tt.screenHPadding,
+                contentPadding: EdgeInsetsDirectional.symmetric(
+                  horizontal: tt.screenHPadding,
                 ),
                 title: item.child,
+                // Close first, as PopupMenuItem does: onTap may open another
+                // sheet, which a later pop would close instead of this one.
                 onTap: () {
-                  item.onTap?.call();
                   Navigator.pop(sheetContext, item.value);
+                  item.onTap?.call();
                 },
               ),
-            );
-          default:
-            continue;
-        }
-      }
-      return TenturaSheetBody(
-        header: title == null ? null : TenturaSheetHeader(title: title),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: rows,
-        ),
-      );
-    },
-  );
-}
+              _ => entry,
+            },
+        ],
+      ),
+    );
+  },
+);
 
 Future<T?> _showPopupMenu<T>({
   required BuildContext context,

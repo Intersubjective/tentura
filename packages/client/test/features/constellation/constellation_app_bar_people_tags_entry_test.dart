@@ -15,7 +15,6 @@ import 'package:tentura/features/forward/ui/bloc/forward_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/fake_app_navigator.dart';
-import '../../support/popup_menu_geometry.dart';
 import '../../support/constellation_store_fixture.dart';
 import 'fixtures/constellation_field_test_harness.dart';
 
@@ -164,15 +163,11 @@ void main() {
         find.byKey(Key('constellation.app_bar.more.$action'));
 
     Future<void> openOverflow(WidgetTester tester) async {
-      final l10n = lookupL10n(const Locale('en'));
       await tester.tap(more);
       await tester.pumpAndSettle();
       expect(
-        legacyItem('filters').evaluate().isNotEmpty ||
-            find.text(l10n.constellationFiltersOpen).evaluate().isNotEmpty ||
-            overflowMenuUsesSheet(tester),
-        isTrue,
-        reason: 'Field overflow menu should open',
+        find.byKey(const Key('constellation.app_bar.more.filters')),
+        findsOneWidget,
       );
     }
 

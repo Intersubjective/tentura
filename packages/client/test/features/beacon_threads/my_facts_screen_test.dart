@@ -13,6 +13,7 @@ import 'package:tentura/features/beacon_threads/ui/widget/fact_picker_sheet.dart
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/my_facts_app_harness.dart';
+import '../../support/popup_menu_geometry.dart';
 import '../../support/shared_row_widget.dart';
 
 const _phone = Size(375, 667);
@@ -54,8 +55,6 @@ List<Map<String, Object?>> _twoFacts() => [
   savedRow(_f1, _oldText),
 ];
 
-final Finder _menuItems = find.byWidgetPredicate((w) => w is PopupMenuItem);
-
 Future<void> _openMenu(WidgetTester tester, String rowText) async {
   final more = inFactRow(rowText, find.byIcon(Icons.more_vert));
   expect(more, findsOneWidget, reason: 'the row has a ⋮ menu');
@@ -73,13 +72,13 @@ Future<void> _removeUnavailable(WidgetTester tester, Locale locale) async {
   final l10n = lookupL10n(locale);
   if (inFactRow(text, find.byIcon(Icons.more_vert)).evaluate().isNotEmpty) {
     await _openMenu(tester, text);
-    expect(_menuItems, findsOneWidget);
+    expect(overflowMenuRows, findsOneWidget);
     expect(find.text(l10n.beaconRoomFactCardActionCopy), findsNothing);
     await tester.tap(find.text(_remove(locale)));
   } else {
     expect(inFactRow(text, find.byType(IconButton)), findsOneWidget);
     expect(
-      inFactRow(text, find.byWidgetPredicate((w) => w is PopupMenuButton)),
+      inFactRow(text, overflowMenuButton),
       findsNothing,
     );
     expect(find.text(l10n.beaconRoomFactCardActionCopy), findsNothing);
@@ -277,7 +276,11 @@ void main() {
           await openMyFacts(tester, locale: locale);
 
           await _openMenu(tester, _longText);
-          expect(_menuItems, findsNWidgets(2), reason: 'copy and remove only');
+          expect(
+            overflowMenuRows,
+            findsNWidgets(2),
+            reason: 'copy and remove only',
+          );
           expect(find.text(_remove(locale)), findsOneWidget);
           await tester.tap(
             find.text(lookupL10n(locale).beaconRoomFactCardActionCopy),

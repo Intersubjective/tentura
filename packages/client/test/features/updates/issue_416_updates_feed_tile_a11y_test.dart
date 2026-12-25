@@ -13,6 +13,7 @@ import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/a11y_spoken.dart';
+import '../../support/popup_menu_geometry.dart';
 import '../../support/shared_activity_controls.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 
@@ -148,7 +149,7 @@ void main() {
     final handle = tester.ensureSemantics();
     await _pump(tester);
 
-    final menu = find.byType(PopupMenuButton<void>);
+    final menu = overflowMenuButton;
     expect(menu, findsOneWidget);
     // The node that carries the menu's own tap action must carry its own
     // name: an ancestor (the row) being labelled does not count.

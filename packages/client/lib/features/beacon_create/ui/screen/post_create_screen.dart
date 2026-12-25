@@ -26,6 +26,7 @@ import 'beacon_create_screen.dart'
     show popCreateAndOpenLiveBeacon, syncDraftIdToBrowserUrl;
 import 'package:tentura/features/beacon_threads/ui/widget/post_root_pin_card.dart';
 import 'package:tentura/features/post_view/ui/post_remaining_label.dart';
+import 'package:tentura/ui/widget/show_anchored_popup_menu.dart';
 
 /// «Новый пост» (a new Post, #248, #720): a short form in two steps, like a
 /// simplified Request form.
@@ -396,16 +397,24 @@ class _PostCreateScreenState extends State<PostCreateScreen>
                   onPressed: () => unawaited(_close()),
                 )
               else
-                PopupMenuButton<void>(
-                  icon: const Icon(Icons.more_vert),
-                  tooltip: MaterialLocalizations.of(context).showMenuTooltip,
-                  itemBuilder: (_) => [
-                    PopupMenuItem<void>(
-                      onTap: () =>
-                          context.read<ScreenCubit>().showBeaconCreate(),
-                      child: Text(l10n.postCreateNeedHelp),
+                Builder(
+                  builder: (anchor) => IconButton(
+                    icon: const Icon(Icons.more_vert),
+                    tooltip: MaterialLocalizations.of(context).showMenuTooltip,
+                    onPressed: () => unawaited(
+                      showAnchoredPopupMenu<void>(
+                        anchorContext: anchor,
+                        sheetTitle: l10n.beaconHudOverflowMore,
+                        items: [
+                          PopupMenuItem<void>(
+                            onTap: () =>
+                                context.read<ScreenCubit>().showBeaconCreate(),
+                            child: Text(l10n.postCreateNeedHelp),
+                          ),
+                        ],
+                      ),
                     ),
-                  ],
+                  ),
                 ),
             ],
             progress: BlocSelector<BeaconCreateCubit, BeaconCreateState, bool>(

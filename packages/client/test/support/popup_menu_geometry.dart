@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:tentura/design_system/components/tentura_menu_item_label.dart';
 import 'package:tentura/design_system/components/tentura_sheet_body.dart';
 
 /// Whether an overflow menu is open as a compact bottom sheet.
@@ -16,82 +15,66 @@ Future<void> tapOverflowMenuTrigger(WidgetTester tester, Finder trigger) async {
   await tester.pumpAndSettle();
 }
 
+bool _inSheet(Element element) =>
+    element.findAncestorWidgetOfExactType<TenturaSheetBody>() != null;
+
+/// The ⋮ button of a row or an app bar.
+final Finder overflowMenuButton = find.byWidgetPredicate(
+  (w) =>
+      w is IconButton &&
+      w.icon is Icon &&
+      (w.icon as Icon).icon == Icons.more_vert,
+  description: '⋮ menu button',
+);
+
+/// The entries of the open menu, an anchored popup or a compact sheet.
+final Finder overflowMenuRows = find.byElementPredicate(
+  (e) => e.widget is PopupMenuItem || (e.widget is ListTile && _inSheet(e)),
+  description: 'open overflow menu entries',
+);
+
+/// The dividers of the open menu.
+final Finder overflowMenuDividers = find.byElementPredicate(
+  (e) => e.widget is PopupMenuDivider || (e.widget is Divider && _inSheet(e)),
+  description: 'open overflow menu dividers',
+);
+
 /// The tappable row hosting [label] in an open popup or compact sheet menu.
-Finder overflowMenuRowFor(String label) {
-  final text = find.text(label);
-  return find.ancestor(
-    of: text,
-    matching: find.byWidgetPredicate(
-      (w) => w is PopupMenuItem || w is ListTile,
-    ),
-  );
-}
+Finder overflowMenuRowFor(String label) =>
+    find.ancestor(of: find.text(label), matching: overflowMenuRows);
 
-String? _plainText(Widget? widget) {
-  if (widget == null) return null;
-  if (widget is Text) return widget.data ?? widget.textSpan?.toPlainText();
-  if (widget is TenturaMenuItemLabel) {
-    return widget.label;
-  }
-  if (widget is PopupMenuItem) {
-    return _plainText(widget.child);
-  }
-  if (widget is SingleChildRenderObjectWidget) {
-    return _plainText(widget.child);
-  }
-  if (widget is MultiChildRenderObjectWidget) {
-    for (final child in widget.children) {
-      if (_plainText(child) case final label?) return label;
-    }
-  }
-  return null;
-}
+/// Whether the single entry [row] can be chosen.
+bool overflowMenuRowEnabled(WidgetTester tester, Finder row) =>
+    switch (tester.widget(row)) {
+      final PopupMenuItem<Object?> item => item.enabled,
+      final ListTile tile => tile.enabled,
+      final other => throw StateError('Not a menu entry: $other'),
+    };
 
-/// Visible labels in the open overflow menu (anchored popup or compact sheet).
-List<String> openOverflowMenuLabels(WidgetTester tester) {
-  if (overflowMenuUsesSheet(tester)) {
-    final sheet = find.byType(TenturaSheetBody);
-    return [
-      for (final row
-          in find
-              .descendant(
-                of: sheet,
-                matching: find.byWidgetPredicate(
-                  (w) => w is ListTile,
-                ),
-              )
-              .evaluate())
-        ?_plainText((row.widget as ListTile).title),
-    ].nonNulls.toList();
-  }
-  final fromItems = [
-    for (final row in find.byType(PopupMenuItem).evaluate())
-      ...[
-        ?_plainText((row.widget as PopupMenuItem).child),
-        for (final text
-            in find
-                .descendant(
-                  of: find.byWidget(row.widget),
-                  matching: find.byType(Text),
-                )
-                .evaluate())
-          ?(text.widget as Text).data,
-      ].nonNulls,
-  ];
-  if (fromItems.isNotEmpty) return fromItems;
-  // Fallback: some routes paint menu labels without PopupMenuItem nodes in the
-  // tester tree (wide layouts using showMenu).
-  return [
-    for (final text
-        in find
-            .descendant(
-              of: find.bySubtype<PopupMenuEntry<void>>(),
-              matching: find.byType(Text),
+/// What the entry [row] shows, as its call site built it.
+Widget? overflowMenuRowChild(WidgetTester tester, Finder row) =>
+    switch (tester.widget(row)) {
+      final PopupMenuItem<Object?> item => item.child,
+      final ListTile tile => tile.title,
+      final other => throw StateError('Not a menu entry: $other'),
+    };
+
+/// The label of every entry of the open menu, top to bottom, without the
+/// explanation an entry may show under it.
+List<String> openOverflowMenuLabels(WidgetTester tester) => [
+  for (final row in overflowMenuRows.evaluate())
+    tester
+            .widget<Text>(
+              find
+                  .descendant(
+                    of: find.byElementPredicate((e) => e == row),
+                    matching: find.byType(Text),
+                  )
+                  .first,
             )
-            .evaluate())
-      ?(text.widget as Text).data,
-  ].nonNulls.toList();
-}
+            .data ??
+        '',
+];
 
 /// Whether [label] is shown in the open overflow menu.
 bool overflowMenuShowsLabel(WidgetTester tester, String label) =>
