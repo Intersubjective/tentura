@@ -33,24 +33,20 @@ Future<L10n> _pumpArchived(
 
 void main() {
   testWidgets(
-    'archived empty EN copy says archiving is manual (#1619)',
+    'archived empty EN copy names automatic and manual archiving (#1619)',
     (tester) async {
       final l10n = await _pumpArchived(tester);
       expect(find.text(l10n.myWorkEmptyArchivedBody), findsOneWidget);
       expect(
         l10n.myWorkEmptyArchivedBody,
-        isNot(contains('move here')),
-        reason: 'archiving is not automatic when a request closes',
-      );
-      expect(
-        l10n.myWorkEmptyArchivedBody.toLowerCase(),
-        anyOf(contains('archive'), contains('archived')),
+        allOf(contains('after 7 days'), contains('sooner if you archive')),
+        reason: 'the server archives closed Requests after seven days',
       );
     },
   );
 
   testWidgets(
-    'archived empty RU copy at 375×667 matches manual archiving (#1619)',
+    'archived empty RU copy at 375×667 names both ways to archive (#1619)',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(375, 667));
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -58,8 +54,8 @@ void main() {
       expect(find.text(l10n.myWorkEmptyArchivedBody), findsOneWidget);
       expect(
         l10n.myWorkEmptyArchivedBody,
-        isNot(contains('переносятся')),
-        reason: 'old copy implied automatic moves on close/cancel',
+        allOf(contains('через 7 дней'), contains('или раньше')),
+        reason: 'the server archives closed Requests after seven days',
       );
       expect(tester.takeException(), isNull);
     },

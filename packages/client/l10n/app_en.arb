@@ -3391,7 +3391,7 @@
   "@myWorkEmptyDraftsBody": {
     "context": "MyWorkScreen"
   },
-  "myWorkEmptyArchivedBody": "Requests you archive from Finished appear here. Find something new in the Field.",
+  "myWorkEmptyArchivedBody": "Closed requests appear here after 7 days, or sooner if you archive them. Find something new in the Field.",
   "@myWorkEmptyArchivedBody": {
     "context": "MyWorkScreen"
   },
@@ -4782,7 +4782,7 @@
   "@myWorkSectionFinished": {
     "description": "My Work section header for finished requests without live obligations"
   },
-  "myWorkFinishedHint": "Finished requests stay here until you archive them.",
+  "myWorkFinishedHint": "Closed requests go to Archived after 7 days. You can archive them sooner.",
   "beaconPeopleLensWillingToHelpHeading": "Willing to help",
   "beaconPeopleLensNotFittingHeading": "Declined offers",
   "beaconHudActMarkEnoughHelp": "We have enough help",

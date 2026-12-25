@@ -3042,7 +3042,7 @@
   "@myWorkEmptyDraftsBody": {
     "context": "MyWorkScreen"
   },
-  "myWorkEmptyArchivedBody": "Сюда попадают запросы, которые вы сами отправили в архив. Новое можно найти в «Поле».",
+  "myWorkEmptyArchivedBody": "Закрытые запросы попадают сюда через 7 дней или раньше, если отправить их в архив. Новое можно найти в «Поле».",
   "@myWorkEmptyArchivedBody": {
     "context": "MyWorkScreen"
   },
@@ -4226,7 +4226,7 @@
   "@myWorkSectionFinished": {
     "description": "My Work section header for finished requests without live obligations"
   },
-  "myWorkFinishedHint": "Завершённые запросы остаются здесь, пока вы их не архивируете.",
+  "myWorkFinishedHint": "Закрытые запросы уходят в архив через 7 дней. Можно отправить их туда раньше.",
   "myWorkUnarchive": "Вернуть из архива",
   "@myWorkUnarchive": {
     "context": "MyWorkScreen"
