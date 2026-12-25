@@ -61,7 +61,7 @@ void _expectNoMidWordLineBreaks(RenderParagraph paragraph) {
   final plain = paragraph.text.toPlainText();
   final painter = TextPainter(
     text: paragraph.text,
-    textDirection: paragraph.textDirection ?? TextDirection.ltr,
+    textDirection: paragraph.textDirection,
     textScaler: paragraph.textScaler,
     locale: paragraph.locale,
     maxLines: paragraph.maxLines,

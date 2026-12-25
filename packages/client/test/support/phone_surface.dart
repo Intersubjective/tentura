@@ -32,5 +32,5 @@ Future<void> useNarrowPhoneSurface(WidgetTester tester) async {
   tester.view
     ..physicalSize = kNarrowPhoneSurface
     ..devicePixelRatio = 1;
-  addTearDown(tester.view.reset);
+  addTearDown(() => tester.view.reset());
 }
