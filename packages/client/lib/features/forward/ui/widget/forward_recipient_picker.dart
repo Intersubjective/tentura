@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:logging/logging.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
@@ -1293,20 +1294,35 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
     _postBudRevealScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final rowContext = _postBudRevealRowKey.currentContext;
-      if (rowContext == null) return;
-      final renderObject = rowContext.findRenderObject();
-      if (renderObject is! RenderBox || !renderObject.hasSize) return;
-      final viewport = RenderAbstractViewport.maybeOf(renderObject);
-      if (viewport == null) return;
-      final reveal = viewport.getOffsetToReveal(renderObject, 0);
-      final position = Scrollable.of(rowContext).position;
-      final overflow = reveal.rect.bottom - position.viewportDimension;
-      if (overflow <= 0) return;
+      if (!_nudgePostBudFirstRecipientIntoView()) {
+        // The first row may not be mounted on the first frame.
+        _postBudRevealScheduled = false;
+      }
+    });
+  }
+
+  /// Scrolls the minimum amount when the first invite row extends below the
+  /// embedded picker viewport so avatar taps stay 48 dp inside the clip.
+  bool _nudgePostBudFirstRecipientIntoView() {
+    final rowContext = _postBudRevealRowKey.currentContext;
+    if (rowContext == null) return false;
+    final rowBox = rowContext.findRenderObject();
+    if (rowBox is! RenderBox || !rowBox.hasSize) return false;
+    final scrollable = Scrollable.maybeOf(rowContext);
+    if (scrollable == null) return false;
+    final scrollableBox = scrollable.context.findRenderObject();
+    if (scrollableBox is! RenderBox || !scrollableBox.hasSize) return false;
+    final rowBottom = rowBox.localToGlobal(Offset.zero).dy + rowBox.size.height;
+    final viewportBottom =
+        scrollableBox.localToGlobal(Offset.zero).dy + scrollableBox.size.height;
+    final overflow = rowBottom - viewportBottom;
+    if (overflow > 0) {
+      final position = scrollable.position;
       position.jumpTo(
         (position.pixels + overflow).clamp(0.0, position.maxScrollExtent),
       );
-    });
+    }
+    return true;
   }
 
   Widget _pickerEntry({
