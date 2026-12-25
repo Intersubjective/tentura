@@ -2188,6 +2188,12 @@ class RoomMessageTile extends StatelessWidget {
         child: Text(l10n.profile),
       ),
     ];
+    // The avatar's touch target is wider than the gutter its face fills, so its
+    // slot reaches into the screen padding and over the bubble's start edge:
+    // a parent never passes on a touch that lands outside its bounds.
+    final avatarSlot = math.max(kMinInteractiveDimension, tt.avatarGutter);
+    final avatarBleed = (avatarSlot - tt.avatarGutter) / 2;
+    final bubbleInset = avatarBleed + tt.avatarGutter;
     final row = isMine
         ? Row(
             crossAxisAlignment: CrossAxisAlignment.end,
@@ -2200,45 +2206,47 @@ class RoomMessageTile extends StatelessWidget {
               ),
             ],
           )
-        : Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
+        : Stack(
+            alignment: AlignmentDirectional.bottomStart,
             children: [
-              SizedBox(
-                width: tt.avatarGutter,
-                child: isGroupEnd
-                    ? Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          PersonMenuGestures(
-                            enabled: hasAuthorMenu,
-                            personId: message.author.id,
-                            leading: authorMenuLeading,
-                            child: PresenceAvatar.medium(
-                              profile: message.author,
-                              userId: message.author.id,
-                              size: tt.avatarGutter,
-                              onTap: () =>
-                                  context.read<ScreenCubit>().showProfile(
-                                    message.author.id,
-                                  ),
-                            ),
-                          ),
-                          if (capabilities.commitmentSheet &&
-                              authorParticipant != null &&
-                              authorRoleLabel != null) ...[
-                            SizedBox(height: tt.tightGap),
-                            _AuthorRoleLabel(
-                              roleLabel: authorRoleLabel,
-                              author: message.author,
-                              participant: authorParticipant,
-                              avatarGutter: tt.avatarGutter,
-                            ),
-                          ],
-                        ],
-                      )
-                    : const SizedBox.shrink(),
+              Padding(
+                padding: EdgeInsetsDirectional.only(start: bubbleInset),
+                child: measuredBubble,
               ),
-              Expanded(child: measuredBubble),
+              // Above the bubble, so the avatar wins where they overlap.
+              if (isGroupEnd)
+                SizedBox(
+                  width: avatarSlot,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      PersonMenuGestures(
+                        enabled: hasAuthorMenu,
+                        personId: message.author.id,
+                        leading: authorMenuLeading,
+                        child: PresenceAvatar.medium(
+                          profile: message.author,
+                          userId: message.author.id,
+                          size: tt.avatarGutter,
+                          onTap: () => context.read<ScreenCubit>().showProfile(
+                            message.author.id,
+                          ),
+                        ),
+                      ),
+                      if (capabilities.commitmentSheet &&
+                          authorParticipant != null &&
+                          authorRoleLabel != null) ...[
+                        SizedBox(height: tt.tightGap),
+                        _AuthorRoleLabel(
+                          roleLabel: authorRoleLabel,
+                          author: message.author,
+                          participant: authorParticipant,
+                          avatarGutter: tt.avatarGutter,
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
             ],
           );
 
@@ -2248,7 +2256,7 @@ class RoomMessageTile extends StatelessWidget {
     ];
     return Padding(
       padding: EdgeInsetsDirectional.fromSTEB(
-        isMine ? tt.bubbleFarGutter : tt.screenHPadding,
+        isMine ? tt.bubbleFarGutter : tt.screenHPadding - avatarBleed,
         topPad,
         tt.screenHPadding,
         bottomPad,
@@ -2268,7 +2276,7 @@ class RoomMessageTile extends StatelessWidget {
                   else
                     Row(
                       children: [
-                        SizedBox(width: tt.avatarGutter),
+                        SizedBox(width: bubbleInset),
                         Flexible(child: footer),
                       ],
                     ),

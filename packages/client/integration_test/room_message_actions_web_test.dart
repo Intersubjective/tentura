@@ -295,6 +295,36 @@ void main() {
   }
 
   testWidgets(
+    'Chrome on touch opens the reply author profile from the edge of the 48 dp '
+    'box around the avatar',
+    (tester) async {
+      final tile = await _openChat(tester, post: true);
+      final authorId = tester.widget<RoomMessageTile>(tile).message.author.id;
+      final face = find.descendant(
+        of: find.descendant(of: tile, matching: find.byType(TenturaAvatar)),
+        matching: find.byType(ClipOval),
+      );
+      expect(tester.getSize(face), const Size.square(40));
+
+      await tester.tapAt(
+        tester.getCenter(face) -
+            const Offset(kMinInteractiveDimension / 2 - 1, 0),
+      );
+      await pumpSettleBounded(tester);
+
+      expect(currentAppUrl(), contains('/profile/view/$authorId'));
+      expect(
+        find.text(
+          lookupL10n(const Locale('en')).beaconRoomMessageActionsTitle,
+        ),
+        findsNothing,
+      );
+    },
+    variant: const TargetPlatformVariant({TargetPlatform.android}),
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
+
+  testWidgets(
     'Chrome on touch opens and folds a long message without opening its '
     'actions, while a tap on its text still does',
     (tester) async {
