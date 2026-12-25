@@ -415,7 +415,18 @@ forward_candidate AS MATERIALIZED (
     ii.status,
     ii.forward_count,
     ii.latest_forward_at,
-    COALESCE(re.first_entry_at, ii.latest_forward_at) AS entry_at,
+    -- #1669: link-only helpers keep epoch `latest_forward_at` so they are not
+    -- pinned as fresh forwards (#601); Activity still dates the row from
+    -- when they offered help.
+    COALESCE(
+      re.first_entry_at,
+      CASE
+        WHEN ii.latest_forward_at > timestamptz '1970-01-01 00:00:01+00'
+          THEN ii.latest_forward_at
+        ELSE helper_offer.offer_at
+      END,
+      ii.latest_forward_at
+    ) AS entry_at,
     -- #601-a: the outcome tick. Somebody other than the viewer relabelled
     -- the row (a NULL actor is a system change, not the viewer) after the
     -- viewer last marked it seen.
@@ -430,6 +441,14 @@ forward_candidate AS MATERIALIZED (
   FROM public.inbox_item ii
   JOIN public.beacon b ON b.id = ii.beacon_id
   LEFT JOIN request_entry re ON re.beacon_id = ii.beacon_id
+  LEFT JOIN LATERAL (
+    SELECT ho.created_at AS offer_at
+    FROM public.beacon_help_offer ho
+    WHERE ho.beacon_id = ii.beacon_id
+      AND ho.user_id = \$1
+    ORDER BY ho.created_at DESC
+    LIMIT 1
+  ) helper_offer ON true
   WHERE ii.user_id = \$1
     $historyFilter
     AND b.kind = 0
@@ -547,8 +566,18 @@ beacon_activity_stats AS (
     -- U10c: the *position* key. A forward row sits where the Request
     -- entered, not where its newest child event is (see the contract's
     -- section 6). The latest-event key stays available via the stats.
-    -- #601-a: a relabel to an outcome moves it up (GREATEST skips NULL).
-    GREATEST(ef.entry_at, ef.outcome_changed_at) AS created_at,
+    -- #601-a: a relabel to an outcome moves it up. #1669: when entry_at is
+    -- the inbox epoch placeholder, use the help-offer time instead.
+    COALESCE(
+      NULLIF(
+        GREATEST(
+          ef.entry_at,
+          COALESCE(ef.outcome_changed_at, ef.entry_at)
+        ),
+        timestamptz '1970-01-01 00:00:00+00'
+      ),
+      offer_clock.offer_at
+    ) AS created_at,
     0 AS collapsed_count,
     ef.beacon_id,
     NULL::text AS coordination_item_id,
@@ -640,6 +669,14 @@ beacon_activity_stats AS (
     0 AS event_total,
     0 AS event_unseen_count
   FROM eligible_forward ef
+  LEFT JOIN LATERAL (
+    SELECT ho.created_at AS offer_at
+    FROM public.beacon_help_offer ho
+    WHERE ho.beacon_id = ef.beacon_id
+      AND ho.user_id = \$1
+    ORDER BY ho.created_at DESC
+    LIMIT 1
+  ) offer_clock ON true
   -- #367: an accepted helper — in scope, with a live offer, admitted to the
   -- Request's room — is told so ('accepted'), and again when the Request
   -- enters Wrapping up ('wrappingUp'). Closed and cancelled Requests carry

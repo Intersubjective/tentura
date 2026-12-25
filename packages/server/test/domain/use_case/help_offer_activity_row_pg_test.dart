@@ -203,6 +203,14 @@ INSERT INTO public.inbox_item (
           expect(rows, hasLength(1));
           expect(rows.single.id, 'inbox:$_beaconId');
           expect(rows.single.forwardOutcome, 'helping');
+          final createdAt = rows.single.createdAt;
+          expect(
+            createdAt.isAfter(DateTime.utc(2020)),
+            isTrue,
+            reason:
+                'You offered help is grouped under the offer date, not epoch '
+                '(got $createdAt)',
+          );
         },
         skip: skipReason,
       );
