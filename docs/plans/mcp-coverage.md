@@ -54,16 +54,16 @@ Negative fixture: `packages/server/tool/mcp_coverage/negative_manifest.json` (`n
 
 | Status | Rows |
 |---|---|
-| full | 309 |
+| full | 326 |
 | partial | 57 |
 | missing | 0 |
-| excluded | 129 |
+| excluded | 131 |
 
-Total rows: 495.
+Total rows: 514.
 
 By surface:
 
-- GraphQL: full 276, partial 39, missing 0, excluded 22
+- GraphQL: full 293, partial 39, missing 0, excluded 24
 - REST/media: full 10, partial 0, missing 0, excluded 47
 - non-GQL: full 18, partial 18, missing 0, excluded 50
 - MCP-only: full 5, partial 0, missing 0, excluded 10
@@ -97,7 +97,7 @@ Non-GQL rows list each routed screen once and each device call site (clipboard, 
 - dormant feature: 3 rows
 - grant management: 13 rows
 - internal/dev: 33 rows
-- sessions: 10 rows
+- sessions: 12 rows
 
 ## N01 Manage personal knowledge
 
@@ -410,6 +410,34 @@ Evidence: `scripts/run_tests.sh server-files test/agent/parity/t02_pg_test.dart`
 Post mute (P01) and routing mutes (R04) were already delivered and are unchanged.
 
 Evidence: `scripts/run_tests.sh server-files test/agent/parity/n05_pg_test.dart` (HTTP MCP, app GraphQL and PostgreSQL: defaults, two-way agreement, bounds, refusals, cascade confirmation, inherited blocks, pins, scopes, revocation, budget, replay, privacy, schemas, inventory and guides).
+
+## Statements and feedback
+
+- `gql.StatementOwnList` full: `tentura_statements_own` (`tentura.read`).
+- `gql.StatementSharedRequests` full: `tentura_statement_shared_requests` (`tentura.read`).
+- `gql.StatementReviewList` full: `tentura_statement_reviews` (`tentura.read`).
+- `gql.StatementReviewDetail` full: `tentura_statement_reviews` (`tentura.read`). With `revision_id`.
+- `gql.StatementResponseDetail` full: `tentura_statement_response` (`tentura.read`).
+- `gql.StatementProfileList` full: `tentura_person_statements` (`tentura.read`).
+- `gql.StatementProfileDetail` full: `tentura_person_statements` (`tentura.read`). The list carries every field of the detail.
+- `gql.StatementSubmit` full: `tentura_statement_submit` (`people.write`).
+- `gql.StatementEdit` full: `tentura_statement_edit` (`people.write`). Statements about other people only.
+- `gql.StatementWithdraw` full: `tentura_statement_withdraw` (`people.write`).
+- `gql.StatementRemove` full: `tentura_statement_remove` (`people.write`).
+- `gql.StatementReport` full: `tentura_statement_report` (`people.write`). `kind: statement`.
+- `gql.StatementResponseReport` full: `tentura_statement_report` (`people.write`). `kind: response`.
+- `gql.FeedbackPromptDetail` full: `tentura_feedback_prompt` (`tentura.read`).
+- `gql.FeedbackPromptLater` full: `tentura_feedback_prompt_later` (`tentura.read`).
+- `gql.FeedbackPromptDismiss` full: `tentura_feedback_prompt_dismiss` (`tentura.read`).
+- `gql.FeedbackPromptUndo` full: `tentura_feedback_prompt_undo` (`tentura.read`).
+- `gql.StatementDecide` excluded (`statementDecide`): Statement Decide (statementDecide) is the consent of the person a statement is about to showing that exact revision on their profile. Only they can give or refuse it, in the app's own signed-in session; an assistant's confirm: true is not consent. tentura_statement_reviews returns the pending wording with a link to Activity.
+- `gql.StatementPublish` excluded (`statementPublish`): Statement Publish (statementPublish) creates or edits a self-description, and publishing it counts as the person approving their own words. They do that themselves in the app's own signed-in session; an assistant could otherwise put words in their mouth on their profile.
+
+`statementDecide` and `statementPublish` are excluded under every grant, and no other tool takes a decision. `tentura_statement_submit` about the caller and `tentura_statement_edit` of a self-description are refused as well. Removing an approval stays available because it only narrows what is shown. Reporting a statement or a return note is available with confirmation, although a general complaint (`gql.CreateComplaint`) stays excluded.
+
+The tools call the same domain cases as the GraphQL fields. A hidden, foreign or unknown ID is `not_found`. Submissions from the app and from assistants share the author's limits, on top of the grant's outward budget. The operation log keeps IDs, the receipt and its times, never the text or the note.
+
+Evidence: `scripts/run_tests.sh server-files test/statement_search/m01_consent_tools_pg_test.dart` (HTTP MCP, app GraphQL comparison and PostgreSQL: grants, consent, identity, replay, limits, visibility, notes, reports and the feedback card).
 
 ## H02 Fork work and grow Requests from Posts
 

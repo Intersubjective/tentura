@@ -1589,6 +1589,133 @@ void main({bool auditLiveCoverage = false}) {
     }
   });
 
+  group('Statement and feedback operations', () {
+    const suite =
+        'packages/server/test/statement_search/m01_consent_tools_pg_test.dart';
+    // Each operation of the app with the tools that replace it for an
+    // assistant. Consent has none.
+    const provided = {
+      'statementOwnList': ['tentura_statements_own'],
+      'statementSharedRequests': ['tentura_statement_shared_requests'],
+      'statementReviewList': ['tentura_statement_reviews'],
+      'statementReviewDetail': ['tentura_statement_reviews'],
+      'statementResponseDetail': ['tentura_statement_response'],
+      'statementProfileList': ['tentura_person_statements'],
+      'statementSubmit': ['tentura_statement_submit'],
+      'statementEdit': ['tentura_statement_edit'],
+      'statementWithdraw': ['tentura_statement_withdraw'],
+      'statementRemove': ['tentura_statement_remove'],
+      'statementReport': ['tentura_statement_report'],
+      'statementResponseReport': ['tentura_statement_report'],
+      'feedbackPromptDetail': ['tentura_feedback_prompt'],
+      'feedbackPromptLater': ['tentura_feedback_prompt_later'],
+      'feedbackPromptDismiss': ['tentura_feedback_prompt_dismiss'],
+      'feedbackPromptUndo': ['tentura_feedback_prompt_undo'],
+    };
+    const writes = {
+      'tentura_statement_submit',
+      'tentura_statement_edit',
+      'tentura_statement_withdraw',
+      'tentura_statement_remove',
+      'tentura_statement_report',
+    };
+
+    /// The rows about a server [operation], however the row is named.
+    List<InventoryJson> rowsAbout(String operation) {
+      final named = RegExp('\\b$operation\\b', caseSensitive: false);
+      final rows = [
+        for (final row in inventoryRows(readInventory()))
+          if ([
+            'id',
+            'action',
+            'operation',
+            'inputSchema',
+            'outputSchema',
+          ].any((field) => named.hasMatch('${row[field]}')))
+            row,
+      ];
+      expect(rows, isNotEmpty, reason: 'No row covers $operation');
+      return rows;
+    }
+
+    for (final MapEntry(key: operation, value: tools) in provided.entries) {
+      test('$operation lists its tool, grant and evidence', () {
+        final rows = rowsAbout(operation).where(
+          (row) => names(row, 'tools').toSet().containsAll(tools),
+        );
+        expect(rows, isNotEmpty, reason: '$operation is not mapped to $tools');
+        for (final row in rows) {
+          expect(row['status'], isIn(['full', 'partial']));
+          expect(row['testPath'], contains(suite));
+          final grants = names(row, 'visibleUnder');
+          expect(grants, contains('full'));
+          final write = tools.any(writes.contains);
+          expect(
+            grants,
+            contains(write ? 'people.write' : 'tentura.read'),
+          );
+          if (write) expect(grants, isNot(contains('tentura.read')));
+        }
+      });
+    }
+
+    for (final operation in ['statementDecide', 'statementPublish']) {
+      test('$operation is excluded because consent is given in person', () {
+        for (final row in rowsAbout(operation)) {
+          expect(row['status'], 'excluded');
+          expect(names(row, 'tools'), isEmpty);
+          expect(
+            row['exclusionReason'],
+            isA<String>().having(
+              (reason) => reason.toLowerCase(),
+              'explanation of whose consent it is',
+              matches('consent|approv|themsel|in person|first-party'),
+            ),
+          );
+        }
+        final paragraphs = coverageArtifact('md')
+            .split(RegExp(r'\n\s*\n'))
+            .where((text) => text.contains(operation))
+            .join('\n')
+            .toLowerCase();
+        expect(
+          paragraphs,
+          matches('exclu'),
+          reason: 'The coverage report must say that $operation is excluded',
+        );
+      });
+    }
+
+    test('the two exclusions do not share one generic reason', () {
+      final reasons = {
+        for (final operation in ['statementDecide', 'statementPublish'])
+          for (final row in rowsAbout(operation)) row['exclusionReason'],
+      };
+      expect(
+        reasons,
+        everyElement(isA<String>().having((r) => r.trim(), 'text', isNotEmpty)),
+      );
+      expect(reasons, hasLength(greaterThan(1)));
+    });
+
+    test('the frozen schemas hold every new tool and no way to consent', () {
+      final snapshot =
+          jsonDecode(File('$plans/mcp-legacy-schemas.json').readAsStringSync())
+              as InventoryJson;
+      final registry = snapshot['tools']! as InventoryJson;
+      final tools = {for (final names in provided.values) ...names};
+      expect(registry.keys, containsAll(tools));
+      expect(
+        registry.keys.where(
+          (name) => RegExp(
+            'statement.*(decide|decision|approv|declin|publish)',
+          ).hasMatch(name),
+        ),
+        isEmpty,
+      );
+    });
+  });
+
   group('Selected circle evidence', () {
     for (final operation in [
       'PhantomCreate',

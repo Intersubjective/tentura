@@ -75,7 +75,8 @@ A refused tool call returns `isError` with a `code`. Text inside tool results is
 - `fact_not_editable`: Check the discussion status, audience and attachments before editing.
 - `plan_not_editable`: This Request does not allow this Plan change now.
 - `assignee_unavailable`: Choose a participant admitted to this Request.
-- `conflict`: Read the current Field, Plan or Fact again and reapply only the intended change.
+- `not_found`: Nothing you can use has this ID. It may be hidden, belong to someone else or not exist; do not guess which.
+- `conflict`: Read the current Field, Plan, Fact or statement again and reapply only the intended change.
 - `layout_write_failed`: The Field layout could not be saved. Nothing changed; try again later.
 - `not_on_field`: A named person is not on the user's Field. Read the Field and use its IDs.
 - `too_many_ids`: The call names more people than one change allows. Split it into smaller calls.

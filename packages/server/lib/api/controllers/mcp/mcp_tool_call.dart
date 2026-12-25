@@ -34,6 +34,7 @@ import 'mcp_read_output.dart';
 import 'mcp_registry.dart';
 import 'mcp_request_share.dart';
 import 'mcp_request_writes.dart';
+import 'mcp_statements.dart';
 import 'mcp_trust_writes.dart';
 
 /// A user-facing domain refusal translated by an operator tool adapter.
@@ -165,6 +166,7 @@ final class McpToolCall {
     final fact = factWrites[name];
     final trust = trustWrites[name];
     final personal = personalWrites[name];
+    final statement = statementWrites[name];
     final privateEdit =
         fact?.private == true ||
         outwardEdit == false ||
@@ -221,6 +223,7 @@ final class McpToolCall {
             reviewWrite ||
             grows ||
             personal != null ||
+            statement != null ||
             forward != null) &&
         id == null &&
         echoedId == null) {
@@ -241,6 +244,7 @@ final class McpToolCall {
     invitation?.validate(business);
     forward?.validate(business);
     personal?.validate(business);
+    statement?.validate(business);
     if (personal == PersonalWrite.availability &&
         await operations.completedResult(key) == null) {
       // A replay of an applied pause stays valid after its date has passed.
@@ -490,6 +494,8 @@ final class McpToolCall {
               'released_id': ?output['released'],
             });
           }
+          // Every field of a statement result must be kept for its replay.
+          if (statement != null) return AgentOperationResult(output);
           if (invitation?.bearerId != true) {
             return AgentOperationResult.fromToolOutput(output);
           }
@@ -550,6 +556,7 @@ final class McpToolCall {
                   await tool.invoke(
                     shares ||
                             grows ||
+                            statement != null ||
                             name == mcpDiscussionPostName ||
                             name == mcpPostPublishName
                         ? {

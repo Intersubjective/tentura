@@ -21,6 +21,7 @@ void main() {
   fieldAndTagsGuideTests();
   personalKnowledgeGuideTests();
   invitationLifecycleGuideTests();
+  statementGuideTests();
   final repoRoot = Directory.current.parent.parent;
   final languages = ['en', 'ru'];
 
@@ -1287,6 +1288,78 @@ void completeSurfaceGuideTests() {
           );
         }
       });
+    });
+  }
+}
+
+void statementGuideTests() {
+  const tools = [
+    'tentura_statements_own',
+    'tentura_statement_shared_requests',
+    'tentura_statement_reviews',
+    'tentura_statement_response',
+    'tentura_person_statements',
+    'tentura_statement_submit',
+    'tentura_statement_edit',
+    'tentura_statement_withdraw',
+    'tentura_statement_remove',
+    'tentura_statement_report',
+    'tentura_feedback_prompt',
+    'tentura_feedback_prompt_later',
+    'tentura_feedback_prompt_dismiss',
+    'tentura_feedback_prompt_undo',
+  ];
+  for (final lang in ['en', 'ru']) {
+    group('Statement guidance in $lang', () {
+      late List<String> blocks;
+      setUp(() {
+        blocks = [
+          for (final file in _guideFiles(lang))
+            ..._guideBlocks(file.readAsStringSync()),
+        ];
+      });
+
+      test('explains every statement and feedback tool in words', () {
+        expect([
+          for (final tool in tools)
+            if (!blocks.any(
+              (block) =>
+                  RegExp('\\b$tool\\b').hasMatch(block) &&
+                  _hasProse(block, lang),
+            ))
+              tool,
+        ], isEmpty);
+      });
+
+      test(
+        'says that the person approves in Tentura, not through the assistant',
+        () {
+          // Tool names and code are not an explanation.
+          final sentences = blocks
+              .map(
+                (block) => block
+                    .replaceAll(RegExp(r'```[\s\S]*?```|`[^`]*`'), ' ')
+                    .replaceAll(RegExp(r'\s+'), ' ')
+                    .toLowerCase(),
+              )
+              .expand((text) => text.split(RegExp(r'[.!?](?:\s|$)')));
+          final approval = lang == 'en'
+              ? RegExp(r'\b(approv|consent)')
+              : RegExp('одобр|соглас|подтвержд');
+          final place = lang == 'en'
+              ? RegExp(r'\bin (the )?(tentura|activity)\b')
+              : RegExp('в (приложении )?(tentura|тентур|«?активност)');
+          final statement = lang == 'en'
+              ? RegExp('statement|self-description|wording|revision')
+              : RegExp('утвержден|описани|формулировк|текст|верси|редакци');
+          expect(
+            sentences,
+            contains(
+              allOf(matches(approval), matches(place), matches(statement)),
+            ),
+          );
+        },
+      );
     });
   }
 }

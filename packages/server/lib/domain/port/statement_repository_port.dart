@@ -232,5 +232,6 @@ abstract interface class StatementRepositoryPort {
     required String responseId,
   });
 
-  Future<void> withdraw({required String statementId, required String actorId});
+  /// False when [actorId] has no such statement left to withdraw.
+  Future<bool> withdraw({required String statementId, required String actorId});
 }

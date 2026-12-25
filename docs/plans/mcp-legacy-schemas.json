@@ -3546,6 +3546,160 @@
         }
       ]
     },
+    "tentura_feedback_prompt": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "card_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "card_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "collaborators": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        },
+        "required": [
+          "collaborators"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "card_id": "N0a1b2c3d4e5f"
+        }
+      ]
+    },
+    "tentura_feedback_prompt_dismiss": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "card_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "operation_id",
+          "card_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "action_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "action_id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-feedback-dismiss",
+          "card_id": "N0a1b2c3d4e5f"
+        }
+      ]
+    },
+    "tentura_feedback_prompt_later": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "card_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "operation_id",
+          "card_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "action_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "action_id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-feedback-later",
+          "card_id": "N0a1b2c3d4e5f"
+        }
+      ]
+    },
+    "tentura_feedback_prompt_undo": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "card_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "action_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "operation_id",
+          "card_id",
+          "action_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "undone": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "undone"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-feedback-undo",
+          "card_id": "N0a1b2c3d4e5f",
+          "action_id": "00000000-0000-4000-8000-000000000001"
+        }
+      ]
+    },
     "tentura_field_acknowledge_new": {
       "inputSchema": {
         "type": "object",
@@ -7448,6 +7602,41 @@
       "legacyCalls": [
         {
           "operation_id": "legacy-person-remove",
+          "person_id": "U0a1b2c3d4e5f"
+        }
+      ]
+    },
+    "tentura_person_statements": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "person_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "person_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "statements": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        },
+        "required": [
+          "statements"
+        ]
+      },
+      "legacyCalls": [
+        {
           "person_id": "U0a1b2c3d4e5f"
         }
       ]
@@ -13841,6 +14030,430 @@
           ],
           "operation_id": "legacy-share-update"
         }
+      ]
+    },
+    "tentura_statement_edit": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string"
+          },
+          "statement_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "base_revision_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          },
+          "request_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "confirm": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "operation_id",
+          "statement_id",
+          "base_revision_id",
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "statementId": {
+            "type": "string"
+          },
+          "revisionId": {
+            "type": "string"
+          },
+          "subjectId": {
+            "type": "string"
+          },
+          "receipt": {
+            "enum": [
+              "submitted"
+            ]
+          },
+          "submittedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "statementId",
+          "revisionId",
+          "subjectId",
+          "receipt",
+          "submittedAt",
+          "expiresAt"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-statement-edit",
+          "statement_id": "S0a1b2c3d4e5f",
+          "base_revision_id": "R0a1b2c3d4e5f",
+          "text": "Repaired the garden gate."
+        }
+      ]
+    },
+    "tentura_statement_remove": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string"
+          },
+          "revision_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "confirm": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "operation_id",
+          "revision_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "revisionId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "revisionId"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-statement-remove",
+          "revision_id": "R0a1b2c3d4e5f"
+        }
+      ]
+    },
+    "tentura_statement_report": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string"
+          },
+          "revision_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "kind": {
+            "enum": [
+              "statement",
+              "response"
+            ]
+          },
+          "confirm": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "operation_id",
+          "revision_id",
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "revisionId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "revisionId"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-statement-report",
+          "revision_id": "R0a1b2c3d4e5f",
+          "kind": "statement"
+        }
+      ]
+    },
+    "tentura_statement_response": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "revision_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "revision_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "revisionId": {
+            "type": "string"
+          },
+          "subjectId": {
+            "type": "string"
+          },
+          "text": {
+            "type": "object"
+          },
+          "decision": {
+            "type": "string"
+          },
+          "note": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "revisionId",
+          "subjectId",
+          "text",
+          "decision",
+          "note"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "revision_id": "R0a1b2c3d4e5f"
+        }
+      ]
+    },
+    "tentura_statement_reviews": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "revision_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "reviews": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        },
+        "required": [
+          "reviews"
+        ]
+      },
+      "legacyCalls": [
+        {}
+      ]
+    },
+    "tentura_statement_shared_requests": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "subject_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "subject_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "requests": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        },
+        "required": [
+          "requests"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "subject_id": "U0a1b2c3d4e5f"
+        }
+      ]
+    },
+    "tentura_statement_submit": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string"
+          },
+          "subject_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          },
+          "request_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "confirm": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "operation_id",
+          "subject_id",
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "statementId": {
+            "type": "string"
+          },
+          "revisionId": {
+            "type": "string"
+          },
+          "subjectId": {
+            "type": "string"
+          },
+          "receipt": {
+            "enum": [
+              "submitted"
+            ]
+          },
+          "submittedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "statementId",
+          "revisionId",
+          "subjectId",
+          "receipt",
+          "submittedAt",
+          "expiresAt"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-statement-submit",
+          "subject_id": "U0a1b2c3d4e5f",
+          "text": "Repaired the garden gate."
+        }
+      ]
+    },
+    "tentura_statement_withdraw": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string"
+          },
+          "statement_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "confirm": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "operation_id",
+          "statement_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "statementId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "statementId"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-statement-withdraw",
+          "statement_id": "S0a1b2c3d4e5f"
+        }
+      ]
+    },
+    "tentura_statements_own": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "statements": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        },
+        "required": [
+          "statements"
+        ]
+      },
+      "legacyCalls": [
+        {}
       ]
     },
     "tentura_steward_promote": {
