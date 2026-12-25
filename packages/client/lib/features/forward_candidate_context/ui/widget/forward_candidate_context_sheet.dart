@@ -381,7 +381,11 @@ class _SheetBody extends StatelessWidget {
                 ],
                 if (showsTags) ...[
                   SizedBox(height: tt.sectionGap),
-                  PersonTagsBlock(personId: profile.id, showAutomatic: false),
+                  PersonTagsBlock(
+                    personId: profile.id,
+                    showAutomatic: false,
+                    appearance: PersonTagChipAppearance.field,
+                  ),
                 ],
                 SizedBox(height: tt.sectionGap),
                 LayoutBuilder(

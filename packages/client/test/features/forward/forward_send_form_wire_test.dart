@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
@@ -219,6 +220,29 @@ void main() {
       final variables = _sentVariables(wire);
       expect(variables['recipientIds'], [_anna, _boris]);
       expect(variables['note'], 'Всем привет');
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  testWidgets('1440x900 RU: a three-word name takes one line in the panel', (
+    tester,
+  ) async {
+    const name = 'Галина Петровна Архипова';
+    final wire = ForwardScreenWire(
+      people: [wireForwardPerson(_anna, name, score: 90)],
+    );
+    await wire.run(tester, size: kWideForwardSurface, () async {
+      await _pick(tester, [_anna]);
+      final inPanel = tester.renderObject<RenderParagraph>(
+        find.descendant(
+          of: find.byKey(ForwardSendForm.recipientKey(_anna)),
+          matching: find.text(name),
+        ),
+      );
+      expect(
+        inPanel.size.width,
+        greaterThanOrEqualTo(inPanel.getMaxIntrinsicWidth(double.infinity)),
+      );
       expect(tester.takeException(), isNull);
     });
   });

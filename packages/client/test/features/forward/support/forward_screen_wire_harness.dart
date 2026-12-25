@@ -353,6 +353,7 @@ class ForwardScreenWire {
             {
               ...personTagWireFixture(id: 'T-$tag', name: tag, ord: i + 1),
               'count': tags[tag]!.length,
+              'color': i,
             },
         ],
       },

@@ -24,7 +24,7 @@ Phone, top to bottom:
 
 - top bar: close, title, Request title; invite icon only after the invite row is scrolled away
 - pinned: search field and the «Tags» button on one row
-- list: invite row, «Already in the chain · N», «Can help», «Your connections», «Through your connections», collapsed «Wider network»
+- list: invite row, «Already in the chain · N», «Can help», «New» (people with mutual trust from the last week, with «Select all»; exists since #894, kept by the owner 2026-12-25), «Your connections», «Through your connections», collapsed «Wider network»
 - footer with Clear and Forward (N), shown only when someone is selected
 
 Wide: the same list with the tag cloud above it, and the send form as a side panel instead of a sheet.
@@ -52,6 +52,8 @@ Wide: the same list with the tag cloud above it, and the send form as a side pan
 `canForwardToOn` stays the only rule for eligibility. The table changes nothing in it.
 
 **Filter bar** while a tag filter is on: tag names, count, «Select all (N)», close. N counts people who can be selected and are not in the chain; when chain members are left out it reads «Select new (N)». Closing the filter keeps the selection. The chain view uses the same bar with «Show path».
+
+Tags show their colour as on the Field (`PersonTagChipAppearance.field`, palette `TenturaTagColors`) in the dropdown, the cloud, the filter bar and the person card.
 
 **Search** matches names as today. Until Statements lands it matches names and descriptions only. Results are grouped «By name» and «Can help», without duplicates.
 

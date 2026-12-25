@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/capability/ui/widget/capability_chip_set.dart';
 import 'package:tentura/features/forward/ui/widget/forward_recipient_row.dart';
 import 'package:tentura/ui/test_ids.dart';
@@ -119,6 +120,15 @@ void main() {
         find.descendant(of: sheet, matching: find.text('Соседи')),
         findsOneWidget,
         reason: 'the card shows the tags the viewer gave this person',
+      );
+      final chip = find.descendant(
+        of: sheet,
+        matching: find.byType(PersonTagChip),
+      );
+      expect(
+        tester.widget<PersonTagChip>(chip).appearance,
+        PersonTagChipAppearance.field,
+        reason: 'in its colour, as on the Field',
       );
       expect(find.textContaining('Совпадает'), findsNothing);
 

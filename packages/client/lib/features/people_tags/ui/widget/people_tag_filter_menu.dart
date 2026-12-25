@@ -52,7 +52,19 @@ class PeopleTagFilterMenu extends StatelessWidget {
             ),
             child: ConstrainedBox(
               constraints: BoxConstraints(maxWidth: nameWidth),
-              child: Text(option.name),
+              // The item reads as «name, count»; the chip hugs its name.
+              child: Semantics(
+                label: option.name,
+                excludeSemantics: true,
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  heightFactor: 1,
+                  child: PeopleTagFilterChip(
+                    option: option,
+                    maxWidth: nameWidth,
+                  ),
+                ),
+              ),
             ),
           ),
         const TenturaHairlineDivider(),

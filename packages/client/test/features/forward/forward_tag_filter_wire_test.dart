@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
@@ -44,6 +45,46 @@ Finder _items(String tag) =>
 
 Finder _item(String tag) => _items(tag).first;
 
+final _filterBar = find.byKey(ForwardRecipientPicker.filterBarKey);
+
+/// The search hint fits on its line.
+void _expectWholeHint(WidgetTester tester) {
+  final hint = tester.renderObject<RenderParagraph>(
+    find.text('Имя или умение'),
+  );
+  expect(hint.didExceedMaxLines, isFalse);
+  expect(
+    hint.size.width,
+    greaterThanOrEqualTo(hint.getMaxIntrinsicWidth(double.infinity)),
+  );
+}
+
+/// [tag] inside [area] has the chip colours of its number, as on the Field.
+void _expectFieldColour(
+  WidgetTester tester,
+  Finder area,
+  String tag,
+  int color,
+) {
+  final chip = find.descendant(
+    of: area,
+    matching: find.widgetWithText(PersonTagChip, tag),
+  );
+  final swatch = tester.element(chip.first).tagColors.swatchFor(color);
+  expect(
+    find.descendant(
+      of: chip.first,
+      matching: find.byWidgetPredicate(
+        (w) =>
+            w is DecoratedBox &&
+            w.decoration is BoxDecoration &&
+            (w.decoration as BoxDecoration).color == swatch.container,
+      ),
+    ),
+    findsOneWidget,
+  );
+}
+
 void main() {
   setUpAll(loadBundledBodyFont);
 
@@ -54,6 +95,7 @@ void main() {
     await wire.run(tester, () async {
       expect(find.byType(TenturaSearchField).hitTestable(), findsOneWidget);
       expect(find.byType(ForwardTagCloud), findsNothing);
+      _expectWholeHint(tester);
       await revealInForwardList(tester, forwardRow(_sanne));
       await tester.tap(find.text('Sanne de Vries'));
       await tester.pumpAndSettle();
@@ -63,6 +105,22 @@ void main() {
       await tester.tap(_item('Соседи по дому'));
       await tester.pumpAndSettle();
       expect(_item('Музыканты'), findsOneWidget, reason: 'menu stays open');
+      _expectFieldColour(tester, _item('Соседи по дому'), 'Соседи по дому', 0);
+      _expectFieldColour(tester, _item('Музыканты'), 'Музыканты', 1);
+      expect(
+        tester.getSemantics(_item('Музыканты')).getSemanticsData().label,
+        'Музыканты\n2',
+        reason: 'the name is read before the count',
+      );
+      Finder menuChip(String tag) => find.descendant(
+        of: _item(tag),
+        matching: find.byType(PersonTagChip),
+      );
+      expect(
+        tester.getSize(menuChip('Музыканты')).width,
+        lessThan(tester.getSize(menuChip('Соседи по дому')).width),
+        reason: 'a chip hugs its name',
+      );
       expect(
         await forwardListed(tester),
         unorderedEquals({_marina, _joost, _igor}),
@@ -80,14 +138,16 @@ void main() {
       await tester.pumpAndSettle();
       expect(_items('Музыканты'), findsNothing);
       expect(find.text('Теги · 2'), findsOneWidget);
+      _expectWholeHint(tester);
+      for (final (i, text) in ['Соседи по дому', 'Музыканты'].indexed) {
+        _expectFieldColour(tester, _filterBar, text, i);
+        final name = tester.renderObject<RenderParagraph>(
+          find.descendant(of: _filterBar, matching: find.text(text)),
+        );
+        expect(name.didExceedMaxLines, isFalse, reason: text);
+      }
       expect(
-        find.descendant(
-          of: find.byKey(ForwardRecipientPicker.filterBarKey),
-          matching: find.text(
-            'Соседи по дому, Музыканты 4',
-            findRichText: true,
-          ),
-        ),
+        find.descendant(of: _filterBar, matching: find.text('4')),
         findsOneWidget,
       );
 
@@ -99,7 +159,7 @@ void main() {
 
       await tester.tap(find.byKey(ForwardRecipientPicker.closeFilterKey));
       await tester.pumpAndSettle();
-      expect(find.byKey(ForwardRecipientPicker.filterBarKey), findsNothing);
+      expect(_filterBar, findsNothing);
       expect(await forwardListed(tester), contains(_sanne));
       expect(wire.cubit.state.selectedIds, {_sanne, _marina, _olga});
       expect(tester.takeException(), isNull);
@@ -142,6 +202,14 @@ void main() {
     final wire = _wire();
     await wire.run(tester, size: kWideForwardSurface, () async {
       expect(_button, findsNothing);
+      final cloud = find.byType(ForwardTagCloud);
+      _expectFieldColour(tester, cloud, 'Соседи по дому', 0);
+      _expectFieldColour(tester, cloud, 'Музыканты', 1);
+      // Not smaller than the text around it: 14 px in a 32 dp chip.
+      final chip = find.widgetWithText(PersonTagChip, 'Музыканты');
+      expect(tester.getSize(chip).height, 32);
+      final name = tester.renderObject<RenderParagraph>(find.text('Музыканты'));
+      expect(name.text.style!.fontSize, 14);
       await tester.tap(
         find.byKey(const ValueKey('forward-tag-chip-T-Музыканты')),
       );

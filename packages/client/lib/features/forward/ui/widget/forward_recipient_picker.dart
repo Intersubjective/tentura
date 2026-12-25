@@ -372,29 +372,43 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
       (c) => c.canForwardTo && !c.isUnseen,
     );
     final tt = context.tt;
-    final label = state.showsChain
-        ? l10n.forwardInChain
-        : [
-            for (final tag in tags)
-              if (state.tagFilter.containsKey(tag.id)) tag.name,
-          ].join(', ');
     // Not a section header: its label cannot give way to the actions.
     return TenturaListRow(
       key: ForwardRecipientPicker.filterBarKey,
       title: Semantics(
         header: true,
-        child: Text.rich(
-          TextSpan(
-            text: label,
-            style: TenturaText.titleSmall(tt.text),
-            children: [
-              TextSpan(
-                text: ' $count',
-                style: TenturaText.titleSmall(tt.textMuted),
+        child: state.showsChain
+            ? Text.rich(
+                TextSpan(
+                  text: l10n.forwardInChain,
+                  style: TenturaText.titleSmall(tt.text),
+                  children: [
+                    TextSpan(
+                      text: ' $count',
+                      style: TenturaText.titleSmall(tt.textMuted),
+                    ),
+                  ],
+                ),
+              )
+            : LayoutBuilder(
+                builder: (context, constraints) => Wrap(
+                  spacing: tt.iconTextGap,
+                  runSpacing: tt.tightGap,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    for (final tag in tags)
+                      if (state.tagFilter.containsKey(tag.id))
+                        PeopleTagFilterChip(
+                          option: tag,
+                          maxWidth: constraints.maxWidth,
+                        ),
+                    Text(
+                      '$count',
+                      style: TenturaText.titleSmall(tt.textMuted),
+                    ),
+                  ],
+                ),
               ),
-            ],
-          ),
-        ),
       ),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
@@ -993,7 +1007,10 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
                                   if (sidePane) ...[
                                     SizedBox(width: tt.sectionGap),
                                     SizedBox(
-                                      width: TenturaSpacing.supportingPaneWidth,
+                                      width: tenturaFormPaneWidth(
+                                        tt,
+                                        constraints.maxWidth,
+                                      ),
                                       child: _buildSidePane(
                                         l10n: l10n,
                                         cubit: cubit,

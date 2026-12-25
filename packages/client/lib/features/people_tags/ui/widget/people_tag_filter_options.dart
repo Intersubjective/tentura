@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:get_it/get_it.dart';
 
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 
@@ -36,6 +37,41 @@ class PeopleTagFilterOption {
 
   /// Automatic tags only.
   final int? autoKind;
+}
+
+/// An option as the Field draws tags: own ones in their colour.
+class PeopleTagFilterChip extends StatelessWidget {
+  const PeopleTagFilterChip({
+    required this.option,
+    this.selected = false,
+    this.maxWidth,
+    super.key,
+  });
+
+  final PeopleTagFilterOption option;
+  final bool selected;
+
+  /// The name takes a second line when it does not fit.
+  final double? maxWidth;
+
+  @override
+  Widget build(BuildContext context) => option.autoKind == null
+      ? PersonTagChip(
+          glyph: option.glyph!,
+          name: option.name,
+          colorIndex: option.color!,
+          selected: selected,
+          large: true,
+          maxWidth: maxWidth,
+          maxNameLines: 2,
+          appearance: PersonTagChipAppearance.field,
+        )
+      : AutoTagChip(
+          name: option.name,
+          selected: selected,
+          large: true,
+          appearance: PersonTagChipAppearance.field,
+        );
 }
 
 /// Loads the viewer's tags, keeps them live and hands them to [builder]:

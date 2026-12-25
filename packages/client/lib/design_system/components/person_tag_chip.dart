@@ -28,16 +28,22 @@ class TagGlyph extends StatelessWidget {
     required this.colorIndex,
     this.size = _tagGlyphSize,
     super.key,
-  }) : _inChip = false;
+  }) : _inChip = false,
+       _largeText = false;
 
-  const TagGlyph._chip({required this.glyph, required this.colorIndex})
-    : size = _tagGlyphSize,
-      _inChip = true;
+  const TagGlyph._chip({
+    required this.glyph,
+    required this.colorIndex,
+    required bool largeText,
+  }) : size = _tagGlyphSize,
+       _inChip = true,
+       _largeText = largeText;
 
   final String glyph;
   final int colorIndex;
   final double size;
   final bool _inChip;
+  final bool _largeText;
 
   @override
   Widget build(BuildContext context) {
@@ -49,7 +55,12 @@ class TagGlyph extends StatelessWidget {
           heightFactor: 1,
           child: glyph.trim().isEmpty
               ? _tagDot(swatch.accent, _tagDotSize)
-              : Text(glyph, style: TenturaText.labelMedium(swatch.accent)),
+              : Text(
+                  glyph,
+                  style: _largeText
+                      ? TenturaText.labelLarge(swatch.accent)
+                      : TenturaText.labelMedium(swatch.accent),
+                ),
         ),
       );
     }
@@ -104,6 +115,8 @@ class PersonTagChip extends StatelessWidget {
     this.maxWidth,
     this.selected = false,
     this.compact = false,
+    this.large = false,
+    this.maxNameLines = 1,
     this.appearance = PersonTagChipAppearance.standard,
     super.key,
   });
@@ -126,11 +139,15 @@ class PersonTagChip extends StatelessWidget {
 
   /// Uses the compact private-tag row density instead of standalone targets.
   final bool compact;
+
+  /// For a chip that is a control of the screen, beside ordinary text.
+  final bool large;
   final PersonTagChipAppearance appearance;
 
-  /// When set (e.g. in a wrapped tag list), the name ellipsizes instead of
-  /// overflowing the line.
+  /// When set (e.g. in a wrapped tag list), the name ellipsizes after
+  /// [maxNameLines] instead of overflowing the line.
   final double? maxWidth;
+  final int maxNameLines;
 
   /// Natural width before clamping, for a read-only own-tag chip with no extras.
   static double readOnlyWidth(BuildContext context, String name) =>
@@ -158,9 +175,10 @@ class PersonTagChip extends StatelessWidget {
     final fieldSwatch = appearance == PersonTagChipAppearance.field
         ? context.tagColors.swatchFor(colorIndex)
         : null;
-    final labelStyle = TenturaText.labelMedium(
-      fieldSwatch?.onContainer ?? scheme.onSurface,
-    );
+    final labelColor = fieldSwatch?.onContainer ?? scheme.onSurface;
+    final labelStyle = large
+        ? TenturaText.labelLarge(labelColor)
+        : TenturaText.labelMedium(labelColor);
     final onRemove = this.onRemove;
     final onKeep = this.onKeep;
     final maxWidth = this.maxWidth;
@@ -171,7 +189,7 @@ class PersonTagChip extends StatelessWidget {
         '$name, tag';
     final namePart = Text(
       name,
-      maxLines: maxWidth == null ? null : 1,
+      maxLines: maxWidth == null ? null : maxNameLines,
       overflow: maxWidth == null ? null : TextOverflow.ellipsis,
       style: labelStyle,
     );
@@ -184,7 +202,11 @@ class PersonTagChip extends StatelessWidget {
         ],
         // The Field row keeps the tag's own glyph (Field R3 04c); its B2
         // appearance changes only the container and label colours.
-        TagGlyph._chip(glyph: glyph, colorIndex: colorIndex),
+        TagGlyph._chip(
+          glyph: glyph,
+          colorIndex: colorIndex,
+          largeText: large,
+        ),
         SizedBox(width: tt.iconTextGap),
         if (maxWidth != null) Flexible(child: namePart) else namePart,
         if (showInheritedMarker) ...[
@@ -255,7 +277,9 @@ class PersonTagChip extends StatelessWidget {
           : null,
     );
     final content = ConstrainedBox(
-      constraints: BoxConstraints(minHeight: tt.tagHeight),
+      constraints: BoxConstraints(
+        minHeight: large ? tt.largeTagHeight : tt.tagHeight,
+      ),
       child: Padding(
         padding: compact
             ? EdgeInsets.symmetric(horizontal: tt.tightGap * 2)
@@ -299,6 +323,7 @@ class AutoTagChip extends StatelessWidget {
     this.leadingIcon,
     this.enabled = true,
     this.selected = false,
+    this.large = false,
     this.appearance = PersonTagChipAppearance.standard,
     super.key,
   }) : _connection = false;
@@ -306,6 +331,7 @@ class AutoTagChip extends StatelessWidget {
   const AutoTagChip.connection({required this.name, super.key})
     : enabled = true,
       selected = false,
+      large = false,
       appearance = PersonTagChipAppearance.standard,
       leadingIcon = null,
       _connection = true;
@@ -315,6 +341,9 @@ class AutoTagChip extends StatelessWidget {
   final bool _connection;
   final bool enabled;
   final bool selected;
+
+  /// See [PersonTagChip.large].
+  final bool large;
   final PersonTagChipAppearance appearance;
 
   @override
@@ -354,6 +383,9 @@ class AutoTagChip extends StatelessWidget {
         ),
       );
     }
+    final textStyle = large
+        ? TenturaText.labelLarge(foreground)
+        : TenturaText.labelSmall(foreground);
     final outlineColor = selected ? scheme.primary : tt.border;
     final dashed = !enabled && !selected;
     final fill = field
@@ -385,7 +417,13 @@ class AutoTagChip extends StatelessWidget {
                       : _TagOutlinePainter.defaultStrokeWidth,
                 ),
           child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: field ? tt.tagHeight : 0),
+            constraints: BoxConstraints(
+              minHeight: large
+                  ? tt.largeTagHeight
+                  : field
+                  ? tt.tagHeight
+                  : 0,
+            ),
             child: Center(
               widthFactor: 1,
               heightFactor: 1,
@@ -409,7 +447,7 @@ class AutoTagChip extends StatelessWidget {
                         textScaler: MediaQuery.textScalerOf(context),
                         text: TextSpan(
                           text: '✦',
-                          style: TenturaText.labelSmall(foreground),
+                          style: textStyle,
                         ),
                       ),
                     SizedBox(width: tt.iconTextGap),
@@ -418,7 +456,7 @@ class AutoTagChip extends StatelessWidget {
                         name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TenturaText.labelSmall(foreground),
+                        style: textStyle,
                       ),
                     ),
                   ],

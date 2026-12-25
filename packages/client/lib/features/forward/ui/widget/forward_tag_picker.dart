@@ -133,26 +133,15 @@ class ForwardTagCloud extends StatelessWidget {
             child: InkWell(
               key: ValueKey('forward-tag-chip-${option.id}'),
               onTap: () => onToggle(option),
-              borderRadius: BorderRadius.circular(TenturaRadii.avatar),
+              borderRadius: BorderRadius.circular(TenturaRadii.tag),
               child: ConstrainedBox(
                 constraints: TenturaSpacing.interactiveMinConstraints,
                 child: Center(
                   widthFactor: 1,
                   heightFactor: 1,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(TenturaRadii.avatar),
-                      border: activeIds.contains(option.id)
-                          ? Border.all(color: tt.info, width: 2)
-                          : null,
-                    ),
-                    child: option.autoKind == null
-                        ? PersonTagChip(
-                            glyph: option.glyph!,
-                            name: option.name,
-                            colorIndex: option.color!,
-                          )
-                        : AutoTagChip(name: option.name),
+                  child: PeopleTagFilterChip(
+                    option: option,
+                    selected: activeIds.contains(option.id),
                   ),
                 ),
               ),
