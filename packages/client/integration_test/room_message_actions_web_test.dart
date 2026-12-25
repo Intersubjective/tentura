@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
@@ -19,6 +20,7 @@ import 'package:web/web.dart' as web;
 
 import '../test/features/beacon_threads/support/bubble_touch.dart';
 import '../test/features/beacon_threads/support/folded_message_finders.dart';
+import '../test/support/message_actions_semantics.dart';
 import '../test/support/room_message_actions_copy.dart';
 import 'support/e2e_test_helpers.dart';
 
@@ -132,14 +134,36 @@ String _label(WidgetTester tester, Finder tile) {
   return roomMessageActionsCopy(L10n.of(tester.element(tile))!, author);
 }
 
-void _expectBrowserLabel(WidgetTester tester, Finder actions, String label) {
-  expect(actions, findsOneWidget);
-  final semantics = tester.getSemantics(actions);
-  final element = web.document.getElementById(
-    'flt-semantic-node-${semantics.id}',
-  );
+/// The labelled actions entry is in the browser's semantics DOM.
+void _expectBrowserLabel(FinderBase<SemanticsNode> actions, String label) {
+  expect(actions, findsOne);
+  final node = actions.evaluate().single;
+  final element = web.document.getElementById('flt-semantic-node-${node.id}');
   expect(element, isNotNull);
-  expect(element?.getAttribute('aria-label') ?? element?.textContent, label);
+  expect(
+    element?.getAttribute('aria-label') ?? element?.textContent,
+    contains(label),
+  );
+}
+
+/// Whether keyboard focus is on the message of [tile] itself.
+bool _bubbleHasFocus(Finder tile) {
+  final focused = FocusManager.instance.primaryFocus?.context;
+  if (focused == null) return false;
+  final target = find.byElementPredicate(
+    (element) => identical(element, focused),
+  );
+  return find
+          .descendant(of: tile, matching: target, matchRoot: true)
+          .evaluate()
+          .isNotEmpty &&
+      find
+          .ancestor(
+            of: find.descendant(of: tile, matching: anyBubble),
+            matching: target,
+          )
+          .evaluate()
+          .isNotEmpty;
 }
 
 Future<void> _expectOneSheetAndDismiss(
@@ -166,7 +190,8 @@ void main() {
   for (final post in [true, false]) {
     final surface = post ? 'Post replies' : 'Request Discussion';
     testWidgets(
-      '$surface in Chrome reveals reply actions on hover and on Tab and opens the sheet with Enter',
+      '$surface in Chrome opens reply actions from the hover toolbar, with '
+      'Tab and Enter and by right-click',
       (
         tester,
       ) async {
@@ -183,7 +208,10 @@ void main() {
             const Locale('en'),
           ).beaconRoomMessageActionsTitle;
           final bubbleText = _replyText(tile);
+          final label = _label(tester, tile);
+          final actions = messageActionsSemantics(label);
           expect(actionIcon, findsNothing);
+          _expectBrowserLabel(actions, label);
 
           final mouse = await tester.createGesture(
             kind: PointerDeviceKind.mouse,
@@ -193,19 +221,22 @@ void main() {
           await mouse.moveTo(tester.getCenter(bubbleText));
           await pumpSettleBounded(tester);
           expect(actionIcon, findsOneWidget);
-          final label = _label(tester, tile);
-          final actions = find.bySemanticsLabel(label).hitTestable();
-          _expectBrowserLabel(tester, actions, label);
+          await mouse.moveTo(tester.getCenter(actionIcon));
+          await pumpSettleBounded(tester);
+          await mouse.down(tester.getCenter(actionIcon));
+          await mouse.up();
+          await _expectOneSheetAndDismiss(tester, title);
           await mouse.moveTo(Offset.zero);
           await pumpSettleBounded(tester);
           expect(actionIcon, findsNothing);
 
-          for (var step = 0; step < 40 && actions.evaluate().isEmpty; step++) {
+          expect(_bubbleHasFocus(tile), isFalse);
+          for (var step = 0; step < 40 && !_bubbleHasFocus(tile); step++) {
             await tester.sendKeyEvent(LogicalKeyboardKey.tab);
             await tester.pump();
           }
           await pumpSettleBounded(tester);
-          _expectBrowserLabel(tester, actions, label);
+          expect(_bubbleHasFocus(tile), isTrue, reason: 'Tab reaches it');
           await tester.sendKeyEvent(LogicalKeyboardKey.enter);
           await _expectOneSheetAndDismiss(tester, title);
 
@@ -224,33 +255,44 @@ void main() {
     );
   }
 
-  testWidgets(
-    'Chrome on touch exposes the reply action without hover and long-press opens it once',
-    (
-      tester,
-    ) async {
-      final handle = tester.ensureSemantics();
-      try {
-        final tile = await _openChat(tester, post: true);
-        final label = _label(tester, tile);
-        final actions = find.bySemanticsLabel(label).hitTestable();
-        final title = lookupL10n(
-          const Locale('en'),
-        ).beaconRoomMessageActionsTitle;
-        _expectBrowserLabel(tester, actions, label);
-        await tester.tap(actions);
-        await _expectOneSheetAndDismiss(tester, title);
+  for (final post in [true, false]) {
+    final surface = post ? 'Post replies' : 'Request Discussion';
+    testWidgets(
+      '$surface in Chrome on touch shows no overflow button, and a tap, the '
+      'semantics entry and a long press each open the reply actions once',
+      (
+        tester,
+      ) async {
+        final handle = tester.ensureSemantics();
+        try {
+          final tile = await _openChat(tester, post: post);
+          final label = _label(tester, tile);
+          final actions = messageActionsSemantics(label);
+          final title = lookupL10n(
+            const Locale('en'),
+          ).beaconRoomMessageActionsTitle;
+          expect(
+            find.descendant(of: tile, matching: find.byIcon(Icons.more_vert)),
+            findsNothing,
+          );
+          _expectBrowserLabel(actions, label);
+          tester.semantics.tap(actions);
+          await _expectOneSheetAndDismiss(tester, title);
 
-        final bubbleText = _replyText(tile);
-        await tester.longPress(bubbleText);
-        await _expectOneSheetAndDismiss(tester, title);
-      } finally {
-        handle.dispose();
-      }
-    },
-    variant: const TargetPlatformVariant({TargetPlatform.android}),
-    timeout: const Timeout(Duration(minutes: 3)),
-  );
+          final bubbleText = _replyText(tile);
+          await tester.tapAt(tester.getCenter(bubbleText));
+          await _expectOneSheetAndDismiss(tester, title);
+
+          await tester.longPress(bubbleText);
+          await _expectOneSheetAndDismiss(tester, title);
+        } finally {
+          handle.dispose();
+        }
+      },
+      variant: const TargetPlatformVariant({TargetPlatform.android}),
+      timeout: const Timeout(Duration(minutes: 3)),
+    );
+  }
 
   testWidgets(
     'Chrome on touch opens and folds a long message without opening its '

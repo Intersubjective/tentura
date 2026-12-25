@@ -46,11 +46,14 @@ void main() {
     void Function(RoomMessage message)? onReplyPressed,
     void Function(RoomMessage message)? onActionsPressed,
     Future<void> Function(String messageId, String emoji)? onToggleReaction,
+    bool withActions = true,
+    bool withReaction = true,
+    Size size = const Size(900, 600),
   }) async {
     final profileCubit = _MockProfileCubit(viewer);
     final presenceCubit = _MockPresenceCubit();
 
-    await tester.binding.setSurfaceSize(const Size(900, 600));
+    await tester.binding.setSurfaceSize(size);
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
     await tester.pumpWidget(
@@ -69,9 +72,13 @@ void main() {
               child: RoomMessageTile(
                 message: message,
                 myProfile: viewer,
-                onActionsPressed: onActionsPressed ?? (_) {},
+                onActionsPressed: withActions
+                    ? onActionsPressed ?? (_) {}
+                    : null,
                 onReplyPressed: onReplyPressed,
-                onToggleReaction: onToggleReaction ?? (_, _) async {},
+                onToggleReaction: withReaction
+                    ? onToggleReaction ?? (_, _) async {}
+                    : null,
               ),
             ),
           ),
@@ -304,5 +311,104 @@ void main() {
     await tester.pumpAndSettle();
     expect(actionsCount, 1);
     expectNoHoverToolbar();
+  });
+
+  group('hover toolbar buttons', () {
+    final l10n = lookupL10n(const Locale('en'));
+    final reply = find.byTooltip(l10n.beaconRoomActionReply);
+    final reaction = find.byTooltip(l10n.beaconRoomReactionAddTooltip);
+    final overflow = find.byIcon(Icons.more_vert);
+
+    testWidgets(
+      'on desktop one toolbar holds reply, reaction and overflow, and the '
+      'overflow opens the actions of that message once',
+      (tester) async {
+        final opened = <String>[];
+        await pumpTile(
+          tester,
+          message: peerMessage(),
+          onReplyPressed: (_) {},
+          onActionsPressed: (m) => opened.add(m.id),
+          size: const Size(1440, 900),
+        );
+        expect(overflow, findsNothing);
+        expect(
+          find.byTooltip(l10n.roomMessageActionsFor('Other')),
+          findsNothing,
+        );
+
+        await hoverBubble(tester);
+
+        expect(reply, findsOneWidget);
+        expect(reaction, findsOneWidget);
+        expect(overflow, findsOneWidget);
+        expect(
+          find.byTooltip(l10n.roomMessageActionsFor('Other')),
+          findsOneWidget,
+        );
+        expect(
+          tester.getCenter(overflow).dy,
+          closeTo(tester.getCenter(reply).dy, 1),
+          reason: 'the overflow sits in the same strip as reply',
+        );
+        await tester.tap(overflow);
+        await tester.pumpAndSettle();
+        expect(opened, ['m1']);
+      },
+      variant: const TargetPlatformVariant({TargetPlatform.macOS}),
+    );
+
+    for (final (name, withReply, withReaction, withActions) in [
+      ('only actions', false, false, true),
+      ('only reply', true, false, false),
+      ('only reaction', false, true, false),
+    ]) {
+      testWidgets(
+        'with $name available the toolbar shows just that button',
+        (tester) async {
+          await pumpTile(
+            tester,
+            message: peerMessage(),
+            onReplyPressed: withReply ? (_) {} : null,
+            withReaction: withReaction,
+            withActions: withActions,
+          );
+          expect(overflow, findsNothing);
+
+          await hoverBubble(tester);
+
+          expect(reply, withReply ? findsOneWidget : findsNothing);
+          expect(reaction, withReaction ? findsOneWidget : findsNothing);
+          expect(overflow, withActions ? findsOneWidget : findsNothing);
+        },
+        variant: const TargetPlatformVariant({TargetPlatform.macOS}),
+      );
+    }
+
+    testWidgets(
+      'a message still being sent offers reaction and overflow but no reply',
+      (tester) async {
+        await pumpTile(
+          tester,
+          message: RoomMessage(
+            id: 'local:pending',
+            beaconId: 'b1',
+            authorId: viewer.id,
+            author: viewer,
+            body: 'Sending…',
+            createdAt: createdAt,
+          ),
+          onReplyPressed: (_) {},
+        );
+        expect(overflow, findsNothing);
+
+        await hoverBubble(tester);
+
+        expect(reply, findsNothing);
+        expect(reaction, findsOneWidget);
+        expect(overflow, findsOneWidget);
+      },
+      variant: const TargetPlatformVariant({TargetPlatform.macOS}),
+    );
   });
 }

@@ -1,8 +1,20 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mockito/mockito.dart';
+import 'package:tentura_root/domain/enums.dart';
+
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon_room_consts.dart';
 import 'package:tentura/domain/entity/coordination_item.dart';
+import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/entity/room_message.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/room_message_tile.dart';
+import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
+import 'package:tentura/ui/bloc/presence_cubit.dart';
+import 'package:tentura/ui/bloc/screen_cubit.dart';
+import 'package:tentura/ui/l10n/l10n.dart';
+
+import '../../support/message_actions_semantics.dart';
 
 RoomMessage _msg({
   required String id,
@@ -16,26 +28,80 @@ RoomMessage _msg({
   String? linkedItemTargetPersonId,
   int? semanticMarker,
   String body = 'hello',
-}) =>
-    RoomMessage(
-      id: id,
-      beaconId: 'b1',
-      authorId: 'u1',
-      body: body,
-      createdAt: DateTime.utc(2026),
-      linkedItemId: linkedItemId,
-      linkedEventKind: linkedEventKind,
-      systemPayloadJson: systemPayloadJson,
-      linkedItemLinkedMessageId: linkedItemLinkedMessageId,
-      linkedItemKind: linkedItemKind,
-      linkedItemStatus:
-          linkedItemStatus ?? CoordinationItemStatus.open.value,
-      linkedItemCreatorId: linkedItemCreatorId,
-      linkedItemTargetPersonId: linkedItemTargetPersonId,
-      linkedItemCreatedAt: DateTime.utc(2026),
-      linkedItemUpdatedAt: DateTime.utc(2026),
-      semanticMarker: semanticMarker,
-    );
+}) => RoomMessage(
+  id: id,
+  beaconId: 'b1',
+  authorId: 'u1',
+  author: const Profile(id: 'u1', displayName: 'Ann'),
+  body: body,
+  createdAt: DateTime.utc(2026),
+  linkedItemId: linkedItemId,
+  linkedEventKind: linkedEventKind,
+  systemPayloadJson: systemPayloadJson,
+  linkedItemLinkedMessageId: linkedItemLinkedMessageId,
+  linkedItemKind: linkedItemKind,
+  linkedItemStatus: linkedItemStatus ?? CoordinationItemStatus.open.value,
+  linkedItemCreatorId: linkedItemCreatorId,
+  linkedItemTargetPersonId: linkedItemTargetPersonId,
+  linkedItemCreatedAt: DateTime.utc(2026),
+  linkedItemUpdatedAt: DateTime.utc(2026),
+  semanticMarker: semanticMarker,
+);
+
+class _MockProfileCubit extends Mock implements ProfileCubit {
+  @override
+  ProfileState get state => const ProfileState(
+    profile: Profile(id: 'me', displayName: 'Me'),
+  );
+
+  @override
+  Stream<ProfileState> get stream => const Stream<ProfileState>.empty();
+}
+
+class _MockPresenceCubit extends Mock implements PresenceCubit {
+  @override
+  Map<String, UserPresenceStatus> get state => const {};
+
+  @override
+  Stream<Map<String, UserPresenceStatus>> get stream =>
+      const Stream<Map<String, UserPresenceStatus>>.empty();
+}
+
+Future<void> _pumpTile(
+  WidgetTester tester,
+  RoomMessage message, {
+  required void Function(String itemId) onOpenItem,
+  required void Function(String messageId) onActions,
+}) async {
+  await tester.pumpWidget(
+    MultiBlocProvider(
+      providers: [
+        BlocProvider<ProfileCubit>.value(value: _MockProfileCubit()),
+        BlocProvider<PresenceCubit>.value(value: _MockPresenceCubit()),
+        BlocProvider<ScreenCubit>(create: (_) => ScreenCubit.local()),
+      ],
+      child: MaterialApp(
+        locale: const Locale('en'),
+        theme: TenturaTheme.light(),
+        localizationsDelegates: L10n.localizationsDelegates,
+        supportedLocales: L10n.supportedLocales,
+        home: Scaffold(
+          body: Center(
+            child: RoomMessageTile(
+              message: message,
+              myProfile: const Profile(id: 'me', displayName: 'Me'),
+              peopleTagsEnabled: false,
+              onActionsPressed: (m) => onActions(m.id),
+              onOpenCoordinationItem: (item) => onOpenItem(item.id),
+              onToggleReaction: (_, _) async {},
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
 
 void main() {
   group('isCoordinationTimelineNotifyRow', () {
@@ -83,20 +149,23 @@ void main() {
       expect(RoomMessageTile.showLifecycleFooter(m), isTrue);
     });
 
-    test('legacy notify row resolves anchor without sourceMessageId payload', () {
-      final m = _msg(
-        id: 'notify',
-        linkedItemId: 'item1',
-        linkedEventKind: CoordinationItemEventKind.resolved.value,
-        linkedItemLinkedMessageId: 'source',
-        linkedItemKind: CoordinationItemKind.ask.value,
-      );
-      expect(RoomMessageTile.isCoordinationTimelineNotifyRow(m), isTrue);
-      expect(
-        RoomMessageTile.coordinationTimelineAnchorMessageId(m),
-        'source',
-      );
-    });
+    test(
+      'legacy notify row resolves anchor without sourceMessageId payload',
+      () {
+        final m = _msg(
+          id: 'notify',
+          linkedItemId: 'item1',
+          linkedEventKind: CoordinationItemEventKind.resolved.value,
+          linkedItemLinkedMessageId: 'source',
+          linkedItemKind: CoordinationItemKind.ask.value,
+        );
+        expect(RoomMessageTile.isCoordinationTimelineNotifyRow(m), isTrue);
+        expect(
+          RoomMessageTile.coordinationTimelineAnchorMessageId(m),
+          'source',
+        );
+      },
+    );
 
     test('unanchored plan superseded is timeline row not footer bubble', () {
       final m = _msg(
@@ -168,34 +237,40 @@ void main() {
       expect(RoomMessageTile.showLifecycleFooter(m), isTrue);
     });
 
-    test('non-promoted linked item uses coordination footer not inline card', () {
-      final m = _msg(
-        id: 'notify',
-        linkedItemId: 'item1',
-        linkedEventKind: CoordinationItemEventKind.created.value,
-        linkedItemLinkedMessageId: 'source',
-        linkedItemKind: CoordinationItemKind.ask.value,
-        linkedItemCreatorId: 'u1',
-      );
-      expect(m.isPromotedSourceMessage, isFalse);
-      expect(RoomMessageTile.isCoordinationTimelineNotifyRow(m), isFalse);
-      expect(RoomMessageTile.showCoordinationItemFooter(m), isTrue);
-      expect(RoomMessageTile.showLifecycleFooter(m), isFalse);
-    });
+    test(
+      'non-promoted linked item uses coordination footer not inline card',
+      () {
+        final m = _msg(
+          id: 'notify',
+          linkedItemId: 'item1',
+          linkedEventKind: CoordinationItemEventKind.created.value,
+          linkedItemLinkedMessageId: 'source',
+          linkedItemKind: CoordinationItemKind.ask.value,
+          linkedItemCreatorId: 'u1',
+        );
+        expect(m.isPromotedSourceMessage, isFalse);
+        expect(RoomMessageTile.isCoordinationTimelineNotifyRow(m), isFalse);
+        expect(RoomMessageTile.showCoordinationItemFooter(m), isTrue);
+        expect(RoomMessageTile.showLifecycleFooter(m), isFalse);
+      },
+    );
 
-    test('orphan linkedItemId without item snapshot is not promoted source', () {
-      final m = RoomMessage(
-        id: 'orphan',
-        beaconId: 'b1',
-        authorId: 'u1',
-        body: '',
-        createdAt: DateTime.utc(2026),
-        linkedItemId: 'item1',
-        linkedEventKind: CoordinationItemEventKind.created.value,
-      );
-      expect(m.linkedCoordinationItem, isNull);
-      expect(m.isPromotedSourceMessage, isFalse);
-    });
+    test(
+      'orphan linkedItemId without item snapshot is not promoted source',
+      () {
+        final m = RoomMessage(
+          id: 'orphan',
+          beaconId: 'b1',
+          authorId: 'u1',
+          body: '',
+          createdAt: DateTime.utc(2026),
+          linkedItemId: 'item1',
+          linkedEventKind: CoordinationItemEventKind.created.value,
+        );
+        expect(m.linkedCoordinationItem, isNull);
+        expect(m.isPromotedSourceMessage, isFalse);
+      },
+    );
   });
 
   group('showCoordinationItemFooter with mark done', () {
@@ -213,6 +288,81 @@ void main() {
       expect(RoomMessageTile.showMarkDoneFooter(m), isTrue);
       expect(RoomMessageTile.showCoordinationItemFooter(m), isTrue);
     });
+  });
+
+  group('a message linked to a coordination item', () {
+    RoomMessage linked() => _msg(
+      id: 'source',
+      linkedItemId: 'item1',
+      linkedEventKind: CoordinationItemEventKind.created.value,
+      linkedItemLinkedMessageId: 'source',
+      linkedItemKind: CoordinationItemKind.ask.value,
+      linkedItemCreatorId: 'u1',
+    );
+
+    final body = find.textContaining('hello', findRichText: true);
+
+    testWidgets(
+      'a touch tap opens the item and a long press opens the actions',
+      (tester) async {
+        final items = <String>[];
+        final actions = <String>[];
+        await _pumpTile(
+          tester,
+          linked(),
+          onOpenItem: items.add,
+          onActions: actions.add,
+        );
+        expect(find.byIcon(Icons.more_vert), findsNothing);
+
+        await tester.tap(body);
+        // Past the double-tap window.
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.pumpAndSettle();
+        expect(items, ['item1']);
+        expect(actions, isEmpty);
+
+        await tester.longPress(body);
+        await tester.pumpAndSettle();
+        expect(actions, ['source']);
+        expect(items, ['item1']);
+      },
+      variant: const TargetPlatformVariant({TargetPlatform.android}),
+    );
+
+    testWidgets(
+      'the labelled actions entry in semantics opens the actions, not the item',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        try {
+          final items = <String>[];
+          final actions = <String>[];
+          await _pumpTile(
+            tester,
+            linked(),
+            onOpenItem: items.add,
+            onActions: actions.add,
+          );
+          expect(find.byIcon(Icons.more_vert), findsNothing);
+
+          final l10n = lookupL10n(const Locale('en'));
+          final entry = messageActionsSemantics(
+            l10n.roomMessageActionsFor('Ann'),
+          );
+          expect(entry, findsOne);
+          tester.semantics.tap(entry);
+          await tester.pumpAndSettle();
+          expect(actions, ['source']);
+          expect(items, isEmpty);
+        } finally {
+          semantics.dispose();
+        }
+      },
+      variant: const TargetPlatformVariant({
+        TargetPlatform.android,
+        TargetPlatform.macOS,
+      }),
+    );
   });
 
   group('thread mark accent', () {

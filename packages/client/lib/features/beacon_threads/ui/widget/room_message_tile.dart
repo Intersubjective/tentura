@@ -1884,13 +1884,7 @@ class RoomMessageTile extends StatelessWidget {
 
     final measuredBubble = LayoutBuilder(
       builder: (context, constraints) {
-        final actionWidth = actionsCb == null
-            ? 0.0
-            : kMinInteractiveDimension + TenturaSpacing.chatActionGap;
-        final available = math.max<double>(
-          0,
-          constraints.maxWidth - actionWidth,
-        );
+        final available = constraints.maxWidth;
         final cardPaddingH = TenturaSpacing.chatBubblePadding.horizontal;
         final compact =
             windowClassForWidth(MediaQuery.sizeOf(context).width) ==
@@ -2164,7 +2158,7 @@ class RoomMessageTile extends StatelessWidget {
               ? AlignmentDirectional.centerEnd
               : AlignmentDirectional.centerStart,
           child: SizedBox(
-            width: bubbleWidth + actionWidth,
+            width: bubbleWidth,
             child: _MessageBubbleInteraction(
               isMine: isMine,
               onActions: actionsCb,
@@ -2245,11 +2239,6 @@ class RoomMessageTile extends StatelessWidget {
                     : const SizedBox.shrink(),
               ),
               Expanded(child: measuredBubble),
-              if (hasAuthorMenu)
-                PersonMenuButton(
-                  personId: message.author.id,
-                  leading: authorMenuLeading,
-                ),
             ],
           );
 
@@ -3172,12 +3161,16 @@ class _MessageBubbleInteractionState extends State<_MessageBubbleInteraction>
     return KeyEventResult.handled;
   }
 
+  /// The toolbar has at least one button to show.
+  bool get _hasToolbar =>
+      widget.onActions != null ||
+      widget.onReply != null ||
+      widget.onPickReaction != null;
+
   /// Leaving the bubble for the toolbar delivers the bubble's exit and the
   /// toolbar's hover in the same pointer event, so the toolbar stays up.
   void _syncToolbar() {
-    if (!mounted || (widget.onReply == null && widget.onPickReaction == null)) {
-      return;
-    }
+    if (!mounted || !_hasToolbar) return;
     final show = _hovering || _hoveringToolbar || _pickerOpen;
     if (show == _toolbarController.isShowing) return;
     final binding = SchedulerBinding.instance;
@@ -3197,7 +3190,7 @@ class _MessageBubbleInteractionState extends State<_MessageBubbleInteraction>
 
   void _setHovering(bool hovering) {
     if (hovering == _hovering) return;
-    setState(() => _hovering = hovering);
+    _hovering = hovering;
     _syncToolbar();
   }
 
@@ -3350,8 +3343,14 @@ class _MessageBubbleInteractionState extends State<_MessageBubbleInteraction>
           // keyboard focus. Without it a Tab onto the bubble focused no
           // node, so on the web the browser's focus stayed on the control
           // before it, and that control seemed to take two presses.
+          // It also names the actions for screen readers and bots, which do
+          // not hover.
           child: Semantics(
             container: true,
+            // The message text stays in its own nodes, not in this label.
+            explicitChildNodes: true,
+            label: widget.actionsLabel,
+            onTap: onActions,
             focused: _focusNode.hasPrimaryFocus,
             onFocus: _focusNode.requestFocus,
             child: Listener(
@@ -3369,107 +3368,65 @@ class _MessageBubbleInteractionState extends State<_MessageBubbleInteraction>
       );
     }
 
-    if (onActions == null && onPickReaction == null && onReply == null) {
-      return content;
-    }
+    if (!_hasToolbar) return content;
 
     final scrollable = Scrollable.maybeOf(context);
-    // Keep the reaction/reply overlay anchored to the bubble, not the docked
-    // actions button. The button itself participates in row hit-testing.
-    if (onPickReaction != null || onReply != null) {
-      content = Stack(
-        clipBehavior: Clip.none,
-        children: [
-          content,
-          Positioned.fill(
-            child: IgnorePointer(
-              child: OverlayPortal.overlayChildLayoutBuilder(
-                controller: _toolbarController,
-                overlayChildBuilder: (context, info) {
-                  final bubble = MatrixUtils.transformRect(
-                    info.childPaintTransform,
-                    Offset.zero & info.childSize,
-                  );
-                  return Positioned.fill(
-                    child: CustomSingleChildLayout(
-                      delegate: HoverToolbarLayout(
-                        bubble: bubble,
-                        bounds: _toolbarBounds(context, info, scrollable),
-                        alignLeft: widget.isMine,
-                        overlap: _toolbarOverlap,
-                        clearanceBelowBubble: widget.toolbarClearanceBelow,
-                      ),
-                      // Its own region keeps the toolbar up while the pointer
-                      // is on it; onHover (not onEnter) so the bubble's region
-                      // stays the only enter/exit one.
-                      child: MouseRegion(
-                        onHover: (event) =>
-                            _setHoveringToolbar(_isMouseHover(event)),
-                        onExit: (_) => _setHoveringToolbar(false),
-                        child: _HoverActionToolbar(
-                          onReply: onReply,
-                          onPickReaction: onPickReaction,
-                          selectedReactions: widget.selectedReactions,
-                          onPickerOpenChanged: (open) {
-                            _pickerOpen = open;
-                            _syncToolbar();
-                          },
-                        ),
+    content = Stack(
+      clipBehavior: Clip.none,
+      children: [
+        content,
+        Positioned.fill(
+          child: IgnorePointer(
+            child: OverlayPortal.overlayChildLayoutBuilder(
+              controller: _toolbarController,
+              overlayChildBuilder: (context, info) {
+                final bubble = MatrixUtils.transformRect(
+                  info.childPaintTransform,
+                  Offset.zero & info.childSize,
+                );
+                return Positioned.fill(
+                  child: CustomSingleChildLayout(
+                    delegate: HoverToolbarLayout(
+                      bubble: bubble,
+                      bounds: _toolbarBounds(context, info, scrollable),
+                      alignLeft: widget.isMine,
+                      overlap: _toolbarOverlap,
+                      clearanceBelowBubble: widget.toolbarClearanceBelow,
+                    ),
+                    // Its own region keeps the toolbar up while the pointer
+                    // is on it; onHover (not onEnter) so the bubble's region
+                    // stays the only enter/exit one.
+                    child: MouseRegion(
+                      onHover: (event) =>
+                          _setHoveringToolbar(_isMouseHover(event)),
+                      onExit: (_) => _setHoveringToolbar(false),
+                      child: _HoverActionToolbar(
+                        onReply: onReply,
+                        onActions: onActions,
+                        actionsLabel: widget.actionsLabel,
+                        onPickReaction: onPickReaction,
+                        selectedReactions: widget.selectedReactions,
+                        onPickerOpenChanged: (open) {
+                          _pickerOpen = open;
+                          _syncToolbar();
+                        },
                       ),
                     ),
-                  );
-                },
-                child: const SizedBox.expand(),
-              ),
+                  ),
+                );
+              },
+              child: const SizedBox.expand(),
             ),
           ),
-        ],
-      );
-    }
+        ),
+      ],
+    );
 
-    final showActions =
-        !tenturaDesktopSelectionEnabledFor(Theme.of(context)) ||
-        _hovering ||
-        _focusNode.hasFocus;
     return MouseRegion(
       onEnter: (event) => _setHovering(_isMouseHover(event)),
       onHover: (event) => _setHovering(_isMouseHover(event)),
       onExit: (_) => _setHovering(false),
-      child: onActions == null
-          ? content
-          : Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Expanded(child: content),
-                const SizedBox(width: TenturaSpacing.chatActionGap),
-                SizedBox.square(
-                  dimension: kMinInteractiveDimension,
-                  child: showActions
-                      ? Tooltip(
-                          message: widget.actionsLabel,
-                          excludeFromSemantics: true,
-                          child: Semantics(
-                            container: true,
-                            button: true,
-                            label: widget.actionsLabel,
-                            onTap: onActions,
-                            excludeSemantics: true,
-                            child: ExcludeFocus(
-                              child: IconButton(
-                                icon: Icon(
-                                  Icons.more_vert,
-                                  size: 18,
-                                  color: context.tt.icon,
-                                ),
-                                onPressed: onActions,
-                              ),
-                            ),
-                          ),
-                        )
-                      : null,
-                ),
-              ],
-            ),
+      child: content,
     );
   }
 }
@@ -3546,13 +3503,15 @@ class HoverToolbarLayout extends SingleChildLayoutDelegate {
       clearanceBelowBubble != oldDelegate.clearanceBelowBubble;
 }
 
-/// Desktop hover toolbar: reply and reaction picker, mirroring
-/// Slack/Discord chat rows.
+/// Desktop hover toolbar: reply, reaction picker and the message actions
+/// overflow, mirroring Slack/Discord chat rows.
 class _HoverActionToolbar extends StatelessWidget {
   const _HoverActionToolbar({
     required this.onPickReaction,
     required this.selectedReactions,
     required this.onPickerOpenChanged,
+    required this.actionsLabel,
+    this.onActions,
     this.onReply,
   });
 
@@ -3570,6 +3529,8 @@ class _HoverActionToolbar extends StatelessWidget {
 
   final VoidCallback? onReply;
   final ValueChanged<String>? onPickReaction;
+  final VoidCallback? onActions;
+  final String actionsLabel;
   final Set<String> selectedReactions;
   final ValueChanged<bool> onPickerOpenChanged;
 
@@ -3624,6 +3585,14 @@ class _HoverActionToolbar extends StatelessWidget {
                 onPressed: () =>
                     controller.isOpen ? controller.close() : controller.open(),
               ),
+            ),
+          if (onActions != null)
+            IconButton(
+              style: _targetStyle,
+              iconSize: 18,
+              tooltip: actionsLabel,
+              icon: const Icon(Icons.more_vert),
+              onPressed: onActions,
             ),
         ],
       ),

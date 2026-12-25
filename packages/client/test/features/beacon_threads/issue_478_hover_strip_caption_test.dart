@@ -103,6 +103,7 @@ Future<void> _pumpTile(
   WidgetTester tester,
   RoomMessage message, {
   required void Function(RoomMessage message) onReplyPressed,
+  void Function(RoomMessage message)? onActionsPressed,
   RoomMessage? previousMessage,
 }) async {
   await tester.binding.setSurfaceSize(const Size(900, 800));
@@ -124,7 +125,7 @@ Future<void> _pumpTile(
               message: message,
               previousMessage: previousMessage,
               myProfile: _viewer,
-              onActionsPressed: (_) {},
+              onActionsPressed: onActionsPressed ?? (_) {},
               onReplyPressed: onReplyPressed,
               onToggleReaction: (_, _) async {},
             ),
@@ -196,9 +197,18 @@ Future<TestGesture> _hoverCaption(WidgetTester tester) async {
 
 /// Union of the hover strip buttons (found by their tooltips).
 Rect _stripRect(WidgetTester tester, L10n l10n) {
+  final author = tester
+      .widget<RoomMessageTile>(
+        find.byWidgetPredicate(
+          (w) => w is RoomMessageTile && w.message.id == 'm1',
+        ),
+      )
+      .message
+      .author;
   final tooltips = [
     l10n.beaconRoomActionReply,
     l10n.beaconRoomReactionAddTooltip,
+    l10n.roomMessageActionsFor(author.shownName),
   ];
   Rect? rect;
   for (final t in tooltips) {
@@ -223,21 +233,6 @@ Future<void> _expectStripClearOfText(WidgetTester tester) async {
     _covers(strip, text),
     isFalse,
     reason: 'hover strip $strip must not cover the message text $text',
-  );
-  final author = tester
-      .widget<RoomMessageTile>(find.byType(RoomMessageTile))
-      .message
-      .author;
-  final dockedAction = find
-      .byTooltip(
-        l10n.roomMessageActionsFor(author.shownName),
-      )
-      .hitTestable();
-  expect(dockedAction, findsOneWidget);
-  expect(
-    _covers(tester.getRect(dockedAction), text),
-    isFalse,
-    reason: 'the docked message action must also leave the caption clear',
   );
 }
 
@@ -287,6 +282,33 @@ void main() {
     final gesture = await _hoverCaption(tester);
     await _expectStripClearOfText(tester);
     await _expectStripStillWorks(tester, gesture, replied);
+  });
+
+  testWidgets('the pointer can move onto the overflow button and click it '
+      'once, and leaving removes it', (tester) async {
+    final opened = <String>[];
+    await _pumpTile(
+      tester,
+      _message(),
+      onReplyPressed: (_) {},
+      onActionsPressed: (m) => opened.add(m.id),
+    );
+    expect(find.byIcon(Icons.more_vert), findsNothing);
+
+    final gesture = await _hoverCaption(tester);
+    final more = find.byIcon(Icons.more_vert);
+    expect(more, findsOneWidget);
+    await gesture.moveTo(tester.getCenter(more));
+    await tester.pumpAndSettle();
+    expect(more, findsOneWidget, reason: 'strip survives the pointer on it');
+    await gesture.down(tester.getCenter(more));
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(opened, ['m1']);
+
+    await gesture.moveTo(const Offset(2, 2));
+    await tester.pumpAndSettle();
+    expect(more, findsNothing);
   });
 
   // The strip has its own branch for other people's messages (pinned to the

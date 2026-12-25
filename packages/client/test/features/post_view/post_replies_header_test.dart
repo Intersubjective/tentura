@@ -498,21 +498,22 @@ void main() {
           expect(_sender(_second, _anna), findsNothing);
           _expectOneLineBubble(tester, _third, 'OK');
 
-          // The touch target is exposed before any gesture, including hover.
-          final actions = find
-              .descendant(
-                of: messageTile(_first),
-                matching: find.bySemanticsLabel("Actions for Anna's reply"),
-              )
-              .hitTestable();
-          expect(actions, findsOneWidget);
-          final bubble = tester.getRect(messageBubble(_first));
-          final button = tester.getRect(actions);
-          final direction = Directionality.of(tester.element(actions));
-          final gap = direction == TextDirection.ltr
-              ? button.left - bubble.right
-              : bubble.left - button.right;
-          expect(gap.abs(), lessThanOrEqualTo(8));
+          // The actions are exposed to assistive technology before any gesture,
+          // with no button beside the bubble.
+          expect(
+            find.descendant(
+              of: messageTile(_first),
+              matching: find.bySemanticsLabel("Actions for Anna's reply"),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: messageTile(_first),
+              matching: find.byIcon(Icons.more_vert),
+            ),
+            findsNothing,
+          );
 
           expectPostRepliesHeader(tester, title: 'Replies', replyCount: 3);
         } finally {

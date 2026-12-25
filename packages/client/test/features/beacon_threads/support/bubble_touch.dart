@@ -82,12 +82,23 @@ void expectNoBubbleLifted(WidgetTester tester) {
 
 final _l10n = lookupL10n(const Locale('en'));
 
+/// A message's overflow button, in its row or in its floating toolbar (which is
+/// a child of the tile in the widget tree).
+Finder get _messageOverflow => find.descendant(
+  of: find.byType(RoomMessageTile),
+  matching: find.byIcon(Icons.more_vert),
+);
+
 void expectNoHoverToolbar() {
+  expect(_messageOverflow, findsNothing);
   expect(find.byTooltip(_l10n.beaconRoomActionReply), findsNothing);
   expect(find.byTooltip(_l10n.beaconRoomReactionAddTooltip), findsNothing);
 }
 
+/// The toolbar of a message that has all of actions, reply and reaction (as
+/// every message in a room does).
 void expectHoverToolbar() {
+  expect(_messageOverflow, findsOneWidget);
   expect(find.byTooltip(_l10n.beaconRoomActionReply), findsOneWidget);
   expect(find.byTooltip(_l10n.beaconRoomReactionAddTooltip), findsOneWidget);
 }
