@@ -12,6 +12,7 @@ import 'package:tentura_server/domain/port/beacon_people_seen_repository_port.da
 import 'package:tentura_server/domain/port/beacon_room_repository_port.dart';
 import 'package:tentura_server/domain/port/forward_candidate_context_repository_port.dart';
 import 'package:tentura_server/domain/port/oidc_provider_lookup.dart';
+import 'package:tentura_server/domain/port/oidc_provider_port.dart';
 import 'package:tentura_server/domain/use_case/beacon_people_seen_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_room_case.dart';
 import 'package:tentura_server/domain/use_case/forward_candidate_context_case.dart';
@@ -64,6 +65,7 @@ void main() {
 
       await configureDependencies(entry.$2);
 
+      expect(getIt.get<OidcProviderPort>(), isA<GoogleOidcService>());
       expect(
         getIt.get<OidcProviderLookup>().byId(OidcProviderId.google),
         isA<GoogleOidcService>().having(

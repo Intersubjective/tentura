@@ -6,15 +6,18 @@ import 'package:postgres/postgres.dart';
 import 'package:test/test.dart';
 
 import 'package:tentura_server/app/di.dart';
+import 'package:tentura_server/data/service/oidc/telegram_oidc_service.dart';
 import 'package:tentura_server/domain/entity/account_credential_entity.dart';
 import 'package:tentura_server/domain/entity/asserted_contact.dart';
 import 'package:tentura_server/domain/entity/oidc_identity.dart';
 import 'package:tentura_server/domain/exception.dart';
+import 'package:tentura_server/domain/port/user_repository_port.dart';
 import 'package:tentura_server/domain/use_case/credential_auth_case.dart';
 import 'package:tentura_server/domain/use_case/oidc_case.dart';
 import 'package:tentura_server/env.dart';
 
 import '../../support/disposable_pg_target.dart';
+import '../../support/fake_telegram_oidc.dart';
 import '../../support/session_database_di_harness.dart';
 
 const _telegram = CredentialType.oidcTelegram;
@@ -206,6 +209,71 @@ Future<void> main() async {
         expect(await _contacts(writer), before);
       },
     );
+
+    for (final (description, sub, name, username, storedName) in [
+      (
+        'a 129-character Telegram name is stored cut',
+        'tg-real-long-name',
+        'a' * 129,
+        'ada_long',
+        'a' * 32,
+      ),
+      (
+        'an empty Telegram name is stored as New member',
+        'tg-real-empty-name',
+        '',
+        'ada_empty',
+        'New member',
+      ),
+    ]) {
+      test('from a code exchange, $description with only the Telegram id and '
+          'username', () async {
+        final telegram = FakeTelegramOidc()
+          ..claimOverrides.addAll({
+            'sub': sub,
+            'name': name,
+            'preferred_username': username,
+            'picture': 'https://t.me/i/userpic/320/ada.jpg',
+            'phone_number': '+15550100',
+          });
+        final service = TelegramOidcService(FakeTelegramOidc.env());
+
+        final identity = await telegram.serve(
+          () => service.exchangeCode(
+            code: FakeTelegramOidc.code,
+            redirectUri: FakeTelegramOidc.redirectUri,
+            codeVerifier: FakeTelegramOidc.codeVerifier,
+            expectedNonce: FakeTelegramOidc.nonce,
+          ),
+        );
+        final result = await oidc.complete(identity, type: _telegram);
+
+        expect(result.isNewAccount, isTrue);
+        final users = await writer.execute(
+          Sql.named('SELECT display_name FROM public."user" WHERE id = @id'),
+          parameters: {'id': result.accountId},
+        );
+        expect(users.single.single, storedName);
+        expect(await _credentials(writer, sub), [
+          [result.credentialId, result.accountId, 'oidc:telegram', sub],
+        ]);
+        final publicData = await writer.execute(
+          Sql.named(
+            'SELECT public_data FROM public.account_credential '
+            'WHERE identifier = @identifier',
+          ),
+          parameters: {'identifier': sub},
+        );
+        expect(publicData.single.single, {
+          'telegramId': FakeTelegramOidc.telegramId,
+          'deviceLabel': '@$username',
+        });
+        final credentials = await getIt<UserRepositoryPort>().listCredentials(
+          accountId: result.accountId,
+        );
+        expect(credentials.single.deviceLabel, '@$username');
+      });
+    }
 
     test(
       'the same sub from Google and from Telegram names two accounts',

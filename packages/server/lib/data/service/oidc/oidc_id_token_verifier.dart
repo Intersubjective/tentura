@@ -50,7 +50,8 @@ class OidcIdTokenVerifier {
     required OidcNoncePolicy noncePolicy,
     String? expectedNonce,
   }) async {
-    final header = JWT.decode(idToken).header;
+    // Not `decode`: its errors quote the token.
+    final header = JWT.tryDecode(idToken)?.header;
     final kid = header?['kid'] as String?;
     if (kid == null || kid.isEmpty) {
       throw const OidcIdTokenInvalidException();

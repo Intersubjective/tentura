@@ -69,15 +69,22 @@ final class OidcTestKey {
 
   /// Signs [claims]. [kid] and [algorithm] override what the header says and
   /// how the token is signed; [withKid] false leaves the `kid` header out.
+  /// The signed `iat` is the current time, replacing any in [claims], unless
+  /// [stampIssuedAt] is false.
   String sign(
     Map<String, Object?> claims, {
     String? kid,
     bool withKid = true,
     JWTAlgorithm? algorithm,
+    bool stampIssuedAt = true,
   }) => JWT(
-    claims,
+    {...claims},
     header: withKid ? {'kid': kid ?? this.kid} : null,
-  ).sign(_private, algorithm: algorithm ?? this.algorithm);
+  ).sign(
+    _private,
+    algorithm: algorithm ?? this.algorithm,
+    noIssueAt: !stampIssuedAt,
+  );
 }
 
 /// The PEM text of an RSA public JWK: what an attacker uses as the HMAC secret
