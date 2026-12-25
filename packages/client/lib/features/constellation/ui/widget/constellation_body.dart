@@ -1989,147 +1989,153 @@ class _ConstellationBodyState extends State<ConstellationBody>
                         _lastTagChipDropHint = null;
                       },
                       onPointerMove: (e) => _lastPointerGlobal = e.position,
-                      child: Focus(
-                        focusNode: _mapFocus,
-                        autofocus: true,
-                        child: LayoutBuilder(
-                          builder: (context, bodyConstraints) => Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              if (fieldReady)
-                                _buildCappedFieldTopChrome(
-                                  context,
-                                  bodyConstraints,
-                                  state,
-                                  cubit,
-                                  hideMapChrome: compactPanel,
-                                ),
-                              if (cubit.phantomsEnabled)
-                                if (state.field
-                                    case final ConstellationField field)
-                                  ConstellationLinkNotices(
-                                    key: ValueKey(cubit.viewerId),
-                                    cubit: cubit,
-                                    field: field,
-                                    maxHeight: bodyConstraints.maxHeight / 3,
+                      child: TenturaFocusRing.excludeScope(
+                        child: Focus(
+                          focusNode: _mapFocus,
+                          autofocus: true,
+                          child: LayoutBuilder(
+                            builder: (context, bodyConstraints) => Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                if (fieldReady)
+                                  _buildCappedFieldTopChrome(
+                                    context,
+                                    bodyConstraints,
+                                    state,
+                                    cubit,
+                                    hideMapChrome: compactPanel,
                                   ),
-                              Expanded(
-                                child: IndexedStack(
-                                  index:
-                                      !fieldReady ||
-                                          state.viewMode ==
-                                              ConstellationViewMode.map
-                                      ? 0
-                                      : 1,
-                                  sizing: StackFit.expand,
-                                  children: [
-                                    ValueListenableBuilder<int>(
-                                      valueListenable: cubit
-                                          .graphController
-                                          .topologyRevision,
-                                      // Labels and chips drawn near the top edge
-                                      // pass under the chip row, as edges do: the
-                                      // clip stops their paint and hits at the
-                                      // map's edge (#675).
-                                      builder: (context, _, _) {
-                                        Widget graphStack() => LayoutBuilder(
-                                          builder: (context, mapConstraints) {
-                                            _layoutMapStackHeight =
-                                                mapConstraints.maxHeight;
-                                            _noteMapStackHeight(
-                                              mapConstraints.maxHeight,
-                                            );
-                                            if (fieldReady) {
-                                              final view = View.of(context);
-                                              cubit.prepareFieldMapLayout(
-                                                mapConstraints.biggest,
-                                                _cameraViewportInsets(
-                                                  context,
-                                                  panelVisible,
-                                                ),
-                                                physicalSize: view.physicalSize,
-                                                overlayVisible:
-                                                    panelVisible ||
-                                                    view.viewInsets.bottom > 0,
-                                                windowWidth: MediaQuery.sizeOf(
-                                                  context,
-                                                ).width,
+                                if (cubit.phantomsEnabled)
+                                  if (state.field
+                                      case final ConstellationField field)
+                                    ConstellationLinkNotices(
+                                      key: ValueKey(cubit.viewerId),
+                                      cubit: cubit,
+                                      field: field,
+                                      maxHeight: bodyConstraints.maxHeight / 3,
+                                    ),
+                                Expanded(
+                                  child: IndexedStack(
+                                    index:
+                                        !fieldReady ||
+                                            state.viewMode ==
+                                                ConstellationViewMode.map
+                                        ? 0
+                                        : 1,
+                                    sizing: StackFit.expand,
+                                    children: [
+                                      ValueListenableBuilder<int>(
+                                        valueListenable: cubit
+                                            .graphController
+                                            .topologyRevision,
+                                        // Labels and chips drawn near the top edge
+                                        // pass under the chip row, as edges do: the
+                                        // clip stops their paint and hits at the
+                                        // map's edge (#675).
+                                        builder: (context, _, _) {
+                                          Widget graphStack() => LayoutBuilder(
+                                            builder: (context, mapConstraints) {
+                                              _layoutMapStackHeight =
+                                                  mapConstraints.maxHeight;
+                                              _noteMapStackHeight(
+                                                mapConstraints.maxHeight,
                                               );
-                                            }
-                                            // The empty canvas establishes its
-                                            // viewport while the Field loads.
-                                            return Stack(
-                                              fit: StackFit.expand,
-                                              children: [
-                                                Visibility(
-                                                  visible: fieldReady,
-                                                  maintainState: true,
-                                                  child: ClipRect(
-                                                    child: _buildGraphStack(
-                                                      context,
-                                                      cubit,
-                                                      cubit.state,
-                                                      cubit
-                                                          .graphSceneLayoutAlgorithm,
-                                                      panelVisible,
-                                                      compactSheetExpanded,
+                                              if (fieldReady) {
+                                                final view = View.of(context);
+                                                cubit.prepareFieldMapLayout(
+                                                  mapConstraints.biggest,
+                                                  _cameraViewportInsets(
+                                                    context,
+                                                    panelVisible,
+                                                  ),
+                                                  physicalSize:
+                                                      view.physicalSize,
+                                                  overlayVisible:
+                                                      panelVisible ||
+                                                      view.viewInsets.bottom >
+                                                          0,
+                                                  windowWidth:
+                                                      MediaQuery.sizeOf(
+                                                        context,
+                                                      ).width,
+                                                );
+                                              }
+                                              // The empty canvas establishes its
+                                              // viewport while the Field loads.
+                                              return Stack(
+                                                fit: StackFit.expand,
+                                                children: [
+                                                  Visibility(
+                                                    visible: fieldReady,
+                                                    maintainState: true,
+                                                    child: ClipRect(
+                                                      child: _buildGraphStack(
+                                                        context,
+                                                        cubit,
+                                                        cubit.state,
+                                                        cubit
+                                                            .graphSceneLayoutAlgorithm,
+                                                        panelVisible,
+                                                        compactSheetExpanded,
+                                                      ),
                                                     ),
                                                   ),
-                                                ),
-                                                ?loadOverlay,
-                                              ],
-                                            );
-                                          },
-                                        );
-                                        // [touchNodeDragLocked] must track Arranging.
-                                        final selection =
-                                            maybeConstellationSelection(
-                                              context,
-                                            );
-                                        if (selection == null) {
-                                          return graphStack();
-                                        }
-                                        return BlocBuilder<
-                                          ConstellationSelectionCubit,
-                                          ConstellationMultiSelection
-                                        >(
-                                          bloc: selection,
-                                          buildWhen: (previous, current) =>
-                                              previous.arranging !=
-                                              current.arranging,
-                                          builder: (context, _) => graphStack(),
-                                        );
-                                      },
-                                    ),
-                                    // The map stack hosts the preview overlay; the
-                                    // text view needs its own or a tapped card shows
-                                    // nothing (#354).
-                                    Stack(
-                                      fit: StackFit.expand,
-                                      children: [
-                                        // Not mounted while hidden: its Pin
-                                        // buttons would keep running pin layouts
-                                        // on every map recompose.
-                                        if (state.viewMode ==
-                                            ConstellationViewMode.text) ...[
-                                          ConstellationTextView(
-                                            key: ValueKey(cubit.viewerId),
-                                          ),
-                                          if (panelVisible)
-                                            _buildContextOverlay(
-                                              context,
-                                              cubit,
-                                              state,
-                                              mapStackHeight:
-                                                  _effectiveMapStackHeight,
+                                                  ?loadOverlay,
+                                                ],
+                                              );
+                                            },
+                                          );
+                                          // [touchNodeDragLocked] must track Arranging.
+                                          final selection =
+                                              maybeConstellationSelection(
+                                                context,
+                                              );
+                                          if (selection == null) {
+                                            return graphStack();
+                                          }
+                                          return BlocBuilder<
+                                            ConstellationSelectionCubit,
+                                            ConstellationMultiSelection
+                                          >(
+                                            bloc: selection,
+                                            buildWhen: (previous, current) =>
+                                                previous.arranging !=
+                                                current.arranging,
+                                            builder: (context, _) =>
+                                                graphStack(),
+                                          );
+                                        },
+                                      ),
+                                      // The map stack hosts the preview overlay; the
+                                      // text view needs its own or a tapped card shows
+                                      // nothing (#354).
+                                      Stack(
+                                        fit: StackFit.expand,
+                                        children: [
+                                          // Not mounted while hidden: its Pin
+                                          // buttons would keep running pin layouts
+                                          // on every map recompose.
+                                          if (state.viewMode ==
+                                              ConstellationViewMode.text) ...[
+                                            ConstellationTextView(
+                                              key: ValueKey(cubit.viewerId),
                                             ),
+                                            if (panelVisible)
+                                              _buildContextOverlay(
+                                                context,
+                                                cubit,
+                                                state,
+                                                mapStackHeight:
+                                                    _effectiveMapStackHeight,
+                                              ),
+                                          ],
                                         ],
-                                      ],
-                                    ),
-                                  ],
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -3260,13 +3266,15 @@ class _ConstellationBodyState extends State<ConstellationBody>
           ),
         ),
         Positioned.fill(
-          child: RepositoryProvider<ConstellationZoomLevelController>.value(
-            value: _zoom,
-            child: ConstellationViewportOverlay(
-              cubit: cubit,
-              frameHolder: _frameHolder,
-              collapseBottomInset: sheetInset + hintHeight + tt.tightGap,
-              peopleTags: _peopleTags,
+          child: ClipRect(
+            child: RepositoryProvider<ConstellationZoomLevelController>.value(
+              value: _zoom,
+              child: ConstellationViewportOverlay(
+                cubit: cubit,
+                frameHolder: _frameHolder,
+                collapseBottomInset: sheetInset + hintHeight + tt.tightGap,
+                peopleTags: _peopleTags,
+              ),
             ),
           ),
         ),
