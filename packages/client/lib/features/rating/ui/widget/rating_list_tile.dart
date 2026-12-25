@@ -115,34 +115,44 @@ class RatingListTile extends StatelessWidget {
                     SelfAwareAvatar(profile: profile, meritDebugChrome: true),
                     const SizedBox(width: kSpacingSmall),
                     Expanded(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          BlocBuilder<ProfileCubit, ProfileState>(
-                            buildWhen: (p, c) => p.profile.id != c.profile.id,
-                            builder: (context, state) {
-                              final l10n = L10n.of(context)!;
-                              return Text(
-                                SelfUserHighlight.displayName(
-                                  l10n,
-                                  profile,
-                                  state.profile.id,
-                                ),
-                                style: SelfUserHighlight.nameStyle(
-                                  Theme.of(context),
-                                  textTheme.titleSmall,
-                                  SelfUserHighlight.profileIsSelf(
-                                    profile,
-                                    state.profile.id,
-                                  ),
-                                ),
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                              );
-                            },
-                          ),
-                        ],
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          // Below ~80 logical px, two lines wrap mid-word
+                          // (#1678); one line with ellipsis keeps whole words.
+                          final nameMaxLines = constraints.maxWidth < 80
+                              ? 1
+                              : 2;
+                          return Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              BlocBuilder<ProfileCubit, ProfileState>(
+                                buildWhen: (p, c) =>
+                                    p.profile.id != c.profile.id,
+                                builder: (context, state) {
+                                  final l10n = L10n.of(context)!;
+                                  return Text(
+                                    SelfUserHighlight.displayName(
+                                      l10n,
+                                      profile,
+                                      state.profile.id,
+                                    ),
+                                    style: SelfUserHighlight.nameStyle(
+                                      Theme.of(context),
+                                      textTheme.titleSmall,
+                                      SelfUserHighlight.profileIsSelf(
+                                        profile,
+                                        state.profile.id,
+                                      ),
+                                    ),
+                                    maxLines: nameMaxLines,
+                                    overflow: TextOverflow.ellipsis,
+                                  );
+                                },
+                              ),
+                            ],
+                          );
+                        },
                       ),
                     ),
                   ],
@@ -207,12 +217,14 @@ class RatingListTile extends StatelessWidget {
                 child: Center(
                   // Plain status text, not a pill (design-system principle 2,
                   // UI review #208); wraps instead of truncating to "one-…".
-                  child: Text(
-                    badgeLabel,
-                    style: TenturaText.status(badgeFg),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      badgeLabel,
+                      style: TenturaText.status(badgeFg),
+                      maxLines: 1,
+                      textAlign: TextAlign.center,
+                    ),
                   ),
                 ),
               ),
