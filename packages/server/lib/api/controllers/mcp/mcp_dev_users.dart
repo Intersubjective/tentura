@@ -1,3 +1,5 @@
+import 'package:tentura_root/consts.dart' show kTitleMaxLength, kTitleMinLength;
+
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/exception_codes.dart';
 import 'package:tentura_server/domain/port/dev_puppet_repository_port.dart';
@@ -128,14 +130,29 @@ Map<String, McpTool> mcpDevUserTools(
         final String id when id.isNotEmpty && !id.contains('\u0000') => id,
         _ => throw const FormatException('Invalid inviter ID'),
       };
-      return _encode(
-        await accounts.create(
-          runId: runId,
-          key: key,
-          displayName: displayName,
-          invitedBy: invitedBy,
-        ),
-      );
+      final trimmed = displayName.trim();
+      final nameLength = trimmed.runes.length;
+      if (nameLength < kTitleMinLength || nameLength > kTitleMaxLength) {
+        throw McpOperatorToolRefusal(
+          'invalid_display_name',
+          'Display name must be $kTitleMinLength–$kTitleMaxLength characters long',
+        );
+      }
+      try {
+        return _encode(
+          await accounts.create(
+            runId: runId,
+            key: key,
+            displayName: trimmed,
+            invitedBy: invitedBy,
+          ),
+        );
+      } on IdWrongException catch (error) {
+        throw McpOperatorToolRefusal(
+          'invalid_display_name',
+          error.description ?? 'Invalid display name',
+        );
+      }
     },
   ),
   'dev_users_list': (

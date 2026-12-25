@@ -39,9 +39,12 @@ Future<void> main() => ConfirmationPgFixture.register('id', (fixture) {
     final id = expectConfirmationRequired(await harness.call(grant));
     final hash = await harness.expectPending(grant, id, 'confirm_id');
 
-    expectConfirmationRefused(
+    final mismatch = confirmationResult(
       await harness.call(grant, id: id, target: 'Morgan', confirm: true),
     );
+    expect(mismatch['isError'], isTrue);
+    expect(mismatch['structuredContent'], isNull);
+    expect(toolErrorDetails(mismatch)['code'], 'operation_id_reused');
     expect(await harness.effects(), isEmpty);
     expect(await harness.expectPending(grant, id, 'confirm_id'), hash);
   });
@@ -106,21 +109,30 @@ Future<void> main() => ConfirmationPgFixture.register('id', (fixture) {
         final id = expectConfirmationRequired(await harness.call(grant));
         final response = await harness.call(grant, id: id, confirm: confirm);
         final result = confirmationResult(response);
+        expect(result['isError'], isTrue);
+        expect(result['structuredContent'], isNull);
         expect(
-          result,
-          anyOf(
-            containsPair('isError', true),
-            containsPair(
-              'structuredContent',
-              containsPair('code', 'confirmation_required'),
-            ),
-          ),
+          toolErrorDetails(result)['code'],
+          'confirmation_required',
         );
         expect(await harness.effects(), isEmpty);
         await harness.expectPending(grant, id, 'confirm_id');
       },
     );
   }
+
+  test('confirmation errors omit structuredContent', () async {
+    final harness = fixture();
+    final grant = await harness.issue();
+    final required = confirmationResult(await harness.call(grant));
+    expect(required['isError'], isTrue);
+    expect(required['structuredContent'], isNull);
+    expect(toolErrorDetails(required)['operation_id'], isNotEmpty);
+
+    expectConfirmationRefused(
+      await harness.call(grant, id: 'fresh-id', confirm: true),
+    );
+  });
 
   test('a confirmation cannot authorize a different registered tool', () async {
     final harness = fixture();

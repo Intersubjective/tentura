@@ -355,18 +355,29 @@ final humanSummary = isA<String>().having(
   matches(RegExp(r'[A-Za-z]{2,}\s+[A-Za-z]{2,}')),
 );
 
+Map<String, Object?> toolErrorDetails(Map<String, Object?> result) {
+  final structured = result['structuredContent'];
+  if (structured is Map<String, Object?>) return structured;
+  expect(structured, isNull, reason: 'tool errors omit structuredContent');
+  final content = result['content'];
+  expect(content, isA<List<Object?>>());
+  final entries = content! as List;
+  expect(entries, isNotEmpty);
+  final text = (entries.first as Map)['text'];
+  expect(text, isA<String>());
+  return jsonDecode(text! as String) as Map<String, Object?>;
+}
+
 String expectConfirmationRequired(
   http.Response response, {
   String rpcId = 'mcp-probe',
 }) {
   final result = confirmationResult(response, rpcId: rpcId);
-  expect(
-    result['structuredContent'],
-    containsPair('code', 'confirmation_required'),
-  );
+  expect(result['isError'], isTrue, reason: response.body);
+  final details = toolErrorDetails(result);
+  expect(details, containsPair('code', 'confirmation_required'));
   expect(result, isNot(contains('inputRequests')));
   expect(response.body, isNot(contains('elicitation/create')));
-  final details = requireJsonMap(result['structuredContent']);
   expect(details['summary'], humanSummary);
   expect(
     details['operation_id'],
@@ -381,7 +392,11 @@ void expectConfirmationRefused(
 }) {
   final result = confirmationResult(response, rpcId: rpcId);
   expect(result['isError'], isTrue, reason: 'Expected a tool-call error');
-  expect(result['structuredContent'], isNot(equals(performed)));
+  expect(
+    toolErrorDetails(result)['code'],
+    'confirmation_refused',
+    reason: response.body,
+  );
 }
 
 void expectEffectResult(http.Response response, {String rpcId = 'mcp-probe'}) {

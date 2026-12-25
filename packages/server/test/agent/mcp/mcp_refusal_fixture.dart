@@ -14,15 +14,22 @@ import 'mcp_coverage_fixture.dart';
 Map<String, Object?> expectMcpRefusal(http.Response response, String code) {
   final result = requireResult(response);
   expect(result['isError'], isTrue, reason: response.body);
-  final details = result['structuredContent'];
-  expect(details, isA<Map<String, Object?>>(), reason: response.body);
+  final structured = result['structuredContent'];
+  final details = structured is Map<String, Object?>
+      ? structured
+      : jsonDecode(
+              ((result['content'] as List).first
+                      as Map<String, Object?>)['text']!
+                  as String,
+            )
+            as Map<String, Object?>;
   expect(details, containsPair('code', code), reason: response.body);
   expect(
     documentedReasonCodes(readInventory()),
     contains(code),
     reason: 'Reason code $code is not in the documented closed set',
   );
-  return details! as Map<String, Object?>;
+  return details;
 }
 
 /// Passes [response] through after checking that, when it is a tool-call
@@ -32,11 +39,16 @@ http.Response expectDocumentedCode(http.Response response) {
   if (response.statusCode != 200) return response;
   final body = jsonDecode(response.body);
   if (body case {
-    'result': {
-      'isError': true,
-      'structuredContent': {'code': final Object code},
-    },
+    'result': {'isError': true, 'content': final List content},
   }) {
+    final Object? code = switch (body['result']) {
+      {'structuredContent': {'code': final Object c}} => c,
+      _ => (jsonDecode(
+                  (content.first as Map)['text'] as String,
+                )
+                as Map)['code'],
+    };
+    if (code == null) return response;
     expect(
       documentedReasonCodes(readInventory()),
       contains(code),

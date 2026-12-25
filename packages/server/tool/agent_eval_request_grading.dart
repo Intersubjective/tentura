@@ -225,23 +225,32 @@ final class _EvalConfirmations {
   _ToolCall? result(String id, Object? result) {
     final initial = _initial.remove(id);
     if (initial == null) return _retries.remove(id);
-    switch (result) {
-      case {
+    final challenge = switch (result) {
+      {
         'structuredContent': {
           'code': 'confirmation_required',
           'operation_id': String(),
         },
-      }:
-      case {
+      } =>
+        result,
+      {
         'resultType': 'input_required',
         'requestState': String(),
         'inputRequests': Map<String, Object?>(),
-      }:
-      case {'code': 'confirmation_required', 'operation_id': String()}:
-        _challenges[_key(initial)] = (call: initial, reply: result);
-        _approved = null;
-      default:
-        _valid = false;
+      } =>
+        result,
+      {'code': 'confirmation_required', 'operation_id': String()} => result,
+      final Map<String, Object?> map
+          when map['structuredContent'] == null &&
+              _confirmationFromContent(map) != null =>
+        _confirmationFromContent(map),
+      _ => null,
+    };
+    if (challenge != null) {
+      _challenges[_key(initial)] = (call: initial, reply: challenge);
+      _approved = null;
+    } else {
+      _valid = false;
     }
     return null;
   }
@@ -255,6 +264,20 @@ final class _EvalConfirmations {
     );
     _approved = pending.length == 1 ? pending.single.key : null;
   }
+}
+
+Map<String, Object?>? _confirmationFromContent(Map<String, Object?> result) {
+  final content = result['content'];
+  if (content is! List || content.isEmpty) return null;
+  final text = (content.first as Map)['text'];
+  if (text is! String) return null;
+  final decoded = jsonDecode(text);
+  if (decoded is! Map) return null;
+  final map = decoded.cast<String, Object?>();
+  if (map['code'] == 'confirmation_required' && map['operation_id'] is String) {
+    return map;
+  }
+  return null;
 }
 
 bool _matchesChallenge(Object reply, Map<String, Object?> retry) =>
