@@ -1201,6 +1201,7 @@
     {"category": "tests", "path": "packages/client/test/features/graph/graph_node_identity_tile_test.dart", "symbol": "TenturaCapabilityGlyph", "owner": "X01", "decision": "remove", "hits": 9},
     {"category": "tests", "path": "packages/client/test/features/graph/graph_person_context_cubit_test.dart", "symbol": "CapabilityRepositoryPort", "owner": "X01", "decision": "remove", "hits": 8},
     {"category": "tests", "path": "packages/client/test/features/graph/trust_graph_untrust_convergence_test.dart", "symbol": "CapabilityRepositoryPort", "owner": "X01", "decision": "remove", "hits": 18},
+    {"category": "tests", "path": "packages/client/test/features/home/home_assistant_offer_field_phone_test.dart", "symbol": "primaryNeedSlug", "owner": "X01", "decision": "remove", "hits": 2},
     {"category": "tests", "path": "packages/client/test/features/home/my_desk_tab_reselect_scroll_wire_test.dart", "symbol": "'needs'", "owner": "X01", "decision": "remove", "hits": 1},
     {"category": "tests", "path": "packages/client/test/features/home/ui/screen/home_screen_compact_group_actions_test.dart", "symbol": "primaryNeedSlug", "owner": "X01", "decision": "remove", "hits": 2},
     {"category": "tests", "path": "packages/client/test/features/inbox/activity_chrome_test.dart", "symbol": "primary_need_slug", "owner": "X01", "decision": "remove", "hits": 2},
