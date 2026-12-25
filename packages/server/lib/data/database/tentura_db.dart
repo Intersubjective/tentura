@@ -88,6 +88,7 @@ import 'table/phantom_merge_jobs.dart';
 import 'table/phantom_merges.dart';
 import 'table/phantom_pending_forwards.dart';
 import 'table/phantoms.dart';
+import 'table/search_index_tables.dart';
 import 'table/user_block_intents.dart';
 import 'table/user_blocks.dart';
 import 'table/user_contacts.dart';
@@ -189,6 +190,9 @@ part 'tentura_db.g.dart';
     Pollings,
     PollingActs,
     PollingVariants,
+    SearchIndexGenerations,
+    SearchIndexJobs,
+    SearchIndexVectors,
     Users,
     UserBlockIntents,
     UserBlocks,
