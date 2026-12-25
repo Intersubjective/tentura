@@ -32,6 +32,7 @@ import 'package:tentura/ui/test_ids.dart';
 
 import '../../support/attention_case_factory.dart';
 import '../../support/fake_app_navigator.dart';
+import '../../support/popup_menu_geometry.dart';
 import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
 import '../block/support/controllable_block_case.dart';
@@ -315,13 +316,9 @@ Future<List<String>> _deskDestructiveChoices(WidgetTester tester) async {
       l10n.cancelBeacon,
       l10n.closeBeacon,
     ])
-      if (find
-          .widgetWithText(PopupMenuItem<String>, label)
-          .evaluate()
-          .isNotEmpty)
-        label,
+      if (overflowMenuShowsLabel(tester, label)) label,
   ];
-  if (find.byType(PopupMenuItem<String>).evaluate().isNotEmpty) {
+  if (openOverflowMenuLabels(tester).isNotEmpty) {
     Navigator.of(context).pop();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 250));

@@ -17,6 +17,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/features/beacon_create/ui/screen/post_create_screen.dart';
 
 import '../../support/phone_surface.dart';
+import '../../support/popup_menu_geometry.dart';
 import 'posts_tab_wire_test_support.dart';
 
 const _draftId = 'Bdraftbike01';
@@ -80,9 +81,12 @@ Future<void> _openOverflow(WidgetTester tester, String excerpt) async {
 }
 
 Future<void> _pickMenuItem(WidgetTester tester, String label) async {
-  final item = find.descendant(of: openMenuItems, matching: find.text(label));
-  expect(item, findsOneWidget, reason: 'the overflow menu offers «$label»');
-  await tester.tap(item);
+  expect(
+    overflowMenuShowsLabel(tester, label),
+    isTrue,
+    reason: 'the overflow menu offers «$label»',
+  );
+  await tapOverflowMenuLabel(tester, label);
   await settlePostsTab(tester);
 }
 

@@ -146,12 +146,12 @@ void main() {
             findsNothing,
           );
           final flag = descendantOf(card, find.byIcon(BeaconHudRowIcons.now));
-          final left = requestCardInset(tester, card).left;
+          final keyline = requestTitleKeyline(tester, card);
           expect(
             tester.getTopLeft(descendantOf(card, find.text(step))).dx,
-            closeTo(left + 28, .5),
+            closeTo(keyline + 28, .5),
           );
-          expect(tester.getTopLeft(flag).dx, closeTo(left, .5));
+          expect(tester.getTopLeft(flag).dx, closeTo(keyline, .5));
           expect(
             tester.getTopLeft(flag).dy,
             greaterThan(tester.getBottomLeft(dates).dy),

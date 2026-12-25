@@ -31,10 +31,10 @@ import 'package:tentura/features/my_work/ui/screen/my_work_screen.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/relative_time.dart';
 import 'package:tentura/ui/widget/beacon_card_primitives.dart';
+import 'package:tentura/ui/widget/beacon_request_preview_identity.dart';
 import 'package:tentura/ui/widget/beacon_hud_row_lead.dart'
     show kBeaconHudRowGap;
 import 'package:tentura/ui/widget/beacon_involved_people_face_pile.dart';
-import 'package:tentura/ui/widget/beacon_request_preview_identity.dart';
 import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
 
 import '../../support/phone_surface.dart';
@@ -426,11 +426,10 @@ void _expectSection(
     reason: 'One full-width section for $rows between $people and $footer',
   );
   final bounds = section!;
-  expect(bounds.top, greaterThan(identity.bottom));
+  expect(bounds.top, greaterThanOrEqualTo(identity.bottom));
   final gap = _groupGap(tester.element(contents.first).tt);
-  // At large scale the author text can be taller than the centered pile.
-  // The token separates groups; the visible pile gap must stay in range too.
-  expect(bounds.top - identity.bottom, gap);
+  // HUD rows keep [topGap] inside the section; the painted icons sit one gap
+  // below the identity block (checked in [_expectContext]).
   expect(bounds.top - people.bottom, inInclusiveRange(12, 16));
   expect(footer.top - bounds.bottom, gap);
 }
@@ -541,19 +540,24 @@ void _expectContext(
     );
     expect(starts[schedule]!.first, closeTo(starts[flag]!.first, .5));
   }
+  final keyline = beaconRequestPreviewTextStart(tt);
+  final textStart = inner.left + keyline + 20 + tt.iconTextGap;
   for (final label in starts.entries) {
     for (final (index, start) in label.value.indexed) {
       expect(
         start,
-        closeTo(inner.left + 20 + 8, .5),
+        closeTo(textStart, .5),
         reason: '${label.key}, painted line ${index + 1}',
       );
     }
   }
   for (final icon in [if (schedule != null) timer, if (flag != null) pin]) {
     expect(tester.getSize(icon), const Size.square(20));
-    expect(tester.getTopLeft(icon).dx, closeTo(inner.left, .5));
-    expect(tester.getCenter(icon).dx, closeTo(inner.left + 10, .5));
+    expect(tester.getTopLeft(icon).dx, closeTo(inner.left + keyline, .5));
+    expect(
+      tester.getCenter(icon).dx,
+      closeTo(inner.left + keyline + 10, .5),
+    );
   }
   if (deadlineRow != null && flagRow != null) {
     final gap = flagRow.top - deadlineRow.bottom;

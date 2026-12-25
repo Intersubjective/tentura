@@ -281,6 +281,14 @@ Future<Finder> mountAuthoredRequest(
 Rect requestCardInset(WidgetTester tester, Finder card) =>
     tester.element(card).tt.cardPadding.deflateRect(tester.getRect(card));
 
+/// Start edge for title, Part of, and HUD metadata rows on a Request card.
+double requestTitleKeyline(WidgetTester tester, Finder card) {
+  final tt = tester.element(card).tt;
+  return requestCardInset(tester, card).left +
+      tt.compactMediaSlotSize +
+      tt.avatarTextGap;
+}
+
 RequestsDeskStub stubRequestsDesk(MyWorkState state) {
   final desk = RequestsDeskStub(state);
   addTearDown(desk.close);

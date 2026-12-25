@@ -23,6 +23,8 @@ import 'package:tentura/data/service/remote_api_client/build_client.dart';
 import 'package:tentura/data/service/remote_api_client/remote_request_client.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/profile.dart';
+
+import '../../support/popup_menu_geometry.dart';
 import 'package:tentura/domain/entity/beacon_kind.dart';
 import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
 import 'package:tentura/data/repository/clipboard_image_repository.dart';
@@ -652,36 +654,10 @@ Finder selectedPostsChip(String label) => find.ancestor(
   matching: find.byWidgetPredicate((w) => w is FilterChip && w.selected),
 );
 
-/// The items of the open popup menu.
-Finder get openMenuItems => find.byWidgetPredicate((w) => w is PopupMenuItem);
-
-/// The visible labels of the open popup menu, top to bottom.
-List<String> openMenuLabels(WidgetTester tester) {
-  final items = openMenuItems.evaluate().toList()
-    ..sort(
-      (a, b) => tester
-          .getTopLeft(find.byElementPredicate((e) => e == a))
-          .dy
-          .compareTo(
-            tester.getTopLeft(find.byElementPredicate((e) => e == b)).dy,
-          ),
-    );
-  return [
-    for (final item in items)
-      [
-        for (final text
-            in find
-                .descendant(
-                  of: find.byElementPredicate((e) => e == item),
-                  matching: find.byType(Text),
-                )
-                .evaluate())
-          (text.widget as Text).data ??
-              (text.widget as Text).textSpan?.toPlainText() ??
-              '',
-      ].join(' '),
-  ];
-}
+/// The visible labels of the open overflow menu, top to bottom.
+List<String> openMenuLabels(WidgetTester tester) => openOverflowMenuLabels(
+  tester,
+);
 
 /// Selects [next] from the shared row, scrolling to its chip if needed.
 Future<void> pickPostsFilter(

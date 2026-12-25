@@ -14,6 +14,7 @@ import 'package:tentura/ui/l10n/l10n_ru.dart';
 
 import '../../support/burst_coalescer_test_timing.dart';
 import '../../support/phone_surface.dart';
+import '../../support/popup_menu_geometry.dart';
 import '../../support/remote_wire_harness.dart';
 import 'my_work_offer_wire_support.dart';
 import 'requests_title_test_support.dart';
@@ -88,13 +89,12 @@ Future<void> _archiveHelping(WidgetTester tester, List<WireSent> sent) async {
   expect(_card, findsOneWidget);
   await tester.tap(descendantOf(_card, find.byType(BeaconOverflowMenu)));
   await tester.pumpAndSettle();
-  final archive = find.widgetWithText(PopupMenuItem<String>, 'Archive');
   expect(
-    archive,
-    findsOneWidget,
+    overflowMenuShowsLabel(tester, 'Archive'),
+    isTrue,
     reason: 'A pending helper can archive from the overflow',
   );
-  await tester.tap(archive);
+  await tapOverflowMenuLabel(tester, 'Archive');
   await waitForOfferDesk(
     tester,
     () => _card.evaluate().isEmpty,

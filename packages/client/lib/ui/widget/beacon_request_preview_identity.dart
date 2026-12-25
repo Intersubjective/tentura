@@ -152,8 +152,8 @@ BeaconCoordinationPhase phaseForHierarchyStatus(BeaconStatus status) =>
 BeaconPhaseStatusPresentation phaseStatusForHierarchyStatus(
   L10n l10n,
   BeaconStatus status, {
-  DateTime? statusChangedAt,
   required DateTime now,
+  DateTime? statusChangedAt,
 }) {
   final terminal = status.isTerminal;
   return formatBeaconPhaseStatus(
@@ -296,17 +296,29 @@ class BeaconRequestPreviewIdentity extends StatelessWidget {
       }
     }
 
+    final menuReserve = trailing == null
+        ? 0.0
+        : kBeaconCardMenuSlotWidth + tt.tightGap;
+    Widget reserveMenuWidth(Widget child) => menuReserve <= 0
+        ? child
+        : Padding(
+            padding: EdgeInsetsDirectional.only(end: menuReserve),
+            child: child,
+          );
+
     final headColumn = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
         if (hasExplicitEyebrow)
-          Text(
-            label.toUpperCase(),
-            style: TenturaText.eyebrow(scheme.onSurfaceVariant),
+          reserveMenuWidth(
+            Text(
+              label.toUpperCase(),
+              style: TenturaText.eyebrow(scheme.onSurfaceVariant),
+            ),
           )
         else if (statusAsEyebrow && statusText != null) ...[
-          statusText,
+          reserveMenuWidth(statusText),
           const SizedBox(height: TenturaSpacing.cardStatusToTitle),
         ],
         Text(
@@ -315,31 +327,33 @@ class BeaconRequestPreviewIdentity extends StatelessWidget {
           maxLines: titleMaxLines,
           overflow: TextOverflow.ellipsis,
         ),
-        if (!statusAsEyebrow && statusText != null) statusText,
+        if (!statusAsEyebrow && statusText != null)
+          reserveMenuWidth(statusText),
         if (titleContext case final context?) ...[
           const SizedBox(height: TenturaSpacing.cardTitleToContext),
-          context,
+          reserveMenuWidth(context),
         ],
       ],
     );
-    // Only the head shares its height with the menu; the footer below it
-    // keeps the full text width.
+    // Title line 2 may paint under the overflow menu; the menu stays 48×48 on top.
     final titleColumn = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        Stack(
+          clipBehavior: Clip.none,
           children: [
-            Expanded(child: headColumn),
-            if (trailing != null) ...[
-              SizedBox(width: tt.tightGap),
-              SizedBox(
-                width: kBeaconCardMenuSlotWidth,
-                height: kBeaconCardMenuSlotHeight,
-                child: trailing,
+            headColumn,
+            if (trailing != null)
+              PositionedDirectional(
+                top: 0,
+                end: 0,
+                child: SizedBox(
+                  width: kBeaconCardMenuSlotWidth,
+                  height: kBeaconCardMenuSlotHeight,
+                  child: trailing,
+                ),
               ),
-            ],
           ],
         ),
         ?titleFooter,
