@@ -7,6 +7,7 @@ import 'package:tentura/data/service/network_reachability.dart';
 import 'package:tentura/domain/entity/realtime/realtime_connection_status.dart';
 import 'package:tentura/ui/bloc/realtime_status_cubit.dart';
 
+import '../../support/app_resume_harness.dart';
 import '../../support/test_realtime_sync.dart';
 
 const _authenticated = RealtimeConnectionStatus(
@@ -166,5 +167,62 @@ void main() {
         unawaited(reachability.dispose());
       });
     });
+  });
+
+  group('Offline banner delay across leaving and returning to the app', () {
+    const tick = Duration(milliseconds: 1);
+
+    testWidgets(
+      'a delay already running starts again from zero at the return',
+      (tester) => withResumableApp(tester, (app) async {
+        await app.signIn();
+        await app.loseServer();
+        await app.elapse(const Duration(seconds: 2));
+        expect(app.offlineShown, isFalse);
+
+        await app.hide();
+        await app.elapse(const Duration(milliseconds: 500));
+        await app.returnToApp();
+        app.sockets.last.drop();
+        await app.settle();
+
+        await app.elapse(kOfflineBannerShowDelay - tick);
+        expect(app.offlineShown, isFalse);
+        await app.elapse(tick);
+        expect(app.offlineShown, isTrue);
+      }),
+    );
+
+    testWidgets(
+      'requests aborted by the suspend stay quiet when the server is reached '
+      'within the delay after the return',
+      (tester) => withResumableApp(tester, (app) async {
+        await app.signIn();
+
+        // One request fails while hidden, another just after the return.
+        await app.hide();
+        app.serverReachable = false;
+        app.reachability.reportTransportFailure();
+        await app.elapse(const Duration(seconds: 1));
+        await app.returnToApp();
+        await app.elapse(const Duration(milliseconds: 100));
+        app.reachability.reportTransportFailure();
+        await app.elapse(const Duration(milliseconds: 1400));
+        app.serverReachable = true;
+        await app.elapse(kOfflineBannerShowDelay * 2);
+        expect(app.reachability.isOnline, isTrue);
+        expect(app.outageEverShown, isFalse);
+
+        // Only the request that ends after the return fails.
+        await app.hide();
+        await app.elapse(const Duration(minutes: 1));
+        await app.returnToApp();
+        await app.elapse(const Duration(milliseconds: 100));
+        app.reachability.reportTransportFailure();
+        await app.elapse(kOfflineBannerShowDelay * 2);
+        expect(app.reachability.isOnline, isTrue);
+        expect(app.outageEverShown, isFalse);
+      }),
+    );
   });
 }

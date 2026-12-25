@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/domain/entity/realtime/realtime_connection_status.dart';
 import 'package:tentura/ui/bloc/realtime_status_cubit.dart';
 
+import '../../support/app_resume_harness.dart';
 import '../../support/test_realtime_sync.dart';
 
 const _pausedDelay = Duration(milliseconds: 30);
@@ -273,6 +274,119 @@ void main() {
     expect(cubit.state.showPausedBanner, isFalse);
     await cubit.close();
     await realtime.port.dispose();
+  });
+
+  group('Outage banners across leaving and returning to the app', () {
+    const tick = Duration(milliseconds: 1);
+
+    for (final (label, away) in const [
+      ('5 s', Duration(seconds: 5)),
+      ('10 min', Duration(minutes: 10)),
+    ]) {
+      testWidgets(
+        'no banner appears while hidden for $label or at the return',
+        (tester) => withResumableApp(tester, (app) async {
+          await app.signIn();
+          await app.hide();
+          await app.loseServer();
+
+          await app.elapse(away);
+          expect(app.outageEverShown, isFalse, reason: 'Still hidden');
+
+          await app.returnToApp();
+          expect(app.outageEverShown, isFalse, reason: 'Just returned');
+        }),
+      );
+    }
+
+    testWidgets(
+      'a paused delay already running starts again from zero at the return',
+      (tester) => withResumableApp(tester, (app) async {
+        await app.signIn();
+        app.sockets.last.drop();
+        await app.settle();
+        await app.elapse(const Duration(seconds: 8));
+        expect(app.pausedShown, isFalse);
+
+        await app.hide();
+        await app.elapse(const Duration(seconds: 1));
+        await app.returnToApp();
+        app.sockets.last.drop();
+        await app.settle();
+
+        await app.elapse(kRealtimePausedNoticeDelay - tick);
+        expect(app.pausedShown, isFalse);
+        await app.elapse(tick);
+        expect(app.pausedShown, isTrue);
+      }),
+    );
+
+    testWidgets(
+      'banners already on screen stay without flicker until the connection '
+      'opened by the return recovers',
+      (tester) => withResumableApp(tester, (app) async {
+        await app.signIn();
+        await app.loseServer();
+        await app.elapse(kRealtimePausedNoticeDelay);
+        expect(app.pausedShown, isTrue);
+        expect(app.offlineShown, isTrue);
+
+        app.forgetBanners();
+        final socketsBefore = app.sockets.length;
+        await app.hide();
+        await app.elapse(const Duration(minutes: 1));
+        await app.returnToApp();
+        app.sockets.last.drop();
+        await app.settle();
+        await app.elapse(const Duration(seconds: 1));
+        expect(app.pausedShown, isTrue);
+        expect(app.offlineShown, isTrue);
+        expect(
+          app.bannerStates.every(
+            (state) => state.showPausedBanner && state.showOfflineBanner,
+          ),
+          isTrue,
+          reason: 'The outage never ended, so neither banner may blink',
+        );
+
+        expect(app.sockets.length, greaterThan(socketsBefore));
+        app.serverReachable = true;
+        await app.connect(app.sockets.last);
+        await app.elapse(const Duration(seconds: 1));
+        expect(app.pausedShown, isFalse);
+        expect(app.offlineShown, isFalse);
+        expect(
+          app.bannerStates.any((state) => state.showBackOnlineBanner),
+          isTrue,
+          reason: 'Recovery is still announced',
+        );
+      }),
+    );
+
+    testWidgets(
+      'returning signed out shows no paused banner, and neither does the next '
+      'session dropped while hidden',
+      (tester) => withResumableApp(tester, (app) async {
+        await app.signIn();
+        app.sockets.last.drop();
+        await app.settle();
+        await app.elapse(const Duration(seconds: 8));
+        await app.signOut();
+        await app.hide();
+        await app.elapse(const Duration(seconds: 1));
+        await app.returnToApp();
+        await app.elapse(kRealtimePausedNoticeDelay * 2);
+        expect(app.outageEverShown, isFalse, reason: 'Signed out');
+
+        await app.signIn();
+        await app.hide();
+        app.sockets.last.drop();
+        await app.settle();
+        await app.elapse(kRealtimePausedNoticeDelay * 2);
+        await app.returnToApp();
+        expect(app.outageEverShown, isFalse, reason: 'Signed in again');
+      }),
+    );
   });
 }
 
