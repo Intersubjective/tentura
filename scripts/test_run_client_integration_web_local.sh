@@ -50,6 +50,8 @@ QA_AUTH_ENABLED=true
 QA_SIMPLE_LOGIN_MODE=true
 QA_AUTH_TOKEN=preseeded
 EOF
+  elif [[ "$with_env" == ENV_WITHOUT_TOKEN ]]; then
+    printf 'QA_AUTH_ENABLED=true\nQA_SIMPLE_LOGIN_MODE=true\n' >"$ROOT/.env"
   fi
 
   stub "$ROOT/scripts/run-server-local.sh" '
@@ -92,12 +94,12 @@ case "$url" in
     [[ "$current_pub" == "$example_pub" ]] && exit 22
     exit 0
     ;;
-  */api/v2/graphql) echo "{\"data\":{\"__type\":{\"name\":\"ConstellationAnchorOpInput\"},\"__schema\":{\"mutationType\":{\"fields\":[{\"name\":\"constellationAnchorsApply\"}]}},\"post\":{\"name\":\"ConstellationPost\",\"fields\":[{\"name\":\"coverThumb\"}]}}}"; exit 0 ;;
+  */api/v2/graphql) echo "{\"data\":{\"__type\":{\"name\":\"ConstellationAnchorOpInput\"},\"__schema\":{\"mutationType\":{\"fields\":[{\"name\":\"constellationAnchorsApply\"}]}},\"post\":{\"name\":\"ConstellationPost\",\"fields\":[{\"name\":\"coverThumb\"}]},\"peer\":{\"name\":\"ConstellationPeer\",\"fields\":[{\"name\":\"autoTagKinds\"}]}}}"; exit 0 ;;
   *) exit 0 ;;
 esac'
 
   set +e
-  env -u HASURA_URL -u METADATA_FILE -u TENTURA_TEST_CLEANUP_RUN \
+  env -u QA_AUTH_TOKEN -u HASURA_URL -u METADATA_FILE -u TENTURA_TEST_CLEANUP_RUN \
     POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=15433 POSTGRES_DBNAME=ambient_test_db \
     PATH="$BIN:$PATH" SCRATCH_ROOT="$ROOT" START_SERVER="$with_env" \
     timeout 45 bash "$ROOT/scripts/run_client_integration_web_local.sh" \
@@ -156,5 +158,12 @@ ok "does not clobber a pre-existing .env and still reaches QA bootstrap"
 grep -qx dotenv "$ROOT/server-target" \
   || fail "runner-started API must load the database target from .env, not ambient test overrides"
 ok "runner-started API uses the local database target shared with Hasura"
+
+# --- case 3: existing .env without a QA token --------------------------------
+run_case no_token ENV_WITHOUT_TOKEN
+[[ "$RC" == 1 ]] || fail "must exit 1 when QA_AUTH_TOKEN is missing (rc=$RC)"
+grep -qF "[integration] ERROR: QA_AUTH_TOKEN not set in env or $ROOT/.env" "$OUT" \
+  || fail "must say that QA_AUTH_TOKEN is missing"
+ok "reports a missing QA_AUTH_TOKEN instead of exiting silently"
 
 echo "All run_client_integration_web_local tests passed."

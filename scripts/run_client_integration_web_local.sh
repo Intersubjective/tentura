@@ -151,7 +151,7 @@ if [[ ! -f "$ENV_FILE" ]]; then
   ensure_kv QA_AUTH_TOKEN local-dev-qa-token
   ensure_kv QA_SIMPLE_LOGIN_MODE true
 fi
-QA_AUTH_TOKEN="${QA_AUTH_TOKEN:-$(grep -E '^QA_AUTH_TOKEN=' "$ENV_FILE" | cut -d= -f2-)}"
+QA_AUTH_TOKEN="${QA_AUTH_TOKEN:-$(sed -n 's/^QA_AUTH_TOKEN=//p' "$ENV_FILE")}"
 [[ -n "$QA_AUTH_TOKEN" ]] || die "QA_AUTH_TOKEN not set in env or $ENV_FILE"
 grep -qE '^QA_AUTH_ENABLED=true' "$ENV_FILE" || die ".env needs QA_AUTH_ENABLED=true"
 grep -qE '^QA_SIMPLE_LOGIN_MODE=true' "$ENV_FILE" || die ".env needs QA_SIMPLE_LOGIN_MODE=true"
