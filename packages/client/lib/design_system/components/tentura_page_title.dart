@@ -14,6 +14,7 @@ class TenturaPageTitle extends StatelessWidget {
     this.subtitle,
     this.trailing,
     this.subtitleTrailing,
+    this.reservedSubtitle,
     super.key,
   });
 
@@ -22,6 +23,7 @@ class TenturaPageTitle extends StatelessWidget {
     String? subtitle,
     Widget? trailing,
     Widget? subtitleTrailing,
+    String? reservedSubtitle,
     Key? key,
   }) => SliverToBoxAdapter(
     child: TenturaPageTitle(
@@ -30,12 +32,18 @@ class TenturaPageTitle extends StatelessWidget {
       subtitle: subtitle,
       trailing: trailing,
       subtitleTrailing: subtitleTrailing,
+      reservedSubtitle: reservedSubtitle,
     ),
   );
 
   final String title;
   final String? subtitle;
   final Widget? trailing;
+
+  /// Laid out invisibly when [subtitle] is absent, so the summary line and
+  /// [subtitleTrailing] wrap as they would with this text and content below
+  /// the title (for example filter chips) does not jump.
+  final String? reservedSubtitle;
 
   /// A control sharing the summary line when it fits, otherwise below it.
   final Widget? subtitleTrailing;
@@ -98,16 +106,29 @@ class TenturaPageTitle extends StatelessWidget {
     final subtitle = this.subtitle;
     final trailing = this.trailing;
     final subtitleTrailing = this.subtitleTrailing;
-    final summary = subtitle == null
+    final text = subtitle ?? reservedSubtitle;
+    var summary = text == null
         ? null
         : Text(
-            subtitle,
-            maxLines: subtitleTrailing == null ? 1 : null,
-            overflow: subtitleTrailing == null ? TextOverflow.ellipsis : null,
-            style: TenturaText.bodySmall(
-              Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          );
+                text,
+                maxLines: subtitleTrailing == null ? 1 : null,
+                overflow: subtitleTrailing == null
+                    ? TextOverflow.ellipsis
+                    : null,
+                style: TenturaText.bodySmall(
+                  Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              )
+              as Widget;
+    if (subtitle == null && summary != null) {
+      summary = Visibility(
+        visible: false,
+        maintainSize: true,
+        maintainAnimation: true,
+        maintainState: true,
+        child: summary,
+      );
+    }
     final heading = Semantics(
       header: true,
       child: Text(title, style: TenturaText.pageTitle(context)),

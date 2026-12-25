@@ -148,7 +148,7 @@ class _MyWorkScreenState extends State<MyWorkScreen> {
           _titleScrolledOff ? l10n.myWork : null,
         ),
         actions: [
-          if (!useExpandedPane) createButton,
+          if (useCompactTopBar) createButton,
           if (useCompactTopBar)
             IconButton(
               tooltip: l10n.myWorkFilterSortTitle,
@@ -552,6 +552,16 @@ class _MyWorkListBody extends StatelessWidget {
   final TenturaFilterChipRow<MyWorkFilter> filterChips;
 
   Widget _buildTitle(BuildContext context, String? summary) {
+    // Drafts and Archived have no summary of their own; they keep the space
+    // of the Active one (#1588).
+    final activeSummary = _deskSummary(
+      l10n,
+      deriveMyWorkSections(
+        cards: state.copyWith(filter: MyWorkFilter.active).visibleCards,
+        attentionByBeacon: state.attentionByBeacon,
+        filter: MyWorkFilter.active,
+      ),
+    );
     final fcm = GetIt.I.maybeGet<FcmCubit>();
     final email = GetIt.I.maybeGet<EmailDiscoverabilityCubit>();
     final windowClass = context.windowClass;
@@ -578,6 +588,7 @@ class _MyWorkListBody extends StatelessWidget {
         key: pageTitleKey,
         title: l10n.myWork,
         subtitle: summary,
+        reservedSubtitle: activeSummary,
         subtitleTrailing: compact ? chip : null,
         trailing: chip != null && sort != null
             ? Wrap(
