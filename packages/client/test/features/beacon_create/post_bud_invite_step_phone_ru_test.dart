@@ -97,7 +97,6 @@ Map<String, dynamic> _wireCandidate(
   'hasWritten': false,
 };
 
-/// The fake server: what it answers and what the client sent it.
 class _FakeForwardCandidateContextRepo
     implements ForwardCandidateContextRepositoryPort {
   @override
@@ -110,6 +109,7 @@ class _FakeForwardCandidateContextRepo
   );
 }
 
+/// The fake server: what it answers and what the client sent it.
 final class _Server {
   _Server({
     required this.members,
@@ -1040,10 +1040,14 @@ void main() {
       } finally {
         semanticsHandle.dispose();
       }
+      expect(find.byType(BottomSheet), findsNothing);
       await tapNearTopEdge(tester, avatarSlot);
       await _settle(tester);
       expect(
-        find.text(_nameOf(firstId), skipOffstage: false),
+        find.descendant(
+          of: find.byType(BottomSheet),
+          matching: find.text(_nameOf(firstId)),
+        ),
         findsWidgets,
         reason: 'the details sheet names the first recipient',
       );

@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:logging/logging.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
@@ -153,7 +152,6 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
   InvitationCubit get _invitationCubit => _invitation ??= InvitationCubit();
   final _editNoteController = TextEditingController();
   final _scrollController = ScrollController();
-  final _embeddedSearchOverlapHandle = SliverOverlapAbsorberHandle();
   final _postBudRevealRowKey = GlobalKey();
   var _postBudRevealScheduled = false;
 
@@ -1049,48 +1047,44 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
                                   ),
                                 ),
                               if (widget.embedded)
-                                SliverOverlapAbsorber(
-                                  handle: _embeddedSearchOverlapHandle,
-                                  sliver: SliverPersistentHeader(
-                                    pinned: true,
-                                    delegate: ForwardPinnedSliverHeaderDelegate(
-                                      height:
-                                          tt.searchBarHeight +
-                                          (isFiltering
-                                              ? kMinInteractiveDimension +
-                                                    tt.tightGap
-                                              : 0) +
-                                          embeddedSearchPadding * 2,
-                                      child: Padding(
-                                        padding: EdgeInsets.fromLTRB(
-                                          tt.screenHPadding,
-                                          embeddedSearchPadding,
-                                          tt.screenHPadding,
-                                          embeddedSearchPadding,
-                                        ),
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.stretch,
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            _buildSearchField(
-                                              l10n: l10n,
-                                              autofocus: false,
-                                            ),
-                                            if (isFiltering) ...[
-                                              SizedBox(height: tt.tightGap),
-                                              Align(
-                                                alignment:
-                                                    Alignment.centerRight,
-                                                child: TextButton(
-                                                  onPressed:
-                                                      _finishEmbeddedSearch,
-                                                  child: Text(l10n.buttonOk),
-                                                ),
+                                SliverPersistentHeader(
+                                  pinned: true,
+                                  delegate: ForwardPinnedSliverHeaderDelegate(
+                                    height:
+                                        tt.searchBarHeight +
+                                        (isFiltering
+                                            ? kMinInteractiveDimension +
+                                                  tt.tightGap
+                                            : 0) +
+                                        embeddedSearchPadding * 2,
+                                    child: Padding(
+                                      padding: EdgeInsets.fromLTRB(
+                                        tt.screenHPadding,
+                                        embeddedSearchPadding,
+                                        tt.screenHPadding,
+                                        embeddedSearchPadding,
+                                      ),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          _buildSearchField(
+                                            l10n: l10n,
+                                            autofocus: false,
+                                          ),
+                                          if (isFiltering) ...[
+                                            SizedBox(height: tt.tightGap),
+                                            Align(
+                                              alignment: Alignment.centerRight,
+                                              child: TextButton(
+                                                onPressed:
+                                                    _finishEmbeddedSearch,
+                                                child: Text(l10n.buttonOk),
                                               ),
-                                            ],
+                                            ),
                                           ],
-                                        ),
+                                        ],
                                       ),
                                     ),
                                   ),
@@ -1168,10 +1162,6 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
                                   ),
                                 )
                               else ...[
-                                if (widget.embedded)
-                                  SliverOverlapInjector(
-                                    handle: _embeddedSearchOverlapHandle,
-                                  ),
                                 SliverPadding(
                                   padding: EdgeInsets.only(bottom: tt.rowGap),
                                   sliver: () {
