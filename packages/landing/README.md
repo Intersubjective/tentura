@@ -20,7 +20,7 @@ opens it — gated off in in-app webviews, Save-Data mode, and slow links.
 |----------------------|-------------------------------------------------------------|
 | `index.html`         | markup; loads Sentry CDN, `config.js`, optional `config.local.js`, `main.js` |
 | `config.js`          | runtime config template (`apiBase`, `googleEnabled`, `telegramEnabled`, `sentryDsn`, `sentryEnvironment`, `sentryRelease`) |
-| `config.local.js`    | no-op stub by default; `./scripts/sync-landing-local-config.sh` sets `googleEnabled` locally |
+| `config.local.js`    | no-op stub by default; `./scripts/sync-landing-local-config.sh` sets `googleEnabled` and `telegramEnabled` locally |
 | `main.js`            | entry ES module; renders invite states + signed-out `/` + post-signup dispatch |
 | `beacon_overlay.js`  | shared-request card helpers (snippet expand / collapse)              |
 | `onboarding.js`      | post-signup name step + 3-page onboarding pager (`?signed_in=1&new=1`); also the EN/RU copy table (`t()`, locale from `?lang=` or `navigator.languages`, sets `<html lang>`) |
@@ -59,14 +59,16 @@ window.TENTURA = {
 | `telegramEnabled`    | Show Telegram sign-in when not in-app (needs server `TELEGRAM_LOGIN_*`) | `false`  |
 
 **CI/deploy:** set GitHub Environment variable `LANDING_GOOGLE_ENABLED=true` when
-server Google OAuth is configured; the pipeline injects it into `config.js`.
+server Google OAuth is configured, and `LANDING_TELEGRAM_ENABLED=true` when
+Telegram sign-in is; the pipeline injects both into `config.js`.
 Local dev: `./scripts/sync-landing-local-config.sh` sets `googleEnabled` from
-`GOOGLE_CLIENT_ID` in repo-root `.env`.
+`GOOGLE_CLIENT_ID` and `telegramEnabled` from `TELEGRAM_LOGIN_CLIENT_ID` in
+repo-root `.env`.
 
 **Local dev:** copy repo-root `.env.example` → `.env`, then:
 
 ```bash
-./scripts/sync-landing-local-config.sh   # writes config.local.js (googleEnabled)
+./scripts/sync-landing-local-config.sh   # writes config.local.js (googleEnabled, telegramEnabled)
 ./scripts/resolve_local_web_config.sh --check-only
 ```
 

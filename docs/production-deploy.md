@@ -55,6 +55,7 @@ awk 'NR==1{printf "%s",$0} NR>1{printf "\\n%s",$0} END{print ""}' jwt_public.pem
 | **DigitalOcean Spaces** (or any S3) | Image/file storage | `S3_ENDPOINT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_BUCKET` |
 | **Resend** | Email magic-link auth | `RESEND_API_KEY`, `RESEND_FROM_EMAIL` |
 | **Google Cloud** | OAuth login | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
+| **Telegram** (optional) | OAuth login | `TELEGRAM_LOGIN_CLIENT_ID`, `TELEGRAM_LOGIN_CLIENT_SECRET` |
 | **Firebase** | Push notifications (FCM) | `FB_PROJECT_ID`, `FB_CLIENT_EMAIL`, `FB_PRIVATE_KEY`, etc. |
 | **Sentry** | Error monitoring (server + client + landing) | Three projects: `server`, `client`, `landing` |
 
@@ -64,6 +65,46 @@ awk 'NR==1{printf "%s",$0} NR>1{printf "\\n%s",$0} END{print ""}' jwt_public.pem
   - **Admin SDK** (server push notifications) — create a service account, download the JSON, extract `project_id`, `client_email`, and `private_key`. These go in VPS `.env` only.
   - **Web SDK** (client FCM + app config) — from Firebase Console → Project Settings → Your apps → Web app SDK config snippet. These go in `CLIENT_DART_DEFINES` only. Also grab the VAPID key from Cloud Messaging → Web Push certificates.
 - **Sentry**: create three projects — `server` (Dart/Other), `client` (Flutter), `landing` (Browser JS). Copy the DSN from each project's Settings → Client Keys. The server DSN goes in VPS `.env` only; the client and landing DSNs are public values compiled into the web build and go in GH Environment variables. `SENTRY_RELEASE` and `SENTRY_DIST` are baked in by CI automatically.
+
+### Telegram sign-in (optional)
+
+Telegram sign-in uses Telegram's [OpenID Connect login](https://core.telegram.org/bots/telegram-login). Set up the bot in Telegram:
+
+1. In [@BotFather](https://t.me/BotFather), create the bot with `/newbot`.
+2. Give the bot a name and a picture that match Tentura.
+3. Open the bot's **Login Widget** settings and add both of these to **Allowed URLs**:
+   - `https://YOUR_DOMAIN`
+   - `https://YOUR_DOMAIN/api/auth/telegram/callback`
+4. Copy the **Client ID** and the **Client Secret**. Leave the signing algorithm at `RS256`.
+
+Where the settings go:
+
+- `TELEGRAM_LOGIN_CLIENT_ID` and `TELEGRAM_LOGIN_CLIENT_SECRET` go in the server `.env`. Set both together: the server refuses to start with only one of them.
+- `LANDING_TELEGRAM_ENABLED` is a GitHub Environment variable (see step 10). `true` turns the landing button on; unset means off.
+
+```bash
+# server .env
+TELEGRAM_LOGIN_CLIENT_ID=<client id from BotFather>
+TELEGRAM_LOGIN_CLIENT_SECRET=<client secret from BotFather>
+```
+
+#### Turn-on order
+
+1. Set `TELEGRAM_LOGIN_CLIENT_ID` and `TELEGRAM_LOGIN_CLIENT_SECRET` in the server `.env`, then restart the server: `docker compose -f compose.prod.yaml up -d --force-recreate tentura`.
+2. Set `LANDING_TELEGRAM_ENABLED=true` and redeploy the landing.
+
+#### Turn it off
+
+1. Unset `LANDING_TELEGRAM_ENABLED` (or set it to `false`) and redeploy the landing.
+2. Remove `TELEGRAM_LOGIN_CLIENT_ID` and `TELEGRAM_LOGIN_CLIENT_SECRET` from the server `.env`, then restart the server.
+
+#### Rotate the secret
+
+1. Get a new Client Secret in @BotFather.
+2. Replace `TELEGRAM_LOGIN_CLIENT_SECRET` in the server `.env`.
+3. Restart the server: `docker compose -f compose.prod.yaml up -d --force-recreate tentura`.
+
+The Client ID and `LANDING_TELEGRAM_ENABLED` stay as they are.
 
 ---
 
@@ -480,6 +521,7 @@ Under **Settings → Environments** in your GitHub repo, create two environments
 | Variable `CLIENT_SENTRY_DSN` | DSN from the **client** Sentry project; omit to disable client Sentry |
 | Variable `LANDING_SENTRY_DSN` | DSN from the **landing** Sentry project; omit to disable landing Sentry |
 | Variable `LANDING_GOOGLE_ENABLED` | `true` or `false` |
+| Variable `LANDING_TELEGRAM_ENABLED` | `true` shows Telegram sign-in on the landing; unset means off — see [Telegram sign-in](#telegram-sign-in-optional) |
 
 All Sentry DSNs are public values — they end up compiled into client-side WASM/JS that any user can inspect, so plain variables (not secrets) are correct.
 
