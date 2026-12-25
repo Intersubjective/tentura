@@ -561,6 +561,27 @@ void main() {
       },
     );
 
+    testWidgets("another person's profile offers no saved-facts entry", (
+      tester,
+    ) async {
+      const viewer = Profile(id: 'U-viewer', displayName: 'Viewer');
+      const subject = Profile(id: 'U-peer', displayName: 'Peer');
+      for (final (locale, label) in [
+        (const Locale('en'), 'My facts'),
+        (const Locale('ru'), 'Мои факты'),
+      ]) {
+        await pumpBody(
+          tester,
+          subject: subject,
+          viewer: viewer,
+          locale: locale,
+        );
+
+        expect(find.text('Peer'), findsWidgets);
+        expect(find.text(label), findsNothing);
+      }
+    });
+
     testWidgets('self profile hides policy actions', (tester) async {
       const viewer = Profile(id: 'U-self', displayName: 'Self');
       await pumpBody(tester, subject: viewer, viewer: viewer);

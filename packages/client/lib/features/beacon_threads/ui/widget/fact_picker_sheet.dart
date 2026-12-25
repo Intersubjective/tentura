@@ -12,7 +12,7 @@ import 'package:tentura/features/beacon_threads/domain/use_case/beacon_threads_c
 import 'package:tentura/features/beacon_threads/ui/bloc/fact_picker_cubit.dart';
 import 'package:tentura/features/beacon_threads/ui/bloc/room_cubit.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/fact_copy_destination_sheet.dart';
-import 'package:tentura/features/beacon_threads/ui/widget/room_attachment_widgets.dart';
+import 'package:tentura/features/beacon_threads/ui/widget/fact_tile.dart';
 import 'package:tentura/domain/util/beacon_pinned_facts.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
@@ -214,8 +214,8 @@ class _FactPickerSheetState extends State<FactPickerSheet> {
     FactPickerScope.all => l10n.factPickerTabAll,
   };
 
-  /// The one row of every scope: thumbnail or fact icon, ★ when saved,
-  /// «No longer available» with removal when the fact cannot be copied.
+  /// The one row of every scope: ★ when saved, «No longer available» with
+  /// removal when the fact cannot be copied.
   Widget _row(
     L10n l10n, {
     required String factCardId,
@@ -226,61 +226,17 @@ class _FactPickerSheetState extends State<FactPickerSheet> {
     required VoidCallback onTap,
     bool savedMenu = false,
   }) {
-    final tt = context.tt;
-    if (!available || text == null) {
-      return ListTile(
-        leading: Icon(Icons.fact_check_outlined, size: tt.iconSize),
-        title: Text(
-          l10n.beaconRoomFactPickerSavedUnavailable,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: TenturaText.bodyMedium(tt.textMuted),
-        ),
-        // An unavailable row offers only removal (plan §6.3).
-        trailing: saved
-            ? IconButton(
-                tooltip: l10n.beaconRoomFactPickerRemoveSaved,
-                icon: Icon(Icons.close, size: tt.iconSize),
-                onPressed: () => unawaited(_unsave(factCardId)),
-              )
-            : null,
-      );
-    }
-    final images = attachments
-        .where((a) => a.isImage && a.imageId.isNotEmpty)
-        .toList();
-    final title = text.trim().isEmpty && images.isNotEmpty
-        ? l10n.beaconRoomPinFactAttachmentBodyFallback
-        : text;
-    return ListTile(
-      leading: images.isNotEmpty
-          ? roomAttachmentPhoto(images.first, size: tt.avatarSize)
-          : Icon(Icons.fact_check_outlined, size: tt.iconSize),
-      title: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
-      trailing: saved || savedMenu
-          ? Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (saved)
-                  Icon(
-                    Icons.star,
-                    size: tt.iconSize,
-                    semanticLabel: l10n.beaconRoomFactPickerTabSaved,
-                  ),
-                if (savedMenu)
-                  PopupMenuButton<void>(
-                    icon: const Icon(Icons.more_vert),
-                    itemBuilder: (_) => [
-                      PopupMenuItem<void>(
-                        onTap: () => unawaited(_unsave(factCardId)),
-                        child: Text(l10n.beaconRoomFactPickerRemoveSaved),
-                      ),
-                    ],
-                  ),
-              ],
-            )
-          : null,
+    final remove = (
+      label: l10n.beaconRoomFactPickerRemoveSaved,
+      onPressed: () => unawaited(_unsave(factCardId)),
+    );
+    return FactTile(
+      text: available ? text : null,
+      attachments: attachments,
+      saved: saved,
       onTap: onTap,
+      menu: [if (savedMenu) remove],
+      unavailableRemove: saved ? remove : null,
     );
   }
 

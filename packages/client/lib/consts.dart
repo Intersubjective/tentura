@@ -36,6 +36,9 @@ const kPathAcceptInvite = '/accept-invite';
 const kPathSettings = '/settings';
 const kPathSignInMethods = '/settings/sign-in-methods';
 
+/// The viewer's saved facts, opened from the own profile.
+const kPathMyFacts = '/my-facts';
+
 /// Flash after Settings credential link redirect (`google`, `email`, `conflict`).
 const kQueryCredentialLinked = 'linked';
 const kPathComplaint = '/complaint';

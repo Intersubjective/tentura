@@ -78,11 +78,11 @@ void main() {
 
       final l10n = lookupL10n(const Locale('en'));
       expect(find.byType(TenturaMenuGroup), findsNWidgets(2));
-      expect(find.byType(TenturaMenuTile), findsNWidgets(4));
+      expect(find.byType(TenturaMenuTile), findsNWidgets(5));
       for (final (title, items) in [
         (
           l10n.profileSectionNetwork,
-          [l10n.showInviteGenealogy, l10n.showBeacons],
+          [l10n.showInviteGenealogy, l10n.showBeacons, l10n.myFactsTitle],
         ),
         (l10n.settingsSectionApp, [l10n.orientationReopen, l10n.labelSettings]),
       ]) {

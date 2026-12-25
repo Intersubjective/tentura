@@ -244,6 +244,17 @@ class RootRouter extends RootStackRouter implements AppNavigator {
     ),
 
     AutoRoute(
+      page: MyFactsRoute.page,
+      path: kPathMyFacts,
+      guards: [
+        AutoRouteGuard.redirect(
+          (_) => _introPending ? const IntroRoute() : null,
+        ),
+        AutoRouteGuard.redirect((_) => _redirectIfUnauthenticated()),
+      ],
+    ),
+
+    AutoRoute(
       page: PeopleAutoTagRoute.page,
       path: kPathPeopleAutoTag,
       guards: [
