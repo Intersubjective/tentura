@@ -7,8 +7,8 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const cycles = Number(process.argv[2] || 10);
 assert.ok(Number.isInteger(cycles) && cycles >= 10, 'Every surface requires at least ten cycles');
 const forward = {
-  ROUTE: '/#/forward/{requestId}', FIELD_LABEL: 'search recipients',
-  CLEAR_LABEL: 'Cancel', PRE_CLICK_LABEL: 'search recipients',
+  ROUTE: '/#/forward/{requestId}', FIELD_LABEL: 'Name or skill',
+  CLEAR_LABEL: 'Clear search', RESET_XY: '1270,790',
 };
 const chat = {
   ROUTE: '/#/beacon/view/{requestId}?tab=threads&thread=general',

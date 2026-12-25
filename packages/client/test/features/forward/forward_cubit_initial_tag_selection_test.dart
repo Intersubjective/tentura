@@ -1,6 +1,6 @@
 // Opening the forward screen from a tag lens passes the tag ids along; once
-// the candidates have loaded the cubit selects the tags' eligible people, as
-// if the tag chip had been tapped — once, so a later deselect sticks.
+// the candidates have loaded the cubit narrows the list by the tags and
+// selects their eligible people — once, so a later deselect sticks.
 
 import 'dart:async';
 
@@ -189,7 +189,7 @@ void main() {
         await cubit.stream.firstWhere((s) => s.selectedIds.isNotEmpty);
 
         expect(cubit.state.selectedIds, {'ann', 'bob'});
-        expect(cubit.state.addedByTag, {
+        expect(cubit.state.tagFilter, {
           'T-neighbour': {'ann', 'bob'},
         });
       },

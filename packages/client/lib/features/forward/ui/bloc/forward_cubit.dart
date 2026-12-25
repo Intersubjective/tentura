@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:collection/collection.dart';
 import 'package:get_it/get_it.dart';
 
 import 'package:tentura/consts.dart';
@@ -98,7 +99,7 @@ class ForwardCubit extends Cubit<ForwardState> {
   final Set<String> initialSelectedIds;
 
   /// Own tags opened from the tag lens: once the candidates have loaded,
-  /// their eligible people are selected as if each tag chip had been tapped.
+  /// the list is narrowed by them and their eligible people are selected.
   final Set<String> initialTagIds;
 
   /// When true, [forward] does not emit [NavigateBack] (beacon-create tab host).
@@ -129,9 +130,15 @@ class ForwardCubit extends Cubit<ForwardState> {
 
   StreamSubscription<void>? _blockChangesSub;
 
+  StreamSubscription<void>? _peopleTagsSub;
+
+  PeopleTagsCase? get _peopleTags =>
+      GetIt.I.isRegistered<PeopleTagsCase>() ? GetIt.I<PeopleTagsCase>() : null;
+
   DateTime _todayUtc() => availabilityTodayUtc(_clock);
 
   void _subscribeLiveUpdates() {
+    _peopleTagsSub = _peopleTags?.changes.listen((_) => _syncTagFilter());
     final forwardCase = _forwardCase;
     if (forwardCase == null) {
       return;
@@ -339,7 +346,7 @@ class ForwardCubit extends Cubit<ForwardState> {
           status: const StateIsSuccess(),
         ),
       );
-      _applyInitialTags();
+      await _applyInitialTags();
     } catch (e) {
       if (!isCurrentLoad()) return;
       if (e is ForwardPermissionDenied) {
@@ -368,14 +375,37 @@ class ForwardCubit extends Cubit<ForwardState> {
     );
   }
 
-  void _applyInitialTags() {
-    if (_appliedInitialTags || initialTagIds.isEmpty || isClosed) return;
+  Future<void> _applyInitialTags() async {
+    if (_appliedInitialTags || initialTagIds.isEmpty) return;
     _appliedInitialTags = true;
-    if (!GetIt.I.isRegistered<PeopleTagsCase>()) return;
-    final peopleTags = GetIt.I<PeopleTagsCase>();
-    for (final tagId in initialTagIds) {
-      toggleTag(tagId, peopleTags.peopleInTag(tagId));
+    final peopleTags = _peopleTags;
+    if (peopleTags == null) return;
+    if (!peopleTags.hasLoaded) {
+      try {
+        await peopleTags.ensureLoaded();
+      } catch (_) {
+        return; // The whole list is a fair fallback.
+      }
+      if (isClosed) return;
     }
+    final filter = {
+      for (final tag in peopleTags.tags)
+        if (initialTagIds.contains(tag.id))
+          tag.id: peopleTags.peopleInTag(tag.id),
+    };
+    if (filter.isEmpty) return;
+    final members = {for (final ids in filter.values) ...ids};
+    final today = _todayUtc();
+    emit(
+      state.copyWith(
+        tagFilter: filter,
+        selectedIds: {
+          ...state.selectedIds,
+          for (final c in [...state.candidates, ...state.lineageSuggestions])
+            if (members.contains(c.id) && c.canForwardToOn(today)) c.id,
+        },
+      ),
+    );
   }
 
   List<String> _stableRequestedRecipientOrder({
@@ -587,6 +617,7 @@ class ForwardCubit extends Cubit<ForwardState> {
     await _forwardChangesSub?.cancel();
     await _contactChangesSub?.cancel();
     await _blockChangesSub?.cancel();
+    await _peopleTagsSub?.cancel();
     return super.close();
   }
 
@@ -616,8 +647,6 @@ class ForwardCubit extends Cubit<ForwardState> {
     emit(
       state.copyWith(
         selectedIds: {},
-        addedByTag: {},
-        tagMembers: {},
         perRecipientNotes: {},
         recipientReasons: {},
         note: '',
@@ -641,72 +670,54 @@ class ForwardCubit extends Cubit<ForwardState> {
       }
       selected.add(userId);
     }
-    emit(
-      state.copyWith(
-        selectedIds: selected,
-        addedByTag: _keepSelected(state.addedByTag, selected),
-      ),
-    );
+    emit(state.copyWith(selectedIds: selected));
     return selected.contains(userId)
         ? ForwardSelectionResult.selected
         : ForwardSelectionResult.deselected;
   }
 
-  static Map<String, Set<String>> _keepSelected(
-    Map<String, Set<String>> byTag,
-    Set<String> selected,
-  ) => {
-    for (final e in byTag.entries) e.key: e.value.intersection(selected),
-  };
+  /// Narrows the list by tag [tagId], or stops doing so. Several tags show
+  /// everyone in any of them. The selection does not change.
+  void toggleTagFilter(String tagId, Iterable<String> memberIds) {
+    final filter = Map<String, Set<String>>.from(state.tagFilter);
+    if (filter.remove(tagId) == null) filter[tagId] = memberIds.toSet();
+    emit(state.copyWith(tagFilter: filter));
+  }
 
-  /// Taps tag [tagId] whose people are [memberIds]: selects the eligible
-  /// ones, or on a second tap removes only those the tags added. Individually
-  /// picked people stay. The tag is not sent anywhere.
-  void toggleTag(String tagId, Iterable<String> memberIds) {
-    final byTag = Map<String, Set<String>>.from(state.addedByTag);
-    final members = Map<String, Set<String>>.from(state.tagMembers);
-    final selected = Set<String>.from(state.selectedIds);
-    if (byTag.containsKey(tagId)) {
-      final added = byTag.remove(tagId)!;
-      members.remove(tagId);
-      final others = {for (final ids in byTag.values) ...ids};
-      selected.removeAll(added.difference(others));
-    } else {
-      final today = _todayUtc();
-      final others = {for (final ids in byTag.values) ...ids};
-      final added = <String>{};
-      for (final id in memberIds) {
-        if (selected.contains(id)) {
-          if (others.contains(id)) added.add(id);
-          continue;
-        }
-        final candidate = _findCandidate(id);
-        if (candidate != null && candidate.canForwardToOn(today)) {
-          selected.add(id);
-          added.add(id);
-        }
-      }
-      byTag[tagId] = added;
-      members[tagId] = memberIds.toSet();
+  void clearTagFilter() {
+    if (state.hasTagFilter) emit(state.copyWith(tagFilter: const {}));
+  }
+
+  void selectAllFromTagFilter() => emit(
+    state.copyWith(
+      selectedIds: {
+        ...state.selectedIds,
+        for (final c in state.selectableFromTagFilter(_todayUtc())) c.id,
+      },
+    ),
+  );
+
+  /// Own tags edited while they narrow the list (from a person's card or
+  /// menu) keep it true.
+  void _syncTagFilter() {
+    final peopleTags = _peopleTags;
+    if (peopleTags == null || !state.hasTagFilter || isClosed) return;
+    final own = {for (final tag in peopleTags.tags) tag.id};
+    final next = {
+      for (final MapEntry(key: id, value: members) in state.tagFilter.entries)
+        if (own.contains(id))
+          id: peopleTags.peopleInTag(id)
+        else if (id.startsWith('auto-'))
+          id: members,
+    };
+    if (!const DeepCollectionEquality().equals(next, state.tagFilter)) {
+      emit(state.copyWith(tagFilter: next));
     }
-    emit(
-      state.copyWith(
-        selectedIds: selected,
-        addedByTag: byTag,
-        tagMembers: members,
-      ),
-    );
   }
 
   /// Replaces the selected set; stored notes and reasons stay until draft reset.
   void setSelection(Set<String> ids) {
-    final selected = Set<String>.from(ids);
-    emit(
-      state.copyWith(
-        selectedIds: selected,
-        addedByTag: _keepSelected(state.addedByTag, selected),
-      ),
-    );
+    emit(state.copyWith(selectedIds: Set.of(ids)));
   }
 
   /// Selects every eligible person in the «New» mutual-trust group (#894).
@@ -717,12 +728,7 @@ class ForwardCubit extends Cubit<ForwardState> {
       if (!ForwardState.isNewMutualCandidate(c, now)) continue;
       if (c.canForwardToOn(today)) selected.add(c.id);
     }
-    emit(
-      state.copyWith(
-        selectedIds: selected,
-        addedByTag: _keepSelected(state.addedByTag, selected),
-      ),
-    );
+    emit(state.copyWith(selectedIds: selected));
   }
 
   void setRecipientReasons(String userId, List<String> slugs) {

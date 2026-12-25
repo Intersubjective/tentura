@@ -115,9 +115,6 @@ ForwardCandidate _candidate(
 
 ValueKey<String> _chip(String tagId) => ValueKey('forward-tag-chip-$tagId');
 
-ValueKey<String> _outsideHintRow(String id) =>
-    ValueKey('forward-tag-outside-$id');
-
 const _note = ValueKey('forward-tag-note');
 
 /// Automatic tags: kind 3 is "Helped me", kind 5 is "Worked together".
@@ -128,6 +125,24 @@ String _arbText(String key) =>
             as Map<String, dynamic>)[key]!
         as String;
 const _outsideHint = ValueKey('forward-tag-outside-hint');
+
+Set<String> _listed() => {
+  for (final id in [
+    'alex',
+    'lena',
+    'blocked',
+    'sent',
+    'o1',
+    'o2',
+    'o3',
+    'o4',
+  ])
+    if (find
+        .byKey(TestIds.key(TestIds.forwardRecipient(id)))
+        .evaluate()
+        .isNotEmpty)
+      id,
+};
 
 Finder _checkbox(String id) =>
     find.byKey(TestIds.key(TestIds.forwardRecipientCheckbox(id)));
@@ -232,9 +247,9 @@ void main() {
     ) async {
       final cubit = await _pump(tester, embedded: false);
       final regions = <String, Size>{};
-      for (final (key, name, recipients) in [
-        (_chip('Tn'), 'own tag', {'alex'}),
-        (_autoChip(3), 'automatic tag', {'alex', 'lena'}),
+      for (final (key, name, filters) in [
+        (_chip('Tn'), 'own tag', {'Tn'}),
+        (_autoChip(3), 'automatic tag', {'Tn', 'auto-3'}),
       ]) {
         final filter = find.byKey(key);
         expect(filter, findsOneWidget);
@@ -242,7 +257,7 @@ void main() {
         regions[name] = region.size;
         await tester.tapAt(region.topCenter + const Offset(0, 1));
         await tester.pumpAndSettle();
-        expect(cubit.state.selectedIds, recipients);
+        expect(cubit.state.tagFilter.keys.toSet(), filters);
       }
       expect(
         regions.entries.where((entry) => entry.value.shortestSide < 48),
@@ -297,31 +312,37 @@ void main() {
         },
       );
 
-      testWidgets('an automatic chip toggles its eligible members', (
+      testWidgets('a chip narrows the list and leaves the selection alone', (
         tester,
       ) async {
         final cubit = await _pump(tester, embedded: embedded);
 
-        await tester.tap(_checkbox('alex'));
+        await tester.tap(_checkbox('lena'));
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(_autoChip(5)));
         await tester.pumpAndSettle();
-        expect(cubit.state.selectedIds, {'alex', 'o2'});
-
-        await tester.tap(find.byKey(_autoChip(5)));
-        await tester.pumpAndSettle();
-        expect(cubit.state.selectedIds, {'alex'});
-      });
-
-      testWidgets('tapping a tag selects only its eligible members', (
-        tester,
-      ) async {
-        final cubit = await _pump(tester, embedded: embedded);
+        expect(_listed(), {'alex', 'o2'});
+        expect(cubit.state.selectedIds, {'lena'});
 
         await tester.tap(find.byKey(_chip('Tn')));
         await tester.pumpAndSettle();
+        expect(_listed(), {'alex', 'o2', 'blocked', 'sent'});
 
-        expect(cubit.state.selectedIds, {'alex'});
+        await tester.tap(find.byKey(_autoChip(5)));
+        await tester.pumpAndSettle();
+        expect(_listed(), {'alex', 'blocked', 'sent'});
+        expect(cubit.state.selectedIds, {'lena'});
+      });
+
+      testWidgets('there is no selection hint and no forwarding note', (
+        tester,
+      ) async {
+        await _pump(tester, embedded: embedded);
+        await tester.tap(find.byKey(_chip('Tn')));
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(_outsideHint), findsNothing);
+        expect(find.byKey(_note), findsNothing);
       });
 
       testWidgets(
@@ -361,80 +382,20 @@ void main() {
               ?.color;
           final muted = tester
               .element(
-                find.byKey(TestIds.key(TestIds.forwardRecipient('lena'))),
+                find.byKey(TestIds.key(TestIds.forwardRecipient('alex'))),
               )
               .tt
               .textMuted;
           expect(nameColor('blocked'), muted);
           expect(nameColor('sent'), muted);
-          expect(nameColor('lena'), isNot(muted));
+          expect(nameColor('alex'), isNot(muted));
         },
       );
-
-      testWidgets('tapping the tag again removes only people it added', (
-        tester,
-      ) async {
-        final cubit = await _pump(tester, embedded: embedded);
-
-        // 'lena' is picked by hand first; Climbers then adds 'alex' only.
-        await tester.tap(_checkbox('lena'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.byKey(_chip('Tc')));
-        await tester.pumpAndSettle();
-        expect(cubit.state.selectedIds, {'alex', 'lena'});
-
-        await tester.tap(find.byKey(_chip('Tc')));
-        await tester.pumpAndSettle();
-        expect(cubit.state.selectedIds, {'lena'});
-      });
-
-      testWidgets('selecting a tag shows at most three outside-tag helpers', (
-        tester,
-      ) async {
-        await _pump(tester, embedded: embedded);
-        expect(find.byKey(_outsideHint), findsNothing);
-
-        await tester.tap(find.byKey(_chip('Tn')));
-        await tester.pumpAndSettle();
-
-        expect(find.byKey(_outsideHint), findsOneWidget);
-        expect(
-          find.descendant(
-            of: find.byKey(_outsideHint),
-            matching: find.text('Outside the tag, could help'),
-          ),
-          findsOneWidget,
-        );
-        final rows = [
-          for (final id in ['lena', 'o1', 'o2', 'o3', 'o4'])
-            if (find.byKey(_outsideHintRow(id)).evaluate().isNotEmpty) id,
-        ];
-        expect(rows, hasLength(3));
-        // Request needs 'tools': the capability match leads, then score.
-        expect(rows.first, 'o1');
-        expect(find.byKey(_outsideHintRow('alex')), findsNothing);
-        expect(find.byKey(_outsideHintRow('blocked')), findsNothing);
-      });
-
-      testWidgets('the individual-forward note is visible', (tester) async {
-        await _pump(tester, embedded: embedded);
-
-        expect(find.byKey(_note), findsOneWidget);
-        expect(
-          find.descendant(
-            of: find.byKey(_note),
-            matching: find.text(_arbText('peopleTagsForwardNote')),
-          ),
-          findsOneWidget,
-        );
-      });
     });
   }
 
-  // #501 (QA 7.52.0): starting a Post is not a forward, so its recipients
-  // step drops the forwarding note; the tag chips stay.
   group('tag chips in the new Post recipients step', () {
-    testWidgets('keep the chips without the forwarding note', (tester) async {
+    testWidgets('are there too', (tester) async {
       await _pump(
         tester,
         embedded: true,
@@ -442,8 +403,6 @@ void main() {
       );
 
       expect(find.byKey(_chip('Tn')), findsOneWidget);
-      expect(find.byKey(_note), findsNothing);
-      expect(find.text(_arbText('peopleTagsForwardNote')), findsNothing);
     });
   });
 }

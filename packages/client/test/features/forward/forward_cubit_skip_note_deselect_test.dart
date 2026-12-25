@@ -81,16 +81,17 @@ void main() {
       ),
     );
 
-    cubit.toggleTag('t1', ['u1', 'u2']);
-
+    cubit
+      ..toggleTagFilter('t1', ['u1', 'u2'])
+      ..selectAllFromTagFilter();
     expect(cubit.state.selectedIds, {'u1', 'u2'});
     expect(cubit.state.perRecipientNotes, {'u1': 'n1', 'u2': 'n2'});
 
-    cubit.toggleTag('t1', ['u1', 'u2']);
+    cubit.clearSelection();
     expect(cubit.state.selectedIds, isEmpty);
     expect(cubit.state.perRecipientNotes, {'u1': 'n1', 'u2': 'n2'});
 
-    cubit.toggleTag('t1', ['u1', 'u2']);
+    cubit.selectAllFromTagFilter();
     expect(cubit.state.selectedIds, {'u1', 'u2'});
     expect(cubit.state.perRecipientNotes, {'u1': 'n1', 'u2': 'n2'});
   });

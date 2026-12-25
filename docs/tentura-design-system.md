@@ -162,7 +162,7 @@ These flows keep a **single-pane / bottom-sheet** UX on compact and add a wider 
 
 | Flow | Compact | Regular / expanded |
 |------|---------|-------------------|
-| Forward recipient search | In place: the header turns into a search field that filters the recipient list (active tab only); back closes the search ([`forward_recipient_picker.dart`](../packages/client/lib/features/forward/ui/widget/forward_recipient_picker.dart), #453) | Same, in the content column; no overlay or detail pane (the old `forward_search_overlay.dart` is gone) |
+| Forward recipients | The search field and a «Tags» button that opens a checklist (`PeopleTagFilterMenu`) | The search field and the tags as chips (`ForwardTagCloud`) |
 | Connect | `showModalBottomSheet` | Centered `Dialog` ([`connect_bottom_sheet.dart`](../packages/client/lib/features/connect/ui/widget/connect_bottom_sheet.dart)) |
 | Beacon create images | Gallery on Info tab (`ImageTab` body in sheet on compact/regular, inline on expanded) | 2- / 3-column grid ([`image_tab.dart`](../packages/client/lib/features/beacon_create/ui/widget/image_tab.dart)); not a top-level TabBar tab |
 | Beacon definition media | Fixed-height band | Taller band + max-width centering ([`beacon_definition_body.dart`](../packages/client/lib/features/beacon_view/ui/widget/beacon_definition_body.dart)) |
@@ -333,6 +333,7 @@ Find the role you need, then use or extend the listed widget: a parameter, a slo
 | Navigation rows on one surface | `TenturaMenuGroup` + `TenturaMenuTile` (DS) | Settings, profile menus and create details. Replaces `CreateDetailsRow` and `_OrientNavRow`. |
 | Parent reference | `BeaconParentLinkRow` (ui) | `BeaconLineageParentLink` and `BeaconHierarchyParentLink` supply data/navigation; replaces hierarchy’s `_AvailableRow` and `_UnavailableRow`. |
 | Person / plain list row | `TenturaListRow` (DS) | Optional avatar, secondary text, trailing controls, and selection. `ForwardRecipientRow` (forward) adapts it for recipients |
+| Narrow a list of people by tags | `PeopleTagFilterMenu` (people_tags) on compact, `ForwardTagCloud` (forward) on wider windows | Both draw the options of `PeopleTagFilterOptions`, which loads the viewer's own and automatic tags |
 | Closure person row and bookmark | `ClosurePersonRow`, `ClosureBookmarkToggle` (closure) | Replaces `_PersonRow` (closure helper) and `_MarkRow` (closure result); `ClosureMemberRow` also shares the bookmark toggle. |
 | Section header | `TenturaSectionHeader` (DS) | Optional count, subtitle, trailing action, and responsive gutter. Replaces `PlanDayHeader`, `LineageForwardSectionHeader` and the `_SectionHeader` copies in notification settings and shared Requests. |
 | Receipt feed day heading | `UpdatesFeedDayHeader` (Updates and Activity) | Localizes the calendar day and uses `TenturaSectionHeader` for layout and heading semantics. |

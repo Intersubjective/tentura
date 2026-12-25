@@ -8,6 +8,7 @@ import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/beacon_kind.dart';
+import 'package:tentura/domain/util/availability_presets.dart';
 import 'package:tentura/features/beacon_create/ui/bloc/beacon_create_cubit.dart';
 import 'package:tentura/features/context/ui/bloc/context_cubit.dart';
 import 'package:tentura/features/constellation/domain/port/constellation_repository_port.dart';
@@ -18,6 +19,8 @@ import 'package:tentura/features/forward/domain/forward_draft_policy.dart';
 import 'package:tentura/features/forward/domain/forward_target_profile.dart';
 import 'package:tentura/features/forward_candidate_context/ui/widget/forward_candidate_context_sheet.dart';
 import 'package:tentura/features/invitation/ui/bloc/invitation_cubit.dart';
+import 'package:tentura/features/people_tags/ui/widget/people_tag_filter_menu.dart';
+import 'package:tentura/features/people_tags/ui/widget/people_tag_filter_options.dart';
 import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.dart';
 import 'package:tentura/features/phantoms/ui/widget/phantom_invite_presentation.dart';
 import 'package:tentura/features/post_view/ui/post_remaining_label.dart';
@@ -132,6 +135,11 @@ class ForwardRecipientPicker extends StatefulWidget {
   /// «New» mutual-trust-this-week header (#894).
   static const newSectionKey = Key('ForwardRecipientPicker.newSection');
 
+  /// The bar shown while tags narrow the list.
+  static const filterBarKey = Key('ForwardRecipientPicker.filterBar');
+  static const selectAllKey = Key('ForwardRecipientPicker.selectAll');
+  static const closeFilterKey = Key('ForwardRecipientPicker.closeFilter');
+
   @override
   State<ForwardRecipientPicker> createState() => _ForwardRecipientPickerState();
 }
@@ -150,9 +158,6 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
 
   bool _noteExpanded = false;
 
-  /// In-place recipient search (#453): the header turns into a search field
-  /// and the list below filters, so the footer Forward button stays visible.
-  bool _searchActive = false;
   final _searchController = TextEditingController();
   var _searchQuery = '';
   bool _widerNetworkExpanded = false;
@@ -175,19 +180,6 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
     });
   }
 
-  void _closeSearch() {
-    _searchController.clear();
-    setState(() {
-      _searchQuery = '';
-      _searchActive = false;
-    });
-  }
-
-  void _finishEmbeddedSearch() {
-    FocusManager.instance.primaryFocus?.unfocus();
-    _searchController.clear();
-  }
-
   /// Keeps [candidates] in their order, dropping those that do not match
   /// [query] (same match rule as [ForwardState.filterCandidatesByQuery]).
   static List<ForwardCandidate> _filterInPlace(
@@ -202,23 +194,83 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
     return candidates.where((c) => matchIds.contains(c.id)).toList();
   }
 
-  Widget _buildSearchField({required L10n l10n, bool autofocus = true}) =>
-      TenturaSearchField(
-        hintText: l10n.forwardOverlaySearchHint,
-        controller: _searchController,
-        autofocus: autofocus,
-        onChanged: (query) => setState(() => _searchQuery = query),
-      );
+  /// Search and, on a phone with tags, the «Tags» menu beside it.
+  Widget _buildSearchRow({
+    required L10n l10n,
+    required ForwardCubit cubit,
+    required ForwardState state,
+    required List<PeopleTagFilterOption> tags,
+    required ValueChanged<PeopleTagFilterOption> onToggleTag,
+  }) {
+    final tt = context.tt;
+    return Row(
+      children: [
+        Expanded(
+          child: TenturaSearchField(
+            hintText: l10n.forwardOverlaySearchHint,
+            controller: _searchController,
+            onChanged: (query) => setState(() => _searchQuery = query),
+          ),
+        ),
+        if (tags.isNotEmpty && context.windowClass == WindowClass.compact) ...[
+          SizedBox(width: tt.rowGap),
+          SizedBox(
+            height: tt.searchBarHeight,
+            child: PeopleTagFilterMenu(
+              options: tags,
+              activeIds: state.tagFilter.keys.toSet(),
+              onToggle: onToggleTag,
+              onClear: cubit.clearTagFilter,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
 
-  Widget _buildTopBarSearchField(L10n l10n) {
-    // Mounted only while searching: Android/system back closes the search,
-    // as the header back arrow does, instead of leaving Forward (#453).
-    return PopScope(
-      canPop: false,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _closeSearch();
-      },
-      child: _buildSearchField(l10n: l10n),
+  /// What narrows the list, how many people that leaves, and «Select all».
+  Widget _buildTagFilterBar({
+    required L10n l10n,
+    required ForwardCubit cubit,
+    required ForwardState state,
+    required List<PeopleTagFilterOption> tags,
+    required int count,
+  }) {
+    final selectable = state.selectableFromTagFilter(
+      availabilityTodayUtc(() => cubit.now),
+    );
+    final leavesOutChain = state.tagFilteredRecipients.any(
+      (c) => c.canForwardTo && !c.isUnseen,
+    );
+    return TenturaSectionHeader(
+      key: ForwardRecipientPicker.filterBarKey,
+      inset: true,
+      label: [
+        for (final tag in tags)
+          if (state.tagFilter.containsKey(tag.id)) tag.name,
+      ].join(', '),
+      count: count,
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (selectable.isNotEmpty)
+            TextButton(
+              key: ForwardRecipientPicker.selectAllKey,
+              onPressed: cubit.selectAllFromTagFilter,
+              child: Text(
+                leavesOutChain
+                    ? l10n.forwardSelectNewCount(selectable.length)
+                    : l10n.forwardSelectAllCount(selectable.length),
+              ),
+            ),
+          IconButton(
+            key: ForwardRecipientPicker.closeFilterKey,
+            tooltip: l10n.forwardCloseFilter,
+            icon: const Icon(Icons.close),
+            onPressed: cubit.clearTagFilter,
+          ),
+        ],
+      ),
     );
   }
 
@@ -589,7 +641,9 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
             },
           ),
           BlocListener<ForwardCubit, ForwardState>(
-            listenWhen: (prev, next) => prev.activeFilter != next.activeFilter,
+            listenWhen: (prev, next) =>
+                prev.activeFilter != next.activeFilter ||
+                prev.tagFilter != next.tagFilter,
             listener: (context, state) {
               if (_scrollController.hasClients) {
                 _scrollController.jumpTo(0);
@@ -613,11 +667,7 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
               prev.viewerIsAuthor != next.viewerIsAuthor ||
               prev.preapprove != next.preapprove ||
               prev.targetProfile != next.targetProfile ||
-              prev.tagMembers != next.tagMembers ||
-              !const DeepCollectionEquality().equals(
-                prev.addedByTag,
-                next.addedByTag,
-              ) ||
+              prev.tagFilter != next.tagFilter ||
               prev.editingRecipientId != next.editingRecipientId,
           builder: (_, state) {
             switch (state.candidatesLoad) {
@@ -640,27 +690,18 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
             }
 
             final beacon = state.beacon;
-            final searchQuery = (widget.embedded || _searchActive)
-                ? _searchQuery
-                : '';
+            final searchQuery = _searchQuery;
             final isFiltering = searchQuery.trim().isNotEmpty;
-            final shownIds = state.visibleRecipients.map((c) => c.id).toSet();
-            final tagMemberIds = {
-              for (final ids in state.tagMembers.values) ...ids,
-            };
-            // Members of a tapped tag who cannot be picked stay listed, with
-            // their usual reason label.
+            final hasTagFilter = state.hasTagFilter;
             final visible = _filterInPlace(
-              [
-                ...state.visibleRecipients,
-                for (final c in state.candidates)
-                  if (tagMemberIds.contains(c.id) && !shownIds.contains(c.id))
-                    c,
-              ],
+              hasTagFilter
+                  ? state.tagFilteredRecipients
+                  : state.visibleRecipients,
               searchQuery,
             );
             final profile = _profile(state);
             final showLineageBlock =
+                !hasTagFilter &&
                 profile.showsLineage &&
                 state.activeFilter != ForwardFilter.alreadyInvolved;
             final lineage = showLineageBlock
@@ -668,6 +709,7 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
                 : const <ForwardCandidate>[];
             final showBandBlock =
                 !isFiltering &&
+                !hasTagFilter &&
                 profile.showsBand &&
                 state.activeFilter != ForwardFilter.alreadyInvolved &&
                 state.band.isNotEmpty;
@@ -675,13 +717,15 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
             final compactEmbedded =
                 widget.embedded && context.windowClass == WindowClass.compact;
             final shortViewport = context.shortViewportHeight;
-            final embeddedSearchPadding = compactEmbedded || shortViewport
-                ? tt.tightGap
+            // The field's label floats over its top edge while it is in use.
+            final searchPadding =
+                context.windowClass == WindowClass.compact || shortViewport
+                ? tt.iconTextGap
                 : tt.rowGap;
             final showNewMutualHeader = _showsGroupedNewMutualHeader(
               state: state,
               visible: visible,
-              isFiltering: isFiltering,
+              isFiltering: isFiltering || hasTagFilter,
               now: cubit.now,
             );
             // The band above lists people too (they are left out of
@@ -699,74 +743,54 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
                 widget.externalActionLoading ||
                 (state.isLoading && state.candidates.isNotEmpty);
 
-            final topBarLeading = _searchActive
-                ? IconButton(
-                    padding: EdgeInsets.zero,
-                    constraints: BoxConstraints(
-                      minWidth: tt.buttonHeight,
-                      minHeight: tt.buttonHeight,
+            final topBarLeading = IconButton(
+              padding: EdgeInsets.zero,
+              constraints: BoxConstraints(
+                minWidth: tt.buttonHeight,
+                minHeight: tt.buttonHeight,
+              ),
+              icon: Icon(Icons.close, size: tt.iconSize),
+              tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+              onPressed: () {
+                final router = context.router;
+                if (router.canPop()) {
+                  unawaited(router.maybePop());
+                } else if (widget.beaconId.isNotEmpty) {
+                  unawaited(
+                    GetIt.I<AppNavigator>().navigateToBeacon(
+                      widget.beaconId,
+                      entry: kBeaconEntryForward,
                     ),
-                    icon: Icon(Icons.arrow_back, size: tt.iconSize),
-                    tooltip: MaterialLocalizations.of(
-                      context,
-                    ).backButtonTooltip,
-                    onPressed: _closeSearch,
-                  )
-                : IconButton(
-                    padding: EdgeInsets.zero,
-                    constraints: BoxConstraints(
-                      minWidth: tt.buttonHeight,
-                      minHeight: tt.buttonHeight,
-                    ),
-                    icon: Icon(Icons.close, size: tt.iconSize),
-                    tooltip: MaterialLocalizations.of(
-                      context,
-                    ).closeButtonTooltip,
-                    onPressed: () {
-                      final router = context.router;
-                      if (router.canPop()) {
-                        unawaited(router.maybePop());
-                      } else if (widget.beaconId.isNotEmpty) {
-                        unawaited(
-                          GetIt.I<AppNavigator>().navigateToBeacon(
-                            widget.beaconId,
-                            entry: kBeaconEntryForward,
-                          ),
-                        );
-                      }
-                    },
                   );
-            final topBarTitle = _searchActive
-                ? _buildTopBarSearchField(l10n)
-                : Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        profile == ForwardTargetProfile.post
-                            ? l10n.forwardPostTitle
-                            : l10n.forwardBeaconTitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TenturaText.title(tt.text),
-                      ),
-                      Text(
-                        beacon != null && beacon.id.isNotEmpty
-                            ? forwardBeaconSubtitle(
-                                l10n: l10n,
-                                beaconTitle: beacon.title,
-                                lifecycleLabel: _lifecycleLabel(
-                                  l10n,
-                                  beacon,
-                                ),
-                              )
-                            : '',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TenturaText.bodySmall(tt.textMuted),
-                      ),
-                    ],
-                  );
+                }
+              },
+            );
+            final topBarTitle = Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  profile == ForwardTargetProfile.post
+                      ? l10n.forwardPostTitle
+                      : l10n.forwardBeaconTitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TenturaText.title(tt.text),
+                ),
+                Text(
+                  beacon != null && beacon.id.isNotEmpty
+                      ? forwardBeaconSubtitle(
+                          l10n: l10n,
+                          beaconTitle: beacon.title,
+                          lifecycleLabel: _lifecycleLabel(l10n, beacon),
+                        )
+                      : '',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TenturaText.bodySmall(tt.textMuted),
+                ),
+              ],
+            );
 
             return IgnorePointer(
               ignoring: !_hitTestReady,
@@ -782,16 +806,6 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
                             context,
                             leading: topBarLeading,
                             title: topBarTitle,
-                            actions: [
-                              if (!_searchActive)
-                                IconButton(
-                                  tooltip: l10n.forwardOverlaySearchHint,
-                                  icon: const Icon(Icons.search),
-                                  onPressed: () {
-                                    setState(() => _searchActive = true);
-                                  },
-                                ),
-                            ],
                           ),
                           const TenturaHairlineDivider(),
                         ],
@@ -805,263 +819,285 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
                           SizedBox(height: tt.rowGap),
                         ],
                         Expanded(
-                          child: CustomScrollView(
-                            controller: _scrollController,
-                            slivers: [
-                              if (!widget.embedded &&
-                                  profile == ForwardTargetProfile.request)
-                                SliverToBoxAdapter(
-                                  child: Padding(
-                                    padding: EdgeInsets.symmetric(
-                                      horizontal: tt.screenHPadding,
-                                    ),
-                                    child: helpTagVisibilityNotice(
-                                      context,
-                                      message: l10n.helpTagVisibilityForward,
-                                    ),
-                                  ),
-                                ),
-                              if (widget.showPreapproval && cubit.canPreapprove)
-                                SliverToBoxAdapter(
-                                  child: CheckboxListTile(
-                                    title: Text(l10n.forwardPreapproveOption),
-                                    value: state.preapprove,
-                                    onChanged: (value) =>
-                                        cubit.setPreapprove(value ?? false),
-                                  ),
-                                ),
-                              if (widget.header case final header?)
-                                SliverToBoxAdapter(child: header),
-                              if (_inviteEnabled(context, state))
-                                SliverPersistentHeader(
-                                  pinned: true,
-                                  delegate: ForwardPinnedSliverHeaderDelegate(
-                                    height:
-                                        ForwardInviteBar.buttonHeight +
-                                        (_canPickPlaceholder(context, state)
-                                            ? ForwardInviteBar
-                                                  .placeholderButtonHeight
-                                            : 0) +
-                                        tt.rowGap,
-                                    child:
-                                        BlocSelector<
-                                          ForwardCubit,
-                                          ForwardState,
-                                          bool
-                                        >(
-                                          selector: (s) =>
-                                              s.selectedIds.isNotEmpty,
-                                          builder: (context, hasSelection) =>
-                                              ForwardInviteBar(
-                                                hasSelection: hasSelection,
-                                                onInvite: () => unawaited(
-                                                  _inviteNewPerson(context),
-                                                ),
-                                                onClearSelection:
-                                                    cubit.clearSelection,
-                                                onPickPlaceholder:
-                                                    _canPickPlaceholder(
-                                                      context,
-                                                      state,
-                                                    )
-                                                    ? () => unawaited(
-                                                        _pickPlaceholder(
-                                                          context,
-                                                        ),
-                                                      )
-                                                    : null,
-                                              ),
+                          child: PeopleTagFilterOptions(
+                            activeIds: state.tagFilter.keys.toSet(),
+                            onToggle: cubit.toggleTagFilter,
+                            builder: (context, allTags, onToggleTag) {
+                              final tags = profile.showsTagChips
+                                  ? allTags
+                                  : const <PeopleTagFilterOption>[];
+                              return CustomScrollView(
+                                controller: _scrollController,
+                                slivers: [
+                                  if (!widget.embedded &&
+                                      profile == ForwardTargetProfile.request)
+                                    SliverToBoxAdapter(
+                                      child: Padding(
+                                        padding: EdgeInsets.symmetric(
+                                          horizontal: tt.screenHPadding,
                                         ),
-                                  ),
-                                ),
-                              if (showBandBlock)
-                                SliverToBoxAdapter(
-                                  child: BlocBuilder<ForwardCubit, ForwardState>(
-                                    buildWhen: (prev, next) =>
-                                        prev.band != next.band ||
-                                        prev.selectedIds != next.selectedIds ||
-                                        prev.perRecipientNotes !=
-                                            next.perRecipientNotes,
-                                    builder: (context, bandState) =>
-                                        ForwardBandStrip(
-                                          band: bandState.band,
-                                          candidates: bandState.candidates,
-                                          selectedIds: bandState.selectedIds,
-                                          recipientNoteHint:
-                                              widget.recipientNoteHint,
-                                          recipientNoteControllers:
-                                              _recipientNoteControllers,
-                                          onRecipientNoteChanged:
-                                              cubit.setRecipientNote,
-                                          showsPersonalNotes:
-                                              profile.showsPersonalNotes,
-                                          expandedPersonalNoteRecipientId:
-                                              _expandedPersonalNoteRecipientId,
-                                          onOpenPersonalNote: (userId) =>
-                                              _expandedPersonalNoteRecipientId
-                                                      .value =
-                                                  userId,
-                                          onPersonalNoteCollapsed:
-                                              _collapseExpandedPersonalNote,
-                                          perRecipientNotes:
-                                              bandState.perRecipientNotes,
-                                          onToggle: (userId) =>
-                                              _toggle(cubit, userId),
+                                        child: helpTagVisibilityNotice(
+                                          context,
+                                          message:
+                                              l10n.helpTagVisibilityForward,
                                         ),
-                                  ),
-                                ),
-                              if (profile.showsTagChips)
-                                SliverToBoxAdapter(
-                                  child: ForwardTagPicker(
-                                    state: state,
-                                    onToggle: (id) => _toggle(cubit, id),
-                                    showForwardNote: profile.showsReasons,
-                                  ),
-                                ),
-                              if (widget.embedded)
-                                SliverPersistentHeader(
-                                  pinned: true,
-                                  delegate: ForwardPinnedSliverHeaderDelegate(
-                                    height:
-                                        tt.searchBarHeight +
-                                        (isFiltering
-                                            ? kMinInteractiveDimension +
-                                                  tt.tightGap
-                                            : 0) +
-                                        embeddedSearchPadding * 2,
-                                    child: Padding(
-                                      padding: EdgeInsets.fromLTRB(
-                                        tt.screenHPadding,
-                                        embeddedSearchPadding,
-                                        tt.screenHPadding,
-                                        embeddedSearchPadding,
                                       ),
+                                    ),
+                                  if (widget.showPreapproval &&
+                                      cubit.canPreapprove)
+                                    SliverToBoxAdapter(
+                                      child: CheckboxListTile(
+                                        title: Text(
+                                          l10n.forwardPreapproveOption,
+                                        ),
+                                        value: state.preapprove,
+                                        onChanged: (value) =>
+                                            cubit.setPreapprove(value ?? false),
+                                      ),
+                                    ),
+                                  if (widget.header case final header?)
+                                    SliverToBoxAdapter(child: header),
+                                  SliverPersistentHeader(
+                                    pinned: true,
+                                    delegate: ForwardPinnedSliverHeaderDelegate(
+                                      height:
+                                          tt.searchBarHeight +
+                                          searchPadding * 2,
+                                      child: Padding(
+                                        padding: EdgeInsets.symmetric(
+                                          horizontal: tt.screenHPadding,
+                                          vertical: searchPadding,
+                                        ),
+                                        child: _buildSearchRow(
+                                          l10n: l10n,
+                                          cubit: cubit,
+                                          state: state,
+                                          tags: tags,
+                                          onToggleTag: onToggleTag,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  if (_inviteEnabled(context, state))
+                                    SliverPersistentHeader(
+                                      pinned: true,
+                                      delegate: ForwardPinnedSliverHeaderDelegate(
+                                        height:
+                                            ForwardInviteBar.buttonHeight +
+                                            (_canPickPlaceholder(context, state)
+                                                ? ForwardInviteBar
+                                                      .placeholderButtonHeight
+                                                : 0) +
+                                            tt.rowGap,
+                                        child:
+                                            BlocSelector<
+                                              ForwardCubit,
+                                              ForwardState,
+                                              bool
+                                            >(
+                                              selector: (s) =>
+                                                  s.selectedIds.isNotEmpty,
+                                              builder:
+                                                  (
+                                                    context,
+                                                    hasSelection,
+                                                  ) => ForwardInviteBar(
+                                                    hasSelection: hasSelection,
+                                                    onInvite: () => unawaited(
+                                                      _inviteNewPerson(context),
+                                                    ),
+                                                    onClearSelection:
+                                                        cubit.clearSelection,
+                                                    onPickPlaceholder:
+                                                        _canPickPlaceholder(
+                                                          context,
+                                                          state,
+                                                        )
+                                                        ? () => unawaited(
+                                                            _pickPlaceholder(
+                                                              context,
+                                                            ),
+                                                          )
+                                                        : null,
+                                                  ),
+                                            ),
+                                      ),
+                                    ),
+                                  if (showBandBlock)
+                                    SliverToBoxAdapter(
+                                      child: BlocBuilder<ForwardCubit, ForwardState>(
+                                        buildWhen: (prev, next) =>
+                                            prev.band != next.band ||
+                                            prev.selectedIds !=
+                                                next.selectedIds ||
+                                            prev.perRecipientNotes !=
+                                                next.perRecipientNotes,
+                                        builder: (context, bandState) =>
+                                            ForwardBandStrip(
+                                              band: bandState.band,
+                                              candidates: bandState.candidates,
+                                              selectedIds:
+                                                  bandState.selectedIds,
+                                              recipientNoteHint:
+                                                  widget.recipientNoteHint,
+                                              recipientNoteControllers:
+                                                  _recipientNoteControllers,
+                                              onRecipientNoteChanged:
+                                                  cubit.setRecipientNote,
+                                              showsPersonalNotes:
+                                                  profile.showsPersonalNotes,
+                                              expandedPersonalNoteRecipientId:
+                                                  _expandedPersonalNoteRecipientId,
+                                              onOpenPersonalNote: (userId) =>
+                                                  _expandedPersonalNoteRecipientId
+                                                          .value =
+                                                      userId,
+                                              onPersonalNoteCollapsed:
+                                                  _collapseExpandedPersonalNote,
+                                              perRecipientNotes:
+                                                  bandState.perRecipientNotes,
+                                              onToggle: (userId) =>
+                                                  _toggle(cubit, userId),
+                                            ),
+                                      ),
+                                    ),
+                                  if (tags.isNotEmpty &&
+                                      context.windowClass !=
+                                          WindowClass.compact)
+                                    SliverToBoxAdapter(
+                                      child: Padding(
+                                        padding: EdgeInsets.symmetric(
+                                          horizontal: tt.screenHPadding,
+                                          vertical: tt.rowGap,
+                                        ),
+                                        child: ForwardTagCloud(
+                                          options: tags,
+                                          activeIds: state.tagFilter.keys
+                                              .toSet(),
+                                          onToggle: onToggleTag,
+                                        ),
+                                      ),
+                                    ),
+                                  if (hasTagFilter)
+                                    SliverToBoxAdapter(
+                                      child: _buildTagFilterBar(
+                                        l10n: l10n,
+                                        cubit: cubit,
+                                        state: state,
+                                        tags: tags,
+                                        count: visible.length,
+                                      ),
+                                    ),
+                                  // No one at all to send to: only the empty
+                                  // state, no «Not yet seen 0 / Already
+                                  // involved 0» row (#252).
+                                  if (showNewMutualHeader)
+                                    SliverToBoxAdapter(
+                                      child: _buildNewMutualSectionHeader(
+                                        context: context,
+                                        cubit: cubit,
+                                        compactEmbedded: compactEmbedded,
+                                      ),
+                                    ),
+                                  if (!showGenuineEmptyMessage &&
+                                      !hasTagFilter &&
+                                      profile.showsScopeLinks)
+                                    SliverPersistentHeader(
+                                      pinned: true,
+                                      delegate: ForwardPinnedSliverHeaderDelegate(
+                                        height:
+                                            ForwardScopeLinks.preferredHeight(
+                                              tt,
+                                              MediaQuery.textScalerOf(context),
+                                            ),
+                                        child: ForwardScopeLinks(
+                                          activeFilter: state.activeFilter,
+                                          counts: counts,
+                                          onScopeChanged: cubit.setFilter,
+                                          profile: profile,
+                                        ),
+                                      ),
+                                    ),
+                                  if (lineage.isNotEmpty)
+                                    SliverToBoxAdapter(
                                       child: Column(
                                         crossAxisAlignment:
                                             CrossAxisAlignment.stretch,
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          _buildSearchField(
-                                            l10n: l10n,
-                                            autofocus: false,
-                                          ),
-                                          if (isFiltering) ...[
-                                            SizedBox(height: tt.tightGap),
-                                            Align(
-                                              alignment: Alignment.centerRight,
-                                              child: TextButton(
-                                                onPressed:
-                                                    _finishEmbeddedSearch,
-                                                child: Text(l10n.buttonOk),
-                                              ),
-                                            ),
-                                          ],
-                                        ],
+                                        children: _buildLineageList(
+                                          context: context,
+                                          cubit: cubit,
+                                          state: state,
+                                          lineage: lineage,
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                ),
-                              // No one at all to send to: only the empty
-                              // state, no «Not yet seen 0 / Already
-                              // involved 0» row (#252).
-                              if (showNewMutualHeader)
-                                SliverToBoxAdapter(
-                                  child: _buildNewMutualSectionHeader(
-                                    context: context,
-                                    cubit: cubit,
-                                    compactEmbedded: compactEmbedded,
-                                  ),
-                                ),
-                              if (!showGenuineEmptyMessage &&
-                                  profile.showsScopeLinks)
-                                SliverPersistentHeader(
-                                  pinned: true,
-                                  delegate: ForwardPinnedSliverHeaderDelegate(
-                                    height: ForwardScopeLinks.preferredHeight(
-                                      tt,
-                                      MediaQuery.textScalerOf(context),
-                                    ),
-                                    child: ForwardScopeLinks(
-                                      activeFilter: state.activeFilter,
-                                      counts: counts,
-                                      onScopeChanged: cubit.setFilter,
-                                      profile: profile,
-                                    ),
-                                  ),
-                                ),
-                              if (lineage.isNotEmpty)
-                                SliverToBoxAdapter(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
-                                    children: _buildLineageList(
-                                      context: context,
-                                      cubit: cubit,
-                                      state: state,
-                                      lineage: lineage,
-                                    ),
-                                  ),
-                                ),
-                              if (listIsEmpty)
-                                SliverFillRemaining(
-                                  hasScrollBody: false,
-                                  child: _ForwardPickerEmptyState(
-                                    kind: showGenuineEmptyMessage
-                                        ? (profile ==
-                                                  ForwardTargetProfile
-                                                      .postBudInvite
-                                              ? _PickerEmptyKind.noOneToInvite
-                                              : _PickerEmptyKind.noOneToSendTo)
-                                        : isFiltering
-                                        ? _PickerEmptyKind.searchNoMatches
-                                        : state.activeFilter ==
-                                              ForwardFilter.alreadyInvolved
-                                        ? _PickerEmptyKind.noOneInvolved
-                                        : _PickerEmptyKind.everyoneInvolved,
-                                    onInvite:
-                                        _canInviteFromEmptyState(
-                                          context,
-                                          state,
-                                        )
-                                        ? () => unawaited(
-                                            _inviteFromEmptyState(
+                                  if (listIsEmpty)
+                                    SliverFillRemaining(
+                                      hasScrollBody: false,
+                                      child: _ForwardPickerEmptyState(
+                                        kind: showGenuineEmptyMessage
+                                            ? (profile ==
+                                                      ForwardTargetProfile
+                                                          .postBudInvite
+                                                  ? _PickerEmptyKind
+                                                        .noOneToInvite
+                                                  : _PickerEmptyKind
+                                                        .noOneToSendTo)
+                                            : isFiltering || hasTagFilter
+                                            ? _PickerEmptyKind.searchNoMatches
+                                            : state.activeFilter ==
+                                                  ForwardFilter.alreadyInvolved
+                                            ? _PickerEmptyKind.noOneInvolved
+                                            : _PickerEmptyKind.everyoneInvolved,
+                                        onInvite:
+                                            _canInviteFromEmptyState(
                                               context,
                                               state,
-                                            ),
-                                          )
-                                        : null,
-                                  ),
-                                )
-                              else ...[
-                                SliverPadding(
-                                  padding: EdgeInsets.only(bottom: tt.rowGap),
-                                  sliver: () {
-                                    final recipientSlots =
-                                        _planVisibleRecipientSlots(
-                                          state: state,
-                                          visible: visible,
-                                          flattenGroups: isFiltering,
-                                          now: cubit.now,
+                                            )
+                                            ? () => unawaited(
+                                                _inviteFromEmptyState(
+                                                  context,
+                                                  state,
+                                                ),
+                                              )
+                                            : null,
+                                      ),
+                                    )
+                                  else ...[
+                                    SliverPadding(
+                                      padding: EdgeInsets.only(
+                                        bottom: tt.rowGap,
+                                      ),
+                                      sliver: () {
+                                        final recipientSlots =
+                                            _planVisibleRecipientSlots(
+                                              state: state,
+                                              visible: visible,
+                                              flattenGroups:
+                                                  isFiltering || hasTagFilter,
+                                              now: cubit.now,
+                                            );
+                                        return SliverList.list(
+                                          children: [
+                                            for (final slot in recipientSlots)
+                                              _buildVisibleRecipientSlot(
+                                                context: context,
+                                                cubit: cubit,
+                                                state: state,
+                                                slot: slot,
+                                              ),
+                                          ],
                                         );
-                                    return SliverList.list(
-                                      children: [
-                                        for (final slot in recipientSlots)
-                                          _buildVisibleRecipientSlot(
-                                            context: context,
-                                            cubit: cubit,
-                                            state: state,
-                                            slot: slot,
-                                          ),
-                                      ],
-                                    );
-                                  }(),
-                                ),
-                                const SliverFillRemaining(
-                                  hasScrollBody: false,
-                                  child: SizedBox.shrink(),
-                                ),
-                              ],
-                            ],
+                                      }(),
+                                    ),
+                                    const SliverFillRemaining(
+                                      hasScrollBody: false,
+                                      child: SizedBox.shrink(),
+                                    ),
+                                  ],
+                                ],
+                              );
+                            },
                           ),
                         ),
                         // An embedded picker without its host's send action has

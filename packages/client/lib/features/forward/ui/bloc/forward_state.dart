@@ -123,12 +123,9 @@ abstract class ForwardState extends StateBase with _$ForwardState {
     @Default([]) List<ForwardCandidate> lineageSuggestions,
     @Default({}) Set<String> selectedIds,
 
-    /// Tag id → the people that tag put into [selectedIds]; a tag is active
-    /// while it has a key here. Local to the picker, never sent.
-    @Default(<String, Set<String>>{}) Map<String, Set<String>> addedByTag,
-
-    /// Tag id → every member of an active tag, picked or not.
-    @Default(<String, Set<String>>{}) Map<String, Set<String>> tagMembers,
+    /// Tag id → every member of a tag the list is narrowed by. Local to the
+    /// picker, separate from [selectedIds] and never sent.
+    @Default(<String, Set<String>>{}) Map<String, Set<String>> tagFilter,
     @Default(<String>{}) Set<String> droppedPreselectedIds,
     @Default(<String, String>{}) Map<String, String> perRecipientNotes,
     @Default(<String>[]) List<String> lastDeliveredRecipientIds,
@@ -387,6 +384,26 @@ abstract class ForwardState extends StateBase with _$ForwardState {
   }
 
   int get selectedCount => selectedIds.length;
+
+  bool get hasTagFilter => tagFilter.isNotEmpty;
+
+  /// Everyone in at least one tag of [tagFilter], whether or not they can be
+  /// picked, MR-sorted.
+  List<ForwardCandidate> get tagFilteredRecipients {
+    final members = {for (final ids in tagFilter.values) ...ids};
+    final list = _mergedCandidatesForInvolvedScope()
+        .where((c) => members.contains(c.id))
+        .toList();
+    _sortByMr(list);
+    return list;
+  }
+
+  /// The people of [tagFilteredRecipients] that «Select all» picks: those who
+  /// can be picked and are not in the chain yet.
+  List<ForwardCandidate> selectableFromTagFilter(DateTime todayUtc) => [
+    for (final c in tagFilteredRecipients)
+      if (c.isUnseen && c.canForwardToOn(todayUtc)) c,
+  ];
 
   /// Up to three eligible people outside [memberIds], those matching the
   /// Request's capability labels first, then by score.

@@ -502,10 +502,7 @@ void main() {
 
     expect(find.byType(CompactBeaconContextStrip), findsOneWidget);
 
-    await tester.tap(find.byIcon(Icons.search));
-    await tester.pumpAndSettle();
-
-    expect(find.text('search recipients'), findsOneWidget);
+    expect(find.text('Name or skill'), findsOneWidget);
     expect(find.byType(TextField), findsOneWidget);
   });
 

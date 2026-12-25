@@ -453,6 +453,7 @@ void main() {
                   ForwardTagPicker(
                     state: const ForwardState(beaconId: 'B1'),
                     onToggle: (_) {},
+                    activeTagMembers: const {},
                     onToggleTag: (_, __) {},
                   ),
                   TagSuggestionCard(

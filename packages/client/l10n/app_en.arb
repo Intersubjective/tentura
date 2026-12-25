@@ -3184,7 +3184,7 @@
   "@forwardSharedNoteHint": {
     "context": "ForwardBeaconScreen"
   },
-  "forwardOverlaySearchHint": "search recipients",
+  "forwardOverlaySearchHint": "Name or skill",
   "@forwardOverlaySearchHint": {
     "context": "ForwardBeaconScreen full-screen search"
   },
@@ -3195,6 +3195,31 @@
   "forwardClearSelection": "Clear selection",
   "@forwardClearSelection": {
     "context": "ForwardBeaconScreen — replaces the invite affordance once at least one recipient is selected"
+  },
+  "forwardSelectAllCount": "Select all ({count})",
+  "@forwardSelectAllCount": {
+    "context": "ForwardBeaconScreen",
+    "description": "Selects everyone the tag filter shows who can be picked.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "forwardSelectNewCount": "Select new ({count})",
+  "@forwardSelectNewCount": {
+    "context": "ForwardBeaconScreen",
+    "description": "Like forwardSelectAllCount when some of the people shown are already in the chain and are left out.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "forwardCloseFilter": "Close the filter",
+  "@forwardCloseFilter": {
+    "context": "ForwardBeaconScreen",
+    "description": "Tooltip of the cross on the filter bar. The selection stays."
   },
   "forwardInviteDialogTitle": "Invite someone to help with this request",
   "@forwardInviteDialogTitle": {
@@ -12198,6 +12223,28 @@
   "peopleTagsForwardNote": "Each person gets the forward individually. Recipients don't see the tag name.",
   "@peopleTagsForwardNote": {
     "description": "Note under the tag chips in the forward picker"
+  },
+  "peopleTagsFilterButton": "Tags",
+  "@peopleTagsFilterButton": {
+    "context": "PeopleTagFilterMenu"
+  },
+  "peopleTagsFilterButtonActive": "Tags · {count}",
+  "@peopleTagsFilterButtonActive": {
+    "context": "PeopleTagFilterMenu",
+    "description": "The number is how many tags the list is narrowed by.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "peopleTagsFilterReset": "Reset",
+  "@peopleTagsFilterReset": {
+    "context": "PeopleTagFilterMenu"
+  },
+  "peopleTagsFilterDone": "Done",
+  "@peopleTagsFilterDone": {
+    "context": "PeopleTagFilterMenu"
   },
   "peopleTagsScreenTitle": "People tags",
   "@peopleTagsScreenTitle": {

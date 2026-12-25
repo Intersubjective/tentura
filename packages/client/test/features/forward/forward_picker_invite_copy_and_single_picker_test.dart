@@ -220,6 +220,8 @@ void main() {
         'ForwardBottomComposer',
         'ForwardEditPanel',
         'ForwardInviteBar',
+        // The row's one caption line, shared with the person card.
+        'ForwardRecipientCaptionText',
         'ForwardRecipientExpandedPersonalNote',
         'ForwardRecipientPersonalNoteSlot',
         'ForwardRecipientPicker',
@@ -227,6 +229,8 @@ void main() {
         'ForwardRecipientRow',
         'ForwardRecipientWiderExpander',
         'ForwardScopeLinks',
+        // The chips of ForwardTagPicker, without its selection copy.
+        'ForwardTagCloud',
         'ForwardTagPicker',
         'PerRecipientNoteInput',
         'PostBudFormWarnings',
