@@ -23,6 +23,10 @@ abstract class ForwardCandidate with _$ForwardCandidate {
     DateTime? recipientReadAt,
     @Default(false) bool hasOnwardChild,
     @Default(false) bool recipientDeclined,
+
+    /// Who else forwarded the Request to this person; null until the forward
+    /// graph is loaded, or when the viewer may not know.
+    Profile? forwardedBy,
     @Default(false) bool recipientHasActiveHelpOffer,
     LineageSuggestionGroup? lineageGroup,
     String? lineageReasonCode,

@@ -68,10 +68,15 @@ final class ForwardCase {
 
   static ForwardCandidate applyContactOverlay(ForwardCandidate candidate) {
     final profile = profileWithContactOverlay(candidate.profile);
-    if (identical(profile, candidate.profile)) {
+    final forwardedBy = switch (candidate.forwardedBy) {
+      null => null,
+      final sender => profileWithContactOverlay(sender),
+    };
+    if (identical(profile, candidate.profile) &&
+        identical(forwardedBy, candidate.forwardedBy)) {
       return candidate;
     }
-    return candidate.copyWith(profile: profile);
+    return candidate.copyWith(profile: profile, forwardedBy: forwardedBy);
   }
 
   static List<ForwardCandidate> applyContactOverlayAll(
@@ -101,6 +106,35 @@ final class ForwardCase {
   /// Full forward DAG for Field overlay (#774 `beaconForwardGraph`).
   Future<ForwardGraph> fetchForwardGraph({required String beaconId}) =>
       _forwardRepository.fetchForwardGraph(beaconId: beaconId);
+
+  /// Recipient id → who first forwarded [beaconId] to them. The viewer's own
+  /// forwards and senders hidden from the viewer are left out.
+  Future<Map<String, Profile>> fetchForwardSenders({
+    required String beaconId,
+  }) async {
+    final myId = await getCurrentAccountId();
+    final graph = await fetchForwardGraph(beaconId: beaconId);
+    final first = <String, ForwardGraphEdge>{};
+    for (final edge in graph.edges) {
+      if (edge.senderId == myId ||
+          edge.senderAnonymousCount > 0 ||
+          (edge.senderDisplayName ?? '').isEmpty) {
+        continue;
+      }
+      final known = first[edge.recipientId]?.createdAt;
+      final at = edge.createdAt;
+      if (!first.containsKey(edge.recipientId) ||
+          (at != null && known != null && at.isBefore(known))) {
+        first[edge.recipientId] = edge;
+      }
+    }
+    return {
+      for (final MapEntry(:key, value: edge) in first.entries)
+        key: profileWithContactOverlay(
+          Profile(id: edge.senderId, displayName: edge.senderDisplayName!),
+        ),
+    };
+  }
 
   Future<String> getCurrentAccountId() =>
       _authLocalRepository.getCurrentAccountId();

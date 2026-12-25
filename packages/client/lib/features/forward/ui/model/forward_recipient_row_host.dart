@@ -47,6 +47,10 @@ ForwardRecipientCaption? forwardRecipientChainStatus(
   CandidateInvolvement.forwarded => ForwardRecipientCaption(
     status: l10n.forwardInChain,
     tone: TenturaTone.info,
+    detail: switch (candidate.forwardedBy?.shownName ?? '') {
+      '' => null,
+      final name => l10n.forwardChainFrom(name),
+    },
   ),
   CandidateInvolvement.forwardedByMe => ForwardRecipientCaption(
     status: l10n.forwardInChain,

@@ -4,6 +4,7 @@ import 'package:collection/collection.dart';
 import 'package:get_it/get_it.dart';
 
 import 'package:tentura/consts.dart';
+import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/util/availability_presets.dart';
 import 'package:tentura/features/people_tags/domain/entity/people_tag_suggestion_event.dart';
 import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
@@ -15,6 +16,7 @@ import '../../domain/entity/forward_inbound_source.dart';
 import '../../domain/forward_draft_policy.dart';
 import '../../domain/forward_target_profile.dart';
 import '../../domain/use_case/forward_case.dart';
+import '../../domain/entity/candidate_involvement.dart';
 import '../../domain/entity/forward_candidate.dart';
 import '../../domain/exception.dart';
 import '../message/forward_messages.dart';
@@ -327,8 +329,8 @@ class ForwardCubit extends Cubit<ForwardState> {
       emit(
         state.copyWith(
           beacon: load.beacon,
-          candidates: load.candidates,
-          lineageSuggestions: load.lineageSuggestions,
+          candidates: _withSenders(load.candidates),
+          lineageSuggestions: _withSenders(load.lineageSuggestions),
           selectedIds: nextSelectedIds,
           droppedPreselectedIds: droppedPreselected,
           note: state.note.isNotEmpty ? state.note : load.suggestedNote,
@@ -345,6 +347,7 @@ class ForwardCubit extends Cubit<ForwardState> {
           status: const StateIsSuccess(),
         ),
       );
+      unawaited(_loadSenders(forwardCase, isCurrentLoad));
       await _applyInitialTags();
     } catch (e) {
       if (!isCurrentLoad()) return;
@@ -361,6 +364,46 @@ class ForwardCubit extends Cubit<ForwardState> {
         _emitSnackError(e);
       }
     }
+  }
+
+  /// Recipient id → who forwarded to them, from the last loaded graph.
+  Map<String, Profile> _senders = const {};
+
+  List<ForwardCandidate> _withSenders(List<ForwardCandidate> candidates) => [
+    for (final c in candidates)
+      c.involvement == CandidateInvolvement.forwarded &&
+              c.forwardedBy != _senders[c.id]
+          ? c.copyWith(forwardedBy: _senders[c.id])
+          : c,
+  ];
+
+  /// Names who brought people into the chain. The list is already on screen
+  /// and stays as it is when the graph cannot be read.
+  Future<void> _loadSenders(
+    ForwardCase forwardCase,
+    bool Function() isCurrentLoad,
+  ) async {
+    final hasOthersForward = [
+      ...state.candidates,
+      ...state.lineageSuggestions,
+    ].any((c) => c.involvement == CandidateInvolvement.forwarded);
+    if (!hasOthersForward || state.beaconId.isEmpty) return;
+    try {
+      final senders = await forwardCase.fetchForwardSenders(
+        beaconId: state.beaconId,
+      );
+      if (!isCurrentLoad()) return;
+      _senders = senders;
+    } catch (_) {
+      // Who forwarded is extra; «In the chain» alone is still true.
+      return;
+    }
+    emit(
+      state.copyWith(
+        candidates: _withSenders(state.candidates),
+        lineageSuggestions: _withSenders(state.lineageSuggestions),
+      ),
+    );
   }
 
   void _showForwardDenial(ForwardPermissionDenied denied) {

@@ -2739,10 +2739,25 @@
     "context": "ForwardBeaconScreen",
     "description": "Recipient row: this person already sent or received the forwarded Request."
   },
+  "forwardChainFrom": "от {name}",
+  "@forwardChainFrom": {
+    "context": "ForwardBeaconScreen",
+    "description": "Who sent the request to this person; follows «In the chain · ».",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "forwardChainRow": "Уже в цепочке",
   "@forwardChainRow": {
     "context": "ForwardBeaconScreen",
     "description": "Row that lists only the people this request already reached."
+  },
+  "forwardShowPath": "Показать путь",
+  "@forwardShowPath": {
+    "context": "ForwardBeaconScreen",
+    "description": "Opens the graph of who forwarded the request to whom."
   },
   "forwardChainFromYouNotRead": "от вас, не прочитано",
   "@forwardChainFromYouNotRead": {

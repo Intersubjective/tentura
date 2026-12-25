@@ -3084,10 +3084,25 @@
     "context": "ForwardBeaconScreen",
     "description": "Recipient row: this person already sent or received the forwarded Request."
   },
+  "forwardChainFrom": "from {name}",
+  "@forwardChainFrom": {
+    "context": "ForwardBeaconScreen",
+    "description": "Who sent the request to this person; follows «In the chain · ».",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "forwardChainRow": "Already in the chain",
   "@forwardChainRow": {
     "context": "ForwardBeaconScreen",
     "description": "Row that lists only the people this request already reached."
+  },
+  "forwardShowPath": "Show path",
+  "@forwardShowPath": {
+    "context": "ForwardBeaconScreen",
+    "description": "Opens the graph of who forwarded the request to whom."
   },
   "forwardChainFromYouNotRead": "from you, not read",
   "@forwardChainFromYouNotRead": {

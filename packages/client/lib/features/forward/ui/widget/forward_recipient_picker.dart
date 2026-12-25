@@ -25,6 +25,7 @@ import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.da
 import 'package:tentura/features/phantoms/ui/widget/phantom_invite_presentation.dart';
 import 'package:tentura/features/post_view/ui/post_remaining_label.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
+import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/navigation/app_navigator.dart';
 import 'package:tentura/ui/test_ids.dart';
@@ -145,6 +146,7 @@ class ForwardRecipientPicker extends StatefulWidget {
   /// The bar shown while tags or the chain narrow the list.
   static const filterBarKey = Key('ForwardRecipientPicker.filterBar');
   static const selectAllKey = Key('ForwardRecipientPicker.selectAll');
+  static const showPathKey = Key('ForwardRecipientPicker.showPath');
   static const closeFilterKey = Key('ForwardRecipientPicker.closeFilter');
 
   @override
@@ -403,6 +405,18 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (state.showsChain)
+            Flexible(
+              child: TextButton(
+                key: ForwardRecipientPicker.showPathKey,
+                onPressed: () =>
+                    context.read<ScreenCubit>().showForwardsGraphFor(
+                      state.beaconId,
+                      kind: _isPost(state) ? BeaconKind.post : null,
+                    ),
+                child: Text(l10n.forwardShowPath),
+              ),
+            ),
           if (selectable.isNotEmpty)
             Flexible(
               child: TextButton(

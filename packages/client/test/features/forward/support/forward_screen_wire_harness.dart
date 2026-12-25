@@ -77,6 +77,44 @@ Map<String, dynamic> wireForwardPerson(
   };
 }
 
+/// One forward as `beaconForwardGraph` sends it. A null [senderName] is a
+/// sender the viewer may not see.
+Map<String, dynamic> wireForwardEdge(
+  String senderId,
+  String? senderName,
+  String recipientId, {
+  String createdAt = '2026-12-05T12:00:00Z',
+}) => {
+  '__typename': 'v2_ForwardGraphEdge',
+  'id': 'E-$senderId-$recipientId',
+  'beaconId': forwardRequestId,
+  'senderId': senderId,
+  'recipientId': recipientId,
+  'parentEdgeId': null,
+  'batchId': null,
+  'createdAt': createdAt,
+  'readAt': null,
+  'preapprovedAt': null,
+  'preapprovalConsumedAt': null,
+  'preapprovalRevokedAt': null,
+  'recipientPreapproved': false,
+  'declinedInvite': false,
+  'forwardedOn': false,
+  'offerStatus': 'none',
+  'sender': {
+    '__typename': 'v2_HelpPathNode',
+    'userId': senderName == null ? null : senderId,
+    'displayName': senderName,
+    'anonymousCount': senderName == null ? 1 : 0,
+  },
+  'recipient': {
+    '__typename': 'v2_HelpPathNode',
+    'userId': recipientId,
+    'displayName': recipientId,
+    'anonymousCount': 0,
+  },
+};
+
 /// Mutable server state behind the Forward page.
 class ForwardScreenWire {
   ForwardScreenWire({required this.people});
@@ -91,6 +129,9 @@ class ForwardScreenWire {
 
   /// Ids suggested from the viewer's similar past Requests.
   final suggested = <String>[];
+
+  /// Edges of the forward graph, see [wireForwardEdge].
+  final edges = <Map<String, dynamic>>[];
 
   /// Every request the page sent.
   final sent = <WireSent>[];
@@ -182,6 +223,17 @@ class ForwardScreenWire {
                 'autoSelect': false,
               },
           ],
+        },
+      },
+      'BeaconForwardGraph' => {
+        '__typename': 'query_root',
+        'beaconForwardGraph': {
+          '__typename': 'v2_ForwardGraphResult',
+          'beaconId': forwardRequestId,
+          'authorId': 'Uauthor000001',
+          'viewerId': forwardViewer.id,
+          'helpOffererIds': <String>[],
+          'edges': edges,
         },
       },
       'InvitationCreate' => {

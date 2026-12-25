@@ -65,7 +65,7 @@ Future<void> _pumpPage(
 }) async {
   registerForwardTransparencyDependencies();
   final profile = RoomBodyHarnessProfileCubit(forwardViewer);
-  final screen = ScreenCubit(FakeUiEffectPort());
+  final screen = ScreenCubit(GetIt.I<UiEffectPort>());
   addTearDown(screen.close);
   await tester.pumpPeopleTagsWidget(
     MaterialApp(
