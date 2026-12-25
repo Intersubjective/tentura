@@ -78,6 +78,7 @@ class _EmojiPickerButtonState extends State<EmojiPickerButton> {
       _closePopover();
     } else {
       setState(_popover.show);
+      TenturaOpenMenus.add(_closePopover);
       HardwareKeyboard.instance.addHandler(_onKey);
     }
   }
@@ -85,6 +86,7 @@ class _EmojiPickerButtonState extends State<EmojiPickerButton> {
   void _closePopover() {
     if (!_popover.isShowing) return;
     HardwareKeyboard.instance.removeHandler(_onKey);
+    TenturaOpenMenus.remove(_closePopover);
     setState(_popover.hide);
     widget.onClosed?.call();
   }
@@ -104,6 +106,7 @@ class _EmojiPickerButtonState extends State<EmojiPickerButton> {
   @override
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_onKey);
+    TenturaOpenMenus.remove(_closePopover);
     super.dispose();
   }
 
