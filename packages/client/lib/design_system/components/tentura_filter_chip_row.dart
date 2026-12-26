@@ -43,6 +43,7 @@ class TenturaFilterChipRow<T extends Object> {
 
   Widget build(
     BuildContext context, {
+    String fadeKeyPrefix = 'filter_chip_row',
     required List<TenturaFilterChipItem<T>> items,
     required T selected,
     required ValueChanged<T> onSelected,
@@ -97,7 +98,7 @@ class TenturaFilterChipRow<T extends Object> {
     }
 
     return TenturaEdgeFadedRow(
-      fadeKeyPrefix: 'filter_chip_row',
+      fadeKeyPrefix: fadeKeyPrefix,
       // The hosting screens put the row on the scaffold surface.
       color: Theme.of(context).scaffoldBackgroundColor,
       child: SingleChildScrollView(

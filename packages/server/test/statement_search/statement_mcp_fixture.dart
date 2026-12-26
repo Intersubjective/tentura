@@ -150,7 +150,7 @@ JsonObject? _refusal(http.Response response) {
   if (response.statusCode != 200) return null;
   final result = (jsonDecode(response.body) as JsonObject)['result'];
   if (result case {'isError': true}) {
-    return toolErrorDetails(result! as JsonObject);
+    return toolErrorDetails(result as JsonObject);
   }
   return null;
 }
