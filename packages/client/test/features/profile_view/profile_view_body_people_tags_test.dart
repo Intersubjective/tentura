@@ -354,9 +354,10 @@ void main() {
       final title = find.text('Your private tags');
       expect(title, findsOneWidget);
       final card = cardWith('Your private tags');
-      final header = find.ancestor(of: title, matching: find.byType(Row)).first;
+      final header = find
+          .ancestor(of: find.text('Only for you'), matching: find.byType(Row))
+          .first;
       expect(inWidget(card, header), findsOneWidget);
-      expect(inWidget(header, find.text('Only you see these')), findsOneWidget);
       expect(
         inWidget(header, find.textContaining(subject.shownName)),
         findsNothing,
@@ -500,7 +501,11 @@ void main() {
             final tagsRow = inWidget(tagsBlock, find.byType(Wrap));
             expect(tagsRow, findsOneWidget);
             final bottomOfTags = tester.getBottomLeft(tagsRow).dy;
-            final topOfSuggestion = tester.getTopLeft(suggestion).dy;
+            final topOfSuggestion = tester
+                .getTopLeft(
+                  inWidget(suggestion, find.byType(TenturaHairlineDivider)),
+                )
+                .dy;
             expect(
               topOfSuggestion - bottomOfTags,
               greaterThanOrEqualTo(12),
@@ -520,14 +525,14 @@ void main() {
       (
         Locale('en'),
         'Your private tags',
-        'Only you see these',
+        'Only for you',
         'Can help with',
         'Select tags to add',
       ),
       (
         Locale('ru'),
         'Ваши личные теги',
-        'Видите только вы',
+        'Только для вас',
         'Может помочь с',
         'Выберите теги, чтобы добавить',
       ),

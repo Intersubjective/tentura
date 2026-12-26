@@ -125,6 +125,11 @@ void main() {
           tester.getTopLeft(_tags(l10n)).dy,
           lessThan(tester.getTopLeft(workingTogether).dy),
         );
+        await tester.scrollUntilVisible(
+          _network,
+          50,
+          scrollable: find.byType(Scrollable).first,
+        );
         expect(
           tester.getTopLeft(workingTogether).dy,
           lessThan(tester.getTopLeft(_network).dy),
