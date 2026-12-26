@@ -14,8 +14,11 @@ import 'package:tentura_server/data/repository/forward_edge_repository.dart';
 import 'package:tentura_server/data/repository/help_offer_admission_repository.dart';
 import 'package:tentura_server/data/repository/help_offer_repository.dart';
 import 'package:tentura_server/data/repository/inbox_repository.dart';
+import 'package:tentura_server/data/repository/mutating_unit_of_work.dart';
+import 'package:tentura_server/data/repository/trust_ledger_repository.dart';
 import 'package:tentura_server/domain/use_case/beacon_involvement_case.dart';
 
+import '../../support/contact_resolution_fixture.dart';
 import '../../support/disposable_pg_target.dart';
 import '../../support/fake_beacon_access_guard.dart';
 import '../../support/forward_contact_probe.dart';
@@ -550,6 +553,62 @@ VALUES (@id, @beacon, @user, 0, 0, @admitted, now(), now())
 
           expect((await readContact(session.writer, edgeId)).outcome, to);
           expect(heard, isEmpty);
+          expect(await receiptCount(), 0);
+        });
+      }
+
+      for (final outcome in [
+        outcomeOpenedSilent,
+        outcomePassedOver,
+        outcomeNoEvidence,
+      ]) {
+        test('$outcome recorded by the deadline sweep reaches nobody, keeps '
+            'the read receipt as it is and leaves the first read to tell the '
+            'sender once', () async {
+          final sweep = buildContactResolutionSweep(
+            unitOfWork: MutatingUnitOfWork(db),
+            forwardEdgeRepository: ForwardEdgeRepository(db),
+            trustLedger: TrustLedgerRepository(db),
+            env: target.databaseEnv,
+            logger: Logger('ForwardReadSenderNotificationPgTest'),
+          );
+          final edgeId = await forwardedEdge();
+          final other = await seedOtherForward(session.writer, edgeId);
+          Future<List<Map<String, dynamic>>> heardSweeping() async {
+            await prepareSweepOutcome(
+              session.writer,
+              edgeId: edgeId,
+              otherBeaconId: other,
+              outcome: outcome,
+            );
+            final heard = await heardDuring(sweep.runDue);
+            expect(
+              (await readContact(session.writer, edgeId)).outcome,
+              outcome,
+            );
+            return heard;
+          }
+
+          expect(await heardSweeping(), isEmpty);
+          expect(await receiptCount(), 0);
+          expect((await readContact(session.writer, edgeId)).readAt, isNull);
+
+          await heardDuring(() => edges.markAsRead(edgeId, _reader));
+          expect(hints(), hasLength(1));
+          expect(hints().single['user_ids'], [_sender]);
+          final read = await readContact(session.writer, edgeId);
+          expect(read.readAt, isNotNull);
+          expect(read.outcome, outcome);
+          expect(
+            await heardDuring(() => edges.markAsRead(edgeId, _reader)),
+            isEmpty,
+          );
+
+          expect(await heardSweeping(), isEmpty);
+          expect(
+            (await readContact(session.writer, edgeId)).readAt,
+            read.readAt,
+          );
           expect(await receiptCount(), 0);
         });
       }

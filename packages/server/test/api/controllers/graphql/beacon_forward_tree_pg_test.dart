@@ -22,11 +22,14 @@ import 'package:tentura_server/data/repository/beacon_repository.dart';
 import 'package:tentura_server/data/repository/beacon_room_repository.dart';
 import 'package:tentura_server/data/repository/forward_edge_repository.dart';
 import 'package:tentura_server/data/repository/help_offer_repository.dart';
+import 'package:tentura_server/data/repository/mutating_unit_of_work.dart';
+import 'package:tentura_server/data/repository/trust_ledger_repository.dart';
 import 'package:tentura_server/data/repository/inbox_repository.dart';
 import 'package:tentura_server/domain/entity/jwt_entity.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/use_case/beacon_forward_graph_case.dart';
 
+import '../../../support/contact_resolution_fixture.dart';
 import '../../../support/disposable_pg_target.dart';
 import '../../../support/forward_contact_probe.dart';
 import '../../../support/pg_test_public_keys.dart';
@@ -752,6 +755,46 @@ VALUES ('Edeclinekim', @beacon, @helper, @author, 2, 'Different help needed')
       await seedContactOutcome(session.writer, edgeId, outcomeNotForMe);
 
       expect(await readings(), removed);
+    });
+
+    test('a passed deadline changes nothing in the tree, whatever the sweep '
+        'recorded', () async {
+      const edgeId = 'Fbk';
+      final other = await seedOtherForward(session.writer, edgeId);
+      final sweep = buildContactResolutionSweep(
+        unitOfWork: MutatingUnitOfWork(db),
+        forwardEdgeRepository: ForwardEdgeRepository(db),
+        trustLedger: TrustLedgerRepository(db),
+        env: target.databaseEnv,
+        logger: Logger('ForwardTreePgTest'),
+      );
+      Future<List<Object?>> readings() async => [
+        for (final viewer in _participants) ...[
+          await query(viewer, withOfferStatus: true),
+          await projection(viewer),
+        ],
+      ];
+      final unresolved = await readings();
+      for (final viewer in _participants) {
+        expect(byId(await query(viewer)), contains(edgeId), reason: viewer);
+      }
+
+      for (final outcome in [
+        outcomeNoEvidence,
+        outcomeOpenedSilent,
+        outcomePassedOver,
+      ]) {
+        await prepareSweepOutcome(
+          session.writer,
+          edgeId: edgeId,
+          otherBeaconId: other,
+          outcome: outcome,
+        );
+        await sweep.runDue();
+        expect((await readContact(session.writer, edgeId)).outcome, outcome);
+
+        expect(await readings(), unresolved, reason: 'outcome $outcome');
+      }
     });
 
     test('offer status follows each edge recipient when Vera is declined '

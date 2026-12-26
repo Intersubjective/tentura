@@ -81,6 +81,7 @@ import 'package:tentura_server/domain/use_case/user_erasure_case.dart';
 import 'package:tentura_server/env.dart';
 
 import '../../support/admission_row_set.dart';
+import '../../support/contact_resolution_fixture.dart';
 import '../../support/disposable_pg_target.dart';
 import '../../support/fake_beacon_access_guard.dart';
 import '../../support/fake_beacon_child_create_port.dart';
@@ -1001,6 +1002,110 @@ VALUES ('BIai4repair01', '$_child', '$_author', '$_cold', 'Fai4repair001',
           expect(await deliveryFields(edgeId), before);
         });
 
+        for (final (origin, reused) in [
+          ('a new edge', false),
+          ('a reused forward', true),
+        ]) {
+          test('a $label invitation on $origin stays unresolved after its '
+              'deadline and can still be accepted or declined', () async {
+            for (final accepts in [true, false]) {
+              await _seed(writer);
+              if (reused) await forwardedTo(invitee);
+              final id = await invited(invitee);
+              final edgeId = (await _invite(writer, id)).forwardEdgeId!;
+              final ordinary = await forwardedTo(_helper);
+              for (final edge in [edgeId, ordinary]) {
+                await _overdue(writer, edge);
+              }
+              // Even an invitation that was opened is not judged.
+              await seedOpening(
+                writer,
+                userId: invitee,
+                beaconId: _child,
+                at: null,
+              );
+              final receipts = await _receipts(writer);
+
+              await s.sweep.runDue();
+
+              expect(
+                (await _contact(writer, ordinary)).outcome,
+                outcomeNoEvidence,
+              );
+              expect(await _contact(writer, edgeId), (
+                outcome: null,
+                resolvedAt: null,
+              ));
+              expect(await _receipts(writer), receipts);
+              expect(await _contactEvidence(writer), isEmpty);
+
+              if (accepts) {
+                await s.invites.accept(actorUserId: invitee, inviteId: id);
+              } else {
+                await s.invites.decline(actorUserId: invitee, inviteId: id);
+              }
+              expect(
+                (await _contact(writer, edgeId)).outcome,
+                accepts ? outcomeEngaged : outcomeCantHelp,
+              );
+              expect(
+                await _trustEvidenceFor(writer, invitee),
+                accepts
+                    ? contains('contact:$edgeId:engaged')
+                    : isNot(contains(startsWith('contact:'))),
+              );
+            }
+          });
+
+          test('opening a Request that came as a $label invitation on '
+              '$origin does not pass another forward over, an ordinary '
+              'forward of it does', () async {
+            if (reused) await forwardedTo(invitee);
+            final invitation = (await _invite(
+              writer,
+              await invited(invitee),
+            )).forwardEdgeId!;
+            await writer.execute('''
+INSERT INTO public.beacon (id, user_id, title, description, status)
+VALUES ('Bai4other001', '$_helper2', 'Water the plants', '', 0)
+''');
+            final evaluated =
+                (await writer.execute('''
+INSERT INTO public.beacon_forward_edge
+  (beacon_id, sender_id, recipient_id, created_at)
+VALUES ('Bai4other001', '$_helper2', '$invitee', now() - interval '3 hours')
+RETURNING id
+''')).single.single!
+                    as String;
+            Future<void> arrivedEarlier(String edgeId) => writer.execute('''
+UPDATE public.beacon_forward_edge
+SET created_at = now() - interval '4 hours' WHERE id = '$edgeId'
+''');
+            await arrivedEarlier(invitation);
+            await _overdue(writer, evaluated);
+            await seedOpening(
+              writer,
+              userId: invitee,
+              beaconId: _child,
+              at: DateTime.now().toUtc().subtract(const Duration(hours: 2)),
+            );
+
+            await s.sweep.runDue();
+            expect(
+              (await _contact(writer, evaluated)).outcome,
+              outcomeNoEvidence,
+            );
+
+            await arrivedEarlier(await s.forward(_helper3, invitee));
+            await seedContactOutcome(writer, evaluated, null);
+            await s.sweep.runDue();
+            expect(
+              (await _contact(writer, evaluated)).outcome,
+              outcomePassedOver,
+            );
+          });
+        }
+
         for (final (origin, reused, removed) in [
           ('a new edge', false, false),
           ('a reused forward', true, false),
@@ -1908,6 +2013,12 @@ Future<({int? outcome, DateTime? resolvedAt})> _contact(
   return (outcome: row[0] as int?, resolvedAt: row[1] as DateTime?);
 }
 
+/// Moves the edge's contact deadline to an hour ago.
+Future<void> _overdue(Connection writer, String edge) => writer.execute('''
+UPDATE public.beacon_forward_edge
+SET contact_deadline_at = now() - interval '1 hour' WHERE id = '$edge'
+''');
+
 Future<List<String>> _contactEvidence(Connection writer) async {
   final rows = await writer.execute(
     'SELECT source_key FROM public.trust_evidence '
@@ -2410,7 +2521,7 @@ final class _Stack {
         lifecycleEffects: lifecycleEffects,
         attention: attention,
       ).erasureCase,
-      sweep: ContactResolutionSweepCase(
+      sweep: buildContactResolutionSweep(
         unitOfWork: uow,
         forwardEdgeRepository: forwardEdges,
         trustLedger: TrustLedgerRepository(db),

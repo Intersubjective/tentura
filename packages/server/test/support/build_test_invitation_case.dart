@@ -83,8 +83,8 @@ class _NoopForwardEdgeRepositoryPort implements ForwardEdgeRepositoryPort {
   );
 
   @override
-  Future<List<IgnoredContact>> claimIgnoredContacts({int limit = 200}) =>
-      _d.claimIgnoredContacts(limit: limit);
+  Future<int> resolveDueContacts({required int limit}) =>
+      _d.resolveDueContacts(limit: limit);
 
   @override
   Future<bool> recordCantHelp({
@@ -243,11 +243,10 @@ class _NoopForwardEdgeRepositoryPort implements ForwardEdgeRepositoryPort {
   Future<Set<String>> fetchRecipientIdsForwardedBySenderWithinDays({
     required String senderId,
     required int withinDays,
-  }) =>
-      _d.fetchRecipientIdsForwardedBySenderWithinDays(
-        senderId: senderId,
-        withinDays: withinDays,
-      );
+  }) => _d.fetchRecipientIdsForwardedBySenderWithinDays(
+    senderId: senderId,
+    withinDays: withinDays,
+  );
 }
 
 class _UnimplementedForwardEdgeRepositoryPort

@@ -145,8 +145,7 @@ class ForwardEdgeRepositoryMock implements ForwardEdgeRepositoryPort {
   }) => Future.value(const {});
 
   @override
-  Future<List<IgnoredContact>> claimIgnoredContacts({int limit = 200}) =>
-      Future.value(const []);
+  Future<int> resolveDueContacts({required int limit}) => Future.value(0);
 
   @override
   Future<bool> recordCantHelp({

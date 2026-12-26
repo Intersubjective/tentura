@@ -11,6 +11,7 @@ import 'package:tentura_server/data/repository/trust_ledger_repository.dart';
 import 'package:tentura_server/domain/use_case/contact_resolution_sweep_case.dart';
 import 'package:tentura_server/env.dart';
 
+import '../../support/contact_resolution_fixture.dart';
 import '../../support/transaction_statement_recorder.dart';
 
 ContactResolutionSweepCase _sweepOver(
@@ -19,7 +20,7 @@ ContactResolutionSweepCase _sweepOver(
 ) {
   final database = TenturaDb.forTest(database: recorder);
   addTearDown(database.close);
-  return ContactResolutionSweepCase(
+  return buildContactResolutionSweep(
     unitOfWork: MutatingUnitOfWork(database),
     forwardEdgeRepository: ForwardEdgeRepository(database),
     trustLedger: TrustLedgerRepository(database),
@@ -40,13 +41,9 @@ class _Backlog {
   final claimLimits = <int>[];
   final claimSql = <String>[];
 
-  /// Recipients in the order the claim queries handed them out. Ids are not
-  /// monotonic in that order, so a sorted write order cannot pass by luck.
-  final issuedRecipients = <String>[];
-
   TransactionStatementRecorder recorder() => TransactionStatementRecorder(
     select: (sql, arguments) {
-      if (!sql.contains('UPDATE public.beacon_forward_edge')) return [];
+      if (!isContactClaim(sql)) return [];
       claimSql.add(sql);
       final limit = arguments.whereType<int>().first;
       claimLimits.add(limit);
@@ -54,51 +51,38 @@ class _Backlog {
       remaining -= take;
       return List.generate(take, (_) {
         final n = issued++;
-        final recipient = _recipientAt(n);
-        issuedRecipients.add(recipient);
         return {
           'id': 'forward-$n',
           'beacon_id': 'beacon-$n',
           'sender_id': 'sender',
-          'recipient_id': recipient,
+          'recipient_id': 'recipient-$n',
+          'contact_outcome': 8,
         };
       });
     },
     beforeStatement: (statement) async {
-      if (claimDelay > Duration.zero &&
-          statement.sql.contains('UPDATE public.beacon_forward_edge')) {
+      if (claimDelay > Duration.zero && isContactClaim(statement.sql)) {
         await Future<void>.delayed(claimDelay);
       }
     },
   );
 }
 
-/// Issue position -> recipient id, a fixed permutation of 0..1999.
-String _recipientAt(int n) =>
-    'recipient-${((n * 7) % 2000).toString().padLeft(4, '0')}';
-
-Set<String> _recipients(int count) => {
-  for (var i = 0; i < count; i++) _recipientAt(i),
-};
-
-/// Recipients in the order their noisy evidence was written.
-List<String> _evidenceOrder(
-  TransactionStatementRecorder recorder,
-  Set<String> universe,
-) => [
-  for (final s in recorder.statements.where(
-    (s) => mutatesTable(s.sql, 'trust_evidence'),
-  ))
-    ...referencedMemberIds(s.arguments, universe),
-];
-
-int _evidenceRows(
-  TransactionStatementRecorder recorder,
-  Set<String> universe,
-) => _evidenceOrder(recorder, universe).toSet().length;
+/// Resolving contacts only writes their outcomes.
+void _expectNoTrustWork(TransactionStatementRecorder recorder) {
+  expect(
+    recorder.statements.where(
+      (s) =>
+          mutatesTable(s.sql, 'trust_evidence') ||
+          s.sql.contains('trust_project_pair'),
+    ),
+    isEmpty,
+    reason: 'The sweep records no evidence and projects no pair',
+  );
+}
 
 void main() {
-  group('Ignored contact resolution backlog draining', () {
+  group('Contact resolution backlog draining', () {
     test('one run resolves a backlog larger than a single chunk in bounded '
         'transactions', () async {
       final backlog = _Backlog(450);
@@ -114,48 +98,30 @@ void main() {
 
       await sweep.runDue();
 
-      final recipients = _recipients(450);
-      expect(
-        _evidenceRows(recorder, recipients),
-        450,
-        reason: 'Every due contact must get its noisy evidence in one run',
-      );
+      expect(backlog.issued, 450);
       expect(backlog.remaining, 0);
       expect(backlog.claimLimits.take(9), everyElement(50));
-      expectSetBasedWorkload(
-        recorder,
-        memberIds: recipients,
-        isMemberWrite: (sql) => mutatesTable(sql, 'trust_evidence'),
-        maximumRowsPerBatch: 50,
-        maximumMemberStatements: 16 * 9,
-        maximumSingletonTailsPerWrite: 1,
-      );
-      expectSetBasedWorkload(
-        recorder,
-        memberIds: recipients,
-        isMemberWrite: (sql) => sql.contains('trust_project_pair'),
-        maximumRowsPerBatch: 50,
-        maximumMemberStatements: 16 * 9,
-        maximumSingletonTailsPerWrite: 1,
-      );
+      expect(backlog.claimLimits.length, lessThanOrEqualTo(10));
       expectBoundedTransactions(recorder, minimumCommittedBatches: 9);
-      for (final transaction in recorder.transactions) {
-        final writesEvidence = transaction.statements.any(
-          (s) => mutatesTable(s.sql, 'trust_evidence'),
-        );
-        if (!writesEvidence) continue;
-        expect(
-          transaction.statements.any(
-            (s) => s.sql.contains('trust_project_pair'),
-          ),
-          isTrue,
-          reason: 'Each chunk projects the evidence it recorded',
-        );
-      }
+      expect(
+        recorder.transactions
+            .where((t) => t.statements.any((s) => isContactClaim(s.sql)))
+            .map(
+              (t) => t.statements.where((s) => isContactClaim(s.sql)).length,
+            ),
+        everyElement(1),
+        reason: 'Each chunk has a transaction of its own',
+      );
+      expect(
+        recorder.transactions.take(9).map((t) => t.statements.length).toSet(),
+        hasLength(1),
+        reason: 'Every full chunk takes the same number of round trips',
+      );
+      _expectNoTrustWork(recorder);
     });
 
-    test('every chunk is claimed oldest-deadline first and recorded in the '
-        'order it was claimed', () async {
+    test('every chunk is claimed oldest-deadline first, bounded and without '
+        'waiting for held rows', () async {
       final backlog = _Backlog(240);
       final recorder = backlog.recorder();
       final sweep = _sweepOver(
@@ -182,18 +148,10 @@ void main() {
           reason: 'Every chunk claim must keep the deterministic ordering',
         );
       }
-      final chunkOf = {
-        for (var i = 0; i < backlog.issuedRecipients.length; i++)
-          backlog.issuedRecipients[i]: i ~/ 60,
-      };
-      final written = _evidenceOrder(recorder, _recipients(240));
-      expect(written, hasLength(240));
-      final chunks = [for (final r in written) chunkOf[r]!];
-      expect(
-        chunks,
-        [...chunks]..sort(),
-        reason: 'An earlier-claimed chunk is recorded before a later one',
-      );
+      expect(backlog.claimSql, everyElement(matches(RegExp(r'LIMIT\s+\$\d'))));
+      expect(backlog.claimLimits.take(4), everyElement(60));
+      expect(backlog.issued, 240);
+      _expectNoTrustWork(recorder);
     });
 
     test('a run never processes more rows than its row budget; later runs '
@@ -205,19 +163,19 @@ void main() {
         contactResolutionBatchSize: 50,
         contactResolutionRunRowBudget: 120,
       );
-      final all = _recipients(1000);
 
       final first = backlog.recorder();
       await _sweepOver(first, env).runDue();
 
       expect(
-        _evidenceRows(first, all),
+        backlog.issued,
         120,
         reason: 'Budget is a cap: 50 + 50 + 20, not three full chunks',
       );
       expect(backlog.remaining, 880);
       expect(backlog.claimLimits, [50, 50, 20]);
       expectBoundedTransactions(first, minimumCommittedBatches: 3);
+      _expectNoTrustWork(first);
 
       var runs = 1;
       while (backlog.remaining > 0 && runs < 9) {
@@ -255,11 +213,12 @@ void main() {
         50,
       ], reason: 'The first chunk outlives the budget; no second one starts');
       expect(
-        _evidenceRows(recorder, _recipients(1000)),
+        backlog.issued,
         50,
-        reason: 'The chunk in flight is recorded in full',
+        reason: 'The chunk in flight is resolved in full',
       );
       expect(backlog.remaining, 950);
+      _expectNoTrustWork(recorder);
       expectBoundedTransactions(recorder);
     });
 
@@ -284,7 +243,8 @@ void main() {
         await sweep.runDue();
 
         expect(backlog.remaining, 0);
-        expect(_evidenceRows(recorder, _recipients(150)), 150);
+        expect(backlog.issued, 150);
+        _expectNoTrustWork(recorder);
       },
     );
 
@@ -299,10 +259,7 @@ void main() {
       await sweep.runDue();
 
       expect(backlog.claimLimits, hasLength(1));
-      expect(
-        recorder.statements.any((s) => mutatesTable(s.sql, 'trust_evidence')),
-        isFalse,
-      );
+      _expectNoTrustWork(recorder);
     });
   });
 

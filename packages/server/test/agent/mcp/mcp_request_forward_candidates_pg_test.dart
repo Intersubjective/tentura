@@ -12,6 +12,7 @@ import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/domain/entity/agent_auth.dart';
 import 'package:tentura_server/domain/entity/forward_candidate_context.dart';
 import 'package:tentura_server/domain/entity/gql_public/forward_reach_record.dart';
+import 'package:tentura_server/domain/use_case/contact_resolution_sweep_case.dart';
 import 'package:tentura_server/domain/use_case/forward_candidate_context_case.dart';
 import 'package:tentura_server/domain/use_case/forward_candidates_case.dart';
 import 'package:tentura_server/domain/use_case/forward_case.dart';
@@ -19,6 +20,7 @@ import 'package:tentura_server/domain/use_case/user_block_case.dart';
 import 'package:tentura_server/utils/id.dart';
 
 import '../../../tool/mcp_conformance/probe.dart';
+import '../../support/contact_resolution_fixture.dart';
 import '../../support/forward_contact_probe.dart';
 import '../../support/forward_preapproval_pg_fixture.dart';
 import '../budget/agent_budget_pg_fixture.dart' show AgentBudgetPgFixture;
@@ -42,6 +44,9 @@ List<JsonObject> _rows(http.Response response) {
 
 Iterable<Object?> _ids(http.Response response) =>
     _rows(response).map((row) => row['id']);
+
+Iterable<Object?> _candidateIds(JsonObject output) =>
+    jsonRows(output['candidates'] ?? output['items']).map((row) => row['id']);
 
 void _noScores(Object? value) {
   if (value is List<Object?>) {
@@ -506,6 +511,52 @@ VALUES (@other, @peer, 2, 0, 3)
         expect(await outcome(), outcomeNotForMe);
 
         expect(await readings(), removed);
+      },
+    );
+
+    test(
+      'a sender reads the same candidates and forwards whatever the sweep '
+      'recorded after the deadline',
+      () async {
+        final peer = await request.recipient();
+        final fresh = await request.recipient();
+        await request.forward(peer);
+        final db = api.oauth.writer;
+        final edgeId = (await request.edge(peer))['id']! as String;
+        final other = await seedOtherForward(db, edgeId);
+
+        Future<List<JsonObject>> readings() async => [
+          readToolOutput(await preview()),
+          for (final tool in [
+            'tentura_request_forward_tree',
+            'tentura_request_inbound_forwards',
+            'tentura_request_pending_forwards',
+          ])
+            readToolOutput(
+              await readCandidates(tool, {'request_id': request.id}),
+            ),
+        ];
+
+        final unresolved = await readings();
+        expect(_candidateIds(unresolved.first), containsAll([peer, fresh]));
+        expect(jsonRows(unresolved[1]['items']), hasLength(1));
+
+        for (final outcome in [
+          outcomeNoEvidence,
+          outcomeOpenedSilent,
+          outcomePassedOver,
+        ]) {
+          await prepareSweepOutcome(
+            db,
+            edgeId: edgeId,
+            otherBeaconId: other,
+            outcome: outcome,
+          );
+          await getIt<ContactResolutionSweepCase>().runDue();
+          expect((await readContact(db, edgeId)).outcome, outcome);
+
+          expect(await readings(), unresolved, reason: 'outcome $outcome');
+        }
       },
     );
 

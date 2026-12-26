@@ -1,6 +1,7 @@
 import 'package:drift_postgres/drift_postgres.dart';
 import 'package:injectable/injectable.dart';
 
+import 'package:tentura_server/domain/entity/beacon_kind.dart';
 import 'package:tentura_server/domain/entity/contact_outcome.dart';
 import 'package:tentura_server/domain/entity/forward_batch_create_result.dart';
 import 'package:tentura_server/domain/entity/forward_edge_created.dart';
@@ -769,7 +770,7 @@ FROM (SELECT id FROM unnest($1::text[]) WITH ORDINALITY AS t(id, ord) ORDER BY o
       );
 
   @override
-  Future<List<IgnoredContact>> claimIgnoredContacts({int limit = 200}) async {
+  Future<int> resolveDueContacts({required int limit}) async {
     // The claim is a materialized CTE so it runs once. As a FROM subquery a
     // nested loop could rescan it per target row; each rescan's LockRows
     // skips the rows this UPDATE already changed, so LIMIT handed out the
@@ -781,7 +782,7 @@ WITH due AS MATERIALIZED (
   SELECT f.id FROM public.beacon_forward_edge f
   WHERE f.contact_resolved_at IS NULL
     AND f.contact_deadline_at <= now()
-    AND NOT f.contact_sweep_exempt
+    AND public.contact_edge_is_eligible(f)
     AND NOT EXISTS (
       SELECT 1 FROM public.inbox_item i
       WHERE i.user_id = f.recipient_id AND i.beacon_id = f.beacon_id
@@ -791,24 +792,58 @@ WITH due AS MATERIALIZED (
   FOR UPDATE SKIP LOCKED
 )
 UPDATE public.beacon_forward_edge e
-SET contact_outcome = ${ContactOutcome.ignored.code}, contact_resolved_at = now()
+SET contact_outcome = $_deadlineOutcomeSql, contact_resolved_at = now()
 FROM due
 WHERE e.id = due.id
-RETURNING e.id, e.beacon_id, e.sender_id, e.recipient_id
+RETURNING e.id
 ''',
           variables: [Variable<int>(limit)],
         )
         .get();
-    return [
-      for (final r in rows)
-        (
-          edgeId: r.read<String>('id'),
-          beaconId: r.read<String>('beacon_id'),
-          senderId: r.read<String>('sender_id'),
-          recipientId: r.read<String>('recipient_id'),
-        ),
-    ];
+    return rows.length;
   }
+
+  /// The outcome of the unanswered edge `e` as of its deadline, however late
+  /// the sweep runs.
+  ///
+  /// Passed over means: after `e` arrived the recipient first opened another
+  /// item, which somebody else's ordinary forward had brought them by then.
+  /// An item the sender of `e` forwarded to them too never counts.
+  static final _deadlineOutcomeSql =
+      '''
+CASE
+  WHEN EXISTS (
+    SELECT 1 FROM public.beacon_field_seen own
+    WHERE own.user_id = e.recipient_id AND own.beacon_id = e.beacon_id
+      AND (own.opened_at IS NULL OR own.opened_at <= e.contact_deadline_at)
+  ) THEN (
+    SELECT CASE WHEN b.kind = ${BeaconKind.post.value}
+      THEN ${ContactOutcome.noEvidence.code}
+      ELSE ${ContactOutcome.openedAndSilent.code} END
+    FROM public.beacon b WHERE b.id = e.beacon_id
+  )
+  WHEN EXISTS (
+    SELECT 1 FROM public.beacon_field_seen other
+    WHERE other.user_id = e.recipient_id AND other.beacon_id <> e.beacon_id
+      AND other.opened_at > e.created_at
+      AND other.opened_at <= e.contact_deadline_at
+      AND EXISTS (
+        SELECT 1 FROM public.beacon_forward_edge f
+        WHERE f.beacon_id = other.beacon_id
+          AND f.recipient_id = e.recipient_id
+          AND f.sender_id <> e.sender_id
+          AND f.created_at <= other.opened_at
+          AND (f.cancelled_at IS NULL OR f.cancelled_at > other.opened_at)
+          AND public.contact_edge_is_ordinary(f))
+      AND NOT EXISTS (
+        SELECT 1 FROM public.beacon_forward_edge f
+        WHERE f.beacon_id = other.beacon_id
+          AND f.recipient_id = e.recipient_id
+          AND f.sender_id = e.sender_id
+          AND f.created_at <= e.contact_deadline_at)
+  ) THEN ${ContactOutcome.passedOver.code}
+  ELSE ${ContactOutcome.noEvidence.code}
+END''';
 
   @override
   Future<bool> recordCantHelp({

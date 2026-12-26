@@ -31,6 +31,7 @@ import 'package:tentura_server/domain/use_case/task_worker_case.dart';
 import 'package:tentura_server/domain/use_case/user_availability_case.dart';
 import 'package:tentura_server/env.dart';
 
+import '../../support/contact_resolution_fixture.dart';
 import '../../support/open_notification_identity.dart';
 import '../../support/recording_beacon_hierarchy_outbox.dart';
 import '../../support/transaction_statement_recorder.dart';
@@ -355,7 +356,7 @@ void main() {
       final claims = <String>[];
       final recorder = TransactionStatementRecorder(
         select: (sql, arguments) {
-          if (sql.contains('UPDATE public.beacon_forward_edge')) {
+          if (isContactClaim(sql)) {
             claims.add(sql);
           }
           return [];
@@ -374,7 +375,7 @@ void main() {
         images: _FakeImageRepo(),
         digest: _digestCase(_CountingOutbox()),
         outbox: _CountingOutbox(),
-        contactResolutionSweep: ContactResolutionSweepCase(
+        contactResolutionSweep: buildContactResolutionSweep(
           unitOfWork: MutatingUnitOfWork(database),
           forwardEdgeRepository: ForwardEdgeRepository(database),
           trustLedger: TrustLedgerRepository(database),

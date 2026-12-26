@@ -1637,7 +1637,7 @@
     {"category": "tests", "path": "packages/server/test/domain/use_case/closure_acknowledgement_pg_test.dart", "symbol": "closureSaveAcknowledgements", "owner": "X02", "decision": "remove", "hits": 26},
     {"category": "tests", "path": "packages/server/test/domain/use_case/closure_finalize_pg_test.dart", "symbol": "person_capability_event", "owner": "X02", "decision": "remove", "hits": 6},
     {"category": "tests", "path": "packages/server/test/domain/use_case/constellation_field_case_test.dart", "symbol": "primaryNeedSlug", "owner": "X06", "decision": "remove", "hits": 2},
-    {"category": "tests", "path": "packages/server/test/domain/use_case/contact_resolution_pg_test.dart", "symbol": "PersonCapabilityEventRepository", "owner": "X03", "decision": "remove", "hits": 6},
+    {"category": "tests", "path": "packages/server/test/domain/use_case/contact_resolution_pg_test.dart", "symbol": "PersonCapabilityEventRepository", "owner": "X03", "decision": "remove", "hits": 12},
     {"category": "tests", "path": "packages/server/test/domain/use_case/decline_remaining_help_offers_pg_test.dart", "symbol": "PersonCapabilityEventRepository", "owner": "X02", "decision": "remove", "hits": 8},
     {"category": "tests", "path": "packages/server/test/domain/use_case/email_digest_actor_locale_pg_test.dart", "symbol": "InviteSeedPromptRepositoryMock", "owner": "X06", "decision": "remove", "hits": 2},
     {"category": "tests", "path": "packages/server/test/domain/use_case/email_digest_posts_pg_test.dart", "symbol": "InviteSeedPromptRepositoryMock", "owner": "X06", "decision": "remove", "hits": 2},

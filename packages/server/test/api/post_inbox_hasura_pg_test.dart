@@ -8,11 +8,15 @@ import 'package:http/http.dart' as http;
 import 'package:logging/logging.dart';
 import 'package:postgres/postgres.dart';
 import 'package:test/test.dart';
+import 'package:tentura_server/data/repository/forward_edge_repository.dart';
+import 'package:tentura_server/data/repository/mutating_unit_of_work.dart';
+import 'package:tentura_server/data/repository/trust_ledger_repository.dart';
 import 'package:tentura_server/domain/port/invitation_repository_port.dart';
 import 'package:tentura_server/domain/port/user_repository_port.dart';
 import 'package:tentura_server/domain/use_case/auth_case.dart';
 import 'package:tentura_server/env.dart';
 
+import '../support/contact_resolution_fixture.dart';
 import '../support/disposable_pg_target.dart';
 import '../support/forward_contact_probe.dart';
 import '../support/hasura_pg_jwt_keys.dart';
@@ -417,6 +421,86 @@ query {
                 reason: '$user: $query',
               );
             }
+          }
+        }
+      });
+
+      test('everybody reads the same forward and inbox rows whatever the sweep '
+          'recorded after the deadline', () async {
+        final db = openDisposablePgDatabase(target);
+        addTearDown(db.close);
+        final sweep = buildContactResolutionSweep(
+          unitOfWork: MutatingUnitOfWork(db),
+          forwardEdgeRepository: ForwardEdgeRepository(db),
+          trustLedger: TrustLedgerRepository(db),
+          env: target.databaseEnv,
+          logger: Logger('PostInboxHasuraPgTest'),
+        );
+        final other = await seedOtherForward(writer, edgeId);
+        Future<List<Object?>> readings() async => [
+          for (final user in [sender, _member, stranger])
+            await readForwards(user),
+        ];
+        final unresolved = await readings();
+        final own = (unresolved[1]! as Map)['data'] as Map;
+        expect(
+          ((own['beacon_forward_edge'] as List).single as Map).keys,
+          unorderedEquals([...readableEdgeFields, 'blocked_recipient_name']),
+        );
+        expect(own['inbox_item'], [
+          {
+            'user_id': _member,
+            'status': _inboxNeedsMe,
+            'private_note': isA<Object?>(),
+          },
+        ]);
+
+        for (final outcome in [
+          outcomeNoEvidence,
+          outcomeOpenedSilent,
+          outcomePassedOver,
+        ]) {
+          await prepareSweepOutcome(
+            writer,
+            edgeId: edgeId,
+            otherBeaconId: other,
+            outcome: outcome,
+          );
+          await sweep.runDue();
+          expect((await readContact(writer, edgeId)).outcome, outcome);
+
+          expect(await readings(), unresolved, reason: 'outcome $outcome');
+        }
+      });
+
+      test('nobody can query who opened a Request or when, the reader '
+          'included', () async {
+        await seedOpening(
+          writer,
+          userId: _member,
+          beaconId: _request,
+          at: DateTime.now(),
+        );
+        addTearDown(
+          () => writer.execute('DELETE FROM public.beacon_field_seen'),
+        );
+        const timed = '{opened_at: {_is_null: false}}';
+        for (final user in [sender, _member, stranger]) {
+          for (final query in [
+            'query { beacon_field_seen { beacon_id } }',
+            'query { beacon_field_seen { opened_at } }',
+            'query { beacon_field_seen(where: $timed) { user_id } }',
+            'query { beacon_field_seen_aggregate { aggregate { count } } }',
+            'subscription { beacon_field_seen { opened_at } }',
+            'query { beacon { beacon_field_seens { opened_at } } }',
+          ]) {
+            final response = await _graphql(hasura, tokenOf(user), query);
+            expect(response['data'], isNull, reason: '$user: $query');
+            expect(
+              '${(response['errors'] as List).first}',
+              allOf(contains('beacon_field_seen'), contains('not found')),
+              reason: '$user: $query',
+            );
           }
         }
       });

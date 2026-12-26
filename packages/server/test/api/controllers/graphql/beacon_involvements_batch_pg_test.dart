@@ -19,8 +19,10 @@ import 'package:tentura_server/data/database/main_db_pool.dart';
 import 'package:tentura_server/data/database/tentura_db.dart'
     hide isNotNull, isNull;
 import 'package:tentura_server/domain/entity/jwt_entity.dart';
+import 'package:tentura_server/domain/use_case/contact_resolution_sweep_case.dart';
 import 'package:tentura_server/env.dart';
 
+import '../../../support/contact_resolution_fixture.dart';
 import '../../../support/disposable_pg_target.dart';
 import '../../../support/forward_contact_probe.dart';
 import '../../../support/pg_test_public_keys.dart';
@@ -264,6 +266,44 @@ Future<void> main() async {
       await seedContactOutcome(session.writer, edgeId, outcomeNotForMe);
 
       expect(await readings(), removed);
+    });
+
+    test('the sender reads the same involvement whatever the sweep recorded '
+        'after the deadline', () async {
+      final id = _id(7);
+      const edgeId = 'Finbatchswept1';
+      await session.writer.execute(
+        'INSERT INTO public.beacon_forward_edge '
+        '(id, beacon_id, sender_id, recipient_id) '
+        "VALUES ('$edgeId', '$id', '$_author', '$_dave')",
+      );
+      final other = await seedOtherForward(session.writer, edgeId);
+      Future<List<Object?>> readings() async => [
+        await single(id),
+        await batch([id]),
+      ];
+      final unresolved = await readings();
+      expect(
+        ((unresolved.first! as Map)['myForwardedRecipients'] as List).single,
+        allOf(containsPair('recipientId', _dave), containsPair('readAt', null)),
+      );
+
+      for (final outcome in [
+        outcomeNoEvidence,
+        outcomeOpenedSilent,
+        outcomePassedOver,
+      ]) {
+        await prepareSweepOutcome(
+          session.writer,
+          edgeId: edgeId,
+          otherBeaconId: other,
+          outcome: outcome,
+        );
+        await getIt<ContactResolutionSweepCase>().runDue();
+        expect((await readContact(session.writer, edgeId)).outcome, outcome);
+
+        expect(await readings(), unresolved, reason: 'outcome $outcome');
+      }
     });
 
     test(

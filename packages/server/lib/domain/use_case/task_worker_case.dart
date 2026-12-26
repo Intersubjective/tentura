@@ -278,7 +278,7 @@ final class TaskWorkerCase extends UseCaseBase {
       const Duration(hours: 1),
       (now) => _closureDraftReminderSweep?.runDue(now: now),
     ),
-    // Noisy contact: forwards unanswered past their deadline.
+    // Forwards unanswered past their deadline.
     _Job(
       env.contactResolutionSweepInterval,
       (_) => _contactResolutionSweep?.runDue(),

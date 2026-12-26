@@ -15,10 +15,10 @@ import 'package:tentura_server/data/repository/trust_publish_repository.dart';
 import 'package:tentura_server/domain/attention/attention_undo_models.dart';
 import 'package:tentura_server/domain/port/trust_publish_port.dart';
 import 'package:tentura_server/domain/use_case/beacon_lifecycle_effects_case.dart';
-import 'package:tentura_server/domain/use_case/contact_resolution_sweep_case.dart';
 import 'package:tentura_server/domain/use_case/transactional_attention_case.dart';
 import 'package:tentura_server/env.dart';
 
+import 'contact_resolution_fixture.dart';
 import 'transaction_statement_recorder.dart';
 import 'user_erasure_test_stack.dart';
 
@@ -238,7 +238,7 @@ WHERE starts_with(id, @prefix)
 ''',
           {'prefix': prefix},
         );
-        final sweep = ContactResolutionSweepCase(
+        final sweep = buildContactResolutionSweep(
           unitOfWork: MutatingUnitOfWork(database),
           forwardEdgeRepository: ForwardEdgeRepository(database),
           trustLedger: TrustLedgerRepository(database),
@@ -249,12 +249,13 @@ WHERE starts_with(id, @prefix)
         await sweep.runDue();
         check(
           (await writer.execute(
-            Sql.named('SELECT count(*) FROM public.trust_evidence '
-                'WHERE starts_with(source_key, @source)'),
-            parameters: {'source': 'contact:${prefix}forward'},
+            Sql.named('SELECT count(*) FROM public.beacon_forward_edge '
+                'WHERE starts_with(id, @prefix) AND contact_outcome = 8 '
+                'AND contact_resolved_at IS NOT NULL'),
+            parameters: {'prefix': '${prefix}forward'},
           )).single.single,
           rows,
-          reason: 'All fixture contacts must produce committed evidence',
+          reason: 'All fixture contacts must be classified and committed',
         );
       default:
         fail('Unknown lane-hold workload: $path');

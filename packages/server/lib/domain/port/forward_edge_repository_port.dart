@@ -140,12 +140,13 @@ abstract class ForwardEdgeRepositoryPort {
     required int withinDays,
   });
 
-  /// Claims (`FOR UPDATE SKIP LOCKED`) up to [limit] tracked contacts whose
-  /// deadline has passed and resolves them as `ContactOutcome.ignored`.
-  /// Watching recipients stay neutral and are not claimed, and neither are
-  /// `contact_sweep_exempt` edges (warm bud invites). Runs inside the
-  /// caller's transaction.
-  Future<List<IgnoredContact>> claimIgnoredContacts({int limit = 200});
+  /// Claims (`FOR UPDATE SKIP LOCKED`) up to [limit] unanswered ordinary
+  /// forwards whose deadline has passed, oldest deadline first, and resolves
+  /// each as `openedAndSilent`, `passedOver` or `noEvidence`, judged as of
+  /// that deadline. Author invitations and forwards the recipient is Watching
+  /// are not claimed. Runs inside the caller's transaction and returns how
+  /// many contacts it resolved.
+  Future<int> resolveDueContacts({required int limit});
 
   /// Records `ContactOutcome.cantHelp` on every ordinary forward of [beaconId]
   /// to [recipientId], over any earlier outcome but engaged. Call it BEFORE
@@ -158,11 +159,3 @@ abstract class ForwardEdgeRepositoryPort {
     required String recipientId,
   });
 }
-
-/// A forward-edge contact the deadline sweep resolved as ignored.
-typedef IgnoredContact = ({
-  String edgeId,
-  String beaconId,
-  String senderId,
-  String recipientId,
-});

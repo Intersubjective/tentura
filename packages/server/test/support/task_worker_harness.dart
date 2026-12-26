@@ -58,6 +58,7 @@ import 'package:tentura_server/domain/use_case/user_availability_case.dart';
 import 'package:tentura_server/env.dart';
 
 import 'beacon_lifecycle_effects_test_support.dart';
+import 'contact_resolution_fixture.dart';
 import 'fake_beacon_access_guard.dart';
 import 'fake_beacon_child_create_port.dart';
 import 'fake_beacon_hierarchy_repository.dart';
@@ -322,7 +323,7 @@ final class TaskWorkerHarness {
       logger: logger,
     );
     closureSweeps = _Reminders(log, 'closedRequestAutoArchive');
-    contactResolutionSweep = ContactResolutionSweepCase(
+    contactResolutionSweep = buildContactResolutionSweep(
       unitOfWork: uow,
       forwardEdgeRepository: _ForwardEdges(log, 'contactResolution'),
       trustLedger: _Ledger(log, unexpected('ledger')),

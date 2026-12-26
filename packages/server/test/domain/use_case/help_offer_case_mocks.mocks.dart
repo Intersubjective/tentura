@@ -1940,45 +1940,12 @@ class MockForwardEdgeRepositoryPort extends _i1.Mock
           as _i3.Future<Set<String>>);
 
   @override
-  _i3.Future<
-    List<
-      ({String beaconId, String edgeId, String recipientId, String senderId})
-    >
-  >
-  claimIgnoredContacts({int? limit = 200}) =>
+  _i3.Future<int> resolveDueContacts({required int? limit}) =>
       (super.noSuchMethod(
-            Invocation.method(#claimIgnoredContacts, [], {#limit: limit}),
-            returnValue:
-                _i3.Future<
-                  List<
-                    ({
-                      String beaconId,
-                      String edgeId,
-                      String recipientId,
-                      String senderId,
-                    })
-                  >
-                >.value(
-                  <
-                    ({
-                      String beaconId,
-                      String edgeId,
-                      String recipientId,
-                      String senderId,
-                    })
-                  >[],
-                ),
+            Invocation.method(#resolveDueContacts, [], {#limit: limit}),
+            returnValue: _i3.Future<int>.value(0),
           )
-          as _i3.Future<
-            List<
-              ({
-                String beaconId,
-                String edgeId,
-                String recipientId,
-                String senderId,
-              })
-            >
-          >);
+          as _i3.Future<int>);
 
   @override
   _i3.Future<bool> recordCantHelp({
