@@ -187,6 +187,55 @@ void main() {
     },
   );
 
+  testWidgets('gives up copy, never the action, in a small slot (#1597)', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(375, 667);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    Future<void> pump(double? slot) => _pump(
+      tester,
+      Align(
+        alignment: Alignment.topCenter,
+        child: SizedBox(
+          height: slot,
+          child: TenturaEmptyState(
+            slotHeight: slot,
+            icon: Icons.people_outline,
+            title: 'No people yet',
+            body: 'Invite someone you trust to join your network.',
+            actionLabel: 'Add person',
+            onAction: () {},
+          ),
+        ),
+      ),
+    );
+    final heading = find.byKey(TenturaEmptyState.titleKey);
+    final body = find.byKey(TenturaEmptyState.bodyKey);
+    final action = find.byKey(TenturaEmptyState.actionKey);
+
+    await pump(null);
+    expect(heading, findsOneWidget);
+    expect(body, findsOneWidget);
+    final content = tester
+        .getRect(find.byIcon(Icons.people_outline))
+        .expandToInclude(tester.getRect(action));
+    expect(
+      content.center.dy,
+      moreOrLessEquals(667 / 2, epsilon: 2),
+      reason: 'a whole screen centres its empty state',
+    );
+
+    await pump(200);
+    expect(heading, findsOneWidget);
+    expect(body, findsNothing);
+    expect(tester.getRect(action).bottom, lessThanOrEqualTo(200));
+
+    await pump(90);
+    expect(heading, findsNothing);
+    expect(tester.getRect(action).bottom, lessThanOrEqualTo(90));
+  });
+
   testWidgets('keeps a readable measure on wide screens', (tester) async {
     tester.view.physicalSize = const Size(1440, 900);
     tester.view.devicePixelRatio = 1;
