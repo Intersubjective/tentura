@@ -392,7 +392,6 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
                   spacing: tt.rowGap,
                   children: [
                     ActionChip(
-                      avatar: const Icon(Icons.add),
                       label: Text(l10n.peopleTagsNewTag),
                       onPressed:
                           canEdit &&

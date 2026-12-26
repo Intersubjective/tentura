@@ -144,7 +144,6 @@ class _AddToTagSheetState extends State<_AddToTagSheet> {
                 ),
               ),
             ListTile(
-              leading: const Icon(Icons.add),
               title: Text(l10n.peopleTagsNewTag),
               onTap: _newTag,
             ),
