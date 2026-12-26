@@ -5,6 +5,7 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/profile_view/ui/bloc/profile_statements_cubit.dart';
 import 'package:tentura/features/profile_view/ui/widget/profile_statements_sliver.dart';
+import 'package:tentura/features/profile_view/ui/widget/write_statement_action.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 
 import '../bloc/profile_cubit.dart';
@@ -111,7 +112,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   if (context.read<ProfileStatementsCubit?>() != null)
                     ProfileStatementsSliver(
                       viewerId: profile.id,
-                      action: widget.statementsAction,
+                      actions: [
+                        ?widget.statementsAction,
+                        const WriteStatementAction(),
+                      ],
                       detailAction: widget.statementDetailAction,
                     ),
                 ],

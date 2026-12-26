@@ -82,7 +82,7 @@ List<String> _drawnParts(WidgetTester tester) =>
     );
 
 /// What Alex's profile draws when nobody has written a statement: the page
-/// as it was before statements existed.
+/// as it was before statements existed, and the action that writes one.
 const _profileWithoutStatements = [
   'AS',
   'Alex Stone',
@@ -90,6 +90,7 @@ const _profileWithoutStatements = [
   '<card>',
   'You trust them',
   'You see each other',
+  'Write about Alex Stone',
   '<card>',
   'Your private tags',
   'Only you see these',

@@ -18,7 +18,7 @@ import 'statement_detail_sheet.dart';
 class ProfileStatementsSliver extends StatelessWidget {
   const ProfileStatementsSliver({
     required this.viewerId,
-    this.action,
+    this.actions = const [],
     this.detailAction,
     super.key,
   });
@@ -26,7 +26,7 @@ class ProfileStatementsSliver extends StatelessWidget {
   final String viewerId;
 
   /// Shown once below the statements, also when there are none.
-  final Widget? action;
+  final List<Widget> actions;
 
   /// Shown in the detail of a statement.
   final Widget? detailAction;
@@ -71,7 +71,7 @@ class ProfileStatementsSliver extends StatelessWidget {
               ),
             );
           }
-          if (action case final extra?) sections.add(extra);
+          sections.addAll(actions);
           if (sections.isEmpty) {
             return const SliverToBoxAdapter(child: SizedBox.shrink());
           }

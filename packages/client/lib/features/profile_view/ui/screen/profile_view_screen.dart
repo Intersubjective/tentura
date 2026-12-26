@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
@@ -18,6 +19,7 @@ import '../widget/profile_shared_beacons_sliver.dart';
 import '../widget/profile_statements_sliver.dart';
 import '../widget/profile_view_app_bar.dart';
 import '../widget/profile_view_body.dart';
+import '../widget/write_statement_action.dart';
 
 @RoutePage()
 class ProfileViewScreen extends StatefulWidget implements AutoRouteWrapper {
@@ -172,7 +174,19 @@ class _ProfileViewScreenState extends State<ProfileViewScreen> {
               ),
               ProfileStatementsSliver(
                 viewerId: context.read<ProfileCubit>().state.profile.id,
-                action: widget.statementsAction,
+                actions: [
+                  ?widget.statementsAction,
+                  BlocSelector<ProfileViewCubit, ProfileViewState, Profile>(
+                    selector: (state) => state.profile,
+                    builder: (context, profile) => WriteStatementAction(
+                      subject:
+                          profile.id ==
+                              context.read<ProfileCubit>().state.profile.id
+                          ? null
+                          : profile,
+                    ),
+                  ),
+                ],
                 detailAction: widget.statementDetailAction,
               ),
               const ProfileSharedBeaconsSliver(),

@@ -1010,13 +1010,13 @@ void main() {
       });
     }
 
-    statementTest('left empty add no authoring controls anywhere', (
+    statementTest('left empty add no management controls anywhere', (
       tester,
       app,
     ) async {
-      final authoring = find.textContaining(
+      final management = find.textContaining(
         RegExp(
-          'write about|add a statement|manage statements|withdraw|remove',
+          'manage statements|withdraw|remove',
           caseSensitive: false,
         ),
         findRichText: true,
@@ -1027,12 +1027,12 @@ void main() {
       ]) {
         await open(tester, app, rows);
         expect(findWords(words), findsOneWidget);
-        expect(authoring, findsNothing);
+        expect(management, findsNothing);
         // The own profile's 'Edit profile' is a different, kept control.
         expect(find.text('Edit'), findsNothing);
 
         await _openDetail(tester, app, words);
-        expect(_onTop(authoring), findsNothing);
+        expect(_onTop(management), findsNothing);
         expect(_onTop(find.text('Edit')), findsNothing);
         await _closeAll(tester, app);
       }
