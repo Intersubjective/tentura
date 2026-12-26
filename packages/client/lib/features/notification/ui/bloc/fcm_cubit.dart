@@ -1,14 +1,17 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
+import 'package:get_it/get_it.dart';
 import 'package:injectable/injectable.dart';
 
 import 'package:tentura/app/platform/platform_info.dart';
 import 'package:tentura/features/auth/domain/use_case/auth_case.dart';
 
+import '../../domain/entity/notification_browser.dart';
 import '../../domain/entity/notification_permissions.dart';
 import '../../domain/exception.dart';
 import '../../domain/use_case/fcm_case.dart';
+import '../../domain/use_case/notification_offer_case.dart';
 import '../../fcm_debug_log.dart';
 import 'fcm_state.dart';
 
@@ -57,6 +60,9 @@ class FcmCubit extends Cubit<FcmState> with WidgetsBindingObserver {
   final FcmCase _fcmCase;
 
   final AuthCase _authCase;
+
+  /// Fixed for the life of the page, so not part of the state.
+  NotificationBrowser get browser => _fcmCase.browser;
 
   late final StreamSubscription<String> _tokenRefreshSubscription;
 
@@ -149,10 +155,14 @@ class FcmCubit extends Cubit<FcmState> with WidgetsBindingObserver {
     final NotificationPermissions permissions;
     final NotificationPermissionStatus status;
     try {
-      await _fcmCase.setPushEnabled(true);
+      // Both start before the first await: the prompt must stay inside the
+      // tap, and the consent write goes first because Firebase reads it.
+      final enabling = _fcmCase.setPushEnabled(true);
+      final request = _fcmCase.requestPermissionInGesture()..ignore();
+      await enabling;
       if (isClosed) return;
       emit(state.copyWith(pushEnabled: true));
-      permissions = await _fcmCase.requestPermission();
+      permissions = await request;
       status = permissions.authorized
           ? NotificationPermissionStatus.granted
           : await _fcmCase.permissionStatus();
@@ -189,10 +199,15 @@ class FcmCubit extends Cubit<FcmState> with WidgetsBindingObserver {
     }
   }
 
-  /// "Not now" on the in-app prompt; remembered on this device.
+  /// "Not now" on the in-app prompt; remembered on this device, and pauses
+  /// the account's offers.
   Future<void> dismissPermissionPrompt() async {
+    final accountId = _activeAccountId;
     emit(state.copyWith(permissionPromptDismissed: true));
     await _fcmCase.dismissPermissionPrompt();
+    if (accountId.isNotEmpty && GetIt.I.isRegistered<NotificationOfferCase>()) {
+      await GetIt.I<NotificationOfferCase>().snooze(accountId: accountId);
+    }
   }
 
   @override

@@ -17,10 +17,9 @@ abstract class FcmState extends StateBase with _$FcmState {
     @Default(NotificationPermissions()) NotificationPermissions permissions,
     @Default(StateIsSuccess()) StateStatus status,
 
-    /// Read without prompting. Stays [NotificationPermissionStatus.unsupported]
-    /// until known, so nothing is offered before the first read.
-    @Default(NotificationPermissionStatus.unsupported)
-    NotificationPermissionStatus permissionStatus,
+    /// Read without prompting. Null until the first read, so nothing is
+    /// offered or explained before it.
+    NotificationPermissionStatus? permissionStatus,
 
     /// The person closed the in-app prompt on this device.
     @Default(false) bool permissionPromptDismissed,

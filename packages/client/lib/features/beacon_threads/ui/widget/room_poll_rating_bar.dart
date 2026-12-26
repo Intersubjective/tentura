@@ -6,39 +6,66 @@ import 'package:tentura/domain/entity/room_poll_data.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/one_node_button.dart';
 
-/// Shared range-poll scale for editing and results. Neither LinearPiActive
-/// (indeterminate progress) nor the responsibility-line segment chips support
-/// fractional results and separate actions on the same scale.
+/// The bar of a poll option. [RoomPollRatingBar.editable] is the range poll's
+/// scale of numbered segments, each a separate action, which no progress
+/// indicator offers. [RoomPollRatingBar.result] is the result bar of every poll
+/// type, growing from empty when it first appears.
 class RoomPollRatingBar extends StatelessWidget {
   const RoomPollRatingBar.editable({
     required this.variant,
     required this.selected,
     required ValueChanged<int?> this._onChanged,
     super.key,
-  }) : _average = null,
-       _ownScore = null;
+  }) : _fraction = 0,
+       _isOwn = false;
 
   const RoomPollRatingBar.result({
-    required this.variant,
-    required this._average,
-    required this._ownScore,
+    required this._fraction,
+    required this._isOwn,
     super.key,
   }) : _onChanged = null,
+       variant = '',
        selected = null;
+
+  static const _kResultBarHeight = 6.0;
 
   final String variant;
   final int? selected;
-  final double? _average;
-  final int? _ownScore;
+  final double _fraction;
+  final bool _isOwn;
   final ValueChanged<int?>? _onChanged;
 
   @override
-  Widget build(BuildContext context) {
-    final l10n = L10n.of(context)!;
+  Widget build(BuildContext context) => switch (_onChanged) {
+    final change? => _buildScale(context, change),
+    null => _buildResult(context),
+  };
+
+  Widget _buildResult(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(
+        begin: MediaQuery.disableAnimationsOf(context) ? _fraction : 0,
+        end: _fraction,
+      ),
+      duration: Durations.medium2,
+      curve: Curves.easeOut,
+      builder: (context, value, _) => LinearProgressIndicator(
+        value: value,
+        minHeight: _kResultBarHeight,
+        borderRadius: BorderRadius.circular(TenturaRadii.accentBar),
+        backgroundColor: colors.surfaceContainerHighest,
+        color: _isOwn ? colors.primary : colors.secondary,
+      ),
+    );
+  }
+
+  Widget _buildScale(BuildContext context, ValueChanged<int?> change) {
+    final l10n = L10n.of(context)!;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final tokens = context.tt;
-    final change = _onChanged;
-    final fill = _average ?? selected?.toDouble() ?? 0;
+    final fill = selected ?? 0;
 
     final track = Row(
       children: [
@@ -49,6 +76,7 @@ class RoomPollRatingBar extends StatelessWidget {
                 final paint = Center(
                   child: Container(
                     height: tokens.iconSize,
+                    alignment: Alignment.center,
                     foregroundDecoration: value == pollRatingMax
                         ? null
                         : BoxDecoration(
@@ -56,33 +84,19 @@ class RoomPollRatingBar extends StatelessWidget {
                               end: BorderSide(color: colors.outlineVariant),
                             ),
                           ),
-                    color: colors.surfaceContainerHighest,
-                    child: Stack(
-                      alignment: AlignmentDirectional.centerStart,
-                      fit: StackFit.expand,
-                      children: [
-                        FractionallySizedBox(
-                          alignment: AlignmentDirectional.centerStart,
-                          widthFactor: (fill - (value - 1)).clamp(0.0, 1.0),
-                          child: ColoredBox(color: colors.primary),
-                        ),
-                        if (_ownScore == value)
-                          Center(
-                            child: Container(
-                              width: tokens.iconTextGap,
-                              height: tokens.iconTextGap,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: colors.surface,
-                                border: Border.all(color: colors.onSurface),
-                              ),
-                            ),
-                          ),
-                      ],
+                    color: value <= fill
+                        ? colors.primary
+                        : colors.surfaceContainerHighest,
+                    child: Text(
+                      '$value',
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: value <= fill
+                            ? colors.onPrimary
+                            : colors.onSurface,
+                      ),
                     ),
                   ),
                 );
-                if (change == null) return paint;
                 void tap() => change(selected == value ? null : value);
                 return OneNodeButton(
                   enabled: true,
@@ -106,7 +120,6 @@ class RoomPollRatingBar extends StatelessWidget {
       ],
     );
 
-    if (change == null) return SizedBox(height: tokens.iconSize, child: track);
     // Unlike Slider, these nodes only cover the bar, not the composer on web.
     // A horizontal recognizer lets the room's vertical scroll win its axis.
     // The bar is not an outside tap that should dismiss the composer keyboard.

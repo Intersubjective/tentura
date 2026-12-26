@@ -44,6 +44,7 @@ import 'package:tentura/ui/widget/focus_flash_highlight.dart';
 import 'package:tentura/ui/widget/offer_accepted_event_subcard.dart';
 import 'package:tentura/ui/widget/self_aware_profile_avatar.dart';
 import 'package:tentura/ui/widget/self_user_highlight.dart';
+import 'package:tentura/features/notification/ui/report_notification_moment.dart';
 
 /// PageStorage / ExpansionTile id for the People-tab Forwards fold (exclusive by userId).
 const _forwardsFoldId = 'forwards';
@@ -1116,6 +1117,7 @@ class _ForwardNowActionState extends State<_ForwardNowAction> {
     setState(() => _sending = true);
     try {
       await GetIt.I<ForwardCase>().forwardOfferedRequest(widget.offer);
+      reportNotificationMoment(NotificationOfferTrigger.requestShared);
     } on Exception catch (error, stackTrace) {
       if (mounted) {
         showSnackBar(

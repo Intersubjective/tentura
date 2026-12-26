@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_body.dart';
+import 'package:tentura/features/graph/ui/widget/graph_person_context_panel.dart';
 import 'package:tentura/features/settings/ui/bloc/settings_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
@@ -118,6 +119,43 @@ void main() {
         await tester.sendKeyEvent(LogicalKeyboardKey.tab);
         await tester.pump();
         expectFieldFocus(tester, create);
+      },
+    );
+  }
+
+  for (final (size, locale) in const [
+    (Size(375, 667), kLocalePreferenceRu),
+    (_wide, kLocalePreferenceEn),
+  ]) {
+    testWidgets(
+      'Escape on the root scope closes the person panel without moving the '
+      'camera after reload at $size $locale',
+      (tester) async {
+        final person = await _reload(tester, size, locale);
+        final field = readConstellationCubit(tester);
+        final marker = find.byKey(TestIds.key(TestIds.graphNode(person)));
+        expect(marker.hitTestable(), findsOneWidget);
+        await tester.tap(marker);
+        await pumpSettleBounded(tester);
+        final panel = find.byType(GraphPersonContextPanel);
+        expect(panel, findsOneWidget);
+        FocusManager.instance.rootScope.requestScopeFocus();
+        await tester.pump();
+        expect(
+          FocusManager.instance.primaryFocus,
+          FocusManager.instance.rootScope,
+        );
+        final graph = field.graphController;
+        final translation = graph.sceneToViewportLocal(Offset.zero);
+        final scale = graph.cameraScale;
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await pumpSettleBounded(tester);
+
+        expect(panel, findsNothing);
+        expect(field.state.selectedPersonId, isNull);
+        expect(graph.sceneToViewportLocal(Offset.zero), translation);
+        expect(graph.cameraScale, scale);
       },
     );
   }

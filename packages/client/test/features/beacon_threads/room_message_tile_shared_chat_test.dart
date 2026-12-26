@@ -166,6 +166,65 @@ void main() {
     );
   }
 
+  testWidgets(
+    'RU phone: the 48 dp author avatar target leaves the 40 dp circle, the '
+    'bubbles and their text where they were',
+    (tester) async {
+      await _pumpChat(
+        tester,
+        [
+          _message('earlier'),
+          _message('last', at: _noon.add(const Duration(minutes: 2))),
+        ],
+        size: const Size(375, 667),
+        locale: const Locale('ru'),
+      );
+      final tt = tester.element(messageTile('last')).tt;
+      final avatar = find.descendant(
+        of: messageTile('last'),
+        matching: find.byType(TenturaAvatar),
+      );
+      expect(
+        find.descendant(
+          of: messageTile('earlier'),
+          matching: find.byType(TenturaAvatar),
+        ),
+        findsNothing,
+      );
+      final face = tester.getRect(
+        find.descendant(of: avatar, matching: find.byType(ClipOval)),
+      );
+      final tileLeft = tester.getRect(messageTile('last')).left;
+      expect(face.size, const Size.square(40));
+      expect(face.left - tileLeft, tt.screenHPadding);
+
+      final textInsets = <double>[];
+      for (final id in ['earlier', 'last']) {
+        final bubble = tester.getRect(messageBubble(id));
+        expect(
+          bubble.left - tester.getRect(messageTile(id)).left,
+          tt.screenHPadding + tt.avatarGutter,
+          reason: id,
+        );
+        textInsets.add(
+          tester.getRect(_body(id, 'Reply $id')).left - bubble.left,
+        );
+      }
+      expect(textInsets.first, textInsets.last);
+
+      // The circle did not move, yet the target reaches past it.
+      final avatarTarget = tester.renderObject(avatar);
+      final hit = tester.hitTestOnBinding(
+        face.center - const Offset(kMinInteractiveDimension / 2 - 1, 0),
+      );
+      expect(
+        hit.path.map((entry) => entry.target),
+        contains(avatarTarget),
+        reason: 'a touch 1 dp inside the 48 dp box reaches the avatar',
+      );
+    },
+  );
+
   testWidgets('Nearby messages group only across the same author and day', (
     tester,
   ) async {

@@ -4178,6 +4178,226 @@
         "operation_in_progress",
         "post_unavailable"
       ]
+    },
+    "tentura_statements_own": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": []
+    },
+    "tentura_statement_shared_requests": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": []
+    },
+    "tentura_person_statements": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": []
+    },
+    "tentura_statement_reviews": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": [
+        "not_found"
+      ]
+    },
+    "tentura_statement_response": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": [
+        "not_found"
+      ]
+    },
+    "tentura_feedback_prompt": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": [
+        "not_found"
+      ]
+    },
+    "tentura_statement_edit": {
+      "kind": "outward",
+      "scopes": [
+        "people.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay",
+        "confirmation",
+        "outward_budget",
+        "outward_text"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "confirmation_required",
+        "confirmation_refused",
+        "rate_limited",
+        "not_found",
+        "conflict"
+      ]
+    },
+    "tentura_statement_remove": {
+      "kind": "destructive",
+      "scopes": [
+        "people.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay",
+        "confirmation",
+        "outward_budget",
+        "outward_text"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "confirmation_required",
+        "confirmation_refused",
+        "rate_limited",
+        "not_found"
+      ]
+    },
+    "tentura_statement_report": {
+      "kind": "outward",
+      "scopes": [
+        "people.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay",
+        "confirmation",
+        "outward_budget",
+        "outward_text"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "confirmation_required",
+        "confirmation_refused",
+        "rate_limited",
+        "not_found"
+      ]
+    },
+    "tentura_statement_submit": {
+      "kind": "outward",
+      "scopes": [
+        "people.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay",
+        "confirmation",
+        "outward_budget",
+        "outward_text"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "confirmation_required",
+        "confirmation_refused",
+        "rate_limited",
+        "not_found"
+      ]
+    },
+    "tentura_statement_withdraw": {
+      "kind": "destructive",
+      "scopes": [
+        "people.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay",
+        "confirmation",
+        "outward_budget",
+        "outward_text"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "confirmation_required",
+        "confirmation_refused",
+        "rate_limited",
+        "not_found"
+      ]
+    },
+    "tentura_feedback_prompt_later": {
+      "kind": "private",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "stale_fence",
+        "not_found"
+      ]
+    },
+    "tentura_feedback_prompt_dismiss": {
+      "kind": "private",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "stale_fence",
+        "not_found"
+      ]
+    },
+    "tentura_feedback_prompt_undo": {
+      "kind": "private",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "stale_fence",
+        "not_found"
+      ]
     }
   },
   "rows": [
@@ -12414,6 +12634,450 @@
       "flags": {
         "AGENT_API_ENABLED": true
       }
+    },
+    {
+      "id": "gql.StatementOwnList",
+      "action": "Statement Own List (query, statements)",
+      "surface": "GraphQL",
+      "operation": "StatementOwnList",
+      "uiEntry": "none yet: the client Activity and profile screens for statements are not built",
+      "transport": "GraphQL POST /api/v2/graphql (Tentura V2)",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_statement.dart#QueryStatement.ownList; MCP tentura_statements_own (packages/server/lib/api/controllers/mcp/mcp_statements.dart#mcpStatements)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "arguments of query statementOwnList in the V2 schema; tools/list inputSchema of tentura_statements_own",
+      "outputSchema": "result type of statementOwnList in the V2 schema; tools/list outputSchema of tentura_statements_own",
+      "tools": [
+        "tentura_statements_own"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/statement_search/m01_consent_tools_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
+    },
+    {
+      "id": "gql.StatementSharedRequests",
+      "action": "Statement Shared Requests (query, statements)",
+      "surface": "GraphQL",
+      "operation": "StatementSharedRequests",
+      "uiEntry": "none yet: the client Activity and profile screens for statements are not built",
+      "transport": "GraphQL POST /api/v2/graphql (Tentura V2)",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_statement.dart#QueryStatement.sharedRequests; MCP tentura_statement_shared_requests (packages/server/lib/api/controllers/mcp/mcp_statements.dart#mcpStatements)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "arguments of query statementSharedRequests in the V2 schema; tools/list inputSchema of tentura_statement_shared_requests",
+      "outputSchema": "result type of statementSharedRequests in the V2 schema; tools/list outputSchema of tentura_statement_shared_requests",
+      "tools": [
+        "tentura_statement_shared_requests"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/statement_search/m01_consent_tools_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
+    },
+    {
+      "id": "gql.StatementReviewList",
+      "action": "Statement Review List (query, statements)",
+      "surface": "GraphQL",
+      "operation": "StatementReviewList",
+      "uiEntry": "none yet: the client Activity and profile screens for statements are not built",
+      "transport": "GraphQL POST /api/v2/graphql (Tentura V2)",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_statement.dart#QueryStatement.reviewList; MCP tentura_statement_reviews (packages/server/lib/api/controllers/mcp/mcp_statements.dart#mcpStatements)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "arguments of query statementReviewList in the V2 schema; tools/list inputSchema of tentura_statement_reviews",
+      "outputSchema": "result type of statementReviewList in the V2 schema; tools/list outputSchema of tentura_statement_reviews",
+      "tools": [
+        "tentura_statement_reviews"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/statement_search/m01_consent_tools_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
+    },
+    {
+      "id": "gql.StatementReviewDetail",
+      "action": "Statement Review Detail (query, statements)",
+      "surface": "GraphQL",
+      "operation": "StatementReviewDetail",
+      "uiEntry": "none yet: the client Activity and profile screens for statements are not built",
+      "transport": "GraphQL POST /api/v2/graphql (Tentura V2)",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_statement.dart#QueryStatement.reviewDetail; MCP tentura_statement_reviews (packages/server/lib/api/controllers/mcp/mcp_statements.dart#mcpStatements)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "arguments of query statementReviewDetail in the V2 schema; tools/list inputSchema of tentura_statement_reviews",
+      "outputSchema": "result type of statementReviewDetail in the V2 schema; tools/list outputSchema of tentura_statement_reviews",
+      "tools": [
+        "tentura_statement_reviews"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/statement_search/m01_consent_tools_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
+    },
+    {
+      "id": "gql.StatementResponseDetail",
+      "action": "Statement Response Detail (query, statements)",
+      "surface": "GraphQL",
+      "operation": "StatementResponseDetail",
+      "uiEntry": "none yet: the client Activity and profile screens for statements are not built",
+      "transport": "GraphQL POST /api/v2/graphql (Tentura V2)",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_statement.dart#QueryStatement.responseDetail; MCP tentura_statement_response (packages/server/lib/api/controllers/mcp/mcp_statements.dart#mcpStatements)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "arguments of query statementResponseDetail in the V2 schema; tools/list inputSchema of tentura_statement_response",
+      "outputSchema": "result type of statementResponseDetail in the V2 schema; tools/list outputSchema of tentura_statement_response",
+      "tools": [
+        "tentura_statement_response"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/statement_search/m01_consent_tools_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
+    },
+    {
+      "id": "gql.StatementProfileList",
+      "action": "Statement Profile List (query, statements)",
+      "surface": "GraphQL",
+      "operation": "StatementProfileList",
+      "uiEntry": "none yet: the client Activity and profile screens for statements are not built",
+      "transport": "GraphQL POST /api/v2/graphql (Tentura V2)",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_statement.dart#QueryStatement.profileList; MCP tentura_person_statements (packages/server/lib/api/controllers/mcp/mcp_statements.dart#mcpStatements)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "arguments of query statementProfileList in the V2 schema; tools/list inputSchema of tentura_person_statements",
+      "outputSchema": "result type of statementProfileList in the V2 schema; tools/list outputSchema of tentura_person_statements",
+      "tools": [
+        "tentura_person_statements"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/statement_search/m01_consent_tools_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
+    },
+    {
+      "id": "gql.StatementProfileDetail",
+      "action": "Statement Profile Detail (query, statements)",
+      "surface": "GraphQL",
+      "operation": "StatementProfileDetail",
+      "uiEntry": "none yet: the client Activity and profile screens for statements are not built",
+      "transport": "GraphQL POST /api/v2/graphql (Tentura V2)",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_statement.dart#QueryStatement.profileDetail; MCP tentura_person_statements (packages/server/lib/api/controllers/mcp/mcp_statements.dart#mcpStatements)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "arguments of query statementProfileDetail in the V2 schema; tools/list inputSchema of tentura_person_statements",
+      "outputSchema": "result type of statementProfileDetail in the V2 schema; tools/list outputSchema of tentura_person_statements",
+      "tools": [
+        "tentura_person_statements"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/statement_search/m01_consent_tools_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
+    },
+    {
+      "id": "gql.StatementSubmit",
+      "action": "Statement Submit (mutation, statements)",
+      "surface": "GraphQL",
+      "operation": "StatementSubmit",
+      "uiEntry": "none yet: the client Activity and profile screens for statements are not built",
+      "transport": "GraphQL POST /api/v2/graphql (Tentura V2)",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_statement.dart#MutationStatement.submit; MCP tentura_statement_submit (packages/server/lib/api/controllers/mcp/mcp_statements.dart#mcpStatements)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope people.write",
+      "inputSchema": "arguments of mutation statementSubmit in the V2 schema; tools/list inputSchema of tentura_statement_submit",
+      "outputSchema": "result type of statementSubmit in the V2 schema; tools/list outputSchema of tentura_statement_submit",
+      "tools": [
+        "tentura_statement_submit"
+      ],
+      "visibleUnder": [
+        "full",
+        "people.write"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/statement_search/m01_consent_tools_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
+    },
+    {
+      "id": "gql.StatementEdit",
+      "action": "Statement Edit (mutation, statements)",
+      "surface": "GraphQL",
+      "operation": "StatementEdit",
+      "uiEntry": "none yet: the client Activity and profile screens for statements are not built",
+      "transport": "GraphQL POST /api/v2/graphql (Tentura V2)",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_statement.dart#MutationStatement.edit; MCP tentura_statement_edit (packages/server/lib/api/controllers/mcp/mcp_statements.dart#mcpStatements)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope people.write",
+      "inputSchema": "arguments of mutation statementEdit in the V2 schema; tools/list inputSchema of tentura_statement_edit",
+      "outputSchema": "result type of statementEdit in the V2 schema; tools/list outputSchema of tentura_statement_edit",
+      "tools": [
+        "tentura_statement_edit"
+      ],
+      "visibleUnder": [
+        "full",
+        "people.write"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/statement_search/m01_consent_tools_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
+    },
+    {
+      "id": "gql.StatementWithdraw",
+      "action": "Statement Withdraw (mutation, statements)",
+      "surface": "GraphQL",
+      "operation": "StatementWithdraw",
+      "uiEntry": "none yet: the client Activity and profile screens for statements are not built",
+      "transport": "GraphQL POST /api/v2/graphql (Tentura V2)",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_statement.dart#MutationStatement.withdraw; MCP tentura_statement_withdraw (packages/server/lib/api/controllers/mcp/mcp_statements.dart#mcpStatements)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope people.write",
+      "inputSchema": "arguments of mutation statementWithdraw in the V2 schema; tools/list inputSchema of tentura_statement_withdraw",
+      "outputSchema": "result type of statementWithdraw in the V2 schema; tools/list outputSchema of tentura_statement_withdraw",
+      "tools": [
+        "tentura_statement_withdraw"
+      ],
+      "visibleUnder": [
+        "full",
+        "people.write"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/statement_search/m01_consent_tools_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
+    },
+    {
+      "id": "gql.StatementRemove",
+      "action": "Statement Remove (mutation, statements)",
+      "surface": "GraphQL",
+      "operation": "StatementRemove",
+      "uiEntry": "none yet: the client Activity and profile screens for statements are not built",
+      "transport": "GraphQL POST /api/v2/graphql (Tentura V2)",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_statement.dart#MutationStatement.remove; MCP tentura_statement_remove (packages/server/lib/api/controllers/mcp/mcp_statements.dart#mcpStatements)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope people.write",
+      "inputSchema": "arguments of mutation statementRemove in the V2 schema; tools/list inputSchema of tentura_statement_remove",
+      "outputSchema": "result type of statementRemove in the V2 schema; tools/list outputSchema of tentura_statement_remove",
+      "tools": [
+        "tentura_statement_remove"
+      ],
+      "visibleUnder": [
+        "full",
+        "people.write"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/statement_search/m01_consent_tools_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
+    },
+    {
+      "id": "gql.StatementReport",
+      "action": "Statement Report (mutation, statements)",
+      "surface": "GraphQL",
+      "operation": "StatementReport",
+      "uiEntry": "none yet: the client Activity and profile screens for statements are not built",
+      "transport": "GraphQL POST /api/v2/graphql (Tentura V2)",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_statement.dart#MutationStatement.report; MCP tentura_statement_report (packages/server/lib/api/controllers/mcp/mcp_statements.dart#mcpStatements)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope people.write",
+      "inputSchema": "arguments of mutation statementReport in the V2 schema; tools/list inputSchema of tentura_statement_report",
+      "outputSchema": "result type of statementReport in the V2 schema; tools/list outputSchema of tentura_statement_report",
+      "tools": [
+        "tentura_statement_report"
+      ],
+      "visibleUnder": [
+        "full",
+        "people.write"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/statement_search/m01_consent_tools_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
+    },
+    {
+      "id": "gql.StatementResponseReport",
+      "action": "Statement Response Report (mutation, statements)",
+      "surface": "GraphQL",
+      "operation": "StatementResponseReport",
+      "uiEntry": "none yet: the client Activity and profile screens for statements are not built",
+      "transport": "GraphQL POST /api/v2/graphql (Tentura V2)",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_statement.dart#MutationStatement.responseReport; MCP tentura_statement_report (packages/server/lib/api/controllers/mcp/mcp_statements.dart#mcpStatements)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope people.write",
+      "inputSchema": "arguments of mutation statementResponseReport in the V2 schema; tools/list inputSchema of tentura_statement_report",
+      "outputSchema": "result type of statementResponseReport in the V2 schema; tools/list outputSchema of tentura_statement_report",
+      "tools": [
+        "tentura_statement_report"
+      ],
+      "visibleUnder": [
+        "full",
+        "people.write"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/statement_search/m01_consent_tools_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
+    },
+    {
+      "id": "gql.FeedbackPromptDetail",
+      "action": "Feedback Prompt Detail (query, statements)",
+      "surface": "GraphQL",
+      "operation": "FeedbackPromptDetail",
+      "uiEntry": "none yet: the client Activity and profile screens for statements are not built",
+      "transport": "GraphQL POST /api/v2/graphql (Tentura V2)",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/feedback_prompt_fields.dart#FeedbackPromptFields.detail; MCP tentura_feedback_prompt (packages/server/lib/api/controllers/mcp/mcp_statements.dart#mcpStatements)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "arguments of query feedbackPromptDetail in the V2 schema; tools/list inputSchema of tentura_feedback_prompt",
+      "outputSchema": "result type of feedbackPromptDetail in the V2 schema; tools/list outputSchema of tentura_feedback_prompt",
+      "tools": [
+        "tentura_feedback_prompt"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/statement_search/m01_consent_tools_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
+    },
+    {
+      "id": "gql.FeedbackPromptLater",
+      "action": "Feedback Prompt Later (mutation, statements)",
+      "surface": "GraphQL",
+      "operation": "FeedbackPromptLater",
+      "uiEntry": "none yet: the client Activity and profile screens for statements are not built",
+      "transport": "GraphQL POST /api/v2/graphql (Tentura V2)",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/feedback_prompt_fields.dart#FeedbackPromptFields.later; MCP tentura_feedback_prompt_later (packages/server/lib/api/controllers/mcp/mcp_attention_writes.dart#mcpAttentionWrites)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "arguments of mutation feedbackPromptLater in the V2 schema; tools/list inputSchema of tentura_feedback_prompt_later",
+      "outputSchema": "result type of feedbackPromptLater in the V2 schema; tools/list outputSchema of tentura_feedback_prompt_later",
+      "tools": [
+        "tentura_feedback_prompt_later"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/statement_search/m01_consent_tools_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
+    },
+    {
+      "id": "gql.FeedbackPromptDismiss",
+      "action": "Feedback Prompt Dismiss (mutation, statements)",
+      "surface": "GraphQL",
+      "operation": "FeedbackPromptDismiss",
+      "uiEntry": "none yet: the client Activity and profile screens for statements are not built",
+      "transport": "GraphQL POST /api/v2/graphql (Tentura V2)",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/feedback_prompt_fields.dart#FeedbackPromptFields.dismiss; MCP tentura_feedback_prompt_dismiss (packages/server/lib/api/controllers/mcp/mcp_attention_writes.dart#mcpAttentionWrites)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "arguments of mutation feedbackPromptDismiss in the V2 schema; tools/list inputSchema of tentura_feedback_prompt_dismiss",
+      "outputSchema": "result type of feedbackPromptDismiss in the V2 schema; tools/list outputSchema of tentura_feedback_prompt_dismiss",
+      "tools": [
+        "tentura_feedback_prompt_dismiss"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/statement_search/m01_consent_tools_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
+    },
+    {
+      "id": "gql.FeedbackPromptUndo",
+      "action": "Feedback Prompt Undo (mutation, statements)",
+      "surface": "GraphQL",
+      "operation": "FeedbackPromptUndo",
+      "uiEntry": "none yet: the client Activity and profile screens for statements are not built",
+      "transport": "GraphQL POST /api/v2/graphql (Tentura V2)",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/feedback_prompt_fields.dart#FeedbackPromptFields.undo; MCP tentura_feedback_prompt_undo (packages/server/lib/api/controllers/mcp/mcp_attention_writes.dart#mcpAttentionWrites)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "arguments of mutation feedbackPromptUndo in the V2 schema; tools/list inputSchema of tentura_feedback_prompt_undo",
+      "outputSchema": "result type of feedbackPromptUndo in the V2 schema; tools/list outputSchema of tentura_feedback_prompt_undo",
+      "tools": [
+        "tentura_feedback_prompt_undo"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/statement_search/m01_consent_tools_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
+    },
+    {
+      "id": "gql.StatementDecide",
+      "action": "Statement Decide (mutation, statements)",
+      "surface": "GraphQL",
+      "operation": "StatementDecide",
+      "uiEntry": "none yet: the client Activity and profile screens for statements are not built",
+      "transport": "GraphQL POST /api/v2/graphql (Tentura V2)",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_statement.dart#MutationStatement.decide",
+      "authorization": "user session JWT; V2 resolver checks credentials",
+      "inputSchema": "arguments of mutation statementDecide in the V2 schema",
+      "outputSchema": "result type of statementDecide in the V2 schema",
+      "tools": [],
+      "visibleUnder": [],
+      "status": "excluded",
+      "exclusion": "sessions",
+      "exclusionReason": "Statement Decide (statementDecide) is the consent of the person a statement is about to showing that exact revision on their profile. Only they can give or refuse it, in the app's own signed-in session; an assistant's confirm: true is not consent. tentura_statement_reviews returns the pending wording with a link to Activity.",
+      "testPath": "packages/server/test/statement_search/m01_consent_tools_pg_test.dart"
+    },
+    {
+      "id": "gql.StatementPublish",
+      "action": "Statement Publish (mutation, statements)",
+      "surface": "GraphQL",
+      "operation": "StatementPublish",
+      "uiEntry": "none yet: the client Activity and profile screens for statements are not built",
+      "transport": "GraphQL POST /api/v2/graphql (Tentura V2)",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_statement.dart#MutationStatement.publish",
+      "authorization": "user session JWT; V2 resolver checks credentials",
+      "inputSchema": "arguments of mutation statementPublish in the V2 schema",
+      "outputSchema": "result type of statementPublish in the V2 schema",
+      "tools": [],
+      "visibleUnder": [],
+      "status": "excluded",
+      "exclusion": "sessions",
+      "exclusionReason": "Statement Publish (statementPublish) creates or edits a self-description, and publishing it counts as the person approving their own words. They do that themselves in the app's own signed-in session; an assistant could otherwise put words in their mouth on their profile.",
+      "testPath": "packages/server/test/statement_search/m01_consent_tools_pg_test.dart"
     },
     {
       "id": "route.get.health",

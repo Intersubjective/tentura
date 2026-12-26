@@ -77,6 +77,7 @@ import 'package:tentura_server/domain/port/people_tags_repository_port.dart';
 import 'package:tentura_server/domain/use_case/agent_person_update.dart';
 import 'package:tentura_server/domain/use_case/agent_onboarding_resume.dart';
 import 'package:tentura_server/domain/use_case/agent_tags_apply.dart';
+import 'package:tentura_server/domain/use_case/feedback_prompt_case.dart';
 import 'package:tentura_server/domain/use_case/field_arrange_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_case.dart';
 import 'package:tentura_server/domain/use_case/qa_agent_grant_fixture_case.dart';
@@ -136,6 +137,8 @@ import 'package:tentura_server/domain/use_case/post_expiry_sweep_case.dart';
 import 'package:tentura_server/domain/use_case/room_baton_case.dart';
 import 'package:tentura_server/domain/use_case/session_case.dart';
 import 'package:tentura_server/domain/use_case/stale_request_reminder_sweep_case.dart';
+import 'package:tentura_server/domain/use_case/statement_authoring_case.dart';
+import 'package:tentura_server/domain/use_case/statement_review_case.dart';
 import 'package:tentura_server/domain/use_case/user_block_case.dart';
 import 'package:tentura_server/domain/use_case/user_case.dart';
 import 'package:tentura_server/domain/use_case/user_trust_edge_case.dart';
@@ -180,6 +183,7 @@ import 'controllers/mcp/mcp_profile_update.dart';
 import 'controllers/mcp/mcp_post_writes.dart';
 import 'controllers/mcp/mcp_request_share.dart';
 import 'controllers/mcp/mcp_request_writes.dart';
+import 'controllers/mcp/mcp_statements.dart';
 import 'controllers/mcp/mcp_stub_controller.dart';
 import 'controllers/mcp/mcp_tags_apply.dart';
 import 'controllers/mcp/mcp_field_arrange.dart';
@@ -897,6 +901,13 @@ class RootRouter {
             room: GetIt.I<BeaconRoomCase>(),
             people: GetIt.I<BeaconPeopleSeenCase>(),
             accepted: GetIt.I<OfferAcceptedDismissalCase>(),
+            feedback: GetIt.I<FeedbackPromptCase>(),
+          ),
+          ...mcpStatements(
+            authoring: GetIt.I<StatementAuthoringCase>(),
+            reviews: GetIt.I<StatementReviewCase>(),
+            feedback: GetIt.I<FeedbackPromptCase>(),
+            publicOrigin: publicOrigin,
           ),
         },
       ),

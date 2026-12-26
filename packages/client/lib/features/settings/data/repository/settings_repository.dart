@@ -4,6 +4,7 @@ import 'package:injectable/injectable.dart';
 
 import 'package:tentura/data/database/database.dart';
 import 'package:tentura/features/notification/domain/entity/last_fcm_registration.dart';
+import 'package:tentura/features/notification/domain/entity/notification_offer_history.dart';
 
 import '../../domain/port/settings_repository_port.dart';
 
@@ -181,6 +182,50 @@ class SettingsRepository implements SettingsRepositoryPort {
       _writeDeviceFlag(_kNotificationPromptDismissedKey, value);
 
   @override
+  Future<NotificationOfferHistory> getNotificationOfferHistory(
+    String accountId,
+  ) async {
+    final raw = await _database.managers.settings
+        .filter((f) => f.key.equals('$_kNotificationOffersKey:$accountId'))
+        .getSingleOrNull()
+        .then((v) => v?.valueText);
+    if (raw == null) return const NotificationOfferHistory();
+    final map = jsonDecode(raw) as Map<String, dynamic>;
+    final snoozedAtMs = map['snoozedAtMs'] as int?;
+    return NotificationOfferHistory(
+      sessions: map['sessions']! as int,
+      offers: map['offers']! as int,
+      usedTriggers: {
+        for (final name in map['usedTriggers']! as List<dynamic>)
+          NotificationOfferTrigger.values.byName(name as String),
+      },
+      snoozedAt: snoozedAtMs == null
+          ? null
+          : DateTime.fromMillisecondsSinceEpoch(snoozedAtMs),
+    );
+  }
+
+  @override
+  Future<void> setNotificationOfferHistory(
+    String accountId,
+    NotificationOfferHistory value,
+  ) => _database
+      .into(_database.settings)
+      .insertOnConflictUpdate(
+        SettingsCompanion.insert(
+          key: '$_kNotificationOffersKey:$accountId',
+          valueText: Value(
+            jsonEncode({
+              'sessions': value.sessions,
+              'offers': value.offers,
+              'usedTriggers': [for (final t in value.usedTriggers) t.name],
+              'snoozedAtMs': value.snoozedAt?.millisecondsSinceEpoch,
+            }),
+          ),
+        ),
+      );
+
+  @override
   Future<bool> getAssistantConnectionHintDismissed() =>
       _readDeviceFlag(_kAssistantConnectionHintDismissedKey);
 
@@ -225,6 +270,7 @@ class SettingsRepository implements SettingsRepositoryPort {
   static const _kLocalePreferenceKey = 'localePreference';
   static const _kIsIntroEnabledKey = 'isIntroEnabled';
   static const _kNotificationPromptDismissedKey = 'notificationPromptDismissed';
+  static const _kNotificationOffersKey = 'notificationOffers';
   static const _kAssistantConnectionHintDismissedKey =
       'assistantConnectionHintDismissed';
 }

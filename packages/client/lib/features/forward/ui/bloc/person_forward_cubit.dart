@@ -13,6 +13,7 @@ import '../../domain/entity/person_forward_row.dart';
 import '../../domain/use_case/person_forward_case.dart';
 import '../message/person_forward_messages.dart';
 import 'person_forward_state.dart';
+import 'package:tentura/features/notification/ui/report_notification_moment.dart';
 
 export 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -246,6 +247,9 @@ class PersonForwardCubit extends Cubit<PersonForwardState> {
         note: trimmedNote.isEmpty ? null : trimmedNote,
       );
       if (result.deliveredRecipientIds.contains(person.id)) {
+        if (row.beacon.kind != BeaconKind.post) {
+          reportNotificationMoment(NotificationOfferTrigger.requestShared);
+        }
         _effects.emit(
           ShowMessage(
             PersonForwardSentMessage(

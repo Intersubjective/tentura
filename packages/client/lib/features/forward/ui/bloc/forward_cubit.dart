@@ -18,6 +18,7 @@ import '../../domain/entity/forward_candidate.dart';
 import '../../domain/exception.dart';
 import '../message/forward_messages.dart';
 import 'forward_state.dart';
+import 'package:tentura/features/notification/ui/report_notification_moment.dart';
 
 export 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -1022,6 +1023,12 @@ class ForwardCubit extends Cubit<ForwardState> {
             ),
           );
         }
+      }
+      // The editor reports its own embedded send; Posts are not offered for.
+      if (!embedded &&
+          state.profile != ForwardTargetProfile.post &&
+          outcome.deliveredRecipientIds.isNotEmpty) {
+        reportNotificationMoment(NotificationOfferTrigger.requestShared);
       }
       return true;
     } catch (e) {

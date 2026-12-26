@@ -1,5 +1,7 @@
 import 'package:injectable/injectable.dart';
 
+import 'package:tentura/app/platform/platform_info.dart' as platform;
+
 import '../../domain/entity/notification_permission_status.dart';
 import '../../domain/entity/notification_permissions.dart';
 import '../../domain/port/fcm_local_repository_port.dart';
@@ -16,6 +18,13 @@ class FcmLocalRepository implements FcmLocalRepositoryPort {
 
   @override
   Stream<String> get onTokenRefresh => _fcmService.onTokenRefresh;
+
+  //
+  @override
+  String? get browserUserAgent => platform.browserUserAgent;
+
+  @override
+  bool get isInstalledWebApp => platform.isInstalledWebApp;
 
   //
   @override

@@ -483,9 +483,9 @@ VALUES ('$request', 1, '$b', 1, 1, 1), ('$request', 1, '$c', 1, 1, 1)
 
   // The ordinary Request closed notification is unrelated to feedback.
   // Keep it in History but remove its independent dot and unread contribution.
-  Future<void> clearClosure() => sql('''
+  Future<void> clearClosure([String? beaconId]) => sql('''
 UPDATE public.notification_outbox SET seen_at = now(), cleared_at = now(), clear_reason = 'sweep'
-WHERE beacon_id = '$request' AND presentation_key IN ('closure_finalized', 'closure_cancelled')
+WHERE beacon_id = '${beaconId ?? request}' AND presentation_key IN ('closure_finalized', 'closure_cancelled')
 ''');
 
   Future<void> finalize([int number = 1]) async {
@@ -1175,6 +1175,7 @@ VALUES ('$direct', '$a', 'Direct close', '', ${BeaconKind.request.value}, ${Beac
           await scalar("SELECT status FROM public.beacon WHERE id = '$direct'"),
           BeaconStatus.closed.smallintValue,
         );
+        await clearClosure(direct);
         await sweep();
         expect(await web.prompts(a), isEmpty);
         await start();

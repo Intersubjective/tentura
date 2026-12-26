@@ -1,0 +1,9 @@
+query StatementResponseDetail($responseId: String!) {
+  statementResponseDetail(responseId: $responseId) {
+    revisionId
+    subjectId
+    text
+    decision
+    note
+  }
+}

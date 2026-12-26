@@ -6716,11 +6716,20 @@
   "setupNotificationsBlocked": "Уведомления заблокированы на этом устройстве.",
   "setupNotificationsUnsupported": "Это устройство не поддерживает уведомления.",
   "notificationPromptTitle": "Включить уведомления?",
-  "notificationPromptBody": "Мы сообщим вам, когда вам отправят запрос, ответят в вашем чате или примут ваше предложение помощи. Нажмите «Включить» и следуйте подсказкам в запросе разрешения на вашем устройстве.",
+  "notificationPromptBody": "Чтобы не пропустить, когда вы кому-то нужны. Нажмите «Включить» и следуйте подсказкам в запросе разрешения на вашем устройстве.",
+  "notificationExampleRequest": "Вам отправят запрос",
+  "notificationExampleReply": "Вам ответят в вашем чате",
+  "notificationExampleAccept": "Другие примут ваше предложение помощи",
+  "notificationPromptPromise": "Напишем только о том, что касается вас. Никакой рекламы. Что присылать, можно выбрать в настройках, там же всё можно отключить в любой момент.",
   "notificationPromptAllow": "Включить",
   "notificationPromptDismiss": "Не сейчас",
   "notificationPermissionDeviceTitle": "Уведомления на этом устройстве",
   "notificationPermissionDeviceOff": "Пока не включены. Нажмите «Включить» и следуйте подсказкам в запросе разрешения на вашем устройстве.",
+  "notificationStepsBlockedChromium": "Откройте настройки сайта (значок слева от адресной строки).\nРазрешите уведомления.",
+  "notificationStepsBlockedFirefox": "Нажмите значок разрешений слева от адресной строки.\nСнимите блокировку уведомлений.",
+  "notificationStepsBlockedMacSafari": "Откройте Safari › Настройки › Веб-сайты › Уведомления.\nРазрешите уведомления для Тентуры.",
+  "notificationStepsBlockedIphoneApp": "Откройте «Настройки» iPhone › «Уведомления» › Tentura.\nВключите «Допуск уведомлений».",
+  "notificationStepsAddToHomeScreen": "Нажмите «Поделиться».\nВыберите «На экран „Домой“».\nОткройте Тентуру с экрана «Домой» и включите там уведомления.",
   "notificationPermissionBlocked": "Заблокированы в этом браузере. Чтобы разрешить, откройте настройки сайта (значок слева от адресной строки) и разрешите уведомления.",
   "notificationPermissionBlockedApp": "Заблокированы для этого приложения. Чтобы разрешить, включите уведомления для Тентуры в настройках устройства (на компьютере: меню приложения › Сведения о приложении).",
   "avatarOpenProfile": "{name}, открыть профиль",
@@ -6741,8 +6750,6 @@
       }
     }
   },
-  "beaconRoomPollAgainst": "против",
-  "beaconRoomPollStronglyFor": "очень за",
   "beaconRoomPollRatingSegment": "{option}, {score} из 5",
   "@beaconRoomPollRatingSegment": {
     "placeholders": {
@@ -7458,5 +7465,8 @@
   "myFactsEmptyTitle": "Сохранённых фактов пока нет",
   "myFactsEmptyBody": "Чтобы факт появился здесь, выберите «Сохранить в мои факты» в его меню.",
   "myFactsFromRequest": "Из запроса",
-  "myFactsFromPost": "Из поста"
+  "myFactsFromPost": "Из поста",
+  "profileStatementsTitle": "Чем может помочь {name}",
+  "profileStatementSelfDescription": "{name} · О себе",
+  "profileStatementsLoadFailed": "Не удалось загрузить, что люди пишут об этом человеке."
 }

@@ -107,7 +107,7 @@ void main() {
       await pumpSettleBounded(tester);
 
       await _touchPath(tester, [tester.getCenter(segment('Monday', 4))]);
-      expect(variantRowEnd(tester, 'Monday'), '4');
+      expect(selectedRatings(tester, 'Monday', of: 'of'), [4]);
 
       await tester.ensureVisible(segment('Tuesday', 2));
       await pumpSettleBounded(tester);
@@ -115,7 +115,7 @@ void main() {
         tester.getCenter(segment('Tuesday', 2)),
         tester.getCenter(segment('Tuesday', 5)),
       ]);
-      expect(variantRowEnd(tester, 'Tuesday'), '5');
+      expect(selectedRatings(tester, 'Tuesday', of: 'of'), [5]);
 
       final start = tester.getCenter(segment('Monday', 2));
       await _touchPath(tester, [start, start + const Offset(0, 150)]);
@@ -124,7 +124,7 @@ void main() {
         greaterThan(start.dy + 50),
         reason: 'the chat scrolls when the drag starts on the bar',
       );
-      expect(variantRowEnd(tester, 'Monday'), '4');
+      expect(selectedRatings(tester, 'Monday', of: 'of'), [4]);
 
       final composer = find.byKey(TestIds.key(TestIds.roomMessageInput));
       await _touchPath(tester, [tester.getCenter(composer)]);

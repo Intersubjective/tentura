@@ -255,12 +255,13 @@ void main() {
               find.byType(EmailDiscoverabilityControl),
             );
             expect(notification, findsOneWidget);
+            // The explanation may be laid out as several items.
             expect(
               descendantOf(
                 notification,
-                find.text(setupL10n(en).notificationPromptBody),
+                find.textContaining('sends you a request'),
               ),
-              findsOneWidget,
+              findsWidgets,
             );
             expect(
               descendantOf(

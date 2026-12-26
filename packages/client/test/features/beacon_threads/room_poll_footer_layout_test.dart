@@ -133,15 +133,24 @@ void main() {
                 width: width,
                 scale: scale,
               );
-              final count = l10n.beaconRoomPollVotesCount(total);
+              final closed = kind == _Kind.closed;
+              final count = closed
+                  ? l10n.beaconRoomPollClosedVotesCount(total)
+                  : l10n.beaconRoomPollVotesCount(total);
               final reason = '${kind.name} $total at $width x$scale';
               expect(tester.takeException(), isNull, reason: reason);
               expect(find.text(count), findsOneWidget, reason: reason);
               _expectWholeWords(tester, count, reason);
-              if (total < 100) {
+              // The longer closed wording may take two lines.
+              if (total < 100 && !closed) {
                 expect(_lineCount(tester, count), 1, reason: reason);
               }
               final countRect = tester.getRect(find.text(count));
+              expect(
+                countRect.top,
+                greaterThan(tester.getRect(find.text('Суббота')).bottom),
+                reason: '$reason: the total stands under the list',
+              );
               final card = tester.getRect(find.byType(RoomPollCard));
               expect(countRect.right, lessThanOrEqualTo(card.right));
 

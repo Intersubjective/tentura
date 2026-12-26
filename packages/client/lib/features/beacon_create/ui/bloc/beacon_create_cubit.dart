@@ -39,6 +39,7 @@ import 'package:tentura/ui/util/string_input_validator.dart'
 
 import '../message/beacon_create_message.dart';
 import 'beacon_create_state.dart';
+import 'package:tentura/features/notification/ui/report_notification_moment.dart';
 
 export 'package:tentura/ui/bloc/state_base.dart';
 
@@ -2183,6 +2184,9 @@ class BeaconCreateCubit extends Cubit<BeaconCreateState> {
     }
 
     emit(state.copyWith(status: StateStatus.isLoading));
+    // Reported once, after publish and send: an offer opened in between would
+    // close with the editor.
+    var shared = false;
     try {
       if (state.isLive) {
         await saveEdit(context: context, navigateBack: false);
@@ -2200,10 +2204,11 @@ class BeaconCreateCubit extends Cubit<BeaconCreateState> {
         // The save reported success; the publish still has to run.
         emit(state.copyWith(status: StateStatus.isLoading));
         await _publishRequestDraft(context: context, id: draftId);
+        shared = true;
         emit(state.copyWith(isLive: true));
       }
 
-      await forwardCubit.forward();
+      if (await forwardCubit.forward()) shared = true;
       final outcome = forwardCubit.state.lastDeliveryOutcome;
 
       emit(state.copyWith(status: const StateIsSuccess()));
@@ -2215,6 +2220,10 @@ class BeaconCreateCubit extends Cubit<BeaconCreateState> {
     } catch (e) {
       _emitSnackError(e);
       return null;
+    } finally {
+      if (shared) {
+        reportNotificationMoment(NotificationOfferTrigger.requestShared);
+      }
     }
   }
 
@@ -2355,6 +2364,7 @@ class BeaconCreateCubit extends Cubit<BeaconCreateState> {
         ),
       );
       _emitSnackMessage(const RequestMadeLiveMessage());
+      reportNotificationMoment(NotificationOfferTrigger.requestShared);
     } on BeaconSaveFailure catch (e) {
       if (_isAlreadyPublished(e.cause)) {
         emit(state.copyWith(isLive: true, status: const StateIsSuccess()));

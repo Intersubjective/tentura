@@ -10150,9 +10150,25 @@
   "@notificationPromptTitle": {
     "description": "Notification setup row when permission is still undecided."
   },
-  "notificationPromptBody": "We’ll tell you when someone sends you a request, replies in your chat, or accepts your offer. Tap “Turn on” and follow your device’s permission prompt.",
+  "notificationPromptBody": "So you don’t miss the moment someone needs you. Tap “Turn on” and follow your device’s permission prompt.",
   "@notificationPromptBody": {
-    "description": "Notification setup row: why the app wants permission and how to follow the device prompt."
+    "description": "Notification explanation: why the app wants permission and how to follow the device prompt."
+  },
+  "notificationExampleRequest": "Someone sends you a request",
+  "@notificationExampleRequest": {
+    "description": "Notification explanation: push example, a request sent to the person."
+  },
+  "notificationExampleReply": "Someone replies in your chat",
+  "@notificationExampleReply": {
+    "description": "Notification explanation: push example, a reply in their chat."
+  },
+  "notificationExampleAccept": "Someone accepts your offer",
+  "@notificationExampleAccept": {
+    "description": "Notification explanation: push example, their offer accepted."
+  },
+  "notificationPromptPromise": "Only what concerns you, and no ads. Choose what to get, or turn it all off, at any time in Settings.",
+  "@notificationPromptPromise": {
+    "description": "Notification explanation: only what concerns them is sent; can be turned off in Settings."
   },
   "notificationPromptAllow": "Turn on",
   "@notificationPromptAllow": {
@@ -10170,6 +10186,16 @@
   "@notificationPermissionDeviceOff": {
     "description": "Notification settings: permission not asked yet."
   },
+  "notificationStepsBlockedChromium": "Open the site settings (the icon left of the address bar).\nSet Notifications to Allow.",
+  "@notificationStepsBlockedChromium": {"description": "Steps after a refusal in a Chrome or Edge tab, one per line."},
+  "notificationStepsBlockedFirefox": "Click the permissions icon left of the address bar.\nRemove the block on notifications.",
+  "@notificationStepsBlockedFirefox": {"description": "Steps after a refusal in a desktop Firefox tab, one per line."},
+  "notificationStepsBlockedMacSafari": "Open Safari › Settings › Websites › Notifications.\nAllow notifications for Tentura.",
+  "@notificationStepsBlockedMacSafari": {"description": "Steps after a refusal in Safari on a Mac, one per line."},
+  "notificationStepsBlockedIphoneApp": "Open iPhone Settings › Notifications › Tentura.\nAllow notifications.",
+  "@notificationStepsBlockedIphoneApp": {"description": "Steps after a refusal in the iPhone Home Screen app, one per line."},
+  "notificationStepsAddToHomeScreen": "Tap Share.\nChoose “Add to Home Screen”.\nOpen Tentura from your Home Screen and turn on notifications there.",
+  "@notificationStepsAddToHomeScreen": {"description": "Shown in iPhone Safari, where only the Home Screen app gets notifications. One step per line."},
   "notificationPermissionBlocked": "Blocked in this browser. To allow them, open the site settings (the icon left of the address bar) and set Notifications to Allow.",
   "@notificationPermissionBlocked": {
     "description": "Notification settings: the browser permission is denied (in a browser tab)."
@@ -10204,8 +10230,6 @@
       }
     }
   },
-  "beaconRoomPollAgainst": "against",
-  "beaconRoomPollStronglyFor": "strongly for",
   "beaconRoomPollRatingSegment": "{option}, {score} of 5",
   "@beaconRoomPollRatingSegment": {
     "placeholders": {
@@ -12987,5 +13011,17 @@
   "myFactsFromRequest": "From a Request",
   "@myFactsFromRequest": {"description": "«My facts» row: the saved fact lives in a Request"},
   "myFactsFromPost": "From a Post",
-  "@myFactsFromPost": {"description": "«My facts» row: the saved fact lives in a Post"}
+  "@myFactsFromPost": {"description": "«My facts» row: the saved fact lives in a Post"},
+  "profileStatementsTitle": "How {name} can help",
+  "@profileStatementsTitle": {
+    "description": "Profile: heading of what people wrote about this person",
+    "placeholders": {"name": {"type": "String"}}
+  },
+  "profileStatementSelfDescription": "{name} · Self-description",
+  "@profileStatementSelfDescription": {
+    "description": "Profile: under a quote the person wrote about themselves",
+    "placeholders": {"name": {"type": "String"}}
+  },
+  "profileStatementsLoadFailed": "Couldn't load what people wrote about this person.",
+  "@profileStatementsLoadFailed": {"description": "Profile: the statements could not be read; shown with a retry action"}
 }

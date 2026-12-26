@@ -15,6 +15,7 @@ import 'package:tentura/features/invitation/domain/invite_code.dart';
 import 'package:tentura/features/invitation/domain/port/invitation_accept_port.dart';
 import 'package:tentura/features/invitation/ui/dialog/invitation_accept_dialog.dart';
 import 'package:tentura/features/invitation/ui/message/accept_invite_messages.dart';
+import 'package:tentura/features/notification/ui/report_notification_moment.dart';
 
 /// Modal bottom sheet with the same code-entry flow as the former Connect tab.
 class ConnectBottomSheet extends StatefulWidget {
@@ -211,6 +212,7 @@ class _ConnectBottomSheetState extends State<ConnectBottomSheet> {
         if (!mounted || result == ExistingInviteAcceptance.requestLapsed) {
           return;
         }
+        reportNotificationMoment(NotificationOfferTrigger.invitationAccepted);
         await GetIt.I<AppNavigator>().openBeacon(
           beacon.id,
           entry: kBeaconEntryInvite,
@@ -219,6 +221,7 @@ class _ConnectBottomSheetState extends State<ConnectBottomSheet> {
       }
 
       await _invitationRepository.accept(code);
+      reportNotificationMoment(NotificationOfferTrigger.invitationAccepted);
       if (!mounted) return;
       final navigator = GetIt.I<AppNavigator>();
       final navigation = navigator.openProfile(inviter.id);

@@ -16,6 +16,7 @@ import 'package:tentura/features/profile/domain/port/profile_repository_port.dar
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/features/profile_view/domain/use_case/profile_view_case.dart';
 import 'package:tentura/features/profile_view/ui/bloc/profile_shared_beacons_cubit.dart';
+import 'package:tentura/features/profile_view/ui/bloc/profile_statements_cubit.dart';
 import 'package:tentura/features/profile_view/ui/bloc/profile_view_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
@@ -135,6 +136,14 @@ class EmptySharedRequests extends Cubit<ProfileSharedBeaconsState>
 
   @override
   String get targetId => '';
+
+  @override
+  Future<void> fetch({bool showLoading = true}) async {}
+}
+
+class NoStatements extends Cubit<ProfileStatementsState>
+    implements ProfileStatementsCubit {
+  NoStatements() : super(const ProfileStatementsState());
 
   @override
   Future<void> fetch({bool showLoading = true}) async {}

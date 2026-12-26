@@ -8,6 +8,7 @@ import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/use_case/author_invite_case.dart';
 import 'package:tentura/features/inbox/domain/use_case/inbox_case.dart';
 import 'package:tentura/features/inbox/ui/message/author_invite_declined_message.dart';
+import 'package:tentura/features/notification/ui/report_notification_moment.dart';
 import 'package:tentura/ui/bloc/state_base.dart';
 import 'package:tentura/ui/effect/ui_effect.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
@@ -100,7 +101,10 @@ final class BeaconMyInviteCubit extends Cubit<BeaconMyInviteState> {
   }
 
   /// «Принять»: the viewer's own confirmation; the author already asked.
-  Future<void> accept() => _answer(_invites.accept, accepted: true);
+  Future<void> accept() => _answer((inviteId) async {
+    await _invites.accept(inviteId);
+    reportNotificationMoment(NotificationOfferTrigger.invitationAccepted);
+  }, accepted: true);
 
   /// «Не смогу», with the rejection dialog's optional [message].
   Future<void> decline({String message = ''}) async {
@@ -133,7 +137,7 @@ final class BeaconMyInviteCubit extends Cubit<BeaconMyInviteState> {
   }
 
   Future<void> _answer(
-    Future<Object?> Function(String inviteId) send, {
+    Future<void> Function(String inviteId) send, {
     bool accepted = false,
     String note = '',
   }) async {

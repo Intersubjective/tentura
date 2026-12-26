@@ -6,6 +6,7 @@ import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/features/profile/ui/screen/profile_screen.dart';
 import 'package:tentura/features/profile_view/ui/bloc/profile_shared_beacons_cubit.dart';
+import 'package:tentura/features/profile_view/ui/bloc/profile_statements_cubit.dart';
 import 'package:tentura/features/profile_view/ui/bloc/profile_view_cubit.dart';
 import 'package:tentura/features/profile_view/ui/screen/profile_view_screen.dart';
 import 'package:tentura/ui/widget/profile_app_bar_title.dart';
@@ -71,6 +72,9 @@ void main() {
               MultiBlocProvider(
                 providers: [
                   BlocProvider<ProfileViewCubit>.value(value: other),
+                  BlocProvider<ProfileStatementsCubit>(
+                    create: (_) => NoStatements(),
+                  ),
                   BlocProvider<ProfileSharedBeaconsCubit>.value(value: shared),
                 ],
                 child: own

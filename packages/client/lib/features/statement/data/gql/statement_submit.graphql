@@ -1,0 +1,10 @@
+mutation StatementSubmit($subjectId: String!, $text: String!, $submissionKey: String!, $requestId: String) {
+  statementSubmit(subjectId: $subjectId, text: $text, submissionKey: $submissionKey, requestId: $requestId) {
+    statementId
+    revisionId
+    subjectId
+    receipt
+    submittedAt
+    expiresAt
+  }
+}

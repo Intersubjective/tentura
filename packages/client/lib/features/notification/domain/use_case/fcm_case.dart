@@ -8,6 +8,7 @@ import 'package:tentura/features/settings/domain/port/settings_repository_port.d
 import '../entity/fcm_registration_info.dart';
 import '../entity/fcm_test_send_result.dart';
 import '../entity/last_fcm_registration.dart';
+import '../entity/notification_browser.dart';
 import '../entity/notification_permission_status.dart';
 import '../entity/notification_permissions.dart';
 import '../port/fcm_local_repository_port.dart';
@@ -53,6 +54,18 @@ class FcmCase {
     fcmLog('FcmCase: requestPermission');
     return _fcmLocalRepository.requestPermission();
   }
+
+  /// For an explicit Turn on tap, which is itself the consent. Asks the system
+  /// without awaiting anything first: browsers only prompt inside the gesture.
+  Future<NotificationPermissions> requestPermissionInGesture() {
+    fcmLog('FcmCase: requestPermission (user gesture)');
+    return _fcmLocalRepository.requestPermission();
+  }
+
+  NotificationBrowser get browser => NotificationBrowser.detect(
+    userAgent: _fcmLocalRepository.browserUserAgent,
+    isInstalledWebApp: _fcmLocalRepository.isInstalledWebApp,
+  );
 
   /// Current permission, read without prompting.
   Future<NotificationPermissionStatus> permissionStatus() =>

@@ -19,6 +19,7 @@ import 'package:tentura/features/beacon_threads/domain/exception/baton_exception
 import 'package:tentura/features/closure/domain/closure_exception.dart';
 import 'package:tentura/features/constellation/domain/exception.dart';
 import 'package:tentura/features/people_tags/domain/people_tags_exception.dart';
+import 'package:tentura/features/statement/domain/statement_exception.dart';
 
 import 'exception.dart';
 import 'session_fetch.dart';
@@ -53,6 +54,9 @@ Exception mapRemoteFailure(Object? error) {
     return error;
   }
   if (error is PeopleTagsException) {
+    return error;
+  }
+  if (error is StatementRevisionStaleException) {
     return error;
   }
   if (error is BeaconLobbyUnavailableException) {

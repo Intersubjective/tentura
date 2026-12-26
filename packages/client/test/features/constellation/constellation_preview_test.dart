@@ -33,6 +33,7 @@ import '../../support/field_sheet_checks.dart';
 import '../../support/people_tags_widget_harness.dart';
 import '../../support/phone_surface.dart';
 import '../../support/request_schedule_cases.dart';
+import '../../support/routed_test_app.dart';
 import 'fixtures/constellation_reference_fixture.dart';
 
 class _StubContextCubit extends Cubit<GraphPersonContextState>
@@ -155,7 +156,7 @@ Future<void> _pumpPreviewSheet(
   final cubit = await _previewCubit(field);
   addTearDown(cubit.close);
   await tester.pumpPeopleTagsWidget(
-    MaterialApp(
+    routedTestApp(
       locale: locale,
       theme: TenturaTheme.light(),
       localizationsDelegates: L10n.localizationsDelegates,

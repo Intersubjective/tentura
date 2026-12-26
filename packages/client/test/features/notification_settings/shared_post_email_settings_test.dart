@@ -243,8 +243,19 @@ void main() {
             expect(allow.hitTestable(), findsOneWidget);
             expect(permission.requests, 0);
             await tester.tap(allow);
-            await tester.pump();
+            await tester.pumpAndSettle();
+            // The row explains first; the sheet's Turn on asks the system.
+            expect(permission.requests, 0);
+            await tester.tap(
+              find.descendant(
+                of: find.byWidgetPredicate(
+                  (widget) => widget is BottomSheet || widget is Dialog,
+                ),
+                matching: find.text(l10n.notificationPromptAllow),
+              ),
+            );
             expect(permission.requests, 1);
+            await tester.pumpAndSettle();
           }
 
           if (label == l10n.notificationQuietHours) {

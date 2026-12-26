@@ -26,6 +26,7 @@ import '../../../support/people_tags_widget_harness.dart';
 import '../../../support/phone_surface.dart';
 import '../../../support/remote_wire_harness.dart';
 import '../fixtures/constellation_case_builders.dart';
+import '../../../support/routed_test_app.dart';
 
 final class _RecordingHidePort implements ConstellationFieldHidePort {
   final unhideCalls = <({int targetKind, String targetId})>[];
@@ -115,7 +116,7 @@ Future<void> _pumpFilterBar(
   Locale locale = const Locale('en'),
 }) async {
   await tester.pumpPeopleTagsWidget(
-    MaterialApp(
+    routedTestApp(
       locale: locale,
       theme: TenturaTheme.light(),
       localizationsDelegates: L10n.localizationsDelegates,
@@ -266,7 +267,7 @@ void main() {
       addTearDown(cubit.close);
 
       await tester.pumpPeopleTagsWidget(
-        MaterialApp(
+        routedTestApp(
           theme: TenturaTheme.light(),
           localizationsDelegates: L10n.localizationsDelegates,
           supportedLocales: L10n.supportedLocales,
@@ -313,7 +314,7 @@ void main() {
       expect(cubit.state.field!.requests, isEmpty);
 
       await tester.pumpPeopleTagsWidget(
-        MaterialApp(
+        routedTestApp(
           theme: TenturaTheme.light(),
           localizationsDelegates: L10n.localizationsDelegates,
           supportedLocales: L10n.supportedLocales,

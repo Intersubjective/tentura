@@ -61,6 +61,7 @@ import '../message/beacon_status_messages.dart';
 import '../message/help_offer_messages.dart';
 import 'beacon_view_state.dart';
 import 'timeline_help_offer_mapping.dart';
+import 'package:tentura/features/notification/ui/report_notification_moment.dart';
 
 export 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -839,6 +840,9 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
       if (!isClosed) emit(state.copyWith(status: const StateIsSuccess()));
       return const HelpOfferRefused();
     }
+    if (!wasAlreadyHelpOffered) {
+      reportNotificationMoment(NotificationOfferTrigger.helpOffered);
+    }
     if (isClosed) return const HelpOfferAccepted();
     // The write succeeded. Show that offer now; a refetch that still has
     // the withdrawn row is behind the write.
@@ -1263,6 +1267,7 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
     emit(state.copyWith(status: StateStatus.isLoading));
     try {
       await _case.publishBeacon(state.beacon.id);
+      reportNotificationMoment(NotificationOfferTrigger.requestShared);
       await _fetchBeaconByIdWithTimeline();
     } catch (e) {
       _showSnackError(e);

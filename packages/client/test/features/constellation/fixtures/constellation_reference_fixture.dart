@@ -22,6 +22,7 @@ import '../../../ui/effect/fake_ui_effect_port.dart';
 
 import '../../../support/constellation_store_fixture.dart';
 import '../../../support/people_tags_widget_harness.dart';
+import '../../../support/routed_test_app.dart';
 
 import 'constellation_field_test_harness.dart';
 
@@ -266,7 +267,7 @@ Future<FakeUiEffectPort> pumpConstellationBody(
     ),
   );
   await tester.pumpPeopleTagsWidget(
-    MaterialApp(
+    routedTestApp(
       shortcuts: shortcuts,
       scaffoldMessengerKey: snackbarKey,
       locale: locale,

@@ -59,8 +59,11 @@ worktree, since Alloy verifies the task patch before recording it.
 Before pushing, run `scripts/prepush_ci_check.sh` on the push branch (base
 `origin/main` by default). It checks the client version, legal pages, CI-shaped
 client test bundles for touched shards, server architecture tests, and the
-`timing`-tagged tests (`run_tests.sh timing-sweep`). Fix any failures before
-pushing.
+`timing`-tagged tests (`run_tests.sh timing-sweep`). Last, it runs
+`scripts/prepush_browser_smoke.sh`: real browser journeys on the local stack,
+about 25 minutes. When it is red, fix the failing journey (or the cause on the
+host), rerun it and do not push until green. If it says port 2080 already
+answers, leave that server running and push from the other x86 host.
 
 Widget reuse review: run `python3 scripts/new_widgets_report.py <base-ref>` to see added and removed Widget subclasses and same-role matches.
 

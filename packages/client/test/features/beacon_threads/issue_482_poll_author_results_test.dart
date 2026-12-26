@@ -115,8 +115,8 @@ void main() {
       ),
     );
 
-    expect(find.text('4.0/5'), findsOneWidget);
-    expect(find.text('2.0/5'), findsOneWidget);
+    expect(find.text('4.0'), findsOneWidget);
+    expect(find.text('2.0'), findsOneWidget);
     expect(
       find.widgetWithText(FilledButton, 'Submit ratings'),
       findsOneWidget,
