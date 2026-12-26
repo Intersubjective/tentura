@@ -14,6 +14,7 @@ import 'package:tentura_server/api/root_router.dart';
 import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/domain/entity/account_credential_entity.dart';
 import 'package:tentura_server/domain/exception.dart';
+import 'package:tentura_server/domain/port/oidc_provider_lookup.dart';
 import 'package:tentura_server/domain/port/oidc_provider_port.dart';
 import 'package:tentura_server/domain/port/user_repository_port.dart';
 import 'package:tentura_server/domain/use_case/auth_case.dart';
@@ -159,6 +160,7 @@ WHERE token_hash = @hash AND account_id = @account
           userRepo,
           getIt<AuthCase>(),
           getIt<OidcProviderPort>(),
+          getIt<OidcProviderLookup>(),
           getIt<OidcCase>(),
           env: target.databaseEnv,
           logger: Logger('CredentialRemovalTest'),

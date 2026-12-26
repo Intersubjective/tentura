@@ -19,11 +19,10 @@ class TrustPreferenceRepository implements TrustPreferencePort {
     final row = await _database
         .customSelect(
           r'''
-SELECT coalesce(p.noisy_wall_enabled, (c.value)::text::boolean, false)
-         AS enabled
-FROM (SELECT 1) one
-LEFT JOIN public.trust_config c ON c.key = 'noisy_wall_enabled'
-LEFT JOIN public.user_trust_preference p ON p.user_id = $1
+SELECT coalesce(
+  (SELECT noisy_wall_enabled FROM public.user_trust_preference
+   WHERE user_id = $1),
+  false) AS enabled
 ''',
           variables: [Variable<String>(userId)],
         )
@@ -36,7 +35,6 @@ LEFT JOIN public.user_trust_preference p ON p.user_id = $1
     required String userId,
     required bool enabled,
   }) async {
-    // The row trigger re-projects the user's pairs in this statement.
     await _database.customStatement(
       r'''
 INSERT INTO public.user_trust_preference (user_id, noisy_wall_enabled)

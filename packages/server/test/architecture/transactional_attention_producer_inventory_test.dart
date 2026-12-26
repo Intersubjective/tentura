@@ -165,4 +165,82 @@ void main() {
     expect(source, isNot(contains('TransactionalAttentionCase')));
     expect(source, isNot(contains('NotificationPort')));
   });
+
+  // Every place that can put a forward edge into the database or announce one,
+  // and what the edge is: an ordinary forward, or the delivery of an author
+  // invitation. A new place has to be classified here before it ships.
+  group('forward edge inventory', () {
+    const ordinary = 'ordinary forward';
+    const invitation = 'author invitation';
+
+    /// Source files under lib/ with the number of matches in each, without
+    /// generated code and migrations that already ran.
+    Map<String, int> sites(RegExp pattern) => {
+      for (final file
+          in Directory('lib')
+              .listSync(recursive: true)
+              .whereType<File>()
+              .where(
+                (f) =>
+                    f.path.endsWith('.dart') &&
+                    !f.path.endsWith('.g.dart') &&
+                    !f.path.contains('/database/migration/'),
+              ))
+        if (pattern.allMatches(file.readAsStringSync()).length case final n
+            when n > 0)
+          file.path: n,
+    };
+
+    test('every insertion of a forward edge is listed', () {
+      expect(
+        sites(
+          RegExp(
+            r'INSERT\s+INTO\s+(?:public\.)?"?beacon_forward_edge\b'
+            r'|\.into\(\s*\w+\.beaconForwardEdges\s*\)'
+            r'|beaconForwardEdges\s*\.(?:create|bulkCreate)\(',
+            caseSensitive: false,
+          ),
+        ),
+        {
+          // createBatch and create: the caller says what the edge is.
+          'lib/data/repository/forward_edge_repository.dart': 2,
+          // A consumed beacon-link invitation: an ordinary forward.
+          'lib/data/repository/user_repository.dart': 1,
+        },
+      );
+    });
+
+    test('every use case that creates forward edges is classified', () {
+      const callers = {
+        'lib/domain/use_case/forward_case.dart': ordinary,
+        'lib/domain/use_case/author_invite_case.dart': invitation,
+        'lib/domain/use_case/post_bud_case.dart': invitation,
+      };
+      expect(
+        sites(
+          RegExp(r'forwardEdge\w*\s*\.create\w*\(', caseSensitive: false),
+        ).keys.toSet(),
+        callers.keys.toSet(),
+      );
+    });
+
+    test('every relayReceived producer announces an ordinary forward', () {
+      expect(sites(RegExp(r'\.\s*relayReceived\(')), {
+        // A forward somebody made.
+        'lib/domain/use_case/forward_case.dart': 1,
+        // A beacon-link invitation consumed at registration, at credential
+        // sign-up and by an existing account.
+        'lib/domain/use_case/auth_case.dart': 1,
+        'lib/domain/use_case/credential_auth_case.dart': 1,
+        'lib/domain/use_case/invitation_case.dart': 1,
+      });
+      for (final file in ['author_invite_case.dart', 'post_bud_case.dart']) {
+        expect(
+          File('lib/domain/use_case/$file').readAsStringSync(),
+          contains('.authorInviteReceived('),
+          reason: '$file announces an invitation, not a forward',
+        );
+      }
+    });
+  });
 }

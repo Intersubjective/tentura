@@ -40,8 +40,8 @@ const _paged = ['requirements', 'media', 'obligations', 'links'];
 const _sections = [..._paged, 'timing', 'permissions'];
 
 Future<void> main() async {
-  // The CI pg shards run in a container without Docker. Only the checks
-  // against the isolated Hasura engine skip there; the rest need PostgreSQL.
+  // Without Docker only the checks against the isolated Hasura engine skip
+  // (the CI pg shards require Docker); the rest need only PostgreSQL.
   final dockerReachable = await IsolatedHasuraSession.isDockerAvailable();
   await _suite(dockerReachable ? null : 'Docker not available');
 }

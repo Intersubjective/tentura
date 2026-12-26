@@ -40,6 +40,7 @@ import 'table/account_verified_contacts.dart';
 import 'table/account_sessions.dart';
 import 'table/agent_auth_tables.dart';
 import 'table/email_auth_transactions.dart';
+import 'table/author_invite_edges.dart';
 import 'table/beacon_help_offers.dart';
 import 'table/beacon_help_offer_admission_events.dart';
 import 'table/capability_evidence_edges.dart';
@@ -149,6 +150,7 @@ part 'tentura_db.g.dart';
     StatementReviewDigestReceipts,
     BeaconHelpOfferCoordinations,
     BeaconActivityEvents,
+    AuthorInviteEdges,
     BeaconAutoArchiveExemptions,
     BeaconFactCards,
     BeaconFactCardRevisions,

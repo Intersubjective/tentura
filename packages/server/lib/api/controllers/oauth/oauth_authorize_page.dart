@@ -4,9 +4,10 @@ import 'package:crypto/crypto.dart';
 
 import 'package:tentura_server/consts.dart';
 import 'package:tentura_server/domain/entity/agent_auth.dart';
+import 'package:tentura_server/domain/entity/oidc_provider_id.dart';
 import 'package:tentura_server/domain/use_case/oauth_authorize_case.dart';
 
-import '../../http/oauth_google_sign_in.dart';
+import '../../http/oauth_provider_sign_in.dart';
 import '../../http/oauth_return_uri.dart';
 
 const oauthDecisionPath = '/oauth/authorize/decision';
@@ -26,7 +27,7 @@ String renderOAuthAuthorizePage(
   OAuthAuthorizePage page, {
   required bool ru,
   required bool needInvite,
-  required bool googleEnabled,
+  required List<OidcProviderId> providers,
   String? attemptId,
   OAuthEmailFeedback? feedback,
   OAuthProfileFeedback? profileFeedback,
@@ -39,7 +40,8 @@ String renderOAuthAuthorizePage(
         tx,
         ru: ru,
         needInvite: needInvite,
-        googleReturnTo: googleEnabled ? oauthAuthorizeReturnTo(page.tx) : null,
+        providers: providers,
+        returnTo: oauthAuthorizeReturnTo(page.tx),
         attemptId: attemptId,
         feedback: feedback,
       ),
@@ -76,7 +78,8 @@ String _renderLogin(
   String tx, {
   required bool ru,
   required bool needInvite,
-  required String? googleReturnTo,
+  required List<OidcProviderId> providers,
+  required String returnTo,
   required String? attemptId,
   required OAuthEmailFeedback? feedback,
 }) {
@@ -109,11 +112,14 @@ String _renderLogin(
     <input name="inviteCode">
   </label>'''
       : '';
-  final google = googleReturnTo == null
-      ? ''
-      : '''
-<p><a href="${_escape.convert(oauthGoogleStartUrl(googleReturnTo))}">${ru ? 'Войти через Google' : 'Sign in with Google'}</a></p>
-${needInvite ? renderOAuthGoogleInviteForm(googleReturnTo, ru: ru) : ''}''';
+  final providerSignIns = providers
+      .map(
+        (provider) =>
+            '''
+<p><a href="${_escape.convert(oauthStartUrl(provider, returnTo))}">${ru ? 'Войти через ${provider.label}' : 'Sign in with ${provider.label}'}</a></p>
+${needInvite ? renderOAuthInviteForm(provider, returnTo, ru: ru) : ''}''',
+      )
+      .join('\n');
   return '''
 ${message == null ? '' : '<p role="alert">$message</p>'}
 $codeForm
@@ -125,7 +131,7 @@ $codeForm
   $invite
   <button type="submit">${ru ? 'Отправить код' : 'Send email code'}</button>
 </form>
-$google''';
+$providerSignIns''';
 }
 
 String _renderProfileSetup(

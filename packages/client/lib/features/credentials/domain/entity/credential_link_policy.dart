@@ -5,8 +5,9 @@ import 'credential_types.dart';
 abstract final class CredentialLinkPolicy {
   static bool canLink(String type, Iterable<CredentialEntity> linked) =>
       switch (type) {
-        CredentialTypes.oidcGoogle || CredentialTypes.emailOtp =>
-          !linked.hasType(type),
+        CredentialTypes.oidcGoogle ||
+        CredentialTypes.oidcTelegram ||
+        CredentialTypes.emailOtp => !linked.hasType(type),
         CredentialTypes.ed25519Device => true,
         _ => false,
       };

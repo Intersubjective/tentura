@@ -17,7 +17,8 @@ final _log = Logger('AccountCredentialsController');
 /// the calling account (`jwt.sub`). All routes are guarded by `verifyBearerJwt`
 /// in `root_router`.
 ///
-/// - `GET`    — list the account's credentials.
+/// - `GET`    — list the account's credentials, and in `linkableProviders` the
+///              credential types the configured OIDC providers can link.
 /// - `POST`   — link a new `ed25519_device` credential; body
 ///              `{authRequestToken, deviceLabel?}` (label kept in public_data).
 ///              Conflict (pair already linked) → 409.
@@ -35,6 +36,9 @@ final class AccountCredentialsController {
       final credentials = await _credentialCase.list(accountId: accountId);
       return _json({
         'credentials': credentials.map(_credentialToMap).toList(),
+        'linkableProviders': [
+          for (final type in _credentialCase.linkableProviders) type.wire,
+        ],
       });
     } on ExceptionBase catch (e) {
       return _error(e);

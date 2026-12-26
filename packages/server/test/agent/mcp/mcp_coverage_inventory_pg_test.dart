@@ -182,7 +182,7 @@ Future<void> main() => McpPgFixture.register('inventory', (fixture) {
       const discovery = 'test/agent/mcp/mcp_tools_list_pg_test.dart';
       expect(
         sha256.convert(File(discovery).readAsBytesSync()).toString(),
-        'eba44fceed2a58f1c7c4c6a53848adcfa24e311b6a06279774558a85be6838cf',
+        '7def3516a0fafcc5608a0b5207e31900c97aceade312b8c56b77ababc4f1debd',
       );
       const baselines = [
         'test/agent/mcp/mcp_tool_registry_test.dart',

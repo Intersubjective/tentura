@@ -9,7 +9,9 @@ import 'package:dart_jsonwebtoken/dart_jsonwebtoken.dart';
 import 'package:tentura_server/env.dart';
 import 'package:tentura_server/domain/entity/account_credential_entity.dart';
 import 'package:tentura_server/domain/entity/oidc_identity.dart';
+import 'package:tentura_server/domain/entity/oidc_provider_id.dart';
 import 'package:tentura_server/domain/exception.dart';
+import 'package:tentura_server/domain/port/oidc_provider_lookup.dart';
 import 'package:tentura_server/domain/port/oidc_provider_port.dart';
 import 'package:tentura_server/domain/use_case/auth_case.dart';
 import 'package:tentura_server/domain/use_case/credential_auth_case.dart';
@@ -20,11 +22,16 @@ import 'invitation_case_mocks.mocks.dart';
 import '../../support/build_test_invitation_case.dart';
 
 final class _FakeOidcProvider implements OidcProviderPort {
+  static const nativeIdentity = OidcIdentity(sub: 'google-sub', name: 'Ada');
+
+  @override
+  OidcProviderId get id => OidcProviderId.google;
+
   @override
   bool get isConfigured => false;
 
   @override
-  Uri buildGoogleAuthorizeUri({
+  Uri buildAuthorizeUri({
     required String redirectUri,
     required String state,
     required String codeChallenge,
@@ -32,7 +39,7 @@ final class _FakeOidcProvider implements OidcProviderPort {
   }) => throw UnimplementedError();
 
   @override
-  Future<OidcIdentity> exchangeGoogleCode({
+  Future<OidcIdentity> exchangeCode({
     required String code,
     required String redirectUri,
     required String codeVerifier,
@@ -40,10 +47,10 @@ final class _FakeOidcProvider implements OidcProviderPort {
   }) => throw UnimplementedError();
 
   @override
-  Future<OidcIdentity> verifyGoogleIdToken(
+  Future<OidcIdentity> verifyIdToken(
     String idToken, {
     String? expectedNonce,
-  }) => throw UnimplementedError();
+  }) async => nativeIdentity;
 }
 
 // Reuse the server's default Ed25519 key pair as a test "device key" (the pair
@@ -117,10 +124,44 @@ void main() {
       userRepo,
       authCase,
       _FakeOidcProvider(),
+      OidcProviderLookup(const []),
       oidcCase,
       env: env,
       logger: Logger('CredentialCaseTest'),
     );
+  });
+
+  test('native Google linking stores an oidc:google credential', () async {
+    const linked = AccountCredentialEntity(
+      id: 'Cgoogle',
+      accountId: 'Uacc',
+      type: CredentialType.oidcGoogle,
+      identifier: 'google-sub',
+    );
+    when(
+      userRepo.linkCredentialToAccountStrict(
+        accountId: anyNamed('accountId'),
+        type: anyNamed('type'),
+        identifier: anyNamed('identifier'),
+        publicData: anyNamed('publicData'),
+        contacts: anyNamed('contacts'),
+      ),
+    ).thenAnswer((_) async => linked);
+
+    final result = await case_.linkGoogleNative(
+      accountId: 'Uacc',
+      idToken: 'id-token',
+    );
+
+    expect(result, same(linked));
+    verify(
+      userRepo.linkCredentialToAccountStrict(
+        accountId: 'Uacc',
+        type: CredentialType.oidcGoogle,
+        identifier: 'google-sub',
+        contacts: anyNamed('contacts'),
+      ),
+    ).called(1);
   });
 
   test('list returns the account credentials', () async {

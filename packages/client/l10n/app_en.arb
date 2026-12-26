@@ -2487,6 +2487,10 @@
   "@credentialGoogle": {
     "context": "CredentialsScreen"
   },
+  "credentialTelegram": "Telegram",
+  "@credentialTelegram": {
+    "context": "CredentialsScreen"
+  },
   "credentialEmail": "Email",
   "@credentialEmail": {
     "context": "CredentialsScreen"
@@ -2529,6 +2533,10 @@
   },
   "credentialLinkConflict": "This sign-in method is already linked to another account",
   "@credentialLinkConflict": {
+    "context": "CredentialsScreen"
+  },
+  "credentialLinkFailed": "Could not add this sign-in method. Please try again.",
+  "@credentialLinkFailed": {
     "context": "CredentialsScreen"
   },
   "light": "Light",
@@ -6131,7 +6139,7 @@
   "@authRecoveryResetLocalBody": {
     "description": "Reset local app state confirmation body"
   },
-  "authRecoveryResetSeedWarning": "This device may no longer be able to sign in unless you have your recovery seed or a linked Google or email sign-in.",
+  "authRecoveryResetSeedWarning": "This device may no longer be able to sign in unless you have your recovery seed or a linked Google, Telegram or email sign-in.",
   "@authRecoveryResetSeedWarning": {
     "description": "Extra warning when seed-only accounts would lose their only credential"
   },

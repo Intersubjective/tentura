@@ -26,8 +26,10 @@ abstract class ForwardEdgeRepositoryPort {
 
   /// Returns created edges and availability-skipped recipient ids for this batch.
   ///
-  /// [sweepExemptFor] sets `contact_sweep_exempt` per recipient (warm bud
-  /// invites, Arch §2.5); default false.
+  /// [authorInviteWarmFor] is given only by author invitations: it marks the
+  /// new edges as such from their insert and says who is a warm invitee, whose
+  /// edge is exempt from the ignored-contact sweep (Arch §2.5). Null: ordinary
+  /// forwards.
   Future<ForwardBatchCreateResult> createBatch({
     required String beaconId,
     required String senderId,
@@ -37,7 +39,7 @@ abstract class ForwardEdgeRepositoryPort {
     String? context,
     String? parentEdgeId,
     Future<void> Function()? onAfterEdgesInserted,
-    bool Function(String recipientId)? sweepExemptFor,
+    bool Function(String recipientId)? authorInviteWarmFor,
   });
 
   Future<List<ForwardEdgeEntity>> fetchByBeaconId(String beaconId);
@@ -139,11 +141,22 @@ abstract class ForwardEdgeRepositoryPort {
   });
 
   /// Claims (`FOR UPDATE SKIP LOCKED`) up to [limit] tracked contacts whose
-  /// deadline has passed and resolves them as ignored (`contact_outcome` 3).
+  /// deadline has passed and resolves them as `ContactOutcome.ignored`.
   /// Watching recipients stay neutral and are not claimed, and neither are
   /// `contact_sweep_exempt` edges (warm bud invites). Runs inside the
   /// caller's transaction.
   Future<List<IgnoredContact>> claimIgnoredContacts({int limit = 200});
+
+  /// Records `ContactOutcome.cantHelp` on every ordinary forward of [beaconId]
+  /// to [recipientId], over any earlier outcome but engaged. Call it BEFORE
+  /// writing the rejected inbox status, which alone means a plain dismissal.
+  ///
+  /// Returns false, changing nothing, when this is no new answer: the Request
+  /// is already rejected and no contact was dismissed privately.
+  Future<bool> recordCantHelp({
+    required String beaconId,
+    required String recipientId,
+  });
 }
 
 /// A forward-edge contact the deadline sweep resolved as ignored.

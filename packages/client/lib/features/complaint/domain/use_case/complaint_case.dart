@@ -82,8 +82,8 @@ final class ComplaintCase {
 
   /// First linked email-OTP credential identifier, if it looks like an email.
   Future<String?> resolveDefaultFeedbackEmail() async {
-    final credentials = await _credentialsCase.fetch();
-    for (final credential in credentials) {
+    final methods = await _credentialsCase.fetch();
+    for (final credential in methods.credentials) {
       if (credential.type != CredentialTypes.emailOtp) {
         continue;
       }

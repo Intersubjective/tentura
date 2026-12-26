@@ -10,6 +10,7 @@ enum CredentialType {
   webauthn('webauthn'),
   oidcGoogle('oidc:google'),
   oidcApple('oidc:apple'),
+  oidcTelegram('oidc:telegram'),
   emailOtp('email_otp');
 
   const CredentialType(this.wire);
@@ -49,7 +50,9 @@ class AccountCredentialEntity {
   final DateTime? createdAt;
 
   /// [publicData] key holding the device/browser a device key was added on
-  /// ("Chrome on Linux"), as sent by the client when linking it.
+  /// ("Chrome on Linux"), as sent by the client when linking it. On an
+  /// `oidc:telegram` credential it holds the Telegram "@username", so Settings
+  /// can show which Telegram account it is.
   static const kDeviceLabelKey = 'deviceLabel';
 
   /// Longest device label kept; longer input is cut.

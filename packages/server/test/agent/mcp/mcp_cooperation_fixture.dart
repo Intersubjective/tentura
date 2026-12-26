@@ -214,7 +214,7 @@ WHERE blocker_id=@owner AND blocked_id=@origin
   };
 
   // Hasura's two Post menu mutations write this join table directly. This
-  // fixture also works on pg shards without Docker; the Hasura round trip is
+  // fixture also works where there is no Docker; the Hasura round trip is
   // exercised separately with a user JWT.
   Future<void> seedPin(
     String post, {

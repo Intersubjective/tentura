@@ -1,3 +1,6 @@
+@Tags(['repo-files'])
+library;
+
 import 'dart:io';
 
 import 'package:injectable/injectable.dart' show Environment;
@@ -5,6 +8,7 @@ import 'package:test/test.dart';
 
 import 'package:tentura_server/env.dart';
 
+import 'ci_shard_simulation.dart';
 import 'disposable_pg_target.dart';
 
 /// Nothing listens on TCP port 1, so the admin probe is refused immediately.
@@ -138,4 +142,103 @@ void main() {
       );
     });
   });
+
+  group(
+    'a Pipeline shard without a reachable Docker',
+    timeout: const Timeout(Duration(minutes: 3)),
+    () {
+      late Directory emptyPathDir;
+      late List<Map<String, String>> pgShard;
+      late List<Map<String, String>> otherShards;
+
+      setUpAll(() async {
+        emptyPathDir = Directory.systemTemp.createTempSync(
+          'tentura_no_docker_',
+        );
+        pgShard = [
+          for (final target in pgTargets)
+            ...(await runShard(target)).environments,
+        ];
+        otherShards = [
+          for (final target in nonPgTargets)
+            ...(await runShard(target)).environments,
+        ];
+      });
+
+      tearDownAll(() {
+        emptyPathDir.deleteSync(recursive: true);
+      });
+
+      /// Runs the probe with exactly the variables a shard's test container
+      /// gets from pipeline.yml, and no `docker` binary.
+      Future<Set<String>> probe(
+        List<Map<String, String>> environments, [
+        String mode = 'available',
+      ]) async {
+        expect(environments, isNotEmpty);
+        final distinct = {
+          for (final env in environments)
+            // Which shard it is does not matter for Docker.
+            {...env}
+              ..remove('SHARD')
+              ..remove('SHARD_NAME'),
+        };
+        final unique = {for (final env in distinct) '$env': env}.values;
+        final results = await Future.wait([
+          for (final env in unique)
+            Process.run(
+              Platform.resolvedExecutable,
+              ['test/support/docker_availability_probe.dart', mode],
+              includeParentEnvironment: false,
+              environment: {
+                for (final name in ['HOME', 'PUB_CACHE', 'TMPDIR'])
+                  name: ?Platform.environment[name],
+                ...env,
+                'PATH': emptyPathDir.path,
+              },
+            ),
+        ]);
+        return {
+          for (final result in results) (result.stdout as String).trim(),
+        };
+      }
+
+      final threwForDocker = everyElement(
+        allOf(startsWith('threw:'), contains('Docker')),
+      );
+
+      test(
+        'fails an evidence suite on a pg shard, and only reports it as not run '
+        'on a CI job without Docker by design',
+        () async {
+          expect(await probe(pgShard, 'evidence'), threwForDocker);
+          expect(
+            await probe(otherShards, 'evidence'),
+            everyElement(
+              allOf(
+                startsWith('returned:NOT RUN:'),
+                contains('Docker not available'),
+              ),
+            ),
+          );
+        },
+      );
+
+      test('fails the Docker availability check on a pg shard only', () async {
+        expect(await probe(pgShard), threwForDocker);
+        expect(await probe(otherShards), {'returned:false'});
+      });
+
+      test('fails a suite that asks for a skip reason on a pg shard, and skips '
+          'it visibly elsewhere', () async {
+        expect(await probe(pgShard, 'skip'), threwForDocker);
+        expect(
+          await probe(otherShards, 'skip'),
+          everyElement(
+            allOf(startsWith('returned:'), contains('Docker not available')),
+          ),
+        );
+      });
+    },
+  );
 }

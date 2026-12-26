@@ -151,7 +151,7 @@ if [[ ! -f "$ENV_FILE" ]]; then
   ensure_kv QA_AUTH_TOKEN local-dev-qa-token
   ensure_kv QA_SIMPLE_LOGIN_MODE true
 fi
-QA_AUTH_TOKEN="${QA_AUTH_TOKEN:-$(grep -E '^QA_AUTH_TOKEN=' "$ENV_FILE" | cut -d= -f2-)}"
+QA_AUTH_TOKEN="${QA_AUTH_TOKEN:-$(sed -n 's/^QA_AUTH_TOKEN=//p' "$ENV_FILE")}"
 [[ -n "$QA_AUTH_TOKEN" ]] || die "QA_AUTH_TOKEN not set in env or $ENV_FILE"
 grep -qE '^QA_AUTH_ENABLED=true' "$ENV_FILE" || die ".env needs QA_AUTH_ENABLED=true"
 grep -qE '^QA_SIMPLE_LOGIN_MODE=true' "$ENV_FILE" || die ".env needs QA_SIMPLE_LOGIN_MODE=true"
@@ -393,6 +393,17 @@ else
 fi
 
 cd "$CLIENT_DIR"
+# SIGKILL skips the EXIT trap, so sweep the debug entrypoints of killed runs.
+# A run holds a lock on its own entrypoint for as long as it (or its
+# flutter drive) is alive. The directory lock covers the sweep and the gap
+# between creating an entrypoint and locking it.
+exec {CLIENT_LOCK_FD}<"$CLIENT_DIR"
+run_step flock "$CLIENT_LOCK_FD"
+for leftover in "$CLIENT_DIR"/tentura_web_e2e_*.dart; do
+  [[ -f "$leftover" ]] || continue
+  flock --nonblock --conflict-exit-code 0 "$leftover" rm -f -- "$leftover"
+done
+flock --unlock "$CLIENT_LOCK_FD"
 FAILED=()
 for target in "${TARGETS[@]}"; do
   browser_dimension="${BROWSER_DIMENSION:-1600x1024}"
@@ -463,7 +474,11 @@ for target in "${TARGETS[@]}"; do
     debug_entrypoint="$CLIENT_DIR/tentura_web_e2e_${suffix}.dart"
     # Register before creating so the EXIT trap removes it on any exit path.
     DEBUG_ENTRYPOINT="$debug_entrypoint"
+    run_step flock "$CLIENT_LOCK_FD"
     (umask 077; set -o noclobber; printf "export '%s' show main;\n" "$target_uri" >"$debug_entrypoint")
+    exec {ENTRYPOINT_LOCK_FD}<"$debug_entrypoint"
+    flock "$ENTRYPOINT_LOCK_FD"
+    flock --unlock "$CLIENT_LOCK_FD"
     drive_target="${DEBUG_ENTRYPOINT##*/}"
   else
     case "$target" in
@@ -494,6 +509,7 @@ for target in "${TARGETS[@]}"; do
   if [[ -n "$DEBUG_ENTRYPOINT" ]]; then
     rm -f -- "$DEBUG_ENTRYPOINT"
     DEBUG_ENTRYPOINT=""
+    exec {ENTRYPOINT_LOCK_FD}<&-
   fi
 done
 

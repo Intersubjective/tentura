@@ -12,12 +12,14 @@ import 'package:tentura/domain/port/platform_repository_port.dart';
 import 'package:tentura/features/auth/domain/exception.dart';
 import 'package:tentura/features/credentials/data/repository/credentials_repository.dart';
 import 'package:tentura/features/credentials/domain/entity/credential_entity.dart';
+import 'package:tentura/features/credentials/domain/entity/sign_in_methods.dart';
 import 'package:tentura/features/credentials/domain/entity/credential_types.dart';
 import 'package:tentura/features/credentials/domain/use_case/credentials_case.dart';
 import 'package:tentura/features/credentials/ui/bloc/credentials_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/l10n/l10n_en.dart';
 import 'package:tentura/ui/l10n/l10n_ru.dart';
 
 import '../features/auth/auth_test_helpers.dart';
@@ -47,13 +49,15 @@ final _noSeedInRuValue = RegExp('seed|Seed|сид', caseSensitive: false);
 
 class _FakeCredentialsRepository extends Fake implements CredentialsRepository {
   @override
-  Future<List<CredentialEntity>> fetchCredentials() async => const [
-    CredentialEntity(
-      id: 'email-1',
-      type: CredentialTypes.emailOtp,
-      identifier: 'user@example.com',
-    ),
-  ];
+  Future<SignInMethods> fetchCredentials() async => const SignInMethods(
+    credentials: [
+      CredentialEntity(
+        id: 'email-1',
+        type: CredentialTypes.emailOtp,
+        identifier: 'user@example.com',
+      ),
+    ],
+  );
 }
 
 class _NoopEffects implements UiEffectPort {
@@ -113,6 +117,19 @@ void main() {
     expect(
       _noSeedInRuValue.hasMatch(const CredentialLinkedMessage('seed').toRu),
       isFalse,
+    );
+  });
+
+  test('the reset warning names Google, Telegram and email sign-in', () {
+    expect(
+      L10nEn().authRecoveryResetSeedWarning,
+      'This device may no longer be able to sign in unless you have your '
+      'recovery seed or a linked Google, Telegram or email sign-in.',
+    );
+    expect(
+      L10nRu().authRecoveryResetSeedWarning,
+      'После сброса вход с этого устройства может быть невозможен без ключа '
+      'восстановления или привязанного Google/Telegram/email.',
     );
   });
 

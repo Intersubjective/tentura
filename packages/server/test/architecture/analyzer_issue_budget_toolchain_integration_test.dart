@@ -9,6 +9,8 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
+import '../support/bounded_gate.dart';
+
 final _repoRoot = Directory('../..').absolute;
 
 Map<String, int> _readBudgets(File file) {
@@ -32,9 +34,9 @@ Map<String, int> _readBudgets(File file) {
   return budgets;
 }
 
-String _gateOutput(ProcessResult result) {
-  final lines = '${result.stdout}\n${result.stderr}'.trim().split('\n');
-  return lines.skip(lines.length > 12 ? lines.length - 12 : 0).join('\n');
+String _gateOutput(String output) {
+  final lines = output.trim().split('\n');
+  return lines.skip(lines.length > 30 ? lines.length - 30 : 0).join('\n');
 }
 
 void main() {
@@ -90,15 +92,23 @@ void main() {
         };
         final exitCodes = <String, int>{};
         final diagnostics = <String>[];
+        // One shared deadline, inside server-fast's 8-minute chunk limit
+        // (about 90 s when healthy), so a hang is reported by gate name here.
+        final elapsed = Stopwatch()..start();
+        const budget = Duration(minutes: 6);
         // Run analyzers sequentially; each gate inspects the real package.
         for (final gate in gates.entries) {
-          final result = await Process.run(
-            'bash',
+          final left = budget - elapsed.elapsed;
+          final result = await runBoundedGate(
             gate.value,
             workingDirectory: _repoRoot.path,
+            limit: left.isNegative ? Duration.zero : left,
           );
           exitCodes[gate.key] = result.exitCode;
-          diagnostics.add('${gate.key}:\n${_gateOutput(result)}');
+          diagnostics.add(
+            '${gate.key} (at ${elapsed.elapsed.inSeconds}s):\n'
+            '${_gateOutput(result.output)}',
+          );
         }
 
         expect(
@@ -107,7 +117,7 @@ void main() {
           reason: diagnostics.join('\n\n'),
         );
       },
-      timeout: const Timeout(Duration(minutes: 10)),
+      timeout: const Timeout(Duration(minutes: 7)),
       tags: ['toolchain'],
     );
   });

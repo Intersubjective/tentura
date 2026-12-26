@@ -14,7 +14,7 @@
 <body>
 <main>
 <h1>Tentura Privacy Policy</h1>
-<p><strong>Effective date: 2026-12-16</strong></p>
+<p><strong>Effective date: 2026-12-26</strong></p>
 <p>If a translation conflicts with this document, the English version prevails.</p>
 <p>Intersubjective B.V., Van Embdenstraat 110, Delft 2628ZG, Netherlands, operates Tentura and is the controller responsible for the processing described here.</p>
 <p>This policy covers Tentura’s website, signup pages, web and mobile applications, connected-assistant interface, and information about people added by members who may not themselves have an account.</p>
@@ -41,7 +41,7 @@
 <thead><tr><th scope="col">Category</th><th scope="col">Information</th></tr></thead>
 <tbody>
 <tr><td>Account and profile</td><td>Account identifier, display name, optional handle, biography and profile photo, sign-in and linked email addresses, credentials and preferences.</td></tr>
-<tr><td>Authentication</td><td>Email sign-in links or codes, authentication transactions, sessions and device-key credentials. Google sign-in can provide an account identifier, email address, verification status, name and profile picture information. Sign-in protection can use hashed IP-address and browser user-agent values. Recovery and invitation flows process information needed to complete those steps.</td></tr>
+<tr><td>Authentication</td><td>Email sign-in links or codes, authentication transactions, sessions and device-key credentials. Google sign-in can provide an account identifier, email address, verification status, name and profile picture information. Where Telegram sign-in is offered and you use it, we receive from Telegram an account identifier, your name, username and a profile picture link. We keep the Telegram identifiers and the username, use the name for a new profile, and do not keep the picture link. We do not ask Telegram for your phone number or for permission to send you messages. Sign-in protection can use hashed IP-address and browser user-agent values. Recovery and invitation flows process information needed to complete those steps.</td></tr>
 <tr><td>Content and participation</td><td>Requests, Posts, drafts, Chat and discussion messages, Questions, images, files, mentions, reactions, polls, help offers, participation, forwards and read or seen status. Other people can include information about you in their content.</td></tr>
 <tr><td>Relationships and personal maps</td><td>Directional trust links, scores derived from relationships, shared participation, blocks, suggested connections, tags, map placement, and private names, notes and photos saved about people. Candidate assessments can include familiarity, supporting relationship information, help offers and flags.</td></tr>
 <tr><td>Imported contacts</td><td>Selected names and email addresses from a vCard or Google Contacts CSV file; optional retained phone numbers and plain-text email addresses; photos supplied by a vCard. Email matching uses keyed hashes, which remain personal data. Phone numbers are contact details rather than the matching field.</td></tr>
@@ -126,7 +126,8 @@
 <p>Tentura uses cookies and browser storage for authentication, signup, drafts, preferences and local app operation.</p>
 <ul>
 <li><code>__Host-tentura_session</code> maintains the website session; its default lifetime is 30 days.</li>
-<li><code>__Host-tentura_oauth</code> temporarily secures Google sign-in; its default lifetime is 10 minutes.</li>
+<li><code>__Host-tentura_oauth</code> temporarily secures Google sign-in and, where offered, Telegram sign-in; its default lifetime is 10 minutes.</li>
+<li><code>__Host-tentura_oidc_confirm</code>, used where Telegram sign-in is offered, holds a verified sign-in while you confirm that you want to create a new profile; its lifetime is 10 minutes.</li>
 <li>Session storage carries signup information and unsent discussion drafts.</li>
 <li>Local storage and a browser database hold preferences and local account or app information.</li>
 <li>A service worker caches app assets.</li>
@@ -151,6 +152,7 @@
 <tr><td>Sentry and its asset delivery</td><td>Errors, diagnostic breadcrumbs, traces and connection information (session replay is not used)</td><td>Functional Software, Inc. (Sentry), processor</td><td>United States (Sentry US region)</td><td>Data processing agreement with Sentry; EU standard contractual clauses</td></tr>
 <tr><td>Resend</td><td>Recipient addresses and email content for sign-in links or codes, notifications, digests and deletion requests; deletion emails can include account identifiers and submitted free text</td><td>Resend, Inc., processor</td><td>Sending region Ireland (eu-west-1); access by Resend from the United States is possible</td><td>Data processing agreement with Resend; EU standard contractual clauses and, where applicable, the EU-US Data Privacy Framework</td></tr>
 <tr><td>Google sign-in</td><td>Information needed to authenticate or link a Google account</td><td>Google Ireland Limited (users in the EEA) or Google LLC, independent controller for its own account service</td><td>European Economic Area and United States</td><td>Google&#x27;s own terms; Google LLC participates in the EU-US Data Privacy Framework</td></tr>
+<tr><td>Telegram sign-in</td><td>Where Telegram sign-in is offered and used: information needed to authenticate or link a Telegram account</td><td>Telegram, independent controller for its own account service; Telegram&#x27;s own terms apply to its legal entity</td><td>Telegram&#x27;s own terms apply</td><td>Telegram&#x27;s own terms apply</td></tr>
 <tr><td>Google Maps, Places and geocoding</td><td>Searches, identifiers, coordinates and connection information, only after your choice to use maps</td><td>Google Ireland Limited or Google LLC, as stated in Google&#x27;s Maps terms</td><td>European Economic Area and United States</td><td>Google&#x27;s terms; EU-US Data Privacy Framework and standard contractual clauses</td></tr>
 <tr><td>Firebase Cloud Messaging and associated delivery services</td><td>Registration tokens, notification payloads and delivery information, only after you allow notifications</td><td>Google LLC (Firebase), processor</td><td>United States and other Google locations</td><td>Google data processing terms; EU standard contractual clauses and, where applicable, the EU-US Data Privacy Framework</td></tr>
 <tr><td>Cloudflare network and resources loaded from third-party hosts (Cloudflare cdnjs, Google Fonts)</td><td>IP address and connection information. Cloudflare also proxies tentura.io web and landing traffic; it does not serve uploaded images</td><td>Cloudflare, Inc., processor for the proxy and independent provider for cdnjs; Google LLC or Google Ireland Limited for fonts</td><td>Worldwide edge network; United States</td><td>Cloudflare data processing agreement and EU-US Data Privacy Framework; Google&#x27;s terms</td></tr>

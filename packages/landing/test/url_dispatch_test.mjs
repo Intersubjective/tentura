@@ -37,13 +37,35 @@ test('anonymous render surfaces email and Google auth directly, seed link behind
   assert.match(anonymousBlock, /createSignInReveal\(code/);
 });
 
-test('Google CTA uses full same-origin returnTo for invite', () => {
-  assert.match(mainJs, /function googleReturnTo\(inviteCode\)/);
-  assert.match(
-    mainJs,
-    /url\.searchParams\.set\('returnTo', returnUrl\.toString\(\)\)/,
+/** The Google links an anonymous visitor can see on an invite page. */
+async function visibleGoogleLinks(tag) {
+  const card = await renderLanding(
+    {
+      pathname: '/invite/Iabc123',
+      preview: {
+        codeStatus: 'available',
+        callerStatus: 'anonymous',
+        suggestedAction: 'accept-as-new',
+        inviter: { id: 'U1', displayName: 'Morgan' },
+      },
+    },
+    tag,
   );
-  assert.match(mainJs, /returnUrl\.searchParams\.set\('auth_attempt_id', attemptId\)/);
+  return card
+    .querySelectorAll('a')
+    .filter((a) => a.textContent === 'Continue with Google' && a.isShownIn(card))
+    .map((a) => new URL(a.getAttribute('href')));
+}
+
+test('Google CTA uses full same-origin returnTo for invite', async () => {
+  const [link] = await visibleGoogleLinks('url-dispatch-google-return');
+  const returnTo = new URL(link.searchParams.get('returnTo'));
+  assert.equal(returnTo.origin, 'https://tentura.test');
+  assert.equal(returnTo.pathname, '/invite/Iabc123');
+  assert.equal(
+    returnTo.searchParams.get('auth_attempt_id'),
+    link.searchParams.get('auth_attempt_id'),
+  );
 });
 
 test('renderNoInvite shows sign-in expanded by default', () => {
@@ -74,7 +96,7 @@ test('createSignInReveal uses buildSignInOptionItems with Sign in label', () => 
 test('createSignInReveal offers invite-mode undo', () => {
   const block = mainJs.slice(
     mainJs.indexOf('function createSignInReveal'),
-    mainJs.indexOf('// Email, Google, and seed recovery for invite pages.'),
+    mainJs.indexOf('function renderInviteAuthOptions'),
   );
   assert.match(block, /Have an invite link\?/);
   assert.match(block, /track\('cta_invite_mode'\)/);
@@ -159,7 +181,10 @@ test('renderNoInvite shows Open Tentura when signed_in=1', () => {
   assert.match(block, /ctaOpenApp\(\)/);
 });
 
-test('invite auth options include email and Google; the seed link lives behind the toggle', () => {
+test('invite auth options include email and Google; the seed link lives behind the toggle', async () => {
+  const links = await visibleGoogleLinks('url-dispatch-google-options');
+  assert.equal(links.length, 1);
+  assert.equal(links[0].searchParams.get('invite'), 'Iabc123');
   const block = mainJs.slice(
     mainJs.indexOf('function renderInviteAuthOptions'),
     mainJs.indexOf('function renderEmailMagicLinkForm'),
@@ -167,7 +192,6 @@ test('invite auth options include email and Google; the seed link lives behind t
   assert.match(block, /renderEmailMagicLinkForm/);
   assert.match(block, /if \(env\.inApp\)/);
   assert.match(block, /ctaOpenInBrowser/);
-  assert.match(block, /ctaGoogleSignIn\(inviteCode\)/);
   assert.doesNotMatch(block, /ctaRecoverSeed/);
 });
 
@@ -203,8 +227,13 @@ test('invite entry field is scoped away from sign-in autofill', () => {
   assert.match(block, /name: 'invite-code'/);
 });
 
-test('Google CTA hidden in in-app browser via env.inApp guard', () => {
-  assert.match(mainJs, /if \(!GOOGLE_ENABLED \|\| env\.inApp\) return null/);
+test('Google CTA hidden in in-app browser', async () => {
+  globalThis.TelegramWebview = {};
+  try {
+    assert.deepEqual(await visibleGoogleLinks('url-dispatch-google-in-app'), []);
+  } finally {
+    delete globalThis.TelegramWebview;
+  }
 });
 
 test('email-only QA config suppresses Google without changing production config', () => {
@@ -251,4 +280,11 @@ test('QA test login button is gated on qaTestLogin config', () => {
   assert.match(mainJs, /if \(QA_TEST_LOGIN\)/);
   assert.match(mainJs, /startTestLogin\(/);
   assert.match(authJs, /\/api\/v2\/auth\/email\/test-login/);
+});
+
+test('one sign-in link builder serves every provider', () => {
+  assert.doesNotMatch(
+    mainJs,
+    /ctaGoogleSignIn|googleReturnTo|ctaTelegramSignIn|telegramReturnTo/,
+  );
 });

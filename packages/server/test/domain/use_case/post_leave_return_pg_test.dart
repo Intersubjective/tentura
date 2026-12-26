@@ -52,6 +52,7 @@ import 'package:tentura_server/env.dart';
 
 import '../../support/disposable_pg_target.dart';
 import '../../support/fake_beacon_child_create_port.dart';
+import '../../support/forward_contact_probe.dart';
 import '../../support/pg_test_public_keys.dart';
 import '../../support/mocks/invite_seed_prompt_repository_mock.dart';
 
@@ -261,6 +262,53 @@ WHERE beacon_id = '$_post' AND author_id = '$_member'
         );
 
         expect(message['id'], isNotNull);
+      });
+    });
+
+    group('leaving a room is not removing a Request', () {
+      setUp(() async {
+        await installContactOutcomeAudit(writer);
+        await clearContactOutcomeAudit(writer);
+      });
+
+      for (final (label, beaconId, edgeId) in [
+        ('a Post', _post, 'Fleaveauthmem01'),
+        ('a Request made from a Post', _converted, 'Fleaveconvmem01'),
+      ]) {
+        test("leaving $label is recorded as can't help from the start, and "
+            'coming back keeps that answer', () async {
+          await harness.posts.leave(userId: _member, beaconId: beaconId);
+
+          expect(await auditedOutcomes(writer, edgeId), [outcomeCantHelp]);
+          final left = await readContact(writer, edgeId);
+          expect(left.resolvedAt, isNotNull);
+
+          await harness.posts.returnTo(userId: _member, beaconId: beaconId);
+
+          expect(await inboxStatus(beaconId, _member), _inboxWatching);
+          expect(await readContact(writer, edgeId), left);
+          expect(await auditedOutcomes(writer, edgeId), [outcomeCantHelp]);
+        });
+      }
+
+      test('rejecting an ordinary Request is recorded as removed, leaving a '
+          "Post as can't help", () async {
+        await writer.execute(
+          'INSERT INTO public.beacon_forward_edge '
+          '(id, beacon_id, sender_id, recipient_id) '
+          "VALUES ('Fleaveplainoth1', '$_plainRequest', '$_author', '$_other')",
+        );
+        await harness.posts.leave(userId: _member, beaconId: _post);
+        await dismissPlainly(writer, userId: _other, beaconId: _plainRequest);
+
+        expect(await inboxStatus(_post, _member), _inboxRejected);
+        expect(await inboxStatus(_plainRequest, _other), _inboxRejected);
+        expect(await auditedOutcomes(writer, 'Fleaveauthmem01'), [
+          outcomeCantHelp,
+        ]);
+        expect(await auditedOutcomes(writer, 'Fleaveplainoth1'), [
+          outcomeRemoved,
+        ]);
       });
     });
 

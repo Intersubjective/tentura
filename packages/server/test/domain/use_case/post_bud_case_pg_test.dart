@@ -47,6 +47,7 @@ import 'package:tentura_server/domain/use_case/post_close_operation.dart';
 import 'package:tentura_server/domain/use_case/transactional_attention_case.dart';
 
 import '../../support/disposable_pg_target.dart';
+import '../../support/forward_contact_probe.dart';
 import '../../support/pg_test_public_keys.dart';
 import '../../support/mocks/invite_seed_prompt_repository_mock.dart';
 
@@ -521,6 +522,46 @@ SELECT public.beacon_effective_admission(@p, @v),
         },
       );
     });
+
+    test(
+      'invitations sent while budding are invitations from the moment their '
+      'edges are inserted, unlike an ordinary forward of the new Request',
+      () async {
+        await installForwardKindTimeline(writer);
+        addTearDown(() => removeForwardKindTimeline(writer));
+
+        final child = (await bud(
+          invitees: const [
+            PostBudInvitee(userId: _warm),
+            PostBudInvitee(userId: _cold),
+          ],
+        )).childBeaconId!;
+        await ForwardEdgeRepository(database).createBatch(
+          beaconId: child,
+          senderId: _budder,
+          recipientIds: [_outsider],
+          batchId: 'Xpbud3plain1',
+          noteForRecipient: (_) => 'Could you help?',
+        );
+
+        final edges = await _childEdges(writer, child);
+        expect(edges.keys.toSet(), {_warm, _cold, _outsider});
+        expect(edges[_cold]!.exempt, isFalse, reason: 'the flag is no marker');
+        for (final invitee in [_warm, _cold]) {
+          final edgeId = edges[invitee]!.id;
+          expect(await forwardKindTimeline(writer, edgeId), [
+            ('edge', authorInvitation),
+            ('invite', authorInvitation),
+          ], reason: invitee);
+          expect(await forwardKind(writer, edgeId), authorInvitation);
+        }
+        final ordinary = edges[_outsider]!.id;
+        expect(await forwardKindTimeline(writer, ordinary), [
+          ('edge', ordinaryForward),
+        ]);
+        expect(await forwardKind(writer, ordinary), ordinaryForward);
+      },
+    );
 
     test('replay returns an identical result and writes no new rows', () async {
       const invitees = [

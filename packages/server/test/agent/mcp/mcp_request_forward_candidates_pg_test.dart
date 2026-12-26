@@ -19,6 +19,7 @@ import 'package:tentura_server/domain/use_case/user_block_case.dart';
 import 'package:tentura_server/utils/id.dart';
 
 import '../../../tool/mcp_conformance/probe.dart';
+import '../../support/forward_contact_probe.dart';
 import '../../support/forward_preapproval_pg_fixture.dart';
 import '../budget/agent_budget_pg_fixture.dart' show AgentBudgetPgFixture;
 import '../grants/agent_grants_pg_fixture.dart';
@@ -452,6 +453,59 @@ VALUES (@other, @peer, 2, 0, 3)
         for (final id in [shared, dismissed]) {
           expect(unrelated[id]!['restrictions'], anyOf(isNull, isEmpty));
         }
+      },
+    );
+
+    test(
+      'a sender reads the same candidates and forwards for a removed Request '
+      'and for one that is not for its recipient',
+      () async {
+        final peer = await request.recipient();
+        final fresh = await request.recipient();
+        await request.forward(peer);
+        await api.oauth.query(
+          "UPDATE public.inbox_item SET status = 2, rejection_message = '', "
+          "private_note = 'Too far away' "
+          'WHERE user_id = @peer AND beacon_id = @id',
+          {'peer': peer, 'id': request.id},
+        );
+        Future<Object?> outcome() async => (await api.oauth.query(
+          'SELECT contact_outcome FROM public.beacon_forward_edge '
+          'WHERE recipient_id = @peer AND beacon_id = @id',
+          {'peer': peer, 'id': request.id},
+        )).single.single;
+        expect(await outcome(), outcomeRemoved);
+
+        Future<List<JsonObject>> readings() async => [
+          readToolOutput(await preview()),
+          for (final tool in [
+            'tentura_request_forward_tree',
+            'tentura_request_inbound_forwards',
+            'tentura_request_pending_forwards',
+          ])
+            readToolOutput(
+              await readCandidates(tool, {'request_id': request.id}),
+            ),
+        ];
+
+        final removed = await readings();
+        final byId = {
+          for (final row in jsonRows(removed.first['items'])) row['id']: row,
+        };
+        // What the sender may see of a rejection, whatever its private reason.
+        expect(byId[peer]!['restrictions'], contains('dismissed'));
+        expect(byId.keys, contains(fresh));
+        expect(jsonRows(removed[1]['items']), hasLength(1));
+        expect(jsonEncode(removed), isNot(contains('Too far away')));
+
+        await api.oauth.query(
+          'UPDATE public.beacon_forward_edge SET contact_outcome = 5 '
+          'WHERE recipient_id = @peer AND beacon_id = @id',
+          {'peer': peer, 'id': request.id},
+        );
+        expect(await outcome(), outcomeNotForMe);
+
+        expect(await readings(), removed);
       },
     );
 

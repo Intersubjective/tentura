@@ -79,8 +79,8 @@ Future<void> main() => registerPostTests('post_drafts', (fixture) {
         containsPair('rootExcerpt', _edited),
       );
       // The composer reads these fields from Hasura, not the V2 inbox summary.
-      // The CI pg shards run in a container without Docker: skip there, like
-      // the other isolated-Hasura suites.
+      // Skips where Docker is not available, like the other isolated-Hasura
+      // suites (the CI pg shards require it and fail instead).
       if (!await IsolatedHasuraSession.isDockerAvailable()) {
         markTestSkipped('Docker not available');
         return;

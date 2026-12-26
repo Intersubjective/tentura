@@ -28,6 +28,7 @@ import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/use_case/beacon_forward_graph_case.dart';
 
 import '../../../support/disposable_pg_target.dart';
+import '../../../support/forward_contact_probe.dart';
 import '../../../support/pg_test_public_keys.dart';
 import '../../../support/query_counter.dart';
 
@@ -723,6 +724,35 @@ VALUES ('Edeclinekim', @beacon, @helper, @author, 2, 'Different help needed')
         },
       );
     }
+
+    test('a sender cannot tell a removed Request from one that is not for '
+        'its recipient: every viewer reads the same tree', () async {
+      const edgeId = 'Fbk';
+      await dismissPlainly(
+        session.writer,
+        userId: _k,
+        beaconId: _beacon,
+        privateNote: 'Too far away',
+      );
+      expect(
+        (await readContact(session.writer, edgeId)).outcome,
+        outcomeRemoved,
+      );
+      Future<List<Object?>> readings() async => [
+        for (final viewer in _participants) ...[
+          await query(viewer, withOfferStatus: true),
+          await projection(viewer),
+        ],
+      ];
+
+      final removed = await readings();
+      for (final viewer in _participants) {
+        expect(byId(await query(viewer)), contains(edgeId), reason: viewer);
+      }
+      await seedContactOutcome(session.writer, edgeId, outcomeNotForMe);
+
+      expect(await readings(), removed);
+    });
 
     test('offer status follows each edge recipient when Vera is declined '
         'and Kim is accepted', () async {

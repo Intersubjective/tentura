@@ -43,4 +43,56 @@ Future<void> main() => controlTests('noisy_wall', (fixture) {
       await check(enabled: true);
     },
   );
+
+  test(
+    'the app saves and reads the setting per user; no saved choice reads off',
+    () async {
+      final c = fixture();
+      final other = await c.person('Neighbour');
+      expect(await c.mutate('setNoisyWallEnabled(enabled: true)'), isTrue);
+      expect(await c.query('noisyWallEnabled'), isTrue);
+      expect(await c.query('noisyWallEnabled', user: other), isFalse);
+      expect(await c.mutate('setNoisyWallEnabled(enabled: false)'), isFalse);
+      expect(await c.query('noisyWallEnabled'), isFalse);
+    },
+  );
+
+  test(
+    'the V2 schema keeps one query and one mutation for the setting',
+    () async {
+      const ref = 'kind name ofType { kind name }';
+      const fields =
+          'fields { name args { name type { $ref } } type { $ref } }';
+      final schema = requireJsonMap(
+        await fixture().query(
+          '__schema { queryType { $fields } mutationType { $fields } }',
+        ),
+      );
+      List<JsonObject> setting(String root) => [
+        for (final field in jsonRows(requireJsonMap(schema[root])['fields']))
+          if (RegExp(
+            'noisy|quiet',
+            caseSensitive: false,
+          ).hasMatch(field['name']! as String))
+            field,
+      ];
+      final boolean = {
+        'kind': 'NON_NULL',
+        'name': null,
+        'ofType': {'kind': 'SCALAR', 'name': 'Boolean'},
+      };
+      expect(setting('queryType'), [
+        {'name': 'noisyWallEnabled', 'args': <Object>[], 'type': boolean},
+      ]);
+      expect(setting('mutationType'), [
+        {
+          'name': 'setNoisyWallEnabled',
+          'args': [
+            {'name': 'enabled', 'type': boolean},
+          ],
+          'type': boolean,
+        },
+      ]);
+    },
+  );
 });

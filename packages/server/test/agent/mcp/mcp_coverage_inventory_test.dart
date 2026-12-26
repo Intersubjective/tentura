@@ -14,7 +14,6 @@ import 'package:tentura_server/api/controllers/oauth/oauth_discovery_controller.
 import 'package:tentura_server/api/controllers/private_avatar_download_controller.dart';
 import 'package:tentura_server/api/controllers/push_action_controller.dart';
 import 'package:tentura_server/api/http/dev_login_path.dart';
-import 'package:tentura_server/api/http/oauth_google_sign_in.dart';
 import 'package:tentura_server/consts.dart';
 
 import 'mcp_coverage_fixture.dart';
@@ -1853,6 +1852,55 @@ void main({bool auditLiveCoverage = false}) {
     },
   );
 
+  for (final (name, path) in [
+    ('published inventory', '$plans/mcp-coverage.json'),
+    ('negative fixture', 'tool/mcp_coverage/negative_manifest.json'),
+  ]) {
+    for (final (route, handler) in [
+      ('GET /api/auth/telegram/start', 'start'),
+      ('POST /api/auth/telegram/link/intent', 'linkIntent'),
+      ('GET /api/auth/telegram/link/start', 'linkStart'),
+      ('GET /api/auth/telegram/callback', 'callback'),
+      ('POST /api/auth/telegram/confirm', null),
+    ]) {
+      test('the $name keeps $route with the person as a credential', () {
+        final inventory =
+            jsonDecode(File(path).readAsStringSync()) as InventoryJson;
+        final rows = inventoryRows(
+          inventory,
+        ).where((row) => row['route'] == route).toList();
+        expect(rows, hasLength(1), reason: 'rows for $route');
+        final row = rows.single;
+        expect(row['status'], 'excluded');
+        expect(row['exclusion'], 'credentials');
+        expect(row['tools'], isEmpty);
+        expect(
+          row['exclusionReason'],
+          allOf(
+            contains('Telegram'),
+            contains('($route)'),
+            contains('Credentials stay with the person'),
+            isNot(contains('Google')),
+          ),
+        );
+        expect(
+          row['liveHandler'],
+          handler == null
+              ? isNotEmpty
+              : 'packages/server/lib/api/controllers/auth_oidc_controller.dart'
+                    '#AuthOidcController.$handler',
+        );
+        final testPath = row['testPath'];
+        expect(testPath, isA<String>());
+        expect(
+          File('$repoRoot/$testPath').existsSync(),
+          isTrue,
+          reason: '$testPath',
+        );
+      });
+    }
+  }
+
   test('every routed client screen has exactly one navigation row', () {
     final local = _surface('non-GQL').toList();
     final screens = _clientScreens();
@@ -2615,7 +2663,6 @@ Set<String> _registeredRoutes(String source) {
     'PushActionController.path': PushActionController.path,
     'AgentClientRegistrationController.path':
         AgentClientRegistrationController.path,
-    'oauthGoogleStartPath': oauthGoogleStartPath,
     'oauthEmailStartPath': oauthEmailStartPath,
     'oauthEmailCodePath': oauthEmailCodePath,
     'oauthProfilePath': oauthProfilePath,

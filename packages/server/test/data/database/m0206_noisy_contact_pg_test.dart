@@ -1,8 +1,6 @@
 @Tags(['pg'])
 library;
 
-import 'dart:convert';
-
 import 'package:postgres/postgres.dart';
 import 'package:test/test.dart';
 
@@ -10,12 +8,13 @@ import 'package:tentura_server/data/database/migration/_migrations.dart';
 import 'package:tentura_server/data/database/tentura_db.dart'
     hide isNotNull, isNull;
 import 'package:tentura_server/data/repository/forward_edge_repository.dart';
-import 'package:tentura_server/data/repository/inbox_repository.dart';
 
 import '../../support/disposable_pg_target.dart';
+import '../../support/forward_contact_probe.dart';
 
-/// B2 (m0206): noisy-contact wall — forward-edge contact columns, evidence
-/// kinds 6/7, deadline jitter, decay and wall levels in the projection.
+/// B2 (m0206): noisy contact — forward-edge contact columns, evidence kinds
+/// 6/7, deadline jitter and decay. Noisy evidence is folded, but it never
+/// reaches the projected target: a pair keeps its own trust, or has no edge.
 /// See `docs/plans/episode-closure-implementation-steps.md` § B2 and
 /// `docs/plans/episode-closure-architecture.md` § 6.
 const _author = 'Um0206author01';
@@ -87,23 +86,22 @@ FROM public.beacon_forward_edge WHERE id = 'Fm0206old0001'
     late DisposablePgWriterSession session;
     late TenturaDb database;
     late ForwardEdgeRepository forwardEdges;
-    late InboxRepository inbox;
 
     if (reachable) {
       setUpAll(() async {
         session = await setUpDisposablePgWriter(target: target);
-        // m0216 ships the noisy wall off; this suite tests the wall itself.
-        await session.writer.execute(
-          "UPDATE public.trust_config SET value = 'true' "
-          "WHERE key = 'noisy_wall_enabled'",
-        );
+        // The recipient's own choice is saved as on below: noisy contact must
+        // stay harmless even then.
         database = openDisposablePgDatabase(target);
         forwardEdges = ForwardEdgeRepository(database);
-        inbox = InboxRepository(database);
       });
 
       setUp(() async {
         await _seedFixture(session.writer);
+        await session.writer.execute('''
+INSERT INTO public.user_trust_preference (user_id, noisy_wall_enabled)
+VALUES ('$_recipient', true) ON CONFLICT (user_id) DO NOTHING
+''');
       });
 
       tearDown(() async {
@@ -150,25 +148,25 @@ WHERE schemaname = 'public' AND tablename = 'beacon_forward_edge'
       );
 
       test(
-        'kinds 6 engaged and 7 noisy are seeded with the wall levels',
+        'kinds 6 engaged and 7 noisy are seeded; noisy has no wall levels',
         () async {
           final rows = await session.writer.execute('''
-SELECT kind, slug, polarity, half_life_s, wall_levels::text
-FROM public.trust_kind_config WHERE kind IN (6, 7) ORDER BY kind
+SELECT kind, slug, polarity::int, half_life_s::float8, k_sat::float8,
+       mix_weight::float8, counts_for_immunity, to_jsonb(k)->>'wall_levels'
+FROM public.trust_kind_config k WHERE kind IN (6, 7) ORDER BY kind
 ''');
           expect(rows, hasLength(2));
           expect(rows[0][1], 'engaged');
-          expect(rows[1][1], 'noisy');
-          expect(rows[1][2], 1);
-          expect(rows[1][3], closeTo(14 * 86400, 1e-6));
-          expect(
-            jsonDecode(rows[1][4]! as String),
-            [
-              {'min_n': 3, 'level': 0.1},
-              {'min_n': 6, 'level': 0.3},
-              {'min_n': 10, 'level': 0.6},
-            ],
-          );
+          expect(rows[1].toList(), [
+            7,
+            'noisy',
+            1,
+            closeTo(14 * 86400, 1e-6),
+            1,
+            0,
+            false,
+            null,
+          ]);
         },
         skip: skipReason,
       );
@@ -251,31 +249,128 @@ WHERE beacon_id = '$_beaconId' AND sender_id = '$_sender'
       skip: skipReason,
     );
 
-    group('transition: recipient declines', () {
+    group('recipient dismisses the Request without naming an action', () {
       test(
-        'rejecting in the inbox resolves as declined without evidence',
+        'an unanswered contact is recorded as removed, without evidence',
         () async {
           final edgeId = await _createEdge(forwardEdges, session.writer);
-          await inbox.setStatus(
+          await dismissPlainly(
+            session.writer,
             userId: _recipient,
             beaconId: _beaconId,
-            status: 2,
             rejectionMessage: 'no',
           );
 
           final row = await _edgeContact(session.writer, edgeId);
-          expect(row.outcome, 2);
+          expect(row.outcome, outcomeRemoved);
           expect(row.resolvedAt, isNotNull);
           expect(await _contactEvidenceKeys(session.writer), isEmpty);
         },
         skip: skipReason,
       );
+
+      for (final (before, after) in [
+        (null, outcomeRemoved),
+        (outcomeEngaged, outcomeEngaged),
+        (outcomeCantHelp, outcomeCantHelp),
+        (outcomeIgnored, outcomeRemoved),
+        (outcomeRemoved, outcomeRemoved),
+        (outcomeNotForMe, outcomeNotForMe),
+        (outcomeOpenedSilent, outcomeRemoved),
+        (outcomePassedOver, outcomeRemoved),
+        (outcomeNoEvidence, outcomeRemoved),
+      ]) {
+        for (final (label, privateNote, message) in [
+          ('no note', '', ''),
+          ('a private note', 'Not my part of town', ''),
+          ('a rejection message', '', 'Away that week'),
+        ]) {
+          test(
+            'outcome ${before ?? 'none'} becomes $after with $label, '
+            'and the read receipt stays as it was',
+            () async {
+              for (final read in [false, true]) {
+                await _cleanup(session.writer);
+                final edgeId = await _createEdge(forwardEdges, session.writer);
+                if (read) {
+                  await forwardEdges.markAsRead(edgeId, _recipient);
+                }
+                await seedContactOutcome(session.writer, edgeId, before);
+                final seeded = await readContact(session.writer, edgeId);
+                expect(seeded.readAt, read ? isNotNull : isNull);
+
+                await dismissPlainly(
+                  session.writer,
+                  userId: _recipient,
+                  beaconId: _beaconId,
+                  privateNote: privateNote,
+                  rejectionMessage: message,
+                );
+
+                final contact = await readContact(session.writer, edgeId);
+                expect(contact.outcome, after);
+                expect(contact.resolvedAt, isNotNull);
+                expect(contact.readAt, seeded.readAt);
+                expect(await _contactEvidenceKeys(session.writer), isEmpty);
+              }
+            },
+            skip: skipReason,
+          );
+        }
+      }
+
+      test(
+        'editing the note of a dismissed Request is not a new decision',
+        () async {
+          final edgeId = await _createEdge(forwardEdges, session.writer);
+          await dismissPlainly(
+            session.writer,
+            userId: _recipient,
+            beaconId: _beaconId,
+          );
+          expect(
+            (await readContact(session.writer, edgeId)).outcome,
+            outcomeRemoved,
+          );
+
+          for (final outcome in [null, 1, 2, 3, 4, 5, 6, 7, 8]) {
+            await seedContactOutcome(session.writer, edgeId, outcome);
+            final before = await readContact(session.writer, edgeId);
+            await dismissPlainly(
+              session.writer,
+              userId: _recipient,
+              beaconId: _beaconId,
+              privateNote: 'edited after $outcome',
+            );
+            await dismissPlainly(
+              session.writer,
+              userId: _recipient,
+              beaconId: _beaconId,
+              rejectionMessage: 'edited after $outcome',
+            );
+            expect(
+              await readContact(session.writer, edgeId),
+              before,
+              reason: 'outcome $outcome',
+            );
+          }
+        },
+        skip: skipReason,
+      );
+
+      test('the edge stores every outcome code from 1 to 8', () async {
+        final edgeId = await _createEdge(forwardEdges, session.writer);
+        for (var code = 1; code <= 8; code++) {
+          await seedContactOutcome(session.writer, edgeId, code);
+          expect((await readContact(session.writer, edgeId)).outcome, code);
+        }
+      }, skip: skipReason);
     });
 
     group('fold: decayed n_noisy', () {
       test(
         'three count-1 observations at the same instant give n_noisy 3 '
-        'and target -0.1',
+        'and target 0',
         () async {
           final at = await _dbNow(session.writer);
           for (var i = 0; i < 3; i++) {
@@ -290,19 +385,19 @@ WHERE beacon_id = '$_beaconId' AND sender_id = '$_sender'
               expect(
                 await _projectedTarget(session.writer),
                 closeTo(0, 1e-9),
-                reason: '${i + 1} observation(s) are below the wall threshold',
+                reason: '${i + 1} observation(s) without trust',
               );
             }
           }
           final fold = await _fold(session.writer);
           expect(fold.nNoisy, closeTo(3, 1e-4));
-          expect(await _projectedTarget(session.writer), closeTo(-0.1, 1e-9));
+          expect(await _projectedTarget(session.writer), closeTo(0, 1e-9));
         },
         skip: skipReason,
       );
 
       test(
-        'observations aged 0 / 7 / 14 days give n_noisy 2.2071 and no wall',
+        'observations aged 0 / 7 / 14 days give n_noisy 2.2071 and target 0',
         () async {
           final now = await _dbNow(session.writer);
           var i = 0;
@@ -321,23 +416,16 @@ WHERE beacon_id = '$_beaconId' AND sender_id = '$_sender'
           expect(
             await _projectedTarget(session.writer),
             closeTo(0, 1e-9),
-            reason: 'n_noisy 2.2071 < 3: no wall and no trust, so target 0',
+            reason: 'no trust, so target 0',
           );
         },
         skip: skipReason,
       );
 
-      for (final (n, level) in [
-        (2.0, 0.0),
-        (3.0, -0.1),
-        (5.0, -0.1),
-        (6.0, -0.3),
-        (9.0, -0.3),
-        (10.0, -0.6),
-        (25.0, -0.6),
-      ]) {
+      for (final n in [2.0, 3.0, 5.0, 6.0, 9.0, 10.0, 25.0]) {
         test(
-          'n_noisy $n projects target $level',
+          'n_noisy $n without trust is folded but leaves no edge and '
+          'publishes nothing',
           () async {
             await _insertEvidence(
               session.writer,
@@ -345,9 +433,22 @@ WHERE beacon_id = '$_beaconId' AND sender_id = '$_sender'
               count: n,
               sourceKey: 'm0206:level:$n',
             );
+            await _projectedTarget(session.writer);
+            expect((await _fold(session.writer)).nNoisy, closeTo(n, 1e-3));
             expect(
-              await _projectedTarget(session.writer),
-              closeTo(level, 1e-3),
+              await session.writer.execute(
+                'SELECT target_w, wall_d FROM public.user_trust_edge '
+                "WHERE subject = '$_recipient' AND object = '$_sender'",
+              ),
+              isEmpty,
+            );
+            expect(
+              await session.writer.execute(
+                'SELECT 1 FROM public.trust_publish_queue '
+                "WHERE subject_user_id = '$_recipient' "
+                "AND object_user_id = '$_sender'",
+              ),
+              isEmpty,
             );
           },
           skip: skipReason,
@@ -355,7 +456,7 @@ WHERE beacon_id = '$_beaconId' AND sender_id = '$_sender'
       }
     });
 
-    group('immunity (T_recent >= 0.05)', () {
+    group('positive trust survives noisy contact at any age', () {
       Future<void> threeNoisy() async {
         final at = await _dbNow(session.writer);
         for (var i = 0; i < 3; i++) {
@@ -370,7 +471,7 @@ WHERE beacon_id = '$_beaconId' AND sender_id = '$_sender'
       }
 
       test(
-        'a helped row 179 days old keeps the wall off',
+        'a helped row 179 days old is still recent and sets the target',
         () async {
           await threeNoisy();
           await _insertEvidence(
@@ -386,15 +487,14 @@ WHERE beacon_id = '$_beaconId' AND sender_id = '$_sender'
           expect(
             await _projectedTarget(session.writer),
             allOf(closeTo(fold.trustW, 1e-9), closeTo(0.4157, 1e-2)),
-            reason: 'immunized: target is the positive helped trust '
-                '(0.712 / 1.712), not the -0.1 wall',
+            reason: 'target is the positive helped trust (0.712 / 1.712)',
           );
         },
         skip: skipReason,
       );
 
       test(
-        'the same row 181 days old no longer immunizes: wall applies',
+        'the same row 181 days old is no longer recent but sets the target',
         () async {
           await threeNoisy();
           await _insertEvidence(
@@ -406,8 +506,12 @@ WHERE beacon_id = '$_beaconId' AND sender_id = '$_sender'
           );
           final fold = await _fold(session.writer);
           expect(fold.trustW, greaterThan(0));
+          expect(fold.nNoisy, closeTo(3, 1e-3));
           expect(fold.trustRecent, lessThan(0.05));
-          expect(await _projectedTarget(session.writer), closeTo(-0.1, 1e-9));
+          expect(
+            await _projectedTarget(session.writer),
+            closeTo(fold.trustW, 1e-6),
+          );
         },
         skip: skipReason,
       );
@@ -444,6 +548,9 @@ Future<void> _cleanup(Connection writer) async {
   await writer.execute(
     'DELETE FROM public.user_trust_edge '
     'WHERE subject IN ($ids) OR object IN ($ids)',
+  );
+  await writer.execute(
+    'DELETE FROM public.user_trust_preference WHERE user_id IN ($ids)',
   );
   await writer.execute(
     "DELETE FROM public.beacon_forward_edge WHERE beacon_id = '$_beaconId'",

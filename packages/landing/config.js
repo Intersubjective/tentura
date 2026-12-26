@@ -3,7 +3,8 @@
 //   apiBase  '' = same origin (landing host proxies /api to Tentura)
 //   mcpConnectorUrl  public MCP connector URL; '' = this site's origin + /mcp
 //   googleEnabled  show Google OAuth CTA when true (requires server GOOGLE_CLIENT_ID)
-//   emailOnlyQa  hide Google in QA sessions that must exercise email auth
+//   telegramEnabled  show Telegram sign-in CTA when true (requires server TELEGRAM_LOGIN_CLIENT_ID)
+//   emailOnlyQa  hide Google and Telegram in QA sessions that must exercise email auth
 //   qaTestLogin  show QA "Test login" button (non-prod deploys only; server must have QA_SIMPLE_LOGIN_MODE=true)
 //   Hiding the button needs qaTestLogin:false here (and no override in config.local.js).
 //   Disabling the API needs QA_SIMPLE_LOGIN_MODE=false on the server (.env), not this flag.
@@ -18,6 +19,7 @@ window.TENTURA = {
   apiBase: '',
   mcpConnectorUrl: '',
   googleEnabled: false,
+  telegramEnabled: false,
   emailOnlyQa: false,
   qaTestLogin: false,
 };

@@ -176,6 +176,27 @@ the invite paste UI to avoid dual-path ambiguity:
 On `/invite/<code>` anonymous pages, email/Google/recover remain visible immediately
 for new-user signup (no reveal toggle).
 
+## Telegram sign-in and the confirmation step
+
+The landing shows **Continue with Telegram** when `telegramEnabled` (under the
+Google button when both are on), and never in an in-app browser. It goes to
+`/api/auth/telegram/start?invite=…&returnTo=…`. Decision and rules:
+[ADR 0016](adr/0016-telegram-sign-in.md).
+
+A known Telegram identity signs in directly, like Google. An unknown one:
+
+| Case | Callback answer |
+|------|-----------------|
+| May create an account (invite carried, or invites not required) | **Confirmation page** (200): *Create a new profile* / *I already have a profile* |
+| Invite required and none carried | Invite-required page (403) |
+
+On the confirmation page nothing has been written yet: no account, no session,
+the invite is unused. *Create a new profile* posts
+`/api/auth/telegram/confirm`, which creates the account, consumes the invite and
+continues as any new signup (`signed_in=1&new=1`). *I already have a profile*
+returns to where sign-in started, so the person can sign in another way and add
+Telegram in Settings. The page waits 10 minutes.
+
 ## WASM hash routing
 
 Flutter web does **not** use path URL strategy. Relevant implications:
@@ -317,6 +338,7 @@ flowchart TD
   subgraph consumeAtSignup["Invite consumed at signup"]
     email["Email magic link + invite param"]
     google["Google OAuth + invite param"]
+    telegram["Telegram + invite param<br/>after the confirmation step"]
     nativeReg["Native AuthRegisterScreen<br/>signUp(invitationCode:)"]
   end
 
@@ -375,6 +397,13 @@ flowchart TD
 | Landing post-signup flow | `packages/landing/test/onboarding_test.mjs` |
 | Profile endpoint | `packages/server/test/api/controllers/account_profile_controller_test.dart` |
 | isNewAccount propagation | `packages/server/test/domain/use_case/credential_auth_case_test.dart`, `…/oidc_case_test.dart`, `…/email_auth_case_test.dart`, `packages/server/test/api/http/oauth_return_uri_test.dart` |
+| Telegram whole journey, and with no Telegram settings | `packages/server/test/agent/auth/oauth_telegram_journey_pg_test.dart` |
+| Telegram routes: sign-in, sign-up, confirmation, linking, authorization page | `packages/server/test/agent/auth/oauth_telegram_{sign_in,new_account,confirm,link,authorize_page}_pg_test.dart` |
+| Telegram token exchange and ID token | `packages/server/test/data/service/oidc/telegram_oidc_service_test.dart` |
+| Telegram account rules | `packages/server/test/domain/use_case/oidc_case_telegram_pg_test.dart` |
+| Telegram deploy settings and privacy policy | `packages/server/test/deploy/telegram_{login_config,privacy_policy}_test.dart` |
+| Telegram on the landing | `packages/landing/test/telegram_sign_in_test.mjs` |
+| Telegram in Settings | `packages/client/test/features/credentials/telegram_sign_in_method_wire_test.dart` |
 
 ## Manual smoke checklist
 

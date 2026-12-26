@@ -139,6 +139,8 @@ class Env {
     String? googleClientId,
     String? googleClientSecret,
     String? googleIosClientId,
+    String? telegramLoginClientId,
+    String? telegramLoginClientSecret,
     bool? oauthPreloadEnabled,
     bool? agentApiEnabled,
     bool? devMcpEnabled,
@@ -224,7 +226,6 @@ class Env {
     int? contactResolutionRunRowBudget,
     Duration? contactResolutionRunTimeBudget,
     Duration? contactResolutionSweepInterval,
-    bool? trustNoisyWallEnabled,
     bool? trustBudRouteCreditEnabled,
 
     // User presence (WS offline delay; env CHAT_OFFLINE_DELAY)
@@ -293,6 +294,12 @@ class Env {
            googleClientSecret ?? _env['GOOGLE_CLIENT_SECRET'] ?? '',
        googleIosClientId =
            googleIosClientId ?? _env['GOOGLE_IOS_CLIENT_ID'] ?? '',
+       telegramLoginClientId =
+           telegramLoginClientId ?? _env['TELEGRAM_LOGIN_CLIENT_ID'] ?? '',
+       telegramLoginClientSecret =
+           telegramLoginClientSecret ??
+           _env['TELEGRAM_LOGIN_CLIENT_SECRET'] ??
+           '',
        oauthPreloadEnabled =
            oauthPreloadEnabled ?? _envIsTrue('OAUTH_PRELOAD_ENABLED'),
        agentApiEnabled = agentApiEnabled ?? _envIsTrue('AGENT_API_ENABLED'),
@@ -530,9 +537,6 @@ class Env {
              minutes:
                  _envInt('CONTACT_RESOLUTION_SWEEP_INTERVAL_MINUTES') ?? 10,
            ),
-       trustNoisyWallEnabled =
-           trustNoisyWallEnabled ??
-           _env['TRUST_NOISY_WALL_ENABLED']?.trim().toLowerCase() == 'true',
        trustBudRouteCreditEnabled =
            trustBudRouteCreditEnabled ??
            _env['TRUST_BUD_ROUTE_CREDIT_ENABLED']?.trim().toLowerCase() !=
@@ -575,6 +579,10 @@ class Env {
             : serverUri.toString(),
         googleClientId: this.googleClientId,
         googleClientSecret: this.googleClientSecret,
+      );
+      _assertTelegramLoginPair(
+        clientId: this.telegramLoginClientId,
+        clientSecret: this.telegramLoginClientSecret,
       );
       final envJwtPrivate = _env['JWT_PRIVATE_PEM']?.trim();
       final envJwtPublic = _env['JWT_PUBLIC_PEM']?.trim();
@@ -690,6 +698,12 @@ class Env {
   /// whose `aud` is this client (not the web client), so it joins the verify
   /// `aud` allow-list. Empty disables the iOS audience.
   final String googleIosClientId;
+
+  /// Telegram OpenID Connect client id; empty (with the secret) turns Telegram
+  /// login off.
+  final String telegramLoginClientId;
+
+  final String telegramLoginClientSecret;
 
   /// When true, Google OAuth start/callback return HTML that warms WASM assets.
   final bool oauthPreloadEnabled;
@@ -1015,11 +1029,6 @@ class Env {
   /// Cadence of the contact resolution sweep.
   final Duration contactResolutionSweepInterval;
 
-  /// Publishes the noisy-contact wall to MeritRank. Off by default: noisy
-  /// evidence is still recorded, the projection just ignores it. Written to
-  /// `trust_config.noisy_wall_enabled` on boot (m0216). Ban walls are separate.
-  final bool trustNoisyWallEnabled;
-
   /// Budding C7 kill switch (Arch §7): a helper admitted through an accepted
   /// Post invite credits their recorded Post arrival chain (approval and
   /// closure routing). On by default; `false` restores the pre-budding
@@ -1102,6 +1111,18 @@ class Env {
         'GOOGLE_CLIENT_SECRET is required when GOOGLE_CLIENT_ID is set.',
       );
     }
+  }
+
+  static void _assertTelegramLoginPair({
+    required String clientId,
+    required String clientSecret,
+  }) {
+    final hasId = clientId.trim().isNotEmpty;
+    if (hasId == clientSecret.trim().isNotEmpty) return;
+    final (missing, present) = hasId
+        ? ('TELEGRAM_LOGIN_CLIENT_SECRET', 'TELEGRAM_LOGIN_CLIENT_ID')
+        : ('TELEGRAM_LOGIN_CLIENT_ID', 'TELEGRAM_LOGIN_CLIENT_SECRET');
+    throw StateError('$missing is required when $present is set.');
   }
 
   static void _assertJwtKeys() {

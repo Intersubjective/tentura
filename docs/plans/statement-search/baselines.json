@@ -221,9 +221,9 @@
     ]
   },
   "mcpCoverage": {
-    "date": "2026-12-25",
-    "commit": "01eec34afab61f17b389f73dbbcf9580faa359bd",
+    "date": "2026-12-26",
+    "commit": "cf88361813dc4780c8d9dd0a880429be9a4dc778",
     "version": 1,
-    "sha256": "8c2ee7b36baf31cdb07066c2c58c5c73ee5b42c4a6eebf7ceaf66b2e0750db8d"
+    "sha256": "c7cf4bdba95bedb612d7198fbb8ab6803e2ffea3c182d50671b45127e872b0dc"
   }
 }

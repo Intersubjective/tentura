@@ -25,6 +25,73 @@ void main() {
   final repoRoot = Directory.current.parent.parent;
   final languages = ['en', 'ru'];
 
+  group('Guide text for quieting forwards automatically', () {
+    for (final (
+          lang,
+          says,
+          never,
+          summarySays,
+          summaryNever,
+        )
+        in [
+          (
+            'en',
+            [
+              'automatic',
+              'quiet',
+              'forward',
+              'unanswered|without (an )?answer|without (a )?respon|ignor',
+              'off (until|by default|unless)|by default.{0,20}off|until .{0,30}(turns?|switch(es)?) (it|this) on',
+              '(nobody|no one) (is|gets|will be) (notified|told)|without notifying|notifies (nobody|no one)',
+            ],
+            [r'\blower', 'unable to forward', r'(cannot|can\W?t) forward'],
+            ['quiet'],
+            ['noisy wall'],
+          ),
+          (
+            'ru',
+            [
+              'автоматическ',
+              'тих|приглуш',
+              'пересыл',
+              'без ответа|не отвеча',
+              'выключен|отключен|пока .{0,40}не включ|не включит',
+              'уведомлени.{0,30}не |никто не (получ|узна)|никого не уведомл|никому не сообщ|не уведомля',
+            ],
+            ['понижа', 'понизи', 'потерять возможность'],
+            ['автоматическ', 'тих|приглуш'],
+            ['заглушение навязчивых'],
+          ),
+        ]) {
+      test('$lang says what switching it on does, and that it starts off', () {
+        final blocks = _guideBlocks(
+          File(
+            'assets/agent_guide/$lang/trust-and-visibility.md',
+          ).readAsStringSync(),
+        ).map((block) => block.toLowerCase().replaceAll('ё', 'е')).toList();
+        final bullet = blocks.singleWhere(
+          (block) => block.startsWith('- `tentura_noisy_wall_set`'),
+        );
+        for (final pattern in says) {
+          expect(bullet, matches(RegExp(pattern)), reason: bullet);
+        }
+        for (final pattern in never) {
+          expect(bullet, isNot(matches(RegExp(pattern))), reason: bullet);
+        }
+        final summary = blocks.singleWhere(
+          (block) =>
+              block.contains('`tentura_personal_settings` (`tentura.read`)'),
+        );
+        for (final pattern in summarySays) {
+          expect(summary, matches(RegExp(pattern)), reason: summary);
+        }
+        for (final pattern in summaryNever) {
+          expect(summary, isNot(matches(RegExp(pattern))), reason: summary);
+        }
+      });
+    }
+  });
+
   group('Community onboarding', () {
     for (final lang in languages) {
       test(

@@ -4,6 +4,8 @@ import 'package:tentura/domain/exception/credential_exception.dart';
 import 'package:tentura/domain/exception/server_exception.dart';
 import 'package:tentura/features/credentials/data/repository/credentials_repository.dart';
 import 'package:tentura/features/credentials/domain/entity/credential_entity.dart';
+import 'package:tentura/features/credentials/domain/entity/sign_in_methods.dart';
+import 'package:tentura/features/credentials/domain/entity/web_link_provider.dart';
 import 'package:tentura/features/credentials/domain/use_case/credentials_case.dart';
 
 import '../auth/auth_test_helpers.dart';
@@ -36,7 +38,7 @@ void main() {
 
       final result = await case_.fetch();
 
-      expect(result, [credential]);
+      expect(result.credentials, [credential]);
     });
   });
 
@@ -84,11 +86,11 @@ void main() {
     });
   });
 
-  group('googleLinkStartUrl', () {
+  group('linkStartUrl', () {
     test('returns the repository URL', () async {
       repository.googleLinkUrl = 'https://auth.example/link';
 
-      final url = await case_.googleLinkStartUrl();
+      final url = await case_.linkStartUrl(WebLinkProvider.google);
 
       expect(url, 'https://auth.example/link');
     });
@@ -234,7 +236,8 @@ class FakeCredentialsRepository extends Fake implements CredentialsRepository {
   bool linkGoogleNativeCalled = false;
 
   @override
-  Future<List<CredentialEntity>> fetchCredentials() async => credentials;
+  Future<SignInMethods> fetchCredentials() async =>
+      SignInMethods(credentials: credentials);
 
   @override
   Future<String> linkSeed() async => linkSeedResult;
@@ -245,7 +248,8 @@ class FakeCredentialsRepository extends Fake implements CredentialsRepository {
   }
 
   @override
-  Future<String> fetchGoogleLinkStartUrl() async => googleLinkUrl;
+  Future<String> fetchLinkStartUrl(WebLinkProvider provider) async =>
+      googleLinkUrl;
 
   @override
   Future<void> startEmailLink(String email) async {
