@@ -14,6 +14,7 @@ import 'package:tentura_server/env.dart';
 import 'disposable_pg_target.dart';
 import 'forward_contact_probe.dart';
 import '../../../client/test/support/forward_removal_contract.dart';
+import 'quiet_forwards_probe.dart';
 import 'session_database_di_harness.dart';
 
 /// An identity shaped like [id] that names no removal.
@@ -344,6 +345,7 @@ VALUES ('$removalPost', '$removalViewer', 1, '$message')
   /// its members), all by [removalAuthor] and each forwarded to
   /// [removalViewer] by [removalSender]; nobody has answered yet.
   Future<void> reset() async {
+    await clearQuietForwards(writer);
     await writer.execute('''
 TRUNCATE TABLE public.notification_outbox, public.attention_occurrence,
   public.attention_clear_operation, public.attention_request_state,
@@ -476,6 +478,14 @@ WHERE user_id = '$removalViewer' AND beacon_id = '$beacon'
       'beacon_participant',
       'notification_outbox',
       'attention_occurrence',
+      // Questions, quiets and refusals the viewer's decisions led to.
+      for (final row in await writer.execute(
+        'SELECT table_name FROM information_schema.tables '
+        "WHERE table_schema = 'public' "
+        "AND starts_with(table_name, '${QuietSpelling.tablePrefix}') "
+        'ORDER BY 1',
+      ))
+        row.single! as String,
     ])
       await _json(
         'SELECT to_jsonb(t) FROM public.$table t ORDER BY to_jsonb(t)::text',

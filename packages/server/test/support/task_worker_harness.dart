@@ -23,6 +23,7 @@ import 'package:tentura_server/domain/port/mutating_unit_of_work_port.dart';
 import 'package:tentura_server/domain/port/notification_outbox_repository_port.dart';
 import 'package:tentura_server/domain/port/plan_attention_repository_port.dart';
 import 'package:tentura_server/domain/port/post_lock_port.dart';
+import 'package:tentura_server/domain/port/quiet_forwards_port.dart';
 import 'package:tentura_server/domain/port/routing_mute_port.dart';
 import 'package:tentura_server/domain/port/task_repository_port.dart';
 import 'package:tentura_server/domain/port/trust_ledger_port.dart';
@@ -51,6 +52,7 @@ import 'package:tentura_server/domain/use_case/plan_step_sweep_case.dart';
 import 'package:tentura_server/domain/use_case/post_close_operation.dart';
 import 'package:tentura_server/domain/use_case/post_expiry_sweep_case.dart';
 import 'package:tentura_server/domain/use_case/post_expiry_warning_sweep_case.dart';
+import 'package:tentura_server/domain/use_case/quiet_forwards_case.dart';
 import 'package:tentura_server/domain/use_case/stale_request_reminder_sweep_case.dart';
 import 'package:tentura_server/domain/use_case/task_worker_case.dart';
 import 'package:tentura_server/domain/use_case/trust_publisher_case.dart';
@@ -172,6 +174,10 @@ class _Reminders extends _Logged implements ClosureReminderSweepPort {
 
 class _ForwardEdges extends _Logged implements ForwardEdgeRepositoryPort {
   _ForwardEdges(super.harness, super.job);
+}
+
+class _Quiets extends _Logged implements QuietForwardsPort {
+  _Quiets(super.harness, super.job);
 }
 
 class _Ledger extends _Logged implements TrustLedgerPort {
@@ -330,6 +336,11 @@ final class TaskWorkerHarness {
       env: env,
       logger: logger,
     );
+    quietForwards = QuietForwardsCase(
+      _Quiets(log, 'quietForwardsExpiry'),
+      env: env,
+      logger: logger,
+    );
     budAnchorSweep = BudAnchorSweepCase(
       _BudSweep(log, 'budAnchor'),
       AnchorInheritOperation(
@@ -421,6 +432,7 @@ final class TaskWorkerHarness {
   late final ClosureDraftReminderSweepCase closureDraftReminderSweep;
   late final StaleRequestReminderSweepCase staleRequestReminderSweep;
   late final ContactResolutionSweepCase contactResolutionSweep;
+  late final QuietForwardsCase quietForwards;
   late final ClosureReminderSweepPort closureSweeps;
   late final BudAnchorSweepCase budAnchorSweep;
   late final PlanStepSweepCase planStepSweep;
@@ -452,6 +464,7 @@ final class TaskWorkerHarness {
     closureDraftReminderSweep: closureDraftReminderSweep,
     staleRequestReminderSweep: staleRequestReminderSweep,
     contactResolutionSweep: contactResolutionSweep,
+    quietForwards: quietForwards,
     budAnchorSweep: budAnchorSweep,
     planStepSweep: planStepSweep,
     postExpirySweep: postExpirySweep,
@@ -494,6 +507,7 @@ final class TaskWorkerHarness {
         closureDraftReminderSweep,
         staleRequestReminderSweep,
         contactResolutionSweep,
+        quietForwards,
         budAnchorSweep,
         planStepSweep,
         postExpirySweep,

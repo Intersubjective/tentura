@@ -6,6 +6,7 @@ import 'package:test/test.dart';
 import '../../support/disposable_pg_target.dart';
 import '../../support/forward_contact_probe.dart';
 import '../../support/forward_removal_harness.dart';
+import '../../support/quiet_forwards_probe.dart';
 
 const _needsMe = 0;
 const _watching = 1;
@@ -332,6 +333,32 @@ Future<void> main() async {
         expect(upgraded.noLongerApplies, isTrue, reason: '$upgraded');
         expect(await app.everything(), after);
       });
+
+      for (final automatic in [false, true]) {
+        test('$name, after a second «Not for me» that led to '
+            '${automatic ? 'an automatic quiet' : 'a question'}', () async {
+          const quiet = QuietForwards();
+          await app.data(
+            removalViewer,
+            r'mutation($on: Boolean!) { setNoisyWallEnabled(enabled: $on) }',
+            {'on': automatic},
+          );
+          await app.markedNotForMe(beacon: removalOtherRequest);
+          final id = await app.markedNotForMe();
+          final reached = await quiet.state(removalViewer);
+          expect(reached.offers, hasLength(automatic ? 0 : 1));
+          expect(reached.quiets, hasLength(automatic ? 1 : 0));
+          await act();
+          final kept = await quiet.state(removalViewer);
+          final after = await app.everything();
+
+          final undone = await app.undo(id);
+
+          expect(undone.noLongerApplies, isTrue, reason: '$undone');
+          expect(await quiet.state(removalViewer), kept);
+          expect(await app.everything(), after);
+        });
+      }
     }
   });
 

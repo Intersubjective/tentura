@@ -86,7 +86,10 @@ import '../../support/disposable_pg_target.dart';
 import '../../support/fake_beacon_access_guard.dart';
 import '../../support/fake_beacon_child_create_port.dart';
 import '../../support/forward_contact_probe.dart';
+import '../../support/forward_removal_harness.dart';
 import '../../support/pg_test_public_keys.dart';
+import '../../support/quiet_forwards_harness.dart';
+import '../../support/quiet_forwards_probe.dart';
 import '../../support/user_erasure_test_stack.dart';
 import '../../support/mocks/invite_seed_prompt_repository_mock.dart';
 
@@ -1163,6 +1166,55 @@ SET created_at = now() - interval '4 hours' WHERE id = '$edgeId'
             ));
             expect(await _inboxStatus(writer, invitee), 0);
           });
+        }
+      }
+    });
+
+    group("an invitation says nothing about its author's forwards", () {
+      late ForwardRemovalHarness app;
+
+      setUpAll(() async {
+        app = await ForwardRemovalHarness.start(target, session: session);
+      });
+      setUp(() => clearQuietForwards(writer));
+      tearDownAll(() => app.stop());
+
+      for (final (label, invitee) in [('warm', _warm), ('cold', _cold)]) {
+        for (final reused in [false, true]) {
+          for (final accepted in [true, false]) {
+            test('${accepted ? 'accepting' : 'declining'} a $label invitation '
+                'on ${reused ? 'a reused forward' : 'a new edge'} between '
+                'removals is neither a miss nor an answer', () async {
+              Future<List<(String, int)>> asked() async =>
+                  (await const QuietForwards().state(invitee)).offered;
+              Future<void> miss() =>
+                  removeOneMore(app, sender: _author, viewer: invitee);
+
+              await miss();
+              if (reused) await s.forward(_author, invitee);
+              final id = await invited(invitee);
+              final edge = (await _invite(writer, id)).forwardEdgeId!;
+              accepted
+                  ? await s.invites.accept(actorUserId: invitee, inviteId: id)
+                  : await s.invites.decline(actorUserId: invitee, inviteId: id);
+              expect(
+                (await _contact(writer, edge)).outcome,
+                accepted ? outcomeEngaged : outcomeCantHelp,
+              );
+              expect(
+                (await _receipts(writer)).map((r) => (r.account, r.kind)),
+                contains((
+                  _author,
+                  accepted ? 'authorInviteAccepted' : 'authorInviteDeclined',
+                )),
+              );
+              await miss();
+              expect(await asked(), isEmpty, reason: 'two misses');
+
+              await miss();
+              expect(await asked(), [(_author, kindRequest)]);
+            });
+          }
         }
       }
     });

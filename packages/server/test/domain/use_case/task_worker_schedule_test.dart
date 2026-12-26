@@ -12,6 +12,7 @@ void main() {
     'closureFinalize',
     'closureDraftReminder',
     'contactResolution',
+    'quietForwardsExpiry',
     'budAnchor',
     'attentionCaptureSettlement',
     'closedRequestAutoArchive',
@@ -68,6 +69,7 @@ void main() {
       'closureFinalize': 421, // 60 s
       'closureDraftReminder': 8, // 1 h
       'contactResolution': 211, // env: 2 min in the harness
+      'quietForwardsExpiry': 421, // 1 min
       'budAnchor': 2521, // 10 s
       'attentionCaptureSettlement': 421, // 1 min
       'closedRequestAutoArchive': 8, // 1 h

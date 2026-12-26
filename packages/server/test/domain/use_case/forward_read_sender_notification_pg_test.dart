@@ -25,6 +25,8 @@ import '../../support/forward_contact_probe.dart';
 import '../../support/forward_removal_harness.dart';
 import '../../support/pg_notification_recorder.dart';
 import '../../support/pg_test_public_keys.dart';
+import '../../support/quiet_forwards_harness.dart';
+import '../../support/quiet_forwards_probe.dart';
 
 const _author = 'Ureadhintauth';
 const _sender = 'Ureadhintsend';
@@ -709,6 +711,55 @@ VALUES (@id, @beacon, @user, 0, 0, @admitted, now(), now())
             reason: 'the rejection itself is told',
           );
           expect(told.last, told.first);
+          expect(await receiptCount(), 0);
+        });
+
+        test('tells others the same for the removal that makes the server ask '
+            'about the sender as for any other, and nothing for the '
+            'answer', () async {
+          await clearQuietForwards(session.writer);
+          final edgeId = await forwardedEdge();
+          await edges.markAsRead(edgeId, _reader);
+          Future<DateTime?> seenBySender() async => (await involvement.asMap(
+            beaconId: _beacon,
+            currentUserId: _sender,
+          )).myForwardedRecipients.single.readAt;
+          final receipt = await seenBySender();
+          expect(receipt, isNotNull);
+          const quiet = QuietForwards();
+
+          final told = <List<String>>[];
+          for (var i = 0; i < 3; i++) {
+            expect((await quiet.state(_reader)).offers, isEmpty);
+            final heard = await heardDuring(
+              () => removeOneMore(app, sender: _sender, viewer: _reader),
+            );
+            // Which item it was differs; who hears what kind of thing does not.
+            String described(Map<String, dynamic> hint) =>
+                '${hint['entity']} ${hint['event']} '
+                '${hintedAccounts(hint)..sort()} ${hint.keys.toList()..sort()}';
+            told.add([...toOthers(heard).map(described)]..sort());
+          }
+          expect((await quiet.state(_reader)).offers, hasLength(1));
+          expect(told.first, isNotEmpty);
+          expect(told[1], told.first);
+          expect(told[2], told.first);
+          await quiet.showAsUsual(_reader, _sender);
+          await clearQuietForwards(session.writer);
+
+          await throughEveryQuietState(
+            app,
+            viewer: _reader,
+            sender: _sender,
+            around: (state, reach) async {
+              expect(
+                toOthers(await heardDuring(reach)),
+                isEmpty,
+                reason: state,
+              );
+              expect(await seenBySender(), receipt, reason: state);
+            },
+          );
           expect(await receiptCount(), 0);
         });
 

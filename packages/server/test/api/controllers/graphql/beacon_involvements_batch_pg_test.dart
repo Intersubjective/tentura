@@ -27,6 +27,7 @@ import '../../../support/disposable_pg_target.dart';
 import '../../../support/forward_contact_probe.dart';
 import '../../../support/forward_removal_harness.dart';
 import '../../../support/pg_test_public_keys.dart';
+import '../../../support/quiet_forwards_harness.dart';
 import '../../../support/session_database_di_harness.dart';
 
 const _author = 'Uinbatchauthor';
@@ -321,6 +322,45 @@ Future<void> main() async {
         expect(reading, isNot(contains(removal.decisionId)));
         expect(reading, isNot(contains(secret)));
       }
+    });
+
+    test('the sender, the author and a stranger read the same involvement '
+        'whether the recipient is asked about the sender, refuses or keeps '
+        'them quiet', () async {
+      const id = 'Binbatchquiet';
+      await session.writer.execute(
+        'INSERT INTO public.beacon (id, user_id, title, description, status) '
+        "VALUES ('$id', '$_author', 'Request', '', 0)",
+      );
+      // Already read by the sender, so that reading about it stamps nothing.
+      await session.writer.execute(
+        'INSERT INTO public.beacon_forward_edge '
+        '(id, beacon_id, sender_id, recipient_id, recipient_read_at) '
+        "VALUES ('Finbatchquiet0', '$id', '$_author', '$_other', now()), "
+        "('Finbatchquiet1', '$id', '$_other', '$_dave', NULL)",
+      );
+      expect((await removals.remove(as: _dave, beacon: id)).applied, isTrue);
+      Future<List<String>> readings() async => [
+        for (final viewer in [_other, _author, removalStranger])
+          jsonEncode([
+            await removals.post(viewer, _single, {'id': id}),
+            await removals.post(viewer, _batch, {
+              'ids': [id],
+            }),
+          ]),
+      ];
+      final before = await readings();
+      expect(before.first, contains('"rejectedIds":["$_dave"]'));
+
+      await throughEveryQuietState(
+        removals,
+        viewer: _dave,
+        sender: _other,
+        around: (state, reach) async {
+          await reach();
+          expect(await readings(), before, reason: state);
+        },
+      );
     });
 
     test('the sender reads the same involvement whatever the sweep recorded '

@@ -35,6 +35,7 @@ import '../../../support/forward_contact_probe.dart';
 import '../../../support/forward_removal_harness.dart';
 import '../../../support/pg_test_public_keys.dart';
 import '../../../support/query_counter.dart';
+import '../../../support/quiet_forwards_harness.dart';
 
 const _a = 'Utreeauthor';
 const _b = 'Utreeboris';
@@ -809,6 +810,44 @@ query ForwardTree($id: String!) {
         expect(reading, isNot(contains(removal.decisionId)));
         expect(reading, isNot(contains('Too far away')));
       }
+    });
+
+    test('everybody else reads the same tree whether the recipient is asked '
+        'about the sender, refuses or keeps them quiet', () async {
+      final app = await ForwardRemovalHarness.start(target, session: session);
+      addTearDown(app.stop);
+      expect((await app.remove(as: _k, beacon: _beacon)).applied, isTrue);
+      Future<List<String>> readings() async => [
+        for (final viewer in [..._participants, _outsider])
+          if (viewer != _k)
+            jsonEncode(
+              await app.post(
+                viewer,
+                r'''
+query ForwardTree($id: String!) {
+  beaconForwardGraph(id: $id) {
+    beaconId authorId viewerId helpOffererIds
+    edges { id senderId recipientId parentEdgeId createdAt forwardedOn
+      offerStatus readAt declinedInvite recipientPreapproved }
+  }
+}
+''',
+                {'id': _beacon},
+              ),
+            ),
+      ];
+      final before = await readings();
+      expect(before.first, contains('"Fbk"'));
+
+      await throughEveryQuietState(
+        app,
+        viewer: _k,
+        sender: _b,
+        around: (state, reach) async {
+          await reach();
+          expect(await readings(), before, reason: state);
+        },
+      );
     });
 
     test('a passed deadline changes nothing in the tree, whatever the sweep '

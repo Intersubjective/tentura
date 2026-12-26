@@ -23,6 +23,7 @@ import '../../../tool/mcp_conformance/probe.dart';
 import '../../support/contact_resolution_fixture.dart';
 import '../../support/forward_contact_probe.dart';
 import '../../support/forward_preapproval_pg_fixture.dart';
+import '../../support/quiet_forwards_probe.dart';
 import '../../../../client/test/support/forward_removal_contract.dart';
 import '../budget/agent_budget_pg_fixture.dart' show AgentBudgetPgFixture;
 import '../grants/agent_grants_pg_fixture.dart';
@@ -619,6 +620,79 @@ VALUES (@other, @peer, 2, 0, 3)
 
           expect(await readings(), unresolved, reason: 'outcome $outcome');
         }
+      },
+    );
+
+    test(
+      'a sender reads the same candidates and counts whether or not the '
+      'recipient was asked about them, refused or keeps them quiet',
+      () async {
+        final peer = await request.recipient();
+        await request.forward(peer);
+        final jwt = await api.humanJwt(user: peer);
+        const quiet = QuietForwards();
+        Future<List<JsonObject>> readings() async => [
+          readToolOutput(await preview()),
+          for (final tool in [
+            'tentura_request_forward_tree',
+            'tentura_request_inbound_forwards',
+            'tentura_request_pending_forwards',
+          ])
+            readToolOutput(
+              await readCandidates(tool, {'request_id': request.id}),
+            ),
+        ];
+        final before = await readings();
+        expect(_candidateIds(before.first), contains(peer));
+
+        /// The recipient removes [times] other Requests of this sender.
+        Future<void> removeOthers(int times) async {
+          for (var i = 0; i < times; i++) {
+            final other = await ForwardShare.create(api);
+            await other.forward(peer);
+            final removal =
+                (await api.graphqlSuccess(
+                      jwt,
+                      'mutation { '
+                      '${RemovalWire.field(RemovalWire.remove, other.id)} }',
+                      RemovalWire.remove.operation,
+                    ))!
+                    as JsonObject;
+            expect(removal[RemovalWire.applied], isTrue);
+          }
+        }
+
+        /// The one question the recipient is being asked, about this sender.
+        Future<PendingOffer> asked() async {
+          final offer = (await quiet.state(peer)).offers.single;
+          expect(offer.sender, grantOwner);
+          expect(offer.kind, kindRequest);
+          return offer;
+        }
+
+        await removeOthers(3);
+        await asked();
+        expect(await readings(), before, reason: 'asked');
+
+        final change = await quiet.quietManually(peer, grantOwner);
+        expect((await quiet.state(peer)).quiets, isNotEmpty);
+        expect(await readings(), before, reason: 'manually quiet');
+        await quiet.undoManual(peer, change);
+
+        // Enough on their own, whether or not the earlier three still count.
+        await removeOthers(3);
+        await quiet.accept(peer, (await asked()).id);
+        expect((await quiet.state(peer)).quiets, isNotEmpty);
+        expect(await readings(), before, reason: 'quiet by consent');
+        await quiet.showAsUsual(peer, grantOwner);
+
+        await removeOthers(3);
+        await quiet.decline(peer, (await asked()).id);
+        expect((await quiet.state(peer)).offers, isEmpty);
+        expect((await quiet.state(peer)).quiets, isEmpty);
+        expect(await readings(), before, reason: 'refused');
+
+        expect((await quiet.state(grantOwner)).quiets, isEmpty);
       },
     );
 

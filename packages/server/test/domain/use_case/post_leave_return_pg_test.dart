@@ -53,7 +53,10 @@ import 'package:tentura_server/env.dart';
 import '../../support/disposable_pg_target.dart';
 import '../../support/fake_beacon_child_create_port.dart';
 import '../../support/forward_contact_probe.dart';
+import '../../support/forward_removal_harness.dart';
 import '../../support/pg_test_public_keys.dart';
+import '../../support/quiet_forwards_harness.dart';
+import '../../support/quiet_forwards_probe.dart';
 import '../../support/mocks/invite_seed_prompt_repository_mock.dart';
 
 const _author = 'Uleaveauthor1';
@@ -310,6 +313,48 @@ WHERE beacon_id = '$_post' AND author_id = '$_member'
           outcomeRemoved,
         ]);
       });
+    });
+
+    group('leaving and coming back between removals is neither a miss nor an '
+        'answer:', () {
+      late ForwardRemovalHarness app;
+
+      setUpAll(() async {
+        app = await ForwardRemovalHarness.start(target, session: session);
+      });
+      setUp(() => clearQuietForwards(writer));
+      tearDownAll(() => app.stop());
+
+      for (final (label, beaconId, edgeId, kind) in [
+        ('a Post', _post, 'Fleaveauthmem01', kindPost),
+        (
+          'a Request made from a Post',
+          _converted,
+          'Fleaveconvmem01',
+          kindRequest,
+        ),
+      ]) {
+        test(label, () async {
+          Future<List<(String, int)>> asked() async =>
+              (await const QuietForwards().state(_member)).offered;
+          Future<void> miss() => removeOneMore(
+            app,
+            sender: _author,
+            viewer: _member,
+            kind: kind,
+          );
+
+          await miss();
+          await harness.posts.leave(userId: _member, beaconId: beaconId);
+          await harness.posts.returnTo(userId: _member, beaconId: beaconId);
+          expect((await readContact(writer, edgeId)).outcome, outcomeCantHelp);
+          await miss();
+          expect(await asked(), isEmpty, reason: 'two misses');
+
+          await miss();
+          expect(await asked(), [(_author, kind)]);
+        });
+      }
     });
 
     group('refusals', () {

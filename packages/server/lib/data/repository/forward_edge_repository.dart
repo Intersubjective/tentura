@@ -852,7 +852,7 @@ END''';
   }) async {
     final row = await _database
         .customSelect(
-          r'SELECT public.contact_record_cant_help($1, $2) AS recorded',
+          r'SELECT public.contact_record_cant_help($1, $2, true) AS recorded',
           variables: [
             Variable.withString(beaconId),
             Variable.withString(recipientId),

@@ -38,6 +38,7 @@ import 'package:tentura_server/domain/use_case/user_availability_case.dart';
 import 'package:tentura_server/domain/use_case/deadline_reminder_sweep_case.dart';
 import 'package:tentura_server/domain/use_case/post_expiry_sweep_case.dart';
 import 'package:tentura_server/domain/use_case/post_expiry_warning_sweep_case.dart';
+import 'package:tentura_server/domain/use_case/quiet_forwards_case.dart';
 import 'package:tentura_server/domain/use_case/closure_draft_reminder_sweep_case.dart';
 import 'package:tentura_server/domain/use_case/contact_resolution_sweep_case.dart';
 import 'package:tentura_server/domain/use_case/closure_finalize_sweep_case.dart';
@@ -78,6 +79,7 @@ final class TaskWorkerCase extends UseCaseBase {
     ClosureDraftReminderSweepCase closureDraftReminderSweep,
     StaleRequestReminderSweepCase staleRequestReminderSweep,
     ContactResolutionSweepCase contactResolutionSweep,
+    QuietForwardsCase quietForwards,
     BudAnchorSweepCase budAnchorSweep,
     PlanStepSweepCase planStepSweep,
     PostExpirySweepCase postExpirySweep,
@@ -119,6 +121,7 @@ final class TaskWorkerCase extends UseCaseBase {
       closureDraftReminderSweep: closureDraftReminderSweep,
       staleRequestReminderSweep: staleRequestReminderSweep,
       contactResolutionSweep: contactResolutionSweep,
+      quietForwards: quietForwards,
       budAnchorSweep: budAnchorSweep,
       planStepSweep: planStepSweep,
       postExpirySweep: postExpirySweep,
@@ -165,6 +168,7 @@ final class TaskWorkerCase extends UseCaseBase {
     this._closureDraftReminderSweep,
     this._staleRequestReminderSweep,
     this._contactResolutionSweep,
+    this._quietForwards,
     this._budAnchorSweep,
     this._planStepSweep,
     this._postExpirySweep,
@@ -209,6 +213,7 @@ final class TaskWorkerCase extends UseCaseBase {
   final ClosureDraftReminderSweepCase? _closureDraftReminderSweep;
   final StaleRequestReminderSweepCase? _staleRequestReminderSweep;
   final ContactResolutionSweepCase? _contactResolutionSweep;
+  final QuietForwardsCase? _quietForwards;
   final BudAnchorSweepCase? _budAnchorSweep;
   final PlanStepSweepCase? _planStepSweep;
   final PostExpirySweepCase? _postExpirySweep;
@@ -283,6 +288,8 @@ final class TaskWorkerCase extends UseCaseBase {
       env.contactResolutionSweepInterval,
       (_) => _contactResolutionSweep?.runDue(),
     ),
+    // Quiet forwards whose 14 days are over.
+    _Job(const Duration(minutes: 1), (_) => _quietForwards?.expireDue()),
     // Bud anchor inheritance (Arch §8.1): cadence 10 s; a bud nudges it.
     _Job(
       const Duration(seconds: 10),

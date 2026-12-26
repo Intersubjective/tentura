@@ -14,7 +14,13 @@ import '../../support/transaction_statement_recorder.dart';
 void main() {
   group('Contact resolution transaction budgets', () {
     /// Sweeps a backlog of [due] contacts in one chunk of at most 200.
-    Future<TransactionStatementRecorder> sweepOver(int due) async {
+    /// They end as [outcome]; each is from a sender of its own when
+    /// [manySenders].
+    Future<TransactionStatementRecorder> sweepOver(
+      int due, {
+      int outcome = 8,
+      bool manySenders = false,
+    }) async {
       var remaining = due;
       final recorder = TransactionStatementRecorder(
         select: (sql, arguments) {
@@ -27,9 +33,9 @@ void main() {
             (index) => {
               'id': 'forward-$index',
               'beacon_id': 'beacon-$index',
-              'sender_id': 'sender',
+              'sender_id': manySenders ? 'sender-$index' : 'sender',
               'recipient_id': 'recipient-$index',
-              'contact_outcome': 8,
+              'contact_outcome': outcome,
             },
           );
         },
@@ -74,19 +80,33 @@ void main() {
       expectBoundedTransactions(recorder);
     });
 
-    test('200 contacts take as many round trips as one', () async {
-      Future<List<int>> roundTrips(int due) async => [
-        for (final transaction in (await sweepOver(due)).transactions)
-          transaction.statements.length,
-      ];
+    for (final (name, outcome, manySenders) in [
+      ('200 contacts take as many round trips as one', 8, false),
+      (
+        '200 opened and silent contacts of 200 senders take as many round '
+            'trips as one',
+        6,
+        true,
+      ),
+    ]) {
+      test(name, () async {
+        Future<List<int>> roundTrips(int due) async => [
+          for (final transaction in (await sweepOver(
+            due,
+            outcome: outcome,
+            manySenders: manySenders,
+          )).transactions)
+            transaction.statements.length,
+        ];
 
-      final one = await roundTrips(1);
-      // A full chunk may be followed by one empty claim.
-      final full = await roundTrips(200);
+        final one = await roundTrips(1);
+        // A full chunk may be followed by one empty claim.
+        final full = await roundTrips(200);
 
-      expect(one.first, greaterThan(0));
-      expect(full.first, one.first);
-      expect(full.length, lessThanOrEqualTo(one.length + 1));
-    });
+        expect(one.first, greaterThan(0));
+        expect(full.first, one.first);
+        expect(full.length, lessThanOrEqualTo(one.length + 1));
+      });
+    }
   });
 }

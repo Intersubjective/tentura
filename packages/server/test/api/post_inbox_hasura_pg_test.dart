@@ -22,6 +22,8 @@ import '../support/forward_contact_probe.dart';
 import '../support/forward_removal_harness.dart';
 import '../support/hasura_pg_jwt_keys.dart';
 import '../support/isolated_hasura_session.dart';
+import '../support/quiet_forwards_harness.dart' show expectDeliveryStamp;
+import '../support/quiet_forwards_probe.dart';
 
 /// Through a real Hasura, role `user` can still reject a Request in their
 /// inbox, but cannot change the inbox row of a Post: leaving a Post goes
@@ -393,9 +395,9 @@ query {
           ]);
           final other = await readForwards(stranger);
           expect(other['data'], {
-          'beacon_forward_edge': isEmpty,
-          'inbox_item': isEmpty,
-        });
+            'beacon_forward_edge': isEmpty,
+            'inbox_item': isEmpty,
+          });
         },
       );
 
@@ -641,6 +643,78 @@ ORDER BY 1, 2
           expect((await readContact(writer, edgeId)).outcome, outcome);
 
           expect(await readings(), unresolved, reason: 'outcome $outcome');
+        }
+      });
+
+      test('nobody can read, filter by or write whether a forward was '
+          'delivered quietly', () async {
+        await expectDeliveryStamp(writer);
+        const column = QuietSpelling.deliveryColumn;
+        for (final user in [_member, sender, _author, stranger]) {
+          for (final query in [
+            'query { beacon_forward_edge { $column } }',
+            'query { beacon_forward_edge(where: {$column: {_eq: true}}) { id } }',
+            'query { beacon_forward_edge(order_by: {$column: asc}) { id } }',
+            '''
+mutation { update_beacon_forward_edge(where: {}, _set: {$column: true})
+  { affected_rows } }
+''',
+            '''
+mutation { insert_beacon_forward_edge(objects: [{$column: true}])
+  { affected_rows } }
+''',
+          ]) {
+            final response = await _graphql(hasura, tokenOf(user), query);
+            expect(response['data'], isNull, reason: '$user: $query');
+            expect(response['errors'], isNotEmpty, reason: '$user: $query');
+          }
+        }
+        final stamps = await writer.execute(
+          'SELECT DISTINCT $column FROM public.beacon_forward_edge',
+        );
+        expect(stamps.map((row) => row.single), [false]);
+      });
+
+      test('nobody can read, filter or write quiets, questions and refusals, '
+          'the viewer included', () async {
+        final tables = await quietForwardTables(writer);
+        for (final user in [_member, sender, _author, stranger]) {
+          final schema = await _graphql(hasura, tokenOf(user), '''
+{ __schema { types { name fields { name } inputFields { name } } } }
+''');
+          expect(schema['errors'], isNull);
+          final names = {
+            for (final type
+                in (((schema['data'] as Map)['__schema'] as Map)['types']
+                        as List)
+                    .cast<Map<String, dynamic>>()) ...[
+              type['name'] as String,
+              for (final key in ['fields', 'inputFields'])
+                for (final field in (type[key] as List?) ?? const [])
+                  (field as Map)['name'] as String,
+            ],
+          };
+          expect(names, contains('beacon_forward_edge'), reason: user);
+          expect(
+            names.where((name) => name.contains(QuietSpelling.tablePrefix)),
+            isEmpty,
+            reason: user,
+          );
+          for (final table in tables) {
+            for (final query in [
+              'query { $table { __typename } }',
+              'query { ${table}_aggregate { aggregate { count } } }',
+              'mutation { delete_$table(where: {}) { affected_rows } }',
+            ]) {
+              final response = await _graphql(hasura, tokenOf(user), query);
+              expect(response['data'], isNull, reason: '$user: $query');
+              expect(
+                '${(response['errors'] as List).first}',
+                contains('not found'),
+                reason: '$user: $query',
+              );
+            }
+          }
         }
       });
 
