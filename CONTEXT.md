@@ -57,8 +57,11 @@ The main entry URL on the public host. Shows the full product when a valid **bro
 **Browser session**:
 Server-owned sign-in state carried by an HttpOnly cookie on the public host. Not the same as a device seed or a short-lived API bearer token.
 
+**Sign-in methods** / «Входы и доступы»:
+The credentials of one account, managed in Settings: Google, Telegram, email and recovery seed. Telegram asserts no contact, so it is never matched to an existing account; an unknown Telegram identity is asked before a new profile is made. See ADR 0003 and ADR 0016.
+
 **Landing surface**:
-Lightweight static HTML/JS for invite preview and sign-in entry (`/invite/…`, and `/` when signed out). Funnel observability uses an ephemeral `visit_id` until the user picks an auth method, then an `auth_attempt_id` per path (email / Google / seed), joined across landing, client, and server Sentry projects — see ADR 0009.
+Lightweight static HTML/JS for invite preview and sign-in entry (`/invite/…`, and `/` when signed out). Funnel observability uses an ephemeral `visit_id` until the user picks an auth method, then an `auth_attempt_id` per path (email / Google / Telegram / seed), joined across landing, client, and server Sentry projects — see ADR 0009.
 
 **WASM surface**:
 The Flutter web application (`/` when a session cookie is present; deep app routes always).
