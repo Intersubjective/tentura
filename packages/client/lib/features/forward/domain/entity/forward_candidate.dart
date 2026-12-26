@@ -72,6 +72,11 @@ abstract class ForwardCandidate with _$ForwardCandidate {
 
   bool get canForwardTo => canForwardToOn(availabilityTodayUtc());
 
+  /// Whether «Select all» picks this person. Someone the Request has already
+  /// reached can still be picked one by one.
+  bool canPickInBulkOn(DateTime todayUtc) =>
+      isUnseen && canForwardToOn(todayUtc);
+
   /// The viewer's own forward to this person can still be edited or cancelled.
   bool get canManageMyForward =>
       forwardEdgeId != null &&

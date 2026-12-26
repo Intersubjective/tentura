@@ -1680,7 +1680,7 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
       label: L10n.of(context)!.forwardSectionNewMutual,
       helperText: L10n.of(context)!.forwardSectionNewMutualHint,
       inset: true,
-      trailing: people.any((c) => c.canForwardToOn(_today(cubit)))
+      trailing: people.any((c) => c.canPickInBulkOn(_today(cubit)))
           ? TextButton(
               key: const Key('ForwardRecipientPicker.newSelectAll'),
               onPressed: cubit.selectNewMutualCandidates,
@@ -1740,7 +1740,9 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
   }
 
   /// A section's header where the checkboxes come first: its own checkbox,
-  /// over theirs, picks or drops everyone in it who can be picked.
+  /// over theirs, picks everyone the Request has not reached yet
+  /// ([ForwardCandidate.canPickInBulkOn]) and is ticked once they all are;
+  /// unticking drops the whole section, those ticked one by one too.
   Widget _buildSectionWithCheckbox({
     required ForwardCubit cubit,
     required String label,
@@ -1754,9 +1756,10 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
     final l10n = L10n.of(context)!;
     final tt = context.tt;
     final today = _today(cubit);
-    final ids = {
+    final section = {for (final c in people) c.id};
+    final bulk = {
       for (final c in people)
-        if (c.canForwardToOn(today)) c.id,
+        if (c.canPickInBulkOn(today)) c.id,
     };
     return Padding(
       key: key,
@@ -1765,17 +1768,14 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
       child: TenturaListRow(
         inset: TenturaListRowInset.none,
         verticalPadding: 0,
-        leading: ids.isEmpty
+        leading: bulk.isEmpty
             ? const SizedBox.square(dimension: kMinInteractiveDimension)
             : BlocSelector<ForwardCubit, ForwardState, bool?>(
-                selector: (state) {
-                  final picked = ids.where(state.selectedIds.contains).length;
-                  return picked == 0
-                      ? false
-                      : picked == ids.length
-                      ? true
-                      : null;
-                },
+                selector: (state) => state.selectedIds.containsAll(bulk)
+                    ? true
+                    : section.any(state.selectedIds.contains)
+                    ? null
+                    : false,
                 builder: (context, value) => ForwardRowCheckbox(
                   key: checkboxKey,
                   name: checkboxKey == null
@@ -1787,8 +1787,8 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
                     final selected = cubit.state.selectedIds;
                     cubit.setSelection(
                       value ?? false
-                          ? selected.difference(ids)
-                          : selected.union(ids),
+                          ? selected.difference(section)
+                          : selected.union(bulk),
                     );
                   },
                 ),

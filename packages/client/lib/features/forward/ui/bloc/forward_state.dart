@@ -276,7 +276,7 @@ abstract class ForwardState extends StateBase with _$ForwardState {
   /// can be picked and are not in the chain yet.
   List<ForwardCandidate> selectableFromTagFilter(DateTime todayUtc) => [
     for (final c in tagFilteredRecipients)
-      if (c.isUnseen && c.canForwardToOn(todayUtc)) c,
+      if (c.canPickInBulkOn(todayUtc)) c,
   ];
 
   /// Up to three eligible people outside [memberIds], those matching the

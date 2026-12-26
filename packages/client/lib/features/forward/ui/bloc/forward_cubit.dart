@@ -850,13 +850,14 @@ class ForwardCubit extends Cubit<ForwardState> {
     emit(state.copyWith(selectedIds: Set.of(ids)));
   }
 
-  /// Selects every eligible person in the «New» mutual-trust group (#894).
+  /// Selects everyone in the «New» mutual-trust group (#894) whom the Request
+  /// has not reached yet.
   void selectNewMutualCandidates() {
     final today = _todayUtc();
     final selected = Set<String>.from(state.selectedIds);
     for (final c in state.visibleRecipients) {
       if (!ForwardState.isNewMutualCandidate(c, now)) continue;
-      if (c.canForwardToOn(today)) selected.add(c.id);
+      if (c.canPickInBulkOn(today)) selected.add(c.id);
     }
     emit(state.copyWith(selectedIds: selected));
   }

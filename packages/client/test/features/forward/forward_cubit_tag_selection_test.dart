@@ -89,6 +89,21 @@ void main() {
       expect(cubit.state.selectedIds, {'a', 'picked'});
     });
 
+    test('«Select all» of the new people leaves out the chain too', () {
+      final since = DateTime.now().subtract(const Duration(days: 1));
+      final cubit = _cubit([
+        _candidate('a').copyWith(mutualSince: since),
+        _candidate(
+          'theirs',
+          involvement: CandidateInvolvement.forwarded,
+        ).copyWith(mutualSince: since),
+      ])..selectNewMutualCandidates();
+
+      expect(cubit.state.selectedIds, {'a'});
+      cubit.toggleSelection('theirs');
+      expect(cubit.state.selectedIds, {'a', 'theirs'});
+    });
+
     test('switching a tag off or closing the filter keeps the selection', () {
       final cubit = _cubit([_candidate('a'), _candidate('b')]);
 

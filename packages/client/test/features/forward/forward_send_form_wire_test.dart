@@ -330,6 +330,35 @@ void main() {
     });
   });
 
+  testWidgets('1440x900: a section box skips who already got the Request from '
+      'someone else, who can still be ticked alone', (tester) async {
+    final wire = _wire()..involvement['forwardedToIds'] = [_boris];
+    await wire.run(tester, size: kWideForwardSurface, () async {
+      final all = find.descendant(
+        of: find.byKey(ForwardRecipientPicker.directSectionKey),
+        matching: find.byType(ForwardRowCheckbox),
+      );
+      bool? value() => tester.widget<ForwardRowCheckbox>(all).value;
+      Future<Set<String>> tick(Finder box) async {
+        await tester.tap(box);
+        await tester.pumpAndSettle();
+        return wire.cubit.state.selectedIds;
+      }
+
+      expect(await tick(all), {_anna, _vera});
+      expect(value(), isTrue, reason: 'everyone it picks is ticked');
+
+      expect(await tick(forwardCheckbox(_boris)), {_anna, _vera, _boris});
+      expect(value(), isTrue);
+      expect(await tick(all), isEmpty);
+      expect(value(), isFalse);
+
+      expect(await tick(forwardCheckbox(_boris)), {_boris});
+      expect(value(), isNull);
+      expect(await tick(all), {_anna, _vera, _boris});
+    });
+  });
+
   testWidgets('1440x900: the search keeps its focus while people are picked', (
     tester,
   ) async {
