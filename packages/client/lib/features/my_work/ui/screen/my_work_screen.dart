@@ -38,6 +38,7 @@ import 'package:tentura/features/my_work/domain/entity/my_work_card_view_model.d
 import 'package:tentura/features/my_work/domain/my_desk_caught_up.dart';
 import 'package:tentura/features/my_work/ui/my_work_filter_display_label.dart';
 import 'package:tentura/ui/widget/caught_up_panel.dart';
+import 'package:tentura/ui/widget/shell_banner_slot.dart';
 import '../bloc/my_work_cubit.dart';
 import '../widget/my_work_cards.dart';
 import '../widget/my_work_empty_body.dart';
@@ -161,21 +162,23 @@ class _MyWorkScreenState extends State<MyWorkScreen> {
             ? const _MyWorkTopBarPausedBottom()
             : null,
       ),
-      body: SafeArea(
-        minimum: EdgeInsets.symmetric(horizontal: tt.screenHPadding),
-        child: TenturaPageTitle.watchScroll(
-          context,
-          titleKey: _pageTitleKey,
-          onScrolledOff: (scrolled) {
-            if (scrolled != _titleScrolledOff) {
-              setState(() => _titleScrolledOff = scrolled);
-            }
-          },
-          child: _MyWorkBody(
-            listScrollController: _listScrollController,
-            cardKey: _cardKey,
-            pageTitleKey: _pageTitleKey,
-            filterChips: _filterChips,
+      body: ShellBannerSlot(
+        child: SafeArea(
+          minimum: EdgeInsets.symmetric(horizontal: tt.screenHPadding),
+          child: TenturaPageTitle.watchScroll(
+            context,
+            titleKey: _pageTitleKey,
+            onScrolledOff: (scrolled) {
+              if (scrolled != _titleScrolledOff) {
+                setState(() => _titleScrolledOff = scrolled);
+              }
+            },
+            child: _MyWorkBody(
+              listScrollController: _listScrollController,
+              cardKey: _cardKey,
+              pageTitleKey: _pageTitleKey,
+              filterChips: _filterChips,
+            ),
           ),
         ),
       ),
