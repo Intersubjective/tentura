@@ -33,7 +33,6 @@ import 'package:tentura/ui/util/availability_line.dart';
 
 import 'package:tentura/ui/widget/beacon_card_primitives.dart';
 import 'package:tentura/ui/widget/beacon_identity_tile.dart';
-import 'package:tentura/ui/widget/focus_flash_highlight.dart';
 
 import '../../support/mock_stack_router_scope.dart';
 import '../../support/notice_expectations.dart';
@@ -44,6 +43,7 @@ import '../../support/test_realtime_sync.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import '../auth/auth_test_helpers.dart';
 import '../contacts/contacts_case_test.dart';
+import 'support/person_forward_dialog_host.dart';
 
 class _RecordingScreenCubit extends ScreenCubit {
   _RecordingScreenCubit() : super(FakeUiEffectPort());
@@ -92,12 +92,7 @@ Future<void> _pumpPersonForwardPage(
                   create: (_) => LoadedOwnProfile(const Profile(id: 'U-me')),
                 ),
               ],
-              child: Scaffold(
-                body: BlocBuilder<PersonForwardCubit, PersonForwardState>(
-                  builder: (context, state) =>
-                      personForwardBodyForTest(state: state),
-                ),
-              ),
+              child: const PersonForwardDialogHost(),
             ),
           ),
         ),
@@ -232,7 +227,7 @@ void main() {
   group('PersonForwardScreen availability gate', () {
     final newRequestButton = find.widgetWithText(
       TextButton,
-      lookupL10n(const Locale('en')).beaconForwardPersonNewRequest('Ada'),
+      lookupL10n(const Locale('en')).newBeacon,
     );
 
     testWidgets('direct deep link shows paused banner and disables actions', (
@@ -335,12 +330,22 @@ void main() {
       expect(find.text(l10n.availabilityLimitedTitle), findsOneWidget);
       final newRequest = tester.widget<TextButton>(newRequestButton);
       expect(newRequest.onPressed, isNotNull);
+      expect(find.text(l10n.beaconForwardPersonEmpty('Ada')), findsOneWidget);
+      expect(find.byType(FilledButton), findsNothing);
+      expect(find.byType(TextField), findsNothing);
       await tester.tap(newRequestButton);
-      await tester.pump();
+      await tester.pumpAndSettle();
       expect(screenCubit.lastCreateForUserId, 'U-target');
+      expect(personForwardDialog, findsNothing);
 
-      await tester.tap(find.text(l10n.beaconForwardPersonNewPost('Ada')));
-      await tester.pump();
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _pumpPersonForwardPage(
+        tester,
+        cubit: cubit,
+        screenCubit: screenCubit,
+      );
+      await tester.tap(find.text(l10n.postsTabNewPost));
+      await tester.pumpAndSettle();
       expect(screenCubit.lastPostForUserId, 'U-target');
     });
 
@@ -819,7 +824,7 @@ void _personForwardCardTests() {
             final checked = find.byIcon(Icons.radio_button_checked);
             final unchecked = find.byIcon(Icons.radio_button_unchecked);
             Finder controls(String title) =>
-                _inside(_row(title, FocusFlashHighlight), unchecked);
+                _inside(_row(title, BeaconCardShell), unchecked);
             for (final (target, id, selected, other) in [
               (find.text(open), 'B-open', open, second),
               (controls(second), 'B-second', second, open),
@@ -828,7 +833,7 @@ void _personForwardCardTests() {
               await tester.pumpAndSettle();
               expect(cubit.state.selectedBeaconId, id);
               expect(
-                _inside(_row(selected, FocusFlashHighlight), checked),
+                _inside(_row(selected, BeaconCardShell), checked),
                 findsOneWidget,
               );
               expect(controls(other), findsOneWidget);
@@ -897,7 +902,7 @@ void _personForwardCardTests() {
               TextButton,
               l10n.beaconForwardPersonRetry,
             );
-            Finder row(String title) => _row(title, FocusFlashHighlight);
+            Finder row(String title) => _row(title, BeaconCardShell);
             for (final action in [edit, cancel]) {
               expect(action, findsOneWidget);
               expect(_inside(row(cancellable), action), findsOneWidget);
@@ -967,7 +972,7 @@ void _personForwardCardTests() {
     );
 
     testWidgets(
-      'a delivery flashes only its Request and an unreachable recipient mutes eligible cards',
+      'an unreachable recipient mutes eligible cards',
       (
         tester,
       ) async {
@@ -988,17 +993,11 @@ void _personForwardCardTests() {
                 block: PersonForwardBlock.alreadySent,
               ),
             ],
-            lastDeliveredBeaconId: 'B-open',
             status: const StateIsSuccess(),
           ),
         );
         await _pumpPersonForwardPage(tester, cubit: cubit);
 
-        for (final (title, active) in [(open, true), (sent, false)]) {
-          final flash = _row(title, FocusFlashHighlight);
-          expect(tester.widget<FocusFlashHighlight>(flash).active, active);
-          expect(_inside(flash, find.byType(BeaconCardShell)), findsOneWidget);
-        }
         expect(
           tester.widget<BeaconCardShell>(_row(open, BeaconCardShell)).muted,
           isTrue,
@@ -1114,11 +1113,11 @@ void _personForwardLinkTests() {
           }
           expect(find.textContaining('ProfileFetchException'), findsNothing);
           expect(find.byType(BeaconIdentityTile), findsNothing);
-          expect(find.byType(FocusFlashHighlight), findsNothing);
+          expect(find.byType(BeaconCardShell), findsNothing);
           expect(find.byIcon(Icons.radio_button_unchecked), findsNothing);
           final l10n = lookupL10n(locale);
           expect(
-            find.text(l10n.beaconForwardPersonNewRequest('Ada')),
+            find.text(l10n.newBeacon),
             findsNothing,
           );
           expect(find.text(l10n.beaconForwardPersonSend), findsNothing);
@@ -1157,7 +1156,7 @@ void _personForwardLinkTests() {
           findsOneWidget,
         );
         expect(
-          find.text(l10n.beaconForwardPersonNewRequest('Ada')).hitTestable(),
+          find.text(l10n.newBeacon).hitTestable(),
           findsOneWidget,
         );
         expect(find.text(l10n.myWorkRetry), findsNothing);

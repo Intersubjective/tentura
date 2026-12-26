@@ -7,10 +7,17 @@ import 'root_router.gr.dart';
 
 /// Canonical root browse stack resolved from a canonical or legacy URL.
 final class BrowseDeepLinkStack {
-  const BrowseDeepLinkStack({required this.home, required this.detail});
+  const BrowseDeepLinkStack({
+    required this.home,
+    required this.detail,
+    this.dialog,
+  });
 
   final HomeRoute home;
   final PageRouteInfo detail;
+
+  /// Opens over [detail], which its URL does not name.
+  final PageRouteInfo? dialog;
 }
 
 /// Rewrites legacy `/graph/:personId` trust-graph URLs to the Field tab (#892).
@@ -30,6 +37,7 @@ BrowseDeepLinkStack? buildBrowseDeepLinkStack(Uri input) {
   final resolved = _detailFor(input);
   if (resolved == null) return null;
   final spec = HomeTabSpec.forTab(resolved.owner);
+  final forwardToId = _singleId(input.path, kPathForwardPerson);
   return BrowseDeepLinkStack(
     home: HomeRoute(
       children: [
@@ -37,6 +45,9 @@ BrowseDeepLinkStack? buildBrowseDeepLinkStack(Uri input) {
       ],
     ),
     detail: resolved.route,
+    dialog: forwardToId == null
+        ? null
+        : PersonForwardRoute(personId: forwardToId),
   );
 }
 
@@ -53,6 +64,14 @@ BrowseDeepLinkStack? buildBrowseDeepLinkStack(Uri input) {
         id: profileId,
         entry: query.optString(kQueryProfileEntry),
       ),
+    );
+  }
+
+  final forwardToId = _singleId(path, kPathForwardPerson);
+  if (forwardToId != null) {
+    return (
+      owner: HomeTab.network,
+      route: ProfileViewRoute(id: forwardToId),
     );
   }
 

@@ -3021,28 +3021,6 @@
       }
     }
   },
-  "beaconForwardPersonNewRequest": "Create a new request for {name}",
-  "@beaconForwardPersonNewRequest": {
-    "context": "PersonForwardScreen button to create a new request",
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "beaconForwardPersonNewPost": "New post for {name}",
-  "@beaconForwardPersonNewPost": {
-    "description": "PersonForwardScreen button: opens the Post composer with this person already picked as a recipient.",
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "beaconForwardPersonChoose": "What do you want to forward?",
-  "@beaconForwardPersonChoose": {
-    "description": "PersonForwardScreen heading above the list of the viewer’s Requests and Posts."
-  },
   "beaconForwardPersonReasonNotOpen": "Not open",
   "@beaconForwardPersonReasonNotOpen": {
     "context": "PersonForwardScreen row disabled reason"

@@ -35,7 +35,6 @@ import 'package:tentura/features/forward/domain/use_case/person_forward_case.dar
 import 'package:tentura/features/forward/domain/entity/person_forward_row.dart';
 import 'package:tentura/features/forward/ui/bloc/person_forward_cubit.dart';
 import 'package:tentura/features/forward/ui/message/person_forward_messages.dart';
-import 'package:tentura/features/forward/ui/screen/person_forward_screen.dart';
 import 'package:tentura/features/profile/data/repository/profile_repository.dart';
 import 'package:tentura/features/profile/domain/exception.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
@@ -58,6 +57,7 @@ import '../auth/auth_test_helpers.dart';
 import '../contacts/contacts_case_test.dart';
 
 import '../../support/phone_surface.dart';
+import 'support/person_forward_dialog_host.dart';
 
 const _me = 'Uviewer000001';
 const _dave = 'Udave00000001';
@@ -388,12 +388,7 @@ void main() {
                             LoadedOwnProfile(const Profile(id: 'U-me')),
                       ),
                     ],
-                    child: Scaffold(
-                      body: BlocBuilder<PersonForwardCubit, PersonForwardState>(
-                        builder: (context, state) =>
-                            personForwardBodyForTest(state: state),
-                      ),
-                    ),
+                    child: const PersonForwardDialogHost(),
                   ),
                 ),
               ),
@@ -592,16 +587,7 @@ void main() {
                                   LoadedOwnProfile(const Profile(id: 'U-me')),
                             ),
                           ],
-                          child: Scaffold(
-                            body:
-                                BlocBuilder<
-                                  PersonForwardCubit,
-                                  PersonForwardState
-                                >(
-                                  builder: (context, state) =>
-                                      personForwardBodyForTest(state: state),
-                                ),
-                          ),
+                          child: const PersonForwardDialogHost(),
                         ),
                       ),
                     ),

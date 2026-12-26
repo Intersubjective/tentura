@@ -1,8 +1,4 @@
-// #605 (#406 on the person forward screen): after Send, the «Запрос
-// отправлен: …» bar covered the screen's own «Создать новый запрос для …»
-// CTA at the end of the list, which could not be scrolled clear, and on
-// desktop the taller error bar covered Send. Both actions now sit in a
-// SnackBarClearance, so every bar floats above them.
+// #605 (#406 on the person forward dialog): an error bar must not cover Send.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
@@ -14,7 +10,6 @@ import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/forward/domain/entity/candidate_involvement.dart';
 import 'package:tentura/features/forward/domain/entity/person_forward_row.dart';
 import 'package:tentura/features/forward/ui/bloc/person_forward_cubit.dart';
-import 'package:tentura/features/forward/ui/screen/person_forward_screen.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
@@ -23,6 +18,7 @@ import 'package:tentura/ui/util/ui_utils.dart';
 import '../../support/profile_screen_harness.dart' show LoadedOwnProfile;
 import '../../ui/effect/fake_ui_effect_port.dart';
 import '../../ui/snack_bar_clearance_support.dart';
+import 'support/person_forward_dialog_host.dart';
 
 final _bodyKey = GlobalKey(debugLabel: 'person forward body');
 
@@ -87,13 +83,7 @@ Future<void> _pump(
               create: (_) => LoadedOwnProfile(const Profile(id: 'U-me')),
             ),
           ],
-          child: Scaffold(
-            key: _bodyKey,
-            body: BlocBuilder<PersonForwardCubit, PersonForwardState>(
-              builder: (context, state) =>
-                  personForwardBodyForTest(state: state),
-            ),
-          ),
+          child: PersonForwardDialogHost(key: _bodyKey),
         ),
       ),
     ),
@@ -127,52 +117,26 @@ Future<void> _showBar(
 }
 
 void main() {
-  testWidgets('375×667 RU: «Запрос отправлен» clears Send and the '
-      '«Создать новый запрос для …» CTA', (tester) async {
-    await _pump(tester, size: const Size(375, 667), locale: const Locale('ru'));
-    final l10n = lookupL10n(const Locale('ru'));
-    const message = 'Запрос отправлен: Q1031 Frank';
-    await _showBar(tester, message);
-
-    expectSnackBarClearsButton(
-      tester,
-      message: message,
-      button: find.widgetWithText(
-        TextButton,
-        l10n.beaconForwardPersonNewRequest('Q1031 Frank'),
-      ),
-    );
-    expectSnackBarClearsButton(
-      tester,
-      message: message,
-      button: find.widgetWithText(FilledButton, l10n.beaconForwardPersonSend),
-    );
-  });
-
-  testWidgets('desktop: the taller error bar clears Send', (tester) async {
-    await _pump(
-      tester,
-      size: const Size(1280, 800),
-      locale: const Locale('en'),
-    );
-    final l10n = lookupL10n(const Locale('en'));
-    const message =
-        'Could not send the request to Q1031 Frank. Check your connection '
-        'and try again.';
-    await _showBar(tester, message, isError: true);
-
-    expectSnackBarClearsButton(
-      tester,
-      message: message,
-      button: find.widgetWithText(FilledButton, l10n.beaconForwardPersonSend),
-    );
-    expectSnackBarClearsButton(
-      tester,
-      message: message,
-      button: find.widgetWithText(
-        TextButton,
-        l10n.beaconForwardPersonNewRequest('Q1031 Frank'),
-      ),
-    );
-  });
+  for (final (size, locale) in [
+    (const Size(375, 667), const Locale('ru')),
+    (const Size(1280, 800), const Locale('en')),
+    (const Size(667, 375), const Locale('ru')),
+  ]) {
+    testWidgets('${size.width.round()}x${size.height.round()}: an error bar '
+        'clears Send', (tester) async {
+      await _pump(tester, size: size, locale: locale);
+      const message =
+          'Could not send the request to Q1031 Frank. Check your connection '
+          'and try again.';
+      await _showBar(tester, message, isError: true);
+      expectSnackBarClearsButton(
+        tester,
+        message: message,
+        button: find.widgetWithText(
+          FilledButton,
+          lookupL10n(locale).beaconForwardPersonSend,
+        ),
+      );
+    });
+  }
 }

@@ -86,8 +86,7 @@ class _FakeForwardRepository implements ForwardRepository {
     String? context,
     String? parentEdgeId,
     List<String>? attributionParentEdgeIds,
-    Map<String, ({String? tier, bool isExploration})>?
-    recipientBandProvenance,
+    Map<String, ({String? tier, bool isExploration})>? recipientBandProvenance,
   }) async {
     sent.add((beaconId: beaconId, recipientIds: recipientIds, note: note));
     return nextResult ??
@@ -209,7 +208,8 @@ Beacon _beacon(String id, {BeaconStatus status = BeaconStatus.open}) =>
       author: const Profile(id: 'U-me'),
     );
 
-DateTime Function() _fixedClock(DateTime instant) => () => instant;
+DateTime Function() _fixedClock(DateTime instant) =>
+    () => instant;
 
 void main() {
   tearDown(() async {
@@ -343,8 +343,7 @@ void main() {
       addTearDown(cubit.close);
       await cubit.stream.firstWhere((s) => s.rows.isNotEmpty);
 
-      expect(cubit.state.canSend, isFalse);
-      cubit.selectBeacon('B-open');
+      expect(cubit.state.selectedBeaconId, 'B-open', reason: 'the only one');
       expect(cubit.state.canSend, isTrue);
       await cubit.send();
 
@@ -385,7 +384,7 @@ void main() {
       expect(harness.forwardRepo.sent.single.recipientIds, ['U-target']);
     });
 
-    test('successful send shows confirmation and stays on screen', () async {
+    test('successful send shows confirmation', () async {
       final harness = await _buildHarness(beacons: [_beacon('B-open')]);
       addTearDown(() async {
         await harness.forwardRepo.dispose();
@@ -437,42 +436,45 @@ void main() {
       expect(harness.beaconRepo.fetchCalls, 2);
     });
 
-    test('paused person disables canSend without changing row blocks', () async {
-      final harness = await _buildHarness(
-        person: Profile(
-          id: 'U-target',
-          displayName: 'Target',
-          score: 1,
-          rScore: 1,
-          availability: Availability(resumeOn: DateTime.utc(2026, 8, 20)),
-        ),
-        beacons: [_beacon('B-open')],
-      );
-      addTearDown(() async {
-        await harness.forwardRepo.dispose();
-        await harness.contactsCase.dispose();
-        await harness.store.dispose();
-      });
-      final cubit = PersonForwardCubit(
-        personId: 'U-target',
-        personForwardCase: harness.case_,
-        effects: FakeUiEffectPort(),
-        clock: _fixedClock(DateTime.utc(2026, 8, 14, 12)),
-      );
-      addTearDown(cubit.close);
-      await cubit.stream.firstWhere((s) => s.rows.isNotEmpty);
+    test(
+      'paused person disables canSend without changing row blocks',
+      () async {
+        final harness = await _buildHarness(
+          person: Profile(
+            id: 'U-target',
+            displayName: 'Target',
+            score: 1,
+            rScore: 1,
+            availability: Availability(resumeOn: DateTime.utc(2026, 8, 20)),
+          ),
+          beacons: [_beacon('B-open')],
+        );
+        addTearDown(() async {
+          await harness.forwardRepo.dispose();
+          await harness.contactsCase.dispose();
+          await harness.store.dispose();
+        });
+        final cubit = PersonForwardCubit(
+          personId: 'U-target',
+          personForwardCase: harness.case_,
+          effects: FakeUiEffectPort(),
+          clock: _fixedClock(DateTime.utc(2026, 8, 14, 12)),
+        );
+        addTearDown(cubit.close);
+        await cubit.stream.firstWhere((s) => s.rows.isNotEmpty);
 
-      cubit.selectBeacon('B-open');
-      expect(cubit.state.rows.single.block, PersonForwardBlock.none);
-      // canSendOn(todayUtc) is what production call sites actually use
-      // (person_forward_screen.dart threads the cubit's injected clock
-      // through); the no-arg canSend getter falls back to the real
-      // wall-clock date and isn't exercised by production code, so it
-      // isn't asserted here — it would otherwise flip once real "today"
-      // passes this fixture's hardcoded resumeOn date.
-      await cubit.send();
-      expect(harness.forwardRepo.sent, isEmpty);
-    });
+        cubit.selectBeacon('B-open');
+        expect(cubit.state.rows.single.block, PersonForwardBlock.none);
+        // canSendOn(todayUtc) is what production call sites actually use
+        // (person_forward_screen.dart threads the cubit's injected clock
+        // through); the no-arg canSend getter falls back to the real
+        // wall-clock date and isn't exercised by production code, so it
+        // isn't asserted here — it would otherwise flip once real "today"
+        // passes this fixture's hardcoded resumeOn date.
+        await cubit.send();
+        expect(harness.forwardRepo.sent, isEmpty);
+      },
+    );
 
     test('limited person keeps canSend when row is eligible', () async {
       final todayUtc = DateTime.utc(2026, 8, 14);
@@ -534,37 +536,42 @@ void main() {
       expect(cubit.state.canSendOn(todayUtc), isTrue);
     });
 
-    test('server availability skip shows copy and never reports sent', () async {
-      final harness = await _buildHarness(beacons: [_beacon('B-open')]);
-      harness.forwardRepo.nextResult = const ForwardDeliveryResult(
-        batchId: 'batch-1',
-        deliveredRecipientIds: [],
-        availabilitySkippedRecipientIds: ['U-target'],
-      );
-      addTearDown(() async {
-        await harness.forwardRepo.dispose();
-        await harness.contactsCase.dispose();
-        await harness.store.dispose();
-      });
-      final effects = FakeUiEffectPort();
-      final cubit = PersonForwardCubit(
-        personId: 'U-target',
-        personForwardCase: harness.case_,
-        effects: effects,
-      );
-      addTearDown(cubit.close);
-      await cubit.stream.firstWhere((s) => s.rows.isNotEmpty);
+    test(
+      'server availability skip shows copy and never reports sent',
+      () async {
+        final harness = await _buildHarness(beacons: [_beacon('B-open')]);
+        harness.forwardRepo.nextResult = const ForwardDeliveryResult(
+          batchId: 'batch-1',
+          deliveredRecipientIds: [],
+          availabilitySkippedRecipientIds: ['U-target'],
+        );
+        addTearDown(() async {
+          await harness.forwardRepo.dispose();
+          await harness.contactsCase.dispose();
+          await harness.store.dispose();
+        });
+        final effects = FakeUiEffectPort();
+        final cubit = PersonForwardCubit(
+          personId: 'U-target',
+          personForwardCase: harness.case_,
+          effects: effects,
+        );
+        addTearDown(cubit.close);
+        await cubit.stream.firstWhere((s) => s.rows.isNotEmpty);
 
-      cubit.selectBeacon('B-open');
-      cubit.skipNote();
-      await cubit.send();
+        cubit.selectBeacon('B-open');
+        cubit.skipNote();
+        await cubit.send();
 
-      expect(harness.forwardRepo.sent, hasLength(1));
-      expect(effects.emitted.whereType<ShowMessage>().single.message,
-          isA<PersonForwardAvailabilitySkippedMessage>());
-      expect(effects.emitted.whereType<NavigateBack>(), isEmpty);
-      expect(effects.emitted.whereType<ShowError>(), isEmpty);
-    });
+        expect(harness.forwardRepo.sent, hasLength(1));
+        expect(
+          effects.emitted.whereType<ShowMessage>().single.message,
+          isA<PersonForwardAvailabilitySkippedMessage>(),
+        );
+        expect(effects.emitted.whereType<NavigateBack>(), isEmpty);
+        expect(effects.emitted.whereType<ShowError>(), isEmpty);
+      },
+    );
 
     test('neither delivered nor skipped tells the sender with a localized '
         'message, never an error', () async {
@@ -633,8 +640,10 @@ void main() {
       await cubit.send();
 
       expect(harness.forwardRepo.sent, isEmpty);
-      expect(effects.emitted.whereType<ShowMessage>().single.message,
-          isA<PersonForwardAvailabilitySkippedMessage>());
+      expect(
+        effects.emitted.whereType<ShowMessage>().single.message,
+        isA<PersonForwardAvailabilitySkippedMessage>(),
+      );
       expect(effects.emitted.whereType<NavigateBack>(), isEmpty);
     });
 

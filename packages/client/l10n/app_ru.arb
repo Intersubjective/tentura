@@ -2635,7 +2635,7 @@
   "@requestAccessViaRelatedRequest": {
     "context": "One-line banner on the request view for observers whose access comes only from a related (parent/child) request"
   },
-  "beaconForwardToPersonTitle": "Получатель: {name}",
+  "beaconForwardToPersonTitle": "Переслать: {name}",
   "@beaconForwardToPersonTitle": {
     "context": "PersonForwardScreen app bar title",
     "placeholders": {
@@ -2674,17 +2674,6 @@
       }
     }
   },
-  "beaconForwardPersonNewRequest": "Создать новый запрос для {name}",
-  "@beaconForwardPersonNewRequest": {
-    "context": "PersonForwardScreen button to create a new request",
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "beaconForwardPersonNewPost": "Новый пост для {name}",
-  "beaconForwardPersonChoose": "Что переслать?",
   "beaconForwardPersonReasonNotOpen": "Не открыт",
   "@beaconForwardPersonReasonNotOpen": {
     "context": "PersonForwardScreen row disabled reason"

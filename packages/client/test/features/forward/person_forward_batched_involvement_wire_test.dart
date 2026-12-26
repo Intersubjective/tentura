@@ -33,7 +33,6 @@ import 'package:tentura/features/forward/domain/entity/candidate_involvement.dar
 import 'package:tentura/features/forward/domain/entity/person_forward_row.dart';
 import 'package:tentura/features/forward/domain/use_case/person_forward_case.dart';
 import 'package:tentura/features/forward/ui/bloc/person_forward_cubit.dart';
-import 'package:tentura/features/forward/ui/screen/person_forward_screen.dart';
 import 'package:tentura/features/profile/domain/port/profile_repository_port.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
@@ -47,6 +46,7 @@ import '../../support/test_realtime_sync.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import '../auth/auth_test_helpers.dart';
 import '../contacts/contacts_case_test.dart';
+import 'support/person_forward_dialog_host.dart';
 
 const _me = 'Uviewer000001';
 const _dave = 'Udave00000001';
@@ -243,11 +243,7 @@ Future<void> _pump(
               create: (_) => LoadedOwnProfile(const Profile(id: 'U-me')),
             ),
           ],
-          child: Scaffold(
-            body: BlocBuilder<PersonForwardCubit, PersonForwardState>(
-              builder: (_, state) => personForwardBodyForTest(state: state),
-            ),
-          ),
+          child: const PersonForwardDialogHost(),
         ),
       ),
     ),

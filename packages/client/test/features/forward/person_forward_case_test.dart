@@ -101,8 +101,7 @@ class _FakeForwardRepository implements ForwardRepository {
     String? context,
     String? parentEdgeId,
     List<String>? attributionParentEdgeIds,
-    Map<String, ({String? tier, bool isExploration})>?
-    recipientBandProvenance,
+    Map<String, ({String? tier, bool isExploration})>? recipientBandProvenance,
   }) async {
     sent.add((beaconId: beaconId, recipientIds: recipientIds, note: note));
     _forwardChanges.add(beaconId);
@@ -129,6 +128,14 @@ class _FakeBeaconRepository implements BeaconRepository {
   _FakeBeaconRepository(this.beacons);
 
   final List<Beacon> beacons;
+  List<Beacon> ofOthers = const [];
+
+  @override
+  Future<Iterable<Beacon>> fetchForwardableBeacons({
+    required String viewerId,
+    required int limit,
+  }) async => ofOthers;
+
   ({String profileId, int offset, List<int> lifecycleStates, int limit})?
   lastFetch;
 
@@ -246,6 +253,50 @@ void main() {
   });
 
   group('PersonForwardCase.load', () {
+    test('own Requests come first, then those of others; in each, what can '
+        'be sent before what cannot', () async {
+      final harness = await _buildHarness(
+        beacons: [_beacon('B-sent'), _beacon('B-open')],
+      );
+      harness.beaconRepo.ofOthers = [
+        _beacon('B-theirs', authorId: 'U-target'),
+        _beacon('B-friend', authorId: 'U-friend'),
+      ];
+      final sent = _beacon('B-sent');
+      harness.forwardRepo.involvementByBeaconId['B-sent'] = (
+        beacon: sent,
+        forwardedToIds: {'U-target'},
+        helpOfferedIds: <String>{},
+        withdrawnIds: <String>{},
+        declinedOfferIds: <String>{},
+        rejectedIds: <String>{},
+        watchingIds: <String>{},
+        onwardForwarderIds: <String>{},
+        myForwardedRecipientNotes: {'U-target': ''},
+        myForwardedRecipientEdgeIds: {'U-target': 'edge-1'},
+        myForwardedRecipientReadAts: <String, DateTime?>{},
+        myForwardedRecipientHasOnwardChild: <String, bool>{},
+        myForwardedRecipientRejected: <String, bool>{},
+      );
+      addTearDown(() async {
+        await harness.forwardRepo.dispose();
+        await harness.contactsCase.dispose();
+        await harness.store.dispose();
+      });
+
+      final loaded = await harness.personForwardCase.load('U-target');
+
+      expect(
+        [for (final row in loaded.rows) (row.beacon.id, row.block)],
+        [
+          ('B-open', PersonForwardBlock.none),
+          ('B-sent', PersonForwardBlock.alreadySent),
+          ('B-friend', PersonForwardBlock.none),
+          ('B-theirs', PersonForwardBlock.theirOwn),
+        ],
+      );
+    });
+
     test(
       'loads overlayed person and authored open-family request rows',
       () async {

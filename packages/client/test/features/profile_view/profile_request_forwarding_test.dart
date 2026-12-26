@@ -24,7 +24,6 @@ import 'package:tentura/features/forward/data/repository/forward_repository.dart
 import 'package:tentura/features/forward/domain/entity/forward_delivery_result.dart';
 import 'package:tentura/features/forward/domain/use_case/person_forward_case.dart';
 import 'package:tentura/features/forward/ui/bloc/person_forward_cubit.dart';
-import 'package:tentura/features/forward/ui/screen/person_forward_screen.dart';
 import 'package:tentura/features/like/data/repository/like_remote_repository.dart';
 import 'package:tentura/features/profile/domain/port/profile_repository_port.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
@@ -42,6 +41,7 @@ import '../auth/auth_test_helpers.dart';
 import '../block/support/controllable_block_case.dart';
 import '../contacts/contacts_case_test.dart';
 import '../../support/people_tags_widget_harness.dart';
+import '../forward/support/person_forward_dialog_host.dart';
 
 void main() {
   group('Profile request forwarding action', () {
@@ -254,7 +254,7 @@ void main() {
                   child: StackRouterScope(
                     controller: router,
                     stateHash: 0,
-                    child: PersonForwardScreen(personId: personId),
+                    child: const PersonForwardDialogHost(),
                   ),
                 ),
               ),
@@ -285,6 +285,7 @@ void main() {
         expect(sent.recipientIds, [reachablePerson.id]);
         expect(sent.note, isNull);
         expect(forwardCubit.state.lastDeliveredBeaconId, chosenRequest.id);
+        expect(personForwardDialog, findsNothing, reason: 'it closes itself');
       },
     );
   });
