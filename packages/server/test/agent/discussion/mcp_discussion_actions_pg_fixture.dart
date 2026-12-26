@@ -11,6 +11,7 @@ import 'package:tentura_server/utils/id.dart';
 
 import '../../../tool/mcp_conformance/probe.dart';
 import '../mcp/mcp_people_read_pg_fixture.dart';
+import '../mcp/mcp_tool_error_fixture.dart';
 import 'mcp_discussion_act_pg_fixture.dart';
 import 'mcp_discussion_pg_fixture.dart';
 
@@ -249,7 +250,7 @@ void expectWriteRefused(http.Response response) {
 }
 
 /// The whole refusal of a write: the JSON-RPC error, or the tool error's
-/// structured content and text. Occurrences of [target] (the id the caller
+/// fields. Occurrences of [target] (the id the caller
 /// sent itself) are masked, so refusals for different targets compare equal
 /// exactly when they tell the caller the same thing.
 String refusalOf(http.Response response, {String? target}) {
@@ -259,21 +260,12 @@ String refusalOf(http.Response response, {String? target}) {
     refusal = {'rpc': error['code'], 'message': error['message']};
   } else {
     final result = requireResult(response);
-    expect(result['isError'], isTrue, reason: response.body);
-    refusal = {
-      'structured': result['structuredContent'],
-      'text': [
-        for (final part in (result['content'] as List?) ?? const [])
-          if (part is Map && part['text'] is String) part['text'],
-      ],
-    };
+    refusal = toolErrorDetails(result);
   }
   final text = jsonEncode(refusal);
   expect(
     text,
-    isNot(
-      anyOf('{"structured":null,"text":[]}', '{"rpc":null,"message":null}'),
-    ),
+    isNot(anyOf('{}', '{"rpc":null,"message":null}')),
     reason: 'a refusal must say something: ${response.body}',
   );
   return target == null ? text : text.replaceAll(target, '<target>');

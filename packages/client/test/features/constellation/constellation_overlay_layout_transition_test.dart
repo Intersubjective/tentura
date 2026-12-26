@@ -35,6 +35,10 @@ final class _ShiftedGridAlgorithm implements SceneLayoutAlgorithm {
   }
 }
 
+final class _LayoutCount {
+  int painterLayouts = 0;
+}
+
 /// Counts the [TextPainter] layouts run on behalf of chip measurement: a
 /// text layout asks its scaler for the scaled size, so the call stack tells a
 /// real measurement from a render-object layout or a label plate measurement.
@@ -42,7 +46,7 @@ final class _PainterCountingTextScaler extends TextScaler {
   _PainterCountingTextScaler({this.factor = 1});
 
   final double factor;
-  int painterLayouts = 0;
+  final layoutCount = _LayoutCount();
 
   @override
   double scale(double fontSize) {
@@ -50,7 +54,7 @@ final class _PainterCountingTextScaler extends TextScaler {
     if (stack.contains('TextPainter') &&
         !stack.contains('RenderParagraph') &&
         !stack.contains('measureConstellationLabelPlate')) {
-      painterLayouts++;
+      layoutCount.painterLayouts++;
     }
     return fontSize * factor;
   }
@@ -174,7 +178,7 @@ void main() {
         }
       };
 
-      scaler.painterLayouts = 0;
+      scaler.layoutCount.painterLayouts = 0;
       cubit.requestConstellationLayoutForTest(
         algorithm: const _ShiftedGridAlgorithm(60),
       );
@@ -268,7 +272,7 @@ void main() {
       );
 
       expect(
-        scaler.painterLayouts,
+        scaler.layoutCount.painterLayouts,
         lessThanOrEqualTo(2 * chipCount),
         reason:
             'chip text must not be laid out afresh on every transition '
@@ -302,25 +306,25 @@ void main() {
       final theme = TenturaTheme.light();
       final first = await _measureChip(tester, theme: theme, scaler: scaler);
       expect(
-        scaler.painterLayouts,
+        scaler.layoutCount.painterLayouts,
         greaterThan(0),
         reason: 'first measurement must lay the label text out',
       );
 
-      scaler.painterLayouts = 0;
+      scaler.layoutCount.painterLayouts = 0;
       final context = tester.element(find.byType(SizedBox).first);
       for (var i = 0; i < 20; i++) {
         expect(constellationOverflowChipSize(context, '+12 more'), first);
       }
       expect(
-        scaler.painterLayouts,
+        scaler.layoutCount.painterLayouts,
         0,
         reason: 'repeated measurement of the same label must hit a cache',
       );
 
       final other = constellationOverflowChipSize(context, '+1234567 more');
       expect(
-        scaler.painterLayouts,
+        scaler.layoutCount.painterLayouts,
         greaterThan(0),
         reason: 'a new label text must be measured',
       );
@@ -333,11 +337,11 @@ void main() {
       final one = _PainterCountingTextScaler();
       final two = _PainterCountingTextScaler(factor: 2);
       final atOne = await _measureChip(tester, theme: theme, scaler: one);
-      expect(one.painterLayouts, greaterThan(0));
+      expect(one.layoutCount.painterLayouts, greaterThan(0));
 
       final atTwo = await _measureChip(tester, theme: theme, scaler: two);
       expect(
-        two.painterLayouts,
+        two.layoutCount.painterLayouts,
         greaterThan(0),
         reason: 'a cached size from another text scale must not be reused',
       );
@@ -356,16 +360,16 @@ void main() {
         theme: _themeWithLabelLargeSize(12),
         scaler: scaler,
       );
-      expect(scaler.painterLayouts, greaterThan(0));
+      expect(scaler.layoutCount.painterLayouts, greaterThan(0));
 
-      scaler.painterLayouts = 0;
+      scaler.layoutCount.painterLayouts = 0;
       final large = await _measureChip(
         tester,
         theme: _themeWithLabelLargeSize(30),
         scaler: scaler,
       );
       expect(
-        scaler.painterLayouts,
+        scaler.layoutCount.painterLayouts,
         greaterThan(0),
         reason: 'a cached size from another text style must not be reused',
       );

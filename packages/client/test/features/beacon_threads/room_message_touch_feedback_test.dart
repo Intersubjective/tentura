@@ -219,14 +219,14 @@ void main() {
     });
   }
 
-  testWidgets('a touch tap leaves no hover toolbar once its actions are '
-      'dismissed', (tester) async {
+  testWidgets('a long-pressed message leaves no hover toolbar once its actions '
+      'are dismissed', (tester) async {
     final list = await _openChat(tester);
     final point = tester.getCenter(bubbleOf(messageInMiddle(tester, list)));
 
     final finger = await TimedPointer.create(tester);
     await finger.down(point);
-    await tester.pump(const Duration(milliseconds: 50));
+    await pumpFrames(tester, const Duration(milliseconds: 560), () {});
     await finger.up();
     // Browsers follow a tap with a mouse hover at the same point.
     final mouse = await TimedPointer.create(
@@ -291,7 +291,7 @@ void main() {
     expectAtRest();
     expect(_actionsSheet, findsNothing);
 
-    // Tap.
+    // Tap (does not open actions).
     point = nextBubble();
     finger = await TimedPointer.create(tester);
     await finger.down(point);
@@ -300,7 +300,7 @@ void main() {
     await mouse.hover(point);
     await tester.pump(kDoubleTapTimeout + const Duration(milliseconds: 50));
     await tester.pumpAndSettle();
-    await _dismissActions(tester);
+    expect(_actionsSheet, findsNothing);
     expectAtRest();
 
     // Long press.

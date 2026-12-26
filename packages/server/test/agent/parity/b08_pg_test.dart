@@ -18,6 +18,7 @@ import '../budget/agent_budget_pg_fixture.dart' show AgentBudgetPgFixture;
 import '../grants/agent_grants_pg_fixture.dart';
 import '../mcp/mcp_confirmation_pg_fixture.dart';
 import '../mcp/mcp_people_read_pg_fixture.dart';
+import '../mcp/mcp_tool_error_fixture.dart';
 import '../people/mcp_invites_prepare_pg_test.dart' as invites;
 import '../requests/mcp_request_draft_pg_fixture.dart';
 import '../requests/mcp_request_pg_fixture.dart';
@@ -77,7 +78,7 @@ Future<void> main() async {
       );
       expect(result['isError'], isTrue);
       expect(
-        result['structuredContent'],
+        toolErrorDetails(result),
         containsPair('code', 'request_unavailable'),
       );
     }

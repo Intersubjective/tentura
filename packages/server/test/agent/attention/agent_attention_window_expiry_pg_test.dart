@@ -5,6 +5,7 @@ import 'package:test/test.dart';
 
 import '../../../tool/mcp_conformance/probe.dart' show requireResult;
 import '../mcp/mcp_people_read_pg_fixture.dart' show callPeopleReadTool;
+import '../mcp/mcp_tool_error_fixture.dart';
 import 'agent_attention_pg_fixture.dart';
 
 Future<void> main() => McpPgFixture.register('attention_expiry', (fixture) {
@@ -57,7 +58,7 @@ Future<void> main() => McpPgFixture.register('attention_expiry', (fixture) {
     final resumed = requireResult(resumeResponse);
     expect(resumed['isError'], isTrue, reason: resumeResponse.body);
     expect(
-      resumed['structuredContent'],
+      toolErrorDetails(resumed),
       anyOf(
         isNull,
         isA<JsonObject>().having(
@@ -70,7 +71,7 @@ Future<void> main() => McpPgFixture.register('attention_expiry', (fixture) {
     final acked = requireResult(ackResponse);
     expect(acked['isError'], isTrue, reason: ackResponse.body);
     expect(
-      acked['structuredContent'],
+      toolErrorDetails(acked),
       containsPair('code', 'window_not_complete'),
     );
     expect(checkpoint, before);
@@ -123,7 +124,7 @@ Future<void> main() => McpPgFixture.register('attention_expiry', (fixture) {
         final resumed = requireResult(response);
         expect(resumed['isError'], isTrue, reason: response.body);
         expect(
-          resumed['structuredContent'],
+          toolErrorDetails(resumed),
           isA<JsonObject>()
               .having(
                 (output) => output['code'],
@@ -159,7 +160,7 @@ Future<void> main() => McpPgFixture.register('attention_expiry', (fixture) {
         final acked = requireResult(response);
         expect(acked['isError'], isTrue, reason: response.body);
         expect(
-          acked['structuredContent'],
+          toolErrorDetails(acked),
           containsPair('code', 'window_not_complete'),
         );
         expect(await f.checkpoint(), before);

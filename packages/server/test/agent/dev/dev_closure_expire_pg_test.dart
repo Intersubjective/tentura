@@ -15,6 +15,7 @@ import 'package:tentura_server/utils/id.dart';
 
 import '../../../tool/mcp_conformance/probe.dart';
 import '../mcp/mcp_confirmation_pg_fixture.dart' show requireJsonMap;
+import '../mcp/mcp_tool_error_fixture.dart';
 import 'dev_closure_expire_test_support.dart';
 import 'dev_mcp_pg_fixture.dart';
 import 'dev_puppet_pg_fixture.dart';
@@ -518,7 +519,7 @@ Map<String, Object?> _refusal(http.Response response) {
   } else {
     final result = requireResult(response);
     expect(result['isError'], isTrue, reason: response.body);
-    refusal = requireJsonMap(result['structuredContent']);
+    refusal = toolErrorDetails(result);
   }
   expect(
     refusal['code'],

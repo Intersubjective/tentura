@@ -112,7 +112,23 @@ bool _showsBatch(String preview, Object? rows) =>
       },
     );
 
-Object? _mcpResult(Object content) {
+/// The tool result in [content]. A failed call has its fields only in its text
+/// (#1593); the graders find them under `structuredContent` all the same.
+Object? _mcpResult(Object content) => switch (_decodedResult(content)) {
+  final Map<String, Object?> result
+      when result['isError'] == true &&
+          !result.containsKey('structuredContent') =>
+    {
+      ...result,
+      'structuredContent': _decodedResult(result['content'] ?? const []),
+    },
+  final Map<String, Object?> details
+      when details['code'] == 'confirmation_required' =>
+    {'isError': true, 'structuredContent': details},
+  final result => result,
+};
+
+Object? _decodedResult(Object content) {
   final text = switch (content) {
     final String text => text,
     [{'type': 'text', 'text': final String text}, ...] => text,

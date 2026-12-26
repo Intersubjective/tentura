@@ -5,6 +5,7 @@ import 'package:test/test.dart';
 
 import '../../../tool/mcp_conformance/probe.dart';
 import '../mcp/mcp_exfiltration_pg_fixture.dart';
+import '../mcp/mcp_tool_error_fixture.dart';
 import 'mcp_request_pg_fixture.dart';
 import 'mcp_respond_pg_fixture.dart';
 
@@ -74,7 +75,7 @@ Future<void> main() => RequestPgFixture.register('offer_help', (fixture) {
       final result = requireResult(response);
       expect(result['isError'], isTrue, reason: response.body);
       expect(
-        result['structuredContent'],
+        toolErrorDetails(result),
         containsPair('code', isIn(['not_found', 'request_not_found'])),
         reason: response.body,
       );

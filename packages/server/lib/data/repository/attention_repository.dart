@@ -415,7 +415,23 @@ forward_candidate AS MATERIALIZED (
     ii.status,
     ii.forward_count,
     ii.latest_forward_at,
-    COALESCE(re.first_entry_at, ii.latest_forward_at) AS entry_at,
+    -- #1669: a helper who opened the Request by link has the epoch in
+    -- `latest_forward_at`, so the row never sorts as a fresh forward (#601),
+    -- and the inbox trigger copies it into `first_entry_at`. Their entry is
+    -- the offer itself.
+    COALESCE(
+      NULLIF(
+        COALESCE(re.first_entry_at, ii.latest_forward_at),
+        'epoch'::timestamptz
+      ),
+      (
+        SELECT ho.created_at
+        FROM public.beacon_help_offer ho
+        WHERE ho.beacon_id = ii.beacon_id
+          AND ho.user_id = \$1
+      ),
+      ii.latest_forward_at
+    ) AS entry_at,
     -- #601-a: the outcome tick. Somebody other than the viewer relabelled
     -- the row (a NULL actor is a system change, not the viewer) after the
     -- viewer last marked it seen.

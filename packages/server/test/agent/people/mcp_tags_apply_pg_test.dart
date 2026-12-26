@@ -12,6 +12,7 @@ import 'package:tentura_server/domain/use_case/auth_case.dart';
 import '../../../tool/mcp_conformance/probe.dart';
 import '../mcp/mcp_people_read_pg_fixture.dart';
 import '../mcp/mcp_pg_fixture.dart';
+import '../mcp/mcp_tool_error_fixture.dart';
 
 const _tool = 'tentura_tags_apply';
 
@@ -72,7 +73,7 @@ Future<void> main() => McpPgFixture.register('tags_apply', (fixture) {
         reason: response.body,
       );
       expect(
-        result['structuredContent'],
+        refused ? toolErrorDetails(result) : result['structuredContent'],
         refused ? containsPair('code', isNotEmpty) : isA<JsonObject>(),
         reason: response.body,
       );

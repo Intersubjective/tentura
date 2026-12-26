@@ -7,7 +7,6 @@ import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_anchor_projection.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_field.dart';
-import 'package:tentura/features/constellation/domain/port/constellation_anchor_repository_port.dart';
 import 'package:tentura/features/constellation/domain/port/constellation_repository_port.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
@@ -21,7 +20,6 @@ import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../ui/effect/fake_ui_effect_port.dart';
 
-import '../../support/constellation_apply_via_writes.dart';
 import '../../support/constellation_store_fixture.dart';
 import '../../support/test_forward_case.dart';
 import 'fixtures/constellation_case_builders.dart';
@@ -106,54 +104,6 @@ final class _HarnessFieldRepository implements ConstellationRepositoryPort {
         ConstellationFieldMembershipFilters.defaults,
     ConstellationProjection projection = ConstellationProjection.full,
   }) async => _field();
-}
-
-final class _HarnessAnchorRepository implements ConstellationWriteFake {
-  @override
-  Future<String> saveLayoutSnapshot({
-    required String reason,
-    required String clientOpId,
-  }) => throw UnimplementedError('snapshots are not used by this test');
-
-  @override
-  Future<String> restoreLayoutSnapshot({
-    required String snapshotId,
-    required String clientOpId,
-  }) => throw UnimplementedError('restore is not used by this test');
-
-  @override
-  Future<ConstellationAnchorResetResult> reset({
-    required String clientOpId,
-    bool saveHistory = false,
-  }) => throw UnimplementedError('reset is not used by this test');
-
-  @override
-  Future<ConstellationAnchorApplyResult> apply({
-    required List<ConstellationAnchorApplyOp> ops,
-    required ConstellationFieldMembershipFilters params,
-  }) => throw UnimplementedError();
-
-  @override
-  Future<ConstellationAnchorUpsertResult> upsert({
-    required ConstellationAnchorTarget target,
-    required ConstellationAnchorPosition position,
-  }) async => ConstellationAnchorUpsertResult(
-    anchor: ConstellationAnchor(
-      target: target,
-      position: position,
-      revision: ConstellationAnchorRevision(BigInt.two),
-      placedAt: _loadedAt,
-    ),
-    revision: ConstellationAnchorRevision(BigInt.two),
-  );
-
-  @override
-  Future<ConstellationAnchorDeleteResult> delete({
-    required ConstellationAnchorTarget target,
-  }) async => ConstellationAnchorDeleteResult(
-    target: target,
-    revision: ConstellationAnchorRevision(BigInt.from(3)),
-  );
 }
 
 final class _FakeForwardRepository implements ForwardRepository {

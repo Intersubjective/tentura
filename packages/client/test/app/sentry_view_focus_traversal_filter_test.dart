@@ -18,10 +18,9 @@ const _viewFocusContext =
 /// `FocusTraversalPolicy._findInitialFocus` when the semantics tree is
 /// mid-update.
 Object _realNullCheckError() {
-  final Object? nothing = DateTime.now().year > 0 ? null : Object();
   try {
     // ignore: unnecessary_non_null_assertion
-    nothing!;
+    (null as Object?)!;
   } catch (e) {
     return e;
   }

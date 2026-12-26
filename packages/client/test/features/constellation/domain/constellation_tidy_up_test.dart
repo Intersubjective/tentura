@@ -39,12 +39,6 @@ List<ConstellationTidyNode> _crowd() => [
 double _gap(LPoint a, LPoint b) =>
     math.sqrt(math.pow(a.x - b.x, 2) + math.pow(a.y - b.y, 2));
 
-LPoint _labelCentre(LPoint at) => (x: at.x, y: at.y + _radius + _label.h / 2);
-
-bool _labelsOverlap(LPoint a, LPoint b) =>
-    (_labelCentre(a).x - _labelCentre(b).x).abs() < _label.w &&
-    (_labelCentre(a).y - _labelCentre(b).y).abs() < _label.h;
-
 Map<String, LPoint> _after(
   List<ConstellationTidyNode> nodes,
   Map<String, LPoint> moves,

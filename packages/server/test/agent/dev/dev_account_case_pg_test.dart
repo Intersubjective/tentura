@@ -19,6 +19,7 @@ import '../../../tool/mcp_conformance/probe.dart' show probeId;
 import '../../support/disposable_pg_target.dart';
 import '../client/agent_client_pg_fixture.dart';
 import '../mcp/mcp_confirmation_pg_fixture.dart' show requireJsonMap;
+import '../mcp/mcp_tool_error_fixture.dart';
 import 'dev_mcp_pg_fixture.dart';
 import 'dev_puppet_pg_fixture.dart';
 import 'dev_user_tools_test_support.dart';
@@ -343,6 +344,59 @@ SELECT user_id FROM public.dev_puppet WHERE run_id = @run AND key = @key
     },
   );
 
+  for (final (name, withInvite) in [
+    ('xx', false),
+    ('x' * 33, false),
+    ('xx', true),
+    ('x' * 33, true),
+    // 20 characters to a reader, 40 to the account's length check.
+    ('🙂' * 20, false),
+    // 4 to the account's length check, 2 to the invitation's.
+    ('🙂🙂', true),
+  ]) {
+    test(
+      'the display name $name ${withInvite ? 'with' : 'without'} '
+      'invited_by returns a validation error',
+      () async {
+        const run = 'name-length';
+        final inviter = withInvite
+            ? await createDevUser(router, run, 'inviter')
+            : null;
+        final before = await _writes(db);
+        final body = _refusal(
+          await requestDevUser(
+            router,
+            run,
+            'bad-name',
+            displayName: name,
+            invitedBy: inviter,
+          ),
+        );
+        expect(body['code'], 'invalid_display_name');
+        expect(body['message'], contains('3–32'));
+        expect(await _writes(db), before);
+      },
+    );
+  }
+
+  test('display name lengths 3 and 32 succeed with invited_by', () async {
+    final inviter = await createDevUser(router, 'name-boundary', 'inviter');
+    await createDevUser(
+      router,
+      'name-boundary',
+      'short',
+      displayName: 'x' * 3,
+      invitedBy: inviter,
+    );
+    await createDevUser(
+      router,
+      'name-boundary',
+      'long',
+      displayName: 'x' * 32,
+      invitedBy: inviter,
+    );
+  });
+
   test('a successfully created dev account has no session', () async {
     final user = await createDevUser(router, 'sessionless-signup', 'wren');
     expect(await db.puppetRows(user), hasLength(1));
@@ -426,9 +480,7 @@ Map<String, Object?> _refusal(http.Response response) {
   expect(envelope['jsonrpc'], '2.0');
   expect(envelope['id'], probeId);
   if (envelope['error'] case final Map<String, Object?> error) return error;
-  final result = requireJsonMap(envelope['result']);
-  expect(result['isError'], isTrue, reason: response.body);
-  return result;
+  return toolErrorDetails(requireJsonMap(envelope['result']));
 }
 
 Future<void> _failAfterPuppetInsert(DevPuppetPgFixture db) async {

@@ -15,6 +15,7 @@ import '../mcp/mcp_knowledge_pg_fixture.dart';
 import '../mcp/mcp_people_read_pg_fixture.dart';
 import '../mcp/mcp_pg_fixture.dart';
 import '../mcp/mcp_refusal_fixture.dart';
+import '../mcp/mcp_tool_error_fixture.dart';
 import '../mcp/mcp_transport_fixture.dart';
 import 'mcp_admission_pg_fixture.dart';
 import 'mcp_participants_fixture.dart';
@@ -291,7 +292,7 @@ String more(JsonObject page) {
 void expectNoStep(http.Response response, PlanRoom room) {
   final result = requireResult(expectDocumentedCode(response));
   expect(result['isError'], isTrue);
-  final content = result['structuredContent']! as JsonObject;
+  final content = toolErrorDetails(result);
   expect(content['code'], isA<String>());
   expect(content.keys, ['code']);
   for (final secret in [

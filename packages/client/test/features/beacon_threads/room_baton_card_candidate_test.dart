@@ -715,7 +715,7 @@ void main() {
     ).copyWith(semanticMarker: BeaconRoomSemanticMarker.baton);
 
     testWidgets(
-      'a touch tap on the message opens the actions once; an answer button '
+      'a long press on the message opens the actions once; an answer button '
       'only answers',
       (tester) async {
         var actions = 0;
@@ -731,8 +731,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byIcon(Icons.more_vert), findsNothing);
 
-        await tester.tap(body);
-        await tester.pump(kDoubleTapTimeout);
+        await tester.longPress(body);
         await tester.pumpAndSettle();
         expect(actions, 1);
         expect(answers, isEmpty);

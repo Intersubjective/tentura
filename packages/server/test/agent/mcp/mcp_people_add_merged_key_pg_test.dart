@@ -13,6 +13,7 @@ import '../../support/disposable_pg_target.dart';
 import '../token/oauth_token_pg_fixture.dart';
 import 'mcp_people_read_pg_fixture.dart';
 import 'mcp_pg_fixture.dart';
+import 'mcp_tool_error_fixture.dart';
 
 const _tool = 'tentura_people_add';
 const _key = 'assistant-contact-K';
@@ -92,7 +93,9 @@ Future<void> main() async {
       joiner = await people.createUser('Dana Joined');
       token = await people.token(owner, scopes: ['people.write']);
       final first = await call('op-1');
-      firstId = (first['created']! as List).cast<Map<String, Object?>>().single['id']! as String;
+      firstId =
+          (first['created']! as List).cast<Map<String, Object?>>().single['id']!
+              as String;
       // The contact joins: the real merge engine merges the phantom into the
       // joiner, whatever it does with the key row.
       final merged = await getIt<PhantomMergeCase>().merge(
@@ -214,8 +217,12 @@ FOR EACH ROW EXECUTE FUNCTION public.test_refuse_key_bind()
         expect(failed['isError'], true, reason: '$failed');
         final body = jsonEncode(failed);
         expect(
-          failed['structuredContent'],
-          isA<Map<String, Object?>>().having((m) => m['code'], 'code', isNotNull),
+          toolErrorDetails(failed),
+          isA<Map<String, Object?>>().having(
+            (m) => m['code'],
+            'code',
+            isNotNull,
+          ),
           reason: body,
         );
         expect(body, isNot(contains('duplicate key')), reason: body);

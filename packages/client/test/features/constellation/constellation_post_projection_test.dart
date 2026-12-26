@@ -184,7 +184,6 @@ void main() {
                     'isPinned': true,
                     'has_unread': false,
                     'hiddenReachCount': 3,
-                    'has_unread': false,
                   },
                 ],
                 'memberWebs': [

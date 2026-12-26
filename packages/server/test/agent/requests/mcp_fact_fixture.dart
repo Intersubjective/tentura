@@ -18,6 +18,7 @@ import '../mcp/mcp_knowledge_pg_fixture.dart';
 import '../mcp/mcp_people_read_pg_fixture.dart';
 import '../mcp/mcp_pg_fixture.dart';
 import '../mcp/mcp_refusal_fixture.dart';
+import '../mcp/mcp_tool_error_fixture.dart';
 
 export '../mcp/mcp_knowledge_pg_fixture.dart' show KnowledgeViewer;
 export '../mcp/mcp_people_read_pg_fixture.dart';
@@ -71,7 +72,7 @@ void absent(String body, Iterable<String> secrets) {
 void refused(http.Response response) {
   final result = requireResult(expectDocumentedCode(response));
   expect(result['isError'], isTrue, reason: response.body);
-  expect(result['structuredContent'], containsPair('code', isNotEmpty));
+  expect(toolErrorDetails(result), containsPair('code', isNotEmpty));
 }
 
 Future<KnowledgeViewer> factReader(
@@ -280,9 +281,9 @@ ON CONFLICT (beacon_id,user_id) DO UPDATE SET room_access=3
     await who.graph(
       'BeaconFactCardList',
       'BeaconFactCardList(beaconId: "$id") {\n'
-      '      id factText visibility pinnedBy revisionSeq lastEditedBy '
-      'originBeaconKind attachmentsJson\n'
-      '    }',
+          '      id factText visibility pinnedBy revisionSeq lastEditedBy '
+          'originBeaconKind attachmentsJson\n'
+          '    }',
     ),
   );
 }

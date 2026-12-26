@@ -15,6 +15,7 @@ import '../grants/agent_grants_pg_fixture.dart' show AgentGrantsPgFixture;
 import '../mcp/mcp_confirmation_pg_fixture.dart';
 import '../mcp/mcp_people_read_pg_fixture.dart';
 import '../mcp/mcp_pg_fixture.dart';
+import '../mcp/mcp_tool_error_fixture.dart';
 import '../requests/mcp_request_draft_pg_fixture.dart';
 import '../requests/mcp_request_pg_fixture.dart';
 import '../token/oauth_token_pg_fixture.dart';
@@ -65,7 +66,7 @@ JsonObject applied(http.Response response) =>
 JsonObject denied(http.Response response) {
   final result = requireResult(response);
   expect(result['isError'], isTrue, reason: response.body);
-  final refusal = requireJsonMap(result['structuredContent']);
+  final refusal = toolErrorDetails(result);
   expect(refusal['code'], isA<String>().having((s) => s, 'reason', isNotEmpty));
   return refusal;
 }

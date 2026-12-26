@@ -183,14 +183,6 @@ Future<void> _pumpUpdatesHistory(
   }
 }
 
-void _expectTitleWhole(WidgetTester tester, String title) {
-  final finder = find.text(title);
-  expect(finder, findsOneWidget);
-  final paragraph = tester.renderObject<RenderParagraph>(finder);
-  expect(paragraph.text.toPlainText(), title);
-  expect(paragraph.didExceedMaxLines, isFalse);
-}
-
 void main() {
   testWidgets('RU 375×667: «История» fits; post expiry row is Russian', (
     tester,

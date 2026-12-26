@@ -1829,9 +1829,9 @@ class RoomMessageTile extends StatelessWidget {
     final replyCb = onReplyPressed != null && RoomCubit.canReplyTo(message)
         ? () => onReplyPressed!(message)
         : null;
-    // Plain tap opens the linked item/thread, else the action sheet (touch
-    // only, see [_MessageBubbleInteraction]); double-tap quick-react toggles
-    // the heart emoji; the desktop heart button opens the reaction picker.
+    // Plain tap opens the linked item, if any (touch only, see
+    // [_MessageBubbleInteraction]); double-tap quick-react toggles the heart
+    // emoji; the desktop heart button opens the reaction picker.
     final openItemCb = linkedCoord == null
         ? null
         : _coordinationItemTap(context, linkedCoord);
@@ -1839,7 +1839,7 @@ class RoomMessageTile extends StatelessWidget {
     ValueChanged<String>? pickReactionCb;
     final toggleReaction = onToggleReaction;
     // A baton bubble is an interactive card (like a poll): its buttons take
-    // their own taps, a tap elsewhere opens the baton-specific menu, and emoji
+    // their own taps, a long press opens the baton-specific menu, and emoji
     // reactions are not offered on it.
     final isBatonBubble = _isBatonMessage(message) && message.baton != null;
     if (toggleReaction != null && !isBatonBubble) {
@@ -3047,10 +3047,9 @@ class _RoomReactionChipPill extends StatelessWidget {
 /// a tap shows all of it and another folds it again.
 /// Pointer-adaptive interaction wrapper for a message bubble.
 ///
-/// Touch: a plain tap opens the action sheet like Telegram (or the linked item,
-/// when the message has one); long-press grows the bubble ~4% while the finger
-/// and the chat stay still, confirms with a haptic and opens the sheet too;
-/// double-tap quick-reacts.
+/// Touch: long-press grows the bubble ~4% while the finger and the chat stay
+/// still, confirms with a haptic and opens the action sheet; a plain tap only
+/// opens the linked item, when the message has one; double-tap quick-reacts.
 /// Desktop/mouse/trackpad: secondary-tap (right-click / Mac ctrl-click /
 /// two-finger) anywhere on the bubble, its selectable text included, opens the
 /// sheet and a hover toolbar exposes reply, the reaction picker (heart) and
@@ -3330,7 +3329,6 @@ class _MessageBubbleInteractionState extends State<_MessageBubbleInteraction>
     final onOpenItem = widget.onOpenItem;
     final onQuickReact = widget.onQuickReact;
     final onPickReaction = widget.onPickReaction;
-    final onTap = onOpenItem ?? onActions;
 
     _reduceMotion = MediaQuery.disableAnimationsOf(context);
 
@@ -3350,11 +3348,11 @@ class _MessageBubbleInteractionState extends State<_MessageBubbleInteraction>
                   ..onLongPress = onActions
                   ..onLongPressEnd = ((_) => _dropPress()),
               ),
-        if (onTap != null)
+        if (onOpenItem != null)
           TapGestureRecognizer:
               GestureRecognizerFactoryWithHandlers<TapGestureRecognizer>(
                 () => TapGestureRecognizer(supportedDevices: _touchOnly),
-                (r) => r.onTap = onTap,
+                (r) => r.onTap = onOpenItem,
               ),
         if (onQuickReact != null)
           DoubleTapGestureRecognizer:

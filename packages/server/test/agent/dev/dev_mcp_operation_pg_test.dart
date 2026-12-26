@@ -7,6 +7,7 @@ import 'package:test/test.dart';
 import 'package:tentura_server/domain/entity/agent_auth.dart';
 
 import '../mcp/mcp_confirmation_pg_fixture.dart';
+import '../mcp/mcp_tool_error_fixture.dart';
 import '../mcp/mcp_transport_fixture.dart';
 import 'dev_mcp_pg_fixture.dart';
 import 'dev_puppet_pg_fixture.dart';
@@ -83,7 +84,7 @@ Future<void> main() => ConfirmationPgFixture.register('dev_operation', (
       );
       expect(changed['isError'], isTrue);
       expect(
-        changed['structuredContent'],
+        toolErrorDetails(changed),
         containsPair('code', 'operation_id_reused'),
       );
       expect(await harness.effects(), effectsAfterFirstPuppet);

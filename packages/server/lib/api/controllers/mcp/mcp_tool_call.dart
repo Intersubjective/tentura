@@ -962,7 +962,7 @@ final class McpToolCall {
     String? text,
   }) => {
     if (error) 'isError': true,
-    'structuredContent': output,
+    if (!error) 'structuredContent': output,
     'content': [
       {'type': 'text', 'text': text ?? jsonEncode(output)},
     ],

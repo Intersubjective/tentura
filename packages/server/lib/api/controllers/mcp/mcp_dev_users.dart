@@ -1,3 +1,5 @@
+import 'package:tentura_root/consts.dart' show kTitleMaxLength, kTitleMinLength;
+
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/exception_codes.dart';
 import 'package:tentura_server/domain/port/dev_puppet_repository_port.dart';
@@ -5,6 +7,7 @@ import 'package:tentura_server/domain/port/dev_request_deadline_port.dart';
 import 'package:tentura_server/domain/use_case/closure_expiry_fixture_case.dart';
 import 'package:tentura_server/domain/use_case/dev_account_case.dart';
 import 'package:tentura_server/domain/use_case/dev_request_deadline_case.dart';
+import 'package:tentura_server/domain/util/account_profile_util.dart';
 
 import 'mcp_registry.dart';
 import 'mcp_tool_call.dart' show McpOperatorToolRefusal;
@@ -128,11 +131,20 @@ Map<String, McpTool> mcpDevUserTools(
         final String id when id.isNotEmpty && !id.contains('\u0000') => id,
         _ => throw const FormatException('Invalid inviter ID'),
       };
+      // The account counts UTF-16 units, the invitation's addressee runes.
+      final name = normalizeAccountDisplayName(displayName);
+      if (name == null || name.runes.length < kTitleMinLength) {
+        throw const McpOperatorToolRefusal(
+          'invalid_display_name',
+          'Display name must be $kTitleMinLength–$kTitleMaxLength characters '
+              'long',
+        );
+      }
       return _encode(
         await accounts.create(
           runId: runId,
           key: key,
-          displayName: displayName,
+          displayName: name,
           invitedBy: invitedBy,
         ),
       );

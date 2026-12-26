@@ -166,6 +166,13 @@ bool _bubbleHasFocus(Finder tile) {
           .isNotEmpty;
 }
 
+Future<void> _expectNoSheet(WidgetTester tester, String title) async {
+  // Past the bubble's double-tap window.
+  await tester.pump(const Duration(milliseconds: 400));
+  await pumpSettleBounded(tester);
+  expect(find.text(title), findsNothing);
+}
+
 Future<void> _expectOneSheetAndDismiss(
   WidgetTester tester,
   String title,
@@ -258,8 +265,9 @@ void main() {
   for (final post in [true, false]) {
     final surface = post ? 'Post replies' : 'Request Discussion';
     testWidgets(
-      '$surface in Chrome on touch shows no overflow button, and a tap, the '
-      'semantics entry and a long press each open the reply actions once',
+      '$surface in Chrome on touch shows no overflow button, a tap opens '
+      'nothing, and the semantics entry and a long press each open the reply '
+      'actions once',
       (
         tester,
       ) async {
@@ -281,7 +289,7 @@ void main() {
 
           final bubbleText = _replyText(tile);
           await tester.tapAt(tester.getCenter(bubbleText));
-          await _expectOneSheetAndDismiss(tester, title);
+          await _expectNoSheet(tester, title);
 
           await tester.longPress(bubbleText);
           await _expectOneSheetAndDismiss(tester, title);
@@ -326,7 +334,7 @@ void main() {
 
   testWidgets(
     'Chrome on touch opens and folds a long message without opening its '
-    'actions, while a tap on its text still does',
+    'actions, and neither does a tap on its text',
     (tester) async {
       final body = numberedLines(30);
       await _openChat(tester, post: true, longMessage: body);
@@ -350,10 +358,7 @@ void main() {
         );
         await pumpSettleBounded(tester);
         await tester.tap(control);
-        // Past the bubble's double-tap window.
-        await tester.pump(const Duration(milliseconds: 400));
-        await pumpSettleBounded(tester);
-        expect(find.text(title), findsNothing);
+        await _expectNoSheet(tester, title);
       }
 
       await touch('Show in full');
@@ -367,7 +372,7 @@ void main() {
       await tester.tapAt(
         visibleTextRect(tester, tile, numberedLine(2))!.center,
       );
-      await _expectOneSheetAndDismiss(tester, title);
+      await _expectNoSheet(tester, title);
     },
     variant: const TargetPlatformVariant({TargetPlatform.android}),
     timeout: const Timeout(Duration(minutes: 3)),
@@ -459,7 +464,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
       await finger.up();
       await mouse.hover(point);
-      await _expectOneSheetAndDismiss(tester, title);
+      await _expectNoSheet(tester, title);
       expectAtRest();
 
       // Long press.

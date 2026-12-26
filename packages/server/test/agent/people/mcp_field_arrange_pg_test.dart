@@ -16,6 +16,7 @@ import '../../support/field_arrange_client_job.dart';
 import '../../support/field_arrange_pg_fixture.dart';
 import '../mcp/mcp_people_read_pg_fixture.dart';
 import '../mcp/mcp_pg_fixture.dart';
+import '../mcp/mcp_tool_error_fixture.dart';
 
 const _arrange = 'tentura_field_arrange';
 
@@ -72,9 +73,10 @@ Future<void> main() => McpPgFixture.register('field_arrange', (fixture) {
         arguments,
       );
       final result = requireResult(response);
-      if (!conflict) {
-        expect(result['isError'], isNot(true), reason: response.body);
+      if (conflict && result['isError'] == true) {
+        return toolErrorDetails(result);
       }
+      expect(result['isError'], isNot(true), reason: response.body);
       expect(
         result['structuredContent'],
         isA<JsonObject>(),
@@ -264,7 +266,7 @@ EXECUTE FUNCTION public.expire_arrange_claim()
           });
           final result = requireResult(response);
           expect(result['isError'], isTrue);
-          expect(result['structuredContent'], {'code': 'stale_fence'});
+          expect(toolErrorDetails(result), {'code': 'stale_fence'});
           expect(await storage(), before);
           final claim = await db.query('''
 SELECT state, lease_until <= clock_timestamp()

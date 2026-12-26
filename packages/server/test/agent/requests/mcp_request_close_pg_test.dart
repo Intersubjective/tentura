@@ -14,6 +14,7 @@ import 'package:tentura_server/domain/use_case/coordination_case.dart';
 
 import '../../../tool/mcp_conformance/probe.dart';
 import '../mcp/mcp_confirmation_pg_fixture.dart';
+import '../mcp/mcp_tool_error_fixture.dart';
 import 'mcp_request_closure_pg_fixture.dart';
 import 'mcp_request_pg_fixture.dart';
 
@@ -130,9 +131,7 @@ Future<void> main() => RequestPgFixture.register('request_close', (fixture) {
         final args = {'request_id': id};
         var response = await data.call(closeTool, 'refuse-close', args);
         // Authorization may reject the call before issuing a challenge.
-        if (requireResult(response)['structuredContent'] case {
-          'code': 'confirmation_required',
-        }) {
+        if (asksConfirmation(requireResult(response))) {
           final pending = expectConfirmationRequired(response);
           expect(await data.row(id), before);
           response = await data.call(closeTool, pending, args, confirm: true);
