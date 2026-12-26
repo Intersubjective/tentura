@@ -616,6 +616,10 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
           final isThreadMode = state.threadItemId != null;
           final canWrite = _canWrite(state);
           final archivedPost = _isArchivedPost(state);
+          final accessKnown =
+              widget.postArchived ||
+              state.lobbyCanPost != null ||
+              state.beaconStatus != null;
           final readOnlyText = canWrite
               ? null
               : widget.readOnlyHint ??
@@ -822,7 +826,8 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
                         : null,
                   )
                 // A field nobody can type in reads as broken; a line says why.
-                : readOnlyText == null
+                // Until the access is known the field keeps its place.
+                : readOnlyText == null || !accessKnown
                 ? null
                 : SafeArea(
                     top: false,

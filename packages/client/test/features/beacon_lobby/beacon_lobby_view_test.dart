@@ -126,11 +126,11 @@ Future<void> _pumpLobby(
   });
 }
 
-/// The Questions composer's hint.
-String? _composerHint(WidgetTester tester) => tester
-    .widget<TextField>(find.byKey(TestIds.key(TestIds.roomMessageInput)))
-    .decoration
-    ?.hintText;
+/// Why nobody can write in Questions: one line in the composer's place.
+String _readOnlyReason(WidgetTester tester) {
+  expect(find.byKey(TestIds.key(TestIds.roomMessageInput)), findsNothing);
+  return tester.widget<TenturaNotice>(find.byType(TenturaNotice)).message;
+}
 
 RoomMessage _message(String id, String authorId, String name, String body) =>
     RoomMessage(
@@ -355,8 +355,9 @@ void main() {
       expect(find.text('Remove from Questions'), findsNothing);
     });
 
-    testWidgets('author: removing someone already removed does not ban again',
-        (tester) async {
+    testWidgets('author: removing someone already removed does not ban again', (
+      tester,
+    ) async {
       final port = FakeLobbyPort(viewerId: 'Uauthor')..banned.add('Unina');
       await _pumpLobby(tester, port, 'Uauthor', messages: [nina]);
       await _openActions(tester, 'Which Saturday?');
@@ -371,8 +372,10 @@ void main() {
     ) async {
       final port = FakeLobbyPort(viewerId: 'Unina');
       await _pumpLobby(tester, port, 'Unina', messages: [anna]);
-      expect(find.text(lookupL10n(const Locale('en')).beaconLobbyTitle),
-          findsWidgets);
+      expect(
+        find.text(lookupL10n(const Locale('en')).beaconLobbyTitle),
+        findsWidgets,
+      );
     });
 
     for (final (reason, text) in [
@@ -389,9 +392,9 @@ void main() {
           ..limitReason = reason;
         await _pumpLobby(tester, port, 'Unina', messages: [anna]);
         expect(find.textContaining('The 18th'), findsWidgets);
-        expect(_composerHint(tester), contains(text));
+        expect(_readOnlyReason(tester), contains(text));
         expect(
-          _composerHint(tester),
+          _readOnlyReason(tester),
           isNot(contains('the request is closed, or')),
         );
       });
@@ -679,8 +682,8 @@ void main() {
         reason: BeaconLobbyLimitReason.cantHelp,
       );
       await _pumpLobby(tester, port, 'Unina');
-      expect(_composerHint(tester), contains('This request is closed'));
-      expect(_composerHint(tester), isNot(contains('Offer help')));
+      expect(_readOnlyReason(tester), contains('This request is closed'));
+      expect(_readOnlyReason(tester), isNot(contains('Offer help')));
     });
 
     testWidgets("open Request: Can't help still names the reader's own act", (
@@ -694,7 +697,7 @@ void main() {
         reason: BeaconLobbyLimitReason.cantHelp,
       );
       await _pumpLobby(tester, port, 'Unina');
-      expect(_composerHint(tester), contains("You said you can't help"));
+      expect(_readOnlyReason(tester), contains("You said you can't help"));
     });
   });
 

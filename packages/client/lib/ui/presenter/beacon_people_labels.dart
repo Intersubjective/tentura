@@ -159,11 +159,23 @@ String? beaconPeopleCardStatusLine(
     _ => null,
   };
   final acknowledged = stakeState == CommitmentStakeState.acknowledged;
+  // The accept itself writes `useful`; without one it is the author's own mark.
+  final accepted =
+      acknowledged || admissionAction == HelpOfferAdmissionAction.accept;
   final helps =
       isAdmitted &&
-      (acknowledged || status == BeaconParticipantStatusBits.committed) &&
+      switch (status) {
+        BeaconParticipantStatusBits.committed => true,
+        // These say more than «Helping» does.
+        BeaconParticipantStatusBits.needsInfo ||
+        BeaconParticipantStatusBits.blocked ||
+        BeaconParticipantStatusBits.done ||
+        BeaconParticipantStatusBits.withdrawn => false,
+        _ => acknowledged,
+      } &&
       (coordinationResponse == null ||
-          coordinationResponse == CoordinationResponseType.useful);
+          (accepted &&
+              coordinationResponse == CoordinationResponseType.useful));
   final stakeEnd = acknowledged
       ? null
       : helpOfferStakeParticipationLabel(l10n, stakeState);
