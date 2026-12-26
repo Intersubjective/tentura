@@ -105,6 +105,19 @@ String buildCrashingEncoder(Directory into) {
   return library;
 }
 
+Future<String> compileKernel(String source, Directory into) async {
+  final kernel = '${into.path}/${source.split('/').last}.dill';
+  final result = await Process.run(Platform.resolvedExecutable, [
+    'compile',
+    'kernel',
+    source,
+    '-o',
+    kernel,
+  ]);
+  expect(result.exitCode, 0, reason: '${result.stderr}');
+  return kernel;
+}
+
 final class CrashRecoveryFixture {
   CrashRecoveryFixture._(
     this.people,
@@ -489,8 +502,10 @@ WHERE attrelid = 'public."$table"'::regclass AND attnum > 0
   );
 
   /// Published by [owner], who can therefore find both.
-  Future<IndexSource> request(String text) async =>
-      _current('request', await _content.request(text));
+  Future<IndexSource> request(
+    String text, {
+    String title = 'Weekend plan',
+  }) async => _current('request', await _content.request(text, title: title));
   Future<IndexSource> post(String text) async =>
       _current('post', await _content.post(text));
 
@@ -631,7 +646,7 @@ FOR EACH ROW EXECUTE FUNCTION pristine.pause_after_claim()
   };
 
   // -------------------------------------------------------------------------
-  // Keyword search.
+  // Search.
 
   late final _viewer =
       JWT({
@@ -642,27 +657,32 @@ FOR EACH ROW EXECUTE FUNCTION pristine.pause_after_claim()
         expiresIn: const Duration(hours: 1),
       );
 
+  /// The data that [owner] gets for a GraphQL [document], without any error.
+  Future<Map<String, Object?>> query(
+    EncoderServer server,
+    String worker,
+    String document,
+  ) async {
+    final response = await server.post(worker, '/api/v2/graphql', {
+      'query': document,
+    }, bearer: _viewer);
+    expect(response.status, 200, reason: '${response.body}\n${server.output}');
+    final answer = jsonDecode(response.body) as Map<String, Object?>;
+    expect(answer['errors'], isNull, reason: response.body);
+    return answer['data']! as Map<String, Object?>;
+  }
+
   /// The Field search of [owner] through the public API of one web worker.
   Future<Object?> searchField(
     EncoderServer server,
     String worker,
     String word,
-  ) async {
-    final response = await server.post(
-      worker,
-      '/api/v2/graphql',
-      {
-        'query':
-            '{ fieldSearch(query: "$word", context: "") '
-            '{ people { id } requests { id title } posts { id rootExcerpt } } }',
-      },
-      bearer: _viewer,
-    );
-    expect(response.status, 200, reason: '${response.body}\n${server.output}');
-    final answer = jsonDecode(response.body) as Map<String, Object?>;
-    expect(answer['errors'], isNull, reason: response.body);
-    return (answer['data']! as Map<String, Object?>)['fieldSearch'];
-  }
+  ) async => (await query(
+    server,
+    worker,
+    '{ fieldSearch(query: "$word", context: "") '
+    '{ people { id } requests { id title } posts { id rootExcerpt } } }',
+  ))['fieldSearch'];
 
   /// Statements that C finds by keyword.
   Future<List<String>> searchStatements(String word) =>

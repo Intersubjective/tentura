@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:postgres/postgres.dart' show Session;
 import 'package:test/test.dart';
 
 import 'package:tentura_server/api/controllers/graphql/query/_queries_all.dart';
@@ -45,7 +46,13 @@ final class SwitchableEncoder implements SemanticSearchStatusPort {
     ..registerSingleton<SemanticSearchStatusPort>(this);
 
   /// Every query gets the vector that [FieldSearchApi.embed] measures from.
-  void ready() => answer(() async => QueryEncoded(_unitVector(1)));
+  void ready() => readyAfter(() async {});
+
+  /// As [ready], but every query is held until [work] is done.
+  void readyAfter(Future<void> Function() work) => answer(() async {
+    await work();
+    return QueryEncoded(_unitVector(1));
+  });
 
   void answer(Future<QueryEncoding> Function() encode) {
     state = SemanticSearchState.ready;
@@ -69,10 +76,28 @@ List<double> _unitVector(double similarity) => [
   for (var i = 2; i < kEmbeddingDimension; i++) 0,
 ];
 
-const IndexGeneration _generation = (
+/// The generation that this release writes and reads.
+const IndexGeneration currentGeneration = (
   encoder: kEncoderVersion,
   background: kBackgroundVersion,
 );
+
+/// See [FieldSearchApi.installEmptyScores].
+Future<void> installEmptyMeritRankScores(Session db) async {
+  for (final signature in [
+    'mr_mutual_scores(text, text)',
+    'mr_node_score(text, text, text)',
+  ]) {
+    await db.execute('''
+CREATE FUNCTION public.$signature
+RETURNS TABLE (src text, dst text, score_value_of_dst double precision,
+               score_value_of_src double precision,
+               score_cluster_of_dst integer, score_cluster_of_src integer)
+LANGUAGE sql STABLE AS
+  'SELECT NULL::text, NULL::text, 0::double precision, 0::double precision, 0, 0 WHERE false'
+''');
+  }
+}
 
 /// Selects all that [type] declares, down to its scalars.
 String selectEveryField(GraphQLType<dynamic, dynamic> type) => switch (type) {
@@ -110,28 +135,14 @@ final class FieldSearchApi {
   /// Installs a MeritRank that has a score for nobody. The function that lists
   /// everyone a viewer sees fails closed when there is no MeritRank at all, and
   /// then nobody's handle and no Request of another person can be found.
-  Future<void> installEmptyScores() async {
-    for (final signature in [
-      'mr_mutual_scores(text, text)',
-      'mr_node_score(text, text, text)',
-    ]) {
-      await f.pg.execute('''
-CREATE FUNCTION public.$signature
-RETURNS TABLE (src text, dst text, score_value_of_dst double precision,
-               score_value_of_src double precision,
-               score_cluster_of_dst integer, score_cluster_of_src integer)
-LANGUAGE sql STABLE AS
-  'SELECT NULL::text, NULL::text, 0::double precision, 0::double precision, 0, 0 WHERE false'
-''');
-    }
-  }
+  Future<void> installEmptyScores() => installEmptyMeritRankScores(f.pg);
 
   /// Four accounts that cannot see each other, and an empty active index.
-  Future<void> reset() async {
+  Future<void> reset({IndexGeneration active = currentGeneration}) async {
     await f.reset();
     await index.clear();
-    await index.stage(_generation);
-    expect(await index.activate(_generation), isTrue);
+    await index.stage(active);
+    expect(await index.activate(active), isTrue);
   }
 
   /// The whole response body, whether the search succeeded or was refused.
@@ -251,6 +262,13 @@ LANGUAGE sql STABLE AS
     );
   }
 
+  /// Finishes all other indexing work, with vectors far from every query.
+  Future<void> embedRemaining() async {
+    for (final (_, source) in (await index.jobs()).keys) {
+      await embed(source.id, 0);
+    }
+  }
+
   /// Exactly which of the given people the viewer sees, asked pair by pair and
   /// as the list of everyone visible, which search uses as well.
   Future<void> expectSees(
@@ -316,6 +334,8 @@ Matcher isQuote(
 Matcher isQuoted(String id, Object reason, Matcher quote) =>
     allOf(isHit(id, reason), containsPair('quote', quote));
 
+/// How a shared scenario finds statements. [keywords] is also the scenario for
+/// search by meaning being disabled.
 enum Retrieval {
   keywords('keywords alone'),
   vectors('vectors alone'),
@@ -323,104 +343,173 @@ enum Retrieval {
 
   const Retrieval(this.label);
   final String label;
+
+  bool get usesVectors => this != keywords;
+
+  /// Whether the scenarios word their statements unlike the query.
+  bool get byMeaningAlone => this == vectors;
+
+  /// Switches search by meaning on or off, as this way of finding needs it. No
+  /// [encoder] is the production default, where it is off.
+  void select(SwitchableEncoder? encoder) => usesVectors
+      ? encoder!.ready()
+      : encoder?.unavailable(SemanticSearchState.disabled);
 }
 
-/// One test per way of finding. [connect] lets the subject see both authors and
-/// the seeker see the subject and the second author, but not the first. Without
-/// an [encoder], the production default has to find by keywords alone.
+/// Every object in a [reply] that carries a `code`, as an error or as a typed
+/// result.
+List<Json> _outcomes(Object? reply) => switch (reply) {
+  final Json map => [
+    if (map['code'] != null) map,
+    for (final child in map.values) ..._outcomes(child),
+  ],
+  final List<Object?> list => [
+    for (final child in list) ..._outcomes(child),
+  ],
+  _ => const [],
+};
+
+/// A `fieldSearch` [reply] that names none of [ids] and lists nobody else.
+void expectNoRows(Json reply, List<String> ids, {String? reason}) {
+  final data = reply['data'] as Json?;
+  if (data?['fieldSearch'] case final Json result) {
+    for (final group in searchGroups) {
+      expect(result[group], anyOf(isNull, isEmpty), reason: '$reason $group');
+    }
+  }
+  final raw = jsonEncode(reply);
+  for (final id in ids) {
+    expect(raw, isNot(contains(id)), reason: reason);
+  }
+}
+
+/// A [reply] to an outdated cursor, which tells the client to search again.
+void expectStale(Json reply, List<String> ids) {
+  expect(
+    _outcomes(reply),
+    contains(
+      allOf(
+        containsPair('code', 'STALE_REVISION'),
+        containsPair('action', 'reload'),
+      ),
+    ),
+    reason: '$reply',
+  );
+  expectNoRows(reply, ids);
+}
+
+String cursorOf(Json page) {
+  final cursor = page['nextCursor'];
+  expect(cursor, isA<String>());
+  return cursor! as String;
+}
+
+/// The best statement leaves no trace in the response of someone who cannot see
+/// its author. [connect] lets the subject see both authors and the seeker see
+/// the subject and the second author, but not the first.
+Future<void> expectHiddenAuthorLeavesNoTrace(
+  FieldSearchApi s,
+  Retrieval retrieval, {
+  required Future<ConsentVisibility> Function() connect,
+  SwitchableEncoder? encoder,
+}) async {
+  final visibility = await connect();
+  await s.expectSees(subjectId, {authorId, otherAuthorId, seekerId});
+  await s.expectSees(
+    seekerId,
+    {subjectId, otherAuthorId},
+    hidden: {authorId},
+  );
+  final byMeaning = retrieval.byMeaningAlone;
+  retrieval.select(encoder);
+  Future<StatementIds> add(
+    String text, {
+    required String by,
+    required String about,
+    required double similarity,
+    double mean = 0,
+  }) async {
+    final ids = await s.approved(text, by: by, about: about);
+    if (retrieval.usesVectors) {
+      await s.embed(ids.statementId, similarity, mean: mean);
+    }
+    return ids;
+  }
+
+  // The subject ranks below the other person until the hidden statement
+  // counts, so a leak would also show in the order.
+  final middling = byMeaning ? 'Repaired a bicycle' : bothTerms;
+  final weak = byMeaning ? 'Planned the garden party' : oneTerm;
+  final best = byMeaning ? 'Tuned a slow database' : wholePhrase;
+  final other = await add(
+    middling,
+    by: subjectId,
+    about: otherAuthorId,
+    similarity: 0.6,
+  );
+  // Near to every query, so its distance above its own mean is small.
+  final shown = await add(
+    weak,
+    by: otherAuthorId,
+    about: subjectId,
+    similarity: 0.8,
+    mean: 0.5,
+  );
+  final reason = byMeaning ? 'semantic' : 'keyword';
+  final otherHit = isQuoted(
+    otherAuthorId,
+    reason,
+    isQuote(other, by: subjectId, text: middling),
+  );
+  final without = await s.search(rankedQuery);
+  expect(hits(without, peopleGroup), [
+    otherHit,
+    isQuoted(
+      subjectId,
+      reason,
+      isQuote(shown, by: otherAuthorId, text: weak),
+    ),
+  ]);
+
+  final hidden = await add(
+    best,
+    by: authorId,
+    about: subjectId,
+    similarity: 0.9,
+  );
+  expect(await s.search(rankedQuery), without);
+
+  // The same statement wins as soon as its author may be seen.
+  await visibility.show(authorId, seekerId);
+  expect(hits(await s.search(rankedQuery), peopleGroup), [
+    isQuoted(
+      subjectId,
+      byMeaning ? 'semantic' : 'wholeQuery',
+      isQuote(hidden, by: authorId, text: best),
+    ),
+    otherHit,
+  ]);
+}
+
+/// [expectHiddenAuthorLeavesNoTrace], one test per way of finding. Without an
+/// [encoder], the production default has to find by keywords alone.
 void registerHiddenAuthorTests(
   FieldSearchApi Function() api,
   SwitchableEncoder? encoder,
   Future<ConsentVisibility> Function() connect,
 ) {
-  for (final retrieval in [
-    Retrieval.keywords,
-    if (encoder != null) ...[Retrieval.vectors, Retrieval.combined],
-  ]) {
-    test('found by ${retrieval.label}, the best statement leaves no trace in '
-        'the response of someone who cannot see its author', () async {
-      final s = api();
-      final visibility = await connect();
-      await s.expectSees(subjectId, {authorId, otherAuthorId, seekerId});
-      await s.expectSees(
-        seekerId,
-        {subjectId, otherAuthorId},
-        hidden: {authorId},
-      );
-      final byMeaning = retrieval == Retrieval.vectors;
-      if (retrieval == Retrieval.keywords) {
-        encoder?.unavailable(SemanticSearchState.disabled);
-      } else {
-        encoder!.ready();
-      }
-      Future<StatementIds> add(
-        String text, {
-        required String by,
-        required String about,
-        required double similarity,
-        double mean = 0,
-      }) async {
-        final ids = await s.approved(text, by: by, about: about);
-        if (retrieval != Retrieval.keywords) {
-          await s.embed(ids.statementId, similarity, mean: mean);
-        }
-        return ids;
-      }
-
-      // The subject ranks below the other person until the hidden statement
-      // counts, so a leak would also show in the order.
-      final middling = byMeaning ? 'Repaired a bicycle' : bothTerms;
-      final weak = byMeaning ? 'Planned the garden party' : oneTerm;
-      final best = byMeaning ? 'Tuned a slow database' : wholePhrase;
-      final other = await add(
-        middling,
-        by: subjectId,
-        about: otherAuthorId,
-        similarity: 0.6,
-      );
-      // Near to every query, so its distance above its own mean is small.
-      final shown = await add(
-        weak,
-        by: otherAuthorId,
-        about: subjectId,
-        similarity: 0.8,
-        mean: 0.5,
-      );
-      final reason = byMeaning ? 'semantic' : 'keyword';
-      final otherHit = isQuoted(
-        otherAuthorId,
-        reason,
-        isQuote(other, by: subjectId, text: middling),
-      );
-      final without = await s.search(rankedQuery);
-      expect(hits(without, peopleGroup), [
-        otherHit,
-        isQuoted(
-          subjectId,
-          reason,
-          isQuote(shown, by: otherAuthorId, text: weak),
-        ),
-      ]);
-
-      final hidden = await add(
-        best,
-        by: authorId,
-        about: subjectId,
-        similarity: 0.9,
-      );
-      expect(await s.search(rankedQuery), without);
-
-      // The same statement wins as soon as its author may be seen.
-      await visibility.show(authorId, seekerId);
-      expect(hits(await s.search(rankedQuery), peopleGroup), [
-        isQuoted(
-          subjectId,
-          byMeaning ? 'semantic' : 'wholeQuery',
-          isQuote(hidden, by: authorId, text: best),
-        ),
-        otherHit,
-      ]);
-    });
+  for (final retrieval in Retrieval.values) {
+    if (retrieval.usesVectors && encoder == null) continue;
+    test(
+      'found by ${retrieval.label}, the best statement leaves no trace in '
+      'the response of someone who cannot see its author',
+      () => expectHiddenAuthorLeavesNoTrace(
+        api(),
+        retrieval,
+        encoder: encoder,
+        connect: connect,
+      ),
+    );
   }
 }
 

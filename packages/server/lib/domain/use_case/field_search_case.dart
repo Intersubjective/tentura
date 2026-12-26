@@ -4,6 +4,7 @@ import 'package:crypto/crypto.dart';
 import 'package:injectable/injectable.dart';
 import 'package:logging/logging.dart';
 
+import 'package:tentura_server/consts/semantic_index_consts.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/port/field_search_repository_port.dart';
 import 'package:tentura_server/domain/port/query_encoder_port.dart';
@@ -123,8 +124,12 @@ final class FieldSearchCase {
         return (availability: state, vector: null);
       }
       return switch (await _encoder.encode(query)) {
-        QueryEncoded(:final vector) => (availability: state, vector: vector),
-        QueryEncodingUnavailable() => _degraded,
+        QueryEncoded(:final vector) when vector.length == kEncoderDimension => (
+          availability: state,
+          vector: vector,
+        ),
+        // A vector of another length cannot be compared with the stored ones.
+        QueryEncoded() || QueryEncodingUnavailable() => _degraded,
       };
     }
 

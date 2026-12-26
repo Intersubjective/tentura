@@ -4,6 +4,9 @@
 const kEncoderVersion = 'gemma-mini20-int8a4-v1';
 const kBackgroundVersion = 'nl-en-ru-v1';
 
+/// The length of every vector of that model, as the index stores them.
+const kEncoderDimension = 768;
+
 /// Queries on other subjects. A statement's mean similarity to them says how
 /// near it is to any query at all.
 const kBackgroundQueries = [
