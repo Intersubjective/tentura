@@ -42,7 +42,7 @@ void main() {
     });
   });
 
-  test('the Request split takes its 40 percent share from a token', () {
+  test('the Request split takes its 57 percent share from a token', () {
     final dynamic expanded = TenturaTokens.light.applyWindowClass(
       WindowClass.expanded,
     );
@@ -50,7 +50,7 @@ void main() {
       'lib/features/beacon_view/ui/screen/beacon_view_screen.dart',
     ).readAsStringSync();
     expect(
-      '0.4'.allMatches(screen).map((match) => match.start),
+      '0.57'.allMatches(screen).map((match) => match.start),
       isEmpty,
       reason: 'The Request screen must not hard-code the share',
     );
@@ -61,7 +61,7 @@ void main() {
           r'\bdiscussionPaneTargetShare\b',
         ).hasMatch(screen),
       ),
-      (share: 0.4, screenUsesShareToken: true),
+      (share: 0.57, screenUsesShareToken: true),
       reason: 'TenturaTokens.discussionPaneTargetShare must supply the share',
     );
   });

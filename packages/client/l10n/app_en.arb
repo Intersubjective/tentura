@@ -1532,6 +1532,14 @@
   "@constellationPreviewCoverageTitle": {
     "context": "ConstellationRequestPreviewSheet"
   },
+  "requestCardAuthorLine": "By {name}",
+  "@requestCardAuthorLine": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "constellationPreviewAuthorLine": "By {name}",
   "@constellationPreviewAuthorLine": {
     "placeholders": {
@@ -3383,6 +3391,16 @@
   "myWorkSortSectionLabel": "Sort",
   "myWorkShowSectionLabel": "Show",
   "myWorkScopeNone": "No extra filter",
+  "myWorkScopeNoneHint": "Drafts stay in their own tab",
+  "myWorkFilterAllHint": "Including drafts",
+  "myWorkNextStep": "Next: {text}",
+  "@myWorkNextStep": {
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  },
   "myWorkFilterArchived": "Archived",
   "@myWorkFilterArchived": {
     "context": "MyWorkScreen"
@@ -4647,8 +4665,8 @@
   },
   "beaconChildFooterUnavailable": "Request unavailable",
   "beaconItemsEmptyPlaceholder": "No coordination items yet",
-  "beaconHudNowLabel": "NOW",
-  "beaconHudYouLabel": "YOU",
+  "beaconHudNowLabel": "Now",
+  "beaconHudYouLabel": "You",
   "beaconHudPeopleRowSemantics": "People involved",
   "beaconHudLastEventRowSemantics": "Latest activity",
   "paneResizeHandleSemantics": "Resize panes",
@@ -5653,6 +5671,7 @@
   "beaconPeopleStatusAdmitted": "Admitted",
   "beaconPeopleStatusChecking": "Checking in",
   "beaconPeopleStatusHelpOffered": "Help offered",
+  "beaconPeopleStatusHelping": "Helping",
   "beaconPeopleStatusHelpOfferedUseful": "Help offered · marked useful",
   "beaconPeopleStatusHelpOfferedNeedCoordination": "Help offered · needs coordination",
   "beaconPeopleStatusRemovedFromChat": "Removed from the discussion",
@@ -5906,6 +5925,7 @@
   "@helpOfferRoleLabelPlaceholder": {
     "description": "Shown under chat avatar / on People card when role_label is empty"
   },
+  "helpOfferRoleLabelSetAction": "Set a role",
   "helpOfferRoleLabelEditAction": "Edit role",
   "helpOfferRoleLabelTooLong": "Role must be at most 32 characters on one line.",
   "roomAuthorRoleLabelSemantic": "Role for {name}: {role}",
@@ -9652,11 +9672,11 @@
   "@planDeletedUser": {
     "description": "Name of a person the plan mentions who is gone."
   },
-  "beaconHudNextLabel": "NEXT",
+  "beaconHudNextLabel": "Next",
   "@beaconHudNextLabel": {
     "description": "HUD row label: the viewer's next plan step (like the next Tetris piece)."
   },
-  "beaconHudByPlanLabel": "BY PLAN",
+  "beaconHudByPlanLabel": "By plan",
   "@beaconHudByPlanLabel": {
     "description": "HUD row label: the viewer's plan step while a system situation holds the YOU row."
   },
@@ -9739,7 +9759,7 @@
       }
     }
   },
-  "beaconHudPlanCounter": "plan {done}/{total}",
+  "beaconHudPlanCounter": "Plan · {done}/{total}",
   "@beaconHudPlanCounter": {
     "description": "HUD counter: done/total plan steps; opens the Plan tab.",
     "placeholders": {

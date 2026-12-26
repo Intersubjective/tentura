@@ -1355,6 +1355,14 @@
   "@constellationPreviewCoverageTitle": {
     "context": "ConstellationRequestPreviewSheet"
   },
+  "requestCardAuthorLine": "Автор: {name}",
+  "@requestCardAuthorLine": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "constellationPreviewAuthorLine": "От {name}",
   "@constellationPreviewAuthorLine": {
     "placeholders": {
@@ -3038,6 +3046,16 @@
   "myWorkSortSectionLabel": "Сортировка",
   "myWorkShowSectionLabel": "Показать",
   "myWorkScopeNone": "Без ограничения",
+  "myWorkScopeNoneHint": "Черновики — в своей вкладке",
+  "myWorkFilterAllHint": "Вместе с черновиками",
+  "myWorkNextStep": "Дальше: {text}",
+  "@myWorkNextStep": {
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  },
   "myWorkFilterArchived": "Архив",
   "@myWorkFilterArchived": {
     "context": "MyWorkScreen"
@@ -4136,8 +4154,8 @@
   "beaconHierarchyLifecycleTitled": "Запрос «{title}» {status, select, reviewOpen{перешёл к подведению итогов} closed{закрыт} cancelled{отменён} deleted{удалён} other{сменил статус}} {date}",
   "beaconChildFooterUnavailable": "Запрос недоступен",
   "beaconItemsEmptyPlaceholder": "Элементов координации пока нет",
-  "beaconHudNowLabel": "СЕЙЧАС",
-  "beaconHudYouLabel": "ВЫ",
+  "beaconHudNowLabel": "Сейчас",
+  "beaconHudYouLabel": "Вы",
   "beaconHudPeopleRowSemantics": "Участники",
   "beaconHudLastEventRowSemantics": "Последняя активность",
   "paneResizeHandleSemantics": "Изменить ширину панелей",
@@ -4585,7 +4603,7 @@
       }
     }
   },
-  "beaconRoomParticipantJoinedBySelf": "Вы допустили {joinedName} в обсуждение",
+  "beaconRoomParticipantJoinedBySelf": "Вы допустили в обсуждение: {joinedName}",
   "@beaconRoomParticipantJoinedBySelf": {
     "placeholders": {
       "joinedName": {
@@ -4901,6 +4919,7 @@
   "beaconPeopleStatusAdmitted": "Принят",
   "beaconPeopleStatusChecking": "Связь",
   "beaconPeopleStatusHelpOffered": "Предлагает помощь",
+  "beaconPeopleStatusHelping": "Помогает",
   "beaconPeopleStatusHelpOfferedUseful": "Предлагает помощь · полезно",
   "beaconPeopleStatusHelpOfferedNeedCoordination": "Предлагает помощь · нужно договориться",
   "beaconPeopleStatusRemovedFromChat": "Убран(а) из обсуждения",
@@ -5135,6 +5154,7 @@
   "@helpOfferRoleLabelPlaceholder": {
     "description": "Shown under chat avatar / on People card when role_label is empty"
   },
+  "helpOfferRoleLabelSetAction": "Указать роль",
   "helpOfferRoleLabelEditAction": "Изменить роль",
   "helpOfferRoleLabelTooLong": "Роль — не больше 32 символов в одной строке.",
   "roomAuthorRoleLabelSemantic": "Роль {name}: {role}",
@@ -6665,8 +6685,8 @@
   "planErrorLoad": "Не удалось загрузить план",
   "planRetry": "Попробовать ещё раз",
   "planDeletedUser": "удалённый участник",
-  "beaconHudNextLabel": "ДАЛЬШЕ",
-  "beaconHudByPlanLabel": "ПО ПЛАНУ",
+  "beaconHudNextLabel": "Дальше",
+  "beaconHudByPlanLabel": "По плану",
   "beaconHudFreeUntil": "Ничего не запланировано до {time}",
   "beaconHudInDuration": "через {duration}",
   "beaconHudAlsoRunning": "тоже идёт",
@@ -6675,7 +6695,7 @@
   "beaconHudNowByPlan": "по плану · шаг {n}/{total}",
   "beaconHudNowPlanLine": "{time} {assignee}: {title}",
   "beaconHudNowPlanLineUnassigned": "{time} {title} · нет исполнителя",
-  "beaconHudPlanCounter": "план {done}/{total}",
+  "beaconHudPlanCounter": "План · {done}/{total}",
   "beaconHudPlanOverdueCounter": "⏰ {count}",
   "beaconHudCounterPlan": "План: выполнено {done} из {total}",
   "beaconHudCounterPlanOverdue": "Ваших просроченных шагов: {count}",

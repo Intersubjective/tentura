@@ -18,6 +18,7 @@ class TenturaSectionHeader extends StatelessWidget {
     this.helperText,
     this.trailing,
     this.inset = false,
+    this.inCard = false,
     this.semanticsIdentifier,
   }) : assert(
          subtitle == null || subtitleContent == null,
@@ -36,6 +37,9 @@ class TenturaSectionHeader extends StatelessWidget {
 
   /// Applies the responsive screen gutter on both sides.
   final bool inset;
+
+  /// Heads a card's content: the card's own padding is the space above.
+  final bool inCard;
 
   final String? semanticsIdentifier;
 
@@ -104,7 +108,7 @@ class TenturaSectionHeader extends StatelessWidget {
       padding: EdgeInsetsDirectional.only(
         start: inset ? tt.screenHPadding : 0,
         end: inset ? tt.screenHPadding : 0,
-        top: tt.sectionGap,
+        top: inCard ? 0 : tt.sectionGap,
         bottom: TenturaSpacing.headingGap,
       ),
       child: action == null
