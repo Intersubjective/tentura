@@ -685,15 +685,10 @@ void main() {
               );
               expect(title.top, greaterThan(status.bottom - .01));
               expect(context.top, greaterThan(title.bottom));
-              // A phone leaves the people of an own Request to the Request.
-              if (size == kPhoneSurface) {
-                expect(people, findsNothing);
-              } else {
-                expect(
-                  _rect(tester, people).top,
-                  greaterThan(context.bottom - .01),
-                );
-              }
+              expect(
+                _rect(tester, people).top,
+                greaterThan(context.bottom - .01),
+              );
               expect(tester.takeException(), isNull);
             },
             now: now,

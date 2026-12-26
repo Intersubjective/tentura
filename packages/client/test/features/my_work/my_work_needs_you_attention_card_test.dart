@@ -703,6 +703,7 @@ void main() {
 
         if (lines == 1) {
           expect(linesOf('Find a van'), 1);
+          expect(find.text(L10nEn().itemShowMore), findsNothing);
           expect(linesOf('arrange a trailer'), 1);
         } else {
           expect(linesOf('Find a van'), greaterThan(1));

@@ -766,6 +766,7 @@ void main() {
               _text(card, 'Ищем помощь'),
               _text(card, 'Пока нет предложений'),
               _text(card, '${day.format(start)} – ${day.format(end)}'),
+              _text(card, address),
             ]) {
               expect(label, findsOneWidget);
               expect(
@@ -773,8 +774,6 @@ void main() {
                 isFalse,
               );
             }
-            // The place stays on the Request itself.
-            expect(_text(card, address), findsNothing);
             expect(tester.takeException(), isNull);
           },
           now: now,

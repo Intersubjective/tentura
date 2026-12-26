@@ -88,6 +88,8 @@ List<BeaconHudMetadataEntry> buildMyWorkHudMetadataEntries(
               mutedColor: tt.textMuted,
               isPlaceholder: nowDisplay.isPlaceholder,
               primaryMaxLines: nowMaxLines,
+              // The hint would take the line that the limit saves.
+              showTruncationHint: false,
             ),
             ?nowAttribution,
           ],

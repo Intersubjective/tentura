@@ -248,7 +248,7 @@ void main() {
   );
 
   testWidgets(
-    'Russian summary inflects all three parts for 1, 2, 5 and 21 Requests',
+    'Russian summary agrees with 1, 2, 5 and 21 Requests',
     (tester) async {
       final desk = stubRequestsDesk(
         loadedRequests(needsYou: 1, inProgress: 1, finished: 1),
@@ -259,33 +259,19 @@ void main() {
         locale: const Locale('ru'),
         size: requestsTablet,
       );
-      final forms = <int, List<String>>{};
-      for (final count in [1, 2, 5, 21]) {
+      for (final (count, expected) in const [
+        (1, '1 требует внимания · 1 в работе · 1 завершён'),
+        (2, '2 требуют внимания · 2 в работе · 2 завершено'),
+        (5, '5 требуют внимания · 5 в работе · 5 завершено'),
+        (21, '21 требует внимания · 21 в работе · 21 завершён'),
+      ]) {
         desk.finishLoading(
           loadedRequests(needsYou: count, inProgress: count, finished: count),
         );
         await tester.pumpAndSettle();
         final summary = _summary(tester);
-        expect(
-          summary,
-          isNotNull,
-          reason: 'Missing Russian summary for count $count',
-        );
+        expect(summary?.replaceAll('\u00a0', ' '), expected);
         expect(find.text(summary!).hitTestable(), findsOneWidget);
-        final parts = summary.split('·');
-        expect(parts, hasLength(3));
-        final number = RegExp('\\b$count\\b');
-        for (final part in parts) {
-          expect(part, contains(number));
-          expect(part, contains(RegExp('[А-Яа-яЁё]')));
-        }
-        forms[count] = [
-          for (final part in parts) part.replaceAll(number, '').trim(),
-        ];
-      }
-      expect(forms[21], forms[1]);
-      for (var i = 0; i < 3; i++) {
-        expect({forms[1]![i], forms[2]![i], forms[5]![i]}, hasLength(3));
       }
     },
   );
