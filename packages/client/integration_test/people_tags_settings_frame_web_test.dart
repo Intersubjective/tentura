@@ -181,22 +181,21 @@ void main() {
             ),
           )
           .hitTestable();
+      // The page is beside the Settings list, whose Back leaves Settings.
+      expect(find.byType(SettingsListPane), findsOneWidget);
       expect(back, findsOneWidget);
       await tapAndSettle(tester, back);
-      final target = switch (source) {
-        'Settings' => kPathSettings,
-        'Field' => kPathConstellation,
-        _ => kPathNetwork,
-      };
       await pumpUntil(
         tester,
-        () => currentAppUrl() == target,
-        label: 'Back to $target',
+        () => switch (source) {
+          'Settings' => !currentAppUrl().startsWith(kPathSettings),
+          'Field' => currentAppUrl() == kPathConstellation,
+          _ => currentAppUrl() == kPathProfile,
+        },
+        label: 'Back out of Settings opened from $source',
       );
       expect(tags, findsNothing);
-      if (source == 'Settings') {
-        expect(find.byType(SettingsScreen), findsOneWidget);
-      }
+      expect(find.byType(SettingsScreen), findsNothing);
       if (source == 'Field') {
         expect(find.byType(ConstellationScreen), findsOneWidget);
       }
