@@ -10,17 +10,26 @@ import '../bloc/noisy_wall_cubit.dart';
 /// Settings switch for noisy-contact walls in the user's own frame. Hidden
 /// until the current value is known, so it never shows a guessed state.
 class NoisyWallTile extends StatelessWidget {
-  const NoisyWallTile({super.key});
+  const NoisyWallTile({this.cubit, super.key});
+
+  /// The value a Settings list beside an open page already loaded.
+  final NoisyWallCubit? cubit;
 
   @override
-  Widget build(BuildContext context) => BlocProvider(
-    create: (_) {
-      final cubit = NoisyWallCubit();
-      unawaited(cubit.fetch());
-      return cubit;
-    },
-    child: const _NoisyWallTileBody(),
-  );
+  Widget build(BuildContext context) => switch (cubit) {
+    final cubit? => BlocProvider.value(
+      value: cubit,
+      child: const _NoisyWallTileBody(),
+    ),
+    null => BlocProvider(
+      create: (_) {
+        final cubit = NoisyWallCubit();
+        unawaited(cubit.fetch());
+        return cubit;
+      },
+      child: const _NoisyWallTileBody(),
+    ),
+  };
 }
 
 class _NoisyWallTileBody extends StatelessWidget {

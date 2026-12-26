@@ -142,6 +142,7 @@ class TenturaMenuTile extends StatelessWidget {
     this.canRequestFocus = true,
     this.destructive = false,
     this.opensPage = true,
+    this.selected = false,
     this.enabled,
     super.key,
   });
@@ -177,6 +178,9 @@ class TenturaMenuTile extends StatelessWidget {
   /// Whether the row shows a chevron (it opens another page or sheet).
   final bool opensPage;
 
+  /// Marks the row whose page is open beside the list.
+  final bool selected;
+
   /// Defaults to "has [onTap]". Pass `true` for a display row whose action
   /// lives in [trailing], so it is not drawn as disabled.
   final bool? enabled;
@@ -201,6 +205,8 @@ class TenturaMenuTile extends StatelessWidget {
       onTap: canRequestFocus ? action : null,
       mouseCursor: canRequestFocus ? null : MouseCursor.defer,
       enabled: enabled,
+      selected: selected,
+      selectedTileColor: tt.selection,
       minTileHeight: math.max(
         tt.buttonHeight,
         kMinInteractiveDimension + tt.rowGap,

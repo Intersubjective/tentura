@@ -89,8 +89,7 @@ final class DebugFcmForceReregisterRejectedMessage extends LocalizableMessage {
   String get toRu => 'Сервер отклонил регистрацию — проверьте логи сервера';
 }
 
-final class DebugDirectNotificationTestSentMessage
-    extends LocalizableMessage {
+final class DebugDirectNotificationTestSentMessage extends LocalizableMessage {
   const DebugDirectNotificationTestSentMessage();
 
   @override
