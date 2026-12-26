@@ -117,6 +117,10 @@ Never connectionLost(StatementCall _) =>
 /// Fakes the server. Requests are routed by the root field they select, so
 /// the client is free to name its operations and variables.
 class StatementPeer {
+  /// Answers a request in the peer's place when it returns a response; lets a
+  /// suite add routes or break one without another fake server.
+  FutureOr<http.Response?> Function(http.Request)? intercept;
+
   /// The account behind the shared session cookie.
   String session = accountA.id;
 
@@ -136,6 +140,7 @@ class StatementPeer {
   ];
 
   Future<http.Response> respond(http.Request request) async {
+    if (await intercept?.call(request) case final response?) return response;
     final path = request.url.path;
     if (path.endsWith('/session/access-token')) {
       return _json({
