@@ -425,7 +425,8 @@ for target in "${TARGETS[@]}"; do
       # _initializeBrowserTests requires the same 375x667 viewport.
       integration_test/constellation_sheet_frames_web_test.dart | \
       integration_test/constellation_preview_actions_web_test.dart | \
-      integration_test/constellation_person_panel_shared_work_web_test.dart)
+      integration_test/constellation_person_panel_shared_work_web_test.dart | \
+      integration_test/post_chat_message_link_test.dart)
         browser_dimension="375x667@1" ;;
       # These journeys need a 375x667 app viewport. Local headless Chrome
       # uses 143 px of the outer window for browser chrome.
@@ -441,8 +442,7 @@ for target in "${TARGETS[@]}"; do
       integration_test/fact_pick_from_available_test.dart | \
       integration_test/fact_quote_photo_album_test.dart | \
       integration_test/post_bud_invite_phone_web_test.dart | \
-      integration_test/request_overview_order_phone_web_test.dart | \
-      integration_test/post_chat_message_link_test.dart)
+      integration_test/request_overview_order_phone_web_test.dart)
         browser_dimension="375x810" ;;
     esac
   fi
