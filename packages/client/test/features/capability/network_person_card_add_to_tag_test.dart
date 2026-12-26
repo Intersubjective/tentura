@@ -1,12 +1,15 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:get_it/get_it.dart';
 import 'package:logging/logging.dart';
 
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
 import 'package:tentura/features/capability/ui/widget/network_person_card.dart';
+import 'package:tentura/features/constellation/domain/entity/constellation_field.dart';
 import 'package:tentura/features/constellation/domain/port/constellation_field_hide_port.dart';
 import 'package:tentura/features/constellation/domain/use_case/constellation_field_hide_case.dart';
 import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
@@ -26,7 +29,33 @@ import '../../support/popup_menu_geometry.dart';
 import '../constellation/fixtures/constellation_case_builders.dart';
 import '../constellation/fixtures/constellation_reference_fixture.dart';
 
-const _viewer = Profile(id: 'U-viewer', displayName: 'Viewer');
+const _viewer = Profile(id: 'ego', displayName: 'Ego');
+
+ConstellationField _peopleRowField() => ConstellationField(
+  loadedAt: DateTime.utc(2026, 11, 1),
+  context: '',
+  peers: const [
+    ConstellationPerson(id: 'ego', displayName: 'Ego'),
+    ConstellationPerson(id: 'U-peer', displayName: 'Peer'),
+  ],
+  edges: const [
+    ConstellationTrustEdgeEntity(src: 'ego', dst: 'U-peer', tier: 1),
+  ],
+  directContactIds: const ['U-peer'],
+);
+
+class _FakeAuthCubit extends Fake implements AuthCubit {
+  _FakeAuthCubit(String id)
+    : _state = AuthState(updatedAt: DateTime.utc(2026, 1, 1), currentAccountId: id);
+
+  final AuthState _state;
+
+  @override
+  AuthState get state => _state;
+
+  @override
+  Stream<AuthState> get stream => Stream.value(_state);
+}
 const _peer = Profile(
   id: 'U-peer',
   displayName: 'Peer Person',
@@ -228,7 +257,7 @@ void main() {
     ) async {
       await pumpCard(
         tester,
-        profile: const Profile(id: 'U-viewer', displayName: 'Viewer'),
+        profile: _viewer,
         peopleTagsEnabled: true,
       );
 
@@ -269,10 +298,11 @@ void main() {
         effects = UiEffectBus();
         GetIt.I
           ..registerSingleton<Logger>(Logger('people-row-menu'))
+          ..registerSingleton<AuthCubit>(_FakeAuthCubit('ego'))
           ..registerSingleton<ConstellationFieldHideCase>(
             buildTestFieldHideCase(
               port,
-              constellationCaseForField(constellationReferenceField()),
+              constellationCaseForField(_peopleRowField()),
             ),
           );
         await pumpCard(

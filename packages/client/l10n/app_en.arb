@@ -10822,6 +10822,11 @@
     "context": "ConstellationArrangeSheet"
   },
   "constellationHideFromField": "Hide from Field",
+  "constellationHidePersonNotOnField": "This person isn't on your Field.",
+  "@constellationHidePersonNotOnField": {
+    "description": "People row hide when the server has no Field row for that person",
+    "context": "ConstellationField"
+  },
   "@constellationHideFromField": {
     "description": "Removes a Request or Post from the viewer's Field map and list until they show it again",
     "context": "ConstellationField"

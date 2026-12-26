@@ -1573,7 +1573,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
       if (beaconId == viewerId || state.hiddenPersonIds.contains(beaconId)) {
         return null;
       }
-      _setHiddenPeople({...state.hiddenPersonIds, beaconId});
+      _case.applyPersonHide(beaconId);
       return ConstellationFieldHideSnapshot.person(beaconId);
     }
     final snapshot = _case.hideSnapshotForBeacon(beaconId);
@@ -1602,7 +1602,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
       return;
     }
     if (snapshot.personId case final id?) {
-      _setHiddenPeople({...state.hiddenPersonIds}..remove(id));
+      _case.restorePersonHide(id);
       return;
     }
     _case.restoreFieldHide(snapshot);
@@ -1773,6 +1773,9 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
 
   void _onStoreChanged(ConstellationFieldStoreState snapshot) {
     if (isClosed) return;
+    if (!setEquals(state.hiddenPersonIds, snapshot.hiddenPersonIds)) {
+      _setHiddenPeople(snapshot.hiddenPersonIds);
+    }
     final field = snapshot.field;
     if (field == null) {
       if (state.field != null) unawaited(onAccountChanged());

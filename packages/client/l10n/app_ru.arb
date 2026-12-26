@@ -6903,6 +6903,7 @@
   "constellationArrange": "Расставить",
   "constellationUndo": "Отменить",
   "constellationHideFromField": "Скрыть с «Поля»",
+  "constellationHidePersonNotOnField": "Этого человека нет на вашем «Поле».",
   "constellationHiddenFromFieldSnack": "Скрыто с вашего «Поля».",
   "constellationHiddenByYouRow": "Скрыто вами ({count})",
   "constellationHiddenByYouTitle": "Скрыто вами",

@@ -5,7 +5,7 @@ import 'package:get_it/get_it.dart';
 
 import 'package:tentura/design_system/components/tentura_menu_item_label.dart';
 import 'package:tentura/domain/entity/profile.dart';
-import 'package:tentura/features/constellation/domain/entity/constellation_field_target_kind.dart';
+import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
 import 'package:tentura/features/constellation/domain/use_case/constellation_field_hide_case.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
@@ -20,6 +20,14 @@ List<PopupMenuEntry<void>> networkPersonRowMenuTrailing(
   required Profile profile,
 }) {
   final l10n = L10n.of(context)!;
+  final hideCase = GetIt.I.maybeGet<ConstellationFieldHideCase>();
+  final viewerId = GetIt.I.maybeGet<AuthCubit>()?.state.currentAccountId ?? '';
+  final canHide = hideCase != null &&
+      viewerId.isNotEmpty &&
+      hideCase.canHidePersonOnField(
+        viewerId: viewerId,
+        personId: profile.id,
+      );
   // The same picker entry and conditions as on the person's profile.
   final policy = PersonActionPolicy.from(
     profile,
@@ -40,44 +48,64 @@ List<PopupMenuEntry<void>> networkPersonRowMenuTrailing(
               : l10n.profileRequestOptions,
         ),
       ),
-    PopupMenuItem<void>(
-      onTap: () => unawaited(_hideFromField(context, profile.id)),
-      child: TenturaMenuItemLabel(
-        icon: Icons.visibility_off_outlined,
-        label: l10n.constellationHideFromField,
+    if (canHide)
+      PopupMenuItem<void>(
+        onTap: () => unawaited(_hideFromField(context, profile.id)),
+        child: TenturaMenuItemLabel(
+          icon: Icons.visibility_off_outlined,
+          label: l10n.constellationHideFromField,
+        ),
       ),
-    ),
   ];
 }
 
-/// Hides the person after the server accepts it, pinned or not. It refuses
-/// someone who is not on the viewer's Field at all.
 Future<void> _hideFromField(BuildContext context, String personId) async {
   final l10n = L10n.of(context)!;
   final messenger = resolveSnackBarMessenger(context);
   final hideCase = GetIt.I<ConstellationFieldHideCase>();
-  final kind = ConstellationFieldTargetKind.person.wireValue;
-  void showError() => showSnackBarOn(
-    messenger,
-    text: l10n.errorGenericAction,
-    isError: true,
+  final viewerId = GetIt.I<AuthCubit>().state.currentAccountId;
+  final result = await hideCase.hidePersonFromField(
+    viewerId: viewerId,
+    personId: personId,
   );
-  try {
-    await hideCase.hide(targetKind: kind, targetId: personId);
-  } on Object {
-    showError();
-    return;
+  if (!context.mounted) return;
+  switch (result.outcome) {
+    case ConstellationPersonFieldHideOutcome.notOnField:
+      showSnackBarOn(
+        messenger,
+        text: l10n.constellationHidePersonNotOnField,
+        isError: true,
+      );
+      return;
+    case ConstellationPersonFieldHideOutcome.failed:
+      showSnackBarOn(
+        messenger,
+        text: l10n.errorGenericAction,
+        isError: true,
+      );
+      return;
+    case ConstellationPersonFieldHideOutcome.staleAccount:
+      return;
+    case ConstellationPersonFieldHideOutcome.hidden:
+      break;
   }
+  final generationAtHide = result.generation;
   showUndoSnackBar(
     null,
     messenger: messenger,
     undoLabel: l10n.peopleTagsUndo,
     text: l10n.constellationHiddenFromFieldSnack,
     onUndo: () async {
-      try {
-        await hideCase.unhide(targetKind: kind, targetId: personId);
-      } on Object {
-        showError();
+      final undone = await hideCase.undoHidePersonFromField(
+        personId: personId,
+        generationAtHide: generationAtHide,
+      );
+      if (!undone) {
+        showSnackBarOn(
+          messenger,
+          text: l10n.errorGenericAction,
+          isError: true,
+        );
       }
     },
   );

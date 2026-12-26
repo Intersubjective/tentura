@@ -10,6 +10,7 @@ final class ConstellationFieldStoreState {
     required this.field,
     required this.coveredRevision,
     required this.generation,
+    this.hiddenPersonIds = const {},
   });
 
   /// Newest applied FULL, with the newest complete anchor projection.
@@ -20,4 +21,19 @@ final class ConstellationFieldStoreState {
 
   /// Changes only on account replacement or logout.
   final int generation;
+
+  /// Locally hidden people on the loaded Field (#255, #1595).
+  final Set<String> hiddenPersonIds;
+
+  ConstellationFieldStoreState copyWith({
+    ConstellationField? field,
+    ConstellationAnchorRevision? coveredRevision,
+    int? generation,
+    Set<String>? hiddenPersonIds,
+  }) => ConstellationFieldStoreState(
+    field: field ?? this.field,
+    coveredRevision: coveredRevision ?? this.coveredRevision,
+    generation: generation ?? this.generation,
+    hiddenPersonIds: hiddenPersonIds ?? this.hiddenPersonIds,
+  );
 }
