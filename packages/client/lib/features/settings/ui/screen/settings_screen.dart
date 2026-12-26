@@ -366,7 +366,7 @@ class _SettingsCommandList extends StatelessWidget {
   }
 }
 
-/// A segmented setting under its own section label, on the menu keyline.
+/// A segmented setting under its own section label, both on the card edge.
 class _LabelledControl extends StatelessWidget {
   const _LabelledControl({required this.label, required this.child});
 
@@ -375,15 +375,11 @@ class _LabelledControl extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tt = context.tt;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Padding(
-          padding: EdgeInsets.only(left: tt.menuIconStart),
-          child: TenturaSectionHeader(label: label),
-        ),
+        TenturaSectionHeader(label: label),
         child,
       ],
     );

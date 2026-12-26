@@ -17,6 +17,7 @@ import '../../support/disposable_pg_target.dart';
 import '../mcp/mcp_people_read_pg_fixture.dart';
 import '../mcp/mcp_pg_fixture.dart';
 import '../mcp/mcp_refusal_fixture.dart';
+import '../mcp/mcp_tool_error_fixture.dart';
 import '../mcp/mcp_transport_fixture.dart';
 import '../token/oauth_token_pg_fixture.dart';
 
@@ -106,7 +107,7 @@ Future<void> main() async {
         reason: response.body,
       );
       if (refused) {
-        expect(result['structuredContent'], containsPair('code', isNotEmpty));
+        expect(toolErrorDetails(result), containsPair('code', isNotEmpty));
       }
       return result;
     }
@@ -410,7 +411,7 @@ ORDER BY e.chunk_index, e.effect_index
           'note': 'Changed',
         }, refused: true);
         expect(
-          refusal['structuredContent'],
+          toolErrorDetails(refusal),
           containsPair('code', 'operation_id_reused'),
         );
         expect(await snapshot(), saved);

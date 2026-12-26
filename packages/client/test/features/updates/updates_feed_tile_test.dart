@@ -332,7 +332,7 @@ void main() {
           );
           final headline = find.text('Garden cleanup');
           final overflow = find.byTooltip(l10n.updatesRowMenuTooltip);
-          final items = find.byType(PopupMenuItem<void>);
+          final items = overflowMenuRows;
           expect(overflow, findsOneWidget);
           expect(items, findsNothing);
 
@@ -405,7 +405,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(opened, 1);
-        expect(find.byType(PopupMenuItem<void>), findsNothing);
+        expect(overflowMenuRows, findsNothing);
         expect((markedSeen, markedUnseen), (0, 0));
       },
     );
@@ -416,7 +416,7 @@ void main() {
     (
       tester,
     ) async {
-      final menu = find.byType(PopupMenuButton<void>);
+      final menu = overflowMenuButton;
       await _pumpTile(tester);
       expect(find.byType(UpdatesFeedTile), findsOneWidget);
       expect(menu, findsOneWidget);

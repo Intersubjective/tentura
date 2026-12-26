@@ -142,7 +142,7 @@ class AuthorInviteCase {
           batchId: generateId('X'),
           // The invite note is not copied into the edge note.
           noteForRecipient: (_) => '',
-          sweepExemptFor: (_) => warm,
+          authorInviteWarmFor: (_) => warm,
         );
         if (batch.availabilitySkippedRecipientIds.contains(inviteeId)) {
           return const AuthorInviteCreateResult(
@@ -160,8 +160,8 @@ class AuthorInviteCase {
             outcome: PostBudInviteOutcome.notEligible,
           );
         }
-        // A reused ordinary edge is not exempt; a warm invite must be (I8).
-        if (warm) await _invites.markEdgeSweepExempt(edge.id);
+        // A reused edge may still be an ordinary forward.
+        await _invites.markEdgeAuthorInvite(edge.id, warm: warm);
 
         await _inbox.repinForAuthorInvite(
           userId: inviteeId,
@@ -270,6 +270,11 @@ class AuthorInviteCase {
         final (beacon, invite) = await _lockInvite(found, actorUserId);
         if (invite.status == AuthorInviteStatus.declined) return invite;
         if (!invite.isPending) throw const AuthorInviteNotPendingException();
+        // Ordinary forwards of the same Request get the same answer.
+        await _forwardEdges.recordCantHelp(
+          beaconId: beacon.id,
+          recipientId: actorUserId,
+        );
         await _inbox.setStatus(
           userId: actorUserId,
           beaconId: beacon.id,

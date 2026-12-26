@@ -4,52 +4,6 @@ import 'package:tentura/features/forward/domain/forward_draft_policy.dart';
 import 'package:tentura/features/forward/domain/forward_target_profile.dart';
 
 void main() {
-  group('uncoveredRecipientIds', () {
-    final cases = <({
-      String name,
-      Set<String> selectedIds,
-      Map<String, String> perRecipientNotes,
-      Set<String> expected,
-    })>[
-      (
-        name: 'selected with partial notes',
-        selectedIds: {'a', 'b'},
-        perRecipientNotes: {'a': 'hi'},
-        expected: {'b'},
-      ),
-      (
-        name: 'empty personal note is uncovered',
-        selectedIds: {'a'},
-        perRecipientNotes: {'a': ''},
-        expected: {'a'},
-      ),
-      (
-        name: 'whitespace personal note is uncovered',
-        selectedIds: {'a'},
-        perRecipientNotes: {'a': '   '},
-        expected: {'a'},
-      ),
-      (
-        name: 'missing personal note is uncovered',
-        selectedIds: {'a'},
-        perRecipientNotes: {},
-        expected: {'a'},
-      ),
-    ];
-
-    for (final c in cases) {
-      test(c.name, () {
-        expect(
-          uncoveredRecipientIds(
-            selectedIds: c.selectedIds,
-            perRecipientNotes: c.perRecipientNotes,
-          ),
-          c.expected,
-        );
-      });
-    }
-  });
-
   group('effectiveForwardNote', () {
     final cases = <({
       String name,

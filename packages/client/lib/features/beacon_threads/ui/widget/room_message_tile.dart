@@ -1829,9 +1829,9 @@ class RoomMessageTile extends StatelessWidget {
     final replyCb = onReplyPressed != null && RoomCubit.canReplyTo(message)
         ? () => onReplyPressed!(message)
         : null;
-    // Plain tap opens the linked item/thread, else the action sheet (touch
-    // only, see [_MessageBubbleInteraction]); double-tap quick-react toggles
-    // the heart emoji; the desktop heart button opens the reaction picker.
+    // Plain tap opens the linked item, if any (touch only, see
+    // [_MessageBubbleInteraction]); double-tap quick-react toggles the heart
+    // emoji; the desktop heart button opens the reaction picker.
     final openItemCb = linkedCoord == null
         ? null
         : _coordinationItemTap(context, linkedCoord);
@@ -1839,7 +1839,7 @@ class RoomMessageTile extends StatelessWidget {
     ValueChanged<String>? pickReactionCb;
     final toggleReaction = onToggleReaction;
     // A baton bubble is an interactive card (like a poll): its buttons take
-    // their own taps, a tap elsewhere opens the baton-specific menu, and emoji
+    // their own taps, a long press opens the baton-specific menu, and emoji
     // reactions are not offered on it.
     final isBatonBubble = _isBatonMessage(message) && message.baton != null;
     if (toggleReaction != null && !isBatonBubble) {
@@ -2236,6 +2236,12 @@ class RoomMessageTile extends StatelessWidget {
         child: Text(l10n.profile),
       ),
     ];
+    // The avatar's touch target is wider than the gutter its face fills, so its
+    // slot reaches into the screen padding and over the bubble's start edge:
+    // a parent never passes on a touch that lands outside its bounds.
+    final avatarSlot = math.max(kMinInteractiveDimension, tt.avatarGutter);
+    final avatarBleed = (avatarSlot - tt.avatarGutter) / 2;
+    final bubbleInset = avatarBleed + tt.avatarGutter;
     final row = isMine
         ? Row(
             crossAxisAlignment: CrossAxisAlignment.end,
@@ -2248,45 +2254,47 @@ class RoomMessageTile extends StatelessWidget {
               ),
             ],
           )
-        : Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
+        : Stack(
+            alignment: AlignmentDirectional.bottomStart,
             children: [
-              SizedBox(
-                width: tt.avatarGutter,
-                child: isGroupEnd
-                    ? Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          PersonMenuGestures(
-                            enabled: hasAuthorMenu,
-                            personId: message.author.id,
-                            leading: authorMenuLeading,
-                            child: PresenceAvatar.medium(
-                              profile: message.author,
-                              userId: message.author.id,
-                              size: tt.avatarGutter,
-                              onTap: () =>
-                                  context.read<ScreenCubit>().showProfile(
-                                    message.author.id,
-                                  ),
-                            ),
-                          ),
-                          if (capabilities.commitmentSheet &&
-                              authorParticipant != null &&
-                              authorRoleLabel != null) ...[
-                            SizedBox(height: tt.tightGap),
-                            _AuthorRoleLabel(
-                              roleLabel: authorRoleLabel,
-                              author: message.author,
-                              participant: authorParticipant,
-                              avatarGutter: tt.avatarGutter,
-                            ),
-                          ],
-                        ],
-                      )
-                    : const SizedBox.shrink(),
+              Padding(
+                padding: EdgeInsetsDirectional.only(start: bubbleInset),
+                child: measuredBubble,
               ),
-              Expanded(child: measuredBubble),
+              // Above the bubble, so the avatar wins where they overlap.
+              if (isGroupEnd)
+                SizedBox(
+                  width: avatarSlot,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      PersonMenuGestures(
+                        enabled: hasAuthorMenu,
+                        personId: message.author.id,
+                        leading: authorMenuLeading,
+                        child: PresenceAvatar.medium(
+                          profile: message.author,
+                          userId: message.author.id,
+                          size: tt.avatarGutter,
+                          onTap: () => context.read<ScreenCubit>().showProfile(
+                            message.author.id,
+                          ),
+                        ),
+                      ),
+                      if (capabilities.commitmentSheet &&
+                          authorParticipant != null &&
+                          authorRoleLabel != null) ...[
+                        SizedBox(height: tt.tightGap),
+                        _AuthorRoleLabel(
+                          roleLabel: authorRoleLabel,
+                          author: message.author,
+                          participant: authorParticipant,
+                          avatarGutter: tt.avatarGutter,
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
             ],
           );
 
@@ -2296,7 +2304,7 @@ class RoomMessageTile extends StatelessWidget {
     ];
     return Padding(
       padding: EdgeInsetsDirectional.fromSTEB(
-        isMine ? tt.bubbleFarGutter : tt.screenHPadding,
+        isMine ? tt.bubbleFarGutter : tt.screenHPadding - avatarBleed,
         topPad,
         tt.screenHPadding,
         bottomPad,
@@ -2316,7 +2324,7 @@ class RoomMessageTile extends StatelessWidget {
                   else
                     Row(
                       children: [
-                        SizedBox(width: tt.avatarGutter),
+                        SizedBox(width: bubbleInset),
                         Flexible(child: footer),
                       ],
                     ),
@@ -3039,10 +3047,9 @@ class _RoomReactionChipPill extends StatelessWidget {
 /// a tap shows all of it and another folds it again.
 /// Pointer-adaptive interaction wrapper for a message bubble.
 ///
-/// Touch: a plain tap opens the action sheet like Telegram (or the linked item,
-/// when the message has one); long-press grows the bubble ~4% while the finger
-/// and the chat stay still, confirms with a haptic and opens the sheet too;
-/// double-tap quick-reacts.
+/// Touch: long-press grows the bubble ~4% while the finger and the chat stay
+/// still, confirms with a haptic and opens the action sheet; a plain tap only
+/// opens the linked item, when the message has one; double-tap quick-reacts.
 /// Desktop/mouse/trackpad: secondary-tap (right-click / Mac ctrl-click /
 /// two-finger) anywhere on the bubble, its selectable text included, opens the
 /// sheet and a hover toolbar exposes reply, the reaction picker (heart) and
@@ -3322,7 +3329,6 @@ class _MessageBubbleInteractionState extends State<_MessageBubbleInteraction>
     final onOpenItem = widget.onOpenItem;
     final onQuickReact = widget.onQuickReact;
     final onPickReaction = widget.onPickReaction;
-    final onTap = onOpenItem ?? onActions;
 
     _reduceMotion = MediaQuery.disableAnimationsOf(context);
 
@@ -3342,11 +3348,11 @@ class _MessageBubbleInteractionState extends State<_MessageBubbleInteraction>
                   ..onLongPress = onActions
                   ..onLongPressEnd = ((_) => _dropPress()),
               ),
-        if (onTap != null)
+        if (onOpenItem != null)
           TapGestureRecognizer:
               GestureRecognizerFactoryWithHandlers<TapGestureRecognizer>(
                 () => TapGestureRecognizer(supportedDevices: _touchOnly),
-                (r) => r.onTap = onTap,
+                (r) => r.onTap = onOpenItem,
               ),
         if (onQuickReact != null)
           DoubleTapGestureRecognizer:

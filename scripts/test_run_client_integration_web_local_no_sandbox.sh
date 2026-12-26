@@ -89,7 +89,7 @@ case "$url" in
         echo '{"data":{"__type":null,"__schema":{"mutationType":{"fields":[{"name":"constellationAnchorUpsert"},{"name":"constellationAnchorDelete"}]}}}}'
         ;;
       current)
-        echo '{"data":{"__type":{"name":"ConstellationAnchorOpInput","kind":"INPUT_OBJECT"},"__schema":{"mutationType":{"fields":[{"name":"constellationAnchorUpsert"},{"name":"constellationAnchorDelete"},{"name":"constellationAnchorsApply"}]}},"post":{"name":"ConstellationPost","fields":[{"name":"coverThumb"}]}}}'
+        echo '{"data":{"__type":{"name":"ConstellationAnchorOpInput","kind":"INPUT_OBJECT"},"__schema":{"mutationType":{"fields":[{"name":"constellationAnchorUpsert"},{"name":"constellationAnchorDelete"},{"name":"constellationAnchorsApply"}]}},"post":{"name":"ConstellationPost","fields":[{"name":"coverThumb"}]},"peer":{"name":"ConstellationPeer","fields":[{"name":"autoTagKinds"}]}}}'
         ;;
       probe_fail) exit 22 ;;
       probe_empty) ;;

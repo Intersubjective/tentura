@@ -1,0 +1,11 @@
+query StatementProfileList($subjectId: String!) {
+  statementProfileList(subjectId: $subjectId) {
+    statementId
+    revisionId
+    authorId
+    subjectId
+    text
+    requestId
+    requestTitle
+  }
+}

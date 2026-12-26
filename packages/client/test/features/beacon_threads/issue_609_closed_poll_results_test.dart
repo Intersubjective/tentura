@@ -5,9 +5,12 @@ import 'package:tentura/domain/entity/room_poll_data.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/room_poll_card.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import 'support/poll_result_row.dart';
+
 // Issue #609 (from #482): once the Request is final (read-only), every
 // viewer sees a poll's results (bars, %, counts, averages), whether they
-// voted or not, with no vote controls and a "Poll closed" header. Open
+// voted or not, with no vote controls and a "Poll closed" total under the
+// list. Open
 // polls behave as before.
 
 const _sun = 'variant-sun';
@@ -65,8 +68,16 @@ void main() {
     expect(find.text('33%'), findsOneWidget);
     expect(find.text('(2)'), findsOneWidget);
     expect(find.text('(1)'), findsOneWidget);
-    expect(find.byType(LinearProgressIndicator), findsNWidgets(2));
+    for (final option in ['Sunday', 'Saturday']) {
+      expect(await readResultBar(tester, option), isNotNull, reason: option);
+    }
+    expect(find.textContaining('3 votes'), findsOneWidget);
     expect(find.text('Poll closed · 3 votes'), findsOneWidget);
+    expect(
+      tester.getRect(find.text('Poll closed · 3 votes')).top,
+      greaterThan(tester.getRect(find.text('Saturday')).bottom),
+      reason: 'The closed total stands under the list.',
+    );
     expect(find.byIcon(Icons.radio_button_unchecked), findsNothing);
     expect(find.text('Change answer'), findsNothing);
 
@@ -108,16 +119,21 @@ void main() {
       ),
     );
 
-    final bar = tester.getRect(
-      find.byKey(const ValueKey('poll-rating-bar-$_sun')),
+    final drawn = (await readResultBar(tester, 'Sunday'))!;
+    final bar = Rect.fromLTWH(
+      drawn.left,
+      drawn.top,
+      drawn.width,
+      drawn.thickness.toDouble(),
     );
     await tester.tapAt(bar.center);
     await tester.dragFrom(bar.center, Offset(bar.width / 3, 0));
     await tester.pumpAndSettle();
     expect(votes, 0);
 
-    expect(find.text('4.0/5'), findsOneWidget);
-    expect(find.text('2.0/5'), findsOneWidget);
+    expect(find.text('4.0'), findsOneWidget);
+    expect(find.text('2.0'), findsOneWidget);
+    expect(find.textContaining('/5'), findsNothing);
     expect(find.byType(ChoiceChip), findsNothing);
     expect(find.byType(FilledButton), findsNothing);
   });

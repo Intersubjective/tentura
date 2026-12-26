@@ -16,6 +16,7 @@ import 'package:tentura_server/api/root_router.dart';
 import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/domain/entity/beacon_kind.dart';
 import 'package:tentura_server/domain/entity/oidc_identity.dart';
+import 'package:tentura_server/domain/entity/oidc_provider_id.dart';
 import 'package:tentura_server/domain/port/beacon_repository_port.dart';
 import 'package:tentura_server/domain/port/oidc_provider_port.dart';
 import 'package:tentura_server/domain/port/phantom_merge_repository_port.dart';
@@ -1110,10 +1111,13 @@ final class _FakeGoogleProvider implements OidcProviderPort {
   const _FakeGoogleProvider();
 
   @override
+  OidcProviderId get id => OidcProviderId.google;
+
+  @override
   bool get isConfigured => true;
 
   @override
-  Uri buildGoogleAuthorizeUri({
+  Uri buildAuthorizeUri({
     required String redirectUri,
     required String state,
     required String codeChallenge,
@@ -1121,7 +1125,7 @@ final class _FakeGoogleProvider implements OidcProviderPort {
   }) => Uri.https('accounts.google.com', '/o/oauth2/v2/auth', {'state': state});
 
   @override
-  Future<OidcIdentity> exchangeGoogleCode({
+  Future<OidcIdentity> exchangeCode({
     required String code,
     required String redirectUri,
     required String codeVerifier,
@@ -1129,7 +1133,7 @@ final class _FakeGoogleProvider implements OidcProviderPort {
   }) async => const OidcIdentity(sub: 'invite-recipient', name: 'Avery');
 
   @override
-  Future<OidcIdentity> verifyGoogleIdToken(
+  Future<OidcIdentity> verifyIdToken(
     String idToken, {
     String? expectedNonce,
   }) => throw UnimplementedError();

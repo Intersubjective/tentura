@@ -347,6 +347,22 @@ class _ConstellationScreenState extends State<ConstellationScreen> {
         selection.escape();
   }
 
+  /// Escape with nothing focused in the map: the person or Request panel
+  /// closes (#680) once there is no Field mode left to step out of.
+  bool _closeContextPanel() {
+    if (!_fieldVisible || ModalRoute.isCurrentOf(context) == false) {
+      return false;
+    }
+    final field = context.read<ConstellationCubit>();
+    if (!field.state.hasContextPanel ||
+        field.state.isComposing ||
+        field.state.placementPhase != ConstellationPlacementPhase.idle) {
+      return false;
+    }
+    field.clearInspection();
+    return true;
+  }
+
   // On web the root scope can own focus after the sector controls replace
   // the selection row. Only handle Escape and Tab left unclaimed by focused
   // widgets: the app's own Tab traversal is below the root scope, so there
@@ -356,7 +372,8 @@ class _ConstellationScreenState extends State<ConstellationScreen> {
     if (event is! KeyDownEvent || focus.primaryFocus != focus.rootScope) {
       return KeyEventResult.ignored;
     }
-    if (event.logicalKey == LogicalKeyboardKey.escape && _dismissFieldMode()) {
+    if (event.logicalKey == LogicalKeyboardKey.escape &&
+        (_dismissFieldMode() || _closeContextPanel())) {
       return KeyEventResult.handled;
     }
     if (event.logicalKey == LogicalKeyboardKey.tab &&

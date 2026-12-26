@@ -25,8 +25,6 @@ Future<void> _pump(
   VoidCallback? onForward,
   Locale locale = const Locale('en'),
 }) async {
-  final note = TextEditingController();
-  addTearDown(note.dispose);
   await tester.pumpWidget(
     MaterialApp(
       locale: locale,
@@ -39,10 +37,6 @@ Future<void> _pump(
             alignment: Alignment.bottomCenter,
             child: ForwardBottomComposer(
               selectedIds: selectedIds,
-              noteExpanded: false,
-              onToggleNoteExpanded: () {},
-              sharedNoteController: note,
-              onSharedNoteChanged: (_) {},
               onForward: onForward,
               sendLabel: L10n.of(context)!.postCreateSendToCount,
             ),

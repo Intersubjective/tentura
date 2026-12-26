@@ -4,11 +4,15 @@ library;
 import 'package:test/test.dart';
 import 'package:tentura_server/api/root_router.dart';
 import 'package:tentura_server/app/di.dart';
+import 'package:tentura_server/data/service/oidc/google_oidc_service.dart';
+import 'package:tentura_server/domain/entity/oidc_provider_id.dart';
 import 'package:tentura_server/domain/port/beacon_access_guard.dart';
 import 'package:tentura_server/domain/port/room_message_snapshot_lookup_port.dart';
 import 'package:tentura_server/domain/port/beacon_people_seen_repository_port.dart';
 import 'package:tentura_server/domain/port/beacon_room_repository_port.dart';
 import 'package:tentura_server/domain/port/forward_candidate_context_repository_port.dart';
+import 'package:tentura_server/domain/port/oidc_provider_lookup.dart';
+import 'package:tentura_server/domain/port/oidc_provider_port.dart';
 import 'package:tentura_server/domain/use_case/beacon_people_seen_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_room_case.dart';
 import 'package:tentura_server/domain/use_case/forward_candidate_context_case.dart';
@@ -53,6 +57,23 @@ void main() {
         expect(await getIt.getAsync<BeaconRoomCase>(), isNotNull);
         expect(await getIt.getAsync<RootRouter>(), isNotNull);
       }
+    });
+
+    test('the Google sign-in provider is found by id under ${entry.$1}',
+        () async {
+      addTearDown(() async => getIt.reset());
+
+      await configureDependencies(entry.$2);
+
+      expect(getIt.get<OidcProviderPort>(), isA<GoogleOidcService>());
+      expect(
+        getIt.get<OidcProviderLookup>().byId(OidcProviderId.google),
+        isA<GoogleOidcService>().having(
+          (provider) => provider.id,
+          'id',
+          OidcProviderId.google,
+        ),
+      );
     });
   }
 }

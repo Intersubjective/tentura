@@ -17,6 +17,7 @@ import 'package:tentura_server/utils/id.dart';
 import '../../tool/mcp_conformance/probe.dart';
 import '../agent/mcp/mcp_capability_outward_pg_test.dart' show seedDirectInvite;
 import '../agent/mcp/mcp_phantom_lifecycle_fixture.dart';
+import '../agent/mcp/mcp_tool_error_fixture.dart';
 import '../agent/mcp/mcp_transport_fixture.dart';
 import '../agent/requests/mcp_fact_fixture.dart' show FactRoom;
 import 'optional_input_contract.dart' as contract;
@@ -107,9 +108,7 @@ Future<void> main() => McpPgFixture.register('optional_inputs', (fixture) {
       ) async {
         final input = {'operation_id': generateId('O'), ...args};
         var result = requireResult(await who.call(op, input));
-        if (result['structuredContent'] case {
-          'code': 'confirmation_required',
-        }) {
+        if (asksConfirmation(result)) {
           result = requireResult(
             await who.call(op, {...input, 'confirm': true}),
           );
@@ -815,7 +814,7 @@ WHERE p.owner_id=@owner AND p.id=@id''',
         } else {
           final result = body['result']! as JsonObject;
           expect(result['isError'], isTrue);
-          final content = result['structuredContent']! as JsonObject;
+          final content = toolErrorDetails(result);
           expect(
             content['code'],
             isNot(anyOf('confirmation_required', '1000')),

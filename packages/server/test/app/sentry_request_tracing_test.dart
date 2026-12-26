@@ -53,6 +53,18 @@ void main() {
       expect(uri.toString(), isNot(contains(RegExp('owner123|photo[.]jpg'))));
     });
 
+    test('hides the authorization code of a sign-in callback', () {
+      final uri = sentryRequestUri(
+        Uri.parse(
+          'https://localhost/api/auth/telegram/callback'
+          '?code=secret-code&state=opaque&x=1',
+        ),
+      );
+      expect(uri.path, '/api/auth/telegram/callback');
+      expect(uri.toString(), isNot(contains('secret-code')));
+      expect(uri.queryParameters['x'], '1');
+    });
+
     test('redacts private avatar object keys and QA tokens', () {
       final uri = sentryRequestUri(
         Uri.parse(

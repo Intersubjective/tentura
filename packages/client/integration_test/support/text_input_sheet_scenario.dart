@@ -29,12 +29,12 @@ import 'package:tentura/features/beacon_view/ui/widget/beacon_current_line_sheet
 import 'package:tentura/features/forward/domain/entity/forward_candidate.dart';
 import 'package:tentura/features/forward/ui/bloc/forward_cubit.dart';
 import 'package:tentura/features/forward/ui/widget/forward_recipient_picker.dart';
+import 'package:tentura/features/forward/ui/widget/forward_send_form.dart';
 import 'package:tentura/features/invitation/data/repository/invitation_repository.dart';
 import 'package:tentura/features/polling/data/repository/polling_repository.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
-import 'package:tentura/ui/widget/tentura_info_hint_button.dart';
 
 class _Room extends Mock implements RoomCubit {}
 
@@ -136,23 +136,27 @@ Future<void> _pumpWithInset(
   Size? viewport,
   Widget body,
 ) => tester.pumpWidget(
-  MaterialApp(
-    locale: const Locale('ru'),
-    theme: TenturaTheme.light(),
-    localizationsDelegates: L10n.localizationsDelegates,
-    supportedLocales: L10n.supportedLocales,
-    builder: (context, child) => ValueListenableBuilder<double>(
-      valueListenable: inset,
-      child: child,
-      builder: (_, bottom, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(
-          size: viewport,
-          viewInsets: EdgeInsets.only(bottom: bottom),
+  // Above the navigator, as in app.dart.
+  BlocProvider<ProfileCubit>.value(
+    value: _Profile(),
+    child: MaterialApp(
+      locale: const Locale('ru'),
+      theme: TenturaTheme.light(),
+      localizationsDelegates: L10n.localizationsDelegates,
+      supportedLocales: L10n.supportedLocales,
+      builder: (context, child) => ValueListenableBuilder<double>(
+        valueListenable: inset,
+        child: child,
+        builder: (_, bottom, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            size: viewport,
+            viewInsets: EdgeInsets.only(bottom: bottom),
+          ),
+          child: child!,
         ),
-        child: child!,
       ),
+      home: Scaffold(body: body),
     ),
-    home: Scaffold(body: body),
   ),
 );
 
@@ -204,7 +208,7 @@ void editorSheetInsetTests({
     ('new plan step', l10n.planEditNewStep),
     ('current line', l10n.beaconHudEditCurrentLineTitle),
     ('fact edit', l10n.beaconRoomFactCardEditTitle),
-    ('uncovered recipients', l10n.forwardUncoveredRecipientsTitle),
+    ('send form', l10n.forwardSendFormTitle(2)),
   ]) {
     final isNewStep = name == 'new plan step';
     final isPlanStep = name == 'plan step' || isNewStep;
@@ -218,7 +222,7 @@ void editorSheetInsetTests({
       addTearDown(inset.dispose);
 
       final Widget body;
-      final isUncovered = name == 'uncovered recipients';
+      final isSendForm = name == 'send form';
       switch (name) {
         case 'plan step':
         case 'new plan step':
@@ -271,8 +275,8 @@ void editorSheetInsetTests({
               ),
             ),
           );
-        case 'uncovered recipients':
-          (_, body) = _uncoveredRecipientsPicker(
+        case 'send form':
+          (_, body) = _sendFormPicker(
             onSend: () => fail('The layout check must not send'),
           );
         default:
@@ -281,7 +285,7 @@ void editorSheetInsetTests({
       await _pumpWithInset(tester, inset, viewport, body);
       await tester.pumpAndSettle();
       final open = find.text(
-        isUncovered ? l10n.forwardToCount(2) : 'Открыть',
+        isSendForm ? l10n.forwardToCount(2) : 'Открыть',
       );
       await tester.tap(open.hitTestable());
       await tester.pumpAndSettle();
@@ -303,11 +307,11 @@ void editorSheetInsetTests({
       final editor = tester.widget<EditableText>(field);
       final primary = switch (name) {
         'plan step' || 'new plan step' => l10n.planEditApply,
-        'uncovered recipients' => l10n.forwardToCount(2),
+        'send form' => l10n.forwardToCount(2),
         _ => MaterialLocalizations.of(tester.element(field)).saveButtonLabel,
       };
       final action = find.widgetWithText(FilledButton, primary);
-      if (isNewStep || isUncovered) {
+      if (isNewStep || isSendForm) {
         expect(editor.controller.text, isEmpty);
       }
       if (isNewStep) {
@@ -328,9 +332,6 @@ void editorSheetInsetTests({
           .descendant(of: header, matching: find.text(title))
           .evaluate()
           .length;
-      if (isUncovered) {
-        expect(find.byType(TenturaInfoHintButton), findsOneWidget);
-      }
       expect(action, findsOneWidget);
       final rect = tester.getRect(action);
       final keyboardTop =
@@ -350,7 +351,8 @@ void editorSheetInsetTests({
         );
       }
 
-      if (checkEscape && !isPlanStep) {
+      // The send form keeps its notes, so closing it asks nothing.
+      if (checkEscape && !isPlanStep && !isSendForm) {
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
         await tester.pumpAndSettle();
         expect(find.text(l10n.composerDiscardTitle), findsOneWidget);
@@ -364,7 +366,7 @@ void editorSheetInsetTests({
   }
 }
 
-(ForwardCubit, Widget) _uncoveredRecipientsPicker({
+(ForwardCubit, Widget) _sendFormPicker({
   required VoidCallback onSend,
 }) {
   GetIt.I.registerSingleton<InvitationRepository>(_Invitations());
@@ -388,11 +390,8 @@ void editorSheetInsetTests({
     ),
   );
   addTearDown(cubit.close);
-  final body = MultiBlocProvider(
-    providers: [
-      BlocProvider<ForwardCubit>.value(value: cubit),
-      BlocProvider<ProfileCubit>.value(value: _Profile()),
-    ],
+  final body = BlocProvider<ForwardCubit>.value(
+    value: cubit,
     child: ForwardRecipientPicker(
       beaconId: 'request',
       embedded: true,
@@ -403,8 +402,8 @@ void editorSheetInsetTests({
   return (cubit, body);
 }
 
-/// Drives Cancel through the picker with both changed and unchanged notes.
-Future<void> checkUncoveredRecipientsDiscard(
+/// Closing the send form sends nothing, asks nothing and keeps the notes.
+Future<void> checkSendFormKeepsDraft(
   WidgetTester tester, {
   required Size viewport,
 }) async {
@@ -414,50 +413,30 @@ Future<void> checkUncoveredRecipientsDiscard(
   final inset = ValueNotifier<double>(0);
   addTearDown(inset.dispose);
   var sends = 0;
-  final (forward, body) = _uncoveredRecipientsPicker(onSend: () => sends++);
+  final (forward, body) = _sendFormPicker(onSend: () => sends++);
   await _pumpWithInset(tester, inset, viewport, body);
   await tester.pumpAndSettle();
 
-  final title = l10n.forwardUncoveredRecipientsTitle;
-  final label = l10n.forwardToCount(2);
-  final open = find.text(label);
-  final action = find.widgetWithText(FilledButton, label);
-  final field = find.byType(EditableText).hitTestable();
+  final open = find.text(l10n.forwardToCount(2));
+  final field = find.byKey(ForwardSendForm.sharedNoteKey);
   await tester.tap(open.hitTestable());
   await tester.pumpAndSettle();
-  expect(action.hitTestable(), findsOneWidget);
   await tester.enterText(field, 'Черновик');
   await tester.pumpAndSettle();
-
-  final cancel = find.widgetWithText(TextButton, l10n.buttonCancel);
-  await tester.tap(cancel.hitTestable());
-  await tester.pumpAndSettle();
-  expect(find.text(l10n.composerDiscardTitle), findsOneWidget);
-  expect(find.text(title), findsOneWidget);
-  expect(action, findsOneWidget, reason: 'The sheet is still open');
-  expect(sends, 0);
-  expect(forward.state.note, isEmpty);
-
-  await tester.tap(find.text(l10n.composerDiscardKeepEditing));
+  await tester.tap(find.byType(TenturaDismissButton).hitTestable());
   await tester.pumpAndSettle();
   expect(find.text(l10n.composerDiscardTitle), findsNothing);
-  expect(action.hitTestable(), findsOneWidget);
-  expect(tester.widget<EditableText>(field).controller.text, 'Черновик');
-
-  await tester.tap(cancel.hitTestable());
-  await tester.pumpAndSettle();
-  expect(find.text(l10n.composerDiscardTitle), findsOneWidget);
-  await tester.tap(find.text(l10n.composerDiscardConfirm));
-  await tester.pumpAndSettle();
-  expect(action, findsNothing);
+  expect(find.byType(ForwardSendForm), findsNothing);
+  expect(sends, 0);
+  expect(forward.state.note, 'Черновик');
+  expect(forward.state.selectedIds, {'a', 'b'});
 
   await tester.tap(open.hitTestable());
   await tester.pumpAndSettle();
-  expect(action, findsOneWidget);
-  await tester.tap(cancel.hitTestable());
+  expect(tester.widget<TextField>(field).controller!.text, 'Черновик');
+  await tester.tap(
+    find.widgetWithText(FilledButton, l10n.forwardToCount(2)).hitTestable(),
+  );
   await tester.pumpAndSettle();
-  expect(find.text(l10n.composerDiscardTitle), findsNothing);
-  expect(action, findsNothing);
-  expect(sends, 0);
-  expect(forward.state.note, isEmpty);
+  expect(sends, 1);
 }

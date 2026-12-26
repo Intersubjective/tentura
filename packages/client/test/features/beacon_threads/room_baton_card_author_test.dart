@@ -678,7 +678,7 @@ void main() {
     final l10n = lookupL10n(const Locale('en'));
 
     testWidgets(
-      'a touch tap on the message opens the actions once; a card button only '
+      'a long press on the message opens the actions once; a card button only '
       'does its own job',
       (tester) async {
         var actions = 0;
@@ -695,13 +695,12 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byIcon(Icons.more_vert), findsNothing);
 
-        await tester.tap(
+        await tester.longPress(
           find.textContaining(
             'Can somebody drive the van',
             findRichText: true,
           ),
         );
-        await tester.pump(kDoubleTapTimeout);
         await tester.pumpAndSettle();
         expect(actions, 1);
 

@@ -20,6 +20,7 @@ import '../token/oauth_token_pg_fixture.dart';
 import 'mcp_confirmation_pg_fixture.dart';
 import 'mcp_people_read_pg_fixture.dart';
 import 'mcp_pg_fixture.dart';
+import 'mcp_tool_error_fixture.dart';
 
 const personUpdate = 'tentura_person_update';
 const privateLabels = 'tentura_person_private_labels';
@@ -125,9 +126,7 @@ final class KnowledgeViewer {
     final before = await privateBoundary();
     final input = {'operation_id': operation, ...args};
     var result = requireResult(await call(tool, input));
-    if (result['structuredContent'] case {
-      'code': 'confirmation_required',
-    } when destructive) {
+    if (destructive && asksConfirmation(result)) {
       expect(await privateBoundary(), before);
       result = requireResult(await call(tool, {...input, 'confirm': true}));
     }
@@ -156,7 +155,7 @@ final class KnowledgeViewer {
 JsonObject refusal(http.Response response) {
   final result = requireResult(response);
   expect(result['isError'], isTrue, reason: response.body);
-  final details = result['structuredContent']! as JsonObject;
+  final details = toolErrorDetails(result);
   expect(details['code'], isA<String>().having((s) => s, 'reason', isNotEmpty));
   return details;
 }
@@ -181,9 +180,9 @@ Future<McpPgFixture> startWithAvatarStorage(
   return McpPgFixture(oauth, requestContext: const {});
 }
 
-/// `skip:` value for every test that calls [startKnowledgeHasura]: the CI pg
-/// shards have no Docker, so such a test is skipped there with this reason
-/// instead of failing, and runs wherever Docker is available.
+/// `skip:` value for every test that calls [startKnowledgeHasura]: it runs
+/// wherever Docker is available (the CI pg shards require it) and is skipped
+/// elsewhere with this reason.
 Future<String?> knowledgeHasuraSkipReason() =>
     IsolatedHasuraSession.skipReasonWithoutDocker();
 

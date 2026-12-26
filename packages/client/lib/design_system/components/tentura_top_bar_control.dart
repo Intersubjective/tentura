@@ -17,6 +17,7 @@ class TenturaTopBarControl extends StatelessWidget {
     required this.onPressed,
     this.collapsed = false,
     this.trailingIcon,
+    this.primary = false,
     super.key,
   });
 
@@ -37,13 +38,17 @@ class TenturaTopBarControl extends StatelessWidget {
   /// defaults to [icon].
   final IconData? trailingIcon;
 
+  /// The screen's main action (e.g. Save): brand colour, and no glyph beside
+  /// the label.
+  final bool primary;
+
   static TextStyle _labelStyle(BuildContext context) => TenturaText.labelLarge(
     Theme.of(context).colorScheme.onSurfaceVariant,
   ).copyWith(fontWeight: FontWeight.w600);
 
   /// Use the icon form when the toolbar cannot reserve the label's width.
   TenturaTopBarControl fitWidth(BuildContext context, double width) =>
-      collapsed || expandedWidth(context, label) <= width
+      collapsed || labelledWidth(context) <= width
       ? this
       : TenturaTopBarControl(
           key: key,
@@ -53,9 +58,14 @@ class TenturaTopBarControl extends StatelessWidget {
           onPressed: onPressed,
           collapsed: true,
           trailingIcon: trailingIcon,
+          primary: primary,
         );
 
-  /// Width of the labelled form for [label].
+  /// Width of this control's labelled form.
+  double labelledWidth(BuildContext context) =>
+      expandedWidth(context, label) - (primary ? context.tt.iconSize : 0);
+
+  /// Width of the labelled form for [label], glyph included.
   static double expandedWidth(BuildContext context, String label) {
     final tt = context.tt;
     return (textWidth(context, label, _labelStyle(context)) +
@@ -84,11 +94,16 @@ class TenturaTopBarControl extends StatelessWidget {
   Widget build(BuildContext context) {
     final tt = context.tt;
     final scheme = Theme.of(context).colorScheme;
+    final color = onPressed == null
+        ? scheme.onSurface.withValues(alpha: 0.38)
+        : primary
+        ? scheme.primary
+        : scheme.onSurfaceVariant;
     if (collapsed) {
       return IconButton(
-        tooltip: '$tooltip: $label',
+        tooltip: tooltip == label ? label : '$tooltip: $label',
         onPressed: onPressed,
-        icon: Icon(icon, color: scheme.onSurfaceVariant),
+        icon: Icon(icon, color: color),
         constraints: BoxConstraints(
           minWidth: tt.buttonHeight,
           minHeight: tt.buttonHeight,
@@ -101,7 +116,7 @@ class TenturaTopBarControl extends StatelessWidget {
         style: TextButton.styleFrom(
           padding: EdgeInsets.symmetric(horizontal: tt.tightGap * 2),
           minimumSize: Size(tt.buttonHeight, tt.buttonHeight),
-          foregroundColor: scheme.onSurfaceVariant,
+          foregroundColor: color,
         ),
         onPressed: onPressed,
         child: Row(
@@ -112,14 +127,11 @@ class TenturaTopBarControl extends StatelessWidget {
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: _labelStyle(context),
+                style: _labelStyle(context).copyWith(color: color),
               ),
             ),
-            Icon(
-              trailingIcon ?? icon,
-              size: tt.iconSize,
-              color: scheme.onSurfaceVariant,
-            ),
+            if (!primary)
+              Icon(trailingIcon ?? icon, size: tt.iconSize, color: color),
           ],
         ),
       ),

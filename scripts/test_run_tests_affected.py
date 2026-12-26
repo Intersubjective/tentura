@@ -61,7 +61,7 @@ class AffectedTestsTest(unittest.TestCase):
 
 
 class ServerAffectedSchedulingTest(unittest.TestCase):
-    def assert_batches(self, fixtures, expected):
+    def assert_batches(self, fixtures, expected, chunk="80"):
         with tempfile.TemporaryDirectory(prefix="tentura-server-affected-") as directory:
             repo = Path(directory)
             (repo / "scripts").mkdir()
@@ -90,7 +90,7 @@ class ServerAffectedSchedulingTest(unittest.TestCase):
                 env={
                     **os.environ,
                     "PATH": f"{git.parent}:{os.environ['PATH']}",
-                    "TENTURA_TEST_CHUNK": "80",
+                    "TENTURA_TEST_CHUNK": chunk,
                 },
             )
 
@@ -137,6 +137,15 @@ class ServerAffectedSchedulingTest(unittest.TestCase):
                 **{unit: self.group_test() for unit in units},
             },
             [("2", (multi_connection,)), ("2", units)],
+        )
+
+    def test_meritrank_files_run_in_bounded_chunks(self):
+        # One `dart test` call keeps every compiled kernel in the RAM-backed TMPDIR.
+        files = ("test/a_mr_test.dart", "test/b_mr_test.dart", "test/c_mr_test.dart")
+        self.assert_batches(
+            {path: self.group_test(", tags: ['mr']") for path in files},
+            [("1", files[:2]), ("1", files[2:])],
+            chunk="2",
         )
 
     def test_contention_contract_runs_apart_from_postgres_and_unit_batches(self):

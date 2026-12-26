@@ -81,7 +81,10 @@ void main() {
       ),
     ).thenAnswer((_) async => const UserEntity(id: 'Uabc', displayName: 'Ada'));
 
-    final resolved = await case_.completeGoogle(identity);
+    final resolved = await case_.complete(
+      identity,
+      type: CredentialType.oidcGoogle,
+    );
     expect(resolved.accountId, 'Uabc');
     expect(resolved.isNewAccount, isFalse);
   });
@@ -100,7 +103,7 @@ void main() {
       ).thenAnswer((_) async => {});
 
       expect(
-        () => case_.completeGoogle(identity),
+        () => case_.complete(identity, type: CredentialType.oidcGoogle),
         throwsA(isA<OidcInviteRequiredException>()),
       );
     },
@@ -138,7 +141,11 @@ void main() {
       ),
     ).thenAnswer((_) async => const UserEntity(id: 'Unew', displayName: 'Ada'));
 
-    final resolved = await case_.completeGoogle(identity, inviteId: 'Iabc');
+    final resolved = await case_.complete(
+      identity,
+      type: CredentialType.oidcGoogle,
+      inviteId: 'Iabc',
+    );
     expect(resolved.accountId, 'Unew');
     expect(resolved.isNewAccount, isTrue);
     verify(
@@ -174,13 +181,14 @@ void main() {
         ),
       ).thenAnswer((_) async => 'Uemail');
 
-      final id = await case_.completeGoogle(
+      final id = await case_.complete(
         const OidcIdentity(
           sub: 'google-sub',
           email: 'Ada@Example.COM',
           name: 'Ada',
           emailVerified: true,
         ),
+        type: CredentialType.oidcGoogle,
       );
 
       expect(id.accountId, 'Uemail');
@@ -199,7 +207,7 @@ void main() {
     },
   );
 
-  test('linkGoogle strict-links identity to account', () async {
+  test('linking a Google identity strict-links identity to account', () async {
     const identity = OidcIdentity(
       sub: 'google-sub',
       email: 'ada@example.com',
@@ -222,8 +230,9 @@ void main() {
       ),
     );
 
-    final credential = await case_.linkGoogle(
+    final credential = await case_.link(
       accountId: 'Uacc',
+      type: CredentialType.oidcGoogle,
       identity: identity,
     );
 
@@ -280,12 +289,13 @@ void main() {
       ),
     ).thenAnswer((_) async => const UserEntity(id: 'Unew', displayName: 'Ada'));
 
-    await case_.completeGoogle(
+    await case_.complete(
       const OidcIdentity(
         sub: 'google-sub',
         email: 'ada@example.com',
         name: 'Ada',
       ),
+      type: CredentialType.oidcGoogle,
     );
 
     final captured =
@@ -300,5 +310,78 @@ void main() {
             as List;
     expect(captured, isEmpty);
     verify(contactRepo.findAccountIdsByContacts(any)).called(1);
+  });
+
+  group('a new Telegram identity follows the invite rule', () {
+    const telegram = OidcIdentity(
+      sub: 'telegram-sub',
+      email: 'ada@example.com',
+      name: 'Ada',
+      emailVerified: true,
+    );
+
+    setUp(() {
+      when(
+        userRepo.getByCredential(
+          type: anyNamed('type'),
+          identifier: anyNamed('identifier'),
+        ),
+      ).thenThrow(const IdNotFoundException());
+      when(
+        contactRepo.findAccountIdsByContacts(any),
+      ).thenAnswer((_) async => {});
+    });
+
+    test('without an invite it is refused on an invite-only server', () async {
+      await expectLater(
+        case_.complete(telegram, type: CredentialType.oidcTelegram),
+        throwsA(isA<OidcInviteRequiredException>()),
+      );
+    });
+
+    test('with a valid invite it creates the invited account', () async {
+      when(
+        invitationRepo.getById(invitationId: anyNamed('invitationId')),
+      ).thenAnswer(
+        (_) async => InvitationEntity(
+          id: 'Iabc',
+          issuer: const UserEntity(id: 'Uissuer', displayName: 'Alice'),
+          createdAt: DateTime.timestamp(),
+          updatedAt: DateTime.timestamp(),
+        ),
+      );
+      when(
+        userRepo.createInvitedWithCredential(
+          invitationId: anyNamed('invitationId'),
+          type: anyNamed('type'),
+          identifier: anyNamed('identifier'),
+          displayName: anyNamed('displayName'),
+          handle: anyNamed('handle'),
+          publicData: anyNamed('publicData'),
+          contacts: anyNamed('contacts'),
+        ),
+      ).thenAnswer(
+        (_) async => const UserEntity(id: 'Unew', displayName: 'Ada'),
+      );
+
+      final resolved = await case_.complete(
+        telegram,
+        type: CredentialType.oidcTelegram,
+        inviteId: 'Iabc',
+      );
+
+      expect(resolved.accountId, 'Unew');
+      expect(resolved.isNewAccount, isTrue);
+      final contacts = verify(
+        userRepo.createInvitedWithCredential(
+          invitationId: 'Iabc',
+          type: CredentialType.oidcTelegram,
+          identifier: 'telegram-sub',
+          displayName: 'Ada',
+          contacts: captureAnyNamed('contacts'),
+        ),
+      ).captured.single;
+      expect(contacts, isEmpty);
+    });
   });
 }

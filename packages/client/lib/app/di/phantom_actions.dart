@@ -95,11 +95,13 @@ final class PhantomActions {
     required String phantomId,
     required String beaconId,
     String? note,
+    bool preapprove = false,
   }) async {
     final link = await _people.forwardRequest(
       phantomId: phantomId,
       beaconId: beaconId,
       note: note,
+      preapprove: preapprove,
     );
     GetIt.I.maybeGet<ForwardRepository>()?.notifyForwardChanged(beaconId);
     return link;

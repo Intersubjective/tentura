@@ -7,6 +7,7 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/port/platform_repository_port.dart';
 import 'package:tentura/features/credentials/data/repository/credentials_repository.dart';
 import 'package:tentura/features/credentials/domain/entity/credential_entity.dart';
+import 'package:tentura/features/credentials/domain/entity/sign_in_methods.dart';
 import 'package:tentura/features/credentials/domain/entity/credential_types.dart';
 import 'package:tentura/features/credentials/domain/use_case/credentials_case.dart';
 import 'package:tentura/features/credentials/ui/bloc/credentials_cubit.dart';
@@ -34,8 +35,8 @@ class _CountingCredentialsRepository extends Fake
   int linkSeedCalls = 0;
 
   @override
-  Future<List<CredentialEntity>> fetchCredentials() async =>
-      List.of(credentials);
+  Future<SignInMethods> fetchCredentials() async =>
+      SignInMethods(credentials: List.of(credentials));
 
   @override
   Future<String> linkSeed() async {

@@ -83,7 +83,6 @@ Widget _content(Locale locale, bool multiline) {
         TenturaSectionHeader(
           key: _heading,
           label: copy(ru ? 'Люди' : 'People'),
-          uppercase: false,
           subtitle: copy(detail),
           count: 1,
           trailing: IconButton(
@@ -268,11 +267,13 @@ Future<Map<String, Rect>> _measure(
     requestText,
     centered: false,
   );
-  final menu = action(
-    'Request menu',
-    find.byType(BeaconOverflowMenu),
-    gutter + cardInset,
-    requestText,
+  final menuFinder = find.byType(BeaconOverflowMenu);
+  final menu = slot('Request menu', menuFinder);
+  near(end(menu), gutter + cardInset, 'Request menu end inset');
+  expect(
+    tester.getSize(menuFinder),
+    const Size.square(48),
+    reason: 'Overflow keeps a 48 dp target',
   );
   final description = slot(
     'Request description',

@@ -24,12 +24,14 @@ import 'package:tentura/features/forward/data/repository/forward_repository.dart
 import 'package:tentura/features/forward/domain/entity/forward_candidate.dart';
 import 'package:tentura/features/forward/domain/use_case/forward_case.dart';
 import 'package:tentura/features/forward/ui/bloc/forward_cubit.dart';
+import 'package:tentura/features/forward/ui/widget/forward_send_form.dart';
 import 'package:tentura/features/forward/ui/widget/per_recipient_note_input.dart';
 import 'package:tentura/features/invitation/data/repository/invitation_repository.dart';
 import 'package:tentura/features/profile/domain/port/profile_repository_port.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/l10n/l10n_en.dart';
 import 'package:tentura/ui/test_ids.dart';
 
 import '../../support/beacon_create_case_factory.dart';
@@ -40,12 +42,11 @@ import '../../support/test_realtime_sync.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 
 // #439: on the new-Request Recipients step the author sends their own
-// Request, yet the primary button read «Forward to N», the shared-note sheet
-// it opens read «Forward to N» too, and the per-person note hint read
-// «Note for Clara». Forwarding is what other people do with someone else's
+// Request, yet the primary button and the form it opens spoke of forwarding,
+// and the per-person note hint read «Note for Clara». Forwarding is what other people do with someone else's
 // Request: the author's step says «Send to N» and the note hint reads
-// «Add a note for this person (optional)». The forward flow keeps
-// «Forward to N»; that side is pinned by forward_recipient_picker_test.dart.
+// «Add a note for this person (optional)». The forward flow keeps «Forward
+// (N)»; that side is pinned by forward_recipient_picker_test.dart.
 
 class _ContextRepositoryFake extends Fake implements ContextRepository {
   @override
@@ -206,26 +207,29 @@ void main() {
           ..setDescription('Two flights of stairs, this weekend.');
     final router = _NavRouter();
     await tester.pumpWidget(
-      MaterialApp(
-        locale: locale,
-        localizationsDelegates: L10n.localizationsDelegates,
-        supportedLocales: L10n.supportedLocales,
-        theme: TenturaTheme.light(),
-        home: RouterScope(
-          controller: router,
-          stateHash: 0,
-          inheritableObserversBuilder: () => const [],
-          child: StackRouterScope(
+      // Above the navigator, as in the app: the send form reads it too.
+      BlocProvider<ProfileCubit>.value(
+        value: _MockProfileCubit(),
+        child: MaterialApp(
+          locale: locale,
+          localizationsDelegates: L10n.localizationsDelegates,
+          supportedLocales: L10n.supportedLocales,
+          theme: TenturaTheme.light(),
+          home: RouterScope(
             controller: router,
             stateHash: 0,
-            child: MultiBlocProvider(
-              providers: [
-                BlocProvider<ContextCubit>.value(value: contextCubit),
-                BlocProvider<BeaconCreateCubit>.value(value: createCubit),
-                BlocProvider<ProfileCubit>.value(value: _MockProfileCubit()),
-              ],
-              child: const BeaconCreateScreen(
-                initialTab: kBeaconCreateTabRecipients,
+            inheritableObserversBuilder: () => const [],
+            child: StackRouterScope(
+              controller: router,
+              stateHash: 0,
+              child: MultiBlocProvider(
+                providers: [
+                  BlocProvider<ContextCubit>.value(value: contextCubit),
+                  BlocProvider<BeaconCreateCubit>.value(value: createCubit),
+                ],
+                child: const BeaconCreateScreen(
+                  initialTab: kBeaconCreateTabRecipients,
+                ),
               ),
             ),
           ),
@@ -265,16 +269,14 @@ void main() {
     // recipients».
     final button = tester.widget<OutlinedButton>(_sendButton);
     expect(button.onPressed, isNotNull, reason: 'send must be enabled');
-    // Ticking no longer opens the note (#893): open Clara's note from her
-    // row's «+ Note» control, as a person would.
-    expect(find.byType(PerRecipientNoteInput), findsNothing);
-    await tester.tap(find.byIcon(Icons.add_comment_outlined));
-    await _settle(tester);
-    // Precondition: Clara has the per-person note field under her row.
-    expect(find.byType(PerRecipientNoteInput), findsOneWidget);
   }
 
-  String noteHint(WidgetTester tester) {
+  /// The hint of Clara's note in the send form.
+  Future<String> noteHint(WidgetTester tester) async {
+    await tester.tap(_sendButton);
+    await _settle(tester);
+    await tester.tap(find.byKey(ForwardSendForm.noteButtonKey('u1')));
+    await _settle(tester);
     final field = tester.widget<TextField>(
       find.descendant(
         of: find.byType(PerRecipientNoteInput),
@@ -293,11 +295,11 @@ void main() {
       find.descendant(of: _sendButton, matching: find.text('Send to 1')),
       findsOneWidget,
     );
-    expect(find.text('Forward to 1'), findsNothing);
+    expect(find.text(L10nEn().forwardToCount(1)), findsNothing);
   });
 
   testWidgets(
-    'author shared-note sheet confirms with Send to 2, not Forward to 2',
+    'the form of the author says Send to 2, not Forward',
     (tester) async {
       await pumpAuthorRecipientsWithOnePicked(tester);
       // A shared note only makes sense for two or more people (#669), so
@@ -333,14 +335,15 @@ void main() {
       await tester.tap(_sendButton);
       await _settle(tester);
 
-      // Precondition: neither has a personal note, so send first opens the
-      // shared-note sheet instead of sending.
-      expect(find.text('Shared note'), findsOneWidget);
+      // Send opens the form with the notes instead of sending.
+      expect(find.byKey(ForwardSendForm.sharedNoteKey), findsOneWidget);
+      expect(find.text('Send to 2 people'), findsOneWidget);
       expect(
         find.widgetWithText(FilledButton, 'Send to 2'),
         findsOneWidget,
       );
-      expect(find.text('Forward to 2'), findsNothing);
+      expect(find.text(L10nEn().forwardToCount(2)), findsNothing);
+      expect(find.text(L10nEn().forwardSendFormTitle(2)), findsNothing);
     },
   );
 
@@ -349,7 +352,7 @@ void main() {
   ) async {
     await pumpAuthorRecipientsWithOnePicked(tester);
 
-    expect(noteHint(tester), 'Add a note for this person (optional)');
+    expect(await noteHint(tester), 'Add a note for this person (optional)');
   });
 
   testWidgets('ru: author send button reads Otpravit, not Pereslat', (
@@ -375,7 +378,7 @@ void main() {
       locale: const Locale('ru'),
     );
 
-    final hint = noteHint(tester);
+    final hint = await noteHint(tester);
     expect(hint, isNotEmpty);
     expect(hint, isNot('Add a note for this person (optional)'));
     expect(hint, isNot(contains('Clara')));

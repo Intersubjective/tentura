@@ -13,6 +13,7 @@ import 'package:tentura/app/router/root_router.dart';
 import 'package:tentura/features/home/ui/widget/home_rail_frame.dart';
 import 'package:tentura/ui/widget/auto_leading_with_fallback.dart';
 import 'package:tentura/consts.dart';
+import 'package:tentura/features/notification/ui/widget/notification_explain_sheet.dart';
 import 'package:tentura/features/notification/ui/widget/notification_permission_device_tile.dart';
 import 'package:tentura/features/notification/ui/bloc/fcm_cubit.dart';
 import 'package:tentura/features/notification/ui/bloc/fcm_state.dart';
@@ -68,13 +69,19 @@ class NotificationSettingsScreen extends StatelessWidget
                       BlocSelector<FcmCubit, FcmState, bool>(
                         bloc: push,
                         selector: (state) => state.pushEnabled,
-                        builder: (_, enabled) => Semantics(
+                        builder: (context, enabled) => Semantics(
                           identifier: 'privacy-push-notifications',
                           child: SwitchListTile(
                             title: Text(l10n.settingsPushChoice),
                             value: enabled,
-                            onChanged: (value) =>
-                                unawaited(push.setPushEnabled(value)),
+                            onChanged: (value) => unawaited(
+                              value &&
+                                      push.state.permissionStatus ==
+                                          NotificationPermissionStatus
+                                              .notDetermined
+                                  ? showNotificationExplainSheet(context, push)
+                                  : push.setPushEnabled(value),
+                            ),
                           ),
                         ),
                       ),

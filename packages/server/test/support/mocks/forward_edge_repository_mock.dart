@@ -49,7 +49,7 @@ class ForwardEdgeRepositoryMock implements ForwardEdgeRepositoryPort {
     String? context,
     String? parentEdgeId,
     Future<void> Function()? onAfterEdgesInserted,
-    bool Function(String recipientId)? sweepExemptFor,
+    bool Function(String recipientId)? authorInviteWarmFor,
   }) => Future.value(
     const ForwardBatchCreateResult(
       createdEdges: [],
@@ -147,4 +147,10 @@ class ForwardEdgeRepositoryMock implements ForwardEdgeRepositoryPort {
   @override
   Future<List<IgnoredContact>> claimIgnoredContacts({int limit = 200}) =>
       Future.value(const []);
+
+  @override
+  Future<bool> recordCantHelp({
+    required String beaconId,
+    required String recipientId,
+  }) => Future.value(true);
 }

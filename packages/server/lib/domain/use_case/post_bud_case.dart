@@ -194,7 +194,7 @@ class PostBudCase {
         batchId: generateId('X'),
         // The invite note is not copied into the edge note.
         noteForRecipient: (_) => '',
-        sweepExemptFor: (recipientId) => warm[recipientId] ?? false,
+        authorInviteWarmFor: (recipientId) => warm[recipientId] ?? false,
       );
       final edges = {
         for (final created in batch.createdEdges)

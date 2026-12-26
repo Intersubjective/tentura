@@ -1,24 +1,38 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:logging/logging.dart';
 
+import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/capability/ui/widget/network_person_card.dart';
+import 'package:tentura/features/constellation/domain/port/constellation_field_hide_port.dart';
+import 'package:tentura/features/constellation/domain/use_case/constellation_field_hide_case.dart';
 import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/presence_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
+import 'package:tentura/ui/effect/ui_effect.dart';
+import 'package:tentura/ui/effect/ui_effect_bus.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura_root/domain/enums.dart';
 
 import '../../support/add_to_tag_sheet_probe.dart';
 import '../../support/fake_people_tags_repository.dart';
 import '../../support/optional_gate_call.dart';
+import '../../support/phone_surface.dart';
 import '../../support/popup_menu_geometry.dart';
+import '../constellation/fixtures/constellation_case_builders.dart';
+import '../constellation/fixtures/constellation_reference_fixture.dart';
 
 const _viewer = Profile(id: 'U-viewer', displayName: 'Viewer');
-const _peer = Profile(id: 'U-peer', displayName: 'Peer Person');
+const _peer = Profile(
+  id: 'U-peer',
+  displayName: 'Peer Person',
+  myVote: 1,
+  subjectExplicitlyTrustsViewer: true,
+);
 
 class _FakeProfileCubit implements ProfileCubit {
   _FakeProfileCubit(Profile profile) : _state = ProfileState(profile: profile);
@@ -70,17 +84,20 @@ void main() {
     WidgetTester tester, {
     Profile profile = _peer,
     bool? peopleTagsEnabled,
+    Size surface = const Size(400, 800),
+    Locale locale = const Locale('en'),
+    UiEffectBus? effects,
   }) async {
-    final screenCubit = ScreenCubit.local();
+    final screenCubit = ScreenCubit.local(effects);
     addTearDown(screenCubit.close);
     await tester.pumpWidget(
       MaterialApp(
-        locale: const Locale('en'),
+        locale: locale,
         theme: TenturaTheme.light(),
         localizationsDelegates: L10n.localizationsDelegates,
         supportedLocales: L10n.supportedLocales,
         home: MediaQuery(
-          data: const MediaQueryData(size: Size(400, 800)),
+          data: MediaQueryData(size: surface),
           child: TenturaResponsiveScope(
             child: MultiBlocProvider(
               providers: [
@@ -180,10 +197,10 @@ void main() {
       testWidgets('a People card $label opens tagging at the pointer', (
         tester,
       ) async {
-        const surface = Size(800, 600);
+        const surface = Size(1440, 900);
         await tester.binding.setSurfaceSize(surface);
         addTearDown(() => tester.binding.setSurfaceSize(null));
-        await pumpCard(tester, peopleTagsEnabled: true);
+        await pumpCard(tester, peopleTagsEnabled: true, surface: surface);
 
         final bounds = tester.getRect(find.byType(NetworkPersonCard));
         final pointer = Offset(surface.width / 2 + 60, bounds.center.dy);
@@ -240,7 +257,112 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Add to tag…'), findsNothing);
     });
+
+    group('RU 375×667 row menu', () {
+      final l10n = lookupL10n(const Locale('ru'));
+      late _MenuHidePort port;
+      late UiEffectBus effects;
+
+      Future<void> pumpRow(WidgetTester tester) async {
+        await usePhoneSurface(tester);
+        port = _MenuHidePort();
+        effects = UiEffectBus();
+        GetIt.I
+          ..registerSingleton<Logger>(Logger('people-row-menu'))
+          ..registerSingleton<ConstellationFieldHideCase>(
+            buildTestFieldHideCase(
+              port,
+              constellationCaseForField(constellationReferenceField()),
+            ),
+          );
+        await pumpCard(
+          tester,
+          peopleTagsEnabled: true,
+          surface: kPhoneSurface,
+          locale: const Locale('ru'),
+          effects: effects,
+        );
+      }
+
+      Future<void> choose(WidgetTester tester, String label) async {
+        await tester.tap(overflowButton);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+      }
+
+      for (final way in [_OpenWay.overflowTap, _OpenWay.touchLongPress]) {
+        testWidgets('${way.name} lists all three entries in a sheet', (
+          tester,
+        ) async {
+          await pumpRow(tester);
+          await way.open(tester, overflowButton, find.text('Peer Person'));
+          expect(find.byType(TenturaSheetBody), findsOneWidget);
+          expect(openOverflowMenuLabels(tester), [
+            l10n.peopleTagsAddToTag,
+            l10n.profileSendRequestTo,
+            l10n.constellationHideFromField,
+          ]);
+          expect(tester.takeException(), isNull);
+        });
+      }
+
+      testWidgets('the Request entry opens the person-forward picker', (
+        tester,
+      ) async {
+        await pumpRow(tester);
+        final pushed = <String>[];
+        final sub = effects.effects.listen((effect) {
+          if (effect is NavigatePush) pushed.add(effect.path);
+        });
+        addTearDown(sub.cancel);
+        await choose(tester, l10n.profileSendRequestTo);
+        expect(pushed, ['$kPathForwardPerson/${_peer.id}']);
+      });
+
+      testWidgets('Hide hides the person and Undo shows them again', (
+        tester,
+      ) async {
+        await pumpRow(tester);
+        await choose(tester, l10n.constellationHideFromField);
+        expect(port.calls, ['hide 2 U-peer']);
+        expect(find.text(l10n.constellationHiddenFromFieldSnack), findsOne);
+
+        await tester.tap(find.text(l10n.peopleTagsUndo));
+        await tester.pumpAndSettle();
+        expect(port.calls, ['hide 2 U-peer', 'unhide 2 U-peer']);
+      });
+
+      testWidgets('a refused hide shows an error and offers no Undo', (
+        tester,
+      ) async {
+        await pumpRow(tester);
+        port.refuse = true;
+        await choose(tester, l10n.constellationHideFromField);
+        expect(find.text(l10n.errorGenericAction), findsOne);
+        expect(find.text(l10n.constellationHiddenFromFieldSnack), findsNothing);
+        expect(find.text(l10n.peopleTagsUndo), findsNothing);
+        expect(find.text('Peer Person'), findsOneWidget);
+      });
+    });
   });
+}
+
+final class _MenuHidePort extends Fake implements ConstellationFieldHidePort {
+  final calls = <String>[];
+  bool refuse = false;
+
+  @override
+  Future<void> hide({required int targetKind, required String targetId}) async {
+    if (refuse) throw StateError('refused');
+    calls.add('hide $targetKind $targetId');
+  }
+
+  @override
+  Future<void> unhide({
+    required int targetKind,
+    required String targetId,
+  }) async => calls.add('unhide $targetKind $targetId');
 }
 
 /// The three ways a person opens a Friends card's menu.

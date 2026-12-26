@@ -4,11 +4,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/forward/domain/entity/forward_candidate.dart';
+import 'package:tentura/features/forward/ui/bloc/forward_cubit.dart';
 import 'package:tentura/features/forward/ui/model/forward_recipient_row_host.dart';
 import 'package:tentura/features/forward/ui/widget/forward_bottom_composer.dart';
-import 'package:tentura/features/forward/ui/widget/forward_invite_bar.dart';
+import 'package:tentura/features/forward/ui/widget/forward_recipient_picker.dart';
 import 'package:tentura/features/forward/ui/widget/forward_recipient_row.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
@@ -17,6 +19,7 @@ import 'package:tentura/ui/widget/self_aware_profile_avatar.dart';
 
 import '../../support/min_interactive_hit.dart';
 import '../../support/phone_surface.dart';
+import '../../ui/effect/fake_ui_effect_port.dart';
 
 const _candidate = ForwardCandidate(
   profile: Profile(id: 'peer', displayName: 'Мария', rScore: 1, score: 10),
@@ -94,10 +97,6 @@ void main() {
         ForwardBottomComposer(
           selectedIds: const {'peer'},
           onForward: () {},
-          onToggleNoteExpanded: () {},
-          noteExpanded: false,
-          sharedNoteController: TextEditingController(),
-          onSharedNoteChanged: (_) {},
         ),
       );
       final send = find.byKey(TestIds.key(TestIds.forwardSubmit));
@@ -109,14 +108,26 @@ void main() {
   );
 
   testWidgets(
-    'RU phone: «Пригласить нового человека» invite action is 48 dp tall',
+    'RU phone: «Пригласить нового человека» invite row is 48 dp tall',
     (tester) async {
+      final cubit = ForwardCubit(
+        beaconId: 'b1',
+        debugSkipInitialLoad: true,
+        embedded: true,
+        effects: FakeUiEffectPort(),
+        debugInitialState: ForwardState(
+          beaconId: 'b1',
+          beacon: Beacon.empty.copyWith(id: 'b1', viewerCanForward: true),
+          candidates: const [_candidate],
+          candidatesLoad: const ForwardCandidatesReady(),
+        ),
+      );
+      addTearDown(cubit.close);
       await _pumpPhone(
         tester,
-        ForwardInviteBar(
-          hasSelection: false,
-          onInvite: () {},
-          onClearSelection: () {},
+        BlocProvider<ForwardCubit>.value(
+          value: cubit,
+          child: const ForwardRecipientPicker(beaconId: 'b1', embedded: true),
         ),
       );
       final invite = find.byKey(TestIds.key(TestIds.forwardInviteNewPerson));

@@ -24,6 +24,7 @@ import 'mcp_coverage_fixture.dart';
 import 'mcp_people_read_pg_fixture.dart';
 import 'mcp_pg_fixture.dart';
 import 'mcp_refusal_fixture.dart';
+import 'mcp_tool_error_fixture.dart';
 import 'mcp_transport_fixture.dart';
 
 const _share = 'tentura_request_share';
@@ -374,8 +375,7 @@ VALUES (@id, @author, 'Move a desk', @description, 0, 0, 1, now())
         jsonEncode(hidden).replaceAll(theirs, '<id>'),
         jsonEncode(absent).replaceAll(missing, '<id>'),
       );
-      final code =
-          (hidden['structuredContent']! as JsonObject)['code']! as String;
+      final code = toolErrorDetails(hidden)['code']! as String;
       expect(documentedReasonCodes(readInventory()), contains(code));
       final names = await fixture().oauth.query(
         'SELECT display_name FROM public.phantom WHERE id = @id',
@@ -693,8 +693,7 @@ WHERE id = @grant::uuid
         jsonEncode(hiddenResult).replaceAll(hidden, '<id>'),
         jsonEncode(missingResult).replaceAll(missing, '<id>'),
       );
-      final code =
-          (hiddenResult['structuredContent']! as JsonObject)['code']! as String;
+      final code = toolErrorDetails(hiddenResult)['code']! as String;
       expect(documentedReasonCodes(readInventory()), contains(code));
     });
 

@@ -2,55 +2,46 @@ import 'dart:async';
 
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
-import 'package:logging/logging.dart';
-import 'package:tentura_root/domain/entity/beacon_status.dart';
+import 'package:flutter/rendering.dart';
 
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/beacon_kind.dart';
-import 'package:tentura/domain/port/capability_repository_port.dart';
+import 'package:tentura/domain/util/availability_presets.dart';
 import 'package:tentura/features/beacon_create/ui/bloc/beacon_create_cubit.dart';
 import 'package:tentura/features/context/ui/bloc/context_cubit.dart';
-import 'package:tentura/features/constellation/domain/port/constellation_repository_port.dart';
-import 'package:tentura/features/capability/ui/widget/capability_chip_set.dart';
 import 'package:tentura/features/forward/domain/entity/forward_candidate.dart';
 import 'package:tentura/features/forward/domain/entity/forward_reach.dart';
 import 'package:tentura/features/forward/domain/invite_new_person_enabled.dart';
-import 'package:tentura/features/forward/domain/forward_draft_policy.dart';
 import 'package:tentura/features/forward/domain/forward_target_profile.dart';
 import 'package:tentura/features/forward_candidate_context/ui/widget/forward_candidate_context_sheet.dart';
 import 'package:tentura/features/invitation/ui/bloc/invitation_cubit.dart';
-import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.dart';
-import 'package:tentura/features/phantoms/ui/widget/phantom_invite_presentation.dart';
+import 'package:tentura/features/people_tags/ui/widget/people_tag_filter_menu.dart';
+import 'package:tentura/features/people_tags/ui/widget/people_tag_filter_options.dart';
+import 'package:tentura/features/phantoms/ui/widget/phantom_context_sheet.dart';
 import 'package:tentura/features/post_view/ui/post_remaining_label.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
+import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/navigation/app_navigator.dart';
-import 'package:tentura/ui/util/ui_utils.dart';
-import 'package:tentura/ui/widget/help_tag_visibility_notice.dart';
+import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/widget/screen_load_error_panel.dart';
-import 'package:tentura/ui/widget/tentura_info_hint_button.dart';
-import 'package:tentura/ui/widget/unfocus_sheet_body.dart';
 
 import '../bloc/forward_cubit.dart';
 import 'beacon_invite_flow.dart';
-import 'compact_beacon_context_strip.dart';
 import 'forward_attribution_dialog.dart';
-import 'forward_band_strip.dart';
 import 'forward_bottom_composer.dart';
+import 'forward_handover_links_sheet.dart';
 import 'forward_input_decoration.dart';
-import 'forward_invite_bar.dart';
 import '../model/forward_recipient_row_host.dart';
 import 'forward_recipient_picker_entry.dart';
+import 'forward_recipient_row.dart';
 import 'forward_recipient_wider_expander.dart';
 import 'forward_pinned_tab_bar_delegate.dart';
-import 'forward_scope_links.dart';
+import 'forward_send_form.dart';
 import 'forward_tag_picker.dart';
-import 'forward_beacon_subtitle.dart';
 import 'lineage_forward_section.dart';
-
-final _logger = Logger('ForwardRecipientPicker');
 
 /// Shared recipient picker body for the forward route and beacon-create tab.
 class ForwardRecipientPicker extends StatefulWidget {
@@ -64,7 +55,8 @@ class ForwardRecipientPicker extends StatefulWidget {
     this.isLive = false,
     this.sendLabel,
     this.recipientNoteHint,
-    this.promptUncoveredNotes = true,
+    this.sendFormTitle,
+    this.opensSendForm = true,
     this.copyProfile,
     this.debugOnRowBuild,
     this.header,
@@ -74,7 +66,7 @@ class ForwardRecipientPicker extends StatefulWidget {
 
   final String beaconId;
 
-  /// When true, omits route chrome (close/search top bar).
+  /// When true, omits route chrome (the top bar).
   ///
   /// Bottom send uses [onSendPressed] when provided (beacon-create tab).
   final bool embedded;
@@ -96,19 +88,22 @@ class ForwardRecipientPicker extends StatefulWidget {
   /// Create-session flag: the draft was made live in this screen.
   final bool isLive;
 
-  /// Send button label for the selected count (also on the shared-note
-  /// sheet); defaults to «Forward to …».
+  /// Send button label for the selected count, here and in the send form;
+  /// defaults to «Forward (N)».
   final String Function(int count)? sendLabel;
 
   /// Hint of the per-person note under a picked recipient; defaults to
   /// «Note for {name}». The author's new-Request step sets it.
   final String? recipientNoteHint;
 
-  /// Whether send first offers a note for recipients who have none. Off for a
-  /// new Post: its text already is the message.
-  final bool promptUncoveredNotes;
+  /// Title of the send form; defaults to «Forward to … people».
+  final String Function(int count)? sendFormTitle;
 
-  /// Whether the copy (title, tab hints) speaks of a request or a post;
+  /// Whether send first opens the form with the notes. Off for a new Post:
+  /// its text already is the message.
+  final bool opensSendForm;
+
+  /// Whether the copy (title, invite row) speaks of a request or a post;
   /// defaults to [ForwardState.profile]. The Post composer sets it, as its
   /// draft is not a loaded beacon.
   final ForwardTargetProfile? copyProfile;
@@ -120,6 +115,7 @@ class ForwardRecipientPicker extends StatefulWidget {
   /// Optional block above the search field and recipient list (Post composer).
   final Widget? header;
 
+  /// Lets the send form offer the pre-approval checkbox to the author.
   final bool showPreapproval;
 
   /// «Your connections» header (#440).
@@ -137,12 +133,30 @@ class ForwardRecipientPicker extends StatefulWidget {
   /// «New» mutual-trust-this-week header (#894).
   static const newSectionKey = Key('ForwardRecipientPicker.newSection');
 
+  /// Search results by where they matched.
+  static const byNameSectionKey = Key('ForwardRecipientPicker.byNameSection');
+  static const canHelpSectionKey = Key('ForwardRecipientPicker.canHelpSection');
+
+  /// «Already in the chain»: opens only the people in it.
+  static const chainRowKey = Key('ForwardRecipientPicker.chainRow');
+
+  /// The invite in the header once the invite row has scrolled away.
+  static const inviteIconKey = Key('ForwardRecipientPicker.inviteIcon');
+
+  /// The bar shown while tags or the chain narrow the list.
+  static const filterBarKey = Key('ForwardRecipientPicker.filterBar');
+  static const selectAllKey = Key('ForwardRecipientPicker.selectAll');
+
+  /// Where the send form sits beside the list on a wide window.
+  static const sidePaneKey = Key('ForwardRecipientPicker.sidePane');
+  static const showPathKey = Key('ForwardRecipientPicker.showPath');
+  static const closeFilterKey = Key('ForwardRecipientPicker.closeFilter');
+
   @override
   State<ForwardRecipientPicker> createState() => _ForwardRecipientPickerState();
 }
 
 class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
-  final _sharedNoteController = TextEditingController();
   final _recipientNoteControllers = <String, TextEditingController>{};
   InvitationCubit? _invitation;
 
@@ -153,17 +167,14 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
   final _editNoteController = TextEditingController();
   final _scrollController = ScrollController();
 
-  bool _noteExpanded = false;
-
-  /// In-place recipient search (#453): the header turns into a search field
-  /// and the list below filters, so the footer Forward button stays visible.
-  bool _searchActive = false;
   final _searchController = TextEditingController();
   var _searchQuery = '';
   bool _widerNetworkExpanded = false;
   bool _inviteFlowActive = false;
   bool _hitTestReady = false;
   final _expandedPersonalNoteRecipientId = ValueNotifier<String?>(null);
+  final _inviteRowKey = GlobalKey();
+  final _inviteRowHidden = ValueNotifier(false);
 
   void _collapseExpandedPersonalNote() {
     if (_expandedPersonalNoteRecipientId.value != null) {
@@ -174,23 +185,22 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
   @override
   void initState() {
     super.initState();
+    _scrollController.addListener(_updateInviteRowHidden);
     _syncRecipientNoteControllers(context.read<ForwardCubit>().state);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) setState(() => _hitTestReady = true);
     });
   }
 
-  void _closeSearch() {
-    _searchController.clear();
-    setState(() {
-      _searchQuery = '';
-      _searchActive = false;
-    });
-  }
-
-  void _finishEmbeddedSearch() {
-    FocusManager.instance.primaryFocus?.unfocus();
-    _searchController.clear();
+  void _updateInviteRowHidden() {
+    final row = _inviteRowKey.currentContext?.findRenderObject();
+    if (row is! RenderBox || !row.hasSize) {
+      _inviteRowHidden.value = false;
+      return;
+    }
+    // Where the row would sit right below the pinned search field.
+    final top = RenderAbstractViewport.of(row).getOffsetToReveal(row, 0).offset;
+    _inviteRowHidden.value = _scrollController.offset >= top + row.size.height;
   }
 
   /// Keeps [candidates] in their order, dropping those that do not match
@@ -207,23 +217,236 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
     return candidates.where((c) => matchIds.contains(c.id)).toList();
   }
 
-  Widget _buildSearchField({required L10n l10n, bool autofocus = true}) =>
-      TenturaSearchField(
-        hintText: l10n.forwardOverlaySearchHint,
-        controller: _searchController,
-        autofocus: autofocus,
-        onChanged: (query) => setState(() => _searchQuery = query),
-      );
+  /// Search and, on a phone with tags, the «Tags» menu beside it.
+  Widget _buildSearchRow({
+    required L10n l10n,
+    required ForwardCubit cubit,
+    required ForwardState state,
+    required List<PeopleTagFilterOption> tags,
+    required ValueChanged<PeopleTagFilterOption> onToggleTag,
+    required VoidCallback? onInvite,
+  }) {
+    final tt = context.tt;
+    return Row(
+      children: [
+        Expanded(
+          child: TenturaSearchField(
+            hintText: l10n.forwardOverlaySearchHint,
+            controller: _searchController,
+            onChanged: (query) => setState(() => _searchQuery = query),
+          ),
+        ),
+        if (tags.isNotEmpty && context.windowClass == WindowClass.compact) ...[
+          SizedBox(width: tt.rowGap),
+          SizedBox(
+            height: tt.searchBarHeight,
+            child: PeopleTagFilterMenu(
+              options: tags,
+              activeIds: state.tagFilter.keys.toSet(),
+              onToggle: onToggleTag,
+              onClear: cubit.clearTagFilter,
+            ),
+          ),
+        ],
+        // A host without a top bar keeps the invite here.
+        if (widget.embedded) ?_inviteIcon(l10n, onInvite),
+      ],
+    );
+  }
 
-  Widget _buildTopBarSearchField(L10n l10n) {
-    // Mounted only while searching: Android/system back closes the search,
-    // as the header back arrow does, instead of leaving Forward (#453).
-    return PopScope(
-      canPop: false,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _closeSearch();
-      },
-      child: _buildSearchField(l10n: l10n),
+  Widget? _inviteIcon(L10n l10n, VoidCallback? onInvite) => onInvite == null
+      ? null
+      : ValueListenableBuilder(
+          valueListenable: _inviteRowHidden,
+          builder: (_, hidden, _) => hidden
+              ? IconButton(
+                  key: ForwardRecipientPicker.inviteIconKey,
+                  tooltip: l10n.forwardInviteNewPerson,
+                  icon: const Icon(Icons.person_add_alt_1_outlined),
+                  onPressed: onInvite,
+                )
+              : const SizedBox.shrink(),
+        );
+
+  /// Always the first row. Names the person when the search found no one.
+  Widget _buildInviteRow({
+    required L10n l10n,
+    required ForwardState state,
+    required String missingName,
+    required VoidCallback onInvite,
+  }) {
+    final tt = context.tt;
+    return Column(
+      key: _inviteRowKey,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          identifier: TestIds.forwardInviteNewPerson,
+          child: TenturaListRow(
+            key: TestIds.key(TestIds.forwardInviteNewPerson),
+            minHeight: ForwardRecipientRow.minHeight,
+            verticalPadding: tt.tightGap,
+            onTap: onInvite,
+            leading: SizedBox.square(
+              dimension: kMinInteractiveDimension,
+              child: Icon(
+                Icons.person_add_alt_1_outlined,
+                size: tt.iconSize,
+                color: tt.info,
+              ),
+            ),
+            title: Text(
+              missingName.isEmpty
+                  ? l10n.forwardInviteNewPerson
+                  : l10n.forwardInviteNamed(missingName),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TenturaText.titleSmall(tt.info),
+            ),
+            subtitle: Text(
+              _isPost(state)
+                  ? l10n.forwardInviteNewPersonHintPost
+                  : l10n.forwardInviteNewPersonHint,
+              style: TenturaText.bodySmall(tt.textMuted),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildChainRow(L10n l10n, ForwardCubit cubit, ForwardState state) {
+    final tt = context.tt;
+    final chain = state.chainRecipients;
+    return TenturaListRow(
+      key: ForwardRecipientPicker.chainRowKey,
+      minHeight: ForwardRecipientRow.minHeight,
+      verticalPadding: tt.tightGap,
+      onTap: () => cubit.showChain(show: true),
+      leading: SizedBox.square(
+        dimension: kMinInteractiveDimension,
+        child: Center(
+          child: TenturaBadgeDisc(icon: Icons.arrow_forward, color: tt.info),
+        ),
+      ),
+      title: Text.rich(
+        TextSpan(
+          text: l10n.forwardChainRow,
+          style: TenturaText.titleSmall(tt.text),
+          children: [
+            TextSpan(
+              text: ' ${chain.length}',
+              style: TenturaText.titleSmall(tt.textMuted),
+            ),
+          ],
+        ),
+      ),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ExcludeSemantics(
+            child: TenturaAvatarStack(
+              profiles: [for (final c in chain) c.profile],
+              overflowCount: 0,
+            ),
+          ),
+          SizedBox(width: tt.tightGap),
+          Icon(Icons.chevron_right, size: tt.iconSize, color: tt.textMuted),
+        ],
+      ),
+    );
+  }
+
+  /// What narrows the list, how many people that leaves, and «Select all».
+  Widget _buildFilterBar({
+    required L10n l10n,
+    required ForwardCubit cubit,
+    required ForwardState state,
+    required List<PeopleTagFilterOption> tags,
+    required int count,
+  }) {
+    final selectable = state.selectableFromTagFilter(
+      availabilityTodayUtc(() => cubit.now),
+    );
+    final leavesOutChain = state.tagFilteredRecipients.any(
+      (c) => c.canForwardTo && !c.isUnseen,
+    );
+    final tt = context.tt;
+    // Not a section header: its label cannot give way to the actions.
+    return TenturaListRow(
+      key: ForwardRecipientPicker.filterBarKey,
+      title: Semantics(
+        header: true,
+        child: state.showsChain
+            ? Text.rich(
+                TextSpan(
+                  text: l10n.forwardInChain,
+                  style: TenturaText.titleSmall(tt.text),
+                  children: [
+                    TextSpan(
+                      text: ' $count',
+                      style: TenturaText.titleSmall(tt.textMuted),
+                    ),
+                  ],
+                ),
+              )
+            : LayoutBuilder(
+                builder: (context, constraints) => Wrap(
+                  spacing: tt.iconTextGap,
+                  runSpacing: tt.tightGap,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    for (final tag in tags)
+                      if (state.tagFilter.containsKey(tag.id))
+                        PeopleTagFilterChip(
+                          option: tag,
+                          maxWidth: constraints.maxWidth,
+                        ),
+                    Text(
+                      '$count',
+                      style: TenturaText.titleSmall(tt.textMuted),
+                    ),
+                  ],
+                ),
+              ),
+      ),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (state.showsChain)
+            Flexible(
+              child: TextButton(
+                key: ForwardRecipientPicker.showPathKey,
+                onPressed: () =>
+                    context.read<ScreenCubit>().showForwardsGraphFor(
+                      state.beaconId,
+                      kind: _isPost(state) ? BeaconKind.post : null,
+                    ),
+                child: Text(l10n.forwardShowPath),
+              ),
+            ),
+          if (selectable.isNotEmpty)
+            Flexible(
+              child: TextButton(
+                key: ForwardRecipientPicker.selectAllKey,
+                onPressed: cubit.selectAllFromTagFilter,
+                child: Text(
+                  leavesOutChain
+                      ? l10n.forwardSelectNewCount(selectable.length)
+                      : l10n.forwardSelectAllCount(selectable.length),
+                ),
+              ),
+            ),
+          IconButton(
+            key: ForwardRecipientPicker.closeFilterKey,
+            tooltip: l10n.forwardCloseFilter,
+            icon: const Icon(Icons.close),
+            onPressed: state.showsChain
+                ? () => cubit.showChain(show: false)
+                : cubit.clearTagFilter,
+          ),
+        ],
+      ),
     );
   }
 
@@ -249,12 +472,6 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
         existing.text = noteText;
       }
     }
-
-    if (draftCleared) {
-      _sharedNoteController.text = '';
-    } else if (_sharedNoteController.text != state.note && !_noteExpanded) {
-      _sharedNoteController.text = state.note;
-    }
   }
 
   void _toggle(ForwardCubit cubit, String userId) {
@@ -272,83 +489,50 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
     }
   }
 
-  bool _forwardEdgeActionsEnabled(ForwardCandidate candidate) {
-    return candidate.forwardEdgeId != null &&
-        forwardEdgeIsCancellable(
-          recipientReadAt: candidate.recipientReadAt,
-          hasOnwardChild: candidate.hasOnwardChild,
-          recipientHasActiveHelpOffer: candidate.recipientHasActiveHelpOffer,
-          recipientDeclined: candidate.recipientDeclined,
-        );
-  }
-
+  /// What the send button does. Post composer hosts send at once
+  /// ([ForwardRecipientPicker.opensSendForm]).
   Future<void> _handleForwardPressed(BuildContext context) async {
-    final cubit = context.read<ForwardCubit>();
-    final uncovered = uncoveredRecipientIds(
-      selectedIds: cubit.state.selectedIds,
-      perRecipientNotes: cubit.state.perRecipientNotes,
-    );
-    if (widget.promptUncoveredNotes &&
-        uncovered.isNotEmpty &&
-        cubit.state.selectedIds.length == 1) {
-      // With one person a «shared» note is just the personal note they
-      // already left empty inline, so do not ask a second time (#669).
-    } else if (widget.promptUncoveredNotes && uncovered.isNotEmpty) {
-      final sent = await _showUncoveredRecipientsSheet(
+    if (widget.opensSendForm) {
+      final cubit = context.read<ForwardCubit>();
+      final profile = _profile(cubit.state);
+      final send = await showForwardSendForm(
         context: context,
         cubit: cubit,
-        uncoveredIds: uncovered,
+        profile: profile,
+        showPreapproval: widget.showPreapproval,
+        showVisibility: _showsVisibility(profile),
+        noteHint: widget.recipientNoteHint,
+        title: _sendFormTitle(context),
+        sendLabel: _sendLabel(context),
       );
-      if (!sent || !context.mounted) return;
+      if (!send || !context.mounted) return;
     }
-    if (widget.onSendPressed != null) {
-      widget.onSendPressed!();
+    await _send(context);
+  }
+
+  Future<void> _send(BuildContext context) async {
+    if (widget.onSendPressed case final send?) {
+      send();
     } else {
       await _submitForward(context);
     }
   }
 
-  Future<bool> _showUncoveredRecipientsSheet({
-    required BuildContext context,
-    required ForwardCubit cubit,
-    required Set<String> uncoveredIds,
-  }) async {
-    final names = <String>[];
-    for (final id in uncoveredIds) {
-      ForwardCandidate? match;
-      for (final c in [
-        ...cubit.state.candidates,
-        ...cubit.state.lineageSuggestions,
-      ]) {
-        if (c.id == id) {
-          match = c;
-          break;
-        }
-      }
-      names.add(match?.displayName ?? id);
-    }
+  bool _showsVisibility(ForwardTargetProfile profile) =>
+      !widget.embedded && profile == ForwardTargetProfile.request;
 
-    final result = await showTenturaAdaptiveSheet<_UncoveredSheetResult>(
-      context: context,
-      useRootNavigator: true,
-      builder: (ctx) => _UncoveredRecipientsSheet(
-        recipientNames: names,
-        selectedCount: cubit.state.selectedIds.length,
-        sendLabel: widget.sendLabel,
-        initialSharedNote: cubit.state.note,
-        onForward: (sharedNote) {
-          cubit.setNote(sharedNote);
-        },
-      ),
-    );
-    return result == _UncoveredSheetResult.sent;
-  }
+  String Function(int count) _sendLabel(BuildContext context) =>
+      widget.sendLabel ?? L10n.of(context)!.forwardToCount;
+
+  String Function(int count) _sendFormTitle(BuildContext context) =>
+      widget.sendFormTitle ?? L10n.of(context)!.forwardSendFormTitle;
 
   Future<void> _submitForward(BuildContext context) async {
     final cubit = context.read<ForwardCubit>();
     List<String>? attributionParentEdgeIds;
     if (_profile(cubit.state).showsAttribution &&
-        !cubit.state.hasMyOutgoingForward) {
+        !cubit.state.hasMyOutgoingForward &&
+        cubit.state.selectedRecipients.any((c) => !c.isPlaceholder)) {
       try {
         final sources = await cubit.fetchInboundSources();
         if (!context.mounted) return;
@@ -369,11 +553,11 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
   @override
   void dispose() {
     _expandedPersonalNoteRecipientId.dispose();
+    _inviteRowHidden.dispose();
     for (final c in _recipientNoteControllers.values) {
       c.dispose();
     }
     _recipientNoteControllers.clear();
-    _sharedNoteController.dispose();
     _editNoteController.dispose();
     _scrollController.dispose();
     _searchController.dispose();
@@ -381,103 +565,10 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
     super.dispose();
   }
 
-  Future<void> _editReasons(
-    BuildContext context,
-    ForwardCubit cubit,
-    String recipientId,
-    List<String> currentSlugs,
-  ) async {
-    final l10n = L10n.of(context)!;
-    final baseline = Set<String>.from(currentSlugs);
-    var selected = Set<String>.from(currentSlugs);
-
-    var existingSlugs = <String>{};
-    try {
-      final cues = await GetIt.I<CapabilityRepositoryPort>().fetchCues(
-        recipientId,
-      );
-      existingSlugs = cues.viewerVisible.map((c) => c.slug).toSet();
-    } catch (e, st) {
-      _logger.warning('fetchCues failed', e, st);
-    }
-
-    if (!context.mounted) return;
-
-    await showTenturaAdaptiveSheet<void>(
-      context: context,
-      showDragHandle: false,
-      builder: (_) => UnfocusSheetBody(
-        child: StatefulBuilder(
-          builder: (ctx, setModalState) {
-            final modalTt = ctx.tt;
-            final isDirty =
-                selected.length != baseline.length ||
-                !selected.containsAll(baseline);
-            return TenturaSheetDismissGuard(
-              isDirty: isDirty,
-              child: DraggableScrollableSheet(
-                expand: false,
-                initialChildSize: 0.7,
-                minChildSize: 0.4,
-                maxChildSize: 0.95,
-                builder: (_, scrollController) => Column(
-                  children: [
-                    Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        modalTt.screenHPadding,
-                        modalTt.screenHPadding,
-                        modalTt.screenHPadding,
-                        modalTt.rowGap,
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              l10n.forwardReasonPrompt,
-                              style: TenturaText.title(modalTt.text),
-                            ),
-                          ),
-                          FilledButton(
-                            onPressed: () {
-                              cubit.setRecipientReasons(
-                                recipientId,
-                                selected.toList(),
-                              );
-                              Navigator.of(ctx).pop();
-                            },
-                            child: Text(l10n.buttonSave),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Expanded(
-                      child: ListView(
-                        controller: scrollController,
-                        padding: EdgeInsets.only(
-                          left: modalTt.screenHPadding,
-                          right: modalTt.screenHPadding,
-                          bottom: modalTt.sectionGap,
-                        ),
-                        children: [
-                          CapabilityChipSet(
-                            selectedSlugs: selected,
-                            automaticSlugs: existingSlugs,
-                            onChanged: (s) => setModalState(() => selected = s),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        ),
-      ),
-    );
-  }
-
-  Future<void> _inviteNewPerson(BuildContext context) async {
+  Future<void> _inviteNewPerson(
+    BuildContext context, {
+    String name = '',
+  }) async {
     if (_inviteFlowActive) return;
 
     if (_needsMakeLiveBeforeInvite(context)) {
@@ -509,66 +600,12 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
         invitations: _invitationCubit,
         beaconId: widget.beaconId,
         isPost: _isPost(context.read<ForwardCubit>().state),
+        addresseeName: name,
       );
     } finally {
       _inviteFlowActive = false;
     }
   }
-
-  Future<void> _pickPlaceholder(BuildContext context) async {
-    if (_inviteFlowActive) return;
-    final state = context.read<ForwardCubit>().state;
-    final ownerId = context.read<ProfileCubit>().state.profile.id;
-    if (ownerId.isEmpty) return;
-    _inviteFlowActive = true;
-    try {
-      final field = await GetIt.I<ConstellationRepositoryPort>().fetch();
-      if (!context.mounted) return;
-      final l10n = L10n.of(context)!;
-      var note = state.note;
-      final picked = await pickPlaceholderForwardItem(
-        context,
-        title: l10n.forwardPickMyPlaceholders,
-        empty: l10n.forwardNoPlaceholders,
-        items: [
-          for (final person in field.phantoms)
-            if (person.ownerId == ownerId)
-              (id: person.id, name: person.displayName),
-        ],
-        input: TextFormField(
-          initialValue: note,
-          decoration: InputDecoration(labelText: l10n.forwardSharedNoteHint),
-          onChanged: (value) => note = value,
-        ),
-      );
-      if (picked == null || !context.mounted) return;
-      await sharePlaceholderRequest(
-        context,
-        phantomId: picked,
-        beaconId: state.beaconId,
-        note: note.trim(),
-      );
-    } on Exception catch (error, stackTrace) {
-      if (context.mounted) {
-        showSnackBar(
-          context,
-          isError: true,
-          text: L10n.of(context)!.errorGenericAction,
-          error: error,
-          stackTrace: stackTrace,
-        );
-      }
-    } finally {
-      _inviteFlowActive = false;
-    }
-  }
-
-  bool _canPickPlaceholder(BuildContext context, ForwardState state) =>
-      kPhantomsEnabled &&
-      state.beacon?.isRequest == true &&
-      !_needsMakeLiveBeforeInvite(context) &&
-      GetIt.I.isRegistered<ConstellationRepositoryPort>() &&
-      GetIt.I.isRegistered<PhantomRepositoryPort>();
 
   /// Whether the copy speaks of a Post (#501): the host's `copyProfile`
   /// wins, as a new Post's draft is not a loaded beacon.
@@ -618,52 +655,27 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
     );
   }
 
-  /// The empty-state invite may leave for People › Invitations only from the
-  /// standalone forward route: inside a create flow that would abandon the
-  /// draft.
-  bool _canInviteFromEmptyState(BuildContext context, ForwardState state) =>
-      _inviteEnabled(context, state) || !widget.embedded;
-
-  /// Empty-state invite: a draft-tied invite where the picker may mint one,
-  /// otherwise the People › Invitations tab.
-  Future<void> _inviteFromEmptyState(
+  /// What the invite row does; null where no one can be invited to this
+  /// Request or Post, so there is no row.
+  VoidCallback? _inviteAction(
     BuildContext context,
-    ForwardState state,
-  ) async {
-    if (_inviteEnabled(context, state)) {
-      await _inviteNewPerson(context);
-    } else {
-      await GetIt.I<AppNavigator>().openInvitations();
-    }
-  }
+    ForwardState state, {
+    String name = '',
+  }) => _inviteEnabled(context, state)
+      ? () => unawaited(_inviteNewPerson(context, name: name))
+      : null;
 
-  String _lifecycleLabel(L10n l10n, Beacon beacon) {
+  /// The title, and how long a Post still lives.
+  String _subtitle(L10n l10n, Beacon beacon) {
     final expiresAt = beacon.expiresAt;
-    if (beacon.kind == BeaconKind.post && expiresAt != null) {
-      return postRemainingLabel(
-        l10n,
-        expiresAt.difference(context.read<ForwardCubit>().now),
-      );
-    }
-    return switch (beacon.status) {
-      BeaconStatus.open => l10n.beaconLifecycleOpen,
-      BeaconStatus.needsMoreHelp => l10n.coordinationMoreHelpNeeded,
-      BeaconStatus.enoughHelp => l10n.coordinationEnoughHelp,
-      BeaconStatus.cancelled => l10n.beaconLifecycleCancelled,
-      BeaconStatus.closed => l10n.beaconLifecycleClosed,
-      BeaconStatus.deleted => l10n.beaconLifecycleDeleted,
-      BeaconStatus.draft => l10n.beaconLifecycleDraft,
-      BeaconStatus.reviewOpen => l10n.beaconLifecycleReviewOpen,
-    };
-  }
-
-  void _toggleNote() {
-    setState(() {
-      _noteExpanded = !_noteExpanded;
-      if (_noteExpanded) {
-        _sharedNoteController.text = context.read<ForwardCubit>().state.note;
-      }
-    });
+    return [
+      if (beacon.title.isNotEmpty) beacon.title,
+      if (beacon.kind == BeaconKind.post && expiresAt != null)
+        postRemainingLabel(
+          l10n,
+          expiresAt.difference(context.read<ForwardCubit>().now),
+        ),
+    ].join(' · ');
   }
 
   @override
@@ -678,17 +690,11 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
         listeners: [
           BlocListener<ForwardCubit, ForwardState>(
             listenWhen: (prev, next) =>
-                prev.note != next.note &&
-                next.lineageSuggestions.isNotEmpty &&
-                next.note.trim().isNotEmpty,
-            listener: (context, state) {
-              if (_sharedNoteController.text != state.note && !_noteExpanded) {
-                _sharedNoteController.text = state.note;
-              }
-              if (!_noteExpanded) {
-                setState(() => _noteExpanded = true);
-              }
-            },
+                prev.handoverLinks != next.handoverLinks &&
+                next.handoverLinks.isNotEmpty,
+            listener: (context, state) => unawaited(
+              showForwardHandoverLinks(context, state.handoverLinks),
+            ),
           ),
           BlocListener<ForwardCubit, ForwardState>(
             listenWhen: (prev, next) =>
@@ -700,7 +706,9 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
             },
           ),
           BlocListener<ForwardCubit, ForwardState>(
-            listenWhen: (prev, next) => prev.activeFilter != next.activeFilter,
+            listenWhen: (prev, next) =>
+                prev.showsChain != next.showsChain ||
+                prev.tagFilter != next.tagFilter,
             listener: (context, state) {
               if (_scrollController.hasClients) {
                 _scrollController.jumpTo(0);
@@ -717,18 +725,13 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
               prev.candidatesLoad != next.candidatesLoad ||
               prev.candidates != next.candidates ||
               prev.lineageSuggestions != next.lineageSuggestions ||
-              prev.activeFilter != next.activeFilter ||
+              prev.showsChain != next.showsChain ||
               prev.beacon != next.beacon ||
-              prev.band != next.band ||
               prev.status != next.status ||
               prev.viewerIsAuthor != next.viewerIsAuthor ||
               prev.preapprove != next.preapprove ||
               prev.targetProfile != next.targetProfile ||
-              prev.tagMembers != next.tagMembers ||
-              !const DeepCollectionEquality().equals(
-                prev.addedByTag,
-                next.addedByTag,
-              ) ||
+              prev.tagFilter != next.tagFilter ||
               prev.editingRecipientId != next.editingRecipientId,
           builder: (_, state) {
             switch (state.candidatesLoad) {
@@ -751,504 +754,375 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
             }
 
             final beacon = state.beacon;
-            final searchQuery = (widget.embedded || _searchActive)
-                ? _searchQuery
-                : '';
-            final isFiltering = searchQuery.trim().isNotEmpty;
-            final shownIds = state.visibleRecipients.map((c) => c.id).toSet();
-            final tagMemberIds = {
-              for (final ids in state.tagMembers.values) ...ids,
-            };
-            // Members of a tapped tag who cannot be picked stay listed, with
-            // their usual reason label.
-            final visible = _filterInPlace(
-              [
-                ...state.visibleRecipients,
-                for (final c in state.candidates)
-                  if (tagMemberIds.contains(c.id) && !shownIds.contains(c.id))
-                    c,
-              ],
-              searchQuery,
-            );
+            final query = _searchQuery.trim();
             final profile = _profile(state);
-            final showLineageBlock =
-                profile.showsLineage &&
-                state.activeFilter != ForwardFilter.alreadyInvolved;
-            final lineage = showLineageBlock
-                ? _filterInPlace(state.lineageSuggestions, searchQuery)
-                : const <ForwardCandidate>[];
-            final showBandBlock =
-                !isFiltering &&
-                profile.showsBand &&
-                state.activeFilter != ForwardFilter.alreadyInvolved &&
-                state.band.isNotEmpty;
-            final counts = state.scopeCountsForSearch(searchQuery);
-            final compactEmbedded =
-                widget.embedded && context.windowClass == WindowClass.compact;
-            final embeddedSearchPadding = compactEmbedded
-                ? tt.tightGap
-                : tt.rowGap;
-            final showNewMutualHeader = _showsGroupedNewMutualHeader(
+            final isNarrowed = state.hasTagFilter || state.showsChain;
+            final slots = _planSlots(
               state: state,
-              visible: visible,
-              isFiltering: isFiltering,
+              query: query,
               now: cubit.now,
+              l10n: l10n,
             );
-            // The band above lists people too (they are left out of
-            // [visible]), so an empty list under a shown band is not an
-            // empty picker (#252).
-            final listIsEmpty =
-                state.activeFilter == ForwardFilter.alreadyInvolved
-                ? visible.isEmpty
-                : visible.isEmpty && lineage.isEmpty && !showBandBlock;
-
-            final showGenuineEmptyMessage =
-                state.candidatesLoad is ForwardCandidatesEmpty && listIsEmpty;
+            final noOneListed = slots.isEmpty;
+            // No one at all to send to: only the invite and what will be here.
+            final noConnections = noOneListed && query.isEmpty && !isNarrowed;
+            final onInvite = _inviteAction(
+              context,
+              state,
+              name: noOneListed ? query : '',
+            );
+            final compact = context.windowClass == WindowClass.compact;
+            // The field's label floats over its top edge while it is in use.
+            final searchPadding = compact || context.shortViewportHeight
+                ? tt.iconTextGap
+                : tt.rowGap;
 
             final actionLoading =
                 widget.externalActionLoading ||
                 (state.isLoading && state.candidates.isNotEmpty);
 
-            final topBarLeading = _searchActive
-                ? IconButton(
-                    padding: EdgeInsets.zero,
-                    constraints: BoxConstraints(
-                      minWidth: tt.buttonHeight,
-                      minHeight: tt.buttonHeight,
+            final topBarLeading = IconButton(
+              padding: EdgeInsets.zero,
+              constraints: BoxConstraints(
+                minWidth: tt.buttonHeight,
+                minHeight: tt.buttonHeight,
+              ),
+              icon: Icon(Icons.close, size: tt.iconSize),
+              tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+              onPressed: () {
+                final router = context.router;
+                if (router.canPop()) {
+                  unawaited(router.maybePop());
+                } else if (widget.beaconId.isNotEmpty) {
+                  unawaited(
+                    GetIt.I<AppNavigator>().navigateToBeacon(
+                      widget.beaconId,
+                      entry: kBeaconEntryForward,
                     ),
-                    icon: Icon(Icons.arrow_back, size: tt.iconSize),
-                    tooltip: MaterialLocalizations.of(
-                      context,
-                    ).backButtonTooltip,
-                    onPressed: _closeSearch,
-                  )
-                : IconButton(
-                    padding: EdgeInsets.zero,
-                    constraints: BoxConstraints(
-                      minWidth: tt.buttonHeight,
-                      minHeight: tt.buttonHeight,
-                    ),
-                    icon: Icon(Icons.close, size: tt.iconSize),
-                    tooltip: MaterialLocalizations.of(
-                      context,
-                    ).closeButtonTooltip,
-                    onPressed: () {
-                      final router = context.router;
-                      if (router.canPop()) {
-                        unawaited(router.maybePop());
-                      } else if (widget.beaconId.isNotEmpty) {
-                        unawaited(
-                          GetIt.I<AppNavigator>().navigateToBeacon(
-                            widget.beaconId,
-                            entry: kBeaconEntryForward,
-                          ),
-                        );
-                      }
-                    },
                   );
-            final topBarTitle = _searchActive
-                ? _buildTopBarSearchField(l10n)
-                : Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        profile == ForwardTargetProfile.post
-                            ? l10n.forwardPostTitle
-                            : l10n.forwardBeaconTitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TenturaText.title(tt.text),
-                      ),
-                      Text(
-                        beacon != null && beacon.id.isNotEmpty
-                            ? forwardBeaconSubtitle(
-                                l10n: l10n,
-                                beaconTitle: beacon.title,
-                                lifecycleLabel: _lifecycleLabel(
-                                  l10n,
-                                  beacon,
-                                ),
-                              )
-                            : '',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TenturaText.bodySmall(tt.textMuted),
-                      ),
-                    ],
-                  );
+                }
+              },
+            );
+            final textScaler = MediaQuery.textScalerOf(context);
+            final titleStyle = TenturaText.title(tt.text);
+            final subtitleStyle = TenturaText.bodySmall(tt.textMuted);
+            double lineHeight(TextStyle style) =>
+                textScaler.scale(style.fontSize!) * (style.height ?? 1.5);
+            final topBarTitle = Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  profile == ForwardTargetProfile.post
+                      ? l10n.forwardPostTitle
+                      : l10n.forwardBeaconTitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: titleStyle,
+                ),
+                Text(
+                  beacon == null ? '' : _subtitle(l10n, beacon),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: subtitleStyle,
+                ),
+              ],
+            );
 
-            return IgnorePointer(
-              ignoring: !_hitTestReady,
-              child: Stack(
-                children: [
-                  AbsorbPointer(
-                    absorbing: actionLoading,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (!widget.embedded) ...[
-                          TenturaTopBar.of(
-                            context,
-                            leading: topBarLeading,
-                            title: topBarTitle,
-                            actions: [
-                              if (!_searchActive)
-                                IconButton(
-                                  tooltip: l10n.forwardOverlaySearchHint,
-                                  icon: const Icon(Icons.search),
-                                  onPressed: () {
-                                    setState(() => _searchActive = true);
-                                  },
-                                ),
+            return LayoutBuilder(
+              builder: (context, constraints) {
+                // Room for the send form beside the list.
+                final sidePane =
+                    !widget.embedded &&
+                    tenturaSupportingPanesFit(tt, constraints.maxWidth);
+                return IgnorePointer(
+                  ignoring: !_hitTestReady,
+                  child: Stack(
+                    children: [
+                      AbsorbPointer(
+                        absorbing: actionLoading,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (!widget.embedded) ...[
+                              TenturaTopBar.of(
+                                context,
+                                leading: topBarLeading,
+                                title: topBarTitle,
+                                // Large text needs more than the usual bar.
+                                minimumToolbarHeight:
+                                    lineHeight(titleStyle) +
+                                    lineHeight(subtitleStyle),
+                                actions: [?_inviteIcon(l10n, onInvite)],
+                              ),
+                              const TenturaHairlineDivider(),
                             ],
-                          ),
-                          const TenturaHairlineDivider(),
-                        ],
-                        if (beacon != null &&
-                            beacon.id.isNotEmpty &&
-                            !widget.embedded) ...[
-                          CompactBeaconContextStrip(
-                            beacon: beacon,
-                            showRequirements: profile.showsRequirements,
-                          ),
-                          SizedBox(height: tt.rowGap),
-                        ],
-                        Expanded(
-                          child: CustomScrollView(
-                            controller: _scrollController,
-                            slivers: [
-                              if (!widget.embedded &&
-                                  profile == ForwardTargetProfile.request)
-                                SliverToBoxAdapter(
-                                  child: Padding(
-                                    padding: EdgeInsets.symmetric(
-                                      horizontal: tt.screenHPadding,
-                                    ),
-                                    child: helpTagVisibilityNotice(
-                                      context,
-                                      message: l10n.helpTagVisibilityForward,
-                                    ),
-                                  ),
-                                ),
-                              if (widget.showPreapproval && cubit.canPreapprove)
-                                SliverToBoxAdapter(
-                                  child: CheckboxListTile(
-                                    title: Text(l10n.forwardPreapproveOption),
-                                    value: state.preapprove,
-                                    onChanged: (value) =>
-                                        cubit.setPreapprove(value ?? false),
-                                  ),
-                                ),
-                              if (widget.header case final header?)
-                                SliverToBoxAdapter(child: header),
-                              if (_inviteEnabled(context, state))
-                                SliverPersistentHeader(
-                                  pinned: true,
-                                  delegate: ForwardPinnedSliverHeaderDelegate(
-                                    height:
-                                        ForwardInviteBar.buttonHeight +
-                                        (_canPickPlaceholder(context, state)
-                                            ? ForwardInviteBar
-                                                  .placeholderButtonHeight
-                                            : 0) +
-                                        tt.rowGap,
-                                    child:
-                                        BlocSelector<
-                                          ForwardCubit,
-                                          ForwardState,
-                                          bool
-                                        >(
-                                          selector: (s) =>
-                                              s.selectedIds.isNotEmpty,
-                                          builder: (context, hasSelection) =>
-                                              ForwardInviteBar(
-                                                hasSelection: hasSelection,
-                                                onInvite: () => unawaited(
-                                                  _inviteNewPerson(context),
-                                                ),
-                                                onClearSelection:
-                                                    cubit.clearSelection,
-                                                onPickPlaceholder:
-                                                    _canPickPlaceholder(
-                                                      context,
-                                                      state,
-                                                    )
-                                                    ? () => unawaited(
-                                                        _pickPlaceholder(
-                                                          context,
+                            Expanded(
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Expanded(
+                                    child: PeopleTagFilterOptions(
+                                      activeIds: state.tagFilter.keys.toSet(),
+                                      onToggle: cubit.toggleTagFilter,
+                                      builder: (context, allTags, onToggleTag) {
+                                        final tags =
+                                            profile.showsTagChips &&
+                                                !noConnections
+                                            ? allTags
+                                            : const <PeopleTagFilterOption>[];
+                                        return CustomScrollView(
+                                          controller: _scrollController,
+                                          slivers: [
+                                            if (widget.header
+                                                case final header?)
+                                              SliverToBoxAdapter(child: header),
+                                            if (!noConnections)
+                                              SliverPersistentHeader(
+                                                pinned: true,
+                                                delegate:
+                                                    ForwardPinnedSliverHeaderDelegate(
+                                                      height:
+                                                          tt.searchBarHeight +
+                                                          searchPadding * 2,
+                                                      child: Padding(
+                                                        padding:
+                                                            EdgeInsets.symmetric(
+                                                              horizontal: tt
+                                                                  .screenHPadding,
+                                                              vertical:
+                                                                  searchPadding,
+                                                            ),
+                                                        child: _buildSearchRow(
+                                                          l10n: l10n,
+                                                          cubit: cubit,
+                                                          state: state,
+                                                          tags: tags,
+                                                          onToggleTag:
+                                                              onToggleTag,
+                                                          onInvite: onInvite,
                                                         ),
-                                                      )
-                                                    : null,
+                                                      ),
+                                                    ),
                                               ),
-                                        ),
-                                  ),
-                                ),
-                              if (showBandBlock)
-                                SliverToBoxAdapter(
-                                  child: BlocBuilder<ForwardCubit, ForwardState>(
-                                    buildWhen: (prev, next) =>
-                                        prev.band != next.band ||
-                                        prev.selectedIds != next.selectedIds ||
-                                        prev.perRecipientNotes !=
-                                            next.perRecipientNotes ||
-                                        prev.recipientReasons !=
-                                            next.recipientReasons,
-                                    builder: (context, bandState) =>
-                                        ForwardBandStrip(
-                                          band: bandState.band,
-                                          candidates: bandState.candidates,
-                                          selectedIds: bandState.selectedIds,
-                                          beacon: beacon,
-                                          recipientNoteHint:
-                                              widget.recipientNoteHint,
-                                          recipientReasons:
-                                              bandState.recipientReasons,
-                                          recipientNoteControllers:
-                                              _recipientNoteControllers,
-                                          onRecipientNoteChanged:
-                                              cubit.setRecipientNote,
-                                          showsPersonalNotes:
-                                              profile.showsPersonalNotes,
-                                          expandedPersonalNoteRecipientId:
-                                              _expandedPersonalNoteRecipientId,
-                                          onOpenPersonalNote: (userId) =>
-                                              _expandedPersonalNoteRecipientId
-                                                      .value =
-                                                  userId,
-                                          onPersonalNoteCollapsed:
-                                              _collapseExpandedPersonalNote,
-                                          perRecipientNotes:
-                                              bandState.perRecipientNotes,
-                                          onToggle: (userId) =>
-                                              _toggle(cubit, userId),
-                                          onEditReasons: (userId) => unawaited(
-                                            _editReasons(
-                                              context,
-                                              cubit,
-                                              userId,
-                                              bandState
-                                                      .recipientReasons[userId] ??
-                                                  const [],
-                                            ),
-                                          ),
-                                        ),
-                                  ),
-                                ),
-                              if (profile.showsTagChips)
-                                SliverToBoxAdapter(
-                                  child: ForwardTagPicker(
-                                    state: state,
-                                    onToggle: (id) => _toggle(cubit, id),
-                                    showForwardNote: profile.showsReasons,
-                                  ),
-                                ),
-                              if (widget.embedded)
-                                SliverPersistentHeader(
-                                  pinned: true,
-                                  delegate: ForwardPinnedSliverHeaderDelegate(
-                                    height:
-                                        tt.searchBarHeight +
-                                        (isFiltering
-                                            ? kMinInteractiveDimension +
-                                                  tt.tightGap
-                                            : 0) +
-                                        embeddedSearchPadding * 2,
-                                    child: Padding(
-                                      padding: EdgeInsets.fromLTRB(
-                                        tt.screenHPadding,
-                                        embeddedSearchPadding,
-                                        tt.screenHPadding,
-                                        embeddedSearchPadding,
-                                      ),
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.stretch,
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          _buildSearchField(
-                                            l10n: l10n,
-                                            autofocus: false,
-                                          ),
-                                          if (isFiltering) ...[
-                                            SizedBox(height: tt.tightGap),
-                                            Align(
-                                              alignment: Alignment.centerRight,
-                                              child: TextButton(
-                                                onPressed:
-                                                    _finishEmbeddedSearch,
-                                                child: Text(l10n.buttonOk),
+                                            if (tags.isNotEmpty && !compact)
+                                              SliverToBoxAdapter(
+                                                child: Padding(
+                                                  padding: EdgeInsets.symmetric(
+                                                    horizontal:
+                                                        tt.screenHPadding,
+                                                    vertical: tt.rowGap,
+                                                  ),
+                                                  child: ForwardTagCloud(
+                                                    options: tags,
+                                                    activeIds: state
+                                                        .tagFilter
+                                                        .keys
+                                                        .toSet(),
+                                                    onToggle: onToggleTag,
+                                                  ),
+                                                ),
                                               ),
-                                            ),
+                                            if (onInvite != null)
+                                              SliverToBoxAdapter(
+                                                child: _buildInviteRow(
+                                                  l10n: l10n,
+                                                  state: state,
+                                                  missingName: noOneListed
+                                                      ? query
+                                                      : '',
+                                                  onInvite: onInvite,
+                                                ),
+                                              ),
+                                            if (isNarrowed)
+                                              SliverToBoxAdapter(
+                                                child: _buildFilterBar(
+                                                  l10n: l10n,
+                                                  cubit: cubit,
+                                                  state: state,
+                                                  tags: tags,
+                                                  count: slots
+                                                      .whereType<
+                                                        _RecipientListRow
+                                                      >()
+                                                      .length,
+                                                ),
+                                              ),
+                                            if (noOneListed)
+                                              SliverFillRemaining(
+                                                hasScrollBody: false,
+                                                child: _ForwardPickerEmptyState(
+                                                  kind: !noConnections
+                                                      ? _PickerEmptyKind
+                                                            .searchNoMatches
+                                                      : profile ==
+                                                            ForwardTargetProfile
+                                                                .postBudInvite
+                                                      ? _PickerEmptyKind
+                                                            .noOneToInvite
+                                                      : _PickerEmptyKind
+                                                            .noOneToSendTo,
+                                                  // Not inside a create flow:
+                                                  // leaving drops the draft.
+                                                  onInvite:
+                                                      noConnections &&
+                                                          onInvite == null &&
+                                                          !widget.embedded
+                                                      ? () => unawaited(
+                                                          GetIt.I<
+                                                                AppNavigator
+                                                              >()
+                                                              .openInvitations(),
+                                                        )
+                                                      : null,
+                                                ),
+                                              )
+                                            else ...[
+                                              SliverPadding(
+                                                padding: EdgeInsets.only(
+                                                  bottom: tt.rowGap,
+                                                ),
+                                                sliver: SliverList.builder(
+                                                  itemCount: slots.length,
+                                                  itemBuilder:
+                                                      (context, index) =>
+                                                          _buildSlot(
+                                                            context: context,
+                                                            cubit: cubit,
+                                                            state: state,
+                                                            slot: slots[index],
+                                                          ),
+                                                ),
+                                              ),
+                                              const SliverFillRemaining(
+                                                hasScrollBody: false,
+                                                child: SizedBox.shrink(),
+                                              ),
+                                            ],
                                           ],
-                                        ],
+                                        );
+                                      },
+                                    ),
+                                  ),
+                                  if (sidePane) ...[
+                                    SizedBox(width: tt.sectionGap),
+                                    SizedBox(
+                                      width: tenturaFormPaneWidth(
+                                        tt,
+                                        constraints.maxWidth,
+                                      ),
+                                      child: _buildSidePane(
+                                        l10n: l10n,
+                                        cubit: cubit,
+                                        profile: profile,
                                       ),
                                     ),
-                                  ),
-                                ),
-                              // No one at all to send to: only the empty
-                              // state, no «Not yet seen 0 / Already
-                              // involved 0» row (#252).
-                              if (showNewMutualHeader)
-                                SliverToBoxAdapter(
-                                  child: _buildNewMutualSectionHeader(
-                                    context: context,
-                                    cubit: cubit,
-                                    compactEmbedded: compactEmbedded,
-                                  ),
-                                ),
-                              if (!showGenuineEmptyMessage &&
-                                  profile.showsScopeLinks)
-                                SliverPersistentHeader(
-                                  pinned: true,
-                                  delegate: ForwardPinnedSliverHeaderDelegate(
-                                    height: ForwardScopeLinks.preferredHeight(
-                                      tt,
-                                      MediaQuery.textScalerOf(context),
-                                    ),
-                                    child: ForwardScopeLinks(
-                                      activeFilter: state.activeFilter,
-                                      counts: counts,
-                                      onScopeChanged: cubit.setFilter,
-                                      profile: profile,
-                                    ),
-                                  ),
-                                ),
-                              if (lineage.isNotEmpty)
-                                SliverToBoxAdapter(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
-                                    children: _buildLineageList(
-                                      context: context,
-                                      cubit: cubit,
-                                      state: state,
-                                      lineage: lineage,
-                                      beacon: beacon,
-                                    ),
-                                  ),
-                                ),
-                              if (listIsEmpty)
-                                SliverFillRemaining(
-                                  hasScrollBody: false,
-                                  child: _ForwardPickerEmptyState(
-                                    kind: showGenuineEmptyMessage
-                                        ? (profile ==
-                                                  ForwardTargetProfile
-                                                      .postBudInvite
-                                              ? _PickerEmptyKind.noOneToInvite
-                                              : _PickerEmptyKind.noOneToSendTo)
-                                        : isFiltering
-                                        ? _PickerEmptyKind.searchNoMatches
-                                        : state.activeFilter ==
-                                              ForwardFilter.alreadyInvolved
-                                        ? _PickerEmptyKind.noOneInvolved
-                                        : _PickerEmptyKind.everyoneInvolved,
-                                    onInvite:
-                                        _canInviteFromEmptyState(
-                                          context,
-                                          state,
-                                        )
-                                        ? () => unawaited(
-                                            _inviteFromEmptyState(
-                                              context,
-                                              state,
-                                            ),
-                                          )
-                                        : null,
-                                  ),
-                                )
-                              else ...[
-                                SliverPadding(
-                                  padding: EdgeInsets.only(bottom: tt.rowGap),
-                                  sliver: () {
-                                    final recipientSlots =
-                                        _planVisibleRecipientSlots(
-                                          state: state,
-                                          visible: visible,
-                                          flattenGroups: isFiltering,
-                                          now: cubit.now,
-                                        );
-                                    return SliverList.list(
-                                      children: [
-                                        for (final slot in recipientSlots)
-                                          _buildVisibleRecipientSlot(
-                                            context: context,
-                                            cubit: cubit,
-                                            state: state,
-                                            beacon: beacon,
-                                            slot: slot,
-                                          ),
-                                      ],
-                                    );
-                                  }(),
-                                ),
-                                const SliverFillRemaining(
-                                  hasScrollBody: false,
-                                  child: SizedBox.shrink(),
-                                ),
-                              ],
+                                  ],
+                                ],
+                              ),
+                            ),
+                            // An embedded picker without its host's send action has
+                            // no send footer of its own (#720 keeps the count label
+                            // on the disabled button, so it must not show here).
+                            if (!sidePane &&
+                                profile.showsSharedComposer &&
+                                (!widget.embedded ||
+                                    widget.onSendPressed != null)) ...[
+                              BlocBuilder<ForwardCubit, ForwardState>(
+                                buildWhen: (prev, next) =>
+                                    prev.selectedIds != next.selectedIds,
+                                builder: (context, footerState) =>
+                                    // The route shows it once someone is picked;
+                                    // a host's own send button is always there.
+                                    !widget.embedded &&
+                                        footerState.selectedIds.isEmpty
+                                    ? const SizedBox.shrink()
+                                    : ForwardBottomComposer(
+                                        onClear: footerState.selectedIds.isEmpty
+                                            ? null
+                                            : cubit.clearSelection,
+                                        sendLabel: widget.sendLabel,
+                                        selectedIds: footerState.selectedIds,
+                                        onForward: widget.onSendPressed != null
+                                            ? (widget.sendEnabled
+                                                  ? () => unawaited(
+                                                      _handleForwardPressed(
+                                                        context,
+                                                      ),
+                                                    )
+                                                  : null)
+                                            : (!widget.embedded &&
+                                                      footerState
+                                                              .selectedCount >
+                                                          0
+                                                  ? () => unawaited(
+                                                      _handleForwardPressed(
+                                                        context,
+                                                      ),
+                                                    )
+                                                  : null),
+                                      ),
+                              ),
                             ],
+                          ],
+                        ),
+                      ),
+                      if (actionLoading)
+                        const Positioned.fill(
+                          child: Center(
+                            child: TenturaCircularProgress(adaptive: true),
                           ),
                         ),
-                        // An embedded picker without its host's send action has
-                        // no send footer of its own (#720 keeps the count label
-                        // on the disabled button, so it must not show here).
-                        if (profile.showsSharedComposer &&
-                            (!widget.embedded ||
-                                widget.onSendPressed != null)) ...[
-                          // Marks where the scrolling list ends and the send
-                          // footer begins, so a cut-off row does not look
-                          // like it slides under the footer (#441).
-                          const TenturaHairlineDivider(),
-                          BlocBuilder<ForwardCubit, ForwardState>(
-                            buildWhen: (prev, next) =>
-                                prev.selectedIds != next.selectedIds ||
-                                prev.lineageSuggestions !=
-                                    next.lineageSuggestions ||
-                                prev.note != next.note,
-                            builder: (context, footerState) =>
-                                ForwardBottomComposer(
-                                  sendLabel: widget.sendLabel,
-                                  selectedIds: footerState.selectedIds,
-                                  noteExpanded: _noteExpanded,
-                                  onToggleNoteExpanded: _toggleNote,
-                                  sharedNoteController: _sharedNoteController,
-                                  onSharedNoteChanged: cubit.setNote,
-                                  showSuggestedNoteHelper:
-                                      footerState
-                                          .lineageSuggestions
-                                          .isNotEmpty &&
-                                      footerState.note.trim().isNotEmpty &&
-                                      _noteExpanded,
-                                  onForward: widget.onSendPressed != null
-                                      ? (widget.sendEnabled
-                                            ? () => unawaited(
-                                                _handleForwardPressed(context),
-                                              )
-                                            : null)
-                                      : (!widget.embedded &&
-                                                footerState.selectedCount > 0
-                                            ? () => unawaited(
-                                                _handleForwardPressed(context),
-                                              )
-                                            : null),
-                                ),
-                          ),
-                        ],
-                      ],
-                    ),
+                    ],
                   ),
-                  if (actionLoading)
-                    const Positioned.fill(
-                      child: Center(
-                        child: TenturaCircularProgress(adaptive: true),
-                      ),
-                    ),
-                ],
-              ),
+                );
+              },
             );
           },
+        ),
+      ),
+    );
+  }
+
+  /// The send form where a sheet is not needed. Its place is kept while no one
+  /// is picked, so picking the first person does not move the list.
+  Widget _buildSidePane({
+    required L10n l10n,
+    required ForwardCubit cubit,
+    required ForwardTargetProfile profile,
+  }) {
+    final tt = context.tt;
+    return Align(
+      alignment: Alignment.topCenter,
+      child: Padding(
+        padding: EdgeInsets.symmetric(vertical: tt.rowGap),
+        child: TenturaTechCardStatic(
+          key: ForwardRecipientPicker.sidePaneKey,
+          padding: EdgeInsets.zero,
+          child: BlocSelector<ForwardCubit, ForwardState, bool>(
+            selector: (state) => state.selectedIds.isEmpty,
+            builder: (context, noOnePicked) => noOnePicked
+                ? Padding(
+                    padding: tt.cardPadding,
+                    child: Text(
+                      l10n.selectRecipients,
+                      style: TenturaText.body(tt.textMuted),
+                    ),
+                  )
+                : Material(
+                    type: MaterialType.transparency,
+                    child: ForwardSendForm(
+                      profile: profile,
+                      showPreapproval: widget.showPreapproval,
+                      showVisibility: _showsVisibility(profile),
+                      noteHint: widget.recipientNoteHint,
+                      title: _sendFormTitle(context),
+                      sendLabel: _sendLabel(context),
+                      onClear: cubit.clearSelection,
+                      onSend: () => unawaited(_send(context)),
+                    ),
+                  ),
+          ),
         ),
       ),
     );
@@ -1260,9 +1134,6 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
     required ForwardState state,
     required ForwardCandidate candidate,
     required ForwardRecipientRowHost host,
-    required Beacon? beacon,
-    VoidCallback? onEditForward,
-    VoidCallback? onCancelForward,
     VoidCallback? onBuild,
   }) {
     final profile = _profile(state);
@@ -1271,31 +1142,24 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
       key: ValueKey('forward-picker-entry-$id'),
       candidate: candidate,
       host: host,
-      beacon: beacon,
       profile: profile,
-      viewerIsAuthor: state.viewerIsAuthor,
       expandedPersonalNoteRecipientId: _expandedPersonalNoteRecipientId,
       onToggle: () => _toggle(cubit, id),
       onOpenDetails: () => unawaited(
-        showForwardCandidateContextSheet(
-          sourceContext: context,
-          forwardCubit: cubit,
-          candidate: candidate,
-          isPost: _isPost(state),
-        ),
-      ),
-      onEditReasons: !profile.showsReasons
-          ? null
-          : () => unawaited(
-              _editReasons(
+        candidate.isPlaceholder
+            ? showPhantomContextSheet(
                 context,
-                cubit,
-                id,
-                state.recipientReasons[id] ?? const [],
+                id: id,
+                displayName: candidate.displayName,
+              )
+            : showForwardCandidateContextSheet(
+                sourceContext: context,
+                forwardCubit: cubit,
+                candidate: candidate,
+                isPost: _isPost(state),
+                onEditForward: () => _startEditForward(cubit, id),
               ),
-            ),
-      onEditForward: onEditForward,
-      onCancelForward: onCancelForward,
+      ),
       onOpenPersonalNote: () => _expandedPersonalNoteRecipientId.value = id,
       onPersonalNoteCollapsed: _collapseExpandedPersonalNote,
       recipientNoteController: null,
@@ -1310,169 +1174,151 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
     );
   }
 
-  List<Widget> _buildLineageList({
-    required BuildContext context,
-    required ForwardCubit cubit,
-    required ForwardState state,
-    required List<ForwardCandidate> lineage,
-    required Beacon? beacon,
-  }) {
-    final children = <Widget>[
-      buildLineageForwardSection(
-        context,
-        onClear: cubit.clearLineageSuggestions,
-      ),
-      for (var i = 0; i < lineage.length; i++) ...[
-        if (i > 0) const TenturaHairlineDivider(),
-        _pickerEntry(
-          context: context,
-          cubit: cubit,
-          state: state,
-          candidate: lineage[i],
-          host: ForwardRecipientRowHost.pickerLineage,
-          beacon: beacon,
-        ),
-      ],
-      const TenturaHairlineDivider(),
-    ];
-    return children;
+  void _startEditForward(ForwardCubit cubit, String id) {
+    final candidate = cubit.state.candidates
+        .where((c) => c.id == id)
+        .firstOrNull;
+    if (candidate == null) return;
+    _editNoteController.text = candidate.myForwardNote ?? '';
+    cubit.startEditForward(id);
   }
 
-  List<_RecipientListSlot> _planVisibleRecipientSlots({
+  /// The list below the invite row; empty when there is no one to show.
+  List<_RecipientListSlot> _planSlots({
     required ForwardState state,
-    required List<ForwardCandidate> visible,
-    required bool flattenGroups,
+    required String query,
     required DateTime now,
+    required L10n l10n,
   }) {
-    final grouped =
-        state.activeFilter != ForwardFilter.alreadyInvolved && !flattenGroups;
+    final slots = <_RecipientListSlot>[];
 
-    if (!grouped) {
-      final slots = <_RecipientListSlot>[];
-      for (var i = 0; i < visible.length; i++) {
-        if (i > 0) slots.add(const _RecipientListDivider());
-        final candidate = visible[i];
-        slots.add(_RecipientListRow(candidate));
+    void addRows(
+      Iterable<ForwardCandidate> people, {
+      ForwardRecipientRowHost host = ForwardRecipientRowHost.pickerStandard,
+    }) {
+      for (final candidate in people) {
+        slots.add(_RecipientListRow(candidate, host));
         if (state.editingRecipientId == candidate.id) {
           slots.add(const _RecipientListEditPanel());
         }
       }
+    }
+
+    void addSection(Key key, String label, List<ForwardCandidate> people) {
+      if (people.isEmpty) return;
+      slots.add(_RecipientListHeader(key, label, people.length));
+      addRows(people);
+    }
+
+    if (state.hasTagFilter || state.showsChain) {
+      addRows(
+        _filterInPlace(
+          state.showsChain
+              ? state.chainRecipients
+              : state.tagFilteredRecipients,
+          query,
+        ),
+      );
       return slots;
+    }
+
+    final profile = _profile(state);
+    final visible = state.visibleRecipients;
+    final suggested = profile.showsLineage
+        ? state.lineageSuggestions
+        : const <ForwardCandidate>[];
+
+    if (query.isNotEmpty) {
+      final matches = ForwardState.filterCandidatesByQuery(
+        [...suggested, ...visible],
+        query,
+      );
+      // Only a Request has the «Can help» section.
+      if (!profile.showsLineage) {
+        addRows(_filterInPlace(visible, query));
+        return slots;
+      }
+      addSection(
+        ForwardRecipientPicker.byNameSectionKey,
+        l10n.forwardSectionByName,
+        [
+          for (final c in matches)
+            if (ForwardState.matchesName(c, query)) c,
+        ],
+      );
+      addSection(
+        ForwardRecipientPicker.canHelpSectionKey,
+        l10n.forwardSectionCanHelp,
+        [
+          for (final c in matches)
+            if (!ForwardState.matchesName(c, query)) c,
+        ],
+      );
+      return slots;
+    }
+
+    if (state.chainRecipients.isNotEmpty)
+      slots.add(const _RecipientListChain());
+    if (suggested.isNotEmpty) {
+      slots.add(_RecipientListCanHelpHeader(suggested.length));
+      addRows(suggested, host: ForwardRecipientRowHost.pickerLineage);
     }
 
     final newMutual =
         visible.where((c) => ForwardState.isNewMutualCandidate(c, now)).toList()
           ..sort(ForwardState.compareNewMutualNewestFirst);
-    final newIds = newMutual.map((c) => c.id).toSet();
-    final rest = visible.where((c) => !newIds.contains(c.id)).toList();
-    final directRest = rest
-        .where((c) => c.effectiveReachKind == ForwardReachKind.direct)
-        .toList();
-    final throughRest = rest
-        .where(
-          (c) =>
-              c.effectiveReachKind == ForwardReachKind.viaConnection ||
-              c.effectiveReachKind == ForwardReachKind.sharedRequest,
-        )
-        .toList();
-    if (_profile(state) != ForwardTargetProfile.postBudInvite) {
-      throughRest.sort((a, b) {
-        final viaOrder = b.reachViaCount.compareTo(a.reachViaCount);
-        if (viaOrder != 0) {
-          return viaOrder;
-        }
-        return b.mrScore.compareTo(a.mrScore);
+    if (newMutual.isNotEmpty) {
+      slots.add(const _RecipientListNewMutualHeader());
+      addRows(newMutual);
+    }
+    final newIds = {for (final c in newMutual) c.id};
+    List<ForwardCandidate> reached(Set<ForwardReachKind> kinds) => [
+      for (final c in visible)
+        if (!newIds.contains(c.id) && kinds.contains(c.effectiveReachKind)) c,
+    ];
+
+    final direct = reached({ForwardReachKind.direct});
+    addSection(
+      ForwardRecipientPicker.directSectionKey,
+      l10n.forwardSectionDirectContacts,
+      direct,
+    );
+
+    final through = reached({
+      ForwardReachKind.viaConnection,
+      ForwardReachKind.sharedRequest,
+    });
+    if (profile != ForwardTargetProfile.postBudInvite) {
+      through.sort((a, b) {
+        final byVia = b.reachViaCount.compareTo(a.reachViaCount);
+        return byVia != 0 ? byVia : b.mrScore.compareTo(a.mrScore);
       });
     }
-    final widerRest = rest
-        .where((c) => c.effectiveReachKind == ForwardReachKind.wider)
-        .toList();
+    addSection(
+      ForwardRecipientPicker.throughSectionKey,
+      l10n.forwardSectionThroughConnections,
+      through,
+    );
 
-    final slots = <_RecipientListSlot>[];
-
-    for (var i = 0; i < newMutual.length; i++) {
-      if (i > 0) slots.add(const _RecipientListDivider());
-      final candidate = newMutual[i];
-      slots.add(_RecipientListRow(candidate));
-      if (state.editingRecipientId == candidate.id) {
-        slots.add(const _RecipientListEditPanel());
-      }
+    final wider = reached({ForwardReachKind.wider});
+    if (wider.isEmpty) return slots;
+    if (newMutual.isEmpty && direct.isEmpty && through.isEmpty) {
+      addRows(wider);
+    } else if (_widerNetworkExpanded) {
+      addSection(
+        ForwardRecipientPicker.widerSectionKey,
+        l10n.forwardSectionWiderNetwork,
+        wider,
+      );
+    } else {
+      final selected = [
+        for (final c in wider)
+          if (state.selectedIds.contains(c.id)) c,
+      ];
+      addRows(selected);
+      final hidden = wider.length - selected.length;
+      if (hidden > 0) slots.add(_RecipientListWiderExpander(hidden));
     }
-
-    if (directRest.isNotEmpty) {
-      slots.add(const _RecipientListDirectHeader());
-    }
-    for (var i = 0; i < directRest.length; i++) {
-      if (i > 0) slots.add(const _RecipientListDivider());
-      final candidate = directRest[i];
-      slots.add(_RecipientListRow(candidate));
-      if (state.editingRecipientId == candidate.id) {
-        slots.add(const _RecipientListEditPanel());
-      }
-    }
-
-    if (throughRest.isNotEmpty) {
-      slots.add(const _RecipientListThroughHeader());
-    }
-    for (var i = 0; i < throughRest.length; i++) {
-      if (i > 0) slots.add(const _RecipientListDivider());
-      final candidate = throughRest[i];
-      slots.add(_RecipientListRow(candidate));
-      if (state.editingRecipientId == candidate.id) {
-        slots.add(const _RecipientListEditPanel());
-      }
-    }
-
-    if (widerRest.isNotEmpty) {
-      final hasSectionAboveWider =
-          newMutual.isNotEmpty ||
-          directRest.isNotEmpty ||
-          throughRest.isNotEmpty;
-      final widerOnly = !hasSectionAboveWider;
-      final collapseWider = hasSectionAboveWider && !_widerNetworkExpanded;
-
-      if (widerOnly) {
-        for (var i = 0; i < widerRest.length; i++) {
-          if (i > 0) slots.add(const _RecipientListDivider());
-          final candidate = widerRest[i];
-          slots.add(_RecipientListRow(candidate));
-          if (state.editingRecipientId == candidate.id) {
-            slots.add(const _RecipientListEditPanel());
-          }
-        }
-      } else if (collapseWider) {
-        final selectedIds = state.selectedIds;
-        final pinned = widerRest
-            .where((c) => selectedIds.contains(c.id))
-            .toList();
-        final hiddenCount = widerRest.length - pinned.length;
-        for (var i = 0; i < pinned.length; i++) {
-          if (i > 0 || slots.isNotEmpty) {
-            slots.add(const _RecipientListDivider());
-          }
-          final candidate = pinned[i];
-          slots.add(_RecipientListRow(candidate));
-          if (state.editingRecipientId == candidate.id) {
-            slots.add(const _RecipientListEditPanel());
-          }
-        }
-        if (hiddenCount > 0) {
-          if (slots.isNotEmpty) slots.add(const _RecipientListDivider());
-          slots.add(_RecipientListWiderExpander(hiddenCount: hiddenCount));
-        }
-      } else {
-        slots.add(const _RecipientListWiderHeader());
-        for (var i = 0; i < widerRest.length; i++) {
-          if (i > 0) slots.add(const _RecipientListDivider());
-          final candidate = widerRest[i];
-          slots.add(_RecipientListRow(candidate));
-          if (state.editingRecipientId == candidate.id) {
-            slots.add(const _RecipientListEditPanel());
-          }
-        }
-      }
-    }
-
     return slots;
   }
 
@@ -1480,35 +1326,15 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
     setState(() => _widerNetworkExpanded = true);
   }
 
-  bool _showsGroupedNewMutualHeader({
-    required ForwardState state,
-    required List<ForwardCandidate> visible,
-    required bool isFiltering,
-    required DateTime now,
-  }) {
-    if (isFiltering || state.activeFilter == ForwardFilter.alreadyInvolved) {
-      return false;
-    }
-    return visible.any(
-      (candidate) => ForwardState.isNewMutualCandidate(candidate, now),
-    );
-  }
-
   Widget _buildNewMutualSectionHeader({
     required BuildContext context,
     required ForwardCubit cubit,
-    required bool compactEmbedded,
   }) {
     final tt = context.tt;
     final l10n = L10n.of(context)!;
     return Padding(
       key: ForwardRecipientPicker.newSectionKey,
-      padding: EdgeInsets.fromLTRB(
-        tt.screenHPadding,
-        compactEmbedded ? tt.rowGap : 0,
-        tt.screenHPadding,
-        tt.tightGap,
-      ),
+      padding: EdgeInsets.symmetric(horizontal: tt.screenHPadding),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1531,91 +1357,79 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
     );
   }
 
-  Widget _buildVisibleRecipientSlot({
+  Widget _buildSlot({
     required BuildContext context,
     required ForwardCubit cubit,
     required ForwardState state,
-    required Beacon? beacon,
     required _RecipientListSlot slot,
-  }) {
-    final tt = context.tt;
-    final l10n = L10n.of(context)!;
-    return switch (slot) {
-      _RecipientListDirectHeader() => Padding(
-        key: ForwardRecipientPicker.directSectionKey,
-        padding: EdgeInsets.symmetric(horizontal: tt.screenHPadding),
-        child: TenturaSectionHeader(label: l10n.forwardSectionDirectContacts),
+  }) => switch (slot) {
+    _RecipientListChain() => _buildChainRow(L10n.of(context)!, cubit, state),
+    _RecipientListCanHelpHeader(:final count) => KeyedSubtree(
+      key: ForwardRecipientPicker.canHelpSectionKey,
+      child: buildLineageForwardSection(
+        context,
+        count: count,
+        onClear: cubit.clearLineageSuggestions,
       ),
-      _RecipientListThroughHeader() => Padding(
-        key: ForwardRecipientPicker.throughSectionKey,
-        padding: EdgeInsets.symmetric(horizontal: tt.screenHPadding),
-        child: TenturaSectionHeader(
-          label: l10n.forwardSectionThroughConnections,
-        ),
+    ),
+    _RecipientListNewMutualHeader() => _buildNewMutualSectionHeader(
+      context: context,
+      cubit: cubit,
+    ),
+    _RecipientListHeader(:final key, :final label, :final count) =>
+      TenturaSectionHeader(key: key, label: label, count: count, inset: true),
+    _RecipientListWiderExpander(:final hiddenCount) =>
+      ForwardRecipientWiderExpander(
+        key: ForwardRecipientPicker.widerExpanderKey,
+        hiddenCount: hiddenCount,
+        onExpand: _expandWiderNetwork,
       ),
-      _RecipientListWiderHeader() => Padding(
-        key: ForwardRecipientPicker.widerSectionKey,
-        padding: EdgeInsets.symmetric(horizontal: tt.screenHPadding),
-        child: TenturaSectionHeader(label: l10n.forwardSectionWiderNetwork),
-      ),
-      _RecipientListWiderExpander(:final hiddenCount) =>
-        ForwardRecipientWiderExpander(
-          key: ForwardRecipientPicker.widerExpanderKey,
-          hiddenCount: hiddenCount,
-          onExpand: _expandWiderNetwork,
-        ),
-      _RecipientListDivider() => const TenturaHairlineDivider(),
-      _RecipientListEditPanel() => ForwardEditPanel(
-        controller: _editNoteController,
-        onNoteChanged: cubit.setEditNote,
-        onSave: () => unawaited(cubit.saveForwardEdit()),
-        onCancel: cubit.cancelEditForward,
-      ),
-      _RecipientListRow(:final candidate) => _pickerEntry(
-        context: context,
-        cubit: cubit,
-        state: state,
-        candidate: candidate,
-        host: ForwardRecipientRowHost.pickerStandard,
-        beacon: beacon,
-        onEditForward: _forwardEdgeActionsEnabled(candidate)
-            ? () {
-                _editNoteController.text = candidate.myForwardNote ?? '';
-                cubit.startEditForward(candidate.id);
-              }
-            : null,
-        onCancelForward: _forwardEdgeActionsEnabled(candidate)
-            ? () => unawaited(cubit.cancelForward(candidate.id))
-            : null,
-      ),
-    };
-  }
+    _RecipientListEditPanel() => ForwardEditPanel(
+      controller: _editNoteController,
+      onNoteChanged: cubit.setEditNote,
+      onSave: () => unawaited(cubit.saveForwardEdit()),
+      onCancel: cubit.cancelEditForward,
+    ),
+    _RecipientListRow(:final candidate, :final host) => _pickerEntry(
+      context: context,
+      cubit: cubit,
+      state: state,
+      candidate: candidate,
+      host: host,
+    ),
+  };
 }
 
 sealed class _RecipientListSlot {
   const _RecipientListSlot();
 }
 
-final class _RecipientListDirectHeader extends _RecipientListSlot {
-  const _RecipientListDirectHeader();
+final class _RecipientListChain extends _RecipientListSlot {
+  const _RecipientListChain();
 }
 
-final class _RecipientListThroughHeader extends _RecipientListSlot {
-  const _RecipientListThroughHeader();
+final class _RecipientListCanHelpHeader extends _RecipientListSlot {
+  const _RecipientListCanHelpHeader(this.count);
+
+  final int count;
 }
 
-final class _RecipientListWiderHeader extends _RecipientListSlot {
-  const _RecipientListWiderHeader();
+final class _RecipientListNewMutualHeader extends _RecipientListSlot {
+  const _RecipientListNewMutualHeader();
+}
+
+final class _RecipientListHeader extends _RecipientListSlot {
+  const _RecipientListHeader(this.key, this.label, this.count);
+
+  final Key key;
+  final String label;
+  final int count;
 }
 
 final class _RecipientListWiderExpander extends _RecipientListSlot {
-  const _RecipientListWiderExpander({required this.hiddenCount});
+  const _RecipientListWiderExpander(this.hiddenCount);
 
   final int hiddenCount;
-}
-
-final class _RecipientListDivider extends _RecipientListSlot {
-  const _RecipientListDivider();
 }
 
 final class _RecipientListEditPanel extends _RecipientListSlot {
@@ -1623,21 +1437,20 @@ final class _RecipientListEditPanel extends _RecipientListSlot {
 }
 
 final class _RecipientListRow extends _RecipientListSlot {
-  const _RecipientListRow(this.candidate);
+  const _RecipientListRow(this.candidate, this.host);
 
   final ForwardCandidate candidate;
+  final ForwardRecipientRowHost host;
 }
 
-/// Why the recipient list is empty (#252): nobody can be picked at all, the
-/// search matched nobody, or the active scope tab is empty.
+/// Why the recipient list is empty (#252): nobody can be picked at all, or the
+/// search or a filter matched nobody.
 enum _PickerEmptyKind {
   noOneToSendTo,
 
   /// The Post→Request invite step: every Post member is already listed.
   noOneToInvite,
   searchNoMatches,
-  everyoneInvolved,
-  noOneInvolved,
 }
 
 class _ForwardPickerEmptyState extends StatelessWidget {
@@ -1645,19 +1458,19 @@ class _ForwardPickerEmptyState extends StatelessWidget {
 
   final _PickerEmptyKind kind;
 
-  /// Null hides the invite action.
+  /// The general invite, for a list with no invite row.
   final VoidCallback? onInvite;
 
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
     return switch (kind) {
-      // Says what to do and why trust matters; never claims the viewer has
-      // no contacts — one-way trust leaves the list empty too.
+      // Never claims the viewer has no contacts: one-way trust leaves the
+      // list empty too.
       _PickerEmptyKind.noOneToSendTo => TenturaEmptyState(
         icon: Icons.group_add_outlined,
         title: l10n.forwardEmptyNoContactsTitle,
-        body: l10n.trustWidensReachHint,
+        body: l10n.forwardEmptyNoContactsBody,
         actionLabel: onInvite == null ? null : l10n.emptyInviteSomeoneAction,
         onAction: onInvite,
       ),
@@ -1668,14 +1481,6 @@ class _ForwardPickerEmptyState extends StatelessWidget {
       _PickerEmptyKind.searchNoMatches => TenturaEmptyState(
         icon: Icons.search_off,
         title: l10n.forwardSearchNoMatches,
-      ),
-      _PickerEmptyKind.everyoneInvolved => TenturaEmptyState(
-        icon: Icons.done_all,
-        title: l10n.forwardScopeUnseenEmpty,
-      ),
-      _PickerEmptyKind.noOneInvolved => TenturaEmptyState(
-        icon: Icons.people_outline,
-        title: l10n.forwardScopeInvolvedEmpty,
       ),
     };
   }
@@ -1724,124 +1529,6 @@ class ForwardEditPanel extends StatelessWidget {
             onPrimary: onSave,
           ),
         ],
-      ),
-    );
-  }
-}
-
-enum _UncoveredSheetResult { sent }
-
-class _UncoveredRecipientsSheet extends StatefulWidget {
-  const _UncoveredRecipientsSheet({
-    required this.recipientNames,
-    required this.selectedCount,
-    required this.initialSharedNote,
-    required this.onForward,
-    this.sendLabel,
-  });
-
-  final List<String> recipientNames;
-  final int selectedCount;
-
-  /// Confirm button label; defaults to «Forward to …».
-  final String Function(int count)? sendLabel;
-  final String initialSharedNote;
-  final void Function(String sharedNote) onForward;
-
-  @override
-  State<_UncoveredRecipientsSheet> createState() =>
-      _UncoveredRecipientsSheetState();
-}
-
-class _UncoveredRecipientsSheetState extends State<_UncoveredRecipientsSheet> {
-  late final TextEditingController _sharedNoteController;
-  late final String _initialSnapshot;
-
-  @override
-  void initState() {
-    super.initState();
-    _initialSnapshot = widget.initialSharedNote;
-    _sharedNoteController = TextEditingController(text: _initialSnapshot);
-  }
-
-  @override
-  void dispose() {
-    _sharedNoteController.dispose();
-    super.dispose();
-  }
-
-  bool get _isDirty =>
-      _sharedNoteController.text.trim() != _initialSnapshot.trim();
-
-  Future<void> _requestClose() => TenturaSheetDismissGuard.requestClose(
-    context,
-    isDirty: _isDirty,
-    useRootNavigator: true,
-  );
-
-  void _forward() {
-    widget.onForward(_sharedNoteController.text.trim());
-    Navigator.of(context).pop(_UncoveredSheetResult.sent);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = L10n.of(context)!;
-    final tt = context.tt;
-
-    return UnfocusSheetBody(
-      child: TenturaSheetDismissGuard(
-        isDirty: _isDirty,
-        useRootNavigator: true,
-        child: TenturaSheetBody.form(
-          header: TenturaSheetHeader(
-            title: l10n.forwardUncoveredRecipientsTitle,
-            onClose: () => unawaited(_requestClose()),
-            leading: TenturaInfoHintButton(
-              fullText: l10n.forwardUncoveredSharedNoteInfo,
-              semanticsLabel: l10n.forwardUncoveredSharedNoteInfo,
-            ),
-          ),
-          footer: TenturaSheetActions(
-            cancelLabel: l10n.buttonCancel,
-            onCancel: _requestClose,
-            primaryLabel: (widget.sendLabel ?? l10n.forwardToCount)(
-              widget.selectedCount,
-            ),
-            onPrimary: _forward,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                l10n.forwardUncoveredSharedNoteInfo,
-                style: TenturaText.bodySmall(tt.textMuted),
-              ),
-              SizedBox(height: tt.rowGap),
-              Text(
-                l10n.forwardUncoveredRecipientsListCaption,
-                style: TenturaText.bodySmall(tt.textMuted),
-              ),
-              SizedBox(height: tt.tightGap),
-              for (final name in widget.recipientNames)
-                Padding(
-                  padding: EdgeInsets.only(bottom: tt.tightGap),
-                  child: Text(name, style: TenturaText.body(tt.text)),
-                ),
-              SizedBox(height: tt.rowGap),
-              TextField(
-                controller: _sharedNoteController,
-                onChanged: (_) => setState(() {}),
-                minLines: 2,
-                maxLines: 4,
-                decoration: forwardNoteInputDecoration(
-                  context,
-                  hintText: l10n.forwardUncoveredSharedNoteFieldHint,
-                ),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }

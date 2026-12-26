@@ -32,6 +32,7 @@ import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
 import 'package:tentura/features/contacts/domain/use_case/contacts_case.dart';
 import 'package:tentura/features/credentials/data/repository/credentials_repository.dart';
 import 'package:tentura/features/credentials/domain/entity/credential_entity.dart';
+import 'package:tentura/features/credentials/domain/entity/sign_in_methods.dart';
 import 'package:tentura/features/credentials/domain/entity/credential_types.dart';
 import 'package:tentura/features/notification/data/service/fcm_service.dart';
 import 'package:tentura/features/notification/domain/entity/notification_permission_status.dart';
@@ -427,13 +428,15 @@ final class NotificationRequests
 // assistant grants through the production DI graph and the HTTP fixture.
 class _SignInMethods extends Fake implements CredentialsRepository {
   @override
-  Future<List<CredentialEntity>> fetchCredentials() async => const [
-    CredentialEntity(
-      id: 'email-credential',
-      type: CredentialTypes.emailOtp,
-      identifier: credentialEmailAddress,
-    ),
-  ];
+  Future<SignInMethods> fetchCredentials() async => const SignInMethods(
+    credentials: [
+      CredentialEntity(
+        id: 'email-credential',
+        type: CredentialTypes.emailOtp,
+        identifier: credentialEmailAddress,
+      ),
+    ],
+  );
 }
 
 class _TestDirectories extends PathProviderPlatform {

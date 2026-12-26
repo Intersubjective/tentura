@@ -18,6 +18,7 @@ import 'package:tentura_server/domain/use_case/beacon_involvement_case.dart';
 
 import '../../support/disposable_pg_target.dart';
 import '../../support/fake_beacon_access_guard.dart';
+import '../../support/forward_contact_probe.dart';
 import '../../support/pg_notification_recorder.dart';
 import '../../support/pg_test_public_keys.dart';
 
@@ -499,5 +500,116 @@ VALUES (@id, @beacon, @user, 0, 0, @admitted, now(), now())
         },
       );
     }
+
+    group('A private contact outcome', () {
+      Future<String> forwardedEdge() async {
+        await edges.create(
+          beaconId: _beacon,
+          senderId: _sender,
+          recipientId: _reader,
+          note: 'Could you help?',
+        );
+        return (await edges.findActiveEdge(
+          beaconId: _beacon,
+          senderId: _sender,
+          recipientId: _reader,
+        ))!.id;
+      }
+
+      Future<List<Map<String, dynamic>>> heardDuring(
+        Future<void> Function() change,
+      ) async {
+        await recorder.drain(sendBarrier: barrier);
+        await change();
+        await recorder.flush(sendBarrier: barrier);
+        return [...recorder.messages];
+      }
+
+      Future<Object?> receiptCount() async => (await session.writer.execute(
+        'SELECT (SELECT count(*) FROM public.notification_outbox) '
+        '+ (SELECT count(*) FROM public.attention_occurrence)',
+      )).single.single;
+
+      for (final (from, to) in [
+        (outcomeRemoved, outcomeNotForMe),
+        (null, outcomeRemoved),
+        (null, outcomeNotForMe),
+        (outcomeNotForMe, outcomeCantHelp),
+        (outcomeOpenedSilent, outcomeRemoved),
+        (outcomeRemoved, null),
+      ]) {
+        test('changing from ${from ?? 'none'} to ${to ?? 'none'} reaches '
+            'nobody in realtime and creates no receipt', () async {
+          final edgeId = await forwardedEdge();
+          await seedContactOutcome(session.writer, edgeId, from);
+          expect((await readContact(session.writer, edgeId)).outcome, from);
+
+          final heard = await heardDuring(
+            () => seedContactOutcome(session.writer, edgeId, to),
+          );
+
+          expect((await readContact(session.writer, edgeId)).outcome, to);
+          expect(heard, isEmpty);
+          expect(await receiptCount(), 0);
+        });
+      }
+
+      test('sends the same hints for a removed Request as for one that is not '
+          'for its recipient, and leaves the read receipt alone', () async {
+        final heard = <List<Map<String, dynamic>>>[];
+        for (final outcome in [outcomeRemoved, outcomeNotForMe]) {
+          final edgeId = await forwardedEdge();
+          await seedContactOutcome(
+            session.writer,
+            edgeId,
+            outcome == outcomeNotForMe ? outcome : null,
+          );
+          heard.add(
+            await heardDuring(
+              () => dismissPlainly(
+                session.writer,
+                userId: _reader,
+                beaconId: _beacon,
+                privateNote: 'Too far away',
+              ),
+            ),
+          );
+          final contact = await readContact(session.writer, edgeId);
+          expect(contact.outcome, outcome);
+          expect(contact.readAt, isNull);
+          await session.writer.execute(
+            "DELETE FROM public.beacon_forward_edge WHERE id = '$edgeId'",
+          );
+          await session.writer.execute(
+            "DELETE FROM public.inbox_item WHERE user_id = '$_reader'",
+          );
+        }
+        expect(heard.first, isNotEmpty, reason: 'the rejection itself is told');
+        expect(heard.last, heard.first);
+        expect(await receiptCount(), 0);
+      });
+
+      test('does not stop the first read after it from telling the sender '
+          'once', () async {
+        final edgeId = await forwardedEdge();
+        await dismissPlainly(
+          session.writer,
+          userId: _reader,
+          beaconId: _beacon,
+        );
+        expect(
+          (await readContact(session.writer, edgeId)).outcome,
+          outcomeRemoved,
+        );
+        await heardDuring(() => edges.markAsRead(edgeId, _reader));
+        expect(hints(), hasLength(1));
+        expect(hints().single['event'], 'update');
+        expect(hints().single['user_ids'], [_sender]);
+        expect(
+          (await readContact(session.writer, edgeId)).readAt,
+          isNotNull,
+        );
+      });
+    });
   }, skip: skip);
 }

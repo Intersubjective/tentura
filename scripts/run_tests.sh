@@ -672,7 +672,7 @@ server_files() {
   local -a x; exclusion_args x perf load
   if (( ${#mr[@]} > 0 )); then
     (cd "$ROOT/packages/server" && export TENTURA_PG_TESTS_REQUIRED=1 && \
-      test_lane=shared-instance run 30m dart test "${test_options[@]}" -j 1 "${x[@]}" "${mr[@]}") || merge_test_failure rc "$?"
+      test_lane=shared-instance run_chunked 30m dart test "${test_options[@]}" -j 1 "${x[@]}" -- "${mr[@]}") || merge_test_failure rc "$?"
   fi
   for f in "${isolated[@]}"; do
     (cd "$ROOT/packages/server" && export TENTURA_PG_TESTS_REQUIRED=1 && \

@@ -84,6 +84,7 @@ import '../scene/constellation_tag_view_field_layout.dart';
 import '../util/constellation_perf.dart';
 import '../widget/constellation_camera_controls.dart';
 import 'constellation_state.dart';
+import 'package:tentura/features/notification/ui/report_notification_moment.dart';
 
 export 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -5656,6 +5657,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
       if (!ok) {
         return ConstellationOfferSubmitOutcome.validationFailed;
       }
+      reportNotificationMoment(NotificationOfferTrigger.helpOffered);
       await preflightRequestAction(beaconId);
       return ConstellationOfferSubmitOutcome.success;
     } on Object catch (error) {

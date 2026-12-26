@@ -282,9 +282,7 @@ class TenturaTopBar extends StatelessWidget implements PreferredSizeWidget {
       if (action is! TenturaTopBarControl) return action;
       final fitted = action.fitWidth(context, iconWidth + extra);
       if (!fitted.collapsed) {
-        extra -=
-            TenturaTopBarControl.expandedWidth(context, action.label) -
-            iconWidth;
+        extra -= action.labelledWidth(context) - iconWidth;
       }
       return fitted;
     }).toList();

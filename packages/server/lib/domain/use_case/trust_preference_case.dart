@@ -4,8 +4,8 @@ import 'package:tentura_server/domain/port/trust_preference_port.dart';
 
 import '_use_case_base.dart';
 
-/// The actor's own trust preferences. Only the noisy-contact wall switch:
-/// the wall lives in the actor's frame, so only they may change it.
+/// The actor's own trust preferences. Only "quiet automatically": it concerns
+/// the actor's own view, so only they may change it.
 @Singleton(order: 2)
 final class TrustPreferenceCase extends UseCaseBase {
   TrustPreferenceCase(

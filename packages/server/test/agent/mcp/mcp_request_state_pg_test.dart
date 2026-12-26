@@ -32,6 +32,7 @@ import '../../support/query_counter.dart';
 import '../trust/mcp_trust_pg_fixture.dart';
 import 'mcp_people_read_pg_fixture.dart';
 import 'mcp_pg_fixture.dart';
+import 'mcp_tool_error_fixture.dart';
 import 'mcp_transport_fixture.dart';
 
 const _tool = 'tentura_request_state';
@@ -40,8 +41,8 @@ const _paged = ['requirements', 'media', 'obligations', 'links'];
 const _sections = [..._paged, 'timing', 'permissions'];
 
 Future<void> main() async {
-  // The CI pg shards run in a container without Docker. Only the checks
-  // against the isolated Hasura engine skip there; the rest need PostgreSQL.
+  // Without Docker only the checks against the isolated Hasura engine skip
+  // (the CI pg shards require Docker); the rest need only PostgreSQL.
   final dockerReachable = await IsolatedHasuraSession.isDockerAvailable();
   await _suite(dockerReachable ? null : 'Docker not available');
 }
@@ -453,9 +454,7 @@ FROM public.beacon b WHERE id = @id
             }
 
             var envelope = await attempt();
-            if (envelope['result'] case {
-              'structuredContent': {'code': 'confirmation_required'},
-            }) {
+            if (asksConfirmation(envelope['result'] as JsonObject?)) {
               expect(await stored(), before, reason: '$tool before approval');
               envelope = await attempt(confirm: true);
             }
@@ -481,7 +480,7 @@ FROM public.beacon b WHERE id = @id
               expect(after, before, reason: '$tool changed the Request');
               if (permission == 'forward' && result != null) {
                 expect(
-                  result['structuredContent'],
+                  toolErrorDetails(result),
                   isNot(containsPair('delivered', isNotEmpty)),
                 );
               }

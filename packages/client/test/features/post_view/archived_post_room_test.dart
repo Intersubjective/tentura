@@ -41,7 +41,6 @@ import 'package:tentura/features/post_view/data/repository/post_membership_repos
 import 'package:tentura/features/post_view/ui/bloc/post_view_cubit.dart';
 import 'package:tentura/features/post_view/ui/message/post_messages.dart';
 import 'package:tentura/features/post_view/ui/screen/post_view_screen.dart';
-import 'package:tentura/features/post_view/ui/widget/post_action.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/features/profile_view/domain/use_case/profile_view_case.dart';
 import 'package:tentura/ui/bloc/presence_cubit.dart';
@@ -54,6 +53,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/fake_app_navigator.dart';
 import '../../support/graph_trust_write_fixture.dart';
+import '../../support/popup_menu_geometry.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import '../beacon_threads/support/room_body_harness.dart';
 import '../beacon_view/beacon_view_screen_harness.dart'
@@ -606,7 +606,7 @@ void main() {
         await _openOverflow(tester);
         // The room offers its own «Оформить запрос»; this is the ⋮ entry.
         final menuEntry = find.descendant(
-          of: find.byType(PopupMenuItem<PostAction>),
+          of: overflowMenuRows,
           matching: find.text(_budLabel),
         );
         expect(menuEntry, findsOneWidget);

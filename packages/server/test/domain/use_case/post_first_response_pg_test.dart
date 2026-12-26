@@ -41,6 +41,7 @@ import 'package:tentura_server/domain/use_case/transactional_attention_case.dart
 import 'package:tentura_server/env.dart';
 
 import '../../support/disposable_pg_target.dart';
+import '../../support/forward_contact_probe.dart';
 import '../../support/pg_test_public_keys.dart';
 import '../../support/pg_wait.dart';
 import '../../support/mocks/invite_seed_prompt_repository_mock.dart';
@@ -604,6 +605,78 @@ VALUES ('Efirstresprow001', '$_postRoot', '$_memberC', '👍')
         final rows = await claims(_post);
         expect(rows, hasLength(1));
         expect(rows.single[1], _kindMessage);
+      });
+    });
+
+    group('a late first response engages an already resolved contact', () {
+      const edgeId = 'Ffirstrespedge1';
+
+      setUp(
+        () => writer.execute(
+          "DELETE FROM public.trust_evidence WHERE source_key LIKE 'contact:%'",
+        ),
+      );
+
+      Future<List<Object?>> liveContactEvidence() async => [
+        for (final row in await writer.execute(
+          'SELECT source_key FROM public.trust_evidence '
+          "WHERE source_key LIKE 'contact:%' AND retracted_at IS NULL",
+        ))
+          row.single,
+      ];
+
+      Future<void> message() => room.createMessage(
+        beaconId: _post,
+        userId: _memberB,
+        body: 'Better late than never',
+      );
+
+      Future<void> engagesEveryOutcome(Future<void> Function() respond) async {
+        for (final outcome in [
+          outcomeIgnored,
+          outcomeRemoved,
+          outcomeNotForMe,
+          outcomeOpenedSilent,
+          outcomePassedOver,
+          outcomeNoEvidence,
+        ]) {
+          // A member has one first response, so each outcome starts afresh.
+          await _seed(writer);
+          await writer.execute(
+            "DELETE FROM public.trust_evidence WHERE source_key LIKE 'contact:%'",
+          );
+          await seedContactOutcome(writer, edgeId, outcome);
+
+          await respond();
+
+          expect(
+            await contactOutcome(_post, _memberB),
+            _contactEngaged,
+            reason: 'after outcome $outcome',
+          );
+          expect(await liveContactEvidence(), [
+            'contact:$edgeId:engaged',
+          ], reason: 'after outcome $outcome');
+        }
+      }
+
+      // CI selection checks read these names from the source: keep literals.
+      test("a message engages every outcome but can't help", () async {
+        await engagesEveryOutcome(message);
+      });
+
+      test("a reaction engages every outcome but can't help", () async {
+        await engagesEveryOutcome(() => react(_memberB));
+      });
+
+      test("a first message after can't help leaves that answer", () async {
+        await seedContactOutcome(writer, edgeId, outcomeCantHelp);
+        final before = await readContact(writer, edgeId);
+
+        await message();
+
+        expect(await readContact(writer, edgeId), before);
+        expect(await liveContactEvidence(), isEmpty);
       });
     });
 

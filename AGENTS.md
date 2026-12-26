@@ -59,8 +59,11 @@ worktree, since Alloy verifies the task patch before recording it.
 Before pushing, run `scripts/prepush_ci_check.sh` on the push branch (base
 `origin/main` by default). It checks the client version, legal pages, CI-shaped
 client test bundles for touched shards, server architecture tests, and the
-`timing`-tagged tests (`run_tests.sh timing-sweep`). Fix any failures before
-pushing.
+`timing`-tagged tests (`run_tests.sh timing-sweep`). Last, it runs
+`scripts/prepush_browser_smoke.sh`: real browser journeys on the local stack,
+about 25 minutes. When it is red, fix the failing journey (or the cause on the
+host), rerun it and do not push until green. If it says port 2080 already
+answers, leave that server running and push from the other x86 host.
 
 Widget reuse review: run `python3 scripts/new_widgets_report.py <base-ref>` to see added and removed Widget subclasses and same-role matches.
 
@@ -244,7 +247,7 @@ reviewed: 2026-11-14
 review due: 2026-11-21
 
 ### 0-evidence-real-path
-Evidence rule (owner 2026-10-30, QA-bounce prevention). Every behaviour the commit message or verdict claims needs its own test that fails without the change. At least one test per bead runs the real path: the real transport response through the GQL mapper/repository to the cubit and widget (client), or a real Postgres pg test (server). Hand-built entities don't count. Touch, focus, keyboard, semantics, scroll and web lifecycle (bfcache, reload) are proven only by the web integration_test (scripts/run_client_integration_web_local.sh) or Playwright; a widget test alone is not evidence. Judge: an unbacked claim is not done, so answer retry and name the missing test, or human when the sandbox can't run the browser suite.
+Evidence rule (owner 2026-10-30, browser part narrowed 2026-12-25). Every behaviour the commit message or verdict claims needs its own test that fails without the change. At least one test per bead runs the real path: the real transport response through the GQL mapper/repository to the cubit and widget (client), or a real Postgres pg test (server). Hand-built entities don't count. A real-browser run is required only for what a widget test cannot reproduce: browser Back, reload (bfcache), tab visibility, browser permissions, native touch, DOM focus and semantics. Ordinary Flutter scrolling and layout are proven by widget tests; do not add browser criteria for them. A browser criterion names ONE file, integration_test/<file>.dart, and the verifier runs that file itself as a check: TENTURA_WEB_CHROME_NO_SANDBOX=1 scripts/run_client_integration_web_local.sh [--browser-dimension WxH] integration_test/<file>.dart (one file per command; never stop the server on :2080, it may be the owner's). Judge: an unbacked claim is not done, so answer retry and name the missing test or browser file. A missing browser run is retry, never human, on a host that can run it; human only when the host cannot (lane:mac has no x86 chromedriver).
 <!-- alloy:memory:end -->
 
 <!-- alloy:memory-review:ptl:begin -->

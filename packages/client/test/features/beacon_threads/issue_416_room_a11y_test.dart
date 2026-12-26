@@ -83,27 +83,6 @@ RoomMessageAttachment _photo({String fileName = ''}) => RoomMessageAttachment(
   fileName: fileName,
 );
 
-const _poll = RoomPollData(
-  id: 'poll-1',
-  question: 'Which day?',
-  myVariantIds: ['sat'],
-  totalVotes: 4,
-  variants: [
-    RoomPollVariant(id: 'sat', description: 'Saturday', votesCount: 3),
-    RoomPollVariant(id: 'sun', description: 'Sunday', votesCount: 1),
-  ],
-);
-
-List<String> _progressBarLabels() => find.semantics
-    .byPredicate(
-      (node) =>
-          !node.isMergedIntoParent &&
-          node.getSemanticsData().role == SemanticsRole.progressBar,
-    )
-    .evaluate()
-    .map((node) => node.getSemanticsData().label)
-    .toList();
-
 void main() {
   group('read mark is announced once', () {
     testWidgets('Sent is one phrase, not label plus an equal tooltip', (
@@ -182,39 +161,79 @@ void main() {
     });
   });
 
-  group('poll result bars are named', () {
-    testWidgets('each bar names its option and its vote count', (
-      tester,
-    ) async {
-      final handle = tester.ensureSemantics();
-      await tester.pumpWidget(_host(const RoomPollCard(poll: _poll)));
-      await tester.pumpAndSettle();
+  group('a poll result is spoken', () {
+    RoomPollData results(PollType type) => RoomPollData.tryParse(
+      jsonEncode({
+        'id': 'poll-results',
+        'question': 'Which day?',
+        'pollType': type.name,
+        'myVariantIds': ['sat'],
+        'totalVotes': 3,
+        'variants': [
+          {
+            'id': 'sat',
+            'description': 'Saturday',
+            'votesCount': 2,
+            'avgScore': type == PollType.range ? 4.2 : null,
+            if (type == PollType.range) ...ownScoreFields(5),
+          },
+          {
+            'id': 'sun',
+            'description': 'Sunday',
+            'votesCount': 1,
+            'avgScore': type == PollType.range ? 3.5 : null,
+          },
+        ],
+      }),
+    )!;
 
-      final labels = _progressBarLabels();
-      expect(labels, hasLength(2), reason: spokenNodes().join(' | '));
-      expect(labels[0], contains('Saturday'));
-      expect(labels[0], contains('3 votes'));
-      expect(labels[1], contains('Sunday'));
-      expect(labels[1], contains('1 vote'));
-      expect(labels[1], isNot(contains('1 votes')));
-      handle.dispose();
-    });
+    for (final type in PollType.values) {
+      for (final (locale, two, one, own) in [
+        (const Locale('en'), '2 votes', '1 vote', 'your rating: 5'),
+        (const Locale('ru'), '2 голоса', '1 голос', 'ваша оценка: 5'),
+      ]) {
+        testWidgets(
+          '${type.name}: one announcement per option with its value and vote '
+          'count (${locale.languageCode})',
+          (tester) async {
+            final handle = tester.ensureSemantics();
+            try {
+              await tester.pumpWidget(
+                _host(
+                  RoomPollCard(poll: results(type), onVote: (_, {score}) {}),
+                  locale: locale,
+                ),
+              );
+              await tester.pumpAndSettle();
 
-    testWidgets('bar names are localized', (tester) async {
-      final handle = tester.ensureSemantics();
-      await tester.pumpWidget(
-        _host(const RoomPollCard(poll: _poll), locale: const Locale('ru')),
-      );
-      await tester.pumpAndSettle();
-
-      final labels = _progressBarLabels();
-      expect(labels, hasLength(2), reason: spokenNodes().join(' | '));
-      expect(labels[0], contains('Saturday'));
-      expect(labels[0], contains('3 голоса'));
-      expect(labels[1], contains('Sunday'));
-      expect(labels[1], contains('1 голос'));
-      handle.dispose();
-    });
+              final range = type == PollType.range;
+              final nodes = spokenNodes();
+              for (final (option, value, count) in [
+                ('Saturday', range ? '4.2' : '67%', two),
+                ('Sunday', range ? '3.5' : '33%', one),
+              ]) {
+                final spoken = nodes.where((text) => text.contains(option));
+                expect(spoken, hasLength(1), reason: nodes.join(' | '));
+                expect(spoken.single, contains(value));
+                expect(spoken.single, contains(count));
+                // A single vote is not read with a plural noun.
+                expect(
+                  spoken.single,
+                  isNot(matches(RegExp(r'\b1 (votes|голоса|голосов)'))),
+                );
+                expect(
+                  spoken.single.contains(own),
+                  range && option == 'Saturday',
+                  reason: spoken.single,
+                );
+              }
+            } finally {
+              handle.dispose();
+            }
+          },
+        );
+      }
+    }
   });
 
   group('a rating bar is spoken', () {
@@ -359,7 +378,7 @@ void main() {
                     'The result is a separate announcement from the poll question.',
               );
               final countPattern = RegExp('${RegExp.escape(count)}|\\(3\\)');
-              final averagePattern = RegExp('3[.,]5(?:/5)?');
+              final averagePattern = RegExp(r'3\.5(?!/)');
               expect(result, matches(countPattern));
               expect(result, matches(averagePattern));
               final rest = result

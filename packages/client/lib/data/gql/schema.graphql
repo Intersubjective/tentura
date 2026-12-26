@@ -4198,7 +4198,7 @@ type mutation_root {
   phantomCreateBatch(rows: [v2_PhantomImportContactInput!]!, keepContacts: Boolean, clientOpId: String): v2_PhantomImportResult!
   phantomUpdate(id: String!, name: String!, emoji: String): Boolean!
   phantomDelete(id: String!): Boolean!
-  beaconForwardToPhantom(beaconId: String!, phantomId: String!, note: String): String!
+  beaconForwardToPhantom(beaconId: String!, note: String, phantomId: String!, preapprove: Boolean): String!
   phantomAddToMyMap(id: String!): String!
   phantomInviteFromShared(id: String!): String!
   phantomRequestRemoval(id: String!): Boolean!

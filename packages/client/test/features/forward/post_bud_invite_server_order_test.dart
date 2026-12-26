@@ -211,18 +211,11 @@ Future<ForwardCubit> _loadInviteCubit({
               forwardCubit.state.candidatesLoad,
               isA<ForwardCandidatesReady>(),
             );
-            forwardCubit.setFilter(ForwardFilter.all);
             final expected = [_members[1], _members[2], _members[0]];
             expect(
               forwardCubit.state.visibleRecipients.map((c) => c.id),
               expected,
               reason: '${profile.name} forwarding keeps descending MeritRank',
-            );
-            expect(
-              forwardCubit.state.computeBeaconListSections().recommended.map(
-                (c) => c.id,
-              ),
-              expected,
             );
             expect(forwardCubit.state.visibleRecipients.map((c) => c.mrScore), [
               0.9,

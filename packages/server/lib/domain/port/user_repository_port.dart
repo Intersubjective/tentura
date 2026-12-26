@@ -49,6 +49,7 @@ abstract class UserRepositoryPort {
   });
 
   /// Seedless account with a single non-device credential (e.g. OIDC).
+  /// Throws `CredentialConflictException` when the credential is taken.
   Future<UserEntity> createWithCredential({
     required CredentialType type,
     required String identifier,
@@ -59,6 +60,7 @@ abstract class UserRepositoryPort {
   });
 
   /// Invite acceptance for seedless credential accounts (no `ed25519_device`).
+  /// Throws `CredentialConflictException` when the credential is taken.
   Future<UserEntity> createInvitedWithCredential({
     required String invitationId,
     required CredentialType type,

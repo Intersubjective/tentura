@@ -7,7 +7,8 @@ import 'package:logging/logging.dart';
 import 'package:tentura/data/repository/platform_repository.dart';
 import 'package:tentura/domain/exception/generic_exception.dart';
 import 'package:tentura/features/credentials/data/repository/credentials_repository.dart';
-import 'package:tentura/features/credentials/domain/entity/credential_entity.dart';
+import 'package:tentura/features/credentials/domain/entity/sign_in_methods.dart';
+import 'package:tentura/features/credentials/domain/entity/web_link_provider.dart';
 import 'package:tentura/features/credentials/domain/use_case/credentials_case.dart';
 import 'package:tentura/features/credentials/ui/bloc/credentials_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect.dart';
@@ -15,7 +16,7 @@ import 'package:tentura/ui/effect/ui_effect_port.dart';
 
 import '../auth/auth_test_helpers.dart';
 
-// Launch contract (#1173 split): linkGoogleWeb launches the server-issued
+// Launch contract (#1173 split): linkWeb launches the server-issued
 // sign-in link through PlatformRepositoryPort.launchUri. A launcher failure
 // surfaces as the typed UnknownPlatformException ("Unknown error") and is
 // logged, instead of the raw plugin text; a malformed URL still surfaces the
@@ -30,10 +31,10 @@ class _StartUrlCredentialsRepository extends Fake
   final String startUrl;
 
   @override
-  Future<List<CredentialEntity>> fetchCredentials() async => const [];
+  Future<SignInMethods> fetchCredentials() async => const SignInMethods();
 
   @override
-  Future<String> fetchGoogleLinkStartUrl() async => startUrl;
+  Future<String> fetchLinkStartUrl(WebLinkProvider provider) async => startUrl;
 }
 
 class _RecordingEffects implements UiEffectPort {
@@ -98,7 +99,7 @@ void main() {
         'https://example.test/auth/google/link?state=abc',
       );
 
-      await cubit.linkGoogleWeb();
+      await cubit.linkWeb(WebLinkProvider.google);
 
       expect(launcherCalls, isNotEmpty, reason: 'the launcher was reached');
       final errors = effects.emitted.whereType<ShowError>().toList();
@@ -126,7 +127,7 @@ void main() {
   test('a malformed start URL still surfaces FormatException', () async {
     final (:cubit, :effects) = await build('http://[::1');
 
-    await cubit.linkGoogleWeb();
+    await cubit.linkWeb(WebLinkProvider.google);
 
     expect(launcherCalls, isEmpty);
     final errors = effects.emitted.whereType<ShowError>().toList();

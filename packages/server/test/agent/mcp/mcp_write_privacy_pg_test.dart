@@ -14,6 +14,7 @@ import '../../../tool/mcp_conformance/probe.dart';
 import '../activity/agent_activity_pg_fixture.dart';
 import 'mcp_people_read_pg_fixture.dart' show personGetTool;
 import 'mcp_phantom_lifecycle_fixture.dart';
+import 'mcp_tool_error_fixture.dart';
 
 const _noteDelete = 'tentura_person_note_delete';
 const _photoDelete = 'tentura_person_photo_delete';
@@ -332,9 +333,7 @@ Future<http.Response> _confirmedCall(
   final input = {'operation_id': op, ...args};
   final response = await actor.call(tool, input);
   if (response.statusCode != 200) return response;
-  if (requireResult(response)['structuredContent'] case {
-    'code': 'confirmation_required',
-  }) {
+  if (asksConfirmation(requireResult(response))) {
     return actor.call(tool, {...input, 'confirm': true});
   }
   return response;

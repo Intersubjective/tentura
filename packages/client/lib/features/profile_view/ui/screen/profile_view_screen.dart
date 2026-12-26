@@ -11,9 +11,11 @@ import 'package:tentura/features/friends/ui/widget/people_list_pane.dart';
 import 'package:tentura/features/home/ui/widget/home_rail_frame.dart';
 
 import '../bloc/profile_shared_beacons_cubit.dart';
+import '../bloc/profile_statements_cubit.dart';
 import '../bloc/profile_view_cubit.dart';
 import '../widget/blocked_profile_view_body.dart';
 import '../widget/profile_shared_beacons_sliver.dart';
+import '../widget/profile_statements_sliver.dart';
 import '../widget/profile_view_app_bar.dart';
 import '../widget/profile_view_body.dart';
 
@@ -43,6 +45,9 @@ class ProfileViewScreen extends StatefulWidget implements AutoRouteWrapper {
             meId: GetIt.I<ProfileCubit>().state.profile.id,
             targetId: id,
           ),
+        ),
+        BlocProvider(
+          create: (_) => ProfileStatementsCubit(subjectId: id),
         ),
       ],
       child: this,
@@ -131,6 +136,7 @@ class _ProfileViewScreenState extends State<ProfileViewScreen> {
             onRefresh: () => Future.wait([
               context.read<ProfileViewCubit>().fetch(),
               context.read<ProfileSharedBeaconsCubit>().fetch(),
+              context.read<ProfileStatementsCubit>().fetch(),
             ]),
             wrapPrimaryScroll: (scroll) => TenturaPageTitle.watchScroll(
               context,
@@ -156,6 +162,7 @@ class _ProfileViewScreenState extends State<ProfileViewScreen> {
                   part: ProfileViewBodyPart.relationship,
                 ),
               ),
+              const ProfileStatementsSliver(),
               const ProfileSharedBeaconsSliver(),
             ],
             supportingSlivers: [

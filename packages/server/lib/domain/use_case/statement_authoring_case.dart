@@ -18,6 +18,11 @@ final class StatementAuthoringCase {
   final StatementRepositoryPort _statements;
   final MutatingUnitOfWorkPort _unitOfWork;
 
+  static bool isValidText(String text) =>
+      text.trim().isNotEmpty &&
+      !text.contains('\u0000') &&
+      text.runes.length <= kDescriptionMaxLength;
+
   /// Submits a statement about another person for their approval.
   Future<StatementReceipt> submit({
     required String authorId,
@@ -90,8 +95,9 @@ final class StatementAuthoringCase {
     aboutSelf: false,
   );
 
-  /// Needs neither access to the subject nor the current revision.
-  Future<void> withdraw({
+  /// Needs neither access to the subject nor the current revision. False when
+  /// the author has no such statement left to withdraw.
+  Future<bool> withdraw({
     required String authorId,
     required String statementId,
   }) => _unitOfWork.run(
@@ -186,9 +192,7 @@ final class StatementAuthoringCase {
     required Future<StatementIds> Function() write,
   }) async {
     if (submissionKey.trim().isEmpty) throw const IdWrongException();
-    if (text.trim().isEmpty ||
-        text.contains('\u0000') ||
-        text.runes.length > kDescriptionMaxLength) {
+    if (!isValidText(text)) {
       throw const IdWrongException(description: 'Invalid statement text');
     }
     return _unitOfWork.run(

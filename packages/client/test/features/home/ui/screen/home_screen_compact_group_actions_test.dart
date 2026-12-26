@@ -838,8 +838,9 @@ void main() {
           await _tap(tester, fieldArrange);
           final more = fieldButton('more');
           expect(more.hitTestable(), findsOneWidget);
+          final l10n = L10n.of(tester.element(more))!;
           await _tap(tester, more);
-          expect(find.bySubtype<PopupMenuItem<dynamic>>(), findsWidgets);
+          expect(find.text(l10n.constellationSearchPeople), findsOneWidget);
           await escapeFieldPopup(tester, more);
           await openFieldSearch(tester, fromMore: true);
           await typeFieldQuery(tester);

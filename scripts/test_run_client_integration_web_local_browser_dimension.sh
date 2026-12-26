@@ -83,7 +83,7 @@ case "$url" in
     exit 0
     ;;
   */api/v2/graphql)
-    echo '{"data":{"__type":{"name":"ConstellationAnchorOpInput","kind":"INPUT_OBJECT"},"__schema":{"mutationType":{"fields":[{"name":"constellationAnchorsApply"}]}},"post":{"name":"ConstellationPost","fields":[{"name":"coverThumb"}]}}}'
+    echo '{"data":{"__type":{"name":"ConstellationAnchorOpInput","kind":"INPUT_OBJECT"},"__schema":{"mutationType":{"fields":[{"name":"constellationAnchorsApply"}]}},"post":{"name":"ConstellationPost","fields":[{"name":"coverThumb"}]},"peer":{"name":"ConstellationPeer","fields":[{"name":"autoTagKinds"}]}}}'
     exit 0
     ;;
   *) exit 0 ;;
@@ -175,7 +175,7 @@ expect_dimension "quoted photo album" "$FACT_ALBUM_TARGET" 375x810
 ok "fact picker and quoted photo album get a 375x810 window without an override"
 
 run_case field_sheet_default "$SHARED_FIXTURE_TARGET"
-expect_dimension "field sheets" "$SHARED_FIXTURE_TARGET" 375x810
+expect_dimension "field sheets" "$SHARED_FIXTURE_TARGET" 375x667@1
 flutter_line | grep -qF -- '--driver=test_driver/constellation_sheet_frames_web.dart' \
   || fail "field sheets: runner must keep the dedicated touch driver"
 run_case sheet_pilot_default "$SHEET_PILOT_TARGET"

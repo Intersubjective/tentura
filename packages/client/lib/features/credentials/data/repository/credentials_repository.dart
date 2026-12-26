@@ -13,6 +13,8 @@ import 'package:tentura/domain/exception/server_exception.dart';
 import 'package:tentura_root/domain/entity/auth_request_intent.dart';
 
 import '../../domain/entity/credential_entity.dart';
+import '../../domain/entity/sign_in_methods.dart';
+import '../../domain/entity/web_link_provider.dart';
 import '../service/device_label.dart';
 import '../service/google_link_platform.dart';
 
@@ -37,17 +39,17 @@ class CredentialsRepository extends RemoteRepository {
     '$kServerName/api/v2/auth/email/link/start',
   );
 
-  static final _googleLinkIntent = Uri.parse(
-    '$kServerName/api/auth/google/link/intent',
-  );
-
-  Future<List<CredentialEntity>> fetchCredentials() async {
+  Future<SignInMethods> fetchCredentials() async {
     final json = await remoteApiService.getAuthenticatedJson(_base);
     final list = (json['credentials'] as List?) ?? const [];
-    return [
-      for (final e in list)
-        CredentialEntity.fromMap((e as Map).cast<String, dynamic>()),
-    ];
+    final linkable = (json['linkableProviders'] as List?) ?? const [];
+    return SignInMethods(
+      credentials: [
+        for (final e in list)
+          CredentialEntity.fromMap((e as Map).cast<String, dynamic>()),
+      ],
+      linkableProviders: {...linkable.cast<String>()},
+    );
   }
 
   /// Links a new `ed25519_device` credential. Returns the generated seed
@@ -83,9 +85,9 @@ class CredentialsRepository extends RemoteRepository {
   }
 
   /// Web: mint a signed link token and return the top-level navigation URL.
-  Future<String> fetchGoogleLinkStartUrl() async {
+  Future<String> fetchLinkStartUrl(WebLinkProvider provider) async {
     final json = await remoteApiService.postAuthenticatedJson(
-      _googleLinkIntent,
+      Uri.parse('$kServerName/api/auth/${provider.name}/link/intent'),
     );
     final url = json['url'] as String? ?? '';
     if (url.isEmpty) {

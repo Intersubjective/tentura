@@ -107,7 +107,7 @@ Widget? fieldTieSection(
     mainAxisSize: MainAxisSize.min,
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      TenturaSectionHeader(label: l10n.suggestedTieHeading, uppercase: false),
+      TenturaSectionHeader(label: l10n.suggestedTieHeading),
       for (final row in rows)
         TenturaListRow(
           inset: TenturaListRowInset.none,

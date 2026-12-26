@@ -266,7 +266,12 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text(bannerText), findsOneWidget);
-    expect(find.text('No one to send to yet'), findsOneWidget);
+    expect(
+      find.text(
+        lookupL10n(const Locale('en')).forwardEmptyNoContactsTitle,
+      ),
+      findsOneWidget,
+    );
   });
 
   // #442: the banner still said nobody would see the request behind the

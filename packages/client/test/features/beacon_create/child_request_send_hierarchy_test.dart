@@ -5,7 +5,6 @@ import 'package:tentura/app/router/root_router.dart';
 import 'package:tentura/consts.dart';
 import 'package:tentura/features/beacon_create/ui/screen/beacon_create_screen.dart';
 import 'package:tentura/features/beacon_create/ui/dialog/beacon_send_confirmation_dialog.dart';
-import 'package:tentura/ui/test_ids.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura_root/domain/entity/beacon_creation_context.dart';
@@ -36,6 +35,7 @@ import '../../support/people_tags_widget_harness.dart';
 import 'child_request_send_widget_support.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import '../beacon_view/beacon_view_screen_harness.dart';
+import '../forward/support/forward_send_form_driver.dart';
 import 'fake_beacon_ports.dart';
 
 const _parentId = 'parent-request';
@@ -369,9 +369,6 @@ void main() {
               providers: [
                 BlocProvider<BeaconCreateCubit>.value(value: composer),
                 BlocProvider.value(value: contextCubit),
-                BlocProvider<ProfileCubit>.value(
-                  value: GetIt.I<ProfileCubit>(),
-                ),
               ],
               child: const BeaconCreateScreen(
                 initialTab: kBeaconCreateTabRecipients,
@@ -395,12 +392,16 @@ void main() {
     );
     addTearDown(router.dispose);
     await tester.pumpPeopleTagsWidget(
-      MaterialApp.router(
-        routerConfig: router.config(),
-        theme: TenturaTheme.light(),
-        localizationsDelegates: L10n.localizationsDelegates,
-        supportedLocales: L10n.supportedLocales,
-        locale: const Locale('en'),
+      // Above the navigator, as in the app: the send form reads it too.
+      BlocProvider<ProfileCubit>.value(
+        value: GetIt.I<ProfileCubit>(),
+        child: MaterialApp.router(
+          routerConfig: router.config(),
+          theme: TenturaTheme.light(),
+          localizationsDelegates: L10n.localizationsDelegates,
+          supportedLocales: L10n.supportedLocales,
+          locale: const Locale('en'),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -425,8 +426,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.byType(BeaconCreateScreen), findsOneWidget);
-    await tester.tap(find.byKey(TestIds.key(TestIds.forwardSubmit)));
-    await tester.pumpAndSettle();
+    await sendFromForwardForm(tester);
     expect(harness.write.publishedIds, [composer.state.draftId]);
     expect(find.byType(BeaconSendConfirmationDialog), findsOneWidget);
     await tester.tap(

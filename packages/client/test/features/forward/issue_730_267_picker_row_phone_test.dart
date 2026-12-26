@@ -1,12 +1,5 @@
-// #730 / #267 on a 375 px phone (QA 7.56.5, iPhone SE): the Forward picker
-// row cut its status to one ellipsized line, so the author's hint lost
-// "People › Invite" (the only part that says what to do) and «Not taking new
-// requests until …» lost the date. Both lines now wrap instead.
-//
-// The test font draws every glyph as a 13 px square, about twice as wide as
-// the app font, so these strings need more test-font lines than the two they
-// take on a phone. What the test can show honestly: the whole text is laid
-// out on a 375 px row, with nothing ellipsized.
+// #730 / #267 on a 375 px phone (iPhone SE), in the app font: the row's one
+// caption line shows the whole status and the whole pause date.
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -23,6 +16,8 @@ import 'package:tentura/features/forward/ui/model/forward_recipient_row_host.dar
 import 'package:tentura/features/forward/ui/widget/forward_recipient_row.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+
+import '../../support/typography_expectations.dart';
 
 class _MockProfileCubit extends Mock implements ProfileCubit {
   @override
@@ -53,7 +48,6 @@ Future<void> _pumpPhoneRow(
   WidgetTester tester, {
   required ForwardCandidate candidate,
   Locale locale = const Locale('en'),
-  bool viewerIsAuthor = false,
 }) async {
   tester.view
     ..physicalSize = const Size(375, 667)
@@ -74,7 +68,6 @@ Future<void> _pumpPhoneRow(
             isSelected: false,
             onToggle: () {},
             onOpenDetails: () {},
-            viewerIsAuthor: viewerIsAuthor,
             todayUtc: _todayUtc,
           ),
         ),
@@ -92,42 +85,33 @@ void _expectWhole(WidgetTester tester, String text) {
   expect(paragraph.didExceedMaxLines, isFalse, reason: 'cut: $text');
 }
 
-String _pausedLine(Locale locale) => computeForwardRecipientLine2(
+String _pausedLine(Locale locale) => forwardRecipientCaption(
   candidate: _paused,
   host: ForwardRecipientRowHost.pickerStandard,
   todayUtc: _todayUtc,
   l10n: lookupL10n(locale),
-  locale: locale,
-).presenceOrAvailabilityLine!;
+)!.text;
 
 void main() {
   setUpAll(() async {
+    await loadBundledBodyFont();
     await initializeDateFormatting('en');
     await initializeDateFormatting('ru');
   });
 
-  group('#730 the author hint on a 375 px row', () {
-    testWidgets('English: "People › Invite" is not cut off', (tester) async {
-      await _pumpPhoneRow(tester, candidate: _dismissed, viewerIsAuthor: true);
-      _expectWhole(tester, 'They dismissed it — use People › Invite');
-      expect(tester.takeException(), isNull);
+  group('#730 a dismissed person on a 375 px row', () {
+    testWidgets('English', (tester) async {
+      await _pumpPhoneRow(tester, candidate: _dismissed);
+      _expectWhole(tester, 'Dismissed this request');
     });
 
-    testWidgets('Russian: «Люди › Позвать» is not cut off', (tester) async {
+    testWidgets('Russian', (tester) async {
       await _pumpPhoneRow(
         tester,
         candidate: _dismissed,
         locale: const Locale('ru'),
-        viewerIsAuthor: true,
       );
-      _expectWhole(tester, 'Убрал(а) запрос — позовите через «Люди › Позвать»');
-      expect(tester.takeException(), isNull);
-    });
-
-    // Guard: a forwarder who is not the author keeps the plain words.
-    testWidgets('a forwarder sees the plain words, whole', (tester) async {
-      await _pumpPhoneRow(tester, candidate: _dismissed);
-      _expectWhole(tester, 'Dismissed this request');
+      _expectWhole(tester, 'Убрал(а) этот запрос');
     });
   });
 
@@ -135,7 +119,7 @@ void main() {
     testWidgets('English: the date is shown', (tester) async {
       const locale = Locale('en');
       final line = _pausedLine(locale);
-      expect(line, startsWith('Not taking new requests until '));
+      expect(line, startsWith('Not taking requests until '));
       await _pumpPhoneRow(tester, candidate: _paused);
       _expectWhole(tester, line);
       expect(tester.takeException(), isNull);
@@ -144,7 +128,7 @@ void main() {
     testWidgets('Russian: the date is shown', (tester) async {
       const locale = Locale('ru');
       final line = _pausedLine(locale);
-      expect(line, startsWith('Не принимает новые запросы до '));
+      expect(line, startsWith('Не берёт запросы до '));
       await _pumpPhoneRow(tester, candidate: _paused, locale: locale);
       _expectWhole(tester, line);
       expect(tester.takeException(), isNull);

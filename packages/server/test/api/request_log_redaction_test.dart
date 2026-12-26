@@ -24,6 +24,22 @@ void main() {
     );
   });
 
+  for (final query in [
+    'code=4%2F0secret-code&state=opaque&x=1',
+    'state=opaque&code=4%2F0secret-code&x=1',
+  ]) {
+    test('redacts the authorization code of a callback with ?$query', () {
+      final log = sanitizeRequestLogMessage(
+        'GET /api/auth/telegram/callback?$query',
+      );
+
+      expect(log, startsWith('GET /api/auth/telegram/callback?'));
+      expect(log, contains(RegExp(r'[?&]code=<redacted>(&|$)')));
+      expect(log, isNot(contains('secret-code')));
+      expect(log, contains('x=1'));
+    });
+  }
+
   test('redacts an encoded magic link inside a redirect query', () {
     final login = Uri(
       path: '/api/v2/auth/google',

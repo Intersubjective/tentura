@@ -75,6 +75,7 @@ Future<void> main() async {
               ? 'Аккаунт для этого способа входа не найден'
               : 'No account found for this sign-in',
         );
+        expect(document.body?.text, isNot(contains('Telegram')));
         expect(
           document.querySelector('form label')?.text.trim(),
           ru ? 'Код приглашения' : 'Invite code',

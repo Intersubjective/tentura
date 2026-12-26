@@ -468,17 +468,9 @@ Future<void> _shareRequestInApp(
   await goToDeepLink(tester, '$kPathForwardBeacon/$requestId');
   final checkbox = await revealForwardRecipientCheckbox(tester, userId);
   await tapAndSettle(tester, checkbox);
-  final submit = find.byKey(TestIds.key(TestIds.forwardSubmit));
-  await pumpUntil(
-    tester,
-    () =>
-        finderHasMatch(submit) &&
-        tester.widget<OutlinedButton>(submit).onPressed != null,
-    label: 'the forward picker can send',
-  );
-  final forward = tester.element(submit).read<ForwardCubit>();
+  final forward = tester.element(checkbox).read<ForwardCubit>();
   expect(forward.state.selectedIds, {userId});
-  await tapAndSettle(tester, submit);
+  await sendFromForwardPicker(tester);
   await pumpUntil(
     tester,
     () => forward.state.lastDeliveryOutcome != null,

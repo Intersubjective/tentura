@@ -232,7 +232,9 @@ void main() {
 
         final sweepHeld = Completer<AttentionDismissAllResult>();
         repository.pendingDismissAll.add(sweepHeld);
-        unawaited(attention.dismissAll().catchError((_) {}));
+        unawaited(
+          attention.dismissAll().catchError((_) => _swallowedDismissAllResult),
+        );
         await attentionCaseTestSettle();
         sweepHeld.complete(
           const AttentionDismissAllResult(
@@ -340,7 +342,9 @@ void main() {
 
         final held = Completer<AttentionDismissAllResult>();
         repository.pendingDismissAll.add(held);
-        unawaited(attention.dismissAll().catchError((_) {}));
+        unawaited(
+          attention.dismissAll().catchError((_) => _swallowedDismissAllResult),
+        );
         await attentionCaseTestSettle();
 
         // The intermediate frame — the only frame the user actually sees
@@ -458,3 +462,10 @@ AttentionReceipt _obligation({required String id}) =>
 
 AttentionReceipt _pendingForward({required String id}) =>
     _base(id: id).copyWith(itemKind: AttentionItemKind.forward);
+
+const _swallowedDismissAllResult = AttentionDismissAllResult(
+  operationId: 'swallowed',
+  status: AttentionOperationStatus.complete,
+  appliedReceiptIds: [],
+  appliedCount: 0,
+);

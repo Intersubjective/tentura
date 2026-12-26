@@ -1,6 +1,7 @@
 import 'package:drift_postgres/drift_postgres.dart';
 import 'package:injectable/injectable.dart';
 
+import 'package:tentura_server/domain/entity/contact_outcome.dart';
 import 'package:tentura_server/domain/entity/forward_batch_create_result.dart';
 import 'package:tentura_server/domain/entity/forward_edge_created.dart';
 import 'package:tentura_server/domain/entity/author_invite.dart';
@@ -122,7 +123,7 @@ WHERE id = $1 AND sender_id = $2 AND cancelled_at IS NULL AND recipient_read_at 
     String? context,
     String? parentEdgeId,
     Future<void> Function()? onAfterEdgesInserted,
-    bool Function(String recipientId)? sweepExemptFor,
+    bool Function(String recipientId)? authorInviteWarmFor,
   }) => _database.withMutatingUser(senderId, () async {
     final seen = <String>{};
     final orderedUniqueRecipients = <String>[];
@@ -158,9 +159,10 @@ WHERE id = $1 AND sender_id = $2 AND cancelled_at IS NULL AND recipient_read_at 
       context: context,
       parentEdgeId: parentEdgeId,
       batchId: batchId,
+      authorInvite: authorInviteWarmFor != null,
       sweepExemptRecipientIds: {
         for (final recipientId in orderedUniqueRecipients)
-          if (sweepExemptFor?.call(recipientId) ?? false) recipientId,
+          if (authorInviteWarmFor?.call(recipientId) ?? false) recipientId,
       },
     );
     final inserted = [
@@ -595,6 +597,7 @@ WHERE sender_id = $1
     required String beaconId,
     required String senderId,
     required Map<String, String> notes,
+    required bool authorInvite,
     required Set<String> sweepExemptRecipientIds,
     String? context,
     String? parentEdgeId,
@@ -604,6 +607,7 @@ WHERE sender_id = $1
     final rows = await _database
         .customSelect(
           r'''
+WITH inserted AS (
 INSERT INTO public.beacon_forward_edge (
   id,
   beacon_id,
@@ -644,7 +648,12 @@ AND NOT EXISTS (
 ORDER BY r.ord
 ON CONFLICT (beacon_id, sender_id, recipient_id) WHERE cancelled_at IS NULL
 DO NOTHING
-RETURNING recipient_id
+RETURNING id, recipient_id
+), invitations AS (
+  INSERT INTO public.author_invite_edge (forward_edge_id)
+  SELECT id FROM inserted WHERE $10
+)
+SELECT recipient_id FROM inserted
 ''',
           variables: [
             Variable.withString(beaconId),
@@ -665,6 +674,7 @@ RETURNING recipient_id
               [for (final id in recipientIds) notes[id]!],
               PgTypes.textArray,
             ),
+            Variable.withBool(authorInvite),
           ],
           readsFrom: {_database.beaconForwardEdges},
         )
@@ -766,7 +776,7 @@ FROM (SELECT id FROM unnest($1::text[]) WITH ORDINALITY AS t(id, ord) ORDER BY o
     // next chunk and one statement claimed the whole backlog (tentura-7ri7).
     final rows = await _database
         .customSelect(
-          r'''
+          '''
 WITH due AS MATERIALIZED (
   SELECT f.id FROM public.beacon_forward_edge f
   WHERE f.contact_resolved_at IS NULL
@@ -777,11 +787,11 @@ WITH due AS MATERIALIZED (
       WHERE i.user_id = f.recipient_id AND i.beacon_id = f.beacon_id
         AND i.status = 1)
   ORDER BY f.contact_deadline_at
-  LIMIT $1
+  LIMIT \$1
   FOR UPDATE SKIP LOCKED
 )
 UPDATE public.beacon_forward_edge e
-SET contact_outcome = 3, contact_resolved_at = now()
+SET contact_outcome = ${ContactOutcome.ignored.code}, contact_resolved_at = now()
 FROM due
 WHERE e.id = due.id
 RETURNING e.id, e.beacon_id, e.sender_id, e.recipient_id
@@ -798,5 +808,22 @@ RETURNING e.id, e.beacon_id, e.sender_id, e.recipient_id
           recipientId: r.read<String>('recipient_id'),
         ),
     ];
+  }
+
+  @override
+  Future<bool> recordCantHelp({
+    required String beaconId,
+    required String recipientId,
+  }) async {
+    final row = await _database
+        .customSelect(
+          r'SELECT public.contact_record_cant_help($1, $2) AS recorded',
+          variables: [
+            Variable.withString(beaconId),
+            Variable.withString(recipientId),
+          ],
+        )
+        .getSingle();
+    return row.read<bool>('recorded');
   }
 }

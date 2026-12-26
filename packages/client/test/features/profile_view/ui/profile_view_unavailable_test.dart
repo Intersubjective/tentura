@@ -13,6 +13,7 @@ import 'package:tentura/features/profile/data/repository/profile_repository.dart
 import 'package:tentura/features/profile/domain/exception.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/features/profile_view/ui/bloc/profile_shared_beacons_cubit.dart';
+import 'package:tentura/features/profile_view/ui/bloc/profile_statements_cubit.dart';
 import 'package:tentura/features/profile_view/ui/bloc/profile_view_cubit.dart';
 import 'package:tentura/features/profile_view/ui/screen/profile_view_screen.dart';
 import 'package:tentura/features/profile_view/ui/widget/blocked_profile_view_body.dart';
@@ -25,6 +26,7 @@ import 'package:tentura/ui/widget/share_code_icon_button.dart';
 import '../../../support/fake_app_navigator.dart';
 import '../../../support/mock_stack_router_scope.dart';
 import '../../../support/people_tags_widget_harness.dart';
+import '../../../support/popup_menu_geometry.dart';
 import '../../../support/profile_reach_wire.dart';
 import '../../../support/profile_screen_harness.dart';
 import '../../../support/remote_wire_harness.dart';
@@ -136,6 +138,9 @@ class _ProfileLink {
                       MultiBlocProvider(
                         providers: [
                           BlocProvider<ProfileViewCubit>.value(value: cubit),
+                          BlocProvider<ProfileStatementsCubit>(
+                            create: (_) => NoStatements(),
+                          ),
                           BlocProvider<ProfileSharedBeaconsCubit>.value(
                             value: shared,
                           ),
@@ -206,7 +211,7 @@ void _expectNoIdentityActions(Locale locale) {
     find.byType(Switch),
     find.byType(ProfileViewNetworkGroup),
     find.byType(TenturaMenuTile),
-    find.byType(PopupMenuButton<void>),
+    overflowMenuButton,
     find.byType(ShareCodeIconButton),
     find.text(l10n.renameContactMenuItem),
     find.text(l10n.blockUserMenuItem),

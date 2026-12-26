@@ -12,6 +12,7 @@ import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura_server/consts/coordination_item_consts.dart';
 import 'package:tentura_server/domain/entity/author_invite.dart';
 import 'package:tentura_server/domain/entity/beacon_kind.dart';
+import 'package:tentura_server/domain/entity/contact_outcome.dart';
 import 'package:tentura_server/domain/entity/field_hidden_item.dart';
 import 'package:tentura_server/domain/entity/forward_tree_edge.dart';
 import 'package:tentura_server/domain/entity/help_offer_admission_event.dart';
@@ -31,6 +32,8 @@ final _enumValues = <String, Object>{
   for (final e in BeaconKind.values) 'BeaconKind.${e.name}.value': e.value,
   for (final e in BeaconStatus.values)
     'BeaconStatus.${e.name}.smallintValue': e.smallintValue,
+  for (final e in ContactOutcome.values)
+    'ContactOutcome.${e.name}.code': e.code,
   for (final e in CoordinationItemKind.values)
     'CoordinationItemKind.${e.name}.smallintValue': e.smallintValue,
   for (final e in CoordinationItemStatus.values)

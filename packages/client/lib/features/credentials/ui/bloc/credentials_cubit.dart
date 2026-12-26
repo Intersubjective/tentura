@@ -9,9 +9,11 @@ import 'package:tentura/ui/effect/ui_effect.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/message/common_messages.dart';
 import 'package:tentura/ui/util/copy_text_to_clipboard.dart';
+import 'package:tentura/ui/widget/browser_context_menu_hold.dart';
 
 import '../../domain/entity/agent_grant.dart';
 import '../../domain/entity/agent_operation.dart';
+import '../../domain/entity/web_link_provider.dart';
 import '../../domain/use_case/credentials_case.dart';
 import 'credentials_state.dart';
 
@@ -25,7 +27,12 @@ class CredentialsCubit extends Cubit<CredentialsState> {
     this._case,
     this._platformRepository,
     this._effects,
-  ) : super(CredentialsState(updatedAt: DateTime.timestamp())) {
+  ) : super(
+        CredentialsState(
+          updatedAt: DateTime.timestamp(),
+          isWeb: BrowserContextMenuHold.onWeb,
+        ),
+      ) {
     unawaited(fetch());
   }
 
@@ -58,10 +65,11 @@ class CredentialsCubit extends Cubit<CredentialsState> {
   Future<void> _fetchCredentials() async {
     emit(state.copyWith(status: StateStatus.isLoading));
     try {
-      final credentials = await _case.fetch();
+      final methods = await _case.fetch();
       emit(
         state.copyWith(
-          credentials: credentials,
+          credentials: methods.credentials,
+          linkableProviders: methods.linkableProviders,
           status: StateStatus.isSuccess,
           updatedAt: DateTime.timestamp(),
         ),
@@ -208,10 +216,10 @@ class CredentialsCubit extends Cubit<CredentialsState> {
     }
   }
 
-  Future<void> linkGoogleWeb() async {
+  Future<void> linkWeb(WebLinkProvider provider) async {
     emit(state.copyWith(status: StateStatus.isLoading));
     try {
-      final url = await _case.googleLinkStartUrl();
+      final url = await _case.linkStartUrl(provider);
       await _platformRepository.launchUri(Uri.parse(url));
       emit(state.copyWith(status: StateStatus.isSuccess));
     } catch (e) {

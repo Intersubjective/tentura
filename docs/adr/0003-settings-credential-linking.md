@@ -29,15 +29,16 @@ account.
 | Method | Client | Server |
 |--------|--------|--------|
 | Recovery seed | Generate Ed25519 seed → `POST /accounts/me/credentials` `{authRequestToken}` | `CredentialCase.linkDevice` → strict-link `ed25519_device` |
-| Google native | `google_sign_in` id token → `POST /accounts/me/credentials/google` | `verifyGoogleIdToken` (nonce optional) → strict-link `oidc:google` |
+| Google native | `google_sign_in` id token → `POST /accounts/me/credentials/google` | `verifyIdToken` (nonce optional) → strict-link `oidc:google` |
 | Google web | Bearer `POST /auth/google/link/intent` → top-level nav to `link/start?lt=` → OAuth callback | OAuth state carries `linkAccountId`; callback strict-links, **no** `createSession` |
+| Telegram web | Bearer `POST /auth/telegram/link/intent` → top-level nav to `link/start?lt=` → OAuth callback | Same as Google web; strict-links `oidc:telegram`, **no** `createSession`, no contact ([ADR 0016](0016-telegram-sign-in.md)) |
 | Email | `POST /auth/email/link/start` `{email}` | Transaction stores `link_account_id`; verify strict-links `email_otp` + contact, static success page |
 
 ### Session safety
 
 Link branches fork **before** the login tail that calls `createSession` in
-`auth_google_controller` and `auth_email_controller`. Google web `lt` is
-Bearer-minted; `link/start` additionally requires a matching
+`auth_oidc_controller` and `auth_email_controller`. The Google and Telegram web
+`lt` is Bearer-minted; `link/start` additionally requires a matching
 `__Host-tentura_session` cookie.
 
 ### Per-credential session revoke

@@ -19,13 +19,17 @@ import 'package:tentura_server/data/repository/onboarding_run_repository.dart';
 import 'package:tentura_server/data/repository/agent_people_read_repository.dart';
 import 'package:tentura_server/data/repository/field_search_reader.dart';
 import 'package:tentura_server/data/repository/agent_context_repository.dart';
+import 'package:tentura_server/domain/entity/oidc_provider_id.dart';
 import 'package:tentura_server/domain/port/person_capability_event_repository_port.dart';
+import 'package:tentura_server/domain/port/oidc_provider_lookup.dart';
+import 'package:tentura_server/domain/port/oidc_provider_port.dart';
 import 'package:tentura_server/domain/port/user_block_repository_port.dart';
 import 'package:tentura_server/domain/port/user_profile_batch_lookup_port.dart';
 import 'package:tentura_server/domain/use_case/beacon_forward_graph_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_help_offerer_forward_path_case.dart';
 import 'package:tentura_server/domain/use_case/capability_case.dart';
 import 'package:tentura_server/domain/use_case/forward_inbound_query_case.dart';
+import 'package:tentura_server/domain/use_case/oidc_case.dart';
 import 'package:tentura_server/domain/use_case/people_list_meta_case.dart';
 import 'package:tentura_server/domain/use_case/invite_genealogy_case.dart';
 import 'package:tentura_server/domain/use_case/constellation_trust_chain_case.dart';
@@ -77,6 +81,7 @@ import 'package:tentura_server/domain/port/people_tags_repository_port.dart';
 import 'package:tentura_server/domain/use_case/agent_person_update.dart';
 import 'package:tentura_server/domain/use_case/agent_onboarding_resume.dart';
 import 'package:tentura_server/domain/use_case/agent_tags_apply.dart';
+import 'package:tentura_server/domain/use_case/feedback_prompt_case.dart';
 import 'package:tentura_server/domain/use_case/field_arrange_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_case.dart';
 import 'package:tentura_server/domain/use_case/qa_agent_grant_fixture_case.dart';
@@ -136,6 +141,8 @@ import 'package:tentura_server/domain/use_case/post_expiry_sweep_case.dart';
 import 'package:tentura_server/domain/use_case/room_baton_case.dart';
 import 'package:tentura_server/domain/use_case/session_case.dart';
 import 'package:tentura_server/domain/use_case/stale_request_reminder_sweep_case.dart';
+import 'package:tentura_server/domain/use_case/statement_authoring_case.dart';
+import 'package:tentura_server/domain/use_case/statement_review_case.dart';
 import 'package:tentura_server/domain/use_case/user_block_case.dart';
 import 'package:tentura_server/domain/use_case/user_case.dart';
 import 'package:tentura_server/domain/use_case/user_trust_edge_case.dart';
@@ -147,7 +154,7 @@ import 'controllers/agent_client_registration_controller.dart';
 import 'controllers/auth_email_controller.dart';
 import 'controllers/dev_login_controller.dart';
 import 'controllers/unsubscribe_controller.dart';
-import 'controllers/auth_google_controller.dart';
+import 'controllers/auth_oidc_controller.dart';
 import 'controllers/firebase_sw_controller.dart';
 import 'controllers/websocket_controller.dart';
 import 'controllers/graphiql_controller.dart';
@@ -180,6 +187,7 @@ import 'controllers/mcp/mcp_profile_update.dart';
 import 'controllers/mcp/mcp_post_writes.dart';
 import 'controllers/mcp/mcp_request_share.dart';
 import 'controllers/mcp/mcp_request_writes.dart';
+import 'controllers/mcp/mcp_statements.dart';
 import 'controllers/mcp/mcp_stub_controller.dart';
 import 'controllers/mcp/mcp_tags_apply.dart';
 import 'controllers/mcp/mcp_field_arrange.dart';
@@ -201,7 +209,7 @@ import 'controllers/semantic_health_controller.dart';
 import 'controllers/session_controller.dart';
 import 'http/client_ip_resolver.dart';
 import 'http/dev_login_path.dart';
-import 'http/oauth_google_sign_in.dart';
+import 'http/oauth_state_codec.dart';
 import 'http/qa_request_gate.dart';
 import 'http/request_log_sanitizer.dart';
 import 'middleware/auth_middleware.dart';
@@ -257,7 +265,7 @@ class RootRouter {
 
   final SessionController _sessionController;
 
-  final AuthGoogleController _authGoogleController;
+  final AuthOidcController _authGoogleController;
 
   final AuthEmailController _authEmailController;
 
@@ -417,6 +425,16 @@ class RootRouter {
       termsVersion: _env.agentTermsVersion,
       users: GetIt.I<UserCase>(),
     );
+    late final onNewOAuthAccount = _env.agentApiEnabled
+        ? oauthAuthorize.requireProfileSetup
+        : null;
+    final authTelegramController = AuthOidcController(
+      _env,
+      GetIt.I<OidcProviderPort>(instanceName: kTelegramOidcProvider),
+      GetIt.I<OidcCase>(),
+      GetIt.I<SessionCase>(),
+      GetIt.I<OAuthStateCodec>(),
+    );
     late final images = ImageDownloadController(GetIt.I<RemoteStoragePort>());
     final router = Router().plus
       ..use(
@@ -480,7 +498,7 @@ class RootRouter {
         use: _authMiddleware.verifyBearerJwt,
       )
       ..get(
-        oauthGoogleStartPath,
+        '/api/auth/google/start',
         _authGoogleController.start,
       )
       ..post(
@@ -496,9 +514,34 @@ class RootRouter {
         '/api/auth/google/callback',
         (Request request) => _authGoogleController.callback(
           request,
-          onNewOAuthAccount: _env.agentApiEnabled
-              ? oauthAuthorize.requireProfileSetup
-              : null,
+          onNewOAuthAccount: onNewOAuthAccount,
+        ),
+      )
+      ..get(
+        '/api/auth/telegram/start',
+        authTelegramController.start,
+      )
+      ..post(
+        '/api/auth/telegram/link/intent',
+        authTelegramController.linkIntent,
+        use: _authMiddleware.verifyBearerJwt,
+      )
+      ..get(
+        '/api/auth/telegram/link/start',
+        authTelegramController.linkStart,
+      )
+      ..get(
+        '/api/auth/telegram/callback',
+        (Request request) => authTelegramController.callback(
+          request,
+          onNewOAuthAccount: onNewOAuthAccount,
+        ),
+      )
+      ..post(
+        '/api/auth/telegram/confirm',
+        (Request request) => authTelegramController.confirm(
+          request,
+          onNewOAuthAccount: onNewOAuthAccount,
         ),
       )
       ..post(
@@ -897,6 +940,13 @@ class RootRouter {
             room: GetIt.I<BeaconRoomCase>(),
             people: GetIt.I<BeaconPeopleSeenCase>(),
             accepted: GetIt.I<OfferAcceptedDismissalCase>(),
+            feedback: GetIt.I<FeedbackPromptCase>(),
+          ),
+          ...mcpStatements(
+            authoring: GetIt.I<StatementAuthoringCase>(),
+            reviews: GetIt.I<StatementReviewCase>(),
+            feedback: GetIt.I<FeedbackPromptCase>(),
+            publicOrigin: publicOrigin,
           ),
         },
       ),
@@ -929,7 +979,10 @@ class RootRouter {
         _issuer,
         _authEmailController,
         needInvite: _env.isNeedInvite,
-        googleEnabled: _authGoogleController.isConfigured,
+        providers: [
+          if (_authGoogleController.isConfigured) OidcProviderId.google,
+          if (authTelegramController.isConfigured) OidcProviderId.telegram,
+        ],
       );
       late final tokens = OAuthTokenController(
         OAuthTokenCase(

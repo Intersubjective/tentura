@@ -17,6 +17,7 @@ import '../mcp/mcp_coverage_fixture.dart';
 import '../mcp/mcp_knowledge_pg_fixture.dart' show KnowledgeViewer;
 import '../mcp/mcp_people_read_pg_fixture.dart';
 import '../mcp/mcp_refusal_fixture.dart';
+import '../mcp/mcp_tool_error_fixture.dart';
 import '../mcp/mcp_transport_fixture.dart';
 import 'mcp_admission_pg_fixture.dart';
 import 'mcp_request_pg_fixture.dart';
@@ -198,9 +199,10 @@ ON CONFLICT (beacon_id, user_id) DO UPDATE SET role = EXCLUDED.role, room_access
     final before = await effects();
     var reply = await data.call(tool, 'reject', args);
     await expectListed(tool); // An unknown tool also returns -32602.
-    if ((jsonDecode(reply.body) as JsonObject)['result'] case {
-      'structuredContent': {'code': 'confirmation_required'},
-    } when !invalidParams) {
+    if (!invalidParams &&
+        asksConfirmation(
+          (jsonDecode(reply.body) as JsonObject)['result'] as JsonObject?,
+        )) {
       final key = expectConfirmationRequired(reply);
       expect(await effects(), before);
       reply = await data.call(tool, key, args, confirm: true);

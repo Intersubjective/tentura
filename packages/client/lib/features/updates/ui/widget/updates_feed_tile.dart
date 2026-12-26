@@ -202,6 +202,7 @@ class _UpdatesFeedTileState extends State<UpdatesFeedTile> {
     unawaited(
       showAnchoredPopupMenu<void>(
         anchorContext: context,
+        sheetTitle: L10n.of(context)!.updatesRowMenuTooltip,
         items: _buildMarkMenu(context),
       ),
     );
@@ -750,17 +751,20 @@ class _UpdatesFeedRowOverflow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return PopupMenuButton<void>(
+    final label = L10n.of(context)!.updatesRowMenuTooltip;
+    return IconButton(
       // #416: a specific name, not the generic "Show menu" the Activity
       // screen's own top-right menu also wears.
-      tooltip: L10n.of(context)!.updatesRowMenuTooltip,
+      tooltip: label,
       padding: EdgeInsets.zero,
-      constraints: const BoxConstraints(
-        minWidth: kMinInteractiveDimension,
-        minHeight: kMinInteractiveDimension,
-      ),
       icon: const Icon(Icons.more_vert),
-      itemBuilder: itemBuilder,
+      onPressed: () => unawaited(
+        showAnchoredPopupMenu<void>(
+          anchorContext: context,
+          sheetTitle: label,
+          items: itemBuilder(context),
+        ),
+      ),
     );
   }
 }

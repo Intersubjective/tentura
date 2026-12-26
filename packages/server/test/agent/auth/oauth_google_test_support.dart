@@ -15,7 +15,7 @@ import '../authorize/oauth_page_test_support.dart';
 import '../client/agent_client_pg_fixture.dart';
 import 'oauth_email_test_support.dart';
 
-const _googleClientId = 'oauth-browser-test.apps.googleusercontent.com';
+const googleTestClientId = 'oauth-browser-test.apps.googleusercontent.com';
 const oauthBrowserAccount = 'Uoauthbrowser';
 const _googleAuthorizationHost = 'accounts.google.com';
 
@@ -27,7 +27,7 @@ Future<Connection> setUpGoogleDatabase(
   target,
   isNeedInvite: needInvite,
   maxConnectionCount: 1,
-  googleClientId: _googleClientId,
+  googleClientId: googleTestClientId,
   googleClientSecret: 'fake-google-client-secret',
   oauthPreloadEnabled: preload,
 );
@@ -130,7 +130,7 @@ final class GoogleSignIn {
     final token = JWT(
       {
         'iss': provider.origin,
-        'aud': _googleClientId,
+        'aud': googleTestClientId,
         'sub': subject,
         'nonce': provider.queryParameters['nonce'],
         'name': name,

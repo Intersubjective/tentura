@@ -47,6 +47,7 @@ import '../../agent/token/oauth_token_pg_fixture.dart';
 import '../../support/disposable_pg_target.dart';
 import '../../support/fake_beacon_access_guard.dart';
 import '../../support/fake_user_block_repository.dart';
+import '../../support/forward_contact_probe.dart';
 import '../../support/pg_test_public_keys.dart';
 
 /// B2: the writers of the contact-resolution transition table
@@ -358,6 +359,61 @@ WHERE id = '$edgeId'
       },
       skip: skipReason,
     );
+
+    group('a late answer by engaging', () {
+      for (final (route, engage) in [
+        (
+          'offering help',
+          () => helpOfferCase.offerHelp(
+            beaconId: _beaconId,
+            userId: _recipientId,
+          ),
+        ),
+        (
+          'forwarding on',
+          () => forwardCase.forward(
+            senderId: _recipientId,
+            beaconId: _beaconId,
+            recipientIds: [_thirdId],
+          ),
+        ),
+      ]) {
+        for (final outcome in [
+          outcomeIgnored,
+          outcomeRemoved,
+          outcomeNotForMe,
+          outcomeOpenedSilent,
+          outcomePassedOver,
+          outcomeNoEvidence,
+        ]) {
+          test('$route turns outcome $outcome into engaged', () async {
+            final edgeId = await createEdge();
+            await seedContactOutcome(writer, edgeId, outcome);
+            final seeded = await readContact(writer, edgeId);
+
+            await engage();
+
+            final contact = await readContact(writer, edgeId);
+            expect(contact.outcome, outcomeEngaged);
+            expect(contact.resolvedAt!.isAfter(seeded.resolvedAt!), isTrue);
+            expect(await _liveContactEvidence(writer), [
+              ('contact:$edgeId:engaged', _recipientId, _senderId, 6),
+            ]);
+          }, skip: skipReason);
+        }
+
+        test("$route after can't help leaves that answer in place", () async {
+          final edgeId = await createEdge();
+          await seedContactOutcome(writer, edgeId, outcomeCantHelp);
+          final seeded = await readContact(writer, edgeId);
+
+          await engage();
+
+          expect(await readContact(writer, edgeId), seeded);
+          expect(await _liveContactEvidence(writer), isEmpty);
+        }, skip: skipReason);
+      }
+    });
   });
 
   final discoverabilityTarget = DisposablePgTarget.fromNamedEnvironment(
@@ -405,6 +461,19 @@ Future<({int? outcome, DateTime? resolvedAt})> _contact(
   )).single;
   return (outcome: row[0] as int?, resolvedAt: row[1] as DateTime?);
 }
+
+/// Live contact evidence as (source key, subject, object, kind).
+Future<List<(String, String, String, int)>> _liveContactEvidence(
+  Connection writer,
+) async => [
+  for (final r in await writer.execute(
+    'SELECT source_key, subject_user_id, object_user_id, kind '
+    'FROM public.trust_evidence '
+    "WHERE source_key LIKE 'contact:%' AND retracted_at IS NULL "
+    'ORDER BY source_key',
+  ))
+    (r[0]! as String, r[1]! as String, r[2]! as String, r[3]! as int),
+];
 
 Future<int> _contactEvidenceCount(Connection writer) async {
   final rows = await writer.execute(

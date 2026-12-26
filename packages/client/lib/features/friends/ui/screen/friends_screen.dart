@@ -34,6 +34,7 @@ import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
 import 'package:tentura/ui/widget/first_load_gate.dart';
+import 'package:tentura/ui/widget/show_anchored_popup_menu.dart';
 
 import '../bloc/friends_cubit.dart';
 import '../invite_pending_subtitle.dart';
@@ -241,6 +242,10 @@ class PeopleListPaneState extends State<PeopleListPane>
       ),
     );
   }
+
+  /// Room for the page title, the tabs and the empty state's heading and
+  /// action.
+  static const _titleAndEmptyStateHeight = 300.0;
 
   Widget _watchPageTitle(Widget child) => TenturaPageTitle.watchScroll(
     context,
@@ -478,11 +483,28 @@ class PeopleListPaneState extends State<PeopleListPane>
                 );
               }
               return _watchPageTitle(
-                NestedScrollView(
-                  headerSliverBuilder: (context, _) => [
-                    if (!replaceTitle) SliverToBoxAdapter(child: title),
-                  ],
-                  body: content,
+                BlocSelector<FriendsCubit, FriendsState, bool>(
+                  bloc: friendsCubit,
+                  selector: (state) =>
+                      state.firstLoadDone && state.friends.isEmpty,
+                  builder: (context, noFriends) => LayoutBuilder(
+                    builder: (context, pane) {
+                      // Beside the network banner a phone has no room for the
+                      // page title and the empty state's action both; the
+                      // selected bottom tab names the screen (#1597).
+                      final dropTitle =
+                          noFriends &&
+                          people.isEmpty &&
+                          pane.maxHeight < _titleAndEmptyStateHeight;
+                      return NestedScrollView(
+                        headerSliverBuilder: (context, _) => [
+                          if (!replaceTitle && !dropTitle)
+                            SliverToBoxAdapter(child: title),
+                        ],
+                        body: content,
+                      );
+                    },
+                  ),
                 ),
               );
             },
@@ -616,21 +638,24 @@ class FriendsListBody extends StatelessWidget {
           child: RefreshIndicator.adaptive(
             onRefresh: friendsCubit.fetch,
             child: listEmpty && !searchActive
-                ? CustomScrollView(
-                    key: const PageStorageKey('people-trusted'),
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    slivers: [
-                      SliverFillRemaining(
-                        hasScrollBody: false,
-                        child: TenturaEmptyState(
-                          icon: Icons.people_outline,
-                          title: l10n.friendsEmptyTitle,
-                          body: l10n.friendsEmptyBody,
-                          actionLabel: l10n.personCreateEntry,
-                          onAction: onCreateInvitation,
+                ? LayoutBuilder(
+                    builder: (context, slot) => CustomScrollView(
+                      key: const PageStorageKey('people-trusted'),
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      slivers: [
+                        SliverFillRemaining(
+                          hasScrollBody: false,
+                          child: TenturaEmptyState(
+                            slotHeight: slot.maxHeight,
+                            icon: Icons.people_outline,
+                            title: l10n.friendsEmptyTitle,
+                            body: l10n.friendsEmptyBody,
+                            actionLabel: l10n.personCreateEntry,
+                            onAction: onCreateInvitation,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   )
                 : CustomScrollView(
                     key: const PageStorageKey('people-trusted'),
@@ -920,7 +945,7 @@ class _InvitesSegmentList extends StatelessWidget {
   Widget _section(String label, Widget rows) => SliverMainAxisGroup(
     slivers: [
       SliverToBoxAdapter(
-        child: TenturaSectionHeader(label: label, uppercase: false),
+        child: TenturaSectionHeader(label: label),
       ),
       TenturaTechCard.sliver(sliver: rows),
     ],
@@ -1113,19 +1138,31 @@ class _InviteListTile extends StatelessWidget {
                 rowWidth: constraints.maxWidth,
                 onPressed: () => unawaited(onCopy()),
               ),
-              PopupMenuButton<Future<void> Function()>(
-                onSelected: (action) => unawaited(action()),
-                itemBuilder: (_) => [
-                  if (onEdit case final edit?)
-                    PopupMenuItem(
-                      value: edit,
-                      child: Text(l10n.inviteEditName),
-                    ),
-                  PopupMenuItem(
-                    value: onDelete,
-                    child: Text(l10n.buttonDelete),
-                  ),
-                ],
+              Builder(
+                builder: (anchor) => IconButton(
+                  icon: const Icon(Icons.more_vert),
+                  tooltip: MaterialLocalizations.of(context).showMenuTooltip,
+                  onPressed: () async {
+                    final selected =
+                        await showAnchoredPopupMenu<Future<void> Function()>(
+                          anchorContext: anchor,
+                          sheetTitle: title,
+                          items: [
+                            if (onEdit case final edit?)
+                              PopupMenuItem(
+                                value: edit,
+                                child: Text(l10n.inviteEditName),
+                              ),
+                            PopupMenuItem(
+                              value: onDelete,
+                              child: Text(l10n.buttonDelete),
+                            ),
+                          ],
+                        );
+                    if (selected == null) return;
+                    unawaited(selected());
+                  },
+                ),
               ),
             ],
           ),

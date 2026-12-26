@@ -2,6 +2,7 @@
 library;
 
 export 'components/tentura_avatar.dart';
+export 'components/tentura_avatar_badge.dart';
 export 'components/tentura_avatar_ring.dart';
 export 'components/tentura_avatar_stack.dart';
 export 'components/tentura_adaptive_sheet.dart';

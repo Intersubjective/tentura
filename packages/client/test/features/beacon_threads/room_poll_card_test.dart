@@ -1,8 +1,10 @@
-// A range poll is rated on one bar of five segments per variant; after voting
-// the same bar shows the average with the viewer's own score marked.
+// A poll card: a range poll is rated on one bar of five numbered segments per
+// option; the results of every poll type are rows of value, text and bar.
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/room_poll_data.dart';
@@ -11,7 +13,9 @@ import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/range_poll_wire_fixture.dart';
 import '../../support/phone_surface.dart';
+import '../../support/typography_expectations.dart';
 import 'support/poll_rating_bar.dart';
+import 'support/poll_result_row.dart';
 
 const _a = 'Вариант А';
 const _b = 'Вариант Б';
@@ -71,22 +75,32 @@ Future<void> _pump(
   Locale locale = const Locale('ru'),
   double textScale = 1,
   bool closed = false,
+  bool author = false,
+  ThemeData? theme,
+  Size size = kPhoneSurface,
+  bool reduceMotion = false,
+  bool settle = true,
 }) async {
-  await usePhoneSurface(tester);
+  await tester.binding.setSurfaceSize(size);
+  addTearDown(() => tester.binding.setSurfaceSize(null));
   await tester.pumpWidget(const SizedBox.shrink());
   await tester.pumpWidget(
     RepaintBoundary(
       key: ratingShotKey,
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
-        theme: TenturaTheme.light(),
+        theme: theme ?? TenturaTheme.light(),
         locale: locale,
         localizationsDelegates: L10n.localizationsDelegates,
         supportedLocales: L10n.supportedLocales,
         builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(
-            context,
-          ).copyWith(textScaler: TextScaler.linear(textScale)),
+          data:
+              MediaQuery.of(
+                context,
+              ).copyWith(
+                textScaler: TextScaler.linear(textScale),
+                disableAnimations: reduceMotion,
+              ),
           child: child!,
         ),
         home: Scaffold(
@@ -94,6 +108,7 @@ Future<void> _pump(
             child: RoomPollCard(
               poll: poll,
               isClosed: closed,
+              isAuthor: author,
               onVote: (ids, {score}) => _votes.add('${ids.single}:$score'),
             ),
           ),
@@ -101,8 +116,49 @@ Future<void> _pump(
       ),
     ),
   );
+  if (settle) await tester.pumpAndSettle();
+}
+
+/// A card whose poll the test can replace in place, through [builder]'s
+/// `setState`.
+Future<void> _pumpHost(
+  WidgetTester tester,
+  StatefulWidgetBuilder builder,
+) async {
+  await tester.binding.setSurfaceSize(kPhoneSurface);
+  addTearDown(() => tester.binding.setSurfaceSize(null));
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: TenturaTheme.light(),
+      localizationsDelegates: L10n.localizationsDelegates,
+      supportedLocales: L10n.supportedLocales,
+      home: Scaffold(body: StatefulBuilder(builder: builder)),
+    ),
+  );
   await tester.pumpAndSettle();
 }
+
+/// No score counter: the only digits on a voting card are the ones on its
+/// segments, there is no «—» placeholder, and no score sits beside an option's
+/// name ([variantRowEnd] is the last text on that line).
+void _expectNoScoreCounter(WidgetTester tester) {
+  expect(find.text('—'), findsNothing);
+  for (var value = 1; value <= 5; value++) {
+    expect(find.text('$value'), findsNWidgets(_variantCount(tester)));
+  }
+  for (final name in [_a, _b, _c]) {
+    if (find.text(name).evaluate().isNotEmpty) {
+      expect(
+        variantRowEnd(tester, name),
+        isNot(matches(r'^(—|[1-5])$')),
+        reason: 'no score beside $name',
+      );
+    }
+  }
+}
+
+int _variantCount(WidgetTester tester) =>
+    tester.widget<RoomPollCard>(find.byType(RoomPollCard)).poll.variants.length;
 
 RoomPollData get _unvoted => _poll([_v('a', _a), _v('b', _b)]);
 
@@ -138,6 +194,9 @@ void _semanticsTest(
 });
 
 void main() {
+  // Real glyph widths: the test font's square glyphs are far wider.
+  setUpAll(loadBundledBodyFont);
+
   group('Rating bar layout on a phone', () {
     for (final scale in [1.0, 1.3]) {
       _semanticsTest(
@@ -180,30 +239,120 @@ void main() {
       );
     }
 
-    for (final (locale, low, high, of) in [
-      (const Locale('ru'), 'против', 'очень за', 'из'),
-      (const Locale('en'), 'against', 'strongly for', 'of'),
+    for (final (locale, of) in [
+      (const Locale('ru'), 'из'),
+      (const Locale('en'), 'of'),
     ]) {
       _semanticsTest(
-        'the ends of each scale are captioned below it (${locale.languageCode})',
+        'no scale captions surround the bars (${locale.languageCode})',
         (tester) async {
           await _pump(tester, _unvoted, locale: locale);
 
-          expect(find.text(low), findsNWidgets(2));
-          expect(find.text(high), findsNWidgets(2));
-          for (final (index, variant) in [_a, _b].indexed) {
-            final first = tester.getRect(ratingSegment(variant, 1, of: of));
-            final last = tester.getRect(ratingSegment(variant, 5, of: of));
-            final lowRect = tester.getRect(find.text(low).at(index));
-            final highRect = tester.getRect(find.text(high).at(index));
-            expect(lowRect.top, greaterThan(first.center.dy));
-            expect(highRect.top, greaterThan(last.center.dy));
-            expect(lowRect.left, moreOrLessEquals(first.left, epsilon: 8));
-            expect(highRect.right, moreOrLessEquals(last.right, epsilon: 8));
-            if (index == 0) {
-              final nextTop = tester.getRect(find.text(_b)).top;
-              expect(lowRect.bottom, lessThanOrEqualTo(nextTop));
-              expect(highRect.bottom, lessThanOrEqualTo(nextTop));
+          expect(ratingSegment(_a, 1, of: of), findsOneWidget);
+          for (final caption in [
+            'против',
+            'очень за',
+            'against',
+            'strongly for',
+          ]) {
+            expect(find.text(caption), findsNothing);
+          }
+        },
+      );
+    }
+  });
+
+  group('Numbers on the voting segments', () {
+    void expectDigits(WidgetTester tester) {
+      for (final (id, variant) in [('a', _a), ('b', _b)]) {
+        for (var value = 1; value <= 5; value++) {
+          final digit = find.descendant(
+            of: ratingBar(id),
+            matching: find.text('$value'),
+          );
+          expect(digit, findsOneWidget, reason: '$variant $value');
+          final segment = tester.getRect(ratingSegment(variant, value));
+          final center = tester.getCenter(digit);
+          expect(center.dx, moreOrLessEquals(segment.center.dx, epsilon: 1.5));
+          expect(center.dy, moreOrLessEquals(segment.center.dy, epsilon: 1.5));
+        }
+      }
+    }
+
+    _semanticsTest('every segment shows its value, chosen or not', (
+      tester,
+    ) async {
+      await _pump(tester, _unvoted);
+      expectDigits(tester);
+
+      await _rate(tester, _a, 4);
+      expectDigits(tester);
+    });
+
+    for (final (name, theme) in [
+      ('light', TenturaTheme.light()),
+      ('dark', TenturaTheme.dark()),
+    ]) {
+      _semanticsTest(
+        'digits are painted readably on filled and empty segments ($name)',
+        (tester) async {
+          await _pump(tester, _unvoted, theme: theme);
+
+          // All segments empty first, then segments 1 to 4 filled.
+          for (final chosen in [null, 4]) {
+            if (chosen != null) await _rate(tester, _a, chosen);
+            final shot = await RatingShot.take(tester);
+
+            for (var value = 1; value <= 5; value++) {
+              final digit = find.descendant(
+                of: ratingBar('a'),
+                matching: find.text('$value'),
+              );
+              expect(digit, findsOneWidget);
+              final color = DefaultTextStyle.of(
+                tester.element(digit),
+              ).style.merge(tester.widget<Text>(digit).style).color!;
+              final segment = tester.getRect(ratingSegment(_a, value));
+              final rgba = shot
+                  .pixels(
+                    Rect.fromLTWH(
+                      segment.left + 4,
+                      tester.getCenter(digit).dy,
+                      1,
+                      1,
+                    ),
+                    from: 0,
+                    to: 1,
+                  )
+                  .single;
+              final background = Color.fromARGB(
+                255,
+                (rgba >> 24) & 0xff,
+                (rgba >> 16) & 0xff,
+                (rgba >> 8) & 0xff,
+              );
+              final shown = Color.alphaBlend(color, background);
+              final light = shown.computeLuminance() + 0.05;
+              final dark = background.computeLuminance() + 0.05;
+              final contrast = light > dark ? light / dark : dark / light;
+              expect(contrast, greaterThanOrEqualTo(4.5), reason: '$value');
+
+              // The digit is on top of the fill, not covered by it.
+              final inside = shot.pixels(
+                tester.getRect(digit),
+                from: 0,
+                to: 1,
+              );
+              expect(
+                inside.any(
+                  (p) =>
+                      (((p >> 24) & 0xff) - (shown.r * 255)).abs() < 12 &&
+                      (((p >> 16) & 0xff) - (shown.g * 255)).abs() < 12 &&
+                      (((p >> 8) & 0xff) - (shown.b * 255)).abs() < 12,
+                ),
+                isTrue,
+                reason: 'digit $value is visible',
+              );
             }
           }
         },
@@ -213,10 +362,10 @@ void main() {
 
   group('Choosing a score', () {
     _semanticsTest(
-      'the row shows a dash, then the chosen number, and segments fill up to it',
+      'only the bar shows the choice: segments fill up to it, no counter',
       (tester) async {
         await _pump(tester, _unvoted);
-        expect(variantRowEnd(tester, _a), '—');
+        _expectNoScoreCounter(tester);
         expect(selectedRatings(tester, _a), isEmpty);
         final rects = [
           for (var value = 1; value <= 5; value++)
@@ -226,8 +375,7 @@ void main() {
 
         await _rate(tester, _a, 4);
 
-        expect(variantRowEnd(tester, _a), '4');
-        expect(variantRowEnd(tester, _b), '—');
+        _expectNoScoreCounter(tester);
         expect(selectedRatings(tester, _a), [4]);
         final filled = await RatingShot.take(tester);
         for (var i = 0; i < 5; i++) {
@@ -252,8 +400,8 @@ void main() {
       await _rate(tester, _a, 4);
       await _rate(tester, _a, 4);
 
-      expect(variantRowEnd(tester, _a), '—');
       expect(selectedRatings(tester, _a), isEmpty);
+      expect(_submitEnabled(tester), isFalse);
       expect(_votes, isEmpty);
     });
 
@@ -267,21 +415,21 @@ void main() {
         final gesture = await tester.startGesture(at(2));
         await gesture.moveTo(at(3));
         await tester.pump();
-        expect(variantRowEnd(tester, _a), '3');
+        expect(selectedRatings(tester, _a), [3]);
         await gesture.moveTo(at(5));
         await tester.pump();
-        expect(variantRowEnd(tester, _a), '5');
+        expect(selectedRatings(tester, _a), [5]);
         await gesture.moveTo(Offset(1, y));
         await tester.pump();
-        expect(variantRowEnd(tester, _a), '1');
+        expect(selectedRatings(tester, _a), [1]);
         await gesture.moveTo(Offset(374, y));
         await tester.pump();
-        expect(variantRowEnd(tester, _a), '5');
+        expect(selectedRatings(tester, _a), [5]);
         await gesture.up();
         await tester.pumpAndSettle();
 
         expect(selectedRatings(tester, _a), [5]);
-        expect(variantRowEnd(tester, _b), '—');
+        expect(selectedRatings(tester, _b), isEmpty);
         expect(_votes, isEmpty);
         await tester.tap(find.text(_submit));
         await tester.pump();
@@ -300,6 +448,8 @@ void main() {
         await tester.pumpAndSettle();
         expect(selectedRatings(tester, _a), [4]);
 
+        // A drag, not a tap: it starts on the chosen segment, leaves it and
+        // comes back, so the tap-again-clears rule does not apply.
         final gesture = await tester.startGesture(at(4));
         await gesture.moveTo(at(2));
         await tester.pump();
@@ -307,7 +457,6 @@ void main() {
         await gesture.up();
         await tester.pumpAndSettle();
         expect(selectedRatings(tester, _a), [4]);
-        expect(variantRowEnd(tester, _a), '4');
       },
     );
   });
@@ -331,7 +480,7 @@ void main() {
           await _rate(tester, _a, 4, of: of);
           expect(_submitEnabled(tester, submit), isTrue);
           expect(_votes, isEmpty);
-          expect(variantRowEnd(tester, _b), '—');
+          expect(selectedRatings(tester, _b, of: of), isEmpty);
 
           await tester.tap(find.text(submit));
           await tester.pump();
@@ -376,9 +525,7 @@ void main() {
     ) async {
       await open(tester);
 
-      expect(variantRowEnd(tester, _a), '4');
-      expect(variantRowEnd(tester, _b), '2');
-      expect(variantRowEnd(tester, _c), '—');
+      _expectNoScoreCounter(tester);
       expect(selectedRatings(tester, _a), [4]);
       expect(selectedRatings(tester, _b), [2]);
       expect(selectedRatings(tester, _c), isEmpty);
@@ -391,7 +538,7 @@ void main() {
       await open(tester);
       await rate(tester, _a, 5);
       await rate(tester, _b, 2);
-      expect(variantRowEnd(tester, _b), '—');
+      expect(selectedRatings(tester, _b), isEmpty);
       await submit(tester);
 
       expect(_votes, unorderedEquals(['a:5', 'b:0']));
@@ -422,197 +569,504 @@ void main() {
     });
   });
 
-  group('Results on the rating bar', () {
-    RoomPollData voted(double? avg, {int? mine = 2}) => _poll(
-      [_v('a', _a, votes: 2, avg: avg, mine: mine)],
-      myVariantIds: ['a'],
-      totalVotes: 2,
-    );
+  group('Poll results', () {
+    const sun = 'Воскресенье';
+    const sat = 'Суббота';
+    const fri = 'Пятница';
+    const names = [sun, sat, fri];
 
-    Future<(RatingShot, Rect)> shot(
-      WidgetTester tester,
-      RoomPollData poll, {
-      String variantId = 'a',
-    }) async {
-      await _pump(tester, poll);
-      final rect = tester.getRect(ratingBar(variantId));
-      return (await RatingShot.take(tester), rect);
+    /// Results of a poll with three votes, as the server sends them: options
+    /// with 2, 1 and 0 votes; a range poll averages 4.2, 2.0 and nothing.
+    RoomPollData results(
+      PollType type, {
+      Set<int> mine = const {0},
+      List<int> votes = const [2, 1, 0],
+    }) => RoomPollData.tryParse(
+      jsonEncode({
+        'id': 'poll-1',
+        'question': 'Когда встречаемся?',
+        'pollType': type.name,
+        'isAnonymous': true,
+        'allowRevote': true,
+        'myVariantIds': [for (final i in mine) 'v$i'],
+        'totalVotes': 3,
+        'variants': [
+          for (var i = 0; i < 3; i++)
+            {
+              'id': 'v$i',
+              'description': names[i],
+              'votesCount': votes[i],
+              'avgScore': type == PollType.range && votes[i] > 0
+                  ? [4.2, 2.0, 3.0][i]
+                  : null,
+              if (type == PollType.range && mine.contains(i))
+                ...ownScoreFields([4, 2, 1][i]),
+            },
+        ],
+      }),
+    )!;
+
+    List<String> values(PollType type) =>
+        type == PollType.range ? ['4.2', '2.0', '—'] : ['67%', '33%', '0%'];
+
+    List<double> fractions(PollType type) =>
+        type == PollType.range ? [0.84, 0.4, 0] : [2 / 3, 1 / 3, 0];
+
+    Future<List<ResultBar>> bars(WidgetTester tester) async {
+      final found = <ResultBar>[];
+      for (final name in names) {
+        final bar = await readResultBar(tester, name);
+        expect(bar, isNotNull, reason: 'a bar under $name');
+        found.add(bar!);
+      }
+      return found;
     }
 
-    double difference(
-      (RatingShot, Rect) x,
-      (RatingShot, Rect) y,
-      int value, {
-      double from = 0.04,
-      double to = 0.96,
-    }) => pixelDifference(
-      x.$1.pixels(barColumn(x.$2, value), from: from, to: to),
-      y.$1.pixels(barColumn(y.$2, value), from: from, to: to),
-    );
+    for (final type in PollType.values) {
+      testWidgets(
+        '${type.name}: the value stands in one column left of the option text',
+        (tester) async {
+          await _pump(tester, results(type));
 
-    testWidgets('an average of 3.5 fills three and a half segments', (
-      tester,
-    ) async {
-      _votes = [];
-      final three = await shot(tester, voted(3));
-      final four = await shot(tester, voted(4));
-      final half = await shot(tester, voted(3.5));
+          final lefts = <double>[];
+          for (var i = 0; i < 3; i++) {
+            final value = find.text(values(type)[i]);
+            expect(value, findsOneWidget);
+            final valueRect = tester.getRect(value);
+            final option = tester.getRect(find.text(names[i]));
+            expect(valueRect.right, lessThanOrEqualTo(option.left));
+            expect(valueRect.top, lessThan(option.bottom));
+            expect(valueRect.bottom, greaterThan(option.top));
+            lefts.add(option.left);
+          }
+          expect(lefts.toSet(), hasLength(1));
+          expect(find.textContaining('/5'), findsNothing);
 
-      expect(find.text('3.5/5'), findsOneWidget);
-      expect(find.text('(2)'), findsOneWidget);
-      for (final value in [1, 2, 3]) {
-        expect(difference(half, four, value), lessThan(kSameLook));
-      }
-      expect(difference(half, three, 5), lessThan(kSameLook));
-      expect(
-        difference(half, four, 4, from: 0.1, to: 0.4),
-        lessThan(kSameLook),
+          // The column does not follow the width of its values.
+          await _pump(
+            tester,
+            results(type, votes: [3, 0, 0]),
+          );
+          for (final name in names) {
+            expect(tester.getRect(find.text(name)).left, lefts.first);
+          }
+        },
       );
-      expect(
-        difference(half, three, 4, from: 0.1, to: 0.4),
-        greaterThan(kVisiblyDifferent),
-      );
-      expect(
-        difference(half, three, 4, from: 0.6, to: 0.9),
-        lessThan(kSameLook),
-      );
-      expect(
-        difference(half, four, 4, from: 0.6, to: 0.9),
-        greaterThan(kVisiblyDifferent),
-      );
-    });
 
-    testWidgets('the own score is marked on its segment, apart from the fill', (
-      tester,
-    ) async {
-      _votes = [];
-      final two = await shot(tester, voted(3));
-      final five = await shot(tester, voted(3, mine: 5));
+      testWidgets(
+        '${type.name}: values are whole on one line at 320 px, text scale 1.3',
+        (tester) async {
+          await _pump(
+            tester,
+            results(type, votes: [3, 0, 0]),
+            size: const Size(320, 800),
+            textScale: 1.3,
+          );
 
-      for (final value in [2, 5]) {
-        expect(
-          difference(two, five, value),
-          greaterThan(kVisiblyDifferent),
-          reason: 'segment $value',
+          expect(tester.takeException(), isNull);
+          for (final value
+              in type == PollType.range ? ['4.2', '—'] : ['100%', '0%']) {
+            final finder = find.text(value);
+            expect(finder, findsWidgets);
+            for (var i = 0; i < finder.evaluate().length; i++) {
+              final paragraph = tester.renderObject<RenderParagraph>(
+                find.descendant(
+                  of: finder.at(i),
+                  matching: find.byType(RichText),
+                ),
+              );
+              expect(paragraph.didExceedMaxLines, isFalse);
+              expect(
+                paragraph.size.width + 0.5,
+                greaterThanOrEqualTo(
+                  paragraph.getMaxIntrinsicWidth(double.infinity),
+                ),
+                reason: '«$value» is cut off or wrapped',
+              );
+              expect(
+                tester.getRect(finder.at(i)).right,
+                lessThanOrEqualTo(tester.getRect(find.text(sun)).left),
+              );
+            }
+          }
+        },
+      );
+
+      testWidgets(
+        '${type.name}: a rounded bar under the text shows the share',
+        (tester) async {
+          await _pump(tester, results(type));
+          final found = await bars(tester);
+
+          final track = found[2].runs.single.color;
+          final expected = fractions(type);
+          for (var i = 0; i < 3; i++) {
+            final bar = found[i];
+            final reason = names[i];
+            expect(
+              bar.top,
+              greaterThanOrEqualTo(tester.getRect(find.text(names[i])).bottom),
+              reason: reason,
+            );
+            expect(bar.thickness, greaterThanOrEqualTo(6), reason: reason);
+            expect(bar.holes, 0, reason: '$reason: one continuous bar');
+            expect(bar.strays, 0, reason: '$reason: no dividers or markers');
+            expect(
+              bar.runs,
+              hasLength(expected[i] == 0 ? 1 : 2),
+              reason: '$reason: only a fill and a track',
+            );
+            expect(bar.roundedLeft, isTrue, reason: reason);
+            expect(bar.roundedRight, isTrue, reason: reason);
+            expect(
+              bar.fraction(track),
+              closeTo(expected[i], 0.02),
+              reason: reason,
+            );
+            if (expected[i] > 0) {
+              expect(bar.runs.last.color, track, reason: reason);
+              expect(bar.runs.first.color, isNot(track), reason: reason);
+            }
+          }
+        },
+      );
+
+      for (final mine in [
+        {0},
+        if (type != PollType.single) {0, 1},
+      ]) {
+        testWidgets(
+          '${type.name}: a check marks each of ${mine.length} own choices',
+          (tester) async {
+            await _pump(tester, results(type, mine: mine));
+
+            for (var i = 0; i < 3; i++) {
+              expect(
+                checksInRow(tester, names, names[i]),
+                mine.contains(i) ? 1 : 0,
+                reason: names[i],
+              );
+            }
+            for (final icon in kStateIcons) {
+              expect(find.byIcon(icon), findsNothing);
+            }
+          },
         );
       }
-      for (final value in [1, 3, 4]) {
-        expect(
-          difference(two, five, value),
-          lessThan(kSameLook),
-          reason: 'segment $value',
+
+      testWidgets(
+        '${type.name}: no check for a viewer who did not vote',
+        (tester) async {
+          await _pump(tester, results(type, mine: {}), closed: true);
+
+          expect(find.text(values(type).first), findsOneWidget);
+          for (final name in names) {
+            expect(checksInRow(tester, names, name), 0, reason: name);
+          }
+          for (final icon in kStateIcons) {
+            expect(find.byIcon(icon), findsNothing);
+          }
+        },
+      );
+
+      testWidgets(
+        '${type.name}: each row has a small secondary vote count',
+        (tester) async {
+          await _pump(tester, results(type));
+          final cs = TenturaTheme.light().colorScheme;
+          TextStyle style(String text) {
+            final finder = find.text(text);
+            expect(finder, findsOneWidget);
+            return DefaultTextStyle.of(
+              tester.element(finder),
+            ).style.merge(tester.widget<Text>(finder).style);
+          }
+
+          for (var i = 0; i < 3; i++) {
+            final count = style('(${[2, 1, 0][i]})');
+            expect(count.fontSize, lessThan(style(names[i]).fontSize!));
+            expect(count.color, cs.onSurfaceVariant);
+          }
+        },
+      );
+
+      for (final (locale, closed, total) in [
+        (const Locale('en'), false, '3 votes'),
+        (const Locale('ru'), false, '3 голоса'),
+        (const Locale('en'), true, 'Poll closed · 3 votes'),
+        (const Locale('ru'), true, 'Опрос закрыт · 3 голоса'),
+      ]) {
+        testWidgets(
+          '${type.name}: the ${closed ? 'closed' : 'open'} total stands once, '
+          'under the list (${locale.languageCode})',
+          (tester) async {
+            await _pump(
+              tester,
+              results(type),
+              locale: locale,
+              closed: closed,
+            );
+
+            final totals = find.textContaining(
+              locale.languageCode == 'ru' ? '3 голоса' : '3 votes',
+            );
+            expect(totals, findsOneWidget);
+            expect(tester.widget<Text>(totals).data, total);
+            final last = await readResultBar(tester, fri);
+            expect(last, isNotNull);
+            expect(
+              tester.getRect(totals).top,
+              greaterThanOrEqualTo(last!.top + last.thickness),
+            );
+          },
         );
       }
-    });
+    }
 
-    testWidgets('a variant the viewer did not rate carries no own mark', (
-      tester,
-    ) async {
-      _votes = [];
-      Future<(RatingShot, Rect)> withOwnMark(int? mine) => shot(
-        tester,
-        _poll(
-          [
-            _v('a', _a, votes: 1, avg: 3, mine: 3),
-            _v('b', _b, votes: 3, avg: 3, mine: mine),
-          ],
-          myVariantIds: ['a', if (mine != null) 'b'],
-          totalVotes: 4,
-        ),
-        variantId: 'b',
-      );
-      final unrated = await withOwnMark(null);
-      final markedTwo = await withOwnMark(2);
-      final markedFive = await withOwnMark(5);
+    testWidgets('every poll type renders its rows with one row widget, '
+        'declared by the poll card or its rating bar', (tester) async {
+      // The row is one of the two poll widgets, or a class beside them: not
+      // a layout wrapper, and not a widget in a parallel file.
+      final declared = {
+        for (final file in ['room_poll_card', 'room_poll_rating_bar'])
+          ...RegExp(
+                r'class\s+(\w+)(?:<[^>]*>)?\s+extends\s+State(?:less|ful)Widget',
+              )
+              .allMatches(
+                File(
+                  'lib/features/beacon_threads/ui/widget/$file.dart',
+                ).readAsStringSync(),
+              )
+              .map((match) => match[1]!),
+      }..remove('RoomPollCard');
 
-      // Hold the average and the row fixed. Each reference has a positive
-      // marker control and supplies plain fill in the other marker's segment.
-      expect(difference(unrated, markedTwo, 2), greaterThan(kVisiblyDifferent));
-      expect(
-        difference(unrated, markedFive, 5),
-        greaterThan(kVisiblyDifferent),
-      );
-      for (var value = 1; value <= 5; value++) {
-        final plain = value == 2 ? markedFive : markedTwo;
-        expect(difference(unrated, plain, value), lessThan(kSameLook));
+      var shared = declared;
+      for (final type in PollType.values) {
+        await _pump(tester, results(type));
+        for (final name in names) {
+          final rows = <String>{};
+          tester.element(find.text(name)).visitAncestorElements((element) {
+            final widget = element.widget;
+            if (widget is RoomPollCard) return false;
+            final rowType = '${widget.runtimeType}';
+            // One instance per option, so it is the row and not the list.
+            if (find.byType(widget.runtimeType).evaluate().length ==
+                names.length) {
+              rows.add(rowType);
+            }
+            return true;
+          });
+          shared = shared.intersection(rows);
+          expect(
+            shared,
+            isNotEmpty,
+            reason: '${type.name}, $name: one row widget for every poll type',
+          );
+        }
       }
     });
 
-    testWidgets('a variant nobody rated shows a dash and an empty bar', (
+    testWidgets('a range option nobody rated has a dash and an empty bar', (
       tester,
     ) async {
-      _votes = [];
-      final three = await shot(
-        tester,
-        _poll(
-          [
-            _v('a', _a, votes: 2, avg: 3),
-            _v('b', _b, votes: 2, avg: 2, mine: 2),
-          ],
-          myVariantIds: ['b'],
-          totalVotes: 2,
-        ),
-      );
-      final none = await shot(
-        tester,
-        _poll(
-          [
-            _v('a', _a),
-            _v('b', _b, votes: 2, avg: 2, mine: 2),
-          ],
-          myVariantIds: ['b'],
-          totalVotes: 2,
-        ),
-      );
+      await _pump(tester, results(PollType.range));
 
       expect(find.text('—'), findsOneWidget);
-      for (final value in [1, 2, 3]) {
-        expect(difference(none, three, value), greaterThan(kVisiblyDifferent));
-      }
-      for (final value in [4, 5]) {
-        expect(difference(none, three, value), lessThan(kSameLook));
-      }
+      final found = await bars(tester);
+      expect(found[2].runs, hasLength(1));
+      expect(found[2].runs.single.color, found[0].runs.last.color);
     });
 
     for (final closed in [false, true]) {
       _semanticsTest(
-        'the ${closed ? 'closed' : 'voted'} bar is read-only',
+        'the ${closed ? 'closed' : 'voted'} results are read-only',
         (tester) async {
-          await _pump(tester, voted(3), closed: closed);
+          await _pump(tester, results(PollType.range), closed: closed);
+          final before = await bars(tester);
 
           for (var value = 1; value <= 5; value++) {
-            expect(ratingSegment(_a, value), findsNothing);
+            expect(ratingSegment(sun, value), findsNothing);
           }
-          expect(ratingBar('a'), findsOneWidget);
-          final bar = tester.getRect(ratingBar('a'));
-          final before = (await RatingShot.take(tester)).pixels(bar);
-          await tester.tapAt(barColumn(bar, 4).center);
+          final bar = before.first;
+          final y = bar.top + bar.thickness / 2;
+          await tester.tapAt(Offset(bar.left + bar.width * 0.7, y));
           await tester.dragFrom(
-            barColumn(bar, 1).center,
-            barColumn(bar, 5).center - barColumn(bar, 1).center,
+            Offset(bar.left + 2, y),
+            Offset(bar.width - 4, 0),
           );
           await tester.pumpAndSettle();
 
           expect(_votes, isEmpty);
-          expect(find.text('3.0/5'), findsOneWidget);
           expect(find.text(_submit), findsNothing);
-          final after = (await RatingShot.take(tester)).pixels(bar);
-          expect(pixelDifference(before, after), lessThan(kSameLook));
+          expect(find.text('4.2'), findsOneWidget);
+          final after = await bars(tester);
+          expect(
+            after.first.fraction(after[2].runs.single.color),
+            closeTo(0.84, 0.02),
+          );
         },
       );
     }
+  });
 
-    testWidgets('voting and results use the same bar widget', (tester) async {
-      _votes = [];
-      await _pump(tester, _unvoted);
-      expect(ratingBar('a'), findsOneWidget);
-      expect(ratingBar('b'), findsOneWidget);
-      final voting = tester.widget(ratingBar('a')).runtimeType;
-      expect(find.byType(voting), findsNWidgets(2));
+  group('Result bars growing', () {
+    const options = ['Суббота', 'Воскресенье'];
 
-      await _pump(tester, voted(3));
-      expect(find.byType(voting), findsOneWidget);
-      expect(tester.widget(ratingBar('a')).runtimeType, voting);
-    });
+    /// Two options with 2 and 1 of 3 votes (averages 4.2 and 2.0 in a range
+    /// poll), so that both bars have something to grow to.
+    RoomPollData poll(PollType type, {required bool voted}) =>
+        RoomPollData.tryParse(
+          jsonEncode({
+            'id': 'poll-1',
+            'question': 'Когда встречаемся?',
+            'pollType': type.name,
+            'isAnonymous': true,
+            'allowRevote': true,
+            'myVariantIds': [if (voted) 'v0'],
+            'totalVotes': voted ? 3 : 0,
+            'variants': [
+              for (var i = 0; i < 2; i++)
+                {
+                  'id': 'v$i',
+                  'description': options[i],
+                  'votesCount': voted ? 2 - i : 0,
+                  'avgScore': voted && type == PollType.range
+                      ? [4.2, 2.0][i]
+                      : null,
+                },
+            ],
+          }),
+        )!;
+
+    List<double> ends(PollType type) =>
+        type == PollType.range ? [0.84, 0.4] : [2 / 3, 1 / 3];
+
+    /// Filled shares of each option's bar over successive frames, the current
+    /// one first, until nothing is scheduled. The last one is the settled bar.
+    Future<List<List<double>>> frames(WidgetTester tester) async {
+      final read = [for (final _ in options) <ResultBar>[]];
+      for (var frame = 0; frame < 200; frame++) {
+        for (var i = 0; i < options.length; i++) {
+          final bar = await readResultBar(tester, options[i]);
+          expect(bar, isNotNull, reason: '${options[i]}, frame $frame');
+          read[i].add(bar!);
+        }
+        if (!tester.binding.hasScheduledFrame) break;
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      for (var i = 0; i < options.length; i++) {
+        // A settled bar is partly filled, so its right end is the track.
+        expect(read[i].last.runs, hasLength(2), reason: options[i]);
+      }
+      return [
+        for (final bars in read)
+          [for (final bar in bars) bar.fraction(bars.last.runs.last.color)],
+      ];
+    }
+
+    void expectGrowth(List<List<double>> shares, PollType type) {
+      for (var i = 0; i < options.length; i++) {
+        final end = ends(type)[i];
+        final reason = '${options[i]}: ${shares[i]}';
+        expect(shares[i].first, 0, reason: reason);
+        expect(shares[i].last, closeTo(end, 0.02), reason: reason);
+        expect(
+          shares[i].where((s) => s > 0.03 && s < end - 0.03),
+          isNotEmpty,
+          reason: reason,
+        );
+      }
+    }
+
+    void expectSettled(List<List<double>> shares, PollType type) {
+      for (var i = 0; i < options.length; i++) {
+        expect(
+          shares[i],
+          everyElement(closeTo(ends(type)[i], 0.02)),
+          reason: options[i],
+        );
+      }
+    }
+
+    for (final type in PollType.values) {
+      testWidgets(
+        '${type.name}: every bar grows from zero when the card opens with '
+        'results',
+        (tester) async {
+          await _pump(tester, poll(type, voted: true), settle: false);
+
+          expectGrowth(await frames(tester), type);
+        },
+      );
+
+      testWidgets(
+        '${type.name}: a rebuild with the same data keeps the settled bars',
+        (tester) async {
+          var current = poll(type, voted: true);
+          late StateSetter rebuild;
+          await _pumpHost(tester, (context, setState) {
+            rebuild = setState;
+            return RoomPollCard(poll: current, onVote: (_, {score}) {});
+          });
+
+          // Equal data in a new instance, as a server refresh delivers it.
+          rebuild(() => current = poll(type, voted: true));
+          await tester.pump();
+
+          expectSettled(await frames(tester), type);
+        },
+      );
+
+      testWidgets(
+        '${type.name}: reduce motion shows the final lengths at once',
+        (tester) async {
+          await _pump(
+            tester,
+            poll(type, voted: true),
+            settle: false,
+            reduceMotion: true,
+          );
+
+          expect(tester.hasRunningAnimations, isFalse);
+          expectSettled(await frames(tester), type);
+        },
+      );
+
+      testWidgets(
+        '${type.name}: every bar grows from zero right after the viewer votes',
+        (tester) async {
+          final semantics = tester.ensureSemantics();
+          try {
+            var current = poll(type, voted: false);
+            await _pumpHost(
+              tester,
+              (context, setState) => RoomPollCard(
+                poll: current,
+                onVote: (_, {score}) =>
+                    setState(() => current = poll(type, voted: true)),
+              ),
+            );
+
+            switch (type) {
+              case PollType.single:
+                await tester.tap(find.text(options.first));
+              case PollType.multiple:
+                await tester.tap(find.text(options.first));
+                await tester.pumpAndSettle();
+                await tester.tap(find.text('Submit'));
+              case PollType.range:
+                await tester.tap(ratingSegment(options.first, 4, of: 'of'));
+                await tester.pumpAndSettle();
+                await tester.tap(find.text('Submit ratings'));
+            }
+            await tester.pump();
+
+            expectGrowth(await frames(tester), type);
+          } finally {
+            semantics.dispose();
+          }
+        },
+      );
+    }
   });
 }

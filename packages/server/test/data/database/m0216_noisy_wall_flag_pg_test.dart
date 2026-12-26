@@ -10,11 +10,10 @@ import 'package:tentura_server/data/repository/trust_preference_repository.dart'
 
 import '../../support/disposable_pg_target.dart';
 
-/// m0216: `trust_config.noisy_wall_enabled` switches the noisy-contact wall
-/// independently of ban walls. Off (the default): noisy evidence is kept but
-/// the projection ignores it. See
-/// `docs/plans/noisy-contact-sanctions-design.md` § 12. The wall owner's
-/// `user_trust_preference` overrides the default for their own frame.
+/// The recipient's `user_trust_preference` is stored and readable, off until
+/// they save it on, and no value of it changes a trust weight: noisy contact
+/// never projects below the pair's own trust. Ban walls follow
+/// `wall_publish_enabled` alone.
 const _sender = 'Um0216sender01';
 const _recipient = 'Um0216recip001';
 const _other = 'Um0216other001';
@@ -50,9 +49,8 @@ VALUES ('$id', '$id', 'pk-$id') ON CONFLICT DO NOTHING
       }
     });
 
-    setUp(() => _setFlag(writer(), enabled: false));
-
     tearDown(() async {
+      await _setBanSwitch(writer(), enabled: true);
       const ids = "'$_sender', '$_recipient', '$_other'";
       await writer().execute(
         'DELETE FROM public.user_trust_preference WHERE user_id IN ($ids)',
@@ -81,7 +79,8 @@ VALUES ('$id', '$id', 'pk-$id') ON CONFLICT DO NOTHING
   }
 
   test(
-    'migrations leave the noisy wall off and ban walls on',
+    'migrations leave ban walls on and no server-wide default for the '
+    'preference',
     () async {
       final rows = await writer().execute('''
 SELECT key, value::text FROM public.trust_config
@@ -89,7 +88,7 @@ WHERE key IN ('noisy_wall_enabled', 'wall_publish_enabled') ORDER BY key
 ''');
       expect(
         {for (final r in rows) r[0]! as String: r[1]! as String},
-        {'noisy_wall_enabled': 'false', 'wall_publish_enabled': 'true'},
+        {'wall_publish_enabled': 'true'},
       );
     },
     skip: skipReason,
@@ -99,128 +98,195 @@ WHERE key IN ('noisy_wall_enabled', 'wall_publish_enabled') ORDER BY key
     'off: three noisy observations keep their evidence but project no wall',
     () async {
       await _insertEvidence(writer(), kind: _kindNoisy, count: 3, key: 'n3');
-      final fold = (await writer().execute(
-        Sql.named('SELECT n_noisy FROM public.trust_fold_pair(@s, @o)'),
-        parameters: {'s': _recipient, 'o': _sender},
-      )).single;
-      expect(fold.single! as double, closeTo(3, 1e-3));
-      expect(await _projectedTarget(writer()), closeTo(0, 1e-9));
+      expect((await _fold(writer())).nNoisy, closeTo(3, 1e-3));
+      await _project(writer());
+      expect(await _edge(writer()), isNull);
+      expect(await _queued(writer()), isFalse);
     },
     skip: skipReason,
   );
 
   test(
-    'off: a stale trust is projected as T instead of being walled',
+    'on: ten noisy observations without trust leave no edge and publish '
+    'nothing',
     () async {
-      await _insertEvidence(
-        writer(),
-        kind: _kindHelped,
-        count: 1,
-        key: 'helped',
-        age: const Duration(days: 250),
-      );
-      await _insertEvidence(writer(), kind: _kindNoisy, count: 3, key: 'n3');
-      expect(await _projectedTarget(writer()), greaterThan(0.3));
-
-      await _setFlag(writer(), enabled: true);
-      expect(
-        await _projectedTarget(writer()),
-        closeTo(-0.1, 1e-9),
-        reason: 'on: T_recent is 0, so the noisy wall replaces T (m0207)',
-      );
+      await _switchOn(preferences);
+      await _insertEvidence(writer(), kind: _kindNoisy, count: 10, key: 'n10');
+      await _project(writer());
+      expect(await _edge(writer()), isNull);
+      expect(await _queued(writer()), isFalse);
     },
     skip: skipReason,
   );
 
-  test(
-    'off: a ban still projects -1',
-    () async {
-      await writer().execute(
-        'INSERT INTO public.user_block (blocker_id, blocked_id, origin_id) '
-        "VALUES ('$_recipient', '$_sender', '$_sender')",
-      );
-      expect(await _projectedTarget(writer()), closeTo(-1, 1e-9));
-    },
-    skip: skipReason,
-  );
+  for (final enabled in [false, true]) {
+    final setting = enabled ? 'on' : 'off';
 
-  test(
-    'switching off re-projects an existing wall to 0 and queues publication',
-    () async {
-      await _setFlag(writer(), enabled: true);
-      await _insertEvidence(writer(), kind: _kindNoisy, count: 3, key: 'n3');
-      expect(await _projectedTarget(writer()), closeTo(-0.1, 1e-9));
-      // The publisher acknowledged the wall.
-      await writer().execute(
-        Sql.named(
-          'UPDATE public.user_trust_edge SET prev_sent_weight = -0.1 '
-          'WHERE subject = @s AND object = @o',
-        ),
-        parameters: {'s': _recipient, 'o': _sender},
-      );
-      await writer().execute('DELETE FROM public.trust_publish_queue');
-
-      await _setFlag(writer(), enabled: false);
-      expect(await _projectedTarget(writer()), closeTo(0, 1e-9));
-      final queued = await writer().execute(
-        Sql.named(
-          'SELECT 1 FROM public.trust_publish_queue '
-          'WHERE subject_user_id = @s AND object_user_id = @o',
-        ),
-        parameters: {'s': _recipient, 'o': _sender},
-      );
-      expect(queued, hasLength(1), reason: 'MR must drop the -0.1 edge');
-    },
-    skip: skipReason,
-  );
-  group('user preference', () {
     test(
-      'no row follows the default; a row overrides it for its owner only',
+      '$setting: trust from help older than 180 days is projected as is, '
+      'whatever the noise',
       () async {
-        expect(await preferences.noisyWallEnabled(_recipient), isFalse);
-        await _setFlag(writer(), enabled: true);
-        expect(await preferences.noisyWallEnabled(_recipient), isTrue);
+        if (enabled) await _switchOn(preferences);
+        await _insertDormantTrustWithNoise(writer());
+        final fold = await _fold(writer());
+        expect(fold.nNoisy, closeTo(10, 1e-3));
+        expect(fold.trustRecent, lessThan(0.05));
+        expect(fold.trustW, greaterThan(0.3));
 
-        await preferences.setNoisyWallEnabled(
-          userId: _recipient,
-          enabled: false,
-        );
-        expect(await preferences.noisyWallEnabled(_recipient), isFalse);
-        expect(await preferences.noisyWallEnabled(_other), isTrue);
+        await _project(writer());
+        final edge = (await _edge(writer()))!;
+        expect(edge.target, closeTo(fold.trustW, 1e-6));
+        expect(edge.trustW, edge.target);
+        expect(edge.wallD, 0);
       },
       skip: skipReason,
     );
 
     test(
-      'opting in with the default off walls existing noisy pairs at once',
+      '$setting: a ban projects -1 and records no noisy level',
       () async {
-        await _insertEvidence(writer(), kind: _kindNoisy, count: 3, key: 'n3');
-        expect(await _projectedTarget(writer()), closeTo(0, 1e-9));
+        if (enabled) await _switchOn(preferences);
+        await _block(writer());
+        await _project(writer());
+        expect((await _edge(writer()))!.target, -1);
+
+        await _insertEvidence(
+          writer(),
+          kind: _kindNoisy,
+          count: 10,
+          key: 'n10',
+        );
+        await _project(writer());
+        final edge = (await _edge(writer()))!;
+        expect(edge.target, -1);
+        expect(edge.wallD, 0);
+      },
+      skip: skipReason,
+    );
+  }
+
+  test(
+    'on: projecting a pair published as a noisy wall brings it to 0 and '
+    'queues the correction',
+    () async {
+      await _switchOn(preferences);
+      await _insertEvidence(writer(), kind: _kindNoisy, count: 10, key: 'n10');
+      await writer().execute('''
+INSERT INTO public.user_trust_edge
+  (subject, object, trust_w, wall_d, target_w, prev_sent_weight)
+VALUES ('$_recipient', '$_sender', 0, 0.6, -0.6, -0.6)
+''');
+      await _project(writer());
+      final edge = (await _edge(writer()))!;
+      expect(edge.target, 0);
+      expect(edge.wallD, 0);
+      expect(
+        await _queued(writer()),
+        isTrue,
+        reason: 'MeritRank must drop the -0.6 edge',
+      );
+    },
+    skip: skipReason,
+  );
+
+  group('ban walls switched off (wall_publish_enabled false)', () {
+    for (final trusted in [false, true]) {
+      test(
+        'a published ban ${trusted ? 'over positive trust ' : ''}'
+        'goes to 0 and is queued',
+        () async {
+          await _switchOn(preferences);
+          if (trusted) await _insertDormantTrustWithNoise(writer());
+          await _block(writer());
+          await _project(writer());
+          await _acknowledge(writer());
+          expect((await _edge(writer()))!.target, -1);
+
+          await _setBanSwitch(writer(), enabled: false);
+          await _project(writer());
+          final edge = (await _edge(writer()))!;
+          expect(edge.target, 0);
+          expect(edge.trustW, trusted ? greaterThan(0.3) : 0);
+          expect(await _queued(writer()), isTrue);
+          expect(await _queueSize(writer()), 1);
+        },
+        skip: skipReason,
+      );
+    }
+
+    test(
+      'an unblocked pair keeps its positive trust',
+      () async {
+        await _switchOn(preferences);
+        await _setBanSwitch(writer(), enabled: false);
+        await _insertDormantTrustWithNoise(writer());
+        await _project(writer());
+        final fold = await _fold(writer());
+        expect(fold.trustW, greaterThan(0.3));
+        expect((await _edge(writer()))!.target, closeTo(fold.trustW, 1e-6));
+      },
+      skip: skipReason,
+    );
+  });
+
+  group('user preference', () {
+    test(
+      'no row reads false; a saved on reads true for its owner only',
+      () async {
+        expect(await preferences.noisyWallEnabled(_recipient), isFalse);
 
         await preferences.setNoisyWallEnabled(
           userId: _recipient,
           enabled: true,
         );
-        // Re-projected by the preference trigger, without another projection.
-        expect(await _storedTarget(writer()), closeTo(-0.1, 1e-9));
-        expect(await _queued(writer()), isTrue);
+        expect(await preferences.noisyWallEnabled(_recipient), isTrue);
+        expect(await preferences.noisyWallEnabled(_other), isFalse);
       },
       skip: skipReason,
     );
 
     test(
-      'opting out with the default on removes the wall',
+      'toggling it is stored but changes no trust edge, queues nothing and '
+      'leaves the projected target alone',
       () async {
-        await _setFlag(writer(), enabled: true);
-        await _insertEvidence(writer(), kind: _kindNoisy, count: 3, key: 'n3');
-        expect(await _projectedTarget(writer()), closeTo(-0.1, 1e-9));
-
-        await preferences.setNoisyWallEnabled(
-          userId: _recipient,
-          enabled: false,
+        await _insertDormantTrustWithNoise(writer());
+        await _insertEvidence(
+          writer(),
+          object: _other,
+          kind: _kindNoisy,
+          count: 10,
+          key: 'other',
         );
-        expect(await _storedTarget(writer()), isNull, reason: 'target 0 with '
-            'prev 0: the row is gone');
+        await _block(writer(), blocked: _other);
+        await _project(writer());
+        await _project(writer(), object: _other);
+        await _acknowledge(writer());
+        final trust = (await _edge(writer()))!.target;
+        expect(trust, greaterThan(0.3));
+
+        for (final enabled in [true, false]) {
+          final before = await _allEdges(writer());
+          expect(before, hasLength(2));
+          await preferences.setNoisyWallEnabled(
+            userId: _recipient,
+            enabled: enabled,
+          );
+          expect(await preferences.noisyWallEnabled(_recipient), enabled);
+          expect(
+            await _allEdges(writer()),
+            before,
+            reason: 'enabled=$enabled: whole rows, timestamps included',
+          );
+          expect(await _queueSize(writer()), 0);
+
+          await _project(writer());
+          expect(
+            (await _edge(writer()))!.target,
+            closeTo(trust, 1e-6),
+            reason: 'enabled=$enabled',
+          );
+          expect(await _queueSize(writer()), 0);
+        }
       },
       skip: skipReason,
     );
@@ -228,35 +294,56 @@ WHERE key IN ('noisy_wall_enabled', 'wall_publish_enabled') ORDER BY key
     test(
       'opting out does not lift a ban wall',
       () async {
-        await writer().execute(
-          'INSERT INTO public.user_block (blocker_id, blocked_id, origin_id) '
-          "VALUES ('$_recipient', '$_sender', '$_sender')",
-        );
+        await _block(writer());
         await preferences.setNoisyWallEnabled(
           userId: _recipient,
           enabled: false,
         );
-        expect(await _projectedTarget(writer()), closeTo(-1, 1e-9));
+        await _project(writer());
+        expect((await _edge(writer()))!.target, -1);
       },
       skip: skipReason,
     );
   });
 }
 
-Future<void> _setFlag(Connection writer, {required bool enabled}) =>
+Future<void> _setBanSwitch(Connection writer, {required bool enabled}) =>
     writer.execute(
       Sql.named(
         'UPDATE public.trust_config SET value = to_jsonb(@v::boolean) '
-        "WHERE key = 'noisy_wall_enabled'",
+        "WHERE key = 'wall_publish_enabled'",
       ),
       parameters: {'v': enabled},
     );
+
+/// The recipient's own choice, saved as on.
+Future<void> _switchOn(TrustPreferenceRepository preferences) =>
+    preferences.setNoisyWallEnabled(userId: _recipient, enabled: true);
+
+Future<void> _block(Connection writer, {String blocked = _sender}) =>
+    writer.execute(
+      'INSERT INTO public.user_block (blocker_id, blocked_id, origin_id) '
+      "VALUES ('$_recipient', '$blocked', '$blocked')",
+    );
+
+/// Help old enough not to count as recent, plus ten live noisy observations.
+Future<void> _insertDormantTrustWithNoise(Connection writer) async {
+  await _insertEvidence(
+    writer,
+    kind: _kindHelped,
+    count: 1,
+    key: 'helped',
+    age: const Duration(days: 181),
+  );
+  await _insertEvidence(writer, kind: _kindNoisy, count: 10, key: 'n10');
+}
 
 Future<void> _insertEvidence(
   Connection writer, {
   required int kind,
   required double count,
   required String key,
+  String object = _sender,
   Duration age = Duration.zero,
 }) => writer.execute(
   Sql.named('''
@@ -267,7 +354,7 @@ INSERT INTO public.trust_evidence (
   parameters: {
     'id': 'Tm0216$key',
     's': _recipient,
-    'o': _sender,
+    'o': object,
     'kind': kind,
     'count': count,
     'key': 'm0216:$key',
@@ -275,34 +362,70 @@ INSERT INTO public.trust_evidence (
   },
 );
 
-/// Projects recipient → sender and returns `target_w` (0 when the row is
-/// absent).
-Future<double> _projectedTarget(Connection writer) async {
+Future<void> _project(Connection writer, {String object = _sender}) =>
+    writer.execute(
+      Sql.named('SELECT public.trust_project_pair(@s, @o)'),
+      parameters: {'s': _recipient, 'o': object},
+    );
+
+/// What the publisher does once MeritRank has taken every projected target.
+Future<void> _acknowledge(Connection writer) async {
   await writer.execute(
-    Sql.named('SELECT public.trust_project_pair(@s, @o)'),
-    parameters: {'s': _recipient, 'o': _sender},
+    'UPDATE public.user_trust_edge SET prev_sent_weight = target_w',
   );
-  final rows = await writer.execute(
-    Sql.named(
-      'SELECT target_w FROM public.user_trust_edge '
-      'WHERE subject = @s AND object = @o',
-    ),
-    parameters: {'s': _recipient, 'o': _sender},
-  );
-  return rows.isEmpty ? 0 : rows.single.single! as double;
+  await writer.execute('DELETE FROM public.trust_publish_queue');
 }
 
-/// `target_w` as stored, without projecting (null when the row is absent).
-Future<double?> _storedTarget(Connection writer) async {
+Future<({double trustW, double trustRecent, double nNoisy})> _fold(
+  Connection writer,
+) async {
+  final row = (await writer.execute(
+    Sql.named(
+      'SELECT trust_w, trust_recent, n_noisy '
+      'FROM public.trust_fold_pair(@s, @o)',
+    ),
+    parameters: {'s': _recipient, 'o': _sender},
+  )).single;
+  return (
+    trustW: row[0]! as double,
+    trustRecent: row[1]! as double,
+    nNoisy: row[2]! as double,
+  );
+}
+
+/// The stored recipient → sender row, or null when there is none.
+Future<({double trustW, double wallD, double target})?> _edge(
+  Connection writer,
+) async {
   final rows = await writer.execute(
     Sql.named(
-      'SELECT target_w FROM public.user_trust_edge '
+      'SELECT trust_w, wall_d, target_w FROM public.user_trust_edge '
       'WHERE subject = @s AND object = @o',
     ),
     parameters: {'s': _recipient, 'o': _sender},
   );
-  return rows.isEmpty ? null : rows.single.single! as double;
+  if (rows.isEmpty) return null;
+  final row = rows.single;
+  return (
+    trustW: row[0]! as double,
+    wallD: row[1]! as double,
+    target: row[2]! as double,
+  );
 }
+
+Future<List<String>> _allEdges(Connection writer) async => [
+  for (final row in await writer.execute(
+    'SELECT to_jsonb(e)::text FROM public.user_trust_edge e '
+    'ORDER BY e.subject, e.object',
+  ))
+    row.single! as String,
+];
+
+Future<int> _queueSize(Connection writer) async =>
+    (await writer.execute(
+          'SELECT count(*)::int FROM public.trust_publish_queue',
+        )).single.single!
+        as int;
 
 Future<bool> _queued(Connection writer) async => (await writer.execute(
   Sql.named(

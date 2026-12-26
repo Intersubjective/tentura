@@ -17,6 +17,7 @@ import '../../../tool/mcp_conformance/probe.dart';
 import '../../support/pg_wait.dart';
 import '../mcp/mcp_people_read_pg_fixture.dart';
 import '../mcp/mcp_pg_fixture.dart';
+import '../mcp/mcp_tool_error_fixture.dart';
 
 export '../mcp/mcp_people_read_pg_fixture.dart'
     show JsonObject, jsonRows, readText;
@@ -113,7 +114,7 @@ ON CONFLICT DO NOTHING
     if (incomplete) {
       expect(result['isError'], isTrue, reason: response.body);
       expect(
-        result['structuredContent'],
+        toolErrorDetails(result),
         containsPair(
           'code',
           isA<String>().having((s) => s, 'code', isNotEmpty),
@@ -169,13 +170,13 @@ INSERT INTO public.notification_outbox (
       await invite(tx, id: keys[1]);
       await invite(tx, id: keys.first);
     });
-    await _waitUntilDeliverable();
+    await waitUntilDeliverable();
     return [keys.last, keys.first, keys[1]];
   }
 
   /// Sleeping through the safety lag is not enough: any open transaction in the
   /// database also holds the server's cutoff one second behind its start.
-  Future<void> _waitUntilDeliverable() async {
+  Future<void> waitUntilDeliverable() async {
     final wait = Stopwatch()..start();
     while (true) {
       final rows = await writer.execute(
@@ -289,6 +290,17 @@ List<JsonObject> changes(JsonObject page) => jsonRows(page['changes']);
 List<String> ids(JsonObject page) => [
   for (final row in changes(page)) row['id']! as String,
 ];
+
+/// A second session, for a transaction that outlives or overlaps the writer's.
+Future<Connection> openOtherSession(McpPgFixture api) async {
+  final target = api.oauth.target;
+  final connection = await Connection.open(
+    target.databaseEnv.pgEndpoint,
+    settings: target.databaseEnv.pgEndpointSettings,
+  );
+  addTearDown(connection.close);
+  return connection;
+}
 
 // Real events, unlike backdated fixtures, must first clear the safety lag.
 Future<void> clearLag() =>

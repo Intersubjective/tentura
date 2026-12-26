@@ -8,7 +8,7 @@ import 'package:tentura_server/api/controllers/account_credentials_controller.da
 import 'package:tentura_server/api/controllers/account_profile_controller.dart';
 import 'package:tentura_server/api/controllers/auth_email_controller.dart';
 import 'package:tentura_server/api/controllers/unsubscribe_controller.dart';
-import 'package:tentura_server/api/controllers/auth_google_controller.dart';
+import 'package:tentura_server/api/controllers/auth_oidc_controller.dart';
 import 'package:tentura_server/api/controllers/firebase_sw_controller.dart';
 import 'package:tentura_server/api/controllers/websocket_controller.dart';
 import 'package:tentura_server/api/controllers/graphiql_controller.dart';
@@ -145,6 +145,8 @@ Env _env({required bool enabled}) => Env(
   qaAuthEnabled: enabled,
   qaAuthToken: _token,
   qaEmailDomains: const ['test.tentura.local'],
+  telegramLoginClientId: '',
+  telegramLoginClientSecret: '',
 );
 
 Request _request(
@@ -190,7 +192,7 @@ Future<Handler> _router(Env env) async => RootRouter(
   await _resolve<AccountCredentialsController>(),
   await _resolve<AccountProfileController>(),
   await _resolve<SessionController>(),
-  await _resolve<AuthGoogleController>(),
+  await _resolve<AuthOidcController>(),
   await _resolve<AuthEmailController>(),
   await _resolve<QaEmailSinkController>(),
   await _resolve<QaIntegrationController>(),
@@ -342,6 +344,55 @@ void main() {
             expect(line, isNot(contains(RegExp('owner123|photo[.]jpg'))));
           },
         );
+      }
+
+      if (!enabled) {
+        for (final path in const [
+          '/api/auth/telegram/start',
+          '/api/auth/telegram/link/start',
+          '/api/auth/telegram/callback',
+        ]) {
+          test('GET $path reaches its controller', () async {
+            final response = await handler(
+              Request('GET', Uri.parse('https://test.tentura.local$path')),
+            );
+            // This environment has no Telegram client, which only the
+            // controller reports.
+            expect(response.statusCode, 503);
+            expect(
+              await response.readAsString(),
+              'Telegram OAuth is not configured',
+            );
+          });
+        }
+
+        test('Telegram link intent asks for a bearer token first', () async {
+          final response = await handler(
+            Request(
+              'POST',
+              Uri.parse(
+                'https://test.tentura.local/api/auth/telegram/link/intent',
+              ),
+            ),
+          );
+          expect(response.statusCode, 401);
+        });
+
+        test('Google sign-in start reaches its controller', () async {
+          final response = await handler(
+            Request(
+              'GET',
+              Uri.parse('https://test.tentura.local/api/auth/google/start'),
+            ),
+          );
+          // This environment has no Google client, which only the controller
+          // reports.
+          expect(response.statusCode, 503);
+          expect(
+            await response.readAsString(),
+            'Google OAuth is not configured',
+          );
+        });
       }
 
       for (final route in _routes) {

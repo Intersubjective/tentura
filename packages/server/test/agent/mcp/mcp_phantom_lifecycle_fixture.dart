@@ -15,6 +15,7 @@ import 'mcp_knowledge_pg_fixture.dart';
 import 'mcp_people_read_pg_fixture.dart';
 import 'mcp_pg_fixture.dart';
 import 'mcp_phantom_lifecycle_tools.dart';
+import 'mcp_tool_error_fixture.dart';
 import 'mcp_transport_fixture.dart';
 
 export '../grants/agent_grants_pg_fixture.dart';
@@ -60,9 +61,11 @@ final class LifecycleActors {
         if (result['isError'] != true) {
           successful.add(tool);
           evidence.add(tool);
-        } else if (result['structuredContent'] case {
-          'code': 'not_found' || 'phantom_unavailable',
-        } when foreignEntryActions.contains(tool)) {
+        } else if (foreignEntryActions.contains(tool) &&
+            const {
+              'not_found',
+              'phantom_unavailable',
+            }.contains(toolErrorDetails(result)['code'])) {
           evidence.add(tool);
         }
       }
@@ -207,9 +210,7 @@ ON CONFLICT (viewer_id, ctx) DO UPDATE SET mr_epoch = excluded.mr_epoch,
   Future<JsonObject> _result(String tool, String op, JsonObject args) async {
     final input = {'operation_id': op, ...args};
     final result = requireResult(await call(tool, input));
-    if (result['structuredContent'] case {
-      'code': 'confirmation_required',
-    } when args['confirm'] != true) {
+    if (args['confirm'] != true && asksConfirmation(result)) {
       return requireResult(await call(tool, {...input, 'confirm': true}));
     }
     return result;
@@ -224,7 +225,7 @@ ON CONFLICT (viewer_id, ctx) DO UPDATE SET mr_epoch = excluded.mr_epoch,
   Future<JsonObject> denied(String tool, String op, JsonObject args) async {
     final result = await _result(tool, op, args);
     expect(result['isError'], isTrue, reason: '$tool: $result');
-    final error = result['structuredContent']! as JsonObject;
+    final error = toolErrorDetails(result);
     expect(error['code'], isA<String>());
     expect(error['code'], isNot('confirmation_required'));
     return error;

@@ -172,7 +172,7 @@ fi'
   env -u HASURA_GRAPHQL_ADMIN_SECRET -u HASURA_URL -u METADATA_FILE -u METADATA_HELPER_RUNNING \
     PATH="$bin:$PATH" EVENTS="$EVENTS" STUB_STATE="$CASE_DIR" SERVER_LOG="$CASE_DIR/server.log" \
     START_WITHOUT_SERVER=0 TENTURA_WEB_E2E_WASM=0 CHROMEDRIVER_PORT=4444 \
-    SCHEMA_BODY='{"data":{"__type":{"name":"ConstellationAnchorOpInput"},"post":{"name":"ConstellationPost","fields":[{"name":"coverThumb"}]}}}' \
+    SCHEMA_BODY='{"data":{"__type":{"name":"ConstellationAnchorOpInput"},"post":{"name":"ConstellationPost","fields":[{"name":"coverThumb"}]},"peer":{"name":"ConstellationPeer","fields":[{"name":"autoTagKinds"}]}}}' \
     REPLACE_STATUS="$status" REPLACE_BODY="$body" CONSISTENCY_BODY="$CONSISTENT" STALL_METADATA=0 "$@" \
     timeout --kill-after=2s 20s bash "$ROOT/scripts/run_client_integration_web_local.sh" "$TARGET" \
     >"$OUT" 2>"$ERR" || RC=$?

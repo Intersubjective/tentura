@@ -13,6 +13,7 @@ import 'package:tentura/ui/widget/presence_avatar.dart';
 import 'package:tentura/ui/widget/self_user_highlight.dart';
 
 import 'capability_cue_strip.dart';
+import 'network_person_row_menu_entries.dart';
 
 /// Network/Friends surface card for a peer.
 ///
@@ -108,7 +109,9 @@ class NetworkPersonCard extends StatelessWidget {
               PersonVisibilityState.viewerOnly) {
         return TenturaStatusText(l10n.personReachViewerOnly);
       }
-      if (trustLineOverride case final reason?) return meta(reason);
+      if (trustLineOverride case final reason?) {
+        return TenturaStatusText(reason, maxLines: null);
+      }
       if (signal case final cue?) return meta(cue);
       if (privateLabels.isNotEmpty) {
         return CapabilityCueStrip(slugs: privateLabels);
@@ -143,9 +146,14 @@ class NetworkPersonCard extends StatelessWidget {
           isSelf,
         );
 
+        final menuTrailing = hasMenu
+            ? networkPersonRowMenuTrailing(context, profile: profile)
+            : const <PopupMenuEntry<void>>[];
+
         return PersonMenuGestures(
           enabled: hasMenu,
           personId: profile.id,
+          trailing: menuTrailing,
           child: TenturaListRow(
             selected: selected,
             inset: TenturaListRowInset.card,
@@ -181,7 +189,10 @@ class NetworkPersonCard extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       if (trailing case final action?) Flexible(child: action),
-                      PersonMenuButton(personId: profile.id),
+                      PersonMenuButton(
+                        personId: profile.id,
+                        trailing: menuTrailing,
+                      ),
                     ],
                   )
                 : trailing,

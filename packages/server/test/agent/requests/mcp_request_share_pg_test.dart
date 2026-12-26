@@ -15,6 +15,7 @@ import '../mcp/mcp_confirmation_pg_fixture.dart';
 import '../mcp/mcp_exfiltration_pg_fixture.dart'
     show expectPrivacyRefusal, privateNoteReason, savePrivateNote;
 import '../mcp/mcp_people_read_pg_fixture.dart';
+import '../mcp/mcp_tool_error_fixture.dart';
 import 'mcp_request_pg_fixture.dart';
 import 'mcp_share_pg_fixture.dart';
 
@@ -33,7 +34,7 @@ void _expectRefusal(http.Response response) {
   final result = requireResult(response);
   expect(result['isError'], isTrue, reason: response.body);
   expect(
-    result['structuredContent'],
+    toolErrorDetails(result),
     isNot(containsPair('code', 'confirmation_required')),
     reason: 'A policy refusal cannot be overridden by confirmation',
   );

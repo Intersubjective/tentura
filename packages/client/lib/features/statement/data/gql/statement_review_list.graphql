@@ -1,0 +1,12 @@
+query StatementReviewList {
+  statementReviewList {
+    statementId
+    revisionId
+    authorId
+    subjectId
+    text
+    requestId
+    requestTitle
+    decision
+  }
+}

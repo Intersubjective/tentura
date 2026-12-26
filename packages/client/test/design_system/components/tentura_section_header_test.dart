@@ -126,7 +126,6 @@ void main() {
                           TenturaTechCard(child: Text(ru ? 'Алиса' : 'Alice')),
                           TenturaSectionHeader(
                             label: headingLabel,
-                            uppercase: false,
                             count: 2,
                             subtitle: detail,
                             inset: true,
@@ -181,7 +180,7 @@ void main() {
       (
         tester,
       ) async {
-        final label = find.text(_label.toUpperCase());
+        final label = find.text(_label);
         final header = find.byType(TenturaSectionHeader);
         final action = find.widgetWithIcon(IconButton, Icons.info_outline);
         await _pumpHeading(
@@ -231,7 +230,7 @@ void main() {
         (
           tester,
         ) async {
-          final label = find.text(_label.toUpperCase());
+          final label = find.text(_label);
           final header = find.byType(TenturaSectionHeader);
           final action = find.widgetWithIcon(IconButton, Icons.info_outline);
           double startOffset() {
@@ -272,12 +271,12 @@ void main() {
     tester,
   ) async {
     await _pumpHeading(tester, direction: TextDirection.ltr, width: 375);
-    final heading = tester.getSemantics(find.text(_label.toUpperCase()));
+    final heading = tester.getSemantics(find.text(_label));
     expect(
       heading.getSemanticsData().flagsCollection.isHeader,
       isTrue,
     );
-    expect(heading.label, _label.toUpperCase());
+    expect(heading.label, _label);
     final headers = <SemanticsNode>[];
     final buttons = <SemanticsNode>[];
     void collect(SemanticsNode node) {

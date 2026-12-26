@@ -64,6 +64,13 @@ const kCookieSessionName = '__Host-tentura_session';
 /// Short-lived OAuth transaction cookie (PKCE verifier + state).
 const kCookieOAuthStateName = '__Host-tentura_oauth';
 
+/// Lifetime of the "create a new profile?" question after an OIDC sign-in
+/// (seconds).
+const kOidcConfirmationExpiresIn = 600;
+
+/// Verified identity waiting for the person to confirm a new profile.
+const kCookieOidcConfirmationName = '__Host-tentura_oidc_confirm';
+
 const kRequestTimeout = 15;
 
 const kUserOfflineAfterSeconds = 3;

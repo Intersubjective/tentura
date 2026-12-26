@@ -17,9 +17,6 @@ import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/constellation/data/repository/constellation_repository.dart';
 import 'package:tentura/features/constellation/domain/port/constellation_repository_port.dart';
-import 'package:tentura/features/forward/domain/entity/forward_candidate.dart';
-import 'package:tentura/features/forward/ui/bloc/forward_cubit.dart';
-import 'package:tentura/features/forward/ui/screen/forward_beacon_screen.dart';
 import 'package:tentura/features/my_work/data/repository/my_work_repository.dart';
 import 'package:tentura/features/phantoms/data/repository/phantom_repository.dart';
 import 'package:tentura/features/phantoms/domain/entity/phantom.dart';
@@ -28,7 +25,6 @@ import 'package:tentura/features/phantoms/ui/widget/phantom_context_panel.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
-import 'package:tentura/ui/test_ids.dart';
 
 import '../../support/constellation_field_wire_fixture.dart';
 import '../../support/people_tags_widget_harness.dart';
@@ -45,7 +41,6 @@ const _foreignName = 'Masha';
 const _foreignId = 'PH000000000099';
 const _requestId = 'B000000000042';
 const _title = 'Fix the bike';
-const _note = 'can you help?';
 const _link = '/invite/I000000000011?r=$_requestId';
 // The server answers with a relative link; the client puts it on the origin.
 const _sharedLink = 'https://test.tentura.invalid$_link';
@@ -56,46 +51,6 @@ final _now = DateTime.utc(2026, 11, 26);
 void main() {
   for (final locale in const [Locale('en'), Locale('ru')]) {
     final language = locale.languageCode;
-    testWidgets(
-      'the $language forward sheet offers only my placeholders and preserves my note in the forward',
-      (tester) async {
-        await _withInviteSurface(tester, locale, (wire, platform) async {
-          expect(
-            find.byKey(TestIds.key(TestIds.forwardInviteNewPerson)),
-            findsOneWidget,
-          );
-          await _tapLocalizedAction(
-            tester,
-            locale,
-            english: RegExp(r'^Pick from my placeholders$'),
-            russian: RegExp(
-              r'^Выб\p{L}*.*(?:мо\p{L}*|сво\p{L}*)',
-              unicode: true,
-            ),
-          );
-          expect(find.text(_name).hitTestable(), findsOneWidget);
-          expect(
-            find.text(_foreignName),
-            findsNothing,
-            reason: 'The response also contains a placeholder owned by Clara',
-          );
-          expect(find.text(_contact.displayName).hitTestable(), findsNothing);
-          expect(wire, isEmpty);
-
-          await _tap(tester, find.text(_name).hitTestable());
-          expect(wire, [
-            {
-              'phantomId': _placeholderId,
-              'beaconId': _requestId,
-              'note': _note,
-            },
-          ]);
-          await platform.checkActions(tester, locale);
-          expect(wire, hasLength(1));
-        });
-      },
-    );
-
     testWidgets(
       'the $language person panel attaches a chosen Request and offers its invite link',
       (tester) async {
@@ -114,7 +69,7 @@ void main() {
           expect(wire.single, containsPair('beaconId', _requestId));
           await platform.checkActions(tester, locale);
           expect(wire, hasLength(1));
-        }, panel: true);
+        });
       },
     );
   }
@@ -190,9 +145,8 @@ Future<void> _withInviteSurface(
   WidgetTester tester,
   Locale locale,
   Future<void> Function(List<Map<String, Object?>> writes, _PlatformLinks links)
-  check, {
-  bool panel = false,
-}) async {
+  check,
+) async {
   if (locale.languageCode == 'ru') await usePhoneSurface(tester);
   final links = _PlatformLinks(tester);
   final effects = FakeUiEffectPort();
@@ -214,19 +168,6 @@ Future<void> _withInviteSurface(
     endAt: _now.add(const Duration(days: 7)),
   );
 
-  final cubit = ForwardCubit(
-    beaconId: _requestId,
-    debugSkipInitialLoad: true,
-    clock: () => _now,
-    effects: effects,
-    debugInitialState: ForwardState(
-      beaconId: _requestId,
-      beacon: request,
-      note: _note,
-      candidates: const [ForwardCandidate(profile: _contact)],
-      candidatesLoad: const ForwardCandidatesReady(),
-    ),
-  );
   final profile = _Profile();
   final sent = <WireSent>[];
   final writes = <Map<String, Object?>>[];
@@ -236,16 +177,6 @@ Future<void> _withInviteSurface(
     sent,
     (remote) async {
       final field = ConstellationRepository(remote);
-      if (!panel) {
-        // Validate the existing read before the picker attempts to use it.
-        // The owner assertion concerns the displayed candidates, so either
-        // the repository mapper or the picker may enforce the filter.
-        final snapshot = await field.fetch();
-        expect(
-          snapshot.phantoms.map((person) => person.id),
-          contains(_placeholderId),
-        );
-      }
       GetIt.I.pushNewScope(
         init: (scope) {
           scope
@@ -278,20 +209,17 @@ Future<void> _withInviteSurface(
               child: MultiBlocProvider(
                 providers: [
                   BlocProvider<ProfileCubit>.value(value: profile),
-                  BlocProvider<ForwardCubit>.value(value: cubit),
                 ],
-                child: panel
-                    ? Scaffold(
-                        body: PhantomContextPanel(
-                          person: person,
-                          tags: const [],
-                          nowUtc: _now,
-                          linkCandidates: () => const [],
-                          onChanged: () async {},
-                          onClose: () {},
-                        ),
-                      )
-                    : const ForwardBeaconPage(beaconId: _requestId),
+                child: Scaffold(
+                  body: PhantomContextPanel(
+                    person: person,
+                    tags: const [],
+                    nowUtc: _now,
+                    linkCandidates: () => const [],
+                    onChanged: () async {},
+                    onClose: () {},
+                  ),
+                ),
               ),
             ),
           ),
@@ -303,7 +231,6 @@ Future<void> _withInviteSurface(
         await tester.pumpWidget(const SizedBox.shrink());
         await GetIt.I.popScope();
         await profile.close();
-        await cubit.close();
       }
     },
     responseFor: (request) async =>

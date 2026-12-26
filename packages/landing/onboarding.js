@@ -40,6 +40,7 @@ const RU = {
     'Ссылка скопирована. Откройте Safari и вставьте её, чтобы продолжить.',
   'Copy link & open in Safari': 'Скопировать ссылку и открыть в Safari',
   'Continue with Google': 'Продолжить через Google',
+  'Continue with Telegram': 'Продолжить через Telegram',
   'Sign in': 'Вход',
   'Have an invite link?': 'Есть ссылка-приглашение?',
   'I already have an account': 'У меня уже есть аккаунт',
@@ -161,6 +162,9 @@ const RU = {
   'Google sign-in was cancelled.': 'Вход через Google отменён.',
   'Google sign-in failed. Please try again.':
     'Не удалось войти через Google. Попробуйте ещё раз.',
+  'Telegram sign-in was cancelled.': 'Вход через Telegram отменён.',
+  'Telegram sign-in failed. Please try again.':
+    'Не удалось войти через Telegram. Попробуйте ещё раз.',
   'Could not reach the server ({error}).':
     'Не удалось связаться с сервером ({error}).',
   'Could not reach the server. Check your connection and try again.':
@@ -424,8 +428,8 @@ export function isSignedInReturn(search) {
 }
 
 /**
- * `?auth_error=google_cancelled|google_failed` — the server sent a failed
- * Google sign-in back to the start page (#418). Returns the line to show, or
+ * `?auth_error=<google|telegram>_<cancelled|failed>` — the server sent a failed
+ * provider sign-in back to the start page (#418). Returns the line to show, or
  * null. Only our own known values map to text; anything else shows nothing.
  */
 export function authErrorMessage(search) {
@@ -435,6 +439,12 @@ export function authErrorMessage(search) {
   }
   if (reason === 'google_failed') {
     return t('Google sign-in failed. Please try again.');
+  }
+  if (reason === 'telegram_cancelled') {
+    return t('Telegram sign-in was cancelled.');
+  }
+  if (reason === 'telegram_failed') {
+    return t('Telegram sign-in failed. Please try again.');
   }
   return null;
 }
@@ -453,7 +463,7 @@ export function urlWithoutAuthError({ pathname = '/', search = '', hash = '' } =
   return `${pathname || '/'}${rest ? `?${rest}` : ''}${hash || ''}`;
 }
 
-/** `?signed_in=1&new=1` — fresh account just created by email/Google auth. */
+/** `?signed_in=1&new=1` — fresh account just created by email/provider auth. */
 export function isNewSignupReturn(search) {
   const params = new URLSearchParams(search || '');
   return params.get('signed_in') === '1' && params.get('new') === '1';

@@ -1,0 +1,10 @@
+mutation StatementPublish($text: String!, $submissionKey: String!, $statementId: String, $baseRevisionId: String, $requestId: String) {
+  statementPublish(text: $text, submissionKey: $submissionKey, statementId: $statementId, baseRevisionId: $baseRevisionId, requestId: $requestId) {
+    statementId
+    revisionId
+    subjectId
+    receipt
+    submittedAt
+    expiresAt
+  }
+}

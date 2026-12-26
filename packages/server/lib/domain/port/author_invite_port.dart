@@ -54,9 +54,10 @@ abstract interface class AuthorInvitePort {
   /// block cleanup) and returns them.
   Future<List<AuthorInvite>> withdrawPendingBetween(String a, String b);
 
-  /// Marks [edgeId] exempt from the ignored-contact sweep (a warm invite that
-  /// reused an ordinary edge, Arch §2.5).
-  Future<void> markEdgeSweepExempt(String edgeId);
+  /// Turns [edgeId], maybe an ordinary forward the invite reuses, into an
+  /// author invitation; a [warm] one is exempt from the ignored-contact sweep
+  /// (Arch §2.5). Nothing else on the edge changes.
+  Future<void> markEdgeAuthorInvite(String edgeId, {required bool warm});
 
   /// `contact_resolve_without_evidence` (m0241): resolves an unresolved
   /// contact on [edgeId] with no evidence.

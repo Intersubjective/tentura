@@ -5,11 +5,15 @@ import 'package:tentura/domain/entity/person_visibility_state.dart'
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/util/availability_presets.dart';
 
+import '../forward_draft_policy.dart';
 import 'candidate_involvement.dart';
 import 'forward_reach.dart';
 import 'lineage_suggestion_group.dart';
 
 part 'forward_candidate.freezed.dart';
+
+/// How the viewer marked their own person who has no account.
+typedef ForwardPlaceholder = ({String? emoji, String? avatarObjectKey});
 
 @freezed
 abstract class ForwardCandidate with _$ForwardCandidate {
@@ -22,6 +26,10 @@ abstract class ForwardCandidate with _$ForwardCandidate {
     DateTime? recipientReadAt,
     @Default(false) bool hasOnwardChild,
     @Default(false) bool recipientDeclined,
+
+    /// Who else forwarded the Request to this person; null until the forward
+    /// graph is loaded, or when the viewer may not know.
+    Profile? forwardedBy,
     @Default(false) bool recipientHasActiveHelpOffer,
     LineageSuggestionGroup? lineageGroup,
     String? lineageReasonCode,
@@ -33,6 +41,10 @@ abstract class ForwardCandidate with _$ForwardCandidate {
     @Default(false) bool isBudPostMember,
     DateTime? mutualSince,
     ForwardReach? reach,
+
+    /// Set for the viewer's own person without an account (a phantom): they
+    /// get a link through the viewer instead of a forward.
+    ForwardPlaceholder? placeholder,
   }) = _ForwardCandidate;
 
   const ForwardCandidate._();
@@ -41,7 +53,10 @@ abstract class ForwardCandidate with _$ForwardCandidate {
 
   String get displayName => profile.displayName;
 
-  bool get isReachable => isBudPostMember || visibility.isReachable(profile);
+  bool get isPlaceholder => placeholder != null;
+
+  bool get isReachable =>
+      isBudPostMember || isPlaceholder || visibility.isReachable(profile);
 
   double get mrScore => profile.score;
 
@@ -56,6 +71,17 @@ abstract class ForwardCandidate with _$ForwardCandidate {
       involvement != CandidateInvolvement.offerDeclinedByAuthor;
 
   bool get canForwardTo => canForwardToOn(availabilityTodayUtc());
+
+  /// The viewer's own forward to this person can still be edited or cancelled.
+  bool get canManageMyForward =>
+      forwardEdgeId != null &&
+      involvement == CandidateInvolvement.forwardedByMe &&
+      forwardEdgeIsCancellable(
+        recipientReadAt: recipientReadAt,
+        hasOnwardChild: hasOnwardChild,
+        recipientHasActiveHelpOffer: recipientHasActiveHelpOffer,
+        recipientDeclined: recipientDeclined,
+      );
 
   bool get isUnseen => involvement == CandidateInvolvement.unseen;
 

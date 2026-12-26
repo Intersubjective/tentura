@@ -1,0 +1,10 @@
+mutation StatementEdit($statementId: String!, $baseRevisionId: String!, $text: String!, $submissionKey: String!, $requestId: String) {
+  statementEdit(statementId: $statementId, baseRevisionId: $baseRevisionId, text: $text, submissionKey: $submissionKey, requestId: $requestId) {
+    statementId
+    revisionId
+    subjectId
+    receipt
+    submittedAt
+    expiresAt
+  }
+}

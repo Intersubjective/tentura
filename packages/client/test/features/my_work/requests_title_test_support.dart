@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
@@ -280,6 +281,41 @@ Future<Finder> mountAuthoredRequest(
 /// The horizontal reference comes from the outer card, never its title or rows.
 Rect requestCardInset(WidgetTester tester, Finder card) =>
     tester.element(card).tt.cardPadding.deflateRect(tester.getRect(card));
+
+/// Start edge for title, Part of, and HUD metadata rows on a Request card.
+double requestTitleKeyline(WidgetTester tester, Finder card) {
+  final tt = tester.element(card).tt;
+  return requestCardInset(tester, card).left +
+      tt.compactMediaSlotSize +
+      tt.avatarTextGap;
+}
+
+/// The painted lines of [title], without the space each one ends with.
+List<Rect> paintedLines(WidgetTester tester, String title) {
+  final paragraph = tester.renderObject<RenderParagraph>(
+    find.descendant(
+      of: find.text(title),
+      matching: find.byType(RichText),
+      matchRoot: true,
+    ),
+  );
+  final origin = paragraph.localToGlobal(Offset.zero);
+  final lines = <Rect>[];
+  for (var i = 0; i < title.length; i++) {
+    if (title[i] == ' ') continue;
+    for (final box in paragraph.getBoxesForSelection(
+      TextSelection(baseOffset: i, extentOffset: i + 1),
+    )) {
+      final rect = box.toRect().shift(origin);
+      if (lines.isEmpty || rect.top > lines.last.center.dy) {
+        lines.add(rect);
+      } else {
+        lines.last = lines.last.expandToInclude(rect);
+      }
+    }
+  }
+  return lines;
+}
 
 RequestsDeskStub stubRequestsDesk(MyWorkState state) {
   final desk = RequestsDeskStub(state);

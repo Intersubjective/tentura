@@ -18,6 +18,7 @@ import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/self_aware_profile_avatar.dart';
 import 'package:tentura_root/domain/enums.dart';
+import 'support/poll_result_row.dart';
 
 // Issue #482, wiring: the room tile tells the poll card whether the viewer
 // authored the poll message, so the author sees results without voting.
@@ -227,15 +228,11 @@ void main() {
     expect(find.text('33%'), findsOneWidget);
     expect(find.text('(2)'), findsOneWidget);
     expect(find.text('(1)'), findsOneWidget);
-    expect(find.byType(LinearProgressIndicator), findsNWidgets(2));
-    expect(
-      tester
-          .widgetList<LinearProgressIndicator>(
-            find.byType(LinearProgressIndicator),
-          )
-          .map((bar) => bar.value),
-      orderedEquals([closeTo(2 / 3, 0.001), closeTo(1 / 3, 0.001)]),
-    );
+    final sunday = (await readResultBar(tester, 'Sunday'))!;
+    final saturday = (await readResultBar(tester, 'Saturday'))!;
+    // Two of three votes and one of three, on the same track.
+    expect(sunday.fraction(sunday.runs.last.color), closeTo(2 / 3, 0.02));
+    expect(saturday.fraction(saturday.runs.last.color), closeTo(1 / 3, 0.02));
     for (final option in ['Sunday', 'Saturday']) {
       expect(
         find.ancestor(of: find.text(option), matching: find.byType(InkWell)),

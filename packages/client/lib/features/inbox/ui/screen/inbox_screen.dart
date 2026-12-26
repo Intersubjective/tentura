@@ -16,6 +16,7 @@ import 'package:tentura/features/home/ui/bloc/home_attention_cubit.dart';
 import 'package:tentura/features/home/ui/widget/home_account_avatar_button.dart';
 import 'package:tentura/features/updates/ui/bloc/updates_feed_cubit.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
+import 'package:tentura/ui/widget/show_anchored_popup_menu.dart';
 import '../bloc/activity_offers_cubit.dart';
 import '../bloc/inbox_cubit.dart';
 import '../widget/activity_stream_view.dart';
@@ -338,47 +339,51 @@ class _InboxOverflowMenu extends StatelessWidget {
       stream: attention.surfaceSummary,
       initialData: const AttentionSurfaceSummary(),
       builder: (context, snapshot) {
-        return PopupMenuButton<String>(
-          icon: const Icon(Icons.more_vert),
-          tooltip: l10n.inboxOverflowMenuTooltip,
-          padding: EdgeInsets.zero,
-          constraints: BoxConstraints(
-            minWidth: context.tt.buttonHeight,
-            minHeight: context.tt.buttonHeight,
+        return Builder(
+          builder: (anchor) => IconButton(
+            icon: const Icon(Icons.more_vert),
+            tooltip: l10n.inboxOverflowMenuTooltip,
+            padding: EdgeInsets.zero,
+            onPressed: () async {
+              final selected = await showAnchoredPopupMenu<String>(
+                anchorContext: anchor,
+                sheetTitle: l10n.inboxOverflowMenuTooltip,
+                items: [
+                  PopupMenuItem<String>(
+                    value: 'watching',
+                    child: Text('${l10n.inboxWatching} ($watchingCount)'),
+                  ),
+                  PopupMenuItem<String>(
+                    value: 'rejected',
+                    child: Text(l10n.inboxRejectedTitle),
+                  ),
+                  PopupMenuItem<String>(
+                    value: 'history',
+                    child: Text(l10n.notificationHistoryTitle),
+                  ),
+                  const PopupMenuDivider(),
+                  PopupMenuItem<String>(
+                    value: 'dismissAll',
+                    // Sweep membership is independent of unread or pending decisions.
+                    enabled: snapshot.data?.forYouSweepEligible ?? false,
+                    child: Text(l10n.inboxDismissAllMenuItem),
+                  ),
+                ],
+              );
+              if (selected == null) return;
+              if (!context.mounted) return;
+              switch (selected) {
+                case 'watching':
+                  unawaited(openInboxWatchingArchive(context));
+                case 'rejected':
+                  unawaited(openInboxRejectedArchive(context));
+                case 'history':
+                  unawaited(openNotificationHistory(context));
+                case 'dismissAll':
+                  unawaited(_runDismissAll(context, attention));
+              }
+            },
           ),
-          onSelected: (value) {
-            switch (value) {
-              case 'watching':
-                unawaited(openInboxWatchingArchive(context));
-              case 'rejected':
-                unawaited(openInboxRejectedArchive(context));
-              case 'history':
-                unawaited(openNotificationHistory(context));
-              case 'dismissAll':
-                unawaited(_runDismissAll(context, attention));
-            }
-          },
-          itemBuilder: (_) => [
-            PopupMenuItem<String>(
-              value: 'watching',
-              child: Text('${l10n.inboxWatching} ($watchingCount)'),
-            ),
-            PopupMenuItem<String>(
-              value: 'rejected',
-              child: Text(l10n.inboxRejectedTitle),
-            ),
-            PopupMenuItem<String>(
-              value: 'history',
-              child: Text(l10n.notificationHistoryTitle),
-            ),
-            const PopupMenuDivider(),
-            PopupMenuItem<String>(
-              value: 'dismissAll',
-              // Sweep membership is independent of unread or pending decisions.
-              enabled: snapshot.data?.forYouSweepEligible ?? false,
-              child: Text(l10n.inboxDismissAllMenuItem),
-            ),
-          ],
         );
       },
     );

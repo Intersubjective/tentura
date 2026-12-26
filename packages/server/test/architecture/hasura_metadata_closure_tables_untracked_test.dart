@@ -32,10 +32,10 @@ void main() {
       expect(closureTracked, isEmpty);
     });
 
-    test('does not track the author invite table', () {
+    test('does not track the author invite tables', () {
       final tracked = tableEntries.where((entry) {
         final name = (entry['table'] as Map<String, dynamic>)['name'] as String;
-        return name == 'beacon_author_invite';
+        return name == 'beacon_author_invite' || name == 'author_invite_edge';
       });
       expect(tracked, isEmpty);
     });

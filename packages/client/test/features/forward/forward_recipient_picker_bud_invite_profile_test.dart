@@ -1,43 +1,45 @@
 // The Post→Request invite step reuses the Forward picker under the
 // `postBudInvite` profile (docs/plans/invite-picker-reuses-forward-1292.md,
 // D5/D6): search, multi-select, per-person notes, the reach line, the row
-// context sheet and the host header stay; the invite-new-person bar, band,
-// lineage, tag chips, scope links, reasons, attribution and the picker's own
-// send composer go. An empty list speaks of the post, not of connections.
+// context sheet and the host header stay; the invite-new-person row, lineage,
+// tags, the chain row, attribution and the picker's own send composer go. An empty list speaks of the post, not of connections.
 
 import 'dart:async';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:logging/logging.dart';
 import 'package:mockito/mockito.dart';
 
 import 'package:tentura/design_system/tentura_theme.dart';
-import 'package:tentura/domain/capability/forward_band_row.dart';
 import 'package:tentura/domain/entity/invitation_entity.dart';
 import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/env.dart';
+import 'package:tentura/features/forward/domain/entity/candidate_involvement.dart';
 import 'package:tentura/features/forward/domain/entity/forward_candidate.dart';
 import 'package:tentura/features/forward/domain/entity/forward_inbound_source.dart';
 import 'package:tentura/features/forward/domain/entity/forward_reach.dart';
 import 'package:tentura/features/forward/domain/forward_target_profile.dart';
 import 'package:tentura/features/forward/ui/bloc/forward_cubit.dart';
-import 'package:tentura/features/forward/ui/widget/forward_band_strip.dart';
 import 'package:tentura/features/forward/ui/widget/forward_bottom_composer.dart';
-import 'package:tentura/features/forward/ui/widget/forward_invite_bar.dart';
 import 'package:tentura/features/forward/ui/widget/forward_recipient_picker.dart';
 import 'package:tentura/features/forward/ui/widget/forward_recipient_row.dart';
-import 'package:tentura/features/forward/ui/widget/forward_scope_links.dart';
 import 'package:tentura/features/forward/ui/widget/forward_tag_picker.dart';
 import 'package:tentura/features/forward/ui/widget/per_recipient_note_input.dart';
 import 'package:tentura/features/forward_candidate_context/domain/entity/candidate_connection_context.dart';
 import 'package:tentura/features/forward_candidate_context/domain/port/forward_candidate_context_repository_port.dart';
 import 'package:tentura/features/forward_candidate_context/domain/use_case/load_forward_candidate_context_case.dart';
 import 'package:tentura/features/invitation/data/repository/invitation_repository.dart';
+import 'package:tentura/features/people_tags/domain/entity/people_tags_entities.dart';
+import 'package:tentura/features/people_tags/domain/port/people_tags_repository_port.dart';
+import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 
+import '../../support/test_realtime_sync.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 
 class _MockProfileCubit extends Mock implements ProfileCubit {
@@ -69,6 +71,26 @@ class _FakeInvitationRepository extends Fake implements InvitationRepository {
 
   @override
   Future<void> dispose() async {}
+}
+
+/// The viewer has a tag, so a picker that offers tags shows it.
+final class _OneTagRepository implements PeopleTagsRepositoryPort {
+  @override
+  Future<List<PersonTag>> personTags() async => const [
+    PersonTag(id: 'Tn', name: 'Neighbours', glyph: 'N', color: 0, ord: 0),
+  ];
+
+  @override
+  Future<List<PersonTagMembers>> personTagMemberships() async => const [
+    PersonTagMembers(tagId: 'Tn', personIds: ['Uanna']),
+  ];
+
+  @override
+  Future<List<PersonAutoTag>> personAutoTags() async => const [];
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw UnimplementedError('${invocation.memberName}');
 }
 
 /// The connection path behind the context sheet never resolves: the sheet
@@ -142,9 +164,12 @@ final _clara = _person('Uclara', 'Clara');
 final _viktor = _person('Uviktor', 'Viktor');
 
 /// Anna and Boris are warm Post members; Clara came in through Viktor.
-List<ForwardCandidate> _threeMembers() => [
+List<ForwardCandidate> _threeMembers({
+  CandidateInvolvement anna = CandidateInvolvement.unseen,
+}) => [
   ForwardCandidate(
     profile: _anna,
+    involvement: anna,
     reach: const ForwardReach(kind: ForwardReachKind.direct),
   ),
   ForwardCandidate(
@@ -161,9 +186,8 @@ List<ForwardCandidate> _threeMembers() => [
   ),
 ];
 
-/// Bud-invite state as the cubit would hold it. Reasons, and with
-/// [withForwardOnlyData] a band and lineage suggestions, are Forward-only
-/// data this profile must never surface.
+/// Bud-invite state as the cubit would hold it. The lineage suggestions of
+/// [withForwardOnlyData] are Forward-only data this profile must never surface.
 ForwardState _budInviteState({
   List<ForwardCandidate>? candidates,
   Set<String> selectedIds = const {},
@@ -174,9 +198,6 @@ ForwardState _budInviteState({
     targetProfile: ForwardTargetProfile.postBudInvite,
     candidates: list,
     selectedIds: selectedIds,
-    band: withForwardOnlyData && list.isNotEmpty
-        ? [ForwardBandRow(userId: list.first.id)]
-        : const [],
     lineageSuggestions: withForwardOnlyData && list.isNotEmpty
         ? [
             ForwardCandidate(
@@ -185,11 +206,6 @@ ForwardState _budInviteState({
             ),
           ]
         : const [],
-    recipientReasons: list.isEmpty
-        ? const {}
-        : {
-            list.first.id: const ['knows_topic'],
-          },
     candidatesLoad: list.isEmpty
         ? const ForwardCandidatesEmpty()
         : const ForwardCandidatesReady(),
@@ -202,7 +218,7 @@ const _noteHint = 'Note for the invite';
 /// send action of its own, a host header above the search field.
 ///
 /// [beaconId], [isLive] and [onSendPressed] let a test hand the picker every
-/// input that would switch on the invite bar and the send composer in the
+/// input that would switch on the invite row and the send composer in the
 /// Forward profiles, to prove this profile alone keeps them off.
 Future<_BudInviteCubit> _pump(
   WidgetTester tester, {
@@ -249,15 +265,20 @@ Future<_BudInviteCubit> _pump(
   return cubit;
 }
 
-/// The embedded picker's pinned recipient search field.
 final _en = lookupL10n(const Locale('en'));
-final _lineageTitle = find.textContaining(
-  RegExp(
-    RegExp.escape(_en.beaconLineageForwardSectionTitle),
-    caseSensitive: false,
-  ),
+final _canHelp = find.byKey(
+  ForwardRecipientPicker.canHelpSectionKey,
   skipOffstage: false,
 );
+final _chainRow = find.byKey(
+  ForwardRecipientPicker.chainRowKey,
+  skipOffstage: false,
+);
+final _inviteRow = find.byKey(
+  TestIds.key(TestIds.forwardInviteNewPerson),
+  skipOffstage: false,
+);
+final _tags = find.byType(ForwardTagCloud, skipOffstage: false);
 
 /// The picker's recipient search field, found by its localized hint.
 Finder _searchField() => find.descendant(
@@ -285,8 +306,20 @@ Future<void> _tapRow(WidgetTester tester, String id) async {
 }
 
 void main() {
+  late PeopleTagsCase peopleTags;
+  late TestRealtimeSyncPort realtimePort;
+
   setUp(() {
+    final realtime = buildTestRealtimeSync();
+    realtimePort = realtime.port;
+    peopleTags = PeopleTagsCase(
+      _OneTagRepository(),
+      realtime.case_,
+      env: const Env(),
+      logger: Logger('test'),
+    );
     GetIt.I
+      ..registerSingleton<PeopleTagsCase>(peopleTags)
       ..registerSingleton<UiEffectPort>(FakeUiEffectPort())
       ..registerSingleton<InvitationRepository>(_FakeInvitationRepository())
       ..registerSingleton<LoadForwardCandidateContextCase>(
@@ -298,6 +331,8 @@ void main() {
 
   tearDown(() async {
     await GetIt.I.reset();
+    await peopleTags.dispose();
+    await realtimePort.dispose();
   });
 
   group('Inviting Post members to a budded Request', () {
@@ -313,23 +348,10 @@ void main() {
         expect(find.textContaining('Viktor'), findsOneWidget);
         expect(_searchField(), findsOneWidget);
 
-        expect(
-          find.byType(ForwardInviteBar, skipOffstage: false),
-          findsNothing,
-        );
-        expect(
-          find.byType(ForwardBandStrip, skipOffstage: false),
-          findsNothing,
-        );
-        expect(_lineageTitle, findsNothing);
-        expect(
-          find.byType(ForwardTagPicker, skipOffstage: false),
-          findsNothing,
-        );
-        expect(
-          find.byType(ForwardScopeLinks, skipOffstage: false),
-          findsNothing,
-        );
+        expect(_inviteRow, findsNothing);
+        expect(_canHelp, findsNothing);
+        expect(_tags, findsNothing);
+        expect(_chainRow, findsNothing);
         expect(
           find.byType(ForwardBottomComposer, skipOffstage: false),
           findsNothing,
@@ -338,7 +360,7 @@ void main() {
     );
 
     testWidgets(
-      'keeps the invite-new-person bar and the send composer off even when '
+      'keeps the invite-new-person row and the send composer off even when '
       'the host passes a live beacon id and a send action',
       (tester) async {
         await _pump(
@@ -349,10 +371,7 @@ void main() {
         );
 
         expect(find.text('Anna'), findsOneWidget);
-        expect(
-          find.byType(ForwardInviteBar, skipOffstage: false),
-          findsNothing,
-        );
+        expect(_inviteRow, findsNothing);
         expect(
           find.byType(ForwardBottomComposer, skipOffstage: false),
           findsNothing,
@@ -360,31 +379,23 @@ void main() {
       },
     );
 
-    testWidgets('band and lineage data never surface as their sections', (
+    testWidgets('chain and lineage data never surface as their sections', (
       tester,
     ) async {
-      await _pump(tester, state: _budInviteState(withForwardOnlyData: true));
+      await _pump(
+        tester,
+        state: _budInviteState(
+          candidates: _threeMembers(anna: CandidateInvolvement.forwarded),
+          withForwardOnlyData: true,
+        ),
+      );
 
-      expect(find.byType(ForwardBandStrip, skipOffstage: false), findsNothing);
-      expect(_lineageTitle, findsNothing);
+      expect(_chainRow, findsNothing);
+      expect(_canHelp, findsNothing);
       expect(find.byType(ForwardRecipientRow), findsNWidgets(3));
       for (final name in ['Anna', 'Boris', 'Clara']) {
         expect(find.text(name), findsOneWidget);
       }
-    });
-
-    testWidgets('a ticked row offers no forward-reason editing', (
-      tester,
-    ) async {
-      await _pump(tester);
-      await _tapRow(tester, _anna.id);
-
-      expect(
-        find.byWidgetPredicate(
-          (w) => w is ForwardRecipientRow && w.onEditReasons != null,
-        ),
-        findsNothing,
-      );
     });
 
     testWidgets('ticking people never asks for attribution', (tester) async {
@@ -420,7 +431,7 @@ void main() {
       expect(find.text('Anna'), findsOneWidget);
       expect(find.text('Boris'), findsNothing);
       expect(find.text('Clara'), findsNothing);
-      expect(find.byType(ForwardTagPicker, skipOffstage: false), findsNothing);
+      expect(_tags, findsNothing);
     });
 
     testWidgets('a search matching no one shows the no-match copy', (
@@ -433,7 +444,7 @@ void main() {
 
       expect(find.text(_en.forwardSearchNoMatches), findsOneWidget);
       expect(find.text('No one else in this post to invite'), findsNothing);
-      expect(find.byType(ForwardScopeLinks, skipOffstage: false), findsNothing);
+      expect(_chainRow, findsNothing);
     });
 
     testWidgets('a ticked person gets a note with the host hint', (
@@ -485,7 +496,7 @@ void main() {
           findsNothing,
         );
       }
-      expect(find.byType(ForwardScopeLinks, skipOffstage: false), findsNothing);
+      expect(_chainRow, findsNothing);
     });
 
     testWidgets('the details button opens the person context sheet', (
@@ -502,7 +513,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
 
       expect(_contextSheet(), findsOneWidget);
-      expect(find.byType(ForwardTagPicker, skipOffstage: false), findsNothing);
+      expect(_tags, findsNothing);
     });
 
     testWidgets('a secondary click on a row opens the person menu only', (
@@ -521,7 +532,7 @@ void main() {
       expect(find.text(_en.peopleTagsAddToTag), findsOneWidget);
       expect(_contextSheet(), findsNothing);
       expect(cubit.state.selectedIds, isEmpty);
-      expect(find.byType(ForwardTagPicker, skipOffstage: false), findsNothing);
+      expect(_tags, findsNothing);
     });
 
     testWidgets('the host header sits above the search field', (
@@ -535,20 +546,12 @@ void main() {
         tester.getTopLeft(header).dy,
         lessThan(tester.getTopLeft(_searchField()).dy),
       );
-      expect(find.byType(ForwardTagPicker, skipOffstage: false), findsNothing);
+      expect(_tags, findsNothing);
     });
 
-    for (final (locale, invite, connections) in [
-      (
-        const Locale('en'),
-        'No one else in this post to invite',
-        'No one to send to yet',
-      ),
-      (
-        const Locale('ru'),
-        'В посте больше некого позвать',
-        'Пока некому отправить',
-      ),
+    for (final (locale, invite) in [
+      (const Locale('en'), 'No one else in this post to invite'),
+      (const Locale('ru'), 'В посте больше некого позвать'),
     ]) {
       testWidgets(
         'with no one left to invite speaks of the post (${locale.languageCode})',
@@ -560,7 +563,10 @@ void main() {
           );
 
           expect(find.text(invite), findsOneWidget);
-          expect(find.text(connections), findsNothing);
+          expect(
+            find.text(lookupL10n(locale).forwardEmptyNoContactsTitle),
+            findsNothing,
+          );
         },
       );
     }
@@ -625,12 +631,12 @@ void main() {
       testWidgets('an empty list keeps the connections copy', (tester) async {
         await pumpForward(tester, candidates: const []);
 
-        expect(find.text('No one to send to yet'), findsOneWidget);
+        expect(find.text(_en.forwardEmptyNoContactsTitle), findsOneWidget);
         expect(find.text('No one else in this post to invite'), findsNothing);
       });
 
       testWidgets(
-        'rows keep the reach line, and reason editing only on a Request',
+        'rows keep the reach line',
         (tester) async {
           await pumpForward(tester, candidates: _threeMembers());
 
@@ -641,34 +647,20 @@ void main() {
             ),
             findsOneWidget,
           );
-          expect(
-            find.byWidgetPredicate(
-              (w) => w is ForwardRecipientRow && w.onEditReasons != null,
-            ),
-            profile == ForwardTargetProfile.request
-                ? findsNWidgets(3)
-                : findsNothing,
-          );
         },
       );
 
-      testWidgets('keeps invite bar, tag picker, scope links and composer', (
+      testWidgets('keeps invite row, tags, chain row and composer', (
         tester,
       ) async {
-        await pumpForward(tester, candidates: _threeMembers());
+        await pumpForward(
+          tester,
+          candidates: _threeMembers(anna: CandidateInvolvement.forwarded),
+        );
 
-        expect(
-          find.byType(ForwardInviteBar, skipOffstage: false),
-          findsOneWidget,
-        );
-        expect(
-          find.byType(ForwardTagPicker, skipOffstage: false),
-          findsOneWidget,
-        );
-        expect(
-          find.byType(ForwardScopeLinks, skipOffstage: false),
-          findsOneWidget,
-        );
+        expect(_inviteRow, findsOneWidget);
+        expect(_tags, findsOneWidget);
+        expect(_chainRow, findsOneWidget);
         expect(
           find.byType(ForwardBottomComposer, skipOffstage: false),
           findsOneWidget,

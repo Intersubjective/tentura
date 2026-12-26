@@ -1,4 +1,4 @@
-import 'dart:ui' show CheckedState, Locale;
+import 'dart:ui' show Locale;
 
 import 'package:flutter/widgets.dart' show SizedBox;
 import 'package:flutter_test/flutter_test.dart';
@@ -9,33 +9,24 @@ import '../../support/test_forward_case.dart';
 import '../../support/test_realtime_sync.dart';
 import '../../support/transparency_hint_expectations.dart';
 import 'support/forward_preapproval_test_support.dart';
+import 'support/forward_send_form_driver.dart';
 import 'support/forward_transparency_harness.dart';
 
 void main() {
-  CheckedState checked(WidgetTester tester) => tester
-      .getSemantics(transparencyRecipientControl)
-      .flagsCollection
-      .isChecked;
-
-  for (final selected in [false, true]) {
-    testWidgets(
-      selected
-          ? 'Request forwarding shows the hint without a confirmation attribution choice after recipient selection'
-          : 'Request forwarding shows the hint without a confirmation attribution choice before recipient selection',
-      (tester) async {
-        await pumpForwardTransparencyPage(tester);
-        expect(checked(tester), CheckedState.isFalse);
-        if (selected) {
-          await selectTransparencyRecipient(tester);
-          expect(checked(tester), CheckedState.isTrue);
-        }
-        expectPersistentVisibilityDisclosure(tester, forwardVisibilityCopy);
-        for (final copy in confirmationAttributionOptions) {
-          expect(find.text(copy), findsNothing);
-        }
-      },
-    );
-  }
+  testWidgets(
+    'the send form of a Request says who will see the forward, with no '
+    'attribution choice',
+    (tester) async {
+      await pumpForwardTransparencyPage(tester);
+      expect(find.text(forwardVisibilityCopy), findsNothing);
+      await selectTransparencyRecipient(tester);
+      await openForwardSendForm(tester);
+      expect(find.text(forwardVisibilityCopy), findsOneWidget);
+      for (final copy in confirmationAttributionOptions) {
+        expect(find.text(copy), findsNothing);
+      }
+    },
+  );
 
   group('person forward', () {
     testWidgets('shows the hint without a confirmation attribution choice', (
@@ -88,8 +79,13 @@ void main() {
               accountId: preapprovalViewer.id,
             ),
           );
-          final before = hasVisibilityDisclosure(forwardVisibilityCopy);
-          await sendPreapprovalBatch(tester);
+          await openPreapprovalForm(tester);
+          expect(
+            find.text(forwardVisibilityCopy),
+            findsOneWidget,
+            reason: 'The notice also precedes the send',
+          );
+          await sendFromForwardForm(tester);
           final delivery = sent.singleWhere(
             (request) => request.operationName == 'ForwardBeacon',
           );
@@ -99,32 +95,29 @@ void main() {
           );
           await tester.pumpWidget(const SizedBox.shrink());
           await pumpPreapprovalForwardScreen(tester, viewer: preapprovalViewer);
-          expectPersistentVisibilityDisclosure(tester, forwardVisibilityCopy);
-          expect(before, isTrue, reason: 'The notice also precedes the send');
+          await openPreapprovalForm(tester);
+          expect(find.text(forwardVisibilityCopy), findsOneWidget);
         },
       );
     },
   );
 
-  testWidgets(
-    'visibility sheet explains access without losing the selected recipient',
-    (tester) async {
-      useDisclosurePhoneSurface(tester);
-      final observer = VisibilityRouteObserver();
-      await pumpForwardTransparencyPage(tester, observer: observer);
-      await selectTransparencyRecipient(tester);
-      expect(checked(tester), CheckedState.isTrue);
-      await openVisibilitySheet(tester, observer);
-      expect(checked(tester), CheckedState.isTrue);
-    },
-  );
+  testWidgets('person forward: the visibility sheet explains access', (
+    tester,
+  ) async {
+    useDisclosurePhoneSurface(tester);
+    final observer = VisibilityRouteObserver();
+    await pumpPersonForwardTransparencyPage(tester, observer: observer);
+    await openVisibilitySheet(tester, observer);
+    expect(find.text('Bring a ladder'), findsOneWidget);
+  });
 
   testWidgets(
-    'Russian forwarding discloses visibility and localizes the explanation',
+    'Russian person forward discloses visibility and localizes the explanation',
     (tester) async {
       useDisclosurePhoneSurface(tester);
       final observer = VisibilityRouteObserver();
-      await pumpForwardTransparencyPage(
+      await pumpPersonForwardTransparencyPage(
         tester,
         locale: const Locale('ru'),
         observer: observer,
@@ -135,7 +128,7 @@ void main() {
         observer,
         language: 'ru',
       );
-      await pumpForwardTransparencyPage(tester, observer: observer);
+      await pumpPersonForwardTransparencyPage(tester, observer: observer);
       final english = await openVisibilitySheet(tester, observer);
       expectRussianVisibilitySheet(english, russian);
     },

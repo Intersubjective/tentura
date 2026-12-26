@@ -1099,14 +1099,11 @@ void main() {
       expectNoGenericActions();
     });
 
-    testWidgets('a plain tap on the baton bubble opens the baton menu', (
+    testWidgets('a long press on the baton bubble opens the baton menu', (
       tester,
     ) async {
       await pumpRoom(tester, messages: [batonMessage(asking)]);
-      await tester.tapAt(
-        tester.getTopLeft(find.byType(RoomBatonCard)) + const Offset(8, 8),
-      );
-      await tester.pumpAndSettle();
+      await longPressBaton(tester);
 
       expect(inSheet('Edit'), findsOneWidget);
       expect(inSheet('Cancel'), findsOneWidget);

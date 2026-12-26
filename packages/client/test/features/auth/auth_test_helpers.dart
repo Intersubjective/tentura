@@ -11,6 +11,7 @@ import 'package:tentura/features/auth/domain/use_case/auth_case.dart';
 import 'package:tentura/features/auth/domain/exception.dart';
 import 'package:tentura/features/notification/domain/entity/last_fcm_registration.dart';
 import 'package:tentura/features/settings/domain/port/settings_repository_port.dart';
+import 'package:tentura/features/notification/domain/entity/notification_offer_history.dart';
 
 class TestDevicePush implements DevicePushPort {
   TestDevicePush([this.order]);
@@ -136,6 +137,19 @@ class TestSettingsRepository implements SettingsRepositoryPort {
   Future<void> setNotificationPromptDismissed(bool value) async {}
 
   bool _assistantConnectionHintDismissed = false;
+
+  final _offerHistory = <String, NotificationOfferHistory>{};
+
+  @override
+  Future<NotificationOfferHistory> getNotificationOfferHistory(
+    String accountId,
+  ) async => _offerHistory[accountId] ?? const NotificationOfferHistory();
+
+  @override
+  Future<void> setNotificationOfferHistory(
+    String accountId,
+    NotificationOfferHistory value,
+  ) async => _offerHistory[accountId] = value;
 
   @override
   Future<bool> getAssistantConnectionHintDismissed() async =>

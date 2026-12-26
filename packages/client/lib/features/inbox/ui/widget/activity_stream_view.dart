@@ -549,7 +549,6 @@ class _ActivityStreamScrollBody extends StatelessWidget {
           child: TenturaSectionHeader(
             label: l10n.activityForYouTitle,
             count: forYouCount,
-            uppercase: false,
             semanticsIdentifier: TestIds.activityForYouHeader,
           ),
         ),

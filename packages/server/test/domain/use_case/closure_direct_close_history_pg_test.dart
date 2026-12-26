@@ -13,6 +13,7 @@ import 'package:tentura_server/consts/beacon_participant_status_bits.dart';
 import 'package:tentura_server/consts/beacon_hierarchy_consts.dart';
 import 'package:tentura_server/data/database/tentura_db.dart'
     hide isNotNull, isNull;
+import 'package:tentura_server/data/repository/attention_repository.dart';
 import 'package:tentura_server/data/repository/attention_system_settlement_repository.dart';
 import 'package:tentura_server/data/repository/beacon_hierarchy_outbox_repository.dart';
 import 'package:tentura_server/data/repository/beacon_repository.dart';
@@ -24,6 +25,7 @@ import 'package:tentura_server/data/repository/help_offer_repository.dart';
 import 'package:tentura_server/data/repository/mutating_unit_of_work.dart';
 import 'package:tentura_server/data/repository/trust_ledger_repository.dart';
 import 'package:tentura_server/data/repository/trust_publish_repository.dart';
+import 'package:tentura_server/domain/attention/attention_models.dart';
 import 'package:tentura_server/domain/closure/closure_entities.dart';
 import 'package:tentura_server/domain/closure/finalize_reason.dart';
 import 'package:tentura_server/domain/commitment/commitment_event_kind.dart';
@@ -520,6 +522,107 @@ WHERE source_beacon_id = '$_beacon'
       ],
     ]);
   }, skip: skipReason);
+
+  group('A closed Request is new on My Work and absent from Activity', () {
+    Future<void> offerWithoutAnswer(String helper) async {
+      await HelpOfferRepository(db).upsert(beaconId: _beacon, userId: helper);
+      await CommitmentRepository(db).record(
+        beaconId: _beacon,
+        userId: helper,
+        actorUserId: helper,
+        kind: CommitmentEventKind.offered,
+      );
+    }
+
+    Future<void> expectNewClosureFor(List<String> accounts) async {
+      expect(
+        (await beacons.getBeaconById(beaconId: _beacon)).status,
+        BeaconStatus.closed,
+      );
+      final attention = AttentionRepository(db);
+      Iterable<AttentionReceipt> closures(Iterable<AttentionReceipt> items) =>
+          items.where(
+            (item) =>
+                item.beaconId == _beacon &&
+                item.presentationPayload['eventType'] == 'closureFinalized',
+          );
+      for (final account in accounts) {
+        final myWork = await attention.attentionFeed(
+          accountId: account,
+          view: AttentionFeedView.unread,
+          surface: AttentionSurface.myWork,
+        );
+        expect(
+          closures(myWork.page.items),
+          hasLength(1),
+          reason: '$account sees the closure on My Work',
+        );
+        expect(
+          (await attention.surfaceSummary(accountId: account)).myDeskDot,
+          isTrue,
+          reason: '$account has the Requests nav dot',
+        );
+        for (final view in AttentionFeedView.values) {
+          final activity = await attention.attentionFeed(
+            accountId: account,
+            view: view,
+            surface: AttentionSurface.activity,
+          );
+          expect(
+            closures([
+              for (final item in activity.page.items) ...[
+                item,
+                ...item.eventsPreview,
+              ],
+            ]),
+            isEmpty,
+            reason: '$account has no Activity entry in ${view.name}',
+          );
+        }
+      }
+    }
+
+    // The author closed it, so the closure is not news to them.
+    Future<void> expectOnlyTold(List<String> accounts) async {
+      await expectNewClosureFor(accounts);
+      expect(
+        await rows('''
+SELECT account_id FROM public.notification_outbox
+WHERE beacon_id = '$_beacon'
+  AND source_event_key LIKE 'closure_finalized:%'
+'''),
+        unorderedEquals([
+          for (final id in accounts) [id],
+        ]),
+      );
+    }
+
+    test('for nobody when no one offered to help', () async {
+      await close.close(authorId: _author, beaconId: _beacon);
+      await expectOnlyTold([]);
+    }, skip: skipReason);
+
+    test(
+      'for a helper whose active offer was never answered, not the author',
+      () async {
+        await offerWithoutAnswer(_helpers[0]);
+        await close.close(authorId: _author, beaconId: _beacon);
+        await expectOnlyTold([_helpers[0]]);
+      },
+      skip: skipReason,
+    );
+
+    test(
+      'for an unanswered helper beside admitted helpers of a settled close',
+      () async {
+        await admitHelpers(2);
+        await offerWithoutAnswer(_helpers[2]);
+        await close.close(authorId: _author, beaconId: _beacon);
+        await expectOnlyTold(_helpers);
+      },
+      skip: skipReason,
+    );
+  });
 
   test('Starting Final check and reopening each add one chat line', () async {
     await admitHelpers(3);

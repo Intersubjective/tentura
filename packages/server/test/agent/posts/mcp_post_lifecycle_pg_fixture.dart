@@ -13,6 +13,7 @@ import 'package:tentura_server/utils/id.dart';
 import '../../../tool/mcp_conformance/probe.dart';
 import '../mcp/mcp_confirmation_pg_fixture.dart';
 import '../mcp/mcp_people_read_pg_fixture.dart';
+import '../mcp/mcp_tool_error_fixture.dart';
 import '../requests/mcp_request_draft_pg_fixture.dart';
 import '../requests/mcp_request_pg_fixture.dart';
 import '../token/oauth_token_pg_fixture.dart';
@@ -344,7 +345,7 @@ Future<JsonObject> mcpChat(
   }
   final result = requireResult(response);
   if (result['isError'] == true) {
-    return {'refused': result['structuredContent']};
+    return {'refused': toolErrorDetails(result)};
   }
   final items = jsonRows(requireJsonMap(result['structuredContent'])['items']);
   return {

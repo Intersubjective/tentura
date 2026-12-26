@@ -2,6 +2,7 @@ import 'package:drift_postgres/drift_postgres.dart' show PgDateTime;
 import 'package:injectable/injectable.dart';
 
 import 'package:tentura_server/domain/entity/author_invite.dart';
+import 'package:tentura_server/domain/entity/contact_outcome.dart';
 import 'package:tentura_server/domain/port/author_invite_port.dart';
 
 import '../database/tentura_db.dart';
@@ -150,7 +151,8 @@ class AuthorInviteRepository implements AuthorInvitePort {
       await _database.customUpdate(
         'UPDATE public.beacon_forward_edge '
         'SET contact_outcome = NULL, contact_resolved_at = NULL '
-        r'WHERE id = $1 AND contact_outcome = 2',
+        r'WHERE id = $1 '
+        'AND contact_outcome = ${ContactOutcome.cantHelp.code}',
         variables: [Variable.withString(edgeId)],
         updateKind: UpdateKind.update,
       );
@@ -176,11 +178,22 @@ class AuthorInviteRepository implements AuthorInvitePort {
   }
 
   @override
-  Future<void> markEdgeSweepExempt(String edgeId) => _database.customStatement(
-    'UPDATE public.beacon_forward_edge SET contact_sweep_exempt = true '
-    r'WHERE id = $1 AND NOT contact_sweep_exempt',
-    [edgeId],
-  );
+  Future<void> markEdgeAuthorInvite(
+    String edgeId, {
+    required bool warm,
+  }) async {
+    await _database.customStatement(
+      'INSERT INTO public.author_invite_edge (forward_edge_id) '
+      r'VALUES ($1) ON CONFLICT DO NOTHING',
+      [edgeId],
+    );
+    if (!warm) return;
+    await _database.customStatement(
+      'UPDATE public.beacon_forward_edge SET contact_sweep_exempt = true '
+      r'WHERE id = $1 AND NOT contact_sweep_exempt',
+      [edgeId],
+    );
+  }
 
   @override
   Future<bool> resolveContactWithoutEvidence(String edgeId) async {

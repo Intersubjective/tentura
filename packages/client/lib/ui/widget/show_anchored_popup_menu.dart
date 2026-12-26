@@ -1,15 +1,30 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+
+import 'package:tentura/design_system/tentura_design_system.dart';
 
 /// Shows a popup menu aligned to [anchorContext]'s render box.
 ///
-/// Workaround: PopupMenuButton with a custom child often drops taps on Flutter
-/// web (especially mobile Firefox). Prefer this helper from TextButton or
-/// IconButton onPressed, or use PopupMenuButton.icon for icon-only triggers.
+/// On compact widths the same entries open in a bottom sheet; wider layouts keep
+/// the anchored popup. Workaround: PopupMenuButton with a custom child often
+/// drops taps on Flutter web (especially mobile Firefox). Prefer this helper
+/// from TextButton or IconButton onPressed, or use PopupMenuButton.icon for
+/// icon-only triggers on wide layouts only.
 /// See flutter/flutter#164282 and beacon-create picker rows (InkWell).
 Future<T?> showAnchoredPopupMenu<T>({
   required BuildContext anchorContext,
   required List<PopupMenuEntry<T>> items,
+  String? sheetTitle,
 }) async {
+  if (items.isEmpty) return null;
+  if (anchorContext.windowClass == WindowClass.compact) {
+    return _showPopupMenuSheet<T>(
+      context: anchorContext,
+      items: items,
+      title: sheetTitle,
+    );
+  }
+
   final box = anchorContext.findRenderObject() as RenderBox?;
   if (box == null || !box.hasSize) return null;
 
@@ -34,12 +49,30 @@ Future<T?> showAnchoredPopupMenu<T>({
 
 /// Shows a popup menu with its top-left at [globalPosition], adjusted to fit
 /// inside the navigator's overlay. Returns the selected value or null.
+///
+/// At compact width a touch or stylus long-press ([pointerDeviceKind]) opens
+/// the same bottom sheet as [showAnchoredPopupMenu]. A mouse, or a caller that
+/// does not name its pointer, keeps the popup at the pointer.
 Future<T?> showPointerPopupMenu<T>({
   required BuildContext context,
   required Offset globalPosition,
   required List<PopupMenuEntry<T>> items,
   AnimationStyle? popUpAnimationStyle,
+  PointerDeviceKind? pointerDeviceKind,
+  String? sheetTitle,
 }) async {
+  if (items.isEmpty) return null;
+  final touchPointer =
+      pointerDeviceKind == PointerDeviceKind.touch ||
+      pointerDeviceKind == PointerDeviceKind.stylus;
+  if (context.windowClass == WindowClass.compact && touchPointer) {
+    return _showPopupMenuSheet<T>(
+      context: context,
+      items: items,
+      title: sheetTitle,
+    );
+  }
+
   final overlay = Navigator.of(context).overlay?.context.findRenderObject();
   if (overlay is! RenderBox || !overlay.hasSize) return null;
 
@@ -50,6 +83,49 @@ Future<T?> showPointerPopupMenu<T>({
     popUpAnimationStyle: popUpAnimationStyle,
   );
 }
+
+Future<T?> _showPopupMenuSheet<T>({
+  required BuildContext context,
+  required List<PopupMenuEntry<T>> items,
+  String? title,
+}) => showTenturaAdaptiveSheet<T>(
+  context: context,
+  useRootNavigator: true,
+  useBottomSafeArea: true,
+  builder: (sheetContext) {
+    final tt = sheetContext.tt;
+    return TenturaSheetBody(
+      header: title == null ? null : TenturaSheetHeader(title: title),
+      // The rows bring their own side gutter.
+      padding: EdgeInsetsDirectional.only(bottom: tt.rowGap),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final entry in items)
+            switch (entry) {
+              PopupMenuDivider() => const Divider(height: 1),
+              final PopupMenuItem<T> item => ListTile(
+                key: item.key,
+                enabled: item.enabled,
+                contentPadding: EdgeInsetsDirectional.symmetric(
+                  horizontal: tt.screenHPadding,
+                ),
+                title: item.child,
+                // Close first, as PopupMenuItem does: onTap may open another
+                // sheet, which a later pop would close instead of this one.
+                onTap: () {
+                  Navigator.pop(sheetContext, item.value);
+                  item.onTap?.call();
+                },
+              ),
+              _ => entry,
+            },
+        ],
+      ),
+    );
+  },
+);
 
 Future<T?> _showPopupMenu<T>({
   required BuildContext context,

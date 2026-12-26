@@ -65,25 +65,23 @@ Future<void> _pumpPage(
 }) async {
   registerForwardTransparencyDependencies();
   final profile = RoomBodyHarnessProfileCubit(forwardViewer);
-  final screen = ScreenCubit(FakeUiEffectPort());
+  final screen = ScreenCubit(GetIt.I<UiEffectPort>());
   addTearDown(screen.close);
+  // Above the navigator, as in app.dart: sheets on the root one read them too.
   await tester.pumpPeopleTagsWidget(
-    MaterialApp(
-      theme: TenturaTheme.light(),
-      locale: locale,
-      supportedLocales: L10n.supportedLocales,
-      localizationsDelegates: L10n.localizationsDelegates,
-      navigatorObservers: [?observer],
-      home: wrapWithMockStackRouter(
-        TenturaResponsiveScope(
-          child: MultiBlocProvider(
-            providers: [
-              BlocProvider<ProfileCubit>.value(value: profile),
-              BlocProvider<ScreenCubit>.value(value: screen),
-            ],
-            child: page,
-          ),
-        ),
+    MultiBlocProvider(
+      providers: [
+        BlocProvider<ProfileCubit>.value(value: profile),
+        BlocProvider<ScreenCubit>.value(value: screen),
+      ],
+      child: MaterialApp(
+        theme: TenturaTheme.light(),
+        locale: locale,
+        supportedLocales: L10n.supportedLocales,
+        localizationsDelegates: L10n.localizationsDelegates,
+        navigatorObservers: [?observer],
+        builder: (_, child) => TenturaResponsiveScope(child: child!),
+        home: wrapWithMockStackRouter(page),
       ),
     ),
   );
@@ -124,6 +122,7 @@ Future<void> pumpForwardTransparencyPage(
 Future<void> pumpPersonForwardTransparencyPage(
   WidgetTester tester, {
   Locale locale = const Locale('en'),
+  NavigatorObserver? observer,
 }) async {
   final cubit =
       PersonForwardCubit(
@@ -151,6 +150,7 @@ Future<void> pumpPersonForwardTransparencyPage(
       child: PersonForwardScreen(personId: forwardRecipient.id),
     ),
     locale: locale,
+    observer: observer,
   );
 }
 

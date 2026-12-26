@@ -21,6 +21,7 @@ import 'package:tentura_server/domain/use_case/invitation_case.dart';
 import 'package:tentura_server/env.dart';
 
 import '../../support/disposable_pg_target.dart';
+import '../../support/forward_contact_probe.dart';
 import '../../support/pg_test_public_keys.dart';
 
 const _alice = 'Ureceiptali01';
@@ -298,6 +299,70 @@ WHERE o.event_type = 'relayReceived'
           );
         },
       );
+    });
+
+    group('Request invites through $path', () {
+      test('the new account gets an ordinary forward with one receipt, and '
+          'dismissing the Request records it as removed', () async {
+        final request = await getIt<BeaconRepositoryPort>().createBeacon(
+          authorId: _alice,
+          title: 'Move the piano',
+          description: 'Saturday',
+        );
+        await getIt<ForwardCase>().forward(
+          senderId: _alice,
+          beaconId: request.id,
+          recipientIds: [_bob],
+        );
+        final invitation = await getIt<InvitationCase>().create(
+          userId: _bob,
+          addresseeName: 'Newcomer',
+          beaconId: request.id,
+        );
+        final String newcomerId;
+        if (credentialSignup) {
+          newcomerId = (await getIt<CredentialAuthCase>().resolveOrCreate(
+            type: CredentialType.emailOtp,
+            identifier: 'request-invite-newcomer@example.test',
+            displayName: 'Newcomer',
+            inviteId: invitation.id,
+          )).accountId;
+        } else {
+          newcomerId = (await getIt<AuthCase>().signUp(
+            authRequestToken: _authRequestToken(invitation.id),
+            displayName: 'Newcomer',
+          )).sub;
+        }
+
+        final edgeId =
+            (await writer.execute(
+                  Sql.named('''
+SELECT id FROM public.beacon_forward_edge
+WHERE beacon_id = @beacon AND sender_id = @bob AND recipient_id = @newcomer
+  AND cancelled_at IS NULL
+'''),
+                  parameters: {
+                    'beacon': request.id,
+                    'bob': _bob,
+                    'newcomer': newcomerId,
+                  },
+                )).single.single!
+                as String;
+        final receipts = await receivedPosts(request.id, newcomerId);
+        expect(receipts, hasLength(1));
+        expect(receipts.single['actor_user_id'], _bob);
+        await installForwardKindProbe(writer);
+        expect(await forwardKind(writer, edgeId), ordinaryForward);
+
+        await dismissPlainly(
+          writer,
+          userId: newcomerId,
+          beaconId: request.id,
+        );
+
+        expect((await readContact(writer, edgeId)).outcome, outcomeRemoved);
+        expect(await receivedPosts(request.id, newcomerId), receipts);
+      });
     });
   }
 }

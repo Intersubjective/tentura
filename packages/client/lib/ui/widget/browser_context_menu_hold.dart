@@ -30,6 +30,9 @@ class BrowserContextMenuHold extends StatefulWidget {
   @visibleForTesting
   static bool Function() isWeb = _isWeb;
 
+  /// [isWeb] for code outside this widget that must be testable on the VM.
+  static bool get onWeb => isWeb();
+
   @visibleForTesting
   static Future<void> Function() disableMenu =
       BrowserContextMenu.disableContextMenu;

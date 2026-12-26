@@ -19,6 +19,36 @@ Future<void> _pumpRow(WidgetTester tester, TenturaListRow row) =>
     );
 
 void main() {
+  testWidgets('selecting a row keeps the focus and state inside it', (
+    tester,
+  ) async {
+    Future<void> pumpSelection(bool selected) => _pumpRow(
+      tester,
+      TenturaListRow(
+        title: const Text('Ivan'),
+        selected: selected,
+        onTap: () {},
+        trailing: Checkbox(value: selected, onChanged: (_) {}),
+      ),
+    );
+    await pumpSelection(false);
+    final checkbox = tester.state(find.byType(Checkbox));
+    Focus.of(
+      tester.element(
+        find.descendant(
+          of: find.byType(Checkbox),
+          matching: find.byType(CustomPaint),
+        ),
+      ),
+    ).requestFocus();
+    await tester.pump();
+    final focused = FocusManager.instance.primaryFocus;
+
+    await pumpSelection(true);
+    expect(tester.state(find.byType(Checkbox)), same(checkbox));
+    expect(FocusManager.instance.primaryFocus, same(focused));
+  });
+
   testWidgets(
     'person list row paints and announces selection only when selected',
     (

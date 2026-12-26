@@ -12,13 +12,15 @@ import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.da
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/features/profile_view/data/repository/mutual_friends_repository.dart';
 import 'package:tentura/features/profile_view/ui/bloc/profile_view_cubit.dart';
+import 'package:tentura/features/profile_view/ui/bloc/profile_statements_cubit.dart';
 import 'package:tentura/features/profile_view/ui/screen/profile_view_screen.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../ui/effect/fake_ui_effect_port.dart';
 import 'mock_stack_router_scope.dart';
-import 'profile_screen_harness.dart' show LoadedOtherProfile, LoadedOwnProfile;
+import 'profile_screen_harness.dart'
+    show LoadedOtherProfile, LoadedOwnProfile, NoStatements;
 import 'profile_shared_requests_wire.dart';
 import 'test_realtime_sync.dart';
 
@@ -91,6 +93,9 @@ Future<void> pumpOtherProfile(
         TenturaResponsiveScope(
           child: MultiBlocProvider(
             providers: [
+              BlocProvider<ProfileStatementsCubit>(
+                create: (_) => NoStatements(),
+              ),
               BlocProvider.value(value: shared),
               BlocProvider.value(value: screen),
               BlocProvider<ProfileViewCubit>.value(value: other),

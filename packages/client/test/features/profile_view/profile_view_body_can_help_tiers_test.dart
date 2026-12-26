@@ -14,6 +14,7 @@ import 'package:tentura/features/block/domain/entity/user_block.dart';
 import 'package:tentura/features/profile/domain/exception.dart';
 import 'package:tentura/features/profile/domain/port/profile_repository_port.dart';
 import 'package:tentura/features/profile_view/ui/bloc/profile_shared_beacons_cubit.dart';
+import 'package:tentura/features/profile_view/ui/bloc/profile_statements_cubit.dart';
 import 'package:tentura/features/profile_view/ui/bloc/profile_view_cubit.dart';
 import 'package:tentura/features/profile_view/ui/screen/profile_view_screen.dart';
 import 'package:tentura/features/profile_view/ui/widget/blocked_profile_view_body.dart';
@@ -435,6 +436,7 @@ class _Harness {
         home: MultiBlocProvider(
           providers: [
             BlocProvider<ProfileViewCubit>.value(value: cubit),
+            BlocProvider<ProfileStatementsCubit>(create: (_) => NoStatements()),
             BlocProvider<ProfileSharedBeaconsCubit>.value(value: shared),
           ],
           child: screen

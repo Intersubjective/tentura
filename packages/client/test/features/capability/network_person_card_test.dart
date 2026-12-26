@@ -497,6 +497,7 @@ void main() {
           }
           expect(_rowCopy(), ['Lena', ...contextCopy]);
           final nameBottom = tester.getBottomLeft(find.text('Lena')).dy;
+          final inviteSubtitle = behavior.startsWith('New reason');
           double? baseline;
           for (final line in contextCopy) {
             final text = find.text(line);
@@ -506,6 +507,14 @@ void main() {
               greaterThanOrEqualTo(nameBottom),
             );
             final paragraph = tester.renderObject<RenderParagraph>(text);
+            if (inviteSubtitle) {
+              expect(
+                paragraph.didExceedMaxLines,
+                isFalse,
+                reason: 'Invite subtitle must not ellipsize',
+              );
+              continue;
+            }
             final (lineHeight, lineBaseline) = _singleLineMetrics(paragraph);
             final textBaseline = tester.getTopLeft(text).dy + lineBaseline;
             baseline ??= textBaseline;

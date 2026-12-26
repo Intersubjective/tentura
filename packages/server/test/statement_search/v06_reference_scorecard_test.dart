@@ -118,6 +118,13 @@ ProcessResult _scorecard({
 final _evidence = Directory.systemTemp.createTempSync('scorecard-evidence-');
 final _successful = _scorecard(evidence: _evidence);
 
+/// CI has no model bundle: it is staged by hand and not in git. A path named in
+/// [_mount] is a promise that the bundle is there, so that one still fails.
+final Object _skipWithoutBundle =
+    Platform.environment[_mount] == null && !Directory(_bundle).existsSync()
+    ? 'No encoder model bundle at $_bundle and $_mount is not set'
+    : false;
+
 String _output(ProcessResult result, {int exit = 0}) {
   final report = '${result.stdout}\n${result.stderr}';
   expect(result.exitCode, exit, reason: report);
@@ -407,7 +414,7 @@ void main() {
         isEmpty,
       );
     });
-  });
+  }, skip: _skipWithoutBundle);
 
   group('Only numeric checks decide the scorecard result', () {
     test('an encoder that disagrees with the reference fails by name', () {
@@ -486,7 +493,7 @@ void main() {
       },
       tags: ['timing'],
     );
-  });
+  }, skip: _skipWithoutBundle);
 
   group('Without a mounted model', () {
     for (final state in ['unset', 'missing']) {

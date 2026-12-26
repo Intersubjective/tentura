@@ -9,6 +9,7 @@ import '../entity/beacon_plan.dart';
 import '../entity/fact_copy_outcome.dart';
 import '../entity/post_bud.dart';
 import 'agent_inbox_port.dart';
+import 'statement_repository_port.dart';
 
 final _uuid = RegExp(r'^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$');
 final _entityId = RegExp(r'^[A-Z]{1,4}[0-9a-f]{12}$');
@@ -185,7 +186,8 @@ final class AgentOperationEffect {
 /// The durable result is an audit summary, not arbitrary tool output.
 /// Keep only IDs, counts, bounded row indexes, revisions, canonical read
 /// receipt or expiry timestamps, Plan and author-invite enums and invitation fingerprints.
-/// Reconciling Activity adds receipt IDs, counters and its own closed words.
+/// Reconciling Activity adds receipt IDs, counters and its own closed words,
+/// and statements add what their author's receipt says, never the wording.
 final class AgentOperationResult {
   AgentOperationResult(Map<String, Object?> fields)
     : fields = Map.unmodifiable({
@@ -205,6 +207,7 @@ final class AgentOperationResult {
   static Object _validateField(String field, Object? value) =>
       _auditField(field, value) ??
       _auditActivityField(field, value) ??
+      _auditStatementField(field, value) ??
       (throw const FormatException('Invalid agent audit result field'));
 
   static Object? _auditField(String field, Object? value) {
@@ -307,6 +310,22 @@ final class AgentOperationResult {
     ('summary', final Map<String, Object?> summary)
         when summary.values.every((v) => v is bool || v is int) =>
       Map<String, Object?>.unmodifiable(summary),
+    _ => null,
+  };
+
+  /// The receipt of a statement and what became of its feedback card.
+  static Object? _auditStatementField(String field, Object? value) => switch ((
+    field,
+    value,
+  )) {
+    ('statementId' || 'revisionId' || 'subjectId', final String id)
+        when _opaqueId.hasMatch(id) =>
+      id,
+    ('receipt', final String status)
+        when OwnStatementStatus.values.any((e) => e.name == status) =>
+      status,
+    ('submittedAt' || 'expiresAt', final String at) when _isTimestamp(at) => at,
+    ('undone', final bool undone) => undone,
     _ => null,
   };
 

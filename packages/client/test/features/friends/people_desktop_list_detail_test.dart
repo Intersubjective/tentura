@@ -29,6 +29,7 @@ import 'package:tentura/features/like/data/repository/like_remote_repository.dar
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/features/profile/ui/widget/profile_identity_header.dart';
 import 'package:tentura/features/profile_view/ui/bloc/profile_shared_beacons_cubit.dart';
+import 'package:tentura/features/profile_view/ui/bloc/profile_statements_cubit.dart';
 import 'package:tentura/features/profile_view/ui/bloc/profile_view_cubit.dart';
 import 'package:tentura/features/profile_view/ui/screen/profile_view_screen.dart';
 import 'package:tentura/ui/bloc/presence_cubit.dart';
@@ -49,6 +50,7 @@ import '../../support/test_realtime_sync.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import '../auth/auth_test_helpers.dart';
 import '../contacts/contacts_case_test.dart' show FakeContactsRepository;
+import '../../support/profile_screen_harness.dart' show NoStatements;
 
 const _anna = 'Uanna0000001';
 const _boris = 'Uboris000001';
@@ -289,6 +291,9 @@ void main() {
                     BlocProvider<ProfileViewCubit>(
                       create: (_) => GetIt.I<ProfileViewCubit>(param1: id),
                     ),
+                    BlocProvider<ProfileStatementsCubit>(
+                      create: (_) => NoStatements(),
+                    ),
                     BlocProvider<ProfileSharedBeaconsCubit>.value(
                       value: _Shared(),
                     ),
@@ -459,6 +464,7 @@ Future<Finder> _select(
             BlocProvider<ProfileViewCubit>(
               create: (_) => GetIt.I<ProfileViewCubit>(param1: id),
             ),
+            BlocProvider<ProfileStatementsCubit>(create: (_) => NoStatements()),
             BlocProvider<ProfileSharedBeaconsCubit>.value(value: _Shared()),
           ],
           child: ProfileViewScreen(

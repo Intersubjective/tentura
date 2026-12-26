@@ -38,18 +38,18 @@ final class IsolatedHasuraSession {
   }
 
   /// `skip:` value for a test or group that starts an isolated Hasura: a
-  /// visible reason where Docker is unreachable (the CI pg shards run in a
-  /// builder container without Docker), null wherever the Hasura reads can
-  /// run, so they keep running locally and on every host with Docker.
+  /// visible reason where Docker is unreachable, null wherever the Hasura reads
+  /// can run. Where the reads are required (`TENTURA_PG_TESTS_REQUIRED=1`, as
+  /// on the CI pg shards) a missing Docker throws instead.
   static Future<String?> skipReasonWithoutDocker() async =>
       await isDockerAvailable()
       ? null
       : 'Docker not available: the isolated Hasura reads of this test need it';
 
-  /// [skipReasonWithoutDocker] for a suite that is cited as evidence. CI's
-  /// Docker-less pg shards still run its other tests, with [evidence] reported
-  /// as not run; a local run must never claim complete evidence without
-  /// Hasura, so it throws.
+  /// [skipReasonWithoutDocker] for a suite that is cited as evidence. A CI job
+  /// without Docker still runs its other tests, with [evidence] reported as not
+  /// run; a local run must never claim complete evidence without Hasura, so it
+  /// throws.
   static Future<String?> evidenceSkipReason(String evidence) async {
     final noHasura = await skipReasonWithoutDocker();
     if (noHasura == null) return null;
@@ -124,7 +124,7 @@ final class IsolatedHasuraSession {
       'HASURA_GRAPHQL_DEV_MODE=true',
       '-e',
       'HASURA_GRAPHQL_ENABLE_CONSOLE=false',
-      'hasura/graphql-engine',
+      'hasura/graphql-engine:v2.51.11',
     ]);
     if (run.exitCode != 0) {
       throw StateError(

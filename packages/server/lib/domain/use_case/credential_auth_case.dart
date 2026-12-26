@@ -69,10 +69,10 @@ final class CredentialAuthCase extends UseCaseBase {
             null) {
       throw const CredentialConflictException();
     }
-    final existing = requireNew
-        ? null
-        : await _findByCredential(type, identifier);
-    if (existing != null) {
+    Future<({String accountId, bool isNewAccount})?> signInExisting() async {
+      if (requireNew) return null;
+      final existing = await _findByCredential(type, identifier);
+      if (existing == null) return null;
       await _userRepository.addVerifiedContacts(
         accountId: existing.id,
         source: type,
@@ -81,6 +81,8 @@ final class CredentialAuthCase extends UseCaseBase {
       await _acceptInviteIfPresent(inviteId: inviteId, userId: existing.id);
       return (accountId: existing.id, isNewAccount: false);
     }
+
+    if (await signInExisting() case final signedIn?) return signedIn;
 
     final matchedAccountIds = await _verifiedContactRepository
         .findAccountIdsByContacts([
@@ -110,17 +112,27 @@ final class CredentialAuthCase extends UseCaseBase {
       return (accountId: linkedAccountId, isNewAccount: false);
     }
 
-    return _createAccount(
-      type: type,
-      identifier: identifier,
-      displayName: displayName,
-      inviteId: inviteId ?? await issueInvite?.call(),
-      publicData: publicData,
-      contacts: authoritative,
-      requireNew: requireNew,
-      bypassInviteForNewAccount: bypassInviteForNewAccount,
-      onRequestLapsed: onRequestLapsed,
-    );
+    try {
+      return await _createAccount(
+        type: type,
+        identifier: identifier,
+        displayName: displayName,
+        inviteId: inviteId ?? await issueInvite?.call(),
+        publicData: publicData,
+        contacts: authoritative,
+        requireNew: requireNew,
+        bypassInviteForNewAccount: bypassInviteForNewAccount,
+        onRequestLapsed: onRequestLapsed,
+      );
+    } on CredentialConflictException {
+      // The same sign-up, submitted twice at once, created the account first.
+      if (await signInExisting() case final signedIn?) return signedIn;
+      rethrow;
+    } on InvitationWrongException {
+      // The invite may have been used by that same sign-up.
+      if (await signInExisting() case final signedIn?) return signedIn;
+      rethrow;
+    }
   }
 
   /// Whether an account already owns the `(type, identifier)` credential.

@@ -14,6 +14,7 @@ import 'package:tentura/ui/widget/accordion_expansion.dart';
 import '../../domain/entity/agent_grant.dart';
 import '../../domain/entity/credential_entity.dart';
 import '../../domain/entity/credential_types.dart';
+import '../../domain/entity/web_link_provider.dart';
 import '../bloc/credentials_cubit.dart';
 import '../widget/agent_grant_detail_sheet.dart';
 import 'package:tentura/app/router/root_router.dart';
@@ -80,7 +81,13 @@ class _CredentialsScreenState extends State<CredentialsScreen>
     final cubit = context.read<CredentialsCubit>();
     if (linked == 'conflict' || linked == 'error') {
       final l10n = L10n.of(context)!;
-      showSnackBar(context, isError: true, text: l10n.credentialLinkConflict);
+      showSnackBar(
+        context,
+        isError: true,
+        text: linked == 'conflict'
+            ? l10n.credentialLinkConflict
+            : l10n.credentialLinkFailed,
+      );
       return;
     }
     cubit.notifyLinkedFromRedirect(linked);
@@ -182,6 +189,17 @@ class _CredentialsScreenState extends State<CredentialsScreen>
                 trailing: Icon(Icons.add, color: tt.info),
                 onTap: state.isLoading ? null : () => _linkGoogle(context),
               ),
+            if (state.canAddTelegram)
+              TenturaMenuTile(
+                icon: _iconForType(CredentialTypes.oidcTelegram),
+                title: l10n.credentialTelegram,
+                trailing: Icon(Icons.add, color: tt.info),
+                onTap: state.isLoading
+                    ? null
+                    : () => context.read<CredentialsCubit>().linkWeb(
+                        WebLinkProvider.telegram,
+                      ),
+              ),
             if (state.canAddEmail)
               TenturaMenuTile(
                 icon: Icons.mail_outline,
@@ -275,8 +293,8 @@ class _CredentialsScreenState extends State<CredentialsScreen>
 
   Future<void> _linkGoogle(BuildContext context) async {
     final cubit = context.read<CredentialsCubit>();
-    if (kIsWeb) {
-      await cubit.linkGoogleWeb();
+    if (cubit.state.isWeb) {
+      await cubit.linkWeb(WebLinkProvider.google);
     } else {
       await cubit.linkGoogleNative();
     }
@@ -382,6 +400,7 @@ class _CredentialsScreenState extends State<CredentialsScreen>
   IconData _iconForType(String type) => switch (type) {
     CredentialTypes.ed25519Device => Icons.vpn_key_outlined,
     CredentialTypes.oidcGoogle => Icons.g_mobiledata,
+    CredentialTypes.oidcTelegram => Icons.send_outlined,
     CredentialTypes.emailOtp => Icons.mail_outline,
     _ => Icons.key_outlined,
   };
@@ -389,6 +408,7 @@ class _CredentialsScreenState extends State<CredentialsScreen>
   String _typeLabel(L10n l10n, String type) => switch (type) {
     CredentialTypes.ed25519Device => l10n.credentialRecoverySeed,
     CredentialTypes.oidcGoogle => l10n.credentialGoogle,
+    CredentialTypes.oidcTelegram => l10n.credentialTelegram,
     CredentialTypes.emailOtp => l10n.credentialEmail,
     _ => type,
   };
@@ -407,7 +427,12 @@ class _CredentialsScreenState extends State<CredentialsScreen>
         : credential.identifier;
     // #467: a device key also names the device/browser it was added on.
     final label = credential.deviceLabel;
-    final head = label == null ? identifier : '$label · $identifier';
+    // A numeric Telegram id means nothing to its owner; the @username does.
+    final head = label == null
+        ? identifier
+        : credential.type == CredentialTypes.oidcTelegram
+        ? label
+        : '$label · $identifier';
     final created = credential.createdAt;
     if (created == null) return head;
     return '$head · ${_activityTime(l10n, created)}';

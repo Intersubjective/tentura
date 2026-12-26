@@ -106,9 +106,9 @@ void main() {
         expect(flag, findsOneWidget);
         expect(blocked, findsOneWidget);
         expect(_flagIsNamed(l10n.beaconSituationCurrentLineLabel), isTrue);
-        final left = requestCardInset(tester, card).left;
-        expect(tester.getCenter(flag).dx, closeTo(left + 10, .5));
-        expect(tester.getTopLeft(blocked).dx, closeTo(left + 28, .5));
+        final keyline = requestTitleKeyline(tester, card);
+        expect(tester.getTopLeft(flag).dx, closeTo(keyline, .5));
+        expect(tester.getTopLeft(blocked).dx, closeTo(keyline + 28, .5));
       },
     );
   });

@@ -128,22 +128,29 @@ class _TenturaSearchFieldState extends State<TenturaSearchField> {
                 valueListenable: _controller,
                 builder: (context, value, _) {
                   final hasText = value.text.isNotEmpty;
-                  return Visibility(
-                    visible: hasText,
-                    maintainSize: true,
-                    maintainState: true,
-                    maintainAnimation: true,
-                    child: ExcludeSemantics(
-                      excluding: !hasText,
-                      child: IconButton(
-                        tooltip: L10n.of(context)!.capabilitySearchClear,
-                        onPressed: hasText ? _clear : null,
-                        icon: const Icon(Icons.clear),
+                  // Stays mounted while empty (#741) but takes no width, so
+                  // that the hint can use it.
+                  return Align(
+                    widthFactor: hasText ? 1 : 0,
+                    heightFactor: 1,
+                    child: Visibility(
+                      visible: hasText,
+                      maintainSize: true,
+                      maintainState: true,
+                      maintainAnimation: true,
+                      child: ExcludeSemantics(
+                        excluding: !hasText,
+                        child: IconButton(
+                          tooltip: L10n.of(context)!.capabilitySearchClear,
+                          onPressed: hasText ? _clear : null,
+                          icon: const Icon(Icons.clear),
+                        ),
                       ),
                     ),
                   );
                 },
               ),
+              suffixIconConstraints: const BoxConstraints(),
               contentPadding: EdgeInsets.symmetric(
                 horizontal: tt.screenHPadding,
               ),

@@ -25,6 +25,7 @@ import 'mcp_coverage_fixture.dart';
 import 'mcp_parity_fixture.dart';
 import 'mcp_people_read_pg_fixture.dart';
 import 'mcp_pg_fixture.dart';
+import 'mcp_tool_error_fixture.dart';
 import 'mcp_transport_fixture.dart';
 
 const _liveTimeout = Timeout(Duration(minutes: 4));
@@ -582,7 +583,7 @@ Future<void> expectLegacyCalls(McpPgFixture harness) async {
       final result = body['result']! as Map<String, Object?>;
       final structured = result['structuredContent'];
       if (result['isError'] == true) {
-        final code = structured is Map ? structured['code'] : null;
+        final code = toolErrorDetails(result)['code'];
         if (code is String &&
             !tagCodes.contains(code) &&
             !names(descriptors[name]!, 'reasonCodes').contains(code)) {
@@ -596,7 +597,6 @@ Future<void> expectLegacyCalls(McpPgFixture harness) async {
         final text = [
           for (final part in (result['content'] as List?) ?? const [])
             if (part is Map && part['text'] is String) part['text'],
-          if (structured != null) jsonEncode(structured),
         ].join('\n');
         expect(
           text,

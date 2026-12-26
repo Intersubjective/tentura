@@ -21,8 +21,76 @@ void main() {
   fieldAndTagsGuideTests();
   personalKnowledgeGuideTests();
   invitationLifecycleGuideTests();
+  statementGuideTests();
   final repoRoot = Directory.current.parent.parent;
   final languages = ['en', 'ru'];
+
+  group('Guide text for quieting forwards automatically', () {
+    for (final (
+          lang,
+          says,
+          never,
+          summarySays,
+          summaryNever,
+        )
+        in [
+          (
+            'en',
+            [
+              'automatic',
+              'quiet',
+              'forward',
+              'unanswered|without (an )?answer|without (a )?respon|ignor',
+              'off (until|by default|unless)|by default.{0,20}off|until .{0,30}(turns?|switch(es)?) (it|this) on',
+              '(nobody|no one) (is|gets|will be) (notified|told)|without notifying|notifies (nobody|no one)',
+            ],
+            [r'\blower', 'unable to forward', r'(cannot|can\W?t) forward'],
+            ['quiet'],
+            ['noisy wall'],
+          ),
+          (
+            'ru',
+            [
+              'автоматическ',
+              'тих|приглуш',
+              'пересыл',
+              'без ответа|не отвеча',
+              'выключен|отключен|пока .{0,40}не включ|не включит',
+              'уведомлени.{0,30}не |никто не (получ|узна)|никого не уведомл|никому не сообщ|не уведомля',
+            ],
+            ['понижа', 'понизи', 'потерять возможность'],
+            ['автоматическ', 'тих|приглуш'],
+            ['заглушение навязчивых'],
+          ),
+        ]) {
+      test('$lang says what switching it on does, and that it starts off', () {
+        final blocks = _guideBlocks(
+          File(
+            'assets/agent_guide/$lang/trust-and-visibility.md',
+          ).readAsStringSync(),
+        ).map((block) => block.toLowerCase().replaceAll('ё', 'е')).toList();
+        final bullet = blocks.singleWhere(
+          (block) => block.startsWith('- `tentura_noisy_wall_set`'),
+        );
+        for (final pattern in says) {
+          expect(bullet, matches(RegExp(pattern)), reason: bullet);
+        }
+        for (final pattern in never) {
+          expect(bullet, isNot(matches(RegExp(pattern))), reason: bullet);
+        }
+        final summary = blocks.singleWhere(
+          (block) =>
+              block.contains('`tentura_personal_settings` (`tentura.read`)'),
+        );
+        for (final pattern in summarySays) {
+          expect(summary, matches(RegExp(pattern)), reason: summary);
+        }
+        for (final pattern in summaryNever) {
+          expect(summary, isNot(matches(RegExp(pattern))), reason: summary);
+        }
+      });
+    }
+  });
 
   group('Community onboarding', () {
     for (final lang in languages) {
@@ -1287,6 +1355,78 @@ void completeSurfaceGuideTests() {
           );
         }
       });
+    });
+  }
+}
+
+void statementGuideTests() {
+  const tools = [
+    'tentura_statements_own',
+    'tentura_statement_shared_requests',
+    'tentura_statement_reviews',
+    'tentura_statement_response',
+    'tentura_person_statements',
+    'tentura_statement_submit',
+    'tentura_statement_edit',
+    'tentura_statement_withdraw',
+    'tentura_statement_remove',
+    'tentura_statement_report',
+    'tentura_feedback_prompt',
+    'tentura_feedback_prompt_later',
+    'tentura_feedback_prompt_dismiss',
+    'tentura_feedback_prompt_undo',
+  ];
+  for (final lang in ['en', 'ru']) {
+    group('Statement guidance in $lang', () {
+      late List<String> blocks;
+      setUp(() {
+        blocks = [
+          for (final file in _guideFiles(lang))
+            ..._guideBlocks(file.readAsStringSync()),
+        ];
+      });
+
+      test('explains every statement and feedback tool in words', () {
+        expect([
+          for (final tool in tools)
+            if (!blocks.any(
+              (block) =>
+                  RegExp('\\b$tool\\b').hasMatch(block) &&
+                  _hasProse(block, lang),
+            ))
+              tool,
+        ], isEmpty);
+      });
+
+      test(
+        'says that the person approves in Tentura, not through the assistant',
+        () {
+          // Tool names and code are not an explanation.
+          final sentences = blocks
+              .map(
+                (block) => block
+                    .replaceAll(RegExp(r'```[\s\S]*?```|`[^`]*`'), ' ')
+                    .replaceAll(RegExp(r'\s+'), ' ')
+                    .toLowerCase(),
+              )
+              .expand((text) => text.split(RegExp(r'[.!?](?:\s|$)')));
+          final approval = lang == 'en'
+              ? RegExp(r'\b(approv|consent)')
+              : RegExp('одобр|соглас|подтвержд');
+          final place = lang == 'en'
+              ? RegExp(r'\bin (the )?(tentura|activity)\b')
+              : RegExp('в (приложении )?(tentura|тентур|«?активност)');
+          final statement = lang == 'en'
+              ? RegExp('statement|self-description|wording|revision')
+              : RegExp('утвержден|описани|формулировк|текст|верси|редакци');
+          expect(
+            sentences,
+            contains(
+              allOf(matches(approval), matches(place), matches(statement)),
+            ),
+          );
+        },
+      );
     });
   }
 }

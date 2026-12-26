@@ -1,0 +1,12 @@
+query StatementReviewDetail($revisionId: String!) {
+  statementReviewDetail(revisionId: $revisionId) {
+    statementId
+    revisionId
+    authorId
+    subjectId
+    text
+    requestId
+    requestTitle
+    decision
+  }
+}

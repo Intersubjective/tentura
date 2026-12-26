@@ -6,8 +6,10 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/forward/domain/entity/forward_candidate.dart';
+import 'package:tentura/features/forward/domain/forward_target_profile.dart';
 import 'package:tentura/features/forward/ui/bloc/forward_cubit.dart';
 import 'package:tentura/features/forward/ui/widget/forward_recipient_picker.dart';
+import 'package:tentura/features/forward/ui/widget/forward_recipient_picker_entry.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
@@ -41,8 +43,6 @@ Future<void> _pumpEnPicker(
   WidgetTester tester, {
   required ForwardCubit cubit,
   Size surfaceSize = const Size(1280, 800),
-  VoidCallback? onSendPressed,
-  bool sendEnabled = false,
 }) async {
   await tester.binding.setSurfaceSize(surfaceSize);
   addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -58,11 +58,9 @@ Future<void> _pumpEnPicker(
           BlocProvider<ProfileCubit>.value(value: _MockProfileCubit()),
         ],
         child: Scaffold(
-          body: ForwardRecipientPicker(
+          body: const ForwardRecipientPicker(
             beaconId: 'draft-1',
             embedded: true,
-            sendEnabled: sendEnabled,
-            onSendPressed: onSendPressed,
           ),
         ),
       ),
@@ -100,7 +98,11 @@ Future<void> _pumpRuPicker(
   await tester.pumpAndSettle();
 }
 
-ForwardCubit _cubitWithCandidates(List<ForwardCandidate> candidates) {
+/// [notesOnRows] is «Whom to invite», the only picker with notes on its rows.
+ForwardCubit _cubitWithCandidates(
+  List<ForwardCandidate> candidates, {
+  bool notesOnRows = false,
+}) {
   return ForwardCubit(
     beaconId: 'draft-1',
     debugSkipInitialLoad: true,
@@ -110,6 +112,7 @@ ForwardCubit _cubitWithCandidates(List<ForwardCandidate> candidates) {
     ForwardState(
       beaconId: 'draft-1',
       beacon: Beacon.empty.copyWith(id: 'draft-1', title: 'Draft'),
+      targetProfile: notesOnRows ? ForwardTargetProfile.postBudInvite : null,
       candidates: candidates,
       candidatesLoad: const ForwardCandidatesReady(),
     ),
@@ -191,7 +194,7 @@ void main() {
             rScore: 1,
           ),
         ),
-      ]);
+      ], notesOnRows: true);
       addTearDown(cubit.close);
       cubit.emit(cubit.state.copyWith(selectedIds: {'u1'}));
       await usePhoneSurface(tester);
@@ -244,7 +247,7 @@ void main() {
             rScore: 1,
           ),
         ),
-      ]);
+      ], notesOnRows: true);
       addTearDown(cubit.close);
       cubit.emit(cubit.state.copyWith(selectedIds: {'u1'}));
       await _pumpRuPicker(tester, cubit: cubit);
@@ -283,7 +286,7 @@ void main() {
             rScore: 1,
           ),
         ),
-      ]);
+      ], notesOnRows: true);
       addTearDown(cubit.close);
       cubit.emit(cubit.state.copyWith(selectedIds: {'u1'}));
       await _pumpEnPicker(tester, cubit: cubit);
@@ -320,7 +323,7 @@ void main() {
           rScore: 1,
         ),
       ),
-    ]);
+    ], notesOnRows: true);
     addTearDown(cubit.close);
     cubit.emit(cubit.state.copyWith(selectedIds: {'u1'}));
     await _pumpEnPicker(tester, cubit: cubit);
@@ -333,47 +336,37 @@ void main() {
     expect(cubit.state.perRecipientNotes['u1'], 'hello note 893');
   });
 
-  testWidgets(
-    'send sheet lists only selected recipients without a personal note',
-    (tester) async {
-      final cubit = _cubitWithCandidates(const [
-        ForwardCandidate(
-          profile: Profile(
-            id: 'u1',
-            displayName: 'Alex',
-            score: 10,
-            rScore: 1,
-          ),
-        ),
-        ForwardCandidate(
-          profile: Profile(
-            id: 'u2',
-            displayName: 'Blake',
-            score: 9,
-            rScore: 1,
-          ),
-        ),
-      ]);
-      addTearDown(cubit.close);
-      cubit.emit(
-        cubit.state.copyWith(
-          selectedIds: {'u1', 'u2'},
-          perRecipientNotes: {'u1': 'has note'},
-        ),
-      );
-      await _pumpEnPicker(
-        tester,
-        cubit: cubit,
-        sendEnabled: true,
-        onSendPressed: () {},
-      );
+  testWidgets('a row avoids compositing widgets with its note open', (
+    tester,
+  ) async {
+    final cubit = _cubitWithCandidates(const [
+      ForwardCandidate(
+        profile: Profile(id: 'u1', displayName: 'Alex', score: 10, rScore: 1),
+      ),
+    ], notesOnRows: true);
+    addTearDown(cubit.close);
+    cubit.emit(cubit.state.copyWith(selectedIds: {'u1'}));
+    await _pumpRuPicker(tester, cubit: cubit);
 
-      await tester.tap(find.text('Forward to 2'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('People without a personal note'), findsOneWidget);
-      expect(find.text('Blake'), findsNWidgets(2));
-      expect(find.text('Alex'), findsOneWidget);
-    },
-  );
+    await tester.tap(find.byTooltip('Добавить заметку для Alex'));
+    await tester.pumpAndSettle();
+    final entry = find.byType(ForwardRecipientPickerEntry);
+    expect(
+      find.descendant(of: entry, matching: find.byType(TextField)),
+      findsOneWidget,
+    );
+    for (final type in [
+      Opacity,
+      ClipPath,
+      ShaderMask,
+      BackdropFilter,
+      ColorFiltered,
+    ]) {
+      expect(
+        find.descendant(of: entry, matching: find.byType(type)),
+        findsNothing,
+        reason: '$type',
+      );
+    }
+  });
 }

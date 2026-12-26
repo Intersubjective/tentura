@@ -22,6 +22,7 @@ import 'package:tentura_server/domain/entity/jwt_entity.dart';
 import 'package:tentura_server/env.dart';
 
 import '../../../support/disposable_pg_target.dart';
+import '../../../support/forward_contact_probe.dart';
 import '../../../support/pg_test_public_keys.dart';
 import '../../../support/session_database_di_harness.dart';
 
@@ -233,6 +234,37 @@ Future<void> main() async {
         }
       },
     );
+
+    test('the sender reads the same involvement for a removed Request and for '
+        'one that is not for its recipient', () async {
+      final id = _id(6);
+      const edgeId = 'Finbatchremoved';
+      await session.writer.execute(
+        'INSERT INTO public.beacon_forward_edge '
+        '(id, beacon_id, sender_id, recipient_id) '
+        "VALUES ('$edgeId', '$id', '$_author', '$_dave')",
+      );
+      await dismissPlainly(
+        session.writer,
+        userId: _dave,
+        beaconId: id,
+        privateNote: 'Too far away',
+      );
+      expect(
+        (await readContact(session.writer, edgeId)).outcome,
+        outcomeRemoved,
+      );
+      Future<List<Object?>> readings() async => [
+        await single(id),
+        await batch([id]),
+      ];
+
+      final removed = await readings();
+      expect((removed.first! as Map)['rejectedIds'], [_dave]);
+      await seedContactOutcome(session.writer, edgeId, outcomeNotForMe);
+
+      expect(await readings(), removed);
+    });
 
     test(
       'one admitted database round and constant SQL reads serve one, eleven and fifty Requests',

@@ -19,12 +19,10 @@ import '../../support/semantics_identifier.dart';
 Future<void> _pump(
   WidgetTester tester, {
   required Set<String> selectedIds,
-  required bool noteExpanded,
   VoidCallback? onForward,
+  VoidCallback? onClear,
   Locale locale = const Locale('en'),
 }) async {
-  final note = TextEditingController();
-  addTearDown(note.dispose);
   await tester.pumpWidget(
     MaterialApp(
       locale: locale,
@@ -39,10 +37,7 @@ Future<void> _pump(
               TextButton(onPressed: () {}, child: const Text('Before')),
               ForwardBottomComposer(
                 selectedIds: selectedIds,
-                noteExpanded: noteExpanded,
-                onToggleNoteExpanded: () {},
-                sharedNoteController: note,
-                onSharedNoteChanged: (_) {},
+                onClear: onClear,
                 onForward: onForward,
                 sendLabel: L10n.of(context)!.postCreateSendToCount,
               ),
@@ -71,8 +66,8 @@ void main() {
     await _pump(
       tester,
       selectedIds: const {'u1'},
-      noteExpanded: true,
       onForward: () {},
+      onClear: () {},
     );
 
     final stops = await walkTabStops(tester, before: 'Before', after: 'After');
@@ -80,6 +75,11 @@ void main() {
       stops.where((s) => s.contains('Send to 1')),
       hasLength(1),
       reason: 'Send is one focused stop: $stops',
+    );
+    expect(
+      stops.where((s) => s.contains('Clear')),
+      hasLength(1),
+      reason: 'Clear is one focused stop: $stops',
     );
     handle.dispose();
   });
@@ -89,7 +89,6 @@ void main() {
     await _pump(
       tester,
       selectedIds: const {'u1'},
-      noteExpanded: false,
       onForward: () {},
     );
 
@@ -106,7 +105,7 @@ void main() {
     tester,
   ) async {
     final handle = tester.ensureSemantics();
-    await _pump(tester, selectedIds: const {}, noteExpanded: false);
+    await _pump(tester, selectedIds: const {});
 
     expect(
       _sendNode(),
@@ -128,7 +127,6 @@ void main() {
     await _pump(
       tester,
       selectedIds: const {},
-      noteExpanded: false,
       locale: const Locale('ru'),
     );
 
@@ -147,7 +145,6 @@ void main() {
     await _pump(
       tester,
       selectedIds: const {'u1'},
-      noteExpanded: false,
       onForward: () {},
     );
 

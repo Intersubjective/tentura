@@ -207,6 +207,44 @@ INSERT INTO public.inbox_item (
         skip: skipReason,
       );
 
+      test(
+        'the row of an offer made earlier is dated by the offer (#1669)',
+        () async {
+          await harness.helpOfferCase.offerHelp(
+            beaconId: _beaconId,
+            userId: _helperId,
+          );
+          await writer.execute(
+            Sql.named('''
+UPDATE public.beacon_help_offer SET created_at = '2026-08-05T10:30:00Z'
+WHERE beacon_id = @b AND user_id = @u
+'''),
+            parameters: {'b': _beaconId, 'u': _helperId},
+          );
+
+          final row = (await activityForwardRows(_helperId)).single;
+          expect(row.forwardOutcome, 'helping');
+          expect(row.createdAt.toUtc(), DateTime.utc(2026, 8, 5, 10, 30));
+        },
+        skip: skipReason,
+      );
+
+      test(
+        'a forwarded helper keeps the date of the forward (#1669)',
+        () async {
+          await insertForwardedRow();
+
+          await harness.helpOfferCase.offerHelp(
+            beaconId: _beaconId,
+            userId: _helperId,
+          );
+
+          final row = (await activityForwardRows(_helperId)).single;
+          expect(row.createdAt.toUtc(), DateTime.utc(2026, 8, 4, 9));
+        },
+        skip: skipReason,
+      );
+
       test('a forwarded helper still reads as helping', () async {
         await insertForwardedRow();
 

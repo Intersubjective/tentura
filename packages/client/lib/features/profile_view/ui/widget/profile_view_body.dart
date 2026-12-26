@@ -23,6 +23,8 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 
 import 'package:tentura/features/people_tags/ui/widget/person_tags_block.dart';
 import 'package:tentura/features/people_tags/ui/widget/mutual_trust_tag_suggestion.dart';
+import 'package:tentura/features/phantoms/domain/entity/person_note.dart';
+import 'package:tentura/features/phantoms/ui/widget/person_notes_block.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/features/profile/ui/widget/profile_identity_header.dart';
 
@@ -149,11 +151,13 @@ class ProfileViewBody extends StatelessWidget {
                   const _SeenHelpingWithSection(),
                 ],
                 if (showSupporting) ...[
-                  if (other)
+                  if (other) ...[
                     _ProfileCapabilitySection(
                       profile: profile,
                       peopleTagsEnabled: peopleTagsEnabled,
                     ),
+                    PersonNotesBlock(subject: UserNoteSubject(profile.id)),
+                  ],
                   if (part == ProfileViewBodyPart.supporting &&
                       profile.id.isNotEmpty)
                     MutualFriendsButton(userId: profile.id),

@@ -54,31 +54,33 @@ class ForwardBeaconPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tt = context.tt;
-    return Scaffold(
-      backgroundColor: tt.bg,
-      body: SafeArea(
-        child: TenturaContentColumn(
-          child:
-              BlocSelector<
-                ForwardCubit,
-                ForwardState,
-                ForwardPermissionDenied?
-              >(
-                selector: (state) => switch (state.candidatesLoad) {
-                  ForwardCandidatesError(
-                    error: final ForwardPermissionDenied denied,
-                  ) =>
-                    denied,
-                  _ => null,
-                },
-                builder: (context, denied) => denied == null
-                    ? ForwardRecipientPicker(
-                        beaconId: beaconId,
-                        showPreapproval: true,
-                      )
-                    : _ForwardDeniedPane(denied),
-              ),
+    // Widens the column where the send form fits beside the list.
+    return TenturaSupportingPaneScope.independent(
+      builder: (context) => Scaffold(
+        backgroundColor: context.tt.bg,
+        body: SafeArea(
+          child: TenturaContentColumn(
+            child:
+                BlocSelector<
+                  ForwardCubit,
+                  ForwardState,
+                  ForwardPermissionDenied?
+                >(
+                  selector: (state) => switch (state.candidatesLoad) {
+                    ForwardCandidatesError(
+                      error: final ForwardPermissionDenied denied,
+                    ) =>
+                      denied,
+                    _ => null,
+                  },
+                  builder: (context, denied) => denied == null
+                      ? ForwardRecipientPicker(
+                          beaconId: beaconId,
+                          showPreapproval: true,
+                        )
+                      : _ForwardDeniedPane(denied),
+                ),
+          ),
         ),
       ),
     );

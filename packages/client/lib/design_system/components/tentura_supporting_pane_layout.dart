@@ -143,6 +143,16 @@ bool tenturaSupportingPanesFit(TenturaTokens tt, double width) =>
         TenturaSpacing.supportingPaneWidth +
         tt.sectionGap * 2;
 
+/// Width of a supporting pane with a form in [width] that
+/// [tenturaSupportingPanesFit]: what the primary pane can spare, up to
+/// [TenturaSpacing.formPaneMaxWidth].
+double tenturaFormPaneWidth(TenturaTokens tt, double width) =>
+    (width - TenturaSpacing.supportingPrimaryMinWidth - tt.sectionGap * 2)
+        .clamp(
+          TenturaSpacing.supportingPaneWidth,
+          TenturaSpacing.formPaneMaxWidth,
+        );
+
 // Measure the available pane before applying the content cap. Large text
 // needs more room for both columns, even on an expanded window.
 bool _sharedPanesFit(BuildContext context, double width) {

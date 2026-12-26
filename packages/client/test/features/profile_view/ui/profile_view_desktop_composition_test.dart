@@ -12,6 +12,7 @@ import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/features/profile/ui/widget/profile_identity_header.dart';
 import 'package:tentura/features/profile_view/data/repository/mutual_friends_repository.dart';
 import 'package:tentura/features/profile_view/ui/bloc/profile_shared_beacons_cubit.dart';
+import 'package:tentura/features/profile_view/ui/bloc/profile_statements_cubit.dart';
 import 'package:tentura/features/profile_view/ui/bloc/profile_view_cubit.dart';
 import 'package:tentura/features/profile_view/ui/screen/profile_view_screen.dart';
 import 'package:tentura/features/profile_view/ui/widget/mutual_friends_button.dart';
@@ -282,6 +283,7 @@ Future<void> _mount(
         MultiBlocProvider(
           providers: [
             BlocProvider<ProfileViewCubit>.value(value: profile),
+            BlocProvider<ProfileStatementsCubit>(create: (_) => NoStatements()),
             BlocProvider<ProfileSharedBeaconsCubit>.value(value: shared),
           ],
           child: ProfileViewScreen(id: _person.id),

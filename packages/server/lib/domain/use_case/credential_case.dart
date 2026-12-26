@@ -1,6 +1,7 @@
 import 'package:injectable/injectable.dart';
 
 import 'package:tentura_server/domain/entity/account_credential_entity.dart';
+import 'package:tentura_server/domain/port/oidc_provider_lookup.dart';
 import 'package:tentura_server/domain/port/oidc_provider_port.dart';
 import 'package:tentura_server/domain/port/user_repository_port.dart';
 
@@ -27,6 +28,7 @@ final class CredentialCase extends UseCaseBase {
     this._userRepository,
     this._authCase,
     this._oidcProvider,
+    this._oidcProviders,
     this._oidcCase, {
     required super.env,
     required super.logger,
@@ -38,7 +40,16 @@ final class CredentialCase extends UseCaseBase {
 
   final OidcProviderPort _oidcProvider;
 
+  final OidcProviderLookup _oidcProviders;
+
   final OidcCase _oidcCase;
+
+  /// Types of credential this server can link through an OIDC provider,
+  /// whatever any account already has.
+  List<CredentialType> get linkableProviders => [
+    for (final provider in _oidcProviders.configured)
+      provider.id.credentialType,
+  ];
 
   /// All credentials linked to [accountId].
   Future<List<AccountCredentialEntity>> list({
@@ -74,8 +85,12 @@ final class CredentialCase extends UseCaseBase {
     required String accountId,
     required String idToken,
   }) async {
-    final identity = await _oidcProvider.verifyGoogleIdToken(idToken);
-    return _oidcCase.linkGoogle(accountId: accountId, identity: identity);
+    final identity = await _oidcProvider.verifyIdToken(idToken);
+    return _oidcCase.link(
+      accountId: accountId,
+      type: CredentialType.oidcGoogle,
+      identity: identity,
+    );
   }
 
   /// Remove credential [credentialId] from [accountId].

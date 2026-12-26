@@ -396,16 +396,21 @@ class UserRepository implements UserRepositoryPort, PlaceholderInviteClaimPort {
             : Value(handle.trim().toLowerCase()),
       ),
     );
-    await _database.managers.accountCredentials.create(
-      (o) => o(
-        accountId: user.id,
-        type: type.wire,
-        identifier: identifier,
-        publicData: publicData == null
-            ? const Value.absent()
-            : Value(publicData),
-      ),
-    );
+    try {
+      await _database.managers.accountCredentials.create(
+        (o) => o(
+          accountId: user.id,
+          type: type.wire,
+          identifier: identifier,
+          publicData: publicData == null
+              ? const Value.absent()
+              : Value(publicData),
+        ),
+      );
+    } on UniqueViolationException catch (_) {
+      // A concurrent sign-up with the same credential won.
+      throw const CredentialConflictException();
+    }
     await _insertAuthoritativeContacts(
       accountId: user.id,
       source: type,

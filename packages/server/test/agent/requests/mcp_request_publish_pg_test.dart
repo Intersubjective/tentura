@@ -17,6 +17,7 @@ import 'package:tentura_server/utils/id.dart';
 import '../../../tool/mcp_conformance/probe.dart';
 import '../../support/pg_wait.dart';
 import '../mcp/mcp_exfiltration_pg_fixture.dart';
+import '../mcp/mcp_tool_error_fixture.dart';
 import 'mcp_request_draft_pg_fixture.dart';
 import 'mcp_request_pg_fixture.dart';
 
@@ -148,15 +149,13 @@ SELECT EXISTS (
   final row = await data.row(id);
   expect(
     {
-      'isError': result['isError'],
-      'structuredContent': result['structuredContent'],
+      'refusal': toolErrorDetails(result),
       'status': row['status'],
       'published_at': row['published_at'],
       'factsBrought': await _factAnnouncements(data, id),
     },
     {
-      'isError': isTrue,
-      'structuredContent': containsPair('code', 'draft_changed'),
+      'refusal': containsPair('code', 'draft_changed'),
       'status': BeaconStatus.draft.smallintValue,
       'published_at': isNull,
       'factsBrought': isEmpty,
@@ -303,7 +302,7 @@ Future<void> main() => RequestPgFixture.register('request_publish', (fixture) {
         );
         expect(result['isError'], isTrue);
         expect(
-          result['structuredContent'],
+          toolErrorDetails(result),
           containsPair('code', 'operation_id_reused'),
         );
         final other = await data.row(otherId);
@@ -336,7 +335,7 @@ Future<void> main() => RequestPgFixture.register('request_publish', (fixture) {
         );
         expect(result['isError'], isTrue);
         expect(
-          result['structuredContent'],
+          toolErrorDetails(result),
           containsPair('code', 'operation_id_reused'),
         );
         final row = await data.row(id);

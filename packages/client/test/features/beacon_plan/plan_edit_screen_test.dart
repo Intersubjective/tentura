@@ -125,7 +125,10 @@ void main() {
     ) async {
       await _pump(tester);
 
-      final labels = ['MON, OCT 12', 'TUE, OCT 13'];
+      final labels = [
+        planDayLabel(DateTime(2026, 10, 12), 'en'),
+        planDayLabel(DateTime(2026, 10, 13), 'en'),
+      ];
       for (final label in labels) {
         expect(find.text(label), findsOneWidget);
       }

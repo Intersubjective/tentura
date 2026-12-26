@@ -1,0 +1,11 @@
+query StatementProfileDetail($revisionId: String!) {
+  statementProfileDetail(revisionId: $revisionId) {
+    statementId
+    revisionId
+    authorId
+    subjectId
+    text
+    requestId
+    requestTitle
+  }
+}

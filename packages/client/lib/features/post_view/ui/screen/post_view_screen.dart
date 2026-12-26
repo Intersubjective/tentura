@@ -23,6 +23,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/beacon/beacon_room_composer_leave.dart';
 import 'package:tentura/ui/navigation/app_navigator.dart';
 import 'package:tentura/ui/util/post_expiry_clock.dart';
+import 'package:tentura/ui/widget/show_anchored_popup_menu.dart';
 
 import '../bloc/post_view_cubit.dart';
 import '../widget/post_action.dart';
@@ -530,78 +531,91 @@ class _Overflow extends StatelessWidget {
       ),
     );
 
-    return PopupMenuButton<PostAction>(
-      icon: const Icon(Icons.more_vert),
-      tooltip: MaterialLocalizations.of(context).showMenuTooltip,
-      onSelected: onSelected,
-      itemBuilder: (_) => [
-        item(PostAction.info, Icons.info_outline, l10n.postMenuDetails),
-        item(
-          PostAction.participants,
-          Icons.people_outline,
-          l10n.postMenuParticipants,
-        ),
-        if (muted)
-          item(
-            PostAction.unmute,
-            Icons.notifications_active_outlined,
-            summary!.mutedForever
-                ? l10n.postMenuUnmuteForever
-                : l10n.postMenuUnmuteUntil(
-                    postMuteUntilTime(
-                      summary.mutedUntil!,
-                      now,
-                      locale: l10n.localeName,
-                    ),
-                  ),
-          )
-        else
-          item(
-            PostAction.mute,
-            Icons.notifications_off_outlined,
-            '${l10n.postMenuMute} ›',
-          ),
-        if (summary?.isPinned ?? false)
-          item(PostAction.unpin, Icons.push_pin, l10n.postMenuUnpin)
-        else
-          item(PostAction.pin, Icons.push_pin_outlined, l10n.postMenuPin),
-        if (canBud())
-          item(
-            PostAction.budRequest,
-            Icons.subdirectory_arrow_right_outlined,
-            l10n.postBudAction,
-          ),
-        if (canChangeLifetime) ...[
-          item(
-            PostAction.shorten,
-            Icons.timer_outlined,
-            l10n.postActionShorten,
-          ),
-          item(
-            PostAction.closeNow,
-            Icons.stop_circle_outlined,
-            l10n.postActionCloseNow,
-          ),
-        ],
-        const PopupMenuDivider(),
-        if (!viewerIsAuthor)
-          item(PostAction.complain, Icons.flag_outlined, l10n.buttonComplaint),
-        // Leaving is personal state, so it stays on an archived Post.
-        if (_viewerIsAddressee(context, viewerId))
-          item(
-            PostAction.leave,
-            Icons.logout,
-            l10n.postMenuLeave,
-            destructive: true,
-          ),
-        if (viewerIsAuthor)
-          item(
-            PostAction.delete,
-            Icons.delete_outline,
-            l10n.postMenuDelete,
-            destructive: true,
-          ),
-      ],
+    return Builder(
+      builder: (anchor) => IconButton(
+        icon: const Icon(Icons.more_vert),
+        tooltip: MaterialLocalizations.of(context).showMenuTooltip,
+        onPressed: () async {
+          final selected = await showAnchoredPopupMenu<PostAction>(
+            anchorContext: anchor,
+            sheetTitle: l10n.beaconHudOverflowMore,
+            items: [
+              item(PostAction.info, Icons.info_outline, l10n.postMenuDetails),
+              item(
+                PostAction.participants,
+                Icons.people_outline,
+                l10n.postMenuParticipants,
+              ),
+              if (muted)
+                item(
+                  PostAction.unmute,
+                  Icons.notifications_active_outlined,
+                  summary!.mutedForever
+                      ? l10n.postMenuUnmuteForever
+                      : l10n.postMenuUnmuteUntil(
+                          postMuteUntilTime(
+                            summary.mutedUntil!,
+                            now,
+                            locale: l10n.localeName,
+                          ),
+                        ),
+                )
+              else
+                item(
+                  PostAction.mute,
+                  Icons.notifications_off_outlined,
+                  '${l10n.postMenuMute} ›',
+                ),
+              if (summary?.isPinned ?? false)
+                item(PostAction.unpin, Icons.push_pin, l10n.postMenuUnpin)
+              else
+                item(PostAction.pin, Icons.push_pin_outlined, l10n.postMenuPin),
+              if (canBud())
+                item(
+                  PostAction.budRequest,
+                  Icons.subdirectory_arrow_right_outlined,
+                  l10n.postBudAction,
+                ),
+              if (canChangeLifetime) ...[
+                item(
+                  PostAction.shorten,
+                  Icons.timer_outlined,
+                  l10n.postActionShorten,
+                ),
+                item(
+                  PostAction.closeNow,
+                  Icons.stop_circle_outlined,
+                  l10n.postActionCloseNow,
+                ),
+              ],
+              const PopupMenuDivider(),
+              if (!viewerIsAuthor)
+                item(
+                  PostAction.complain,
+                  Icons.flag_outlined,
+                  l10n.buttonComplaint,
+                ),
+              // Leaving is personal state, so it stays on an archived Post.
+              if (_viewerIsAddressee(context, viewerId))
+                item(
+                  PostAction.leave,
+                  Icons.logout,
+                  l10n.postMenuLeave,
+                  destructive: true,
+                ),
+              if (viewerIsAuthor)
+                item(
+                  PostAction.delete,
+                  Icons.delete_outline,
+                  l10n.postMenuDelete,
+                  destructive: true,
+                ),
+            ],
+          );
+          if (selected == null) return;
+          onSelected(selected);
+        },
+      ),
     );
   }
 

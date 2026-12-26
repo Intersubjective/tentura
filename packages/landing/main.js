@@ -32,6 +32,9 @@ const LANDING_CONFIG = window.TENTURA || {};
 const GOOGLE_ENABLED = Boolean(
   LANDING_CONFIG.googleEnabled && !LANDING_CONFIG.emailOnlyQa,
 );
+const TELEGRAM_ENABLED = Boolean(
+  LANDING_CONFIG.telegramEnabled && !LANDING_CONFIG.emailOnlyQa,
+);
 const QA_TEST_LOGIN = Boolean(LANDING_CONFIG.qaTestLogin);
 const API_BASE = (window.TENTURA || {}).apiBase || '';
 const PRIVACY_EMAIL = 'privacy@tentura.io';
@@ -229,40 +232,40 @@ function ctaOpenInBrowser() {
   );
 }
 
-function googleReturnTo(inviteCode) {
-  if (!inviteCode) return null;
+// Server-redirect sign-in through `/api/auth/<slug>/start`.
+function ctaProviderSignIn(slug, label, inviteCode) {
   const origin = API_BASE
     ? new URL(API_BASE, window.location.href).origin
     : window.location.origin;
-  return `${origin}/invite/${encodeURIComponent(inviteCode)}${requestContextQuery(requestId)}`;
-}
-
-function ctaGoogleSignIn(inviteCode) {
-  if (!GOOGLE_ENABLED || env.inApp) return null;
-  const origin = API_BASE
-    ? new URL(API_BASE, window.location.href).origin
-    : window.location.origin;
-  const attemptId = newAttemptId('google');
-  const url = new URL('/api/auth/google/start', origin);
+  const attemptId = newAttemptId(slug);
+  const url = new URL(`/api/auth/${slug}/start`, origin);
   url.searchParams.set('auth_attempt_id', attemptId);
   if (inviteCode) {
     url.searchParams.set('invite', inviteCode);
-    const returnTo = googleReturnTo(inviteCode);
-    if (returnTo) {
-      const returnUrl = new URL(withPreservedLocale(returnTo));
-      returnUrl.searchParams.set('auth_attempt_id', attemptId);
-      url.searchParams.set('returnTo', returnUrl.toString());
-    }
+    const returnUrl = new URL(withPreservedLocale(
+      `${origin}/invite/${encodeURIComponent(inviteCode)}${requestContextQuery(requestId)}`,
+    ));
+    returnUrl.searchParams.set('auth_attempt_id', attemptId);
+    url.searchParams.set('returnTo', returnUrl.toString());
   }
   return el(
     'a',
     {
       class: 'btn btn-secondary',
       href: url.toString(),
-      onclick: () => track('google_start_clicked'),
+      onclick: () => track(`${slug}_start_clicked`),
     },
-    t('Continue with Google'),
+    label,
   );
+}
+
+// Provider buttons in display order; none inside an in-app browser.
+function providerSignInButtons(inviteCode) {
+  if (env.inApp) return [];
+  return [
+    GOOGLE_ENABLED && ctaProviderSignIn('google', t('Continue with Google'), inviteCode),
+    TELEGRAM_ENABLED && ctaProviderSignIn('telegram', t('Continue with Telegram'), inviteCode),
+  ].filter(Boolean);
 }
 
 function buildSignInOptionItems(inviteCode) {
@@ -276,8 +279,7 @@ function buildSignInOptionItems(inviteCode) {
   if (env.inApp) {
     items.push(ctaOpenInBrowser());
   } else {
-    const google = ctaGoogleSignIn(inviteCode);
-    if (google) items.push(google);
+    items.push(...providerSignInButtons(inviteCode));
     items.push(ctaRecoverSeed(inviteCode));
   }
   return items;
@@ -352,7 +354,7 @@ function createSignInReveal(inviteCode, {
   return { existingToggle, signInBlock };
 }
 
-// Email and Google sign-in for invite pages; the seed link sits behind the
+// Email and provider sign-in for invite pages; the seed link sits behind the
 // existing-account toggle (createSignInReveal).
 function renderInviteAuthOptions(inviteCode) {
   const items = [
@@ -365,8 +367,7 @@ function renderInviteAuthOptions(inviteCode) {
   if (env.inApp) {
     items.push(ctaOpenInBrowser());
   } else {
-    const google = ctaGoogleSignIn(inviteCode);
-    if (google) items.push(google);
+    items.push(...providerSignInButtons(inviteCode));
   }
   return items;
 }
@@ -801,7 +802,7 @@ function renderAnonymous(p) {
       ? t("You're still welcome on Tentura, and you're now connected with {name}.", { name })
       : t("You're still welcome on Tentura.");
   }
-  // #601: a failed Google sign-in started here comes back to this invite
+  // #601: a failed provider sign-in started here comes back to this invite
   // page with `?auth_error=`.
   const authError = signedInReturn ? null : authErrorMessage(location.search);
   const authOptions = renderInviteAuthOptions(code);
@@ -936,7 +937,7 @@ function renderNoInvite() {
     onSignInModeChange: applyLandingMode,
   });
   applyLandingMode(true);
-  // #418: a cancelled/failed Google sign-in comes back with `?auth_error=`.
+  // #418: a cancelled/failed provider sign-in comes back with `?auth_error=`.
   const authError = isSignedInReturn() ? null : authErrorMessage(location.search);
 
   const children = [

@@ -530,13 +530,14 @@ WHERE r.revision_id = $1 AND s.author_id = $2
   }
 
   @override
-  Future<void> withdraw({
+  Future<bool> withdraw({
     required String statementId,
     required String actorId,
   }) => _db.withJoinedTransaction(() async {
     await _lockAuthor(actorId);
-    await _db.customStatement(
-      r'''
+    final withdrawn = await _db
+        .customSelect(
+          r'''
 WITH withdrawn AS (
   UPDATE public.attributed_statement SET withdrawn_at = now()
   WHERE id = $1 AND author_id = $2 AND withdrawn_at IS NULL
@@ -544,9 +545,15 @@ WITH withdrawn AS (
 )
 INSERT INTO public.statement_change (statement_id, revision_id, kind)
 SELECT id, current_revision_id, 'withdrawn' FROM withdrawn
+RETURNING statement_id
 ''',
-      [statementId, actorId],
-    );
+          variables: [
+            Variable.withString(statementId),
+            Variable.withString(actorId),
+          ],
+        )
+        .get();
     await _deliver(statementId);
+    return withdrawn.isNotEmpty;
   });
 }

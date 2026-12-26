@@ -36,7 +36,7 @@ _Json _names(List<String> allowed) => {
 };
 
 /// The caller's own cooperation settings. Other people see availability; the
-/// notification preferences and the noisy wall are the caller's alone.
+/// notification preferences and automatic quiet are the caller's alone.
 enum PersonalWrite {
   availability(
     'tentura_availability_set',
@@ -51,7 +51,7 @@ enum PersonalWrite {
   ),
   noisyWall(
     'tentura_noisy_wall_set',
-    'Switch my noisy contact wall',
+    'Switch automatic quiet for forwards',
     'trust.write',
   );
 

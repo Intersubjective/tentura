@@ -10,20 +10,21 @@ import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/forward/domain/entity/forward_candidate.dart';
 import 'package:tentura/features/forward/ui/bloc/forward_cubit.dart';
 import 'package:tentura/features/forward/ui/screen/forward_beacon_screen.dart';
-import 'package:tentura/features/forward/ui/widget/forward_bottom_composer.dart';
 import 'package:tentura/features/forward/ui/widget/forward_recipient_picker.dart';
+import 'package:tentura/features/forward/ui/widget/forward_send_form.dart';
 import 'package:tentura/features/invitation/data/repository/invitation_repository.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
-import 'package:tentura/ui/test_ids.dart';
+import 'package:tentura/ui/l10n/l10n_en.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 
 import '../../ui/effect/fake_ui_effect_port.dart';
 import '../../ui/snack_bar_clearance_support.dart';
+import 'support/forward_send_form_driver.dart';
 
 // #406: on Forward, the «Invite saved» notice and error bars were drawn
-// across the «Forward to N» button, which could not be tapped until the bar
+// across the Forward button, which could not be tapped until the bar
 // was closed.
 
 class _MockProfileCubit extends Mock implements ProfileCubit {
@@ -59,7 +60,14 @@ class _FakeInvitationRepository extends Fake implements InvitationRepository {
 
 const _errorText = 'Image is not attached to this request';
 
-final _sendButton = find.byKey(TestIds.key(TestIds.forwardSubmit));
+/// The primary action: the footer button on a phone, the send button of the
+/// form beside the list on a wide window.
+Finder get _sendButton =>
+    _sendIsInBottomBar ? forwardFooterButton : forwardFormSendButton;
+
+bool get _sendIsInBottomBar => forwardFooterButton.evaluate().isNotEmpty;
+
+final _forwardLabel = L10nEn().forwardToCount(1);
 
 void _registerServices() {
   GetIt.I
@@ -146,9 +154,9 @@ final _coverKey = GlobalKey(debugLabel: 'cover');
 
 final _homeKey = GlobalKey(debugLabel: 'home');
 
-/// Expands the shared note the way the app does on its own: a lineage
-/// suggestion arrives together with a prefilled note, so the composer grows
-/// (note field + suggested-note helper) above «Forward to 1».
+/// Fills the shared note the way the app does on its own: a lineage
+/// suggestion arrives together with a prefilled note, so the send form grows
+/// (note field + suggested-note helper) above its send button.
 Future<void> _expandNote(WidgetTester tester, ForwardCubit cubit) async {
   cubit.emit(
     cubit.state.copyWith(
@@ -170,13 +178,18 @@ Future<void> _expandNote(WidgetTester tester, ForwardCubit cubit) async {
 }
 
 /// Shows the «Invite saved» notice from inside the picker, as the invite
-/// flow does, and checks it clears «Forward to 1».
+/// flow does, and checks it clears «Forward».
 Future<void> _expectPickerNoticeClearsSend(WidgetTester tester) async {
   final pickerContext = tester.element(find.byType(ForwardRecipientPicker));
   final message = L10n.of(pickerContext)!.forwardInviteCreatedHint;
   showSnackBar(pickerContext, text: message);
   await _showBar(tester);
-  expectSnackBarClearsButton(tester, message: message, button: _sendButton);
+  expectSnackBarClearsButton(
+    tester,
+    message: message,
+    button: _sendButton,
+    inBottomBar: _sendIsInBottomBar,
+  );
 }
 
 Future<void> _removeBars(WidgetTester tester) async {
@@ -198,16 +211,16 @@ void main() {
     final label = '${size.width.toInt()}x${size.height.toInt()}';
 
     testWidgets(
-      'Forward ($label): the Invite saved notice sits above Forward to 1',
+      'Forward ($label): the Invite saved notice does not cover Forward',
       (tester) async {
         _registerServices();
         final cubit = _cubitWithOneSelected();
         addTearDown(cubit.close);
         await _pumpForwardPage(tester, cubit: cubit, size: size);
 
-        // Precondition: the primary action is the enabled «Forward to 1».
+        // Precondition: the primary action is the enabled «Forward».
         expect(
-          find.descendant(of: _sendButton, matching: find.text('Forward to 1')),
+          find.descendant(of: _sendButton, matching: find.text(_forwardLabel)),
           findsOneWidget,
         );
 
@@ -230,13 +243,14 @@ void main() {
           tester,
           message: message,
           button: _sendButton,
+          inBottomBar: _sendIsInBottomBar,
         );
       },
     );
 
     testWidgets(
-      'Forward ($label): an error bar raised above the picker sits above '
-      'Forward to 1',
+      'Forward ($label): an error bar raised above the picker does not cover '
+      'Forward',
       (tester) async {
         _registerServices();
         final cubit = _cubitWithOneSelected();
@@ -256,61 +270,90 @@ void main() {
           tester,
           message: _errorText,
           button: _sendButton,
+          inBottomBar: _sendIsInBottomBar,
         );
       },
     );
   }
-  for (final size in const [Size(1280, 800), Size(390, 844)]) {
-    final label = '${size.width.toInt()}x${size.height.toInt()}';
+  testWidgets(
+    'Forward (1280x800): with a shared note in the form the bar still '
+    'does not cover Forward',
+    (tester) async {
+      _registerServices();
+      final cubit = _cubitWithOneSelected();
+      addTearDown(cubit.close);
+      await _pumpForwardPage(tester, cubit: cubit, size: const Size(1280, 800));
 
-    testWidgets(
-      'Forward ($label): with the note expanded the bar still sits above '
-      'Forward to 1',
-      (tester) async {
-        _registerServices();
-        final cubit = _cubitWithOneSelected();
-        addTearDown(cubit.close);
-        await _pumpForwardPage(tester, cubit: cubit, size: size);
+      final collapsed = tester.getSize(find.byType(ForwardSendForm));
+      await _expandNote(tester, cubit);
 
-        final collapsed = tester.getSize(find.byType(ForwardBottomComposer));
-        await _expandNote(tester, cubit);
+      // Precondition: the form really is taller now (the shared note and
+      // the suggested-note helper above the button), so a fixed offset
+      // sized for the shorter form cannot pass.
+      expect(find.byKey(ForwardSendForm.sharedNoteKey), findsOneWidget);
+      expect(
+        find.text(
+          L10n.of(
+            tester.element(find.byType(ForwardRecipientPicker)),
+          )!.beaconLineageSuggestedNoteHelper,
+        ),
+        findsOneWidget,
+      );
+      final expanded = tester.getSize(find.byType(ForwardSendForm));
+      expect(expanded.height, greaterThan(collapsed.height + 64));
+      expect(
+        find.descendant(of: _sendButton, matching: find.text(_forwardLabel)),
+        findsOneWidget,
+      );
 
-        // Precondition: the composer really is taller now (note field and
-        // the suggested-note helper above the button), so a fixed offset
-        // sized for the collapsed composer cannot pass.
-        expect(find.byKey(TestIds.key(TestIds.forwardNote)), findsOneWidget);
-        expect(
-          find.text(
-            L10n.of(
-              tester.element(find.byType(ForwardRecipientPicker)),
-            )!.beaconLineageSuggestedNoteHelper,
+      await _expectPickerNoticeClearsSend(tester);
+
+      // An error raised above the picker clears the taller form too.
+      showSnackBar(
+        tester.element(find.byType(ForwardBeaconPage)),
+        text: _errorText,
+        isError: true,
+      );
+      await _showBar(tester);
+      expectSnackBarClearsButton(
+        tester,
+        message: _errorText,
+        button: _sendButton,
+        inBottomBar: _sendIsInBottomBar,
+      );
+    },
+  );
+
+  testWidgets(
+    'Forward (1280x800): with a form as tall as the window the bar does not '
+    'cover Forward',
+    (tester) async {
+      _registerServices();
+      final cubit = _cubitWithOneSelected();
+      addTearDown(cubit.close);
+      final people = [
+        for (var i = 0; i < 20; i++)
+          ForwardCandidate(
+            profile: Profile(
+              id: 'p$i',
+              displayName: 'Person $i',
+              rScore: 1,
+              score: 50,
+            ),
           ),
-          findsOneWidget,
-        );
-        final expanded = tester.getSize(find.byType(ForwardBottomComposer));
-        expect(expanded.height, greaterThan(collapsed.height + 64));
-        expect(
-          find.descendant(of: _sendButton, matching: find.text('Forward to 1')),
-          findsOneWidget,
-        );
+      ];
+      cubit.emit(
+        cubit.state.copyWith(
+          candidates: people,
+          selectedIds: {for (final person in people) person.id},
+        ),
+      );
+      await _pumpForwardPage(tester, cubit: cubit, size: const Size(1280, 800));
+      expect(tester.getRect(_sendButton).bottom, greaterThan(700));
 
-        await _expectPickerNoticeClearsSend(tester);
-
-        // An error raised above the picker clears the taller composer too.
-        showSnackBar(
-          tester.element(find.byType(ForwardBeaconPage)),
-          text: _errorText,
-          isError: true,
-        );
-        await _showBar(tester);
-        expectSnackBarClearsButton(
-          tester,
-          message: _errorText,
-          button: _sendButton,
-        );
-      },
-    );
-  }
+      await _expectPickerNoticeClearsSend(tester);
+    },
+  );
 
   testWidgets(
     'Forward: a bar on a route pushed over Forward sits at the default '
@@ -373,7 +416,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(
-        find.descendant(of: _sendButton, matching: find.text('Forward to 1')),
+        find.descendant(of: _sendButton, matching: find.text(_forwardLabel)),
         findsOneWidget,
       );
 

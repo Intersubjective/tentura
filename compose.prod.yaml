@@ -46,7 +46,7 @@ services:
     <<: *common
     hostname: hasura
     container_name: hasura
-    image: hasura/graphql-engine
+    image: hasura/graphql-engine:v2.51.11
     user: 1001:1001
     security_opt:
       - no-new-privileges:true
@@ -189,6 +189,8 @@ services:
       - JWT_EXPIRES_IN
       - GOOGLE_CLIENT_ID
       - GOOGLE_CLIENT_SECRET
+      - TELEGRAM_LOGIN_CLIENT_ID
+      - TELEGRAM_LOGIN_CLIENT_SECRET
       - OAUTH_PRELOAD_ENABLED
       - AGENT_API_ENABLED
       - DEV_MCP_ENABLED

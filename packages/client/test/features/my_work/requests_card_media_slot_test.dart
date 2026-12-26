@@ -311,6 +311,29 @@ void _expectOneContentEdge(WidgetTester tester, _Spec spec) {
   }
 }
 
+/// Only the title's first line is level with the menu glyph and ends before
+/// it (#1623); a second line may use the width under it.
+void _expectTitleRunsUnder(
+  WidgetTester tester,
+  Rect menu,
+  String title,
+  String label,
+) {
+  final lines = paintedLines(tester, title);
+  expect(
+    lines.first.right,
+    lessThanOrEqualTo(menu.left + _tol),
+    reason: '$label: menu over title line 1',
+  );
+  for (final line in lines.skip(1)) {
+    expect(
+      line.top,
+      greaterThan(menu.center.dy + 12),
+      reason: '$label: menu glyph over a later title line',
+    );
+  }
+}
+
 void _expectMenu(WidgetTester tester, _Spec spec) {
   final card = _cardOf(spec.title);
   expect(card, findsOneWidget, reason: spec.title);
@@ -326,9 +349,8 @@ void _expectMenu(WidgetTester tester, _Spec spec) {
   expect(m.height, greaterThanOrEqualTo(kMinInteractiveDimension));
   expect(m.right, closeTo(end, _tol), reason: 'menu sits at the end');
   expect(m.top, closeTo(identity.top, _tol), reason: 'menu sits at the top');
-  final titleRect = tester.getRect(_in(card, find.text(spec.title)));
+  _expectTitleRunsUnder(tester, m, spec.title, spec.title);
   final statusRect = tester.getRect(_status(card, spec.id));
-  expect(m.overlaps(titleRect), isFalse, reason: 'menu over the title');
   expect(m.overlaps(statusRect), isFalse, reason: 'menu over the eyebrow');
   expect(
     missedTargetEdges(tester, menu),
@@ -696,7 +718,7 @@ void main() {
           expect(menu, findsOneWidget, reason: label);
           final m = tester.getRect(menu);
           expect(m.right, closeTo(end, _tol), reason: '$label: menu at end');
-          expect(m.overlaps(titleRect), isFalse, reason: '$label: overlap');
+          _expectTitleRunsUnder(tester, m, titleOf(media, withMenu), label);
         } else {
           expect(menu, findsNothing, reason: label);
           // A wrapped title spans the width it is given, so its rendered

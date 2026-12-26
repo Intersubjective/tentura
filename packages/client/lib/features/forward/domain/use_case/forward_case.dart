@@ -1,7 +1,7 @@
 import 'package:get_it/get_it.dart';
 import 'package:injectable/injectable.dart';
 
-import 'package:tentura/domain/capability/forward_band_row.dart';
+import 'package:tentura/consts.dart';
 import 'package:tentura/domain/contacts/contact_name_overlay.dart';
 import 'package:tentura/domain/attention/entity/attention_receipt.dart';
 import 'package:tentura/domain/entity/beacon.dart';
@@ -10,11 +10,11 @@ import 'package:tentura/domain/entity/beacon_kind.dart';
 import 'package:tentura/domain/entity/beacon_fact_card_consts.dart';
 import 'package:tentura/domain/entity/person_visibility_state.dart';
 import 'package:tentura/domain/entity/profile.dart';
-import 'package:tentura/domain/util/availability_presets.dart';
 import 'package:tentura/domain/port/capability_repository_port.dart';
 import 'package:tentura/domain/port/post_bud_port.dart';
 import 'package:tentura/features/auth/domain/port/auth_local_repository_port.dart';
 import 'package:tentura/features/beacon_threads/data/repository/beacon_fact_card_repository.dart';
+import 'package:tentura/features/constellation/domain/port/constellation_repository_port.dart';
 import 'package:tentura/features/contacts/domain/use_case/contacts_case.dart';
 import 'package:tentura/features/block/domain/use_case/block_case.dart';
 import 'package:tentura/features/profile/domain/port/profile_repository_port.dart';
@@ -28,6 +28,7 @@ import '../entity/forward_graph.dart';
 import '../entity/forward_load.dart';
 import '../entity/forward_reach.dart';
 import '../entity/lineage_suggestion_group.dart';
+import '../entity/placeholder_forward.dart';
 import '../exception.dart';
 
 @singleton
@@ -39,10 +40,10 @@ final class ForwardCase {
     this._profileRepository,
     this._contactsCase,
     this._blockCase, {
-    @ignoreParam DateTime Function()? clock,
     @ignoreParam PostBudPort? postBudPort,
-  }) : _clock = clock ?? DateTime.now,
-       _postBudPortOverride = postBudPort;
+    @ignoreParam ConstellationRepositoryPort? ownPeople,
+  }) : _postBudPortOverride = postBudPort,
+       _ownPeopleOverride = ownPeople;
 
   final ForwardRepository _forwardRepository;
 
@@ -56,9 +57,9 @@ final class ForwardCase {
 
   final BlockCase _blockCase;
 
-  final DateTime Function() _clock;
-
   final PostBudPort? _postBudPortOverride;
+
+  final ConstellationRepositoryPort? _ownPeopleOverride;
 
   PostBudPort get _postBudPort =>
       _postBudPortOverride ?? GetIt.I<PostBudPort>();
@@ -74,10 +75,15 @@ final class ForwardCase {
 
   static ForwardCandidate applyContactOverlay(ForwardCandidate candidate) {
     final profile = profileWithContactOverlay(candidate.profile);
-    if (identical(profile, candidate.profile)) {
+    final forwardedBy = switch (candidate.forwardedBy) {
+      null => null,
+      final sender => profileWithContactOverlay(sender),
+    };
+    if (identical(profile, candidate.profile) &&
+        identical(forwardedBy, candidate.forwardedBy)) {
       return candidate;
     }
-    return candidate.copyWith(profile: profile);
+    return candidate.copyWith(profile: profile, forwardedBy: forwardedBy);
   }
 
   static List<ForwardCandidate> applyContactOverlayAll(
@@ -107,6 +113,89 @@ final class ForwardCase {
   /// Full forward DAG for Field overlay (#774 `beaconForwardGraph`).
   Future<ForwardGraph> fetchForwardGraph({required String beaconId}) =>
       _forwardRepository.fetchForwardGraph(beaconId: beaconId);
+
+  /// Recipient id → who first forwarded [beaconId] to them. The viewer's own
+  /// forwards and senders hidden from the viewer are left out.
+  Future<Map<String, Profile>> fetchForwardSenders({
+    required String beaconId,
+  }) async {
+    final myId = await getCurrentAccountId();
+    final graph = await fetchForwardGraph(beaconId: beaconId);
+    final first = <String, ForwardGraphEdge>{};
+    for (final edge in graph.edges) {
+      if (edge.senderId == myId ||
+          edge.senderAnonymousCount > 0 ||
+          (edge.senderDisplayName ?? '').isEmpty) {
+        continue;
+      }
+      final known = first[edge.recipientId]?.createdAt;
+      final at = edge.createdAt;
+      if (!first.containsKey(edge.recipientId) ||
+          (at != null && known != null && at.isBefore(known))) {
+        first[edge.recipientId] = edge;
+      }
+    }
+    return {
+      for (final MapEntry(:key, value: edge) in first.entries)
+        key: profileWithContactOverlay(
+          Profile(id: edge.senderId, displayName: edge.senderDisplayName!),
+        ),
+    };
+  }
+
+  /// The viewer's own people without an account, by name. Those already sent
+  /// [beaconId] are in the chain; the server treats a repeat as a no-op, so not
+  /// knowing it only costs the mark.
+  Future<List<ForwardCandidate>> fetchOwnPlaceholders({
+    required String beaconId,
+  }) async {
+    final ownPeople =
+        _ownPeopleOverride ??
+        (GetIt.I.isRegistered<ConstellationRepositoryPort>()
+            ? GetIt.I<ConstellationRepositoryPort>()
+            : null);
+    if (!kPhantomsEnabled || ownPeople == null) return const [];
+    final myId = await getCurrentAccountId();
+    final (field, sent) = await (
+      ownPeople.fetch(),
+      _placeholdersSentBy(myId, beaconId: beaconId),
+    ).wait;
+    return [
+      for (final person in field.phantoms)
+        if (person.ownerId == myId)
+          ForwardCandidate(
+            profile: Profile(id: person.id, displayName: person.displayName),
+            placeholder: (
+              emoji: person.emoji,
+              avatarObjectKey: person.privateAvatarObjectKey,
+            ),
+            reach: const ForwardReach(kind: ForwardReachKind.direct),
+            involvement: sent.contains(person.id)
+                ? CandidateInvolvement.forwardedByMe
+                : CandidateInvolvement.unseen,
+          ),
+    ]..sort((a, b) => a.displayName.compareTo(b.displayName));
+  }
+
+  Future<Set<String>> _placeholdersSentBy(
+    String senderId, {
+    required String beaconId,
+  }) async {
+    try {
+      final trail = await _forwardRepository.fetchTrailDetails(
+        beaconId: beaconId,
+        includePlaceholders: true,
+      );
+      return {
+        for (final forward in trail.placeholders)
+          if (forward.senderId == senderId &&
+              forward is! LapsedPlaceholderForward)
+            forward.phantomId,
+      };
+    } on Exception {
+      return const {};
+    }
+  }
 
   Future<String> getCurrentAccountId() =>
       _authLocalRepository.getCurrentAccountId();
@@ -277,28 +366,6 @@ final class ForwardCase {
         .map((c) => c.id)
         .toSet();
 
-    var band = const <ForwardBandRow>[];
-    if (!effectiveIsPost && beaconId.isNotEmpty) {
-      try {
-        band = await GetIt.I<CapabilityRepositoryPort>().fetchForwardContext(
-          beaconId: beaconId,
-          context: context.isEmpty ? null : context,
-        );
-      } catch (_) {
-        // Non-critical: contextual band is best-effort enhancement.
-      }
-    }
-
-    if (band.isNotEmpty) {
-      final todayUtc = availabilityTodayUtc(_clock);
-      final candidateById = {for (final c in candidates) c.id: c};
-      band = band.where((row) {
-        final matched = candidateById[row.userId];
-        return matched == null ||
-            !matched.profile.availability.blocksNewRequestsOn(todayUtc);
-      }).toList();
-    }
-
     return ForwardLoad(
       candidates: applyContactOverlayAll(candidates),
       lineageSuggestions: applyContactOverlayAll(lineageSuggestions),
@@ -308,7 +375,6 @@ final class ForwardCase {
       hasMyOutgoingForward: involvement.myForwardedRecipientEdgeIds.isNotEmpty,
       viewerIsAuthor: involvement.beacon.author.id == myId,
       viewerHasActiveHelpOffer: involvement.helpOfferedIds.contains(myId),
-      band: band,
     );
   }
 
@@ -316,7 +382,7 @@ final class ForwardCase {
   /// [postId], as picker rows: invitable members only, in server order
   /// (writers first). A member brought in by someone the viewer may not know
   /// reads «via» that person. [ForwardLoad.autoSelectIds] is the server's
-  /// pretick. There is no beacon yet, so no involvement, lineage or band.
+  /// pretick. There is no beacon yet, so no involvement or lineage.
   Future<ForwardLoad> loadPostBudInviteCandidates(String postId) async {
     await _contactsCase.refresh();
     final members = await _postBudPort.inviteCandidates(postId: postId);
@@ -451,7 +517,6 @@ final class ForwardCase {
     bool preapprove = false,
     String? note,
     Map<String, String>? perRecipientNotes,
-    Map<String, List<String>>? recipientReasons,
     String? context,
     String? parentEdgeId,
     List<String>? attributionParentEdgeIds,
@@ -462,7 +527,6 @@ final class ForwardCase {
     preapprove: preapprove,
     note: note,
     perRecipientNotes: perRecipientNotes,
-    recipientReasons: recipientReasons,
     context: context,
     parentEdgeId: parentEdgeId,
     attributionParentEdgeIds: attributionParentEdgeIds,
@@ -487,11 +551,9 @@ final class ForwardCase {
   Future<bool> updateForward({
     required String edgeId,
     String? note,
-    List<String>? reasonSlugs,
   }) => _forwardRepository.updateForward(
     edgeId: edgeId,
     note: note,
-    reasonSlugs: reasonSlugs,
   );
 
   ForwardReach? _forwardReachFor(String userId) {

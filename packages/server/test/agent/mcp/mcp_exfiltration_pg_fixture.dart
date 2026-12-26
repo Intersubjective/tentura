@@ -7,6 +7,7 @@ import 'package:tentura_server/domain/use_case/person_note_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_case.dart';
 
 import 'mcp_confirmation_pg_fixture.dart';
+import 'mcp_tool_error_fixture.dart';
 
 final storedContactReason = matches(
   RegExp(r'\b(contact|email|phone)\b', caseSensitive: false),
@@ -87,7 +88,7 @@ String expectPrivacyRefusal(
     isTrue,
     reason: 'The original outward call was refused',
   );
-  final summary = requireJsonMap(result['structuredContent'])['summary'];
+  final summary = toolErrorDetails(result)['summary'];
   expectPrivateMatchReason(summary, reason, privateValues);
   for (final value in privateValues) {
     expect(response.body, isNot(contains(value)));

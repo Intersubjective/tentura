@@ -634,7 +634,7 @@ void main() {
           find.byType(ForwardRecipientPicker),
         );
         expect(picker.embedded, isTrue);
-        expect(picker.promptUncoveredNotes, isFalse);
+        expect(picker.opensSendForm, isFalse);
         expect(_textField, findsNothing);
 
         await tester.tap(find.byIcon(Icons.arrow_back));
