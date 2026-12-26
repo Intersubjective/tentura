@@ -21,6 +21,7 @@ import '../../support/constellation_store_fixture.dart';
 import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
+import '../../support/settings_list_fakes.dart';
 import '../constellation/fixtures/auto_tag_field_wire.dart';
 import '../constellation/fixtures/constellation_reference_fixture.dart';
 
@@ -137,6 +138,7 @@ void main() {
       logger: Logger('test'),
     );
     await peopleTags.load();
+    registerSettingsListFakes();
     GetIt.I
       ..registerSingleton<PeopleTagsRepositoryPort>(repository)
       ..registerSingleton<PeopleTagsCase>(peopleTags)

@@ -3,15 +3,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'package:tentura/app/router/root_router.dart';
-import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/capability/capability_group.dart';
 import 'package:tentura/domain/capability/capability_tag.dart';
 import 'package:tentura/features/capability/ui/widget/capability_group_section.dart';
-import 'package:tentura/features/home/ui/widget/home_rail_frame.dart';
+import 'package:tentura/features/settings/ui/screen/settings_screen.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/accordion_expansion.dart';
-import 'package:tentura/ui/widget/auto_leading_with_fallback.dart';
 
 import '../bloc/routing_mute_cubit.dart';
 
@@ -32,12 +30,12 @@ class RoutingMuteScreen extends StatelessWidget implements AutoRouteWrapper {
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
-    return HomeRailFrame(
-      selectedTab: HomeTab.me,
-      child: Scaffold(
+    return SettingsDetailFrame(
+      detail: SettingsDetail.routingMute,
+      builder: (context, leading) => Scaffold(
         appBar: TenturaTopBar.of(
           context,
-          leading: const AutoLeadingWithFallback(fallbackPath: kPathSettings),
+          leading: leading,
           title: Text(
             l10n.routingMuteScreenTitle,
             maxLines: 2,

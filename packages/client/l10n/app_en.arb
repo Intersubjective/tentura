@@ -608,7 +608,7 @@
   "@noBeaconsMessage": {
     "context": "BeaconScreen"
   },
-  "beaconsInvolvedInTitle": "Requests I'm involved in",
+  "beaconsInvolvedInTitle": "Requests from this person",
   "@beaconsInvolvedInTitle": {
     "context": "InvolvedBeaconScreen"
   },
@@ -2027,7 +2027,7 @@
   "@showBeacons": {
     "context": "Profile"
   },
-  "showBeaconsInvolvedIn": "Requests I'm involved in",
+  "showBeaconsInvolvedIn": "Requests from this person",
   "@showBeaconsInvolvedIn": {
     "context": "Profile"
   },
@@ -5785,7 +5785,8 @@
   "profileReachViewerOnly": "This person can’t see you yet, so you can’t send them a Request",
   "profileReachSharedContext": "You can see each other while you’re both taking part in a shared Request",
   "profilePrivateTagsTitle": "Your private tags",
-  "profilePrivateTagsHint": "Only you see these",
+  "profileOnlyForYouTitle": "Only for you",
+  "@profileOnlyForYouTitle": {"description": "Another person's profile: card with the viewer's private tags and note"},
   "profileTagSuggestionHint": "Select tags to add",
   "profilePrivateTagsAdd": "+ Add tag",
   "capabilityEditorTitle": "Your tags for {name}",
@@ -12317,6 +12318,11 @@
   "@peopleTagsAddPeople": {
     "description": "Button on a tag screen: pick people from the Field to put into the tag"
   },
+  "peopleTagsAddPeopleTitle": "Add people",
+  "peopleTagEmptyTitle": "No people with this tag yet",
+  "peopleTagEmptyBody": "Add people to find them by this tag. Only you see your tags.",
+  "peopleTagNotFoundTitle": "Tag not found",
+  "peopleTagNotFoundBody": "It may have been deleted.",
   "peopleTagsSearchPeople": "Search people",
   "@peopleTagsSearchPeople": {
     "description": "Search field label of the Add people sheet"

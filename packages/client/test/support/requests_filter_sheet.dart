@@ -28,14 +28,19 @@ Finder get _destinations => find.descendant(
   matching: find.byType(InkWell),
 );
 
-void expectRequestsWithNetworkOffer(WidgetTester tester, Size phone) {
+/// Only an empty Requests tab carries the offer, after its main action.
+void expectRequestsHome(
+  WidgetTester tester,
+  Size phone, {
+  required bool offered,
+}) {
   expect(find.byType(HomeScreen), findsOneWidget);
   final screen = find.byType(MyWorkScreen);
   expect(screen, findsOneWidget);
   final context = tester.element(screen);
   expect(MediaQuery.sizeOf(context), phone);
   expect(Localizations.localeOf(context).languageCode, 'ru');
-  expect(networkOffer.hitTestable(), findsOneWidget);
+  expect(networkOffer, offered ? findsOneWidget : findsNothing);
   final bar = tester.widget<HomeBottomNavigationBar>(_bar);
   expect(bar.destinations, isNotEmpty);
   expect(_destinations.hitTestable(), findsNWidgets(bar.destinations.length));

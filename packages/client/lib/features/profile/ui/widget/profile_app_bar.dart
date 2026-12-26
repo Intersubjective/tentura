@@ -17,7 +17,6 @@ PreferredSizeWidget buildProfileAppBar(
   bool showTitle = false,
 }) {
   final l10n = L10n.of(context)!;
-  final tt = context.tt;
 
   return TenturaTopBar.of(
     context,
@@ -43,30 +42,16 @@ PreferredSizeWidget buildProfileAppBar(
               items: [
                 PopupMenuItem<String>(
                   value: 'rating',
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.leaderboard,
-                        size: tt.iconSize,
-                        color: Theme.of(context).colorScheme.onSurface,
-                      ),
-                      SizedBox(width: tt.rowGap),
-                      Text(l10n.rating),
-                    ],
+                  child: TenturaMenuItemLabel(
+                    icon: Icons.leaderboard,
+                    label: l10n.rating,
                   ),
                 ),
                 PopupMenuItem<String>(
                   value: 'logout',
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.logout,
-                        size: tt.iconSize,
-                        color: Theme.of(context).colorScheme.onSurface,
-                      ),
-                      SizedBox(width: tt.rowGap),
-                      Text(l10n.logout),
-                    ],
+                  child: TenturaMenuItemLabel(
+                    icon: Icons.logout,
+                    label: l10n.logout,
                   ),
                 ),
               ],

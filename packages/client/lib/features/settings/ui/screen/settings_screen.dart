@@ -1,12 +1,13 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'package:tentura/app/router/root_router.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/port/platform_repository_port.dart';
-import 'package:tentura/features/credentials/domain/entity/agent_grant.dart';
 import 'package:tentura/features/credentials/domain/use_case/credentials_case.dart';
+import 'package:tentura/features/credentials/ui/screen/credentials_screen.dart';
 import 'package:tentura/ui/dialog/show_seed_dialog.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
@@ -16,6 +17,7 @@ import 'package:tentura/features/home/ui/sheet/how_tentura_works_sheet.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 
+import '../bloc/noisy_wall_cubit.dart';
 import '../bloc/settings_cubit.dart';
 import '../sheet/assistant_onboarding.dart';
 import '../widget/email_discoverability_control.dart';
@@ -27,8 +29,41 @@ import 'package:tentura/features/home/ui/widget/home_rail_frame.dart';
 import 'package:tentura/ui/widget/auto_leading_with_fallback.dart';
 import 'package:tentura/consts.dart';
 
+/// Settings pages that open beside the list on a wide window.
+enum SettingsDetail {
+  signIns,
+  inviteNetwork,
+  notifications,
+  routingMute,
+  peopleTags,
+  debug;
+
+  static SettingsDetail? ofRoute(String? name) => switch (name) {
+    CredentialsRoute.name => signIns,
+    AssistantOnboardingRoute.name => inviteNetwork,
+    NotificationSettingsRoute.name => notifications,
+    RoutingMuteRoute.name => routingMute,
+    PeopleTagsRoute.name ||
+    PeopleTagRoute.name ||
+    PeopleAutoTagRoute.name => peopleTags,
+    DebugSettingsRoute.name => debug,
+    _ => null,
+  };
+}
+
+/// Opens [route] from the Settings list. A page already open beside the list
+/// gives way to it, so Back still leads to Settings.
+void openSettingsDetail(BuildContext context, PageRouteInfo route) {
+  final router = context.router;
+  if (router.current.name == route.routeName) return;
+  bool isDetail(String? name) => SettingsDetail.ofRoute(name) != null;
+  final onlyDetails = router.stackData.every((data) => isDetail(data.name));
+  router.popUntil((r) => r.isFirst || !isDetail(r.settings.name));
+  unawaited(onlyDetails ? router.replace(route) : router.push(route));
+}
+
 @RoutePage()
-class SettingsScreen extends StatefulWidget implements AutoRouteWrapper {
+class SettingsScreen extends StatelessWidget implements AutoRouteWrapper {
   const SettingsScreen({
     super.key,
     this.peopleTagsEnabled,
@@ -42,34 +77,196 @@ class SettingsScreen extends StatefulWidget implements AutoRouteWrapper {
   Widget wrappedRoute(BuildContext context) => this;
 
   @override
-  State<SettingsScreen> createState() => _SettingsScreenState();
+  Widget build(BuildContext context) => HomeRailFrame(
+    selectedTab: HomeTab.me,
+    child: LayoutBuilder(
+      builder: (context, constraints) {
+        final list = SettingsListPane(peopleTagsEnabled: peopleTagsEnabled);
+        if (!TenturaListDetailLayout.fits(constraints)) return list;
+        return TenturaListDetailLayout(
+          roomyListPaneWidth: TenturaSpacing.peopleListPaneWidth,
+          list: TenturaListDetailSelection(
+            selectedId: SettingsDetail.signIns.name,
+            child: list,
+          ),
+          // The first page of the list, so the pane is never empty.
+          detail: _SettingsDetailScope(
+            child: Builder(builder: const CredentialsScreen().wrappedRoute),
+          ),
+        );
+      },
+    ),
+  );
 }
 
-class _SettingsScreenState extends State<SettingsScreen> {
-  /// Debug is a hidden entry: a long press on the version line reveals it
-  /// for this visit only.
-  bool _isDebugRevealed = false;
+/// Marks a page built inside the detail pane of [SettingsScreen].
+class _SettingsDetailScope extends InheritedWidget {
+  const _SettingsDetailScope({required super.child});
 
-  Future<bool>? _mapsChoice;
-
-  Future<List<AgentGrant>>? _assistantGrants;
+  static bool of(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<_SettingsDetailScope>() != null;
 
   @override
-  void initState() {
-    super.initState();
-    if (!GetIt.I<SettingsCubit>().state.assistantConnectionHintDismissed) {
-      _assistantGrants = GetIt.I
-          .maybeGet<CredentialsCase>()
-          ?.fetchAgentGrants();
-    }
+  bool updateShouldNotify(_SettingsDetailScope oldWidget) => false;
+}
+
+/// Frame of a Settings page: the page alone on a narrow window, beside the
+/// Settings list on a wide one. The page stays a real route, as a profile
+/// beside `PeopleListPane` does.
+class SettingsDetailFrame extends StatelessWidget {
+  const SettingsDetailFrame({
+    required this.detail,
+    required this.builder,
+    this.fallbackPath = kPathSettings,
+    this.nested = false,
+    super.key,
+  });
+
+  final SettingsDetail detail;
+
+  /// Where Back leads when the page was opened by its link.
+  final String fallbackPath;
+
+  /// A page below another Settings page keeps its Back button beside the list.
+  final bool nested;
+
+  /// Builds the page's [Scaffold] with the leading button of its app bar.
+  final Widget Function(BuildContext context, Widget? leading) builder;
+
+  @override
+  Widget build(BuildContext context) {
+    if (_SettingsDetailScope.of(context)) return builder(context, null);
+    return HomeRailFrame(
+      selectedTab: HomeTab.me,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final split = TenturaListDetailLayout.fits(constraints);
+          return TenturaListDetailLayout(
+            roomyListPaneWidth: TenturaSpacing.peopleListPaneWidth,
+            list: split
+                ? TenturaListDetailSelection(
+                    selectedId: detail.name,
+                    child: const SettingsListPane(),
+                  )
+                : null,
+            detail: Builder(
+              builder: (context) => builder(
+                context,
+                split && !nested
+                    ? null
+                    : AutoLeadingWithFallback(fallbackPath: fallbackPath),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// A value the next Settings list can show in its first frame.
+class _Loaded<T> {
+  _Loaded(this._source) {
+    unawaited(
+      _source.then<void>((value) {
+        _future = SynchronousFuture(value);
+      }, onError: (Object _) {}),
+    );
+  }
+
+  final Future<T> _source;
+  late Future<T> _future = _source;
+
+  Future<T> get future => _future;
+}
+
+/// What one visit to Settings has loaded. Each page opened beside the list is
+/// a route with its own [SettingsListPane]; sharing this keeps the rows, the
+/// switches and the scroll position still while the person switches pages.
+class _SettingsVisit {
+  static _SettingsVisit? _current;
+
+  static _SettingsVisit enter() => (_current ??= _SettingsVisit()).._panes += 1;
+
+  void leave() {
+    if (--_panes > 0) return;
+    _current = null;
+    unawaited(noisyWall.close());
+  }
+
+  int _panes = 0;
+
+  final bucket = PageStorageBucket();
+  bool debugRevealed = false;
+
+  late final noisyWall = () {
+    final cubit = NoisyWallCubit();
+    unawaited(cubit.fetch());
+    return cubit;
+  }();
+
+  late final seed = _Loaded(
+    GetIt.I<SettingsCubit>().tryGetCurrentAccountSeed(),
+  );
+
+  late final grants =
+      GetIt.I<SettingsCubit>().state.assistantConnectionHintDismissed
+      ? null
+      : switch (GetIt.I.maybeGet<CredentialsCase>()) {
+          final credentials? => _Loaded(credentials.fetchAgentGrants()),
+          null => null,
+        };
+
+  _Loaded<bool>? _maps;
+
+  Future<bool> maps(GeoRepository geo) =>
+      (_maps ??= _Loaded(geo.mapsAndLocationEnabled())).future;
+
+  Future<void> setMaps(GeoRepository geo, bool enabled) {
+    final saving = geo.setMapsAndLocationEnabled(enabled).then((_) => enabled);
+    _maps = _Loaded(saving);
+    return saving;
+  }
+}
+
+/// The Settings list with its app bar: the whole page on a narrow window, the
+/// left pane beside an open page on a wide one.
+class SettingsListPane extends StatefulWidget {
+  const SettingsListPane({this.peopleTagsEnabled, super.key});
+
+  final bool? peopleTagsEnabled;
+
+  @override
+  State<SettingsListPane> createState() => _SettingsListPaneState();
+}
+
+class _SettingsListPaneState extends State<SettingsListPane> {
+  final _session = _SettingsVisit.enter();
+
+  @override
+  void dispose() {
+    _session.leave();
+    super.dispose();
   }
 
   Future<void> _setMapsChoice(GeoRepository geo, bool enabled) async {
-    final saving = geo.setMapsAndLocationEnabled(enabled).then((_) => enabled);
+    late final Future<void> saving;
     setState(() {
-      _mapsChoice = saving;
+      saving = _session.setMaps(geo, enabled);
     });
     await saving;
+  }
+
+  /// Leaves Settings together with the page open beside the list.
+  void _leave() {
+    final router = context.router;
+    bool isSettings(String? name) =>
+        name == SettingsRoute.name || SettingsDetail.ofRoute(name) != null;
+    if (router.stackData.every((data) => isSettings(data.name))) {
+      unawaited(router.navigatePath(kPathProfile));
+    } else {
+      router.popUntil((r) => r.isFirst || !isSettings(r.settings.name));
+    }
   }
 
   Future<void> _confirmResetLocal(BuildContext context) async {
@@ -94,21 +291,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final cubit = GetIt.I<SettingsCubit>();
-    final authCubit = GetIt.I<AuthCubit>();
     final l10n = L10n.of(context)!;
-    final tt = context.tt;
-    final visibleVersion = cubit.state.visibleVersion;
-    final geo = GetIt.I.maybeGet<GeoRepository>();
-    return HomeRailFrame(
-      selectedTab: HomeTab.me,
+    final split = TenturaListDetailSelection.of(context) != null;
+    return PageStorage(
+      bucket: _session.bucket,
       child: Scaffold(
         appBar: TenturaTopBar.of(
           context,
-          leading: const AutoLeadingWithFallback(fallbackPath: kPathProfile),
+          leading: AutoLeadingWithFallback(
+            fallbackPath: kPathProfile,
+            onPressed: split ? _leave : null,
+          ),
           title: Text(l10n.labelSettings),
           progress: BlocSelector<AuthCubit, AuthState, bool>(
-            bloc: authCubit,
+            bloc: GetIt.I<AuthCubit>(),
             selector: (state) => state.isLoading,
             builder: TenturaTopBar.loadingBar,
           ),
@@ -116,65 +312,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
         body: SafeArea(
           child: TenturaContentColumn(
             child: SingleChildScrollView(
-              padding: EdgeInsets.all(tt.screenHPadding),
+              key: const PageStorageKey('settings-list'),
+              padding: EdgeInsets.all(context.tt.screenHPadding),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: tt.sectionGap,
                 children: [
-                  _LabelledControl(
-                    label: l10n.labelLanguage,
-                    child: const LanguageSwitchButton(),
-                  ),
-                  _LabelledControl(
-                    label: l10n.labelTheme,
-                    child: const ThemeSwitchButton(),
-                  ),
-                  if (geo != null)
-                    FutureBuilder<bool>(
-                      future: _mapsChoice ??= geo.mapsAndLocationEnabled(),
-                      builder: (context, snapshot) {
-                        final enabled = snapshot.data;
-                        if (enabled == null) return const SizedBox.shrink();
-                        final saving =
-                            snapshot.connectionState != ConnectionState.done;
-                        void change(bool value) =>
-                            unawaited(_setMapsChoice(geo, value));
-                        return Semantics(
-                          identifier: 'privacy-maps-and-location',
-                          child: TenturaMenuTile(
-                            icon: Icons.location_on_outlined,
-                            title: l10n.settingsMapsChoice,
-                            opensPage: false,
-                            onTap: saving ? null : () => change(!enabled),
-                            trailing: Switch(
-                              value: enabled,
-                              onChanged: saving ? null : change,
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  _SettingsCommandList(
-                    l10n: l10n,
-                    authCubit: authCubit,
-                    settingsCubit: cubit,
-                    isDebugRevealed: _isDebugRevealed,
-                    peopleTagsEnabled:
-                        widget.peopleTagsEnabled ?? kPeopleTagsEnabled,
-                    onConfirmResetLocal: () => _confirmResetLocal(context),
-                    assistantGrants: _assistantGrants,
-                  ),
-                  if (visibleVersion != null && visibleVersion.isNotEmpty)
-                    Center(
-                      child: GestureDetector(
-                        onLongPress: () =>
-                            setState(() => _isDebugRevealed = true),
-                        child: TenturaMetaText(
-                          visibleVersion,
-                          maxLines: 2,
-                        ),
-                      ),
-                    ),
+                  _general(context),
+                  _account(context),
+                  _app(context),
+                  _danger(context),
+                  _version(context),
                 ],
               ),
             ),
@@ -183,205 +330,237 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
     );
   }
-}
 
-class _SettingsCommandList extends StatelessWidget {
-  const _SettingsCommandList({
-    required this.l10n,
-    required this.authCubit,
-    required this.settingsCubit,
-    required this.isDebugRevealed,
-    required this.peopleTagsEnabled,
-    required this.onConfirmResetLocal,
-    required this.assistantGrants,
-  });
-
-  final L10n l10n;
-  final AuthCubit authCubit;
-  final SettingsCubit settingsCubit;
-  final bool isDebugRevealed;
-  final bool peopleTagsEnabled;
-  final VoidCallback onConfirmResetLocal;
-  final Future<List<AgentGrant>>? assistantGrants;
-
-  @override
-  Widget build(BuildContext context) {
-    final tt = context.tt;
-    return BlocSelector<AuthCubit, AuthState, bool>(
-      bloc: authCubit,
-      selector: (state) => state.isLoading,
-      builder: (context, isLoading) {
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: tt.sectionGap,
-          children: [
-            FutureBuilder<String?>(
-              future: settingsCubit.tryGetCurrentAccountSeed(),
-              builder: (context, snapshot) {
-                final seed = snapshot.data;
-                return BlocSelector<SettingsCubit, SettingsState, bool>(
-                  bloc: settingsCubit,
-                  selector: (state) => state.assistantConnectionHintDismissed,
-                  builder: (context, dismissed) => FutureBuilder(
-                    future: assistantGrants,
-                    builder: (context, grants) => TenturaMenuGroup(
-                      title: l10n.settingsSectionAccount,
-                      children: [
-                        if (seed != null && seed.isNotEmpty)
-                          TenturaMenuTile(
-                            icon: Icons.remove_red_eye_outlined,
-                            title: l10n.showSeed,
-                            onTap: () async {
-                              if (context.mounted) {
-                                await ShowSeedDialog.show(context, seed: seed);
-                              }
-                            },
-                          ),
-                        TenturaMenuTile(
-                          icon: Icons.key_outlined,
-                          title: l10n.signInsAndAccess,
-                          onTap: () => context.router.push(CredentialsRoute()),
-                        ),
-                        if (!dismissed && grants.hasData)
-                          TenturaNotice.bar(
-                            message: l10n.assistantConnectionHint,
-                            actionLabel: l10n.buttonDismiss,
-                            onAction: () => unawaited(
-                              settingsCubit.dismissAssistantConnectionHint(),
-                            ),
-                          ),
-                        TenturaMenuTile(
-                          icon: Icons.group_add_outlined,
-                          title: l10n.assistantOnboardingTitle,
-                          onTap: () =>
-                              unawaited(showAssistantOnboardingSheet(context)),
-                        ),
-                        TenturaMenuTile(
-                          icon: Icons.notifications_outlined,
-                          title: l10n.notificationSettings,
-                          onTap: () => context.router.push(
-                            const NotificationSettingsRoute(),
-                          ),
-                        ),
-                        TenturaMenuTile(
-                          icon: Icons.alt_route_outlined,
-                          title: l10n.settingsRoutingMute,
-                          onTap: () =>
-                              context.router.push(const RoutingMuteRoute()),
-                        ),
-                        if (peopleTagsEnabled)
-                          TenturaMenuTile(
-                            key: const Key('settings.people_tags'),
-                            icon: Icons.sell_outlined,
-                            title: l10n.peopleTagsScreenTitle,
-                            onTap: () =>
-                                context.router.push(const PeopleTagsRoute()),
-                          ),
-                        const NoisyWallTile(),
-                        EmailDiscoverabilityControl(l10n: l10n),
-                      ],
-                    ),
-                  ),
-                );
-              },
-            ),
-            TenturaMenuGroup(
-              title: l10n.settingsSectionApp,
-              children: [
-                TenturaMenuTile(
-                  icon: Icons.help_outline,
-                  title: l10n.orientationReopen,
-                  onTap: () => showHowTenturaWorksSheet(context),
-                ),
-                if (!kIsWeb)
-                  TenturaMenuTile(
-                    icon: Icons.reset_tv,
-                    title: l10n.showIntroAgain,
-                    opensPage: false,
-                    onTap: () => settingsCubit.setIntroEnabled(true),
-                  ),
-                TenturaMenuTile(
-                  icon: Icons.privacy_tip_outlined,
-                  title: l10n.settingsPrivacyPolicy,
-                  onTap: () => GetIt.I<PlatformRepositoryPort>().launchUserLink(
-                    serverAbsoluteUri(kPathPrivacyPolicy),
-                  ),
-                ),
-                TenturaMenuTile(
-                  icon: Icons.description_outlined,
-                  title: l10n.settingsAiAssistantTerms,
-                  onTap: () => GetIt.I<PlatformRepositoryPort>().launchUserLink(
-                    serverAbsoluteUri(kPathAiAssistantTerms),
-                  ),
-                ),
-                const ResetCountersButton(),
-                if (isDebugRevealed)
-                  TenturaMenuTile(
-                    icon: Icons.bug_report_outlined,
-                    title: l10n.settingsDebug,
-                    onTap: () =>
-                        context.router.push(const DebugSettingsRoute()),
-                  ),
-              ],
-            ),
-            TenturaMenuGroup(
-              title: l10n.settingsSectionDanger,
-              children: [
-                TenturaMenuTile(
-                  icon: Icons.delete_forever_outlined,
-                  title: l10n.authRecoveryResetLocalTitle,
-                  destructive: true,
-                  onTap: isLoading ? null : onConfirmResetLocal,
-                ),
-                TenturaMenuTile(
-                  icon: Icons.person_off_outlined,
-                  title: l10n.settingsRequestProfileDeletion,
-                  destructive: true,
-                  onTap: isLoading
+  Widget _general(BuildContext context) {
+    final l10n = L10n.of(context)!;
+    final geo = GetIt.I.maybeGet<GeoRepository>();
+    return TenturaMenuGroup(
+      children: [
+        const LanguageSwitchButton(),
+        const ThemeSwitchButton(),
+        if (geo != null)
+          FutureBuilder<bool>(
+            future: _session.maps(geo),
+            builder: (context, snapshot) {
+              if (snapshot.hasError) return const SizedBox.shrink();
+              final enabled = snapshot.data;
+              final saving = snapshot.connectionState != ConnectionState.done;
+              void change(bool value) => unawaited(_setMapsChoice(geo, value));
+              return Semantics(
+                identifier: 'privacy-maps-and-location',
+                child: TenturaMenuTile(
+                  icon: Icons.location_on_outlined,
+                  title: l10n.settingsMapsChoice,
+                  opensPage: false,
+                  enabled: enabled == null ? true : null,
+                  onTap: saving || enabled == null
                       ? null
-                      : () async {
-                          final confirmed = await TenturaConfirmDialog.show(
-                            context: context,
-                            title: l10n.confirmProfileRemoval,
-                            content: l10n.profileRemovalHint,
-                            useRootNavigator: true,
-                            confirmLabel: l10n.buttonDelete,
-                            cancelLabel: l10n.buttonCancel,
-                            destructive: true,
-                          );
-                          if (confirmed != true || !context.mounted) return;
-                          final profileId =
-                              GetIt.I<ProfileCubit>().state.profile.id;
-                          GetIt.I<ScreenCubit>().showAccountDeletionRequest(
-                            profileId,
-                          );
-                        },
+                      : () => change(!enabled),
+                  trailing: TenturaMenuSwitch(
+                    value: enabled,
+                    onChanged: saving ? null : change,
+                  ),
                 ),
+              );
+            },
+          ),
+      ],
+    );
+  }
+
+  Widget _account(BuildContext context) {
+    final l10n = L10n.of(context)!;
+    final selection = TenturaListDetailSelection.of(context);
+    final settingsCubit = GetIt.I<SettingsCubit>();
+    return FutureBuilder<String?>(
+      future: _session.seed.future,
+      builder: (context, snapshot) {
+        final seed = snapshot.data;
+        return BlocSelector<SettingsCubit, SettingsState, bool>(
+          bloc: settingsCubit,
+          selector: (state) => state.assistantConnectionHintDismissed,
+          builder: (context, dismissed) => FutureBuilder(
+            future: _session.grants?.future,
+            builder: (context, grants) => TenturaMenuGroup(
+              title: l10n.settingsSectionAccount,
+              children: [
+                TenturaAnimatedHeight(
+                  child: seed == null || seed.isEmpty
+                      ? const SizedBox.shrink()
+                      : TenturaMenuTile(
+                          icon: Icons.remove_red_eye_outlined,
+                          title: l10n.showSeed,
+                          onTap: () async {
+                            if (context.mounted) {
+                              await ShowSeedDialog.show(context, seed: seed);
+                            }
+                          },
+                        ),
+                ),
+                TenturaMenuTile(
+                  icon: Icons.key_outlined,
+                  title: l10n.signInsAndAccess,
+                  selected: selection == SettingsDetail.signIns.name,
+                  onTap: () => openSettingsDetail(context, CredentialsRoute()),
+                ),
+                TenturaAnimatedHeight(
+                  child: dismissed || !grants.hasData
+                      ? const SizedBox.shrink()
+                      : TenturaNotice.bar(
+                          message: l10n.assistantConnectionHint,
+                          actionLabel: l10n.buttonDismiss,
+                          onAction: () => unawaited(
+                            settingsCubit.dismissAssistantConnectionHint(),
+                          ),
+                        ),
+                ),
+                TenturaMenuTile(
+                  icon: Icons.group_add_outlined,
+                  title: l10n.assistantOnboardingTitle,
+                  selected: selection == SettingsDetail.inviteNetwork.name,
+                  onTap: () => selection == null
+                      ? unawaited(showAssistantOnboardingSheet(context))
+                      : openSettingsDetail(
+                          context,
+                          const AssistantOnboardingRoute(),
+                        ),
+                ),
+                TenturaMenuTile(
+                  icon: Icons.notifications_outlined,
+                  title: l10n.notificationSettings,
+                  selected: selection == SettingsDetail.notifications.name,
+                  onTap: () => openSettingsDetail(
+                    context,
+                    const NotificationSettingsRoute(),
+                  ),
+                ),
+                TenturaMenuTile(
+                  icon: Icons.alt_route_outlined,
+                  title: l10n.settingsRoutingMute,
+                  selected: selection == SettingsDetail.routingMute.name,
+                  onTap: () =>
+                      openSettingsDetail(context, const RoutingMuteRoute()),
+                ),
+                if (widget.peopleTagsEnabled ?? kPeopleTagsEnabled)
+                  TenturaMenuTile(
+                    key: const Key('settings.people_tags'),
+                    icon: Icons.sell_outlined,
+                    title: l10n.peopleTagsScreenTitle,
+                    selected: selection == SettingsDetail.peopleTags.name,
+                    onTap: () =>
+                        openSettingsDetail(context, const PeopleTagsRoute()),
+                  ),
+                NoisyWallTile(cubit: _session.noisyWall),
+                EmailDiscoverabilityControl(l10n: l10n),
               ],
             ),
-          ],
+          ),
         );
       },
     );
   }
-}
 
-/// A segmented setting under its own section label, both on the card edge.
-class _LabelledControl extends StatelessWidget {
-  const _LabelledControl({required this.label, required this.child});
-
-  final String label;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
+  Widget _app(BuildContext context) {
+    final l10n = L10n.of(context)!;
+    final selection = TenturaListDetailSelection.of(context);
+    final settingsCubit = GetIt.I<SettingsCubit>();
+    return TenturaMenuGroup(
+      title: l10n.settingsSectionApp,
       children: [
-        TenturaSectionHeader(label: label),
-        child,
+        TenturaMenuTile(
+          icon: Icons.help_outline,
+          title: l10n.orientationReopen,
+          onTap: () => showHowTenturaWorksSheet(context),
+        ),
+        if (!kIsWeb)
+          TenturaMenuTile(
+            icon: Icons.reset_tv,
+            title: l10n.showIntroAgain,
+            opensPage: false,
+            onTap: () => settingsCubit.setIntroEnabled(true),
+          ),
+        TenturaMenuTile(
+          icon: Icons.privacy_tip_outlined,
+          title: l10n.settingsPrivacyPolicy,
+          onTap: () => GetIt.I<PlatformRepositoryPort>().launchUserLink(
+            serverAbsoluteUri(kPathPrivacyPolicy),
+          ),
+        ),
+        TenturaMenuTile(
+          icon: Icons.description_outlined,
+          title: l10n.settingsAiAssistantTerms,
+          onTap: () => GetIt.I<PlatformRepositoryPort>().launchUserLink(
+            serverAbsoluteUri(kPathAiAssistantTerms),
+          ),
+        ),
+        const ResetCountersButton(),
+        if (_session.debugRevealed || selection == SettingsDetail.debug.name)
+          TenturaMenuTile(
+            icon: Icons.bug_report_outlined,
+            title: l10n.settingsDebug,
+            selected: selection == SettingsDetail.debug.name,
+            onTap: () =>
+                openSettingsDetail(context, const DebugSettingsRoute()),
+          ),
       ],
+    );
+  }
+
+  Widget _danger(BuildContext context) {
+    final l10n = L10n.of(context)!;
+    return BlocSelector<AuthCubit, AuthState, bool>(
+      bloc: GetIt.I<AuthCubit>(),
+      selector: (state) => state.isLoading,
+      builder: (context, isLoading) => TenturaMenuGroup(
+        title: l10n.settingsSectionDanger,
+        children: [
+          TenturaMenuTile(
+            icon: Icons.delete_forever_outlined,
+            title: l10n.authRecoveryResetLocalTitle,
+            destructive: true,
+            onTap: isLoading
+                ? null
+                : () => unawaited(_confirmResetLocal(context)),
+          ),
+          TenturaMenuTile(
+            icon: Icons.person_off_outlined,
+            title: l10n.settingsRequestProfileDeletion,
+            destructive: true,
+            onTap: isLoading
+                ? null
+                : () async {
+                    final confirmed = await TenturaConfirmDialog.show(
+                      context: context,
+                      title: l10n.confirmProfileRemoval,
+                      content: l10n.profileRemovalHint,
+                      useRootNavigator: true,
+                      confirmLabel: l10n.buttonDelete,
+                      cancelLabel: l10n.buttonCancel,
+                      destructive: true,
+                    );
+                    if (confirmed != true || !context.mounted) return;
+                    final profileId = GetIt.I<ProfileCubit>().state.profile.id;
+                    GetIt.I<ScreenCubit>().showAccountDeletionRequest(
+                      profileId,
+                    );
+                  },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _version(BuildContext context) {
+    final version = GetIt.I<SettingsCubit>().state.visibleVersion;
+    if (version == null || version.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: EdgeInsets.only(top: context.tt.sectionGap),
+      child: Center(
+        child: GestureDetector(
+          onLongPress: () => setState(() => _session.debugRevealed = true),
+          child: TenturaMetaText(version, maxLines: 2),
+        ),
+      ),
     );
   }
 }

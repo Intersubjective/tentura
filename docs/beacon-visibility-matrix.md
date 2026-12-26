@@ -104,7 +104,7 @@ Three request-related lists appear on another user's profile (P):
 
 | Surface | What it shows | List query |
 |---------|--------------|-----------|
-| **Requests I'm involved in** | Requests **authored by P** that were ever **forwarded to you** | `beacon_forward_edge` filter — nested beacon gated by `can_read_content` |
+| **Requests from this person** | Requests **authored by P** that were ever **forwarded to you** | `beacon_forward_edge` filter — nested beacon gated by `can_read_content` |
 | **Shared › Forwarded** | Requests **you forwarded to P** | `beacon_forward_edge(sender = me, recipient = P)` — edge always visible; nested beacon data gated by `can_read_content` |
 | **Shared › Co-help offered** | Requests where **both you and P** have active help offers | `beacon` filtered by both `help_offers(user_id = me)` AND `help_offers(user_id = P)` — again gated |
 
@@ -116,7 +116,7 @@ The three profile surfaces + "open detail" + "can forward" for each relationship
 
 "Beacon author" below may differ from profile owner P. Read rules are relative to the **beacon's author**, not P.
 
-| Viewer's relationship | Requests I'm involved in (P-authored) | Shared › Forwarded | Shared › Co-help | Open detail (read content) | Can forward beacon |
+| Viewer's relationship | Requests from this person (P-authored) | Shared › Forwarded | Shared › Co-help | Open detail (read content) | Can forward beacon |
 |----------------------|:-------------------------------------:|:------------------:|:----------------:|:---------------------------:|:-----------------:|
 | **Author of the beacon** | If forwarded to you | If you forwarded to P | If both offered | ✅ | ✅ open-family only |
 | **Trust-visible peer of author** | Only if forwarded to you | If you forwarded to P | If both offered | ✅ for qualifying discoverable Requests | ✅ for qualifying discoverable Requests, subject to forwarding rules |
@@ -168,7 +168,7 @@ The co-participant bond also makes people reachable. Blocks override all reach p
 | Situation | Profile UI suggests… | Reality |
 |-----------|---------------------|---------|
 | You forwarded to P, later lost read access | Forwarded card still shows | Tapping → **Beacon unavailable** (sender ≠ reader) |
-| Trust-visible with P, no forward/help path | Might expect to browse P's Requests | **Requests I'm involved in** only lists forwards to you. Discovery separately grants read access to qualifying Requests. |
+| Trust-visible with P, no forward/help path | Might expect to browse P's Requests | **Requests from this person** only lists forwards to you. Discovery separately grants read access to qualifying Requests. |
 | Bond-only connection, no involvement with author | May be reachable in the forward picker | The bond never grants discovery. Another content-read path is required. |
 | Friends tab `coInvolvedBeaconsCount` | "N shared beacons" badge | Uses involvement SQL without `can_read_content` — may over-count vs actually openable beacons |
 

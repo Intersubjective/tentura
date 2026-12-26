@@ -348,9 +348,13 @@ class _PhantomContextPanelState extends State<PhantomContextPanel>
       ?widget.ties,
       PersonNotesBlock(subject: PhantomNoteSubject(person.id)),
       SizedBox(height: tt.sectionGap),
-      OutlinedButton(
-        onPressed: _busy ? null : () => _run(entry, () => _rename(person)),
-        child: Text(l10n.renameContactMenuItem),
+      TenturaActionGroup(
+        children: [
+          OutlinedButton(
+            onPressed: _busy ? null : () => _run(entry, () => _rename(person)),
+            child: Text(l10n.renameContactMenuItem),
+          ),
+        ],
       ),
       Row(
         children: [
@@ -363,45 +367,49 @@ class _PhantomContextPanelState extends State<PhantomContextPanel>
           ),
         ],
       ),
-      if (entry.onSuggestTie != null)
-        OutlinedButton(
-          onPressed: _busy ? null : entry.onSuggestTie,
-          child: Text(l10n.suggestedTieAction),
-        ),
-      OutlinedButton(
-        onPressed: _busy
-            ? null
-            : () => _run(entry, () => _copy(person.id, rotate: false)),
-        child: Text(l10n.personCreateCopyInvite),
-      ),
-      OutlinedButton(
-        onPressed: _busy || person.inviteState != PhantomInviteState.live
-            ? null
-            : () => _run(entry, () => _copy(person.id, rotate: true)),
-        child: Text(l10n.personPanelNewLink),
-      ),
-      if (PhantomActions.hasForwardableRequestSource)
-        OutlinedButton(
-          onPressed: _busy
-              ? null
-              : () => _run(entry, () => _attachRequest(entry)),
-          child: Text(l10n.personAttachRequest),
-        ),
-      TextButton(
-        onPressed: _busy ? null : () => _run(entry, () => _link(entry)),
-        child: Text(l10n.personPanelLinkExisting),
-      ),
-      if (widget.onUnlink case final onUnlink?)
-        TextButton(
-          onPressed: _busy ? null : onUnlink,
-          child: Text(l10n.personLinkUnlink),
-        ),
-      TextButton(
-        onPressed: _busy ? null : () => _run(entry, () => _remove(person)),
-        style: TextButton.styleFrom(
-          foregroundColor: theme.colorScheme.error,
-        ),
-        child: Text(l10n.personPanelRemove),
+      TenturaActionGroup(
+        children: [
+          if (entry.onSuggestTie != null)
+            OutlinedButton(
+              onPressed: _busy ? null : entry.onSuggestTie,
+              child: Text(l10n.suggestedTieAction),
+            ),
+          OutlinedButton(
+            onPressed: _busy
+                ? null
+                : () => _run(entry, () => _copy(person.id, rotate: false)),
+            child: Text(l10n.personCreateCopyInvite),
+          ),
+          OutlinedButton(
+            onPressed: _busy || person.inviteState != PhantomInviteState.live
+                ? null
+                : () => _run(entry, () => _copy(person.id, rotate: true)),
+            child: Text(l10n.personPanelNewLink),
+          ),
+          if (PhantomActions.hasForwardableRequestSource)
+            OutlinedButton(
+              onPressed: _busy
+                  ? null
+                  : () => _run(entry, () => _attachRequest(entry)),
+              child: Text(l10n.personAttachRequest),
+            ),
+          TextButton(
+            onPressed: _busy ? null : () => _run(entry, () => _link(entry)),
+            child: Text(l10n.personPanelLinkExisting),
+          ),
+          if (widget.onUnlink case final onUnlink?)
+            TextButton(
+              onPressed: _busy ? null : onUnlink,
+              child: Text(l10n.personLinkUnlink),
+            ),
+          TextButton(
+            onPressed: _busy ? null : () => _run(entry, () => _remove(person)),
+            style: TextButton.styleFrom(
+              foregroundColor: theme.colorScheme.error,
+            ),
+            child: Text(l10n.personPanelRemove),
+          ),
+        ],
       ),
     ];
   }

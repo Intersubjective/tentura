@@ -45,7 +45,7 @@ class TenturaSupportingPaneLayout extends StatelessWidget {
         if (_independent && tenturaSupportingPanesFit(tt, width)) {
           return _independentPanes(tt);
         }
-        final split = !_independent && _sharedPanesFit(context, width);
+        final split = !_independent && tenturaSharedPanesFit(context, width);
         final maxWidth = tt.contentMaxWidth ?? width;
         final scroll = CustomScrollView(
           key: primaryKey,
@@ -153,9 +153,12 @@ double tenturaFormPaneWidth(TenturaTokens tt, double width) =>
           TenturaSpacing.formPaneMaxWidth,
         );
 
-// Measure the available pane before applying the content cap. Large text
-// needs more room for both columns, even on an expanded window.
-bool _sharedPanesFit(BuildContext context, double width) {
+/// Whether the default [TenturaSupportingPaneLayout] splits at [width], for a
+/// page whose supporting content moves between the primary slivers.
+///
+/// Measure the available pane before applying the content cap. Large text
+/// needs more room for both columns, even on an expanded window.
+bool tenturaSharedPanesFit(BuildContext context, double width) {
   final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
   return width >=
       (TenturaSpacing.sharedSupportingMinWidth * 3 + context.tt.sectionGap) *
@@ -230,7 +233,7 @@ class _TenturaSupportingPaneScopeState
       final width = constraints.maxWidth;
       final split = widget.splitContentMaxWidth == null
           ? tenturaSupportingPanesFit(context.tt, width)
-          : _sharedPanesFit(context, width);
+          : tenturaSharedPanesFit(context, width);
       if (theme == null || !split) return widget.builder(context);
       return Theme(
         data: theme,

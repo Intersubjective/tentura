@@ -36,6 +36,7 @@ void main() {
         final local = _catalog(language);
         final title = localizedOnboardingTitle(en, local);
         if (language == 'ru') expect(title, isNot(onboardingTitleEn));
+        await scrollToHomeOffer(tester, title);
         expect(find.text(title, findRichText: true), findsOneWidget);
         final explanation = localizedOnboardingExplanation(
           en,
@@ -57,6 +58,7 @@ void main() {
   ) async {
     await _register(tester, app);
     final title = find.text(onboardingTitleEn, findRichText: true);
+    await scrollToHomeOffer(tester, onboardingTitleEn);
     expect(title, findsOneWidget);
     expect(await _deviceDismissed(tester), isFalse);
     await tapAccessControl(tester, onboardingLater());
@@ -76,10 +78,12 @@ void main() {
       'the banner close control, when offered, also stores dismissal ($language)',
       (tester, app) async {
         await _register(tester, app, locale: locale);
-        final title = find.text(
-          localizedOnboardingTitle(_catalog('en'), _catalog(language)),
-          findRichText: true,
+        final copy = localizedOnboardingTitle(
+          _catalog('en'),
+          _catalog(language),
         );
+        final title = find.text(copy, findRichText: true);
+        await scrollToHomeOffer(tester, copy);
         expect(title, findsOneWidget);
         final close = onboardingClose(ru: language == 'ru').hitTestable();
         // Later alone is also a valid skippable banner. When a close control
@@ -100,6 +104,7 @@ void main() {
     app,
   ) async {
     await _register(tester, app);
+    await scrollToHomeOffer(tester, onboardingTitleEn);
     expect(find.text(onboardingTitleEn, findRichText: true), findsOneWidget);
     expect(await _deviceDismissed(tester), isFalse);
     await tapAccessControl(tester, onboardingLater());
@@ -155,7 +160,7 @@ void main() {
     );
   });
 
-  group('Requests filter sheet with the network offer', () {
+  group('Requests filter sheet of a new account', () {
     for (final phone in [smallRequestsPhone, kPhoneSurface]) {
       accessWidgetTest(
         'keeps all choices reachable and applies sort and scope at '
@@ -276,7 +281,6 @@ Future<MyWorkCubit> _registerForRequests(
     ),
   ];
   await _register(tester, app, locale: const Locale('ru'));
-  expectRequestsWithNetworkOffer(tester, phone);
   final requests = tester
       .element(find.byType(MyWorkScreen))
       .read<MyWorkCubit>();
@@ -292,6 +296,7 @@ Future<MyWorkCubit> _registerForRequests(
   await settleAccessScreen(tester);
   expect(requests.state.loadError, isNull);
   expect(requests.state.firstLoadDone, isTrue);
+  expectRequestsHome(tester, phone, offered: false);
   return requests;
 }
 

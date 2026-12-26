@@ -575,6 +575,8 @@ void main() {
       expect(_inSheet(find.text(_keyFact)), findsOneWidget);
       expect(_inSheet(find.text(_glovesFact)), findsOneWidget);
 
+      await tester.ensureVisible(_inSheet(find.text(_keyFact)));
+      await tester.pump();
       await tester.tap(_inSheet(find.text(_keyFact)));
       await _settle(tester);
 

@@ -1,21 +1,22 @@
 import 'dart:async';
 
-import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 import 'package:get_it/get_it.dart';
 
 import 'package:tentura/app/di/phantom_actions.dart';
+import 'package:tentura/app/router/root_router.dart';
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
-import 'package:tentura/ui/widget/auto_leading_with_fallback.dart';
 import 'package:tentura/features/people_tags/domain/entity/people_tags_entities.dart';
 import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
 import 'package:tentura/features/phantoms/domain/entity/phantom.dart';
 import 'package:tentura/features/phantoms/ui/widget/phantom_context_sheet.dart';
 import 'package:tentura/features/phantoms/ui/widget/phantom_field_builder.dart';
 import 'package:tentura/features/phantoms/ui/widget/private_person_avatar.dart';
+import 'package:tentura/features/settings/ui/screen/settings_screen.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
+import 'package:tentura/ui/widget/screen_load_error_panel.dart';
 
 import '../widget/add_people_sheet.dart';
 import '../widget/people_tag_person_row.dart';
@@ -42,12 +43,13 @@ class _PeopleTagScreenState extends State<PeopleTagScreen> {
   final _profiles = PeopleTagProfiles();
 
   late final StreamSubscription<void> _subscription;
+  Object? _loadError;
 
   @override
   void initState() {
     super.initState();
     _subscription = _peopleTags.changes.listen((_) => _loadProfiles());
-    unawaited(_run(_peopleTags.load));
+    unawaited(_load());
     _loadProfiles();
   }
 
@@ -55,6 +57,57 @@ class _PeopleTagScreenState extends State<PeopleTagScreen> {
   void dispose() {
     unawaited(_subscription.cancel());
     super.dispose();
+  }
+
+  Future<void> _load() async {
+    try {
+      await _peopleTags.load();
+    } catch (error, stack) {
+      _peopleTags.logger.warning('people tag load failed', error, stack);
+      if (!mounted) return;
+      if (_peopleTags.hasLoaded) {
+        showSnackBar(
+          context,
+          isError: true,
+          text: error.toString(),
+          error: error,
+          stackTrace: stack,
+        );
+      } else {
+        setState(() => _loadError = error);
+      }
+    }
+  }
+
+  void _retry() {
+    setState(() => _loadError = null);
+    unawaited(_load());
+  }
+
+  void _addPeople() => unawaited(
+    _run(() => showAddPeopleSheet(context, tagId: widget.tagId)),
+  );
+
+  /// Shown while there is no tag to list: loading, a failed load, or a tag
+  /// that no longer exists.
+  Widget _withoutTag(L10n l10n) {
+    if (_loadError case final error?) {
+      return ScreenLoadErrorPanel(
+        details: describeScreenLoadError(error: error, l10n: l10n),
+        onRetry: _retry,
+      );
+    }
+    if (!_peopleTags.hasLoaded) {
+      return const Center(child: TenturaCircularProgress());
+    }
+    return TenturaEmptyState(
+      icon: Icons.label_off_outlined,
+      title: l10n.peopleTagNotFoundTitle,
+      body: l10n.peopleTagNotFoundBody,
+      actionLabel: l10n.peopleTagsScreenTitle,
+      onAction: () =>
+          unawaited(context.router.replace(const PeopleTagsRoute())),
+    );
   }
 
   void _loadProfiles() => unawaited(
@@ -128,101 +181,136 @@ class _PeopleTagScreenState extends State<PeopleTagScreen> {
           for (final person in fieldPeople)
             if (person.ownTagIds.contains(widget.tagId)) person,
         ];
-        return Scaffold(
-          appBar: TenturaTopBar.of(
-            context,
-            leading: const AutoLeadingWithFallback(
-              fallbackPath: kPathPeopleTags,
-            ),
-            title: Text(tag?.name ?? ''),
-            actions: [
-              if (tag != null)
-                IconButton(
-                  key: const Key('people-tag-edit'),
-                  tooltip: l10n.peopleTagsEditTitle,
-                  icon: const Icon(Icons.edit_outlined),
-                  onPressed: () => unawaited(_edit(tag)),
-                ),
-            ],
-          ),
-          body: SafeArea(
-            child: TenturaContentColumn(
-              child: ListView(
-                padding: EdgeInsets.all(tt.screenHPadding),
-                children: [
-                  Row(
-                    children: [
-                      if (tag != null)
-                        TagGlyph(glyph: tag.glyph, colorIndex: tag.color),
-                      SizedBox(width: tt.rowGap),
-                      Text(
-                        '${people.length + phantoms.length}',
-                        key: const Key('people-tag-count'),
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                      const Spacer(),
-                      FilledButton.tonal(
-                        key: const Key('people-tag-add-people'),
-                        onPressed: tag == null
-                            ? null
-                            : () => unawaited(
-                                _run(
-                                  () => showAddPeopleSheet(
-                                    context,
-                                    tagId: widget.tagId,
-                                  ),
-                                ),
-                              ),
-                        child: Text(l10n.peopleTagsAddPeople),
-                      ),
-                    ],
+        return SettingsDetailFrame(
+          detail: SettingsDetail.peopleTags,
+          fallbackPath: kPathPeopleTags,
+          nested: true,
+          builder: (context, leading) => Scaffold(
+            appBar: TenturaTopBar.of(
+              context,
+              leading: leading,
+              title: Text(tag?.name ?? ''),
+              actions: [
+                if (tag != null)
+                  IconButton(
+                    key: const Key('people-tag-edit'),
+                    tooltip: l10n.peopleTagsEditTitle,
+                    icon: const Icon(Icons.edit_outlined),
+                    onPressed: () => unawaited(_edit(tag)),
                   ),
-                  SizedBox(height: tt.rowGap),
-                  for (final id in people)
-                    PeopleTagPersonRow(
-                      id: id,
-                      profile: _profiles.of(id),
-                      showInheritedMarker: _peopleTags.isInheritedMember(
-                        widget.tagId,
-                        id,
-                      ),
-                      inheritedSemanticsLabel:
-                          _peopleTags.isInheritedMember(widget.tagId, id)
-                          ? peopleTagsInheritedSemantics(
-                              l10n,
-                              _peopleTags,
-                              _profiles,
-                              widget.tagId,
-                              id,
+              ],
+            ),
+            body: SafeArea(
+              child: TenturaContentColumn(
+                child: tag == null
+                    ? _withoutTag(l10n)
+                    : ListView(
+                        padding: EdgeInsets.all(tt.screenHPadding),
+                        children: [
+                          Wrap(
+                            alignment: WrapAlignment.spaceBetween,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            runSpacing: tt.rowGap,
+                            children: [
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  TagGlyph(
+                                    glyph: tag.glyph,
+                                    colorIndex: tag.color,
+                                  ),
+                                  SizedBox(width: tt.rowGap),
+                                  Text(
+                                    '${people.length + phantoms.length}',
+                                    key: const Key('people-tag-count'),
+                                    style: Theme.of(
+                                      context,
+                                    ).textTheme.titleMedium,
+                                  ),
+                                ],
+                              ),
+                              FilledButton.tonal(
+                                key: const Key('people-tag-add-people'),
+                                onPressed: _addPeople,
+                                child: Text(l10n.peopleTagsAddPeople),
+                              ),
+                            ],
+                          ),
+                          SizedBox(height: tt.rowGap),
+                          if (people.isEmpty && phantoms.isEmpty)
+                            TenturaEmptyState(
+                              inline: true,
+                              icon: Icons.people_outline,
+                              title: l10n.peopleTagEmptyTitle,
+                              body: l10n.peopleTagEmptyBody,
                             )
-                          : null,
-                      trailing: _removeButton(l10n, id, _label(id)),
-                    ),
-                  for (final person in phantoms)
-                    ListTile(
-                      key: Key('people-tag-person-${person.id}'),
-                      leading: PrivatePersonAvatar.phantom(
-                        objectKey: person.privateAvatarObjectKey,
-                        size: tt.avatarSize,
-                        displayName: person.displayName,
-                        emoji: person.emoji,
+                          else
+                            TenturaMenuGroup(
+                              children: [
+                                for (final id in people)
+                                  PeopleTagPersonRow(
+                                    id: id,
+                                    profile: _profiles.of(id),
+                                    showInheritedMarker: _peopleTags
+                                        .isInheritedMember(
+                                          widget.tagId,
+                                          id,
+                                        ),
+                                    inheritedSemanticsLabel:
+                                        _peopleTags.isInheritedMember(
+                                          widget.tagId,
+                                          id,
+                                        )
+                                        ? peopleTagsInheritedSemantics(
+                                            l10n,
+                                            _peopleTags,
+                                            _profiles,
+                                            widget.tagId,
+                                            id,
+                                          )
+                                        : null,
+                                    trailing: _removeButton(
+                                      l10n,
+                                      id,
+                                      _label(id),
+                                    ),
+                                  ),
+                                for (final person in phantoms)
+                                  TenturaListRow(
+                                    key: Key('people-tag-person-${person.id}'),
+                                    inset: TenturaListRowInset.card,
+                                    verticalPadding: tt.iconTextGap,
+                                    leading: PrivatePersonAvatar.phantom(
+                                      objectKey: person.privateAvatarObjectKey,
+                                      size: tt.avatarSize,
+                                      displayName: person.displayName,
+                                      emoji: person.emoji,
+                                    ),
+                                    title: Text(
+                                      person.displayName,
+                                      style: TenturaText.titleSmall(tt.text),
+                                    ),
+                                    subtitle: Text(
+                                      l10n.constellationPhantomStatus,
+                                      style: TenturaText.meta(tt.textMuted),
+                                    ),
+                                    onTap: () => unawaited(
+                                      showPhantomContextSheet(
+                                        context,
+                                        id: person.id,
+                                        displayName: person.displayName,
+                                      ),
+                                    ),
+                                    trailing: _removeButton(
+                                      l10n,
+                                      person.id,
+                                      person.displayName,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                        ],
                       ),
-                      title: Text(person.displayName),
-                      subtitle: Text(l10n.constellationPhantomStatus),
-                      onTap: () => unawaited(
-                        showPhantomContextSheet(
-                          context,
-                          id: person.id,
-                          displayName: person.displayName,
-                        ),
-                      ),
-                      trailing: _removeButton(
-                        l10n,
-                        person.id,
-                        person.displayName,
-                      ),
-                    ),
-                ],
               ),
             ),
           ),

@@ -31,6 +31,7 @@ class TenturaMenuGroup extends StatefulWidget {
   const TenturaMenuGroup({
     required this.children,
     this.title,
+    this.leadingIcons = true,
     super.key,
   });
 
@@ -39,6 +40,10 @@ class TenturaMenuGroup extends StatefulWidget {
 
   /// Usually [TenturaMenuTile]s. Hidden (zero-size) children get no divider.
   final List<Widget> children;
+
+  /// Whether the rows start with an icon. Without one their titles sit on the
+  /// icon keyline, and the dividers follow them.
+  final bool leadingIcons;
 
   @override
   State<TenturaMenuGroup> createState() => _TenturaMenuGroupState();
@@ -94,7 +99,12 @@ class _TenturaMenuGroupState extends State<TenturaMenuGroup> {
         // replace unkeyed rows (and their state).
         SizedBox(
           child: _dividersBefore.contains(index)
-              ? Divider(indent: tt.menuTextStart, height: 1)
+              ? Divider(
+                  indent: widget.leadingIcons
+                      ? tt.menuTextStart
+                      : tt.menuIconStart,
+                  height: 1,
+                )
               : null,
         ),
         SizeChangedLayoutNotifier(
@@ -142,6 +152,7 @@ class TenturaMenuTile extends StatelessWidget {
     this.canRequestFocus = true,
     this.destructive = false,
     this.opensPage = true,
+    this.selected = false,
     this.enabled,
     super.key,
   });
@@ -177,6 +188,9 @@ class TenturaMenuTile extends StatelessWidget {
   /// Whether the row shows a chevron (it opens another page or sheet).
   final bool opensPage;
 
+  /// Marks the row whose page is open beside the list.
+  final bool selected;
+
   /// Defaults to "has [onTap]". Pass `true` for a display row whose action
   /// lives in [trailing], so it is not drawn as disabled.
   final bool? enabled;
@@ -201,6 +215,8 @@ class TenturaMenuTile extends StatelessWidget {
       onTap: canRequestFocus ? action : null,
       mouseCursor: canRequestFocus ? null : MouseCursor.defer,
       enabled: enabled,
+      selected: selected,
+      selectedTileColor: tt.selection,
       minTileHeight: math.max(
         tt.buttonHeight,
         kMinInteractiveDimension + tt.rowGap,
@@ -251,4 +267,29 @@ class TenturaMenuTile extends StatelessWidget {
             child: row,
           );
   }
+}
+
+/// The switch of a [TenturaMenuTile] whose value may still be loading: until
+/// [value] is known the row keeps the room for it and shows no guess.
+class TenturaMenuSwitch extends StatelessWidget {
+  const TenturaMenuSwitch({
+    required this.value,
+    required this.onChanged,
+    super.key,
+  });
+
+  final bool? value;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) => Visibility(
+    visible: value != null,
+    maintainSize: true,
+    maintainAnimation: true,
+    maintainState: true,
+    child: Switch(
+      value: value ?? false,
+      onChanged: value == null ? null : onChanged,
+    ),
+  );
 }

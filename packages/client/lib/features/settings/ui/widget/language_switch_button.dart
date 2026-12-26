@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../bloc/settings_cubit.dart';
-import 'settings_value_segments.dart';
+import 'settings_value_tile.dart';
 
 class LanguageSwitchButton extends StatelessWidget {
   const LanguageSwitchButton({super.key});
@@ -12,34 +12,19 @@ class LanguageSwitchButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
-    return Semantics(
-      label: l10n.labelLanguage,
-      child: BlocSelector<SettingsCubit, SettingsState, String>(
-        bloc: GetIt.I<SettingsCubit>(),
-        selector: (state) => state.localePreference,
-        builder: (_, localePreference) => SettingsValueSegments<String>(
-          selected: <String>{localePreference},
-          segments: [
-            SettingsValueSegment<String>(
-              icon: const Icon(Icons.language_outlined),
-              label: l10n.languageSystem,
-              tooltip: l10n.languageSystem,
-              value: kLocalePreferenceSystem,
-            ),
-            SettingsValueSegment<String>(
-              label: 'EN',
-              tooltip: l10n.english,
-              value: kLocalePreferenceEn,
-            ),
-            SettingsValueSegment<String>(
-              label: 'RU',
-              tooltip: l10n.russian,
-              value: kLocalePreferenceRu,
-            ),
-          ],
-          onSelectionChanged: (selected) =>
-              GetIt.I<SettingsCubit>().setLocalePreference(selected.single),
-        ),
+    return BlocSelector<SettingsCubit, SettingsState, String>(
+      bloc: GetIt.I<SettingsCubit>(),
+      selector: (state) => state.localePreference,
+      builder: (_, localePreference) => SettingsValueTile<String>(
+        icon: Icons.language_outlined,
+        title: l10n.labelLanguage,
+        choices: {
+          kLocalePreferenceSystem: l10n.languageSystem,
+          kLocalePreferenceEn: l10n.english,
+          kLocalePreferenceRu: l10n.russian,
+        },
+        selected: localePreference,
+        onSelected: GetIt.I<SettingsCubit>().setLocalePreference,
       ),
     );
   }

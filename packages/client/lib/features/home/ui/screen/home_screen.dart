@@ -198,9 +198,8 @@ class _HomeShellState extends State<_HomeShell> {
             l10n: widget.l10n,
             useSideNav: widget.useSideNav,
             tabsRouter: tabsRouter,
-            // The tab roots place the banner under their own app bar
-            // ([ShellBannerSlot]); pushed details and the Field, which needs
-            // the whole height of a small phone, have no slot.
+            // The empty states of the tab roots place the banner after their
+            // main action ([ShellBannerSlot]); a tab with content has no slot.
             content: ShellBannerScope(
               banner: (_) => assistantOnboardingBanner(hidden: false),
               child: RepositoryProvider.value(

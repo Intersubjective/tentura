@@ -60,13 +60,15 @@ void main() {
           <WireSent>[],
           (remote) async {
             await _pumpProfilePreview(tester, remote);
-            final header = find.ancestor(
-              of: find.textContaining(
-                RegExp('^${RegExp.escape(label)}\$', caseSensitive: false),
-                findRichText: true,
-              ),
-              matching: find.byType(TenturaSectionHeader),
-            );
+            final header = find
+                .ancestor(
+                  of: find.textContaining(
+                    RegExp('^${RegExp.escape(label)}\$', caseSensitive: false),
+                    findRichText: true,
+                  ),
+                  matching: find.byType(Row),
+                )
+                .first;
             final seeAll = find.descendant(
               of: header,
               matching: find.text(l10n.profileSharedSeeAll),

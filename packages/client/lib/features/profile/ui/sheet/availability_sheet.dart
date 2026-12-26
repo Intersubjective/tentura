@@ -31,6 +31,26 @@ Future<void> showAvailabilitySheet(
   );
 }
 
+enum _PausePreset {
+  tomorrow('availability_preset_tomorrow'),
+  weekend('availability_preset_weekend'),
+  oneWeek('availability_preset_one_week'),
+  oneMonth('availability_preset_one_month'),
+  pickDate('availability_preset_pick_date');
+
+  const _PausePreset(this.key);
+
+  final String key;
+
+  String label(L10n l10n) => switch (this) {
+    tomorrow => l10n.availabilityPresetTomorrow,
+    weekend => l10n.availabilityPresetThisWeekend,
+    oneWeek => l10n.availabilityPresetOneWeek,
+    oneMonth => l10n.availabilityPresetOneMonth,
+    pickDate => l10n.availabilityPresetPickDate,
+  };
+}
+
 /// Sheet body — exposed for widget tests via [showAvailabilitySheet].
 class AvailabilitySheetBody extends StatefulWidget {
   const AvailabilitySheetBody({
@@ -48,6 +68,7 @@ class AvailabilitySheetBody extends StatefulWidget {
 
 class _AvailabilitySheetBodyState extends State<AvailabilitySheetBody> {
   DateTime? _selectedResumeOn;
+  _PausePreset? _selectedPreset;
   bool _localLimitedInFlight = false;
   bool _localPauseInFlight = false;
   bool _localResumeInFlight = false;
@@ -70,8 +91,22 @@ class _AvailabilitySheetBodyState extends State<AvailabilitySheetBody> {
     }
   }
 
-  void _selectPreset(DateTime resumeOn) {
-    setState(() => _selectedResumeOn = resumeOn);
+  void _select(_PausePreset preset) {
+    final resumeOn = switch (preset) {
+      _PausePreset.tomorrow => availabilityTomorrowPreset(_todayUtc),
+      _PausePreset.weekend => availabilityThisWeekendPreset(_todayUtc),
+      _PausePreset.oneWeek => availabilityOneWeekPreset(_todayUtc),
+      _PausePreset.oneMonth => availabilityOneMonthPreset(_todayUtc),
+      _PausePreset.pickDate => null,
+    };
+    if (resumeOn == null) {
+      unawaited(_pickDate());
+      return;
+    }
+    setState(() {
+      _selectedPreset = preset;
+      _selectedResumeOn = resumeOn;
+    });
   }
 
   Future<void> _pickDate() async {
@@ -87,9 +122,10 @@ class _AvailabilitySheetBodyState extends State<AvailabilitySheetBody> {
       lastDate: availabilityPickerLocalDate(maxUtc),
     );
     if (!mounted || picked == null) return;
-    setState(
-      () => _selectedResumeOn = utcCalendarDateFromLocalPicker(picked),
-    );
+    setState(() {
+      _selectedPreset = _PausePreset.pickDate;
+      _selectedResumeOn = utcCalendarDateFromLocalPicker(picked);
+    });
   }
 
   Future<void> _onPausePressed() async {
@@ -151,121 +187,72 @@ class _AvailabilitySheetBodyState extends State<AvailabilitySheetBody> {
             ? null
             : availabilityWhenLabel(l10n, selectedResumeOn, _todayUtc);
 
-        return SafeArea(
-          child: SingleChildScrollView(
-            padding: EdgeInsets.fromLTRB(
-              tt.screenHPadding,
-              tt.rowGap,
-              tt.screenHPadding,
-              tt.sectionGap + MediaQuery.paddingOf(context).bottom,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  l10n.availabilitySheetTitle,
-                  style: textTheme.titleMedium,
-                ),
-                SizedBox(height: tt.sectionGap),
-                SwitchListTile(
-                  key: const Key('availability_limited_switch'),
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(l10n.availabilityLimitedSwitchTitle),
-                  subtitle: Text(l10n.availabilityLimitedSwitchDescription),
-                  value: availability.isLimited,
-                  onChanged: limitedInFlight ? null : _onLimitedChanged,
-                ),
-                SizedBox(height: tt.sectionGap),
-                const TenturaHairlineDivider(),
-                SizedBox(height: tt.sectionGap),
-                Text(
-                  l10n.availabilityPauseSectionTitle,
-                  style: textTheme.titleSmall,
-                ),
-                SizedBox(height: tt.rowGap),
-                Text(
-                  l10n.availabilityPauseSectionDescription,
-                  style: textTheme.bodyMedium,
-                ),
-                SizedBox(height: tt.sectionGap),
-                Wrap(
-                  spacing: tt.rowGap,
-                  runSpacing: tt.rowGap,
-                  children: [
-                    _PresetButton(
-                      key: const Key('availability_preset_tomorrow'),
-                      label: l10n.availabilityPresetTomorrow,
-                      onPressed: pauseInFlight
-                          ? null
-                          : () => _selectPreset(
-                              availabilityTomorrowPreset(_todayUtc),
-                            ),
-                    ),
-                    _PresetButton(
-                      key: const Key('availability_preset_weekend'),
-                      label: l10n.availabilityPresetThisWeekend,
-                      onPressed: pauseInFlight
-                          ? null
-                          : () => _selectPreset(
-                              availabilityThisWeekendPreset(_todayUtc),
-                            ),
-                    ),
-                    _PresetButton(
-                      key: const Key('availability_preset_one_week'),
-                      label: l10n.availabilityPresetOneWeek,
-                      onPressed: pauseInFlight
-                          ? null
-                          : () => _selectPreset(
-                              availabilityOneWeekPreset(_todayUtc),
-                            ),
-                    ),
-                    _PresetButton(
-                      key: const Key('availability_preset_one_month'),
-                      label: l10n.availabilityPresetOneMonth,
-                      onPressed: pauseInFlight
-                          ? null
-                          : () => _selectPreset(
-                              availabilityOneMonthPreset(_todayUtc),
-                            ),
-                    ),
-                    _PresetButton(
-                      key: const Key('availability_preset_pick_date'),
-                      label: l10n.availabilityPresetPickDate,
-                      onPressed: pauseInFlight ? null : _pickDate,
-                    ),
-                  ],
-                ),
-                if (echoWhen != null) ...[
-                  SizedBox(height: tt.sectionGap),
-                  TenturaStatusText(
-                    l10n.availabilityResumeEcho(echoWhen),
-                    maxLines: null,
-                  ),
-                ],
-                SizedBox(height: tt.sectionGap),
+        return TenturaSheetBody.form(
+          header: TenturaSheetHeader(title: l10n.availabilitySheetTitle),
+          footer: TenturaSheetActions(
+            cancelLabel: l10n.buttonCancel,
+            onCancel: () => Navigator.of(context).maybePop(),
+            primaryKey: const Key('availability_pause_button'),
+            primaryLabel: l10n.availabilityPauseAction,
+            onPrimary: selectedResumeOn == null || pauseInFlight
+                ? null
+                : _onPausePressed,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SwitchListTile(
+                key: const Key('availability_limited_switch'),
+                contentPadding: EdgeInsets.zero,
+                title: Text(l10n.availabilityLimitedSwitchTitle),
+                subtitle: Text(l10n.availabilityLimitedSwitchDescription),
+                value: availability.isLimited,
+                onChanged: limitedInFlight ? null : _onLimitedChanged,
+              ),
+              SizedBox(height: tt.rowGap),
+              const TenturaHairlineDivider(),
+              SizedBox(height: tt.rowGap),
+              Text(
+                l10n.availabilityPauseSectionTitle,
+                style: textTheme.titleSmall,
+              ),
+              SizedBox(height: tt.tightGap),
+              Text(
+                l10n.availabilityPauseSectionDescription,
+                style: textTheme.bodyMedium,
+              ),
+              if (_isPaused)
                 Align(
-                  alignment: Alignment.centerRight,
-                  child: FilledButton(
-                    key: const Key('availability_pause_button'),
-                    onPressed: selectedResumeOn == null || pauseInFlight
-                        ? null
-                        : _onPausePressed,
-                    child: Text(l10n.availabilityPauseAction),
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TenturaTextAction(
+                    key: const Key('availability_resume_now'),
+                    label: l10n.availabilityResumeNow,
+                    flushStart: true,
+                    onPressed: resumeInFlight ? null : _onResumePressed,
                   ),
                 ),
-                if (_isPaused) ...[
-                  SizedBox(height: tt.sectionGap),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TenturaTextAction(
-                      key: const Key('availability_resume_now'),
-                      label: l10n.availabilityResumeNow,
-                      onPressed: resumeInFlight ? null : _onResumePressed,
+              SizedBox(height: tt.rowGap),
+              Wrap(
+                spacing: tt.iconTextGap,
+                runSpacing: tt.iconTextGap,
+                children: [
+                  for (final preset in _PausePreset.values)
+                    _PresetButton(
+                      key: Key(preset.key),
+                      label: preset.label(l10n),
+                      selected: preset == _selectedPreset,
+                      onPressed: pauseInFlight ? null : () => _select(preset),
                     ),
-                  ),
                 ],
+              ),
+              if (echoWhen != null) ...[
+                SizedBox(height: tt.rowGap),
+                TenturaStatusText(
+                  l10n.availabilityResumeEcho(echoWhen),
+                  maxLines: null,
+                ),
               ],
-            ),
+            ],
           ),
         );
       },
@@ -276,26 +263,37 @@ class _AvailabilitySheetBodyState extends State<AvailabilitySheetBody> {
 class _PresetButton extends StatelessWidget {
   const _PresetButton({
     required this.label,
+    required this.selected,
     required this.onPressed,
     super.key,
   });
 
   final String label;
+  final bool selected;
   final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
-    return OutlinedButton(
-      onPressed: onPressed,
-      style: OutlinedButton.styleFrom(
-        minimumSize: Size(0, tt.buttonHeight),
-        padding: EdgeInsets.symmetric(
-          horizontal: tt.screenHPadding,
-          vertical: tt.rowGap,
+    final scheme = Theme.of(context).colorScheme;
+    return MergeSemantics(
+      child: Semantics(
+        selected: selected,
+        child: OutlinedButton(
+          onPressed: onPressed,
+          style: OutlinedButton.styleFrom(
+            minimumSize: Size(0, tt.buttonHeight),
+            padding: EdgeInsets.symmetric(
+              horizontal: tt.screenHPadding,
+              vertical: tt.rowGap,
+            ),
+            backgroundColor: selected ? scheme.secondaryContainer : null,
+            foregroundColor: selected ? scheme.onSecondaryContainer : null,
+            side: selected ? BorderSide.none : null,
+          ),
+          child: Text(label),
         ),
       ),
-      child: Text(label),
     );
   }
 }

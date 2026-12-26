@@ -8,10 +8,11 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 
 import 'tag_editor_dialog.dart';
+import 'tag_sheet_done.dart';
 
 /// Lets the viewer tick the own tags [personId] belongs to. Nothing is sent
-/// while the sheet is open; closing it (barrier, back, drag) sends the whole
-/// change as one batch.
+/// while the sheet is open; closing it (Done, ✕, barrier, back, drag) sends the
+/// whole change as one batch.
 Future<void> showAddToTagSheet(
   BuildContext context, {
   required String personId,
@@ -116,50 +117,38 @@ class _AddToTagSheetState extends State<_AddToTagSheet> {
     final tt = context.tt;
     return StreamBuilder<void>(
       stream: widget.peopleTags.changes,
-      builder: (context, _) => Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: EdgeInsets.symmetric(horizontal: tt.screenHPadding),
-            child: Text(
-              l10n.peopleTagsAddToTag,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-          ),
-          Flexible(
-            child: ListView(
-              shrinkWrap: true,
-              padding: EdgeInsets.only(bottom: tt.sectionGap),
-              children: [
-                for (final tag in widget.peopleTags.tags)
-                  CheckboxListTile(
-                    value: widget.checked.contains(tag.id),
-                    onChanged: (on) => setState(() {
-                      if (on ?? false) {
-                        widget.checked.add(tag.id);
-                      } else {
-                        widget.checked.remove(tag.id);
-                      }
-                    }),
-                    controlAffinity: ListTileControlAffinity.leading,
-                    title: Row(
-                      children: [
-                        TagGlyph(glyph: tag.glyph, colorIndex: tag.color),
-                        SizedBox(width: tt.rowGap),
-                        Expanded(child: Text(tag.name)),
-                      ],
-                    ),
-                  ),
-                ListTile(
-                  leading: const Icon(Icons.add),
-                  title: Text(l10n.peopleTagsNewTag),
-                  onTap: _newTag,
+      builder: (context, _) => TenturaSheetBody(
+        header: TenturaSheetHeader(title: l10n.peopleTagsAddToTag),
+        footer: const TagSheetDone(),
+        padding: EdgeInsets.zero,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final tag in widget.peopleTags.tags)
+              CheckboxListTile(
+                value: widget.checked.contains(tag.id),
+                onChanged: (on) => setState(() {
+                  if (on ?? false) {
+                    widget.checked.add(tag.id);
+                  } else {
+                    widget.checked.remove(tag.id);
+                  }
+                }),
+                controlAffinity: ListTileControlAffinity.leading,
+                title: Row(
+                  children: [
+                    TagGlyph(glyph: tag.glyph, colorIndex: tag.color),
+                    SizedBox(width: tt.rowGap),
+                    Expanded(child: Text(tag.name)),
+                  ],
                 ),
-              ],
+              ),
+            ListTile(
+              title: Text(l10n.peopleTagsNewTag),
+              onTap: _newTag,
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

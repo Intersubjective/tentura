@@ -18,9 +18,7 @@ import 'package:tentura/features/home/ui/bloc/home_activation_cubit.dart';
 import '../bloc/debug_settings_cubit.dart';
 import '../message/debug_settings_messages.dart';
 import 'package:tentura/app/router/root_router.dart';
-import 'package:tentura/features/home/ui/widget/home_rail_frame.dart';
-import 'package:tentura/ui/widget/auto_leading_with_fallback.dart';
-import 'package:tentura/consts.dart';
+import 'package:tentura/features/settings/ui/screen/settings_screen.dart';
 
 @RoutePage()
 class DebugSettingsScreen extends StatelessWidget implements AutoRouteWrapper {
@@ -45,12 +43,12 @@ class DebugSettingsScreen extends StatelessWidget implements AutoRouteWrapper {
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
     final tt = context.tt;
-    return HomeRailFrame(
-      selectedTab: HomeTab.me,
-      child: Scaffold(
+    return SettingsDetailFrame(
+      detail: SettingsDetail.debug,
+      builder: (context, leading) => Scaffold(
         appBar: TenturaTopBar.of(
           context,
-          leading: const AutoLeadingWithFallback(fallbackPath: kPathSettings),
+          leading: leading,
           title: Text(l10n.settingsDebug),
           actions: [
             IconButton(

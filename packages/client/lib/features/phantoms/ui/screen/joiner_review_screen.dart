@@ -168,18 +168,22 @@ class _JoinerReviewScreenState extends State<JoinerReviewScreen> {
                       ),
                       SizedBox(height: tt.cardGap),
                     ],
-                    FilledButton(
-                      onPressed: _saving
-                          ? null
-                          : () => Navigator.of(context).pop(),
-                      child: Text(l10n.joinerReviewContinue),
-                    ),
-                    TextButton(
-                      onPressed: _saving ? null : _confirmRemoval,
-                      style: TextButton.styleFrom(
-                        foregroundColor: theme.colorScheme.error,
-                      ),
-                      child: Text(l10n.joinerReviewRemove),
+                    TenturaActionGroup(
+                      children: [
+                        FilledButton(
+                          onPressed: _saving
+                              ? null
+                              : () => Navigator.of(context).pop(),
+                          child: Text(l10n.joinerReviewContinue),
+                        ),
+                        TextButton(
+                          onPressed: _saving ? null : _confirmRemoval,
+                          style: TextButton.styleFrom(
+                            foregroundColor: theme.colorScheme.error,
+                          ),
+                          child: Text(l10n.joinerReviewRemove),
+                        ),
+                      ],
                     ),
                   ],
                 ),

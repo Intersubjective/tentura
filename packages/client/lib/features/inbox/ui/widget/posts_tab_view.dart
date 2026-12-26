@@ -12,6 +12,7 @@ import 'package:tentura/ui/effect/ui_effect.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/navigation/app_navigator.dart';
 import 'package:tentura/ui/widget/screen_load_error_panel.dart';
+import 'package:tentura/ui/widget/shell_banner_slot.dart';
 
 import '../../domain/entity/post_summary.dart';
 import '../bloc/posts_cubit.dart';
@@ -104,6 +105,9 @@ class _PostsTabViewState extends State<PostsTabView> {
           : null,
       onSecondaryAction: showDraftsShortcut
           ? () => cubit.setFilter(PostsFilter.drafts)
+          : null,
+      footer: state.filter == PostsFilter.active
+          ? const ShellBannerSlot()
           : null,
     );
   }

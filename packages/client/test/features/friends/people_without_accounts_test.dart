@@ -2034,7 +2034,7 @@ void main() {
         find.descendant(of: memberList, matching: find.text('Boris')),
         findsNothing,
       );
-      expect(memberRow(ListTile, 'Anna K.'), findsOneWidget);
+      expect(memberRow(TenturaListRow, 'Anna K.'), findsOneWidget);
       expect(find.textContaining(_internalWord), findsNothing);
       expect(tester.takeException(), isNull);
     });
