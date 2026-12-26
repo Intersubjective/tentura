@@ -3646,7 +3646,7 @@
       }
     }
   },
-  "firstLoadStageMyWorkDesk": "Loading your desk…",
+  "firstLoadStageMyWorkDesk": "Loading your requests…",
   "@firstLoadStageMyWorkDesk": {
     "context": "TenturaFirstLoadGate"
   },

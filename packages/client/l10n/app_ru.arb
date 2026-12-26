@@ -1788,7 +1788,7 @@
   "@showBeaconsInvolvedIn": {
     "context": "Profile"
   },
-  "profileSharedBeaconsForwardedSection": "Отправлено этому пользователю",
+  "profileSharedBeaconsForwardedSection": "Отправлено этому человеку",
   "@profileSharedBeaconsForwardedSection": {
     "context": "Profile — shared beacons section header"
   },
@@ -2634,7 +2634,7 @@
   "@requestAccessViaRelatedRequest": {
     "context": "One-line banner on the request view for observers whose access comes only from a related (parent/child) request"
   },
-  "beaconForwardToPersonTitle": "Переслать {name}",
+  "beaconForwardToPersonTitle": "Получатель: {name}",
   "@beaconForwardToPersonTitle": {
     "context": "PersonForwardScreen app bar title",
     "placeholders": {
@@ -3299,7 +3299,7 @@
       }
     }
   },
-  "firstLoadStageMyWorkDesk": "Загружаем рабочий стол…",
+  "firstLoadStageMyWorkDesk": "Загружаем запросы…",
   "@firstLoadStageMyWorkDesk": {
     "context": "TenturaFirstLoadGate"
   },
@@ -5013,10 +5013,10 @@
   "profileReachSubjectOnly": "Вы пока не видите этого человека — запрос ему не отправить",
   "profileReachViewerOnly": "Этот человек пока не видит вас — запрос ему не отправить",
   "profileReachSharedContext": "Видите друг друга, пока оба участвуете в общем запросе",
-  "profilePrivateTagsTitle": "Ваши личные метки",
+  "profilePrivateTagsTitle": "Ваши личные теги",
   "profilePrivateTagsHint": "Видите только вы",
-  "profileTagSuggestionHint": "Выберите метки, чтобы добавить",
-  "profilePrivateTagsAdd": "+ Добавить метку",
+  "profileTagSuggestionHint": "Выберите теги, чтобы добавить",
+  "profilePrivateTagsAdd": "+ Добавить тег",
   "capabilityEditorTitle": "Ваши теги для {name}",
   "@capabilityEditorTitle": {
     "placeholders": {
@@ -5846,7 +5846,7 @@
     "description": "Title for the pause resume date picker."
   },
   "forwardCandidateRelevanceHeading": "Почему для этого запроса",
-  "forwardCandidateConnectionHeading": "Как вы их знаете",
+  "forwardCandidateConnectionHeading": "Откуда вы знакомы",
   "forwardCandidateAboutHeading": "О человеке",
   "forwardCandidateDirectConnection": "Вы им доверяете",
   "forwardCandidateBothInRequest": "Вместе в «{title}»",
@@ -6011,7 +6011,7 @@
   "postsTabNewPost": "Новый пост",
   "postCardOpen": "Открыть",
   "postCardAddressedToYou": "вам",
-  "postCardForwardedVia": "через {name}",
+  "postCardForwardedVia": "переслано: {name}",
   "postCardReplies": "{count, plural, one{{count} ответ} few{{count} ответа} many{{count} ответов} other{{count} ответа}}",
   "postCardNewReplies": "{count, plural, one{{count} новый} other{{count} новых}}",
   "postRemainingSpokenDays": "{count, plural, one{остался {count} день} few{осталось {count} дня} many{осталось {count} дней} other{осталось {count} дня}}",
@@ -6094,7 +6094,7 @@
       }
     }
   },
-  "postParticipantVia": "через {name}",
+  "postParticipantVia": "переслано: {name}",
   "@postParticipantVia": {
     "placeholders": {
       "name": {

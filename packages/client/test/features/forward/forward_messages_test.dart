@@ -56,8 +56,8 @@ void main() {
   group('ForwardLocationMyWorkMessage', () {
     test('my work copy without pause', () {
       const message = ForwardLocationMyWorkMessage();
-      expect(message.toEn, "Request forwarded. It's in My Work.");
-      expect(message.toRu, 'Запрос переслан. Он в «Моей работе».');
+      expect(message.toEn, "Request forwarded. It's in Requests.");
+      expect(message.toRu, 'Запрос переслан. Он в разделе «Запросы».');
     });
 
     test('my work copy with pause has no action seam', () {
@@ -65,7 +65,7 @@ void main() {
       expect(message, isNot(isA<LocalizableActionMessage>()));
       expect(
         message.toEn,
-        "Request forwarded. It's in My Work. — Bob isn't taking new requests right now.",
+        "Request forwarded. It's in Requests. — Bob isn't taking new requests right now.",
       );
     });
   });

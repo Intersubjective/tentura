@@ -17,9 +17,9 @@ void main() {
       'profileTagSuggestionHint': 'Select tags to add',
     },
     'ru': {
-      'profilePrivateTagsTitle': 'Ваши личные метки',
+      'profilePrivateTagsTitle': 'Ваши личные теги',
       'profilePrivateTagsHint': 'Видите только вы',
-      'profileTagSuggestionHint': 'Выберите метки, чтобы добавить',
+      'profileTagSuggestionHint': 'Выберите теги, чтобы добавить',
     },
   };
   for (final MapEntry(key: language, value: expected)
