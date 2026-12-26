@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'package:tentura/domain/entity/coordination_item.dart';
+import 'package:tentura/design_system/components/room_message_bubble_shape.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/beacon_threads/domain/entity/request_thread.dart';
 import 'package:tentura/features/beacon_threads/domain/room_host.dart';
@@ -267,7 +268,7 @@ class _BeaconRoomSurfaceState extends State<BeaconRoomSurface> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           header,
-          Expanded(child: room),
+          Expanded(child: TenturaChatOnCard(child: room)),
         ],
       ),
     );

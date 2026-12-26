@@ -140,12 +140,17 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('Refs #1657a: role placeholder stays inside avatar gutter', (
+  testWidgets('Refs #1657a: role label stays inside avatar gutter', (
     tester,
   ) async {
     await pumpTile(
       tester,
-      participants: [_participant(helpType: '["transport"]')],
+      participants: [
+        _participant(
+          helpType: '["transport"]',
+          roleLabel: 'Transportation coordinator',
+        ),
+      ],
     );
     // The painted text, not the fixed-width box around it.
     final text = tester.getRect(
@@ -160,7 +165,7 @@ void main() {
   });
 
   testWidgets(
-    'group-end incoming tile shows role placeholder, not capability glyphs',
+    'group-end incoming tile without a role shows no label and no glyphs',
     (tester) async {
       await pumpTile(
         tester,
@@ -174,7 +179,11 @@ void main() {
       );
 
       expect(find.byType(TenturaCapabilityGlyph), findsNothing);
-      expect(find.text('No role yet'), findsOneWidget);
+      expect(find.text('No role yet'), findsNothing);
+      expect(
+        find.byKey(TestIds.key(TestIds.roomAuthorCommitmentGlyphs)),
+        findsNothing,
+      );
     },
   );
 
