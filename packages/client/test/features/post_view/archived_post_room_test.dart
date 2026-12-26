@@ -41,7 +41,6 @@ import 'package:tentura/features/post_view/data/repository/post_membership_repos
 import 'package:tentura/features/post_view/ui/bloc/post_view_cubit.dart';
 import 'package:tentura/features/post_view/ui/message/post_messages.dart';
 import 'package:tentura/features/post_view/ui/screen/post_view_screen.dart';
-import 'package:tentura/features/post_view/ui/widget/post_action.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/features/profile_view/domain/use_case/profile_view_case.dart';
 import 'package:tentura/ui/bloc/presence_cubit.dart';

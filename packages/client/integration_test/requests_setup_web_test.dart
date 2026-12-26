@@ -286,7 +286,6 @@ void main() {
         tester,
         find.byKey(TestIds.key(TestIds.forwardSubmit)),
       );
-      await confirmUncoveredForwardNoteIfPresent(tester);
       await dismissOkDialogIfPresent(tester);
       await _expectNoOffer(tester);
 

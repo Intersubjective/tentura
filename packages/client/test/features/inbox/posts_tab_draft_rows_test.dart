@@ -61,7 +61,7 @@ Finder _overflowOf(String excerpt) => find.descendant(
   of: postRowWith(excerpt),
   matching: find.byWidgetPredicate((w) {
     if (w is! IconButton || w.icon is! Icon) return false;
-    final icon = (w.icon! as Icon).icon;
+    final icon = (w.icon as Icon).icon;
     return icon == Icons.more_vert ||
         icon == Icons.more_horiz ||
         icon == Icons.more_vert_rounded ||
