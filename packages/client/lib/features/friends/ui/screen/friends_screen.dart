@@ -34,8 +34,8 @@ import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
 import 'package:tentura/ui/widget/first_load_gate.dart';
-import 'package:tentura/ui/widget/show_anchored_popup_menu.dart';
 import 'package:tentura/ui/widget/shell_banner_slot.dart';
+import 'package:tentura/ui/widget/show_anchored_popup_menu.dart';
 
 import '../bloc/friends_cubit.dart';
 import '../invite_pending_subtitle.dart';
@@ -397,121 +397,118 @@ class PeopleListPaneState extends State<PeopleListPane>
                     ),
               ),
             ),
-      body: ShellBannerSlot(
-        child: SafeArea(
-          minimum: EdgeInsets.symmetric(horizontal: context.tt.screenHPadding),
-          child: TenturaContentColumn(
-            child: PhantomFieldBuilder(
-              builder: (context, field) {
-                final people = field?.phantoms ?? const <Phantom>[];
-                final query = _peopleSearchQuery;
-                final matchingPeople = query.isEmpty
-                    ? people
-                    : people
-                          .where(
-                            (person) => constellationNameMatches(
-                              person.displayName,
-                              query,
-                            ),
-                          )
-                          .toList(growable: false);
-                final content = Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (split)
-                      Row(
-                        children: [
-                          Expanded(child: title),
-                          actions,
-                        ],
-                      ),
-                    if (split || replaceTitle) ?searchField,
-                    tabBar,
-                    if (!split && !replaceTitle) ?searchField,
-                    Expanded(
-                      child: TabBarView(
-                        controller: _tabController,
-                        children: [
-                          FriendsListBody(
-                            friendsCubit: friendsCubit,
-                            searchQuery: query,
-                            onClearSearch: _clearPeopleSearch,
-                            onCreateInvitation: () =>
-                                unawaited(_addPerson(context, friendsCubit)),
-                            onAdditionalPeopleReady:
-                                widget.initialTab ==
-                                    kHomeTabPeopleWithoutAccounts
-                                ? _schedulePeopleWithoutAccountsReveal
-                                : null,
-                            additionalPeople: matchingPeople.isEmpty
-                                ? null
-                                : PeopleWithoutAccounts(
-                                    key: _peopleWithoutAccountsKey,
-                                    people: matchingPeople,
-                                    onInviteChanged:
-                                        _refreshPeopleWithoutAccounts,
-                                    onOpenPerson: (person) => unawaited(
-                                      _showPersonWithoutAccount(
-                                        context,
-                                        person,
-                                      ),
+      body: SafeArea(
+        minimum: EdgeInsets.symmetric(horizontal: context.tt.screenHPadding),
+        child: TenturaContentColumn(
+          child: PhantomFieldBuilder(
+            builder: (context, field) {
+              final people = field?.phantoms ?? const <Phantom>[];
+              final query = _peopleSearchQuery;
+              final matchingPeople = query.isEmpty
+                  ? people
+                  : people
+                        .where(
+                          (person) => constellationNameMatches(
+                            person.displayName,
+                            query,
+                          ),
+                        )
+                        .toList(growable: false);
+              final content = Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (split)
+                    Row(
+                      children: [
+                        Expanded(child: title),
+                        actions,
+                      ],
+                    ),
+                  if (split || replaceTitle) ?searchField,
+                  tabBar,
+                  if (!split && !replaceTitle) ?searchField,
+                  Expanded(
+                    child: TabBarView(
+                      controller: _tabController,
+                      children: [
+                        FriendsListBody(
+                          friendsCubit: friendsCubit,
+                          searchQuery: query,
+                          onClearSearch: _clearPeopleSearch,
+                          onCreateInvitation: () =>
+                              unawaited(_addPerson(context, friendsCubit)),
+                          onAdditionalPeopleReady:
+                              widget.initialTab == kHomeTabPeopleWithoutAccounts
+                              ? _schedulePeopleWithoutAccountsReveal
+                              : null,
+                          additionalPeople: matchingPeople.isEmpty
+                              ? null
+                              : PeopleWithoutAccounts(
+                                  key: _peopleWithoutAccountsKey,
+                                  people: matchingPeople,
+                                  onInviteChanged:
+                                      _refreshPeopleWithoutAccounts,
+                                  onOpenPerson: (person) => unawaited(
+                                    _showPersonWithoutAccount(
+                                      context,
+                                      person,
                                     ),
                                   ),
-                          ),
-                          _InvitesTabBody(
-                            invitationCubit: _invitationCubit,
-                            profileEntry: split ? kProfileEntryPeople : null,
-                            l10n: l10n,
-                            segment: _invitesSegment,
-                            filters: _invitesFilters,
-                            onSegmentChanged: (i) =>
-                                setState(() => _invitesSegment = i),
-                            onCreateInvitation: () =>
-                                unawaited(_addPerson(context, friendsCubit)),
-                            peopleWithoutAccounts: {
-                              for (final person in people) person.id: person,
-                            },
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                );
-                if (split) {
-                  // Each route has a separate default bucket. Keep the keyed
-                  // tab offsets with the shared list, not the profile route.
-                  return PageStorage(
-                    bucket: _listStorage[friendsCubit] ??= PageStorageBucket(),
-                    child: content,
-                  );
-                }
-                return _watchPageTitle(
-                  BlocSelector<FriendsCubit, FriendsState, bool>(
-                    bloc: friendsCubit,
-                    selector: (state) =>
-                        state.firstLoadDone && state.friends.isEmpty,
-                    builder: (context, noFriends) => LayoutBuilder(
-                      builder: (context, pane) {
-                        // Beside the network banner a phone has no room for the
-                        // page title and the empty state's action both; the
-                        // selected bottom tab names the screen (#1597).
-                        final dropTitle =
-                            noFriends &&
-                            people.isEmpty &&
-                            pane.maxHeight < _titleAndEmptyStateHeight;
-                        return NestedScrollView(
-                          headerSliverBuilder: (context, _) => [
-                            if (!replaceTitle && !dropTitle)
-                              SliverToBoxAdapter(child: title),
-                          ],
-                          body: content,
-                        );
-                      },
+                                ),
+                        ),
+                        _InvitesTabBody(
+                          invitationCubit: _invitationCubit,
+                          profileEntry: split ? kProfileEntryPeople : null,
+                          l10n: l10n,
+                          segment: _invitesSegment,
+                          filters: _invitesFilters,
+                          onSegmentChanged: (i) =>
+                              setState(() => _invitesSegment = i),
+                          onCreateInvitation: () =>
+                              unawaited(_addPerson(context, friendsCubit)),
+                          peopleWithoutAccounts: {
+                            for (final person in people) person.id: person,
+                          },
+                        ),
+                      ],
                     ),
                   ),
+                ],
+              );
+              if (split) {
+                // Each route has a separate default bucket. Keep the keyed
+                // tab offsets with the shared list, not the profile route.
+                return PageStorage(
+                  bucket: _listStorage[friendsCubit] ??= PageStorageBucket(),
+                  child: content,
                 );
-              },
-            ),
+              }
+              return _watchPageTitle(
+                BlocSelector<FriendsCubit, FriendsState, bool>(
+                  bloc: friendsCubit,
+                  selector: (state) =>
+                      state.firstLoadDone && state.friends.isEmpty,
+                  builder: (context, noFriends) => LayoutBuilder(
+                    builder: (context, pane) {
+                      // Beside the network banner a phone has no room for the
+                      // page title and the empty state's action both; the
+                      // selected bottom tab names the screen (#1597).
+                      final dropTitle =
+                          noFriends &&
+                          people.isEmpty &&
+                          pane.maxHeight < _titleAndEmptyStateHeight;
+                      return NestedScrollView(
+                        headerSliverBuilder: (context, _) => [
+                          if (!replaceTitle && !dropTitle)
+                            SliverToBoxAdapter(child: title),
+                        ],
+                        body: content,
+                      );
+                    },
+                  ),
+                ),
+              );
+            },
           ),
         ),
       ),
@@ -656,6 +653,7 @@ class FriendsListBody extends StatelessWidget {
                             body: l10n.friendsEmptyBody,
                             actionLabel: l10n.personCreateEntry,
                             onAction: onCreateInvitation,
+                            footer: const ShellBannerSlot(),
                           ),
                         ),
                       ],
@@ -1155,11 +1153,19 @@ class _InviteListTile extends StatelessWidget {
                             if (onEdit case final edit?)
                               PopupMenuItem(
                                 value: edit,
-                                child: Text(l10n.inviteEditName),
+                                child: TenturaMenuItemLabel(
+                                  icon: Icons.edit_outlined,
+                                  label: l10n.inviteEditName,
+                                ),
                               ),
+                            if (onEdit != null) const PopupMenuDivider(),
                             PopupMenuItem(
                               value: onDelete,
-                              child: Text(l10n.buttonDelete),
+                              child: TenturaMenuItemLabel(
+                                icon: Icons.delete_outline,
+                                label: l10n.buttonDelete,
+                                destructive: true,
+                              ),
                             ),
                           ],
                         );

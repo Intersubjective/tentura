@@ -24,6 +24,7 @@ import 'package:tentura/ui/widget/screen_load_error_panel.dart';
 import 'package:tentura/ui/util/ui_utils.dart' show showSnackBar;
 import 'package:tentura/ui/widget/first_load_gate.dart';
 import 'package:tentura/features/my_work/ui/widget/my_work_first_load_progress.dart';
+import 'package:tentura/ui/widget/shell_banner_slot.dart';
 import 'package:tentura/ui/widget/show_anchored_popup_menu.dart';
 
 import 'package:tentura/features/home/domain/entity/home_activation.dart';
@@ -38,7 +39,6 @@ import 'package:tentura/features/my_work/domain/entity/my_work_card_view_model.d
 import 'package:tentura/features/my_work/domain/my_desk_caught_up.dart';
 import 'package:tentura/features/my_work/ui/my_work_filter_display_label.dart';
 import 'package:tentura/ui/widget/caught_up_panel.dart';
-import 'package:tentura/ui/widget/shell_banner_slot.dart';
 import '../bloc/my_work_cubit.dart';
 import '../widget/my_work_cards.dart';
 import '../widget/my_work_empty_body.dart';
@@ -162,23 +162,21 @@ class _MyWorkScreenState extends State<MyWorkScreen> {
             ? const _MyWorkTopBarPausedBottom()
             : null,
       ),
-      body: ShellBannerSlot(
-        child: SafeArea(
-          minimum: EdgeInsets.symmetric(horizontal: tt.screenHPadding),
-          child: TenturaPageTitle.watchScroll(
-            context,
-            titleKey: _pageTitleKey,
-            onScrolledOff: (scrolled) {
-              if (scrolled != _titleScrolledOff) {
-                setState(() => _titleScrolledOff = scrolled);
-              }
-            },
-            child: _MyWorkBody(
-              listScrollController: _listScrollController,
-              cardKey: _cardKey,
-              pageTitleKey: _pageTitleKey,
-              filterChips: _filterChips,
-            ),
+      body: SafeArea(
+        minimum: EdgeInsets.symmetric(horizontal: tt.screenHPadding),
+        child: TenturaPageTitle.watchScroll(
+          context,
+          titleKey: _pageTitleKey,
+          onScrolledOff: (scrolled) {
+            if (scrolled != _titleScrolledOff) {
+              setState(() => _titleScrolledOff = scrolled);
+            }
+          },
+          child: _MyWorkBody(
+            listScrollController: _listScrollController,
+            cardKey: _cardKey,
+            pageTitleKey: _pageTitleKey,
+            filterChips: _filterChips,
           ),
         ),
       ),
@@ -805,6 +803,10 @@ class _MyWorkListBody extends StatelessWidget {
                             ),
                           ),
                       },
+                    if (!archiveLoading &&
+                        state.filter == MyWorkFilter.active &&
+                        decision != OrientationDecision.undecided)
+                      const SliverToBoxAdapter(child: ShellBannerSlot()),
                   ],
                 ),
               );

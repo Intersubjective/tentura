@@ -155,7 +155,7 @@ void main() {
     );
   });
 
-  group('Requests filter sheet with the network offer', () {
+  group('Requests filter sheet of a new account', () {
     for (final phone in [smallRequestsPhone, kPhoneSurface]) {
       accessWidgetTest(
         'keeps all choices reachable and applies sort and scope at '
@@ -276,7 +276,6 @@ Future<MyWorkCubit> _registerForRequests(
     ),
   ];
   await _register(tester, app, locale: const Locale('ru'));
-  expectRequestsWithNetworkOffer(tester, phone);
   final requests = tester
       .element(find.byType(MyWorkScreen))
       .read<MyWorkCubit>();
@@ -292,6 +291,7 @@ Future<MyWorkCubit> _registerForRequests(
   await settleAccessScreen(tester);
   expect(requests.state.loadError, isNull);
   expect(requests.state.firstLoadDone, isTrue);
+  expectRequestsHome(tester, phone, offered: false);
   return requests;
 }
 

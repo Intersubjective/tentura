@@ -126,10 +126,8 @@ void main() {
             freshAccountBanner: true,
             (sent) async {
               final l10n = lookupL10n(locale);
-              expect(
-                find.text(l10n.assistantOnboardingTitle).hitTestable(),
-                findsOneWidget,
-              );
+              final offer = find.text(l10n.assistantOnboardingTitle);
+              expect(offer, findsOneWidget);
               final action = find.byKey(TenturaEmptyState.actionKey);
               final bar = find.byKey(_bottomBar);
               expect(action.hitTestable(), findsOneWidget);
@@ -142,6 +140,13 @@ void main() {
                 ),
               );
               expect(find.text(l10n.personCreateEntry), findsOneWidget);
+              expect(
+                tester.getTopLeft(offer).dy,
+                greaterThan(tester.getBottomLeft(action).dy),
+              );
+              await tester.ensureVisible(offer);
+              await tester.pumpAndSettle();
+              expect(offer.hitTestable(), findsOneWidget);
               expect(tester.takeException(), isNull);
             },
           );
