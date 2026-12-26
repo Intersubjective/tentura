@@ -1562,6 +1562,20 @@ class MockForwardEdgeRepositoryPort extends _i1.Mock
           as _i3.Future<List<_i18.ForwardEdgeEntity>>);
 
   @override
+  _i3.Future<bool> hasOrdinaryActiveInboundEdge({
+    required String? beaconId,
+    required String? recipientId,
+  }) =>
+      (super.noSuchMethod(
+            Invocation.method(#hasOrdinaryActiveInboundEdge, [], {
+              #beaconId: beaconId,
+              #recipientId: recipientId,
+            }),
+            returnValue: _i3.Future<bool>.value(false),
+          )
+          as _i3.Future<bool>);
+
+  @override
   _i3.Future<List<_i18.ForwardEdgeEntity>> lockActiveInboundEdges({
     required String? beaconId,
     required String? recipientId,

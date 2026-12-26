@@ -693,9 +693,11 @@ final class InvitationCase extends UseCaseBase {
           invitation: invitation,
           userId: userId,
           emitInviteAccepted: false,
-          mutation: (_) => _acceptRequestInvite(
+          mutation: (transaction) => _acceptRequestInvite(
             invitation,
+            beaconId,
             userId,
+            transaction,
             previewedLapsed: previewedLapsed,
           ),
         );
@@ -752,7 +754,9 @@ final class InvitationCase extends UseCaseBase {
 
   Future<InviteAcceptance> _acceptRequestInvite(
     InvitationEntity invitation,
-    String userId, {
+    String beaconId,
+    String userId,
+    AttentionTransaction transaction, {
     required bool previewedLapsed,
   }) async {
     await _lockSenderAndCheckInvite(invitation, userId);
@@ -760,8 +764,31 @@ final class InvitationCase extends UseCaseBase {
       invitationId: invitation.id,
       userId: userId,
       previewedLapsed: previewedLapsed,
+      onForwardCreated: () async => _recordLinkForward(
+        transaction,
+        invitation: invitation,
+        beacon: await _beaconRepository.getBeaconById(beaconId: beaconId),
+        userId: userId,
+      ),
     );
   }
+
+  /// Tells [userId] of the forward that accepting a link to [beacon] created.
+  Future<void> _recordLinkForward(
+    AttentionTransaction transaction, {
+    required InvitationEntity invitation,
+    required BeaconEntity beacon,
+    required String userId,
+  }) async => transaction.record(
+    await _attentionIntents!.relayReceived(
+      beaconId: beacon.id,
+      senderId: invitation.issuer.id,
+      beaconAuthorId: beacon.author.id,
+      recipientIds: [userId],
+      beaconKind: beacon.kind,
+      sourceEventKey: 'invitation:${invitation.id}:forward',
+    ),
+  );
 
   Future<void> _lockSenderAndCheckInvite(
     InvitationEntity invitation,
@@ -895,18 +922,12 @@ final class InvitationCase extends UseCaseBase {
       invitationId: invitation.id,
       userId: userId,
       bindFriendship: false,
-      onForwardCreated: () async {
-        await transaction.record(
-          await _attentionIntents!.relayReceived(
-            beaconId: beacon.id,
-            senderId: invitation.issuer.id,
-            beaconAuthorId: beacon.author.id,
-            recipientIds: [userId],
-            beaconKind: beacon.kind,
-            sourceEventKey: 'invitation:${invitation.id}:forward',
-          ),
-        );
-      },
+      onForwardCreated: () => _recordLinkForward(
+        transaction,
+        invitation: invitation,
+        beacon: beacon,
+        userId: userId,
+      ),
     );
     return InviteAcceptance.fromClaim(claimed: claimed);
   }

@@ -185,6 +185,7 @@ class UserRepositoryMock implements UserRepositoryPort {
     required String invitationId,
     required String userId,
     bool previewedLapsed = false,
+    Future<void> Function()? onForwardCreated,
   }) {
     throw UnimplementedError();
   }

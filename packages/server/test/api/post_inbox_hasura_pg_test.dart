@@ -575,6 +575,7 @@ ORDER BY 1, 2
             'contact_resolved_at',
             'contact_deadline_at',
             'contact_sweep_exempt',
+            QuietSpelling.deliveryColumn,
           ]),
         );
         for (final user in [sender, _member, stranger]) {

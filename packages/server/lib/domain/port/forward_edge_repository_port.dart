@@ -101,6 +101,13 @@ abstract class ForwardEdgeRepositoryPort {
     required String recipientId,
   });
 
+  /// Whether an active forward to [recipientId] exists that is not an author
+  /// invitation.
+  Future<bool> hasOrdinaryActiveInboundEdge({
+    required String beaconId,
+    required String recipientId,
+  });
+
   /// Same predicate as [fetchActiveInboundEdges] with `FOR SHARE` row locks.
   Future<List<ForwardEdgeEntity>> lockActiveInboundEdges({
     required String beaconId,

@@ -5,6 +5,7 @@ import 'package:tentura_server/domain/entity/quiet_forwards.dart';
 import 'package:tentura_server/domain/port/quiet_forwards_port.dart';
 
 import '../database/tentura_db.dart';
+import 'quiet_forward_sql.dart';
 
 @Injectable(as: QuietForwardsPort)
 final class QuietForwardsRepository implements QuietForwardsPort {
@@ -12,18 +13,11 @@ final class QuietForwardsRepository implements QuietForwardsPort {
 
   final TenturaDb _database;
 
-  /// The quiets of viewer `$1`, as [_quiet] reads them. One whose time is over
-  /// is no longer shown, though the worker has yet to end it.
-  static const _quietsSql = r'''
+  /// The quiets of viewer `$1`, as [_quiet] reads them.
+  static const _quietsSql =
+      '''
 SELECT offer_id, sender_id, kind, started_at, ends_at
-FROM public.quiet_forward_timed t
-WHERE viewer_id = $1 AND ends_at > now()
-  AND NOT EXISTS (
-    SELECT 1 FROM public.quiet_forward_manual m
-    WHERE m.viewer_id = t.viewer_id AND m.sender_id = t.sender_id)
-UNION ALL
-SELECT NULL, sender_id, NULL, started_at, NULL
-FROM public.quiet_forward_manual WHERE viewer_id = $1
+FROM ($activeQuietsSql) active WHERE viewer_id = \$1
 ''';
 
   @override

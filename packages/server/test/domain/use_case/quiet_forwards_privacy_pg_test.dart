@@ -1,10 +1,13 @@
 @Tags(['pg', 'multi-connection'])
 library;
 
+import 'dart:convert';
+
 import 'package:test/test.dart';
 
 import '../../support/disposable_pg_target.dart';
 import '../../support/forward_contact_probe.dart';
+import '../../support/quiet_delivery_probe.dart';
 import '../../support/quiet_forwards_api.dart';
 import '../../support/quiet_forwards_harness.dart';
 import '../../support/quiet_forwards_probe.dart';
@@ -24,11 +27,13 @@ Future<void> main() async {
   }
 
   late QuietForwardsHarness app;
+  late QuietDeliveries forwards;
   late QuietHints hints;
 
   setUpAll(() async {
     // One answer about a Request reads several things at once.
     app = await QuietForwardsHarness.start(target, connections: 4);
+    forwards = QuietDeliveries(app);
     hints = await app.listen();
   });
   setUp(() => app.reset());
@@ -39,9 +44,9 @@ Future<void> main() async {
 
   const others = [quietSender, quietAuthor, quietSecondSender, quietStranger];
 
-  /// An item the author sent the sender, who forwarded it to the viewer. The
-  /// sender may read who has it and what became of it.
-  Future<Forwarded> passedOn({int kind = kindRequest}) async {
+  /// An item the author sent the sender, who may read who has it and what
+  /// became of it.
+  Future<String> held({int kind = kindRequest}) async {
     final beacon = await app.publish(kind: kind);
     await app.forward(
       beacon: beacon,
@@ -55,8 +60,14 @@ Future<void> main() async {
       r'mutation($b: String!) { beaconForwardMarkRead(id: $b) }',
       {'b': beacon},
     );
-    return app.forward(beacon: beacon, kind: kind);
+    return beacon;
   }
+
+  /// The same, and the sender forwarded it to the viewer.
+  Future<Forwarded> passedOn({int kind = kindRequest}) async => app.forward(
+    beacon: await held(kind: kind),
+    kind: kind,
+  );
 
   /// Everything the V2 API tells [others] about [items]; a refusal is an
   /// answer too.
@@ -301,5 +312,126 @@ query($b: String!) { beaconForwardGraph(id: $b) { beaconId authorId viewerId
     final (stillSeen, stillTold) = await opened();
     expect(stillSeen, isTrue);
     expect(stillTold, told);
+  });
+
+  /// [value] without the identities and times that differ between any two
+  /// forwards. The same identity gets the same number everywhere.
+  Object? comparable(Object? value) {
+    final numbers = <String, int>{};
+    return jsonDecode(
+      jsonEncode(value)
+          .replaceAll(
+            RegExp(
+              r'\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d[\d.]*(?:Z|[+-]\d\d:?\d\d)?',
+            ),
+            'a time',
+          )
+          .replaceAllMapped(
+            RegExp(
+              r'\b(?:[BF]quiet\d+|[A-Z][0-9a-f]{12}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\b',
+            ),
+            (match) =>
+                'id ${numbers.putIfAbsent(match[0]!, () => numbers.length)}',
+          ),
+    );
+  }
+
+  for (final (name, kind) in [('Request', kindRequest), ('Post', kindPost)]) {
+    test('a $name delivered quietly answers, reads and hints everybody but '
+        'the viewer like one delivered as usual, whatever they do with '
+        'it', () async {
+      Future<Map<String, Object?>> life({required bool quietly}) async {
+        await app.reset();
+        if (quietly) await forwards.quietManually();
+        final beacon = await held(kind: kind);
+        final item = (beacon: beacon, edge: '', kind: kind);
+        final seen = <String, Object?>{};
+        Future<List<Object?>> step(
+          String name,
+          Future<void> Function() action,
+        ) async {
+          final told = await toldOthers(action);
+          seen['$name: hints'] = told;
+          seen['$name: readings'] = await readings([item]);
+          return told;
+        }
+
+        final sent = await step(
+          'forwarded',
+          () async => seen['answer'] = await forwards.send(
+            beacon,
+            note: 'Have a look',
+          ),
+        );
+        expect(sent, isNotEmpty);
+        expect((await forwards.edge(beacon)).quiet, quietly);
+
+        Future<Object?> readAt() async =>
+            (((await app.app.data(
+                          quietSender,
+                          r'query($b: String!) { beaconInvolvement(id: $b) '
+                          '{ myForwardedRecipients { readAt } } }',
+                          {'b': beacon},
+                        ))['beaconInvolvement']
+                        as Map)['myForwardedRecipients']
+                    as List)
+                .single;
+        expect(await readAt(), {'readAt': null});
+        expect(await step('opened', () => app.open(item)), isNotEmpty);
+        expect(await readAt(), {'readAt': isNotNull});
+
+        late String decision;
+        await step('removed', () async => decision = await app.remove(item));
+        final upgraded = await step('not for me', () => app.upgrade(decision));
+        expect(upgraded, isEmpty, reason: 'the sender hears of it once');
+        final edge = await forwards.edge(beacon);
+        expect((await readContact(app.db, edge.id)).outcome, outcomeNotForMe);
+        return seen;
+      }
+
+      final usual = comparable(await life(quietly: false))! as Map;
+      final quiet = comparable(await life(quietly: true))! as Map;
+      for (final part in usual.keys) {
+        expect(quiet[part], usual[part], reason: '$part');
+      }
+    });
+  }
+
+  test('the receipt of a quiet forward is read by its recipient and by nobody '
+      'else, whoever they say they are', () async {
+    for (final kind in [kindRequest, kindPost]) {
+      await app.reset();
+      await forwards.quietManually();
+      final beacon = await held(kind: kind);
+      expect((await forwards.deliver(beacon)).quiet, isTrue);
+      final receipt = (await forwards.forwardReceipt(beacon)).id;
+      String feed([String claim = '']) =>
+          '{ attentionFeed(view: "all"$claim) { page { items { id } } } }';
+      String history([String claim = '']) =>
+          '{ attentionRequestHistory(beaconId: "$beacon"$claim) '
+          '{ items { id } } }';
+
+      for (final query in [feed(), history()]) {
+        expect(
+          jsonEncode(await app.app.data(quietViewer, query)),
+          contains(receipt),
+        );
+      }
+      for (final other in others) {
+        for (final claim in [
+          '',
+          for (final name in ['userId', 'accountId', 'viewerId', 'recipientId'])
+            ', $name: "$quietViewer"',
+        ]) {
+          for (final query in [feed(claim), history(claim)]) {
+            expect(
+              jsonEncode(await app.app.post(other, query)),
+              isNot(contains(receipt)),
+              reason: '$other: $query',
+            );
+          }
+        }
+      }
+    }
   });
 }

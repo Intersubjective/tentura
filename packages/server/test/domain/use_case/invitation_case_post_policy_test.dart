@@ -134,6 +134,7 @@ void main() {
         invitationId: _invitationId,
         userId: _joinerId,
         previewedLapsed: anyNamed('previewedLapsed'),
+        onForwardCreated: anyNamed('onForwardCreated'),
       ),
     ).called(1);
     verifyNothingBound();
@@ -145,6 +146,7 @@ void main() {
         invitationId: _invitationId,
         userId: _joinerId,
         previewedLapsed: anyNamed('previewedLapsed'),
+        onForwardCreated: anyNamed('onForwardCreated'),
       ),
     ).thenAnswer((_) async => result);
   }

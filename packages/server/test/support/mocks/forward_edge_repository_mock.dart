@@ -107,6 +107,12 @@ class ForwardEdgeRepositoryMock implements ForwardEdgeRepositoryPort {
   }) => Future.value(const []);
 
   @override
+  Future<bool> hasOrdinaryActiveInboundEdge({
+    required String beaconId,
+    required String recipientId,
+  }) => Future.value(false);
+
+  @override
   Future<List<ForwardEdgeEntity>> lockActiveInboundEdges({
     required String beaconId,
     required String recipientId,

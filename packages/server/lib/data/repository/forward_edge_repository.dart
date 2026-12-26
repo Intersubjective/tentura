@@ -14,6 +14,7 @@ import 'package:tentura_server/domain/port/forward_edge_repository_port.dart';
 
 import '../database/tentura_db.dart';
 import 'closure_repository.dart';
+import 'quiet_forward_sql.dart';
 
 @Injectable(
   as: ForwardEdgeRepositoryPort,
@@ -477,6 +478,29 @@ ORDER BY route.position
       .then((rows) => rows.map(_toEntity).toList());
 
   @override
+  Future<bool> hasOrdinaryActiveInboundEdge({
+    required String beaconId,
+    required String recipientId,
+  }) async {
+    final row = await _database
+        .customSelect(
+          r'''
+SELECT EXISTS (
+  SELECT 1 FROM public.beacon_forward_edge e
+  WHERE e.beacon_id = $1 AND e.recipient_id = $2
+    AND public.contact_edge_is_eligible(e)
+) AS remains
+''',
+          variables: [
+            Variable.withString(beaconId),
+            Variable.withString(recipientId),
+          ],
+        )
+        .getSingle();
+    return row.read<bool>('remains');
+  }
+
+  @override
   Future<List<ForwardEdgeEntity>> lockActiveInboundEdges({
     required String beaconId,
     required String recipientId,
@@ -610,7 +634,7 @@ WHERE sender_id = $1
     final recipientIds = edgeIds.keys.toList();
     final rows = await _database
         .customSelect(
-          r'''
+          '''
 WITH inserted AS (
 INSERT INTO public.beacon_forward_edge (
   id,
@@ -621,25 +645,27 @@ INSERT INTO public.beacon_forward_edge (
   context,
   parent_edge_id,
   batch_id,
-  contact_sweep_exempt
+  contact_sweep_exempt,
+  quiet_delivery
 )
 SELECT
   r.edge_id,
-  $1,
-  $2,
+  \$1,
+  \$2,
   r.recipient_id,
   r.note,
-  $3,
-  $4,
-  $5,
-  r.recipient_id = ANY($6::text[])
-FROM unnest($7::text[], $8::text[], $9::text[])
+  \$3,
+  \$4,
+  \$5,
+  r.recipient_id = ANY(\$6::text[]),
+  NOT \$10 AND $quietDeliverySql
+FROM unnest(\$7::text[], \$8::text[], \$9::text[])
   WITH ORDINALITY AS r(edge_id, recipient_id, note, ord)
 WHERE NOT EXISTS (
   SELECT 1
   FROM public.beacon_forward_edge e
-  WHERE e.beacon_id = $1
-    AND e.sender_id = $2
+  WHERE e.beacon_id = \$1
+    AND e.sender_id = \$2
     AND e.recipient_id = r.recipient_id
     AND e.cancelled_at IS NULL
 )
@@ -655,7 +681,7 @@ DO NOTHING
 RETURNING id, recipient_id
 ), invitations AS (
   INSERT INTO public.author_invite_edge (forward_edge_id)
-  SELECT id FROM inserted WHERE $10
+  SELECT id FROM inserted WHERE \$10
 )
 SELECT recipient_id FROM inserted
 ''',

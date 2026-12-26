@@ -161,6 +161,15 @@ class _NoopForwardEdgeRepositoryPort implements ForwardEdgeRepositoryPort {
   }) async => const [];
 
   @override
+  Future<bool> hasOrdinaryActiveInboundEdge({
+    required String beaconId,
+    required String recipientId,
+  }) => _d.hasOrdinaryActiveInboundEdge(
+    beaconId: beaconId,
+    recipientId: recipientId,
+  );
+
+  @override
   Future<List<ForwardEdgeEntity>> lockActiveInboundEdges({
     required String beaconId,
     required String recipientId,
