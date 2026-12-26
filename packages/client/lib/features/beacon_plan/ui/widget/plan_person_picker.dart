@@ -28,13 +28,7 @@ Future<PlanPersonPick?> showPlanPersonPicker(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: tt.screenHPadding,
-              vertical: tt.rowGap,
-            ),
-            child: Text(title, style: TenturaText.titleSmall(tt.text)),
-          ),
+          TenturaSheetHeader(title: title),
           if (people.isEmpty && emptyText != null)
             Padding(
               padding: EdgeInsets.symmetric(

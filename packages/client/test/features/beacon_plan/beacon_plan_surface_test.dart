@@ -183,6 +183,43 @@ void main() {
     await tester.runAsync(cubit.close);
   });
 
+  // A phone gives the task the width: the time leads its line and the person
+  // stands below; a wider pane keeps the time in a column of its own.
+  for (final (name, size, compact) in [
+    ('phone', kPhoneSurface, true),
+    ('wide', const Size(1000, 800), false),
+  ]) {
+    testWidgets('a $name plan row places the assignee and keeps the time', (
+      tester,
+    ) async {
+      tester.view
+        ..physicalSize = size
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final cubit = await _pump(
+        tester,
+        FakeBeaconPlanRepository(BeaconPlan.decode(planJson())),
+      );
+      expect(tester.takeException(), isNull);
+      final row = find.byKey(PlanStepRow.keyFor('PS000000000002'));
+      final title = tester.getRect(
+        find.descendant(of: row, matching: find.text('Bring boards')),
+      );
+      final avatar = tester.getRect(
+        find.descendant(of: row, matching: find.byType(TenturaAvatar)),
+      );
+      if (compact) {
+        expect(avatar.top, greaterThanOrEqualTo(title.bottom));
+        expect(avatar.left, lessThan(title.left));
+      } else {
+        expect(avatar.right, lessThanOrEqualTo(title.left));
+        expect(avatar.top, lessThan(title.bottom));
+      }
+      await tester.pumpWidget(const SizedBox());
+      await tester.runAsync(cubit.close);
+    });
+  }
+
   testWidgets('tick box ticks optimistically', (tester) async {
     final repo = FakeBeaconPlanRepository(BeaconPlan.decode(planJson()));
     final cubit = await _pump(tester, repo);

@@ -234,16 +234,7 @@ class _RevisionPreview extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: tt.screenHPadding,
-                  vertical: tt.rowGap,
-                ),
-                child: Text(
-                  l10n.planHistoryVersion(seq),
-                  style: TenturaText.titleSmall(tt.text),
-                ),
-              ),
+              TenturaSheetHeader(title: l10n.planHistoryVersion(seq)),
               if (preview == null || preview.seq != seq)
                 Padding(
                   padding: tt.cardPadding,
@@ -277,9 +268,10 @@ class _RevisionPreview extends StatelessWidget {
               if (!isCurrent)
                 Padding(
                   padding: EdgeInsets.all(tt.screenHPadding),
-                  child: FilledButton(
-                    key: PlanHistoryScreen.restoreKey,
-                    onPressed: preview == null || state.restoring
+                  child: TenturaSheetActions(
+                    primaryKey: PlanHistoryScreen.restoreKey,
+                    primaryLabel: l10n.planHistoryRestore,
+                    onPrimary: preview == null || state.restoring
                         ? null
                         : () {
                             Navigator.of(context).pop();
@@ -287,7 +279,6 @@ class _RevisionPreview extends StatelessWidget {
                               context.read<PlanHistoryCubit>().restore(seq),
                             );
                           },
-                    child: Text(l10n.planHistoryRestore),
                   ),
                 ),
             ],

@@ -107,29 +107,29 @@ class _PlanCopySheetState extends State<PlanCopySheet> {
         ? PlanCopySheet.previewLimit
         : widget.steps.length;
     return SafeArea(
-      child: SingleChildScrollView(
-        padding: EdgeInsets.symmetric(
-          horizontal: tt.screenHPadding,
-          vertical: tt.rowGap,
+      child: TenturaSheetBody.form(
+        header: TenturaSheetHeader(
+          title: widget.steps.isEmpty
+              ? l10n.beaconCreateFromAction
+              : l10n.planCopyTitle,
+        ),
+        footer: TenturaSheetActions(
+          primaryKey: PlanCopySheet.confirmKey,
+          primaryLabel: l10n.planCopyConfirm,
+          onPrimary: _confirm,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              widget.steps.isEmpty
-                  ? l10n.beaconCreateFromAction
-                  : l10n.planCopyTitle,
-              style: TenturaText.titleSmall(tt.text),
-            ),
             if (widget.steps.isNotEmpty)
               SwitchListTile.adaptive(
-              key: PlanCopySheet.toggleKey,
-              contentPadding: EdgeInsets.zero,
-              title: Text(l10n.planCopyHeader(widget.steps.length)),
-              value: _copy,
-              onChanged: (v) => setState(() => _copy = v),
-            ),
+                key: PlanCopySheet.toggleKey,
+                contentPadding: EdgeInsets.zero,
+                title: Text(l10n.planCopyHeader(widget.steps.length)),
+                value: _copy,
+                onChanged: (v) => setState(() => _copy = v),
+              ),
             if (_copy) ...[
               if (_anchor == null)
                 Text(
@@ -173,12 +173,6 @@ class _PlanCopySheetState extends State<PlanCopySheet> {
                 onChanged: (ids) => _factIds = ids,
               ),
             ],
-            SizedBox(height: tt.rowGap),
-            FilledButton(
-              key: PlanCopySheet.confirmKey,
-              onPressed: _confirm,
-              child: Text(l10n.planCopyConfirm),
-            ),
           ],
         ),
       ),

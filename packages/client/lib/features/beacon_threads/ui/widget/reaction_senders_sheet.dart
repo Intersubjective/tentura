@@ -49,35 +49,8 @@ Future<void> showReactionSendersSheet(
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Center(
-                        child: Padding(
-                          padding: EdgeInsets.only(
-                            top: tt.rowGap,
-                            bottom: tt.tightGap * 2,
-                          ),
-                          child: Container(
-                            width: tt.buttonHeight,
-                            height: tt.tightGap * 2,
-                            decoration: BoxDecoration(
-                              color: tt.outlineVariant,
-                              borderRadius: BorderRadius.circular(
-                                tt.cardRadius,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      Padding(
-                        padding: EdgeInsets.only(
-                          left: tt.screenHPadding,
-                          right: tt.screenHPadding,
-                          bottom: tt.rowGap,
-                        ),
-                        child: Text(
-                          l10n.beaconRoomReactionSendersSheetTitle,
-                          style: theme.textTheme.titleMedium,
-                          textAlign: TextAlign.center,
-                        ),
+                      TenturaSheetHeader(
+                        title: l10n.beaconRoomReactionSendersSheetTitle,
                       ),
                       SizedBox(
                         height: 48,

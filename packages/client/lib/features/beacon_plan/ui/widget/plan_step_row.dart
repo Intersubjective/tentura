@@ -57,7 +57,7 @@ class PlanStepRow extends StatelessWidget {
       if (assigneeId == null)
         TenturaStatusText(l10n.planNoAssignee, tone: TenturaTone.warn)
       else
-        TenturaStatusText(people.nameOf(assigneeId, l10n)),
+        TenturaStatusText(people.nameOf(assigneeId, l10n), maxLines: 2),
       if (overdue != null)
         Semantics(
           label: l10n.planStepOverdueSemantics(step.title),
@@ -72,10 +72,89 @@ class PlanStepRow extends StatelessWidget {
         TenturaStatusText(
           l10n.planAwaitingAck(people.nameOf(assigneeId, l10n)),
           tone: TenturaTone.info,
+          maxLines: 2,
         ),
     ];
 
     final textColor = done ? tt.textMuted : tt.text;
+    final time = Semantics(
+      label: step.isUntimed ? l10n.planUntimedSemantics : null,
+      child: Text(
+        timeLabel,
+        style: TenturaText.withTabular(
+          TenturaText.status(overdue != null ? tt.danger : tt.textMuted),
+        ),
+      ),
+    );
+    final assignee = assigneeId == null
+        ? Icon(
+            Icons.person_off_outlined,
+            size: tt.avatarTinySize,
+            color: tt.warn,
+          )
+        : TenturaAvatar(
+            profile: people.profileOf(assigneeId, l10n),
+            sizeBucket: TenturaAvatarSize.tiny,
+          );
+    final title = Text(step.title, style: TenturaText.body(textColor));
+    final details = Wrap(
+      spacing: tt.iconTextGap * 2,
+      runSpacing: tt.tightGap,
+      children: meta,
+    );
+    // On a phone the task gets the width: the time leads its first line and
+    // the person stands below. A wider pane keeps the time in a column.
+    final columns = context.windowClass == WindowClass.compact
+        ? [
+            Expanded(
+              child: Padding(
+                padding: EdgeInsets.symmetric(vertical: tt.rowGap),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.baseline,
+                      textBaseline: TextBaseline.alphabetic,
+                      children: [
+                        time,
+                        SizedBox(width: tt.iconTextGap),
+                        Expanded(child: title),
+                      ],
+                    ),
+                    SizedBox(height: tt.tightGap),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        assignee,
+                        SizedBox(width: tt.iconTextGap),
+                        Expanded(child: details),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ]
+        : [
+            Padding(
+              padding: EdgeInsets.only(top: tt.rowGap + tt.tightGap),
+              child: SizedBox(width: tt.avatarSize * 1.75, child: time),
+            ),
+            Padding(
+              padding: EdgeInsets.only(top: tt.rowGap),
+              child: assignee,
+            ),
+            SizedBox(width: tt.avatarTextGap),
+            Expanded(
+              child: Padding(
+                padding: EdgeInsets.symmetric(vertical: tt.rowGap),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [title, details],
+                ),
+              ),
+            ),
+          ];
     final row = InkWell(
       key: keyFor(step.id),
       onTap: onTap,
@@ -99,54 +178,7 @@ class PlanStepRow extends StatelessWidget {
               ),
             ),
             SizedBox(width: tt.tightGap),
-            Padding(
-              padding: EdgeInsets.only(top: tt.rowGap + tt.tightGap),
-              child: SizedBox(
-                width: tt.avatarSize * 1.75,
-                child: Semantics(
-                  label: step.isUntimed ? l10n.planUntimedSemantics : null,
-                  child: Text(
-                    timeLabel,
-                    style: TenturaText.withTabular(
-                      TenturaText.status(
-                        overdue != null ? tt.danger : tt.textMuted,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            Padding(
-              padding: EdgeInsets.only(top: tt.rowGap),
-              child: assigneeId == null
-                  ? Icon(
-                      Icons.person_off_outlined,
-                      size: tt.avatarTinySize,
-                      color: tt.warn,
-                    )
-                  : TenturaAvatar(
-                      profile: people.profileOf(assigneeId, l10n),
-                      sizeBucket: TenturaAvatarSize.tiny,
-                    ),
-            ),
-            SizedBox(width: tt.avatarTextGap),
-            Expanded(
-              child: Padding(
-                padding: EdgeInsets.symmetric(vertical: tt.rowGap),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(step.title, style: TenturaText.body(textColor)),
-                    if (meta.isNotEmpty)
-                      Wrap(
-                        spacing: tt.iconTextGap * 2,
-                        runSpacing: tt.tightGap,
-                        children: meta,
-                      ),
-                  ],
-                ),
-              ),
-            ),
+            ...columns,
           ],
         ),
       ),

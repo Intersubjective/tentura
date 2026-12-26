@@ -147,22 +147,13 @@ Future<void> showFactActionsHostSheet(
     showSnackBars: true,
     useRootNavigator: true,
     builder: (ctx) => SafeArea(
-      child: SingleChildScrollView(
+      child: TenturaSheetBody(
+        padding: EdgeInsets.zero,
+        header: TenturaSheetHeader(title: l10n.beaconRoomFactManageSheetTitle),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Padding(
-              padding: EdgeInsets.only(
-                left: ctx.tt.screenHPadding,
-                right: ctx.tt.screenHPadding,
-                top: ctx.tt.rowGap,
-              ),
-              child: Text(
-                l10n.beaconRoomFactManageSheetTitle,
-                style: Theme.of(ctx).textTheme.titleMedium,
-              ),
-            ),
             Padding(
               padding: EdgeInsets.only(
                 left: ctx.tt.screenHPadding,
@@ -581,22 +572,34 @@ class _FactEditConflictSheet extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     void choose(_FactEditConflictChoice c) => Navigator.of(context).pop(c);
     return SafeArea(
-      child: SingleChildScrollView(
-        padding: EdgeInsets.only(
-          left: tt.screenHPadding,
-          right: tt.screenHPadding,
-          top: tt.sectionGap,
-          bottom: tt.sectionGap,
+      child: TenturaSheetBody.form(
+        header: TenturaSheetHeader(title: l10n.beaconRoomFactEditConflictTitle),
+        // One row at the end when the three labels fit, else a stack.
+        footer: OverflowBar(
+          alignment: MainAxisAlignment.end,
+          overflowAlignment: OverflowBarAlignment.end,
+          overflowDirection: VerticalDirection.up,
+          spacing: tt.rowGap,
+          overflowSpacing: tt.tightGap,
+          children: [
+            TextButton(
+              onPressed: () => choose(_FactEditConflictChoice.keepEditing),
+              child: Text(l10n.beaconRoomFactEditConflictKeepEditing),
+            ),
+            OutlinedButton(
+              onPressed: () => choose(_FactEditConflictChoice.keepTheirs),
+              child: Text(l10n.beaconRoomFactEditConflictKeepTheirs),
+            ),
+            FilledButton(
+              onPressed: () => choose(_FactEditConflictChoice.saveMine),
+              child: Text(l10n.beaconRoomFactEditConflictSaveMine),
+            ),
+          ],
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              l10n.beaconRoomFactEditConflictTitle,
-              style: textTheme.titleMedium,
-            ),
-            SizedBox(height: tt.sectionGap),
             TenturaMetaText(l10n.beaconRoomFactEditConflictCurrentLabel),
             SizedBox(height: tt.rowGap / 2),
             SelectableText(currentText, style: textTheme.bodyMedium),
@@ -608,21 +611,6 @@ class _FactEditConflictSheet extends StatelessWidget {
             _ConflictAttachmentRow(
               attachments: myAttachments,
               pendingCount: myPendingCount,
-            ),
-            SizedBox(height: tt.sectionGap),
-            FilledButton(
-              onPressed: () => choose(_FactEditConflictChoice.saveMine),
-              child: Text(l10n.beaconRoomFactEditConflictSaveMine),
-            ),
-            SizedBox(height: tt.rowGap),
-            OutlinedButton(
-              onPressed: () => choose(_FactEditConflictChoice.keepTheirs),
-              child: Text(l10n.beaconRoomFactEditConflictKeepTheirs),
-            ),
-            SizedBox(height: tt.rowGap),
-            TextButton(
-              onPressed: () => choose(_FactEditConflictChoice.keepEditing),
-              child: Text(l10n.beaconRoomFactEditConflictKeepEditing),
             ),
           ],
         ),
