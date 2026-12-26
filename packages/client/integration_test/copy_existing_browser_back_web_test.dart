@@ -24,12 +24,8 @@ import 'support/e2e_test_helpers.dart';
 Future<void> _copy(WidgetTester tester, Finder field, String source) async {
   await pumpUntilVisible(tester, field);
   final l10n = L10n.of(tester.element(field))!;
-  // A Post keeps the action in its «⋮» menu, a Request shows it on the form.
-  final postMenu = find.descendant(
-    of: find.byType(PostCreateScreen),
-    matching: find.byIcon(Icons.more_vert),
-  );
-  if (postMenu.evaluate().isNotEmpty) await tapAndSettle(tester, postMenu);
+  // Both create forms keep the action in their «⋮» menu.
+  await tapAndSettle(tester, find.byIcon(Icons.more_vert).hitTestable());
   await tapAndSettle(tester, find.text(l10n.copyExistingAction));
   final row = find.text(source);
   await pumpUntilVisible(tester, row);

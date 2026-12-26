@@ -11,19 +11,23 @@ import 'package:tentura/features/beacon_create/ui/widget/info_tab.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/beacon_create_case_factory.dart';
+import '../../support/phone_surface.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 
 // #434: in the When? sheet the segment in use was a pale tint while the
 // others stayed white, so a white segment read as the chosen one; and the
 // date row ("Choose a date") was not a button for assistive tech.
 
-Widget _infoTabHarness(BeaconCreateCubit cubit) => MaterialApp(
+Widget _infoTabHarness(
+  BeaconCreateCubit cubit, {
+  Size size = const Size(800, 1200),
+}) => MaterialApp(
   locale: const Locale('en'),
   localizationsDelegates: L10n.localizationsDelegates,
   supportedLocales: L10n.supportedLocales,
   theme: TenturaTheme.light(),
   home: MediaQuery(
-    data: const MediaQueryData(size: Size(800, 1200)),
+    data: MediaQueryData(size: size),
     child: Scaffold(
       body: BlocProvider<BeaconCreateCubit>.value(
         value: cubit,
@@ -97,8 +101,11 @@ void main() {
     await GetIt.I.reset();
   });
 
-  Future<void> openWhenSheet(WidgetTester tester) async {
-    await tester.pumpWidget(_infoTabHarness(cubit));
+  Future<void> openWhenSheet(
+    WidgetTester tester, {
+    Size size = const Size(800, 1200),
+  }) async {
+    await tester.pumpWidget(_infoTabHarness(cubit, size: size));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.byKey(const Key('BeaconCreate.TimingRow')));
     await tester.tap(find.byKey(const Key('BeaconCreate.TimingRow')));
@@ -157,6 +164,15 @@ void main() {
       expect(_segmentIcons('No date'), 0);
       expect(_segmentIcons('Deadline'), 0);
     });
+  });
+
+  testWidgets('a phone fills the segment in use without a check mark, which '
+      'would break the labels onto two lines', (tester) async {
+    await usePhoneSurface(tester);
+    await openWhenSheet(tester, size: kPhoneSurface);
+    final scheme = Theme.of(tester.element(_segmentedButton())).colorScheme;
+    expect(_segmentFill(tester, 'No date'), scheme.primary);
+    expect(_segmentIcons('No date'), 0);
   });
 
   group('When? sheet date row is a labelled button (#434)', () {

@@ -476,7 +476,7 @@ class _PostCreateScreenState extends State<PostCreateScreen>
     return postRemainingVisibleLabel(l10n, duration);
   }
 
-  Future<void> _copyExisting() => CopyExistingAction.pick(
+  Future<void> _copyExisting() => pickCopySource(
     context,
     kind: BeaconKind.post,
     onSelected: (context, sourceId) => context.router.root.push(
@@ -639,6 +639,7 @@ class _PostCreateScreenState extends State<PostCreateScreen>
     required bool split,
   }) {
     final tt = context.tt;
+    final compact = context.windowClass == WindowClass.compact;
     final canAttach = !busy && remainingAttachmentSlots > 0;
     final canPaste = supportsImagePaste;
     // Icons start on the text above them, not inset by the button's padding.
@@ -673,7 +674,8 @@ class _PostCreateScreenState extends State<PostCreateScreen>
               focusNode: _textFocus,
               enabled: !busy,
               autofocus: true,
-              minLines: 6,
+              // Leaves room on a phone for what the Post does once sent.
+              minLines: compact ? 3 : 6,
               maxLines: null,
               keyboardType: TextInputType.multiline,
               textCapitalization: TextCapitalization.sentences,
@@ -734,16 +736,24 @@ class _PostCreateScreenState extends State<PostCreateScreen>
               label: Text(l10n.beaconRoomAttachPickFiles),
             ),
             Tooltip(
-              message: canPaste
-                  ? ''
-                  : l10n.beaconRoomAttachPasteImageUnsupported,
+              message: !canPaste
+                  ? l10n.beaconRoomAttachPasteImageUnsupported
+                  : compact
+                  ? l10n.beaconRoomAttachPasteImage
+                  : '',
               child: TextButton.icon(
                 style: attachStyle,
                 onPressed: canAttach && canPaste
                     ? () => unawaited(pasteImageAttachment())
                     : null,
                 icon: const Icon(Icons.content_paste_rounded),
-                label: Text(l10n.beaconRoomAttachPasteImage),
+                // The short word keeps the three in one row on a phone.
+                label: Text(
+                  compact
+                      ? l10n.postCreatePasteShort
+                      : l10n.beaconRoomAttachPasteImage,
+                  semanticsLabel: l10n.beaconRoomAttachPasteImage,
+                ),
               ),
             ),
           ],

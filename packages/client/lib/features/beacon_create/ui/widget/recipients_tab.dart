@@ -62,33 +62,14 @@ class BeaconRecipientsTab extends StatelessWidget {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Material(
-                    color: scheme.surfaceContainerHighest,
-                    borderRadius: BorderRadius.circular(tt.cardRadius),
-                    child: Padding(
-                      padding: EdgeInsets.all(tt.cardPadding.top),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Icon(
-                            Icons.send_outlined,
-                            size: tt.iconSize,
-                            color: scheme.onSurfaceVariant,
-                          ),
-                          SizedBox(width: tt.tightGap * 2),
-                          Expanded(
-                            child: Text(
-                              isDiscoverable
-                                  ? l10n.beaconRoutingBannerDiscoverable
-                                  : isRequestChild
-                                  ? l10n.beaconRoutingBannerChild
-                                  : l10n.beaconRoutingBanner,
-                              style: TenturaText.body(scheme.onSurfaceVariant),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+                  // A plain line, not a panel: the people below need the room.
+                  Text(
+                    isDiscoverable
+                        ? l10n.beaconRoutingBannerDiscoverable
+                        : isRequestChild
+                        ? l10n.beaconRoutingBannerChild
+                        : l10n.beaconRoutingBanner,
+                    style: TenturaText.bodySmall(scheme.onSurfaceVariant),
                   ),
                   SizedBox(height: tt.rowGap),
                 ],

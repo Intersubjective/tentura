@@ -65,8 +65,15 @@ void main() {
         await openNewEditor(tester, router, BeaconKind.request);
         await expectCopyActionOffered(tester);
         await revealEditorControl(tester, field);
+        final before = tester.getTopLeft(field);
         await tester.enterText(field, 'My own $name');
         await tester.pump();
+        await settleEditor(tester);
+        expect(
+          tester.getTopLeft(field),
+          before,
+          reason: 'The field must not move as the action goes away',
+        );
         expect(fieldText(tester, field), 'My own $name');
         final other = name == 'title'
             ? requestDescriptionField

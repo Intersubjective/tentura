@@ -10,6 +10,7 @@ import 'package:tentura_root/domain/entity/beacon_creation_context.dart';
 
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/domain/entity/beacon_kind.dart';
 import 'package:tentura/domain/port/unsaved_changes_guard_port.dart';
 import 'package:tentura/features/beacon/ui/util/beacon_delete_ui.dart';
 import 'package:tentura/features/beacon/ui/util/beacon_lineage_overflow_actions.dart';
@@ -22,10 +23,12 @@ import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/util/ui_utils.dart' show showSnackBar;
 import 'package:tentura/ui/widget/auto_leading_with_fallback.dart';
 import 'package:tentura/ui/widget/show_anchored_popup_menu.dart';
+import 'package:tentura/ui/widget/tentura_info_hint_button.dart';
 
 import '../bloc/beacon_create_cubit.dart';
 import '../dialog/beacon_send_confirmation_dialog.dart';
 import '../widget/composer_columns.dart';
+import '../widget/copy_existing_action.dart';
 import '../widget/info_tab.dart';
 import '../widget/post_bud_invite_step.dart';
 import '../widget/recipients_tab.dart';
@@ -559,7 +562,8 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
     await _openRecipientsStep();
   }
 
-  Future<void> _onDraftMenu(String value) async {
+  Future<void> _onMenu(String value) async {
+    if (value == 'copy') return _copyExisting();
     final contextName = context.read<ContextCubit>().state.selected;
     if (value == 'save') {
       _formKey.currentState?.save();
@@ -582,21 +586,39 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
     }
   }
 
-  Future<void> _openDraftMenu(
-    BuildContext context,
-    L10n l10n, {
-    required bool hasDraft,
-  }) async {
+  /// Copies another Request into a new form, which keeps where this one came
+  /// from and what it does once published.
+  Future<void> _copyExisting() => pickCopySource(
+    context,
+    kind: BeaconKind.request,
+    onSelected: (context, sourceId) => runBeaconCreateFromAction(
+      context,
+      sourceBeaconId: sourceId,
+      forwardToUserId: widget.forwardToUserId,
+      initialRecipientIds: widget.initialRecipientIds,
+      initialNotes: widget.initialNotes,
+      onRecipientsChanged: widget.onRecipientsChanged,
+      onPublished: widget.onPublished,
+    ),
+  );
+
+  Future<void> _openMenu(BuildContext context, L10n l10n) async {
+    final state = _beaconCreateCubit.state;
+    final hasDraft = state.draftId != null;
     final selected = await showAnchoredPopupMenu<String>(
       anchorContext: context,
+      sheetTitle: l10n.beaconHudOverflowMore,
       items: [
+        // Only here: on the form it moved the fields as it came and went.
+        if (state.isBlankNew)
+          PopupMenuItem(value: 'copy', child: Text(l10n.copyExistingAction)),
         PopupMenuItem(value: 'save', child: Text(l10n.buttonSaveDraft)),
         if (hasDraft)
           PopupMenuItem(value: 'delete', child: Text(l10n.deleteBeacon)),
       ],
     );
     if (selected != null && context.mounted) {
-      await _onDraftMenu(selected);
+      await _onMenu(selected);
     }
   }
 
@@ -668,7 +690,6 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
                       onPressed: () =>
                           unawaited(_leaveForm(askAboutDraft: true)),
                     ),
-              trailingIsIcon: false,
               title:
                   BlocSelector<
                     BeaconCreateCubit,
@@ -717,24 +738,19 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
                         p.isEditMode != c.isEditMode ||
                         p.isLive != c.isLive ||
                         p.isLoading != c.isLoading ||
-                        p.draftId != c.draftId ||
                         p.isPostBud != c.isPostBud,
                     builder: (context, state) {
                       if (state.isEditMode || state.isLive || state.isPostBud) {
                         return const SizedBox.shrink();
                       }
-                      return TenturaTextAction(
-                        label: l10n.beaconCreateDraftAction,
-                        tone: TenturaTone.neutral,
+                      return IconButton(
+                        icon: const Icon(Icons.more_vert),
+                        tooltip: MaterialLocalizations.of(
+                          context,
+                        ).showMenuTooltip,
                         onPressed: state.isLoading
                             ? null
-                            : () => unawaited(
-                                _openDraftMenu(
-                                  context,
-                                  l10n,
-                                  hasDraft: state.draftId != null,
-                                ),
-                              ),
+                            : () => unawaited(_openMenu(context, l10n)),
                       );
                     },
                   ),
@@ -754,7 +770,12 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
                     l10n,
                     tt,
                     contextName,
-                    compactVertical: shortViewport && isRecipients,
+                    // On a phone the people above need the room.
+                    compactVertical:
+                        isRecipients &&
+                        !_beaconCreateCubit.state.isPostBud &&
+                        (shortViewport ||
+                            context.windowClass == WindowClass.compact),
                   ),
             body: SafeArea(
               child: TenturaContentColumn(
@@ -829,19 +850,6 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
                                         openImagesInitially:
                                             widget.initialTab ==
                                             kBeaconCreateTabImage,
-                                        onCopySource: (context, sourceId) =>
-                                            runBeaconCreateFromAction(
-                                              context,
-                                              sourceBeaconId: sourceId,
-                                              forwardToUserId:
-                                                  widget.forwardToUserId,
-                                              initialRecipientIds:
-                                                  widget.initialRecipientIds,
-                                              initialNotes: widget.initialNotes,
-                                              onRecipientsChanged:
-                                                  widget.onRecipientsChanged,
-                                              onPublished: widget.onPublished,
-                                            ),
                                       ),
                                       if (state.postBud case final bud?)
                                         _buildBudInviteStep(bud)
@@ -944,6 +952,37 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
       }
 
       if (_step == _recipientsStep) {
+        // The action publishes the Request (#440): say who can see it without
+        // being sent it.
+        final publishHint = state.isDiscoverable
+            ? l10n.beaconPublishWithoutSendingDiscoverableHint
+            // Members of the parent Request can read a child Request without
+            // being sent it.
+            : state.isChildMode && !state.isPostBud
+            ? l10n.beaconPublishWithoutSendingHiddenChildHint
+            : l10n.beaconPublishWithoutSendingHiddenHint;
+        final makeLive = TextButton(
+          key: TestIds.key(TestIds.requestMakeLive),
+          onPressed: state.isLoading || !state.canTryToPublish
+              ? null
+              : () => unawaited(_makeLive()),
+          child: _BusyLabel(
+            isSaving: state.isLoading,
+            label: l10n.beaconMakeLiveWithoutSending,
+          ),
+        );
+        if (compactVertical && !state.isLive) {
+          return Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Flexible(child: makeLive),
+              TenturaInfoHintButton(
+                key: BeaconCreateScreen.publishHintKey,
+                fullText: publishHint,
+              ),
+            ],
+          );
+        }
         return Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -958,17 +997,7 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
                 // Forwarding (the composer above) is this step's
                 // primary action; publishing without sending is
                 // the quiet escape hatch, not a second big CTA.
-                if (!state.isLive)
-                  TextButton(
-                    key: TestIds.key(TestIds.requestMakeLive),
-                    onPressed: state.isLoading || !state.canTryToPublish
-                        ? null
-                        : () => unawaited(_makeLive()),
-                    child: _BusyLabel(
-                      isSaving: state.isLoading,
-                      label: l10n.beaconMakeLiveWithoutSending,
-                    ),
-                  ),
+                if (!state.isLive) makeLive,
                 if (state.isLive)
                   FilledButton(
                     key: const Key(
@@ -989,18 +1018,10 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
                   ),
               ],
             ),
-            // The action publishes the Request (#440): say who
-            // can see it without being sent it.
-            if (!state.isLive && !compactVertical) ...[
+            if (!state.isLive) ...[
               SizedBox(height: tt.tightGap),
               Text(
-                state.isDiscoverable
-                    ? l10n.beaconPublishWithoutSendingDiscoverableHint
-                    // Members of the parent Request can read a
-                    // child Request without being sent it.
-                    : state.isChildMode && !state.isPostBud
-                    ? l10n.beaconPublishWithoutSendingHiddenChildHint
-                    : l10n.beaconPublishWithoutSendingHiddenHint,
+                publishHint,
                 key: BeaconCreateScreen.publishHintKey,
                 textAlign: hintAlign,
                 style: TenturaText.bodySmall(tt.textMuted),

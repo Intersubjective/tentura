@@ -791,10 +791,6 @@
   "@beaconCreateNextNeedsDescription": {
     "context": "BeaconCreateScreen"
   },
-  "beaconCreateDraftAction": "Черновик",
-  "@beaconCreateDraftAction": {
-    "context": "BeaconCreateScreen"
-  },
   "beaconCopyOfTitle": "Копия: {title}",
   "copyExistingAction": "Скопировать существующий",
   "copySourcePickerTitle": "Выберите источник",
@@ -6114,6 +6110,7 @@
   "postCreateLifetime24h": "24 часа",
   "postCreateLifetime3d": "3 дня",
   "postCreateLifetimeHint": "Потом пост уйдёт в архив. Продлить нельзя, сократить можно.",
+  "postCreatePasteShort": "Вставить",
   "postCreateTextHint": "О чём ваш пост?",
   "postCreateReplyLifetimeHint": "Все, кому вы отправите, смогут ответить под постом. Срок жизни: {lifetime}.",
   "@postCreateReplyLifetimeHint": {

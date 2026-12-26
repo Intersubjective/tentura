@@ -851,10 +851,6 @@
   "@beaconCreateNextNeedsDescription": {
     "context": "BeaconCreateScreen"
   },
-  "beaconCreateDraftAction": "Draft",
-  "@beaconCreateDraftAction": {
-    "context": "BeaconCreateScreen"
-  },
   "beaconCopyOfTitle": "Copy of {title}",
   "@beaconCopyOfTitle": {
     "context": "BeaconCreateScreen: title prefilled by «Create from this request» (#493)",
@@ -7755,6 +7751,10 @@
   "postCreateLifetimeHint": "Then the post moves to the archive. It can't be extended, but it can be shortened.",
   "@postCreateLifetimeHint": {
     "description": "Hint under the lifetime picker on the new-Post screen."
+  },
+  "postCreatePasteShort": "Paste",
+  "@postCreatePasteShort": {
+    "description": "Short label of «Paste image» in the attachment row of the new-Post form on a phone; the full label is its tooltip."
   },
   "postCreateTextHint": "What's your post about?",
   "@postCreateTextHint": {

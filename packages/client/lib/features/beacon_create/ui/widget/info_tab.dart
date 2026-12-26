@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 import 'package:get_it/get_it.dart';
 
 import 'package:tentura/domain/entity/beacon_fact_card.dart';
-import 'package:tentura/domain/entity/beacon_kind.dart';
 import 'package:tentura/ui/widget/facts_to_bring_checklist.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/geo/data/repository/geo_repository.dart';
@@ -19,7 +18,6 @@ import 'package:tentura/ui/util/schedule_date_format.dart';
 import 'package:tentura/ui/util/string_input_validator.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/widget/unfocus_sheet_body.dart';
-import 'package:tentura/features/beacon/ui/util/beacon_lineage_overflow_actions.dart';
 import 'package:tentura/features/beacon/ui/widget/beacon_discoverability_control.dart';
 import 'package:tentura/features/capability/ui/widget/capability_chip_set.dart';
 import 'package:tentura/features/context/ui/widget/context_drop_down.dart';
@@ -32,7 +30,6 @@ import 'package:tentura/ui/util/capability_tag_presenter.dart';
 import '../bloc/beacon_create_cubit.dart';
 import 'brought_facts_section.dart';
 import 'composer_columns.dart';
-import 'copy_existing_action.dart';
 import 'cover_block.dart';
 import 'cover_symbol_sheet.dart';
 import 'image_tab.dart';
@@ -41,7 +38,6 @@ import 'post_bud_invite_step.dart';
 class InfoTab extends StatefulWidget {
   const InfoTab({
     this.openImagesInitially = false,
-    this.onCopySource,
     this.split = false,
     this.actions,
     super.key,
@@ -56,11 +52,6 @@ class InfoTab extends StatefulWidget {
 
   /// When true (e.g. `?tab=image`), open/focus the Images editor after first frame.
   final bool openImagesInitially;
-
-  /// Opens a copy of the source picked through «Copy an existing one»; the
-  /// screen passes on what it was opened with.
-  final Future<void> Function(BuildContext context, String sourceId)?
-  onCopySource;
 
   /// «Child request of ‘…’» above a new child request's title (#735).
   static const childOfBannerKey = Key('BeaconCreate.ChildOfBanner');
@@ -410,8 +401,14 @@ class _InfoTabState extends State<InfoTab> with StringInputValidator {
                 children: [
                   SizedBox(height: tt.tightGap),
                   SegmentedButton<BeaconScheduleKind>(
-                    // Filled + checked so the choice in use is clear (#434).
+                    // Filled so the choice in use is clear (#434), checked too
+                    // where three labels and a check fit in one line.
+                    showSelectedIcon:
+                        context.windowClass != WindowClass.compact,
                     style: SegmentedButton.styleFrom(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: tt.tightGap * 2,
+                      ),
                       selectedBackgroundColor: Theme.of(
                         ctx,
                       ).colorScheme.primary,
@@ -505,13 +502,13 @@ class _InfoTabState extends State<InfoTab> with StringInputValidator {
     final tt = context.tt;
     await showTenturaAdaptiveSheet<void>(
       context: context,
+      useBottomSafeArea: true,
+      limitCompactHeight: true,
       builder: (_) => UnfocusSheetBody(
-        child: DraggableScrollableSheet(
-          expand: false,
-          initialChildSize: 0.75,
-          minChildSize: 0.4,
-          maxChildSize: 0.95,
-          builder: (ctx, _) => Column(
+        // As tall as what is in it: grows as images are added.
+        child: TenturaAnimatedHeight(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
               TenturaSheetHeader(title: l10n.beaconCreateCoverRow),
               Padding(
@@ -529,12 +526,13 @@ class _InfoTabState extends State<InfoTab> with StringInputValidator {
                 ),
               ),
               SizedBox(height: tt.sectionGap),
-              Expanded(
+              Flexible(
                 child: BlocProvider<BeaconCreateCubit>.value(
                   value: _cubit,
                   child: const ImageTab(),
                 ),
               ),
+              SizedBox(height: tt.rowGap),
             ],
           ),
         ),
@@ -610,7 +608,6 @@ class _InfoTabState extends State<InfoTab> with StringInputValidator {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _copyExistingAction(),
                   _copiedFromBanner(tt),
                   const BroughtFactsSection(),
                   _childOfBanner(tt),
@@ -638,23 +635,6 @@ class _InfoTabState extends State<InfoTab> with StringInputValidator {
       ),
     );
   }
-
-  Widget _copyExistingAction() =>
-      BlocSelector<BeaconCreateCubit, BeaconCreateState, bool>(
-        bloc: _cubit,
-        selector: (state) => state.isBlankNew,
-        builder: (context, isBlankNew) => isBlankNew
-            ? CopyExistingAction(
-                kind: BeaconKind.request,
-                onSelected:
-                    widget.onCopySource ??
-                    (context, sourceId) => runBeaconCreateFromAction(
-                      context,
-                      sourceBeaconId: sourceId,
-                    ),
-              )
-            : const SizedBox.shrink(),
-      );
 
   /// One line naming the request a «Create from this request» copy came
   /// from (#493); nothing for any other editor.

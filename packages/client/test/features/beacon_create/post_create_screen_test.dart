@@ -421,7 +421,7 @@ void main() {
           size: const Size(375, 667),
         );
         final action = find.ancestor(
-          of: find.text(copy.beaconRoomAttachPasteImage),
+          of: find.text(copy.postCreatePasteShort),
           matching: find.byWidgetPredicate((widget) => widget is TextButton),
         );
         expect(action, findsOneWidget);

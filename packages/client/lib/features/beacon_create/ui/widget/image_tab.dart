@@ -40,6 +40,7 @@ class ImageTab extends StatelessWidget {
             // Single scroll owner; nested ListView/GridView caused
             // parentDataDirty semantics asserts on web.
             return CustomScrollView(
+              shrinkWrap: true,
               slivers: [
                 SliverToBoxAdapter(
                   child: ListTile(

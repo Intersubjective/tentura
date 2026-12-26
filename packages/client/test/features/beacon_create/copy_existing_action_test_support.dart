@@ -104,23 +104,28 @@ String russianCopyActionLabel() {
   return label!;
 }
 
-final _postMenuButton = find.byIcon(Icons.more_vert);
+final _menuButton = find.byIcon(Icons.more_vert);
 
-/// A Post keeps the copy action in its «⋮» menu, a Request shows it on the
-/// form. Opens the menu when the form on screen has one.
+/// Both create forms keep the copy action in their «⋮» menu. Opens the menu
+/// when the form on screen has one.
 Future<bool> openCopyActionPlace(WidgetTester tester) async {
-  if (postBodyField.evaluate().isEmpty) return false;
-  await tester.tap(_postMenuButton);
+  if (_menuButton.evaluate().isEmpty) return false;
+  await tester.tap(_menuButton);
   await settleEditor(tester);
-  expect(find.text(_needHelpLabel(tester)), findsOneWidget);
+  expect(find.text(_permanentItemLabel(tester)), findsOneWidget);
   return true;
 }
 
-String _needHelpLabel(WidgetTester tester) =>
-    L10n.of(tester.element(postBodyField))!.postCreateNeedHelp;
+/// The entry each menu always has.
+String _permanentItemLabel(WidgetTester tester) {
+  final l10n = L10n.of(tester.element(_menuButton))!;
+  return postBodyField.evaluate().isEmpty
+      ? l10n.buttonSaveDraft
+      : l10n.postCreateNeedHelp;
+}
 
 Future<void> _closeMenu(WidgetTester tester) async {
-  final label = _needHelpLabel(tester);
+  final label = _permanentItemLabel(tester);
   await tester.tapAt(const Offset(4, 4));
   await settleEditor(tester);
   expect(find.text(label), findsNothing);
