@@ -914,7 +914,7 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         if (!compactVertical) ...[
-                          const TenturaHairlineDivider(subtle: true),
+                          const TenturaHairlineDivider(),
                           SizedBox(height: tt.rowGap),
                         ],
                         Row(
@@ -984,7 +984,7 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const TenturaHairlineDivider(subtle: true),
+                      const TenturaHairlineDivider(),
                       SizedBox(height: tt.rowGap),
                       if (state.isLive)
                         SizedBox(
