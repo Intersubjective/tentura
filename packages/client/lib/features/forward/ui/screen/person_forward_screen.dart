@@ -315,8 +315,7 @@ class _PersonForwardForm extends StatelessWidget {
             onPrimary: state.canSendOn(todayUtc) && !state.isLoading
                 ? () => unawaited(context.read<PersonForwardCubit>().send())
                 : null,
-            // A phone has the cross.
-            cancelLabel: fullScreen ? null : l10n.buttonCancel,
+            cancelLabel: l10n.buttonCancel,
             onCancel: () => unawaited(Navigator.of(context).maybePop()),
           ),
         ],

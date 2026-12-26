@@ -778,6 +778,11 @@ void _personForwardCardTests() {
             isFalse,
           );
         }
+        expect(
+          find.widgetWithText(TextButton, l10n.buttonCancel),
+          findsOneWidget,
+          reason: 'a phone offers Cancel beside Send, not only the cross',
+        );
         await tester.tap(find.text(sent));
         await tester.pump();
         expect(router.pushes, [
