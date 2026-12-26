@@ -15,7 +15,6 @@ import 'package:tentura/domain/entity/beacon_room_consts.dart';
 import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_cubit.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_hud_sections.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_now_surface.dart';
-import 'package:tentura/features/beacon_view/ui/widget/beacon_operational_header_card.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_showcase_surface.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_surface_tabs.dart';
 import 'package:tentura/features/beacon_view/ui/widget/help_offer_tile.dart';
@@ -147,15 +146,12 @@ void _expectHeaderFirst(WidgetTester tester, String title) {
 void _expectAuthorOrder(WidgetTester tester, String title) {
   _expectHeaderFirst(tester, title);
   expect(overviewReviewPanel, findsOneWidget);
-  final operational = inOverviewBody(find.byType(BeaconOperationalHeaderCard));
-  expect(operational, findsOneWidget);
   expect(
     tester.getRect(overviewReviewPanel).bottom,
-    lessThanOrEqualTo(tester.getRect(operational).top),
-    reason: 'The offer decision has precedence over the operational card',
+    lessThanOrEqualTo(tester.getRect(overviewSituation).top),
+    reason: 'The offer decision has precedence over the status card',
   );
   expectTopToBottom(tester, [
-    ('the Request header', overviewHeader),
     ('the full title', overviewTitle(title)),
     ('the offer review panel', overviewReviewPanel),
     ('the current situation', overviewSituation),

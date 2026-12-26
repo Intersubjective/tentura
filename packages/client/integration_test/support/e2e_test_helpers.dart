@@ -55,6 +55,8 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_body.dart';
+import 'package:tentura/features/beacon_view/ui/widget/help_offer_tile.dart';
+import 'package:tentura/features/people_tags/ui/widget/person_menu.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/widget/linear_pi_active.dart' show LinearPiActive;
 
@@ -938,6 +940,15 @@ Future<void> acceptHelpOffer(
   }
 }
 
+/// The helper's People card while it still offers «End participation».
+Finder findEndableHelperCard(IntegrationFixture fixture) =>
+    find.byWidgetPredicate(
+      (w) =>
+          w is HelpOfferTile &&
+          w.helpOffer.user.id == fixture.helperUserId &&
+          w.onReleaseCommitment != null,
+    );
+
 /// Ends the acknowledged helper's participation through the current People UI.
 ///
 /// The retired discussion-removal control used `TestIds.helpOfferRemove`. An admitted
@@ -947,6 +958,13 @@ Future<void> endHelperParticipation(
   WidgetTester tester, {
   required IntegrationFixture fixture,
 }) async {
+  // The action is in the ⋮ menu of the helper's own card.
+  final menu = find.descendant(
+    of: findEndableHelperCard(fixture),
+    matching: find.byType(PersonMenuButton),
+  );
+  await pumpUntilVisible(tester, menu);
+  await tapAndSettle(tester, menu);
   await tapAndSettle(
     tester,
     find.byKey(TestIds.key(TestIds.helpOfferRelease(fixture.helperUserId))),

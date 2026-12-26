@@ -3,6 +3,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/util/snack_bar_clearance.dart';
@@ -43,6 +44,18 @@ Future<void> useComposerPhone(WidgetTester tester) async {
 
 TextField inputField(WidgetTester tester) =>
     tester.widget<TextField>(roomInput);
+
+/// A locked room says why in one line; there is no field nobody can type in.
+void expectReadOnlyComposer(String reason, {Finder? within}) {
+  Finder scoped(Finder match) =>
+      within == null ? match : find.descendant(of: within, matching: match);
+  expect(scoped(roomInput), findsNothing);
+  expect(scoped(roomSend), findsNothing);
+  expect(
+    scoped(find.widgetWithText(TenturaNotice, reason)),
+    findsOneWidget,
+  );
+}
 
 void expectCompactBar(WidgetTester tester) {
   expect(inputField(tester).controller!.text, isEmpty);

@@ -6,6 +6,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/design_system/tentura_responsive_scope.dart';
 import 'package:tentura/design_system/tentura_theme.dart';
 import 'package:tentura/domain/entity/room_baton_data.dart';
@@ -38,13 +39,25 @@ final _mutualMixedTiers = RoomBatonAuthorData(
   id: 'baton-1',
   status: RoomBatonStatus.collecting,
   candidates: [
-    _c('u-a', _a, 2, partner: const RoomBatonTaker(id: 'u-x', title: _x)),
-    _c('u-x', _x, 1, partner: const RoomBatonTaker(id: 'u-a', title: _a)),
+    _c(
+      'u-a',
+      _a,
+      2,
+      partner: const RoomBatonTaker(id: 'u-x', title: _x),
+    ),
+    _c(
+      'u-x',
+      _x,
+      1,
+      partner: const RoomBatonTaker(id: 'u-a', title: _a),
+    ),
     _c('u-s', _s, 2),
   ],
   allAnswered: false,
   eligibleCount: 3,
-  pairs: const [RoomBatonConfirmedPair(takerId: 'u-a', partnerId: 'u-x', tier: 1)],
+  pairs: const [
+    RoomBatonConfirmedPair(takerId: 'u-a', partnerId: 'u-x', tier: 1),
+  ],
 );
 
 final _soloOnly = RoomBatonAuthorData(
@@ -95,7 +108,7 @@ Future<void> _openSheet(
 /// The open sheet's list (the card behind it repeats names and tiers).
 Finder _sheet() => find.ancestor(
   of: find.byIcon(Icons.casino_outlined),
-  matching: find.byType(ListView),
+  matching: find.byType(TenturaSheetBody),
 );
 
 Finder _inSheet(String text) =>
@@ -162,7 +175,13 @@ void main() {
     testWidgets('keeps each helper under their own tier and Pick for me '
         'first, calling onSelect(null)', (tester) async {
       final picks = <String?>[];
-      await _openSheet(tester, _soloOnly, const Locale('en'), picks, 'Choose now');
+      await _openSheet(
+        tester,
+        _soloOnly,
+        const Locale('en'),
+        picks,
+        'Choose now',
+      );
 
       expect(_top(tester, 'Pick for me'), lessThan(_top(tester, 'Priority 1')));
       expect(_top(tester, 'Priority 1'), lessThan(_top(tester, _a)));

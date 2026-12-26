@@ -35,6 +35,8 @@ import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import 'people_section_finders.dart';
+
 class _FakePlatformRepository implements PlatformRepositoryPort {
   @override
   Future<String> getAppVersion() async => 'test';
@@ -312,11 +314,7 @@ void main() {
 
   group('helper card right after the author accepts', () {
     final l10n = lookupL10n(const Locale('en'));
-    final helpOfferedLine =
-        '${l10n.beaconPeopleRoleHelper} · ${l10n.beaconPeopleStatusHelpOffered}';
-    final markedUsefulLine =
-        '${l10n.beaconPeopleRoleHelper} · '
-        '${l10n.beaconPeopleStatusHelpOfferedUseful}';
+    final markedUsefulLine = l10n.beaconPeopleStatusHelpOfferedUseful;
 
     setUp(() async {
       await GetIt.I.reset();
@@ -329,7 +327,7 @@ void main() {
       await GetIt.I.reset();
     });
 
-    testWidgets('says help offered, not marked useful', (
+    testWidgets('says helping, not marked useful', (
       tester,
     ) async {
       final createdAt = DateTime.now().toUtc().subtract(
@@ -340,12 +338,14 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text(helpOfferedLine), findsOneWidget);
+      expect(find.text(l10n.beaconPeopleStatusHelping), findsOneWidget);
       expect(find.text(markedUsefulLine), findsNothing);
       expect(find.textContaining('marked useful'), findsNothing);
       // The accept's own updated_at bump is not an edit (#361).
       expect(find.textContaining(l10n.labelEdited), findsNothing);
-      // The admission itself stays visible on the card.
+      // The admission itself stays one tap away.
+      expect(find.text(l10n.helpOfferAdmittedLabel), findsNothing);
+      await openPersonCardMenu(tester);
       expect(find.text(l10n.helpOfferAdmittedLabel), findsOneWidget);
     });
 

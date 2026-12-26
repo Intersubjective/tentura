@@ -84,10 +84,14 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.textContaining('typing…'), findsNothing);
+      // The line comes and goes in its own place: the messages stay put.
+      final messages = find.byType(Scrollable).first;
+      final messagesRect = tester.getRect(messages);
 
       cubit.emitHarnessState(cubit.state.copyWith(typingUserIds: [_ben.id]));
       await tester.pumpAndSettle();
       expect(find.text('Ben is typing…'), findsOneWidget);
+      expect(tester.getRect(messages), messagesRect);
 
       cubit.emitHarnessState(
         cubit.state.copyWith(typingUserIds: [_ben.id, _cara.id]),

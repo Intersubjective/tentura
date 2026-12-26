@@ -43,22 +43,22 @@ void main() {
           );
 
           expect(tester.takeException(), isNull);
-          if (size.width == 390) {
+          final bar = find.byType(TenturaTopBar);
+          final phone = size.width == 390;
+          if (phone) {
             expect(
-              inside(find.byType(TenturaTopBar), find.text(_title)),
-              findsOneWidget,
-              reason: 'The single-pane toolbar carries the Request title',
+              inside(bar, find.text(_title)),
+              findsNothing,
+              reason: 'The title stands once while Overview shows it',
             );
           } else {
             expectNoAppBarTitleText(tester);
           }
           expect(requestDetailHeader, findsOneWidget);
           final title = inside(requestDetailHeader, find.text(_title));
-          final pill = inside(
-            requestDetailHeader,
-            find.byType(TenturaStatusPill),
-          );
+          final pill = requestStatusPill;
           expect(title, findsOneWidget);
+          expect(inside(bar, pill), phone ? findsOneWidget : findsNothing);
           expect(pill, findsOneWidget);
           expect(
             inside(find.byType(TenturaTopBar), requestDetailHeader),
@@ -71,7 +71,12 @@ void main() {
           final text = tester.widget<Text>(title);
           final context = tester.element(title);
           expect(Theme.of(context).brightness, brightness);
-          expect(text.style, TenturaText.detailTitle(context));
+          expect(
+            text.style,
+            phone
+                ? TenturaText.sectionTitle(context.tt.text)
+                : TenturaText.detailTitle(context),
+          );
           expect(text.maxLines, size.width == 390 ? isNull : equals(3));
           expect(text.softWrap, isNot(false));
           if (size.width == 390) {

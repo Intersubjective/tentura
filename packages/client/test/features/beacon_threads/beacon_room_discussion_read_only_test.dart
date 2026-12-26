@@ -9,6 +9,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/widget/basic_chat_body.dart';
 
+import 'support/compact_composer.dart';
 import 'support/room_body_harness.dart';
 
 void main() {
@@ -24,11 +25,9 @@ void main() {
     createdAt: baseTime,
   );
 
-  Future<void> longPressBody(WidgetTester tester) =>
-      tester.longPressAt(
-        tester.getTopLeft(find.byType(RoomMessageTextBody)) +
-            const Offset(8, 8),
-      );
+  Future<void> longPressBody(WidgetTester tester) => tester.longPressAt(
+    tester.getTopLeft(find.byType(RoomMessageTextBody)) + const Offset(8, 8),
+  );
 
   testWidgets('closed request disables composer and nulls write callbacks', (
     tester,
@@ -50,11 +49,7 @@ void main() {
     expect(chat.onReply, isNull);
     expect(chat.composerReadOnlyHint, l10n.beaconRoomMessageReadOnlyHint);
 
-    final field = tester.widget<TextField>(
-      find.byKey(TestIds.key(TestIds.roomMessageInput)),
-    );
-    expect(field.enabled, isFalse);
-    expect(find.text(l10n.beaconRoomMessageReadOnlyHint), findsOneWidget);
+    expectReadOnlyComposer(l10n.beaconRoomMessageReadOnlyHint);
   });
 
   testWidgets('cancelled request also locks the composer', (tester) async {
@@ -68,13 +63,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(
-      tester
-          .widget<TextField>(find.byKey(TestIds.key(TestIds.roomMessageInput)))
-          .enabled,
-      isFalse,
-    );
-    expect(find.text(l10n.beaconRoomMessageReadOnlyHint), findsOneWidget);
+    expectReadOnlyComposer(l10n.beaconRoomMessageReadOnlyHint);
   });
 
   testWidgets('reviewOpen keeps composer writable', (tester) async {

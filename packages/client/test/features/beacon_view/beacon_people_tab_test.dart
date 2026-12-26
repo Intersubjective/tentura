@@ -314,7 +314,7 @@ void _offerDecisionTests() {
           tester,
           server,
           (_, sent, _, _) async {
-            expect(requestsPageTitle, findsOneWidget);
+            expect(requestsChipRow, findsOneWidget);
             expect(
               sent.map((r) => r.operationName),
               contains('MyWorkAttention'),
@@ -1148,6 +1148,11 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    expect(find.text('End participation'), findsNothing);
+    await openPersonCardMenu(
+      tester,
+      card: find.widgetWithText(HelpOfferTile, 'Helper'),
+    );
     expect(find.text('End participation'), findsOneWidget);
     expect(find.text('Remove from discussion'), findsNothing);
     expect(find.text('Participation ended'), findsNothing);
@@ -1609,6 +1614,12 @@ void main() {
       _state = acknowledgedHelperState(BeaconStatus.reviewOpen);
 
       await pumpPeople(tester);
+      // One tap away: a rare action does not stand on the card.
+      expect(find.text(l10n.helpOfferReleaseCommitment), findsNothing);
+      await openPersonCardMenu(
+        tester,
+        card: find.widgetWithText(HelpOfferTile, 'Helper'),
+      );
 
       expect(find.text(l10n.helpOfferReleaseCommitment), findsOneWidget);
       expect(
@@ -1631,6 +1642,10 @@ void main() {
       );
 
       await pumpPeople(tester);
+      await openPersonCardMenu(
+        tester,
+        card: find.widgetWithText(HelpOfferTile, 'Helper'),
+      );
 
       expect(
         find.byKey(TestIds.key(TestIds.helpOfferRelease('h1'))),
@@ -1645,6 +1660,10 @@ void main() {
       _state = acknowledgedHelperState(BeaconStatus.closed);
 
       await pumpPeople(tester);
+      await openPersonCardMenu(
+        tester,
+        card: find.widgetWithText(HelpOfferTile, 'Helper'),
+      );
 
       expect(find.text(l10n.helpOfferReleaseCommitment), findsNothing);
     });
@@ -1708,16 +1727,20 @@ void main() {
         await pumpPeople(tester);
 
         expect(
-          find.byKey(TestIds.key(TestIds.helpOfferRelease('h1'))),
-          findsOneWidget,
-        );
-        expect(
           find.byKey(TestIds.key(TestIds.helpOfferAccept('h2'))),
           findsNothing,
         );
         expect(
           find.byKey(TestIds.key(TestIds.helpOfferDecline('h2'))),
           findsNothing,
+        );
+        await openPersonCardMenu(
+          tester,
+          card: find.widgetWithText(HelpOfferTile, 'Helper'),
+        );
+        expect(
+          find.byKey(TestIds.key(TestIds.helpOfferRelease('h1'))),
+          findsOneWidget,
         );
       },
     );
@@ -1755,6 +1778,12 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    // The admission line is a detail in the card's ⋮ menu.
+    Future<void> openHelperMenu(WidgetTester tester) => openPersonCardMenu(
+      tester,
+      card: find.widgetWithText(HelpOfferTile, 'Helper'),
+    );
+
     testWidgets('author: flagged direct but Forwards is empty: '
         'joined via the network', (tester) async {
       _state = _admittedDirectState();
@@ -1762,6 +1791,7 @@ void main() {
 
       // Forwards is loaded and shows no trail.
       _expectSectionCount(tester, 'Forwards', 0);
+      await openHelperMenu(tester);
       expect(find.text(directEn), findsNothing);
       expect(find.text('Forwarded by you'), findsNothing);
       expect(find.text(networkEn), findsOneWidget);
@@ -1773,6 +1803,7 @@ void main() {
       _state = _admittedDirectState(forwardsLoaded: false);
       await pumpPeople(tester);
 
+      await openHelperMenu(tester);
       expect(find.text(directEn), findsNothing);
       expect(find.text(networkEn), findsOneWidget);
     });
@@ -1785,6 +1816,7 @@ void main() {
       );
       await pumpPeople(tester);
 
+      await openHelperMenu(tester);
       expect(find.text(directEn), findsNothing);
       expect(find.text(networkEn), findsOneWidget);
     });
@@ -1798,6 +1830,7 @@ void main() {
       await pumpPeople(tester);
 
       _expectSectionCount(tester, 'Forwards', 1);
+      await openHelperMenu(tester);
       expect(find.text(directEn), findsOneWidget);
       expect(find.text(networkEn), findsNothing);
     });

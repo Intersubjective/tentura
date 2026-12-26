@@ -15,7 +15,7 @@ import 'package:tentura/features/beacon_threads/ui/bloc/threads_state.dart';
 import 'package:tentura/features/beacon_plan/ui/widget/plan_step_sheet.dart';
 import 'package:tentura/features/beacon_threads/data/service/beacon_room_composer_draft_store.dart';
 import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_cubit.dart';
-import 'package:tentura/features/beacon_view/ui/widget/beacon_operational_header_card.dart';
+import 'package:tentura/features/beacon_view/ui/widget/beacon_hud_pinned_block.dart';
 import 'package:tentura/ui/test_ids.dart';
 
 import '../../support/phone_surface.dart';
@@ -146,7 +146,7 @@ void _expectNow(WidgetTester tester, BeaconViewHarness harness) {
   expectOverviewStart(tester);
   expect(
     tester
-        .getRect(find.byType(BeaconOperationalHeaderCard))
+        .getRect(find.byType(BeaconHudPinnedBlock))
         .overlaps(tester.getRect(overview)),
     isTrue,
   );

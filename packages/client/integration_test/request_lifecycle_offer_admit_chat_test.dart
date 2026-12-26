@@ -223,11 +223,7 @@ void main() {
         await endHelperParticipation(tester, fixture: fixture);
         await pumpUntil(
           tester,
-          () => !finderHasMatch(
-            find.byKey(
-              TestIds.key(TestIds.helpOfferRelease(fixture.helperUserId)),
-            ),
-          ),
+          () => !finderHasMatch(findEndableHelperCard(fixture)),
         );
       },
     );
