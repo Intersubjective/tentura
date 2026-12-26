@@ -29,10 +29,12 @@ import 'package:tentura/features/forward/domain/use_case/person_forward_case.dar
 import 'package:tentura/features/forward/ui/bloc/person_forward_cubit.dart';
 import 'package:tentura/features/forward/ui/screen/person_forward_screen.dart';
 import 'package:tentura/features/profile/domain/port/profile_repository_port.dart';
+import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../support/profile_screen_harness.dart' show LoadedOwnProfile;
 import '../../support/test_realtime_sync.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import '../auth/auth_test_helpers.dart';
@@ -228,6 +230,9 @@ Future<void> _pumpScreen(WidgetTester tester, PersonForwardCubit cubit) async {
             providers: [
               BlocProvider<PersonForwardCubit>.value(value: cubit),
               BlocProvider<ScreenCubit>.value(value: screen),
+              BlocProvider<ProfileCubit>(
+                create: (_) => LoadedOwnProfile(const Profile(id: 'U-me')),
+              ),
             ],
             child: Scaffold(
               body: BlocBuilder<PersonForwardCubit, PersonForwardState>(
@@ -302,7 +307,7 @@ void main() {
         isNull,
         reason: 'a Request whose involvement is unknown must not be selectable',
       );
-      expect(_sendEnabled(tester), isFalse);
+      expect(_sendButton, findsNothing, reason: 'there is nothing to send');
       expect(
         harness.cubit.state.rows.single.isEligible,
         isFalse,

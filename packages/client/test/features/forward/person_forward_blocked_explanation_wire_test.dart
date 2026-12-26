@@ -38,6 +38,7 @@ import 'package:tentura/features/forward/ui/message/person_forward_messages.dart
 import 'package:tentura/features/forward/ui/screen/person_forward_screen.dart';
 import 'package:tentura/features/profile/data/repository/profile_repository.dart';
 import 'package:tentura/features/profile/domain/exception.dart';
+import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect.dart';
 import 'package:tentura/ui/effect/ui_effect_bus.dart';
@@ -48,6 +49,7 @@ import 'package:tentura/ui/model/person_action_policy.dart';
 import 'package:tentura/ui/navigation/app_navigator.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 
+import '../../support/profile_screen_harness.dart' show LoadedOwnProfile;
 import '../../support/eventually.dart';
 import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
@@ -381,6 +383,10 @@ void main() {
                     providers: [
                       BlocProvider<PersonForwardCubit>.value(value: cubit),
                       BlocProvider<ScreenCubit>.value(value: screen),
+                      BlocProvider<ProfileCubit>(
+                        create: (_) =>
+                            LoadedOwnProfile(const Profile(id: 'U-me')),
+                      ),
                     ],
                     child: Scaffold(
                       body: BlocBuilder<PersonForwardCubit, PersonForwardState>(
@@ -581,6 +587,10 @@ void main() {
                               value: cubit,
                             ),
                             BlocProvider<ScreenCubit>.value(value: screen),
+                            BlocProvider<ProfileCubit>(
+                              create: (_) =>
+                                  LoadedOwnProfile(const Profile(id: 'U-me')),
+                            ),
                           ],
                           child: Scaffold(
                             body:

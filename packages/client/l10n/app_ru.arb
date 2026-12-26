@@ -1372,6 +1372,7 @@
       }
     }
   },
+  "beaconViewAuthorLineYou": "Автор: вы",
   "constellationLocationPinned": "Отмеченное место",
   "@constellationLocationPinned": {
     "context": "ConstellationRequestPreviewSheet"
@@ -2682,6 +2683,8 @@
       }
     }
   },
+  "beaconForwardPersonNewPost": "Новый пост для {name}",
+  "beaconForwardPersonChoose": "Что переслать?",
   "beaconForwardPersonReasonNotOpen": "Не открыт",
   "@beaconForwardPersonReasonNotOpen": {
     "context": "PersonForwardScreen row disabled reason"

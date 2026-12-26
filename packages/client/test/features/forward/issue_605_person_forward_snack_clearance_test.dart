@@ -15,10 +15,12 @@ import 'package:tentura/features/forward/domain/entity/candidate_involvement.dar
 import 'package:tentura/features/forward/domain/entity/person_forward_row.dart';
 import 'package:tentura/features/forward/ui/bloc/person_forward_cubit.dart';
 import 'package:tentura/features/forward/ui/screen/person_forward_screen.dart';
+import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 
+import '../../support/profile_screen_harness.dart' show LoadedOwnProfile;
 import '../../ui/effect/fake_ui_effect_port.dart';
 import '../../ui/snack_bar_clearance_support.dart';
 
@@ -81,6 +83,9 @@ Future<void> _pump(
           providers: [
             BlocProvider<PersonForwardCubit>.value(value: cubit),
             BlocProvider<ScreenCubit>.value(value: screen),
+            BlocProvider<ProfileCubit>(
+              create: (_) => LoadedOwnProfile(const Profile(id: 'U-me')),
+            ),
           ],
           child: Scaffold(
             key: _bodyKey,

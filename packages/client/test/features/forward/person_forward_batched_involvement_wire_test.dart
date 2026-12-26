@@ -35,10 +35,12 @@ import 'package:tentura/features/forward/domain/use_case/person_forward_case.dar
 import 'package:tentura/features/forward/ui/bloc/person_forward_cubit.dart';
 import 'package:tentura/features/forward/ui/screen/person_forward_screen.dart';
 import 'package:tentura/features/profile/domain/port/profile_repository_port.dart';
+import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/beacon_card_primitives.dart';
 
+import '../../support/profile_screen_harness.dart' show LoadedOwnProfile;
 import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
@@ -237,6 +239,9 @@ Future<void> _pump(
           providers: [
             BlocProvider<PersonForwardCubit>.value(value: cubit),
             BlocProvider<ScreenCubit>.value(value: screen),
+            BlocProvider<ProfileCubit>(
+              create: (_) => LoadedOwnProfile(const Profile(id: 'U-me')),
+            ),
           ],
           child: Scaffold(
             body: BlocBuilder<PersonForwardCubit, PersonForwardState>(

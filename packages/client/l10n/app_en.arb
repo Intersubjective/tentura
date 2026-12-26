@@ -1549,6 +1549,10 @@
       }
     }
   },
+  "beaconViewAuthorLineYou": "Author: you",
+  "@beaconViewAuthorLineYou": {
+    "description": "Author line where the viewer is the author; beaconViewAuthorLine is used for others."
+  },
   "constellationLocationPinned": "Pinned location",
   "@constellationLocationPinned": {
     "context": "ConstellationRequestPreviewSheet"
@@ -3025,6 +3029,19 @@
         "type": "String"
       }
     }
+  },
+  "beaconForwardPersonNewPost": "New post for {name}",
+  "@beaconForwardPersonNewPost": {
+    "description": "PersonForwardScreen button: opens the Post composer with this person already picked as a recipient.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "beaconForwardPersonChoose": "What do you want to forward?",
+  "@beaconForwardPersonChoose": {
+    "description": "PersonForwardScreen heading above the list of the viewer’s Requests and Posts."
   },
   "beaconForwardPersonReasonNotOpen": "Not open",
   "@beaconForwardPersonReasonNotOpen": {

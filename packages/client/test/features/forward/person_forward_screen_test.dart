@@ -26,6 +26,7 @@ import 'package:tentura/features/forward/ui/bloc/person_forward_cubit.dart';
 import 'package:tentura/features/forward/ui/screen/person_forward_screen.dart';
 import 'package:tentura/features/profile/domain/port/profile_repository_port.dart';
 import 'package:tentura/features/profile_view/ui/widget/mutual_friends_button.dart';
+import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/availability_line.dart';
@@ -49,9 +50,16 @@ class _RecordingScreenCubit extends ScreenCubit {
 
   String? lastCreateForUserId;
 
+  String? lastPostForUserId;
+
   @override
   void showBeaconCreateFor(String userId) {
     lastCreateForUserId = userId;
+  }
+
+  @override
+  void showPostCreateFor(String userId) {
+    lastPostForUserId = userId;
   }
 }
 
@@ -80,6 +88,9 @@ Future<void> _pumpPersonForwardPage(
               providers: [
                 BlocProvider<PersonForwardCubit>.value(value: cubit),
                 BlocProvider<ScreenCubit>.value(value: screen),
+                BlocProvider<ProfileCubit>(
+                  create: (_) => LoadedOwnProfile(const Profile(id: 'U-me')),
+                ),
               ],
               child: Scaffold(
                 body: BlocBuilder<PersonForwardCubit, PersonForwardState>(
@@ -98,14 +109,13 @@ Future<void> _pumpPersonForwardPage(
 
 Profile _reachablePerson({
   Availability availability = const Availability(),
-}) =>
-    Profile(
-      id: 'U-target',
-      displayName: 'Ada',
-      score: 1,
-      rScore: 1,
-      availability: availability,
-    );
+}) => Profile(
+  id: 'U-target',
+  displayName: 'Ada',
+  score: 1,
+  rScore: 1,
+  availability: availability,
+);
 
 Beacon _openBeacon() => Beacon.empty.copyWith(
   id: 'B-open',
@@ -225,8 +235,9 @@ void main() {
       lookupL10n(const Locale('en')).beaconForwardPersonNewRequest('Ada'),
     );
 
-    testWidgets('direct deep link shows paused banner and disables actions',
-        (tester) async {
+    testWidgets('direct deep link shows paused banner and disables actions', (
+      tester,
+    ) async {
       final cubit = PersonForwardCubit(
         personId: 'U-target',
         debugSkipInitialLoad: true,
@@ -264,7 +275,9 @@ void main() {
       );
     });
 
-    testWidgets('existing request keeps send enabled when open', (tester) async {
+    testWidgets('existing request keeps send enabled when open', (
+      tester,
+    ) async {
       final cubit = PersonForwardCubit(
         personId: 'U-target',
         debugSkipInitialLoad: true,
@@ -291,7 +304,9 @@ void main() {
       );
     });
 
-    testWidgets('new request path stays enabled for limited person', (tester) async {
+    testWidgets('new request path stays enabled for limited person', (
+      tester,
+    ) async {
       final screenCubit = _RecordingScreenCubit();
       final cubit = PersonForwardCubit(
         personId: 'U-target',
@@ -323,10 +338,15 @@ void main() {
       await tester.tap(newRequestButton);
       await tester.pump();
       expect(screenCubit.lastCreateForUserId, 'U-target');
+
+      await tester.tap(find.text(l10n.beaconForwardPersonNewPost('Ada')));
+      await tester.pump();
+      expect(screenCubit.lastPostForUserId, 'U-target');
     });
 
-    testWidgets('resume-day equality hides paused banner and enables send',
-        (tester) async {
+    testWidgets('resume-day equality hides paused banner and enables send', (
+      tester,
+    ) async {
       final cubit = PersonForwardCubit(
         personId: 'U-target',
         debugSkipInitialLoad: true,
@@ -350,14 +370,19 @@ void main() {
 
       await _pumpPersonForwardPage(tester, cubit: cubit);
 
-      expect(find.textContaining("isn't taking new requests until"), findsNothing);
+      expect(
+        find.textContaining("isn't taking new requests until"),
+        findsNothing,
+      );
       expect(
         tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
         isNotNull,
       );
     });
 
-    testWidgets('empty state disables new request while paused', (tester) async {
+    testWidgets('empty state disables new request while paused', (
+      tester,
+    ) async {
       final cubit = PersonForwardCubit(
         personId: 'U-target',
         debugSkipInitialLoad: true,
@@ -386,8 +411,9 @@ void main() {
       );
     });
 
-    testWidgets('unreachable person keeps lifecycle banner without send',
-        (tester) async {
+    testWidgets('unreachable person keeps lifecycle banner without send', (
+      tester,
+    ) async {
       final cubit = PersonForwardCubit(
         personId: 'U-target',
         debugSkipInitialLoad: true,
@@ -410,15 +436,19 @@ void main() {
       await _pumpPersonForwardPage(tester, cubit: cubit);
       final l10n = lookupL10n(const Locale('en'));
 
-      expect(find.text(l10n.beaconForwardPersonUnreachable('Ada')), findsOneWidget);
+      expect(
+        find.text(l10n.beaconForwardPersonUnreachable('Ada')),
+        findsOneWidget,
+      );
       expect(
         tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
         isNull,
       );
     });
 
-    testWidgets('already-sent block keeps row subtitle without enabling send',
-        (tester) async {
+    testWidgets('already-sent block keeps row subtitle without enabling send', (
+      tester,
+    ) async {
       final cubit = PersonForwardCubit(
         personId: 'U-target',
         debugSkipInitialLoad: true,
@@ -444,14 +474,15 @@ void main() {
         find.text(l10n.beaconForwardPersonReasonAlreadySent),
         findsOneWidget,
       );
-      expect(
-        tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
-        isNull,
-      );
+      // Nothing can be sent: an explanation instead of a disabled form.
+      expect(find.byType(FilledButton), findsNothing);
+      expect(find.byType(TextField), findsNothing);
+      expect(find.text(l10n.beaconForwardPersonEmpty('Ada')), findsOneWidget);
     });
 
-    testWidgets('already-sent cancellable row shows cancel and edit actions',
-        (tester) async {
+    testWidgets('already-sent cancellable row shows cancel and edit actions', (
+      tester,
+    ) async {
       final cubit = PersonForwardCubit(
         personId: 'U-target',
         debugSkipInitialLoad: true,
@@ -720,6 +751,11 @@ void _personForwardCardTests() {
         );
         expect(cubit.state.selectedBeaconId, isNull);
         expect(find.byIcon(Icons.radio_button_unchecked), findsExactly(2));
+        expect(
+          find.text('${l10n.beaconViewAuthorLineYou} · '),
+          findsExactly(2),
+          reason: 'each row names the author',
+        );
         expect(find.byIcon(Icons.radio_button_checked), findsNothing);
         expect(find.byTooltip(l10n.forwardEditAction), findsNothing);
         expect(find.byTooltip(l10n.forwardCancelAction), findsNothing);

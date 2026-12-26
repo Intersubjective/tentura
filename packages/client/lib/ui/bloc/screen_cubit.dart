@@ -95,6 +95,11 @@ class ScreenCubit extends Cubit<ScreenState> {
     '${Uri.encodeQueryComponent(userId)}',
   );
 
+  /// Opens the Post composer with [userId] already picked as a recipient.
+  void showPostCreateFor(String userId) => _navigateTo(
+    '$kPathPostNew?$kQueryBeaconForwardTo=${Uri.encodeQueryComponent(userId)}',
+  );
+
   void showBeaconEditDraft(String id) =>
       _navigateTo('$kPathBeaconNew?$kQueryBeaconDraftId=$id');
 
