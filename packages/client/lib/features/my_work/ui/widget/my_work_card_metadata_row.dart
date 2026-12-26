@@ -23,6 +23,7 @@ class MyWorkCardMetadataRow extends StatelessWidget {
     this.preview,
     this.hidePeople = false,
     this.hideYou = false,
+    this.oneLineStep = false,
     super.key,
   });
 
@@ -39,6 +40,9 @@ class MyWorkCardMetadataRow extends StatelessWidget {
   /// When true, the YOU row is omitted: the card lists the same obligations
   /// as rows with their own CTAs right below.
   final bool hideYou;
+
+  /// Keeps the next step on one line; the Request has it in full.
+  final bool oneLineStep;
 
   @override
   Widget build(BuildContext context) {
@@ -94,6 +98,7 @@ class MyWorkCardMetadataRow extends StatelessWidget {
             hideLastEventMetadata: true,
             hidePeople: hidePeople,
             hideYou: hideYou,
+            nowMaxLines: oneLineStep ? 1 : null,
           ),
         ),
         if (!inFlag) ?event,

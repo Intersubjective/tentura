@@ -29,6 +29,7 @@ List<BeaconHudMetadataEntry> buildMyWorkHudMetadataEntries(
   bool hideLastEventMetadata = false,
   bool hidePeople = false,
   bool hideYou = false,
+  int? nowMaxLines,
 }) {
   final l10n = L10n.of(context)!;
   final tt = context.tt;
@@ -86,7 +87,7 @@ List<BeaconHudMetadataEntry> buildMyWorkHudMetadataEntries(
               subline: nowDisplay.blockerText,
               mutedColor: tt.textMuted,
               isPlaceholder: nowDisplay.isPlaceholder,
-              primaryMaxLines: null,
+              primaryMaxLines: nowMaxLines,
             ),
             ?nowAttribution,
           ],

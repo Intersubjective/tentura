@@ -301,12 +301,14 @@ Widget _myWorkLatestMessage(
   MyWorkCardViewModel vm,
   String currentUserId, {
   bool muted = false,
+  int maxLines = 2,
 }) => Semantics(
   identifier: TestIds.myWorkLatestMessage(vm.beaconId),
   child: MyWorkLatestMessageLine(
     vm: vm,
     currentUserId: currentUserId,
     muted: muted,
+    maxLines: maxLines,
   ),
 );
 
@@ -317,12 +319,14 @@ Widget _myWorkActiveMetadata(
   MyWorkCardViewModel vm,
   String currentUserId, {
   bool showPreview = true,
+  bool oneLineStep = false,
 }) => MyWorkCardMetadataRow(
   beacon: vm.beacon,
   viewModel: vm,
   currentUserId: currentUserId,
   hidePeople: true,
   hideYou: _myWorkHasObligationRows(context, vm),
+  oneLineStep: oneLineStep,
   preview: showPreview
       ? ({required inFlag}) => _myWorkWhatsNewSection(
           context,
@@ -923,13 +927,21 @@ class _AuthoredActiveCard extends StatelessWidget {
             _ => null,
           };
 
+    // On a phone the button of the first decision has to be on the first
+    // screen, with all the facts above it.
+    final tight = needsYou && context.windowClass == WindowClass.compact;
     final previewHeader = _myWorkSharedPreviewHeader(
       context,
       vm: vm,
       currentUserId: currentUserId,
       statusSemanticsIdentifier: TestIds.myWorkRoomStatus(b.id),
       titleFooter: !omitLatest && vm.hasRoomLatestMessage
-          ? _myWorkLatestMessage(vm, currentUserId, muted: needsYou)
+          ? _myWorkLatestMessage(
+              vm,
+              currentUserId,
+              muted: needsYou,
+              maxLines: tight ? 1 : 2,
+            )
           : null,
       menu: BeaconOverflowMenu(
         beacon: b,
@@ -1015,6 +1027,7 @@ class _AuthoredActiveCard extends StatelessWidget {
             vm,
             currentUserId,
             showPreview: !needsYou,
+            oneLineStep: tight,
           ),
         ],
       ),

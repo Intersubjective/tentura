@@ -1051,6 +1051,7 @@ class _MyWorkListBody extends StatelessWidget {
               sections: sections,
               cardKey: cardKey,
               hasFilterPane: hasFilterPane,
+              tightTop: context.windowClass == WindowClass.compact,
             ),
           ],
         ),
@@ -1067,6 +1068,7 @@ List<Widget> _myWorkRedesignSlivers({
   required List<MyWorkDeskSectionGroup> sections,
   required GlobalKey Function(String beaconId) cardKey,
   required bool hasFilterPane,
+  required bool tightTop,
 }) {
   final slivers = <Widget>[
     // Beside the filter pane the first heading starts level with the title.
@@ -1091,7 +1093,7 @@ List<Widget> _myWorkRedesignSlivers({
       ),
     ),
   ];
-  for (final group in sections) {
+  for (final (index, group) in sections.indexed) {
     if (group.section != MyWorkDeskSection.unlabeled) {
       final headerLabel = switch (group.section) {
         MyWorkDeskSection.needsYou => l10n.myWorkSectionNeedsYou,
@@ -1109,6 +1111,7 @@ List<Widget> _myWorkRedesignSlivers({
             count: group.cards.length,
             attentionCount: group.section == MyWorkDeskSection.needsYou,
             helperText: helper,
+            flushTop: index == 0 && tightTop,
           ),
         ),
       );
