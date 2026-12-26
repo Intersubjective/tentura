@@ -4,8 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/features/beacon_create/ui/screen/post_create_screen.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
-/// The Post form shows the lifetime as a row with its current value; the
-/// choice opens in a sheet.
+/// The Post form shows the lifetime as a row with its current value, whose
+/// choice opens in a sheet; on a wide window the choice itself is in the form.
 
 const _hours = [6, 24, 72];
 
@@ -18,30 +18,25 @@ String _label(WidgetTester tester, int hours) {
   };
 }
 
-final _row = find.byKey(PostCreateScreen.lifetimeRowKey);
+final _row = find.byKey(PostCreateScreen.lifetimeRowKey, skipOffstage: false);
+final _choice = find.byType(SegmentedButton<int>, skipOffstage: false);
 
-/// Scrolls the lifetime row into view; it is the first of the form's last
-/// card.
+bool get _inForm => _row.evaluate().isEmpty;
+
+/// Scrolls the lifetime into view; it is the first of the form's last card.
 Future<void> revealPostLifetime(WidgetTester tester) async {
-  if (_row.evaluate().isEmpty) {
-    await tester.scrollUntilVisible(
-      _row,
-      120,
-      scrollable: find
-          .descendant(
-            of: find.byType(ListView),
-            matching: find.byType(Scrollable),
-          )
-          .first,
-      maxScrolls: 20,
-    );
-  }
-  await Scrollable.ensureVisible(tester.element(_row), alignment: 0.5);
+  await Scrollable.ensureVisible(
+    tester.element(_inForm ? _choice : _row),
+    alignment: 0.5,
+  );
   await _frames(tester);
 }
 
-/// The lifetime, in hours, that the form's row shows.
+/// The lifetime, in hours, that the form shows.
 int shownPostLifetime(WidgetTester tester) {
+  if (_inForm) {
+    return tester.widget<SegmentedButton<int>>(_choice).selected.single;
+  }
   final value = tester
       .widget<Text>(
         find.byKey(PostCreateScreen.lifetimeValueKey, skipOffstage: false),
@@ -60,14 +55,16 @@ Future<Finder> openPostLifetimeSheet(WidgetTester tester) async {
   return picker;
 }
 
-/// Picks [hours] in the lifetime sheet, which closes on the choice.
+/// Picks [hours]; the sheet, if there is one, closes on the choice.
 Future<void> choosePostLifetime(WidgetTester tester, int hours) async {
-  final picker = await openPostLifetimeSheet(tester);
+  final inForm = _inForm;
+  if (inForm) await revealPostLifetime(tester);
+  final picker = inForm ? _choice : await openPostLifetimeSheet(tester);
   await tester.tap(
     find.descendant(of: picker, matching: find.text(_label(tester, hours))),
   );
   await _frames(tester);
-  expect(find.byType(SegmentedButton<int>), findsNothing);
+  if (!inForm) expect(find.byType(SegmentedButton<int>), findsNothing);
   expect(shownPostLifetime(tester), hours);
 }
 

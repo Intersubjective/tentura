@@ -530,7 +530,12 @@ void main() {
 
     expect(find.text('Discard selections?'), findsOneWidget);
 
-    await tester.tap(find.text('Cancel'));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(TenturaConfirmDialog),
+        matching: find.text('Cancel'),
+      ),
+    );
     await tester.pumpAndSettle();
 
     expect(find.byType(DraggableScrollableSheet), findsOneWidget);

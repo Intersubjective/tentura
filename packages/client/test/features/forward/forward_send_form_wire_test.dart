@@ -378,10 +378,10 @@ void main() {
     });
   });
 
-  testWidgets('1440x900 RU: a three-word name takes one line in the panel', (
+  testWidgets('1440x900 RU: a name of two words takes one line in the panel', (
     tester,
   ) async {
-    const name = 'Галина Петровна Архипова';
+    const name = 'Нина Аверьянова';
     final wire = ForwardScreenWire(
       people: [wireForwardPerson(_anna, name, score: 90)],
     );

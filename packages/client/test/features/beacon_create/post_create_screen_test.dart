@@ -525,6 +525,8 @@ void main() {
       final semantics = tester.ensureSemantics();
       try {
         await _pumpPostCreate(tester);
+        await tester.ensureVisible(find.byType(Switch, skipOffstage: false));
+        await _settle(tester);
         final name = lookupL10n(const Locale('ru')).postCreateAllowForwarding;
         final node = expectSinglePostForwardControl(
           tester,

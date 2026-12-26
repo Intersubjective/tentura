@@ -7,6 +7,7 @@ import 'package:tentura/features/inbox/ui/widget/post_feed_card.dart';
 import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
 
 import '../../support/phone_surface.dart';
+import '../../support/typography_expectations.dart';
 import 'post_feed_card_test_support.dart';
 
 final _now = DateTime.utc(2030, 6, 1, 12);
@@ -21,14 +22,11 @@ void main() {
     testWidgets(
       'the lifetime shares one line with the time at ${size.width} ru',
       (tester) async {
-        if (size == kPhoneSurface) {
-          await usePhoneSurface(tester);
-        } else {
-          tester.view
-            ..physicalSize = size
-            ..devicePixelRatio = 1;
-          addTearDown(tester.view.reset);
-        }
+        await loadBundledBodyFont();
+        tester.view
+          ..physicalSize = size
+          ..devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
         final post = PostSummary(
           id: 'Bpost00000099',
           authorId: 'U1',

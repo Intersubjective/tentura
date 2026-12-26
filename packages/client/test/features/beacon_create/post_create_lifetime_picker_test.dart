@@ -333,6 +333,8 @@ void main() {
             .hasFocus,
         isTrue,
       );
+      // The draft saves itself.
+      await tester.pump(const Duration(seconds: 2));
     });
 
     testWidgets('the hint sits directly above the «Можно пересылать» switch', (

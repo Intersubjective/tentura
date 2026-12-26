@@ -419,6 +419,11 @@ void main() {
             isAuthor: true,
           ),
         );
+        // The window too: the faces depend on it, not on the surface.
+        tester.view
+          ..physicalSize = kPhoneSurface
+          ..devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
         await _pumpRow(tester, post: post!, locale: const Locale('ru'));
         expect(find.byType(TenturaAvatarStack), findsNothing);
         final counts = find.text('6 человек · 3 ответа', findRichText: true);

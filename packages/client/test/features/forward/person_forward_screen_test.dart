@@ -925,10 +925,12 @@ void _personForwardCardTests() {
               ),
               findsOneWidget,
             );
+            // The only Request to send is picked from the start.
+            expect(cubit.state.selectedBeaconId, 'B-open');
             await tester.tap(find.text(declined));
             await tester.pump();
             expect(router.pushes, isEmpty);
-            expect(cubit.state.selectedBeaconId, isNull);
+            expect(cubit.state.selectedBeaconId, 'B-open');
             await tester.tap(edit);
             await tester.pump();
             expect(router.pushes, [

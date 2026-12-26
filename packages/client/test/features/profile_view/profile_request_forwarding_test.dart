@@ -246,6 +246,9 @@ void main() {
                 providers: [
                   BlocProvider<PersonForwardCubit>.value(value: forwardCubit),
                   BlocProvider<ScreenCubit>.value(value: screenCubit),
+                  BlocProvider<ProfileCubit>(
+                    create: (_) => _FakeProfileCubit(viewer),
+                  ),
                 ],
                 child: RouterScope(
                   controller: router,
