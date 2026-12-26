@@ -601,6 +601,10 @@
       "contract": "docs/plans/capability-alloy.md#packet-i00",
       "test": "packages/server/test/statement_search/i00_native_ci_test.dart"
     },
+    "I01": {
+      "contract": "docs/plans/capability-alloy.md#packet-i01",
+      "test": "packages/server/test/statement_search/i01_runtime_image_test.dart"
+    },
     "V06": {
       "contract": "docs/plans/capability-alloy.md#packet-v06",
       "test": "packages/server/test/statement_search/v06_reference_scorecard_test.dart"

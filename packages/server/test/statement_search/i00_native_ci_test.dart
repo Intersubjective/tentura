@@ -76,7 +76,11 @@ class _Job {
   bool get planning =>
       id == 'changes' ||
       (job['outputs'] as YamlMap?)?.containsKey('native') == true;
-  bool get native => assets || commands.contains(_crate);
+  // The release job and the planner that keys its artifacts name the crate
+  // too, but they validate nothing. The runtime image suite covers them.
+  bool get native =>
+      assets ||
+      (id != 'build-server' && !planning && commands.contains(_crate));
   bool on(String event) => switch (flow['on']) {
     final YamlMap events => events.containsKey(event),
     final YamlList events => events.contains(event),
@@ -94,7 +98,8 @@ final _jobs = [
       _Job(file, id),
 ];
 final _pipelineCargo = _jobs.where(
-  (j) => j.workflow == 'pipeline.yml' && j.commands.contains(_crate),
+  (j) =>
+      j.workflow == 'pipeline.yml' && j.native && j.commands.contains(_crate),
 );
 final _trusted = _jobs.where((j) => j.assets);
 
@@ -431,11 +436,29 @@ void _nativeOnly() {
     plan.split('\n'),
     containsAll([
       'native=true',
-      'deploy=false',
-      'server_image=false',
+      'deploy=true',
+      'server_image=true',
       'web=false',
     ]),
   );
+  // The plan alone must not release anything from a pull request.
+  for (final id in ['build-server', 'deploy-dev']) {
+    for (final fork in [true, false]) {
+      expect(
+        _starts(
+          _Job('pipeline.yml', id),
+          'pull_request',
+          fork: fork,
+          context: {
+            'needs.changes.outputs.server_image': 'true',
+            'needs.changes.outputs.deploy': 'true',
+          },
+        ),
+        isFalse,
+        reason: '$id on a pull request, fork=$fork',
+      );
+    }
+  }
   final validation = _closure(_jobs.where((job) => job.native));
   expect(validation, isNotEmpty);
   for (final job in validation) {
@@ -932,7 +955,8 @@ void main() {
       _trustBoundary,
     );
     test(
-      'native changes and validation dependencies cannot publish or deploy',
+      'native changes release the server image only outside pull requests and '
+      'validation jobs cannot publish or deploy',
       _nativeOnly,
     );
     test(

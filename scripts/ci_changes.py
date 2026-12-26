@@ -28,6 +28,8 @@ image, the custom lint plugin) runs everything.
 `--ci-inputs` lists the paths that make up the build recipe (workflow,
 composite actions, builder image, CI scripts): artifact keys hash them along
 with the sources, so an artifact built by a different recipe is never reused.
+`--native-library-inputs` lists the sources of the native encoder library,
+which only the server image's key hashes.
 """
 
 from __future__ import annotations
@@ -69,9 +71,23 @@ CLIENT_VENDORED = re.compile(
     r"|web_socket_client)/"
 )
 
+# Compiled into the encoder library of the server image, or building it.
+# build.rs reads the manifest. The server image's content key hashes them.
+NATIVE_LIBRARY_INPUTS = (
+    "docs/plans/statement-search/model/manifest.json",
+    "native/statement_encoder/Cargo.lock",
+    "native/statement_encoder/Cargo.toml",
+    "native/statement_encoder/build.rs",
+    "native/statement_encoder/src",
+    "scripts/statement_search/native_library.sh",
+)
+
 NATIVE_INPUTS = (
     "native/statement_encoder/",
+    "packages/server/Dockerfile.runtime",
+    "packages/server/lib/data/service/native_query_encoder.dart",
     "scripts/statement_search/native_",
+    "scripts/statement_search/runtime_image.sh",
     "scripts/statement_search/model_manifest.",
     "docs/plans/statement-search/model/",
 )
@@ -151,8 +167,10 @@ def classify(paths: list[str], ci_scripts: set[str] | None = None) -> Plan:
         if GLOBAL.match(path) or path in ci_scripts:
             plan.everything()
             continue
-        if path.startswith(NATIVE_INPUTS) or path == "packages/server/Dockerfile.runtime":
+        if path.startswith(NATIVE_INPUTS):
             plan.native = True
+        if path.startswith(NATIVE_LIBRARY_INPUTS):
+            plan.server_image = plan.deploy = True
         if path.startswith("packages/server/"):
             plan.bump("server", "full")
             plan.bump("client", "repo-files")
@@ -193,6 +211,9 @@ def ci_inputs() -> list[str]:
 def main(argv: list[str]) -> int:
     if "--ci-inputs" in argv:
         print("\n".join(ci_inputs()))
+        return 0
+    if "--native-library-inputs" in argv:
+        print("\n".join(NATIVE_LIBRARY_INPUTS))
         return 0
     if "--all" in argv:
         plan = Plan()

@@ -151,7 +151,8 @@ jobs:
           # not pick up the artifact that change produced.
           mapfile -t recipe < <(python3 scripts/ci_changes.py --ci-inputs)
           shared=(lib pubspec.yaml pubspec.lock pubspec_overrides.yaml "${recipe[@]}")
-          server_key=$(git ls-tree -r HEAD packages/server "${shared[@]}" | sha256sum | cut -c1-20)
+          mapfile -t native < <(python3 scripts/ci_changes.py --native-library-inputs)
+          server_key=$(git ls-tree -r HEAD packages/server "${native[@]}" "${shared[@]}" | sha256sum | cut -c1-20)
           web_key=$(git ls-tree -r HEAD packages/client packages/landing packages/ferry_generator \
             packages/force_directed_graphview packages/image_cropper_for_web \
             packages/web_socket_client "${shared[@]}" | sha256sum | cut -c1-20)
@@ -1089,6 +1090,22 @@ jobs:
               dart build cli -t bin/tentura.dart -o bin/cli-build
               mkdir -p bin/cli-build/bundle/bin/assets
               cp -R assets/agent_guide bin/cli-build/bundle/bin/assets/
+            '
+
+      # On the Debian release of the runtime image: a library linked against
+      # the runner's newer libc might not load there.
+      - name: Add the native encoder library to the bundle
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            -v "${{ github.workspace }}":/app -w /app \
+            rust:1.95-slim-bookworm \
+            bash -c '
+              set -euo pipefail
+              apt-get update -qq
+              apt-get install -y -qq --no-install-recommends python3-pip
+              bash scripts/statement_search/native_library.sh --fetch-runtime \
+                packages/server/bin/cli-build/bundle/lib
             '
 
       - name: Log in to GHCR

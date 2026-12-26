@@ -42,23 +42,41 @@ class NativeSelectionTest(unittest.TestCase):
         self.assertCountEqual(result.stdout.splitlines(),
                               [f"{key}={value}" for key, value in expected.items()])
 
-    def test_native_inputs_select_checks_without_new_release_work(self):
+    CHECKS_ONLY = {**NOTHING, "server": "repo-files", "client": "repo-files", "native": "true"}
+    RELEASE = {**CHECKS_ONLY, "server_image": "true", "deploy": "true"}
+
+    def test_inputs_of_the_shipped_library_rebuild_and_deploy_the_server_image(self):
         for path in (
             "native/statement_encoder/src/lib.rs",
+            "native/statement_encoder/src/ffi.rs",
+            "native/statement_encoder/build.rs",
             "native/statement_encoder/Cargo.toml",
             "native/statement_encoder/Cargo.lock",
-            "scripts/statement_search/native_encoder.sh",
-            "scripts/statement_search/native_linkage.sh",
-            "scripts/statement_search/model_manifest.py",
+            # build.rs compiles its versions, prompts and sizes into the library.
             "docs/plans/statement-search/model/manifest.json",
-            "docs/plans/statement-search/model/reference.json",
+        ):
+            with self.subTest(path=path):
+                self.assert_plan([path], self.RELEASE)
+
+    def test_server_files_at_the_native_boundary_also_select_native_checks(self):
+        for path in (
+            "packages/server/lib/data/service/native_query_encoder.dart",
             "packages/server/Dockerfile.runtime",
         ):
             with self.subTest(path=path):
-                plan = {**NOTHING, "server": "repo-files", "client": "repo-files", "native": "true"}
-                if path == "packages/server/Dockerfile.runtime":
-                    plan.update(server="full", server_image="true", deploy="true")
-                self.assert_plan([path], plan)
+                self.assert_plan([path], {**self.RELEASE, "server": "full"})
+
+    def test_native_checks_and_reference_data_do_not_release_the_library(self):
+        for path in (
+            "scripts/statement_search/native_encoder.sh",
+            "scripts/statement_search/native_linkage.sh",
+            "scripts/statement_search/runtime_image.sh",
+            "scripts/statement_search/model_manifest.py",
+            "docs/plans/statement-search/model/reference.json",
+            "docs/plans/statement-search/model/background.json",
+        ):
+            with self.subTest(path=path):
+                self.assert_plan([path], self.CHECKS_ONLY)
 
     def test_unrelated_changes_leave_native_off(self):
         both = {**NOTHING, "server": "repo-files", "client": "repo-files"}
@@ -85,7 +103,7 @@ class NativeSelectionTest(unittest.TestCase):
         paths = ["native/statement_encoder/src/lib.rs", "packages/client/lib/a.dart"]
         for order in (paths, paths[::-1]):
             with self.subTest(paths=order):
-                self.assert_plan(order, {**EVERYTHING, "server": "repo-files", "server_image": "false"})
+                self.assert_plan(order, {**EVERYTHING, "server": "repo-files"})
 
 
 class CiChangesTest(unittest.TestCase):

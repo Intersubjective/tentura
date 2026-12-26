@@ -37,6 +37,16 @@ and prints memory, latency and queue figures beside `policy.json`. Run it by
 hand: a miss is reported, but only parity, ranking and bad-vector rejection
 decide the exit code (0 passed, 1 failed, 3 unavailable).
 
+The server image ships the library, never the model. A change to its sources,
+lockfile or `model/manifest.json` (`NATIVE_LIBRARY_INPUTS` in
+`scripts/ci_changes.py`) rebuilds and deploys that image. To build the runtime
+image locally and check its layers, symbols, and the server with search by
+meaning off and on (exit codes as above; nothing is pushed), run:
+
+```sh
+TENTURA_ENCODER_DIR=<bundle> scripts/run_with_test_cleanup.sh -- bash scripts/statement_search/runtime_image.sh
+```
+
 ## MCP parity audit
 
 The `mcp-parity` job in the required Pipeline runs on every push and pull request,
