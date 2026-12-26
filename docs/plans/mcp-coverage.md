@@ -57,13 +57,13 @@ Negative fixture: `packages/server/tool/mcp_coverage/negative_manifest.json` (`n
 | full | 330 |
 | partial | 57 |
 | missing | 0 |
-| excluded | 137 |
+| excluded | 143 |
 
-Total rows: 524.
+Total rows: 530.
 
 By surface:
 
-- GraphQL: full 297, partial 39, missing 0, excluded 24
+- GraphQL: full 297, partial 39, missing 0, excluded 30
 - REST/media: full 10, partial 0, missing 0, excluded 52
 - non-GQL: full 18, partial 18, missing 0, excluded 51
 - MCP-only: full 5, partial 0, missing 0, excluded 10
@@ -401,6 +401,12 @@ Evidence: `scripts/run_tests.sh server-files test/agent/parity/t02_pg_test.dart`
 - `gql.UserAvailabilityResume` full: `tentura_availability_set` (`profile.write`). `action: resume`. Clears only the date.
 - `gql.UserAvailabilitySetLimited` full: `tentura_availability_set` (`profile.write`). `action: set_limited` with `is_limited`.
 - `gql.UserBlockPromote` full: `tentura_block_promote` (`trust.write`). Only for a person blocked through someone else.
+- `gql.SilencedForwards` excluded: No screen lets the person read whose forwards the person gets quietly and which offers are open yet; only the client repository method exists. silencedForwards is private to the person, so an assistant must not reach it before the app itself shows it.
+- `gql.SilencedForwardsAcceptOffer` excluded: No screen lets the person answer yes to an offer to quiet a sender yet; only the client repository method exists. silencedForwardsAcceptOffer is private to the person, so an assistant must not reach it before the app itself shows it.
+- `gql.SilencedForwardsDeclineOffer` excluded: No screen lets the person answer no to an offer to quiet a sender yet; only the client repository method exists. silencedForwardsDeclineOffer is private to the person, so an assistant must not reach it before the app itself shows it.
+- `gql.SilencedForwardsSilenceSender` excluded: No screen lets the person quiet a sender by hand yet; only the client repository method exists. silencedForwardsSilenceSender is private to the person, so an assistant must not reach it before the app itself shows it.
+- `gql.SilencedForwardsShowAsUsual` excluded: No screen lets the person end every quiet of a sender yet; only the client repository method exists. silencedForwardsShowAsUsual is private to the person, so an assistant must not reach it before the app itself shows it.
+- `gql.SilencedForwardsUndoSilenceSender` excluded: No screen lets the person take back quieting a sender by hand yet; only the client repository method exists. silencedForwardsUndoSilenceSender is private to the person, so an assistant must not reach it before the app itself shows it.
 - `gql.UserSubscribe` excluded: No repository, cubit or screen calls it; only the generated operation and its routing entry remain.
 - `gql.UserVote` full: `tentura_connect`, `tentura_disconnect` (`trust.write`). Adds or removes one mark, as the app does. A negative amount is not offered.
 - `route.get.api-v2-accounts-me-profile` full: `tentura_overview` (`tentura.read`).

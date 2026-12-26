@@ -4226,6 +4226,11 @@ type mutation_root {
   postPublish(body: String!, forwardPolicy: Int!, id: String!, lifetimeHours: Int, mentionLengths: [Int!], mentionOffsets: [Int!], mentionUserIds: [String!], notes: String, recipientIds: [String!]): v2_PostPublishResult!
   postReturn(id: String!): Boolean!
   postShorten(id: String!, expiresAt: String!): Boolean!
+  silencedForwardsAcceptOffer(offerId: String!): v2_QuietOfferAcceptance!
+  silencedForwardsDeclineOffer(offerId: String!): v2_QuietForwardsChange!
+  silencedForwardsSilenceSender(senderId: String!): v2_QuietSenderChange!
+  silencedForwardsShowAsUsual(senderId: String!): v2_QuietForwardsChange!
+  silencedForwardsUndoSilenceSender(changeId: String!): v2_QuietForwardsChange!
   releaseCommitment(id: String!, offerUserId: String!, reason: String!): v2_BeaconStatusResult!
   removeFromRoom(id: String!, offerUserId: String!, reason: String!): v2_BeaconStatusResult!
   revokeAcknowledgement(beaconId: String!, slug: String!, subjectId: String!): Boolean!
@@ -5600,6 +5605,7 @@ type query_root {
   personFriendContextBatch(subjectUserIds: [String!]): [v2_v2_PersonFriendContext!]
   personSharedContexts(userId: String!): [v2_PersonSharedContext!]!
   personTopCapabilitiesBatch(limit: Int, prioritizeSlugs: [String!], subjectUserIds: [String!]): [v2_v2_PersonTopCapabilities!]
+  silencedForwards: v2_QuietForwards!
 
   """
   fetch data from the table: "polling"
@@ -8918,6 +8924,37 @@ type v2_ForwardRemoval {
 type v2_ForwardRemovalPerson {
   displayName: String!
   id: String!
+}
+
+type v2_QuietOffer {
+  id: String!
+  kind: Int!
+  senderId: String!
+}
+
+type v2_ActiveQuiet {
+  endsAt: v2_Date
+  kind: Int
+  senderId: String!
+  source: String!
+}
+
+type v2_QuietForwards {
+  offers: [v2_QuietOffer!]!
+  silenced: [v2_ActiveQuiet!]!
+}
+
+type v2_QuietOfferAcceptance {
+  applied: Boolean!
+  silenced: v2_ActiveQuiet
+}
+
+type v2_QuietForwardsChange {
+  applied: Boolean!
+}
+
+type v2_QuietSenderChange {
+  changeId: String
 }
 
 type v2_ForwardReach {

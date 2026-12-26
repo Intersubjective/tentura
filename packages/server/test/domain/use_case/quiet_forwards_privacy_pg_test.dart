@@ -4,6 +4,8 @@ library;
 import 'package:test/test.dart';
 
 import '../../support/disposable_pg_target.dart';
+import '../../support/forward_contact_probe.dart';
+import '../../support/quiet_forwards_api.dart';
 import '../../support/quiet_forwards_harness.dart';
 import '../../support/quiet_forwards_probe.dart';
 
@@ -163,6 +165,54 @@ query($b: String!) { beaconForwardGraph(id: $b) { beaconId authorId viewerId
     }
   });
 
+  test('no operation the viewer calls through the API changes what the others '
+      'read or hints them, while the sender keeps seeing what became of their '
+      'forwards', () async {
+    final api = QuietForwardsApi(app.app);
+    final items = [
+      await passedOn(),
+      for (var i = 0; i < 6; i++)
+        await passedOn(kind: i < 3 ? kindRequest : kindPost),
+    ];
+    for (final item in items.skip(1)) {
+      await app.remove(item);
+    }
+    var told = await api.read();
+    expect(told.offers, hasLength(2), reason: 'the viewer is asked');
+    final before = await readings(items);
+    late String change;
+    Future<void> applied(Future<QuietAnswer> call) async {
+      final answer = await call;
+      expect(answer.applied, isTrue, reason: '$answer');
+    }
+
+    final steps = <String, Future<void> Function()>{
+      'an offer accepted': () => applied(
+        api.accept(told.offers.singleWhere((o) => o.kind == kindRequest).id),
+      ),
+      'an offer declined': () => applied(
+        api.decline(told.offers.singleWhere((o) => o.kind == kindPost).id),
+      ),
+      'a manual quiet': () async => change = await api.quieted(quietSender),
+      'its Undo': () => applied(api.undoManual(change)),
+      'show as usual': () => applied(api.showAsUsual(quietSender)),
+    };
+    for (final MapEntry(key: name, value: step) in steps.entries) {
+      final previous = told;
+      expect(await toldOthers(step), isEmpty, reason: name);
+      told = await api.read();
+      expect(told, isNot(previous), reason: '$name did happen');
+      expect(await readings(items), before, reason: name);
+      for (final other in others) {
+        final theirs = await api.read(other);
+        expect(theirs.offers, isEmpty, reason: '$name, $other');
+        expect(theirs.quiets, isEmpty, reason: '$name, $other');
+      }
+    }
+    final opened = await toldOthers(() => app.open(items.first));
+    expect(opened, isNotEmpty, reason: 'the sender is told it was seen');
+  });
+
   for (final automatic in [false, true]) {
     test('the removal that reaches the threshold tells the others what every '
         'removal does (automatic quiet ${automatic ? 'on' : 'off'})', () async {
@@ -195,6 +245,32 @@ query($b: String!) { beaconForwardGraph(id: $b) { beaconId authorId viewerId
       expect(await readings([item]), removed);
     });
   }
+
+  test('turning a removal into «Not for me» does not even reorder the people '
+      'the others read about', () async {
+    final item = await passedOn();
+    await app.forward(beacon: item.beacon, viewer: quietHelper);
+    await app.remove(item, as: quietHelper);
+    final decision = await app.remove(item);
+    // Everybody else's rows are stored after the viewer's, so that a list
+    // read in the order of storage changes once the viewer's are rewritten.
+    for (final (table, owner) in [
+      ('beacon_forward_edge', 'recipient_id'),
+      ('inbox_item', 'user_id'),
+    ]) {
+      await app.db.execute('VACUUM FULL public.$table');
+      await app.db.execute(
+        'UPDATE public.$table SET $owner = $owner '
+        "WHERE $owner <> '$quietViewer'",
+      );
+    }
+    final removed = await readings([item]);
+
+    await app.upgrade(decision);
+
+    expect(await app.outcome(item), outcomeNotForMe);
+    expect(await readings([item]), removed);
+  });
 
   test('a sender kept quiet still sees that their forward was seen, and is '
       'told so in the same way', () async {

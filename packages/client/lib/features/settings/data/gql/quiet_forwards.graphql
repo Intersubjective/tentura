@@ -1,0 +1,52 @@
+fragment QuietModel on v2_ActiveQuiet {
+  senderId
+  kind
+  source
+  endsAt
+}
+
+query SilencedForwards {
+  silencedForwards {
+    offers {
+      id
+      senderId
+      kind
+    }
+    silenced {
+      ...QuietModel
+    }
+  }
+}
+
+mutation SilencedForwardsAcceptOffer($offerId: String!) {
+  silencedForwardsAcceptOffer(offerId: $offerId) {
+    applied
+    silenced {
+      ...QuietModel
+    }
+  }
+}
+
+mutation SilencedForwardsDeclineOffer($offerId: String!) {
+  silencedForwardsDeclineOffer(offerId: $offerId) {
+    applied
+  }
+}
+
+mutation SilencedForwardsSilenceSender($senderId: String!) {
+  silencedForwardsSilenceSender(senderId: $senderId) {
+    changeId
+  }
+}
+
+mutation SilencedForwardsUndoSilenceSender($changeId: String!) {
+  silencedForwardsUndoSilenceSender(changeId: $changeId) {
+    applied
+  }
+}
+
+mutation SilencedForwardsShowAsUsual($senderId: String!) {
+  silencedForwardsShowAsUsual(senderId: $senderId) {
+    applied
+  }
+}

@@ -117,12 +117,13 @@ FROM withdrawn
   });
 
   @override
-  Future<String> quietSender({
+  Future<String?> quietSender({
     required String viewerId,
     required String senderId,
   }) => _change(viewerId, () async {
-    await _database.customUpdate(
-      r'''
+    final begun = await _database
+        .customSelect(
+          r'''
 WITH withdrawn AS (
   DELETE FROM public.quiet_forward_offer
   WHERE viewer_id = $1 AND sender_id = $2
@@ -130,17 +131,12 @@ WITH withdrawn AS (
 INSERT INTO public.quiet_forward_manual (viewer_id, sender_id)
 VALUES ($1, $2)
 ON CONFLICT (viewer_id, sender_id) DO NOTHING
+RETURNING change_id
 ''',
-      variables: [Variable<String>(viewerId), Variable<String>(senderId)],
-    );
-    final row = await _database
-        .customSelect(
-          'SELECT change_id FROM public.quiet_forward_manual '
-          r'WHERE viewer_id = $1 AND sender_id = $2',
           variables: [Variable<String>(viewerId), Variable<String>(senderId)],
         )
-        .getSingle();
-    return row.read<String>('change_id');
+        .getSingleOrNull();
+    return begun?.read<String>('change_id');
   });
 
   @override

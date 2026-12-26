@@ -21,9 +21,10 @@ abstract interface class QuietForwardsPort {
     required String offerId,
   });
 
-  /// Returns the id of the change, for [undoQuietSender]. While the sender is
-  /// already quiet by hand, that is the id of the earlier change.
-  Future<String> quietSender({
+  /// Returns the id of the change, for [undoQuietSender]. Null, with nothing
+  /// changed, when the sender is already quiet by hand: undoing this call must
+  /// not end that earlier quiet.
+  Future<String?> quietSender({
     required String viewerId,
     required String senderId,
   });

@@ -268,7 +268,10 @@ Future<List<Object?>> storedQuietForwards(Session db) async => [
 
 /// Makes every write to the quiet-forwards tables fail until
 /// [repairQuietForwards], as a broken disk or a bug in the rule would.
-Future<void> breakQuietForwards(Session db) async {
+///
+/// With [atCommit] every statement succeeds and only the commit fails, so
+/// whatever was done before it must turn out not to have happened.
+Future<void> breakQuietForwards(Session db, {bool atCommit = false}) async {
   await db.execute(r'''
 CREATE OR REPLACE FUNCTION public.test_quiet_forwards_broken() RETURNS trigger
 LANGUAGE plpgsql AS $$
@@ -278,6 +281,15 @@ END
 $$
 ''');
   for (final table in await quietForwardTables(db)) {
+    if (atCommit) {
+      await db.execute('''
+CREATE CONSTRAINT TRIGGER zzz_test_broken
+AFTER INSERT OR UPDATE OR DELETE ON public."$table"
+DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW EXECUTE FUNCTION public.test_quiet_forwards_broken()
+''');
+      continue;
+    }
     await db.execute('''
 CREATE OR REPLACE TRIGGER zzz_test_broken
 AFTER INSERT OR UPDATE OR DELETE ON public."$table"

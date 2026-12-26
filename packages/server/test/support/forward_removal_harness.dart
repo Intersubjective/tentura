@@ -7,8 +7,11 @@ import 'package:test/test.dart';
 
 import 'package:tentura_server/api/controllers/graphql_controller.dart';
 import 'package:tentura_server/api/http/request_context_io_adapter.dart';
+import 'package:tentura_server/api/middleware/auth_middleware.dart';
 import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/domain/entity/jwt_entity.dart';
+import 'package:tentura_server/domain/use_case/auth_case.dart';
+import 'package:tentura_server/domain/use_case/session_case.dart';
 import 'package:tentura_server/env.dart';
 
 import 'disposable_pg_target.dart';
@@ -139,21 +142,54 @@ final class ForwardRemovalHarness {
     String? viewer,
     String query, [
     Map<String, Object?> variables = const {},
-  ]) async {
-    final handler = requestContextIoAdapter(
-      (request) => _controller.handler(
-        viewer == null
-            ? request
-            : request.change(
-                context: {kContextJwtKey: JwtEntity(sub: viewer)},
-              ),
-      ),
+  ]) => _send(
+    (request) => _controller.handler(
+      viewer == null
+          ? request
+          : request.change(
+              context: {kContextJwtKey: JwtEntity(sub: viewer)},
+            ),
+    ),
+    query,
+    variables,
+  );
+
+  /// Signs [account] in once more, as another device does, and returns the
+  /// access token of that session.
+  Future<String> signIn(String account) async {
+    final sessions = getIt<SessionCase>();
+    final session = await sessions.resolveSession(
+      await sessions.createSession(accountId: account),
     );
-    final response = await handler(
+    return getIt<AuthCase>()
+        .issueAccessToken(account, session: session)
+        .rawToken;
+  }
+
+  /// Posts [query] in the session [accessToken] belongs to, which the server
+  /// checks as it does for the app.
+  Future<Map<String, dynamic>> postIn(String accessToken, String query) =>
+      _send(
+        getIt<AuthMiddleware>().extractJwtClaims(_controller.handler),
+        query,
+        const {},
+        accessToken: accessToken,
+      );
+
+  static Future<Map<String, dynamic>> _send(
+    Handler inner,
+    String query,
+    Map<String, Object?> variables, {
+    String? accessToken,
+  }) async {
+    final response = await requestContextIoAdapter(inner)(
       Request(
         'POST',
         Uri.parse('http://localhost/api/v2/graphql'),
-        headers: {'content-type': 'application/json'},
+        headers: {
+          'content-type': 'application/json',
+          if (accessToken != null) 'authorization': 'Bearer $accessToken',
+        },
         body: jsonEncode({'query': query, 'variables': variables}),
       ),
     );

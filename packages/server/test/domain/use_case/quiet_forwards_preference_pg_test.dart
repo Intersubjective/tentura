@@ -3,7 +3,9 @@ library;
 
 import 'package:test/test.dart';
 
+import '../../../../client/test/support/quiet_forwards_contract.dart';
 import '../../support/disposable_pg_target.dart';
+import '../../support/quiet_forwards_api.dart';
 import '../../support/quiet_forwards_harness.dart';
 import '../../support/quiet_forwards_probe.dart';
 
@@ -24,10 +26,19 @@ Future<void> main() async {
   }
 
   late QuietForwardsHarness app;
+  late QuietForwardsApi api;
+  late QuietHints hints;
 
-  setUpAll(() async => app = await QuietForwardsHarness.start(target));
+  setUpAll(() async {
+    app = await QuietForwardsHarness.start(target);
+    api = QuietForwardsApi(app.app);
+    hints = await app.listen();
+  });
   setUp(() => app.reset());
-  tearDownAll(() => app.stop());
+  tearDownAll(() async {
+    await hints.stop();
+    await app.stop();
+  });
 
   Future<void> miss({
     int times = 3,
@@ -174,5 +185,117 @@ Future<void> main() async {
 
     await app.quietAutomatically(enabled: true);
     expect((await app.state()).quiets, hasLength(1));
+  });
+
+  /// Checks the hints sent while the viewer's setting was saved.
+  void expectViewerOnly(List<Map<String, dynamic>> sent) {
+    expect(sent, isNotEmpty, reason: 'nothing tells the viewer to read again');
+    expect(
+      sent.map((hint) => hint['entity']),
+      contains(QuietHintWire.preference),
+    );
+    for (final hint in sent) {
+      expect(hintedAccounts(hint), [quietViewer]);
+      expect(hint.keys.toSet().difference(QuietHintWire.fields), isEmpty);
+    }
+  }
+
+  test("switching it on or off tells the viewer's sessions alone, and one "
+      'that reads again gets the new setting, offers and quiets', () async {
+    await miss();
+    await miss(sender: quietSecondSender, kind: kindPost);
+
+    expectViewerOnly(
+      await hints.during(() => app.quietAutomatically(enabled: true)),
+    );
+    expect(await saved(quietViewer), isTrue);
+    final told = await api.read();
+    expect(told.offers, isEmpty);
+    expect(
+      told.quieted,
+      unorderedEquals(const [
+        (quietSender, kindRequest, QuietWire.automatic),
+        (quietSecondSender, kindPost, QuietWire.automatic),
+      ]),
+    );
+
+    expectViewerOnly(
+      await hints.during(() => app.quietAutomatically(enabled: false)),
+    );
+    expect(await saved(quietViewer), isFalse);
+    expect(await api.read(), told);
+  });
+
+  test("the hint reaches the viewer's second session and nobody "
+      'else', () async {
+    await miss();
+    final sent = await hints.during(
+      () => app.quietAutomatically(enabled: true),
+    );
+    final sessions = QuietSessions();
+    addTearDown(sessions.close);
+    final first = await sessions.open(quietViewer);
+    final second = await sessions.open(quietViewer);
+    final sender = await sessions.open(quietSender);
+    for (final hint in sent) {
+      await sessions.deliver(hint);
+    }
+    expect(second(), isNotEmpty);
+    expect(second(), first());
+    expect(sender(), isEmpty);
+  });
+
+  for (final atCommit in [false, true]) {
+    test('when switching it on fails '
+        '${atCommit ? 'at the commit' : 'while the quiets are stored'}, '
+        'nobody is told; the next try that succeeds tells the '
+        'viewer', () async {
+      await miss();
+      await app.quietAutomatically(enabled: false);
+      final before = await storedQuietForwards(app.db);
+      Future<Map<String, dynamic>> switchOn() => app.app.post(
+        quietViewer,
+        'mutation { setNoisyWallEnabled(enabled: true) }',
+      );
+
+      await breakQuietForwards(app.db, atCommit: atCommit);
+      addTearDown(() => repairQuietForwards(app.db));
+      expect(
+        await hints.during(
+          () async => expect((await switchOn())['errors'], isNotNull),
+        ),
+        isEmpty,
+      );
+      await repairQuietForwards(app.db);
+      expect(await saved(quietViewer), isFalse);
+      expect(await storedQuietForwards(app.db), before);
+
+      expectViewerOnly(
+        await hints.during(
+          () async => expect((await switchOn())['errors'], isNull),
+        ),
+      );
+    });
+  }
+
+  test('an offer answered after the switch is no longer open, and the answer '
+      'leaves the automatic quiet as it is', () async {
+    await miss();
+    final offer = (await app.state()).offers.single.id;
+    await app.quietAutomatically(enabled: true);
+    final before = await storedQuietForwards(app.db);
+    final quiet = await api.read();
+    expect(quiet.quieted, const [
+      (quietSender, kindRequest, QuietWire.automatic),
+    ]);
+
+    final accepted = await api.accept(offer);
+    expect(accepted.refused, isTrue, reason: '$accepted');
+    final declined = await api.decline(offer);
+    expect(declined.refused, isTrue, reason: '$declined');
+
+    expect(await storedQuietForwards(app.db), before);
+    expect(await api.read(), quiet);
+    expect(await saved(quietViewer), isTrue);
   });
 }

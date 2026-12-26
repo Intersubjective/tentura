@@ -66,6 +66,12 @@ List<GraphQLType<dynamic, dynamic>> get customTypes => [
   gqlTypeForwardDeliveryResult,
   gqlTypeForwardRemovalPerson,
   gqlTypeForwardRemoval,
+  gqlTypeQuietOffer,
+  gqlTypeActiveQuiet,
+  gqlTypeQuietForwards,
+  gqlTypeQuietOfferAcceptance,
+  gqlTypeQuietForwardsChange,
+  gqlTypeQuietSenderChange,
   gqlTypeForwardGraphEdge,
   gqlEnumForwardRecipientOfferStatus,
   gqlTypeForwardGraphResult,
@@ -1115,6 +1121,58 @@ final gqlTypeForwardRemoval = GraphQLObjectType('ForwardRemoval', null)
       GraphQLListType(gqlTypeForwardRemovalPerson.nonNullable()).nonNullable(),
     ),
   ]);
+
+/// In this schema a field called "quiet" is about the setting
+/// (`noisyWallEnabled`), so the people it leads to are `silenced` here.
+///
+/// A pending question whether to quiet `senderId` for one `beacon.kind`.
+final gqlTypeQuietOffer = GraphQLObjectType('QuietOffer', null)
+  ..fields.addAll([
+    field('id', graphQLString.nonNullable()),
+    field('senderId', graphQLString.nonNullable()),
+    field('kind', graphQLInt.nonNullable()),
+  ]);
+
+/// `source` is `automatic`, `accepted` or `manual`. A manual quiet covers every
+/// kind (null) and has no end.
+final gqlTypeActiveQuiet = GraphQLObjectType('ActiveQuiet', null)
+  ..fields.addAll([
+    field('senderId', graphQLString.nonNullable()),
+    field('kind', graphQLInt),
+    field('source', graphQLString.nonNullable()),
+    field('endsAt', graphQLDate),
+  ]);
+
+final gqlTypeQuietForwards = GraphQLObjectType('QuietForwards', null)
+  ..fields.addAll([
+    field(
+      'offers',
+      GraphQLListType(gqlTypeQuietOffer.nonNullable()).nonNullable(),
+    ),
+    field(
+      'silenced',
+      GraphQLListType(gqlTypeActiveQuiet.nonNullable()).nonNullable(),
+    ),
+  ]);
+
+/// `applied` is false, and `silenced` null, when the offer is no longer open.
+final gqlTypeQuietOfferAcceptance =
+    GraphQLObjectType('QuietOfferAcceptance', null)
+      ..fields.addAll([
+        field('applied', graphQLBoolean.nonNullable()),
+        field('silenced', gqlTypeActiveQuiet),
+      ]);
+
+/// `applied` is false when the offer is no longer open or there was nothing to
+/// undo; then nothing changed.
+final gqlTypeQuietForwardsChange =
+    GraphQLObjectType('QuietForwardsChange', null)
+      ..fields.add(field('applied', graphQLBoolean.nonNullable()));
+
+/// `changeId` is what an Undo takes back; null when the sender was already
+/// quiet by hand.
+final gqlTypeQuietSenderChange = GraphQLObjectType('QuietSenderChange', null)
+  ..fields.add(field('changeId', graphQLString));
 
 /// One forward edge for the forwards-graph view (V2 `beaconForwardGraph`).
 final gqlTypeForwardGraphEdge = GraphQLObjectType('ForwardGraphEdge', null)

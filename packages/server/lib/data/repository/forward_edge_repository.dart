@@ -214,7 +214,9 @@ WHERE id = $1 AND sender_id = $2 AND cancelled_at IS NULL AND recipient_read_at 
     Iterable<String> beaconIds,
   ) => _database.managers.beaconForwardEdges
       .filter((e) => e.beaconId.id.isIn(beaconIds) & e.cancelledAt.isNull())
-      .orderBy((e) => e.createdAt.desc())
+      // The id too: forwards sent together share a time, and any other order
+      // would tell a sender that a recipient's row was rewritten.
+      .orderBy((e) => e.createdAt.desc() & e.id.desc())
       .get()
       .then((rows) => rows.map(_toEntity).toList());
 
@@ -421,6 +423,7 @@ ORDER BY route.position
   Future<List<String>> fetchDistinctSenderIdsByBeaconId(String beaconId) =>
       _database.managers.beaconForwardEdges
           .filter((e) => e.beaconId.id(beaconId) & e.cancelledAt.isNull())
+          .orderBy((e) => e.createdAt.desc() & e.id.desc())
           .get()
           .then(
             (rows) => rows.map((r) => r.senderId).toSet().toList(),

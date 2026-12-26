@@ -40,6 +40,7 @@ import 'mutation_polling.dart';
 import 'mutation_people_tags.dart';
 import 'mutation_phantom.dart';
 import 'mutation_beacon_plan.dart';
+import 'mutation_quiet_forwards.dart';
 import 'mutation_room_baton.dart';
 import 'mutation_saved_fact.dart';
 import 'mutation_post.dart';
@@ -88,6 +89,7 @@ List<GraphQLObjectField<dynamic, dynamic>> get mutationsAll => [
   ...MutationInvitation().all,
   ...MutationMeritrank().all,
   ...MutationPolling().all,
+  ...MutationQuietForwards().all,
   ...MutationPeopleTags().all,
   ...const MutationPhantom().all,
   const PhantomCapabilityLabelFields().replace,

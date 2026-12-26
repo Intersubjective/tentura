@@ -14,6 +14,8 @@ import 'package:tentura/features/beacon_lobby/domain/exception/beacon_lobby_exce
 import 'package:tentura/features/constellation/data/gql/_g/constellation_viewer_relations.req.gql.dart';
 import 'package:tentura/features/people_tags/data/gql/_g/person_tags.req.gql.dart';
 
+import '../../../support/quiet_forwards_contract.dart';
+
 // tentura-n59 landing gate acceptance (chat read receipts)
 
 void main() {
@@ -135,6 +137,16 @@ void main() {
     test('noisy-wall preference operations route to Tentura V2', () {
       expect(isTenturaDirectOperation('NoisyWallEnabled'), isTrue);
       expect(isTenturaDirectOperation('SetNoisyWallEnabled'), isTrue);
+    });
+
+    test('quiet-forwards read and changes route to Tentura V2', () {
+      for (final call in QuietWire.all) {
+        expect(
+          isTenturaDirectOperation(call.document),
+          isTrue,
+          reason: call.document,
+        );
+      }
     });
 
     test('a table read stays on Hasura (its people have no V2 field)', () {

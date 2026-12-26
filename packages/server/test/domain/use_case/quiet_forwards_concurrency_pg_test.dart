@@ -6,8 +6,10 @@ import 'dart:async';
 import 'package:postgres/postgres.dart';
 import 'package:test/test.dart';
 
+import '../../../../client/test/support/quiet_forwards_contract.dart';
 import '../../support/disposable_pg_target.dart';
 import '../../support/forward_contact_probe.dart';
+import '../../support/quiet_forwards_api.dart';
 import '../../support/quiet_forwards_harness.dart';
 import '../../support/quiet_forwards_probe.dart';
 
@@ -177,10 +179,12 @@ Future<void> main() async {
 
   group('Two sessions at once', () {
     // Both calls wait for the first item's or the offer's rows, so that they
-    // really overlap; then they are let go together.
+    // really overlap; then they are let go together. With [inOrder] each call
+    // starts only once the ones before it wait.
     Future<List<Object?>> race(
       List<Future<void> Function()> calls, {
       required Future<void> Function(Session) hold,
+      bool inOrder = false,
     }) async {
       final env = target.databaseEnv;
       final gate = await Connection.open(
@@ -191,10 +195,13 @@ Future<void> main() async {
       try {
         await gate.execute('BEGIN');
         await hold(gate);
-        final running = [
-          for (final call in calls)
+        final running = <Future<Object?>>[];
+        for (final call in calls) {
+          running.add(
             call().then<Object?>((_) => null, onError: (Object e) => e),
-        ];
+          );
+          if (inOrder) await _waitForLockWaiters(app.db, running.length);
+        }
         await _waitForLockWaiters(app.db, calls.length);
         await gate.execute('ROLLBACK');
         results.addAll(
@@ -325,6 +332,56 @@ Future<void> main() async {
       expect(state.offers, isEmpty);
       expect(state.quiets, hasLength(1));
     });
+
+    for (final acceptFirst in [true, false]) {
+      test('one accepting an offer, the other switching automatic quiet on '
+          '(${acceptFirst ? 'the answer' : 'the switch'} first), both finish '
+          'and leave one quiet of 14 days', () async {
+        final api = QuietForwardsApi(app.app);
+        await removals(3);
+        final offer = (await app.state()).offers.single.id;
+        // So that the missing operation is reported before the race.
+        await api.arguments(QuietWire.accept);
+        late QuietAnswer accepted;
+        late Map<String, dynamic> switched;
+        Future<void> accept() async => accepted = await api.accept(offer);
+        Future<void> switchOn() async => switched = await app.app.post(
+          quietViewer,
+          'mutation { setNoisyWallEnabled(enabled: true) }',
+        );
+
+        final results = await race(
+          acceptFirst ? [accept, switchOn] : [switchOn, accept],
+          hold: holdOffers,
+          inOrder: true,
+        );
+
+        expect(results, everyElement(isNull));
+        expect(accepted.failed, isFalse, reason: '$accepted');
+        expect(switched['errors'], isNull, reason: '$switched');
+        expect(
+          await app.app.data(quietViewer, '{ noisyWallEnabled }'),
+          {'noisyWallEnabled': true},
+        );
+        final state = await app.state();
+        expect(state.offers, isEmpty);
+        // Whichever came first, the answer tells what became of the offer.
+        expect(state.quieted, [
+          (
+            quietSender,
+            kindRequest,
+            accepted.applied
+                ? QuietSpelling.acceptedOffer
+                : QuietSpelling.automatic,
+          ),
+        ]);
+        final quiet = state.quiets.single;
+        expect(
+          quiet.endsAt!.difference(quiet.startedAt),
+          const Duration(days: 14),
+        );
+      });
+    }
 
     test('answering a Request while another removal crosses the threshold '
         'never leaves an offer older than the answer', () async {

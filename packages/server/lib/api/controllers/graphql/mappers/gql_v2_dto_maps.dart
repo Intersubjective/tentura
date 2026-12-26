@@ -13,6 +13,7 @@ import 'package:tentura_server/domain/entity/gql_public/beacon_involvement_resul
 import 'package:tentura_server/domain/entity/gql_public/beacon_status_result.dart';
 import 'package:tentura_server/domain/entity/gql_public/forward_graph_result.dart';
 import 'package:tentura_server/domain/entity/help_path_node.dart';
+import 'package:tentura_server/domain/entity/quiet_forwards.dart';
 
 Map<String, dynamic> beaconCancelResultToGqlMap(BeaconCancelResult dto) => {
   'id': dto.id,
@@ -181,4 +182,27 @@ Map<String, dynamic> beaconChildCreateResultToGqlMap(
     BeaconChildCommandOutcome.replayed => result.beacon?.asJson,
     BeaconChildCommandOutcome.alreadyPromoted => null,
   },
+};
+
+Map<String, dynamic> quietForwardsToGqlMap(QuietForwards state) => {
+  'offers': [
+    for (final offer in state.offers)
+      {
+        'id': offer.id,
+        'senderId': offer.senderId,
+        'kind': offer.kind.value,
+      },
+  ],
+  'silenced': state.quiets.map(activeQuietToGqlMap).toList(),
+};
+
+Map<String, dynamic> activeQuietToGqlMap(ActiveQuiet quiet) => {
+  'senderId': quiet.senderId,
+  'kind': quiet.kind?.value,
+  'source': switch (quiet.source) {
+    QuietSource.automatic => 'automatic',
+    QuietSource.acceptedOffer => 'accepted',
+    QuietSource.manual => 'manual',
+  },
+  'endsAt': quiet.endsAt,
 };

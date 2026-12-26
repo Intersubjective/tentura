@@ -14,16 +14,16 @@ import 'forward_removal_harness.dart';
 import 'pg_notification_recorder.dart';
 import 'quiet_forwards_probe.dart';
 
-/// The people every suite starts from.
-const quietAuthor = 'Uquietauthor1';
-const quietViewer = 'Uquietviewer1';
-const quietSender = 'Uquietsender1';
-const quietSecondSender = 'Uquietsender2';
-const quietHelper = 'Uquiethelper1';
-const quietStranger = 'Uquietstrang1';
+/// The people every suite starts from, with ids a socket accepts.
+const quietAuthor = 'Ua00000000001';
+const quietViewer = 'Uf00000000001';
+const quietSender = 'Ud00000000001';
+const quietSecondSender = 'Ud00000000002';
+const quietHelper = 'Uc00000000001';
+const quietStranger = 'Ue00000000001';
 
 /// Forwards the items that make the viewer pass somebody else's over.
-const quietDecoySender = 'Uquietdecoy01';
+const quietDecoySender = 'Ub00000000001';
 
 const _people = [
   quietAuthor,

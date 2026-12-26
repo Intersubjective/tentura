@@ -31,7 +31,7 @@ final class QuietForwardsCase extends UseCaseBase {
     required String offerId,
   }) => _quiets.declineOffer(viewerId: userId, offerId: offerId);
 
-  Future<String> quietSender({
+  Future<String?> quietSender({
     required String userId,
     required String senderId,
   }) => _quiets.quietSender(viewerId: userId, senderId: senderId);

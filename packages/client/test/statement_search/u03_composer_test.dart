@@ -167,7 +167,13 @@ class _Writer {
 
   Finder get send => label(kind.send);
 
-  Finder get field => _onTop(find.byType(EditableText));
+  /// The composer's own field: the profile under it has inline fields too.
+  Finder get field => _onTop(
+    find.descendant(
+      of: find.byType(TenturaSheetBody),
+      matching: find.byType(EditableText),
+    ),
+  );
 
   String get draft => tester.widget<EditableText>(field).controller.text;
 
@@ -242,7 +248,9 @@ class _Writer {
 
   void expectClosed() {
     expect(_copy(kind.send, locale), findsNothing);
-    expect(find.byType(EditableText), findsNothing);
+    // No sheet on any route: the composer, with its field, is gone.
+    // `openComposer` proves the field lives in one.
+    expect(find.byType(TenturaSheetBody), findsNothing);
   }
 
   void expectSendEnabled({required bool enabled, required String reason}) {
@@ -547,7 +555,11 @@ void main() {
         ];
         expect(tops, [...tops]..sort());
         expect(tops.toSet(), hasLength(_requests.length));
-        expect(writer.field, findsNothing, reason: 'No URL or ID can be typed');
+        expect(
+          _onTop(find.byType(EditableText)),
+          findsNothing,
+          reason: 'No URL or ID can be typed',
+        );
         final copy = StatementCopy(_en);
         for (final text in writer.texts) {
           expect(
@@ -1006,9 +1018,11 @@ void main() {
 
       mutations.clear();
       serveContact(renamed);
-      await writer.press(find.byType(PopupMenuButton<void>));
+      await writer.press(find.widgetWithIcon(IconButton, Icons.more_vert));
       await writer.press(writer.label(RegExp(r'^Rename$')));
-      await writer.type(renamed);
+      // The rename prompt is a dialog, not the composer's sheet.
+      await tester.enterText(_onTop(find.byType(EditableText)), renamed);
+      await tester.pump();
       await writer.press(writer.label(RegExp(r'^Save$')));
       expect(mutations, hasLength(1));
       expect(mutations.single, contains(renamed));
