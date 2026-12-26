@@ -112,26 +112,42 @@ class _ProfileSharedBeaconsSliverState
     int count,
     Iterable<Widget> cards,
   ) {
+    final tt = context.tt;
     final isExpanded = _expanded.contains(section);
+    // The Request rows bring the card's side and bottom inset themselves.
     return TenturaTechCardStatic(
+      padding: EdgeInsets.only(top: tt.cardPadding.top),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          TenturaSectionHeader(
-            label: label,
-            count: count,
-            trailing: count > _previewCount && !isExpanded
-                ? TenturaTextAction(
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: tt.cardPadding.left),
+            child: Row(
+              spacing: tt.iconTextGap,
+              children: [
+                Flexible(
+                  child: Semantics(
+                    container: true,
+                    header: true,
+                    child: Text(
+                      label,
+                      style: TenturaText.titleSmall(tt.text),
+                    ),
+                  ),
+                ),
+                TenturaCountBadge.neutral(count: count),
+                if (count > _previewCount && !isExpanded) ...[
+                  const Spacer(),
+                  TenturaTextAction(
                     label: L10n.of(context)!.profileSharedSeeAll,
                     onPressed: () => setState(() => _expanded.add(section)),
-                  )
-                : null,
+                  ),
+                ],
+              ],
+            ),
           ),
-          for (final (index, card)
-              in (isExpanded ? cards : cards.take(_previewCount)).indexed) ...[
-            if (index > 0) SizedBox(height: context.tt.cardGap),
+          for (final card in isExpanded ? cards : cards.take(_previewCount))
             card,
-          ],
         ],
       ),
     );

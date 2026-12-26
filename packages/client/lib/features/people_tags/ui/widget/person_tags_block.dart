@@ -227,6 +227,8 @@ class _PersonTagsBlockState extends State<PersonTagsBlock> {
                   OutlinedButton(
                     style: OutlinedButton.styleFrom(
                       minimumSize: Size(0, tt.tagHeight),
+                      // The desktop theme shrinks it to the drawn 24 dp.
+                      tapTargetSize: MaterialTapTargetSize.padded,
                       padding: EdgeInsets.symmetric(horizontal: tt.iconTextGap),
                       side: BorderSide(color: tt.addTagOutline),
                       textStyle: TenturaText.labelMedium(tt.text),

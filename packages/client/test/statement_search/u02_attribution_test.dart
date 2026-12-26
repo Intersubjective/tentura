@@ -465,7 +465,7 @@ void main() {
           'You trust them',
           'Send a request',
           'Invite tree',
-          "Requests I'm involved in",
+          "Requests from this person",
         ]) {
           expect(findWords(kept), findsOneWidget, reason: kept);
         }

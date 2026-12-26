@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 
+import 'package:tentura/app/di/phantom_actions.dart';
 import 'package:tentura/consts.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
@@ -27,7 +28,9 @@ import 'mutual_friends_button.dart';
 import 'profile_info_sheet.dart';
 import 'profile_view_app_bar.dart' show confirmAndRemoveProfileFriend;
 
-enum ProfileViewBodyPart { all, hero, relationship, supporting }
+/// [onlyForYou] follows the relationship in one column and leads the
+/// supporting pane beside it.
+enum ProfileViewBodyPart { all, hero, relationship, onlyForYou, supporting }
 
 class ProfileViewBody extends StatelessWidget {
   const ProfileViewBody({
@@ -78,6 +81,9 @@ class ProfileViewBody extends StatelessWidget {
             final showRelationship =
                 part == ProfileViewBodyPart.all ||
                 part == ProfileViewBodyPart.relationship;
+            final showOnlyForYou =
+                part == ProfileViewBodyPart.all ||
+                part == ProfileViewBodyPart.onlyForYou;
             final showSupporting =
                 part == ProfileViewBodyPart.all ||
                 part == ProfileViewBodyPart.supporting;
@@ -105,6 +111,7 @@ class ProfileViewBody extends StatelessWidget {
                             l10n,
                             profile.id,
                             policy,
+                            topGap: 0,
                           )
                         : null,
                   ),
@@ -139,11 +146,15 @@ class ProfileViewBody extends StatelessWidget {
                       ),
                   ],
                 ],
+                if (showOnlyForYou &&
+                    other &&
+                    (peopleTagsEnabled || personNotesAvailable()))
+                  _OnlyForYouSection(
+                    profile: profile,
+                    showTags: peopleTagsEnabled,
+                    separated: part == ProfileViewBodyPart.all,
+                  ),
                 if (showSupporting) ...[
-                  if (other && peopleTagsEnabled)
-                    _ProfilePrivateTagsSection(profile: profile),
-                  if (other)
-                    PersonNotesBlock(subject: UserNoteSubject(profile.id)),
                   if (part == ProfileViewBodyPart.supporting &&
                       profile.id.isNotEmpty)
                     MutualFriendsButton(userId: profile.id),
@@ -163,8 +174,9 @@ class ProfileViewBody extends StatelessWidget {
     BuildContext context,
     L10n l10n,
     String personId,
-    PersonActionPolicy policy,
-  ) {
+    PersonActionPolicy policy, {
+    double? topGap,
+  }) {
     void openRequestPicker() =>
         context.read<ScreenCubit>().showForwardToPerson(personId);
 
@@ -191,7 +203,7 @@ class ProfileViewBody extends StatelessWidget {
     }
 
     return Padding(
-      padding: EdgeInsets.only(top: context.tt.tightGap),
+      padding: EdgeInsets.only(top: topGap ?? context.tt.rowGap),
       child: child,
     );
   }
@@ -357,51 +369,66 @@ class _ProfileVisibilitySection extends StatelessWidget {
   }
 }
 
-class _ProfilePrivateTagsSection extends StatelessWidget {
-  const _ProfilePrivateTagsSection({required this.profile});
+/// What the viewer keeps about this person: own tags and a note, on one card.
+class _OnlyForYouSection extends StatelessWidget {
+  const _OnlyForYouSection({
+    required this.profile,
+    required this.showTags,
+    required this.separated,
+  });
 
   final Profile profile;
+  final bool showTags;
+
+  /// Adds the section gap when the parts of the page share one column.
+  final bool separated;
 
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
     final tt = context.tt;
     return Padding(
-      padding: EdgeInsets.only(top: tt.rowGap),
+      padding: EdgeInsets.only(top: separated ? tt.sectionGap : 0),
       child: TenturaTechCard(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: tt.rowGap,
           children: [
             Row(
               spacing: tt.iconTextGap,
               children: [
+                Icon(Icons.lock_outline, size: tt.iconSize, color: tt.icon),
                 Expanded(
-                  child: Text(
-                    l10n.profilePrivateTagsTitle,
-                    style: TenturaText.titleSmall(tt.text),
-                  ),
-                ),
-                Flexible(
-                  child: Text(
-                    l10n.profilePrivateTagsHint,
-                    textAlign: TextAlign.end,
-                    style: TenturaText.meta(tt.textMuted),
+                  child: Semantics(
+                    container: true,
+                    header: true,
+                    child: Text(
+                      l10n.profileOnlyForYouTitle,
+                      style: TenturaText.titleSmall(tt.text),
+                    ),
                   ),
                 ),
               ],
             ),
-            PersonTagsBlock(
-              personId: profile.id,
-              showHeading: false,
-              showAutomatic: false,
-            ),
-            MutualTrustTagSuggestion(
-              personId: profile.id,
-              personName: profile.shownName,
-              isMutual: profile.isMutualFriend,
-              inline: true,
-            ),
+            if (showTags) ...[
+              SizedBox(height: tt.rowGap),
+              Text(
+                l10n.profilePrivateTagsTitle,
+                style: TenturaText.meta(tt.textMuted),
+              ),
+              PersonTagsBlock(
+                personId: profile.id,
+                showHeading: false,
+                showAutomatic: false,
+                appearance: PersonTagChipAppearance.field,
+              ),
+              MutualTrustTagSuggestion(
+                personId: profile.id,
+                personName: profile.shownName,
+                isMutual: profile.isMutualFriend,
+                inline: true,
+              ),
+            ],
+            PersonNotesBlock(subject: UserNoteSubject(profile.id)),
           ],
         ),
       ),
@@ -420,23 +447,21 @@ class ProfileViewNetworkGroup extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
     final screenCubit = context.read<ScreenCubit>();
-    return Padding(
-      padding: EdgeInsets.only(top: context.tt.sectionGap),
-      child: TenturaMenuGroup(
-        title: l10n.profileSectionNetwork,
-        children: [
-          TenturaMenuTile(
-            icon: Icons.device_hub_outlined,
-            title: l10n.showInviteGenealogy,
-            onTap: () => screenCubit.showInviteGenealogyWith(profile.id),
-          ),
-          TenturaMenuTile(
-            icon: Icons.campaign_outlined,
-            title: l10n.showBeaconsInvolvedIn,
-            onTap: () => screenCubit.showInvolvedBeaconsOf(profile.id),
-          ),
-        ],
-      ),
+    // The group title brings the section gap.
+    return TenturaMenuGroup(
+      title: l10n.profileSectionNetwork,
+      children: [
+        TenturaMenuTile(
+          icon: Icons.device_hub_outlined,
+          title: l10n.showInviteGenealogy,
+          onTap: () => screenCubit.showInviteGenealogyWith(profile.id),
+        ),
+        TenturaMenuTile(
+          icon: Icons.campaign_outlined,
+          title: l10n.showBeaconsInvolvedIn,
+          onTap: () => screenCubit.showInvolvedBeaconsOf(profile.id),
+        ),
+      ],
     );
   }
 }

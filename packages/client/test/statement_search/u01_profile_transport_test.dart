@@ -105,7 +105,7 @@ const _profileWithoutStatements = [
   '<card>',
   'Invite tree',
   '<divider>',
-  "Requests I'm involved in",
+  "Requests from this person",
 ];
 
 /// Collects the states of the cubits that are created while it is installed.

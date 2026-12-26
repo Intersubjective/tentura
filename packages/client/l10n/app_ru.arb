@@ -563,7 +563,7 @@
   "@noBeaconsMessage": {
     "context": "BeaconScreen"
   },
-  "beaconsInvolvedInTitle": "Запросы, к которым я причастен",
+  "beaconsInvolvedInTitle": "Запросы от этого человека",
   "@beaconsInvolvedInTitle": {
     "context": "InvolvedBeaconScreen"
   },
@@ -1784,7 +1784,7 @@
   "@showBeacons": {
     "context": "Profile"
   },
-  "showBeaconsInvolvedIn": "Запросы, к которым я причастен",
+  "showBeaconsInvolvedIn": "Запросы от этого человека",
   "@showBeaconsInvolvedIn": {
     "context": "Profile"
   },
@@ -5014,7 +5014,7 @@
   "profileReachViewerOnly": "Этот человек пока не видит вас — запрос ему не отправить",
   "profileReachSharedContext": "Видите друг друга, пока оба участвуете в общем запросе",
   "profilePrivateTagsTitle": "Ваши личные теги",
-  "profilePrivateTagsHint": "Видите только вы",
+  "profileOnlyForYouTitle": "Только для вас",
   "profileTagSuggestionHint": "Выберите теги, чтобы добавить",
   "profilePrivateTagsAdd": "+ Добавить тег",
   "capabilityEditorTitle": "Ваши теги для {name}",
@@ -7341,6 +7341,11 @@
   "peopleTagsDeleted": "Тег удалён",
   "peopleTagsEditTitle": "Изменить тег",
   "peopleTagsAddPeople": "Добавить людей…",
+  "peopleTagsAddPeopleTitle": "Добавить людей",
+  "peopleTagEmptyTitle": "С этим тегом пока никого нет",
+  "peopleTagEmptyBody": "Добавьте людей, чтобы находить их по этому тегу. Ваши теги видите только вы.",
+  "peopleTagNotFoundTitle": "Тег не найден",
+  "peopleTagNotFoundBody": "Возможно, он удалён.",
   "peopleTagsSearchPeople": "Найти людей",
   "peopleTagsRemovePerson": "Убрать {name} из тега",
   "peopleTagsMakeMine": "Сделать своим тегом",

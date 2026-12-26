@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura_root/domain/enums.dart';
 
@@ -10,7 +11,9 @@ import 'package:tentura/features/profile_view/ui/widget/profile_view_body.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/self_aware_profile_avatar.dart';
 
+import '../../../support/phone_surface.dart';
 import '../../../support/profile_screen_harness.dart';
+import '../../../support/typography_expectations.dart';
 
 const _profile = Profile(
   id: 'U-profile',
@@ -93,7 +96,7 @@ void main() {
       });
 
       for (final (size, avatarSize) in [
-        (const Size(390, 844), 104.0),
+        (const Size(390, 844), 64.0),
         (const Size(1440, 900), 120.0),
       ]) {
         for (final dark in [false, true]) {
@@ -137,6 +140,50 @@ void main() {
           expect(find.text(profile.shownName).hitTestable(), findsOneWidget);
         },
       );
+      // A phone never breaks a name inside a word: the title steps down, then
+      // moves below the avatar.
+      for (final (name, scale, stacked) in [
+        ('Максим Преображенский', 1.0, false),
+        ('Анна Константинопольская-Ли', 1.0, false),
+        ('Анна Константинопольская-Ли', 1.3, true),
+      ]) {
+        testWidgets('«$name» keeps its words whole on a phone at $scale text', (
+          tester,
+        ) async {
+          await tester.runAsync(loadBundledBodyFont);
+          useProfileViewport(tester, kPhoneSurface, scale: scale);
+          await _pumpBody(
+            tester,
+            own: own,
+            profile: _profile.copyWith(displayName: name),
+            locale: const Locale('ru'),
+          );
+          expect(tester.takeException(), isNull);
+          final title = find.text(name);
+          final paragraph = tester.renderObject<RenderParagraph>(
+            inside(title, find.byType(RichText)),
+          );
+          var offset = 0;
+          for (final word in name.split(RegExp(r'\s+|(?<=-)'))) {
+            final start = name.indexOf(word, offset);
+            offset = start + word.length;
+            final lines = paragraph
+                .getBoxesForSelection(
+                  TextSelection(baseOffset: start, extentOffset: offset),
+                )
+                .map((box) => box.top.round())
+                .toSet();
+            expect(lines, hasLength(1), reason: '«$word» is on one line');
+          }
+          expect(
+            tester.getTopLeft(title).dx,
+            stacked
+                ? tester.getTopLeft(_avatar).dx
+                : greaterThan(tester.getTopRight(_avatar).dx),
+          );
+        });
+      }
+
       testWidgets(
         'membership and online presence share a line; unknown presence leaves no separator',
         (tester) async {

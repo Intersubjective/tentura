@@ -3,10 +3,23 @@ import 'dart:async';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
+import 'package:tentura/design_system/components/tentura_menu_item_label.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/show_anchored_popup_menu.dart';
 
 import 'add_to_tag_sheet.dart';
+
+/// "Add to tag…", shared by the person menu and the profile's own menu.
+PopupMenuEntry<void> addToTagMenuEntry(
+  BuildContext context, {
+  required String personId,
+}) => PopupMenuItem<void>(
+  onTap: () => unawaited(showAddToTagSheet(context, personId: personId)),
+  child: TenturaMenuItemLabel(
+    icon: Icons.new_label_outlined,
+    label: L10n.of(context)!.peopleTagsAddToTag,
+  ),
+);
 
 /// The person menu's entries: [leading] ones (e.g. "Profile"), then
 /// "Add to tag…" for [personId].
@@ -17,10 +30,7 @@ List<PopupMenuEntry<void>> personMenuEntries(
   List<PopupMenuEntry<void>> trailing = const [],
 }) => [
   ...leading,
-  PopupMenuItem<void>(
-    onTap: () => unawaited(showAddToTagSheet(context, personId: personId)),
-    child: Text(L10n.of(context)!.peopleTagsAddToTag),
-  ),
+  addToTagMenuEntry(context, personId: personId),
   ...trailing,
 ];
 

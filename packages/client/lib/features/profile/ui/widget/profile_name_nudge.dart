@@ -43,9 +43,14 @@ class ProfileNameNudge extends StatelessWidget {
               ),
             ),
             SizedBox(height: tt.rowGap),
-            FilledButton(
-              onPressed: () => context.read<ScreenCubit>().showProfileEditor(),
-              child: Text(l10n.profileDisplayNameNudgeAction),
+            TenturaActionGroup(
+              children: [
+                FilledButton(
+                  onPressed: () =>
+                      context.read<ScreenCubit>().showProfileEditor(),
+                  child: Text(l10n.profileDisplayNameNudgeAction),
+                ),
+              ],
             ),
           ],
         ),

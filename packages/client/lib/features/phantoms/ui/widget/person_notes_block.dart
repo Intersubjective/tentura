@@ -155,33 +155,42 @@ class _NoteEditorState extends State<_NoteEditor> {
           Text('— «$name»', style: Theme.of(context).textTheme.titleSmall),
           SizedBox(height: tt.tightGap),
         ],
+        TextField(
+          controller: _controller,
+          focusNode: _focus,
+          readOnly: widget.busy,
+          minLines: 2,
+          maxLines: 4,
+          maxLength: kPersonNoteMaxLength,
+          maxLengthEnforcement: MaxLengthEnforcement.none,
+          // The counter shares the Save row below.
+          buildCounter:
+              (
+                _, {
+                required currentLength,
+                required isFocused,
+                required maxLength,
+              }) => null,
+          decoration: InputDecoration(
+            isDense: true,
+            labelText: l10n.personNoteLabel,
+            hintText: l10n.personNoteAddHint,
+            floatingLabelBehavior: FloatingLabelBehavior.always,
+            errorText: tooLong ? l10n.personNoteTooLong : null,
+            errorMaxLines: 3,
+          ),
+          onChanged: (_) {
+            setState(() {});
+            _revealWithKeyboard();
+          },
+        ),
         Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
           children: [
             Expanded(
-              child: TextField(
-                controller: _controller,
-                focusNode: _focus,
-                readOnly: widget.busy,
-                minLines: 2,
-                maxLines: 4,
-                maxLength: kPersonNoteMaxLength,
-                maxLengthEnforcement: MaxLengthEnforcement.none,
-                decoration: InputDecoration(
-                  isDense: true,
-                  labelText: l10n.personNoteLabel,
-                  hintText: l10n.personNoteAddHint,
-                  floatingLabelBehavior: FloatingLabelBehavior.always,
-                  errorText: tooLong ? l10n.personNoteTooLong : null,
-                  errorMaxLines: 3,
-                ),
-                onChanged: (_) {
-                  setState(() {});
-                  _revealWithKeyboard();
-                },
+              child: TenturaMetaText(
+                '${draft.characters.length}/$kPersonNoteMaxLength',
               ),
             ),
-            SizedBox(width: tt.rowGap),
             TenturaTextAction(
               label: l10n.buttonSave,
               onPressed: widget.busy || tooLong || draft == widget.section.body
