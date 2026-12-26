@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,7 +9,9 @@ import 'package:tentura/features/forward/ui/widget/forward_recipient_picker.dart
 import 'package:tentura/features/forward/ui/widget/forward_recipient_row.dart';
 import 'package:tentura/features/forward/ui/widget/forward_tag_picker.dart';
 import 'package:tentura/features/people_tags/ui/widget/all_tags_view.dart';
+import 'package:tentura/features/people_tags/ui/widget/people_tag_filter_options.dart';
 
+import '../../support/phone_surface.dart';
 import '../../support/typography_expectations.dart';
 import 'support/forward_screen_wire_harness.dart';
 
@@ -161,7 +165,7 @@ void main() {
       );
 
       // Joost is in the chain and Игорь takes no requests.
-      expect(find.text('Выбрать новых (2)'), findsOneWidget);
+      expect(find.byTooltip('Выбрать новых (2)'), findsOneWidget);
       await tester.tap(find.byKey(ForwardRecipientPicker.selectAllKey));
       await tester.pumpAndSettle();
       expect(wire.cubit.state.selectedIds, {_sanne, _marina, _olga});
@@ -277,10 +281,67 @@ void main() {
       await tester.pumpAndSettle();
       expect(await forwardListed(tester), unorderedEquals({_marina, _olga}));
       expect(wire.cubit.state.selectedIds, isEmpty);
-      expect(find.text('Выбрать всех (2)'), findsOneWidget);
+      expect(find.byTooltip('Выбрать всех (2)'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   });
+
+  for (final (size, firstSection) in [
+    (kPhoneSurface, 'direct'),
+    (kPhoneSurface, 'can help'),
+    (kPhoneSurface, 'wider'),
+    (kWideForwardSurface, 'direct'),
+    (kWideForwardSurface, 'can help'),
+  ]) {
+    testWidgets('${size.width.round()}x${size.height.round()} RU: a tag or the '
+        'chain leaves the first person in place, below «$firstSection»', (
+      tester,
+    ) async {
+      final wire = _wire();
+      if (firstSection == 'can help') wire.suggested.add(_olga);
+      if (firstSection == 'wider') {
+        wire.people = [
+          for (final (id, name) in [(_marina, 'Марина'), (_joost, 'Joost')])
+            wireForwardPerson(id, name, kind: 'wider'),
+        ];
+      }
+      await wire.run(tester, size: size, () async {
+        double firstPerson() => tester
+            .widgetList<ForwardRecipientRow>(find.byType(ForwardRecipientRow))
+            .map((row) => tester.getTopLeft(find.byWidget(row)).dy)
+            .reduce(math.min);
+        final chips = find.byType(PeopleTagFilterChip);
+        List<Offset> cloud() => [
+          for (final chip
+              in find
+                  .descendant(of: find.byType(ForwardTagCloud), matching: chips)
+                  .evaluate())
+            tester.getTopLeft(find.byWidget(chip.widget)),
+        ];
+        final y = firstPerson();
+        final chipsAt = cloud();
+        final cubit = wire.cubit;
+
+        for (final change in <VoidCallback>[
+          () => cubit.toggleTagFilter('T-Музыканты', [_marina, _olga]),
+          () => cubit.toggleTagFilter('T-Соседи по дому', [_marina, _joost]),
+          () => cubit.showChain(show: true),
+          () => cubit.showChain(show: false),
+          () => cubit.toggleTagFilter('T-Музыканты', [_marina, _olga]),
+          cubit.clearTagFilter,
+        ]) {
+          change();
+          for (final frame in [0, 90, 200]) {
+            await tester.pump(Duration(milliseconds: frame));
+            expect(firstPerson(), y, reason: 'at $frame ms');
+            expect(cloud(), chipsAt, reason: 'the tags');
+          }
+          await tester.pumpAndSettle();
+        }
+        expect(tester.takeException(), isNull);
+      });
+    });
+  }
 
   testWidgets('667x375 RU: a low window keeps its height for people', (
     tester,

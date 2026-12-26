@@ -84,24 +84,9 @@ void main() {
       cubit
         ..toggleSelection('picked')
         ..toggleTagFilter('t1', ['a', 'hidden', 'mine', 'theirs'])
-        ..selectAllFromTagFilter();
+        ..selectAllOf(cubit.state.tagFilteredRecipients);
 
       expect(cubit.state.selectedIds, {'a', 'picked'});
-    });
-
-    test('«Select all» of the new people leaves out the chain too', () {
-      final since = DateTime.now().subtract(const Duration(days: 1));
-      final cubit = _cubit([
-        _candidate('a').copyWith(mutualSince: since),
-        _candidate(
-          'theirs',
-          involvement: CandidateInvolvement.forwarded,
-        ).copyWith(mutualSince: since),
-      ])..selectNewMutualCandidates();
-
-      expect(cubit.state.selectedIds, {'a'});
-      cubit.toggleSelection('theirs');
-      expect(cubit.state.selectedIds, {'a', 'theirs'});
     });
 
     test('switching a tag off or closing the filter keeps the selection', () {
@@ -110,7 +95,7 @@ void main() {
       cubit
         ..toggleTagFilter('t1', ['a'])
         ..toggleTagFilter('t2', ['b'])
-        ..selectAllFromTagFilter()
+        ..selectAllOf(cubit.state.tagFilteredRecipients)
         ..toggleTagFilter('t1', const []);
       expect(cubit.state.tagFilter.keys, ['t2']);
       expect(cubit.state.selectedIds, {'a', 'b'});
@@ -125,7 +110,7 @@ void main() {
 
       cubit
         ..toggleTagFilter('t1', ['a'])
-        ..selectAllFromTagFilter()
+        ..selectAllOf(cubit.state.tagFilteredRecipients)
         ..clearSelection();
 
       expect(cubit.state.selectedIds, isEmpty);

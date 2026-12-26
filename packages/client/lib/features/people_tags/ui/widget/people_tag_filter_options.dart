@@ -44,12 +44,16 @@ class PeopleTagFilterChip extends StatelessWidget {
   const PeopleTagFilterChip({
     required this.option,
     this.selected = false,
+    this.steadyWidth = false,
     this.maxWidth,
     super.key,
   });
 
   final PeopleTagFilterOption option;
   final bool selected;
+
+  /// See [PersonTagChip.steadyWidth].
+  final bool steadyWidth;
 
   /// The name takes a second line when it does not fit.
   final double? maxWidth;
@@ -61,6 +65,7 @@ class PeopleTagFilterChip extends StatelessWidget {
           name: option.name,
           colorIndex: option.color!,
           selected: selected,
+          steadyWidth: steadyWidth,
           large: true,
           maxWidth: maxWidth,
           maxNameLines: 2,
@@ -69,6 +74,7 @@ class PeopleTagFilterChip extends StatelessWidget {
       : AutoTagChip(
           name: option.name,
           selected: selected,
+          steadyWidth: steadyWidth,
           large: true,
           appearance: PersonTagChipAppearance.field,
         );

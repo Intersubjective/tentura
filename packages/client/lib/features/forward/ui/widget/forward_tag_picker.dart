@@ -236,7 +236,11 @@ class ForwardTagCloud extends StatelessWidget {
   }) {
     final selected = activeIds.contains(option.id);
     if (maxWidth == null) {
-      return PeopleTagFilterChip(option: option, selected: selected);
+      return PeopleTagFilterChip(
+        option: option,
+        selected: selected,
+        steadyWidth: true,
+      );
     }
     final tt = context.tt;
     return Row(
@@ -250,6 +254,7 @@ class ForwardTagCloud extends StatelessWidget {
             child: PeopleTagFilterChip(
               option: option,
               selected: selected,
+              steadyWidth: true,
               // Leaves room for the count.
               maxWidth: maxWidth - kMinInteractiveDimension,
             ),

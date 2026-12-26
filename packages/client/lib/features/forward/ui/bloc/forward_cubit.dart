@@ -818,14 +818,19 @@ class ForwardCubit extends Cubit<ForwardState> {
     if (state.hasTagFilter) emit(state.copyWith(tagFilter: const {}));
   }
 
-  void selectAllFromTagFilter() => emit(
-    state.copyWith(
-      selectedIds: {
-        ...state.selectedIds,
-        for (final c in state.selectableFromTagFilter(_todayUtc())) c.id,
-      },
-    ),
-  );
+  /// «Select all» over [people]: those whom the Request has not reached yet.
+  void selectAllOf(Iterable<ForwardCandidate> people) {
+    final today = _todayUtc();
+    emit(
+      state.copyWith(
+        selectedIds: {
+          ...state.selectedIds,
+          for (final c in people)
+            if (c.canPickInBulkOn(today)) c.id,
+        },
+      ),
+    );
+  }
 
   /// Own tags edited while they narrow the list (from a person's card or
   /// menu) keep it true.
@@ -848,18 +853,6 @@ class ForwardCubit extends Cubit<ForwardState> {
   /// Replaces the selected set; stored notes stay until draft reset.
   void setSelection(Set<String> ids) {
     emit(state.copyWith(selectedIds: Set.of(ids)));
-  }
-
-  /// Selects everyone in the «New» mutual-trust group (#894) whom the Request
-  /// has not reached yet.
-  void selectNewMutualCandidates() {
-    final today = _todayUtc();
-    final selected = Set<String>.from(state.selectedIds);
-    for (final c in state.visibleRecipients) {
-      if (!ForwardState.isNewMutualCandidate(c, now)) continue;
-      if (c.canPickInBulkOn(today)) selected.add(c.id);
-    }
-    emit(state.copyWith(selectedIds: selected));
   }
 
   bool get canPreapprove =>
