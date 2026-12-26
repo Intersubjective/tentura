@@ -43,6 +43,9 @@ class ImageTab extends StatelessWidget {
               slivers: [
                 SliverToBoxAdapter(
                   child: ListTile(
+                    contentPadding: EdgeInsets.symmetric(
+                      horizontal: tt.screenHPadding,
+                    ),
                     title: Text(L10n.of(context)!.attachImage),
                     trailing: const Icon(Icons.add_a_photo_rounded),
                     onTap: cubit.pickImages,

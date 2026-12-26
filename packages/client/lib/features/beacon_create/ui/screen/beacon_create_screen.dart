@@ -872,7 +872,8 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
     bool compactVertical = false,
   }) {
     return Material(
-      color: tt.surface,
+      // One ground with the picker's own footer above it.
+      color: _step == _recipientsStep ? tt.bg : tt.surface,
       // The bar's content sits in the form's column; spanning the window
       // put the CTA 360 px wider than the fields it submits.
       child: SafeArea(
