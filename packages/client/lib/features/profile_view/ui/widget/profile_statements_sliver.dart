@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
@@ -7,29 +9,70 @@ import 'package:tentura/ui/widget/linear_pi_active.dart';
 
 import '../bloc/profile_statements_cubit.dart';
 import '../bloc/profile_view_cubit.dart';
+import 'statement_detail_sheet.dart';
 
-/// What people wrote about this person, each quote with its author.
+/// What people wrote about the subject, each quote with its author.
+///
+/// The viewer's own statements are split into what they wrote themselves and
+/// what others say; that layout needs no [ProfileViewCubit].
 class ProfileStatementsSliver extends StatelessWidget {
-  const ProfileStatementsSliver({super.key});
+  const ProfileStatementsSliver({
+    required this.viewerId,
+    this.action,
+    this.detailAction,
+    super.key,
+  });
+
+  final String viewerId;
+
+  /// Shown once below the statements, also when there are none.
+  final Widget? action;
+
+  /// Shown in the detail of a statement.
+  final Widget? detailAction;
 
   @override
   Widget build(BuildContext context) =>
       BlocBuilder<ProfileStatementsCubit, ProfileStatementsState>(
         builder: (context, state) {
-          final Widget content;
+          final l10n = L10n.of(context)!;
+          final cubit = context.read<ProfileStatementsCubit>();
+          final sections = <Widget>[];
           if (state.hasError) {
-            final l10n = L10n.of(context)!;
-            content = TenturaNotice.card(
-              icon: Icons.error_outline,
-              message: l10n.profileStatementsLoadFailed,
-              actionLabel: l10n.myWorkRetry,
-              onAction: context.read<ProfileStatementsCubit>().fetch,
+            sections.add(
+              TenturaNotice.card(
+                icon: Icons.error_outline,
+                message: l10n.profileStatementsLoadFailed,
+                actionLabel: l10n.myWorkRetry,
+                onAction: cubit.fetch,
+              ),
             );
-          } else if (state.statements.isNotEmpty) {
-            content = _StatementsCard(statements: state.statements);
-          } else if (state.isLoading) {
-            content = const LinearPiActive();
+          } else if (state.statements.isEmpty) {
+            if (state.isLoading) sections.add(const LinearPiActive());
+          } else if (state.statements.first.statement.subjectId == viewerId) {
+            for (final (title, self) in [
+              (l10n.profileStatementsOwnTitle, true),
+              (l10n.profileStatementsOthersTitle, false),
+            ]) {
+              final rows = [
+                for (final row in state.statements)
+                  if (row.statement.isSelfDescription == self) row,
+              ];
+              if (rows.isNotEmpty) sections.add(_card(title, rows));
+            }
           } else {
+            final subjectName = context.select<ProfileViewCubit, String>(
+              (cubit) => cubit.state.profile.shownName,
+            );
+            sections.add(
+              _card(
+                l10n.profileStatementsTitle(subjectName),
+                state.statements,
+              ),
+            );
+          }
+          if (action case final extra?) sections.add(extra);
+          if (sections.isEmpty) {
             return const SliverToBoxAdapter(child: SizedBox.shrink());
           }
           return SliverToBoxAdapter(
@@ -38,46 +81,90 @@ class ProfileStatementsSliver extends StatelessWidget {
                 horizontal: context.tt.screenHPadding,
                 vertical: context.tt.sectionGap / 2,
               ),
-              child: content,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: context.tt.rowGap,
+                children: sections,
+              ),
             ),
           );
         },
       );
+
+  Widget _card(String title, List<AttributedStatement> rows) => _StatementsCard(
+    title: title,
+    statements: rows,
+    viewerId: viewerId,
+    detailAction: detailAction,
+  );
 }
 
 /// Composes [TenturaTechCardStatic]. The existing quote widgets (attention
 /// card, offer and forward notes) cut long text and carry no author, while a
 /// statement is always shown in full and attributed.
 class _StatementsCard extends StatelessWidget {
-  const _StatementsCard({required this.statements});
+  const _StatementsCard({
+    required this.title,
+    required this.statements,
+    required this.viewerId,
+    required this.detailAction,
+  });
 
+  final String title;
   final List<AttributedStatement> statements;
+  final String viewerId;
+  final Widget? detailAction;
 
   @override
   Widget build(BuildContext context) {
-    final l10n = L10n.of(context)!;
     final tt = context.tt;
-    final subjectName = context.select<ProfileViewCubit, String>(
-      (cubit) => cubit.state.profile.shownName,
-    );
     return TenturaTechCardStatic(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            l10n.profileStatementsTitle(subjectName),
-            style: TenturaText.titleSmall(tt.text),
-          ),
+          Text(title, style: TenturaText.titleSmall(tt.text)),
           for (final (:statement, :author) in statements) ...[
             SizedBox(height: tt.rowGap),
-            Text(statement.text, style: TenturaText.body(tt.text)),
-            SizedBox(height: tt.tightGap),
-            Text(
-              statement.isSelfDescription
-                  ? l10n.profileStatementSelfDescription(author.shownName)
-                  : author.shownName,
-              style: TenturaText.meta(tt.textMuted),
+            Semantics(
+              container: true,
+              button: true,
+              child: InkWell(
+                onTap: () => unawaited(
+                  showStatementDetailSheet(
+                    context,
+                    revisionId: statement.revisionId,
+                    viewerId: viewerId,
+                    action: detailAction,
+                  ),
+                ),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minHeight: kMinInteractiveDimension,
+                  ),
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text(
+                      statement.text,
+                      style: TenturaText.body(tt.text),
+                    ),
+                  ),
+                ),
+              ),
             ),
+            if (statement.isSelfDescription)
+              Text(
+                statementSelfLabel(L10n.of(context)!, author, viewerId),
+                style: TenturaText.meta(tt.textMuted),
+              )
+            else
+              TenturaTextAction(
+                label: author.shownName,
+                tone: TenturaTone.emphasis,
+                flushStart: true,
+                inActionRow: true,
+                onPressed: () =>
+                    context.read<ScreenCubit>().showProfile(author.id),
+              ),
             if (statement.request case final request?)
               TenturaTextAction(
                 label: request.title,

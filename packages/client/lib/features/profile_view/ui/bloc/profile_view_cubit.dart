@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:get_it/get_it.dart';
 
-import 'package:tentura/domain/capability/person_capability_cues.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/entity/profile_relationship_reconcile.dart';
 import 'package:tentura/domain/entity/repository_event.dart';
@@ -275,21 +274,6 @@ class ProfileViewCubit extends Cubit<ProfileViewState> {
       state.copyWith(
         cues: state.cues.copyWith(privateLabels: slugs),
       ),
-    );
-  }
-
-  Future<String?> fetchTagExplanation(String slug) =>
-      _case.fetchTagExplanation(_profileId, slug);
-
-  Future<ProfileTagEvidencePage> fetchTagEvidence(
-    String slug,
-    String? cursor,
-  ) =>
-      _case.fetchTagEvidence(profileId: _profileId, slug: slug, cursor: cursor);
-
-  void updateViewerVisible(List<CapabilityWithSource> viewerVisible) {
-    emit(
-      state.copyWith(cues: state.cues.copyWith(viewerVisible: viewerVisible)),
     );
   }
 

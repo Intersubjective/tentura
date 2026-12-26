@@ -134,6 +134,9 @@ class StatementPeer {
   /// Answers by root field. A list operation without one answers `[]`.
   final answers = <String, FutureOr<Object?> Function(StatementCall)>{};
 
+  /// Answers, by root field, that replace what the rest of the client reads.
+  final surroundings = <String, Object?>{};
+
   List<StatementCall> callsTo(String field) => [
     for (final call in calls)
       if (call.field == field) call,
@@ -188,7 +191,9 @@ class StatementPeer {
               ? const <Object?>[]
               : true;
         } else {
-          answer = _surroundings(name, variables);
+          answer = surroundings.containsKey(name)
+              ? surroundings[name]
+              : _surroundings(name, variables);
         }
         data[(field.alias ?? field.name).value] = _select(
           answer,

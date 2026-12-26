@@ -14,13 +14,11 @@ void main() {
     'en': {
       'profilePrivateTagsTitle': 'Your private tags',
       'profilePrivateTagsHint': 'Only you see these',
-      'profileCanHelpWith': 'Can help with',
       'profileTagSuggestionHint': 'Select tags to add',
     },
     'ru': {
       'profilePrivateTagsTitle': 'Ваши личные метки',
       'profilePrivateTagsHint': 'Видите только вы',
-      'profileCanHelpWith': 'Может помочь с',
       'profileTagSuggestionHint': 'Выберите метки, чтобы добавить',
     },
   };
@@ -45,9 +43,6 @@ void main() {
           // The generated member may not exist yet.
           // ignore: avoid_dynamic_calls
           'profilePrivateTagsHint': () => l10n.profilePrivateTagsHint,
-          // The generated member may not exist yet.
-          // ignore: avoid_dynamic_calls
-          'profileCanHelpWith': () => l10n.profileCanHelpWith,
           // The generated member may not exist yet.
           // ignore: avoid_dynamic_calls
           'profileTagSuggestionHint': () => l10n.profileTagSuggestionHint,

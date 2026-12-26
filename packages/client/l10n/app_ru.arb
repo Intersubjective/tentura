@@ -4961,24 +4961,6 @@
   "profileReachSharedContext": "Видите друг друга, пока оба участвуете в общем запросе",
   "profilePrivateTagsTitle": "Ваши личные метки",
   "profilePrivateTagsHint": "Видите только вы",
-  "profileCanHelpWith": "Может помочь с",
-  "profileHelpTierOwnOutcomeLabel": "Вы подтвердили",
-  "profileHelpTierOwnOutcomeSentence": "Вы подтвердили, что этот человек помог с этим в запросе.",
-  "profileHelpTierNetworkOutcomeLabel": "Сеть подтвердила",
-  "profileHelpTierNetworkOutcomeSentence": "Кто-то из вашей сети подтвердил, что этот человек помог с этим в запросе.",
-  "profileHelpTierOwnRoutingLabel": "Вы переслали",
-  "profileHelpTierOwnRoutingSentence": "Вы выбрали этого человека, когда пересылали запрос с такой просьбой о помощи.",
-  "profileHelpTierNetworkSeedLabel": "Сеть предложила",
-  "profileHelpTierNetworkSeedSentence": "Кто-то из вашей сети выбрал этого человека, когда решал, кому переслать запрос с такой просьбой о помощи.",
-  "profileHelpEvidencePrivacy": "Это ваш личный взгляд, основанный на вашем опыте и мнении людей, которым вы доверяете.",
-  "profileHelpEvidenceDetails": "Подробнее",
-  "profileHelpEvidenceOutcome": "Подтверждение после запроса «{title}»",
-  "profileHelpEvidenceOutcomeWithoutRequest": "Подтверждение оказанной помощи",
-  "profileHelpEvidenceForward": "Направили вас к этому человеку за помощью: {tag}",
-  "profileHelpEvidenceSeed": "Этого человека выбрали люди из вашей сети",
-  "profileHelpEvidenceHiddenActor": "Кто-то из вашей сети",
-  "profileHelpEvidenceHiddenRequest": "Недоступный вам запрос",
-  "profileHelpEvidenceEmpty": "Пока нет подтверждений и рекомендаций",
   "profileTagSuggestionHint": "Выберите метки, чтобы добавить",
   "profilePrivateTagsAdd": "+ Добавить метку",
   "capabilityEditorTitle": "Ваши теги для {name}",
@@ -5014,14 +4996,6 @@
   },
   "capabilityCueMyLabels": "Мои теги: {tags}",
   "@capabilityCueMyLabels": {
-    "placeholders": {
-      "tags": {
-        "type": "String"
-      }
-    }
-  },
-  "capabilityCueSeenHelpingWith": "Замечена помощь с: {tags}",
-  "@capabilityCueSeenHelpingWith": {
     "placeholders": {
       "tags": {
         "type": "String"
@@ -7468,5 +7442,15 @@
   "myFactsFromPost": "Из поста",
   "profileStatementsTitle": "Чем может помочь {name}",
   "profileStatementSelfDescription": "{name} · О себе",
-  "profileStatementsLoadFailed": "Не удалось загрузить, что люди пишут об этом человеке."
+  "profileStatementsLoadFailed": "Не удалось загрузить, что люди пишут об этом человеке.",
+  "profileStatementsOwnTitle": "Чем я могу помочь",
+  "profileStatementsOthersTitle": "Что говорят другие",
+  "profileStatementAboutMe": "Обо мне",
+  "profileStatementDetailTitle": "Запись",
+  "profileStatementViewProfile": "Открыть профиль: {name}",
+  "profileStatementRelatedRequests": "Связанные запросы",
+  "profileStatementReport": "Пожаловаться",
+  "profileStatementReportSent": "Спасибо. Жалоба отправлена.",
+  "profileStatementReportFailed": "Не удалось отправить жалобу. Попробуйте ещё раз.",
+  "profileStatementUnavailable": "Не удалось показать этот текст. Возможно, он больше недоступен."
 }

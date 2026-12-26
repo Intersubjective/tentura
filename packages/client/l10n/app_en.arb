@@ -5734,38 +5734,6 @@
   "profileReachSharedContext": "You can see each other while you’re both taking part in a shared Request",
   "profilePrivateTagsTitle": "Your private tags",
   "profilePrivateTagsHint": "Only you see these",
-  "profileCanHelpWith": "Can help with",
-  "profileHelpTierOwnOutcomeLabel": "You confirmed",
-  "profileHelpTierOwnOutcomeSentence": "You confirmed this person helped with this on a Request.",
-  "profileHelpTierNetworkOutcomeLabel": "Network confirmed",
-  "profileHelpTierNetworkOutcomeSentence": "Someone in your network confirmed this person helped with this on a Request.",
-  "profileHelpTierOwnRoutingLabel": "You forwarded",
-  "profileHelpTierOwnRoutingSentence": "You picked this person when forwarding a Request for this kind of help.",
-  "profileHelpTierNetworkSeedLabel": "Network suggested",
-  "profileHelpTierNetworkSeedSentence": "Someone in your network picked this person for this kind of help when routing a Request.",
-  "profileHelpEvidencePrivacy": "This is your personal view, built from your own experience and people you trust.",
-  "profileHelpEvidenceDetails": "View details",
-  "profileHelpEvidenceOutcome": "confirmed after {title}",
-  "@profileHelpEvidenceOutcome": {
-    "placeholders": {
-      "title": {
-        "type": "String"
-      }
-    }
-  },
-  "profileHelpEvidenceOutcomeWithoutRequest": "confirmed this person helped",
-  "profileHelpEvidenceForward": "forwarded you to them for {tag}",
-  "@profileHelpEvidenceForward": {
-    "placeholders": {
-      "tag": {
-        "type": "String"
-      }
-    }
-  },
-  "profileHelpEvidenceSeed": "picked by people in your network",
-  "profileHelpEvidenceHiddenActor": "someone in your network",
-  "profileHelpEvidenceHiddenRequest": "a Request you cannot see",
-  "profileHelpEvidenceEmpty": "No evidence to show yet",
   "profileTagSuggestionHint": "Select tags to add",
   "profilePrivateTagsAdd": "+ Add tag",
   "capabilityEditorTitle": "Your tags for {name}",
@@ -5801,14 +5769,6 @@
   },
   "capabilityCueMyLabels": "My tags: {tags}",
   "@capabilityCueMyLabels": {
-    "placeholders": {
-      "tags": {
-        "type": "String"
-      }
-    }
-  },
-  "capabilityCueSeenHelpingWith": "Seen helping with: {tags}",
-  "@capabilityCueSeenHelpingWith": {
     "placeholders": {
       "tags": {
         "type": "String"
@@ -13023,5 +12983,25 @@
     "placeholders": {"name": {"type": "String"}}
   },
   "profileStatementsLoadFailed": "Couldn't load what people wrote about this person.",
-  "@profileStatementsLoadFailed": {"description": "Profile: the statements could not be read; shown with a retry action"}
+  "@profileStatementsLoadFailed": {"description": "Profile: the statements could not be read; shown with a retry action"},
+  "profileStatementsOwnTitle": "How I can help",
+  "@profileStatementsOwnTitle": {"description": "Own profile: heading of the statements the account wrote about itself"},
+  "profileStatementsOthersTitle": "What others say",
+  "@profileStatementsOthersTitle": {"description": "Own profile: heading of the statements other people wrote about the account"},
+  "profileStatementAboutMe": "About me",
+  "@profileStatementAboutMe": {"description": "Own profile: under a quote the account wrote about itself"},
+  "profileStatementDetailTitle": "Statement",
+  "@profileStatementDetailTitle": {"description": "Title of the sheet showing one statement"},
+  "profileStatementViewProfile": "View {name}'s profile",
+  "@profileStatementViewProfile": {"description": "Statement sheet: opens the profile of the person who wrote it", "placeholders": {"name": {"type": "String"}}},
+  "profileStatementRelatedRequests": "Related Requests",
+  "@profileStatementRelatedRequests": {"description": "Statement sheet: heading above the linked Request"},
+  "profileStatementReport": "Report",
+  "@profileStatementReport": {"description": "Statement sheet: action that reports the statement"},
+  "profileStatementReportSent": "Thank you. Your report was sent.",
+  "@profileStatementReportSent": {"description": "Statement sheet: shown after the report is accepted"},
+  "profileStatementReportFailed": "Couldn't send your report. Try again.",
+  "@profileStatementReportFailed": {"description": "Statement sheet: shown when the report was not sent"},
+  "profileStatementUnavailable": "Couldn't show this statement. It may no longer be available.",
+  "@profileStatementUnavailable": {"description": "Statement sheet: the statement cannot be read or is no longer visible"}
 }

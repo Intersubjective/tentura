@@ -24,6 +24,8 @@ class ProfileViewScreen extends StatefulWidget implements AutoRouteWrapper {
   const ProfileViewScreen({
     @PathParam('id') this.id = '',
     @QueryParam(kQueryProfileEntry) this.entry,
+    this.statementsAction,
+    this.statementDetailAction,
     super.key,
   });
 
@@ -32,6 +34,12 @@ class ProfileViewScreen extends StatefulWidget implements AutoRouteWrapper {
   /// [kProfileEntryPeople] when opened from My people: a wide window then
   /// shows the people list beside the profile.
   final String? entry;
+
+  /// Added to the statement section.
+  final Widget? statementsAction;
+
+  /// Added to the detail of a statement.
+  final Widget? statementDetailAction;
 
   @override
   Widget wrappedRoute(BuildContext context) => localScreenCubitScope(
@@ -162,7 +170,11 @@ class _ProfileViewScreenState extends State<ProfileViewScreen> {
                   part: ProfileViewBodyPart.relationship,
                 ),
               ),
-              const ProfileStatementsSliver(),
+              ProfileStatementsSliver(
+                viewerId: context.read<ProfileCubit>().state.profile.id,
+                action: widget.statementsAction,
+                detailAction: widget.statementDetailAction,
+              ),
               const ProfileSharedBeaconsSliver(),
             ],
             supportingSlivers: [

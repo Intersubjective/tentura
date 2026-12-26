@@ -3,6 +3,9 @@ import 'package:flutter/material.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/features/profile_view/ui/bloc/profile_statements_cubit.dart';
+import 'package:tentura/features/profile_view/ui/widget/profile_statements_sliver.dart';
+import 'package:tentura/ui/util/ui_utils.dart';
 
 import '../bloc/profile_cubit.dart';
 import '../widget/profile_name_nudge.dart';
@@ -10,8 +13,32 @@ import '../widget/profile_app_bar.dart';
 import '../widget/profile_body.dart';
 
 @RoutePage()
-class ProfileScreen extends StatefulWidget {
-  const ProfileScreen({super.key});
+class ProfileScreen extends StatefulWidget implements AutoRouteWrapper {
+  const ProfileScreen({
+    this.statementsAction,
+    this.statementDetailAction,
+    super.key,
+  });
+
+  /// Added to the statement section.
+  final Widget? statementsAction;
+
+  /// Added to the detail of a statement.
+  final Widget? statementDetailAction;
+
+  @override
+  Widget wrappedRoute(BuildContext context) => localScreenCubitScope(
+    child: BlocSelector<ProfileCubit, ProfileState, String>(
+      bloc: GetIt.I<ProfileCubit>(),
+      selector: (state) => state.profile.id,
+      // Keyed by account: nothing of the previous one outlives a switch.
+      builder: (context, id) => BlocProvider(
+        key: ValueKey(id),
+        create: (_) => ProfileStatementsCubit(subjectId: id),
+        child: this,
+      ),
+    ),
+  );
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -36,7 +63,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
             body: SafeArea(
               child: TenturaSupportingPaneLayout(
-                onRefresh: GetIt.I<ProfileCubit>().fetch,
+                onRefresh: () => Future.wait([
+                  GetIt.I<ProfileCubit>().fetch(),
+                  ?context.read<ProfileStatementsCubit?>()?.fetch(),
+                ]),
                 wrapPrimaryScroll: (scroll) => TenturaPageTitle.watchScroll(
                   context,
                   titleKey: _identityKey,
@@ -77,6 +107,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       part: ProfileBodyPart.availability,
                     ),
                   ),
+                  // Provided by the route, like the screen's other state.
+                  if (context.read<ProfileStatementsCubit?>() != null)
+                    ProfileStatementsSliver(
+                      viewerId: profile.id,
+                      action: widget.statementsAction,
+                      detailAction: widget.statementDetailAction,
+                    ),
                 ],
                 supportingSlivers: [
                   SliverPadding(
