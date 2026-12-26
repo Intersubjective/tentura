@@ -394,8 +394,8 @@ jobs:
             packages/${{ matrix.package }}/.dart_tool/ci-codegen-outputs.tar
           key: ${{ steps.codegen-cache.outputs.cache-primary-key }}
 
-      - name: Set up Node for the consent browser test
-        if: startsWith(matrix.target, 'pg-')
+      - name: Set up Node for the consent browser and landing tests
+        if: startsWith(matrix.target, 'pg-') || matrix.target == 'server'
         uses: actions/setup-node@v6
         with:
           node-version: '22'
@@ -420,6 +420,11 @@ jobs:
             bash scripts/test_resolve_deploy_web_config.sh
           fi
           pg_args=()
+          # The server tests run the landing page's node tests.
+          if [ "$target" = "server" ]; then
+            node_root=$(dirname "$(dirname "$(command -v node)")")
+            pg_args+=(-v "$node_root:/opt/consent-node:ro")
+          fi
           if [ "$target" = "pg" ]; then
             # share the runner's network so 127.0.0.1 reaches the Postgres
             # container started above and the Hasura containers of the tests
@@ -469,6 +474,7 @@ jobs:
                   dart test
                   ;;
                 server)
+                  export PATH="/opt/consent-node/bin:$PATH"
                   cd packages/server
                   if [ "$SERVER_MODE" = full ]; then
                     bash ../../scripts/check-analysis.sh packages/server

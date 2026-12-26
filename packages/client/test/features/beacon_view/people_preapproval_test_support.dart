@@ -20,6 +20,7 @@ import 'package:tentura_root/domain/entity/beacon_access.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import '../../support/people_tags_widget_harness.dart';
+import '../../support/popup_menu_geometry.dart';
 import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
@@ -64,7 +65,7 @@ Finder _exactLabel(String label) => find.byWidgetPredicate(
 Future<void> openShareActionsIfPresent(WidgetTester tester, Finder row) async {
   final menu = find.descendant(
     of: row,
-    matching: find.byWidgetPredicate((widget) => widget is PopupMenuButton),
+    matching: overflowMenuButton,
   );
   if (menu.evaluate().isEmpty) return;
   expect(menu, findsOneWidget);

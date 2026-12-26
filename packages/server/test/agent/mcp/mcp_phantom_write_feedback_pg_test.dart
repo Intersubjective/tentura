@@ -16,6 +16,7 @@ import '../token/oauth_token_pg_fixture.dart';
 import 'mcp_confirmation_pg_fixture.dart' show expectConfirmationRequired;
 import 'mcp_people_read_pg_fixture.dart';
 import 'mcp_pg_fixture.dart';
+import 'mcp_tool_error_fixture.dart';
 
 Future<void> main() async {
   final target = DisposablePgTarget.fromNamedEnvironment(
@@ -151,7 +152,7 @@ WHERE sender_id = @owner AND phantom_id = @person
             final result = requireResult(response);
             expect(result['isError'], isTrue, reason: response.body);
             expect(
-              jsonEncode([result['content'], result['structuredContent']]),
+              jsonEncode(toolErrorDetails(result)),
               matches(RegExp(r'\bRequest\b|request_id')),
               reason: response.body,
             );
@@ -164,10 +165,7 @@ WHERE sender_id = @owner AND phantom_id = @person
         // retry must be refused. A draft that silently drops it never passes.
         final first = await prepare('prepare-missing-request', person, request);
         final body = jsonDecode(first.body) as JsonObject;
-        final challenged =
-            ((body['result'] as JsonObject?)?['structuredContent']
-                as JsonObject?)?['code'] ==
-            'confirmation_required';
+        final challenged = asksConfirmation(body['result'] as JsonObject?);
         if (!challenged) return expectRefused(first);
         await expectRefused(
           await prepare(

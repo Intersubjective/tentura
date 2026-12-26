@@ -507,7 +507,7 @@ void _expectDeskCopyInFull(
   _expectRendersInFull(tester, _navLabel(l10n.myWork), 'My desk label');
   _expectRendersInFull(
     tester,
-    find.textContaining(sectionHeader.toUpperCase()),
+    find.textContaining(sectionHeader),
     'section header «$sectionHeader»',
   );
 }

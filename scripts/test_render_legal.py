@@ -27,7 +27,7 @@ VERSION = re.compile(r'\bversion\s*:?\s*(\d[\w.-]*)', re.I)
 # removing publication-only metadata. This pins the full legal text without
 # needing a second copy of each document in CI.
 APPROVED_CONTENT = {
-    'privacy.md': 'd2b91999fb1714265193fea261578b0192ed430d4f2d5169cd2ac8c37cf53a85',  # Telegram sign-in disclosure; owner wording review pending
+    'privacy.md': '103f9e417e22601d06af2167e01e228c11004b34a4e5d40cf55e947b47c3ae10',  # Owner-approved bilingual help-tag evidence disclosure
     'terms-ai-assistants.md': 'bd14c3e4dc64ce3e14f0a1f0f1b7d52b0f999e2bbc93d53abce2ecbfa3e2f545',  # Owner-approved assistant help-tag evidence disclosure
 }
 ENGLISH_PREVAILS = re.compile(
@@ -297,7 +297,7 @@ class LegalRenderTest(unittest.TestCase):
                 source_date = EFFECTIVE_DATE.search(source)
                 self.assertIsNotNone(source_date, 'Record the effective date in the Markdown source')
                 self.assertEqual(visible_date[1], source_date[1])
-                self.assertEqual(source_date[1], '2026-12-26')
+                self.assertEqual(source_date[1], '2026-12-16')
                 effective_dates.append(date.fromisoformat(visible_date[1]))
                 if source_name == 'terms-ai-assistants.md':
                     version = VERSION.search(source)

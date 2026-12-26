@@ -17,6 +17,7 @@ import '../../../tool/mcp_conformance/probe.dart';
 import '../../support/pg_wait.dart';
 import '../mcp/mcp_people_read_pg_fixture.dart';
 import '../mcp/mcp_pg_fixture.dart';
+import '../mcp/mcp_tool_error_fixture.dart';
 
 export '../mcp/mcp_people_read_pg_fixture.dart'
     show JsonObject, jsonRows, readText;
@@ -113,7 +114,7 @@ ON CONFLICT DO NOTHING
     if (incomplete) {
       expect(result['isError'], isTrue, reason: response.body);
       expect(
-        result['structuredContent'],
+        toolErrorDetails(result),
         containsPair(
           'code',
           isA<String>().having((s) => s, 'code', isNotEmpty),

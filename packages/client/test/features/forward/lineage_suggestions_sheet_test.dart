@@ -43,19 +43,26 @@ void main() {
         theme: TenturaTheme.light(),
         home: Scaffold(
           body: Builder(
-            builder: (context) =>
-                buildLineageForwardSection(context, onClear: () => cleared++),
+            builder: (context) => buildLineageForwardSection(
+              context,
+              count: 2,
+              onClear: () => cleared++,
+            ),
           ),
         ),
       ),
     );
+    final help =
+        '${l10n.beaconLineageForwardSectionTitle}. '
+        '${l10n.beaconLineageForwardSectionHelp} '
+        '${l10n.beaconLineageAutoSelectHint}';
     final hint = find.byType(TenturaInfoHintButton);
     expect(hint, findsOneWidget);
     expect(
       tester.widget<TenturaInfoHintButton>(hint).fullText,
-      l10n.beaconLineageForwardSectionHelp,
+      help,
     );
-    final helpText = find.text(l10n.beaconLineageForwardSectionHelp);
+    final helpText = find.text(help);
     expect(helpText, findsNothing);
     await tester.tap(
       find.descendant(of: hint, matching: find.byType(IconButton)),

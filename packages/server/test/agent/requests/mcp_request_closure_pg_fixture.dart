@@ -13,6 +13,7 @@ import 'package:tentura_server/domain/use_case/help_offer_case.dart';
 import '../../../tool/mcp_conformance/probe.dart';
 import '../mcp/mcp_confirmation_pg_fixture.dart';
 import '../mcp/mcp_people_read_pg_fixture.dart';
+import '../mcp/mcp_tool_error_fixture.dart';
 import 'mcp_request_pg_fixture.dart';
 
 const closeTool = 'tentura_request_close';
@@ -142,7 +143,7 @@ void expectRequestRefused(http.Response response) {
   final result = requireResult(response);
   expect(result['isError'], isTrue, reason: response.body);
   expect(
-    result['structuredContent'],
+    toolErrorDetails(result),
     isNot(containsPair('code', 'confirmation_required')),
     reason: response.body,
   );

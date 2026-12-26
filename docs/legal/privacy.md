@@ -1,6 +1,6 @@
 # Tentura Privacy Policy
 
-**Effective date: 2026-12-26**
+**Effective date: 2026-12-16**
 
 If a translation conflicts with this document, the English version prevails.
 
@@ -33,7 +33,7 @@ We receive information from you, other members, sign-in providers you choose, an
 | Category | Information |
 | --- | --- |
 | Account and profile | Account identifier, display name, optional handle, biography and profile photo, sign-in and linked email addresses, credentials and preferences. |
-| Authentication | Email sign-in links or codes, authentication transactions, sessions and device-key credentials. Google sign-in can provide an account identifier, email address, verification status, name and profile picture information. Where Telegram sign-in is offered and you use it, we receive from Telegram an account identifier, your name, username and a profile picture link. We keep the Telegram identifiers and the username, use the name for a new profile, and do not keep the picture link. We do not ask Telegram for your phone number or for permission to send you messages. Sign-in protection can use hashed IP-address and browser user-agent values. Recovery and invitation flows process information needed to complete those steps. |
+| Authentication | Email sign-in links or codes, authentication transactions, sessions and device-key credentials. Google sign-in can provide an account identifier, email address, verification status, name and profile picture information. Sign-in protection can use hashed IP-address and browser user-agent values. Recovery and invitation flows process information needed to complete those steps. |
 | Content and participation | Requests, Posts, drafts, Chat and discussion messages, Questions, images, files, mentions, reactions, polls, help offers, participation, forwards and read or seen status. Other people can include information about you in their content. |
 | Relationships and personal maps | Directional trust links, scores derived from relationships, shared participation, blocks, suggested connections, tags, map placement, and private names, notes and photos saved about people. Candidate assessments can include familiarity, supporting relationship information, help offers and flags. |
 | Imported contacts | Selected names and email addresses from a vCard or Google Contacts CSV file; optional retained phone numbers and plain-text email addresses; photos supplied by a vCard. Email matching uses keyed hashes, which remain personal data. Phone numbers are contact details rather than the matching field. |
@@ -172,8 +172,7 @@ You can decline optional features and revoke device or browser permissions. Mana
 Tentura uses cookies and browser storage for authentication, signup, drafts, preferences and local app operation.
 
 - `__Host-tentura_session` maintains the website session; its default lifetime is 30 days.
-- `__Host-tentura_oauth` temporarily secures Google sign-in and, where offered, Telegram sign-in; its default lifetime is 10 minutes.
-- `__Host-tentura_oidc_confirm`, used where Telegram sign-in is offered, holds a verified sign-in while you confirm that you want to create a new profile; its lifetime is 10 minutes.
+- `__Host-tentura_oauth` temporarily secures Google sign-in; its default lifetime is 10 minutes.
 - Session storage carries signup information and unsent discussion drafts.
 - Local storage and a browser database hold preferences and local account or app information.
 - A service worker caches app assets.
@@ -209,7 +208,6 @@ The following integrations can receive information when enabled. The completed t
 | Sentry and its asset delivery | Errors, diagnostic breadcrumbs, traces and connection information (session replay is not used) | Functional Software, Inc. (Sentry), processor | United States (Sentry US region) | Data processing agreement with Sentry; EU standard contractual clauses |
 | Resend | Recipient addresses and email content for sign-in links or codes, notifications, digests and deletion requests; deletion emails can include account identifiers and submitted free text | Resend, Inc., processor | Sending region Ireland (eu-west-1); access by Resend from the United States is possible | Data processing agreement with Resend; EU standard contractual clauses and, where applicable, the EU-US Data Privacy Framework |
 | Google sign-in | Information needed to authenticate or link a Google account | Google Ireland Limited (users in the EEA) or Google LLC, independent controller for its own account service | European Economic Area and United States | Google's own terms; Google LLC participates in the EU-US Data Privacy Framework |
-| Telegram sign-in | Where Telegram sign-in is offered and used: information needed to authenticate or link a Telegram account | Telegram, independent controller for its own account service; Telegram's own terms apply to its legal entity | Telegram's own terms apply | Telegram's own terms apply |
 | Google Maps, Places and geocoding | Searches, identifiers, coordinates and connection information, only after your choice to use maps | Google Ireland Limited or Google LLC, as stated in Google's Maps terms | European Economic Area and United States | Google's terms; EU-US Data Privacy Framework and standard contractual clauses |
 | Firebase Cloud Messaging and associated delivery services | Registration tokens, notification payloads and delivery information, only after you allow notifications | Google LLC (Firebase), processor | United States and other Google locations | Google data processing terms; EU standard contractual clauses and, where applicable, the EU-US Data Privacy Framework |
 | Cloudflare network and resources loaded from third-party hosts (Cloudflare cdnjs, Google Fonts) | IP address and connection information. Cloudflare also proxies tentura.io web and landing traffic; it does not serve uploaded images | Cloudflare, Inc., processor for the proxy and independent provider for cdnjs; Google LLC or Google Ireland Limited for fonts | Worldwide edge network; United States | Cloudflare data processing agreement and EU-US Data Privacy Framework; Google's terms |

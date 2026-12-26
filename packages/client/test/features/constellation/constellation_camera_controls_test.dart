@@ -65,48 +65,6 @@ Rect _sceneNodeRect(ConstellationCubit cubit, String graphId) {
   );
 }
 
-void _expectFootprintsInsideUsable(
-  WidgetTester tester,
-  ConstellationCubit cubit, {
-  required bool contextPanelVisible,
-}) {
-  final controller = cubit.graphController;
-  final usable = _usableViewport(
-    tester,
-    cubit,
-    contextPanelVisible: contextPanelVisible,
-  );
-  for (final graphId in controller.renderSnapshot.topology.nodesById.keys) {
-    if (controller.renderSnapshot.resolvePosition(graphId) == null) {
-      continue;
-    }
-    final sceneRect = _sceneNodeRect(cubit, graphId);
-    final topLeft = controller.sceneToViewportLocal(sceneRect.topLeft);
-    final bottomRight = controller.sceneToViewportLocal(sceneRect.bottomRight);
-    final viewportRect = Rect.fromPoints(topLeft, bottomRight);
-    expect(
-      usable.left - 1,
-      lessThanOrEqualTo(viewportRect.left),
-      reason: '$graphId left outside usable',
-    );
-    expect(
-      usable.top - 1,
-      lessThanOrEqualTo(viewportRect.top),
-      reason: '$graphId top outside usable',
-    );
-    expect(
-      viewportRect.right,
-      lessThanOrEqualTo(usable.right + 1),
-      reason: '$graphId right outside usable',
-    );
-    expect(
-      viewportRect.bottom,
-      lessThanOrEqualTo(usable.bottom + 1),
-      reason: '$graphId bottom outside usable',
-    );
-  }
-}
-
 void _expectFitAllFramingPolicy(
   WidgetTester tester,
   ConstellationCubit cubit, {

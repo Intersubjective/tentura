@@ -16,6 +16,7 @@ import '../../../tool/mcp_conformance/probe.dart';
 import '../../support/disposable_pg_target.dart';
 import '../authorize/oauth_authorize_pg_fixture.dart';
 import '../client/agent_client_pg_fixture.dart';
+import '../mcp/mcp_tool_error_fixture.dart';
 import '../mcp/mcp_transport_fixture.dart';
 import '../token/oauth_token_pg_fixture.dart';
 
@@ -333,7 +334,7 @@ void expectProfile(Map<String, Object?> result) {
 
 int expectRateLimited(Map<String, Object?> result, Matcher retry) {
   expect(result['isError'], isTrue, reason: 'Expected rate limit, got $result');
-  final details = result['structuredContent']! as Map<String, Object?>;
+  final details = toolErrorDetails(result);
   expect(details['code'], 'rate_limited');
   expect(details['retry_after_seconds'], allOf(isA<int>(), retry));
   return details['retry_after_seconds']! as int;

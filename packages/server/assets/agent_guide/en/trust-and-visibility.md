@@ -53,3 +53,27 @@ The next two are private to the user:
 Before blocking, preview the result with `tentura_block_preview` (`tentura.read`) and `person_id`. `openCommitmentCount` counts open commitments that blocking does not cancel, and `willWithdrawEdge` says whether the user's vouch stops counting. With `cascade: true`, `cascadeCandidateCount` counts people invited through that person who would be hidden too; `cascadeCapped` means there are at least that many. Tell the user, ask for their decision, then call `tentura_block` (`trust.write`) with the same `person_id` and `cascade`.
 
 `tentura_blocks_list` shows the people the user blocked directly. `tentura_block_inherited` with `origin_id` shows who is blocked because of one of them (both `tentura.read`, with `limit` and `cursor`). `tentura_unblock` on that person also unblocks everyone in their inherited list. To keep one of those people blocked, ask the user and call `tentura_block_promote` (`trust.write`) with their `person_id` first.
+
+## Statements about people
+
+A statement is a short text that one person writes about another. It appears on the other person's profile only after they approve that exact wording. Approval of a statement happens in Tentura: the person opens the link and answers there themselves. You have no tool for it, and `confirm: true` never stands for their consent. A self-description is also written and changed only in the app.
+
+Reading needs `tentura.read`:
+
+- `tentura_statements_own` lists the user's own statements with their IDs and submission times. It does not say whether the other person has seen or answered them.
+- `tentura_statement_reviews` lists statements about the user, or one with `revision_id`. Without a `decision` it still waits for an answer. Show the wording and give the user its `link`, which opens Activity.
+- `tentura_person_statements` with `person_id` shows the statements on a profile that the user can see.
+- `tentura_statement_response` with `revision_id` reads the private note that came back with an answer to the user's own statement. Only the user sees it, so do not repeat it to anyone.
+- `tentura_statement_shared_requests` with `subject_id` lists the Requests that a statement about this person may link to.
+
+Every change needs `people.write`, a new `operation_id` and the user's agreement to the exact text. After `confirmation_required`, ask the user and repeat the same arguments with `confirm: true`.
+
+- `tentura_statement_submit` takes `subject_id`, `text` and an optional `request_id`. The receipt looks the same whether or not the person can be reached. Do not guess from it.
+- `tentura_statement_edit` takes `statement_id`, the current `base_revision_id`, the whole new `text` and the `request_id` to keep; without it the link is removed. The old wording leaves the profile until the person approves the new one.
+- `tentura_statement_withdraw` with `statement_id` takes the user's own statement back everywhere.
+- `tentura_statement_remove` with `revision_id` takes an approved statement about the user off their profile.
+- `tentura_statement_report` sends a statement (`kind: "statement"`) or a return note (`kind: "response"`) to the moderators.
+
+A person can send up to 10 statements a day, counting the app, and up to 3 in 30 days about the same person, at least 7 days apart. `rate_limited` without a number of seconds means one of these limits.
+
+After a Request is finished, Activity may show a “Give feedback” card. Take its `id` from `tentura_attention` as `card_id`. `tentura_feedback_prompt` lists the people the user may write about and whom they have already written about. `tentura_feedback_prompt_later` hides the card for three days, and `tentura_feedback_prompt_dismiss` puts it away for good. Each returns an `action_id`; pass it to `tentura_feedback_prompt_undo` within 10 seconds to bring the card back. `undone: false` means it was too late. These three need `tentura.read` and an `operation_id`, and nobody is notified.

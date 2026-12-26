@@ -1,6 +1,6 @@
-// #792: on a 375 px phone, a forwarded recipient row with Edit/Cancel actions
-// must show the full "Forwarded by you" status and keep the read receipt on
-// the same status line (not pushed to a third line).
+// #792: on a 375 px phone the row of someone the viewer forwarded to shows the
+// whole status with its read state, on one line. Edit and cancel live in the
+// person card.
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -15,6 +15,8 @@ import 'package:tentura/features/forward/ui/model/forward_recipient_row_host.dar
 import 'package:tentura/features/forward/ui/widget/forward_recipient_row.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+
+import '../../support/typography_expectations.dart';
 
 class _MockProfileCubit extends Mock implements ProfileCubit {
   @override
@@ -54,8 +56,6 @@ Future<void> _pumpRow(
             candidate: _forwarded,
             isSelected: false,
             onToggle: () {},
-            onEditForward: () {},
-            onCancelForward: () {},
           ),
         ),
       ),
@@ -85,12 +85,15 @@ int _lineCount(RenderParagraph paragraph) {
 }
 
 void main() {
+  setUpAll(loadBundledBodyFont);
+
   for (final locale in const [Locale('en'), Locale('ru')]) {
     testWidgets(
       '#792 forwarded row at 375 px (${locale.languageCode}): status in full',
       (tester) async {
         final l10n = lookupL10n(locale);
-        final status = l10n.forwardedByMe;
+        final status =
+            '${l10n.forwardInChain} · ${l10n.forwardChainFromYouNotRead}';
 
         await _pumpRow(tester, locale: locale);
 
@@ -101,8 +104,7 @@ void main() {
         );
         expect(
           _lineCount(statusParagraph),
-          lessThanOrEqualTo(2),
-          reason: 'status may wrap once; must not fragment mid-word',
+          1,
         );
 
         expect(tester.takeException(), isNull);

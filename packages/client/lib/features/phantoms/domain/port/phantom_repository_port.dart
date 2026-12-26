@@ -31,6 +31,7 @@ abstract interface class PhantomRepositoryPort {
     required String phantomId,
     required String beaconId,
     String? note,
+    bool preapprove = false,
   });
 
   Future<void> delete({required String id});

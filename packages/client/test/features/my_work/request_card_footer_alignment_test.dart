@@ -171,17 +171,9 @@ Finder _button(Finder card, String label) => find.ancestor(
 Rect _visual(WidgetTester tester, Finder button) =>
     tester.getRect(descendantOf(button, find.byType(Material)).first);
 
-/// Where the button's first painted glyph (icon or label) starts.
-double _paintedStart(WidgetTester tester, Finder button) {
-  final parts = [
-    ...descendantOf(button, find.byType(RichText)).evaluate(),
-    ...descendantOf(button, find.byType(Icon)).evaluate(),
-  ];
-  expect(parts, isNotEmpty);
-  return parts
-      .map((e) => (e.renderObject! as RenderBox).localToGlobal(Offset.zero).dx)
-      .reduce((a, b) => a < b ? a : b);
-}
+/// Trailing edge of the button's painted surface.
+double _paintedEnd(WidgetTester tester, Finder button) =>
+    _visual(tester, button).right;
 
 /// The identity text edge: where the Request title starts.
 double _titleStart(WidgetTester tester, Finder card, String title) =>
@@ -215,28 +207,6 @@ void _expectFooterMetrics(WidgetTester tester, Finder card, Finder button) {
     lessThanOrEqualTo(inner.top - tester.getRect(card).top + 4 + .5),
     reason: 'No empty band under the footer action',
   );
-}
-
-/// Card bottom minus body bottom for a [BeaconCardShell] built with the
-/// same theme and no footer: the only band a footer-less card may have.
-Future<double> _bareShellBottomGap(WidgetTester tester) async {
-  const body = Key('bare-shell-body');
-  await tester.pumpWidget(
-    MaterialApp(
-      theme: TenturaTheme.light(),
-      home: const Scaffold(
-        body: Align(
-          alignment: Alignment.topCenter,
-          child: BeaconCardShell(
-            bodyMinHeight: 0,
-            child: SizedBox(key: body, height: 48),
-          ),
-        ),
-      ),
-    ),
-  );
-  final shell = find.byType(BeaconCardShell);
-  return tester.getRect(shell).bottom - tester.getRect(find.byKey(body)).bottom;
 }
 
 /// The text runs of [card]'s body other than its title: its metadata.
@@ -339,7 +309,7 @@ void main() {
     }
   });
 
-  group('A single simple action starts at the identity text edge', () {
+  group('A single simple action sits at the card end edge', () {
     testWidgets(
       'author Open discussion from the wire, EN 375×667',
       (tester) async {
@@ -363,10 +333,11 @@ void main() {
             expect(card, findsOneWidget);
             final action = _button(card, 'Open discussion');
             expect(action, findsOneWidget);
+            final inner = requestCardInset(tester, card);
             expect(
-              _paintedStart(tester, action),
-              closeTo(_titleStart(tester, card, offerDeskTitle), .5),
-              reason: 'Open discussion starts where the title text starts',
+              _paintedEnd(tester, action),
+              closeTo(inner.right, .5),
+              reason: 'Open discussion sits on the card end edge',
             );
             _expectFooterMetrics(tester, card, action);
             expect(tester.takeException(), isNull);
@@ -392,9 +363,10 @@ void main() {
           expect(card, findsOneWidget);
           final action = _button(card, 'View offer');
           expect(action, findsOneWidget);
+          final inner = requestCardInset(tester, card);
           expect(
-            _paintedStart(tester, action),
-            closeTo(_titleStart(tester, card, offerDeskTitle), .5),
+            _paintedEnd(tester, action),
+            closeTo(inner.right, .5),
           );
           expect(tester.takeException(), isNull);
         },
@@ -402,7 +374,7 @@ void main() {
       );
     });
 
-    testWidgets('an action too long for the title edge takes the full width, '
+    testWidgets('a long lone action still ends on the card end edge, '
         'helper Open discussion (member), RU 375×667 at 1.3×', (
       tester,
     ) async {
@@ -437,9 +409,9 @@ void main() {
         reason: 'The label is wider than the room right of the title edge',
       );
       expect(
-        _paintedStart(tester, action),
-        closeTo(inner.left, .5),
-        reason: 'A long action starts at the card content edge',
+        _paintedEnd(tester, action),
+        closeTo(inner.right, .5),
+        reason: 'A long lone action still aligns to the end edge',
       );
       expect(
         _visual(tester, action).right,
@@ -454,7 +426,7 @@ void main() {
   });
 
   testWidgets(
-    'after a full-width accepted-offer section the action starts at that section edge',
+    'after a full-width accepted-offer section the action sits at the end edge',
     (tester) async {
       const title = 'Moving day Saturday';
       await _mount(tester, [
@@ -479,10 +451,11 @@ void main() {
       expect(action, findsOneWidget);
       final sectionRect = tester.getRect(section);
       expect(_visual(tester, action).top, greaterThan(sectionRect.bottom));
+      final inner = requestCardInset(tester, card);
       expect(
-        _paintedStart(tester, action),
-        closeTo(sectionRect.left, .5),
-        reason: 'The action follows the details section, not the title edge',
+        _paintedEnd(tester, action),
+        closeTo(inner.right, .5),
+        reason: 'The action sits on the card end edge after the section',
       );
       expect(
         _visual(tester, action).top - sectionRect.bottom,
@@ -495,7 +468,7 @@ void main() {
 
   for (final locale in [const Locale('en'), const Locale('ru')]) {
     testWidgets(
-      'after full-width obligation rows the action starts at their edge, '
+      'after full-width obligation rows the action sits at the end edge, '
       '${locale.languageCode} 375×667',
       (tester) async {
         const title = 'Paint the fence';
@@ -531,10 +504,11 @@ void main() {
           lessThan(_titleStart(tester, card, title) - 1),
           reason: 'The rows are wider than the identity text column',
         );
+        final inner = requestCardInset(tester, card);
         expect(
-          _paintedStart(tester, action),
-          closeTo(sectionRect.left, .5),
-          reason: 'The action follows the obligation rows, not the title edge',
+          _paintedEnd(tester, action),
+          closeTo(inner.right, .5),
+          reason: 'The action sits on the card end edge after the rows',
         );
         expect(
           visual.top - sectionRect.bottom,
@@ -610,14 +584,10 @@ void main() {
             expect(p.didExceedMaxLines, isFalse, reason: 'Full label');
           }
         }
-        // The group starts at the leading edge and runs over the full width,
-        // rather than huddling against the end.
-        final first = [
-          edit,
-          send,
-        ].map((b) => _visual(tester, b).left).reduce((a, b) => a < b ? a : b);
-        expect(first, lessThanOrEqualTo(_titleStart(tester, card, title) + .5));
-        expect(first, greaterThanOrEqualTo(inner.left - .5));
+        final editRect = _visual(tester, edit);
+        final sendRect = _visual(tester, send);
+        expect(editRect.right, closeTo(inner.right, .5));
+        expect(sendRect.right, closeTo(inner.right, .5));
         if (scale > 1) {
           // Both full labels do not fit one 327 px run at 1.3×: the second
           // action wraps onto its own run below the first.
@@ -630,36 +600,47 @@ void main() {
             greaterThanOrEqualTo(upper.bottom),
             reason: 'Edit and Send sit on two runs',
           );
-          expect(lower.left, closeTo(first, .5), reason: 'Runs share a start');
+          expect(
+            lower.right,
+            closeTo(inner.right, .5),
+            reason: 'Wrapped run stays end-aligned',
+          );
         }
         expect(tester.takeException(), isNull);
       });
     }
   });
 
-  group('A card without an action has no footer', () {
-    for (final (name, vm) in [
-      ('finished authored', _vm('done', BeaconStatus.closed, title: 'Done')),
+  group('Finished cards keep Archive on the footer end edge', () {
+    for (final (name, vm, archiveLabel) in [
       (
-        'finished helper',
+        'finished authored EN',
+        _vm('done', BeaconStatus.closed, title: 'Done'),
+        'Archive',
+      ),
+      (
+        'finished helper RU',
         _vm('helped', BeaconStatus.closed, title: 'Helped', helping: true),
+        'В архив',
       ),
     ]) {
       testWidgets(name, (tester) async {
-        await _mount(tester, [vm], filter: MyWorkFilter.all);
+        final locale = archiveLabel == 'В архив'
+            ? const Locale('ru')
+            : const Locale('en');
+        await _mount(tester, [vm], filter: MyWorkFilter.all, locale: locale);
         final card = _card(vm.beacon.title);
         expect(card, findsOneWidget);
-        expect(_footer(tester, card), isNull);
+        expect(_footer(tester, card), isNotNull);
+        final archive = _button(card, archiveLabel);
+        expect(archive, findsOneWidget);
+        final inner = requestCardInset(tester, card);
+        expect(_visual(tester, archive).right, closeTo(inner.right, .5));
         final body = tester.getRect(
           find.byWidget(tester.widget<BeaconCardShell>(card).child),
         );
-        final gap = tester.getRect(card).bottom - body.bottom;
-        final bare = await _bareShellBottomGap(tester);
-        expect(
-          gap,
-          closeTo(bare, .5),
-          reason: 'Same bottom band as a shell built without a footer',
-        );
+        final footer = tester.getRect(_footer(tester, card)!);
+        expect(footer.top - body.bottom, inInclusiveRange(12, 16));
       });
     }
   });
@@ -747,10 +728,12 @@ void main() {
           final action = _button(card, 'Open discussion');
           expect(action, findsOneWidget);
           expect(tester.widget<ButtonStyleButton>(action).enabled, isTrue);
+          final inner = requestCardInset(tester, card);
           expect(
-            _paintedStart(tester, action),
-            closeTo(_titleStart(tester, card, offerDeskTitle), .5),
-            reason: 'The old card lays its action out like an active one',
+            _paintedEnd(tester, action),
+            closeTo(inner.right, .5),
+            reason:
+                'The old card lays its action on the end edge like an active one',
           );
           expect(tester.takeException(), isNull);
         },
@@ -823,6 +806,11 @@ void main() {
             expect(action, findsOneWidget, reason: '$title: ${labels[i]}');
             final r = _visual(tester, action);
             firstActionTop = r.top < firstActionTop ? r.top : firstActionTop;
+            expect(
+              r.right,
+              closeTo(inner.right, .5),
+              reason: '$title: ${labels[i]} sits on the end edge',
+            );
             expect(
               r.left >= inner.left - .5 && r.right <= inner.right + .5,
               isTrue,

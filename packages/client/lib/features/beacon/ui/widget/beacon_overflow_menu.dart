@@ -8,6 +8,7 @@ import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/beacon_kind.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
+import 'package:tentura/ui/widget/show_anchored_popup_menu.dart';
 
 /// Canonical overflow for beacon contexts (vertical more icon); items shown
 /// when each callback is non-null (fixed order).
@@ -291,54 +292,73 @@ class BeaconOverflowMenu extends StatelessWidget {
         ? kMinInteractiveDimension
         : tt.buttonHeight;
 
+    void onSelected(String? value) {
+      if (value == null) return;
+      switch (value) {
+        case 'open_beacon':
+          onOpenBeacon?.call();
+        case 'request_status':
+          unawaited(_deferPopupAction(context, onRequestStatus));
+        case 'activity_log':
+          _deferSync(context, onActivityLog);
+        case 'preview_as_others':
+          _deferSync(context, onPreviewAsOthers);
+        case 'close_beacon':
+          unawaited(_deferPopupAction(context, onCloseBeacon));
+        case 'cancel_beacon':
+          unawaited(_deferPopupAction(context, onCancelBeacon));
+        case 'edit':
+          onEdit?.call();
+        case 'create_from':
+          unawaited(_deferPopupAction(context, onCreateFrom));
+        case 'create_promise':
+          _deferSync(context, onCreatePromise);
+        case 'update_plan':
+          _deferSync(context, onUpdatePlan);
+        case 'add_plan':
+          _deferSync(context, onAddPlan);
+        case 'offerHelp':
+          unawaited(_deferPopupAction(context, onOfferHelp));
+        case 'archive':
+          unawaited(_deferPopupAction(context, onArchive));
+        case 'withdraw':
+          unawaited(_deferPopupAction(context, onWithdraw));
+        case 'forward':
+          onForward?.call();
+        case 'forwards_graph':
+          onForwardsGraph?.call();
+        case 'tag_participants':
+          unawaited(_deferPopupAction(context, onTagParticipants));
+        case 'watch':
+          onWatch?.call();
+        case 'stop_watch':
+          onStopWatching?.call();
+        case 'cant_help':
+          unawaited(_deferPopupAction(context, onCantHelp));
+        case 'move_inbox':
+          onMoveToInbox?.call();
+        case 'delete':
+          unawaited(_deferPopupAction(context, onDelete));
+        case 'complaint':
+          _deferSync(context, onComplaint);
+      }
+    }
+
     return SizedBox(
       width: hitSize,
       height: hitSize,
-      child: PopupMenuButton<String>(
+      child: IconButton(
         key: TestIds.key(TestIds.beaconOverflowMenu),
         tooltip: l10n.beaconHudOverflowMore,
         padding: EdgeInsets.zero,
-        constraints: BoxConstraints(
-          minWidth: hitSize,
-          minHeight: hitSize,
-        ),
         iconSize: tt.iconSize,
-        itemBuilder: (_) => entries,
-        onSelected: (value) => switch (value) {
-          'open_beacon' => onOpenBeacon?.call(),
-          'request_status' => unawaited(
-            _deferPopupAction(context, onRequestStatus),
-          ),
-          'activity_log' => _deferSync(context, onActivityLog),
-          'preview_as_others' => _deferSync(context, onPreviewAsOthers),
-          'close_beacon' => unawaited(
-            _deferPopupAction(context, onCloseBeacon),
-          ),
-          'cancel_beacon' => unawaited(
-            _deferPopupAction(context, onCancelBeacon),
-          ),
-          'edit' => onEdit?.call(),
-          'create_from' => unawaited(
-            _deferPopupAction(context, onCreateFrom),
-          ),
-          'create_promise' => _deferSync(context, onCreatePromise),
-          'update_plan' => _deferSync(context, onUpdatePlan),
-          'add_plan' => _deferSync(context, onAddPlan),
-          'offerHelp' => unawaited(_deferPopupAction(context, onOfferHelp)),
-          'archive' => unawaited(_deferPopupAction(context, onArchive)),
-          'withdraw' => unawaited(_deferPopupAction(context, onWithdraw)),
-          'forward' => onForward?.call(),
-          'forwards_graph' => onForwardsGraph?.call(),
-          'tag_participants' => unawaited(
-            _deferPopupAction(context, onTagParticipants),
-          ),
-          'watch' => onWatch?.call(),
-          'stop_watch' => onStopWatching?.call(),
-          'cant_help' => unawaited(_deferPopupAction(context, onCantHelp)),
-          'move_inbox' => onMoveToInbox?.call(),
-          'delete' => unawaited(_deferPopupAction(context, onDelete)),
-          'complaint' => _deferSync(context, onComplaint),
-          _ => null,
+        onPressed: () async {
+          final value = await showAnchoredPopupMenu<String>(
+            anchorContext: context,
+            items: entries,
+            sheetTitle: l10n.beaconHudOverflowMore,
+          );
+          onSelected(value);
         },
         icon: Icon(Icons.more_vert, size: tt.iconSize),
       ),

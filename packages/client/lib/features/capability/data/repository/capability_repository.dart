@@ -106,7 +106,11 @@ class CapabilityRepository implements CapabilityRepositoryPort {
       .then((r) => r.dataOrThrow(label: _label));
 
   @override
-  Future<PersonCapabilityCues> fetchCues(String subjectId) => _remoteApiService
+  // Async so that a refused request (signed out) fails the future: thrown
+  // directly, it leaves the errors of the caller's parallel reads unhandled.
+  Future<PersonCapabilityCues> fetchCues(
+    String subjectId,
+  ) async => _remoteApiService
       .request(
         GPersonCapabilityCuesReq(
           (r) => r..vars.subjectUserId = subjectId,

@@ -16,6 +16,7 @@ import 'package:tentura_server/domain/use_case/attention_settlement_case.dart';
 import 'package:tentura_server/domain/use_case/attention_sweep_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_people_seen_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_room_case.dart';
+import 'package:tentura_server/domain/use_case/feedback_prompt_case.dart';
 import 'package:tentura_server/domain/use_case/forward_removal_case.dart';
 import 'package:tentura_server/domain/use_case/obligation_reconciliation_case.dart';
 import 'package:tentura_server/domain/use_case/offer_accepted_dismissal_case.dart';
@@ -51,6 +52,7 @@ const _maxIdLength = 64;
 const _text = {'type': 'string', 'minLength': 1};
 const _count = {'type': 'integer', 'minimum': 0};
 const _request = {'request_id': _text};
+const _card = {'card_id': _text};
 const _ids = {
   'ids': {
     'type': 'array',
@@ -106,6 +108,7 @@ Map<String, McpPrincipalTool> mcpAttentionWrites({
   required BeaconRoomCase room,
   required BeaconPeopleSeenCase people,
   required OfferAcceptedDismissalCase accepted,
+  required FeedbackPromptCase feedback,
 }) {
   final tools = <String, McpPrincipalTool>{};
 
@@ -686,7 +689,71 @@ Map<String, McpPrincipalTool> mcpAttentionWrites({
       return {'requestId': request};
     },
   );
+
+  for (final (name, title, putAway) in [
+    (
+      'tentura_feedback_prompt_later',
+      'Hide my Give feedback card for three days',
+      feedback.later,
+    ),
+    (
+      'tentura_feedback_prompt_dismiss',
+      'Put away my Give feedback card for good',
+      feedback.dismiss,
+    ),
+  ]) {
+    write(
+      name,
+      title,
+      commit: _Commit.asPerson,
+      properties: _card,
+      output: const {'action_id': _text},
+      prepare: (call) {
+        final card = _string(call.args, 'card_id');
+        return () => _onCard(
+          () async => {
+            'action_id': await putAway(
+              accountId: call.user,
+              cardId: card,
+              actionKey: call.operation,
+            ),
+          },
+        );
+      },
+    );
+  }
+  write(
+    'tentura_feedback_prompt_undo',
+    'Bring back a Give feedback card within 10 seconds',
+    commit: _Commit.asPerson,
+    properties: const {..._card, 'action_id': _text},
+    output: const {
+      'undone': {'type': 'boolean'},
+    },
+    prepare: (call) {
+      final card = _string(call.args, 'card_id');
+      final action = _string(call.args, 'action_id');
+      return () => _onCard(
+        () async => {
+          'undone': await feedback.undo(
+            accountId: call.user,
+            cardId: card,
+            actionId: action,
+          ),
+        },
+      );
+    },
+  );
   return tools;
+}
+
+/// A card that is unknown, somebody else's or no longer pending.
+Future<_Json> _onCard(Future<_Json> Function() effect) async {
+  try {
+    return await effect();
+  } on IdNotFoundException {
+    throw const McpPrivateWriteRefusal({'code': 'not_found'});
+  }
 }
 
 _Json _member(String kind, String id, String reason) => {

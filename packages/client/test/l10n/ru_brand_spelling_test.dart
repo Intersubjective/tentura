@@ -17,6 +17,18 @@ final _undeclined = RegExp(
   caseSensitive: false,
 );
 
+/// iPhone Settings lists the Home Screen app under the title in
+/// `web/index.html`, so the one step that sends people to that entry must
+/// spell it the same way.
+const _iphoneSettingsStep = 'notificationStepsBlockedIphoneApp';
+
+String _iphoneSettingsEntry() {
+  final title = RegExp(
+    '<meta name="apple-mobile-web-app-title" content="([^"]+)">',
+  ).firstMatch(File('web/index.html').readAsStringSync())?.group(1);
+  return '«Уведомления» › $title.';
+}
+
 Map<String, String> _ruValues() {
   final raw =
       jsonDecode(File('l10n/app_ru.arb').readAsStringSync())
@@ -34,6 +46,11 @@ void main() {
 
   test('Russian UI uses Cyrillic for the brand outside URLs', () {
     final values = _ruValues();
+    final iphoneStep = values[_iphoneSettingsStep] ?? '';
+    final iphoneEntry = _iphoneSettingsEntry();
+    expect(iphoneStep, contains(iphoneEntry));
+    values[_iphoneSettingsStep] = iphoneStep.replaceFirst(iphoneEntry, '');
+
     final offenders = <String>[
       for (final MapEntry(:key, :value) in values.entries)
         if (value

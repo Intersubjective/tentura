@@ -161,6 +161,24 @@ final class StatementRevisionStaleException extends ExceptionBase {
       );
 }
 
+/// The matches behind a Field search cursor have changed: search afresh. The
+/// code and action are part of the recorded statement contract.
+final class FieldSearchStaleException extends ExceptionBase {
+  const FieldSearchStaleException()
+    : super(
+        code: const GeneralExceptionCodes(
+          GeneralExceptionCode.statementRevisionStale,
+        ),
+        description: 'The search results have changed since',
+      );
+
+  @override
+  Map<String, Object> get toMap => {
+    'message': description,
+    'extensions': {'code': 'STALE_REVISION', 'action': 'reload', 'path': path},
+  };
+}
+
 final class PemKeyWrongException extends ExceptionBase {
   const PemKeyWrongException({
     String key = '',

@@ -1,8 +1,12 @@
+import 'dart:typed_data';
+
 import 'package:postgres/postgres.dart' show Type, TypedValue;
 import 'package:injectable/injectable.dart';
 import 'package:logging/logging.dart';
 
+import 'package:tentura_server/consts/semantic_index_consts.dart';
 import 'package:tentura_server/domain/port/person_visibility_repository_port.dart';
+import 'package:tentura_server/domain/policy/search_rank_policy.dart';
 import 'package:tentura_server/domain/port/statement_repository_port.dart';
 
 import '../database/db_pipeline_trace.dart';
@@ -106,7 +110,7 @@ $_currentStatement AND $_discoveryScope
 )
 $_beforePairs$_discoveryPairs$_afterPairs
 )
-SELECT a.*, m.*, strpos(($_phrase(a.body)), ($_phrase(\$2))) > 0 AS exact_phrase
+SELECT a.*, m.*, strpos(($tokenPhrase(a.body)), ($tokenPhrase(\$2))) > 0 AS exact_phrase
 FROM authorized a
 CROSS JOIN LATERAL public.statement_search_match(\$2, a.body) m
 WHERE m.matched_terms > 0
@@ -127,18 +131,84 @@ ORDER BY a.id
             matchedTerms: row.read<int>('matched_terms'),
             totalTerms: row.read<int>('total_terms'),
             exactPhrase: row.read<bool>('exact_phrase'),
-            highlights: row
-                .read<List<Object?>>('highlights')
-                .map(_highlight)
-                .toList(),
+            highlights: highlightsFromRow(row),
           ),
       ];
     });
   }
 
+  /// Every current statement that [viewerId] may discover. A statement has an
+  /// embedding only [withEmbeddings] and once this release has indexed it.
+  Future<
+    List<({VisibleStatementRevision statement, StatementEmbedding? embedding})>
+  >
+  discoverableStatements({
+    required String viewerId,
+    required String context,
+    required bool withEmbeddings,
+  }) async {
+    // The set of people whom the viewer sees bounds the pairs to check; the
+    // same wall as for the other reads still decides.
+    final rows = await _database
+        .customSelect(
+          '''
+WITH authorized AS MATERIALIZED (
+WITH visibility_context AS (SELECT \$2::text AS context), seen AS MATERIALIZED (
+  SELECT unnest(public.person_visible_peer_ids_tx(\$1, \$2)) AS id
+), candidates AS MATERIALIZED (
+$visibleStatementSelect
+$_currentStatement AND $_discoveryScope
+  AND s.author_id IN (SELECT id FROM seen) AND s.subject_id IN (SELECT id FROM seen)
+)
+$_beforePairs$_discoveryPairs$_afterPairs
+)
+SELECT a.*, v.vector, v.mean
+FROM authorized a
+LEFT JOIN public.current_search_index_vectors() v ON \$3::boolean
+  AND v.encoder_version = '$kEncoderVersion' AND v.background_version = '$kBackgroundVersion'
+  AND v.source_type = 'statement' AND v.source_id = a.id AND v.source_revision = a.revision_id
+ORDER BY a.id
+''',
+          variables: [
+            Variable.withString(viewerId),
+            Variable.withString(context),
+            Variable.withBool(withEmbeddings),
+          ],
+        )
+        .get();
+    return [
+      for (final row in rows)
+        if (visibleStatementFromRow(row) case final statement)
+          (
+            statement: statement,
+            embedding: switch (vectorFromRow(row)) {
+              final vector? => (
+                statement: statement,
+                vector: vector,
+                mean: row.read<double>('mean'),
+              ),
+              null => null,
+            },
+          ),
+    ];
+  }
+
+  static List<double>? vectorFromRow(QueryRow row) {
+    final bytes = row.readNullable<Uint8List>('vector');
+    if (bytes == null) return null;
+    final data = ByteData.sublistView(bytes);
+    return [
+      for (var i = 0; i < bytes.length; i += Float32List.bytesPerElement)
+        data.getFloat32(i, Endian.little),
+    ];
+  }
+
+  static List<StatementHighlight> highlightsFromRow(QueryRow row) =>
+      row.read<List<Object?>>('highlights').map(_highlight).toList();
+
   // Tokens never include spaces. Padding both ends makes even the first and
   // last words whole-token comparisons; strpos interprets no metacharacters.
-  static const _phrase = '''
+  static const tokenPhrase = '''
 SELECT ' ' || string_agg(term, ' ' ORDER BY start_utf16) || ' '
  FROM public.statement_search_tokens''';
 

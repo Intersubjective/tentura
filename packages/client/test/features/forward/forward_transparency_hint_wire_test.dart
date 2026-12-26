@@ -8,12 +8,13 @@ import '../../support/test_forward_case.dart';
 import '../../support/test_realtime_sync.dart';
 import '../../support/transparency_hint_expectations.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
+import 'support/forward_send_form_driver.dart';
 import 'support/forward_transparency_harness.dart';
 import 'support/forward_transparency_wire_fixture.dart';
 
 void main() {
   testWidgets(
-    'the Request picker shows its visibility disclosure with wire-loaded recipients',
+    'the Request send form shows its visibility disclosure with wire-loaded recipients',
     (tester) async {
       final sent = <WireSent>[];
       await withRemoteWire(forwardTransparencyWireResponses, sent, (
@@ -41,8 +42,9 @@ void main() {
           contains('ForwardCandidatesFetch'),
         );
         expect(find.text(forwardRecipient.displayName), findsOneWidget);
+        await selectTransparencyRecipient(tester);
+        await openForwardSendForm(tester);
         expect(find.text(forwardVisibilityCopy), findsOneWidget);
-        expect(visibilityLink, findsOneWidget);
       });
     },
   );

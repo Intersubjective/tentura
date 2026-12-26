@@ -606,6 +606,7 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
     final contextName = context.watch<ContextCubit>().state.selected;
     _beaconCreateCubit.setAutosaveContext(contextName);
     final isRecipients = _step == _recipientsStep;
+    final shortViewport = context.shortViewportHeight;
 
     return PopScope(
       canPop: false,
@@ -741,7 +742,13 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
               builder: TenturaTopBar.loadingBar,
             ),
           ),
-          bottomNavigationBar: _bottomBar(context, l10n, tt, contextName),
+          bottomNavigationBar: _bottomBar(
+            context,
+            l10n,
+            tt,
+            contextName,
+            compactVertical: shortViewport && isRecipients,
+          ),
           body: SafeArea(
             child: TenturaContentColumn(
               child: BlocListener<BeaconCreateCubit, BeaconCreateState>(
@@ -787,7 +794,9 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
                       child: Padding(
                         padding: EdgeInsets.only(
                           left: tt.screenHPadding,
-                          top: tt.sectionGap * 2,
+                          top: isRecipients && shortViewport
+                              ? tt.rowGap
+                              : tt.sectionGap * 2,
                           right: tt.screenHPadding,
                         ),
                         child:
@@ -849,8 +858,9 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
     BuildContext context,
     L10n l10n,
     TenturaTokens tt,
-    String contextName,
-  ) {
+    String contextName, {
+    bool compactVertical = false,
+  }) {
     return Material(
       color: tt.surface,
       // The bar's content sits in the form's column; spanning the window
@@ -866,9 +876,9 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
             child: Padding(
               padding: EdgeInsets.fromLTRB(
                 tt.screenHPadding,
-                tt.cardPadding.top,
+                compactVertical ? tt.tightGap : tt.cardPadding.top,
                 tt.screenHPadding,
-                tt.sectionGap,
+                compactVertical ? tt.rowGap : tt.sectionGap,
               ),
               child: BlocBuilder<BeaconCreateCubit, BeaconCreateState>(
                 bloc: _beaconCreateCubit,
@@ -903,8 +913,10 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const TenturaHairlineDivider(subtle: true),
-                        SizedBox(height: tt.rowGap),
+                        if (!compactVertical) ...[
+                          const TenturaHairlineDivider(subtle: true),
+                          SizedBox(height: tt.rowGap),
+                        ],
                         Row(
                           children: [
                             // Forwarding (the composer above) is this step's
@@ -948,7 +960,7 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
                         ),
                         // The action publishes the Request (#440): say who
                         // can see it without being sent it.
-                        if (!state.isLive) ...[
+                        if (!state.isLive && !compactVertical) ...[
                           SizedBox(height: tt.tightGap),
                           Text(
                             state.isDiscoverable

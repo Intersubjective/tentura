@@ -233,11 +233,6 @@ Finder _marker(String personId) => find
 Finder _glyphsOn(String personId) =>
     find.descendant(of: _marker(personId), matching: find.byType(TagGlyph));
 
-List<String> _glyphTextsOn(WidgetTester tester, String personId) => [
-  for (final glyph in tester.widgetList<TagGlyph>(_glyphsOn(personId)))
-    glyph.glyph,
-];
-
 void main() {
   late PeopleTagsCase peopleTags;
   late CountingPeopleTagsRepository repository;
@@ -453,6 +448,7 @@ void main() {
                   ForwardTagPicker(
                     state: const ForwardState(beaconId: 'B1'),
                     onToggle: (_) {},
+                    activeTagMembers: const {},
                     onToggleTag: (_, __) {},
                   ),
                   TagSuggestionCard(

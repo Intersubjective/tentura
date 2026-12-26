@@ -38,6 +38,7 @@ import '../block/support/controllable_block_case.dart';
 import '../contacts/contacts_case_test.dart';
 import '../../support/test_realtime_sync.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
+import '../forward/support/forward_send_form_driver.dart';
 import 'fake_beacon_ports.dart';
 
 class _ContextRepositoryFake extends Fake implements ContextRepository {
@@ -261,31 +262,34 @@ void main() {
           ..setDescription('Two flights of stairs, this weekend.');
     final router = _NavRouter();
     await tester.pumpWidget(
-      MaterialApp(
-        locale: locale,
-        localizationsDelegates: L10n.localizationsDelegates,
-        supportedLocales: L10n.supportedLocales,
-        theme: TenturaTheme.light(),
-        home: RouterScope(
-          controller: router,
-          stateHash: 0,
-          inheritableObserversBuilder: () => const [],
-          child: StackRouterScope(
+      // Above the navigator, as in the app: the send form reads it too.
+      BlocProvider<ProfileCubit>.value(
+        value: _MockProfileCubit(),
+        child: MaterialApp(
+          locale: locale,
+          localizationsDelegates: L10n.localizationsDelegates,
+          supportedLocales: L10n.supportedLocales,
+          theme: TenturaTheme.light(),
+          home: RouterScope(
             controller: router,
             stateHash: 0,
-            child: MultiBlocProvider(
-              providers: [
-                BlocProvider<ContextCubit>.value(value: contextCubit),
-                BlocProvider<BeaconCreateCubit>.value(value: createCubit),
-                BlocProvider<ProfileCubit>.value(value: _MockProfileCubit()),
-              ],
-              child: BeaconCreateScreen(
-                initialTab: kBeaconCreateTabRecipients,
-                initialRecipientIds: initialRecipients,
-                initialNotes: {
-                  for (final id in initialRecipients)
-                    id: 'Please bring a trolley.',
-                },
+            inheritableObserversBuilder: () => const [],
+            child: StackRouterScope(
+              controller: router,
+              stateHash: 0,
+              child: MultiBlocProvider(
+                providers: [
+                  BlocProvider<ContextCubit>.value(value: contextCubit),
+                  BlocProvider<BeaconCreateCubit>.value(value: createCubit),
+                ],
+                child: BeaconCreateScreen(
+                  initialTab: kBeaconCreateTabRecipients,
+                  initialRecipientIds: initialRecipients,
+                  initialNotes: {
+                    for (final id in initialRecipients)
+                      id: 'Please bring a trolley.',
+                  },
+                ),
               ),
             ),
           ),
@@ -339,9 +343,7 @@ void main() {
       }, reason: '${forward.state.candidatesLoad} ${forward.state.candidates}');
       final draftId = createCubit.state.draftId;
       final send = find.text(copy.beaconCreateSendToCount(1));
-      await tester.ensureVisible(send);
-      await tester.tap(send);
-      await settle(tester);
+      await sendFromForwardForm(tester);
       expect(port.publishAttempts, [draftId]);
       expect(port.publishedIds, isEmpty);
       expect(recipients, findsOneWidget);

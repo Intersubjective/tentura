@@ -29,7 +29,6 @@ void main() {
                 'isPinned': true,
                 'has_unread': false,
                 'hiddenReachCount': 0,
-                'has_unread': false,
                 'expiresAt': '2026-10-26T16:00:00+02:00',
                 'status': status,
               },

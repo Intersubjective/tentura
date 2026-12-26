@@ -4,45 +4,30 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/tentura_info_hint_button.dart';
 
+/// «Can help»: people from the viewer's own similar past Requests.
 Widget buildLineageForwardSection(
   BuildContext context, {
+  required int count,
   required VoidCallback onClear,
 }) {
   final l10n = L10n.of(context)!;
-  final tt = context.tt;
-  return Padding(
-    padding: EdgeInsetsDirectional.only(
-      start: tt.screenHPadding,
-      end: tt.screenHPadding,
-      bottom: tt.tightGap,
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+  return TenturaSectionHeader(
+    label: l10n.forwardSectionCanHelp,
+    count: count,
+    inset: true,
+    trailing: Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Row(
-          children: [
-            Icon(Icons.history, size: tt.iconSize, color: tt.textMuted),
-            SizedBox(width: tt.iconTextGap),
-            Expanded(
-              child: TenturaSectionHeader(
-                label: l10n.beaconLineageForwardSectionTitle,
-                trailing: TenturaInfoHintButton(
-                  fullText: l10n.beaconLineageForwardSectionHelp,
-                ),
-              ),
-            ),
-          ],
+        TenturaInfoHintButton(
+          fullText:
+              '${l10n.beaconLineageForwardSectionTitle}. '
+              '${l10n.beaconLineageForwardSectionHelp} '
+              '${l10n.beaconLineageAutoSelectHint}',
         ),
-        Text(
-          l10n.beaconLineageAutoSelectHint,
-          style: TenturaText.bodySmall(tt.textMuted),
-        ),
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: TextButton(
-            onPressed: onClear,
-            child: Text(l10n.beaconLineageClearSuggestions),
-          ),
+        IconButton(
+          tooltip: l10n.beaconLineageClearSuggestions,
+          icon: const Icon(Icons.close),
+          onPressed: onClear,
         ),
       ],
     ),

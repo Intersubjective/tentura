@@ -82,7 +82,6 @@ class PeopleOrderedList extends StatelessWidget {
           yield TenturaSectionHeader(
             label: label,
             count: people.length,
-            uppercase: false,
           );
           yield TenturaTechCard(
             padding: EdgeInsets.zero,

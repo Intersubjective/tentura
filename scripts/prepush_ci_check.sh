@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run the CI checks that the landing gates do not cover. Usage: $0 [base-ref]
+# Run the pre-push checks that the landing gates do not cover. Usage: $0 [base-ref]
 set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
 if (( $# > 1 )); then
@@ -100,6 +100,8 @@ check server-architecture scripts/run_tests.sh -j 1 server-files test/architectu
 # Wall-clock-sensitive tests (tag `timing`) never run in bead gates; they run
 # here and in CI, serially and alone (docs/testing-resource-profile.md).
 check timing-sweep scripts/run_tests.sh timing-sweep
+# Last: the slowest check, on real browsers against the local stack.
+check browser-smoke scripts/prepush_browser_smoke.sh
 printf '\nSummary\n'
 printf '%s\n' "${results[@]}"
 exit "$failed"

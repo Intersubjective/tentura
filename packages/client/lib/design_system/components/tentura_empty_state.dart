@@ -28,6 +28,7 @@ class TenturaEmptyState extends StatelessWidget {
     this.onSecondaryAction,
     this.iconTone = TenturaTone.neutral,
     this.inline = false,
+    this.slotHeight,
     this.illustrationBuilder,
     super.key,
   });
@@ -53,6 +54,18 @@ class TenturaEmptyState extends StatelessWidget {
   final TenturaTone iconTone;
   final bool inline;
 
+  /// Height the parent has left for this state, when other chrome shares the
+  /// screen with it (a banner, tabs, a bottom bar). When the full copy does
+  /// not fit, the explanation and then the heading give way, so the action
+  /// stays on screen (#1597).
+  final double? slotHeight;
+
+  /// Room the glyph, heading, explanation and action need on a phone.
+  static const _fullCopyHeight = 320.0;
+
+  /// Room the heading and the action need.
+  static const _headingHeight = 130.0;
+
   /// Optionally wraps the decorative glyph, for example to animate it.
   final Widget Function(Widget glyph)? illustrationBuilder;
 
@@ -60,7 +73,10 @@ class TenturaEmptyState extends StatelessWidget {
   Widget build(BuildContext context) {
     final tt = context.tt;
     final viewportHeight = MediaQuery.sizeOf(context).height;
-    final shortViewport = !inline && viewportHeight < 420;
+    final slot = slotHeight ?? double.infinity;
+    final cramped = !inline && slot < _fullCopyHeight;
+    final showHeading = !cramped || slot >= _headingHeight;
+    final shortViewport = !inline && (cramped || viewportHeight < 420);
     final primaryLabel = actionLabel;
     final primaryCallback = onAction;
     final primaryIcon = actionIcon;
@@ -107,15 +123,16 @@ class TenturaEmptyState extends StatelessWidget {
             ),
             SizedBox(height: shortViewport ? tt.tightGap : tt.rowGap),
           ],
-          Text(
-            title,
-            key: titleKey,
-            textAlign: TextAlign.center,
-            style: inline
-                ? TenturaText.cardTitle(tt.text)
-                : TenturaText.titleSmall(tt.text),
-          ),
-          if (body != null) ...[
+          if (showHeading)
+            Text(
+              title,
+              key: titleKey,
+              textAlign: TextAlign.center,
+              style: inline
+                  ? TenturaText.cardTitle(tt.text)
+                  : TenturaText.titleSmall(tt.text),
+            ),
+          if (body != null && !cramped) ...[
             SizedBox(height: tt.tightGap * 2),
             Text(
               body!,

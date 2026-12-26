@@ -10,6 +10,7 @@ import 'package:tentura_server/domain/entity/agent_auth.dart';
 import '../../../tool/mcp_conformance/probe.dart';
 import '../mcp/mcp_confirmation_pg_fixture.dart';
 import '../mcp/mcp_people_read_pg_fixture.dart';
+import '../mcp/mcp_tool_error_fixture.dart';
 import '../mcp/mcp_transport_fixture.dart';
 import 'mcp_request_pg_fixture.dart';
 import 'mcp_respond_pg_fixture.dart';
@@ -37,14 +38,10 @@ Future<void> main() => RequestPgFixture.register('offer_withdraw', (fixture) {
             containsPair('error', isA<JsonObject>()),
             containsPair(
               'result',
-              allOf(
-                containsPair('isError', true),
-                isNot(
-                  containsPair(
-                    'structuredContent',
-                    containsPair('code', 'confirmation_required'),
-                  ),
-                ),
+              isA<JsonObject>().having(
+                (result) => toolErrorDetails(result)['code'],
+                'code',
+                isNot('confirmation_required'),
               ),
             ),
           ),
@@ -111,7 +108,7 @@ Future<void> main() => RequestPgFixture.register('offer_withdraw', (fixture) {
       final result = requireResult(response);
       expect(result['isError'], isTrue, reason: response.body);
       expect(
-        result['structuredContent'],
+        toolErrorDetails(result),
         isNot(containsPair('code', 'confirmation_required')),
       );
       expect(await data.offers(id), before);

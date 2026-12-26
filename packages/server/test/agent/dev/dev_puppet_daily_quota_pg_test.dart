@@ -4,6 +4,7 @@ library;
 import 'package:test/test.dart';
 
 import '../../../tool/mcp_conformance/probe.dart';
+import '../mcp/mcp_tool_error_fixture.dart';
 import 'dev_mcp_pg_fixture.dart';
 import 'dev_puppet_pg_fixture.dart';
 import 'dev_user_tools_test_support.dart';
@@ -34,15 +35,9 @@ SELECT (SELECT count(*) FROM public."user"),
       expect(before, [499, 499]);
       final response = await requestDevUser(router, 'another-run', 'extra');
       expect(
-        [requireResult(response), await counts()],
+        [toolErrorDetails(requireResult(response)), await counts()],
         [
-          allOf(
-            containsPair('isError', true),
-            containsPair(
-              'structuredContent',
-              containsPair('code', 'rate_limited'),
-            ),
-          ),
+          containsPair('code', 'rate_limited'),
           before,
         ],
         reason: response.body,

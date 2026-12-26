@@ -175,7 +175,7 @@ class InviteGenealogyRepository extends RemoteRepository
       label: _label,
     );
     return {
-      for (final row in [...?data.inviteGenealogyChildCounts])
+      for (final row in data.inviteGenealogyChildCounts)
         row.node_key: row.total_children,
     };
   }

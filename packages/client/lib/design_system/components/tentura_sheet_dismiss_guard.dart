@@ -97,6 +97,8 @@ class _TenturaSheetDismissGuardState extends State<TenturaSheetDismissGuard> {
     try {
       // Drag-to-dismiss flings the route animation closed before maybePop
       // fails; snap the sheet back open so the confirm dialog has a host.
+      // ModalRoute hides the sheet controller behind TransitionRoute.controller.
+      // ignore: invalid_use_of_protected_member
       final controller = ModalRoute.of(context)?.controller;
       if (controller != null && controller.value < 1.0) {
         await controller.forward();

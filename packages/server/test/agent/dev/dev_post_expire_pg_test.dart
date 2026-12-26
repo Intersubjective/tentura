@@ -13,6 +13,7 @@ import 'package:tentura_server/utils/id.dart';
 
 import '../../../tool/mcp_conformance/probe.dart';
 import '../mcp/mcp_confirmation_pg_fixture.dart' show requireJsonMap;
+import '../mcp/mcp_tool_error_fixture.dart';
 import 'dev_mcp_pg_fixture.dart';
 import 'dev_puppet_pg_fixture.dart';
 
@@ -177,7 +178,7 @@ void _expectSuccess(http.Response response, String id) {
 void _expectRefusal(http.Response response, String code) {
   final result = requireResult(response);
   expect(result['isError'], isTrue, reason: response.body);
-  expect(result['structuredContent'], containsPair('code', code));
+  expect(toolErrorDetails(result), containsPair('code', code));
 }
 
 Future<void> _expectExpired(DevPuppetPgFixture db, String id) async {

@@ -64,6 +64,10 @@ abstract final class TenturaSpacing {
   /// Material 3 fixed pane width for list and supporting panes (360 dp).
   static const double supportingPaneWidth = 360;
 
+  /// A supporting pane that holds a form: rows of a whole name and two
+  /// actions.
+  static const double formPaneMaxWidth = 480;
+
   static const double sharedSupportingMinWidth = 320;
   static const double ownProfileContentMaxWidth = 960;
   static const double otherProfileContentMaxWidth = 1040;

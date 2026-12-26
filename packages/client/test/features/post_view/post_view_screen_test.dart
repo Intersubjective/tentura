@@ -42,6 +42,7 @@ import '../../support/confirm_flow.dart';
 import '../../support/shared_confirm_expectations.dart';
 import '../../support/menu_item_label_expectations.dart';
 import '../../support/phone_surface.dart';
+import '../../support/popup_menu_geometry.dart';
 import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
 import '../../support/typography_expectations.dart';
@@ -719,12 +720,7 @@ void main() {
         (destructiveLabel, true),
       ]) {
         final text = find.text(label);
-        final item = find.ancestor(
-          of: text,
-          matching: find.byWidgetPredicate(
-            (widget) => widget is PopupMenuItem<PostAction>,
-          ),
-        );
+        final item = overflowMenuRowFor(label);
         expect(text, findsOneWidget);
         expect(item, findsOneWidget);
         final scheme = Theme.of(tester.element(text)).colorScheme;
@@ -734,7 +730,7 @@ void main() {
           reason: label,
         );
         rows.add((
-          tester.widget<PopupMenuItem<Object?>>(item).child,
+          overflowMenuRowChild(tester, item),
           label,
           destructive,
         ));
@@ -1800,7 +1796,7 @@ void _postReadingTests() {
             clock: () => now,
           );
           await _openOverflow(tester);
-          final firstItem = find.byType(PopupMenuItem<PostAction>).first;
+          final firstItem = overflowMenuRows.first;
           final firstLabel = find.descendant(
             of: firstItem,
             matching: find.text(menu),

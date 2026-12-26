@@ -28,6 +28,7 @@ import '../../support/attention_case_factory.dart';
 import '../../domain/attention/attention_case_test_support.dart';
 import '../../support/noop_attention_actor_profiles.dart';
 import '../../support/phone_surface.dart';
+import '../../support/popup_menu_geometry.dart';
 import '../../support/production_receipt_transport.dart';
 import '../../support/test_realtime_sync.dart';
 import '../block/support/controllable_block_case.dart';
@@ -360,7 +361,7 @@ void main() {
             await tester.tap(
               find.descendant(
                 of: card,
-                matching: find.byType(PopupMenuButton<void>),
+                matching: overflowMenuButton,
               ),
             );
             await tester.pumpAndSettle();

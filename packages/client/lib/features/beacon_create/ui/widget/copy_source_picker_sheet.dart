@@ -139,7 +139,6 @@ class _CopySourcePickerSheetState extends State<_CopySourcePickerSheet> {
                       l10n.copySourcePickerFromOthers,
                     CopySourceGroup.archive => l10n.copySourcePickerArchive,
                   },
-                  uppercase: false,
                 ),
                 ...rows,
               ],

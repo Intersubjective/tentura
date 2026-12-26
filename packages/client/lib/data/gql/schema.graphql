@@ -4202,7 +4202,7 @@ type mutation_root {
   phantomCreateBatch(rows: [v2_PhantomImportContactInput!]!, keepContacts: Boolean, clientOpId: String): v2_PhantomImportResult!
   phantomUpdate(id: String!, name: String!, emoji: String): Boolean!
   phantomDelete(id: String!): Boolean!
-  beaconForwardToPhantom(beaconId: String!, phantomId: String!, note: String): String!
+  beaconForwardToPhantom(beaconId: String!, note: String, phantomId: String!, preapprove: Boolean): String!
   phantomAddToMyMap(id: String!): String!
   phantomInviteFromShared(id: String!): String!
   phantomRequestRemoval(id: String!): Boolean!
@@ -4897,7 +4897,7 @@ type query_root {
   personFieldItems(personId: String!, bucket: String!, query: String, cursor: String): v2_PersonFieldItemsPage!
   personNote(subjectUserId: String, subjectPhantomId: String): [v2_PersonNoteSection!]
   personNoteSearch(q: String!): [v2_PersonNoteSubject!]!
-  fieldSearch(query: String!, context: String!): v2_FieldSearchResult!
+  fieldSearch(query: String!, context: String!, cursor: String): v2_FieldSearchResult!
   statementOwnList: [v2_OwnStatement!]!
   statementSharedRequests(subjectId: String!): [v2_StatementRequest!]!
   statementReviewList: [v2_StatementReview!]!
@@ -5323,6 +5323,7 @@ type query_root {
   forwardCandidates(context: String!): [v2_user!]!
   forwardContext(beaconId: String!, context: String): [v2_v2_ForwardBandRow!]
   forwardReasonsByBeacon(id: String!): [v2_v2_ForwardReasonRow!]
+  forwardSuggestions(beaconId: String!, context: String, query: String): v2_ForwardSuggestions!
 
   """
   execute function "graph" which returns "graph_score"
@@ -10120,10 +10121,26 @@ type v2_PhantomHiddenEntry {
 }
 
 
+type v2_FieldSearchHighlight {
+  start: Int!
+  end: Int!
+  kind: String!
+}
+
+type v2_FieldSearchQuote {
+  statementId: String!
+  revisionId: String!
+  authorId: String!
+  text: String!
+  highlights: [v2_FieldSearchHighlight!]!
+}
+
 type v2_FieldSearchPerson {
   id: String!
   displayName: String
   handle: String
+  reason: String!
+  quote: v2_FieldSearchQuote
 }
 
 type v2_FieldSearchRequest {
@@ -10133,6 +10150,7 @@ type v2_FieldSearchRequest {
   status: Int!
   hidden: Boolean!
   lastActivityAt: String!
+  reason: String!
 }
 
 type v2_FieldSearchPost {
@@ -10143,12 +10161,22 @@ type v2_FieldSearchPost {
   hidden: Boolean!
   lastActivityAt: String!
   expiresAt: String
+  reason: String!
 }
 
 type v2_FieldSearchResult {
   people: [v2_FieldSearchPerson!]
   requests: [v2_FieldSearchRequest!]
   posts: [v2_FieldSearchPost!]
+  availability: String!
+  emptyReason: String
+  nextCursor: String
+}
+
+type v2_ForwardSuggestions {
+  query: String!
+  people: [v2_FieldSearchPerson!]!
+  availability: String!
 }
 
 type v2_OwnStatement {

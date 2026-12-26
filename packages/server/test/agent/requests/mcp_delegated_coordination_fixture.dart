@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:http/http.dart' as http;
 import 'package:test/test.dart';
 
@@ -18,6 +16,7 @@ import '../mcp/mcp_knowledge_pg_fixture.dart';
 import '../mcp/mcp_people_read_pg_fixture.dart';
 import '../mcp/mcp_pg_fixture.dart';
 import '../mcp/mcp_refusal_fixture.dart';
+import '../mcp/mcp_tool_error_fixture.dart';
 import 'mcp_participants_fixture.dart' show field;
 import 'mcp_request_pg_fixture.dart';
 
@@ -89,9 +88,8 @@ extension DelegatedCaller on KnowledgeViewer {
   // state refusals are only available once a destructive call is confirmed.
   Future<http.Response> decide(DelegatedAction action, JsonObject args) async {
     final response = await attempt(action, args);
-    if (jsonDecode(response.body) case {
-      'result': {'structuredContent': {'code': 'confirmation_required'}},
-    }) {
+    if (response.statusCode == 200 &&
+        asksConfirmation(requireResult(response))) {
       return attempt(
         action,
         args,

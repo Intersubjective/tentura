@@ -14,7 +14,7 @@ const _author = 'Uprovauthor01';
 const _request = 'Bprovrequest1';
 
 /// The schema version whose forward edges carry no provenance of their own.
-const _beforeProvenance = '0426';
+const _beforeProvenance = '0427';
 
 /// Forward edges written before the server recorded where an edge came from:
 /// the upgrade must recognise the ones an author invitation already uses,

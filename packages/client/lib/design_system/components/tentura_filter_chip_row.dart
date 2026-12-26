@@ -4,6 +4,7 @@ import '../../ui/l10n/l10n.dart';
 import '../tentura_spacing.dart';
 import '../tentura_tokens.dart';
 import 'tentura_count_badge.dart';
+import 'tentura_edge_faded_row.dart';
 
 typedef TenturaFilterChipItem<T> = ({
   T value,
@@ -42,6 +43,7 @@ class TenturaFilterChipRow<T extends Object> {
 
   Widget build(
     BuildContext context, {
+    String fadeKeyPrefix = 'filter_chip_row',
     required List<TenturaFilterChipItem<T>> items,
     required T selected,
     required ValueChanged<T> onSelected,
@@ -95,27 +97,32 @@ class TenturaFilterChipRow<T extends Object> {
           : KeyedSubtree(key: itemKey(item.value), child: chip);
     }
 
-    return SingleChildScrollView(
-      key: scrollKey,
-      scrollDirection: Axis.horizontal,
-      padding: compact
-          ? EdgeInsetsDirectional.symmetric(horizontal: gap)
-          : null,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        spacing: gap,
-        children: [
-          for (final item in items) buildChip(item),
-          if (extraScope != null)
-            InputChip(
-              key: _selectedKey,
-              label: Text(extraScope.label),
-              selected: true,
-              showCheckmark: false,
-              onDeleted: extraScope.onRemove,
-              deleteButtonTooltipMessage: L10n.of(context)?.buttonRemove,
-            ),
-        ],
+    return TenturaEdgeFadedRow(
+      fadeKeyPrefix: fadeKeyPrefix,
+      // The hosting screens put the row on the scaffold surface.
+      color: Theme.of(context).scaffoldBackgroundColor,
+      child: SingleChildScrollView(
+        key: scrollKey,
+        scrollDirection: Axis.horizontal,
+        padding: compact
+            ? EdgeInsetsDirectional.symmetric(horizontal: gap)
+            : null,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: gap,
+          children: [
+            for (final item in items) buildChip(item),
+            if (extraScope != null)
+              InputChip(
+                key: _selectedKey,
+                label: Text(extraScope.label),
+                selected: true,
+                showCheckmark: false,
+                onDeleted: extraScope.onRemove,
+                deleteButtonTooltipMessage: L10n.of(context)?.buttonRemove,
+              ),
+          ],
+        ),
       ),
     );
   }

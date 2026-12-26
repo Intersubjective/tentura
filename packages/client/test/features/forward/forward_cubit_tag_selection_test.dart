@@ -50,71 +50,73 @@ ForwardCubit _cubit(
 }
 
 void main() {
-  group('forward picker tag chips', () {
-    test('tapping a tag selects only its eligible members', () {
+  group('forward picker tag filter', () {
+    test('several tags show the union and select no one', () {
       final cubit = _cubit([
-        _candidate('a'),
-        _candidate('b'),
+        _candidate('a', score: 3),
+        _candidate('b', score: 2),
         _candidate('hidden', reachable: false),
-        _candidate(
-          'done',
-          involvement: CandidateInvolvement.forwardedByMe,
-        ),
+        _candidate('done', involvement: CandidateInvolvement.forwardedByMe),
+        _candidate('other'),
       ]);
 
-      cubit.toggleTag('t1', ['a', 'b', 'hidden', 'done', 'unknown']);
+      cubit
+        ..toggleTagFilter('t1', ['b', 'hidden', 'done', 'unknown'])
+        ..toggleTagFilter('t2', ['a', 'b']);
 
+      expect(
+        cubit.state.tagFilteredRecipients.map((c) => c.id).toSet(),
+        {'a', 'b', 'hidden', 'done'},
+      );
+      expect(cubit.state.tagFilteredRecipients.first.id, 'a');
+      expect(cubit.state.selectedIds, isEmpty);
+    });
+
+    test('«Select all» leaves out the chain and who cannot be picked', () {
+      final cubit = _cubit([
+        _candidate('a'),
+        _candidate('hidden', reachable: false),
+        _candidate('mine', involvement: CandidateInvolvement.forwardedByMe),
+        _candidate('theirs', involvement: CandidateInvolvement.forwarded),
+        _candidate('picked'),
+      ]);
+
+      cubit
+        ..toggleSelection('picked')
+        ..toggleTagFilter('t1', ['a', 'hidden', 'mine', 'theirs'])
+        ..selectAllFromTagFilter();
+
+      expect(cubit.state.selectedIds, {'a', 'picked'});
+    });
+
+    test('switching a tag off or closing the filter keeps the selection', () {
+      final cubit = _cubit([_candidate('a'), _candidate('b')]);
+
+      cubit
+        ..toggleTagFilter('t1', ['a'])
+        ..toggleTagFilter('t2', ['b'])
+        ..selectAllFromTagFilter()
+        ..toggleTagFilter('t1', const []);
+      expect(cubit.state.tagFilter.keys, ['t2']);
       expect(cubit.state.selectedIds, {'a', 'b'});
-      expect(cubit.state.addedByTag, {
-        't1': {'a', 'b'},
+
+      cubit.clearTagFilter();
+      expect(cubit.state.hasTagFilter, isFalse);
+      expect(cubit.state.selectedIds, {'a', 'b'});
+    });
+
+    test('clearing the selection keeps the filter', () {
+      final cubit = _cubit([_candidate('a')]);
+
+      cubit
+        ..toggleTagFilter('t1', ['a'])
+        ..selectAllFromTagFilter()
+        ..clearSelection();
+
+      expect(cubit.state.selectedIds, isEmpty);
+      expect(cubit.state.tagFilter, {
+        't1': {'a'},
       });
-    });
-
-    test('tapping the tag again removes the people it added', () {
-      final cubit = _cubit([_candidate('a'), _candidate('b')]);
-
-      cubit
-        ..toggleTag('t1', ['a', 'b'])
-        ..toggleTag('t1', ['a', 'b']);
-
-      expect(cubit.state.selectedIds, isEmpty);
-      expect(cubit.state.addedByTag, isEmpty);
-    });
-
-    test('second tap keeps people who were added individually', () {
-      final cubit = _cubit([_candidate('a'), _candidate('b')]);
-
-      cubit.toggleSelection('a');
-      cubit
-        ..toggleTag('t1', ['a', 'b'])
-        ..toggleTag('t1', ['a', 'b']);
-
-      expect(cubit.state.selectedIds, {'a'});
-      expect(cubit.state.addedByTag, isEmpty);
-    });
-
-    test('a person added by two tags stays until both are removed', () {
-      final cubit = _cubit([_candidate('a'), _candidate('b')]);
-
-      cubit
-        ..toggleTag('t1', ['a'])
-        ..toggleTag('t2', ['a', 'b'])
-        ..toggleTag('t1', ['a']);
-      expect(cubit.state.selectedIds, {'a', 'b'});
-
-      cubit.toggleTag('t2', ['a', 'b']);
-      expect(cubit.state.selectedIds, isEmpty);
-    });
-
-    test('deselecting a person by hand drops it from the tag record', () {
-      final cubit = _cubit([_candidate('a'), _candidate('b')]);
-
-      cubit
-        ..toggleTag('t1', ['a', 'b'])
-        ..toggleSelection('a');
-
-      expect(cubit.state.selectedIds, {'b'});
-      expect(cubit.state.addedByTag['t1'], {'b'});
     });
 
     test('outside-the-tag hint lists at most three eligible non-members', () {

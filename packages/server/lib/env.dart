@@ -120,6 +120,14 @@ class Env {
     String? trustedProxyCidrs,
     bool? printEnv,
 
+    // Search by meaning
+    bool? semanticSearchEnabled,
+    Duration? semanticSearchTimeout,
+    String? semanticHealthToken,
+    Duration? searchIndexRetryDelay,
+    String? encoderLibrary,
+    String? encoderDirectory,
+
     // Auth
     bool? isNeedInvite,
     Duration? jwtExpiresIn,
@@ -252,6 +260,24 @@ class Env {
            workersCount ??
            _envInt('WORKERS_COUNT') ??
            Platform.numberOfProcessors,
+
+       // Search by meaning
+       semanticSearchEnabled =
+           semanticSearchEnabled ?? _envIsTrue('SEMANTIC_SEARCH_ENABLED'),
+       semanticSearchTimeout =
+           semanticSearchTimeout ??
+           Duration(
+             milliseconds: _envInt('SEMANTIC_SEARCH_TIMEOUT_MS') ?? 500,
+           ),
+       semanticHealthToken =
+           semanticHealthToken ?? _env['SEMANTIC_HEALTH_TOKEN'] ?? '',
+       searchIndexRetryDelay =
+           searchIndexRetryDelay ??
+           Duration(
+             milliseconds: _envInt('SEARCH_INDEX_RETRY_DELAY_MS') ?? 60000,
+           ),
+       encoderLibrary = encoderLibrary ?? _env['TENTURA_ENCODER_LIBRARY'] ?? '',
+       encoderDirectory = encoderDirectory ?? _env['TENTURA_ENCODER_DIR'] ?? '',
 
        // Auth
        invitationTTL = invitationTTL ?? kInvitationTTL,
@@ -617,6 +643,25 @@ class Env {
   final int workersCount;
 
   late final isolatesCount = isDebugModeOn ? 1 : workersCount;
+
+  // Search by meaning
+  /// While false nothing of the native encoder is loaded or started.
+  final bool semanticSearchEnabled;
+
+  /// How long one query may wait for its vector.
+  final Duration semanticSearchTimeout;
+
+  /// The operator's bearer token for `/health/semantic`. Empty: no such route.
+  final String semanticHealthToken;
+
+  /// How long a text that the encoder failed on waits for its second attempt.
+  final Duration searchIndexRetryDelay;
+
+  /// Path of the native encoder's shared library.
+  final String encoderLibrary;
+
+  /// Directory of the mounted model bundle.
+  final String encoderDirectory;
 
   // Auth
   final bool isNeedInvite;

@@ -297,8 +297,9 @@ query FieldSearch($query: String!, $context: String!) {
         await seed.checkExclusions(_term, _peer, (state) async {
           expect(_items(await search(_term)), baseline, reason: state);
         });
+        // Equal matches beyond the title are ordered by ID, not by activity.
         expect(baseline, [
-          ids,
+          await seed.tieOrder(ids),
           [post],
         ]);
       },
@@ -342,7 +343,11 @@ INSERT INTO public.beacon_room_message (beacon_id, author_id, body, thread_item_
         );
         expect(
           _rows(field, 'args').map((arg) => arg['name']),
-          unorderedEquals(['query', 'context']),
+          // A page cursor may be added, but nothing about the map.
+          allOf(
+            containsAll(['query', 'context']),
+            everyElement(isIn(['query', 'context', 'cursor'])),
+          ),
         );
         final near = await seed.request(_term, lat: 52.1, long: 5.1);
         final far = await seed.request(_term, lat: -33.9, long: 151.2);

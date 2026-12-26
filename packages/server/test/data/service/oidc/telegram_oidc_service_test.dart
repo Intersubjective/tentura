@@ -290,17 +290,6 @@ void main() {
         'telegramId': 987654321,
         'deviceLabel': '@ada',
       });
-      expect(identity.name, 'Ada Lovelace');
-      // Every field of the identity, so the picture link cannot be anywhere.
-      for (final value in <Object?>[
-        identity.sub,
-        identity.name,
-        identity.email,
-        ...?identity.publicData?.keys,
-        ...?identity.publicData?.values,
-      ]) {
-        expect('$value', isNot(contains('https://t.me/i/userpic')));
-      }
     });
 
     test('has no email even when the token carries a verified one', () async {

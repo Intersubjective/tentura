@@ -11,6 +11,7 @@ import '../discussion/mcp_discussion_actions_pg_fixture.dart';
 import '../discussion/mcp_discussion_pg_fixture.dart';
 import '../grants/agent_grants_pg_fixture.dart';
 import '../mcp/mcp_confirmation_pg_fixture.dart';
+import '../mcp/mcp_tool_error_fixture.dart';
 import 'mcp_fact_fixture.dart';
 import 'mcp_request_lifecycle_fixture.dart' show picture, writer;
 import 'mcp_request_pg_fixture.dart';
@@ -173,9 +174,10 @@ final class FactSession {
   // not a denial: follow it through to the actual authorization decision.
   Future<http.Response> submit(String tool, JsonObject fields) async {
     final response = await attempt(tool, fields);
-    if (jsonDecode(response.body) case {
-      'result': {'structuredContent': {'code': 'confirmation_required'}},
-    } when tool == removeFact) {
+    if (tool == removeFact &&
+        asksConfirmation(
+          (jsonDecode(response.body) as JsonObject)['result'] as JsonObject?,
+        )) {
       return attempt(
         tool,
         fields,

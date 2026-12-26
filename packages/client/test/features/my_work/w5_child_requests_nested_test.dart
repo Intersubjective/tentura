@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
+import 'package:tentura/ui/l10n/l10n_en.dart';
 import 'package:tentura/data/repository/fetch_by_id_batches.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon.dart';
@@ -74,7 +75,7 @@ void main() {
           ),
           size: requestsDesktop,
         );
-        expect(find.text('IN PROGRESS'), findsOneWidget);
+        expect(find.text(L10nEn().myWorkSectionInProgress), findsOneWidget);
         final parentCard = cardFor(parent);
         final siblingCard = cardFor(sibling);
         final childCard = cardFor(child);

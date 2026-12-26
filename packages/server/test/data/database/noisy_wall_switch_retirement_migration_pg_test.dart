@@ -64,7 +64,7 @@ Future<void> main() async {
       setUpAll(() async {
         session = await setUpDisposablePgWriter(
           target: target,
-          lastInclusiveVersion: '0425',
+          lastInclusiveVersion: '0426',
         );
         final w = session.writer;
         for (final id in [..._expected.keys, _sender]) {

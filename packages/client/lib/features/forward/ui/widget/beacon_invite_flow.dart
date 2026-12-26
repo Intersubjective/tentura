@@ -17,6 +17,8 @@ import 'package:tentura/ui/util/ui_utils.dart';
 /// Shared by the Forward picker and a Post's participants «Позвать» (#715),
 /// which opens this dialog directly instead of the Forward screen.
 ///
+/// [addresseeName] labels the invite when the viewer already named the person.
+///
 /// [offerViewInvitations] adds «View invitations» to the closing snack bar;
 /// off over an unsaved composer, which that would leave (#252).
 Future<void> runBeaconInviteFlow(
@@ -24,12 +26,13 @@ Future<void> runBeaconInviteFlow(
   required InvitationCubit invitations,
   required String beaconId,
   required bool isPost,
+  String addresseeName = '',
   bool offerViewInvitations = true,
 }) async {
   final l10n = L10n.of(context)!;
 
   final invitation = await invitations.createInvitation(
-    addresseeName: '',
+    addresseeName: addresseeName,
     beaconId: beaconId.isNotEmpty ? beaconId : null,
   );
   if (invitation == null || !context.mounted) return;

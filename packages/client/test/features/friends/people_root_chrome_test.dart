@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
@@ -9,8 +11,12 @@ import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/port/capability_repository_port.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/auth/domain/use_case/auth_case.dart';
+import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
+import 'package:tentura/features/auth/ui/bloc/auth_state.dart';
 import 'package:tentura/features/capability/ui/widget/network_person_card.dart';
 import 'package:tentura/features/contacts/domain/use_case/contacts_case.dart';
+import 'package:tentura/features/credentials/data/repository/credentials_repository.dart';
+import 'package:tentura/features/credentials/domain/use_case/credentials_case.dart';
 import 'package:tentura/features/friends/data/repository/friends_remote_repository.dart';
 import 'package:tentura/features/friends/domain/entity/person_list_meta.dart';
 import 'package:tentura/features/friends/domain/use_case/friends_case.dart';
@@ -19,9 +25,13 @@ import 'package:tentura/features/friends/ui/screen/friends_screen.dart';
 import 'package:tentura/features/friends/ui/widget/people_detail_hint.dart';
 import 'package:tentura/features/friends/ui/widget/people_list_pane.dart';
 import 'package:tentura/features/home/ui/widget/home_account_avatar_button.dart';
+import 'package:tentura/features/home/ui/widget/home_rail_layout.dart';
 import 'package:tentura/features/invitation/data/repository/invitation_repository.dart';
 import 'package:tentura/features/like/data/repository/like_remote_repository.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
+import 'package:tentura/features/settings/ui/bloc/settings_cubit.dart';
+import 'package:tentura/features/settings/ui/bloc/settings_state.dart';
+import 'package:tentura/features/settings/ui/sheet/assistant_onboarding.dart';
 import 'package:tentura/ui/bloc/presence_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
@@ -47,6 +57,7 @@ final _topBar = find.byType(TenturaTopBar);
 final _title = find.byType(TenturaPageTitle);
 final _tabs = find.byType(TenturaPrimaryTabBar);
 final _screen = find.byType(FriendsScreen);
+const _bottomBar = Key('home-bottom-bar');
 final _more = find.byKey(TestIds.key(TestIds.friendsMore));
 
 Finder _in(Finder parent, Finder child) =>
@@ -92,6 +103,51 @@ void main() {
         );
       },
     );
+  }
+
+  for (final size in [
+    const Size(667, 375),
+    kPhoneSurface,
+    const Size(320, 568),
+  ]) {
+    for (final locale in [_en, _ru]) {
+      testWidgets(
+        '#1597: with the network banner, the empty People action is whole '
+        'above the bottom bar at ${size.width.toInt()}×${size.height.toInt()} '
+        'in ${locale.languageCode}',
+        (tester) async {
+          await tester.runAsync(loadBundledBodyFont);
+          await _withPeople(
+            tester,
+            size: size,
+            locale: locale,
+            friends: 0,
+            newFriends: 0,
+            freshAccountBanner: true,
+            (sent) async {
+              final l10n = lookupL10n(locale);
+              expect(
+                find.text(l10n.assistantOnboardingTitle).hitTestable(),
+                findsOneWidget,
+              );
+              final action = find.byKey(TenturaEmptyState.actionKey);
+              final bar = find.byKey(_bottomBar);
+              expect(action.hitTestable(), findsOneWidget);
+              expect(
+                tester.getRect(action).bottom,
+                lessThanOrEqualTo(
+                  bar.evaluate().isEmpty
+                      ? size.height
+                      : tester.getRect(bar).top,
+                ),
+              );
+              expect(find.text(l10n.personCreateEntry), findsOneWidget);
+              expect(tester.takeException(), isNull);
+            },
+          );
+        },
+      );
+    }
   }
 
   for (final locale in [_en, _ru]) {
@@ -614,6 +670,7 @@ Future<void> _withPeople(
   int newFriends = 1,
   FriendsState? friendsState,
   int pending = 0,
+  bool freshAccountBanner = false,
 }) async {
   if (scale > 1) await tester.runAsync(loadBundledBodyFont);
   useTitleTestViewport(tester, size, scale);
@@ -648,15 +705,31 @@ Future<void> _withPeople(
         realtime.case_,
         FakeBlockCase(),
       );
+      final loaded = friendsState ?? _friendsState(friends, newFriends);
+      // A fresh account opens People before its (empty) list has loaded.
+      final friendsCubit = _Friends(
+        freshAccountBanner ? const FriendsState(friends: {}) : loaded,
+      );
       GetIt.I.pushNewScope(
-        init: (scope) => scope
-          ..registerSingleton<AuthCase>(auth)
-          ..registerSingleton<UiEffectPort>(effects)
-          ..registerSingleton<InvitationRepository>(invitations)
-          ..registerSingleton<FriendsCase>(friendsCase)
-          ..registerSingleton<FriendsCubit>(
-            _Friends(friendsState ?? _friendsState(friends, newFriends)),
-          ),
+        init: (scope) {
+          scope
+            ..registerSingleton<AuthCase>(auth)
+            ..registerSingleton<UiEffectPort>(effects)
+            ..registerSingleton<InvitationRepository>(invitations)
+            ..registerSingleton<FriendsCase>(friendsCase)
+            ..registerSingleton<FriendsCubit>(friendsCubit);
+          if (freshAccountBanner) {
+            scope
+              ..registerSingleton<AuthCubit>(_FreshAccountAuth())
+              ..registerSingleton<SettingsCubit>(_FreshAccountSettings())
+              ..registerSingleton<CredentialsCase>(
+                CredentialsCase(
+                  _BannerCredentialsRepository(),
+                  _SignedInAuthLocal(),
+                ),
+              );
+          }
+        },
       );
       addTearDown(() async {
         await GetIt.I.popScope();
@@ -666,6 +739,42 @@ Future<void> _withPeople(
         await realtime.port.dispose();
       });
       try {
+        final people = MultiBlocProvider(
+          providers: [
+            BlocProvider<ScreenCubit>.value(value: screen),
+            BlocProvider<ProfileCubit>.value(value: _Viewer()),
+            BlocProvider(create: (_) => PresenceCubit(presence)),
+          ],
+          child: const FriendsScreen(),
+        );
+        // Home's frame: the banner over the page, a rail beside it from 600 px
+        // and the bottom bar under it on a phone.
+        Widget home(Widget page) {
+          final content = Column(
+            children: [
+              assistantOnboardingBanner(hidden: false),
+              Expanded(child: page),
+            ],
+          );
+          if (size.width >= 600) {
+            return Row(
+              children: [
+                const SizedBox(width: 88),
+                Expanded(child: content),
+              ],
+            );
+          }
+          return HomeRailLayout.compact(
+            bottomBar: Builder(
+              builder: (context) => SizedBox(
+                key: _bottomBar,
+                height: context.tt.bottomNavHeight,
+              ),
+            ),
+            child: content,
+          );
+        }
+
         await tester.pumpWidget(
           MaterialApp(
             theme: dark ? TenturaTheme.dark() : TenturaTheme.light(),
@@ -673,18 +782,16 @@ Future<void> _withPeople(
             localizationsDelegates: L10n.localizationsDelegates,
             supportedLocales: L10n.supportedLocales,
             home: TenturaResponsiveScope(
-              child: MultiBlocProvider(
-                providers: [
-                  BlocProvider<ScreenCubit>.value(value: screen),
-                  BlocProvider<ProfileCubit>.value(value: _Viewer()),
-                  BlocProvider(create: (_) => PresenceCubit(presence)),
-                ],
-                child: const FriendsScreen(),
-              ),
+              child: freshAccountBanner ? home(people) : people,
             ),
           ),
         );
         await _advanceFrames(tester);
+        if (freshAccountBanner) {
+          friendsCubit.emitState(loaded);
+          await tester.pump(const Duration(milliseconds: 100));
+          await _advanceFrames(tester);
+        }
         await scenario(sent);
       } finally {
         await tester.pumpWidget(const SizedBox.shrink());
@@ -758,11 +865,15 @@ class _SignedInAuthLocal extends EmptyAuthLocal {
 class _Friends extends Mock implements FriendsCubit {
   _Friends(this.state);
 
-  @override
-  final FriendsState state;
+  final _states = StreamController<FriendsState>.broadcast();
 
   @override
-  Stream<FriendsState> get stream => const Stream.empty();
+  FriendsState state;
+
+  @override
+  Stream<FriendsState> get stream => _states.stream;
+
+  void emitState(FriendsState next) => _states.add(state = next);
 }
 
 class _Viewer extends Mock implements ProfileCubit {
@@ -786,3 +897,26 @@ class _Capabilities extends Fake implements CapabilityRepositoryPort {}
 class _Likes extends Fake implements LikeRemoteRepository {}
 
 class _FriendsRepository extends Fake implements FriendsRemoteRepository {}
+
+class _FreshAccountAuth extends Mock implements AuthCubit {
+  @override
+  AuthState get state => AuthState(
+    updatedAt: DateTime.utc(2026, 12, 25),
+    currentAccountId: 'Uviewer000001',
+    registeredThisSession: true,
+  );
+
+  @override
+  Stream<AuthState> get stream => const Stream.empty();
+}
+
+class _FreshAccountSettings extends Mock implements SettingsCubit {
+  @override
+  SettingsState get state => const SettingsState();
+
+  @override
+  Stream<SettingsState> get stream => const Stream.empty();
+}
+
+class _BannerCredentialsRepository extends Fake
+    implements CredentialsRepository {}

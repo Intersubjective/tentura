@@ -33,6 +33,7 @@ import 'auth_loss_classifier.dart';
 import 'package:tentura/features/constellation/data/model/constellation_error_mapper.dart';
 import 'package:tentura/features/closure/data/model/closure_error_mapper.dart';
 import 'package:tentura/features/people_tags/data/model/people_tags_error_mapper.dart';
+import 'package:tentura/features/statement/data/model/statement_error_mapper.dart';
 
 import 'beacon_hierarchy_error_mapper.dart';
 import 'tentura_direct_operations.dart';
@@ -261,6 +262,7 @@ Never throwGraphQLErrors(List<GraphQLError>? errs) {
       throwIfClosureError(code);
       throwIfBatonError(code);
       throwIfPeopleTagsError(code);
+      throwIfStatementError(code);
       throwIfBeaconPlanError(code, ext);
       throwIfBeaconLobbyError(code);
       throwIfNowLineError(code, ext);

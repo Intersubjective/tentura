@@ -96,6 +96,25 @@ void main() {
     );
   });
 
+  test('a newly closed Request on its own is not caught up', () {
+    final closed = card('b-closed').copyWith(
+      kind: MyWorkCardKind.authoredFinished,
+      beacon: card('b-closed').beacon.copyWith(status: BeaconStatus.closed),
+    );
+    expect(
+      myDeskIsCaughtUp(
+        filter: MyWorkFilter.active,
+        cards: [closed],
+        attentionByBeacon: {
+          'b-closed': attention('b-closed', unseenCount: 1),
+        },
+        attentionLoaded: true,
+        hasError: false,
+      ),
+      isFalse,
+    );
+  });
+
   test('attention that has not arrived yet never reads as clear', () {
     // The empty map is the same shape as "no attention anywhere", which is
     // exactly why the loaded flag is an input and not an inference.

@@ -5,6 +5,7 @@ import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/domain/port/beacon_room_repository_port.dart';
 
 import '../../../tool/mcp_conformance/probe.dart';
+import '../mcp/mcp_tool_error_fixture.dart';
 import 'mcp_discussion_pg_fixture.dart';
 
 extension DiscussionActions on DiscussionPgFixture {
@@ -28,7 +29,7 @@ extension DiscussionActions on DiscussionPgFixture {
 void expectActDenied(http.Response response) {
   expectWriteDenied(response);
   expect(
-    requireResult(response)['structuredContent'],
+    toolErrorDetails(requireResult(response)),
     containsPair('code', allOf(isA<String>(), isNotEmpty)),
   );
 }

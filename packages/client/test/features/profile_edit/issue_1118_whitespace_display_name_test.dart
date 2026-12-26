@@ -13,6 +13,7 @@ import 'package:tentura/features/profile_edit/ui/screen/profile_edit_screen.dart
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/phone_surface.dart';
+import '../../support/typography_expectations.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 
 class _FakeImageRepository extends Fake implements ImageRepository {}
@@ -29,7 +30,8 @@ class _HarnessProfileCubit extends Fake implements ProfileCubit {
   Stream<ProfileState> get stream => const Stream.empty();
 }
 
-class _RecordingProfileRepository extends Fake implements ProfileRepositoryPort {
+class _RecordingProfileRepository extends Fake
+    implements ProfileRepositoryPort {
   String? lastDisplayName;
 
   @override
@@ -101,7 +103,12 @@ void main() {
   testWidgets('whitespace-only display name disables Save at 375 RU (#1118)', (
     tester,
   ) async {
-    await usePhoneSurface(tester);
+    // Real widths: at 375 the bar has room for the Save label.
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = kPhoneSurface;
+    addTearDown(tester.view.reset);
+    await tester.runAsync(loadBundledBodyFont);
     final l10n = lookupL10n(const Locale('ru'));
     const profile = Profile(
       id: 'u1',

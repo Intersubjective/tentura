@@ -14,6 +14,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 import 'package:tentura/ui/widget/auto_leading_with_fallback.dart';
 import 'package:tentura/ui/widget/screen_load_error_panel.dart';
+import 'package:tentura/ui/widget/show_anchored_popup_menu.dart';
 import 'package:tentura/ui/widget/undo_snack_bar.dart';
 
 import '../widget/person_auto_tag_name.dart';
@@ -274,28 +275,37 @@ class _TagRow extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text('${tag.count}'),
-          PopupMenuButton<void>(
-            key: Key('people-tags-row-menu-${tag.id}'),
-            popUpAnimationStyle: AnimationStyle.noAnimation,
-            itemBuilder: (_) => [
-              if (canMoveUp)
-                PopupMenuItem<void>(
-                  key: Key('people-tags-move-up-${tag.id}'),
-                  onTap: () => onMove(position - 1),
-                  child: Text(l10n.peopleTagsMoveUp),
+          Builder(
+            builder: (anchor) => IconButton(
+              key: Key('people-tags-row-menu-${tag.id}'),
+              icon: const Icon(Icons.more_vert),
+              tooltip: MaterialLocalizations.of(context).showMenuTooltip,
+              onPressed: () => unawaited(
+                showAnchoredPopupMenu<void>(
+                  anchorContext: anchor,
+                  sheetTitle: tag.name,
+                  items: [
+                    if (canMoveUp)
+                      PopupMenuItem<void>(
+                        key: Key('people-tags-move-up-${tag.id}'),
+                        onTap: () => onMove(position - 1),
+                        child: Text(l10n.peopleTagsMoveUp),
+                      ),
+                    if (canMoveDown)
+                      PopupMenuItem<void>(
+                        key: Key('people-tags-move-down-${tag.id}'),
+                        onTap: () => onMove(position + 1),
+                        child: Text(l10n.peopleTagsMoveDown),
+                      ),
+                    PopupMenuItem<void>(
+                      key: Key('people-tags-delete-${tag.id}'),
+                      onTap: onDelete,
+                      child: Text(l10n.peopleTagsDelete),
+                    ),
+                  ],
                 ),
-              if (canMoveDown)
-                PopupMenuItem<void>(
-                  key: Key('people-tags-move-down-${tag.id}'),
-                  onTap: () => onMove(position + 1),
-                  child: Text(l10n.peopleTagsMoveDown),
-                ),
-              PopupMenuItem<void>(
-                key: Key('people-tags-delete-${tag.id}'),
-                onTap: onDelete,
-                child: Text(l10n.peopleTagsDelete),
               ),
-            ],
+            ),
           ),
         ],
       ),

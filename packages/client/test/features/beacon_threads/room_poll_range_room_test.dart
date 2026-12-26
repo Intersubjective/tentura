@@ -34,6 +34,7 @@ import '../../support/phone_surface.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import 'room_cubit_fakes.dart';
 import 'support/poll_rating_bar.dart';
+import 'support/poll_result_row.dart';
 import 'support/room_body_harness.dart';
 import 'support/room_hint_wire_harness.dart';
 
@@ -329,7 +330,7 @@ void main() {
         await tester.drag(ratingSegment(_a, 2), const Offset(0, 150));
         await tester.pumpAndSettle();
         expect(offset(), isNot(before));
-        expect(variantRowEnd(tester, _a), '—');
+        expect(selectedRatings(tester, _a), isEmpty);
 
         expect(ratingSegment(_a, 4), findsOneWidget);
         await tester.ensureVisible(ratingSegment(_a, 4));
@@ -340,7 +341,7 @@ void main() {
         await tester.drag(ratingSegment(_a, 2), const Offset(0, 120));
         await tester.pumpAndSettle();
         expect(offset(), isNot(before));
-        expect(variantRowEnd(tester, _a), '4');
+        expect(selectedRatings(tester, _a), [4]);
       },
     );
 
@@ -372,7 +373,7 @@ void main() {
         tester.getCenter(ratingSegment(_a, 5)) - from,
       );
       await tester.pumpAndSettle();
-      expect(variantRowEnd(tester, _a), '5');
+      expect(selectedRatings(tester, _a), [5]);
       expect(FocusManager.instance.primaryFocus, same(composer));
       expect(find.byType(Slider), findsNothing);
     });
@@ -385,22 +386,19 @@ void main() {
       await _openRoom(tester, _pollJson(mineA: 4, mineB: 2));
       await _tap(tester, find.text(_change));
 
-      expect(variantRowEnd(tester, _a), '4');
-      expect(variantRowEnd(tester, _b), '2');
       expect(selectedRatings(tester, _a), [4]);
       expect(selectedRatings(tester, _b), [2]);
     });
 
-    testWidgets('are marked on the bar and follow the server', (tester) async {
+    _semanticsTest('are marked in the results and follow the server', (
+      tester,
+    ) async {
       final room = await _openRoom(tester, _pollJson(mineA: 5));
-      Rect bar() {
-        expect(ratingBar('a'), findsOneWidget);
-        return tester.getRect(ratingBar('a'));
-      }
+      expect(checksInRow(tester, [_a, _b], _a), 1);
+      expect(checksInRow(tester, [_a, _b], _b), 0);
+      _expectResultOwnScore(_a, count: 2, average: '3.0', own: 5);
 
-      final five = (await RatingShot.take(tester), bar());
-
-      final update = _pollJson(mineA: 2);
+      final update = _pollJson(mineB: 2);
       room.server.messageRows = [_pollRow(update)];
       await tester.runAsync(() async {
         final received = room.cubit.stream.firstWhere(
@@ -413,18 +411,28 @@ void main() {
         await received.timeout(const Duration(seconds: 5));
       });
       await tester.pumpAndSettle();
-      final two = (await RatingShot.take(tester), bar());
 
-      for (final value in [2, 5]) {
-        expect(
-          pixelDifference(
-            five.$1.pixels(barColumn(five.$2, value)),
-            two.$1.pixels(barColumn(two.$2, value)),
-          ),
-          greaterThan(kVisiblyDifferent),
-          reason: 'segment $value',
-        );
-      }
+      expect(checksInRow(tester, [_a, _b], _a), 0);
+      expect(checksInRow(tester, [_a, _b], _b), 1);
+      _expectResultOwnScore(_b, count: 2, average: '3.0', own: 2);
+    });
+
+    testWidgets('an average from the server stands left of its option', (
+      tester,
+    ) async {
+      final json = jsonDecode(_pollJson(mineA: 4)) as Map<String, dynamic>;
+      ((json['variants'] as List).first as Map<String, dynamic>)['avgScore'] =
+          4.2;
+      await _openRoom(tester, jsonEncode(json));
+
+      final average = find.text('4.2');
+      expect(average, findsOneWidget);
+      expect(
+        tester.getRect(average).right,
+        lessThanOrEqualTo(tester.getRect(find.text(_a)).left),
+      );
+      expect(find.text('—'), findsOneWidget);
+      expect(find.textContaining('/5'), findsNothing);
     });
   });
 
@@ -463,7 +471,7 @@ void main() {
       expect(room.polling.votes, ['b:0']);
       expect(find.text('(0)'), findsOneWidget);
       expect(find.text('—'), findsOneWidget);
-      expect(find.text('0.0/5'), findsNothing);
+      expect(find.textContaining('0.0'), findsNothing);
       expect(find.text('1 голос'), findsOneWidget);
       _expectResultOwnScore(_a, count: 1, average: '4.0', own: 4);
       _expectResultOwnScore(_b, count: 0, average: '—', own: null);
@@ -487,8 +495,7 @@ void main() {
       expect(find.text(_change), findsNothing);
       expect(find.text('Нет голосов'), findsOneWidget);
       expect(selectedRatings(tester, _a), isEmpty);
-      expect(variantRowEnd(tester, _a), '—');
-      expect(variantRowEnd(tester, _b), '—');
+      expect(selectedRatings(tester, _b), isEmpty);
     });
   });
 }

@@ -384,6 +384,11 @@ void main() {
             size: phone,
             selection: selection,
           );
+          final navigator = Navigator.of(tester.element(more));
+          while (navigator.canPop()) {
+            navigator.pop();
+            await tester.pumpAndSettle();
+          }
           await openOverflow(tester);
         }
 
@@ -399,6 +404,8 @@ void main() {
           expect(legacyItem(action), findsNothing);
         }
         expect(tags, findsOneWidget);
+        await tester.ensureVisible(tags);
+        await tester.pumpAndSettle();
         await tester.tap(tags);
         await tester.pumpAndSettle();
         expect(navigator.intents, [const NavIntent('openPeopleTags')]);

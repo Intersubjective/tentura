@@ -13,8 +13,10 @@ import 'package:tentura/data/repository/platform_repository.dart';
 import 'package:tentura/data/service/remote_api_service.dart';
 import 'package:tentura/domain/port/platform_repository_port.dart';
 import 'package:tentura/env.dart';
+import 'package:tentura/features/auth/domain/use_case/auth_case.dart';
 import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
 import 'package:tentura/features/home/ui/bloc/post_join_navigation_cubit.dart';
+import 'package:tentura/features/notification/domain/use_case/notification_offer_case.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/features/settings/ui/bloc/settings_cubit.dart';
 import 'package:tentura/ui/bloc/app_update_cubit.dart';
@@ -25,6 +27,8 @@ import 'package:tentura/ui/effect/ui_effect_bus.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../features/auth/auth_test_helpers.dart';
+import 'no_notification_offers.dart';
 import 'phone_surface.dart';
 import 'test_realtime_sync.dart';
 
@@ -75,7 +79,11 @@ Future<int> updateBannerCount(
         ..registerSingleton<ScreenCubit>(screen)
         ..registerSingleton<UiEffectPort>(effects)
         ..registerSingleton<AppUpdateCubit>(update)
-        ..registerSingleton<RealtimeStatusCubit>(realtime);
+        ..registerSingleton<RealtimeStatusCubit>(realtime)
+        ..registerSingleton<AuthCase>(
+          buildTestAuthCase(EmptyAuthLocal(), EmptyAuthRemote()),
+        )
+        ..registerSingleton<NotificationOfferCase>(NoNotificationOffers());
     },
   );
   try {

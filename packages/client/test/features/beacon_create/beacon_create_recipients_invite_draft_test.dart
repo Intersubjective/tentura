@@ -11,7 +11,6 @@ import 'package:tentura/features/beacon_create/ui/bloc/beacon_create_cubit.dart'
 import 'package:tentura/features/beacon_create/ui/widget/recipients_tab.dart';
 import 'package:tentura/features/context/ui/bloc/context_cubit.dart';
 import 'package:tentura/features/forward/ui/bloc/forward_cubit.dart';
-import 'package:tentura/features/forward/ui/widget/forward_invite_bar.dart';
 import 'package:tentura/features/invitation/data/repository/invitation_repository.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/dialog/share_code_dialog.dart';
@@ -132,18 +131,19 @@ Future<void> _pumpRecipientsTab(
   );
 }
 
-ForwardCubit _readyForwardCubit() => ForwardCubit(
-  beaconId: 'draft-1',
-  debugSkipInitialLoad: true,
-  embedded: true,
-  effects: FakeUiEffectPort(),
-)..emit(
-  ForwardState(
-    beaconId: 'draft-1',
-    beacon: Beacon.empty.copyWith(id: 'draft-1', title: 'Draft'),
-    candidatesLoad: const ForwardCandidatesReady(),
-  ),
-);
+ForwardCubit _readyForwardCubit() =>
+    ForwardCubit(
+      beaconId: 'draft-1',
+      debugSkipInitialLoad: true,
+      embedded: true,
+      effects: FakeUiEffectPort(),
+    )..emit(
+      ForwardState(
+        beaconId: 'draft-1',
+        beacon: Beacon.empty.copyWith(id: 'draft-1', title: 'Draft'),
+        candidatesLoad: const ForwardCandidatesReady(),
+      ),
+    );
 
 BeaconCreateCubit _liveReadyCreateCubit(FakeBeaconWritePort write) {
   final draft = _validDraftBeacon();
@@ -162,9 +162,8 @@ BeaconCreateCubit _liveReadyCreateCubit(FakeBeaconWritePort write) {
   return createCubit;
 }
 
-Future<void> _tapInviteBar(WidgetTester tester) async {
-  final bar = tester.widget<ForwardInviteBar>(find.byType(ForwardInviteBar));
-  bar.onInvite();
+Future<void> _tapInviteRow(WidgetTester tester) async {
+  await tester.tap(find.byKey(TestIds.key(TestIds.forwardInviteNewPerson)));
 }
 
 Future<void> _pumpUntilShareDialog(WidgetTester tester) async {
@@ -245,7 +244,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await _tapInviteBar(tester);
+    await _tapInviteRow(tester);
     await tester.pumpAndSettle();
     expect(find.byType(TenturaConfirmDialog), findsOneWidget);
 
@@ -274,7 +273,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await _tapInviteBar(tester);
+    await _tapInviteRow(tester);
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Publish without sending'));
@@ -309,7 +308,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await _tapInviteBar(tester);
+    await _tapInviteRow(tester);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Publish without sending'));
     await tester.pumpAndSettle();
@@ -343,7 +342,7 @@ void main() {
 
     expect(find.text(l10nRu.forwardInviteNewPerson), findsOneWidget);
 
-    await _tapInviteBar(tester);
+    await _tapInviteRow(tester);
     await tester.pumpAndSettle();
 
     expect(
@@ -399,7 +398,7 @@ void main() {
           );
           await tester.pumpAndSettle();
 
-          await _tapInviteBar(tester);
+          await _tapInviteRow(tester);
           await tester.pumpAndSettle();
           await tester.tap(find.text('Publish without sending'));
           await tester.pump();

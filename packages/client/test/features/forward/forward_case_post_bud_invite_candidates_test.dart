@@ -241,7 +241,7 @@ void main() {
       },
     );
 
-    test('carries no lineage or band and pre-ticks the invitable members the '
+    test('carries no lineage and pre-ticks the invitable members the '
         'server preticked', () async {
       final h = await _harness();
 
@@ -250,7 +250,6 @@ void main() {
       );
 
       expect(load.lineageSuggestions, isEmpty);
-      expect(load.band, isEmpty);
       // X is preticked by the server but cannot be invited: dropped with its row.
       expect(load.autoSelectIds, {'A', 'C'});
     });

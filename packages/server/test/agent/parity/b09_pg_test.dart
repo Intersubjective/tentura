@@ -25,6 +25,7 @@ import '../../../tool/mcp_conformance/probe.dart';
 import '../grants/agent_grants_pg_fixture.dart';
 import '../mcp/mcp_people_read_pg_fixture.dart';
 import '../mcp/mcp_pg_fixture.dart';
+import '../mcp/mcp_tool_error_fixture.dart';
 import '../people/mcp_field_arrange_pg_test.dart' as field_arrange;
 import '../people/mcp_field_pin_pg_test.dart' as field_pin;
 import '../people/mcp_tags_apply_pg_test.dart' as tags_apply;
@@ -137,12 +138,9 @@ VALUES (@owner, @user, 1), (@user, @owner, 1)
         final response = await mcp(tool, arguments);
         final result = requireResult(response);
         expect(result['isError'], isTrue, reason: response.body);
-        expect(
-          result['structuredContent'],
-          containsPair('code', code ?? isA<String>()),
-          reason: response.body,
-        );
-        return result['structuredContent']! as JsonObject;
+        final details = toolErrorDetails(result);
+        expect(details, containsPair('code', code ?? isA<String>()));
+        return details;
       }
 
       JsonObject member(String id, {String op = 'add'}) => {

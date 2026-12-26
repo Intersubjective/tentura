@@ -1,5 +1,5 @@
 /// A user's stored trust preferences (m0216). Only "quiet automatically",
-/// stored under its noisy-wall names; it affects no trust weight (m0425).
+/// stored under its noisy-wall names; it affects no trust weight (m0426).
 abstract interface class TrustPreferencePort {
   /// The saved choice of [userId]; off when they never saved one.
   Future<bool> noisyWallEnabled(String userId);

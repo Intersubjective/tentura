@@ -43,6 +43,7 @@ import 'platform/text_input_focus.dart';
 import 'router/root_router.dart';
 import 'debug_error_overlay.dart';
 import 'tentura_widgets_binding.dart';
+import 'package:tentura/features/notification/ui/widget/notification_offer_host.dart';
 
 class App extends StatelessWidget {
   /// Integration builds run with reduced motion; a test of an animation turns
@@ -290,7 +291,12 @@ class App extends StatelessWidget {
                 ),
               );
               // Keyboard focus ring over every route, dialogs included (#499).
-              final focused = TenturaFocusRing(child: content);
+              final focused = TenturaFocusRing(
+                child: NotificationOfferHost(
+                  navigatorKey: router.navigatorKey,
+                  child: content,
+                ),
+              );
               if (!kQaIntegrationTestMode) {
                 return focused;
               }

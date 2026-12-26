@@ -25,6 +25,7 @@ import '../mcp/mcp_confirmation_pg_fixture.dart';
 import '../mcp/mcp_knowledge_pg_fixture.dart';
 import '../mcp/mcp_people_read_pg_fixture.dart';
 import '../mcp/mcp_pg_fixture.dart';
+import '../mcp/mcp_tool_error_fixture.dart';
 import 'mcp_request_closure_pg_fixture.dart';
 import 'mcp_request_pg_fixture.dart';
 
@@ -266,9 +267,9 @@ final class Lifecycle {
       caller: caller,
       key: key,
     );
-    if (jsonDecode(first.body) case {
-      'result': {'structuredContent': {'code': 'confirmation_required'}},
-    }) {
+    if (asksConfirmation(
+      (jsonDecode(first.body) as JsonObject)['result'] as JsonObject?,
+    )) {
       expect(
         destructive,
         contains(tool),

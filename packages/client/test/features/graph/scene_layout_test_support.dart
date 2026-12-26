@@ -36,6 +36,7 @@ GraphLayoutRequest sceneLayoutRequest({
       ),
   };
   return GraphLayoutRequest(
+    // ignore: invalid_use_of_internal_member
     ticket: mintGraphLayoutTicket(
       owner: _testLayoutTicketOwner,
       topologyRevision: 1,
@@ -55,6 +56,7 @@ SceneLayout sceneLayoutFromPositions(
   Map<GraphNodeId, ScenePoint> positions,
 ) =>
     SceneLayout(
+      // ignore: invalid_use_of_internal_member
       ticket: mintGraphLayoutTicket(
         owner: _testLayoutTicketOwner,
         topologyRevision: 1,

@@ -288,9 +288,10 @@ void main() {
 
     await _pumpMyWork(tester, cubit: cubit, homeAttention: homeAttention);
 
-    expect(sectionHeaderCountBadge('NEEDS YOU', '1'), findsOneWidget);
-    expect(sectionHeaderCountBadge('NEEDS YOU', '3'), findsNothing);
-    expect(find.textContaining('IN PROGRESS'), findsOneWidget);
+    final l10n = L10nEn();
+    expect(sectionHeaderCountBadge(l10n.myWorkSectionNeedsYou, '1'), findsOneWidget);
+    expect(sectionHeaderCountBadge(l10n.myWorkSectionNeedsYou, '3'), findsNothing);
+    expect(find.textContaining(l10n.myWorkSectionInProgress), findsOneWidget);
     unawaited(cubit.close());
     unawaited(homeAttention.close());
     unawaited(boot.accounts.close());
@@ -326,8 +327,9 @@ void main() {
 
     await _pumpMyWork(tester, cubit: cubit, homeAttention: homeAttention);
 
-    expect(find.textContaining('NEEDS YOU'), findsNothing);
-    expect(find.textContaining('IN PROGRESS'), findsOneWidget);
+    final l10n = L10nEn();
+    expect(find.textContaining(l10n.myWorkSectionNeedsYou), findsNothing);
+    expect(find.textContaining(l10n.myWorkSectionInProgress), findsOneWidget);
 
     unawaited(cubit.close());
     unawaited(homeAttention.close());
@@ -372,7 +374,7 @@ void main() {
       final tt = tester.element(panel).tt;
       expectCountBadge(
         tester,
-        badge: sectionHeaderCountBadge('IN PROGRESS', '1'),
+        badge: sectionHeaderCountBadge(L10nEn().myWorkSectionInProgress, '1'),
         count: '1',
         background: tt.neutralCounter,
         foreground: tt.onNeutralCounter,
@@ -440,7 +442,10 @@ void main() {
 
     final l10n = L10nEn();
     // The positive first: this screen really did render.
-    expect(sectionHeaderCountBadge('NEEDS YOU', '1'), findsOneWidget);
+    expect(
+      sectionHeaderCountBadge(L10nEn().myWorkSectionNeedsYou, '1'),
+      findsOneWidget,
+    );
     expect(find.text(l10n.myWorkCaughtUp), findsNothing);
 
     unawaited(cubit.close());

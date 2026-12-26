@@ -28,6 +28,7 @@ import '../client/agent_client_pg_fixture.dart';
 import 'mcp_parity_fixture.dart' show legacySchemaSnapshot;
 import 'mcp_people_read_pg_fixture.dart';
 import 'mcp_pg_fixture.dart';
+import 'mcp_tool_error_fixture.dart';
 import 'mcp_transport_fixture.dart';
 
 // Authorized media over HTTP MCP against real PostgreSQL, through the app's
@@ -1768,10 +1769,9 @@ Object? _refusalShape(http.Response response) {
   }
   final result = requireResult(response);
   expect(result['isError'], isTrue, reason: response.body);
-  final refusal = result['structuredContent'];
-  expect(refusal, isA<JsonObject>(), reason: response.body);
+  final refusal = toolErrorDetails(result);
   expect(
-    (refusal! as JsonObject)['code'],
+    refusal['code'],
     allOf(isA<String>(), isNotEmpty),
     reason: response.body,
   );

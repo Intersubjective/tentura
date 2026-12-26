@@ -56,7 +56,7 @@ const _kCompact = Size(390, 844);
 const _kRegular = Size(720, 900);
 const _kExpanded = Size(1280, 900);
 
-class _MockRouteData extends Mock implements RouteData {
+class _MockRouteData extends Mock implements RouteData<dynamic> {
   _MockRouteData(this.name);
 
   @override
@@ -69,7 +69,7 @@ class _HarnessRouter extends Mock implements RootStackRouter {
   PageRouteInfo? lastPush;
   final List<String> replacedPaths = [];
   @override
-  RouteData? currentChild;
+  RouteData<dynamic>? currentChild;
 
   @override
   Future<T?> push<T extends Object?>(

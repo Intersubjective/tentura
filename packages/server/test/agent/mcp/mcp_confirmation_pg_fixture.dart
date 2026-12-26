@@ -13,6 +13,7 @@ import '../../../tool/mcp_conformance/probe.dart';
 import '../../support/disposable_pg_target.dart';
 import '../authorize/oauth_authorize_pg_fixture.dart';
 import '../token/oauth_token_pg_fixture.dart';
+import 'mcp_tool_error_fixture.dart';
 import 'mcp_transport_fixture.dart';
 
 const legacyMcp = '2025-11-25';
@@ -360,13 +361,11 @@ String expectConfirmationRequired(
   String rpcId = 'mcp-probe',
 }) {
   final result = confirmationResult(response, rpcId: rpcId);
-  expect(
-    result['structuredContent'],
-    containsPair('code', 'confirmation_required'),
-  );
+  expect(result['isError'], isTrue, reason: response.body);
+  final details = toolErrorDetails(result);
+  expect(details, containsPair('code', 'confirmation_required'));
   expect(result, isNot(contains('inputRequests')));
   expect(response.body, isNot(contains('elicitation/create')));
-  final details = requireJsonMap(result['structuredContent']);
   expect(details['summary'], humanSummary);
   expect(
     details['operation_id'],
@@ -375,13 +374,21 @@ String expectConfirmationRequired(
   return details['operation_id']! as String;
 }
 
-void expectConfirmationRefused(
+/// Checks that a call sent with `confirm` changed nothing and returns the
+/// error's fields. The code depends on what is wrong: nothing is pending, or
+/// the confirmed call differs from the pending one.
+Map<String, Object?> expectConfirmationRefused(
   http.Response response, {
   String rpcId = 'mcp-probe',
 }) {
   final result = confirmationResult(response, rpcId: rpcId);
-  expect(result['isError'], isTrue, reason: 'Expected a tool-call error');
-  expect(result['structuredContent'], isNot(equals(performed)));
+  final details = toolErrorDetails(result);
+  expect(
+    details['code'],
+    isIn(['confirmation_refused', 'operation_id_reused']),
+    reason: response.body,
+  );
+  return details;
 }
 
 void expectEffectResult(http.Response response, {String rpcId = 'mcp-probe'}) {

@@ -137,7 +137,6 @@ Future<ForwardCubit> _pump(
     ForwardState(
       beaconId: 'B1',
       beacon: Beacon.empty.copyWith(id: 'B1', title: 'T', needs: {'tools'}),
-      activeFilter: ForwardFilter.all,
       candidates:
           candidates ??
           [
@@ -209,7 +208,7 @@ void main() {
   });
 
   testWidgets(
-    'a cold forward picker offers own tags and selects their members',
+    'a cold forward picker offers own tags and narrows by them',
     (tester) async {
       final cubit = await _pump(tester, embedded: false);
       expect(find.byKey(_chip('Tn')), findsOneWidget);
@@ -217,7 +216,9 @@ void main() {
       expect(repository.membershipsCalls, 1);
       await tester.tap(find.byKey(_chip('Tn')));
       await tester.pumpAndSettle();
-      expect(cubit.state.selectedIds, {'alex'});
+      expect(cubit.state.tagFilter, {
+        'Tn': {'alex', 'blocked', 'sent'},
+      });
     },
   );
   testWidgets(
@@ -258,7 +259,9 @@ void main() {
       expect(find.byKey(_chip('Tr')), findsOneWidget);
       await tester.tap(find.byKey(_chip('Tr')));
       await tester.pumpAndSettle();
-      expect(cubit.state.selectedIds, {'lena'});
+      expect(cubit.state.tagFilter, {
+        'Tr': {'lena'},
+      });
     },
   );
 }

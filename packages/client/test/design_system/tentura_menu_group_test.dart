@@ -144,7 +144,10 @@ void main() {
     // Navigation rows say they open a page; one divider between two rows.
     expect(find.byIcon(Icons.chevron_right), findsNWidgets(2));
     expect(find.byType(Divider), findsOneWidget);
-    expect(find.text('ACCOUNT'), findsOneWidget);
+    expect(find.text('Account'), findsOneWidget);
+    final heading = tester.getTopLeft(find.text('Account'));
+    final card = tester.getTopLeft(find.byType(Card));
+    expect(heading.dx, closeTo(card.dx, .5));
   });
 
   testWidgets('destructive rows are error-coloured and show no chevron', (

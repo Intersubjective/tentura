@@ -8,6 +8,7 @@ import 'package:tentura_server/utils/id.dart';
 import '../../../tool/mcp_conformance/probe.dart';
 import '../mcp/mcp_confirmation_pg_fixture.dart';
 import '../mcp/mcp_people_read_pg_fixture.dart';
+import '../mcp/mcp_tool_error_fixture.dart';
 import 'mcp_request_pg_fixture.dart';
 
 const requestDraftTool = 'tentura_request_draft';
@@ -163,7 +164,7 @@ Object? refusalOf(http.Response response) {
   }
   final result = requireResult(response);
   expect(result['isError'], isTrue, reason: response.body);
-  return {'refusal': result['structuredContent']};
+  return {'refusal': toolErrorDetails(result)};
 }
 
 /// Every key named [key] anywhere in [value], however deeply nested.
@@ -218,11 +219,7 @@ Object? refusalCodeOf(http.Response response) {
   }
   final result = requireResult(response);
   expect(result['isError'], isTrue, reason: response.body);
-  final content = result['structuredContent'];
-  return {
-    'isError': true,
-    'code': content is Map<String, Object?> ? content['code'] : null,
-  };
+  return {'isError': true, 'code': toolErrorDetails(result)['code']};
 }
 
 /// [reader] is refused [id] through `tentura_request_get` exactly as for a

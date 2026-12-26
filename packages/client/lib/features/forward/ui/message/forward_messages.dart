@@ -207,6 +207,20 @@ final class ForwardNotDeliveredMessage extends LocalizableMessage {
   }
 }
 
+/// Some people without an account got no link; they stay picked for a retry.
+final class ForwardLinksFailedMessage extends LocalizableMessage {
+  const ForwardLinksFailedMessage(this.names);
+
+  final List<String> names;
+
+  @override
+  String get toEn => 'No link for ${names.join(', ')}. Try again.';
+
+  @override
+  String get toRu =>
+      'Не удалось получить ссылку: ${names.join(', ')}. Попробуйте ещё раз.';
+}
+
 /// Standalone forward success: ego home is Inbox Watching (not author, no help offer).
 final class ForwardLocationMessage extends LocalizableActionMessage {
   const ForwardLocationMessage({

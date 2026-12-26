@@ -151,9 +151,7 @@ void main() {
     addTearDown(cubit.close);
     await _pumpRuPhone(tester, cubit: cubit);
 
-    expect(find.text('OTHERS YOU CAN REACH'), findsNothing);
-    expect(find.textContaining('Last seen'), findsNothing);
-
+    final l10n = lookupL10n(const Locale('ru'));
     final directY = tester
         .getTopLeft(find.byKey(ForwardRecipientPicker.directSectionKey))
         .dy;
@@ -162,8 +160,8 @@ void main() {
         .dy;
     expect(directY, lessThan(throughY));
 
-    expect(find.text('ВАШИ СВЯЗИ'), findsOneWidget);
-    expect(find.text('ЧЕРЕЗ ВАШИ СВЯЗИ'), findsOneWidget);
+    expect(find.text(l10n.forwardSectionDirectContacts), findsOneWidget);
+    expect(find.text(l10n.forwardSectionThroughConnections), findsOneWidget);
     expect(find.text('Kesi'), findsNothing);
     expect(
       find.byKey(ForwardRecipientPicker.widerSectionKey),
@@ -190,13 +188,15 @@ void main() {
       tester,
       find.byKey(ForwardRecipientPicker.widerSectionKey),
     );
-    expect(find.text('ШИРОКАЯ СЕТЬ'), findsOneWidget);
+    expect(find.text(l10n.forwardSectionWiderNetwork), findsOneWidget);
     await _scrollPickerUntilVisible(tester, find.text('Kesi'));
     expect(find.text('Kesi'), findsOneWidget);
-    expect(find.text('Дальняя связь'), findsOneWidget);
+    expect(find.text(l10n.forwardReachDistantConnection), findsNothing);
   });
 
-  testWidgets('via row shows vouch copy and mini-avatars', (tester) async {
+  testWidgets('via row names who vouched, without their avatars', (
+    tester,
+  ) async {
     final cubit = _pickerCubit([
       _candidate(
         id: 'via-two',
@@ -211,7 +211,7 @@ void main() {
     await _pumpRuPhone(tester, cubit: cubit);
 
     expect(find.text('За них поручились Alice и Bob'), findsOneWidget);
-    expect(find.byType(TenturaAvatarStack), findsOneWidget);
+    expect(find.byType(TenturaAvatarStack), findsNothing);
   });
 
   testWidgets('via_count 5 shows one name and others count', (tester) async {
@@ -248,7 +248,7 @@ void main() {
     expect(find.text('С вами в «Moving boxes»'), findsOneWidget);
   });
 
-  testWidgets('wider row shows distant connection copy', (tester) async {
+  testWidgets('a wider row has no caption of its own', (tester) async {
     final cubit = _pickerCubit([
       _candidate(
         id: 'wide',
@@ -259,7 +259,13 @@ void main() {
     addTearDown(cubit.close);
     await _pumpRuPhone(tester, cubit: cubit);
 
-    expect(find.text('Дальняя связь'), findsOneWidget);
+    expect(find.text('Kesi'), findsOneWidget);
+    expect(
+      find.text(
+        lookupL10n(const Locale('ru')).forwardReachDistantConnection,
+      ),
+      findsNothing,
+    );
   });
 
   testWidgets('through section sorts by viaCount before score', (tester) async {
@@ -286,7 +292,7 @@ void main() {
     expect(highViaY, lessThan(lowViaY));
   });
 
-  testWidgets('already involved scope has no section headers', (tester) async {
+  testWidgets('the chain has no section headers', (tester) async {
     final cubit =
         ForwardCubit(
           beaconId: 'draft-1',
@@ -297,7 +303,7 @@ void main() {
           ForwardState(
             beaconId: 'draft-1',
             beacon: Beacon.empty.copyWith(id: 'draft-1', title: 'Draft'),
-            activeFilter: ForwardFilter.alreadyInvolved,
+            showsChain: true,
             candidates: [
               _candidate(
                 id: 'via',

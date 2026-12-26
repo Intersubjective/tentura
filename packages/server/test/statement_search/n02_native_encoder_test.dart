@@ -7,6 +7,7 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
+import '../support/derived_queries.dart';
 import 'statement_contract_fixture.dart';
 
 const _crate = 'native/statement_encoder';
@@ -65,7 +66,12 @@ final _unit = _run(['cargo', 'test', ..._locked]);
 
 // Run the actual Rust tests independently of the shell command. An exact
 // filter also gives each test its own process (including the VmHWM probe).
-ProcessResult _mounted(String target, String name, {String? observed}) {
+ProcessResult _mounted(
+  String target,
+  String name, {
+  String? observed,
+  Map<String, String> env = const {},
+}) {
   final result = _run(
     [
       'cargo',
@@ -82,7 +88,7 @@ ProcessResult _mounted(String target, String name, {String? observed}) {
       '--show-output',
     ],
     bundle: _bundle,
-    env: {'TENTURA_OBSERVED_JSON': ?observed},
+    env: {'TENTURA_OBSERVED_JSON': ?observed, ...env},
   );
   _passed(result, name);
   return result;
@@ -484,6 +490,41 @@ void _scriptRunsMountedTests() {
   );
 }
 
+/// Texts far beyond the limit: ordinary words in each language, and signs that
+/// take many more tokens for their length.
+const _longTexts = {
+  'Dutch': 'Wij zoeken iemand die onze oude houten schuur kan repareren',
+  'English': 'We are looking for someone who can repair our old wooden shed',
+  'Russian': 'Мы ищем человека, который починит наш старый деревянный сарай',
+  'digits and signs': '7 🚲 #4 § 91 ⚙️ 3/8 ± 0,25 ✂️ 6',
+};
+
+Future<void> _derivedQueriesFit() async {
+  final requests = [
+    for (final text in _longTexts.values)
+      {
+        'title': text,
+        'description': List.filled(
+          2048 ~/ (text.length + 1),
+          text,
+        ).join(' '),
+      },
+  ];
+  final queries = await derivedQueries(requests);
+  for (final (i, query) in queries.indexed) {
+    final {'title': title, 'description': description} = requests[i];
+    expect('$title $description', startsWith('$query '));
+    expect(query, isNotEmpty);
+  }
+  final file = File('${_scratch().path}/queries.json')
+    ..writeAsStringSync(jsonEncode(queries));
+  _mounted(
+    'derived_queries',
+    'derived_queries_fit_the_token_limit_with_the_prompt_and_special_tokens',
+    env: {'TEST_DERIVED_QUERIES': file.path},
+  );
+}
+
 void main() {
   group('Locked library without a mounted model', () {
     for (final name in [
@@ -505,6 +546,10 @@ void main() {
         _mounted(target, name);
       });
     }
+    test(
+      'the search text of a long Request fits the token limit in every language',
+      _derivedQueriesFit,
+    );
     test(
       'compares observed queries, passages and means for all languages and checks the native peak',
       () {

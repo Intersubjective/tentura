@@ -63,6 +63,27 @@ void main() {
     },
   );
 
+  test('the choice to enable push is stored before the system is asked', () {
+    fakeAsync((clock) {
+      FcmCubit.debugAsksOnLoad = false;
+      addTearDown(() => FcmCubit.debugAsksOnLoad = null);
+      final settings = FakeSettings(appId: 'app-1');
+      final local = _ConsentReadingLocal(settings)..token = 'token';
+      final remote = FakeFcmRemote();
+      final cubit = FcmCubit(
+        FcmCase(local, remote, settings),
+        buildTestAuthCase(_SignedInAuthLocal(), EmptyAuthRemote()),
+      );
+      addTearDown(cubit.close);
+      clock.flushMicrotasks();
+
+      unawaited(cubit.requestPermissionFromUser());
+      clock.flushMicrotasks();
+
+      expect(remote.registerCalls, 1);
+    });
+  });
+
   test('an existing system grant cannot enroll a device without in-app push consent', () {
     fakeAsync((clock) {
       FcmCubit.debugAsksOnLoad = false;
@@ -399,4 +420,17 @@ class _ChangingAccountAuthLocal extends EmptyAuthLocal {
 
   @override
   Stream<String> currentAccountChanges() => changes;
+}
+
+/// Like the Firebase service: it cannot authorize until push is enabled.
+class _ConsentReadingLocal extends FakeFcmLocal {
+  _ConsentReadingLocal(this.settings);
+
+  final FakeSettings settings;
+
+  @override
+  Future<NotificationPermissions> requestPermission() async =>
+      NotificationPermissions(
+        authorized: await settings.getPushNotificationsEnabled(),
+      );
 }

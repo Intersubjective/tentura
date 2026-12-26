@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/design_system/tentura_window_class.dart';
 
 /// Scope for [AccordionExpansionTile] siblings inside [AccordionExpansionGroup].
@@ -206,11 +207,19 @@ class _AccordionExpansionTileState extends State<AccordionExpansionTile> {
     final trailing = _buildTrailing(theme);
 
     final ShapeBorder? unframed = widget.framed ? null : const Border();
+    // Theme uses pill radius on expansion tiles; tall expanded sections on
+    // narrow widths clip header copy (#1674).
+    final framedShape = widget.framed
+        ? RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(context.tt.cardRadius),
+            side: BorderSide(color: context.tt.divider),
+          )
+        : null;
 
     if (!accordionMode) {
       return ExpansionTile(
-        shape: unframed,
-        collapsedShape: unframed,
+        shape: framedShape ?? unframed,
+        collapsedShape: framedShape ?? unframed,
         tilePadding: widget.framed ? null : EdgeInsets.zero,
         leading: widget.leading,
         initiallyExpanded: widget.initiallyExpanded,
@@ -225,8 +234,8 @@ class _AccordionExpansionTileState extends State<AccordionExpansionTile> {
     final expanded = scope!.expandedId == widget.id;
     return ExpansionTile(
       key: ValueKey('${widget.id}-$expanded'),
-      shape: unframed,
-      collapsedShape: unframed,
+      shape: framedShape ?? unframed,
+      collapsedShape: framedShape ?? unframed,
       tilePadding: widget.framed ? null : EdgeInsets.zero,
       leading: widget.leading,
       initiallyExpanded: expanded,

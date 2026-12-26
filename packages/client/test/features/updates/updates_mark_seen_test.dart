@@ -19,6 +19,7 @@ import '../../support/attention_case_factory.dart';
 import '../block/support/controllable_block_case.dart';
 import '../../support/fake_app_navigator.dart';
 import '../../support/noop_attention_actor_profiles.dart';
+import '../../support/popup_menu_geometry.dart';
 import '../../support/test_realtime_sync.dart';
 import 'support/mark_seen_server_fake.dart';
 import 'support/noop_invite_setup_port.dart';
@@ -156,7 +157,7 @@ void main() {
       final l10n = L10n.of(tester.element(find.byType(UpdatesFeedPane)))!;
       final overflow = find.descendant(
         of: row,
-        matching: find.byType(PopupMenuButton<void>),
+        matching: overflowMenuButton,
       );
       expect(overflow, findsOneWidget);
       await tester.tap(overflow);

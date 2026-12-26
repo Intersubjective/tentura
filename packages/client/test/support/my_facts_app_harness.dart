@@ -27,6 +27,7 @@ import 'package:tentura/features/beacon_threads/data/repository/beacon_fact_card
 import 'package:tentura/features/home/ui/bloc/post_join_navigation_cubit.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/features/profile/ui/screen/profile_screen.dart';
+import 'package:tentura/features/profile_view/domain/use_case/profile_statements_case.dart';
 import 'package:tentura/features/settings/ui/bloc/settings_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect_bus.dart';
@@ -37,6 +38,7 @@ import 'package:tentura/ui/navigation/app_navigator.dart';
 
 import '../features/beacon_threads/fact_origin_test_support.dart';
 import '../features/profile/ui/own_profile_screen_fixture.dart';
+import 'no_profile_statements.dart';
 
 export '../features/beacon_threads/fact_origin_test_support.dart'
     show pumpRealAsync, registerFactRepository, routerLocation;
@@ -306,6 +308,7 @@ Future<RootRouter> pumpOwnProfileApp(
     _register<Logger>(Logger('MyFacts'));
   }
   final viewer = registerOwnProfile();
+  _register<ProfileStatementsCase>(noProfileStatements());
 
   final homePage = HomeRoute.page;
   final beaconPage = BeaconViewRoute.page;

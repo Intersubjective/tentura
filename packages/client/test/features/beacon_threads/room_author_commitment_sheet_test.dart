@@ -100,6 +100,9 @@ void main() {
     required List<BeaconParticipant> participants,
     RoomMessage? message,
     Profile myProfile = _me,
+    Size size = _logicalSize,
+    Locale locale = const Locale('en'),
+    void Function(RoomMessage message)? onActionsPressed,
   }) async {
     await tester.pumpWidget(
       MultiBlocProvider(
@@ -110,21 +113,22 @@ void main() {
         ],
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
-          locale: const Locale('en'),
+          locale: locale,
           theme: TenturaTheme.light(),
           localizationsDelegates: L10n.localizationsDelegates,
           supportedLocales: L10n.supportedLocales,
           home: MediaQuery(
-            data: const MediaQueryData(size: _logicalSize),
+            data: MediaQueryData(size: size),
             child: TenturaResponsiveScope(
               child: Scaffold(
                 body: SizedBox(
-                  width: _logicalSize.width,
+                  width: size.width,
                   child: RoomMessageTile(
                     message: message ?? _otherMessage(),
                     myProfile: myProfile,
                     participants: participants,
                     onToggleReaction: (_, _) async {},
+                    onActionsPressed: onActionsPressed,
                   ),
                 ),
               ),
@@ -261,4 +265,56 @@ void main() {
     expect(find.text('No role yet'), findsNothing);
     expect(find.byType(TenturaCapabilityGlyph), findsNothing);
   });
+
+  // One dp inside the middle of each side of a 48x48 box centred on the
+  // painted avatar.
+  const inset = kMinInteractiveDimension / 2 - 1;
+  for (final (side, fromCentre) in const [
+    ('left', Offset(-inset, 0)),
+    ('right', Offset(inset, 0)),
+    ('top', Offset(0, -inset)),
+    ('bottom', Offset(0, inset)),
+  ]) {
+    testWidgets(
+      'RU phone: a tap at the $side edge of the 48 dp box around the author '
+      'avatar opens only the profile',
+      (tester) async {
+        const phone = Size(375, 667);
+        await tester.binding.setSurfaceSize(phone);
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        final actions = <RoomMessage>[];
+        await pumpTile(
+          tester,
+          size: phone,
+          locale: const Locale('ru'),
+          onActionsPressed: actions.add,
+          participants: [
+            _participant(
+              helpType: '["transport"]',
+              roleLabel: 'Водитель',
+              offerNote: 'I can store the parts.',
+            ),
+          ],
+        );
+        expect(find.text('Водитель'), findsOneWidget);
+        final face = find.descendant(
+          of: find.byType(PresenceAvatar),
+          matching: find.byType(ClipOval),
+        );
+        expect(tester.getSize(face), const Size.square(40));
+
+        await tester.tapAt(tester.getCenter(face) + fromCentre);
+        // Past the bubble's double-tap window.
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.pumpAndSettle();
+
+        expect(effects.emitted.whereType<NavigatePush>().map((e) => e.path), [
+          '/profile/view/other',
+        ]);
+        expect(actions, isEmpty, reason: 'no message actions');
+        expect(find.byType(TenturaSheetHeader), findsNothing);
+        expect(find.text('I can store the parts.'), findsNothing);
+      },
+    );
+  }
 }

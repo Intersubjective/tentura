@@ -367,7 +367,7 @@ void main() {
         );
         _expectCopyOnScreen(
           tester,
-          find.textContaining(L10nRu().myWorkSectionInProgress.toUpperCase()),
+          find.textContaining(L10nRu().myWorkSectionInProgress),
           'section header',
         );
         await _scrollToEnd(tester);

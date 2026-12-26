@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
-import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/features/forward/domain/entity/forward_candidate.dart';
 import 'package:tentura/features/forward/domain/forward_target_profile.dart';
 
@@ -18,15 +17,10 @@ class ForwardRecipientPickerEntry extends StatelessWidget {
   const ForwardRecipientPickerEntry({
     required this.candidate,
     required this.host,
-    required this.beacon,
     required this.profile,
-    required this.viewerIsAuthor,
     required this.expandedPersonalNoteRecipientId,
     required this.onToggle,
     required this.onOpenDetails,
-    required this.onEditReasons,
-    required this.onEditForward,
-    required this.onCancelForward,
     required this.onOpenPersonalNote,
     required this.onPersonalNoteCollapsed,
     required this.recipientNoteController,
@@ -39,15 +33,10 @@ class ForwardRecipientPickerEntry extends StatelessWidget {
 
   final ForwardCandidate candidate;
   final ForwardRecipientRowHost host;
-  final Beacon? beacon;
   final ForwardTargetProfile profile;
-  final bool viewerIsAuthor;
   final ValueNotifier<String?> expandedPersonalNoteRecipientId;
   final VoidCallback onToggle;
   final VoidCallback? onOpenDetails;
-  final VoidCallback? onEditReasons;
-  final VoidCallback? onEditForward;
-  final VoidCallback? onCancelForward;
   final VoidCallback? onOpenPersonalNote;
   final VoidCallback onPersonalNoteCollapsed;
   final TextEditingController? recipientNoteController;
@@ -63,16 +52,12 @@ class ForwardRecipientPickerEntry extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final id = candidate.id;
-    final showsNotes = profile.showsPersonalNotes;
+    final showsNotes = profile.showsNotesOnRows;
 
     return BlocSelector<ForwardCubit, ForwardState, _ForwardPickerRowView>(
       selector: (state) => _ForwardPickerRowView(
         isSelected: state.selectedIds.contains(id),
-        reasonSlugs: profile.showsReasons
-            ? state.recipientReasons[id] ?? const []
-            : const [],
         personalNotePreview: state.perRecipientNotes[id],
-        connectionContextQuery: state.context,
       ),
       builder: (context, view) {
         onBuild?.call();
@@ -80,23 +65,15 @@ class ForwardRecipientPickerEntry extends StatelessWidget {
             ForwardRecipientRow(
               host: host,
               isPost: profile == ForwardTargetProfile.post,
-              viewerIsAuthor: viewerIsAuthor,
               candidate: candidate,
-              requiredCapabilitySlugs: beacon?.needs ?? const {},
               isSelected: view.isSelected,
               onToggle: onToggle,
               onOpenDetails: onOpenDetails,
-              reasonSlugs: view.reasonSlugs,
-              onEditReasons: onEditReasons,
-              onEditForward: onEditForward,
-              onCancelForward: onCancelForward,
-              showsPersonalNoteSlot: showsNotes,
               personalNotePreview: view.personalNotePreview,
               isPersonalNoteExpanded: isPersonalNoteExpanded,
               onOpenPersonalNote: showsNotes && view.isSelected
                   ? onOpenPersonalNote
                   : null,
-              connectionContextQuery: view.connectionContextQuery,
             );
 
         if (!showsNotes || !view.isSelected) {
@@ -144,38 +121,19 @@ class ForwardRecipientPickerEntry extends StatelessWidget {
 class _ForwardPickerRowView {
   const _ForwardPickerRowView({
     required this.isSelected,
-    required this.reasonSlugs,
     required this.personalNotePreview,
-    required this.connectionContextQuery,
   });
 
   final bool isSelected;
-  final List<String> reasonSlugs;
   final String? personalNotePreview;
-  final String connectionContextQuery;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is _ForwardPickerRowView &&
           isSelected == other.isSelected &&
-          _listEq(reasonSlugs, other.reasonSlugs) &&
-          personalNotePreview == other.personalNotePreview &&
-          connectionContextQuery == other.connectionContextQuery;
+          personalNotePreview == other.personalNotePreview;
 
   @override
-  int get hashCode => Object.hash(
-    isSelected,
-    Object.hashAll(reasonSlugs),
-    personalNotePreview,
-    connectionContextQuery,
-  );
-
-  static bool _listEq(List<String> a, List<String> b) {
-    if (a.length != b.length) return false;
-    for (var i = 0; i < a.length; i++) {
-      if (a[i] != b[i]) return false;
-    }
-    return true;
-  }
+  int get hashCode => Object.hash(isSelected, personalNotePreview);
 }

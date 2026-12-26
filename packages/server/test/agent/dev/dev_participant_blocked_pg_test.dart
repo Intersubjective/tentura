@@ -22,6 +22,7 @@ import 'package:tentura_server/domain/use_case/beacon_room_case.dart';
 import 'package:tentura_server/utils/id.dart';
 
 import '../../../tool/mcp_conformance/probe.dart';
+import '../mcp/mcp_tool_error_fixture.dart';
 import 'dev_login_test_support.dart' show requestDevLogin;
 import 'dev_mcp_pg_fixture.dart';
 import 'dev_puppet_pg_fixture.dart';
@@ -228,7 +229,7 @@ VALUES (@request, @author, 'Thread probe', @item)
       final response = await _block(router, actor, requested, target);
       expect(await _participantSnapshot(db), before);
       if (code == null) {
-        // notPuppet is a domain refusal, not an operator structuredContent
+        // notPuppet is a domain refusal, not an operator refusal
         // code. Compare both inputs with the existing dev operator tool's
         // public response for precisely the same ordinary account.
         final ordinary = key == 'ordinary-actor' ? actor : target;
@@ -258,7 +259,7 @@ VALUES (@request, @author, 'Thread probe', @item)
       } else {
         final result = requireResult(response);
         expect(result['isError'], isTrue, reason: response.body);
-        expect(result['structuredContent'], containsPair('code', code));
+        expect(toolErrorDetails(result), containsPair('code', code));
       }
     });
   }

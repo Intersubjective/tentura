@@ -94,7 +94,7 @@ void main() {
       final link = web.document.getElementById(
         'tentura-tab-attention-favicon',
       ) as web.HTMLLinkElement;
-      final pristine = link.dataset['staticHref'] ?? 'favicon.png';
+      final pristine = link.dataset['staticHref'];
 
       indicator.apply(
         (count: 1, label: '1'),

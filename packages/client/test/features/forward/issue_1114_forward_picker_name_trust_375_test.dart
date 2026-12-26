@@ -1,5 +1,5 @@
-// #1114: on iPhone SE width, direct forward rows keep the contact name and
-// «You trust them» readable (no crushed one-line ellipsis).
+// #1114: on iPhone SE width a direct contact's name stays readable. The section
+// says how the viewer knows them, so the row repeats nothing under the name.
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -85,13 +85,12 @@ void main() {
 
   for (final locale in const [Locale('en'), Locale('ru')]) {
     testWidgets(
-      '#1114 ${locale.languageCode} 375×667: name and trust line stay readable',
+      '#1114 ${locale.languageCode} 375×667: the name stays readable',
       (tester) async {
-        final l10n = lookupL10n(locale);
         await _pumpRow(tester, locale: locale, candidate: candidate);
 
         _expectSubstringVisible(tester, 'QA779');
-        _expectSubstringVisible(tester, l10n.forwardReachYouTrustThem);
+        expect(find.byType(ForwardRecipientCaptionText), findsNothing);
         expect(tester.takeException(), isNull);
       },
     );

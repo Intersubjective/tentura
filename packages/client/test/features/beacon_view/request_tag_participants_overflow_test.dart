@@ -51,19 +51,10 @@ void main() {
           expect(find.byType(body), findsOneWidget);
           expect(find.byType(BeaconOverflowMenu), findsOneWidget);
           await openRequestOverflow(tester);
-          final menuItems = find.byType(PopupMenuItem<String>);
+          expect(find.text(label), findsOneWidget);
           expect(
-            find.descendant(of: menuItems, matching: find.text(label)),
-            findsOneWidget,
-          );
-          expect(
-            find.descendant(
-              of: menuItems,
-              matching: find.text(
-                label == tagParticipantsEn
-                    ? tagParticipantsRu
-                    : tagParticipantsEn,
-              ),
+            find.text(
+              label == tagParticipantsEn ? tagParticipantsRu : tagParticipantsEn,
             ),
             findsNothing,
           );
@@ -83,15 +74,13 @@ void main() {
         peopleTagsEnabled: enabled,
       );
       await openRequestOverflow(tester);
-      final menuItems = find.byType(PopupMenuItem<String>);
-      expect(menuItems, findsWidgets);
       expect(
-        find.descendant(of: menuItems, matching: find.text(tagParticipantsEn)),
+        find.text(tagParticipantsEn),
         enabled ? findsOneWidget : findsNothing,
       );
       await tester.tapAt(const Offset(2, 450));
       await tester.pumpAndSettle();
-      expect(menuItems, findsNothing);
+      expect(find.text(tagParticipantsEn), findsNothing);
     }
   });
 
@@ -116,18 +105,13 @@ void main() {
       );
       await tester.pumpAndSettle();
       await openRequestOverflow(tester);
-      final menuItems = find.byType(PopupMenuItem<String>);
-      expect(menuItems, findsWidgets);
       for (final label in [
         tagParticipantsEn,
         tagParticipantsRu,
         'Tag from participants',
         'Тег из участников',
       ]) {
-        expect(
-          find.descendant(of: menuItems, matching: find.text(label)),
-          findsNothing,
-        );
+        expect(find.text(label), findsNothing);
       }
     });
   }

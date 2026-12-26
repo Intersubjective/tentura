@@ -50,17 +50,23 @@ import 'package:tentura/features/forward/ui/bloc/forward_cubit.dart';
 import 'package:tentura/features/forward/ui/widget/forward_recipient_picker.dart';
 import 'package:tentura/features/forward/ui/widget/forward_recipient_row.dart';
 import 'package:tentura/features/forward/ui/widget/per_recipient_note_input.dart';
+import 'package:tentura/features/forward_candidate_context/domain/entity/candidate_connection_context.dart';
+import 'package:tentura/features/forward_candidate_context/domain/port/forward_candidate_context_repository_port.dart';
+import 'package:tentura/features/forward_candidate_context/domain/use_case/load_forward_candidate_context_case.dart';
 import 'package:tentura/features/invitation/data/repository/invitation_repository.dart';
 import 'package:tentura/features/profile/data/repository/profile_repository.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
+import 'package:tentura/ui/widget/self_aware_profile_avatar.dart';
 
 import '../../domain/use_case/fake_beacon_hierarchy_ports.dart';
+import '../../support/min_interactive_hit.dart';
 import '../../support/notice_expectations.dart';
 import '../../support/phone_surface.dart';
 import '../../support/test_realtime_sync.dart';
+import '../../support/typography_expectations.dart';
 import '../../support/users_fetch_by_ids_wire.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import '../auth/auth_test_helpers.dart';
@@ -325,21 +331,25 @@ Future<_Pumped> _pumpInviteStep(
     }),
   );
 
-  GetIt.I.registerSingleton<ForwardCase>(
-    ForwardCase(
-      ForwardRepository(
-        remote,
-        _NoBeaconRepository(),
-        buildTestRealtimeSync().port,
+  GetIt.I
+    ..registerSingleton<LoadForwardCandidateContextCase>(
+      LoadForwardCandidateContextCase(_NoConnectionPath()),
+    )
+    ..registerSingleton<ForwardCase>(
+      ForwardCase(
+        ForwardRepository(
+          remote,
+          _NoBeaconRepository(),
+          buildTestRealtimeSync().port,
+        ),
+        authLocal,
+        _NoFactCards(),
+        ProfileRepository(remote),
+        contactsCase,
+        noopBlockCase(),
+        postBudPort: PostBudRepository(remote),
       ),
-      authLocal,
-      _NoFactCards(),
-      ProfileRepository(remote),
-      contactsCase,
-      noopBlockCase(),
-      postBudPort: PostBudRepository(remote),
-    ),
-  );
+    );
 
   final h = BudHarness(parent: budPost(authorId: postAuthor));
   final cubit = BeaconCreateCubit(
@@ -436,6 +446,17 @@ void _expectInviteStepIsThePicker() {
     _picker(),
     findsOneWidget,
     reason: 'the invite step hosts the shared Forward recipient picker',
+  );
+}
+
+/// No path between the viewer and the person beyond what the row knows.
+class _NoConnectionPath implements ForwardCandidateContextRepositoryPort {
+  @override
+  Future<CandidateConnectionContext> load({
+    required String candidateId,
+    required String context,
+  }) async => const CandidateConnectionContext(
+    status: CandidateConnectionContextStatus.unavailable,
   );
 }
 
@@ -652,6 +673,8 @@ List<String> _dartFilesMentioning(RegExp pattern, List<String> roots) => [
 ];
 
 void main() {
+  // Real glyph widths: whether a line is cut depends on them.
+  setUpAll(loadBundledBodyFont);
   setUp(() async => GetIt.I.reset());
   tearDown(() async => GetIt.I.reset());
 
@@ -984,7 +1007,93 @@ void main() {
     );
   }
 
+  testWidgets('667×375 RU: every member scrolls into full view', (
+    tester,
+  ) async {
+    const landscape = Size(667, 375);
+    // The view, not only the surface: MediaQuery must see the short window.
+    tester.view
+      ..physicalSize = landscape
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await _pumpInviteStep(
+      tester,
+      _Server(members: twelve, preticked: twelve.take(6).toSet()),
+      locale: const Locale('ru'),
+      surface: landscape,
+    );
+    _expectInviteStepIsThePicker();
+    final list = find
+        .descendant(
+          of: find.byType(ForwardRecipientPicker),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    final area = tester.getRect(find.byType(ForwardRecipientPicker));
+    for (var i = 1; i <= 12; i++) {
+      final row = _rowOf(_member(i));
+      await tester.scrollUntilVisible(row, 60, scrollable: list);
+      await tester.ensureVisible(row);
+      await _settle(tester);
+      expect(
+        tester.getRect(row).bottom,
+        lessThanOrEqualTo(area.bottom),
+        reason: _nameOf(_member(i)),
+      );
+      expect(row.hitTestable(), findsOneWidget, reason: _nameOf(_member(i)));
+    }
+    expect(_overflowExceptions(tester), isEmpty);
+  });
+
   group('Bud invite step copy on a 375×667 RU phone', () {
+    testWidgets('with six ticked, the first recipient avatar has a full 48 dp '
+        'hit and opens details from the top edge', (tester) async {
+      await _pumpInviteStep(
+        tester,
+        _Server(
+          members: twelve,
+          preticked: twelve.take(6).toSet(),
+        ),
+        locale: const Locale('ru'),
+        phone: true,
+      );
+      _expectInviteStepIsThePicker();
+      final firstId = _member(1);
+      final row = _rowOf(firstId);
+      expect(row, findsOneWidget);
+      final avatarSlot = find.descendant(
+        of: row,
+        matching: find.ancestor(
+          of: find.byType(SelfAwareAvatar),
+          matching: find.byWidgetPredicate(
+            (w) =>
+                w is SizedBox &&
+                w.width == kMinInteractiveDimension &&
+                w.height == kMinInteractiveDimension,
+          ),
+        ),
+      );
+      expectMinInteractiveHit(tester, avatarSlot);
+      final semanticsHandle = tester.ensureSemantics();
+      try {
+        expectMinSemanticsHit(tester, avatarSlot);
+      } finally {
+        semanticsHandle.dispose();
+      }
+      expect(find.byType(BottomSheet), findsNothing);
+      await tapNearTopEdge(tester, avatarSlot);
+      await _settle(tester);
+      expect(
+        find.descendant(
+          of: find.byType(BottomSheet),
+          matching: find.text(_nameOf(firstId)),
+        ),
+        findsWidgets,
+        reason: 'the details sheet names the first recipient',
+      );
+      expect(_overflowExceptions(tester), isEmpty);
+    });
+
     testWidgets('title, explanation, warning and close-post label render in '
         'full, the voucher is named, no overflow', (tester) async {
       final p = await _pumpInviteStep(
@@ -1050,9 +1159,19 @@ void main() {
           matching: find.text(reach, skipOffstage: false),
         ),
         findsOneWidget,
-        reason: 'the reach line names the voucher in full',
+        reason: 'the reach line names the voucher',
       );
-      _expectParagraphNotTruncated(tester, reach, within: _rowOf(_member(8)));
+      // The row keeps the reach to one line; the person card opened from the
+      // avatar shows it whole.
+      await tester.tap(
+        find.byKey(TestIds.key(TestIds.forwardRecipientDetails(_member(8)))),
+      );
+      await _settle(tester);
+      _expectParagraphNotTruncated(
+        tester,
+        reach,
+        within: find.byType(BottomSheet),
+      );
       expect(find.text(_ru.unknownPerson, skipOffstage: false), findsNothing);
       expect(_overflowExceptions(tester), isEmpty);
     });

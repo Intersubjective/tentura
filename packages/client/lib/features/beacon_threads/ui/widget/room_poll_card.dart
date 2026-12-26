@@ -169,10 +169,6 @@ class _RoomPollCardState extends State<RoomPollCard> {
     final score = _pendingRange.containsKey(v.id)
         ? _pendingRange[v.id]
         : _originalRating(v);
-    final l10n = L10n.of(context)!;
-    final captionStyle = theme.textTheme.labelMedium?.copyWith(
-      color: theme.colorScheme.onSurfaceVariant,
-    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -194,14 +190,6 @@ class _RoomPollCardState extends State<RoomPollCard> {
                   ),
                 ),
               ),
-            SizedBox(width: context.tt.iconTextGap),
-            Text(
-              score?.toString() ?? '—',
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: theme.colorScheme.primary,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
           ],
         ),
         RoomPollRatingBar.editable(
@@ -209,20 +197,6 @@ class _RoomPollCardState extends State<RoomPollCard> {
           variant: v.description,
           selected: score,
           onChanged: (value) => _editRating(v, value),
-        ),
-        Row(
-          children: [
-            Expanded(
-              child: Text(l10n.beaconRoomPollAgainst, style: captionStyle),
-            ),
-            Expanded(
-              child: Text(
-                l10n.beaconRoomPollStronglyFor,
-                style: captionStyle,
-                textAlign: TextAlign.end,
-              ),
-            ),
-          ],
         ),
       ],
     );
@@ -234,7 +208,7 @@ class _RoomPollCardState extends State<RoomPollCard> {
     final poll = widget.poll;
     if (poll.pollType == PollType.range) {
       return switch (v.avgScore) {
-        final average? => '${average.toStringAsFixed(1)}/$pollRatingMax',
+        final average? => average.toStringAsFixed(1),
         null => '—',
       };
     }
@@ -257,130 +231,6 @@ class _RoomPollCardState extends State<RoomPollCard> {
       if (inline) SizedBox(width: context.tt.tightGap * 2),
       Text('(${v.votesCount})', style: style),
     ];
-  }
-
-  Widget _buildVotedRow(
-    BuildContext context,
-    ThemeData theme,
-    RoomPollVariant v,
-  ) {
-    final cs = theme.colorScheme;
-    final isMine = widget.poll.isMyVote(v.id);
-    final poll = widget.poll;
-
-    final isRange = poll.pollType == PollType.range;
-    final primaryLabel = _primaryResultLabel(v);
-    final l10n = L10n.of(context)!;
-    final optionLabel = l10n.beaconRoomPollOptionSemantic(
-      v.description,
-      l10n.beaconRoomPollVotesCount(v.votesCount),
-    );
-    final label = Text(
-      primaryLabel,
-      style: theme.textTheme.bodySmall?.copyWith(
-        color: isMine ? cs.primary : cs.onSurfaceVariant,
-        fontWeight: isMine ? FontWeight.w600 : FontWeight.normal,
-      ),
-    );
-    final count = Text(
-      '(${v.votesCount})',
-      style: theme.textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
-    );
-
-    final row = Container(
-      decoration: isMine
-          ? BoxDecoration(
-              color: cs.primaryContainer.withValues(alpha: 0.4),
-              borderRadius: BorderRadius.circular(context.tt.buttonRadius),
-            )
-          : null,
-      padding: EdgeInsets.symmetric(
-        vertical: context.tt.tightGap * 2,
-        horizontal: context.tt.tightGap * 2,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              if (_isReadOnly && !isMine)
-                Icon(Icons.bar_chart, size: 20, color: cs.onSurfaceVariant)
-              else if (poll.pollType == PollType.single)
-                Icon(
-                  isMine
-                      ? Icons.radio_button_checked
-                      : Icons.radio_button_unchecked,
-                  size: 20,
-                  color: isMine ? cs.primary : cs.onSurfaceVariant,
-                )
-              else if (poll.pollType == PollType.multiple)
-                Icon(
-                  isMine ? Icons.check_box : Icons.check_box_outline_blank,
-                  size: 20,
-                  color: isMine ? cs.primary : cs.onSurfaceVariant,
-                )
-              else
-                Icon(Icons.bar_chart, size: 20, color: cs.onSurfaceVariant),
-              SizedBox(width: context.tt.rowGap),
-              Expanded(
-                child: Text(
-                  v.description,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    fontWeight: isMine ? FontWeight.w700 : FontWeight.normal,
-                  ),
-                ),
-              ),
-              if (isRange)
-                Flexible(
-                  child: Wrap(
-                    alignment: WrapAlignment.end,
-                    spacing: context.tt.tightGap * 2,
-                    children: [label, count],
-                  ),
-                )
-              else ...[
-                label,
-                SizedBox(width: context.tt.tightGap * 2),
-                count,
-              ],
-            ],
-          ),
-          SizedBox(height: context.tt.tightGap * 2),
-          if (isRange)
-            RoomPollRatingBar.result(
-              key: ValueKey('poll-rating-bar-${v.id}'),
-              variant: v.description,
-              average: v.avgScore,
-              ownScore: v.myScore,
-            )
-          else
-            ClipRRect(
-              borderRadius: BorderRadius.circular(TenturaRadii.accentBar),
-              child: LinearProgressIndicator(
-                value: poll.percentageFor(v.id),
-                minHeight: 4,
-                semanticsLabel: optionLabel,
-                backgroundColor: cs.surfaceContainerHighest,
-                valueColor: AlwaysStoppedAnimation<Color>(
-                  isMine ? cs.primary : cs.secondary,
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-    if (!isRange) return row;
-    final own = v.myScore;
-    return Semantics(
-      container: true,
-      excludeSemantics: true,
-      label: [
-        optionLabel,
-        l10n.beaconRoomPollRatingAverage(primaryLabel),
-        if (own != null) l10n.beaconRoomPollOwnRating(own),
-      ].join(', '),
-      child: row,
-    );
   }
 
   Widget _buildVoterAvatarsWrap({
@@ -455,7 +305,9 @@ class _RoomPollCardState extends State<RoomPollCard> {
         ? poll.variants.expand((v) => v.voterIds ?? <String>[]).toSet().toList()
         : <String>[];
     final voteCount = Text(
-      l10n.beaconRoomPollVotesCount(poll.totalVotes),
+      _isReadOnly
+          ? l10n.beaconRoomPollClosedVotesCount(poll.totalVotes)
+          : l10n.beaconRoomPollVotesCount(poll.totalVotes),
       style: theme.textTheme.bodySmall?.copyWith(
         color: cs.onSurfaceVariant,
       ),
@@ -489,15 +341,6 @@ class _RoomPollCardState extends State<RoomPollCard> {
                 ),
               ],
             ),
-            if (_isReadOnly) ...[
-              SizedBox(height: context.tt.tightGap),
-              Text(
-                l10n.beaconRoomPollClosedVotesCount(poll.totalVotes),
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: cs.onSurfaceVariant,
-                ),
-              ),
-            ],
             SizedBox(height: context.tt.rowGap),
 
             // Poll controls stay out of the focus tree so they do not hold
@@ -514,7 +357,11 @@ class _RoomPollCardState extends State<RoomPollCard> {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           if (voted)
-                            _buildVotedRow(context, theme, v)
+                            _PollResultRow(
+                              poll: poll,
+                              variant: v,
+                              value: _primaryResultLabel(v),
+                            )
                           else
                             switch (poll.pollType) {
                               PollType.multiple => _buildMultipleUnvoted(
@@ -572,59 +419,170 @@ class _RoomPollCardState extends State<RoomPollCard> {
               ),
             ),
 
-            // Keep the voter-list link available after voting closes.
-            // Anonymous closed polls carry only the count in the header.
-            if (!_isReadOnly || voterIds.isNotEmpty) ...[
-              SizedBox(height: context.tt.rowGap),
-              Wrap(
-                spacing: context.tt.rowGap,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  if (voterIds.isEmpty)
-                    voteCount
-                  else
-                    TextButton(
-                      style: TextButton.styleFrom(
-                        alignment: AlignmentDirectional.centerStart,
-                        minimumSize: const Size(
-                          kMinInteractiveDimension,
-                          kMinInteractiveDimension,
-                        ),
+            SizedBox(height: context.tt.rowGap),
+            Wrap(
+              spacing: context.tt.rowGap,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (voterIds.isEmpty)
+                  voteCount
+                else
+                  TextButton(
+                    style: TextButton.styleFrom(
+                      alignment: AlignmentDirectional.centerStart,
+                      minimumSize: const Size(
+                        kMinInteractiveDimension,
+                        kMinInteractiveDimension,
                       ),
-                      onPressed: () => showTenturaAdaptiveSheet<void>(
-                        context: context,
-                        builder: (sheetContext) => ListView(
-                          shrinkWrap: true,
-                          padding: sheetContext.tt.cardPadding,
-                          children: [
-                            for (final id in voterIds)
-                              ListTile(
-                                title: Text(
-                                  participantsByUserId[id]?.displayLabel(
-                                        l10n.unknownPerson,
-                                      ) ??
+                    ),
+                    onPressed: () => showTenturaAdaptiveSheet<void>(
+                      context: context,
+                      builder: (sheetContext) => ListView(
+                        shrinkWrap: true,
+                        padding: sheetContext.tt.cardPadding,
+                        children: [
+                          for (final id in voterIds)
+                            ListTile(
+                              title: Text(
+                                participantsByUserId[id]?.displayLabel(
                                       l10n.unknownPerson,
-                                ),
+                                    ) ??
+                                    l10n.unknownPerson,
                               ),
-                          ],
-                        ),
-                      ),
-                      child: voteCount,
-                    ),
-                  if (!_isReadOnly && voted && poll.allowRevote)
-                    ExcludeFocus(
-                      child: TextButton(
-                        onPressed: () => setState(() {
-                          _revoting = true;
-                          _pendingMultiple = poll.myVariantIds.toSet();
-                          _pendingRange.clear();
-                        }),
-                        child: Text(l10n.beaconRoomPollChangeAnswer),
+                            ),
+                        ],
                       ),
                     ),
+                    child: voteCount,
+                  ),
+                if (!_isReadOnly && voted && poll.allowRevote)
+                  ExcludeFocus(
+                    child: TextButton(
+                      onPressed: () => setState(() {
+                        _revoting = true;
+                        _pendingMultiple = poll.myVariantIds.toSet();
+                        _pendingRange.clear();
+                      }),
+                      child: Text(l10n.beaconRoomPollChangeAnswer),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// One option of a poll's results, the same for every poll type: the value in a
+/// fixed column, then the option text with its vote count above the bar.
+class _PollResultRow extends StatelessWidget {
+  const _PollResultRow({
+    required this.poll,
+    required this.variant,
+    required this.value,
+  });
+
+  /// Holds «100%» on one line; grows with the text scale.
+  static const _kValueColumnWidth = 44.0;
+  static const _kCheckSize = 16.0;
+
+  final RoomPollData poll;
+  final RoomPollVariant variant;
+
+  /// Percentage of votes, or the average score of a range poll.
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final tt = context.tt;
+    final l10n = L10n.of(context)!;
+    final isMine = poll.isMyVote(variant.id);
+    final isRange = poll.pollType == PollType.range;
+    final ownScore = variant.myScore;
+    final padding = tt.tightGap * 2;
+
+    return Semantics(
+      container: true,
+      excludeSemantics: true,
+      selected: isMine ? true : null,
+      label: [
+        l10n.beaconRoomPollOptionSemantic(
+          variant.description,
+          l10n.beaconRoomPollVotesCount(variant.votesCount),
+        ),
+        if (isRange) l10n.beaconRoomPollRatingAverage(value) else value,
+        if (isRange && ownScore != null) l10n.beaconRoomPollOwnRating(ownScore),
+      ].join(', '),
+      child: Container(
+        // Always a decoration: adding or removing one would rebuild the bar.
+        decoration: BoxDecoration(
+          color: isMine ? cs.primaryContainer.withValues(alpha: 0.4) : null,
+          borderRadius: BorderRadius.circular(tt.buttonRadius),
+        ),
+        padding: EdgeInsets.all(padding),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: MediaQuery.textScalerOf(context).scale(_kValueColumnWidth),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    value,
+                    maxLines: 1,
+                    softWrap: false,
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: isMine ? cs.primary : cs.onSurface,
+                    ),
+                  ),
+                  if (isMine)
+                    Icon(Icons.check, size: _kCheckSize, color: cs.primary),
                 ],
               ),
-            ],
+            ),
+            SizedBox(width: tt.rowGap),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          variant.description,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            fontWeight: isMine
+                                ? FontWeight.w700
+                                : FontWeight.normal,
+                          ),
+                        ),
+                      ),
+                      SizedBox(width: tt.iconTextGap),
+                      Text(
+                        '(${variant.votesCount})',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                  SizedBox(height: padding),
+                  RoomPollRatingBar.result(
+                    key: ValueKey('poll-rating-bar-${variant.id}'),
+                    fraction: isRange
+                        ? (variant.avgScore ?? 0) / pollRatingMax
+                        : poll.percentageFor(variant.id),
+                    isOwn: isMine,
+                  ),
+                ],
+              ),
+            ),
           ],
         ),
       ),

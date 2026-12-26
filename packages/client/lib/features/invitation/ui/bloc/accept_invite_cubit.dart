@@ -17,6 +17,7 @@ import '../../domain/port/invitation_accept_port.dart';
 import '../../domain/exception.dart';
 import '../message/accept_invite_messages.dart';
 import 'accept_invite_state.dart';
+import 'package:tentura/features/notification/ui/report_notification_moment.dart';
 
 export 'accept_invite_state.dart';
 
@@ -147,6 +148,9 @@ class AcceptInviteCubit extends Cubit<AcceptInviteState> {
         );
       } else {
         _finishWithMessage(const InviteAcceptedMessage());
+      }
+      if (result != ExistingInviteAcceptance.requestLapsed) {
+        reportNotificationMoment(NotificationOfferTrigger.invitationAccepted);
       }
     } on InvitationNoLongerValid {
       _finishWithMessage(const InviteNotFoundMessage());

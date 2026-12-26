@@ -4,23 +4,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
-import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
-import 'package:tentura/domain/capability/forward_band_row.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/invitation_entity.dart';
 import 'package:tentura/domain/entity/profile.dart';
-import 'package:tentura/features/constellation/domain/port/constellation_repository_port.dart';
 import 'package:tentura/features/forward/domain/entity/candidate_involvement.dart';
 import 'package:tentura/features/forward/domain/entity/forward_candidate.dart';
 import 'package:tentura/features/forward/domain/entity/forward_reach.dart';
+import 'package:tentura/features/forward/domain/forward_target_profile.dart';
 import 'package:tentura/features/forward/ui/bloc/forward_cubit.dart';
-import 'package:tentura/features/forward/ui/widget/forward_band_strip.dart';
 import 'package:tentura/features/forward/ui/widget/forward_recipient_picker.dart';
+import 'package:tentura/features/forward/ui/widget/forward_send_form.dart';
 import 'package:tentura/features/forward/ui/widget/per_recipient_note_input.dart';
 import 'package:tentura/features/invitation/data/repository/invitation_repository.dart';
-import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
@@ -29,9 +26,10 @@ import 'package:tentura/ui/widget/self_aware_profile_avatar.dart';
 import 'package:tentura/ui/test_ids.dart';
 
 import '../../support/avatar_rating_paints.dart';
-import '../../support/constellation_composer_screen_harness.dart';
+import '../../support/fake_app_navigator.dart';
 import '../../support/phone_surface.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
+import 'support/forward_send_form_driver.dart';
 
 class _MockProfileCubit extends Mock implements ProfileCubit {
   _MockProfileCubit([this.state = const ProfileState()]);
@@ -42,8 +40,6 @@ class _MockProfileCubit extends Mock implements ProfileCubit {
   @override
   Stream<ProfileState> get stream => Stream<ProfileState>.value(state);
 }
-
-class _UnusedPhantomRepository extends Fake implements PhantomRepositoryPort {}
 
 class _FakeInvitationRepository extends Fake implements InvitationRepository {
   @override
@@ -77,6 +73,11 @@ class _FakeInvitationRepository extends Fake implements InvitationRepository {
   Future<void> dispose() async {}
 }
 
+final _en = lookupL10n(const Locale('en'));
+
+Finder _inviteRow() => find.byKey(TestIds.key(TestIds.forwardInviteNewPerson));
+
+/// «Whom to invite», the picker with notes on its rows, with Alex picked.
 ForwardCubit _alexSelectedPickerCubit() {
   return ForwardCubit(
     beaconId: 'draft-1',
@@ -86,6 +87,7 @@ ForwardCubit _alexSelectedPickerCubit() {
   )..emit(
     ForwardState(
       beaconId: 'draft-1',
+      targetProfile: ForwardTargetProfile.postBudInvite,
       beacon: Beacon.empty.copyWith(id: 'draft-1', title: 'Draft'),
       candidates: const [
         ForwardCandidate(
@@ -140,20 +142,23 @@ Future<void> _pumpPickerSurface(
   await tester.binding.setSurfaceSize(surfaceSize);
   addTearDown(() => tester.binding.setSurfaceSize(null));
   await tester.pumpWidget(
-    MaterialApp(
-      locale: locale,
-      localizationsDelegates: L10n.localizationsDelegates,
-      supportedLocales: L10n.supportedLocales,
-      theme: TenturaTheme.light(),
-      home: MultiBlocProvider(
-        providers: [
-          BlocProvider<ForwardCubit>.value(value: cubit),
-          BlocProvider<ProfileCubit>.value(value: _MockProfileCubit(profile)),
-        ],
-        child: Scaffold(
-          body: ForwardRecipientPicker(
-            beaconId: 'draft-1',
-            embedded: embedded,
+    // Above the navigator, as in the app: the send form reads it too.
+    BlocProvider<ProfileCubit>.value(
+      value: _MockProfileCubit(profile),
+      child: MaterialApp(
+        locale: locale,
+        localizationsDelegates: L10n.localizationsDelegates,
+        supportedLocales: L10n.supportedLocales,
+        theme: TenturaTheme.light(),
+        home: MultiBlocProvider(
+          providers: [
+            BlocProvider<ForwardCubit>.value(value: cubit),
+          ],
+          child: Scaffold(
+            body: ForwardRecipientPicker(
+              beaconId: 'draft-1',
+              embedded: embedded,
+            ),
           ),
         ),
       ),
@@ -191,86 +196,6 @@ void main() {
       await GetIt.I.unregister<UiEffectPort>();
     }
   });
-  testWidgets(
-    'the empty map recipient sheet explains there is nothing to choose at phone width',
-    (tester) async {
-      tester.view.devicePixelRatio = 1;
-      tester.view.physicalSize = kPhoneSurface;
-      addTearDown(tester.view.resetDevicePixelRatio);
-      addTearDown(tester.view.resetPhysicalSize);
-      final field = ComposerHarnessRepository(); // No private entries.
-      GetIt.I
-        ..registerSingleton<ConstellationRepositoryPort>(field)
-        ..registerSingleton<PhantomRepositoryPort>(_UnusedPhantomRepository());
-      addTearDown(() async {
-        await GetIt.I.unregister<PhantomRepositoryPort>();
-        await GetIt.I.unregister<ConstellationRepositoryPort>();
-      });
-
-      const requestId = 'draft-1';
-      final cubit =
-          ForwardCubit(
-            beaconId: requestId,
-            debugSkipInitialLoad: true,
-            effects: FakeUiEffectPort(),
-          )..emit(
-            ForwardState(
-              beaconId: requestId,
-              beacon: Beacon.empty.copyWith(
-                id: requestId,
-                title: 'Help with the garden',
-                viewerCanForward: true,
-              ),
-              candidatesLoad: const ForwardCandidatesEmpty(),
-            ),
-          );
-      addTearDown(cubit.close);
-
-      for (final (index, language) in ['ru', 'en'].indexed) {
-        final locale = Locale(language);
-        final l10n = lookupL10n(locale);
-        await _pumpPickerSurface(
-          tester,
-          cubit: cubit,
-          locale: locale,
-          surfaceSize: kPhoneSurface,
-          embedded: false,
-          profile: const ProfileState(profile: Profile(id: 'Uviewer000001')),
-        );
-        final open = find.widgetWithText(
-          TextButton,
-          l10n.forwardPickMyPlaceholders,
-        );
-        expect(open.hitTestable(), findsOneWidget);
-        await tester.tap(open);
-        await tester.pumpAndSettle();
-        expect(field.fetches, index + 1);
-        final sheet = find.byType(BottomSheet);
-        expect(sheet, findsOneWidget);
-        expect(MediaQuery.sizeOf(tester.element(sheet)), kPhoneSurface);
-        final copy = l10n.forwardNoPlaceholders;
-        final empty = find.descendant(
-          of: sheet,
-          matching: find.text(copy, findRichText: true),
-        );
-        expect(empty.hitTestable(), findsOneWidget);
-        expect(
-          find.descendant(of: sheet, matching: find.byType(ListTile)),
-          findsNothing,
-        );
-        expect(tester.takeException(), isNull);
-        expect(copy.trim(), isNotEmpty);
-        if (language == 'en') {
-          expect(
-            copy,
-            isNot(matches(RegExp(r'\bplaceholders?\b', caseSensitive: false))),
-          );
-        }
-        await tester.pumpWidget(const SizedBox.shrink());
-      }
-    },
-  );
-
   for (final language in ['en', 'ru']) {
     testWidgets(
       'stable recipient checkbox selects and enables send ($language)',
@@ -487,7 +412,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Forward to 1'), findsNothing);
+    expect(forwardFooterButton, findsNothing);
     expect(find.byTooltip('Close'), findsNothing);
   });
 
@@ -545,7 +470,7 @@ void main() {
   );
 
   testWidgets(
-    'embedded ForwardRecipientPicker enables send when onSendPressed provided',
+    'embedded ForwardRecipientPicker hands the send of its form to the host',
     (tester) async {
       final cubit = ForwardCubit(
         beaconId: 'draft-1',
@@ -569,22 +494,25 @@ void main() {
       var sendPressed = false;
 
       await tester.pumpWidget(
-        MaterialApp(
-          locale: const Locale('en'),
-          localizationsDelegates: L10n.localizationsDelegates,
-          supportedLocales: L10n.supportedLocales,
-          theme: TenturaTheme.light(),
-          home: MultiBlocProvider(
-            providers: [
-              BlocProvider<ForwardCubit>.value(value: cubit),
-              BlocProvider<ProfileCubit>.value(value: _MockProfileCubit()),
-            ],
-            child: Scaffold(
-              body: ForwardRecipientPicker(
-                beaconId: 'draft-1',
-                embedded: true,
-                onSendPressed: () => sendPressed = true,
-                sendEnabled: true,
+        // Above the navigator, as in the app: the send form reads it too.
+        BlocProvider<ProfileCubit>.value(
+          value: _MockProfileCubit(),
+          child: MaterialApp(
+            locale: const Locale('en'),
+            localizationsDelegates: L10n.localizationsDelegates,
+            supportedLocales: L10n.supportedLocales,
+            theme: TenturaTheme.light(),
+            home: MultiBlocProvider(
+              providers: [
+                BlocProvider<ForwardCubit>.value(value: cubit),
+              ],
+              child: Scaffold(
+                body: ForwardRecipientPicker(
+                  beaconId: 'draft-1',
+                  embedded: true,
+                  onSendPressed: () => sendPressed = true,
+                  sendEnabled: true,
+                ),
               ),
             ),
           ),
@@ -592,9 +520,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Forward to 1'), findsOneWidget);
-      await tester.tap(find.text('Forward to 1'));
-      await tester.pumpAndSettle();
+      expect(find.text(_en.forwardToCount(1)), findsOneWidget);
+      await openForwardSendForm(tester);
+      expect(sendPressed, isFalse, reason: 'the form is the last step');
+      await sendFromForwardForm(tester);
       expect(sendPressed, isTrue);
     },
   );
@@ -648,9 +577,10 @@ void main() {
       await tester.pumpAndSettle();
 
       // The button keeps its label while disabled (#720).
-      expect(find.text('Forward to 1'), findsOneWidget);
-      await tester.tap(find.text('Forward to 1'));
-      await tester.pump();
+      expect(find.text(_en.forwardToCount(1)), findsOneWidget);
+      await tester.tap(find.text(_en.forwardToCount(1)));
+      await tester.pumpAndSettle();
+      expect(find.byType(ForwardSendForm), findsNothing);
       expect(sendPressed, isFalse);
     },
   );
@@ -697,7 +627,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
 
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
-      expect(find.text('No one to send to yet'), findsNothing);
+      expect(find.text(_en.forwardEmptyNoContactsTitle), findsNothing);
     },
   );
 
@@ -741,7 +671,7 @@ void main() {
 
       expect(find.text("Couldn't load"), findsOneWidget);
       expect(find.text('Try again'), findsOneWidget);
-      expect(find.text('No one to send to yet'), findsNothing);
+      expect(find.text(_en.forwardEmptyNoContactsTitle), findsNothing);
 
       // Tapping retry must not throw even though this harness has no
       // backing ForwardCase to actually reload from.
@@ -789,17 +719,12 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // #252: what is missing, why trust matters, and a way out.
-      expect(find.text('No one to send to yet'), findsOneWidget);
-      expect(
-        find.text(
-          'People you trust, and who trust you back, widen whom you can '
-          'see and send to.',
-        ),
-        findsOneWidget,
-      );
+      // #252: what is missing and how to start.
+      expect(find.text(_en.forwardEmptyNoContactsTitle), findsOneWidget);
+      expect(find.text(_en.forwardEmptyNoContactsBody), findsOneWidget);
       // A create-flow draft that cannot mint an invite does not offer one:
       // leaving for People › Invitations would abandon the draft.
+      expect(_inviteRow(), findsNothing);
       expect(find.byKey(TenturaEmptyState.actionKey), findsNothing);
       expect(find.text("Couldn't load"), findsNothing);
     },
@@ -842,14 +767,14 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('No one to send to yet'), findsOneWidget);
-      expect(find.byKey(TenturaEmptyState.actionKey), findsOneWidget);
-      expect(find.text('Invite someone you trust'), findsOneWidget);
+      expect(find.text(_en.forwardEmptyNoContactsTitle), findsOneWidget);
+      expect(_inviteRow().hitTestable(), findsOneWidget);
+      expect(find.byKey(TenturaEmptyState.actionKey), findsNothing);
     },
   );
 
   testWidgets(
-    'the genuinely empty picker on a RU phone invites someone you trust (#1050)',
+    'the genuinely empty picker on a RU phone offers the invite row (#1050)',
     (tester) async {
       await usePhoneSurface(tester);
       final cubit = ForwardCubit(
@@ -886,7 +811,49 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Пригласить того, кому доверяете'), findsOneWidget);
+      final l10n = lookupL10n(const Locale('ru'));
+      expect(_inviteRow().hitTestable(), findsOneWidget);
+      expect(find.text(l10n.forwardInviteNewPerson), findsOneWidget);
+      expect(
+        find.text(l10n.forwardEmptyNoContactsTitle).hitTestable(),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'the genuinely empty picker on a RU phone invites someone you trust where '
+    'no invite to this Request is possible (#1050)',
+    (tester) async {
+      final navigator = registerFakeAppNavigator();
+      final cubit = ForwardCubit(
+        beaconId: 'draft-1',
+        debugSkipInitialLoad: true,
+        effects: FakeUiEffectPort(),
+      );
+      addTearDown(cubit.close);
+      cubit.emit(
+        ForwardState(
+          beaconId: 'draft-1',
+          beacon: Beacon.empty.copyWith(id: 'draft-1', viewerCanForward: false),
+          candidatesLoad: const ForwardCandidatesEmpty(),
+        ),
+      );
+      await _pumpPickerSurface(
+        tester,
+        cubit: cubit,
+        locale: const Locale('ru'),
+        surfaceSize: kPhoneSurface,
+        embedded: false,
+      );
+
+      expect(_inviteRow(), findsNothing);
+      await tester.tap(
+        find.text('Пригласить того, кому доверяете').hitTestable(),
+      );
+      await tester.pump();
+      expect(navigator.intents, const [NavIntent('openInvitations')]);
       expect(tester.takeException(), isNull);
     },
   );
@@ -899,22 +866,23 @@ void main() {
     bool sendEnabled = false,
   }) async {
     await tester.pumpWidget(
-      MaterialApp(
-        locale: const Locale('en'),
-        localizationsDelegates: L10n.localizationsDelegates,
-        supportedLocales: L10n.supportedLocales,
-        theme: TenturaTheme.light(),
-        home: MultiBlocProvider(
-          providers: [
-            BlocProvider<ForwardCubit>.value(value: cubit),
-            BlocProvider<ProfileCubit>.value(value: _MockProfileCubit()),
-          ],
-          child: Scaffold(
-            body: ForwardRecipientPicker(
-              beaconId: 'draft-1',
-              embedded: embedded,
-              onSendPressed: onSendPressed,
-              sendEnabled: sendEnabled,
+      // Above the navigator, as in the app: the send form reads it too.
+      BlocProvider<ProfileCubit>.value(
+        value: _MockProfileCubit(),
+        child: MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: L10n.localizationsDelegates,
+          supportedLocales: L10n.supportedLocales,
+          theme: TenturaTheme.light(),
+          home: BlocProvider<ForwardCubit>.value(
+            value: cubit,
+            child: Scaffold(
+              body: ForwardRecipientPicker(
+                beaconId: 'draft-1',
+                embedded: embedded,
+                onSendPressed: onSendPressed,
+                sendEnabled: sendEnabled,
+              ),
             ),
           ),
         ),
@@ -1003,64 +971,6 @@ void main() {
       expect(find.text('заметка'), findsOneWidget);
     });
 
-    testWidgets('band strip + Note focuses editor at desktop width', (
-      tester,
-    ) async {
-      final cubit = _alexSelectedPickerCubit();
-      addTearDown(cubit.close);
-      cubit.emit(
-        cubit.state.copyWith(band: const [ForwardBandRow(userId: 'u1')]),
-      );
-      await _pumpPickerSurface(
-        tester,
-        cubit: cubit,
-        locale: const Locale('en'),
-        surfaceSize: const Size(1280, 800),
-      );
-
-      expect(find.byType(ForwardBandStrip), findsOneWidget);
-      await _tapAddNoteAndPumpForFocus(
-        tester,
-        find.byTooltip('Add a note for Alex'),
-      );
-      _expectPersonalNoteEditorPrimaryFocus(tester);
-      tester.testTextInput.enterText('band note');
-      await tester.pump();
-      expect(cubit.state.perRecipientNotes['u1'], 'band note');
-    });
-
-    testWidgets('band strip + Note focuses editor on phone RU', (tester) async {
-      final cubit = _alexSelectedPickerCubit();
-      addTearDown(cubit.close);
-      cubit.emit(
-        cubit.state.copyWith(
-          candidates: const [
-            ForwardCandidate(
-              profile: Profile(
-                id: 'u1',
-                displayName: 'Алекс',
-                score: 10,
-                rScore: 1,
-              ),
-            ),
-          ],
-          band: const [ForwardBandRow(userId: 'u1')],
-        ),
-      );
-      await _pumpPickerSurface(
-        tester,
-        cubit: cubit,
-        locale: const Locale('ru'),
-        surfaceSize: kPhoneSurface,
-      );
-
-      await _tapAddNoteAndPumpForFocus(
-        tester,
-        find.byTooltip('Добавить заметку для Алекс'),
-      );
-      _expectPersonalNoteEditorPrimaryFocus(tester);
-    });
-
     testWidgets('keyboard Enter on + Note focuses the editor', (tester) async {
       final cubit = _alexSelectedPickerCubit();
       addTearDown(cubit.close);
@@ -1097,30 +1007,8 @@ void main() {
   testWidgets('personal note opens from + Note control, not on tick', (
     tester,
   ) async {
-    final cubit = ForwardCubit(
-      beaconId: 'draft-1',
-      debugSkipInitialLoad: true,
-      embedded: true,
-      effects: FakeUiEffectPort(),
-    );
-    cubit.emit(
-      ForwardState(
-        beaconId: 'draft-1',
-        beacon: Beacon.empty.copyWith(id: 'draft-1', title: 'Draft'),
-        candidates: const [
-          ForwardCandidate(
-            profile: Profile(
-              id: 'u1',
-              displayName: 'Alex',
-              score: 10,
-              rScore: 1,
-            ),
-          ),
-        ],
-        selectedIds: {'u1'},
-        candidatesLoad: const ForwardCandidatesReady(),
-      ),
-    );
+    final cubit = _alexSelectedPickerCubit();
+    addTearDown(cubit.close);
 
     await pumpPicker(tester, cubit: cubit, embedded: true);
 
@@ -1130,7 +1018,7 @@ void main() {
     _expectEmbeddedSearchAndPersonalNoteFields(tester);
   });
 
-  testWidgets('submit with one selected recipient proceeds without sheet', (
+  testWidgets('the form shows the note already written for one person', (
     tester,
   ) async {
     final cubit = ForwardCubit(
@@ -1168,16 +1056,18 @@ void main() {
       sendEnabled: true,
     );
 
-    await tester.tap(find.text('Forward to 1'));
-    await tester.pumpAndSettle();
+    await openForwardSendForm(tester);
+    expect(find.text('leftover typed note'), findsOneWidget);
+    expect(find.byKey(ForwardSendForm.sharedNoteKey), findsNothing);
 
+    await sendFromForwardForm(tester);
     expect(sendPressed, isTrue);
-    expect(find.text('Shared note'), findsNothing);
+    expect(cubit.state.perRecipientNotes, {'u1': 'leftover typed note'});
   });
 
   testWidgets(
-    '#669 one recipient without a personal note sends with no shared-note '
-    'sheet',
+    'a shared note already written stays visible for one person and is sent '
+    'as it is',
     (tester) async {
       final cubit = ForwardCubit(
         beaconId: 'draft-1',
@@ -1213,89 +1103,28 @@ void main() {
         onSendPressed: () => sendPressed = true,
         sendEnabled: true,
       );
-      await tester.tap(find.text('Forward to 1'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Shared note'), findsNothing);
+      await openForwardSendForm(tester);
       expect(
-        find.text("Sent to anyone who doesn't have a personal note."),
-        findsNothing,
+        find.descendant(
+          of: find.byKey(ForwardSendForm.sharedNoteKey),
+          matching: find.text('composer shared'),
+        ),
+        findsOneWidget,
       );
+      await sendFromForwardForm(tester);
+
       expect(sendPressed, isTrue);
-      // Whatever the composer already holds is left alone.
       expect(cubit.state.note, 'composer shared');
     },
   );
 
-  testWidgets('submit with uncovered recipients shows shared-note sheet', (
-    tester,
-  ) async {
-    final cubit = ForwardCubit(
-      beaconId: 'draft-1',
-      debugSkipInitialLoad: true,
-      effects: FakeUiEffectPort(),
-    );
-    cubit.emit(
-      ForwardState(
-        beaconId: 'draft-1',
-        beacon: Beacon.empty.copyWith(
-          id: 'b1',
-          title: 'Open request',
-          status: BeaconStatus.open,
-          admittedHelperCount: 1,
-        ),
-        candidates: const [
-          ForwardCandidate(
-            profile: Profile(
-              id: 'u1',
-              displayName: 'Alex',
-              score: 10,
-              rScore: 1,
-            ),
-          ),
-          ForwardCandidate(
-            profile: Profile(
-              id: 'u2',
-              displayName: 'Blake',
-              score: 10,
-              rScore: 1,
-            ),
-          ),
-        ],
-        selectedIds: {'u1', 'u2'},
-        note: 'already typed shared',
-        candidatesLoad: const ForwardCandidatesReady(),
-      ),
-    );
-
-    await pumpPicker(tester, cubit: cubit);
-    expect(find.text('Open request · Open'), findsOneWidget);
-    await tester.tap(find.text('Forward to 2'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Shared note'), findsWidgets);
-    expect(
-      find.text("Sent to anyone who doesn't have a personal note."),
-      findsWidgets,
-    );
-    expect(find.text('People without a personal note'), findsOneWidget);
-    expect(find.text('Cancel'), findsOneWidget);
-    expect(find.text('Send without a shared note'), findsNothing);
-    expect(find.text('already typed shared'), findsOneWidget);
-    expect(find.widgetWithText(FilledButton, 'Forward to 2'), findsOneWidget);
-
-    await tester.tap(find.widgetWithText(FilledButton, 'Forward to 2'));
-    await tester.pumpAndSettle();
-
-    expect(cubit.state.note, 'already typed shared');
-  });
-
   testWidgets(
-    'uncovered sheet empty Forward clears shared note and skips',
+    'clearing the shared note in the form sends two people without one',
     (tester) async {
       final cubit = ForwardCubit(
         beaconId: 'draft-1',
         debugSkipInitialLoad: true,
+        embedded: true,
         effects: FakeUiEffectPort(),
       );
       cubit.emit(
@@ -1326,22 +1155,28 @@ void main() {
         ),
       );
 
-      await pumpPicker(tester, cubit: cubit);
-      await tester.tap(find.text('Forward to 2'));
-      await tester.pumpAndSettle();
+      var sendPressed = false;
+
+      await pumpPicker(
+        tester,
+        cubit: cubit,
+        embedded: true,
+        onSendPressed: () => sendPressed = true,
+        sendEnabled: true,
+      );
+      await openForwardSendForm(tester);
 
       expect(find.text('composer shared'), findsOneWidget);
-      await tester.enterText(find.byType(TextField).last, '');
-      await tester.pump();
-      await tester.tap(find.widgetWithText(FilledButton, 'Forward to 2'));
-      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(ForwardSendForm.sharedNoteKey), '');
+      await sendFromForwardForm(tester);
 
+      expect(sendPressed, isTrue);
       expect(cubit.state.note, '');
     },
   );
 
   testWidgets(
-    'uncovered sheet Cancel abandons without sending',
+    'closing the form does not reach the send of the host',
     (tester) async {
       final cubit = ForwardCubit(
         beaconId: 'draft-1',
@@ -1384,15 +1219,13 @@ void main() {
         onSendPressed: () => sendPressed = true,
         sendEnabled: true,
       );
-      await tester.tap(find.text('Forward to 2'));
+      await openForwardSendForm(tester);
+      await tester.tap(find.byType(TenturaDismissButton));
       await tester.pumpAndSettle();
 
-      expect(find.text('Shared note'), findsWidgets);
-      await tester.tap(find.text('Cancel'));
-      await tester.pumpAndSettle();
-
+      expect(find.byType(ForwardSendForm), findsNothing);
       expect(sendPressed, isFalse);
-      expect(cubit.state.note, '');
+      expect(cubit.state.selectedIds, {'u1', 'u2'});
     },
   );
 
@@ -1435,7 +1268,7 @@ void main() {
   );
 
   testWidgets(
-    'alreadyInvolved tab shows composer with enabled send for selection',
+    'the chain shows the composer with enabled send for a selection',
     (tester) async {
       final cubit = ForwardCubit(
         beaconId: 'b1',
@@ -1446,7 +1279,7 @@ void main() {
         ForwardState(
           beaconId: 'b1',
           beacon: Beacon.empty.copyWith(id: 'b1', title: 'Open request'),
-          activeFilter: ForwardFilter.alreadyInvolved,
+          showsChain: true,
           candidates: const [
             ForwardCandidate(
               profile: Profile(
@@ -1466,7 +1299,7 @@ void main() {
       await pumpPicker(tester, cubit: cubit);
 
       expect(find.byKey(TestIds.key(TestIds.forwardSubmit)), findsOneWidget);
-      expect(find.text('Forward to 1'), findsOneWidget);
+      expect(find.text(_en.forwardToCount(1)), findsOneWidget);
       final button = tester.widget<OutlinedButton>(
         find.byKey(TestIds.key(TestIds.forwardSubmit)),
       );
@@ -1476,7 +1309,7 @@ void main() {
 
   group('#440 recipient groups', () {
     ForwardCubit groupedCubit({
-      ForwardFilter filter = ForwardFilter.unseen,
+      bool showsChain = false,
       List<ForwardCandidate> candidates = const [
         ForwardCandidate(
           profile: Profile(
@@ -1510,7 +1343,7 @@ void main() {
           beaconId: 'draft-1',
           beacon: Beacon.empty.copyWith(id: 'draft-1', title: 'Draft'),
           candidates: candidates,
-          activeFilter: filter,
+          showsChain: showsChain,
           candidatesLoad: const ForwardCandidatesReady(),
         ),
       );
@@ -1526,9 +1359,10 @@ void main() {
 
       final direct = find.byKey(ForwardRecipientPicker.directSectionKey);
       expect(direct, findsOneWidget);
-      expect(find.text('YOUR CONNECTIONS'), findsOneWidget);
-      expect(find.text('WIDER NETWORK'), findsNothing);
-      expect(find.text('OTHERS YOU CAN REACH'), findsNothing);
+      final l10n = lookupL10n(const Locale('en'));
+      expect(find.text(l10n.forwardSectionDirectContacts), findsOneWidget);
+      expect(find.text(l10n.forwardSectionWiderNetwork), findsNothing);
+      expect(find.text(l10n.forwardSectionThroughConnections), findsNothing);
       expect(
         find.byKey(ForwardRecipientPicker.widerExpanderKey),
         findsOneWidget,
@@ -1576,9 +1410,9 @@ void main() {
       expect(find.text('Kesi'), findsOneWidget);
     });
 
-    testWidgets('the involved scope stays one flat list', (tester) async {
+    testWidgets('the chain stays one flat list', (tester) async {
       final cubit = groupedCubit(
-        filter: ForwardFilter.alreadyInvolved,
+        showsChain: true,
         candidates: const [
           ForwardCandidate(
             profile: Profile(id: 'friend', displayName: 'Vadim', myVote: 1),
@@ -1604,30 +1438,7 @@ void main() {
       );
     });
 
-    testWidgets('a band holding the only unseen person is not an empty '
-        'picker (#252)', (tester) async {
-      final cubit = groupedCubit(
-        candidates: const [
-          ForwardCandidate(
-            profile: Profile(id: 'u1', displayName: 'Alex', score: 3),
-          ),
-        ],
-      );
-      addTearDown(cubit.close);
-      cubit.emit(
-        cubit.state.copyWith(band: const [ForwardBandRow(userId: 'u1')]),
-      );
-      await pumpPicker(tester, cubit: cubit, embedded: true);
-
-      expect(find.byType(ForwardBandStrip), findsOneWidget);
-      expect(
-        find.text('Everyone you can send to is already involved.'),
-        findsNothing,
-      );
-      expect(find.text('No one to send to yet'), findsNothing);
-    });
-
-    testWidgets('an empty «Not yet seen» tab says everyone is involved, not '
+    testWidgets('with everyone in the chain the list still shows them, not '
         '"no contacts" (#252)', (tester) async {
       final cubit = groupedCubit(
         candidates: const [
@@ -1640,11 +1451,9 @@ void main() {
       addTearDown(cubit.close);
       await pumpPicker(tester, cubit: cubit, embedded: true);
 
-      expect(
-        find.text('Everyone you can send to is already involved.'),
-        findsOneWidget,
-      );
-      expect(find.text('No one to send to yet'), findsNothing);
+      expect(find.text('Vadim'), findsOneWidget);
+      expect(find.byKey(ForwardRecipientPicker.chainRowKey), findsOneWidget);
+      expect(find.text(_en.forwardEmptyNoContactsTitle), findsNothing);
     });
   });
 }

@@ -13,6 +13,7 @@ import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.da
 import 'package:tentura/features/people_tags/ui/widget/tag_suggestion_card.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../support/popup_menu_geometry.dart';
 import '../../support/test_realtime_sync.dart';
 
 const _tagA = PersonTag(id: 'Ta', name: 'Crew', glyph: 'C', color: 0, ord: 0);
@@ -118,7 +119,7 @@ void main() {
     if (find.text(label).evaluate().isNotEmpty) return;
     final menu = find.descendant(
       of: find.byKey(_card),
-      matching: find.byType(PopupMenuButton<void>),
+      matching: overflowMenuButton,
     );
     expect(
       menu,

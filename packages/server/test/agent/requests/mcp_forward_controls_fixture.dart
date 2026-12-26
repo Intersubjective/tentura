@@ -15,6 +15,7 @@ import '../grants/agent_grants_pg_fixture.dart';
 import '../mcp/mcp_confirmation_pg_fixture.dart';
 import '../mcp/mcp_people_read_pg_fixture.dart';
 import '../mcp/mcp_pg_fixture.dart';
+import '../mcp/mcp_tool_error_fixture.dart';
 import '../mcp/mcp_transport_fixture.dart';
 import '../posts/mcp_post_pg_fixture.dart' show seedPost;
 import '../token/oauth_token_pg_fixture.dart' show OAuthTokenFixture;
@@ -84,7 +85,7 @@ Future<http.Response> invokeControl(
 void refused(http.Response response, {required Object code}) {
   final result = requireResult(response);
   expect(result['isError'], isTrue, reason: response.body);
-  final detail = requireJsonMap(result['structuredContent']);
+  final detail = toolErrorDetails(result);
   expect(detail['code'], code, reason: response.body);
 }
 

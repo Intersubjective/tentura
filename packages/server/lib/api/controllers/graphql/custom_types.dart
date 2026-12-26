@@ -41,8 +41,11 @@ List<GraphQLType<dynamic, dynamic>> get customTypes => [
   gqlTypePersonFieldCounts,
   gqlTypeFieldSearchResult,
   gqlTypeFieldSearchPerson,
+  gqlTypeFieldSearchQuote,
+  gqlTypeFieldSearchHighlight,
   gqlTypeFieldSearchRequest,
   gqlTypeFieldSearchPost,
+  gqlTypeForwardSuggestions,
   InputFieldCoordinates.type,
   InputFieldForwardRecipientBandProvenance.type,
   InputFieldForwardRecipientReasons.type,
@@ -2815,11 +2818,34 @@ final gqlTypePersonListMeta = GraphQLObjectType('PersonListMeta', null)
     field('lastInteractionAt', graphQLDate),
   ]);
 
+/// Half-open UTF-16 offsets into the quoted text.
+final gqlTypeFieldSearchHighlight =
+    GraphQLObjectType('FieldSearchHighlight', null)
+      ..fields.addAll([
+        field('start', graphQLInt.nonNullable()),
+        field('end', graphQLInt.nonNullable()),
+        field('kind', graphQLString.nonNullable()),
+      ]);
+
+final gqlTypeFieldSearchQuote = GraphQLObjectType('FieldSearchQuote', null)
+  ..fields.addAll([
+    field('statementId', graphQLString.nonNullable()),
+    field('revisionId', graphQLString.nonNullable()),
+    field('authorId', graphQLString.nonNullable()),
+    field('text', graphQLString.nonNullable()),
+    field(
+      'highlights',
+      GraphQLListType(gqlTypeFieldSearchHighlight.nonNullable()).nonNullable(),
+    ),
+  ]);
+
 final gqlTypeFieldSearchPerson = GraphQLObjectType('FieldSearchPerson', null)
   ..fields.addAll([
     field('id', graphQLString.nonNullable()),
     field('displayName', graphQLString),
     field('handle', graphQLString),
+    field('reason', graphQLString.nonNullable()),
+    field('quote', gqlTypeFieldSearchQuote),
   ]);
 
 final gqlTypeFieldSearchRequest = GraphQLObjectType('FieldSearchRequest', null)
@@ -2830,6 +2856,7 @@ final gqlTypeFieldSearchRequest = GraphQLObjectType('FieldSearchRequest', null)
     field('status', graphQLInt.nonNullable()),
     field('hidden', graphQLBoolean.nonNullable()),
     field('lastActivityAt', graphQLString.nonNullable()),
+    field('reason', graphQLString.nonNullable()),
   ]);
 
 final gqlTypeFieldSearchPost = GraphQLObjectType('FieldSearchPost', null)
@@ -2841,6 +2868,7 @@ final gqlTypeFieldSearchPost = GraphQLObjectType('FieldSearchPost', null)
     field('hidden', graphQLBoolean.nonNullable()),
     field('lastActivityAt', graphQLString.nonNullable()),
     field('expiresAt', graphQLString),
+    field('reason', graphQLString.nonNullable()),
   ]);
 
 final gqlTypeFieldSearchResult = GraphQLObjectType('FieldSearchResult', null)
@@ -2848,6 +2876,19 @@ final gqlTypeFieldSearchResult = GraphQLObjectType('FieldSearchResult', null)
     field('people', GraphQLListType(gqlTypeFieldSearchPerson.nonNullable())),
     field('requests', GraphQLListType(gqlTypeFieldSearchRequest.nonNullable())),
     field('posts', GraphQLListType(gqlTypeFieldSearchPost.nonNullable())),
+    field('availability', graphQLString.nonNullable()),
+    field('emptyReason', graphQLString),
+    field('nextCursor', graphQLString),
+  ]);
+
+final gqlTypeForwardSuggestions = GraphQLObjectType('ForwardSuggestions', null)
+  ..fields.addAll([
+    field('query', graphQLString.nonNullable()),
+    field(
+      'people',
+      GraphQLListType(gqlTypeFieldSearchPerson.nonNullable()).nonNullable(),
+    ),
+    field('availability', graphQLString.nonNullable()),
   ]);
 
 final gqlTypePersonFieldItem = GraphQLObjectType('PersonFieldItem', null)

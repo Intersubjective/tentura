@@ -7,6 +7,7 @@ import 'package:test/test.dart';
 
 import '../mcp/mcp_people_read_pg_fixture.dart' show callPeopleReadTool;
 import '../mcp/mcp_refusal_fixture.dart';
+import '../mcp/mcp_tool_error_fixture.dart';
 import '../mcp/mcp_transport_fixture.dart';
 import 'mcp_forward_reads_fixture.dart';
 
@@ -127,7 +128,7 @@ Future<void> main() => forwardTests('forward_pages', (fixture) {
         } else {
           // A documented tool refusal can also identify the stale cursor.
           final result = body['result']! as JsonObject;
-          final details = result['structuredContent']! as JsonObject;
+          final details = toolErrorDetails(result);
           final code = details['code']! as String;
           expectMcpRefusal(stale, code);
           expect(code, staleReason);

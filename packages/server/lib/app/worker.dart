@@ -3,19 +3,36 @@ import 'dart:isolate';
 
 import 'package:tentura_server/env.dart';
 
+import 'di.dart';
 import 'workers/task_worker.dart';
 import 'workers/web_worker.dart';
 
 class Worker {
   static Future<Worker> spawnWebWorker({
     required Env env,
+    SendPort? encoder,
     String debugName = 'Web worker',
-  }) => _spawn(env: env, debugName: debugName, worker: serveWeb);
+  }) => _spawn(
+    env: env,
+    debugName: debugName,
+    worker: (params) => serveWeb(
+      params,
+      configureGraph: (env) => configureDependencies(env, encoder: encoder),
+    ),
+  );
 
   static Future<Worker> spawnTaskWorker({
     required Env env,
+    SendPort? encoder,
     String debugName = 'Task worker',
-  }) => _spawn(env: env, debugName: debugName, worker: serveTask);
+  }) => _spawn(
+    env: env,
+    debugName: debugName,
+    worker: (params) => serveTask(
+      params,
+      configureGraph: (env) => configureDependencies(env, encoder: encoder),
+    ),
+  );
 
   Worker._(this._isolate, this._responses, this._commands);
 

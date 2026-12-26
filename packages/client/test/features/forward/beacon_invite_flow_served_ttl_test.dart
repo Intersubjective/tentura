@@ -8,13 +8,13 @@ import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/forward/domain/entity/forward_candidate.dart';
 import 'package:tentura/features/forward/ui/bloc/forward_cubit.dart';
 import 'package:tentura/features/forward/ui/screen/forward_beacon_screen.dart';
-import 'package:tentura/features/forward/ui/widget/forward_invite_bar.dart';
 import 'package:tentura/features/invitation/data/repository/invitation_repository.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/dialog/share_code_dialog.dart';
 import 'package:tentura/ui/effect/ui_effect.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/test_ids.dart';
 
 import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
@@ -135,9 +135,9 @@ Future<String> _inviteDialogText(
         );
         await tester.pumpAndSettle();
 
-        tester
-            .widget<ForwardInviteBar>(find.byType(ForwardInviteBar))
-            .onInvite();
+        await tester.tap(
+          find.byKey(TestIds.key(TestIds.forwardInviteNewPerson)),
+        );
 
         final dialog = find.byType(ShareCodeDialog);
         for (var i = 0; i < 60 && dialog.evaluate().isEmpty; i++) {

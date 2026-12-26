@@ -139,6 +139,27 @@ It requires port **8888** to be free (it's where `flutter drive` binds the app
 dev server). If your interactive local dev server is on 8888, stop it first:
 `fuser -k 8888/tcp`.
 
+### Pre-push browser smoke
+
+`scripts/prepush_browser_smoke.sh` runs a fixed list of journeys (the list is in
+the script), one runner call per file, and prints one result and duration per
+file. `scripts/prepush_ci_check.sh` calls it last, as `browser-smoke`; expect
+about 25 minutes.
+
+When it is red, do not push. Each file is reported as `PASS`, `FAIL` or
+`timed out` (the runner's 15-minute limit). Fix the cause and rerun the red file
+alone:
+
+```bash
+./scripts/run_client_integration_web_local.sh integration_test/<file>.dart
+```
+
+It refuses to start if anything already answers on :2080, because the runner
+would reuse that server and test another checkout's code. It never stops that
+server (it may be the owner's): push from the other x86 host.
+
+---
+
 ## 6. Running a single test by hand (for debugging)
 
 ```bash

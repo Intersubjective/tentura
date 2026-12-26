@@ -34,6 +34,7 @@ import 'package:tentura/domain/use_case/realtime_sync_case.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/auth/domain/port/auth_remote_repository_port.dart';
 import 'package:tentura/features/auth/domain/use_case/account_case.dart';
+import 'package:tentura/features/auth/domain/use_case/auth_case.dart';
 import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
 import 'package:tentura/features/auth/ui/bloc/register_invite_cubit.dart';
 import 'package:tentura/features/auth/ui/screen/auth_register_screen.dart';
@@ -45,6 +46,7 @@ import 'package:tentura/features/invitation/domain/entity/invite_preview.dart';
 import 'package:tentura/features/invitation/domain/port/invitation_accept_port.dart';
 import 'package:tentura/features/invitation/ui/bloc/accept_invite_cubit.dart';
 import 'package:tentura/features/invitation/ui/message/accept_invite_messages.dart';
+import 'package:tentura/features/notification/domain/use_case/notification_offer_case.dart';
 import 'package:tentura/features/phantoms/data/repository/joiner_review_dismissals.dart';
 import 'package:tentura/features/phantoms/data/repository/phantom_repository.dart';
 import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.dart';
@@ -62,15 +64,18 @@ import 'package:tentura/ui/effect/ui_effect_bus.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/navigation/app_navigator.dart';
+import 'package:tentura/features/profile_view/domain/use_case/profile_statements_case.dart';
 
 import '../../data/service/_session_account_test_harness.dart'
     show FakeRealtimeSocket, FakeRealtimeSocketFactory, waitUntil;
 import '../../support/constellation_field_wire_fixture.dart';
 import '../../support/constellation_store_fixture.dart';
 import '../../support/joiner_review_actions.dart';
+import '../../support/no_notification_offers.dart';
 import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
+import '../../support/no_profile_statements.dart';
 import '../auth/auth_test_helpers.dart';
 
 const _env = Env(needInviteCode: true);
@@ -1548,9 +1553,10 @@ Future<void> _openApp(
   final local = signUp ? EmptyAuthLocal() : _SessionAuthLocal(server.viewer);
   final profiles = _Profiles();
   final log = Logger('JoinerMapReviewTest');
+  final authCase = buildTestAuthCase(local, authRemote);
   final auth = await AuthCubit.hydrated(
     _env,
-    buildTestAuthCase(local, authRemote),
+    authCase,
     AccountCase(
       local,
       authRemote,
@@ -1593,11 +1599,14 @@ Future<void> _openApp(
       init: (scope) {
         scope
           ..registerSingleton<Env>(_env)
+          ..registerSingleton<AuthCase>(authCase)
           ..registerSingleton<AuthCubit>(auth)
+          ..registerSingleton<NotificationOfferCase>(NoNotificationOffers())
           ..registerSingleton<SettingsCubit>(settings)
           ..registerSingleton<RootRouter>(router)
           ..registerSingleton<ScreenCubit>(screen)
           ..registerSingleton<ProfileCubit>(profile)
+          ..registerSingleton<ProfileStatementsCase>(noProfileStatements())
           ..registerSingleton<PresenceCubit>(_UnusedPresence())
           ..registerSingleton<AppUpdateCubit>(_NoUpdate())
           ..registerSingleton<RealtimeStatusCubit>(realtime)

@@ -127,17 +127,7 @@ void main() {
     );
     await pumpUntilVisible(tester, selectRecipient);
     await tapAndSettle(tester, selectRecipient);
-    final forwardSubmit = find.byKey(TestIds.key(TestIds.forwardSubmit));
-    await pumpUntil(
-      tester,
-      () =>
-          finderHasMatch(forwardSubmit) &&
-          tester.widget<OutlinedButton>(forwardSubmit).onPressed != null,
-      timeout: const Duration(seconds: 30),
-      label: 'enabled forward submit',
-    );
-    await tapAndSettle(tester, forwardSubmit);
-    await confirmUncoveredForwardNoteIfPresent(tester);
+    await sendFromForwardPicker(tester);
     await pumpUntilVisible(
       tester,
       find.byType(BeaconSendConfirmationDialog),

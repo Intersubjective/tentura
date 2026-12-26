@@ -10,6 +10,7 @@ import 'package:tentura/features/notification/domain/port/fcm_local_repository_p
 import 'package:tentura/features/notification/domain/port/fcm_remote_repository_port.dart';
 import 'package:tentura/features/notification/domain/use_case/fcm_case.dart';
 import 'package:tentura/features/settings/domain/port/settings_repository_port.dart';
+import 'package:tentura/features/notification/domain/entity/notification_offer_history.dart';
 
 void main() {
   late FakeFcmLocal local;
@@ -380,6 +381,14 @@ void main() {
 }
 
 class FakeFcmLocal implements FcmLocalRepositoryPort {
+  /// The browser's user agent; null outside a web build.
+  @override
+  String? browserUserAgent;
+
+  /// Opened from the Home Screen or installed, not in a browser tab.
+  @override
+  bool isInstalledWebApp = false;
+
   String? token;
   int getTokenCalls = 0;
   int requestPermissionCalls = 0;
@@ -538,6 +547,19 @@ class FakeSettings implements SettingsRepositoryPort {
   }
 
   bool _assistantConnectionHintDismissed = false;
+
+  final _offerHistory = <String, NotificationOfferHistory>{};
+
+  @override
+  Future<NotificationOfferHistory> getNotificationOfferHistory(
+    String accountId,
+  ) async => _offerHistory[accountId] ?? const NotificationOfferHistory();
+
+  @override
+  Future<void> setNotificationOfferHistory(
+    String accountId,
+    NotificationOfferHistory value,
+  ) async => _offerHistory[accountId] = value;
 
   @override
   Future<bool> getAssistantConnectionHintDismissed() async =>

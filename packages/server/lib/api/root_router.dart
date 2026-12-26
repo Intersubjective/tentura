@@ -43,6 +43,7 @@ import 'package:tentura_server/data/repository/candidate_familiarity_repository.
 import 'package:tentura_server/data/repository/dev_participant_blocked_repository.dart';
 import 'package:tentura_server/data/repository/dev_request_deadline_repository.dart';
 import 'package:tentura_server/data/repository/notification_outbox_repository.dart';
+import 'package:tentura_server/data/repository/semantic_health_repository.dart';
 import 'package:tentura_server/data/service/email/qa_email_sink.dart';
 import 'package:tentura_server/data/service/guarded_fetcher.dart';
 import 'package:tentura_server/domain/notification/notification_identity.dart';
@@ -66,6 +67,7 @@ import 'package:tentura_server/domain/port/oauth_rate_limiter_port.dart';
 import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
 import 'package:tentura_server/domain/port/private_avatar_repository_port.dart';
 import 'package:tentura_server/domain/port/remote_storage_port.dart';
+import 'package:tentura_server/domain/port/semantic_search_status_port.dart';
 import 'package:tentura_server/domain/port/email_discoverability_port.dart';
 import 'package:tentura_server/domain/port/room_baton_repository_port.dart';
 import 'package:tentura_server/domain/port/user_contact_repository_port.dart';
@@ -79,6 +81,7 @@ import 'package:tentura_server/domain/port/people_tags_repository_port.dart';
 import 'package:tentura_server/domain/use_case/agent_person_update.dart';
 import 'package:tentura_server/domain/use_case/agent_onboarding_resume.dart';
 import 'package:tentura_server/domain/use_case/agent_tags_apply.dart';
+import 'package:tentura_server/domain/use_case/feedback_prompt_case.dart';
 import 'package:tentura_server/domain/use_case/field_arrange_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_case.dart';
 import 'package:tentura_server/domain/use_case/qa_agent_grant_fixture_case.dart';
@@ -139,6 +142,8 @@ import 'package:tentura_server/domain/use_case/post_expiry_sweep_case.dart';
 import 'package:tentura_server/domain/use_case/room_baton_case.dart';
 import 'package:tentura_server/domain/use_case/session_case.dart';
 import 'package:tentura_server/domain/use_case/stale_request_reminder_sweep_case.dart';
+import 'package:tentura_server/domain/use_case/statement_authoring_case.dart';
+import 'package:tentura_server/domain/use_case/statement_review_case.dart';
 import 'package:tentura_server/domain/use_case/user_block_case.dart';
 import 'package:tentura_server/domain/use_case/user_case.dart';
 import 'package:tentura_server/domain/use_case/user_trust_edge_case.dart';
@@ -183,6 +188,7 @@ import 'controllers/mcp/mcp_profile_update.dart';
 import 'controllers/mcp/mcp_post_writes.dart';
 import 'controllers/mcp/mcp_request_share.dart';
 import 'controllers/mcp/mcp_request_writes.dart';
+import 'controllers/mcp/mcp_statements.dart';
 import 'controllers/mcp/mcp_stub_controller.dart';
 import 'controllers/mcp/mcp_tags_apply.dart';
 import 'controllers/mcp/mcp_field_arrange.dart';
@@ -200,6 +206,7 @@ import 'controllers/qa_send_fcm_controller.dart';
 import 'controllers/private_avatar_download_controller.dart';
 import 'controllers/push_action_controller.dart';
 import 'controllers/room_attachment_download_controller.dart';
+import 'controllers/semantic_health_controller.dart';
 import 'controllers/session_controller.dart';
 import 'http/client_ip_resolver.dart';
 import 'http/dev_login_path.dart';
@@ -609,6 +616,17 @@ class RootRouter {
         use: _authMiddleware.extractJwtOrSessionClaims,
       );
 
+    if (_env.semanticHealthToken.isNotEmpty) {
+      router.get(
+        SemanticHealthController.path,
+        SemanticHealthController(
+          _env,
+          SemanticHealthRepository(GetIt.I<TenturaDb>()).read,
+          GetIt.I<SemanticSearchStatusPort>(),
+        ).handler,
+      );
+    }
+
     if (_env.isQaAuthEnabled) {
       router
         ..get(
@@ -924,6 +942,13 @@ class RootRouter {
             room: GetIt.I<BeaconRoomCase>(),
             people: GetIt.I<BeaconPeopleSeenCase>(),
             accepted: GetIt.I<OfferAcceptedDismissalCase>(),
+            feedback: GetIt.I<FeedbackPromptCase>(),
+          ),
+          ...mcpStatements(
+            authoring: GetIt.I<StatementAuthoringCase>(),
+            reviews: GetIt.I<StatementReviewCase>(),
+            feedback: GetIt.I<FeedbackPromptCase>(),
+            publicOrigin: publicOrigin,
           ),
         },
       ),

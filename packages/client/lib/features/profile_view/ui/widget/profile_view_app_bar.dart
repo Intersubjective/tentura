@@ -15,6 +15,7 @@ import 'package:tentura/ui/widget/share_code_icon_button.dart';
 
 import 'package:tentura/features/friends/ui/dialog/friend_removal_confirmation.dart';
 import 'package:tentura/features/block/ui/sheet/block_user_sheet.dart';
+import 'package:tentura/ui/widget/show_anchored_popup_menu.dart';
 
 import '../bloc/profile_view_cubit.dart';
 import '../dialog/rename_contact_dialog.dart';
@@ -132,15 +133,25 @@ PreferredSizeWidget buildProfileViewAppBar(
         selector: (state) => state.hasLoadedIdentity,
         builder: (context, loaded) => !loaded
             ? const SizedBox.shrink()
-            : PopupMenuButton<void>(
-                itemBuilder: (menuContext) => profileViewPopupMenuEntries(
-                  context: context,
-                  state: profileViewCubit.state,
-                  viewerId: GetIt.I<ProfileCubit>().state.profile.id,
-                  l10n: l10n,
-                  profileViewCubit: profileViewCubit,
-                  screenCubit: screenCubit,
-                  peopleTagsEnabled: peopleTagsEnabled,
+            : Builder(
+                builder: (anchor) => IconButton(
+                  icon: const Icon(Icons.more_vert),
+                  tooltip: MaterialLocalizations.of(context).showMenuTooltip,
+                  onPressed: () => unawaited(
+                    showAnchoredPopupMenu<void>(
+                      anchorContext: anchor,
+                      sheetTitle: l10n.beaconHudOverflowMore,
+                      items: profileViewPopupMenuEntries(
+                        context: context,
+                        state: profileViewCubit.state,
+                        viewerId: GetIt.I<ProfileCubit>().state.profile.id,
+                        l10n: l10n,
+                        profileViewCubit: profileViewCubit,
+                        screenCubit: screenCubit,
+                        peopleTagsEnabled: peopleTagsEnabled,
+                      ),
+                    ),
+                  ),
                 ),
               ),
       ),

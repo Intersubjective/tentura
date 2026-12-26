@@ -54,7 +54,6 @@ class PostParticipantsList extends StatelessWidget {
       children: [
         TenturaSectionHeader(
           label: l10n.labelBeaconTabPeople,
-          uppercase: false,
           inset: true,
           count: admitted.length,
           trailing: onInvite == null

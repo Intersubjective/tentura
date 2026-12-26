@@ -14,6 +14,7 @@ import 'package:tentura_server/utils/id.dart';
 
 import '../../../tool/mcp_conformance/probe.dart';
 import '../mcp/mcp_confirmation_pg_fixture.dart' show requireJsonMap;
+import '../mcp/mcp_tool_error_fixture.dart';
 import 'dev_mcp_pg_fixture.dart';
 import 'dev_puppet_pg_fixture.dart';
 
@@ -367,9 +368,9 @@ Map<String, Object?> _success(http.Response response, String request) {
 void _expectRefusal(http.Response response, String code) {
   final result = requireResult(response);
   expect(result['isError'], isTrue, reason: response.body);
-  expect(result['structuredContent'], containsPair('code', code));
+  expect(toolErrorDetails(result), containsPair('code', code));
   expect(
-    result['structuredContent'],
+    toolErrorDetails(result),
     containsPair(
       'message',
       isA<String>().having((value) => value.trim(), 'message', isNotEmpty),

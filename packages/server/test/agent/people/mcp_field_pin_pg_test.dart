@@ -20,6 +20,7 @@ import '../../support/constellation_anchor_batch_fixture.dart';
 import '../../support/field_arrange_pg_fixture.dart';
 import '../mcp/mcp_people_read_pg_fixture.dart';
 import '../mcp/mcp_pg_fixture.dart';
+import '../mcp/mcp_tool_error_fixture.dart';
 import '../mcp/mcp_transport_fixture.dart';
 
 const _pin = 'tentura_field_pin';
@@ -150,6 +151,7 @@ Future<void> main() => McpPgFixture.register('field_pin', (fixture) {
         refused ? isTrue : isNot(true),
         reason: response.body,
       );
+      if (refused) return toolErrorDetails(result);
       final content = result['structuredContent'];
       expect(content, isA<JsonObject>(), reason: response.body);
       return content! as JsonObject;

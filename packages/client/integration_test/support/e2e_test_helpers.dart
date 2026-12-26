@@ -655,8 +655,8 @@ Future<void> _createRequestToRecipientsTab(
     await tapAndSettle(tester, chipFinder.first);
     await tapAndSettle(tester, find.text('Save').first);
     // Flush needs before Recipients: draft autosave from the title alone
-    // creates an empty-needs draft; opening Recipients immediately then
-    // loads an empty forward band (no "Seen helping with …").
+    // creates an empty-needs draft, and opening Recipients immediately
+    // would load the picker for it.
     await pumpUntilVisible(tester, formBody);
     final createCubit = tester.element(formBody).read<BeaconCreateCubit>();
     await pumpUntil(
@@ -682,11 +682,9 @@ Future<void> _createRequestToRecipientsTab(
 }
 
 /// Creates a request as [viewerEmail] and stops on the Recipients tab
-/// without forwarding to anyone — used to observe the forward band
-/// (`ForwardBandStrip`, same widget used here and on the standalone Forward
-/// screen — see `recipients_tab.dart`/`forward_beacon_screen.dart`) as a
-/// read-only probe of what evidence that ego currently sees, without
-/// completing an actual forward.
+/// without forwarding to anyone — a read-only look at the recipient picker
+/// that viewer gets (`ForwardRecipientPicker`, the same widget as on the
+/// standalone Forward screen).
 Future<String> createRequestReachRecipientsTab(
   WidgetTester tester, {
   required String viewerEmail,
@@ -702,26 +700,25 @@ Future<String> createRequestReachRecipientsTab(
   return title;
 }
 
-Future<void> confirmUncoveredForwardNoteIfPresent(WidgetTester tester) async {
-  final sheetTitle = find.text('Shared note');
-  if (await tryPumpUntilVisible(
+/// Sends from the Forward picker once people are picked: a wide window has the
+/// send form beside the list, a narrow one opens it from the footer.
+Future<void> sendFromForwardPicker(WidgetTester tester) async {
+  final send = find.byKey(TestIds.key(TestIds.forwardSendFormSubmit));
+  final footer = find.byKey(TestIds.key(TestIds.forwardSubmit));
+  await pumpUntil(
     tester,
-    sheetTitle,
-    timeout: const Duration(seconds: 3),
-  )) {
-    // Empty optional note: primary Forward / Send commits without a
-    // skip-send CTA. The author's new-Request step reads «Send to N» (#439).
-    final primary = find.descendant(
-      of: find.byType(FilledButton),
-      matching: find.textContaining(RegExp('Forward to|Send to')),
-    );
-    expect(
-      primary,
-      findsWidgets,
-      reason: 'Uncovered sheet must expose an always-enabled Forward CTA',
-    );
-    await tapAndSettle(tester, primary.first);
+    () =>
+        finderHasMatch(send) ||
+        (finderHasMatch(footer) &&
+            tester.widget<OutlinedButton>(footer).onPressed != null),
+    timeout: const Duration(seconds: 30),
+    label: 'the forward picker can send',
+  );
+  if (!finderHasMatch(send)) {
+    await tapAndSettle(tester, footer);
+    await pumpUntilVisible(tester, send, label: 'forward send form');
   }
+  await tapAndSettle(tester, send);
 }
 
 Future<String> createAndForwardRequest(
@@ -775,22 +772,7 @@ Future<String> createAndForwardRequest(
       reason: 'Recipient tap must change selection. ${_screenDump()}',
     );
   });
-  final forwardSubmit = find.byKey(TestIds.key(TestIds.forwardSubmit));
-  await runE2eStep(
-    'enabled submit',
-    () => pumpUntil(
-      tester,
-      () =>
-          finderHasMatch(forwardSubmit) &&
-          tester.widget<OutlinedButton>(forwardSubmit).onPressed != null,
-      timeout: const Duration(seconds: 30),
-    ),
-  );
-  await tapAndSettle(tester, forwardSubmit);
-  await runE2eStep(
-    'note confirmation',
-    () => confirmUncoveredForwardNoteIfPresent(tester),
-  );
+  await runE2eStep('send', () => sendFromForwardPicker(tester));
   await runE2eStep('delivery confirmation', () async {
     await pumpUntilVisible(tester, find.byType(BeaconSendConfirmationDialog));
     final outcome = tester

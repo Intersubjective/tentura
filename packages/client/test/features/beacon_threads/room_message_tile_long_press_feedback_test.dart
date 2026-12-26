@@ -158,9 +158,8 @@ void main() {
     expect(actionsCount, 1);
   });
 
-  testWidgets('a 200 ms tap never lifts the bubble and opens actions once', (
-    tester,
-  ) async {
+  testWidgets('a 200 ms tap never lifts the bubble and does not open actions',
+      (tester) async {
     var actionsCount = 0;
 
     await tester.pumpWidget(
@@ -181,7 +180,7 @@ void main() {
     expectQuiet();
     await pumpFrames(tester, const Duration(milliseconds: 700), expectQuiet);
 
-    expect(actionsCount, 1);
+    expect(actionsCount, 0);
   });
 
   testWidgets('finger jitter within the touch slop keeps the long press', (
@@ -241,9 +240,8 @@ void main() {
     expect(actionsCount, 0);
   });
 
-  testWidgets('early release resets scale and opens actions as a tap', (
-    tester,
-  ) async {
+  testWidgets('release before long-press completes resets scale without actions',
+      (tester) async {
     var actionsCount = 0;
 
     await tester.pumpWidget(
@@ -270,12 +268,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(_bubbleScale(tester), closeTo(1.0, 0.001));
-    expect(actionsCount, 1);
+    expect(actionsCount, 0);
   });
 
-  testWidgets('single touch tap opens actions (Telegram-style)', (
-    tester,
-  ) async {
+  testWidgets('single touch tap does not open actions', (tester) async {
     var actionsCount = 0;
 
     await tester.pumpWidget(
@@ -288,7 +284,7 @@ void main() {
     await tester.pump(kDoubleTapTimeout + const Duration(milliseconds: 50));
     await tester.pumpAndSettle();
 
-    expect(actionsCount, 1);
+    expect(actionsCount, 0);
   });
 
   testWidgets('mouse click does not open actions', (tester) async {

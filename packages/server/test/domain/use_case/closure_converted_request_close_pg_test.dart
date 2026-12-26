@@ -125,7 +125,7 @@ WHERE beacon_id = '$_beaconId' AND user_id <> '$_authorId'
           outbox: RecordingBeaconHierarchyOutbox(),
         ),
         attentionSystemSettlement: _Settlement(),
-        receipts: _NoReceipts(),
+        receipts: const NoopClosureReceipts(),
         finalizer: _NoFinalizer(),
         env: Env(environment: Environment.test),
         logger: Logger('ClosureConvertedRequestCloseTest'),
@@ -419,7 +419,5 @@ final class _Settlement extends Fake implements AttentionSystemSettlementPort {
     String beaconId,
   ) async => 0;
 }
-
-final class _NoReceipts extends Fake implements ClosureReceiptsPort {}
 
 final class _NoFinalizer extends Fake implements ClosureFinalizerPort {}

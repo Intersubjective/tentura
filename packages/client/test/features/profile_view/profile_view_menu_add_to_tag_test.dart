@@ -15,6 +15,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import '../../support/add_to_tag_sheet_probe.dart';
 import '../../support/fake_people_tags_repository.dart';
 import '../../support/optional_gate_call.dart';
+import '../../support/popup_menu_geometry.dart';
 
 const _viewer = Profile(id: 'U-viewer', displayName: 'Viewer');
 const _peer = Profile(id: 'U-peer', displayName: 'Peer');
@@ -121,7 +122,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byType(PopupMenuButton<void>));
+    await tester.tap(overflowMenuButton);
     await tester.pumpAndSettle();
   }
 
