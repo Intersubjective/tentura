@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../tentura_spacing.dart';
 import '../tentura_theme.dart';
-import '../tentura_tokens.dart';
 import 'tentura_modal_keyboard.dart';
 
 /// Confirm/cancel dialog with the filled confirm action last by default.
@@ -91,7 +91,6 @@ class TenturaConfirmDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = MaterialLocalizations.of(context);
     final theme = Theme.of(context);
-    final tt = theme.extension<TenturaTokens>();
     final cancelText = Text(cancelLabel ?? l10n.cancelButtonLabel);
     final confirmText = Text(confirmLabel ?? l10n.okButtonLabel);
     final keepEmphasized = emphasizeCancel && !destructive;
@@ -130,7 +129,9 @@ class TenturaConfirmDialog extends StatelessWidget {
     final contentWidget = content == null
         ? null
         : Text(content, style: theme.textTheme.bodyMedium);
-    final constraints = BoxConstraints(maxWidth: tt?.contentMaxWidth ?? 560);
+    const constraints = BoxConstraints(
+      maxWidth: TenturaSpacing.dialogMaxWidth,
+    );
     // Call the constructors directly so their optional defaults are retained
     // on Flutter web (DDC loses the defaults on the conditional tear-off).
     final identifiers = keepEmphasized

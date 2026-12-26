@@ -76,6 +76,10 @@ abstract final class TenturaSpacing {
   static const double ownProfileContentMaxWidth = 960;
   static const double otherProfileContentMaxWidth = 1040;
 
+  /// Width of a dialog on regular and expanded windows (the Material 3
+  /// maximum). Content that needs more room asks for it explicitly.
+  static const double dialogMaxWidth = 560;
+
   /// Width of the list pane beside a detail.
   static const double listPaneWidth = 360;
 
