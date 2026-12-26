@@ -577,18 +577,22 @@ class _PostCreateScreenState extends State<PostCreateScreen>
           ),
         )
       else
-        TenturaMenuTile(
-          key: PostCreateScreen.lifetimeRowKey,
-          icon: TenturaLifetimePill.glyph,
-          title: l10n.postCreateLifetimeLabel,
-          subtitle: l10n.postCreateLifetimeHint,
-          trailing: Text(
-            _lifetimeLabel(l10n, _lifetimeHours),
-            key: PostCreateScreen.lifetimeValueKey,
-            style: TenturaText.bodyMedium(tt.info),
+        // Its own node: otherwise a screen reader's tap target for the
+        // lifetime also covers the switch below.
+        MergeSemantics(
+          child: TenturaMenuTile(
+            key: PostCreateScreen.lifetimeRowKey,
+            icon: TenturaLifetimePill.glyph,
+            title: l10n.postCreateLifetimeLabel,
+            subtitle: l10n.postCreateLifetimeHint,
+            trailing: Text(
+              _lifetimeLabel(l10n, _lifetimeHours),
+              key: PostCreateScreen.lifetimeValueKey,
+              style: TenturaText.bodyMedium(tt.info),
+            ),
+            keepChevron: true,
+            onTap: busy ? null : () => unawaited(_pickLifetime(l10n)),
           ),
-          keepChevron: true,
-          onTap: busy ? null : () => unawaited(_pickLifetime(l10n)),
         ),
       SwitchListTile(
         contentPadding: EdgeInsets.only(

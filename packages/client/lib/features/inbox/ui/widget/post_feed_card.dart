@@ -288,7 +288,10 @@ class PostFeedCard extends StatelessWidget {
             tone: TenturaTone.neutral,
           )
         else if (lifetime?.remaining != null)
-          TenturaLifetimePill(state: lifetime!),
+          Padding(
+            padding: EdgeInsetsDirectional.only(start: tt.tightGap),
+            child: TenturaLifetimePill(state: lifetime!),
+          ),
       ],
     );
   }
