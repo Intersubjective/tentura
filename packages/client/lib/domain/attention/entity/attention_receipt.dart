@@ -65,6 +65,20 @@ typedef LinkedPersonForwardOffer = ({
   String? recipientId,
 });
 
+/// What a receipt about a statement is for.
+enum StatementNoticeKind {
+  /// Someone wrote about the account, which has yet to decide.
+  review,
+
+  /// Someone answered what the account wrote about them.
+  response,
+}
+
+/// Which revision a statement receipt is about. The receipt itself says
+/// nothing of the people, the wording or the answer: those are read with the
+/// statement operations, which check access each time.
+typedef StatementNotice = ({StatementNoticeKind kind, String revisionId});
+
 @freezed
 abstract class AttentionReceipt with _$AttentionReceipt {
   const factory AttentionReceipt({
@@ -85,6 +99,7 @@ abstract class AttentionReceipt with _$AttentionReceipt {
     String? sourceEventKey,
     PersonLinkNotice? personLinkNotice,
     LinkedPersonForwardOffer? linkedPersonForwardOffer,
+    StatementNotice? statementNotice,
     String? destinationKind,
     String? targetEntityId,
     String? presentationKey,

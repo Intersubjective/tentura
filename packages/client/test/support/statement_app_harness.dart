@@ -138,6 +138,7 @@ class StatementPeer {
   final answers = <String, FutureOr<Object?> Function(StatementCall)>{};
 
   /// Answers, by root field, that replace what the rest of the client reads.
+  /// A function is asked with the ID of the calling account.
   final surroundings = <String, Object?>{};
 
   List<StatementCall> callsTo(String field) => [
@@ -185,10 +186,7 @@ class StatementPeer {
             path: path,
             field: name,
             args: _arguments(field, variables),
-            account: (request.headers['authorization'] ?? '').replaceFirst(
-              'Bearer token-',
-              '',
-            ),
+            account: _accountOf(request),
             body: request.body,
           );
           calls.add(call);
@@ -199,9 +197,16 @@ class StatementPeer {
               ? const <Object?>[]
               : true;
         } else {
-          answer = surroundings.containsKey(name)
-              ? surroundings[name]
-              : _surroundings(name, variables);
+          answer = switch (surroundings[name]) {
+            final Object? Function(String accountId) of => of(
+              _accountOf(request),
+            ),
+            null when !surroundings.containsKey(name) => _surroundings(
+              name,
+              variables,
+            ),
+            final value => value,
+          };
         }
         data[(field.alias ?? field.name).value] = _select(
           answer,
@@ -222,6 +227,12 @@ class StatementPeer {
     }
     return _json({'data': data});
   }
+
+  static String _accountOf(http.Request request) =>
+      (request.headers['authorization'] ?? '').replaceFirst(
+        'Bearer token-',
+        '',
+      );
 
   /// What the rest of the signed-in client reads.
   Object? _surroundings(String field, Map<String, dynamic> variables) =>
@@ -457,9 +468,19 @@ class StatementApp {
     _started = false;
     await _tester.pumpWidget(const SizedBox.shrink());
     await settle();
-    await run(GetIt.I.reset);
-    await run(realtime.dispose);
+    // A subscription that a widget made ends on a turn of the test's own
+    // clock, so the disposal needs frames to finish.
+    await _runWithFrames(GetIt.I.reset);
+    await _runWithFrames(realtime.dispose);
     SharedPreferences.resetStatic();
+  }
+
+  Future<void> _runWithFrames(Future<void> Function() action) async {
+    var done = false;
+    await begin(() => action().whenComplete(() => done = true));
+    for (var attempt = 0; attempt < 200 && !done; attempt++) {
+      await settle(rounds: 1);
+    }
   }
 
   /// Runs [action] with real I/O and reports what it returned or threw.

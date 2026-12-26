@@ -115,6 +115,7 @@ Cross-checked `root_router.dart` against all `@RoutePage()` annotations. **Widge
 | **showMutualFriendsSheet** | `lib/features/profile_view/ui/widget/mutual_friends_sheet.dart` | Mutual friends list |
 | **showProfileInfoSheet** | `lib/features/profile_view/ui/widget/profile_info_sheet.dart` | Profile metadata sheet |
 | **showLineageSuggestionsPreviewSheet** | `lib/features/forward/ui/widget/lineage_suggestions_sheet.dart` | Forward lineage suggestions preview |
+| **showStatementActivitySheet** | `lib/features/statement/ui/widget/statement_activity_sheet.dart` | A statement to review, or a private response, over Activity |
 | **showBeaconActivitySheet** | `lib/features/beacon_view/ui/widget/beacon_activity_sheet.dart` | Activity log overflow sheet |
 | **showBeaconCurrentLineSheet** | `lib/features/beacon_view/ui/widget/beacon_current_line_sheet.dart` | Edit current line text |
 | **showBeaconFactComposerSheet** | `lib/features/beacon_view/ui/widget/beacon_fact_composer_sheet.dart` | Compose pinned fact |

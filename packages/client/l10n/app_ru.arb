@@ -7575,5 +7575,15 @@
   "statementsActionFailed": "Не получилось. Попробуйте ещё раз.",
   "statementComposerEditTitle": "Изменить запись",
   "statementComposerEditNotice": "После отправки старый текст пропадёт из поиска. Новую версию должен одобрить этот человек.",
-  "statementComposerStale": "Эту запись изменили в другом месте, поэтому ваш текст не отправлен. Он сохранён здесь. Закройте окно и снова нажмите «Изменить», чтобы увидеть текущую версию."
+  "statementComposerStale": "Эту запись изменили в другом месте, поэтому ваш текст не отправлен. Он сохранён здесь. Закройте окно и снова нажмите «Изменить», чтобы увидеть текущую версию.",
+  "activityStatementReviewLabel": "О вас · Нужна ваша проверка",
+  "activityStatementWroteAboutYou": "Пишет о вас",
+  "activityStatementReview": "Проверить",
+  "activityStatementResponded": "Отвечает на вашу запись",
+  "activityStatementReadNote": "Прочитать ответ",
+  "statementResponseTitle": "Ответ: {name}",
+  "statementResponseApproved": "Одобрено · Ответ получили только вы",
+  "statementResponseDeclined": "Отклонено · Ответ получили только вы",
+  "statementResponseWritten": "Что вы написали",
+  "statementResponseReport": "Пожаловаться на ответ"
 }

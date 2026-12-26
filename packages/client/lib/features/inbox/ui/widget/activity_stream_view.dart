@@ -16,6 +16,9 @@ import 'package:tentura/domain/attention/attention_actor_ids.dart';
 import 'package:tentura/domain/contacts/contact_name_overlay.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/inbox/ui/bloc/inbox_cubit.dart';
+import 'package:tentura/features/statement/ui/bloc/statement_activity_cubit.dart';
+import 'package:tentura/features/statement/ui/widget/managed_statement_card.dart';
+import 'package:tentura/features/statement/ui/widget/statement_activity_sheet.dart';
 import 'package:tentura/features/updates/domain/entity/prompt_projection.dart';
 import 'package:tentura/domain/attention/plan_receipt_event_type.dart';
 import 'package:tentura/features/updates/updates_receipt_display_copy.dart';
@@ -55,11 +58,16 @@ class ActivityStreamView extends StatefulWidget {
   const ActivityStreamView({
     this.scrollController,
     this.pageTitleKey,
+    this.statements,
     super.key,
   });
 
   final ScrollController? scrollController;
   final GlobalKey? pageTitleKey;
+
+  /// Gives receipts about statements their content. Without it they are left
+  /// out, like any whose content the server refuses.
+  final StatementActivityCubit? statements;
 
   /// One bounded offer card height (UNIT 15); scroll past → held-back live arrivals.
   static const scrolledAwayThreshold = 180.0;
@@ -79,6 +87,19 @@ class _ActivityStreamViewState extends State<ActivityStreamView>
   final _enteringForwardBeacons = <String>{};
   final _forwardRowKeys = <String, GlobalKey>{};
 
+  /// Where the keyboard focus goes when a statement disappears under it.
+  final _headingFocus = FocusNode(debugLabel: 'Activity heading');
+  final _rowFocus = <String, FocusNode>{};
+
+  /// The stream as last built, from the top.
+  List<AttentionReceipt> _shownReceipts = const [];
+
+  /// The rows below the open statement, as of when its card was last there.
+  List<String> _belowOpened = const [];
+
+  var _statementState = const StatementActivityState();
+  StreamSubscription<StatementActivityState>? _statementSub;
+
   var _lastScrolledAway = false;
   StreamSubscription<String>? _demotedSub;
 
@@ -92,6 +113,10 @@ class _ActivityStreamViewState extends State<ActivityStreamView>
       _ownsScrollController = true;
     }
     WidgetsBinding.instance.addObserver(this);
+    if (widget.statements case final statements?) {
+      _statementState = statements.state;
+      _statementSub = statements.stream.listen(_onStatements);
+    }
     _scrollController.addListener(_onScroll);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -106,6 +131,76 @@ class _ActivityStreamViewState extends State<ActivityStreamView>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && mounted) {
       setState(() {});
+    }
+  }
+
+  FocusNode _rowFocusNode(String receiptId) => _rowFocus.putIfAbsent(
+    receiptId,
+    // Only marks the row: the focus itself goes to a control inside it.
+    () => FocusNode(debugLabel: 'Activity row', skipTraversal: true),
+  );
+
+  /// The rows below the one of [notice]; empty when it has none.
+  List<String> _rowsBelow(StatementNotice notice) => [
+    for (final receipt
+        in _shownReceipts
+            .skipWhile((receipt) => receipt.statementNotice != notice)
+            .skip(1))
+      receipt.id,
+  ];
+
+  /// Focuses the first of [rows] that is still there, or else the heading.
+  void _focusFirstOf(List<String> rows) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      // Activity may be loading again, for another account.
+      final node = [
+        for (final id in rows) ?_rowFocus[id],
+        _headingFocus,
+      ].where((node) => node.context?.mounted ?? false).firstOrNull;
+      if (!mounted || node == null) return;
+      FocusTraversalPolicy.defaultTraversalRequestFocusCallback(
+        node.traversalDescendants.firstOrNull ?? node,
+        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+      );
+    });
+  }
+
+  /// Runs before the rows of lost cards are rebuilt away.
+  void _onStatements(StatementActivityState current) {
+    final previous = _statementState;
+    for (final receipt in _shownReceipts) {
+      final notice = receipt.statementNotice;
+      if (notice == null) continue;
+      if (notice == previous.opened?.notice) _belowOpened = _rowsBelow(notice);
+      if (!current.cards.containsKey(notice) &&
+          (_rowFocus[receipt.id]?.hasFocus ?? false)) {
+        _focusFirstOf(_rowsBelow(notice));
+      }
+    }
+    setState(() => _statementState = current);
+    if (previous.opened == null && current.opened != null) {
+      unawaited(_showOpenedStatement());
+    }
+    if (current.isRefused && !previous.isRefused) {
+      showSnackBar(
+        context,
+        text: L10n.of(context)!.profileStatementUnavailable,
+        isError: true,
+      );
+      widget.statements?.refusalShown();
+    }
+  }
+
+  Future<void> _showOpenedStatement() async {
+    final statements = widget.statements;
+    if (statements == null) return;
+    _belowOpened = const [];
+    await showStatementActivitySheet(context, statements);
+    if (statements.state.opened != null) {
+      // A person closed it, and the sheet has given the focus back.
+      statements.closeOpened();
+    } else {
+      _focusFirstOf(_belowOpened);
     }
   }
 
@@ -334,6 +429,7 @@ class _ActivityStreamViewState extends State<ActivityStreamView>
     await Future.wait<void>([
       context.read<ActivityOffersCubit>().loadFirst(),
       context.read<UpdatesFeedCubit>().refresh(),
+      ?widget.statements?.refresh(),
     ]);
   }
 
@@ -344,6 +440,11 @@ class _ActivityStreamViewState extends State<ActivityStreamView>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     unawaited(_demotedSub?.cancel());
+    unawaited(_statementSub?.cancel());
+    _headingFocus.dispose();
+    for (final node in _rowFocus.values) {
+      node.dispose();
+    }
     _scrollController.removeListener(_onScroll);
     if (_ownsScrollController) {
       _scrollController.dispose();
@@ -397,6 +498,12 @@ class _ActivityStreamViewState extends State<ActivityStreamView>
                       enteringForwardBeacons: _enteringForwardBeacons,
                       onForwardRevealComplete: _finishForwardReveal,
                       forwardRowKeyFor: _forwardRowKey,
+                      statementCards: _statementState.cards,
+                      onOpenStatement: (notice) =>
+                          unawaited(widget.statements?.open(notice)),
+                      headingFocusNode: _headingFocus,
+                      rowFocusNodeFor: _rowFocusNode,
+                      onShown: (receipts) => _shownReceipts = receipts,
                     ),
                     if (offersState.heldBackIds.isNotEmpty)
                       _ActivityNewItemsPill(
@@ -466,6 +573,11 @@ class _ActivityStreamScrollBody extends StatelessWidget {
     required this.enteringForwardBeacons,
     required this.onForwardRevealComplete,
     required this.forwardRowKeyFor,
+    required this.statementCards,
+    required this.onOpenStatement,
+    required this.headingFocusNode,
+    required this.rowFocusNodeFor,
+    required this.onShown,
   });
 
   final ScrollController scrollController;
@@ -478,6 +590,13 @@ class _ActivityStreamScrollBody extends StatelessWidget {
   final Set<String> enteringForwardBeacons;
   final void Function(String beaconId) onForwardRevealComplete;
   final GlobalKey Function(String beaconId) forwardRowKeyFor;
+  final Map<StatementNotice, StatementNoticeCard> statementCards;
+  final void Function(StatementNotice notice) onOpenStatement;
+  final FocusNode headingFocusNode;
+  final FocusNode Function(String receiptId) rowFocusNodeFor;
+
+  /// Told the rows of the stream, from the top, each time they are built.
+  final void Function(List<AttentionReceipt> receipts) onShown;
 
   @override
   Widget build(BuildContext context) {
@@ -495,6 +614,12 @@ class _ActivityStreamScrollBody extends StatelessWidget {
     );
     final chronologicalItems = streamState.items
         .where((r) => !placement.liftedReceiptIds.contains(r.id))
+        // Not counted either: there is nothing to show for it.
+        .where(
+          (r) =>
+              r.statementNotice == null ||
+              statementCards.containsKey(r.statementNotice),
+        )
         .toList(growable: false);
     // One representative per Request (§6). The pinned zone is a Request's
     // representative while it is in it — including while it is animating out,
@@ -512,6 +637,7 @@ class _ActivityStreamScrollBody extends StatelessWidget {
     final dayGroups = groupUpdatesByLocalDay([
       for (final entry in entries) entry.receipt,
     ]);
+    onShown([for (final (_, receipts) in dayGroups) ...receipts]);
     final hasCollapsedPrompt = placement.collapsedCount >= 3;
     final visiblePinnedCount = offersState.items.length + exitingOffers.length;
     final pinnedZoneHasRows = activityForYouPinnedZoneHasRows(
@@ -535,6 +661,7 @@ class _ActivityStreamScrollBody extends StatelessWidget {
         TenturaPageTitle.sliver(
           key: key,
           title: l10n.inbox,
+          titleFocusNode: headingFocusNode,
           subtitle: switch ([
             if (forYouCount != null) l10n.activitySubtitleForYou(forYouCount),
             if (entries.isNotEmpty)
@@ -718,6 +845,9 @@ class _ActivityStreamScrollBody extends StatelessWidget {
                     enteringForwardBeacons: enteringForwardBeacons,
                     onForwardRevealComplete: onForwardRevealComplete,
                     forwardRowKeyFor: forwardRowKeyFor,
+                    statementCard: statementCards[receipt.statementNotice],
+                    onOpenStatement: onOpenStatement,
+                    focusNode: rowFocusNodeFor(receipt.id),
                     animateMotion: animateMotion,
                   );
                 },
@@ -1084,6 +1214,9 @@ class _ActivityStreamCell extends StatelessWidget {
     required this.enteringForwardBeacons,
     required this.onForwardRevealComplete,
     required this.forwardRowKeyFor,
+    required this.statementCard,
+    required this.onOpenStatement,
+    required this.focusNode,
     required this.animateMotion,
   });
 
@@ -1095,11 +1228,18 @@ class _ActivityStreamCell extends StatelessWidget {
   final Set<String> enteringForwardBeacons;
   final void Function(String beaconId) onForwardRevealComplete;
   final GlobalKey Function(String beaconId) forwardRowKeyFor;
+  final StatementNoticeCard? statementCard;
+  final void Function(StatementNotice notice) onOpenStatement;
+  final FocusNode focusNode;
   final bool animateMotion;
 
   @override
   Widget build(BuildContext context) {
-    final row = _streamRow(context);
+    final row = Focus(
+      focusNode: focusNode,
+      includeSemantics: false,
+      child: _streamRow(context),
+    );
     if (!showDividerBelow) return row;
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -1117,6 +1257,13 @@ class _ActivityStreamCell extends StatelessWidget {
           if (!streamCubit.isClosed) await streamCubit.refresh();
         },
       );
+    }
+
+    if ((receipt.statementNotice, statementCard) case (
+      final notice?,
+      final card?,
+    )) {
+      return _statementCard(context, notice, card);
     }
 
     Future<void> onOpenReceipt(AttentionReceipt target) async {
@@ -1294,6 +1441,40 @@ class _ActivityStreamCell extends StatelessWidget {
       case ForYouStreamEntryKind.tile:
         return _feedTile(context, receipt, onOpenParent);
     }
+  }
+
+  Widget _statementCard(
+    BuildContext context,
+    StatementNotice notice,
+    StatementNoticeCard card,
+  ) {
+    final l10n = L10n.of(context)!;
+    final (label, detail, action) = switch (notice.kind) {
+      StatementNoticeKind.review => (
+        l10n.activityStatementReviewLabel,
+        l10n.activityStatementWroteAboutYou,
+        l10n.activityStatementReview,
+      ),
+      StatementNoticeKind.response => (
+        null,
+        l10n.activityStatementResponded,
+        l10n.activityStatementReadNote,
+      ),
+    };
+    return Padding(
+      key: ValueKey(receipt.id),
+      padding: context.tt.listRowPadding,
+      child: ManagedStatementCard(
+        label: label,
+        person: statementPersonName(l10n, card.person),
+        personDetail: detail,
+        text: card.wording,
+        enabled: true,
+        actions: [
+          (label: action, onPressed: () async => onOpenStatement(notice)),
+        ],
+      ),
+    );
   }
 
   /// An ungrouped receipt — not about a Request, so not a card.

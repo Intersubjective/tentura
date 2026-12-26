@@ -321,6 +321,7 @@ final class AttentionRepository implements AttentionRepositoryPort {
         targetEntityId,
         presentationPayloadJson,
       ),
+      statementNotice: _statementNotice(presentationKey, targetEntityId),
       destinationKind: destinationKind,
       targetEntityId: targetEntityId,
       presentationKey: presentationKey,
@@ -395,6 +396,24 @@ final class AttentionRepository implements AttentionRepositoryPort {
       );
     }
     return null;
+  }
+
+  static StatementNotice? _statementNotice(
+    String? presentationKey,
+    String? revisionId,
+  ) {
+    if (revisionId == null || revisionId.isEmpty) return null;
+    return switch (presentationKey) {
+      'statement_review_requested' => (
+        kind: StatementNoticeKind.review,
+        revisionId: revisionId,
+      ),
+      'statement_response' => (
+        kind: StatementNoticeKind.response,
+        revisionId: revisionId,
+      ),
+      _ => null,
+    };
   }
 
   static PersonLinkNotice? _personLinkNotice(

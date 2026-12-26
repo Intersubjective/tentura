@@ -11,6 +11,7 @@ import 'package:logging/logging.dart';
 
 import 'package:tentura/domain/attention/attention_case.dart';
 import 'package:tentura/domain/attention/entity/attention_feed.dart';
+import 'package:tentura/domain/attention/entity/attention_receipt.dart';
 import 'package:tentura/domain/attention/entity/attention_summary.dart';
 import 'package:tentura/domain/attention/feed_session_registry.dart';
 import 'package:tentura/domain/attention/port/attention_account_port.dart';
@@ -51,6 +52,9 @@ final class _Server extends AttentionRepositoryFake {
   bool myDeskDot = false;
   bool forYouDot = false;
 
+  /// What Activity lists.
+  List<AttentionReceipt> activity = [];
+
   @override
   Future<AttentionSurfaceSummary> surfaceSummary() async =>
       AttentionSurfaceSummary(myDeskDot: myDeskDot, forYouDot: forYouDot);
@@ -62,9 +66,11 @@ final class _Server extends AttentionRepositoryFake {
     String? search,
     int limit = 50,
     AttentionSurface? surface,
-  }) async => const AttentionFeed(
-    summary: AttentionSummary(),
-    page: AttentionFeedPage(),
+  }) async => AttentionFeed(
+    summary: const AttentionSummary(),
+    page: AttentionFeedPage(
+      items: surface == AttentionSurface.activity ? activity : const [],
+    ),
   );
 
   @override
@@ -127,6 +133,20 @@ final class _ClearAxisServer extends _Server {
     return ids.length;
   }
 }
+
+AttentionReceipt _requestLessReceipt() => AttentionReceipt(
+  id: 'N1',
+  category: 'reviews',
+  kind: 'reviewReady',
+  priority: 'normal',
+  title: 'Ready for review',
+  body: '',
+  actionUrl: '',
+  createdAt: DateTime.utc(2026, 12, 20),
+  collapsedCount: 0,
+  presentationPayloadJson: '{}',
+  surface: AttentionSurface.activity,
+);
 
 Future<void> _settle([int turns = 24]) async {
   for (var i = 0; i < turns; i++) {
@@ -307,6 +327,34 @@ void main() {
         await _settle();
 
         expect(home.state.inboxMarkerIds, isEmpty);
+        expect(home.state.showRedesignActivityUnreadDot, isFalse);
+      },
+    );
+
+    test(
+      'an unseen item about no Request shows it beside Requests already seen, '
+      'before Activity was ever opened',
+      () async {
+        server
+          ..readable = {'A1'}
+          ..activity = [_requestLessReceipt()]
+          ..forYouDot = true;
+        await report(inbox: {'A1'});
+        expect(home.state.inboxMarkerIds, isEmpty);
+        expect(home.state.showRedesignActivityUnreadDot, isTrue);
+
+        server
+          ..activity = []
+          ..forYouDot = false;
+        realtime.emitChange(
+          const RealtimeEntityChange(
+            kind: RealtimeEntityKind.notification,
+            aggregateId: 'U1',
+            operation: RealtimeOperation.update,
+            source: RealtimeChangeSource.serverInvalidation,
+          ),
+        );
+        await _settle();
         expect(home.state.showRedesignActivityUnreadDot, isFalse);
       },
     );

@@ -15,6 +15,7 @@ class TenturaPageTitle extends StatelessWidget {
     this.trailing,
     this.subtitleTrailing,
     this.reservedSubtitle,
+    this.titleFocusNode,
     super.key,
   });
 
@@ -24,6 +25,7 @@ class TenturaPageTitle extends StatelessWidget {
     Widget? trailing,
     Widget? subtitleTrailing,
     String? reservedSubtitle,
+    FocusNode? titleFocusNode,
     Key? key,
   }) => SliverToBoxAdapter(
     child: TenturaPageTitle(
@@ -33,6 +35,7 @@ class TenturaPageTitle extends StatelessWidget {
       trailing: trailing,
       subtitleTrailing: subtitleTrailing,
       reservedSubtitle: reservedSubtitle,
+      titleFocusNode: titleFocusNode,
     ),
   );
 
@@ -44,6 +47,9 @@ class TenturaPageTitle extends StatelessWidget {
   /// [subtitleTrailing] wrap as they would with this text and content below
   /// the title (for example filter chips) does not jump.
   final String? reservedSubtitle;
+
+  /// Focuses the heading when the page has lost what was focused below it.
+  final FocusNode? titleFocusNode;
 
   /// A control sharing the summary line when it fits, otherwise below it.
   final Widget? subtitleTrailing;
@@ -129,9 +135,17 @@ class TenturaPageTitle extends StatelessWidget {
         child: summary,
       );
     }
+    final titleText = Text(title, style: TenturaText.pageTitle(context));
     final heading = Semantics(
       header: true,
-      child: Text(title, style: TenturaText.pageTitle(context)),
+      child: switch (titleFocusNode) {
+        null => titleText,
+        final focusNode => Focus(
+          focusNode: focusNode,
+          skipTraversal: true,
+          child: titleText,
+        ),
+      },
     );
     return Padding(
       padding: EdgeInsets.symmetric(vertical: tt.rowGap),

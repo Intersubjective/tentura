@@ -14,6 +14,7 @@ import 'package:tentura/ui/widget/undo_snack_bar.dart';
 import 'package:tentura/features/home/ui/bloc/home_tab_reselect_cubit.dart';
 import 'package:tentura/features/home/ui/bloc/home_attention_cubit.dart';
 import 'package:tentura/features/home/ui/widget/home_account_avatar_button.dart';
+import 'package:tentura/features/statement/ui/bloc/statement_activity_cubit.dart';
 import 'package:tentura/features/updates/ui/bloc/updates_feed_cubit.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/widget/show_anchored_popup_menu.dart';
@@ -22,13 +23,38 @@ import '../bloc/inbox_cubit.dart';
 import '../widget/activity_stream_view.dart';
 
 @RoutePage()
-class InboxScreen extends StatefulWidget {
+class InboxScreen extends StatefulWidget implements AutoRouteWrapper {
   const InboxScreen({
     @QueryParam(kQueryHomeTab) this.initialTab,
+    @QueryParam(kQueryStatementReview) this.statementReview,
+    @QueryParam(kQueryStatementResponse) this.statementResponse,
     super.key,
   });
 
   final String? initialTab;
+
+  /// The revision of a statement to open over Activity.
+  final String? statementReview;
+  final String? statementResponse;
+
+  StatementNotice? get linkedStatement => switch ((
+    statementReview,
+    statementResponse,
+  )) {
+    (final id?, _) when id.isNotEmpty => (
+      kind: StatementNoticeKind.review,
+      revisionId: id,
+    ),
+    (_, final id?) when id.isNotEmpty => (
+      kind: StatementNoticeKind.response,
+      revisionId: id,
+    ),
+    _ => null,
+  };
+
+  @override
+  Widget wrappedRoute(BuildContext context) =>
+      BlocProvider(create: (_) => StatementActivityCubit(), child: this);
 
   @override
   State<InboxScreen> createState() => _InboxScreenState();
@@ -46,6 +72,28 @@ class _InboxScreenState extends State<InboxScreen> {
     if (widget.initialTab == kInboxTabReceipts) {
       _lastHandledReceiptsOpenCount = -1;
     }
+    _openLinkedStatement();
+  }
+
+  @override
+  void didUpdateWidget(InboxScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.linkedStatement != oldWidget.linkedStatement) {
+      _openLinkedStatement();
+    }
+  }
+
+  /// Once the navigation to it is over, and once only: the address goes back
+  /// to that of Activity, so nothing that restores it opens this again.
+  void _openLinkedStatement() {
+    final notice = widget.linkedStatement;
+    if (notice == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      context.router.root.markUrlStateForReplace();
+      unawaited(context.router.navigate(InboxRoute()));
+      unawaited(context.read<StatementActivityCubit>().open(notice));
+    });
   }
 
   @override
@@ -236,6 +284,8 @@ Widget _inboxActivityFeedBody(
     child: ActivityStreamView(
       scrollController: scrollController,
       pageTitleKey: pageTitleKey,
+      // Only the route provides it.
+      statements: context.read<StatementActivityCubit?>(),
     ),
   );
 }

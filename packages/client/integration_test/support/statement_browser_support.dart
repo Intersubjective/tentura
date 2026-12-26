@@ -42,11 +42,15 @@ class SeedStatement {
     required this.by,
     required this.about,
     required this.text,
+    this.pending = false,
   });
 
   final StatementSeedRole by;
   final StatementSeedRole about;
   final String text;
+
+  /// Left for the other actor to review, instead of approved by them.
+  final bool pending;
 }
 
 class StatementSeed {
@@ -84,7 +88,8 @@ class StatementBrowserSupport {
   final _seeded = <({String statementId, StatementActor author})>[];
 
   /// Creates the two actors of [runId] and their [statements]. A statement
-  /// about the other actor is approved by them, so it shows on their profile.
+  /// about the other actor is approved by them, so it shows on their profile,
+  /// unless it is [SeedStatement.pending].
   Future<StatementSeed> seed({
     required String runId,
     List<SeedStatement> statements = const [],
@@ -150,7 +155,7 @@ class StatementBrowserSupport {
         statementId: _string(field, receipt, 'statementId'),
         author: author,
       ));
-      if (!selfDescription) {
+      if (!selfDescription && !statement.pending) {
         final revisionId = _string(field, receipt, 'revisionId');
         await _write(
           subject,
@@ -187,6 +192,23 @@ class StatementBrowserSupport {
     if (auth.state.currentAccountId.isEmpty) return;
     await auth.signOut();
     await _awaitAccount('sign out', '');
+  }
+
+  /// Withdraws what was seeded while [reader] stays signed in to the app, as
+  /// its authors would do on another device.
+  Future<void> withdrawBehind(StatementActor reader) async {
+    _requireQaEmail('withdraw', reader.email);
+    for (final statement in [..._seeded]) {
+      await _write(
+        statement.author,
+        'statementWithdraw',
+        GStatementWithdrawReq(
+          (b) => b.vars.statementId = statement.statementId,
+        ),
+      );
+      _seeded.remove(statement);
+    }
+    await _testLogin(reader); // The session cookie is the reader's again.
   }
 
   /// Signs out and withdraws what was seeded. A statement whose withdrawal

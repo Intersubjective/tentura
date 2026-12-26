@@ -33,6 +33,10 @@ abstract class HomeAttentionState with _$HomeAttentionState {
     @Default(0) int surfaceMyDeskCount,
     @Default(false) bool surfaceForYouDot,
     @Default(false) bool surfaceSummaryLoaded,
+
+    /// Activity holds an unseen item that belongs to no Request, so
+    /// [unreadBeaconIds] cannot tell of it.
+    @Default(false) bool hasUnseenOutsideRequests,
   }) = _HomeAttentionState;
 
   const HomeAttentionState._();
@@ -75,7 +79,9 @@ abstract class HomeAttentionState with _$HomeAttentionState {
   bool get showRedesignActivityUnreadDot =>
       surfaceSummaryLoaded &&
       surfaceForYouDot &&
-      (!projectionReady || inboxMarkerIds.isNotEmpty);
+      (!projectionReady ||
+          inboxMarkerIds.isNotEmpty ||
+          hasUnseenOutsideRequests);
 
   /// §6 `my desk.count` — live obligations on owned Requests.
   ///

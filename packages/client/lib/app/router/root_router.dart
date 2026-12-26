@@ -796,6 +796,13 @@ class RootRouter extends RootStackRouter implements AppNavigator {
       normalized = normalized.replace(queryParameters: query);
     }
 
+    // Over Activity itself: a pushed Home would leave a second one behind it.
+    if (normalized.path == kPathInbox) {
+      popUntilRouteWithName(HomeRoute.name);
+      await navigatePath(normalized.toString());
+      return;
+    }
+
     final browseStack = buildBrowseDeepLinkStack(normalized);
     // Cold means no Home on the root stack. Home's tabs router is not the
     // test: a Home covered since a cold deep link has not built its tab shell
