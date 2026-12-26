@@ -22,6 +22,50 @@ typedef BeaconHudPlanRowsBuilder =
     })
     Function({required bool systemOccupiesYou});
 
+int _authorUnreviewedHelpOfferCount(
+  BeaconViewState state, {
+  required bool offerReviewInOverview,
+}) => state.isBeaconMine && !offerReviewInOverview
+    ? state.unansweredHelpOffersCount
+    : 0;
+
+/// What the Request asks of the viewer, for the YOU row and for the plan rows
+/// that give way to it.
+BeaconYouSituationInput beaconViewYouSituation(
+  BeaconViewState state, {
+  required bool offerReviewInOverview,
+  required bool compactSurface,
+}) {
+  final responsibility =
+      state.youResponsibility ??
+      CoordinationResponsibility(beaconId: state.beacon.id);
+  final phaseInput = beaconPhaseInputFromViewState(state);
+  final phaseResult = deriveBeaconCoordinationPhase(phaseInput);
+  return buildBeaconYouSituationInput(
+    beacon: state.beacon,
+    isAuthorOrSteward: state.isAuthorOrSteward,
+    othersOpenCount: responsibility.othersOpenCount,
+    compactSurface: compactSurface,
+    hasRoomObligations: responsibility.hasAny,
+    authorUnreviewedHelpOfferCount: _authorUnreviewedHelpOfferCount(
+      state,
+      offerReviewInOverview: offerReviewInOverview,
+    ),
+    viewerBlocked: shouldShowBlockedYouSegment(
+      phaseResult: phaseResult,
+      openBlocker: phaseInput.openBlocker,
+      viewerUserId: state.myProfile.id,
+      responsibility: responsibility,
+    ),
+    isAwaitingAuthorReview: viewerAwaitingAuthorHelpOfferReview(
+      isAuthorOrSteward: state.isAuthorOrSteward,
+      viewerHasActiveHelpOffer: state.isHelpOffered,
+      viewerOfferAuthorResponse: state.myActiveHelpOffer?.coordinationResponse,
+    ),
+    rowHarmony: phaseResult.rowHarmony,
+  );
+}
+
 List<BeaconHudMetadataEntry> buildBeaconViewHudMetadataEntries(
   BuildContext context, {
   required double rowWidth,
@@ -81,27 +125,14 @@ List<BeaconHudMetadataEntry> buildBeaconViewHudMetadataEntries(
     viewerHasActiveHelpOffer: state.isHelpOffered,
     viewerOfferAuthorResponse: state.myActiveHelpOffer?.coordinationResponse,
   );
-  final compactSurface = beaconYouCompactSurface(context, rowWidth);
-  final authorUnreviewedHelpOfferCount =
-      state.isBeaconMine && !offerReviewInOverview
-      ? state.unansweredHelpOffersCount
-      : 0;
-  final isViewerBlocked = shouldShowBlockedYouSegment(
-    phaseResult: phaseResult,
-    openBlocker: openBlocker,
-    viewerUserId: viewerId,
-    responsibility: youResponsibility,
+  final authorUnreviewedHelpOfferCount = _authorUnreviewedHelpOfferCount(
+    state,
+    offerReviewInOverview: offerReviewInOverview,
   );
-  final situationInput = buildBeaconYouSituationInput(
-    beacon: beacon,
-    isAuthorOrSteward: state.isAuthorOrSteward,
-    othersOpenCount: youResponsibility.othersOpenCount,
-    compactSurface: compactSurface,
-    hasRoomObligations: youResponsibility.hasAny,
-    authorUnreviewedHelpOfferCount: authorUnreviewedHelpOfferCount,
-    viewerBlocked: isViewerBlocked,
-    isAwaitingAuthorReview: isAwaitingAuthorReview,
-    rowHarmony: phaseResult.rowHarmony,
+  final situationInput = beaconViewYouSituation(
+    state,
+    offerReviewInOverview: offerReviewInOverview,
+    compactSurface: beaconYouCompactSurface(context, rowWidth),
   );
 
   final plan = planRows?.call(
@@ -121,6 +152,21 @@ List<BeaconHudMetadataEntry> buildBeaconViewHudMetadataEntries(
     );
   }
 
+  final authorIdle =
+      state.isBeaconMine &&
+      !hasBeaconYouPersonalObligation(input: situationInput) &&
+      deriveBeaconYouEmptyFallback(input: situationInput) ==
+          BeaconYouEmptyFallback.noOpenItems;
+  final authorForwardCue =
+      authorIdle &&
+      beacon.viewerCanForward &&
+      deriveBeaconHudAuthorAction(state) == null;
+  // Next to the status card «No open items» tells the author nothing, and
+  // under an offer that waits for them it is wrong.
+  final youRowVisible =
+      isBeaconYouRowVisible(input: situationInput) &&
+      (includeNow || !authorIdle || authorForwardCue);
+
   final planYou = plan?.you;
   if (planYou != null) {
     entries.add(
@@ -136,16 +182,9 @@ List<BeaconHudMetadataEntry> buildBeaconViewHudMetadataEntries(
               onTap: planYou.onTap,
             ),
     );
-  } else if (personalHint.isNotEmpty ||
-      isBeaconYouRowVisible(input: situationInput)) {
+  } else if (personalHint.isNotEmpty || youRowVisible) {
     final hasAuthorReviewObligation =
         state.isAuthorOrSteward && authorUnreviewedHelpOfferCount > 0;
-    final authorForwardCue =
-        state.isBeaconMine &&
-        beacon.viewerCanForward &&
-        deriveBeaconHudAuthorAction(state) == null &&
-        deriveBeaconYouEmptyFallback(input: situationInput) ==
-            BeaconYouEmptyFallback.noOpenItems;
     entries.add(
       BeaconHudMetadataEntry(
         icon: BeaconHudRowIcons.you,
@@ -155,7 +194,7 @@ List<BeaconHudMetadataEntry> buildBeaconViewHudMetadataEntries(
             ? l10n.beaconHudYouAuthorReview(authorUnreviewedHelpOfferCount)
             : null,
         body: withPersonalHint(
-          !isBeaconYouRowVisible(input: situationInput)
+          !youRowVisible
               ? null
               : authorForwardCue
               ? TenturaStatusText(

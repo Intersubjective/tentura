@@ -80,7 +80,9 @@ List<BeaconHudMetadataEntry> buildMyWorkHudMetadataEntries(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             HudMultilineBody(
-              text: nowDisplay.primaryText,
+              text: nowDisplay.isPlaceholder
+                  ? nowDisplay.primaryText
+                  : l10n.myWorkNextStep(nowDisplay.primaryText),
               subline: nowDisplay.blockerText,
               mutedColor: tt.textMuted,
               isPlaceholder: nowDisplay.isPlaceholder,
