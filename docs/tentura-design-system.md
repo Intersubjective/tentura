@@ -328,7 +328,7 @@ Find the role you need, then use or extend the listed widget: a parameter, a slo
 | Card / grouped surface | `TenturaTechCard`, `TenturaTechCardStatic` (DS) | |
 | Inset content inside a card | `TenturaInsetBox` (DS) | `.attention` for content inside an attention surface |
 | Request card in a list | `BeaconCardShell` + `BeaconCardHeaderRow` / `BeaconRequestPreviewIdentity` (ui) | The forward-to-person tile composes `BeaconCardShell` and `BeaconIdentityTile`. |
-| Navigation rows on one surface | `TenturaMenuGroup` + `TenturaMenuTile` (DS) | Settings, profile menus and create details. Replaces `CreateDetailsRow` and `_OrientNavRow`. |
+| Navigation rows on one surface | `TenturaMenuGroup` + `TenturaMenuTile` (DS) | Settings, profile menus and create details. Replaces `CreateDetailsRow` and `_OrientNavRow`. A row with a current value and a menu of choices is `SettingsValueTile` (`features/settings/ui/widget/settings_value_tile.dart`). |
 | Parent reference | `BeaconParentLinkRow` (ui) | `BeaconLineageParentLink` and `BeaconHierarchyParentLink` supply data/navigation; replaces hierarchy’s `_AvailableRow` and `_UnavailableRow`. |
 | Person / plain list row | `TenturaListRow` (DS) | Optional avatar, secondary text, trailing controls, and selection. `ForwardRecipientRow` (forward) adapts it for recipients |
 | Narrow a list of people by tags | `PeopleTagFilterMenu` (people_tags) on compact, `ForwardTagCloud` (forward) on wider windows | Both draw the options of `PeopleTagFilterOptions`, which loads the viewer's own and automatic tags |
@@ -345,7 +345,7 @@ Find the role you need, then use or extend the listed widget: a parameter, a slo
 | Lifetime | `TenturaLifetimePill`, `TenturaLifetimeBar` (DS) | Both render the snapshot from `PostLifetimeTicker.state` |
 | Fact in a list | `FactTile` (`features/beacon_threads/ui/widget/fact_tile.dart`) | Shared by the fact picker scopes and «My facts»: thumbnail, ★, ⋮ menu, unavailable state |
 | Room file attachment chips | `RoomFileAttachmentChips` (`features/beacon_threads/ui/widget/room_attachment_widgets.dart`) | Shared by message bubbles and pinned attachments; the filename ellipsizes before the size. |
-| Home-tab banner | `ShellBannerSlot` (ui) | A tab root wraps its body in it, so the shell's banner sits under the app bar and inside the content column. |
+| Home-tab banner | `ShellBannerSlot` (ui) | The empty state of a tab root shows it after its main action (`TenturaEmptyState.footer`). A tab with content has no banner; Settings keeps the permanent entry. |
 | Notification setup | `TenturaSetupChip` (DS) | The caller supplies the action |
 | Muted meta line / type label | `TenturaMetaText`, `TenturaTypeLabel` (DS) | |
 | Icon + text item, icon-lead info rows | `BeaconCardMetaItem` (ui); `BeaconHudIconRow`, `BeaconHudMetadataTable`, `HudLabeledMultiline` (ui) | |
@@ -359,13 +359,13 @@ Find the role you need, then use or extend the listed widget: a parameter, a slo
 | Images | `TenturaPhoto`, `TenturaPhotoCollage` (DS); `BeaconImage`, `BeaconImageGallery`, `BeaconGalleryViewer` (ui) | Use `TenturaPhoto` for fact thumbnails and the media adapters for Request loading and gallery navigation. |
 | Person tags / capabilities | `PersonTagChip`, `AutoTagChip`, `TagGlyph`, `TenturaCapabilityGlyph` (DS); `BeaconRequirementsBar` (ui) | `large` for a chip that is a control of the screen; `PersonTagChipAppearance.field` shows the tag's colour. Tag filters draw an option with `PeopleTagFilterChip`. |
 | Collapsible capability groups | `CapabilityGroupSection` (capability) | Replaces both `_GroupSection` copies (capability picker and routing mute). |
-| Buttons and actions | `TenturaTextAction`, `TenturaCommandButton` (DS); `CardTriageActionRow`, `TenturaInfoHintButton`, `OneNodeButton` (ui) | Inline text actions in rows and cards use `TenturaTextAction` (it aligns with body text); dialogs and sheet footers use the themed `TextButton` / `TenturaSheetActions` |
+| Buttons and actions | `TenturaTextAction`, `TenturaCommandButton`, `TenturaActionGroup` (DS); `CardTriageActionRow`, `TenturaInfoHintButton`, `OneNodeButton` (ui) | Inline text actions in rows and cards use `TenturaTextAction` (it aligns with body text); dialogs and sheet footers use the themed `TextButton` / `TenturaSheetActions`. On wide windows buttons are as wide as their label (`tenturaActionsFill`); they stretch only on a phone and in a pane of at most 360 px. `TenturaActionGroup` lays out the commands of a card or panel by this rule |
 | Menus that are not routes (`MenuAnchor`) | `TenturaMenuAnchor` (DS) | Never a bare `MenuAnchor`: browser and system Back must close the menu. Popup menus and sheets get this without extra code |
 | Row dismiss action | `TenturaDismissButton` (DS) | 48 dp target with a single spoken label and an optional focus node. Replaces `_DismissControl` (mini-card and tombstone) and `_ActivityDismissControl`. |
 | Unread activity marker | `TenturaUnreadDot` (DS) | Token-sized dot with an optional ring. Replaces `_ConstellationFieldListUnreadDot` and inline indicators. |
 | Last step before sending to several people | `ForwardSendForm` (forward) | Recipients with a note each, shared note, send button. Changes go to `ForwardCubit` at once, so it needs no `TenturaSheetDismissGuard` |
 | Links to pass on after sending | `showForwardHandoverLinks` (forward) | One row per person without an account: tap opens `ShareCodeDialog`, the button copies |
-| Bottom sheet / side sheet | `showTenturaAdaptiveSheet` + `TenturaSheetActions` footer, `TenturaSheetDismissGuard`, `TenturaSheetSnackBarHost`, `UnfocusSheetBody` | Not `showModalBottomSheet` |
+| Bottom sheet / side sheet | `showTenturaAdaptiveSheet` + `TenturaSheetActions` footer, `TenturaSheetDismissGuard`, `TenturaSheetSnackBarHost`, `UnfocusSheetBody` | Not `showModalBottomSheet`. A dialog on a wide window is at most `TenturaSpacing.dialogMaxWidth` (560) wide; pass `maxWidth` only for tables, two panes or graphs. `TenturaSheetActions` puts Cancel and the main button at its bottom end |
 | Sheet header | `TenturaSheetHeader` (DS) | Accessible title, optional subtitle and leading widget, and a close action |
 | Sheet body | `TenturaSheetBody` (DS) | Keyboard inset, scrolling content, and footer placement |
 | Modal keyboard behavior | `TenturaModalKeyboard` (DS) | Shared by adaptive sheets, confirmations and inline person panels; the surface still owns layout. |
@@ -373,7 +373,7 @@ Find the role you need, then use or extend the listed widget: a parameter, a slo
 | Search input | `TenturaSearchField` (DS) | Replaces `CapabilitySearchField` and `UpdatesFeedSearchField`. Includes Clear and filters on committed text; Field map/list keep their search geometry (D4). |
 | Text prompt | `TenturaTextPromptDialog.show<T>` (DS) | Owns validation, asynchronous actions and inline errors. Replaces the `RenameContactDialog`, `ContextAddDialog`, `InvitationAddresseeDialog` and `_InboxNoteDialog` widget classes; callers own the action. |
 | Popup / overflow menu | `showAnchoredPopupMenu` / `showPointerPopupMenu` (ui) and `TenturaMenuItemLabel` (DS) | Compact width opens the same entries in a bottom sheet (`TenturaSheetHeader` / `TenturaSheetBody`); wider layouts keep an anchored popup. Long-press on touch uses the sheet at compact width; mouse secondary tap keeps the pointer popup. Prefer `IconButton` + these helpers over raw `PopupMenuButton` on phones. |
-| Layouts | `TenturaContentColumn` (DS scope), `TenturaListDetailLayout`, `TenturaSupportingPaneLayout` (DS); `AccordionExpansionGroup` / `AccordionExpansionTile` (ui) | |
+| Layouts | `TenturaContentColumn` (DS scope), `TenturaListDetailLayout`, `TenturaSupportingPaneLayout` (DS); `AccordionExpansionGroup` / `AccordionExpansionTile` (ui). Settings pages use `SettingsDetailFrame` (`features/settings/ui/screen/settings_screen.dart`): beside the Settings list on a wide window, full screen on a narrow one |
 | Chat surface | `BasicChatBody`, `BeaconRoomComposer` (ui) | Request Discussion and Post Replies share them |
 | Relative time, show more, highlight | `RelativeTimestampTicker`, `ShowMoreText`, `FocusFlashHighlight` (ui); `TenturaChangeHighlight` (DS) | |
 | Trust toggle / explanation | `TrustToggleLine`, `showTrustInfoSheet` (ui) | |
