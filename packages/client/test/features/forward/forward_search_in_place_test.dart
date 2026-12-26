@@ -160,10 +160,15 @@ final _searchField = find.byWidgetPredicate(
 
 Finder _row(String name) => find.widgetWithText(ForwardRecipientRow, name);
 
-/// The enabled Forward (1): in the footer on a phone, in the send form beside
+/// «Next · 1 recipient» in the footer on a phone, Forward (1) in the form beside
 /// the list on a desktop.
 Finder get _forwardButton => find.ancestor(
-  of: find.text(L10nEn().forwardToCount(1)),
+  of: find.byWidgetPredicate(
+    (w) =>
+        w is Text &&
+        (w.data == L10nEn().forwardNextToCount(1) ||
+            w.data == L10nEn().forwardToCount(1)),
+  ),
   matching: find.byWidgetPredicate((w) => w is ButtonStyleButton),
 );
 

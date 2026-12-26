@@ -15,6 +15,7 @@ class ForwardBottomComposer extends StatelessWidget {
     required this.onForward,
     this.onClear,
     this.sendLabel,
+    this.opensSendForm = false,
     super.key,
   });
 
@@ -28,6 +29,9 @@ class ForwardBottomComposer extends StatelessWidget {
   /// «Forward ({count})». It stays on the disabled button too («Send to 0»,
   /// #441, #720): the hint to pick someone is a line above it.
   final String Function(int count)? sendLabel;
+
+  /// The button leads to the send form: no «send» icon, as nothing is sent yet.
+  final bool opensSendForm;
 
   @override
   Widget build(BuildContext context) {
@@ -139,14 +143,16 @@ class ForwardBottomComposer extends StatelessWidget {
                             mainAxisAlignment: MainAxisAlignment.center,
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(
-                                Icons.send,
-                                size: tt.iconSize,
-                                color: enabled
-                                    ? scheme.onPrimary
-                                    : tt.textMuted,
-                              ),
-                              SizedBox(width: tt.rowGap),
+                              if (!opensSendForm) ...[
+                                Icon(
+                                  Icons.send,
+                                  size: tt.iconSize,
+                                  color: enabled
+                                      ? scheme.onPrimary
+                                      : tt.textMuted,
+                                ),
+                                SizedBox(width: tt.rowGap),
+                              ],
                               Flexible(
                                 child: Text(
                                   label,

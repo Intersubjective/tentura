@@ -2734,6 +2734,7 @@
       }
     }
   },
+  "forwardNextToCount": "Далее · {count, plural, one{{count} получатель} few{{count} получателя} many{{count} получателей} other{{count} получателя}}",
   "selectRecipients": "Выберите хотя бы одного получателя",
   "@selectRecipients": {
     "context": "ForwardBeaconScreen"
@@ -2852,7 +2853,7 @@
       }
     }
   },
-  "forwardClearSelection": "Сбросить",
+  "forwardClearSelection": "Снять выбор",
   "@forwardClearSelection": {
     "context": "ForwardBeaconScreen — replaces the invite affordance once at least one recipient is selected"
   },
@@ -6850,8 +6851,9 @@
     "description": "Search results that match the person's name."
   },
   "forwardSectionNewMutual": "Новые",
-  "forwardSectionNewMutualHint": "Взаимное доверие за последнюю неделю",
+  "forwardSectionNewMutualHint": "Взаимное доверие за неделю",
   "forwardSectionNewMutualSelectAll": "Выбрать все",
+  "forwardSectionOfferedHelp": "Уже предложили помощь",
   "forwardSectionThroughConnections": "Через ваши связи",
   "forwardSectionWiderNetwork": "Широкая сеть",
   "forwardWiderNetworkMorePeople": "{count, plural, one{Ещё {count} человек в широкой сети} few{Ещё {count} человека в широкой сети} many{Ещё {count} человек в широкой сети} other{Ещё {count} человека в широкой сети}}",

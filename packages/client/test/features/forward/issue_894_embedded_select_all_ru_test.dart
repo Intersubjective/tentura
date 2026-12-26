@@ -165,7 +165,7 @@ void main() {
       expect(rowTop, greaterThan(searchBottom));
       expect(rowTop, lessThan(viewportBottom));
       expect(
-        find.text('Взаимное доверие за последнюю неделю'),
+        find.text('Взаимное доверие за неделю'),
         findsOneWidget,
       );
       expect(tester.takeException(), isNull);

@@ -272,7 +272,7 @@ void main() {
 
     // Precondition: the step's primary action is the enabled «Send to 1».
     expect(
-      find.descendant(of: _sendButton, matching: find.text('Send to 1')),
+      find.descendant(of: _sendButton, matching: find.text('Next · 1 recipient')),
       findsOneWidget,
     );
 

@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/forward/ui/widget/forward_recipient_picker.dart';
+import 'package:tentura/features/forward/ui/widget/forward_recipient_row.dart';
 import 'package:tentura/features/forward/ui/widget/forward_tag_picker.dart';
 import 'package:tentura/features/people_tags/ui/widget/people_tag_filter_menu.dart';
 
@@ -217,6 +218,24 @@ void main() {
       expect(await forwardListed(tester), unorderedEquals({_marina, _olga}));
       expect(wire.cubit.state.selectedIds, isEmpty);
       expect(find.text('Выбрать всех (2)'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  testWidgets('667x375 RU: a low window keeps its height for people', (
+    tester,
+  ) async {
+    final wire = _wire();
+    await wire.run(tester, size: const Size(667, 375), () async {
+      expect(_button.hitTestable(), findsOneWidget);
+      expect(find.byType(ForwardTagCloud), findsNothing);
+      expect(
+        find.byKey(ForwardRecipientPicker.inviteIconKey).hitTestable(),
+        findsOneWidget,
+        reason: 'the invite stays, as an icon',
+      );
+      final rows = find.byType(ForwardRecipientRow).hitTestable();
+      expect(rows.evaluate().length, greaterThanOrEqualTo(2));
       expect(tester.takeException(), isNull);
     });
   });

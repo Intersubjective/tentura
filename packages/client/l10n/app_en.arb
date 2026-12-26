@@ -3078,6 +3078,15 @@
       }
     }
   },
+  "forwardNextToCount": "Next · {count, plural, one{{count} recipient} other{{count} recipients}}",
+  "@forwardNextToCount": {
+    "description": "First-step button of the recipient picker: it opens the send form, where the notes are, and sends nothing yet.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "selectRecipients": "Select at least one recipient",
   "@selectRecipients": {
     "context": "ForwardBeaconScreen",
@@ -10386,6 +10395,10 @@
   "forwardSectionNewMutualSelectAll": "Select all",
   "@forwardSectionNewMutualSelectAll": {
     "description": "Select every eligible person in the «New» forward picker section (#894)."
+  },
+  "forwardSectionOfferedHelp": "Already offered help",
+  "@forwardSectionOfferedHelp": {
+    "description": "Forward picker section, last in the list: people who offered help on this Request, so there is nothing to forward to them."
   },
   "forwardSectionThroughConnections": "Through your connections",
   "@forwardSectionThroughConnections": {
