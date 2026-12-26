@@ -1,5 +1,5 @@
 // U087 — each Request card on the Requests list shows one "latest" line: who
-// wrote last, what, how long ago, and how many messages are unread
+// wrote last, what, how long ago, and (spoken) how many messages are unread
 // ("Nina: Parking sorted? · 1m · 2 new"). Before, the card showed only a small
 // blue dot, so the author had to open every Request to see what changed.
 
@@ -50,18 +50,21 @@ Widget _harness(MyWorkCardViewModel vm, {Locale locale = const Locale('en')}) =>
     );
 
 void main() {
-  testWidgets('shows who wrote last, what, when and the unread count', (
-    tester,
-  ) async {
-    await tester.pumpWidget(_harness(_vm()));
-    await tester.pumpAndSettle();
-    expect(
-      find.textContaining('Nina: Parking sorted? I also bring blankets.'),
-      findsOneWidget,
-    );
-    expect(find.textContaining('1m'), findsOneWidget);
-    expect(find.text('2 new'), findsOneWidget);
-  });
+  testWidgets(
+    'shows who wrote last, what and when; the count is the card corner\'s',
+    (
+      tester,
+    ) async {
+      await tester.pumpWidget(_harness(_vm()));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Nina: Parking sorted? I also bring blankets.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('1m'), findsOneWidget);
+      expect(find.text('2 new'), findsNothing);
+    },
+  );
 
   testWidgets('own message reads "You", no count when nothing is unread', (
     tester,
@@ -83,7 +86,10 @@ void main() {
   testWidgets('ru', (tester) async {
     await tester.pumpWidget(_harness(_vm(), locale: const Locale('ru')));
     await tester.pumpAndSettle();
-    expect(find.text('2 новых'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel(RegExp('2 новых')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('screen readers hear one sentence with the spoken age '

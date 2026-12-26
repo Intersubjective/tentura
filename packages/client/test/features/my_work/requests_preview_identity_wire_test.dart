@@ -443,12 +443,10 @@ void main() {
               final paragraph = tester.renderObject<RenderParagraph>(hint);
               expect(paragraph.text.style?.color, tt.textMuted);
               expect(paragraph.didExceedMaxLines, isFalse);
-              if (size == requestsDesktop) {
-                expect(
-                  tester.getCenter(hint).dy,
-                  closeTo(tester.getCenter(find.text(title)).dy, 1),
-                );
-              }
+              expect(
+                tester.getTopLeft(hint).dy,
+                greaterThanOrEqualTo(tester.getTopLeft(find.text(title)).dy),
+              );
               expect(tester.takeException(), isNull);
             },
             now: now,
@@ -583,10 +581,12 @@ void main() {
             'tags': '$first,$second',
           },
           (card) {
-            expect(_text(card, first), findsOneWidget);
+            expect(_text(card, '#$first'), findsOneWidget);
             expect(_textContaining(card, second), findsNothing);
           },
           now: now,
+          // A phone leaves the place and the tag to the Request itself.
+          size: requestsDesktop,
         );
       });
     }
@@ -674,6 +674,7 @@ void main() {
             'type': BeaconActivityEventTypeBits.planUpdated,
             'createdAt': activityTime,
           },
+          size: requestsDesktop,
         );
       },
     );
@@ -742,7 +743,7 @@ void main() {
     );
 
     testWidgets(
-      'Russian phone shows complete lifecycle and logistics at 1.3x',
+      'Russian phone shows the complete lifecycle and dates at 1.3x',
       (tester) async {
         final now = DateTime(2026, 6, 1, 12);
         const address = 'Музейная площадь, 6';
@@ -765,7 +766,6 @@ void main() {
               _text(card, 'Ищем помощь'),
               _text(card, 'Пока нет предложений'),
               _text(card, '${day.format(start)} – ${day.format(end)}'),
-              _text(card, address),
             ]) {
               expect(label, findsOneWidget);
               expect(
@@ -773,6 +773,8 @@ void main() {
                 isFalse,
               );
             }
+            // The place stays on the Request itself.
+            expect(_text(card, address), findsNothing);
             expect(tester.takeException(), isNull);
           },
           now: now,

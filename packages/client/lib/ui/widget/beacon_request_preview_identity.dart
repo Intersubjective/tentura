@@ -231,6 +231,7 @@ class BeaconRequestPreviewIdentity extends StatelessWidget {
     this.eyebrow,
     this.statusAsEyebrow = false,
     this.statusSemanticsIdentifier,
+    this.counter,
     this.titleContext,
     super.key,
   });
@@ -249,6 +250,9 @@ class BeaconRequestPreviewIdentity extends StatelessWidget {
   final String? eyebrow;
   final bool statusAsEyebrow;
   final String? statusSemanticsIdentifier;
+
+  /// Unread marks at the top end, before [trailing], on the eyebrow line.
+  final Widget? counter;
 
   /// One line right under the title (e.g. «Пока нет предложений»), beside
   /// the menu like the title itself.
@@ -319,8 +323,19 @@ class BeaconRequestPreviewIdentity extends StatelessWidget {
               style: TenturaText.eyebrow(scheme.onSurfaceVariant),
             ),
           )
-        else if (statusAsEyebrow && statusText != null) ...[
-          reserveMenuWidth(statusText),
+        else if (statusAsEyebrow &&
+            (statusText != null || counter != null)) ...[
+          reserveMenuWidth(
+            Row(
+              children: [
+                Expanded(child: statusText ?? const SizedBox.shrink()),
+                if (counter case final counter?) ...[
+                  SizedBox(width: tt.iconTextGap),
+                  counter,
+                ],
+              ],
+            ),
+          ),
           const SizedBox(height: TenturaSpacing.cardStatusToTitle),
         ],
         // Under an eyebrow line only the title's first line is level with the
@@ -436,7 +451,7 @@ class BeaconRequestPreviewIdentity extends StatelessWidget {
                 if (authorName.isNotEmpty)
                   Flexible(
                     child: Text(
-                      l10n.constellationPreviewAuthorLine(authorName),
+                      l10n.requestCardAuthorLine(authorName),
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: scheme.onSurfaceVariant,
                       ),

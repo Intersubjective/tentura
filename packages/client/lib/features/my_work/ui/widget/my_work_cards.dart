@@ -257,6 +257,14 @@ Widget _myWorkPartOfParentLine(BuildContext context, MyWorkCardViewModel vm) {
   );
 }
 
+/// Content under the card's identity that belongs to the title's text.
+Widget _onTitleKeyline(BuildContext context, Widget child) => Padding(
+  padding: EdgeInsetsDirectional.only(
+    start: beaconRequestPreviewTextStart(context.tt),
+  ),
+  child: child,
+);
+
 /// Live obligations render as rows with their own CTA; a YOU line saying
 /// «ответьте на предложения» above them would be the same thing twice.
 bool _myWorkHasObligationRows(BuildContext context, MyWorkCardViewModel vm) =>
@@ -302,6 +310,11 @@ Widget _myWorkLatestMessage(
   ),
 );
 
+/// Whether a phone shows the short card: a decision, the next step or the
+/// result, and the rest on the Request itself.
+bool _myWorkShortCard(BuildContext context) =>
+    context.windowClass == WindowClass.compact;
+
 /// Active cards show the latest message in the identity block. Keep a
 /// distinct activity preview next to the information it describes.
 Widget _myWorkActiveMetadata(
@@ -315,6 +328,7 @@ Widget _myWorkActiveMetadata(
   currentUserId: currentUserId,
   hidePeople: true,
   hideYou: _myWorkHasObligationRows(context, vm),
+  hidePlaceAndTag: _myWorkShortCard(context),
   preview: showPreview
       ? ({required inFlag}) => _myWorkWhatsNewSection(
           context,
@@ -368,7 +382,7 @@ Widget _myWorkWhatsNewSection(
     mainAxisSize: MainAxisSize.min,
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      _myWorkLatestMessage(vm, currentUserId),
+      _onTitleKeyline(context, _myWorkLatestMessage(vm, currentUserId)),
       row,
     ],
   );
@@ -639,28 +653,10 @@ Widget _myWorkSharedPreviewHeader(
     data: data,
     currentUserId: currentUserId,
     statusAsEyebrow: true,
-    trailing: SizedBox(
-      width: kBeaconCardMenuSlotWidth,
-      height: kBeaconCardMenuSlotHeight,
-      child: Stack(
-        clipBehavior: Clip.none,
-        alignment: AlignmentDirectional.topEnd,
-        children: [
-          menu,
-          // Centred under the menu glyph, not flush with the slot edge
-          // (#1652).
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: Center(
-              heightFactor: 1,
-              child: MyWorkCardAttentionIndicators(vm: vm),
-            ),
-          ),
-        ],
-      ),
-    ),
+    trailing: menu,
+    counter: MyWorkCardAttentionIndicators.isVisible(context, vm)
+        ? MyWorkCardAttentionIndicators(vm: vm)
+        : null,
     showPeople: showPeople,
     showAuthorName: showAuthorName,
     titleFooter: titleFooter,
@@ -711,6 +707,8 @@ Future<void> _archiveMyWorkCard(BuildContext context, String beaconId) async {
 
 Widget? _myWorkArchiveAction(BuildContext context, MyWorkCardViewModel vm) {
   if (!vm.showArchiveAffordance) return null;
+  // A phone keeps finished cards short: archiving is in the menu there.
+  if (!vm.viewerArchived && _myWorkShortCard(context)) return null;
   final l10n = L10n.of(context)!;
   final b = vm.beacon;
   return TenturaTextAction(
@@ -929,16 +927,24 @@ class _AuthoredActiveCard extends StatelessWidget {
             _ => null,
           };
 
+    // A phone card shows one thing: the decision, or the next step and what
+    // is new under it. Everything else is on the Request.
+    final short = _myWorkShortCard(context);
+    final showLatest =
+        !omitLatest && vm.hasRoomLatestMessage && !(short && needsYou);
+    final messageUnderTitle = showLatest && !short;
     final previewHeader = _myWorkSharedPreviewHeader(
       context,
       vm: vm,
       currentUserId: currentUserId,
       statusSemanticsIdentifier: TestIds.myWorkRoomStatus(b.id),
-      titleFooter: !omitLatest && vm.hasRoomLatestMessage
+      titleFooter: messageUnderTitle
           ? _myWorkLatestMessage(vm, currentUserId, muted: needsYou)
           : null,
+      showPeople: !short,
       menu: BeaconOverflowMenu(
         beacon: b,
+        closeActionLabel: l10n.requestCloseAction,
         onCloseBeacon: !refreshing && myWorkCloseBeaconEnabled(vm)
             ? () => _confirmAndCloseMyWorkBeacon(context, closureRepo, b.id)
             : null,
@@ -997,7 +1003,6 @@ class _AuthoredActiveCard extends StatelessWidget {
       bodyMinHeight: 0,
       attention: needsYou,
       decisionPane: decisionPane,
-      headerBand: decisionPane == null ? null : previewHeader,
       onTap: () => _openBeaconOrSelect(context, vm),
       marker: _myWorkAttentionMarker(attentionMarked: attentionMarked),
       footer: _composeMyWorkFooter(
@@ -1014,14 +1019,17 @@ class _AuthoredActiveCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (decisionPane == null) previewHeader,
+          previewHeader,
           _myWorkPartOfParentLine(context, vm),
-          _myWorkActiveMetadata(
-            context,
-            vm,
-            currentUserId,
-            showPreview: !needsYou,
-          ),
+          if (!(short && needsYou))
+            _myWorkActiveMetadata(
+              context,
+              vm,
+              currentUserId,
+              showPreview: !needsYou,
+            ),
+          if (showLatest && !messageUnderTitle)
+            _onTitleKeyline(context, _myWorkLatestMessage(vm, currentUserId)),
         ],
       ),
     );
@@ -1099,7 +1107,7 @@ class _HelpOfferedActiveCard extends StatelessWidget {
                     waitingText,
                     style: TenturaText.bodySmall(context.tt.textMuted),
                   ),
-                if (vm.hasRoomLatestMessage)
+                if (vm.hasRoomLatestMessage && !_myWorkShortCard(context))
                   _myWorkLatestMessage(vm, currentUserId),
               ],
             ),
@@ -1135,6 +1143,8 @@ class _HelpOfferedActiveCard extends StatelessWidget {
           ),
           _myWorkPartOfParentLine(context, vm),
           _myWorkActiveMetadata(context, vm, currentUserId),
+          if (vm.hasRoomLatestMessage && _myWorkShortCard(context))
+            _onTitleKeyline(context, _myWorkLatestMessage(vm, currentUserId)),
         ],
       ),
     );
@@ -1201,15 +1211,18 @@ class _DraftAuthoredCard extends StatelessWidget {
             hidePeople: true,
             hideYou: _myWorkHasObligationRows(context, vm),
           ),
-          Text(
-            l10n.myWorkEditedAgo(
-              compactRelativeTimeAgo(
-                when: b.updatedAt,
-                now: DateTime.now(),
-                l10n: l10n,
+          _onTitleKeyline(
+            context,
+            Text(
+              l10n.myWorkEditedAgo(
+                compactRelativeTimeAgo(
+                  when: b.updatedAt,
+                  now: DateTime.now(),
+                  l10n: l10n,
+                ),
               ),
+              style: TenturaText.bodySmall(context.tt.textMuted),
             ),
-            style: TenturaText.bodySmall(context.tt.textMuted),
           ),
           _myWorkWhatsNewSection(
             context,
@@ -1304,6 +1317,9 @@ class _FinishedAuthoredCard extends StatelessWidget {
                       );
                     }
                   : null,
+              onArchive: vm.showArchiveAffordance && !vm.viewerArchived
+                  ? () => _archiveMyWorkCard(context, b.id)
+                  : null,
               onDelete: () => _confirmAndDeleteMyWorkBeacon(context, vm: vm),
             ),
           ),
@@ -1351,6 +1367,9 @@ class _FinishedHelpOfferedCard extends StatelessWidget {
             currentUserId: currentUserId,
             menu: BeaconOverflowMenu(
               beacon: b,
+              onArchive: vm.showArchiveAffordance && !vm.viewerArchived
+                  ? () => _archiveMyWorkCard(context, b.id)
+                  : null,
               onForward: b.viewerCanForward
                   ? () => unawaited(
                       GetIt.I<AppNavigator>().forwardBeacon(b.id),

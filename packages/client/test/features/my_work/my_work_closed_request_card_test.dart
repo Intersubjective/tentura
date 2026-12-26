@@ -17,6 +17,7 @@ import 'package:tentura/domain/attention/feed_session_registry.dart';
 import 'package:tentura/domain/attention/port/attention_account_port.dart';
 import 'package:tentura/domain/attention/request_open_clear.dart';
 import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
+import 'package:tentura/features/beacon/ui/widget/beacon_overflow_menu.dart';
 import 'package:tentura/features/home/domain/entity/home_activation.dart';
 import 'package:tentura/features/home/domain/port/home_orientation_preferences_port.dart';
 import 'package:tentura/features/home/ui/bloc/home_activation_cubit.dart';
@@ -39,6 +40,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import '../../support/attention_case_factory.dart';
 import '../../support/fake_app_navigator.dart';
 import '../../support/phone_surface.dart';
+import '../../support/popup_menu_geometry.dart';
 import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
 import '../block/support/controllable_block_case.dart';
@@ -65,7 +67,16 @@ final _closedStatus = descendantOf(
   _card,
   find.textContaining(RegExp(r'^закрыт($| ·)', caseSensitive: false)),
 );
-final _archiveAction = descendantOf(_card, find.text(_archive));
+
+/// A phone keeps finished cards short: archiving is in the card's menu.
+Future<void> _openCardMenu(WidgetTester tester) async {
+  final menu = descendantOf(_card, find.byType(BeaconOverflowMenu));
+  await tester.ensureVisible(menu);
+  await tester.pumpAndSettle();
+  await tester.tap(menu);
+  await tester.pumpAndSettle();
+}
+
 final _navDot = find.byKey(MyWorkNavbarItem.dotKey);
 final _navCount = find.byKey(MyWorkNavbarItem.countKey);
 
@@ -382,7 +393,6 @@ Future<void> _filter(WidgetTester tester, String label) async {
 void _expectClosedCard({required bool isNew}) {
   expect(_card, findsOneWidget);
   expect(_closedStatus, findsOneWidget);
-  expect(_archiveAction, findsOneWidget);
   expect(_dot, isNew ? findsOneWidget : findsNothing);
 }
 
@@ -415,9 +425,9 @@ void _expectNoAllClear() {
 Future<void> _expectNewClosedCard(WidgetTester tester) async {
   _expectClosedCard(isNew: true);
   _expectUnderFinished(tester);
-  await tester.ensureVisible(_archiveAction);
-  await tester.pumpAndSettle();
-  expect(_archiveAction.hitTestable(), findsOneWidget);
+  await _openCardMenu(tester);
+  expect(overflowMenuShowsLabel(tester, _archive), isTrue);
+  await closeOpenOverflowMenu(tester, _card);
   _expectNoAllClear();
   expect(tester.takeException(), isNull);
 }
@@ -519,7 +529,7 @@ void main() {
       await _withClosureDesk(tester, server, (app) async {
         expect(_card, findsOneWidget);
         expect(_closedStatus, findsNothing);
-        expect(_archiveAction, findsNothing);
+        expect(descendantOf(_card, find.text(_archive)), findsNothing);
         expect(_dot, findsNothing);
         expect(_navDot, findsNothing);
         server
@@ -647,9 +657,8 @@ void main() {
     'Archive on a still-new closed card moves it from Active to Archive',
     (tester) async {
       await _withClosureDesk(tester, _ClosureDeskServer(), (app) async {
-        await tester.ensureVisible(_archiveAction);
-        await tester.pumpAndSettle();
-        await tester.tap(_archiveAction);
+        await _openCardMenu(tester);
+        await tapOverflowMenuLabel(tester, _archive);
         await waitForOfferDesk(
           tester,
           () => _card.evaluate().isEmpty,

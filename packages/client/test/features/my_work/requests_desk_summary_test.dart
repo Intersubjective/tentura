@@ -169,7 +169,7 @@ void main() {
               loaded.attentionByBeacon['review']?.liveObligations,
               hasLength(2),
             );
-            await mountRequests(tester, desk);
+            await mountRequests(tester, desk, size: requestsTablet);
             expect(find.text('Garden project review'), findsOneWidget);
             final badge = descendantOf(
               requestsChipRow,
@@ -207,7 +207,7 @@ void main() {
     'summary omits the zero in-progress part and disappears for an empty selection',
     (tester) async {
       final desk = stubRequestsDesk(loadedRequests(needsYou: 1, finished: 3));
-      await mountRequests(tester, desk);
+      await mountRequests(tester, desk, size: requestsTablet);
       final active = _summary(tester);
       desk.setFilter(MyWorkFilter.helpOffered);
       await tester.pumpAndSettle();
@@ -221,7 +221,7 @@ void main() {
     'loading never shows a temporary zero summary before the desk arrives',
     (tester) async {
       final desk = stubRequestsDesk(const MyWorkState());
-      await mountRequests(tester, desk);
+      await mountRequests(tester, desk, size: requestsTablet);
       expect(find.textContaining('Loading your requests…'), findsOneWidget);
       expect(find.textContaining(RegExp(r'\b0\b')), findsNothing);
       desk.finishLoading(loadedRequests(inProgress: 2));
@@ -239,7 +239,7 @@ void main() {
           helping: 1,
         ).copyWith(filter: MyWorkFilter.helpOffered),
       );
-      await mountRequests(tester, desk);
+      await mountRequests(tester, desk, size: requestsTablet);
       final helping = _summary(tester);
       desk.setFilter(MyWorkFilter.active);
       await tester.pumpAndSettle();
@@ -257,7 +257,7 @@ void main() {
         tester,
         desk,
         locale: const Locale('ru'),
-        size: requestsDesktop,
+        size: requestsTablet,
       );
       final forms = <int, List<String>>{};
       for (final count in [1, 2, 5, 21]) {

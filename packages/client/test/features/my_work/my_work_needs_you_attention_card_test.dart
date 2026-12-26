@@ -483,14 +483,12 @@ void main() {
           } else {
             final ltr = direction == TextDirection.ltr;
             expect(
-              ltr ? inset.left - card.left : card.right - inset.right,
-              greaterThan(width / 2),
-            );
-            expect(
               inset.top,
               greaterThanOrEqualTo(title.bottom),
-              reason: 'Header band stacks above the decision pane (#1653)',
+              reason: 'The decision stands under the text at every width',
             );
+            expect(inset.left - card.left, closeTo(16, 1));
+            expect(card.right - inset.right, closeTo(16, 1));
             expect(_buttons, findsOneWidget);
             final button = tester.getRect(_buttons);
             expect(button.top, greaterThanOrEqualTo(inset.bottom));

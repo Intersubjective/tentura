@@ -15,6 +15,7 @@ import 'package:tentura/domain/attention/entity/my_work_beacon_attention.dart';
 import 'package:tentura/domain/attention/offer_accepted_dismissals.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/features/beacon/ui/widget/beacon_overflow_menu.dart';
 import 'package:tentura/features/beacon/data/repository/beacon_repository.dart';
 import 'package:tentura/features/beacon_threads/data/repository/beacon_room_hints_repository.dart';
 import 'package:tentura/features/closure/data/repository/closure_repository.dart';
@@ -234,7 +235,15 @@ void main() {
       );
 
       expect(find.byType(AttentionMiniCard), findsNothing);
-      expect(find.text(l10n.myWorkUnreadCount(1)), findsOneWidget);
+      final count = find.text(l10n.myWorkUnreadCount(1));
+      expect(count, findsOneWidget);
+      // One place on every card: the top end, right before the menu.
+      final menu = tester.getRect(find.byType(BeaconOverflowMenu));
+      final countRect = tester.getRect(count);
+      expect(menu.size, const Size.square(48));
+      expect(countRect.right, inInclusiveRange(menu.left - 8, menu.left));
+      expect(countRect.top, greaterThanOrEqualTo(menu.top));
+      expect(countRect.bottom, lessThanOrEqualTo(menu.bottom));
       expect(find.textContaining('Новое сообщение в вопросах'), findsNothing);
     });
 

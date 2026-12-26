@@ -7,6 +7,7 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/my_work/data/repository/my_work_repository.dart';
 import 'package:tentura/features/my_work/domain/entity/my_work_card_view_model.dart';
 import 'package:tentura/features/my_work/ui/bloc/my_work_cubit.dart';
+import 'package:tentura/features/my_work/ui/my_work_filter_display_label.dart';
 import 'package:tentura/features/my_work/ui/screen/my_work_screen.dart';
 import 'package:tentura/features/my_work/ui/widget/my_work_cards.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
@@ -18,15 +19,9 @@ import '../../support/typography_expectations.dart';
 import 'my_work_test_support.dart';
 import 'requests_title_test_support.dart';
 
-const _minimumGridWidth = 2 * 440 + 12;
 const _openTitles = ['Garden project open-0', 'Garden project open-1'];
 
-// Measure the scroll viewport *inside* the column. The column's outer Align
-// can report the width of the whole pane, including the empty side gutters.
-Finder get _list => descendantOf(
-  find.byType(TenturaContentColumn),
-  find.byType(CustomScrollView),
-);
+Finder get _list => find.byType(CustomScrollView);
 
 Finder _card(String title) => find.ancestor(
   of: find.text(title),
@@ -75,13 +70,9 @@ Finder _finishedRow(String title) => find.ancestor(
   matching: find.byType(BeaconCardShell),
 );
 
-void _expectGrid(List<Rect> cards, {required String reason}) {
-  expect(cards[0].top, closeTo(cards[1].top, 0.01), reason: reason);
-  expect(cards[0].left, isNot(closeTo(cards[1].left, 0.01)), reason: reason);
-  expect(cards[0].overlaps(cards[1]), isFalse, reason: reason);
-}
-
+/// One column at the reading width, never two cards side by side.
 void _expectList(List<Rect> cards, Rect column, {required String reason}) {
+  expect(column.width, lessThanOrEqualTo(560), reason: reason);
   expect(cards[0].top, isNot(closeTo(cards[1].top, 0.01)), reason: reason);
   for (final card in cards) {
     expect(card.left, closeTo(column.left, 0.01), reason: reason);
@@ -131,7 +122,7 @@ void main() {
   setUpRequestsTitleTests();
   setUpAll(loadBundledBodyFont);
 
-  testWidgets('Requests from the desk response share a wide desktop row', (
+  testWidgets('Requests from the desk response stand in one 560 px column', (
     tester,
   ) async {
     final sent = <WireSent>[];
@@ -173,11 +164,10 @@ void main() {
             await mountRequests(tester, desk, size: requestsDesktop);
             expect(find.text(L10nEn().myWorkSectionInProgress), findsOneWidget);
             final cards = await _cardRects(tester, _openTitles);
-            expect(tester.getSize(_list).width, greaterThanOrEqualTo(960));
-            _expectGrid(
-              cards,
-              reason: 'Both In progress cards belong on one row',
-            );
+            final column = tester.getRect(_list);
+            expect(column.width, 560);
+            expect(column.center.dx, closeTo(requestsDesktop.width / 2, 0.5));
+            _expectList(cards, column, reason: 'A card takes the whole row');
           } finally {
             await tester.pumpWidget(const SizedBox.shrink());
             await desk.close();
@@ -188,34 +178,138 @@ void main() {
   });
 
   testWidgets(
-    'In progress stays in a list when the 1024px window has a narrow content pane',
+    'the filter pane stands right before the cards, and the cards in the '
+    'middle while the side gutter holds it',
     (tester) async {
-      final desk = stubRequestsDesk(loadedRequests(inProgress: 2));
-      // Safe-area gutters reduce the pane without changing the window size
-      // or making it report a compact window class.
-      tester.view.padding = const FakeViewPadding(left: 96, right: 96);
-      addTearDown(tester.view.resetPadding);
-      await mountRequests(tester, desk, size: const Size(1024, 768));
-
-      final narrowColumn = tester.getRect(_list);
-      expect(narrowColumn.width, lessThan(_minimumGridWidth));
-      _expectList(
-        await _cardRects(tester, _openTitles),
-        narrowColumn,
-        reason: 'Two 440px cards and their gutter do not fit the measured pane',
+      await mountRequests(
+        tester,
+        stubRequestsDesk(loadedRequests(inProgress: 2)),
+        size: requestsDesktop,
       );
-
-      // A wide pane must actually admit the grid; a permanent list is not
-      // responsive and would otherwise pass the narrow-pane assertion.
-      _controller(tester).jumpTo(0);
-      tester.view.resetPadding();
-      tester.view.physicalSize = requestsDesktop;
+      for (final (width, centred) in [
+        (1920.0, true),
+        (1440.0, true),
+        (944.0, false),
+      ]) {
+        tester.view.physicalSize = Size(width, 900);
+        await tester.pumpAndSettle();
+        final pane = tester.getRect(requestsFilterPane);
+        final cards = tester.getRect(_list);
+        final gap = tester.element(_list).tt.sectionGap;
+        expect(pane.width, centred ? 240 : 184);
+        expect(cards.width, 560);
+        expect(cards.left - pane.right, closeTo(gap, 0.5));
+        expect((cards.center.dx - width / 2).abs() < 0.5, centred);
+        expect(pane.left, greaterThanOrEqualTo(0));
+        expect(requestsChipRow, findsNothing);
+        expect(tester.takeException(), isNull);
+      }
+      tester.view.physicalSize = requestsTablet;
       await tester.pumpAndSettle();
-      _expectGrid(
-        await _cardRects(tester, _openTitles),
-        reason:
-            'The same Requests fit side by side once the pane is wide enough',
-      );
+      expect(requestsFilterPane, findsNothing);
+      expect(requestsChipRow, findsOneWidget);
+      expect(tester.getSize(_list).width, 560);
+    },
+  );
+
+  testWidgets(
+    'the filter pane has the title, summary, every filter, the draft count, '
+    'sorting and scope without a menu',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      try {
+        final desk = stubRequestsDesk(
+          loadedRequests(inProgress: 2, helping: 1, drafts: 3),
+        );
+        await mountRequests(tester, desk, size: requestsDesktop);
+        Finder inPane(Finder finder) =>
+            descendantOf(requestsFilterPane, finder);
+        final l10n = L10nEn();
+        expect(inPane(find.text(l10n.myWork)).hitTestable(), findsOneWidget);
+        expect(
+          inPane(find.text(l10n.myWorkSummaryInProgress(3))),
+          findsOneWidget,
+        );
+        final rows = {
+          l10n.myWorkFilterActive: MyWorkFilter.active,
+          l10n.myWorkFilterHelping: MyWorkFilter.helpOffered,
+          l10n.myWorkFilterDrafts: MyWorkFilter.drafts,
+          l10n.myWorkFilterArchived: MyWorkFilter.archived,
+        };
+        Finder row(String label) => find.ancestor(
+          of: requestsChip(label),
+          matching: find.byType(TenturaListRow),
+        );
+        void expectSelected(String? label) {
+          for (final other in rows.keys) {
+            expect(
+              tester.widget<TenturaListRow>(row(other)).selected,
+              other == label,
+              reason: other,
+            );
+          }
+        }
+
+        var top = 0.0;
+        for (final label in rows.keys) {
+          final rect = tester.getRect(row(label));
+          expect(rect.top, greaterThanOrEqualTo(top), reason: label);
+          expect(rect.height, greaterThanOrEqualTo(48), reason: label);
+          top = rect.bottom;
+          final badge = descendantOf(
+            row(label),
+            find.byType(TenturaCountBadge),
+          );
+          if (label == l10n.myWorkFilterDrafts) {
+            expect(descendantOf(badge, find.text('3')), findsOneWidget);
+          } else {
+            expect(badge, findsNothing, reason: label);
+          }
+        }
+        expectSelected(l10n.myWorkFilterActive);
+        final firstRow = tester.getRect(row(l10n.myWorkFilterActive));
+        for (final MapEntry(key: label, value: filter) in rows.entries.skip(
+          1,
+        )) {
+          await tester.tap(requestsChip(label));
+          await tester.pumpAndSettle();
+          expect(desk.filters.last, filter);
+          expectSelected(label);
+          expect(
+            tester.getRect(row(l10n.myWorkFilterActive)),
+            firstRow,
+            reason: 'choosing $label moves no row',
+          );
+        }
+
+        Future<void> choose(String label) async {
+          final radio = find.ancestor(
+            of: inPane(find.text(label)),
+            matching: find.byWidgetPredicate((w) => w is RadioListTile),
+          );
+          await tester.ensureVisible(radio);
+          await tester.tap(radio);
+          await tester.pumpAndSettle();
+        }
+
+        await choose(l10n.myWorkSortOldest);
+        expect(desk.sorts, [MyWorkSort.oldest]);
+        await choose(
+          myWorkFilterDisplayLabel(
+            l10n,
+            MyWorkFilter.authored,
+            forTopBarChip: false,
+          ),
+        );
+        expect(desk.filters.last, MyWorkFilter.authored);
+        expectSelected(null);
+        await choose(l10n.myWorkScopeNone);
+        expect(desk.filters.last, MyWorkFilter.active);
+        expectSelected(l10n.myWorkFilterActive);
+        expect(tester.takeException(), isNull);
+      } finally {
+        semantics.dispose();
+      }
     },
   );
 
@@ -241,11 +335,7 @@ void main() {
           final cards = await _cardRects(tester, _openTitles);
           final reason =
               '${size.width}px window, ${column.width}px list, ${scale}× text';
-          if (scale == 1.3) {
-            _expectGrid(cards, reason: reason);
-          } else {
-            _expectList(cards, column, reason: reason);
-          }
+          _expectList(cards, column, reason: reason);
           expect(tester.takeException(), isNull, reason: reason);
         }
       },
@@ -256,26 +346,23 @@ void main() {
     ('Helping', ['Garden project help-0', 'Garden project help-1']),
     ('Drafts', ['Garden project draft-0', 'Garden project draft-1']),
   ]) {
-    testWidgets('$chip shows two Requests side by side on desktop', (
+    testWidgets('$chip keeps the single column on desktop', (
       tester,
     ) async {
       final desk = stubRequestsDesk(loadedRequests(helping: 2, drafts: 2));
       await mountRequests(tester, desk, size: requestsDesktop);
       await tester.tap(requestsChip(chip));
       await tester.pumpAndSettle();
-      final width = tester.getSize(_list).width;
-      final cards = await _cardRects(tester, titles);
-      _expectGrid(cards, reason: '$chip admits a grid on a wide desk');
-      if (chip == 'Helping') {
-        for (final card in cards) {
-          expect(card.width, lessThanOrEqualTo((width - 12) / 2 + 1));
-        }
-      }
+      _expectList(
+        await _cardRects(tester, titles),
+        tester.getRect(_list),
+        reason: chip,
+      );
     });
   }
 
   testWidgets(
-    'Only In progress uses a grid among the desk sections and archive',
+    'Every desk section and the archive share the column',
     (
       tester,
     ) async {
@@ -308,7 +395,11 @@ void main() {
         column,
         reason: 'Needs you keeps the full row for decisions',
       );
-      final inProgress = await _cardRects(tester, _openTitles);
+      _expectList(
+        await _cardRects(tester, _openTitles),
+        column,
+        reason: 'In progress is a list',
+      );
       _expectList(
         await _cardRects(tester, finishedTitles, cardFor: _finishedRow),
         column,
@@ -327,7 +418,6 @@ void main() {
         tester.getRect(_list),
         reason: 'Archived stays a list',
       );
-      _expectGrid(inProgress, reason: 'Only In progress uses two columns');
     },
   );
 

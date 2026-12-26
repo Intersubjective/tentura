@@ -47,7 +47,7 @@ void main() {
 
   for (final size in [kPhoneSurface, const Size(1440, 900)]) {
     testWidgets(
-      'Refs #1652: unread dot shares menu column at ${size.width} ru',
+      'Refs #1652: unread dot stands right before the menu at ${size.width} ru',
       (tester) async {
         final loaded = loadedRequests(helping: 1);
         final vm = loaded.nonArchivedCards.single;
@@ -101,12 +101,13 @@ void main() {
         final menuRect = tester.getRect(menu);
         final dotRect = tester.getRect(dot);
         expect(menuRect.right, closeTo(end, _tol));
-        // Against the painted glyph, not the slot edge.
-        final glyph = tester.getRect(
-          find.descendant(of: menu, matching: find.byType(Icon)),
+        // One place on every card: the top end, right before the menu.
+        expect(
+          dotRect.right,
+          inInclusiveRange(menuRect.left - 8, menuRect.left),
         );
-        expect(dotRect.center.dx, closeTo(glyph.center.dx, _tol));
-        expect(dotRect.top, greaterThanOrEqualTo(glyph.bottom));
+        expect(dotRect.top, greaterThanOrEqualTo(menuRect.top - _tol));
+        expect(dotRect.bottom, lessThanOrEqualTo(menuRect.bottom));
         expect(tester.takeException(), isNull);
       },
     );
