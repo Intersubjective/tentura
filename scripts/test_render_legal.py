@@ -27,7 +27,7 @@ VERSION = re.compile(r'\bversion\s*:?\s*(\d[\w.-]*)', re.I)
 # removing publication-only metadata. This pins the full legal text without
 # needing a second copy of each document in CI.
 APPROVED_CONTENT = {
-    'privacy.md': 'd2b91999fb1714265193fea261578b0192ed430d4f2d5169cd2ac8c37cf53a85',  # Telegram sign-in disclosure; owner wording review pending
+    'privacy.md': '7622a1908169203e2b07e74f8c8a62eeaf5531f3dd5750fa32e8d6811e08b167',  # Telegram sign-in disclosure; lawyer review pending
     'terms-ai-assistants.md': 'bd14c3e4dc64ce3e14f0a1f0f1b7d52b0f999e2bbc93d53abce2ecbfa3e2f545',  # Owner-approved assistant help-tag evidence disclosure
 }
 ENGLISH_PREVAILS = re.compile(
@@ -285,7 +285,7 @@ class LegalRenderTest(unittest.TestCase):
                 self.assertEqual(shown, expected)
 
     def test_publication_date_and_addendum_version_are_visible_without_draft_notices(self):
-        effective_dates = []
+        approved_dates = {'privacy.md': '2026-12-27', 'terms-ai-assistants.md': '2026-12-16'}
         for source_name, name, _ in PAGES:
             with self.subTest(page=name):
                 html = self.published(name).read_text(encoding='utf-8')
@@ -297,15 +297,13 @@ class LegalRenderTest(unittest.TestCase):
                 source_date = EFFECTIVE_DATE.search(source)
                 self.assertIsNotNone(source_date, 'Record the effective date in the Markdown source')
                 self.assertEqual(visible_date[1], source_date[1])
-                self.assertEqual(source_date[1], '2026-12-26')
-                effective_dates.append(date.fromisoformat(visible_date[1]))
+                self.assertEqual(source_date[1], approved_dates[source_name])
+                date.fromisoformat(visible_date[1])
                 if source_name == 'terms-ai-assistants.md':
                     version = VERSION.search(source)
                     self.assertIsNotNone(version, 'Record the addendum version in the Markdown source')
                     self.assertIn(version[1], VERSION.findall(text))
                     self.assertEqual(version[1], '2026-12-16-r6')
-        if len(effective_dates) == 2:
-            self.assertEqual(*effective_dates)
 
     def test_both_pages_tell_readers_that_english_prevails_over_translations(self):
         for _, name, _ in PAGES:

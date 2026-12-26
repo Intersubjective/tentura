@@ -140,8 +140,6 @@ RegExp _words(String pattern) => RegExp(pattern, caseSensitive: false);
 
 final _negation = _words(r"\b(not|never|neither|nor|no)\b|n't\b");
 
-final _whereOffered = _words(r'\bwhere\b[^.!?;]{0,60}\boffered\b');
-
 /// A statement that Tentura does not ask for [what].
 bool _saysNotAsked(String text, RegExp what) => _sentences(text).any(
   (s) =>
@@ -188,12 +186,7 @@ List<String> _cookieProblems(_Policy policy, String consts) {
   );
   final problems = <String>[];
 
-  void check(
-    String name,
-    String other,
-    int seconds,
-    Map<String, RegExp> says,
-  ) {
+  void check(String name, String other, int seconds, Map<String, RegExp> says) {
     final bullets = policy.storageBullets
         .where((b) => RegExp('${RegExp.escape(name)}(?![\\w-])').hasMatch(b))
         .toList();
@@ -223,15 +216,15 @@ List<String> _cookieProblems(_Policy policy, String consts) {
   }
 
   check(oauth, confirm, oauthSeconds, {
-    'temporary': _words(r'\btemporar'),
     'Google': _words(r'\bGoogle\b'),
     'Telegram': _words(r'\bTelegram\b'),
-    'where offered': _whereOffered,
+    'account linking': _words(r'\blinking\b'),
   });
   check(confirm, oauth, confirmSeconds, {
-    'a verified sign-in': _words(r'\bverified sign-?in\b'),
-    'confirmation': _words(r'\bconfirm'),
-    'a new profile': _words(r'\bnew (Tentura )?profile\b'),
+    'a verified identifier': _words(r'\bverified Telegram identifiers\b'),
+    'a display name': _words(r'\bdisplay name\b'),
+    'any username': _words(r'\busername\b'),
+    'kept after profile creation': _words(r'\bafter profile creation\b'),
   });
   return problems;
 }
@@ -245,61 +238,64 @@ void main() {
       late _Policy policy;
       setUp(() => policy = policies[i]());
 
-      test('says what Tentura receives from Telegram sign-in where it is '
-          'offered and used', () {
-        final received = _sentences(policy.telegramAuthentication).where(
-          (s) =>
-              _words(r'\bTelegram\b').hasMatch(s) &&
-              _words(r'\boffered\b').hasMatch(s) &&
-              _words(r'\b(receives?|provides?)\b').hasMatch(s),
-        );
+      test('guarantees only the identifier from Telegram sign-in', () {
         expect(
-          received,
-          hasLength(1),
-          reason: policy.telegramAuthentication,
+          policy.telegramAuthentication,
+          matches(
+            _words(
+              r'\bif you sign in with Telegram, we receive a sign-in identifier '
+              'and, if supplied, your numeric Telegram user ID, name, username '
+              r'and profile picture URL\.',
+            ),
+          ),
         );
-        final sentence = received.single;
-        for (final said in [
-          r'\bwhere\b[^.!?]{0,60}\boffered\b',
-          r'\b(use|uses|choose|chooses)\b',
-          r'\baccount identifier\b',
-          r'\bname\b',
-          r'\busername\b',
-          r'\bprofile[- ]picture link\b|\blink to [^,.]{0,20}profile picture\b',
-        ]) {
-          expect(sentence, matches(_words(said)));
-        }
+      });
+
+      test('says why the numeric Telegram id is stored, without claiming the '
+          'features exist', () {
+        expect(
+          policy.telegramAuthentication,
+          contains(
+            'We also store the numeric Telegram user ID, if supplied, as a '
+            'permanent identifier of the linked account, so that you can later '
+            'choose to match Telegram contacts or connect bots; neither happens '
+            'without your choice.',
+          ),
+        );
+      });
+
+      test('says unlinking or erasure deletes the Telegram data', () {
+        expect(
+          _plain(_repoFile(policy.path)),
+          contains(
+            'We delete the linked Telegram identifiers, including the numeric '
+            'user ID, and any username when you unlink Telegram or we erase '
+            'your account.',
+          ),
+        );
       });
 
       test('keeps the existing Google sign-in sentence', () {
         expect(policy.authentication, contains(_googleSentence));
       });
 
-      test('says the Telegram identifiers and username are kept', () {
+      test('says the Telegram identifier and username are kept', () {
         final keeping = _sentences(policy.telegramAuthentication).where((s) {
           final negation = _negation.firstMatch(s);
           final claim = s.substring(0, negation?.start ?? s.length);
           return _words(
                 r'\b(keep|keeps|kept|store|stores|stored)\b',
               ).hasMatch(claim) &&
-              // Both identifiers: the account one and the Telegram id.
-              (_words(r'\bidentifiers\b').hasMatch(claim) ||
-                  (_words(r'\bidentifier\b').hasMatch(claim) &&
-                      _words(r'\bID\b').hasMatch(claim))) &&
+              _words(r'\bidentifier\b').hasMatch(claim) &&
               _words(r'\busername\b').hasMatch(claim);
         });
         expect(keeping, isNotEmpty, reason: policy.telegramAuthentication);
       });
 
-      test('says the Telegram name is used for a new profile', () {
+      test('says the Telegram name is the initial display name', () {
         expect(
           policy.telegramAuthentication,
-          matches(
-            _words(
-              r'\bname\b[^.;]{0,60}\bnew (Tentura )?profile\b'
-              r'|\bnew (Tentura )?profile\b[^.;]{0,60}\bname\b',
-            ),
-          ),
+          matches(_words(r'\bname\b[^.;]{0,60}\binitial display name\b')),
         );
       });
 
@@ -357,8 +353,8 @@ void main() {
         });
       }
 
-      test('lists Telegram sign-in once as an independent provider, where '
-          'offered and used', () {
+      test('lists Telegram sign-in once as an independent provider, only if '
+          'chosen', () {
         final rows = policy.tableRows
             .where((row) => row.first.contains('Telegram'))
             .toList();
@@ -367,36 +363,33 @@ void main() {
         expect(row.first, 'Telegram sign-in');
         expect(row, hasLength(5));
         expect(row, everyElement(isNotEmpty));
+        expect(row[1], startsWith('Only if you choose Telegram sign-in'));
         expect(row[2], matches(_words(r'\bindependent controller\b')));
         expect(row[2], matches(_words(r'\bown account service\b')));
-        final whole = row.join('. ');
-        expect(whole, matches(_whereOffered));
-        expect(whole, matches(_words(r'\b(use|uses|used)\b')));
+        expect(row[2], matches(_words(r'\bnot our processor\b')));
+        expect(row[2], contains('(https://telegram.org/privacy)'));
       });
 
-      test("relies on Telegram's own terms for the transfer, without a "
-          'guessed mechanism', () {
+      test('states the Art. 49(1)(b) derogation for Telegram, without a '
+          'guessed safeguard', () {
         final transfer = policy.tableRows
             .singleWhere((row) => row.first == 'Telegram sign-in')
             .last;
-        expect(transfer, matches(_words(r"\bTelegram's (own )?terms\b")));
-        // A link does not prove that the page states the mechanism: that still
-        // needs a manual check against the cited page.
-        // Telegram's privacy policy states no Data Privacy Framework basis, so
-        // naming one needs a link to the Telegram page that does state it.
-        if (_words(r'Data Privacy Framework|\bDPF\b').hasMatch(transfer)) {
-          expect(
-            transfer,
-            matches(_words(r'https://telegram\.org/(privacy|tos)\b')),
-          );
+        for (final said in [
+          'Telegram is outside the EEA.',
+          'We have no standard contractual clauses with Telegram and rely on '
+              'no adequacy decision.',
+          'we rely on Art. 49(1)(b) GDPR',
+          'You can also sign in by email.',
+        ]) {
+          expect(transfer, contains(said));
         }
-        // Telegram's privacy policy states these clauses only for sharing with
-        // its own group companies, so they may only be named as that.
-        if (_words(
-          r'standard contract(ual)? clauses|\bSCCs?\b',
-        ).hasMatch(transfer)) {
-          expect(transfer, matches(_words(r'\bgroup compan')));
-        }
+        expect(transfer, isNot(matches(_words('Data Privacy Framework'))));
+        // The general commitment must allow a derogation.
+        expect(
+          _plain(_repoFile(policy.path)),
+          contains('where there is neither, the derogation relied on'),
+        );
       });
 
       test('keeps the Google sign-in provider row', () {
@@ -421,10 +414,9 @@ void main() {
             (m) => "${m[1]} $permission'",
           );
           expect(altered, isNot(source));
-          expect(
-            _scopeContradictions(altered, text),
-            [contains('asks for $permission,')],
-          );
+          expect(_scopeContradictions(altered, text), [
+            contains('asks for $permission,'),
+          ]);
         });
       }
     });

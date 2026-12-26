@@ -2,7 +2,7 @@
 
 **Version: 2026-12-16-r6**
 
-**Effective date: 2026-12-26**
+**Effective date: 2026-12-16**
 
 If a translation conflicts with this document, the English version prevails.
 
