@@ -1290,6 +1290,7 @@
     {"category": "fixtures", "path": "packages/client/test/support/post_draft_wire.dart", "symbol": "'needs'", "owner": "X01", "decision": "remove", "hits": 1},
     {"category": "fixtures", "path": "packages/client/test/support/profile_help_evidence_wire.dart", "symbol": "CapabilityRepositoryPort", "owner": "X01", "decision": "remove", "hits": 26},
     {"category": "fixtures", "path": "packages/client/test/support/profile_screen_harness.dart", "symbol": "CapabilityRepositoryPort", "owner": "X01", "decision": "remove", "hits": 11},
+    {"category": "fixtures", "path": "packages/client/test/support/statement_app_harness.dart", "symbol": "personCapabilityCues", "owner": "X01", "decision": "remove", "hits": 5},
     {"category": "fixtures", "path": "packages/client/test/support/profile_shared_requests_wire.dart", "symbol": "help_type", "owner": "X01", "decision": "remove", "hits": 2},
     {"category": "fixtures", "path": "packages/client/test/support/profile_tier_copy.dart", "symbol": "capability", "owner": "X01", "decision": "remove", "hits": 1},
     {"category": "fixtures", "path": "packages/client/test/support/profile_tier_findings.dart", "symbol": "CapabilityTagFilterChip", "owner": "X01", "decision": "remove", "hits": 10},
