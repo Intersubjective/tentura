@@ -55,6 +55,7 @@ Future<void> showAddPeopleToTagSheet(
   final checked = {...initial};
   await showTenturaAdaptiveSheet<void>(
     context: context,
+    useRootNavigator: true,
     builder: (_) => _AddToTagSheet(
       peopleTags: peopleTags,
       checked: checked,

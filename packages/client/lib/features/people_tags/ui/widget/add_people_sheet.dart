@@ -23,6 +23,7 @@ Future<void> showAddPeopleSheet(
   final checked = {...initial};
   await showTenturaAdaptiveSheet<void>(
     context: context,
+    useRootNavigator: true,
     builder: (_) => _AddPeopleSheet(people: people, checked: checked),
   );
   final ops = [

@@ -35,6 +35,7 @@ Future<void> showRequestAttentionTimelineSheet(
   required String beaconId,
 }) => showTenturaAdaptiveSheet<void>(
   context: context,
+  useRootNavigator: true,
   builder: (_) => RequestAttentionTimelineSheet(beaconId: beaconId),
 );
 
