@@ -64,9 +64,12 @@ abstract final class TenturaSpacing {
   /// Material 3 fixed pane width for list and supporting panes (360 dp).
   static const double supportingPaneWidth = 360;
 
-  /// A supporting pane that holds a form: rows of a whole name and two
-  /// actions.
-  static const double formPaneMaxWidth = 480;
+  /// Widest column of running text (Posts and their replies): longer lines
+  /// are hard to follow on a wide window.
+  static const double readingMaxWidth = 600;
+
+  /// A composer in two columns: what is written, and its settings beside it.
+  static const double composerContentMaxWidth = 1000;
 
   static const double sharedSupportingMinWidth = 320;
   static const double ownProfileContentMaxWidth = 960;

@@ -851,10 +851,6 @@
   "@beaconCreateNextNeedsDescription": {
     "context": "BeaconCreateScreen"
   },
-  "beaconCreateDraftAction": "Draft",
-  "@beaconCreateDraftAction": {
-    "context": "BeaconCreateScreen"
-  },
   "beaconCopyOfTitle": "Copy of {title}",
   "@beaconCopyOfTitle": {
     "context": "BeaconCreateScreen: title prefilled by «Create from this request» (#493)",
@@ -1548,6 +1544,10 @@
         "type": "String"
       }
     }
+  },
+  "beaconViewAuthorLineYou": "Author: you",
+  "@beaconViewAuthorLineYou": {
+    "description": "Author line where the viewer is the author; beaconViewAuthorLine is used for others."
   },
   "constellationLocationPinned": "Pinned location",
   "@constellationLocationPinned": {
@@ -3017,15 +3017,6 @@
       }
     }
   },
-  "beaconForwardPersonNewRequest": "Create a new request for {name}",
-  "@beaconForwardPersonNewRequest": {
-    "context": "PersonForwardScreen button to create a new request",
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
   "beaconForwardPersonReasonNotOpen": "Not open",
   "@beaconForwardPersonReasonNotOpen": {
     "context": "PersonForwardScreen row disabled reason"
@@ -3072,6 +3063,15 @@
   "forwardToCount": "Forward ({count})",
   "@forwardToCount": {
     "context": "ForwardBeaconScreen",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "forwardNextToCount": "Next · {count, plural, one{{count} recipient} other{{count} recipients}}",
+  "@forwardNextToCount": {
+    "description": "First-step button of the recipient picker: it opens the send form, where the notes are, and sends nothing yet.",
     "placeholders": {
       "count": {
         "type": "int"
@@ -7691,6 +7691,10 @@
       }
     }
   },
+  "postParticipantInvitedByYou": "invited by you",
+  "@postParticipantInvitedByYou": {
+    "description": "Post participant row note when the viewer invited them."
+  },
   "postParticipantVia": "via {name}",
   "@postParticipantVia": {
     "description": "Post participant row note when the Post reached them through someone.",
@@ -7699,6 +7703,10 @@
         "type": "String"
       }
     }
+  },
+  "postParticipantViaYou": "via you",
+  "@postParticipantViaYou": {
+    "description": "Post participant row note when the viewer forwarded the Post to them."
   },
   "postParticipantsInvite": "Invite",
   "@postParticipantsInvite": {
@@ -7744,6 +7752,10 @@
   "postCreateLifetimeHint": "Then the post moves to the archive. It can't be extended, but it can be shortened.",
   "@postCreateLifetimeHint": {
     "description": "Hint under the lifetime picker on the new-Post screen."
+  },
+  "postCreatePasteShort": "Paste",
+  "@postCreatePasteShort": {
+    "description": "Short label of «Paste image» in the attachment row of the new-Post form on a phone; the full label is its tooltip."
   },
   "postCreateTextHint": "What's your post about?",
   "@postCreateTextHint": {
@@ -8804,11 +8816,11 @@
   "@postBudInviteExplanation": {
     "description": "Explanation above the invite list of the bud form."
   },
-  "postBudInvitePrivacyHint": "People you don’t tick won’t know about this Request. The Post stays as it is: open.",
+  "postBudInvitePrivacyHint": "Only the people you pick will get an invitation. The Post stays as it is: open.",
   "@postBudInvitePrivacyHint": {
     "description": "Privacy hint in the bud invite step, above the recipient list."
   },
-  "postBudInvitePrivacyHintClosingPost": "People you don’t tick won’t know about this Request. The Post will close once the Request is created.",
+  "postBudInvitePrivacyHintClosingPost": "Only the people you pick will get an invitation. The Post will close once the Request is created.",
   "@postBudInvitePrivacyHintClosingPost": {
     "description": "Privacy and source Post consequence in the bud invite step when the close-Post checkbox is checked."
   },
@@ -10388,6 +10400,19 @@
   "@forwardSectionNewMutualSelectAll": {
     "description": "Select every eligible person in the «New» forward picker section (#894)."
   },
+  "forwardSelectSection": "Select all: {section}",
+  "@forwardSelectSection": {
+    "description": "Spoken name of the checkbox that selects everyone in one section of the forward picker.",
+    "placeholders": {
+      "section": {
+        "type": "String"
+      }
+    }
+  },
+  "forwardSectionOfferedHelp": "Already offered help",
+  "@forwardSectionOfferedHelp": {
+    "description": "Forward picker section, last in the list: people who offered help on this Request, so there is nothing to forward to them."
+  },
   "forwardSectionThroughConnections": "Through your connections",
   "@forwardSectionThroughConnections": {
     "description": "Forward picker section: people reachable via a connection or shared request (#440)."
@@ -10463,9 +10488,13 @@
     "context": "ForwardBeaconScreen",
     "description": "Recipient row: known only through a Request both take part in."
   },
-  "forwardPickerCandidateDetailsTooltip": "Details",
+  "forwardPickerCandidateDetailsTooltip": "Open profile",
   "@forwardPickerCandidateDetailsTooltip": {
     "description": "Tooltip on the ⓘ control that opens forward candidate details (#440 mn5y.5)."
+  },
+  "forwardAvatarHint": "Tap a photo to open the profile",
+  "@forwardAvatarHint": {
+    "description": "One-time hint above the people in the forward picker on a phone."
   },
   "beaconPublishWithoutSendingDiscoverableHint": "People who can see you may find it in the Field. Nobody gets it directly until you send it.",
   "@beaconPublishWithoutSendingDiscoverableHint": {

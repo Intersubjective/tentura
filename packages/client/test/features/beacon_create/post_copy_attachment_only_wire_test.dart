@@ -16,6 +16,7 @@ import '../../support/post_draft_wire.dart' show restoredPostAttachments;
 import '../../support/remote_wire_harness.dart';
 import '../beacon/copy_source_picker_test_support.dart';
 import 'copy_existing_action_test_support.dart';
+import '../../support/post_lifetime_row.dart';
 
 const _fileName = 'chairs.txt';
 const _fileId = 'Achairs00001';
@@ -25,7 +26,6 @@ const _recipientName = 'Anna';
 const _pastAutosave = Duration(milliseconds: 1700);
 final _form = editorFor(BeaconKind.post);
 final _previews = find.byType(PendingAttachmentPreview);
-final _lifetime = find.byType(SegmentedButton<int>);
 final _recipients = find.byType(ForwardRecipientPicker);
 
 class _AttachmentCopyWire extends CopyEditorWire {
@@ -149,6 +149,7 @@ Future<void> _copyPostFromPicker(
   await openNewEditor(tester, router, BeaconKind.post);
   final l10n = _l10n(tester);
   final copyAction = find.text(l10n.copyExistingAction, findRichText: true);
+  await openCopyActionPlace(tester);
   await revealEditorControl(tester, copyAction);
   await tester.tap(copyAction);
   final source = find.text(
@@ -353,10 +354,7 @@ void main() {
       final wire = _AttachmentCopyWire();
       await withCopyEditor(tester, wire, (router) async {
         await _copyPostFromPicker(tester, router, wire);
-        final shownLifetime = tester
-            .widget<SegmentedButton<int>>(_lifetime)
-            .selected
-            .single;
+        final shownLifetime = shownPostLifetime(tester);
         final shownPolicy =
             tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value
             ? BeaconForwardPolicyValue.open.value
@@ -449,15 +447,8 @@ void main() {
       final wire = _AttachmentCopyWire();
       await withCopyEditor(tester, wire, (router) async {
         await _copyPostFromPicker(tester, router, wire);
-        final sixHours = find.text(_l10n(tester).postCreateLifetime6h);
-        expect(
-          tester.widget<SegmentedButton<int>>(_lifetime).selected,
-          isNot(contains(6)),
-        );
-        await revealEditorControl(tester, sixHours);
-        await tester.tap(sixHours);
-        await tester.pump();
-        expect(tester.widget<SegmentedButton<int>>(_lifetime).selected, {6});
+        expect(shownPostLifetime(tester), isNot(6));
+        await choosePostLifetime(tester, 6);
         expect(
           wire.mutations,
           isEmpty,

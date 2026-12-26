@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/forward/ui/widget/forward_recipient_picker.dart';
-import 'package:tentura/features/people_tags/ui/widget/people_tag_filter_menu.dart';
+import 'package:tentura/features/forward/ui/widget/forward_tag_picker.dart';
 import 'package:tentura/ui/test_ids.dart';
 
 import '../../support/typography_expectations.dart';
@@ -90,7 +90,7 @@ void main() {
 
       // People in the chain stay in their sections, marked. Suggested people
       // are not repeated there.
-      expect(await forwardListed(tester), [_dina, _anna, _vera, _gleb, _boris]);
+      expect(await forwardListed(tester), [_dina, _anna, _vera, _boris, _gleb]);
       for (final (id, icon) in [
         (_dina, Icons.remove),
         (_anna, null),
@@ -129,7 +129,7 @@ void main() {
         await forwardListed(tester),
         unorderedEquals({_boris, _vera, _gleb, _dina}),
       );
-      _expectInviteFirst(tester, [_filterBar]);
+      _expectInviteFirst(tester, [_chainRow, _filterBar]);
       expect(
         find.descendant(
           of: _filterBar,
@@ -137,7 +137,11 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(_chainRow, findsNothing);
+      expect(
+        tester.widget<TenturaListRow>(_chainRow).selected,
+        isTrue,
+        reason: 'it stays, so nothing below it moves',
+      );
       // «Select all» belongs to tags.
       expect(find.byKey(ForwardRecipientPicker.selectAllKey), findsNothing);
 
@@ -209,7 +213,7 @@ void main() {
       final hint = find.text('Здесь появятся ваши люди');
       _expectInviteFirst(tester, [hint]);
       expect(_search, findsNothing);
-      expect(find.byKey(PeopleTagFilterMenu.buttonKey), findsNothing);
+      expect(find.byKey(ForwardTagsButton.buttonKey), findsNothing);
       expect(_chainRow, findsNothing);
       expect(tester.takeException(), isNull);
     });

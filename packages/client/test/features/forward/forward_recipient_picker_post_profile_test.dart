@@ -293,7 +293,7 @@ void main() {
 
         final heading = find.ancestor(
           of: info,
-          matching: find.byType(TenturaSectionHeader),
+          matching: _canHelp,
         );
         final hasSharedHeading = find
             .descendant(

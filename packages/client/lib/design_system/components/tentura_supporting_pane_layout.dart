@@ -6,7 +6,8 @@ import 'tentura_vertical_hairline.dart';
 
 /// A full-width header above primary and supporting content in one scroll.
 /// The Post room uses [TenturaSupportingPaneLayout.independent] to keep its
-/// interactive chat viewport independent from the details panel.
+/// interactive chat viewport independent from the details panel; the composers
+/// use it so the settings stay in view beside a long text.
 class TenturaSupportingPaneLayout extends StatelessWidget {
   const TenturaSupportingPaneLayout({
     required this.primarySlivers,
@@ -143,16 +144,6 @@ bool tenturaSupportingPanesFit(TenturaTokens tt, double width) =>
         TenturaSpacing.supportingPaneWidth +
         tt.sectionGap * 2;
 
-/// Width of a supporting pane with a form in [width] that
-/// [tenturaSupportingPanesFit]: what the primary pane can spare, up to
-/// [TenturaSpacing.formPaneMaxWidth].
-double tenturaFormPaneWidth(TenturaTokens tt, double width) =>
-    (width - TenturaSpacing.supportingPrimaryMinWidth - tt.sectionGap * 2)
-        .clamp(
-          TenturaSpacing.supportingPaneWidth,
-          TenturaSpacing.formPaneMaxWidth,
-        );
-
 /// Whether the default [TenturaSupportingPaneLayout] splits at [width], for a
 /// page whose supporting content moves between the primary slivers.
 ///
@@ -171,15 +162,19 @@ class TenturaSupportingPaneScope extends StatefulWidget {
     required this.builder,
     this.splitContentMaxWidth = TenturaSpacing.otherProfileContentMaxWidth,
     super.key,
-  });
+  }) : _independent = false;
 
+  /// Without [splitContentMaxWidth] the supporting pane is added to the
+  /// ordinary content column.
   const TenturaSupportingPaneScope.independent({
     required this.builder,
+    this.splitContentMaxWidth,
     super.key,
-  }) : splitContentMaxWidth = null;
+  }) : _independent = true;
 
   final WidgetBuilder builder;
   final double? splitContentMaxWidth;
+  final bool _independent;
 
   @override
   State<TenturaSupportingPaneScope> createState() =>
@@ -231,7 +226,7 @@ class _TenturaSupportingPaneScopeState
     builder: (context, constraints) {
       final theme = _wideTheme;
       final width = constraints.maxWidth;
-      final split = widget.splitContentMaxWidth == null
+      final split = widget._independent
           ? tenturaSupportingPanesFit(context.tt, width)
           : tenturaSharedPanesFit(context, width);
       if (theme == null || !split) return widget.builder(context);

@@ -466,9 +466,10 @@ void main() {
     L10n l10nOf(WidgetTester tester) =>
         L10n.of(tester.element(find.byType(Scaffold).first))!;
 
-    Finder draftAction(WidgetTester tester) => find.widgetWithText(
-      TenturaTextAction,
-      l10nOf(tester).beaconCreateDraftAction,
+    /// The «⋮» menu that holds Save draft.
+    Finder draftAction(WidgetTester tester) => find.widgetWithIcon(
+      IconButton,
+      Icons.more_vert,
     );
 
     /// Opens the create form for a valid draft that already exists on the
@@ -569,17 +570,16 @@ void main() {
       'once it has ended',
       (tester) async {
         await pumpFormWithDraft(tester);
-        Finder actionButton() => find.descendant(
-          of: draftAction(tester),
-          matching: find.byType(TextButton),
+        expect(
+          tester.widget<IconButton>(draftAction(tester)).onPressed,
+          isNotNull,
         );
-        expect(tester.widget<TextButton>(actionButton()).onPressed, isNotNull);
 
         await chooseSaveDraft(tester);
         expect(createCubit.state.isLoading, isTrue);
 
         expect(
-          tester.widget<TextButton>(actionButton()).onPressed,
+          tester.widget<IconButton>(draftAction(tester)).onPressed,
           isNull,
           reason: 'A slow save must read as busy, not as an ignored tap',
         );
@@ -587,7 +587,10 @@ void main() {
         write.updateHold.complete();
         await settle(tester);
 
-        expect(tester.widget<TextButton>(actionButton()).onPressed, isNotNull);
+        expect(
+          tester.widget<IconButton>(draftAction(tester)).onPressed,
+          isNotNull,
+        );
       },
     );
   });

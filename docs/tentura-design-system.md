@@ -162,7 +162,9 @@ These flows keep a **single-pane / bottom-sheet** UX on compact and add a wider 
 
 | Flow | Compact | Regular / expanded |
 |------|---------|-------------------|
-| Forward recipients | The search field and a «Tags» button that opens a checklist (`PeopleTagFilterMenu`); the send form is a sheet | The search field and the tags as chips (`ForwardTagCloud`); the send form is a side panel |
+| Forward recipients | The search field and a «Tags» button that opens all tags over the whole screen (`showForwardTagsDialog`), as on any low window; the send form is a sheet | A panel left of the people, like the filters of a shop: search, tags as chips (`ForwardTagCloud`), invite, «Already in the chain», then the send form in a card (`ForwardSendForm`, `ForwardSendFormLayout`). The columns are 360 + 32 + 560 px, centred together. The list's first header has a set height (`_headerHeight`): with a tag or the chain on, it names them in the same place, so the people below do not move. Under 840 px of height the chips become the «Tags» button, whose dialog is then not full-screen. From 600 px of panel height only the picked people scroll; on a lower window or with large text the panel scrolls and the send button stays pinned. The people's checkboxes come before the avatars, under a checkbox of the whole section (`ForwardRowCheckbox`) |
+| Forward to one person | `/forward-person/:id` is a dialog route over the person's page (`PersonForwardPage`): full screen, the send button across the width | A dialog 480 px wide, at most 80 % of the height; Cancel and Send at the bottom right. Only the Requests scroll |
+| Post and Request composers | One column: the text, then the settings; «Next» in the bottom bar. A Post's lifetime opens in a sheet | From 968 px two columns inside `composerContentMaxWidth` 1000 (`ComposerColumns`, `ComposerPanes`): the text and attachments on the left; the settings, their warnings and «Next» on the right, with the lifetime choice inline |
 | Connect | `showModalBottomSheet` | Centered `Dialog` ([`connect_bottom_sheet.dart`](../packages/client/lib/features/connect/ui/widget/connect_bottom_sheet.dart)) |
 | Beacon create images | Gallery on Info tab (`ImageTab` body in sheet on compact/regular, inline on expanded) | 2- / 3-column grid ([`image_tab.dart`](../packages/client/lib/features/beacon_create/ui/widget/image_tab.dart)); not a top-level TabBar tab |
 | Beacon definition media | Fixed-height band | Taller band + max-width centering ([`beacon_definition_body.dart`](../packages/client/lib/features/beacon_view/ui/widget/beacon_definition_body.dart)) |
@@ -245,7 +247,7 @@ On **Forward Beacon** (`features/forward` — `ForwardBeaconPage`, `ForwardRecip
 | Notes, pre-approval, who will see | `ForwardSendForm`: a sheet on compact, a panel beside the list where two panes fit. Rows carry no note, except in the Post's «Whom to invite» step |
 | Per-recipient + shared note fields | Same tokenized `InputDecoration` (surface, border, `TenturaRadii.cardDense`, `TenturaText.body` for input) |
 | Primary Forward CTA | `TenturaText.command` / `OutlinedButton` with height ≥ `context.tt.buttonHeight` |
-| Row layout | `ForwardRecipientRow` on `TenturaListRow`, 56 dp minimum. The avatar opens the person card, the rest selects; both targets are 48 dp. A control that does not apply is absent and takes no width |
+| Row layout | `ForwardRecipientRow` on `TenturaListRow`, 56 dp minimum. The avatar opens the person card, the rest selects; both targets are 48 dp. A control that does not apply is absent and takes no width. Beside the tools of a wide window (`checkboxFirst`) the checkbox stands before the avatar and keeps its place when absent |
 
 ## No global text scaler override
 
@@ -305,7 +307,7 @@ that grow with text scaling. Interactive controls keep a hit target of at least
 | Media and category tiles | `thumbnailSize` 64, `categoryTileSize` 44. |
 | Requests media slot | `compactMediaSlotSize` 56: the leading slot of Requests list cards (`BeaconRequestPreviewIdentity` with `statusAsEyebrow`). A photo fills it, cropped; a category or neutral glyph sits centred at `categoryTileSize` 44. Text starts 12 px (`avatarTextGap`) after it, so every card kind shares one content edge. The overflow menu keeps a 48×48 dp target at the top end; the eyebrow clears it, the title’s second line may run underneath, and overdue or flag rows start on the title keyline. List-card footer actions (`TenturaTextAction`) sit on the card’s end edge. |
 | Icons and rows | `iconSize` 24, `controlIconSize` 20, `inlineMetaIconSize` 18, `listRowHeight` 72, `settingRowHeight` 56. |
-| Content and panes | `contentMaxWidth` 720 on regular and expanded, uncapped on compact. `discussionPaneWidth` 400 and `listPaneWidth` 360. Use available pane width to admit a split. |
+| Content and panes | `contentMaxWidth` 720 on regular and expanded, uncapped on compact. The Posts list (title, filters, cards, empty state) and an opened Post (text and replies) read as running text: `TenturaReadingScope` caps their column and app bar at `TenturaSpacing.readingMaxWidth` 600. `discussionPaneWidth` 400 and `listPaneWidth` 360. Use available pane width to admit a split. |
 
 ### Photo treatment
 
@@ -331,7 +333,8 @@ Find the role you need, then use or extend the listed widget: a parameter, a slo
 | Navigation rows on one surface | `TenturaMenuGroup` + `TenturaMenuTile` (DS) | Settings, profile menus and create details. `leadingIcons: false` for rows without an icon, so the dividers start at the titles. Replaces `CreateDetailsRow` and `_OrientNavRow`. A row with a current value and a menu of choices is `SettingsValueTile` (`features/settings/ui/widget/settings_value_tile.dart`). |
 | Parent reference | `BeaconParentLinkRow` (ui) | `BeaconLineageParentLink` and `BeaconHierarchyParentLink` supply data/navigation; replaces hierarchy’s `_AvailableRow` and `_UnavailableRow`. |
 | Person / plain list row | `TenturaListRow` (DS) | Optional avatar, secondary text, trailing controls, and selection. `ForwardRecipientRow` (forward) adapts it for recipients |
-| Narrow a list of people by tags | `PeopleTagFilterMenu` (people_tags) on compact, `ForwardTagCloud` (forward) on wider windows | Both draw the options of `PeopleTagFilterOptions`, which loads the viewer's own and automatic tags |
+| Narrow a list of people by tags | `ForwardTagCloud` (forward); behind `ForwardTagsButton` on compact and low windows | Draws the options of `PeopleTagFilterOptions`, which loads the viewer's own and automatic tags |
+| All tags at once | `AllTagsView` (people_tags) | Title, «Clear all» / «Select all», the caller's chips, «Manage tags». A sheet on the Field; with `onDone` it fills the screen and pins «Done» |
 | Closure person row and bookmark | `ClosurePersonRow`, `ClosureBookmarkToggle` (closure) | Replaces `_PersonRow` (closure helper) and `_MarkRow` (closure result); `ClosureMemberRow` also shares the bookmark toggle. |
 | Section header | `TenturaSectionHeader` (DS) | Optional count, subtitle, trailing action, and responsive gutter. Replaces `PlanDayHeader`, `LineageForwardSectionHeader` and the `_SectionHeader` copies in notification settings and shared Requests. |
 | Receipt feed day heading | `UpdatesFeedDayHeader` (Updates and Activity) | Localizes the calendar day and uses `TenturaSectionHeader` for layout and heading semantics. |
@@ -415,6 +418,10 @@ supplied to `scrollViewBuilder` into the caller's `CustomScrollView`.
 Use the default `pinned` footer mode for decision actions such as
 `TenturaSheetActions`. A `scrolling` footer follows the last content item
 inside the same viewport.
+
+On regular and expanded windows the sheet is a dialog at most
+`TenturaSpacing.dialogMaxWidth` 560 wide; pass `maxWidth` only when the content
+needs another width. `TenturaConfirmDialog` has the same limit.
 
 A sheet opened from a home-tab root passes `useRootNavigator: true`; otherwise
 the compact bottom bar covers its bottom edge. Under a drag handle

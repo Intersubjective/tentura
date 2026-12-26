@@ -67,7 +67,9 @@ Finder get _sendButton =>
 
 bool get _sendIsInBottomBar => forwardFooterButton.evaluate().isNotEmpty;
 
-final _forwardLabel = L10nEn().forwardToCount(1);
+String get _forwardLabel => _sendIsInBottomBar
+    ? L10nEn().forwardNextToCount(1)
+    : L10nEn().forwardToCount(1);
 
 void _registerServices() {
   GetIt.I

@@ -342,7 +342,7 @@ void main() {
         'Uhelper',
       }, reason: '${forward.state.candidatesLoad} ${forward.state.candidates}');
       final draftId = createCubit.state.draftId;
-      final send = find.text(copy.beaconCreateSendToCount(1));
+      final send = find.text(copy.forwardNextToCount(1));
       await sendFromForwardForm(tester);
       expect(port.publishAttempts, [draftId]);
       expect(port.publishedIds, isEmpty);

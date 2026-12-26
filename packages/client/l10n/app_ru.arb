@@ -791,10 +791,6 @@
   "@beaconCreateNextNeedsDescription": {
     "context": "BeaconCreateScreen"
   },
-  "beaconCreateDraftAction": "Черновик",
-  "@beaconCreateDraftAction": {
-    "context": "BeaconCreateScreen"
-  },
   "beaconCopyOfTitle": "Копия: {title}",
   "copyExistingAction": "Скопировать существующий",
   "copySourcePickerTitle": "Выберите источник",
@@ -1372,6 +1368,7 @@
       }
     }
   },
+  "beaconViewAuthorLineYou": "Автор: вы",
   "constellationLocationPinned": "Отмеченное место",
   "@constellationLocationPinned": {
     "context": "ConstellationRequestPreviewSheet"
@@ -2634,7 +2631,7 @@
   "@requestAccessViaRelatedRequest": {
     "context": "One-line banner on the request view for observers whose access comes only from a related (parent/child) request"
   },
-  "beaconForwardToPersonTitle": "Получатель: {name}",
+  "beaconForwardToPersonTitle": "Переслать: {name}",
   "@beaconForwardToPersonTitle": {
     "context": "PersonForwardScreen app bar title",
     "placeholders": {
@@ -2667,15 +2664,6 @@
   "beaconForwardPersonEmpty": "Пока нет открытых запросов, которые можно переслать {name}.",
   "@beaconForwardPersonEmpty": {
     "context": "PersonForwardScreen empty state",
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "beaconForwardPersonNewRequest": "Создать новый запрос для {name}",
-  "@beaconForwardPersonNewRequest": {
-    "context": "PersonForwardScreen button to create a new request",
     "placeholders": {
       "name": {
         "type": "String"
@@ -2734,6 +2722,7 @@
       }
     }
   },
+  "forwardNextToCount": "Далее · {count, plural, one{{count} получатель} few{{count} получателя} many{{count} получателей} other{{count} получателя}}",
   "selectRecipients": "Выберите хотя бы одного получателя",
   "@selectRecipients": {
     "context": "ForwardBeaconScreen"
@@ -2852,7 +2841,7 @@
       }
     }
   },
-  "forwardClearSelection": "Сбросить",
+  "forwardClearSelection": "Снять выбор",
   "@forwardClearSelection": {
     "context": "ForwardBeaconScreen — replaces the invite affordance once at least one recipient is selected"
   },
@@ -6094,6 +6083,7 @@
       }
     }
   },
+  "postParticipantInvitedByYou": "приглашён(а) вами",
   "postParticipantVia": "переслано: {name}",
   "@postParticipantVia": {
     "placeholders": {
@@ -6102,6 +6092,7 @@
       }
     }
   },
+  "postParticipantViaYou": "переслали вы",
   "postParticipantsInvite": "Позвать",
   "postParticipantsInviteSemantics": "Позвать кого-нибудь в этот пост",
   "postParticipantsForwardsGraph": "Как пост дошёл до людей",
@@ -6119,6 +6110,7 @@
   "postCreateLifetime24h": "24 часа",
   "postCreateLifetime3d": "3 дня",
   "postCreateLifetimeHint": "Потом пост уйдёт в архив. Продлить нельзя, сократить можно.",
+  "postCreatePasteShort": "Вставить",
   "postCreateTextHint": "О чём ваш пост?",
   "postCreateReplyLifetimeHint": "Все, кому вы отправите, смогут ответить под постом. Срок жизни: {lifetime}.",
   "@postCreateReplyLifetimeHint": {
@@ -6471,8 +6463,8 @@
   "postBudAction": "Оформить запрос",
   "postBudInviteTitle": "Кого позвать",
   "postBudInviteExplanation": "Позванные получат приглашение в запрос и сами решат, участвовать ли.",
-  "postBudInvitePrivacyHint": "Те, кого вы не отметите, не узнают о запросе. Пост останется как есть: открытым.",
-  "postBudInvitePrivacyHintClosingPost": "Те, кого вы не отметите, не узнают о запросе. Пост закроется после создания запроса.",
+  "postBudInvitePrivacyHint": "Приглашение получат только выбранные люди. Пост останется как есть: открытым.",
+  "postBudInvitePrivacyHintClosingPost": "Приглашение получат только выбранные люди. Пост закроется после создания запроса.",
   "postBudInviteManyWarning": "Каждый отмеченный получит запрос. Отмечено: {count}",
   "@postBudInviteManyWarning": {
     "placeholders": {
@@ -6850,8 +6842,10 @@
     "description": "Search results that match the person's name."
   },
   "forwardSectionNewMutual": "Новые",
-  "forwardSectionNewMutualHint": "Взаимное доверие за последнюю неделю",
+  "forwardSectionNewMutualHint": "Взаимное доверие за неделю",
   "forwardSectionNewMutualSelectAll": "Выбрать все",
+  "forwardSelectSection": "Выбрать всех: {section}",
+  "forwardSectionOfferedHelp": "Уже предложили помощь",
   "forwardSectionThroughConnections": "Через ваши связи",
   "forwardSectionWiderNetwork": "Широкая сеть",
   "forwardWiderNetworkMorePeople": "{count, plural, one{Ещё {count} человек в широкой сети} few{Ещё {count} человека в широкой сети} many{Ещё {count} человек в широкой сети} other{Ещё {count} человека в широкой сети}}",
@@ -6869,7 +6863,8 @@
     "context": "ForwardBeaconScreen",
     "description": "Recipient row: known only through a Request both take part in."
   },
-  "forwardPickerCandidateDetailsTooltip": "Подробнее",
+  "forwardPickerCandidateDetailsTooltip": "Открыть профиль",
+  "forwardAvatarHint": "Нажмите на фото, чтобы открыть профиль",
   "beaconPublishWithoutSendingDiscoverableHint": "Его могут найти в «Поле» те, кто видит вас. Напрямую его никто не получит, пока вы его не отправите.",
   "beaconPublishWithoutSendingHiddenHint": "Не виден в «Поле»: его увидят только те, кому его отправят или перешлют.",
   "beaconRoutingBannerDiscoverable": "Выберите, кому отправить этот запрос. Те, кто видит вас, также могут найти его в «Поле».",

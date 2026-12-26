@@ -70,7 +70,7 @@ Cross-checked `root_router.dart` against all `@RoutePage()` annotations. **Widge
 | **BeaconViewOperationalScreen** | (initial child of `/beacon/view/:id`) | `lib/features/beacon_view/ui/screen/beacon_view_host_screen.dart` | Request operational view (NOW / Chat / People) |
 | **BeaconLobbyScreen** | `/beacon/lobby/:id` | `lib/features/beacon_lobby/ui/screen/beacon_lobby_screen.dart` | Request lobby Questions surface |
 | **ForwardBeaconScreen** | `/forward/:id` | `lib/features/forward/ui/screen/forward_beacon_screen.dart` | Fullscreen dialog; forward Request/Post |
-| **PersonForwardScreen** | `/forward-person/:id` | `lib/features/forward/ui/screen/person_forward_screen.dart` | Forward existing request to a specific person |
+| **PersonForwardScreen** | `/forward-person/:id` | `lib/features/forward/ui/screen/person_forward_screen.dart` | Dialog over the person's page: forward an own Request, or another's that the viewer may forward, to that person |
 | **BeaconScreen** ("view all") | `/beacon/all/:id` | `lib/features/beacon/ui/screen/beacon_screen.dart` | All requests authored by profile |
 | **InvolvedBeaconScreen** | `/beacon/involved/:id` | `lib/features/beacon/ui/screen/involved_beacon_screen.dart` | Requests authored by :id viewer was forwarded |
 | **RatingScreen** | `/rating` | `lib/features/rating/ui/screen/rating_screen.dart` | Merit scatter / rating view |

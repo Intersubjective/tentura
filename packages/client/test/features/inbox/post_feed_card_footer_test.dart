@@ -408,7 +408,7 @@ void main() {
 
   group('Post feed card localized footer', () {
     testWidgets(
-      'keeps the Russian people and replies line visible with an avatar stack',
+      'keeps the Russian people and replies on one line, without tiny faces',
       (tester) async {
         final post = await tester.runAsync(
           () => _loadFooterPost(
@@ -419,12 +419,16 @@ void main() {
             isAuthor: true,
           ),
         );
+        // The window too: the faces depend on it, not on the surface.
+        tester.view
+          ..physicalSize = kPhoneSurface
+          ..devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
         await _pumpRow(tester, post: post!, locale: const Locale('ru'));
-        expect(find.byType(TenturaAvatarStack), findsOneWidget);
-        expect(
-          find.text('6 человек · 3 ответа', findRichText: true),
-          findsOneWidget,
-        );
+        expect(find.byType(TenturaAvatarStack), findsNothing);
+        final counts = find.text('6 человек · 3 ответа', findRichText: true);
+        expect(counts, findsOneWidget);
+        expect(tester.getSize(counts).height, lessThan(24));
         expect(
           tester.takeException(),
           isNull,

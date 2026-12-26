@@ -44,12 +44,16 @@ class PeopleTagFilterChip extends StatelessWidget {
   const PeopleTagFilterChip({
     required this.option,
     this.selected = false,
+    this.steadyWidth = false,
     this.maxWidth,
     super.key,
   });
 
   final PeopleTagFilterOption option;
   final bool selected;
+
+  /// See [PersonTagChip.steadyWidth].
+  final bool steadyWidth;
 
   /// The name takes a second line when it does not fit.
   final double? maxWidth;
@@ -61,6 +65,7 @@ class PeopleTagFilterChip extends StatelessWidget {
           name: option.name,
           colorIndex: option.color!,
           selected: selected,
+          steadyWidth: steadyWidth,
           large: true,
           maxWidth: maxWidth,
           maxNameLines: 2,
@@ -69,14 +74,15 @@ class PeopleTagFilterChip extends StatelessWidget {
       : AutoTagChip(
           name: option.name,
           selected: selected,
+          steadyWidth: steadyWidth,
           large: true,
           appearance: PersonTagChipAppearance.field,
         );
 }
 
 /// Loads the viewer's tags, keeps them live and hands them to [builder]:
-/// the chips of `ForwardTagPicker` and the menu of `PeopleTagFilterMenu` show
-/// the same tags and differ only in how a tag is drawn.
+/// the chips of `ForwardTagPicker`, those above the recipient list and the
+/// full-screen list of `showForwardTagsDialog` show the same tags.
 class PeopleTagFilterOptions extends StatefulWidget {
   const PeopleTagFilterOptions({
     required this.activeIds,
@@ -107,6 +113,10 @@ class _PeopleTagFilterOptionsState extends State<PeopleTagFilterOptions> {
       : null;
   StreamSubscription<void>? _subscription;
 
+  /// Automatic tags whose members are being read: a second tap meanwhile must
+  /// not switch the tag straight off again.
+  final _reading = <String>{};
+
   @override
   void initState() {
     super.initState();
@@ -135,6 +145,7 @@ class _PeopleTagFilterOptionsState extends State<PeopleTagFilterOptions> {
       widget.onToggle(option.id, _peopleTags!.peopleInTag(option.id));
       return;
     }
+    if (!_reading.add(option.id)) return;
     try {
       final members = await _peopleTags!.autoTagMembers(kind);
       if (mounted) widget.onToggle(option.id, members);
@@ -147,6 +158,8 @@ class _PeopleTagFilterOptionsState extends State<PeopleTagFilterOptions> {
         error: error,
         stackTrace: stackTrace,
       );
+    } finally {
+      _reading.remove(option.id);
     }
   }
 

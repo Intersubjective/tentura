@@ -18,6 +18,8 @@ abstract class PersonForwardState extends StateBase with _$PersonForwardState {
     String? selectedBeaconId,
     @Default('') String note,
     @Default(false) bool noteSkipped,
+
+    /// Set once the server has delivered: the dialog closes on it.
     String? lastDeliveredBeaconId,
     @Default(StateIsLoading()) StateStatus status,
     Object? loadError,
@@ -28,6 +30,8 @@ abstract class PersonForwardState extends StateBase with _$PersonForwardState {
   PersonForwardRow? get selectedRow => selectedBeaconId == null
       ? null
       : rows.where((r) => r.beacon.id == selectedBeaconId).firstOrNull;
+
+  bool get hasNote => note.trim().isNotEmpty;
 
   bool get isPersonReachable {
     final recipient = person;

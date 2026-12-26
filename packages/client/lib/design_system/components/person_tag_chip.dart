@@ -116,6 +116,7 @@ class PersonTagChip extends StatelessWidget {
     this.selected = false,
     this.compact = false,
     this.large = false,
+    this.steadyWidth = false,
     this.maxNameLines = 1,
     this.appearance = PersonTagChipAppearance.standard,
     super.key,
@@ -142,6 +143,10 @@ class PersonTagChip extends StatelessWidget {
 
   /// For a chip that is a control of the screen, beside ordinary text.
   final bool large;
+
+  /// The check of a selected chip takes the glyph's place instead of adding to
+  /// the width, so that the chips around it stay where they are.
+  final bool steadyWidth;
   final PersonTagChipAppearance appearance;
 
   /// When set (e.g. in a wrapped tag list), the name ellipsizes after
@@ -196,17 +201,23 @@ class PersonTagChip extends StatelessWidget {
     final labelRow = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (selected) ...[
+        if (selected && !steadyWidth) ...[
           Icon(Icons.check, size: 16, color: scheme.primary),
           SizedBox(width: tt.tightGap),
         ],
         // The Field row keeps the tag's own glyph (Field R3 04c); its B2
         // appearance changes only the container and label colours.
-        TagGlyph._chip(
-          glyph: glyph,
-          colorIndex: colorIndex,
-          largeText: large,
-        ),
+        if (selected && steadyWidth)
+          SizedBox(
+            width: _tagGlyphSize,
+            child: Icon(Icons.check, size: 16, color: scheme.primary),
+          )
+        else
+          TagGlyph._chip(
+            glyph: glyph,
+            colorIndex: colorIndex,
+            largeText: large,
+          ),
         SizedBox(width: tt.iconTextGap),
         if (maxWidth != null) Flexible(child: namePart) else namePart,
         if (showInheritedMarker) ...[
@@ -324,6 +335,7 @@ class AutoTagChip extends StatelessWidget {
     this.enabled = true,
     this.selected = false,
     this.large = false,
+    this.steadyWidth = false,
     this.appearance = PersonTagChipAppearance.standard,
     super.key,
   }) : _connection = false;
@@ -332,6 +344,7 @@ class AutoTagChip extends StatelessWidget {
     : enabled = true,
       selected = false,
       large = false,
+      steadyWidth = false,
       appearance = PersonTagChipAppearance.standard,
       leadingIcon = null,
       _connection = true;
@@ -344,6 +357,9 @@ class AutoTagChip extends StatelessWidget {
 
   /// See [PersonTagChip.large].
   final bool large;
+
+  /// See [PersonTagChip.steadyWidth].
+  final bool steadyWidth;
   final PersonTagChipAppearance appearance;
 
   @override
@@ -435,20 +451,41 @@ class AutoTagChip extends StatelessWidget {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (selected) ...[
+                    if (selected && !steadyWidth) ...[
                       Icon(Icons.check, size: 16, color: scheme.primary),
                       SizedBox(width: tt.tightGap),
                     ],
                     if (leadingIcon case final icon?)
                       Icon(icon, size: tt.iconSize, color: foreground)
                     else
-                      // RichText, not Text: one widget carries the mark.
-                      RichText(
-                        textScaler: MediaQuery.textScalerOf(context),
-                        text: TextSpan(
-                          text: '✦',
-                          style: textStyle,
-                        ),
+                      Stack(
+                        alignment: Alignment.center,
+                        clipBehavior: Clip.none,
+                        children: [
+                          // RichText, not Text: one widget carries the mark.
+                          Opacity(
+                            opacity: selected && steadyWidth ? 0 : 1,
+                            child: RichText(
+                              textScaler: MediaQuery.textScalerOf(context),
+                              text: TextSpan(
+                                text: '✦',
+                                style: textStyle,
+                              ),
+                            ),
+                          ),
+                          if (selected && steadyWidth)
+                            Positioned.fill(
+                              child: OverflowBox(
+                                maxWidth: double.infinity,
+                                maxHeight: double.infinity,
+                                child: Icon(
+                                  Icons.check,
+                                  size: 16,
+                                  color: scheme.primary,
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
                     SizedBox(width: tt.iconTextGap),
                     Flexible(

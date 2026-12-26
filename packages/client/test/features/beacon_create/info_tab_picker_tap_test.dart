@@ -343,7 +343,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('No date'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('OK'));
+    await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
 
     expect(cubit.state.title, titleText);
@@ -530,7 +530,12 @@ void main() {
 
     expect(find.text('Discard selections?'), findsOneWidget);
 
-    await tester.tap(find.text('Cancel'));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(TenturaConfirmDialog),
+        matching: find.text('Cancel'),
+      ),
+    );
     await tester.pumpAndSettle();
 
     expect(find.byType(DraggableScrollableSheet), findsOneWidget);
@@ -692,7 +697,7 @@ void main() {
       await tester.pumpAndSettle();
       // Close timing sheet if still open (date picker was stacked above it).
       if (find.text('When?').evaluate().isNotEmpty) {
-        await tester.tap(find.text('OK'));
+        await tester.tap(find.text('Save'));
         await tester.pumpAndSettle();
       }
       _expectPrimaryFocusOnScope();

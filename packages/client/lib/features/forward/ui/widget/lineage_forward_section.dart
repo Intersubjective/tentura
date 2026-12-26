@@ -1,36 +1,29 @@
 import 'package:flutter/material.dart';
 
-import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/tentura_info_hint_button.dart';
 
-/// «Can help»: people from the viewer's own similar past Requests.
-Widget buildLineageForwardSection(
+/// What «Can help» means, and the way to drop it.
+Widget buildLineageForwardSectionActions(
   BuildContext context, {
-  required int count,
   required VoidCallback onClear,
 }) {
   final l10n = L10n.of(context)!;
-  return TenturaSectionHeader(
-    label: l10n.forwardSectionCanHelp,
-    count: count,
-    inset: true,
-    trailing: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        TenturaInfoHintButton(
-          fullText:
-              '${l10n.beaconLineageForwardSectionTitle}. '
-              '${l10n.beaconLineageForwardSectionHelp} '
-              '${l10n.beaconLineageAutoSelectHint}',
-        ),
-        IconButton(
-          tooltip: l10n.beaconLineageClearSuggestions,
-          icon: const Icon(Icons.close),
-          onPressed: onClear,
-        ),
-      ],
-    ),
+  return Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      TenturaInfoHintButton(
+        fullText:
+            '${l10n.beaconLineageForwardSectionTitle}. '
+            '${l10n.beaconLineageForwardSectionHelp} '
+            '${l10n.beaconLineageAutoSelectHint}',
+      ),
+      IconButton(
+        tooltip: l10n.beaconLineageClearSuggestions,
+        icon: const Icon(Icons.close),
+        onPressed: onClear,
+      ),
+    ],
   );
 }
 

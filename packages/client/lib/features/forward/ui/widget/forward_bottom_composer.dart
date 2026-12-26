@@ -15,6 +15,7 @@ class ForwardBottomComposer extends StatelessWidget {
     required this.onForward,
     this.onClear,
     this.sendLabel,
+    this.opensSendForm = false,
     super.key,
   });
 
@@ -29,6 +30,9 @@ class ForwardBottomComposer extends StatelessWidget {
   /// #441, #720): the hint to pick someone is a line above it.
   final String Function(int count)? sendLabel;
 
+  /// The button leads to the send form: no «send» icon, as nothing is sent yet.
+  final bool opensSendForm;
+
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
@@ -39,6 +43,8 @@ class ForwardBottomComposer extends StatelessWidget {
     final compactVertical = context.shortViewportHeight;
     final largeText = MediaQuery.textScalerOf(context).scale(1) > 1.3;
     final edgePadding = compactVertical ? tt.tightGap : tt.rowGap;
+    // On a wide window the buttons keep their own width, at the end.
+    final fills = context.windowClass == WindowClass.compact;
 
     // Notice bars float above this composer instead of covering «Forward to
     // N» (#406).
@@ -67,7 +73,7 @@ class ForwardBottomComposer extends StatelessWidget {
                 if (selectedIds.isEmpty && !compactVertical) ...[
                   Text(
                     l10n.selectRecipients,
-                    textAlign: TextAlign.center,
+                    textAlign: fills ? TextAlign.center : TextAlign.end,
                     style: TenturaText.bodySmall(tt.textMuted),
                   ),
                   SizedBox(height: tt.rowGap / 2),
@@ -75,9 +81,12 @@ class ForwardBottomComposer extends StatelessWidget {
                 Flex(
                   // Two buttons side by side do not fit large text.
                   direction: largeText ? Axis.vertical : Axis.horizontal,
-                  crossAxisAlignment: largeText
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  crossAxisAlignment: !largeText
+                      ? CrossAxisAlignment.center
+                      : fills
                       ? CrossAxisAlignment.stretch
-                      : CrossAxisAlignment.center,
+                      : CrossAxisAlignment.end,
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     if (onClear case final clear?) ...[
@@ -93,7 +102,7 @@ class ForwardBottomComposer extends StatelessWidget {
                     ],
                     Flexible(
                       flex: largeText ? 0 : 1,
-                      fit: largeText ? FlexFit.loose : FlexFit.tight,
+                      fit: largeText || !fills ? FlexFit.loose : FlexFit.tight,
                       // The identifier sits on the button's own node: a wrapper
                       // that also said `button` showed a second «Send» button
                       // around the real one (#723), as in help_offer_tile.dart.
@@ -139,14 +148,16 @@ class ForwardBottomComposer extends StatelessWidget {
                             mainAxisAlignment: MainAxisAlignment.center,
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(
-                                Icons.send,
-                                size: tt.iconSize,
-                                color: enabled
-                                    ? scheme.onPrimary
-                                    : tt.textMuted,
-                              ),
-                              SizedBox(width: tt.rowGap),
+                              if (!opensSendForm) ...[
+                                Icon(
+                                  Icons.send,
+                                  size: tt.iconSize,
+                                  color: enabled
+                                      ? scheme.onPrimary
+                                      : tt.textMuted,
+                                ),
+                                SizedBox(width: tt.rowGap),
+                              ],
                               Flexible(
                                 child: Text(
                                   label,

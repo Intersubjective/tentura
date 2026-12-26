@@ -6,7 +6,6 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/contacts/contact_name_overlay.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
-import 'package:tentura/ui/util/snack_bar_clearance.dart';
 import 'package:tentura/ui/widget/unfocus_sheet_body.dart';
 
 import '../../domain/entity/forward_candidate.dart';
@@ -53,8 +52,12 @@ Future<bool> showForwardSendForm({
             showVisibility: showVisibility,
             noteHint: noteHint,
             title: title,
-            sendLabel: sendLabel,
-            onSend: () => Navigator.of(sheetContext).pop(true),
+            footer: (count) => ForwardSendFormActions(
+              label: sendLabel(count),
+              onSend: count == 0
+                  ? null
+                  : () => Navigator.of(sheetContext).pop(true),
+            ),
             onClose: () => Navigator.of(sheetContext).pop(false),
           ),
         ),
@@ -64,17 +67,29 @@ Future<bool> showForwardSendForm({
   return sent ?? false;
 }
 
+enum ForwardSendFormLayout {
+  /// Scrolls between its header and footer ([showForwardSendForm]).
+  sheet,
+
+  /// In the panel beside the list, which gives it a height: only the picked
+  /// people scroll, the shared note and the footer hold still.
+  fixedPanel,
+
+  /// In the same panel on a low window, which scrolls all of it and pins
+  /// [ForwardSendFormActions] itself.
+  scrollingPanel,
+}
+
 /// The last step of a forward: the picked people with a note each, the shared
-/// note, and what sending means. A sheet on a phone
-/// ([showForwardSendForm]), a panel beside the list where there is room.
+/// note, and what sending means.
 class ForwardSendForm extends StatefulWidget {
   const ForwardSendForm({
     required this.profile,
     required this.showPreapproval,
     required this.showVisibility,
     required this.title,
-    required this.sendLabel,
-    required this.onSend,
+    this.layout = ForwardSendFormLayout.sheet,
+    this.footer,
     this.noteHint,
     this.onClose,
     this.onClear,
@@ -102,13 +117,15 @@ class ForwardSendForm extends StatefulWidget {
   final bool showVisibility;
 
   final String Function(int count) title;
-  final String Function(int count) sendLabel;
+
+  final ForwardSendFormLayout layout;
+
+  /// The pinned actions for the picked count; null in
+  /// [ForwardSendFormLayout.scrollingPanel].
+  final Widget Function(int count)? footer;
 
   /// Hint of a person's note; defaults to one with their name.
   final String? noteHint;
-
-  /// Null while sending is not possible.
-  final VoidCallback? onSend;
 
   /// Closes the sheet; null in the side panel, which has nothing to close.
   final VoidCallback? onClose;
@@ -122,6 +139,7 @@ class ForwardSendForm extends StatefulWidget {
 
 class _ForwardSendFormState extends State<ForwardSendForm> {
   late final TextEditingController _sharedNote;
+  final _peopleScroll = ScrollController();
 
   @override
   void initState() {
@@ -134,20 +152,8 @@ class _ForwardSendFormState extends State<ForwardSendForm> {
   @override
   void dispose() {
     _sharedNote.dispose();
+    _peopleScroll.dispose();
     super.dispose();
-  }
-
-  Widget _footer(int count) {
-    final actions = TenturaSheetActions(
-      primaryKey: TestIds.key(TestIds.forwardSendFormSubmit),
-      primaryIdentifier: TestIds.forwardSendFormSubmit,
-      primaryLabel: widget.sendLabel(count),
-      onPrimary: count == 0 ? null : widget.onSend,
-    );
-    // A sheet has a snack bar host of its own; the side pane does not.
-    return widget.onClose == null
-        ? SnackBarClearance.sidePane(child: actions)
-        : actions;
   }
 
   @override
@@ -172,96 +178,181 @@ class _ForwardSendFormState extends State<ForwardSendForm> {
         // One person already has a note of their own to write (#669).
         final showsSharedNote =
             !personalNotes || recipients.length > 1 || state.note.isNotEmpty;
-        return TenturaSheetBody.form(
-          header: TenturaSheetHeader(
-            title: widget.title(recipients.length),
-            showClose: widget.onClose != null,
-            onClose: widget.onClose,
-            trailing: widget.onClear == null
-                ? null
-                : TextButton(
-                    key: TestIds.key(TestIds.forwardClearSelection),
-                    onPressed: widget.onClear,
-                    child: Text(l10n.forwardClearSelection),
-                  ),
-          ),
-          footer: _footer(recipients.length),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final candidate in recipients)
-                _SendFormRecipient(
-                  key: ForwardSendForm.recipientKey(candidate.id),
-                  candidate: candidate,
-                  isPost: widget.profile == ForwardTargetProfile.post,
-                  takesNote: personalNotes,
-                  noteHint: widget.noteHint,
+        final inPanel = widget.layout != ForwardSendFormLayout.sheet;
+        final sidePadding = inPanel ? tt.cardPadding.left : tt.screenHPadding;
+        final header = TenturaSheetHeader(
+          padding: inPanel
+              ? EdgeInsetsDirectional.only(
+                  start: sidePadding,
+                  top: tt.tightGap,
+                  end: tt.tightGap,
+                )
+              : null,
+          title: widget.title(recipients.length),
+          showClose: widget.onClose != null,
+          onClose: widget.onClose,
+          trailing: widget.onClear == null
+              ? null
+              : TextButton(
+                  key: TestIds.key(TestIds.forwardClearSelection),
+                  onPressed: widget.onClear,
+                  child: Text(l10n.forwardClearSelection),
                 ),
-              if (noAccount.isNotEmpty) ...[
-                SizedBox(height: tt.rowGap),
-                TenturaNotice(
-                  message: l10n.forwardNoAccountNotice(
-                    noAccount.length,
-                    noAccount.join(', '),
-                  ),
+        );
+        final people = Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final candidate in recipients)
+              _SendFormRecipient(
+                key: ForwardSendForm.recipientKey(candidate.id),
+                candidate: candidate,
+                isPost: widget.profile == ForwardTargetProfile.post,
+                takesNote: personalNotes,
+                noteHint: widget.noteHint,
+              ),
+            if (noAccount.isNotEmpty) ...[
+              SizedBox(height: tt.rowGap),
+              TenturaNotice(
+                message: l10n.forwardNoAccountNotice(
+                  noAccount.length,
+                  noAccount.join(', '),
                 ),
-              ],
-              if (showsSharedNote) ...[
-                SizedBox(height: tt.rowGap),
-                if (state.lineageSuggestions.isNotEmpty &&
-                    state.note.trim().isNotEmpty) ...[
-                  Text(
-                    l10n.beaconLineageSuggestedNoteHelper,
-                    style: TenturaText.bodySmall(tt.textMuted),
-                  ),
-                  SizedBox(height: tt.tightGap),
-                ],
-                Semantics(
-                  identifier: TestIds.forwardNote,
-                  child: TextField(
-                    key: ForwardSendForm.sharedNoteKey,
-                    controller: _sharedNote,
-                    onChanged: cubit.setNote,
-                    minLines: 2,
-                    maxLines: 4,
-                    style: TenturaText.body(tt.text),
-                    cursorColor: tt.info,
-                    decoration: forwardNoteInputDecoration(
-                      context,
-                      hintText: l10n.forwardSharedNoteHint,
-                    ),
-                  ),
-                ),
-                if (personalNotes) ...[
-                  SizedBox(height: tt.tightGap),
-                  Text(
-                    l10n.forwardSharedNoteInfo,
-                    style: TenturaText.bodySmall(tt.textMuted),
-                  ),
-                ],
-              ],
-              if (widget.showPreapproval && cubit.canPreapprove)
-                CheckboxListTile(
-                  key: ForwardSendForm.preapproveKey,
-                  contentPadding: EdgeInsets.zero,
-                  controlAffinity: ListTileControlAffinity.leading,
-                  title: Text(l10n.forwardPreapproveOption),
-                  value: state.preapprove,
-                  onChanged: (value) => cubit.setPreapprove(value ?? false),
-                ),
-              if (widget.showVisibility) ...[
-                SizedBox(height: tt.rowGap),
+              ),
+            ],
+          ],
+        );
+        final notes = Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (showsSharedNote) ...[
+              SizedBox(height: tt.rowGap),
+              if (state.lineageSuggestions.isNotEmpty &&
+                  state.note.trim().isNotEmpty) ...[
                 Text(
-                  l10n.helpTagVisibilityForward,
+                  l10n.beaconLineageSuggestedNoteHelper,
+                  style: TenturaText.bodySmall(tt.textMuted),
+                ),
+                SizedBox(height: tt.tightGap),
+              ],
+              Semantics(
+                identifier: TestIds.forwardNote,
+                child: TextField(
+                  key: ForwardSendForm.sharedNoteKey,
+                  controller: _sharedNote,
+                  onChanged: cubit.setNote,
+                  minLines: 2,
+                  maxLines: 4,
+                  style: TenturaText.body(tt.text),
+                  cursorColor: tt.info,
+                  decoration: forwardNoteInputDecoration(
+                    context,
+                    hintText: l10n.forwardSharedNoteHint,
+                  ),
+                ),
+              ),
+              if (personalNotes) ...[
+                SizedBox(height: tt.tightGap),
+                Text(
+                  l10n.forwardSharedNoteInfo,
                   style: TenturaText.bodySmall(tt.textMuted),
                 ),
               ],
             ],
-          ),
+            if (widget.showPreapproval && cubit.canPreapprove)
+              CheckboxListTile(
+                key: ForwardSendForm.preapproveKey,
+                contentPadding: EdgeInsets.zero,
+                // The box starts on the text's edge: its touch margin goes,
+                // the whole row still takes the tap.
+                visualDensity: const VisualDensity(
+                  horizontal: VisualDensity.minimumDensity,
+                ),
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                controlAffinity: ListTileControlAffinity.leading,
+                title: Text(l10n.forwardPreapproveOption),
+                value: state.preapprove,
+                onChanged: (value) => cubit.setPreapprove(value ?? false),
+              ),
+            if (widget.showVisibility) ...[
+              SizedBox(height: tt.rowGap),
+              Text(
+                l10n.helpTagVisibilityForward,
+                style: TenturaText.bodySmall(tt.textMuted),
+              ),
+            ],
+          ],
         );
+        final footer = widget.footer?.call(recipients.length);
+        final side = EdgeInsets.symmetric(horizontal: sidePadding);
+        return switch (widget.layout) {
+          ForwardSendFormLayout.sheet => TenturaSheetBody.form(
+            header: header,
+            footer: footer,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [people, notes],
+            ),
+          ),
+          ForwardSendFormLayout.fixedPanel => Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              header,
+              Flexible(
+                child: Scrollbar(
+                  controller: _peopleScroll,
+                  thumbVisibility: true,
+                  child: SingleChildScrollView(
+                    controller: _peopleScroll,
+                    padding: side,
+                    child: people,
+                  ),
+                ),
+              ),
+              Padding(padding: side, child: notes),
+              Padding(
+                padding: side.copyWith(top: tt.rowGap, bottom: tt.rowGap),
+                child: footer,
+              ),
+            ],
+          ),
+          ForwardSendFormLayout.scrollingPanel => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              header,
+              Padding(padding: side, child: people),
+              Padding(
+                padding: side.copyWith(bottom: tt.rowGap),
+                child: notes,
+              ),
+            ],
+          ),
+        };
       },
     );
   }
+}
+
+/// The send button of [ForwardSendForm], pinned under it.
+class ForwardSendFormActions extends StatelessWidget {
+  const ForwardSendFormActions({
+    required this.label,
+    required this.onSend,
+    super.key,
+  });
+
+  final String label;
+
+  /// Null while sending is not possible.
+  final VoidCallback? onSend;
+
+  @override
+  Widget build(BuildContext context) => TenturaSheetActions(
+    primaryKey: TestIds.key(TestIds.forwardSendFormSubmit),
+    primaryIdentifier: TestIds.forwardSendFormSubmit,
+    primaryLabel: label,
+    onPrimary: onSend,
+  );
 }
 
 /// One picked person. Not a [ForwardRecipientRow]: that one selects, this one
@@ -364,11 +455,18 @@ class _SendFormRecipientState extends State<_SendFormRecipient> {
           ),
         ),
         if (note.isNotEmpty && !_editing)
-          Text(
-            note,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: TenturaText.bodySmall(tt.textMuted),
+          Padding(
+            // Under the name.
+            padding: EdgeInsetsDirectional.only(
+              start: tt.avatarSizeSmall + tt.avatarTextGap,
+              bottom: tt.tightGap,
+            ),
+            child: Text(
+              note,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TenturaText.bodySmall(tt.textMuted),
+            ),
           ),
         if (largeText && noteButton != null)
           Align(

@@ -179,7 +179,7 @@ void main() {
     final details = find.byKey(
       TestIds.key(TestIds.forwardRecipientDetails('u1')),
     );
-    expect(find.bySemanticsLabel('Алекс: Подробнее'), findsOneWidget);
+    expect(find.bySemanticsLabel('Алекс: Открыть профиль'), findsOneWidget);
     expect(tester.getSize(details), const Size.square(48));
     await tester.tap(details);
     expect(opens, 1);

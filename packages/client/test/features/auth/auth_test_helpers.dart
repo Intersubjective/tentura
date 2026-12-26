@@ -159,6 +159,12 @@ class TestSettingsRepository implements SettingsRepositoryPort {
   Future<void> setAssistantConnectionHintDismissed(bool value) async {
     _assistantConnectionHintDismissed = value;
   }
+
+  @override
+  Future<bool> getForwardAvatarHintDismissed() async => true;
+
+  @override
+  Future<void> setForwardAvatarHintDismissed(bool value) async {}
 }
 
 AuthCase buildTestAuthCase(

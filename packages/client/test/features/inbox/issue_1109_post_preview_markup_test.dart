@@ -135,7 +135,7 @@ Future<void> _pumpWatchlistRow(
 void main() {
   group('Post feed card opening text', () {
     for (final input in ['a <b>bold</b> word', 'a<b and c>d', '2 <3']) {
-      testWidgets('shows “$input” as typed, up to three lines', (
+      testWidgets('shows “$input” as typed, up to two lines', (
         tester,
       ) async {
         final now = DateTime.utc(2030);
@@ -155,7 +155,7 @@ void main() {
         expect(body, findsOneWidget);
         expect(
           tester.widget<Text>(body).maxLines,
-          3,
+          2,
           reason: 'the shared preview is the card body',
         );
       });

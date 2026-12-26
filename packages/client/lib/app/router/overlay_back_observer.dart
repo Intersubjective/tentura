@@ -74,7 +74,14 @@ class OverlayBackObserver with WidgetsBindingObserver {
       top = route;
       return true;
     });
-    if (top is! PopupRoute) return false;
+    final overlay = top;
+    if (overlay is! PopupRoute) return false;
+    // A dialog with an address of its own is a history entry: Back leaves it
+    // like a page, unless it has something to ask first.
+    if (overlay.settings is Page &&
+        overlay.popDisposition != RoutePopDisposition.doNotPop) {
+      return false;
+    }
     // maybePop, so a dirty sheet can ask before it is discarded.
     navigator!.maybePop();
     return true;

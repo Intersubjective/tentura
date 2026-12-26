@@ -49,4 +49,10 @@ abstract class SettingsRepositoryPort {
   Future<bool> getAssistantConnectionHintDismissed();
 
   Future<void> setAssistantConnectionHintDismissed(bool value);
+
+  /// Whether this device has shown that a photo in the forward picker opens
+  /// the profile.
+  Future<bool> getForwardAvatarHintDismissed();
+
+  Future<void> setForwardAvatarHintDismissed(bool value);
 }

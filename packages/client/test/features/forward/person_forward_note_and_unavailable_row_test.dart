@@ -27,16 +27,18 @@ import 'package:tentura/features/forward/data/repository/forward_repository.dart
 import 'package:tentura/features/forward/domain/entity/forward_delivery_result.dart';
 import 'package:tentura/features/forward/domain/use_case/person_forward_case.dart';
 import 'package:tentura/features/forward/ui/bloc/person_forward_cubit.dart';
-import 'package:tentura/features/forward/ui/screen/person_forward_screen.dart';
 import 'package:tentura/features/profile/domain/port/profile_repository_port.dart';
+import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../support/profile_screen_harness.dart' show LoadedOwnProfile;
 import '../../support/test_realtime_sync.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import '../auth/auth_test_helpers.dart';
 import '../contacts/contacts_case_test.dart';
+import 'support/person_forward_dialog_host.dart';
 
 const _me = 'U-me';
 const _dave = 'U-dave';
@@ -228,13 +230,11 @@ Future<void> _pumpScreen(WidgetTester tester, PersonForwardCubit cubit) async {
             providers: [
               BlocProvider<PersonForwardCubit>.value(value: cubit),
               BlocProvider<ScreenCubit>.value(value: screen),
-            ],
-            child: Scaffold(
-              body: BlocBuilder<PersonForwardCubit, PersonForwardState>(
-                builder: (context, state) =>
-                    personForwardBodyForTest(state: state),
+              BlocProvider<ProfileCubit>(
+                create: (_) => LoadedOwnProfile(const Profile(id: 'U-me')),
               ),
-            ),
+            ],
+            child: const PersonForwardDialogHost(),
           ),
         ),
       ),
@@ -254,7 +254,7 @@ bool _sendEnabled(WidgetTester tester) =>
 final _retryLabel = RegExp(r'retry|try again', caseSensitive: false);
 
 void main() {
-  testWidgets('the note field is empty again after a successful send', (
+  testWidgets('a successful send clears the note and closes the dialog', (
     tester,
   ) async {
     final harness = await _buildHarness(tester);
@@ -277,12 +277,8 @@ void main() {
       reason: 'the send was delivered and confirmed',
     );
     expect(harness.cubit.state.note, isEmpty);
-    expect(
-      tester.widget<EditableText>(find.byType(EditableText)).controller.text,
-      isEmpty,
-      reason: 'the typed note must not stay visible after the send',
-    );
-    expect(find.text('Bring a van'), findsNothing);
+    expect(personForwardDialog, findsNothing);
+    expect(find.byKey(PersonForwardDialogHost.pageKey), findsOneWidget);
   });
 
   group('involvement for a Request fails to load', () {
@@ -302,7 +298,7 @@ void main() {
         isNull,
         reason: 'a Request whose involvement is unknown must not be selectable',
       );
-      expect(_sendEnabled(tester), isFalse);
+      expect(_sendButton, findsNothing, reason: 'there is nothing to send');
       expect(
         harness.cubit.state.rows.single.isEligible,
         isFalse,

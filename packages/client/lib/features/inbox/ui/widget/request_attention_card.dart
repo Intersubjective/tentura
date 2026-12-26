@@ -779,21 +779,14 @@ class RequestAttentionCard extends StatelessWidget {
     context: context,
     useRootNavigator: true,
     useBottomSafeArea: true,
-    builder: (sheetContext) {
-      final tt = sheetContext.tt;
-      return ListView(
-        key: notesSheetKey,
-        shrinkWrap: true,
-        padding: tt.cardPadding,
-        children: [
-          Text(
-            l10n.attentionCardNotesSheetTitle,
-            style: TenturaText.titleSmall(tt.text),
-          ),
-          for (final note in notes) _noteRow(l10n, note),
-        ],
-      );
-    },
+    builder: (_) => TenturaSheetBody(
+      key: notesSheetKey,
+      header: TenturaSheetHeader(title: l10n.attentionCardNotesSheetTitle),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [for (final note in notes) _noteRow(l10n, note)],
+      ),
+    ),
   );
 
   // ----------------------------------------------------------- change line
