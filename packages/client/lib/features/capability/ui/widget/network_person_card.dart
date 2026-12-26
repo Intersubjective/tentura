@@ -109,7 +109,9 @@ class NetworkPersonCard extends StatelessWidget {
               PersonVisibilityState.viewerOnly) {
         return TenturaStatusText(l10n.personReachViewerOnly);
       }
-      if (trustLineOverride case final reason?) return meta(reason);
+      if (trustLineOverride case final reason?) {
+        return TenturaStatusText(reason, maxLines: null);
+      }
       if (signal case final cue?) return meta(cue);
       if (privateLabels.isNotEmpty) {
         return CapabilityCueStrip(slugs: privateLabels);

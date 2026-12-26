@@ -1171,6 +1171,7 @@
     {"category": "tests", "path": "packages/client/test/features/friends/friends_people_search_test.dart", "symbol": "CapabilityRepositoryPort", "owner": "X01", "decision": "remove", "hits": 7},
     {"category": "tests", "path": "packages/client/test/features/friends/people_desktop_list_detail_test.dart", "symbol": "CapabilityRepositoryPort", "owner": "X01", "decision": "remove", "hits": 4},
     {"category": "tests", "path": "packages/client/test/features/friends/people_first_load_gate_test.dart", "symbol": "CapabilityRepositoryPort", "owner": "X01", "decision": "remove", "hits": 9},
+    {"category": "tests", "path": "packages/client/test/features/friends/people_invite_subtitle_1658_test.dart", "symbol": "CapabilityRepositoryPort", "owner": "X01", "decision": "remove", "hits": 4},
     {"category": "tests", "path": "packages/client/test/features/friends/people_list_activity_order_test.dart", "symbol": "capability", "owner": "X01", "decision": "remove", "hits": 1},
     {"category": "tests", "path": "packages/client/test/features/friends/people_root_chrome_test.dart", "symbol": "CapabilityRepositoryPort", "owner": "X01", "decision": "remove", "hits": 3},
     {"category": "tests", "path": "packages/client/test/features/friends/people_without_accounts_test.dart", "symbol": "CapabilityRepositoryPort", "owner": "X01", "decision": "remove", "hits": 4},
