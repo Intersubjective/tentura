@@ -429,7 +429,14 @@ class _ChoiceLists extends StatelessWidget {
                 for (final choice in group.choices)
                   RadioListTile<_Choice>(
                     value: choice,
-                    contentPadding: inset == 0 ? null : padding,
+                    // The pane is narrow: its labels get all the width there
+                    // is, so that no word breaks.
+                    contentPadding: inset == 0
+                        ? null
+                        : EdgeInsetsDirectional.only(start: inset),
+                    horizontalTitleGap: inset == 0
+                        ? null
+                        : context.tt.iconTextGap,
                     title: Text(choice.label),
                     subtitle: choice.hint == null ? null : Text(choice.hint!),
                   ),

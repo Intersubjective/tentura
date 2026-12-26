@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
@@ -211,6 +212,39 @@ void main() {
       expect(tester.getSize(_list).width, 560);
     },
   );
+
+  testWidgets('no filter word breaks in the narrowest pane (RU)', (
+    tester,
+  ) async {
+    final desk = stubRequestsDesk(loadedRequests(inProgress: 1));
+    await mountRequests(
+      tester,
+      desk,
+      size: requestsDesktop,
+      locale: const Locale('ru'),
+    );
+    tester.view.physicalSize = const Size(840, 900);
+    await tester.pumpAndSettle();
+    expect(requestsFilterPane, findsOneWidget);
+    expect(tester.getSize(requestsFilterPane).width, 184);
+    final texts = descendantOf(requestsFilterPane, find.byType(RichText));
+    for (final element in texts.evaluate()) {
+      final paragraph = element.renderObject! as RenderParagraph;
+      final words = paragraph.text.toPlainText().split(RegExp(r'\s+'));
+      for (final word in words) {
+        final painter = TextPainter(
+          text: TextSpan(text: word, style: paragraph.text.style),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        expect(
+          painter.width,
+          lessThanOrEqualTo(paragraph.constraints.maxWidth),
+          reason: word,
+        );
+        painter.dispose();
+      }
+    }
+  });
 
   testWidgets(
     'the filter pane has the title, summary, every filter, the draft count, '

@@ -168,7 +168,9 @@ class TenturaPageTitle extends StatelessWidget {
               ?summary
             else if (summary == null)
               Align(
-                alignment: AlignmentDirectional.centerEnd,
+                alignment: narrow
+                    ? AlignmentDirectional.centerStart
+                    : AlignmentDirectional.centerEnd,
                 child: subtitleTrailing,
               )
             else
