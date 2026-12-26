@@ -12,23 +12,18 @@ Future<void> showProfileInfoSheet(
   List<IconData?> lineIcons = const [],
 }) => showTenturaAdaptiveSheet<void>(
   context: context,
+  useRootNavigator: true,
   builder: (ctx) {
     final theme = Theme.of(ctx);
     final tt = ctx.tt;
-    return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(
-        tt.screenHPadding,
-        tt.rowGap,
-        tt.screenHPadding,
-        tt.sectionGap,
-      ),
+    return TenturaSheetBody(
+      header: TenturaSheetHeader(title: title),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(title, style: theme.textTheme.titleMedium),
           for (final (i, line) in lines.indexed) ...[
-            SizedBox(height: tt.rowGap),
+            if (i > 0) SizedBox(height: tt.rowGap),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [

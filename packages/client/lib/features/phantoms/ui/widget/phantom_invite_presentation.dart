@@ -59,6 +59,7 @@ Future<String?> pickPlaceholderForwardItem(
   var query = '';
   return showTenturaAdaptiveSheet<String>(
     context: context,
+    useRootNavigator: true,
     builder: (context) => StatefulBuilder(
       builder: (context, setState) {
         final tt = context.tt;
@@ -67,50 +68,48 @@ Future<String?> pickPlaceholderForwardItem(
             : items
                   .where((item) => item.name.toLowerCase().contains(query))
                   .toList();
-        return Padding(
-          padding: searchHint == null
-              ? tt.cardPadding
-              : tt.cardPadding.add(
-                  EdgeInsets.only(
-                    bottom: MediaQuery.viewInsetsOf(context).bottom,
-                  ),
-                ),
-          child: Column(
+        final message = items.isEmpty
+            ? empty
+            : filtered.isEmpty
+            ? L10n.of(context)!.constellationFieldSearchEmpty
+            : null;
+        return TenturaSheetBody.sliver(
+          header: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(title, style: Theme.of(context).textTheme.titleMedium),
-              SizedBox(height: tt.rowGap),
-              if (items.isEmpty)
-                Text(empty)
-              else ...[
-                if (searchHint != null) ...[
-                  TenturaSearchField(
+              TenturaSheetHeader(title: title),
+              if (searchHint != null && items.isNotEmpty)
+                Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    tt.screenHPadding,
+                    0,
+                    tt.screenHPadding,
+                    tt.rowGap,
+                  ),
+                  child: TenturaSearchField(
                     hintText: searchHint,
                     onChanged: (value) =>
                         setState(() => query = value.trim().toLowerCase()),
                   ),
-                  SizedBox(height: tt.rowGap),
-                ],
-                if (filtered.isEmpty)
-                  Text(L10n.of(context)!.constellationFieldSearchEmpty)
-                else
-                  Flexible(
-                    child: ListView.builder(
-                      shrinkWrap: true,
-                      itemCount: filtered.length,
-                      itemBuilder: (context, index) {
-                        final item = filtered[index];
-                        return ListTile(
-                          title: Text(item.name),
-                          onTap: () => Navigator.of(context).pop(item.id),
-                        );
-                      },
-                    ),
-                  ),
-              ],
+                ),
             ],
           ),
+          scrollViewBuilder: (sliver) =>
+              CustomScrollView(shrinkWrap: true, slivers: [sliver]),
+          sliver: message != null
+              ? SliverToBoxAdapter(child: Text(message))
+              : SliverList.builder(
+                  itemCount: filtered.length,
+                  itemBuilder: (context, index) {
+                    final item = filtered[index];
+                    return ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(item.name),
+                      onTap: () => Navigator.of(context).pop(item.id),
+                    );
+                  },
+                ),
         );
       },
     ),
