@@ -229,13 +229,13 @@ class _PersonForwardBody extends StatelessWidget {
                   noteAndNotice,
                   SizedBox(height: tt.rowGap),
                 ],
-                FilledButton(
-                  onPressed: state.canSendOn(todayUtc) && !state.isLoading
+                TenturaSheetActions(
+                  primaryLabel: l10n.beaconForwardPersonSend,
+                  onPrimary: state.canSendOn(todayUtc) && !state.isLoading
                       ? () => unawaited(
                           context.read<PersonForwardCubit>().send(),
                         )
                       : null,
-                  child: Text(l10n.beaconForwardPersonSend),
                 ),
                 if (pinsForm) createActions,
               ],

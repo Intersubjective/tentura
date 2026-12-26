@@ -231,6 +231,12 @@ class _ForwardSendFormState extends State<ForwardSendForm> {
               CheckboxListTile(
                 key: ForwardSendForm.preapproveKey,
                 contentPadding: EdgeInsets.zero,
+                // The box starts on the text's edge: its touch margin goes,
+                // the whole row still takes the tap.
+                visualDensity: const VisualDensity(
+                  horizontal: VisualDensity.minimumDensity,
+                ),
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 controlAffinity: ListTileControlAffinity.leading,
                 title: Text(l10n.forwardPreapproveOption),
                 value: state.preapprove,

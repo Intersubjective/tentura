@@ -392,21 +392,14 @@ class _PostViewScreenState extends State<PostViewScreen> {
     final remaining = expiresAt?.difference(cubit.now());
     return showTenturaAdaptiveSheet<_ShortenChoice>(
       context: context,
-      builder: (ctx) => SafeArea(
+      useBottomSafeArea: true,
+      builder: (ctx) => TenturaSheetBody(
+        header: TenturaSheetHeader(title: l10n.postShortenTitle),
+        padding: EdgeInsets.zero,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: ctx.tt.screenHPadding,
-                vertical: ctx.tt.rowGap,
-              ),
-              child: Text(
-                l10n.postShortenTitle,
-                style: TenturaText.titleSmall(ctx.tt.text),
-              ),
-            ),
             for (final choice in _ShortenChoice.values)
               if (choice.duration == null ||
                   (remaining != null && choice.duration! < remaining))
