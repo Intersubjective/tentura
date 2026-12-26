@@ -1,12 +1,13 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:web/web.dart' as web;
 
 import '../test/features/beacon_threads/fact_picker_sheet_test.dart'
     show exerciseQuotePicker;
-import '../test/features/beacon_view/beacon_activity_sheet_test.dart'
-    show exerciseActivityHistory;
+import '../test/features/constellation/ui/constellation_field_hidden_by_you_test.dart'
+    show exerciseHiddenFieldRows;
 
 class _BrowserFailureDetails extends FlutterErrorDetails {
   _BrowserFailureDetails(FlutterErrorDetails details)
@@ -90,12 +91,11 @@ void main() {
   );
 
   testWidgets(
-    'Activity scrolls under its header and touching a row dismisses it before selection',
-    (tester) => exerciseActivityHistory(
+    'hidden Field rows scroll in the sheet and a tap runs the show action',
+    (tester) => exerciseHiddenFieldRows(
       tester,
-      scrollHistory: _wheel,
-      tapRow: _touch,
-      surfaceSize: null,
+      locale: const Locale('en'),
+      tapAction: _touch,
     ),
   );
 }

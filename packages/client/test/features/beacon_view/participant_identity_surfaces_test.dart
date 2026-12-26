@@ -15,8 +15,9 @@ import 'package:tentura/features/beacon_threads/ui/widget/room_baton_card.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/room_poll_card.dart';
 import 'package:tentura/features/beacon_view/domain/plan_assignable_people.dart';
 import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_cubit.dart';
-import 'package:tentura/features/beacon_view/ui/widget/activity_list.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_hud_pinned_block.dart';
+import 'package:tentura/ui/util/beacon_activity_event_presenter.dart';
+import 'package:tentura/ui/widget/coordination_log_row_chrome.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
@@ -229,26 +230,31 @@ void main() {
       expect(find.byTooltip('Ann'), findsOneWidget);
       expectPhoto('poll voter');
 
+      final event = BeaconActivityEvent(
+        id: 'event',
+        beaconId: 'b1',
+        visibility: 0,
+        type: BeaconActivityEventTypeBits.beaconPublished,
+        createdAt: _now,
+        actorId: _id,
+      );
       await _pump(
         tester,
-        BeaconActivityList(
-          timeline: const [],
-          beacon: beacon,
-          isAuthorView: true,
-          roomActivityEvents: [
-            BeaconActivityEvent(
-              id: 'event',
-              beaconId: 'b1',
-              visibility: 0,
-              type: BeaconActivityEventTypeBits.beaconPublished,
-              createdAt: _now,
-              actorId: _id,
-            ),
-          ],
-          actors: {_id: _ann},
+        Builder(
+          builder: (context) {
+            final theme = Theme.of(context);
+            return coordinationLogTabLeadRow(
+              actor: _ann,
+              eventIcon: Icon(
+                beaconActivityLogIcon(event),
+                size: kCoordinationLogEventIconSize,
+                color: beaconActivityLogIconColor(theme, event),
+              ),
+            );
+          },
         ),
       );
-      expectPhoto('activity log');
+      expectPhoto('coordination log row');
       final logAvatar = tester.widget<TenturaAvatar>(participantAvatar(_id));
       expect(logAvatar.profile.handle, 'ann');
     },

@@ -327,7 +327,6 @@ void main() {
                 screenCubit: screenCubit,
                 l10n: l10n,
                 onAuthorManageStatus: () async {},
-                onActivityLog: () {},
                 inRoomSurface: false,
                 onItemsTabRefresh: () {},
               ),
@@ -345,7 +344,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         find.byKey(TestIds.key(TestIds.beaconOverflowActivity)),
-        findsOneWidget,
+        findsNothing,
       );
       // Restrict the check to items in the popup, not the underlying showcase.
       final popup = find.byType(PopupMenuItem<String>);

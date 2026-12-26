@@ -287,7 +287,7 @@
         "packages/client/lib/features/beacon_view/ui/widget/beacon_people_tab_body.dart",
         "packages/client/lib/features/beacon_view/ui/widget/help_offer_tile.dart",
         "packages/client/lib/features/beacon_view/ui/widget/unified_forward_row.dart",
-        "packages/client/lib/features/beacon_view/ui/widget/activity_list.dart"
+        "packages/client/lib/features/beacon_threads/ui/widget/room_message_tile.dart"
       ]
     },
     "28": {
@@ -871,7 +871,6 @@
     {"category": "clientConsumers", "path": "packages/client/lib/features/beacon_view/ui/dialog/beacon_view_offer_help_flow.dart", "symbol": "helpOfferStoredHelpTypeSlugs", "owner": "R04", "decision": "remove", "hits": 9},
     {"category": "clientConsumers", "path": "packages/client/lib/features/beacon_view/ui/dialog/help_offer_message_dialog.dart", "symbol": "CapabilityTagIconChip", "owner": "R04", "decision": "remove", "hits": 85},
     {"category": "clientConsumers", "path": "packages/client/lib/features/beacon_view/ui/util/help_offer_types_wire.dart", "symbol": "CapabilityTag", "owner": "R04", "decision": "remove", "hits": 13},
-    {"category": "clientConsumers", "path": "packages/client/lib/features/beacon_view/ui/widget/activity_list.dart", "symbol": "helpTypeLabel", "owner": "R04", "decision": "remove", "hits": 2},
     {"category": "clientConsumers", "path": "packages/client/lib/features/beacon_view/ui/widget/beacon_definition_body.dart", "symbol": "CapabilityRequirementTags", "owner": "R04", "decision": "remove", "hits": 5},
     {"category": "clientConsumers", "path": "packages/client/lib/features/beacon_view/ui/widget/beacon_people_tab_body.dart", "symbol": "ForwardCapabilityChips", "owner": "R04", "decision": "remove", "hits": 14},
     {"category": "clientConsumers", "path": "packages/client/lib/features/beacon_view/ui/widget/beacon_view_app_bar_title.dart", "symbol": "CapabilityRequirementTags", "owner": "R04", "decision": "remove", "hits": 5},
@@ -1031,7 +1030,7 @@
     {"category": "tests", "path": "packages/client/test/features/beacon_threads/room_author_commitment_sheet_test.dart", "symbol": "TenturaCapabilityGlyph", "owner": "R04", "decision": "remove", "hits": 15},
     {"category": "tests", "path": "packages/client/test/features/beacon_threads/room_capabilities_test.dart", "symbol": "capability", "owner": "R04", "decision": "remove", "hits": 2},
     {"category": "tests", "path": "packages/client/test/features/beacon_threads/room_capabilities_widget_test.dart", "symbol": "helpType", "owner": "R04", "decision": "remove", "hits": 1},
-    {"category": "tests", "path": "packages/client/test/features/beacon_view/activity_log_immediate_close_test.dart", "symbol": "helpTypes", "owner": "R04", "decision": "remove", "hits": 1},
+    {"category": "tests", "path": "packages/client/test/features/beacon_view/issue_915_closed_closure_state_discussion_test.dart", "symbol": "helpTypes", "owner": "R04", "decision": "remove", "hits": 1},
     {"category": "tests", "path": "packages/client/test/features/beacon_view/b077_people_tab_offer_accepted_test.dart", "symbol": "helpType", "owner": "R04", "decision": "remove", "hits": 2},
     {"category": "tests", "path": "packages/client/test/features/beacon_view/beacon_detail_header_test.dart", "symbol": "CapabilityRequirementTags", "owner": "R04", "decision": "remove", "hits": 6},
     {"category": "tests", "path": "packages/client/test/features/beacon_view/beacon_detail_header_wire_test.dart", "symbol": "'needs'", "owner": "R04", "decision": "remove", "hits": 1},

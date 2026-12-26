@@ -412,6 +412,29 @@ final class ConstellationFieldStoreCase extends UseCaseBase {
     return snapshotFieldHide(field, beaconId: beaconId);
   }
 
+  /// Optimistically hides a person on the loaded Field (#255, #1595).
+  void applyPersonHide(String personId) {
+    if (personId.isEmpty || _state.hiddenPersonIds.contains(personId)) {
+      return;
+    }
+    _emit(
+      _state.copyWith(hiddenPersonIds: {..._state.hiddenPersonIds, personId}),
+      keepHiddenPersonIds: false,
+    );
+  }
+
+  void restorePersonHide(String personId) {
+    if (personId.isEmpty || !_state.hiddenPersonIds.contains(personId)) {
+      return;
+    }
+    _emit(
+      _state.copyWith(
+        hiddenPersonIds: {..._state.hiddenPersonIds}..remove(personId),
+      ),
+      keepHiddenPersonIds: false,
+    );
+  }
+
   /// Optimistically removes a Request or Post from the loaded field (#255).
   void applyFieldHide(String beaconId) {
     final field = _state.field;
@@ -694,7 +717,10 @@ final class ConstellationFieldStoreCase extends UseCaseBase {
     await requestRefresh(ConstellationRefreshReason.catchUp);
   }
 
-  void _emit(ConstellationFieldStoreState state) {
+  void _emit(
+    ConstellationFieldStoreState state, {
+    bool keepHiddenPersonIds = true,
+  }) {
     var next = state;
     final field = state.field;
     if (!phantomsEnabled && field != null) {
@@ -706,7 +732,7 @@ final class ConstellationFieldStoreCase extends UseCaseBase {
           field.linkHints.isNotEmpty ||
           hasMerges ||
           !identical(visibleProjection, projection)) {
-        next = ConstellationFieldStoreState(
+        next = state.copyWith(
           field: field.copyWith(
             phantoms: const [],
             foreignPhantoms: const [],
@@ -722,14 +748,18 @@ final class ConstellationFieldStoreCase extends UseCaseBase {
                 : field.peers,
             anchorProjection: visibleProjection,
           ),
-          coveredRevision: state.coveredRevision,
-          generation: state.generation,
         );
       }
     }
-    _state = next;
+    final merged = keepHiddenPersonIds &&
+            next.hiddenPersonIds.isEmpty &&
+            _state.hiddenPersonIds.isNotEmpty &&
+            next.generation == _state.generation
+        ? next.copyWith(hiddenPersonIds: _state.hiddenPersonIds)
+        : next;
+    _state = merged;
     if (!_changes.isClosed) {
-      _changes.add(next);
+      _changes.add(merged);
     }
   }
 

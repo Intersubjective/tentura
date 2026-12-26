@@ -14,6 +14,52 @@ import '../../support/popup_menu_geometry.dart';
 import '../../support/tag_participants_harness.dart';
 
 void main() {
+  testWidgets('participant overflow lists expected entries without Log', (
+    tester,
+  ) async {
+    await usePhoneSurface(tester);
+    final locale = const Locale('ru');
+    final l10n = lookupL10n(locale);
+    void action() {}
+    Future<void> asyncAction() async {}
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: TenturaTheme.light(),
+        locale: locale,
+        localizationsDelegates: L10n.localizationsDelegates,
+        supportedLocales: L10n.supportedLocales,
+        home: Scaffold(
+          body: BeaconOverflowMenu(
+            beacon: Beacon(
+              createdAt: DateTime.utc(2026, 6, 19),
+              updatedAt: DateTime.utc(2026, 6, 19),
+              viewerCanForward: true,
+            ),
+            onForward: action,
+            onForwardsGraph: action,
+            onWatch: action,
+            onCantHelp: asyncAction,
+            onComplaint: action,
+          ),
+        ),
+      ),
+    );
+    await openRequestOverflow(tester);
+    expect(
+      openOverflowMenuLabels(tester),
+      orderedEquals([
+        l10n.labelForward,
+        l10n.forwardsGraphMenuTitle,
+        l10n.actionWatch,
+        l10n.actionCantHelp,
+        l10n.buttonComplaint,
+      ]),
+    );
+    expect(openOverflowMenuLabels(tester), isNot(contains('Журнал')));
+    expect(openOverflowMenuLabels(tester), isNot(contains('Log')));
+  });
+
   testWidgets('participant tagging is opt-in on the shared menu', (
     tester,
   ) async {
@@ -25,7 +71,10 @@ void main() {
         supportedLocales: L10n.supportedLocales,
         locale: const Locale('en'),
         home: Scaffold(
-          body: BeaconOverflowMenu(beacon: state.beacon, onActivityLog: () {}),
+          body: BeaconOverflowMenu(
+            beacon: state.beacon,
+            onComplaint: () {},
+          ),
         ),
       ),
     );
@@ -49,7 +98,6 @@ void main() {
       const locale = Locale('ru');
       final l10n = lookupL10n(locale);
       final now = DateTime.utc(2026, 6, 19);
-      var activityOpens = 0;
       void action() {}
       Future<void> asyncAction() async {}
 
@@ -68,7 +116,6 @@ void main() {
               ),
               onOpenBeacon: action,
               onRequestStatus: asyncAction,
-              onActivityLog: () => activityOpens++,
               onPreviewAsOthers: action,
               onCloseBeacon: asyncAction,
               onCancelBeacon: asyncAction,
@@ -99,12 +146,17 @@ void main() {
       for (final id in [
         TestIds.beaconOverflowClose,
         TestIds.beaconOverflowRequestStatus,
-        TestIds.beaconOverflowActivity,
         TestIds.beaconOverflowAddPlan,
         TestIds.beaconForward,
       ]) {
         expect(find.byKey(TestIds.key(id)), findsOneWidget, reason: id);
       }
+      expect(
+        find.byKey(TestIds.key(TestIds.beaconOverflowActivity)),
+        findsNothing,
+        reason: 'Request Log was removed from overflow',
+      );
+
       final destructiveLabels = {l10n.deleteBeacon, l10n.cancelBeacon};
       final menuLabels = <(Widget child, String label, bool destructive)>[];
       for (final element in find.byType(TenturaMenuItemLabel).evaluate()) {
@@ -136,15 +188,31 @@ void main() {
       }
       expect(
         menuLabels.map((item) => item.$2),
-        containsAll([...destructiveLabels, l10n.labelBeaconTabLog]),
+        orderedEquals([
+          l10n.openBeacon,
+          l10n.beaconStatusSheetTitle,
+          l10n.beaconPreviewAsOthers,
+          l10n.closeBeacon,
+          l10n.cancelBeacon,
+          l10n.editBeacon,
+          l10n.beaconCreateFromAction,
+          l10n.coordinationCreatePromiseAction,
+          l10n.beaconRoomActionUpdatePlan,
+          l10n.beaconOverflowAddPlan,
+          l10n.labelOfferHelp,
+          l10n.dialogWithdrawHelpOfferTitle,
+          l10n.labelForward,
+          l10n.forwardsGraphMenuTitle,
+          l10n.actionWatch,
+          l10n.actionStopWatching,
+          l10n.actionCantHelp,
+          l10n.actionMoveToInbox,
+          l10n.deleteBeacon,
+          l10n.buttonComplaint,
+        ]),
       );
-
-      final activity = find.byKey(TestIds.key(TestIds.beaconOverflowActivity));
-      expect(activityOpens, 0);
-      await tester.tap(activity);
-      await tester.pumpAndSettle();
-      expect(activityOpens, 1);
-      expect(find.byType(TenturaMenuItemLabel), findsNothing);
+      expect(menuLabels.map((item) => item.$2), isNot(contains('Журнал')));
+      expect(menuLabels.map((item) => item.$2), isNot(contains('Log')));
 
       for (final (child, label, destructive) in menuLabels) {
         expectSharedMenuItemLabel(
