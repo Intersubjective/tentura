@@ -257,7 +257,7 @@ Do **not** wrap the app in `MediaQuery.copyWith(textScaler: TextScaler.noScaling
 2. **Lifecycle status** uses `TenturaStatusPill` only in detail headers. Lists and operational rows use `TenturaStatusText` on the `bodySmall` scale or a plain eyebrow.
 3. **Borderless tonal cards** — use `card` on `bg` with a 24 px radius and 16 px padding. Use [`TenturaInsetBox`](../packages/client/lib/design_system/components/tentura_inset_box.dart) for nested content.
 4. **Hairlines** — use [`TenturaHairlineDivider`](../packages/client/lib/design_system/components/tentura_hairline_divider.dart) to separate rows within a surface.
-5. **Tabs** — use [`TenturaUnderlineTabs`](../packages/client/lib/design_system/components/tentura_underline_tabs.dart) on beacon detail. Tabs are **48 px** tall at standard text size and use **14 px** labels with 20 px line height. Selected labels use weight 600 and `primary`. Inactive labels use weight 500 and `onSurfaceVariant`. The **3 px** primary indicator has rounded top corners and is as wide as the label. The **1 px** divider spans the row and uses the `divider` token. Text-only tabs use ellipsis when width is tight. Scope tabs in fact sheets wrap their labels. When optional **icons** are passed (request detail), labels hide together if icon+text does not fit each equal slot. Badges do not affect that fit decision. Icon-only tabs keep the label via Tooltip / Semantics and underline the icon.
+5. **Tabs** — use [`TenturaUnderlineTabs`](../packages/client/lib/design_system/components/tentura_underline_tabs.dart) on beacon detail. Tabs are **48 px** tall at standard text size and use **14 px** labels with 20 px line height. Selected labels use weight 600 and `primary`. Inactive labels use weight 500 and `onSurfaceVariant`. The **3 px** primary indicator has rounded top corners and is as wide as the label. The **1 px** divider spans the row and uses the `divider` token. Text-only tabs use ellipsis when width is tight. Scope tabs in fact sheets wrap their labels. When optional **icons** are passed (request detail), labels hide together if icon+text does not fit each equal slot. Badges do not affect that fit decision, and they never change slot widths: a count that does not fit beside its label sits on the label's top corner. Icon-only tabs keep the label via Tooltip / Semantics and underline the icon.
    - **`compactIconTabs`** — `Set<int>` of tab indices rendered at fixed width (`context.tt.tabCompactWidth`: **56** dp compact, **64** dp regular/expanded) with icon-only cells; badges overlay the icon. Request detail no longer uses it: Now, Chat and People are equal labeled slots (labels fall back to icon-only when they do not fit).
    - **Counts** use `TenturaCountBadge`, neutral by default with opt-in attention for decisions. Use `TenturaTabCountStyle.plainText` for a collection size shown as a muted tabular number after the label ("Unread 7", "Not yet seen 3"). No parenthesised "(3)".
    - **Tab hit target** — every tab cell has a 48 px minimum interactive height, including icon-only compact cells. Cells can grow for wrapped or scaled text.
@@ -345,6 +345,7 @@ Find the role you need, then use or extend the listed widget: a parameter, a slo
 | Lifetime | `TenturaLifetimePill`, `TenturaLifetimeBar` (DS) | Both render the snapshot from `PostLifetimeTicker.state` |
 | Fact in a list | `FactTile` (`features/beacon_threads/ui/widget/fact_tile.dart`) | Shared by the fact picker scopes and «My facts»: thumbnail, ★, ⋮ menu, unavailable state |
 | Room file attachment chips | `RoomFileAttachmentChips` (`features/beacon_threads/ui/widget/room_attachment_widgets.dart`) | Shared by message bubbles and pinned attachments; the filename ellipsizes before the size. |
+| Home-tab banner | `ShellBannerSlot` (ui) | A tab root wraps its body in it, so the shell's banner sits under the app bar and inside the content column. |
 | Notification setup | `TenturaSetupChip` (DS) | The caller supplies the action |
 | Muted meta line / type label | `TenturaMetaText`, `TenturaTypeLabel` (DS) | |
 | Icon + text item, icon-lead info rows | `BeaconCardMetaItem` (ui); `BeaconHudIconRow`, `BeaconHudMetadataTable`, `HudLabeledMultiline` (ui) | |
@@ -413,6 +414,10 @@ supplied to `scrollViewBuilder` into the caller's `CustomScrollView`.
 Use the default `pinned` footer mode for decision actions such as
 `TenturaSheetActions`. A `scrolling` footer follows the last content item
 inside the same viewport.
+
+A sheet opened from a home-tab root passes `useRootNavigator: true`; otherwise
+the compact bottom bar covers its bottom edge. Under a drag handle
+`TenturaSheetHeader` adds no top gap of its own.
 
 ## Top app bar
 
