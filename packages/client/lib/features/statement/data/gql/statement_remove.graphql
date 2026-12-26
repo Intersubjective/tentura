@@ -1,0 +1,3 @@
+mutation StatementRemove($revisionId: String!) {
+  statementRemove(revisionId: $revisionId)
+}

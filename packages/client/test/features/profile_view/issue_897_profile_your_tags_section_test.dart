@@ -63,12 +63,6 @@ final class _NoopRealtimeSync implements RealtimeSyncPort {
   Stream<RealtimeEntityChange> get entityChanges => const Stream.empty();
 
   @override
-  Future<void> connect() async {}
-
-  @override
-  Future<void> disconnect() async {}
-
-  @override
   Future<void> dispose() async {}
 
   @override

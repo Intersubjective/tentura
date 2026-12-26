@@ -7465,5 +7465,8 @@
   "myFactsEmptyTitle": "Сохранённых фактов пока нет",
   "myFactsEmptyBody": "Чтобы факт появился здесь, выберите «Сохранить в мои факты» в его меню.",
   "myFactsFromRequest": "Из запроса",
-  "myFactsFromPost": "Из поста"
+  "myFactsFromPost": "Из поста",
+  "profileStatementsTitle": "Чем может помочь {name}",
+  "profileStatementSelfDescription": "{name} · О себе",
+  "profileStatementsLoadFailed": "Не удалось загрузить, что люди пишут об этом человеке."
 }

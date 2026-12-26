@@ -1,0 +1,6 @@
+query StatementSharedRequests($subjectId: String!) {
+  statementSharedRequests(subjectId: $subjectId) {
+    id
+    title
+  }
+}

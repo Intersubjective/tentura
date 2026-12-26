@@ -1,0 +1,3 @@
+mutation StatementResponseReport($revisionId: String!) {
+  statementResponseReport(revisionId: $revisionId)
+}

@@ -1,0 +1,3 @@
+mutation StatementDecide($revisionId: String!, $decision: String!, $note: String) {
+  statementDecide(revisionId: $revisionId, decision: $decision, note: $note)
+}

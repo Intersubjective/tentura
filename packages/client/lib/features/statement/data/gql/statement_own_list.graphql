@@ -1,0 +1,13 @@
+query StatementOwnList {
+  statementOwnList {
+    statementId
+    revisionId
+    subjectId
+    text
+    status
+    submittedAt
+    expiresAt
+    requestId
+    requestTitle
+  }
+}

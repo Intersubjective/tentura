@@ -28,6 +28,7 @@ import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../features/auth/auth_test_helpers.dart';
+import 'no_notification_offers.dart';
 import 'phone_surface.dart';
 import 'test_realtime_sync.dart';
 
@@ -82,7 +83,7 @@ Future<int> updateBannerCount(
         ..registerSingleton<AuthCase>(
           buildTestAuthCase(EmptyAuthLocal(), EmptyAuthRemote()),
         )
-        ..registerSingleton<NotificationOfferCase>(_NoNotificationOffers());
+        ..registerSingleton<NotificationOfferCase>(NoNotificationOffers());
     },
   );
   try {
@@ -201,13 +202,6 @@ class _PongSocket implements RealtimeSocket, RealtimeSocketFactory {
     await _incoming.close();
     await _connection.close();
   }
-}
-
-// The app's notification offer host listens for completed actions; this
-// harness signs nobody in and completes none.
-class _NoNotificationOffers extends Fake implements NotificationOfferCase {
-  @override
-  Stream<NotificationOfferTrigger> get moments => const Stream.empty();
 }
 
 class _InstalledPlatform extends Fake implements PlatformRepositoryPort {

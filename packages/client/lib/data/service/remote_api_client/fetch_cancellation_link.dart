@@ -28,6 +28,20 @@ class FetchCancellation extends ContextEntry {
   List<Object> get fieldsForEquality => [this];
 }
 
+/// Keeps a read apart from an equal one already in flight. [CancellableDedupeLink]
+/// would otherwise answer a read that follows a change with the answer to a
+/// read that preceded it.
+class SeparateRead extends ContextEntry {
+  SeparateRead._();
+
+  static Context context() => const Context().withEntry(SeparateRead._());
+
+  final _identity = Object();
+
+  @override
+  List<Object> get fieldsForEquality => [_identity];
+}
+
 /// No bookkeeping subscriber keeps an abandoned fetch alive: the broadcast
 /// source is cancelled by its last caller.
 class CancellableDedupeLink extends Link {
