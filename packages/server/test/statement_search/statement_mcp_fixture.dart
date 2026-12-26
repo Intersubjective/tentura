@@ -20,6 +20,7 @@ import '../agent/authorize/oauth_authorize_pg_fixture.dart'
 import '../agent/grants/agent_grants_pg_fixture.dart';
 import '../agent/mcp/mcp_people_read_pg_fixture.dart';
 import '../agent/mcp/mcp_pg_fixture.dart';
+import '../agent/mcp/mcp_tool_error_fixture.dart';
 import '../agent/mcp/mcp_transport_fixture.dart';
 import '../agent/token/oauth_token_pg_fixture.dart';
 
@@ -148,11 +149,8 @@ Iterable<String> stringsIn(Object? json) => switch (json) {
 JsonObject? _refusal(http.Response response) {
   if (response.statusCode != 200) return null;
   final result = (jsonDecode(response.body) as JsonObject)['result'];
-  if (result case {
-    'isError': true,
-    'structuredContent': final JsonObject details,
-  }) {
-    return details;
+  if (result case {'isError': true}) {
+    return toolErrorDetails(result! as JsonObject);
   }
   return null;
 }
