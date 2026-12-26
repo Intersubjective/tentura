@@ -211,6 +211,19 @@ void main() {
       if (compact) {
         expect(avatar.top, greaterThanOrEqualTo(title.bottom));
         expect(avatar.left, lessThan(title.left));
+        // A task without a time starts where the timed ones do.
+        final untimed = find.byKey(PlanStepRow.keyFor('PS000000000004'));
+        expect(
+          tester
+              .getTopLeft(
+                find.descendant(
+                  of: untimed,
+                  matching: find.text('Return the cart'),
+                ),
+              )
+              .dx,
+          moreOrLessEquals(title.left, epsilon: 0.5),
+        );
       } else {
         expect(avatar.right, lessThanOrEqualTo(title.left));
         expect(avatar.top, lessThan(title.bottom));

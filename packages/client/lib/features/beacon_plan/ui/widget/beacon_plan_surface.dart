@@ -355,7 +355,8 @@ class _BeaconPlanViewState extends State<BeaconPlanView> {
   }
 }
 
-/// «Список / По людям» (plan §5.4); shown only on panels ≥ 600.
+/// «Список / По людям» (plan §5.4); shown only on panels ≥
+/// [kPlanMatrixMinWidth].
 class _PlanViewToggle extends StatelessWidget {
   const _PlanViewToggle({required this.matrix, required this.onChanged});
 

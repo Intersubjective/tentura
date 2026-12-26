@@ -6,6 +6,9 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import '../../domain/entity/beacon_plan.dart';
 import '../util/plan_presenter.dart';
 
+/// As wide as a time of day gets, in 24 and in 12 hours.
+final _widestTime = DateTime(2000, 1, 1, 22);
+
 /// One step of the Plan list: tick box, time, assignee avatar, title and the
 /// status meta (overdue, «отметка: X», «ждёт подтверждения»).
 class PlanStepRow extends StatelessWidget {
@@ -77,14 +80,12 @@ class PlanStepRow extends StatelessWidget {
     ];
 
     final textColor = done ? tt.textMuted : tt.text;
+    final timeStyle = TenturaText.withTabular(
+      TenturaText.status(overdue != null ? tt.danger : tt.textMuted),
+    );
     final time = Semantics(
       label: step.isUntimed ? l10n.planUntimedSemantics : null,
-      child: Text(
-        timeLabel,
-        style: TenturaText.withTabular(
-          TenturaText.status(overdue != null ? tt.danger : tt.textMuted),
-        ),
-      ),
+      child: Text(timeLabel, style: timeStyle),
     );
     final assignee = assigneeId == null
         ? Icon(
@@ -116,7 +117,25 @@ class PlanStepRow extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.baseline,
                       textBaseline: TextBaseline.alphabetic,
                       children: [
-                        time,
+                        // The width of a full time, so that every task
+                        // starts at the same place, an untimed one too.
+                        Stack(
+                          children: [
+                            ExcludeSemantics(
+                              child: Visibility(
+                                visible: false,
+                                maintainState: true,
+                                maintainAnimation: true,
+                                maintainSize: true,
+                                child: Text(
+                                  planTime(_widestTime, l10n.localeName),
+                                  style: timeStyle,
+                                ),
+                              ),
+                            ),
+                            time,
+                          ],
+                        ),
                         SizedBox(width: tt.iconTextGap),
                         Expanded(child: title),
                       ],

@@ -8,8 +8,10 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import '../../domain/entity/beacon_plan.dart';
 import '../util/plan_presenter.dart';
 
-/// Panel width from which the Plan tab offers «По людям» (plan §5.4, D6).
-const kPlanMatrixMinWidth = 600.0;
+/// Panel width from which the Plan tab offers «По людям» (plan §5.4, D6):
+/// any details pane beside the chat, where the hours scroll sideways, but not
+/// a phone.
+const kPlanMatrixMinWidth = 432.0;
 
 /// Width of the trailing «Без времени» column on wide panels.
 const kPlanMatrixAsideMinWidth = 840.0;

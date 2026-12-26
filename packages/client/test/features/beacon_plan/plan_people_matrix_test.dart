@@ -112,54 +112,58 @@ void main() {
     });
   });
 
-  testWidgets('narrow panel: no list / people toggle', (tester) async {
+  testWidgets('a phone: no list / people toggle', (tester) async {
     final repo = FakeBeaconPlanRepository(BeaconPlan.decode(planJson()));
-    final cubit = await _pumpView(tester, repo, width: 500);
+    final cubit = await _pumpView(tester, repo, width: 412);
     expect(find.byKey(BeaconPlanView.viewPeopleKey), findsNothing);
     expect(find.byKey(PlanPeopleMatrix.matrixKey), findsNothing);
     await tester.pumpWidget(const SizedBox());
     await tester.runAsync(cubit.close);
   });
 
-  testWidgets('wide panel: «By people» shows people × time', (tester) async {
-    final repo = FakeBeaconPlanRepository(BeaconPlan.decode(planJson()));
-    final cubit = await _pumpView(tester, repo, width: 700);
-    expect(find.byKey(BeaconPlanView.viewPeopleKey), findsOneWidget);
-    await tester.tap(find.byKey(BeaconPlanView.viewPeopleKey));
-    await tester.pump();
+  // 440 is the narrowest details pane beside the chat.
+  for (final width in [440.0, 700.0])
+    testWidgets('$width panel: «By people» shows people × time', (
+      tester,
+    ) async {
+      final repo = FakeBeaconPlanRepository(BeaconPlan.decode(planJson()));
+      final cubit = await _pumpView(tester, repo, width: width);
+      expect(find.byKey(BeaconPlanView.viewPeopleKey), findsOneWidget);
+      await tester.tap(find.byKey(BeaconPlanView.viewPeopleKey));
+      await tester.pump();
 
-    expect(find.byKey(PlanPeopleMatrix.matrixKey), findsOneWidget);
-    expect(find.byKey(PlanPeopleMatrix.rowKey('U2')), findsOneWidget);
-    expect(find.byKey(PlanPeopleMatrix.rowKey('ME')), findsOneWidget);
-    expect(find.byKey(PlanPeopleMatrix.rowKey(null)), findsOneWidget);
-    for (final id in ['PS000000000001', 'PS000000000002', 'PS000000000003']) {
-      expect(find.byKey(PlanPeopleMatrix.blockKey(id)), findsOneWidget);
-    }
-    // The untimed step is listed aside, not on the axis.
-    expect(find.byKey(PlanPeopleMatrix.untimedKey), findsOneWidget);
-    expect(
-      find.byKey(PlanPeopleMatrix.blockKey('PS000000000004')),
-      findsNothing,
-    );
-    expect(find.textContaining('Return the cart'), findsOneWidget);
-    expect(find.byKey(PlanPeopleMatrix.nowLineKey), findsOneWidget);
+      expect(find.byKey(PlanPeopleMatrix.matrixKey), findsOneWidget);
+      expect(find.byKey(PlanPeopleMatrix.rowKey('U2')), findsOneWidget);
+      expect(find.byKey(PlanPeopleMatrix.rowKey('ME')), findsOneWidget);
+      expect(find.byKey(PlanPeopleMatrix.rowKey(null)), findsOneWidget);
+      for (final id in ['PS000000000001', 'PS000000000002', 'PS000000000003']) {
+        expect(find.byKey(PlanPeopleMatrix.blockKey(id)), findsOneWidget);
+      }
+      // The untimed step is listed aside, not on the axis.
+      expect(find.byKey(PlanPeopleMatrix.untimedKey), findsOneWidget);
+      expect(
+        find.byKey(PlanPeopleMatrix.blockKey('PS000000000004')),
+        findsNothing,
+      );
+      expect(find.textContaining('Return the cart'), findsOneWidget);
+      expect(find.byKey(PlanPeopleMatrix.nowLineKey), findsOneWidget);
 
-    // A 30-min open-ended block is as wide as half an hour.
-    final open = tester.getSize(
-      find.byKey(PlanPeopleMatrix.blockKey('PS000000000003')),
-    );
-    final full = tester.getSize(
-      find.byKey(PlanPeopleMatrix.blockKey('PS000000000002')),
-    );
-    expect(open.width, closeTo(full.width, 1));
+      // A 30-min open-ended block is as wide as half an hour.
+      final open = tester.getSize(
+        find.byKey(PlanPeopleMatrix.blockKey('PS000000000003')),
+      );
+      final full = tester.getSize(
+        find.byKey(PlanPeopleMatrix.blockKey('PS000000000002')),
+      );
+      expect(open.width, closeTo(full.width, 1));
 
-    await tester.tap(find.byKey(BeaconPlanView.viewListKey));
-    await tester.pump();
-    expect(find.byKey(PlanPeopleMatrix.matrixKey), findsNothing);
+      await tester.tap(find.byKey(BeaconPlanView.viewListKey));
+      await tester.pump();
+      expect(find.byKey(PlanPeopleMatrix.matrixKey), findsNothing);
 
-    await tester.pumpWidget(const SizedBox());
-    await tester.runAsync(cubit.close);
-  });
+      await tester.pumpWidget(const SizedBox());
+      await tester.runAsync(cubit.close);
+    });
 
   group('Plan tab badge', () {
     PlanState state(BeaconPlan plan) =>
