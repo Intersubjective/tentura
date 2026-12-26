@@ -3951,6 +3951,38 @@
         "stale_fence"
       ]
     },
+    "tentura_inbox_not_for_me": {
+      "kind": "private",
+      "scopes": [
+        "requests.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "stale_fence",
+        "request_unavailable"
+      ]
+    },
+    "tentura_inbox_removal_undo": {
+      "kind": "private",
+      "scopes": [
+        "requests.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "stale_fence",
+        "request_unavailable"
+      ]
+    },
     "tentura_inbox_set_status": {
       "kind": "private",
       "scopes": [
@@ -8536,6 +8568,102 @@
       "flags": {
         "AGENT_API_ENABLED": true
       }
+    },
+    {
+      "id": "gql.ForwardNotForMe",
+      "action": "Forward Not For Me (mutation, inbox)",
+      "surface": "GraphQL",
+      "operation": "ForwardNotForMe",
+      "uiEntry": "packages/client/lib/features/inbox/data/repository/inbox_repository.dart",
+      "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_forward_removal.dart#MutationForwardRemoval.notForMe; MCP tentura_inbox_not_for_me (packages/server/lib/api/controllers/mcp/mcp_attention_writes.dart#mcpAttentionWrites)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope requests.write",
+      "inputSchema": "variables of mutation ForwardNotForMe in packages/client/lib/features/inbox/data/gql/forward_not_for_me.graphql; tools/list inputSchema of tentura_inbox_not_for_me",
+      "outputSchema": "selection set of ForwardNotForMe (forwardNotForMe) in packages/client/lib/features/inbox/data/gql/forward_not_for_me.graphql; tools/list outputSchema of tentura_inbox_not_for_me",
+      "tools": [
+        "tentura_inbox_not_for_me"
+      ],
+      "visibleUnder": [
+        "full",
+        "requests.write"
+      ],
+      "flags": {
+        "AGENT_API_ENABLED": true
+      },
+      "status": "full",
+      "testPath": "packages/server/test/agent/requests/mcp_inbox_status_pg_test.dart"
+    },
+    {
+      "id": "gql.ForwardRemovalReturn",
+      "action": "Forward Removal Return (mutation, inbox)",
+      "surface": "GraphQL",
+      "operation": "ForwardRemovalReturn",
+      "uiEntry": "packages/client/lib/features/inbox/data/repository/inbox_repository.dart",
+      "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_forward_removal.dart#MutationForwardRemoval.returnToInbox; MCP tentura_inbox_set_status (packages/server/lib/api/controllers/mcp/mcp_attention_writes.dart#mcpAttentionWrites)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope requests.write",
+      "inputSchema": "variables of mutation ForwardRemovalReturn in packages/client/lib/features/inbox/data/gql/forward_removal_return.graphql; tools/list inputSchema of tentura_inbox_set_status",
+      "outputSchema": "selection set of ForwardRemovalReturn (forwardRemovalReturn) in packages/client/lib/features/inbox/data/gql/forward_removal_return.graphql; tools/list outputSchema of tentura_inbox_set_status",
+      "tools": [
+        "tentura_inbox_set_status"
+      ],
+      "visibleUnder": [
+        "full",
+        "requests.write"
+      ],
+      "flags": {
+        "AGENT_API_ENABLED": true
+      },
+      "status": "full",
+      "testPath": "packages/server/test/agent/requests/mcp_inbox_status_pg_test.dart"
+    },
+    {
+      "id": "gql.ForwardRemovalUndo",
+      "action": "Forward Removal Undo (mutation, inbox)",
+      "surface": "GraphQL",
+      "operation": "ForwardRemovalUndo",
+      "uiEntry": "packages/client/lib/features/inbox/data/repository/inbox_repository.dart",
+      "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_forward_removal.dart#MutationForwardRemoval.undo; MCP tentura_inbox_removal_undo (packages/server/lib/api/controllers/mcp/mcp_attention_writes.dart#mcpAttentionWrites)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope requests.write",
+      "inputSchema": "variables of mutation ForwardRemovalUndo in packages/client/lib/features/inbox/data/gql/forward_removal_undo.graphql; tools/list inputSchema of tentura_inbox_removal_undo",
+      "outputSchema": "selection set of ForwardRemovalUndo (forwardRemovalUndo) in packages/client/lib/features/inbox/data/gql/forward_removal_undo.graphql; tools/list outputSchema of tentura_inbox_removal_undo",
+      "tools": [
+        "tentura_inbox_removal_undo"
+      ],
+      "visibleUnder": [
+        "full",
+        "requests.write"
+      ],
+      "flags": {
+        "AGENT_API_ENABLED": true
+      },
+      "status": "full",
+      "testPath": "packages/server/test/agent/requests/mcp_inbox_status_pg_test.dart"
+    },
+    {
+      "id": "gql.ForwardRemove",
+      "action": "Forward Remove (mutation, inbox)",
+      "surface": "GraphQL",
+      "operation": "ForwardRemove",
+      "uiEntry": "packages/client/lib/features/inbox/data/repository/inbox_repository.dart",
+      "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_forward_removal.dart#MutationForwardRemoval.remove; MCP tentura_inbox_set_status (packages/server/lib/api/controllers/mcp/mcp_attention_writes.dart#mcpAttentionWrites)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope requests.write",
+      "inputSchema": "variables of mutation ForwardRemove in packages/client/lib/features/inbox/data/gql/forward_remove.graphql; tools/list inputSchema of tentura_inbox_set_status",
+      "outputSchema": "selection set of ForwardRemove (forwardRemove) in packages/client/lib/features/inbox/data/gql/forward_remove.graphql; tools/list outputSchema of tentura_inbox_set_status",
+      "tools": [
+        "tentura_inbox_set_status"
+      ],
+      "visibleUnder": [
+        "full",
+        "requests.write"
+      ],
+      "flags": {
+        "AGENT_API_ENABLED": true
+      },
+      "status": "full",
+      "testPath": "packages/server/test/agent/requests/mcp_inbox_status_pg_test.dart"
     },
     {
       "id": "gql.ForwardRequestToPlaceholder",

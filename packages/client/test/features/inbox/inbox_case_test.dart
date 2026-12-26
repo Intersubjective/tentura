@@ -23,6 +23,7 @@ import 'package:tentura/features/block/data/repository/block_repository.dart';
 import 'package:tentura/features/block/domain/entity/user_block.dart';
 import 'package:tentura/features/block/domain/use_case/block_case.dart';
 import 'package:tentura/features/inbox/data/repository/inbox_repository.dart';
+import 'package:tentura/features/inbox/domain/entity/forward_removal.dart';
 import 'package:tentura/features/inbox/domain/entity/inbox_item.dart';
 import 'package:tentura/features/inbox/domain/entity/inbox_provenance.dart';
 import 'package:tentura/features/inbox/domain/entity/inbox_room_card_hints.dart';
@@ -916,6 +917,29 @@ class FakeInboxRepository implements InboxRepository {
       status: InboxItemStatus.rejected,
       rejectionMessage: message,
     );
+    return true;
+  }
+
+  @override
+  Future<ForwardRemoval> removeForward({required String beaconId}) {
+    throw UnimplementedError();
+  }
+
+  @override
+  Future<ForwardRemoval> markNotForMe({String? beaconId, String? decisionId}) {
+    throw UnimplementedError();
+  }
+
+  @override
+  Future<ForwardRemoval> undoForwardRemoval({required String decisionId}) {
+    throw UnimplementedError();
+  }
+
+  final returnedToInbox = <String>[];
+
+  @override
+  Future<bool> returnToInbox({required String beaconId}) async {
+    returnedToInbox.add(beaconId);
     return true;
   }
 

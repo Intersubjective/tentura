@@ -1,0 +1,10 @@
+# import 'forward_removal_fields.graphql'
+
+# Takes a forwarded Request or Post out of Activity (server
+# `ForwardRemovalCase`). `decisionId` is this removal, for the two operations
+# that follow it; `forwarders` are the people it concerns.
+mutation ForwardRemove($beaconId: String!) {
+  forwardRemove(beaconId: $beaconId) {
+    ...ForwardRemovalFields
+  }
+}

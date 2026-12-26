@@ -61,6 +61,8 @@ List<GraphQLType<dynamic, dynamic>> get customTypes => [
   gqlTypeMyForwardRecipient,
   gqlTypeBeaconInvolvement,
   gqlTypeForwardDeliveryResult,
+  gqlTypeForwardRemovalPerson,
+  gqlTypeForwardRemoval,
   gqlTypeForwardGraphEdge,
   gqlEnumForwardRecipientOfferStatus,
   gqlTypeForwardGraphResult,
@@ -1091,6 +1093,25 @@ final gqlTypeForwardDeliveryResult =
           GraphQLListType(graphQLString.nonNullable()).nonNullable(),
         ),
       ]);
+
+final gqlTypeForwardRemovalPerson =
+    GraphQLObjectType('ForwardRemovalPerson', null)
+      ..fields.addAll([
+        field('id', graphQLString.nonNullable()),
+        field('displayName', graphQLString.nonNullable()),
+      ]);
+
+/// Result of the `forwardRemove` family. `applied` is false when something
+/// newer has overtaken the decision; then nothing changed.
+final gqlTypeForwardRemoval = GraphQLObjectType('ForwardRemoval', null)
+  ..fields.addAll([
+    field('applied', graphQLBoolean.nonNullable()),
+    field('decisionId', graphQLString),
+    field(
+      'forwarders',
+      GraphQLListType(gqlTypeForwardRemovalPerson.nonNullable()).nonNullable(),
+    ),
+  ]);
 
 /// One forward edge for the forwards-graph view (V2 `beaconForwardGraph`).
 final gqlTypeForwardGraphEdge = GraphQLObjectType('ForwardGraphEdge', null)

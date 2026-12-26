@@ -15,6 +15,7 @@ import 'package:tentura_server/domain/use_case/attention_clear_case.dart';
 import 'package:tentura_server/domain/use_case/attention_sweep_case.dart';
 
 import '../../support/disposable_pg_target.dart';
+import '../../support/forward_removal_harness.dart';
 
 /// U09c — `attentionUndo`.
 ///
@@ -892,6 +893,83 @@ UPDATE public.notification_outbox
         [_beaconB],
         reason: 'delete it and undo puts back a row the viewer may not read',
       );
+    });
+  }, skip: skipReason);
+
+  // The sweep and the removal are two commands of one person. Whatever the
+  // removal put aside after a sweep is no longer the sweep's to bring back.
+  group('Dismiss all undone after a removal', () {
+    late ForwardRemovalHarness app;
+
+    setUpAll(() async {
+      app = await ForwardRemovalHarness.start(target, session: session);
+    });
+    setUp(() => app.reset());
+    tearDownAll(() => app.stop());
+
+    Future<AttentionUndoResult> undoSweep(String id, String token) =>
+        sweep.undo(
+          accountId: removalViewer,
+          operationId: id,
+          undoToken: token,
+        );
+
+    test(
+      'does not bring a removed Request back, and restores the rest',
+      () async {
+        await app.setStatus(1);
+        await app.setStatus(1, beacon: removalOtherRequest);
+        final swept = await sweep.dismissAll(
+          accountId: removalViewer,
+          operationId: 'OPu09cremoved',
+        );
+        expect(
+          swept.appliedOutcomeBeaconIds,
+          unorderedEquals([removalRequest, removalOtherRequest]),
+        );
+        final id = await app.removed();
+
+        final undone = await undoSweep('OPu09cremoved', swept.undoToken!);
+
+        expect(undone.restoredOutcomeBeaconIds, [removalOtherRequest]);
+        final after = await app.activity();
+        expect(after.outcome(removalRequest), isNull);
+        expect(after.pin(removalRequest), isNull);
+        expect(after.outcome(removalOtherRequest), isNotNull);
+
+        // Dismissed before the removal, so dismissed after its Undo too.
+        expect((await app.undo(id)).applied, isTrue);
+        expect((await app.inbox())['status'], 1);
+        expect((await app.activity()).outcome(removalRequest), isNull);
+      },
+    );
+
+    test('does not bring the arrival of a removed Post back', () async {
+      const arrival = 'Nu09cpostarr1';
+      await app.receipt(
+        arrival,
+        beacon: removalPost,
+        presentation: 'relay_received',
+        kind: 'newRelay',
+      );
+      final swept = await sweep.dismissAll(
+        accountId: removalViewer,
+        operationId: 'OPu09cpostrem',
+      );
+      expect(swept.appliedReceiptIds, [arrival]);
+      await app.receipt(
+        'Nu09cpostmen1',
+        beacon: removalPost,
+        kind: 'roomMention',
+      );
+      await app.removed(beacon: removalPost);
+
+      final undone = await undoSweep('OPu09cpostrem', swept.undoToken!);
+
+      expect(undone.restoredReceiptIds, isEmpty);
+      final row = (await app.activity()).events(removalPost);
+      expect(row?['eventTotal'], 1);
+      expect(ActivityReading.eventIds(row), ['Nu09cpostmen1']);
     });
   }, skip: skipReason);
 }

@@ -277,7 +277,7 @@ final class AgentOperationResult {
     )
         when count >= 0 =>
       count,
-    ('operationId' || 'requestId', final String id)
+    ('operationId' || 'requestId' || 'decisionId', final String id)
         when _opaqueId.hasMatch(id) =>
       id,
     (

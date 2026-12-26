@@ -3985,6 +3985,10 @@ type mutation_root {
   feedbackPromptLater(actionKey: String!, cardId: String!): String!
   feedbackPromptDismiss(actionKey: String!, cardId: String!): String!
   feedbackPromptUndo(actionId: String!, cardId: String!): Boolean!
+  forwardNotForMe(beaconId: String, decisionId: String): v2_ForwardRemoval!
+  forwardRemovalReturn(beaconId: String!): v2_ForwardRemoval!
+  forwardRemovalUndo(decisionId: String!): v2_ForwardRemoval!
+  forwardRemove(beaconId: String!): v2_ForwardRemoval!
   constellationAnchorsApply(ops: [v2_ConstellationAnchorOpInput!]!): v2_ConstellationAnchorsApplyResult!
   constellationAnchorsReset(clientOpId: String!, saveHistory: Boolean): v2_ConstellationAnchorsResetResult!
   constellationAcknowledgeNew(peerIds: [String!]!): Boolean!
@@ -8902,6 +8906,17 @@ enum v2_ForwardRecipientOfferStatus {
   none
   offered
   withdrawn
+}
+
+type v2_ForwardRemoval {
+  applied: Boolean!
+  decisionId: String
+  forwarders: [v2_ForwardRemovalPerson!]!
+}
+
+type v2_ForwardRemovalPerson {
+  displayName: String!
+  id: String!
 }
 
 type v2_ForwardReach {

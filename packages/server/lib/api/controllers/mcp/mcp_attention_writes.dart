@@ -16,6 +16,7 @@ import 'package:tentura_server/domain/use_case/attention_settlement_case.dart';
 import 'package:tentura_server/domain/use_case/attention_sweep_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_people_seen_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_room_case.dart';
+import 'package:tentura_server/domain/use_case/forward_removal_case.dart';
 import 'package:tentura_server/domain/use_case/obligation_reconciliation_case.dart';
 import 'package:tentura_server/domain/use_case/offer_accepted_dismissal_case.dart';
 import 'package:tentura_server/domain/util/agent_operation_digest.dart';
@@ -76,6 +77,7 @@ const _members = {
     'required': ['kind', 'id', 'reason'],
   },
 };
+const _removal = {'decisionId': _text};
 const _undoOffer = {'undoToken': _text, 'undoDeadline': _text};
 
 final _surfaces = AttentionSurface.values.asNameMap();
@@ -95,6 +97,7 @@ Map<String, McpPrincipalTool> mcpAttentionWrites({
   required AgentBeaconReadRepositoryPort beacons,
   required AgentAttentionPort sweeps,
   required AgentInboxPort inbox,
+  required ForwardRemovalCase removals,
   required AttentionAckPort marks,
   required AttentionSettlementCase settlement,
   required AttentionClearCase clearing,
@@ -230,6 +233,13 @@ Map<String, McpPrincipalTool> mcpAttentionWrites({
       };
     },
   );
+
+  /// The inbox tools speak of Requests the person can still see there.
+  Future<void> requireInboxItem(String user, String request) async {
+    if (await inbox.read(userId: user, requestId: request) == null) {
+      throw requestShareUnavailable;
+    }
+  }
 
   for (final (name, title, mark) in [
     (
@@ -551,6 +561,7 @@ Map<String, McpPrincipalTool> mcpAttentionWrites({
     },
     requiredFields: const ['request_id', 'status'],
     output: const {'requestId': _text, 'status': _text},
+    optionalOutput: _removal,
     prepare: (call) {
       final user = call.user;
       final request = _string(call.args, 'request_id');
@@ -564,23 +575,90 @@ Map<String, McpPrincipalTool> mcpAttentionWrites({
         'status',
         AgentInboxStatus.values.asNameMap(),
       );
+      if (note != null && status != AgentInboxStatus.rejected) {
+        throw const FormatException('Invalid inbox decision');
+      }
       final decide = switch (status) {
-        AgentInboxStatus.rejected => () => inbox.rejectQuietly(
+        AgentInboxStatus.rejected => () async => (await removals.remove(
           userId: user,
-          requestId: request,
-          privateNote: note ?? '',
-        ),
-        AgentInboxStatus.watching when note == null => () => inbox.watch(
-          userId: user,
-          requestId: request,
-        ),
-        AgentInboxStatus.needsMe when note == null =>
-          () => inbox.returnToNeedsMe(userId: user, requestId: request),
+          beaconId: request,
+          privateNote: note,
+        )).decisionId,
+        AgentInboxStatus.watching => () async {
+          if (!await inbox.watch(userId: user, requestId: request)) {
+            throw requestShareUnavailable;
+          }
+          return null;
+        },
+        AgentInboxStatus.needsMe => () async {
+          // A dismissed item gives back the marks of its removal too.
+          if (!await removals.returnToInbox(userId: user, beaconId: request) &&
+              !await inbox.returnToNeedsMe(userId: user, requestId: request)) {
+            throw requestShareUnavailable;
+          }
+          return null;
+        },
         _ => throw const FormatException('Invalid inbox decision'),
       };
       return () async {
-        if (!await decide()) throw requestShareUnavailable;
-        return {'requestId': request, 'status': status.name};
+        await requireInboxItem(user, request);
+        return {
+          'requestId': request,
+          'status': status.name,
+          'decisionId': ?await decide(),
+        };
+      };
+    },
+  );
+  write(
+    'tentura_inbox_not_for_me',
+    'Remove a Request forwarded to me as not for me, or say so about a removal I made',
+    commit: _Commit.asPerson,
+    scope: 'requests.write',
+    properties: const {..._request, 'decision_id': _text},
+    requiredFields: const [],
+    output: _removal,
+    prepare: (call) {
+      final args = call.args;
+      if (args.containsKey('request_id') == args.containsKey('decision_id')) {
+        throw const FormatException('Expected request_id or decision_id');
+      }
+      if (args.containsKey('decision_id')) {
+        final decision = _string(args, 'decision_id');
+        return () async {
+          final removal = await removals.markNotForMe(
+            userId: call.user,
+            decisionId: decision,
+          );
+          if (removal == null) throw requestShareUnavailable;
+          return {'decisionId': removal.decisionId};
+        };
+      }
+      final request = _string(args, 'request_id');
+      return () async {
+        await requireInboxItem(call.user, request);
+        final removal = await removals.removeAsNotForMe(
+          userId: call.user,
+          beaconId: request,
+        );
+        return {'decisionId': removal.decisionId};
+      };
+    },
+  );
+  write(
+    'tentura_inbox_removal_undo',
+    'Take back one removal from my inbox by its decision ID',
+    commit: _Commit.asPerson,
+    scope: 'requests.write',
+    properties: const {'decision_id': _text},
+    output: _removal,
+    prepare: (call) {
+      final decision = _string(call.args, 'decision_id');
+      return () async {
+        if (!await removals.undo(userId: call.user, decisionId: decision)) {
+          throw requestShareUnavailable;
+        }
+        return {'decisionId': decision};
       };
     },
   );

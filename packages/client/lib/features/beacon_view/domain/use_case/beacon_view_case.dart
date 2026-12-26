@@ -155,6 +155,11 @@ final class BeaconViewCase extends UseCaseBase {
   Future<bool> markForwardRead(String beaconId) =>
       _forwardRepository.markForwardRead(beaconId);
 
+  /// Puts a dismissed Request back among those waiting for the viewer. False
+  /// when a newer decision stands.
+  Future<bool> returnToInbox(String beaconId) =>
+      _inboxRepository.returnToInbox(beaconId: beaconId);
+
   Future<void> setInboxStatus({
     required String beaconId,
     required InboxItemStatus status,

@@ -7,6 +7,7 @@ import 'package:test/test.dart';
 
 import '../attention/mcp_reconcile_fixture.dart';
 import '../authorize/oauth_authorize_pg_fixture.dart' show authorizeScopes;
+import '../../../../client/test/support/forward_removal_contract.dart';
 import 'mcp_coverage_fixture.dart';
 import 'mcp_parity_ci_pg_test.dart' as parity;
 import 'mcp_parity_fixture.dart' show rowById;
@@ -192,6 +193,45 @@ Future<void> main() async {
     timeout: const Timeout(Duration(minutes: 5)),
   );
 
+  test('taking a forward out of Activity, «Not for me», Undo and returning it '
+      'are inventoried with the tool that does the same', () {
+    final inventory = readInventory();
+    final tools = actionDescriptors(inventory);
+    final rows = inventoryRows(inventory);
+    for (final operation
+        in RemovalWire.all.map((call) => call.operation).toSet()) {
+      final row = rows.where(
+        (row) =>
+            row['surface'] == 'GraphQL' &&
+            '${row['liveHandler']} ${row['outputSchema']}'.contains(
+              RegExp('\\b$operation\\b'),
+            ),
+      );
+      expect(row, isNotEmpty, reason: 'no inventory row for $operation');
+      for (final each in row) {
+        expect(each['status'], 'full', reason: operation);
+        expect(
+          names(each, 'tools'),
+          contains(isIn({setStatus, ...removalWrites})),
+          reason: operation,
+        );
+        expect(
+          File('$repoRoot/${each['testPath']}').existsSync(),
+          isTrue,
+          reason: operation,
+        );
+      }
+    }
+    for (final tool in removalWrites) {
+      expect(tools[tool]?['kind'], 'private', reason: tool);
+      expect(
+        rows.where((row) => names(row, 'tools').contains(tool)),
+        isNotEmpty,
+        reason: '$tool has no inventory row',
+      );
+    }
+  });
+
   for (final (language, reading, window) in [
     (
       'en',
@@ -230,6 +270,40 @@ Future<void> main() async {
   }
 
   await registerGrantTests('activity_actions', (fixture) {
+    test('the removal tools are private writes an operation id can '
+        'replay', () async {
+      final api = fixture();
+      final grant = await api.issue(scopes: authorizeScopes);
+      final live = {
+        for (final tool in listedMcpTools(
+          await listMcpTools(api.probe, grant.access),
+        ))
+          tool['name']! as String: tool,
+      };
+      for (final tool in removalWrites) {
+        expect(live, contains(tool));
+        final hints = live[tool]!['annotations']! as JsonObject;
+        expect(hints['readOnlyHint'], isFalse, reason: tool);
+        expect(hints['openWorldHint'], isFalse, reason: tool);
+        final input = live[tool]!['inputSchema']! as JsonObject;
+        expect(input['additionalProperties'], isFalse, reason: tool);
+        expect(input['required'], contains('operation_id'), reason: tool);
+        expect(
+          (input['properties']! as JsonObject).keys,
+          everyElement(
+            isIn([
+              'operation_id',
+              for (final each in RemovalTools.all)
+                if (each.tool == tool) each.argument,
+            ]),
+          ),
+          reason: '$tool takes no person and no earlier state',
+        );
+      }
+      final output = live[setStatus]!['outputSchema']! as JsonObject;
+      expect(output['properties'], contains(RemovalTools.decision));
+    });
+
     test(
       'new actions are discoverable as private tools and older schemas keep their fields',
       () async {

@@ -31,6 +31,7 @@ import 'mutation_contact.dart';
 import 'mutation_fact_card.dart';
 import 'mutation_fcm.dart';
 import 'mutation_forward.dart';
+import 'mutation_forward_removal.dart';
 import 'mutation_field_visibility.dart';
 import 'mutation_invitation.dart';
 import 'mutation_meritrank.dart';
@@ -82,6 +83,7 @@ List<GraphQLObjectField<dynamic, dynamic>> get mutationsAll => [
   ...MutationFactCard().all,
   ...MutationSavedFact().all,
   ...MutationForward().all,
+  ...MutationForwardRemoval().all,
   ...MutationFieldVisibility().all,
   ...MutationInvitation().all,
   ...MutationMeritrank().all,

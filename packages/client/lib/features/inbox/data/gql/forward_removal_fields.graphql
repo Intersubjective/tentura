@@ -1,0 +1,8 @@
+fragment ForwardRemovalFields on v2_ForwardRemoval {
+  applied
+  decisionId
+  forwarders {
+    id
+    displayName
+  }
+}

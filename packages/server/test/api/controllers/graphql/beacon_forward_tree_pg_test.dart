@@ -32,6 +32,7 @@ import 'package:tentura_server/domain/use_case/beacon_forward_graph_case.dart';
 import '../../../support/contact_resolution_fixture.dart';
 import '../../../support/disposable_pg_target.dart';
 import '../../../support/forward_contact_probe.dart';
+import '../../../support/forward_removal_harness.dart';
 import '../../../support/pg_test_public_keys.dart';
 import '../../../support/query_counter.dart';
 
@@ -755,6 +756,59 @@ VALUES ('Edeclinekim', @beacon, @helper, @author, 2, 'Different help needed')
       await seedContactOutcome(session.writer, edgeId, outcomeNotForMe);
 
       expect(await readings(), removed);
+    });
+
+    test('everybody else reads the same tree after a removal and after '
+        '«Not for me», without the decision or the private note', () async {
+      final removals = await ForwardRemovalHarness.start(
+        target,
+        session: session,
+      );
+      addTearDown(removals.stop);
+      await session.writer.execute(
+        "UPDATE public.inbox_item SET private_note = 'Too far away' "
+        "WHERE user_id = '$_k' AND beacon_id = '$_beacon'",
+      );
+      Future<List<String>> readings() async => [
+        for (final viewer in [..._participants, _outsider])
+          if (viewer != _k)
+            jsonEncode(
+              await removals.post(
+                viewer,
+                r'''
+query ForwardTree($id: String!) {
+  beaconForwardGraph(id: $id) {
+    beaconId authorId
+    edges { id senderId recipientId parentEdgeId offerStatus }
+  }
+}
+''',
+                {'id': _beacon},
+              ),
+            ),
+      ];
+
+      final removal = await removals.remove(as: _k, beacon: _beacon);
+      expect(removal.applied, isTrue, reason: '$removal');
+      expect(
+        (await readContact(session.writer, 'Fbk')).outcome,
+        outcomeRemoved,
+      );
+      final removed = await readings();
+      expect(removed.first, contains('"Fbk"'));
+
+      final upgraded = await removals.upgrade(removal.decisionId, as: _k);
+      expect(upgraded.applied, isTrue, reason: '$upgraded');
+      expect(
+        (await readContact(session.writer, 'Fbk')).outcome,
+        outcomeNotForMe,
+      );
+
+      expect(await readings(), removed);
+      for (final reading in removed) {
+        expect(reading, isNot(contains(removal.decisionId)));
+        expect(reading, isNot(contains('Too far away')));
+      }
     });
 
     test('a passed deadline changes nothing in the tree, whatever the sweep '

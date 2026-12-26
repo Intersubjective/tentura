@@ -23,6 +23,7 @@ import '../../../tool/mcp_conformance/probe.dart';
 import '../../support/contact_resolution_fixture.dart';
 import '../../support/forward_contact_probe.dart';
 import '../../support/forward_preapproval_pg_fixture.dart';
+import '../../../../client/test/support/forward_removal_contract.dart';
 import '../budget/agent_budget_pg_fixture.dart' show AgentBudgetPgFixture;
 import '../grants/agent_grants_pg_fixture.dart';
 import '../requests/mcp_request_pg_fixture.dart';
@@ -511,6 +512,67 @@ VALUES (@other, @peer, 2, 0, 3)
         expect(await outcome(), outcomeNotForMe);
 
         expect(await readings(), removed);
+      },
+    );
+
+    test(
+      'a sender reads the same candidates and forwards after the recipient '
+      'removes the Request and after they call it «Not for me»',
+      () async {
+        final peer = await request.recipient();
+        await request.forward(peer);
+        await api.oauth.query(
+          "UPDATE public.inbox_item SET private_note = 'Too far away' "
+          'WHERE user_id = @peer AND beacon_id = @id',
+          {'peer': peer, 'id': request.id},
+        );
+        final edgeId = (await request.edge(peer))['id']! as String;
+        final jwt = await api.humanJwt(user: peer);
+        Future<List<JsonObject>> readings() async => [
+          readToolOutput(await preview()),
+          for (final tool in [
+            'tentura_request_forward_tree',
+            'tentura_request_inbound_forwards',
+            'tentura_request_pending_forwards',
+          ])
+            readToolOutput(
+              await readCandidates(tool, {'request_id': request.id}),
+            ),
+        ];
+
+        final removal =
+            (await api.graphqlSuccess(
+                  jwt,
+                  'mutation { '
+                  '${RemovalWire.field(RemovalWire.remove, request.id)} }',
+                  RemovalWire.remove.operation,
+                ))!
+                as JsonObject;
+        expect(removal[RemovalWire.applied], isTrue);
+        final db = api.oauth.writer;
+        expect((await readContact(db, edgeId)).outcome, outcomeRemoved);
+        final removed = await readings();
+        final id = removal[RemovalWire.decision]! as String;
+        expect(
+          jsonRows(
+            removed.first['items'],
+          ).singleWhere((row) => row['id'] == peer)['restrictions'],
+          contains('dismissed'),
+        );
+
+        final upgraded =
+            (await api.graphqlSuccess(
+                  jwt,
+                  'mutation { ${RemovalWire.field(RemovalWire.upgrade, id)} }',
+                  RemovalWire.upgrade.operation,
+                ))!
+                as JsonObject;
+        expect(upgraded[RemovalWire.applied], isTrue);
+        expect((await readContact(db, edgeId)).outcome, outcomeNotForMe);
+
+        expect(await readings(), removed);
+        expect(jsonEncode(removed), isNot(contains(id)));
+        expect(jsonEncode(removed), isNot(contains('Too far away')));
       },
     );
 

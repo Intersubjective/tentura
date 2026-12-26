@@ -595,10 +595,16 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
   Future<void> unrejectInbox() async {
     if (state.inboxStatus != InboxItemStatus.rejected) return;
     try {
-      await _case.setInboxStatus(
-        beaconId: state.beacon.id,
-        status: InboxItemStatus.needsMe,
-      );
+      if (state.beacon.kind == BeaconKind.post) {
+        await _case.setInboxStatus(
+          beaconId: state.beacon.id,
+          status: InboxItemStatus.needsMe,
+        );
+      } else if (!await _case.returnToInbox(state.beacon.id)) {
+        // Decided anew in another session: show that decision.
+        _requestFullRefresh();
+        return;
+      }
       emit(state.copyWith(inboxStatus: InboxItemStatus.needsMe));
     } catch (e) {
       _showSnackError(e);

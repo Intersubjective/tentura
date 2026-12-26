@@ -54,16 +54,16 @@ Negative fixture: `packages/server/tool/mcp_coverage/negative_manifest.json` (`n
 
 | Status | Rows |
 |---|---|
-| full | 309 |
+| full | 313 |
 | partial | 57 |
 | missing | 0 |
 | excluded | 134 |
 
-Total rows: 500.
+Total rows: 504.
 
 By surface:
 
-- GraphQL: full 276, partial 39, missing 0, excluded 22
+- GraphQL: full 280, partial 39, missing 0, excluded 22
 - REST/media: full 10, partial 0, missing 0, excluded 52
 - non-GQL: full 18, partial 18, missing 0, excluded 50
 - MCP-only: full 5, partial 0, missing 0, excluded 10
@@ -364,6 +364,10 @@ Evidence: `scripts/run_tests.sh server-files test/agent/parity/t01_pg_test.dart`
 - `gql.AttentionUndo` full: `tentura_attention_undo` (`tentura.read`).
 - `gql.BeaconUpdateSeenBy` full: `tentura_request_update_seen_by` (`tentura.read`).
 - `gql.DismissOfferAccepted` full: `tentura_offer_accepted_dismiss` (`tentura.read`).
+- `gql.ForwardNotForMe` full: `tentura_inbox_not_for_me` (`requests.write`). By `request_id`, or by the `decision_id` of a removal.
+- `gql.ForwardRemovalReturn` full: `tentura_inbox_set_status` (`requests.write`). `status: needsMe`.
+- `gql.ForwardRemovalUndo` full: `tentura_inbox_removal_undo` (`requests.write`). By the removal's `decision_id`.
+- `gql.ForwardRemove` full: `tentura_inbox_set_status` (`requests.write`). `status: rejected`; answers the removal's `decisionId`.
 - `gql.InboxDismiss` full: `tentura_inbox_set_status` (`requests.write`). `status: rejected` with an optional `private_note`.
 - `gql.InboxItemStatusForBeacon` full: `tentura_inbox` (`tentura.read`). With `request_id`.
 - `gql.InboxSetStatus` full: `tentura_inbox_set_status` (`requests.write`).
@@ -374,7 +378,7 @@ Evidence: `scripts/run_tests.sh server-files test/agent/parity/t01_pg_test.dart`
 - `screen.InboxRejectedScreen` full: `tentura_inbox` (`tentura.read`). `status: rejected`, with the private note.
 - `screen.InboxWatchingScreen` full: `tentura_inbox` (`tentura.read`). `status: watching`.
 
-Reads never mark anything seen. Every write takes an `operation_id`, commits through the app's own case and answers in the app's words: `complete`, `partial`, `stale`, `denied`, `pending` or `expired`, with a reason for each skipped member. An undo is open for 30 seconds. `tentura_inbox_set_status` rejects quietly: the note stays with its author, and nobody is notified. `tentura_cant_help` is still the way to tell the author.
+Reads never mark anything seen. Every write takes an `operation_id`, commits through the app's own case and answers in the app's words: `complete`, `partial`, `stale`, `denied`, `pending` or `expired`, with a reason for each skipped member. An undo is open for 30 seconds. `tentura_inbox_set_status` rejects quietly: the note stays with its author, nobody is notified, and the Request leaves Activity without a card. A removal is undone by its own identity and has no time limit; a newer decision ends it. `tentura_cant_help` is still the way to tell the author.
 
 Evidence: `scripts/run_tests.sh server-files test/agent/parity/t02_pg_test.dart` (HTTP MCP, PostgreSQL, app GraphQL and Hasura comparison, stale snapshots, bounded sweeps, undo, tombstones, two-session convergence, replay, access loss, schemas, inventory and guides). The inbox cases need an isolated Hasura and fail locally without it.
 

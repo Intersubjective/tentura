@@ -25,6 +25,7 @@ import 'package:tentura_server/env.dart';
 import '../../../support/contact_resolution_fixture.dart';
 import '../../../support/disposable_pg_target.dart';
 import '../../../support/forward_contact_probe.dart';
+import '../../../support/forward_removal_harness.dart';
 import '../../../support/pg_test_public_keys.dart';
 import '../../../support/session_database_di_harness.dart';
 
@@ -86,6 +87,7 @@ Future<void> main() async {
   group('Batched involvement for Forward to person', () {
     late DisposablePgWriterSession session;
     late Handler graphql;
+    late ForwardRemovalHarness removals;
     final counter = _ReadCounter();
     var leases = 0;
 
@@ -126,6 +128,7 @@ Future<void> main() async {
         );
       await configureSessionDatabaseTestGraph(env);
       final controller = GraphqlController(env);
+      removals = ForwardRemovalHarness.over(session.writer, controller);
       graphql = requestContextIoAdapter(
         (request) => controller.handler(
           request.change(
@@ -266,6 +269,58 @@ Future<void> main() async {
       await seedContactOutcome(session.writer, edgeId, outcomeNotForMe);
 
       expect(await readings(), removed);
+    });
+
+    test('the sender, the author and a stranger read the same involvement '
+        'after a removal and after «Not for me»', () async {
+      const id = 'Binbatchpriv1';
+      const edgeId = 'Finbatchpriv1';
+      const secret = 'Too far away';
+      await session.writer.execute(
+        'INSERT INTO public.beacon (id, user_id, title, description, status) '
+        "VALUES ('$id', '$_author', 'Request', '', 0)",
+      );
+      await session.writer.execute(
+        'INSERT INTO public.beacon_forward_edge '
+        '(id, beacon_id, sender_id, recipient_id) '
+        "VALUES ('Finbatchpriv0', '$id', '$_author', '$_other'), "
+        "('$edgeId', '$id', '$_other', '$_dave')",
+      );
+      await session.writer.execute(
+        "UPDATE public.inbox_item SET private_note = '$secret' "
+        "WHERE beacon_id = '$id'",
+      );
+      Future<List<String>> readings() async => [
+        for (final viewer in [_other, _author, removalStranger])
+          jsonEncode([
+            await removals.post(viewer, _single, {'id': id}),
+            await removals.post(viewer, _batch, {
+              'ids': [id],
+            }),
+          ]),
+      ];
+
+      final removal = await removals.remove(as: _dave, beacon: id);
+      expect(removal.applied, isTrue, reason: '$removal');
+      expect(
+        (await readContact(session.writer, edgeId)).outcome,
+        outcomeRemoved,
+      );
+      final removed = await readings();
+      expect(removed.first, contains('"rejectedIds":["$_dave"]'));
+
+      final upgraded = await removals.upgrade(removal.decisionId, as: _dave);
+      expect(upgraded.applied, isTrue, reason: '$upgraded');
+      expect(
+        (await readContact(session.writer, edgeId)).outcome,
+        outcomeNotForMe,
+      );
+
+      expect(await readings(), removed);
+      for (final reading in removed) {
+        expect(reading, isNot(contains(removal.decisionId)));
+        expect(reading, isNot(contains(secret)));
+      }
     });
 
     test('the sender reads the same involvement whatever the sweep recorded '

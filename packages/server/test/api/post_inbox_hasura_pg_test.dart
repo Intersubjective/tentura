@@ -19,6 +19,7 @@ import 'package:tentura_server/env.dart';
 import '../support/contact_resolution_fixture.dart';
 import '../support/disposable_pg_target.dart';
 import '../support/forward_contact_probe.dart';
+import '../support/forward_removal_harness.dart';
 import '../support/hasura_pg_jwt_keys.dart';
 import '../support/isolated_hasura_session.dart';
 
@@ -267,6 +268,21 @@ mutation {
         'recipient_read_at',
       };
 
+      /// The columns of an inbox row role `user` may read.
+      const readableInboxFields = {
+        'user_id',
+        'beacon_id',
+        'context',
+        'forward_count',
+        'latest_forward_at',
+        'latest_note_preview',
+        'status',
+        'rejection_message',
+        'private_note',
+        'before_response_terminal_at',
+        'tombstone_dismissed_at',
+      };
+
       String tokenOf(String user) => authCase.issueAccessToken(user).rawToken;
 
       setUpAll(() async {
@@ -382,6 +398,161 @@ query {
         });
         },
       );
+
+      test('dismissing again keeps the stricter reason and stores the new '
+          'note', () async {
+        await runDocument('inbox_dismiss.graphql', {'privateNote': ''});
+        await seedContactOutcome(writer, edgeId, outcomeNotForMe);
+        final contact = await readContact(writer, edgeId);
+
+        final data = await runDocument('inbox_dismiss.graphql', {
+          'privateNote': 'Too far away',
+        });
+
+        expect(data['update_inbox_item'], {'affected_rows': 1});
+        expect(await readContact(writer, edgeId), contact);
+        final own = await readForwards(_member);
+        expect(((own['data'] as Map)['inbox_item'] as List).single, {
+          'user_id': _member,
+          'status': _inboxRejected,
+          'private_note': 'Too far away',
+        });
+        expect(
+          (((own['data'] as Map)['beacon_forward_edge'] as List).single
+              as Map)['recipient_rejection_message'],
+          isEmpty,
+        );
+      });
+
+      group('through the removal operations', () {
+        late ForwardRemovalHarness app;
+
+        setUpAll(() async {
+          app = await ForwardRemovalHarness.start(target, session: session);
+        });
+        tearDownAll(() => app.stop());
+
+        /// Everything the API serves [user] about anything, by table.
+        Future<Map<String, Set<String>>> served(String user) async {
+          final schema = await _graphql(hasura, tokenOf(user), '''
+{ __schema { types { name kind fields { name } } } }
+''');
+          expect(schema['errors'], isNull);
+          return {
+            for (final type
+                in (((schema['data'] as Map)['__schema'] as Map)['types']
+                        as List)
+                    .cast<Map<String, dynamic>>())
+              if (type['kind'] == 'OBJECT')
+                type['name'] as String: {
+                  for (final field in type['fields'] as List)
+                    (field as Map)['name'] as String,
+                },
+          };
+        }
+
+        for (final direct in [false, true]) {
+          test('the sender, the author and a stranger get the same answer '
+              'for a removal and ${direct ? 'a direct' : 'an upgraded'} '
+              '«Not for me»', () async {
+            await writer.execute(
+              "UPDATE public.inbox_item SET private_note = 'Too far away' "
+              "WHERE beacon_id = '$_request'",
+            );
+            Future<List<Object?>> readings() async => [
+              for (final user in [sender, _author, stranger])
+                await readForwards(user),
+            ];
+            final untouched = await readings();
+            final removal = await app.remove(as: _member, beacon: _request);
+            expect(removal.applied, isTrue, reason: '$removal');
+            expect(
+              (await readContact(writer, edgeId)).outcome,
+              outcomeRemoved,
+            );
+            final removed = await readings();
+            expect(removed, isNot(untouched), reason: 'the sender sees that');
+
+            final RemovalAnswer second;
+            if (direct) {
+              final undone = await app.undo(removal.decisionId, as: _member);
+              expect(undone.applied, isTrue, reason: '$undone');
+              expect(await readings(), untouched);
+              second = await app.notForMe(as: _member, beacon: _request);
+            } else {
+              second = await app.upgrade(removal.decisionId, as: _member);
+            }
+            expect(second.applied, isTrue, reason: '$second');
+            expect(
+              (await readContact(writer, edgeId)).outcome,
+              outcomeNotForMe,
+            );
+
+            expect(await readings(), removed);
+            expect('$removed', isNot(contains(removal.decisionId)));
+            expect('$removed', isNot(contains('Too far away')));
+          });
+        }
+
+        test('nobody can query what an Undo would restore, the viewer '
+            'included', () async {
+          final removal = await app.remove(as: _member, beacon: _request);
+          expect(removal.applied, isTrue, reason: '$removal');
+          // Find wherever the server keeps the decision, by its identity.
+          final keeping = <String, Set<String>>{};
+          for (final row in await writer.execute('''
+SELECT c.table_name, c.column_name FROM information_schema.columns c
+JOIN information_schema.tables t USING (table_schema, table_name)
+WHERE c.table_schema = 'public' AND t.table_type = 'BASE TABLE'
+ORDER BY 1, 2
+''')) {
+            keeping
+                .putIfAbsent(row[0]! as String, () => {})
+                .add(row[1]! as String);
+          }
+          final places = {
+            for (final MapEntry(key: table, value: columns) in keeping.entries)
+              for (final column in columns)
+                if ((await writer.execute(
+                  Sql.named(
+                    'SELECT 1 FROM public."$table" '
+                    'WHERE "$column"::text = @id LIMIT 1',
+                  ),
+                  parameters: {'id': removal.decisionId},
+                )).isNotEmpty)
+                  '$table.$column',
+          };
+          expect(places, isNotEmpty, reason: 'the decision is kept somewhere');
+          for (final user in [_member, sender, _author, stranger]) {
+            final api = await served(user);
+            for (final place in places) {
+              final table = place.split('.').first;
+              // The row the viewer already reads may carry the identity, but
+              // nothing it did not serve before.
+              if (table == 'inbox_item') continue;
+              expect(api.keys, isNot(contains(table)), reason: user);
+            }
+            expect(
+              keeping['inbox_item']!
+                  .intersection(api['inbox_item']!)
+                  .difference(readableInboxFields),
+              places
+                  .where((p) => p.startsWith('inbox_item.'))
+                  .map((p) => p.split('.').last)
+                  .toSet()
+                  .intersection(api['inbox_item']!),
+              reason: user,
+            );
+            expect(
+              keeping['beacon_forward_edge']!
+                  .intersection(api['beacon_forward_edge']!)
+                  .difference(readableEdgeFields),
+              isEmpty,
+              reason: user,
+            );
+          }
+        });
+      });
 
       test('nobody can read or filter by how a contact was resolved', () async {
         await runDocument('inbox_dismiss.graphql', {'privateNote': ''});

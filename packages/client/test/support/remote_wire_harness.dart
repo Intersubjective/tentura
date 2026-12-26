@@ -28,6 +28,8 @@ Map<String, dynamic> wireCodeError(int code) => {
 /// [responseFor] can route by variables and delay individual HTTP responses
 /// when a test needs to control concurrent requests' completion order.
 /// [httpStatusFor] can fail a request before any GraphQL data is returned.
+/// [requestPaths] and [requestHeaders] record where each request went and
+/// with which headers, in the order of [sent].
 /// [selectResponse] can restrict a fixture to the selections in the HTTP
 /// request before it is serialized into the response.
 /// [errorFor] can reject a read based on its variables or the test's current
@@ -43,6 +45,7 @@ Future<void> withRemoteWire(
   int Function(WireSent request)? httpStatusFor,
   String sessionSubject = 'Uviewer000001',
   List<String>? requestPaths,
+  List<Map<String, String>>? requestHeaders,
   bool useSeedAuth = false,
   void Function(Future<void> Function())? deferClose,
   Map<String, dynamic> Function(String query, Map<String, dynamic> data)?
@@ -94,6 +97,7 @@ Future<void> withRemoteWire(
     );
     sent.add(wireRequest);
     requestPaths?.add(request.url.path);
+    requestHeaders?.add(request.headers);
     final status = httpStatusFor?.call(wireRequest) ?? 200;
     if (status != 200) return http.Response('Service unavailable', status);
     final error = errors[name] ?? await errorFor?.call(wireRequest);
