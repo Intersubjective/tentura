@@ -49,6 +49,12 @@ void main() {
       (l10n.settingsRoutingMute, RoutingMuteScreen),
       (l10n.assistantOnboardingTitle, AssistantOnboardingScreen),
     ]) {
+      // The test server answers no preferences: the error snack bar would
+      // cover the list.
+      tester
+          .firstState<ScaffoldMessengerState>(find.byType(ScaffoldMessenger))
+          .clearSnackBars();
+      await settleAccessScreen(tester);
       await tapAccessControl(tester, row(title));
       expect(find.byType(screen), findsOneWidget, reason: title);
       expect(find.byType(SettingsListPane), findsOneWidget);
@@ -62,6 +68,8 @@ void main() {
     await settleAccessScreen(tester);
     expect(app.router.currentPath, kPathSettings);
     expect(tester.takeException(), isNull);
+    // Let the request deadlines of the visited pages pass.
+    await tester.pump(const Duration(seconds: 15));
   });
 
   accessWidgetTest('a link to a page shows the list beside it', (
