@@ -42,22 +42,23 @@ def assert_partition(case: unittest.TestCase, full: list[str], shards: list[list
     case.assertEqual(sorted(seen), sorted(full), "shards do not cover the full selection")
 
 
-# (package dir, --tag, --balance family, --reserve-last): as pipeline.yml runs them.
+# (package dir, --tag, --balance family, --alongside): as pipeline.yml runs them.
 FAMILIES = [
     ("packages/client", None, "client", None),
     ("packages/server", "pg", "pg", "multi-connection"),
+    ("packages/server", "multi-connection", "multi-connection", None),
 ]
 
 
 class RealTreeShardsTest(unittest.TestCase):
     def test_shards_partition_each_family_for_every_shard_count(self):
-        for package, tag, family, reserve in FAMILIES:
+        for package, tag, family, alongside in FAMILIES:
             cwd = REPO / package
             base = ["test"] + (["--tag", tag] if tag else [])
             full = run_select(cwd, *base)
             self.assertGreater(len(full), 10, f"{package}: suspiciously few test files")
             for count in range(1, 9):
-                extra = ["--balance", family] + (["--reserve-last", reserve] if reserve else [])
+                extra = ["--balance", family] + (["--alongside", alongside] if alongside else [])
                 with self.subTest(package=package, count=count):
                     shards = [
                         run_select(cwd, *base, "--shard", f"{i}/{count}", *extra)
@@ -65,15 +66,14 @@ class RealTreeShardsTest(unittest.TestCase):
                     ]
                     assert_partition(self, full, shards)
                     if count <= len(full):
-                        # The reserved run books the last shard's time, so with
-                        # many shards it may hold the reserved run and no files.
-                        packed = shards[:-1] if reserve and count > 1 else shards
-                        self.assertTrue(all(packed), "a shard got no files")
+                        self.assertTrue(all(shards), "a shard got no files")
 
     def test_pipeline_shards_with_the_balanced_selection(self):
         text = PIPELINE.read_text(encoding="utf-8")
         self.assertIn("--balance client", text)
-        self.assertIn("--balance pg --reserve-last multi-connection", text)
+        self.assertIn("--balance pg --alongside multi-connection", text)
+        # Each pg shard runs its own part of the serial run, not all of it.
+        self.assertIn('--shard "$SHARD" --balance multi-connection', " ".join(text.replace("\\\n", " ").split()))
 
     def test_multi_connection_selection_exercises_pinned_pool_cleanup(self):
         files = run_select(REPO / "packages/server", "test", "--tag", "multi-connection")
@@ -225,14 +225,13 @@ class SyntheticShardsTest(unittest.TestCase):
              "test/a/two_test.dart", "test/a/one_test.dart"],
         )
 
-    def test_reserved_time_lands_on_the_last_shard(self):
-        # 180 slot-seconds booked on shard 2 first: everything else fits on
-        # shard 1 (100 + 30 + 30 + 20 = 180), then one goes to shard 1 on the
-        # tie (lowest index).
-        shards = [self.shard(i, 2, "--reserve-last", "multi-connection") for i in (1, 2)]
+    def test_alongside_books_each_shard_with_its_part_of_the_other_run(self):
+        # The one multi-connection file runs on shard 1: 90 s of wall time,
+        # 180 pg slot-seconds, so shard 2 takes the pg files up to that.
+        shards = [self.shard(i, 2, "--alongside", "multi-connection") for i in (1, 2)]
         assert_partition(self, run_select(self.pkg, "test", "--tag", "pg"), shards)
-        self.assertEqual(shards[1], [])
-        self.assertEqual(len(shards[0]), 5)
+        self.assertEqual(shards[0], ["test/a/one_test.dart"])
+        self.assertEqual(shards[1][0], "test/heavy_test.dart")
 
     def test_bundles_hold_each_file_once_and_print_longest_first(self):
         listed = run_select(

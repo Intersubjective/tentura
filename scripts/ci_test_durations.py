@@ -6,7 +6,8 @@ Every client and pg test run in CI (pipeline.yml, test-shards) also writes a
 `--file-reporter json:` report, `test-reports/<family>--<job>.json`, uploaded
 as the artifact `test-reports-a<attempt>-<job>`. Families: `client` (the
 client shards), `pg` (the pool-size-1 pg runs), `multi-connection` (the
-`-j 1` multi-connection run on the last pg shard).
+`-j 1` multi-connection run of each pg shard). The `pg-<name>--<job>` reports
+of the suites CI runs by file count as `pg`.
 
 Refresh the committed durations file from a green run that ran everything
 (push to main, or a PR with the `ci:full` label):
@@ -74,7 +75,8 @@ class Report:
     """One `dart test` / `flutter test` run's JSON report."""
 
     def __init__(self, path: Path) -> None:
-        self.family = path.name.split("--", 1)[0]
+        family = path.name.split("--", 1)[0]
+        self.family = "pg" if family.startswith("pg-") else family
         self.wall = 0.0
         self.overhead = 0.0
         self.seconds: dict[str, float] = defaultdict(float)

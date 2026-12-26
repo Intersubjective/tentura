@@ -518,12 +518,12 @@ jobs:
                   # caps and RSS under overload, so they must not overlap
                   # each other: `-j 1`.
                   # This runner shard of the files that can hold pg tests,
-                  # packed by measured duration, with the time of the
-                  # multi-connection run booked on the last shard, which runs
-                  # it below. Listing files also spares dart test loading all
-                  # 600+ suites to discover test-level tags.
+                  # packed by measured duration around this runner shard of
+                  # the multi-connection run, which follows below. Listing
+                  # files also spares dart test loading all 600+ suites to
+                  # discover test-level tags.
                   pg_files=$(python3 ../../scripts/ci_select_tests.py test --tag pg --shard "$SHARD" \
-                    --balance pg --reserve-last multi-connection)
+                    --balance pg --alongside multi-connection)
                   # Only the shard running the consent test needs a browser.
                   if grep -qxF test/agent/authorize/oauth_consent_scope_disclosure_pg_test.dart <<< "$pg_files"; then
                     export PATH="/opt/consent-node/bin:$PATH"
@@ -551,11 +551,14 @@ jobs:
                       test/data/repository/constellation_field_first_seen_owner_scope_pg_test.dart \
                       test/data/repository/constellation_field_deferred_sightings_pg_test.dart
                   fi
-                  # On the last shard (or the only one). Loading every suite
-                  # one by one to find these took 132 s of a 172 s run; list
-                  # them instead.
-                  if [ "${SHARD%%/*}" = "${SHARD##*/}" ]; then
-                    multi_files=$(python3 ../../scripts/ci_select_tests.py test --tag multi-connection)
+                  # This shard of the multi-connection run. It takes ~40 min
+                  # in one piece, so every pg shard runs a part, serially on
+                  # its own Postgres. Loading every suite one by one to find
+                  # these took 132 s of a 172 s run; list them instead. No
+                  # files must not mean `dart test` on everything.
+                  multi_files=$(python3 ../../scripts/ci_select_tests.py test --tag multi-connection \
+                    --shard "$SHARD" --balance multi-connection)
+                  if [ -n "$multi_files" ]; then
                     allow_empty dart test --tags multi-connection "${only[@]}" --exclude-tags mr,toolchain -j 1 \
                       --file-reporter "json:$reports/multi-connection--$SHARD_NAME.json" $multi_files
                   fi

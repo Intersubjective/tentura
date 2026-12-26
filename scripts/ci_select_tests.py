@@ -13,7 +13,7 @@ only way this repo writes tags (`@Tags(['pg'])`, `tags: ['multi-connection']`).
 Without --tag every `*_test.dart` file qualifies.
 
 Usage: scripts/ci_select_tests.py <test-dir> [--tag TAG] [--shard I/N]
-                                  [--balance FAMILY [--reserve-last TAG]]
+                                  [--balance FAMILY [--alongside TAG]]
   Prints matching `*_test.dart` paths (relative to the current directory),
   sorted; with --shard, every N-th of them starting at the I-th (1-based).
 
@@ -25,9 +25,11 @@ Usage: scripts/ci_select_tests.py <test-dir> [--tag TAG] [--shard I/N]
   exactly one shard; a stale file only costs balance (refresh it with
   scripts/ci_test_durations.py). The shard's files are printed longest
   first, so `dart test` starts the long suites first instead of ending on
-  one. --reserve-last TAG books TAG's run on the last shard before packing:
-  CI runs that selection there too (the `-j 1` multi-connection run on the
-  last pg shard). A summary of the packing goes to stderr.
+  one. --alongside TAG is for runners that also run their shard of TAG's
+  selection, balanced by the TAG family (`--tag TAG --balance TAG`, same N):
+  CI runs the `-j 1` multi-connection shard after each pg shard. Each shard
+  starts with that run's time already booked, so this family fills in around
+  it. A summary of the packing goes to stderr.
 
   Durations are slot-seconds: how long a file occupies one of the runner's
   concurrent test slots (its loading included). A run's wall time is about
@@ -104,12 +106,12 @@ def weights(files: list[str], table: dict[str, float]) -> dict[str, float]:
     return {f: float(table.get(package_key(f), median)) for f in files}
 
 
-def pack(weight: dict[str, float], count: int, preload_last: float = 0.0):
+def pack(weight: dict[str, float], count: int, preload: list[float] | None = None):
     """Longest-processing-time packing: heaviest first, onto the lightest
-    shard (lowest index on ties). Deterministic for a given input. Each
-    shard lists its items heaviest first."""
-    loads = [0.0] * count
-    loads[-1] += preload_last
+    shard (lowest index on ties), each shard starting at its [preload].
+    Deterministic for a given input. Each shard lists its items heaviest
+    first."""
+    loads = list(preload) if preload else [0.0] * count
     shards: list[list[str]] = [[] for _ in range(count)]
     for f in sorted(weight, key=lambda f: (-weight[f], f)):
         i = min(range(count), key=lambda i: (loads[i], i))
@@ -143,14 +145,14 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--shard", default="1/1")
     parser.add_argument("--balance", metavar="FAMILY")
     parser.add_argument("--durations", type=Path, default=DURATIONS)
-    parser.add_argument("--reserve-last", metavar="TAG")
+    parser.add_argument("--alongside", metavar="TAG")
     args = parser.parse_args(argv)
 
     index, count = (int(part) for part in args.shard.split("/"))
     if not 1 <= index <= count:
         parser.error(f"--shard {args.shard}: need 1 <= I <= N")
-    if args.reserve_last and not args.balance:
-        parser.error("--reserve-last needs --balance")
+    if args.alongside and not args.balance:
+        parser.error("--alongside needs --balance")
 
     files = select(args.test_dir, args.tag)
     if not args.balance:
@@ -160,20 +162,24 @@ def main(argv: list[str]) -> int:
     durations = Durations(args.durations)
     weight = weights(files, durations.table(args.balance))
     parallel = durations.parallelism(args.balance)
-    reserved = 0.0
-    if args.reserve_last and count > 1:
-        # The reserved run's wall time, as slot-seconds of this family.
-        extra = select(args.test_dir, args.reserve_last)
-        busy = sum(weights(extra, durations.table(args.reserve_last)).values())
-        reserved = busy / durations.parallelism(args.reserve_last) * parallel
-    shards, loads = pack(weight, count, reserved)
+    booked = [0.0] * count
+    if args.alongside:
+        # The other run's shards, packed exactly as its own selection packs
+        # them, as slot-seconds of this family.
+        other = select(args.test_dir, args.alongside)
+        _, other_loads = pack(weights(other, durations.table(args.alongside)), count)
+        scale = parallel / durations.parallelism(args.alongside)
+        booked = [load * scale for load in other_loads]
+    shards, loads = pack(weight, count, booked)
+    note = ""
+    if args.alongside:
+        times = ", ".join(f"{load / parallel:.0f}" for load in booked)
+        note = f"; of which {args.alongside} {times} s"
     print(
         f"ci_select_tests: shard {index}/{count}: {len(shards[index - 1])} of "
         f"{len(files)} files, ~{loads[index - 1] / parallel:.0f} s by "
         f"{args.durations.name} (all shards: "
-        f"{', '.join(f'{load / parallel:.0f}' for load in loads)} s"
-        + (f"; {reserved / parallel:.0f} s of {args.reserve_last} on the last" if reserved else "")
-        + ")",
+        f"{', '.join(f'{load / parallel:.0f}' for load in loads)} s{note})",
         file=sys.stderr,
     )
     print("\n".join(shards[index - 1]))
