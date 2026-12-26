@@ -310,6 +310,8 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
           liveRegion: true,
           child: Text(
             text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
               color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
@@ -614,6 +616,13 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
           final isThreadMode = state.threadItemId != null;
           final canWrite = _canWrite(state);
           final archivedPost = _isArchivedPost(state);
+          final readOnlyText = canWrite
+              ? null
+              : widget.readOnlyHint ??
+                    (widget.capabilities.pinnedStrip == RoomPinnedStrip.postRoot
+                        // A Post's conversation is its chat (#501, D8).
+                        ? l10n.postChatReadOnlyHint
+                        : l10n.beaconRoomMessageReadOnlyHint);
           // The next step stays on the Now tab; the chat pins only an open
           // blocker.
           final showPinnedBlocker =
@@ -812,15 +821,17 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
                               _openChildRequestComposerFromPost(context, state)
                         : null,
                   )
-                : null,
-            composerReadOnlyHint: canWrite
+                // A field nobody can type in reads as broken; a line says why.
+                : readOnlyText == null
                 ? null
-                : widget.readOnlyHint ??
-                      (widget.capabilities.pinnedStrip ==
-                              RoomPinnedStrip.postRoot
-                          // A Post's conversation is its chat (#501, D8).
-                          ? l10n.postChatReadOnlyHint
-                          : l10n.beaconRoomMessageReadOnlyHint),
+                : SafeArea(
+                    top: false,
+                    child: TenturaNotice.bar(
+                      icon: Icons.lock_outline,
+                      message: readOnlyText,
+                    ),
+                  ),
+            composerReadOnlyHint: readOnlyText,
             composerSendFailedOffline: state.sendFailedOffline,
             composerSendUnconfirmed: state.sendUnconfirmed,
             composerSends: switch (state.outbox) {
@@ -1704,18 +1715,8 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: EdgeInsets.only(
-                left: ctx.tt.screenHPadding,
-                right: ctx.tt.screenHPadding,
-                top: ctx.tt.rowGap,
-              ),
-              // Says what is being chosen (#737).
-              child: Text(
-                l10n.beaconRoomPinFactTitle,
-                style: Theme.of(ctx).textTheme.titleMedium,
-              ),
-            ),
+            // Says what is being chosen (#737).
+            TenturaSheetHeader(title: l10n.beaconRoomPinFactTitle),
             ListTile(
               title: Text(l10n.beaconRoomPinFactPublic),
               onTap: () {
@@ -1961,81 +1962,62 @@ class _BeaconRoomTextBottomSheetState
       (!widget.requireChange || _isDirty) &&
       (widget.allowEmpty || _controller.text.trim().isNotEmpty);
 
+  /// Same discard check as the scrim and Escape.
+  void _requestClose() => unawaited(
+    TenturaSheetDismissGuard.requestClose(
+      context,
+      isDirty: _isDirty,
+      useRootNavigator: true,
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
-    final tt = context.tt;
-    final bottom = MediaQuery.viewInsetsOf(context).bottom;
     return TenturaSheetDismissGuard(
       isDirty: _isDirty,
       useRootNavigator: true,
-      child: Padding(
-        padding: EdgeInsets.only(
-          left: tt.screenHPadding,
-          right: tt.screenHPadding,
-          top: tt.sectionGap,
-          bottom: bottom + tt.sectionGap,
+      child: TenturaSheetBody.form(
+        header: TenturaSheetHeader(title: widget.title, onClose: _requestClose),
+        footer: TenturaSheetActions(
+          cancelLabel: L10n.of(context)!.buttonCancel,
+          onCancel: _requestClose,
+          primaryLabel: MaterialLocalizations.of(context).saveButtonLabel,
+          onPrimary: _canSave
+              ? () => Navigator.of(context).pop(_controller.text.trim())
+              : null,
         ),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                widget.title,
-                style: Theme.of(context).textTheme.titleMedium,
+        child: TextField(
+          controller: _controller,
+          autofocus: true,
+          maxLines: widget.maxLength != null ? 2 : 6,
+          minLines: widget.maxLength != null ? 1 : 3,
+          maxLength: widget.maxLength,
+          // Code units, as the server counts the plan line (#343).
+          inputFormatters: [
+            if (widget.maxLength != null)
+              CodeUnitLengthLimitingTextInputFormatter(
+                widget.maxLength!,
               ),
-              SizedBox(height: tt.rowGap),
-              TextField(
-                controller: _controller,
-                autofocus: true,
-                maxLines: widget.maxLength != null ? 2 : 6,
-                minLines: widget.maxLength != null ? 1 : 3,
-                maxLength: widget.maxLength,
-                // Code units, as the server counts the plan line (#343).
-                inputFormatters: [
-                  if (widget.maxLength != null)
-                    CodeUnitLengthLimitingTextInputFormatter(
-                      widget.maxLength!,
-                    ),
-                ],
-                buildCounter: widget.maxLength == null
-                    ? null
-                    : (
-                        context, {
-                        required currentLength,
-                        required isFocused,
-                        required maxLength,
-                      }) => Text(
-                        '${_controller.text.length}/$maxLength',
-                        style: TenturaText.withTabular(
-                          TenturaText.bodySmall(context.tt.textMuted),
-                        ),
-                      ),
-                decoration: InputDecoration(
-                  hintText: widget.hintText,
-                  errorText: _notice,
-                  errorMaxLines: 4,
-                ),
-                onChanged: (_) => setState(() => _notice = null),
-              ),
-              SizedBox(height: tt.sectionGap),
-              TenturaSheetActions(
-                cancelLabel: L10n.of(context)!.buttonCancel,
-                // Same discard check as the scrim and Escape.
-                onCancel: () => unawaited(
-                  TenturaSheetDismissGuard.requestClose(
-                    context,
-                    isDirty: _isDirty,
-                    useRootNavigator: true,
+          ],
+          buildCounter: widget.maxLength == null
+              ? null
+              : (
+                  context, {
+                  required currentLength,
+                  required isFocused,
+                  required maxLength,
+                }) => Text(
+                  '${_controller.text.length}/$maxLength',
+                  style: TenturaText.withTabular(
+                    TenturaText.bodySmall(context.tt.textMuted),
                   ),
                 ),
-                primaryLabel: MaterialLocalizations.of(context).saveButtonLabel,
-                onPrimary: _canSave
-                    ? () => Navigator.of(context).pop(_controller.text.trim())
-                    : null,
-              ),
-            ],
+          decoration: InputDecoration(
+            hintText: widget.hintText,
+            errorText: _notice,
+            errorMaxLines: 4,
           ),
+          onChanged: (_) => setState(() => _notice = null),
         ),
       ),
     );

@@ -1,19 +1,51 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:get_it/get_it.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/domain/attention/attention_case.dart';
 import 'package:tentura/domain/entity/room_message.dart';
 import 'package:tentura/features/beacon_threads/domain/room_host.dart';
 import 'package:tentura/features/beacon_threads/ui/bloc/room_cubit.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/beacon_room_body.dart';
+import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/browser_context_menu_hold.dart';
 import 'package:tentura/ui/widget/screen_load_error_panel.dart';
 
 import '../../domain/entity/beacon_lobby.dart';
+import '../../domain/use_case/beacon_lobby_case.dart';
 import '../bloc/beacon_lobby_cubit.dart';
 import 'beacon_lobby_subtitle.dart';
+
+/// Provides the [BeaconLobbyCubit] of [beaconId]'s Questions to [child], for
+/// the Questions screen and the desktop Request's Questions pane.
+class BeaconLobbyScope extends StatelessWidget {
+  const BeaconLobbyScope({
+    required this.beaconId,
+    required this.child,
+    super.key,
+  });
+
+  final String beaconId;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => BlocProvider(
+    create: (_) {
+      final cubit = BeaconLobbyCubit(
+        GetIt.I<BeaconLobbyCase>(),
+        GetIt.I<UiEffectPort>(),
+        beaconId: beaconId,
+        attention: GetIt.I<AttentionCase>(),
+      );
+      unawaited(cubit.load());
+      return cubit;
+    },
+    child: child,
+  );
+}
 
 /// The Request Questions screen's content under its top bar (internally the
 /// lobby, U088): the shared Request chat on the Questions thread (#726),
@@ -137,7 +169,11 @@ class _QuestionsHeader extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Padding(
-          padding: tt.listRowPadding,
+          // On the text edge of the pane's header.
+          padding: tt.listRowPadding.copyWith(
+            left: tt.screenHPadding,
+            right: tt.screenHPadding,
+          ),
           child: Text(
             // Copy for the one reading and the Request's state (#657).
             beaconLobbySubtitle(

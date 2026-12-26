@@ -31,7 +31,7 @@ class BeaconLobbyCubit extends Cubit<BeaconLobbyState> {
   }) : super(const BeaconLobbyState()) {
     _accessChanges = _case
         .accessChanges(beaconId)
-        .listen((_) => unawaited(_refresh()));
+        .listen((_) => unawaited(refresh()));
   }
 
   static final _logger = Logger('BeaconLobbyCubit');
@@ -113,12 +113,14 @@ class BeaconLobbyCubit extends Cubit<BeaconLobbyState> {
       if (!isClosed) _effects.emit(ShowError(e));
       return;
     }
-    await _refresh();
+    await refresh();
   }
 
+  /// Re-reads the viewer's standing (may they post, and why not).
+  ///
   /// Coalesces overlapping re-opens into one more round. A failed background
   /// re-open keeps what is on screen; the next hint retries.
-  Future<void> _refresh() async {
+  Future<void> refresh() async {
     if (state.info == null && !state.unavailable) return;
     if (_refreshing) {
       _refreshAgain = true;

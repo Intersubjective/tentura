@@ -1056,14 +1056,7 @@ class RoomMessageTile extends StatelessWidget {
                           overflow: expanded
                               ? TextOverflow.visible
                               : TextOverflow.ellipsis,
-                          style:
-                              TenturaText.roomSystemLabel(
-                                scheme.onSurfaceVariant,
-                              ).copyWith(
-                                fontWeight:
-                                    theme.textTheme.labelSmall?.fontWeight,
-                                fontStyle: FontStyle.italic,
-                              ),
+                          style: TenturaText.bodySmall(tt.textMuted),
                         ),
                       ),
                     ),
@@ -1945,14 +1938,14 @@ class RoomMessageTile extends StatelessWidget {
         final compact =
             windowClassForWidth(MediaQuery.sizeOf(context).width) ==
             WindowClass.compact;
-        final readableCap = compact
-            ? available * kRoomMessageBubbleMaxWidthFraction
-            : math.min(available, TenturaSpacing.chatBubbleMaxWidth);
-        final outerCap = needsFullWidthCard || !shouldHug
-            ? available
-            : hasMediaOrPoll
-            ? math.min(available, tt.mediaMaxWidth)
-            : readableCap;
+        // One cap for every kind of bubble (text, photos, files, polls,
+        // facts, batons): a wide pane gives margins, not longer lines.
+        final outerCap = math.min<double>(
+          compact && shouldHug && !hasMediaOrPoll
+              ? available * kRoomMessageBubbleMaxWidthFraction
+              : available,
+          TenturaSpacing.chatBubbleMaxWidth,
+        );
         final contentCap = math.max<double>(0, outerCap - cardPaddingH);
 
         double? tightTextWidth;

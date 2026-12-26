@@ -12,6 +12,7 @@ import 'package:tentura/app/platform/text_input_focus.dart';
 import 'package:tentura/app/platform/web_safe_text_field_enabled.dart';
 import 'package:tentura/data/repository/clipboard_image_repository.dart';
 import 'package:tentura/data/repository/image_repository.dart';
+import 'package:tentura/design_system/components/room_message_bubble_shape.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/coordination_item.dart';
 import 'package:tentura/domain/entity/beacon_room_consts.dart';
@@ -307,7 +308,9 @@ class BasicChatBody extends StatefulWidget {
   /// The composer's text on every edit (typing indicator).
   final ValueChanged<String>? onComposerTextChanged;
 
-  /// A line shown right above the composer (e.g. who is typing).
+  /// A line shown right above the composer (e.g. who is typing). It has its
+  /// place under the last message, so the messages do not move when it comes
+  /// and goes.
   final Widget? aboveComposer;
 
   /// Distinct [FloatingActionButton.small] hero tag when multiple chat bodies
@@ -769,9 +772,7 @@ class BasicChatBodyState extends State<BasicChatBody> {
     // Same length but the newest row changed: e.g. an own send's images arrive
     // with the server row after the caption-only optimistic row was shown.
     final newestChanged = newLen == oldLen && newest != oldWidget.messages.last;
-    final typingLineChanged =
-        (widget.aboveComposer == null) != (oldWidget.aboveComposer == null);
-    if (newLen == oldLen && !newestChanged && !typingLineChanged) return;
+    if (newLen == oldLen && !newestChanged) return;
 
     final mine = newest.authorId == widget.myProfile.id;
     final nearBottom =
@@ -908,8 +909,12 @@ class BasicChatBodyState extends State<BasicChatBody> {
                                 // Small gap so the last bubble (notably a full-width
                                 // poll) doesn't sit flush against the composer, which
                                 // made its tap target compete with the text field.
-                                padding: const EdgeInsets.only(
-                                  bottom: kSpacingSmall,
+                                // Where typing is reported, the line has its
+                                // place here.
+                                padding: EdgeInsets.only(
+                                  bottom: widget.onComposerTextChanged == null
+                                      ? kSpacingSmall
+                                      : _lineAboveComposerHeight(context),
                                 ),
                                 itemCount:
                                     visibleMessages.length + listHeaderCount,
@@ -1095,7 +1100,6 @@ class BasicChatBodyState extends State<BasicChatBody> {
             // The composer is the room's primary action at the body bottom:
             // notice bars float above it instead of covering it, also when it
             // grows or comes in after the bar is up (#605, from #406).
-            ?widget.aboveComposer,
             // A long draft scrolls inside the input instead of pushing the
             // messages (and the tabs above them) out of a keyboard-short body.
             ConstrainedBox(
@@ -1110,7 +1114,34 @@ class BasicChatBodyState extends State<BasicChatBody> {
     );
   }
 
+  double _lineAboveComposerHeight(BuildContext context) {
+    final style = TenturaText.bodySmall(context.tt.textMuted);
+    return MediaQuery.textScalerOf(
+      context,
+    ).scale(style.fontSize! * style.height!);
+  }
+
   Expanded _expandTimeline(Widget? header, {required Widget child}) {
+    final line = widget.aboveComposer;
+    child = Stack(
+      fit: StackFit.expand,
+      children: [
+        child,
+        if (line != null)
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            // Someone reading older messages has a message behind the line.
+            child: ColoredBox(
+              color: TenturaChatOnCard.of(context)
+                  ? context.tt.surface
+                  : context.tt.bg,
+              child: line,
+            ),
+          ),
+      ],
+    );
     if (header == null) return Expanded(child: child);
     return Expanded(
       child: LayoutBuilder(
