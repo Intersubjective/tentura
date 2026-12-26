@@ -659,5 +659,57 @@ void main() {
       }
       expect(tester.takeException(), isNull);
     });
+
+    for (final (surface, lines) in const [
+      (kPhoneSurface, 1),
+      (Size(1440, 900), 2),
+    ]) {
+      testWidgets('message and next step take at most $lines line(s) each at '
+          '${surface.width}', (tester) async {
+        const step =
+            'Find a van for Saturday morning and ask the neighbours '
+            'for a second one, then agree on who drives it back afterwards';
+        final desk = _desk(1, latestMessage: _longQuote);
+        final card = desk.state.nonArchivedCards.single;
+        await mountRequests(
+          tester,
+          stubRequestsDesk(
+            desk.state.copyWith(
+              nonArchivedCards: [card.copyWith(roomCurrentLine: step)],
+            ),
+          ),
+          size: surface,
+        );
+        int linesOf(String text) {
+          final paragraph = tester.renderObject<RenderParagraph>(
+            find
+                .descendant(
+                  of: _card,
+                  matching: find.textContaining(text, findRichText: true),
+                )
+                .first,
+          );
+          final tops = {
+            for (final box in paragraph.getBoxesForSelection(
+              TextSelection(
+                baseOffset: 0,
+                extentOffset: paragraph.text.toPlainText().length,
+              ),
+            ))
+              if (box.top < paragraph.size.height - 1) box.bottom.round(),
+          };
+          return tops.length;
+        }
+
+        if (lines == 1) {
+          expect(linesOf('Find a van'), 1);
+          expect(linesOf('arrange a trailer'), 1);
+        } else {
+          expect(linesOf('Find a van'), greaterThan(1));
+        }
+        expect(_buttons, findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    }
   });
 }

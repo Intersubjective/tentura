@@ -48,7 +48,7 @@ class BeaconHudOutcomeSection extends StatelessWidget {
       children: [
         TenturaSectionHeader(
           label: l10n.beaconOutcomeSection,
-          inCard: true,
+          flushTop: true,
         ),
         Row(
           children: [
@@ -145,7 +145,7 @@ class _BeaconHudEssenceSectionState extends State<BeaconHudEssenceSection> {
         children: [
           TenturaSectionHeader(
             label: l10n.beaconHudEssenceLabel,
-            inCard: true,
+            flushTop: true,
           ),
           widget.descriptionBody ??
               LayoutBuilder(
