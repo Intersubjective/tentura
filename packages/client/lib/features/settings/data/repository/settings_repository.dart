@@ -234,6 +234,14 @@ class SettingsRepository implements SettingsRepositoryPort {
       _writeDeviceFlag(_kAssistantConnectionHintDismissedKey, value);
 
   @override
+  Future<bool> getForwardAvatarHintDismissed() =>
+      _readDeviceFlag(_kForwardAvatarHintDismissedKey);
+
+  @override
+  Future<void> setForwardAvatarHintDismissed(bool value) =>
+      _writeDeviceFlag(_kForwardAvatarHintDismissedKey, value);
+
+  @override
   Future<bool> getMapsAndLocationEnabled() =>
       _readDeviceFlag('mapsAndLocationEnabled');
 
@@ -273,4 +281,5 @@ class SettingsRepository implements SettingsRepositoryPort {
   static const _kNotificationOffersKey = 'notificationOffers';
   static const _kAssistantConnectionHintDismissedKey =
       'assistantConnectionHintDismissed';
+  static const _kForwardAvatarHintDismissedKey = 'forwardAvatarHintDismissed';
 }

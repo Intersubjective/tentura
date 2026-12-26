@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
@@ -29,6 +30,7 @@ import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/util/snack_bar_clearance.dart';
 import 'package:tentura/ui/widget/screen_load_error_panel.dart';
 
+import '../bloc/forward_avatar_hint_cubit.dart';
 import '../bloc/forward_cubit.dart';
 import 'beacon_invite_flow.dart';
 import 'forward_attribution_dialog.dart';
@@ -154,6 +156,12 @@ class ForwardRecipientPicker extends StatefulWidget {
 
   /// The tools and the send form, left of the list on a wide window.
   static const sidePaneKey = Key('ForwardRecipientPicker.sidePane');
+
+  /// The people beside the tools.
+  static const listKey = Key('ForwardRecipientPicker.list');
+
+  /// «Tap a photo to open the profile».
+  static const avatarHintKey = Key('ForwardRecipientPicker.avatarHint');
   static const showPathKey = Key('ForwardRecipientPicker.showPath');
   static const closeFilterKey = Key('ForwardRecipientPicker.closeFilter');
 
@@ -169,6 +177,7 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
   /// has no invitation backend (a new Post) must still be able to show the
   /// recipient list.
   InvitationCubit get _invitationCubit => _invitation ??= InvitationCubit();
+  final _avatarHint = ForwardAvatarHintCubit();
   final _editNoteController = TextEditingController();
   final _scrollController = ScrollController();
 
@@ -190,6 +199,7 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
   @override
   void initState() {
     super.initState();
+    unawaited(_avatarHint.load());
     _scrollController.addListener(_updateInviteRowHidden);
     _syncRecipientNoteControllers(context.read<ForwardCubit>().state);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -382,19 +392,54 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
     );
   }
 
-  /// What narrows the list, how many people that leaves, and «Select all».
+  /// Once on a phone: nothing on the row says that the photo is a button of its
+  /// own. A mouse shows its tooltip instead.
+  Widget _buildAvatarHint(L10n l10n) =>
+      BlocBuilder<ForwardAvatarHintCubit, bool>(
+        bloc: _avatarHint,
+        builder: (context, shows) {
+          if (!shows ||
+              context.windowClass != WindowClass.compact ||
+              RendererBinding.instance.mouseTracker.mouseIsConnected) {
+            return const SizedBox.shrink();
+          }
+          final tt = context.tt;
+          return Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: tt.screenHPadding,
+              vertical: tt.tightGap,
+            ),
+            child: TenturaNotice.inset(
+              key: ForwardRecipientPicker.avatarHintKey,
+              message: l10n.forwardAvatarHint,
+              trailing: TextButton(
+                onPressed: () => unawaited(_avatarHint.dismiss()),
+                child: Text(l10n.buttonOk),
+              ),
+            ),
+          );
+        },
+      );
+
+  /// «Select all», or «Select new» where some of the people shown are already
+  /// in the chain and stay out.
+  String _selectNarrowedLabel(L10n l10n, ForwardState state, int count) =>
+      state.tagFilteredRecipients.any((c) => c.canForwardTo && !c.isUnseen)
+      ? l10n.forwardSelectNewCount(count)
+      : l10n.forwardSelectAllCount(count);
+
+  /// What narrows the list, how many people that leaves, and, unless the list
+  /// beside it has a checkbox for that, «Select all».
   Widget _buildFilterBar({
     required L10n l10n,
     required ForwardCubit cubit,
     required ForwardState state,
     required List<PeopleTagFilterOption> tags,
     required int count,
+    required bool selectsAll,
   }) {
     final selectable = state.selectableFromTagFilter(
       availabilityTodayUtc(() => cubit.now),
-    );
-    final leavesOutChain = state.tagFilteredRecipients.any(
-      (c) => c.canForwardTo && !c.isUnseen,
     );
     final tt = context.tt;
     // Not a section header: its label cannot give way to the actions.
@@ -450,15 +495,13 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
                 child: Text(l10n.forwardShowPath),
               ),
             ),
-          if (selectable.isNotEmpty)
+          if (selectsAll && selectable.isNotEmpty)
             Flexible(
               child: TextButton(
                 key: ForwardRecipientPicker.selectAllKey,
                 onPressed: cubit.selectAllFromTagFilter,
                 child: Text(
-                  leavesOutChain
-                      ? l10n.forwardSelectNewCount(selectable.length)
-                      : l10n.forwardSelectAllCount(selectable.length),
+                  _selectNarrowedLabel(l10n, state, selectable.length),
                 ),
               ),
             ),
@@ -587,6 +630,7 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
     _scrollController.dispose();
     _searchController.dispose();
     unawaited(_invitation?.close());
+    unawaited(_avatarHint.close());
     super.dispose();
   }
 
@@ -717,8 +761,26 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
     }
   }
 
+  /// The tools beside the people. The people get about
+  /// [TenturaSpacing.supportingPrimaryMinWidth]: a name far from its checkbox
+  /// is hard to follow.
+  static double _twoColumnsMaxWidth(TenturaTokens tt) =>
+      TenturaSpacing.formPaneMaxWidth +
+      tt.sectionGap * 2 +
+      TenturaSpacing.supportingPrimaryMinWidth;
+
+  /// The top bar over the same columns as the body.
+  Widget _buildTopBar(
+    BuildContext context,
+    ForwardState state, {
+    List<Widget>? actions,
+  }) => TenturaSupportingPaneScope.independent(
+    splitContentMaxWidth: _twoColumnsMaxWidth(context.tt),
+    builder: (context) => _topBar(context, state, actions: actions),
+  );
+
   /// What is being forwarded, and the way out.
-  PreferredSizeWidget _buildTopBar(
+  Widget _topBar(
     BuildContext context,
     ForwardState state, {
     List<Widget>? actions,
@@ -988,14 +1050,18 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
                                         count: slots
                                             .whereType<_RecipientListRow>()
                                             .length,
+                                        selectsAll: !sidePane,
                                       ),
+                                    if (!noOneListed) _buildAvatarHint(l10n),
                                   ];
                                   final list = _buildList(
                                     context: context,
                                     cubit: cubit,
                                     state: state,
+                                    checkboxFirst: sidePane,
                                     slots: sidePane
                                         ? [
+                                            ?_narrowedHeader(l10n, state),
                                             for (final slot in slots)
                                               if (slot is! _RecipientListChain)
                                                 slot,
@@ -1046,31 +1112,44 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
                                         : null,
                                   );
                                   if (!sidePane) return list;
-                                  return Row(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
-                                    children: [
-                                      SizedBox(
-                                        width: tenturaFormPaneWidth(
-                                          tt,
-                                          constraints.maxWidth,
-                                        ),
-                                        // Tab goes through the tools, then the
-                                        // people, not across the two columns.
-                                        child: FocusTraversalGroup(
-                                          child: _buildSidePane(
-                                            l10n: l10n,
-                                            cubit: cubit,
-                                            profile: profile,
-                                            tools: [?search, ...tools],
+                                  final width = math.min(
+                                    constraints.maxWidth,
+                                    _twoColumnsMaxWidth(tt),
+                                  );
+                                  return Align(
+                                    alignment: Alignment.topCenter,
+                                    child: SizedBox(
+                                      width: width,
+                                      child: Row(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
+                                        children: [
+                                          SizedBox(
+                                            width: tenturaFormPaneWidth(
+                                              tt,
+                                              width,
+                                            ),
+                                            // Tab goes through the tools, then the
+                                            // people, not across the two columns.
+                                            child: FocusTraversalGroup(
+                                              child: _buildSidePane(
+                                                l10n: l10n,
+                                                cubit: cubit,
+                                                profile: profile,
+                                                tools: [?search, ...tools],
+                                              ),
+                                            ),
                                           ),
-                                        ),
+                                          SizedBox(width: tt.sectionGap),
+                                          Expanded(
+                                            key: ForwardRecipientPicker.listKey,
+                                            child: FocusTraversalGroup(
+                                              child: list,
+                                            ),
+                                          ),
+                                        ],
                                       ),
-                                      SizedBox(width: tt.sectionGap),
-                                      Expanded(
-                                        child: FocusTraversalGroup(child: list),
-                                      ),
-                                    ],
+                                    ),
                                   );
                                 },
                               ),
@@ -1149,6 +1228,7 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
     required List<_RecipientListSlot> slots,
     required List<Widget> above,
     required Widget? empty,
+    required bool checkboxFirst,
   }) => CustomScrollView(
     controller: _scrollController,
     slivers: [
@@ -1165,6 +1245,7 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
               cubit: cubit,
               state: state,
               slot: slots[index],
+              checkboxFirst: checkboxFirst,
             ),
           ),
         ),
@@ -1251,6 +1332,7 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
     required ForwardState state,
     required ForwardCandidate candidate,
     required ForwardRecipientRowHost host,
+    required bool checkboxFirst,
     VoidCallback? onBuild,
   }) {
     final profile = _profile(state);
@@ -1260,23 +1342,27 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
       candidate: candidate,
       host: host,
       profile: profile,
+      checkboxFirst: checkboxFirst,
       expandedPersonalNoteRecipientId: _expandedPersonalNoteRecipientId,
       onToggle: () => _toggle(cubit, id),
-      onOpenDetails: () => unawaited(
-        candidate.isPlaceholder
-            ? showPhantomContextSheet(
-                context,
-                id: id,
-                displayName: candidate.displayName,
-              )
-            : showForwardCandidateContextSheet(
-                sourceContext: context,
-                forwardCubit: cubit,
-                candidate: candidate,
-                isPost: _isPost(state),
-                onEditForward: () => _startEditForward(cubit, id),
-              ),
-      ),
+      onOpenDetails: () {
+        unawaited(_avatarHint.dismiss());
+        unawaited(
+          candidate.isPlaceholder
+              ? showPhantomContextSheet(
+                  context,
+                  id: id,
+                  displayName: candidate.displayName,
+                )
+              : showForwardCandidateContextSheet(
+                  sourceContext: context,
+                  forwardCubit: cubit,
+                  candidate: candidate,
+                  isPost: _isPost(state),
+                  onEditForward: () => _startEditForward(cubit, id),
+                ),
+        );
+      },
       onOpenPersonalNote: () => _expandedPersonalNoteRecipientId.value = id,
       onPersonalNoteCollapsed: _collapseExpandedPersonalNote,
       recipientNoteController: null,
@@ -1337,7 +1423,7 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
 
     void addSection(Key key, String label, List<ForwardCandidate> people) {
       if (people.isEmpty) return;
-      slots.add(_RecipientListHeader(key, label, people.length));
+      slots.add(_RecipientListHeader(key, label, people));
       addRows(people);
     }
 
@@ -1391,7 +1477,7 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
       slots.add(const _RecipientListChain());
     }
     if (suggested.isNotEmpty) {
-      slots.add(_RecipientListCanHelpHeader(suggested.length));
+      slots.add(_RecipientListCanHelpHeader(suggested));
       addRows(suggested, host: ForwardRecipientRowHost.pickerLineage);
     }
 
@@ -1411,9 +1497,7 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
           ..sort(ForwardState.compareNewMutualNewestFirst);
     if (newMutual.isNotEmpty) {
       slots.add(
-        _RecipientListNewMutualHeader(
-          canSelectAll: newMutual.any((c) => c.canForwardToOn(today)),
-        ),
+        _RecipientListNewMutualHeader(newMutual),
       );
       addRows(newMutual);
     }
@@ -1484,22 +1568,59 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
     required ForwardCubit cubit,
     required ForwardState state,
     required _RecipientListSlot slot,
+    required bool checkboxFirst,
   }) => switch (slot) {
+    _RecipientListNarrowedHeader(:final label, :final people) =>
+      _buildSectionWithCheckbox(
+        cubit: cubit,
+        checkboxKey: ForwardRecipientPicker.selectAllKey,
+        label: label,
+        people: people,
+      ),
+    _RecipientListCanHelpHeader(:final people) when checkboxFirst =>
+      _buildSectionWithCheckbox(
+        key: ForwardRecipientPicker.canHelpSectionKey,
+        cubit: cubit,
+        label: L10n.of(context)!.forwardSectionCanHelp,
+        count: people.length,
+        people: people,
+        trailing: buildLineageForwardSectionActions(
+          context,
+          onClear: cubit.clearLineageSuggestions,
+        ),
+      ),
+    _RecipientListNewMutualHeader(:final people) when checkboxFirst =>
+      _buildSectionWithCheckbox(
+        key: ForwardRecipientPicker.newSectionKey,
+        cubit: cubit,
+        label: L10n.of(context)!.forwardSectionNewMutual,
+        hint: L10n.of(context)!.forwardSectionNewMutualHint,
+        people: people,
+      ),
+    _RecipientListHeader(:final key, :final label, :final people)
+        when checkboxFirst =>
+      _buildSectionWithCheckbox(
+        key: key,
+        cubit: cubit,
+        label: label,
+        count: people.length,
+        people: people,
+      ),
     _RecipientListChain() => _buildChainRow(L10n.of(context)!, cubit, state),
-    _RecipientListCanHelpHeader(:final count) => KeyedSubtree(
+    _RecipientListCanHelpHeader(:final people) => KeyedSubtree(
       key: ForwardRecipientPicker.canHelpSectionKey,
       child: buildLineageForwardSection(
         context,
-        count: count,
+        count: people.length,
         onClear: cubit.clearLineageSuggestions,
       ),
     ),
-    _RecipientListNewMutualHeader(:final canSelectAll) => TenturaSectionHeader(
+    _RecipientListNewMutualHeader(:final people) => TenturaSectionHeader(
       key: ForwardRecipientPicker.newSectionKey,
       label: L10n.of(context)!.forwardSectionNewMutual,
       helperText: L10n.of(context)!.forwardSectionNewMutualHint,
       inset: true,
-      trailing: canSelectAll
+      trailing: people.any((c) => c.canForwardToOn(_today(cubit)))
           ? TextButton(
               key: const Key('ForwardRecipientPicker.newSelectAll'),
               onPressed: cubit.selectNewMutualCandidates,
@@ -1507,8 +1628,13 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
             )
           : null,
     ),
-    _RecipientListHeader(:final key, :final label, :final count) =>
-      TenturaSectionHeader(key: key, label: label, count: count, inset: true),
+    _RecipientListHeader(:final key, :final label, :final people) =>
+      TenturaSectionHeader(
+        key: key,
+        label: label,
+        count: people.length,
+        inset: true,
+      ),
     _RecipientListWiderExpander(:final hiddenCount) =>
       ForwardRecipientWiderExpander(
         key: ForwardRecipientPicker.widerExpanderKey,
@@ -1527,8 +1653,101 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
       state: state,
       candidate: candidate,
       host: host,
+      checkboxFirst: checkboxFirst,
     ),
   };
+
+  static DateTime _today(ForwardCubit cubit) =>
+      availabilityTodayUtc(() => cubit.now);
+
+  /// «Select all» over the people a tag filter leaves, beside the tools.
+  _RecipientListNarrowedHeader? _narrowedHeader(
+    L10n l10n,
+    ForwardState state,
+  ) {
+    if (state.showsChain || !state.hasTagFilter) return null;
+    final people = state.selectableFromTagFilter(
+      _today(context.read<ForwardCubit>()),
+    );
+    return people.isEmpty
+        ? null
+        : _RecipientListNarrowedHeader(
+            _selectNarrowedLabel(l10n, state, people.length),
+            people,
+          );
+  }
+
+  /// A section's header where the checkboxes come first: its own checkbox,
+  /// over theirs, picks or drops everyone in it who can be picked.
+  Widget _buildSectionWithCheckbox({
+    required ForwardCubit cubit,
+    required String label,
+    required List<ForwardCandidate> people,
+    Key? key,
+    Key? checkboxKey,
+    String? hint,
+    int? count,
+    Widget? trailing,
+  }) {
+    final l10n = L10n.of(context)!;
+    final tt = context.tt;
+    final today = _today(cubit);
+    final ids = {
+      for (final c in people)
+        if (c.canForwardToOn(today)) c.id,
+    };
+    return Padding(
+      key: key,
+      padding: EdgeInsets.only(top: tt.rowGap),
+      // Not a section header: that one has no place before its label.
+      child: TenturaListRow(
+        verticalPadding: 0,
+        leading: ids.isEmpty
+            ? const SizedBox.square(dimension: kMinInteractiveDimension)
+            : BlocSelector<ForwardCubit, ForwardState, bool?>(
+                selector: (state) {
+                  final picked = ids.where(state.selectedIds.contains).length;
+                  return picked == 0
+                      ? false
+                      : picked == ids.length
+                      ? true
+                      : null;
+                },
+                builder: (context, value) => ForwardRowCheckbox(
+                  key: checkboxKey,
+                  name: checkboxKey == null
+                      ? l10n.forwardSelectSection(label)
+                      : label,
+                  value: value,
+                  onTap: () {
+                    _collapseExpandedPersonalNote();
+                    final selected = cubit.state.selectedIds;
+                    cubit.setSelection(
+                      value ?? false
+                          ? selected.difference(ids)
+                          : selected.union(ids),
+                    );
+                  },
+                ),
+              ),
+        title: Semantics(
+          header: true,
+          child: Wrap(
+            spacing: tt.iconTextGap,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(label, style: TenturaText.sectionTitle(tt.text)),
+              if (count != null) TenturaCountBadge.neutral(count: count),
+            ],
+          ),
+        ),
+        subtitle: hint == null
+            ? null
+            : Text(hint, style: TenturaText.bodySmall(tt.textMuted)),
+        trailing: trailing,
+      ),
+    );
+  }
 }
 
 sealed class _RecipientListSlot {
@@ -1540,24 +1759,31 @@ final class _RecipientListChain extends _RecipientListSlot {
 }
 
 final class _RecipientListCanHelpHeader extends _RecipientListSlot {
-  const _RecipientListCanHelpHeader(this.count);
+  const _RecipientListCanHelpHeader(this.people);
 
-  final int count;
+  final List<ForwardCandidate> people;
+}
+
+/// «Select all» over a list narrowed by tags, which has no sections.
+final class _RecipientListNarrowedHeader extends _RecipientListSlot {
+  const _RecipientListNarrowedHeader(this.label, this.people);
+
+  final String label;
+  final List<ForwardCandidate> people;
 }
 
 final class _RecipientListNewMutualHeader extends _RecipientListSlot {
-  const _RecipientListNewMutualHeader({required this.canSelectAll});
+  const _RecipientListNewMutualHeader(this.people);
 
-  /// Whether «Select all» would pick anyone.
-  final bool canSelectAll;
+  final List<ForwardCandidate> people;
 }
 
 final class _RecipientListHeader extends _RecipientListSlot {
-  const _RecipientListHeader(this.key, this.label, this.count);
+  const _RecipientListHeader(this.key, this.label, this.people);
 
   final Key key;
   final String label;
-  final int count;
+  final List<ForwardCandidate> people;
 }
 
 final class _RecipientListWiderExpander extends _RecipientListSlot {

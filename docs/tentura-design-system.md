@@ -162,7 +162,8 @@ These flows keep a **single-pane / bottom-sheet** UX on compact and add a wider 
 
 | Flow | Compact | Regular / expanded |
 |------|---------|-------------------|
-| Forward recipients | The search field and a «Tags» button that opens all tags over the whole screen (`showForwardTagsDialog`), as on any low window; the send form is a sheet | A panel left of the people, like the filters of a shop: search, tags as chips (`ForwardTagCloud`), invite, «Already in the chain», then the send form with its button pinned |
+| Forward recipients | The search field and a «Tags» button that opens all tags over the whole screen (`showForwardTagsDialog`), as on any low window; the send form is a sheet | A panel left of the people, like the filters of a shop: search, tags as chips (`ForwardTagCloud`), invite, «Already in the chain», then the send form with its button pinned. The people take a column of about 560 px; their checkboxes come before the avatars, under a checkbox of the whole section (`ForwardRowCheckbox`) |
+| Post and Request composers | One column: the text, then the settings; «Next» in the bottom bar. A Post's lifetime opens in a sheet | From 968 px two columns inside `composerContentMaxWidth` 1000 (`ComposerColumns`, `ComposerPanes`): the text and attachments on the left; the settings, their warnings and «Next» on the right, with the lifetime choice inline |
 | Connect | `showModalBottomSheet` | Centered `Dialog` ([`connect_bottom_sheet.dart`](../packages/client/lib/features/connect/ui/widget/connect_bottom_sheet.dart)) |
 | Beacon create images | Gallery on Info tab (`ImageTab` body in sheet on compact/regular, inline on expanded) | 2- / 3-column grid ([`image_tab.dart`](../packages/client/lib/features/beacon_create/ui/widget/image_tab.dart)); not a top-level TabBar tab |
 | Beacon definition media | Fixed-height band | Taller band + max-width centering ([`beacon_definition_body.dart`](../packages/client/lib/features/beacon_view/ui/widget/beacon_definition_body.dart)) |
@@ -245,7 +246,7 @@ On **Forward Beacon** (`features/forward` — `ForwardBeaconPage`, `ForwardRecip
 | Notes, pre-approval, who will see | `ForwardSendForm`: a sheet on compact, a panel beside the list where two panes fit. Rows carry no note, except in the Post's «Whom to invite» step |
 | Per-recipient + shared note fields | Same tokenized `InputDecoration` (surface, border, `TenturaRadii.cardDense`, `TenturaText.body` for input) |
 | Primary Forward CTA | `TenturaText.command` / `OutlinedButton` with height ≥ `context.tt.buttonHeight` |
-| Row layout | `ForwardRecipientRow` on `TenturaListRow`, 56 dp minimum. The avatar opens the person card, the rest selects; both targets are 48 dp. A control that does not apply is absent and takes no width |
+| Row layout | `ForwardRecipientRow` on `TenturaListRow`, 56 dp minimum. The avatar opens the person card, the rest selects; both targets are 48 dp. A control that does not apply is absent and takes no width. Beside the tools of a wide window (`checkboxFirst`) the checkbox stands before the avatar and keeps its place when absent |
 
 ## No global text scaler override
 
@@ -415,6 +416,10 @@ supplied to `scrollViewBuilder` into the caller's `CustomScrollView`.
 Use the default `pinned` footer mode for decision actions such as
 `TenturaSheetActions`. A `scrolling` footer follows the last content item
 inside the same viewport.
+
+On regular and expanded windows the sheet is a dialog at most
+`TenturaSpacing.dialogMaxWidth` 560 wide; pass `maxWidth` only when the content
+needs another width. `TenturaConfirmDialog` has the same limit.
 
 A sheet opened from a home-tab root passes `useRootNavigator: true`; otherwise
 the compact bottom bar covers its bottom edge. Under a drag handle

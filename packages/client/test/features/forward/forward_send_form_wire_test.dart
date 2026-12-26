@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/forward/ui/widget/forward_recipient_picker.dart';
+import 'package:tentura/features/forward/ui/widget/forward_recipient_row.dart';
 import 'package:tentura/features/forward/ui/widget/forward_send_form.dart';
 import 'package:tentura/features/forward/ui/widget/forward_tag_picker.dart';
 import 'package:tentura/ui/test_ids.dart';
@@ -273,6 +274,46 @@ void main() {
       });
     });
   }
+
+  testWidgets('1440x900: checkboxes come first, the section has its own', (
+    tester,
+  ) async {
+    final wire = _wire();
+    await wire.run(tester, size: kWideForwardSurface, () async {
+      Rect box(String id) => tester.getRect(
+        find.byKey(TestIds.key(TestIds.forwardRecipientCheckbox(id))),
+      );
+      final photo = tester.getRect(
+        find.byKey(TestIds.key(TestIds.forwardRecipientDetails(_anna))),
+      );
+      expect(box(_anna).size, const Size.square(48));
+      expect(photo.left, greaterThanOrEqualTo(box(_anna).right));
+      expect(
+        tester.getSize(find.byKey(ForwardRecipientPicker.listKey)).width,
+        lessThanOrEqualTo(600),
+      );
+      expect(find.byTooltip('Открыть профиль'), findsWidgets);
+
+      final all = find.descendant(
+        of: find.byKey(ForwardRecipientPicker.directSectionKey),
+        matching: find.byType(ForwardRowCheckbox),
+      );
+      expect(tester.getRect(all).left, box(_anna).left);
+      bool? value() => tester.widget<ForwardRowCheckbox>(all).value;
+      expect(value(), isFalse);
+
+      await tester.tap(forwardRow(_anna));
+      await tester.pumpAndSettle();
+      expect(value(), isNull, reason: 'one of several');
+      await tester.tap(all);
+      await tester.pumpAndSettle();
+      expect(value(), isTrue);
+      expect(wire.cubit.state.selectedIds, containsAll([_anna, _boris]));
+      await tester.tap(all);
+      await tester.pumpAndSettle();
+      expect(wire.cubit.state.selectedIds, isEmpty);
+    });
+  });
 
   testWidgets('1440x900: the search keeps its focus while people are picked', (
     tester,

@@ -7716,6 +7716,10 @@
       }
     }
   },
+  "postParticipantInvitedByYou": "invited by you",
+  "@postParticipantInvitedByYou": {
+    "description": "Post participant row note when the viewer invited them."
+  },
   "postParticipantVia": "via {name}",
   "@postParticipantVia": {
     "description": "Post participant row note when the Post reached them through someone.",
@@ -7724,6 +7728,10 @@
         "type": "String"
       }
     }
+  },
+  "postParticipantViaYou": "via you",
+  "@postParticipantViaYou": {
+    "description": "Post participant row note when the viewer forwarded the Post to them."
   },
   "postParticipantsInvite": "Invite",
   "@postParticipantsInvite": {
@@ -10413,6 +10421,15 @@
   "@forwardSectionNewMutualSelectAll": {
     "description": "Select every eligible person in the «New» forward picker section (#894)."
   },
+  "forwardSelectSection": "Select all: {section}",
+  "@forwardSelectSection": {
+    "description": "Spoken name of the checkbox that selects everyone in one section of the forward picker.",
+    "placeholders": {
+      "section": {
+        "type": "String"
+      }
+    }
+  },
   "forwardSectionOfferedHelp": "Already offered help",
   "@forwardSectionOfferedHelp": {
     "description": "Forward picker section, last in the list: people who offered help on this Request, so there is nothing to forward to them."
@@ -10492,9 +10509,13 @@
     "context": "ForwardBeaconScreen",
     "description": "Recipient row: known only through a Request both take part in."
   },
-  "forwardPickerCandidateDetailsTooltip": "Details",
+  "forwardPickerCandidateDetailsTooltip": "Open profile",
   "@forwardPickerCandidateDetailsTooltip": {
     "description": "Tooltip on the ⓘ control that opens forward candidate details (#440 mn5y.5)."
+  },
+  "forwardAvatarHint": "Tap a photo to open the profile",
+  "@forwardAvatarHint": {
+    "description": "One-time hint above the people in the forward picker on a phone."
   },
   "beaconPublishWithoutSendingDiscoverableHint": "People who can see you may find it in the Field. Nobody gets it directly until you send it.",
   "@beaconPublishWithoutSendingDiscoverableHint": {

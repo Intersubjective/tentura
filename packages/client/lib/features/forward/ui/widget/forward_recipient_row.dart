@@ -17,8 +17,9 @@ import '../model/forward_recipient_row_host.dart';
 import 'forward_person_avatar.dart';
 import 'forward_recipient_personal_note_slot.dart';
 
-/// One recipient: avatar, name, at most one caption line, checkbox. The avatar
-/// opens the person card, the rest of the row selects. A control that does not
+/// One recipient: avatar, name, at most one caption line, checkbox. On a wide
+/// window the checkbox comes first ([checkboxFirst]). The avatar opens the
+/// person card, the rest of the row selects. A control that does not
 /// apply is absent and takes no width.
 class ForwardRecipientRow extends StatelessWidget {
   const ForwardRecipientRow({
@@ -32,11 +33,13 @@ class ForwardRecipientRow extends StatelessWidget {
     this.onOpenPersonalNote,
     this.todayUtc,
     this.isPost = false,
+    this.checkboxFirst = false,
     this.peopleTagsEnabled = kPeopleTagsEnabled,
     super.key,
   });
 
   static const double minHeight = 56;
+  static const double _slot = kMinInteractiveDimension;
 
   /// Offers the person menu ("Add to tag…") on other people's rows; off with
   /// the feature gate.
@@ -44,6 +47,10 @@ class ForwardRecipientRow extends StatelessWidget {
 
   /// The forwarded beacon is a Post: its author is the Post's author (#501).
   final bool isPost;
+
+  /// The checkbox before the avatar, in one column with those of the section
+  /// headers; a row without a checkbox keeps its place.
+  final bool checkboxFirst;
 
   final ForwardCandidate candidate;
   final ForwardRecipientRowHost host;
@@ -113,39 +120,52 @@ class ForwardRecipientRow extends StatelessWidget {
         canSelectNew &&
         !isPersonalNoteExpanded;
 
+    final checkbox = !selectable
+        ? null
+        : ForwardRowCheckbox(
+            key: TestIds.key(TestIds.forwardRecipientCheckbox(candidate.id)),
+            identifier: TestIds.forwardRecipientCheckbox(candidate.id),
+            name: profile.shownName,
+            value: isSelected,
+            onTap: onToggle!,
+          );
+    final note = showsNote
+        ? ForwardRecipientPersonalNoteSlot(
+            recipientName: profile.shownName,
+            notePreview: personalNotePreview,
+            onOpenNote: onOpenPersonalNote!,
+          )
+        : null;
+    final avatar = _avatar(context, l10n, profile.shownName);
+
     Widget row = TenturaListRow(
       key: TestIds.key(TestIds.forwardRecipient(candidate.id)),
       minHeight: minHeight,
       verticalPadding: tt.tightGap,
       selected: isSelected,
       onTap: selectable ? onToggle : null,
-      leading: _avatar(context, l10n, profile.shownName),
+      leading: checkboxFirst
+          ? Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                checkbox ?? const SizedBox.square(dimension: _slot),
+                avatar,
+              ],
+            )
+          : avatar,
       title: name,
       subtitle: caption == null
           ? null
           : ForwardRecipientCaptionText(caption, wrap: largeText),
-      trailing: !selectable
+      trailing: checkboxFirst
+          ? note
+          : checkbox == null
           ? null
           : Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (showsNote)
-                  Flexible(
-                    child: ForwardRecipientPersonalNoteSlot(
-                      recipientName: profile.shownName,
-                      notePreview: personalNotePreview,
-                      onOpenNote: onOpenPersonalNote!,
-                    ),
-                  ),
-                _ForwardRowCheckbox(
-                  key: TestIds.key(
-                    TestIds.forwardRecipientCheckbox(candidate.id),
-                  ),
-                  identifier: TestIds.forwardRecipientCheckbox(candidate.id),
-                  name: profile.shownName,
-                  isSelected: isSelected,
-                  onTap: onToggle!,
-                ),
+                if (note != null) Flexible(child: note),
+                checkbox,
               ],
             ),
     );
@@ -193,13 +213,18 @@ class ForwardRecipientRow extends StatelessWidget {
       label: name.isEmpty ? details : '$name: $details',
       excludeSemantics: true,
       onTap: open,
-      child: SizedBox.square(
-        dimension: kMinInteractiveDimension,
-        child: InkWell(
-          key: TestIds.key(TestIds.forwardRecipientDetails(candidate.id)),
-          onTap: open,
-          customBorder: const CircleBorder(),
-          child: Center(child: face),
+      child: Tooltip(
+        message: details,
+        // Hover only: a long press on the row opens the person menu.
+        triggerMode: TooltipTriggerMode.manual,
+        child: SizedBox.square(
+          dimension: _slot,
+          child: InkWell(
+            key: TestIds.key(TestIds.forwardRecipientDetails(candidate.id)),
+            onTap: open,
+            customBorder: const CircleBorder(),
+            child: Center(child: face),
+          ),
         ),
       ),
     );
@@ -244,20 +269,24 @@ class ForwardRecipientCaptionText extends StatelessWidget {
   }
 }
 
-class _ForwardRowCheckbox extends StatelessWidget {
-  const _ForwardRowCheckbox({
-    required this.identifier,
+/// The picker's checkbox: of one person, or of a whole section, which can be
+/// picked in part.
+class ForwardRowCheckbox extends StatelessWidget {
+  const ForwardRowCheckbox({
     required this.name,
-    required this.isSelected,
+    required this.value,
     required this.onTap,
+    this.identifier,
     super.key,
   });
 
-  final String identifier;
+  final String? identifier;
 
-  /// The candidate's name: every row's checkbox used to read just "Select".
+  /// Whom it picks: every row's checkbox used to read just "Select".
   final String name;
-  final bool isSelected;
+
+  /// Null when only some of the section are picked.
+  final bool? value;
   final VoidCallback onTap;
 
   @override
@@ -269,14 +298,16 @@ class _ForwardRowCheckbox extends StatelessWidget {
     // Android TalkBack speaks; web and iOS read the checkbox state alone.
     // A profile with no name falls back to the action word, so the box is
     // never announced as a bare "checkbox".
-    final actionWord = isSelected
+    final isSelected = value ?? true;
+    final actionWord = value ?? false
         ? l10n.forwardCandidateRemove
         : l10n.forwardCandidateSelect;
     return Semantics(
       container: true,
       identifier: identifier,
       label: name.isNotEmpty ? name : actionWord,
-      checked: isSelected,
+      checked: value ?? false,
+      mixed: value == null,
       enabled: true,
       onTapHint: actionWord,
       child: InkWell(
@@ -300,7 +331,11 @@ class _ForwardRowCheckbox extends StatelessWidget {
                 ),
               ),
               child: isSelected
-                  ? Icon(Icons.check, size: 14, color: tt.surface)
+                  ? Icon(
+                      value == null ? Icons.remove : Icons.check,
+                      size: 14,
+                      color: tt.surface,
+                    )
                   : null,
             ),
           ),

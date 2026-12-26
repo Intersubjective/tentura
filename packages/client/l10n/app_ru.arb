@@ -6098,6 +6098,7 @@
       }
     }
   },
+  "postParticipantInvitedByYou": "приглашён(а) вами",
   "postParticipantVia": "переслано: {name}",
   "@postParticipantVia": {
     "placeholders": {
@@ -6106,6 +6107,7 @@
       }
     }
   },
+  "postParticipantViaYou": "переслали вы",
   "postParticipantsInvite": "Позвать",
   "postParticipantsInviteSemantics": "Позвать кого-нибудь в этот пост",
   "postParticipantsForwardsGraph": "Как пост дошёл до людей",
@@ -6856,6 +6858,7 @@
   "forwardSectionNewMutual": "Новые",
   "forwardSectionNewMutualHint": "Взаимное доверие за неделю",
   "forwardSectionNewMutualSelectAll": "Выбрать все",
+  "forwardSelectSection": "Выбрать всех: {section}",
   "forwardSectionOfferedHelp": "Уже предложили помощь",
   "forwardSectionThroughConnections": "Через ваши связи",
   "forwardSectionWiderNetwork": "Широкая сеть",
@@ -6874,7 +6877,8 @@
     "context": "ForwardBeaconScreen",
     "description": "Recipient row: known only through a Request both take part in."
   },
-  "forwardPickerCandidateDetailsTooltip": "Подробнее",
+  "forwardPickerCandidateDetailsTooltip": "Открыть профиль",
+  "forwardAvatarHint": "Нажмите на фото, чтобы открыть профиль",
   "beaconPublishWithoutSendingDiscoverableHint": "Его могут найти в «Поле» те, кто видит вас. Напрямую его никто не получит, пока вы его не отправите.",
   "beaconPublishWithoutSendingHiddenHint": "Не виден в «Поле»: его увидят только те, кому его отправят или перешлют.",
   "beaconRoutingBannerDiscoverable": "Выберите, кому отправить этот запрос. Те, кто видит вас, также могут найти его в «Поле».",
