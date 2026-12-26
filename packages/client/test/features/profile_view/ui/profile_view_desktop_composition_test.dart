@@ -128,7 +128,10 @@ void main() {
         await tester.scrollUntilVisible(
           _network,
           50,
-          scrollable: find.byType(Scrollable).first,
+          scrollable: inside(
+            find.byType(CustomScrollView),
+            find.byType(Scrollable),
+          ).first,
         );
         expect(
           tester.getTopLeft(workingTogether).dy,

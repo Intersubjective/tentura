@@ -722,7 +722,7 @@ void main() {
           );
 
           expect(find.text(longTag.name), findsOneWidget);
-          expect(find.text('Видите только вы'), findsOneWidget);
+          expect(find.text('Только для вас'), findsOneWidget);
           expect(tester.takeException(), isNull);
         },
       );

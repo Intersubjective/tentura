@@ -36,6 +36,7 @@ import 'package:tentura/ui/bloc/presence_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/widget/shell_banner_slot.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura_root/domain/enums.dart';
 
@@ -752,14 +753,12 @@ Future<void> _withPeople(
           ],
           child: const FriendsScreen(),
         );
-        // Home's frame: the banner over the page, a rail beside it from 600 px
+        // Home's frame: the banner for the page, a rail beside it from 600 px
         // and the bottom bar under it on a phone.
         Widget home(Widget page) {
-          final content = Column(
-            children: [
-              assistantOnboardingBanner(hidden: false),
-              Expanded(child: page),
-            ],
+          final content = ShellBannerScope(
+            banner: (_) => assistantOnboardingBanner(hidden: false),
+            child: page,
           );
           if (size.width >= 600) {
             return Row(

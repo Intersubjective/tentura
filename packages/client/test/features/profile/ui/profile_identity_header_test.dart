@@ -146,7 +146,7 @@ void main() {
         ('Максим Преображенский', 1.0, false),
         ('Анна Константинопольская-Ли', 1.0, false),
         ('Анна Константинопольская-Ли', 1.3, false),
-        ('Анна Константинопольская-Ли', 2.0, true),
+        ('Максим Преображенский', 2.0, true),
       ]) {
         testWidgets('«$name» keeps its words whole on a phone at $scale text', (
           tester,

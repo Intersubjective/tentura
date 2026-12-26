@@ -26,14 +26,17 @@ void main() {
   bool selected(WidgetTester tester, String title) =>
       tester.widget<TenturaMenuTile>(row(title)).selected;
 
-  void useDesktop(WidgetTester tester) =>
-      tester.view.physicalSize = const Size(1440, 900);
+  // The view feeds MediaQuery, the surface size feeds layout.
+  Future<void> useDesktop(WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1440, 900);
+    await tester.binding.setSurfaceSize(const Size(1440, 900));
+  }
 
   accessWidgetTest('a wide window opens each page beside the list', (
     tester,
     app,
   ) async {
-    useDesktop(tester);
+    await useDesktop(tester);
     await app.start(path: kPathSettings, locale: locale);
     await settleAccessScreen(tester);
 
@@ -67,7 +70,7 @@ void main() {
     tester,
     app,
   ) async {
-    useDesktop(tester);
+    await useDesktop(tester);
     await app.start(path: kPathRoutingMute, locale: locale);
     await settleAccessScreen(tester);
 

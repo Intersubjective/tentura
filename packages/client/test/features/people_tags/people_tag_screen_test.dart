@@ -30,6 +30,7 @@ import '../../support/person_list_row_expectations.dart';
 import '../../support/phone_surface.dart';
 import '../../support/test_realtime_sync.dart';
 import '../../support/typography_expectations.dart';
+import '../../support/settings_list_fakes.dart';
 
 const _tag = PersonTag(
   id: 'Ta',
@@ -183,6 +184,7 @@ void main() {
     for (var i = 0; i < 20; i++) {
       await Future<void>.delayed(Duration.zero);
     }
+    registerSettingsListFakes();
     GetIt.I
       ..registerSingleton<ConstellationFieldStoreCase>(fieldStore)
       ..registerSingleton<PeopleTagsRepositoryPort>(repository)

@@ -50,16 +50,23 @@ class _SettingsValueTileState<T extends Object>
   }
 
   @override
-  Widget build(BuildContext context) => TenturaMenuTile(
-    icon: widget.icon,
-    title: widget.title,
-    trailing: Text(
-      key: _valueKey,
-      widget.choices[widget.selected] ?? '',
-      style: TenturaText.bodyMedium(context.tt.textMuted),
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => TenturaMenuTile(
+      icon: widget.icon,
+      title: widget.title,
+      // A long value or large text wraps and leaves half the row to the title.
+      trailing: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: constraints.maxWidth / 2),
+        child: Text(
+          key: _valueKey,
+          widget.choices[widget.selected] ?? '',
+          textAlign: TextAlign.end,
+          style: TenturaText.bodyMedium(context.tt.textMuted),
+        ),
+      ),
+      keepChevron: true,
+      onTap: () => unawaited(_choose()),
     ),
-    keepChevron: true,
-    onTap: () => unawaited(_choose()),
   );
 }
 

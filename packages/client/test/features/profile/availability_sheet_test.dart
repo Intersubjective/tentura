@@ -509,12 +509,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         tester.getSemantics(
-          find.descendant(
-            of: find.byKey(const Key('availability_preset_tomorrow')),
-            matching: find.byType(OutlinedButton),
-          ),
+          find.byKey(const Key('availability_preset_tomorrow')),
         ),
-        isSemantics(isSelected: true),
+        isSemantics(isSelected: true, isButton: true),
       );
       await tester.tap(
         find.text(lookupL10n(const Locale('en')).buttonCancel),

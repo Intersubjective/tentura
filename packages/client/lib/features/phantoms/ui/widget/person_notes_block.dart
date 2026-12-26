@@ -47,25 +47,7 @@ class _NoteSections extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (sections == null && state.busy)
-            // The room the note takes, so the page below does not move.
-            const Stack(
-              alignment: Alignment.center,
-              children: [
-                Visibility(
-                  visible: false,
-                  maintainSize: true,
-                  maintainAnimation: true,
-                  maintainState: true,
-                  child: _NoteEditor(
-                    section: (body: '', mergedFrom: null),
-                    busy: true,
-                    deferEmptyDraft: false,
-                  ),
-                ),
-                TenturaCircularProgress(),
-              ],
-            ),
+          if (sections == null && state.busy) const _NoteLoading(),
           if (sections != null)
             for (final section in sections)
               _NoteEditor(
@@ -88,6 +70,53 @@ class _NoteSections extends StatelessWidget {
     );
   }
 }
+
+/// The room of an empty [_NoteEditor], so the page below does not move when the
+/// note arrives.
+class _NoteLoading extends StatelessWidget {
+  const _NoteLoading();
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    alignment: Alignment.center,
+    children: [
+      Visibility(
+        visible: false,
+        maintainSize: true,
+        maintainAnimation: true,
+        maintainState: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            InputDecorator(
+              decoration: _noteDecoration(L10n.of(context)!),
+              child: Text(
+                '\n',
+                style: Theme.of(context).textTheme.bodyLarge,
+              ),
+            ),
+            TenturaTextAction(
+              label: L10n.of(context)!.buttonSave,
+              onPressed: null,
+            ),
+          ],
+        ),
+      ),
+      const TenturaCircularProgress(),
+    ],
+  );
+}
+
+InputDecoration _noteDecoration(L10n l10n, {bool tooLong = false}) =>
+    InputDecoration(
+      isDense: true,
+      labelText: l10n.personNoteLabel,
+      hintText: l10n.personNoteAddHint,
+      floatingLabelBehavior: FloatingLabelBehavior.always,
+      errorText: tooLong ? l10n.personNoteTooLong : null,
+      errorMaxLines: 3,
+    );
 
 class _NoteEditor extends StatefulWidget {
   const _NoteEditor({
@@ -188,14 +217,7 @@ class _NoteEditorState extends State<_NoteEditor> {
                 required isFocused,
                 required maxLength,
               }) => null,
-          decoration: InputDecoration(
-            isDense: true,
-            labelText: l10n.personNoteLabel,
-            hintText: l10n.personNoteAddHint,
-            floatingLabelBehavior: FloatingLabelBehavior.always,
-            errorText: tooLong ? l10n.personNoteTooLong : null,
-            errorMaxLines: 3,
-          ),
+          decoration: _noteDecoration(l10n, tooLong: tooLong),
           onChanged: (_) {
             setState(() {});
             _revealWithKeyboard();

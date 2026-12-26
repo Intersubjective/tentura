@@ -276,21 +276,23 @@ class _PresetButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final tt = context.tt;
     final scheme = Theme.of(context).colorScheme;
-    return Semantics(
-      selected: selected,
-      child: OutlinedButton(
-        onPressed: onPressed,
-        style: OutlinedButton.styleFrom(
-          minimumSize: Size(0, tt.buttonHeight),
-          padding: EdgeInsets.symmetric(
-            horizontal: tt.screenHPadding,
-            vertical: tt.rowGap,
+    return MergeSemantics(
+      child: Semantics(
+        selected: selected,
+        child: OutlinedButton(
+          onPressed: onPressed,
+          style: OutlinedButton.styleFrom(
+            minimumSize: Size(0, tt.buttonHeight),
+            padding: EdgeInsets.symmetric(
+              horizontal: tt.screenHPadding,
+              vertical: tt.rowGap,
+            ),
+            backgroundColor: selected ? scheme.secondaryContainer : null,
+            foregroundColor: selected ? scheme.onSecondaryContainer : null,
+            side: selected ? BorderSide.none : null,
           ),
-          backgroundColor: selected ? scheme.secondaryContainer : null,
-          foregroundColor: selected ? scheme.onSecondaryContainer : null,
-          side: selected ? BorderSide.none : null,
+          child: Text(label),
         ),
-        child: Text(label),
       ),
     );
   }

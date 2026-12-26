@@ -1,3 +1,5 @@
+import 'dart:ui' show DisplayFeature, DisplayFeatureState, DisplayFeatureType;
+
 import 'package:flutter/material.dart';
 
 import '../tentura_tokens.dart';
@@ -52,12 +54,21 @@ class _TenturaMenuAnchorState extends State<TenturaMenuAnchor> {
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
+    final gap = context.tt.iconTextGap;
+    final Size(:width, :height) = media.size;
     return MediaQuery(
-      // The menu layout keeps clear of the view padding only.
+      // The menu has no margin of its own and its overlay takes the view
+      // padding from the page, but its layout does keep off display features.
       data: media.copyWith(
-        padding:
-            media.padding +
-            EdgeInsets.symmetric(horizontal: context.tt.iconTextGap),
+        displayFeatures: [
+          ...media.displayFeatures,
+          for (final left in [0.0, width - gap])
+            DisplayFeature(
+              bounds: Rect.fromLTWH(left, 0, gap, height),
+              type: DisplayFeatureType.cutout,
+              state: DisplayFeatureState.unknown,
+            ),
+        ],
       ),
       child: MenuAnchor(
         controller: _controller,

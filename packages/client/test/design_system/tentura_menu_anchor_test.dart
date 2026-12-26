@@ -8,8 +8,10 @@ void main() {
     testWidgets('a wide menu keeps off the screen edges from $alignment', (
       tester,
     ) async {
-      await tester.binding.setSurfaceSize(const Size(375, 667));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
+      tester.view
+        ..physicalSize = const Size(375, 667)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
       await tester.pumpWidget(
         MaterialApp(
           theme: TenturaTheme.light(),

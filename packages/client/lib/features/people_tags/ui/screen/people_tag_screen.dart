@@ -207,16 +207,28 @@ class _PeopleTagScreenState extends State<PeopleTagScreen> {
                     : ListView(
                         padding: EdgeInsets.all(tt.screenHPadding),
                         children: [
-                          Row(
+                          Wrap(
+                            alignment: WrapAlignment.spaceBetween,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            runSpacing: tt.rowGap,
                             children: [
-                              TagGlyph(glyph: tag.glyph, colorIndex: tag.color),
-                              SizedBox(width: tt.rowGap),
-                              Text(
-                                '${people.length + phantoms.length}',
-                                key: const Key('people-tag-count'),
-                                style: Theme.of(context).textTheme.titleMedium,
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  TagGlyph(
+                                    glyph: tag.glyph,
+                                    colorIndex: tag.color,
+                                  ),
+                                  SizedBox(width: tt.rowGap),
+                                  Text(
+                                    '${people.length + phantoms.length}',
+                                    key: const Key('people-tag-count'),
+                                    style: Theme.of(
+                                      context,
+                                    ).textTheme.titleMedium,
+                                  ),
+                                ],
                               ),
-                              const Spacer(),
                               FilledButton.tonal(
                                 key: const Key('people-tag-add-people'),
                                 onPressed: _addPeople,

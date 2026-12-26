@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:tentura/ui/widget/shell_banner_slot.dart';
+
 const onboardingTitleEn = 'Bring your network to Tentura';
 const onboardingPromptEn =
     "Help me bring people into Tentura for something we're already doing. "
@@ -15,6 +17,26 @@ const onboardingPromptRu =
 
 // Only the approved English title and prompt text are exact copy contracts.
 // Find other controls by their user-facing meaning, not their widget class.
+/// Home shows the offer after the empty state's main action, which on a phone
+/// is below the fold.
+Future<void> scrollToHomeOffer(WidgetTester tester, String title) async {
+  final offer = find.text(title, findRichText: true);
+  // The slot appears once the first load has settled that Home is empty.
+  final slot = find.byType(ShellBannerSlot, skipOffstage: false);
+  for (var i = 0; i < 100 && slot.evaluate().isEmpty; i++) {
+    const step = Duration(milliseconds: 20);
+    await tester.pump(step);
+    await tester.runAsync(() => Future<void>.delayed(step));
+  }
+  expect(slot, findsOneWidget, reason: 'Home is empty');
+  final page = find.byWidgetPredicate(
+    (widget) =>
+        widget is Scrollable && widget.axisDirection == AxisDirection.down,
+  );
+  await tester.scrollUntilVisible(offer, 100, scrollable: page.first);
+  await tester.pump(const Duration(milliseconds: 300));
+}
+
 Finder onboardingResume({bool ru = false}) => _localizedControl(
   ru
       ? r'^(?:(?:продолжить|вернуться к).*(?:настрой|ассистент)|.{0,30}(?:сеть|людей|круг|связи).{0,15}тентур.{0,4})$'
