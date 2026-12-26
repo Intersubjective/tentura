@@ -25,6 +25,7 @@ import 'package:tentura/ui/widget/show_anchored_popup_menu.dart';
 
 import '../bloc/beacon_create_cubit.dart';
 import '../dialog/beacon_send_confirmation_dialog.dart';
+import '../widget/composer_columns.dart';
 import '../widget/info_tab.dart';
 import '../widget/post_bud_invite_step.dart';
 import '../widget/recipients_tab.dart';
@@ -649,174 +650,182 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
             listener: (context, state) => _updateUnsavedLeaveGuard(),
           ),
         ],
-        child: Scaffold(
-          appBar: TenturaTopBar.of(
-            context,
-            leading: isRecipients
-                ? IconButton(
-                    icon: const Icon(Icons.arrow_back),
-                    tooltip: MaterialLocalizations.of(
-                      context,
-                    ).backButtonTooltip,
-                    onPressed: () => setState(() => _step = _formStep),
-                  )
-                : AutoLeadingWithFallback(
-                    fallbackPath: kPathMyWork,
-                    onPressed: () => unawaited(_leaveForm(askAboutDraft: true)),
+        child: ComposerColumns(
+          twoColumns: !isRecipients,
+          builder: (context, {required split}) => Scaffold(
+            appBar: TenturaTopBar.of(
+              context,
+              leading: isRecipients
+                  ? IconButton(
+                      icon: const Icon(Icons.arrow_back),
+                      tooltip: MaterialLocalizations.of(
+                        context,
+                      ).backButtonTooltip,
+                      onPressed: () => setState(() => _step = _formStep),
+                    )
+                  : AutoLeadingWithFallback(
+                      fallbackPath: kPathMyWork,
+                      onPressed: () =>
+                          unawaited(_leaveForm(askAboutDraft: true)),
+                    ),
+              trailingIsIcon: false,
+              title:
+                  BlocSelector<
+                    BeaconCreateCubit,
+                    BeaconCreateState,
+                    ({bool isDraft, bool isEdit, bool isLive, bool isBud})
+                  >(
+                    bloc: _beaconCreateCubit,
+                    selector: (s) => (
+                      isDraft: s.draftId != null,
+                      isEdit: s.isEditMode,
+                      isLive: s.isLive,
+                      isBud: s.isPostBud,
+                    ),
+                    // The title names the step, and a fresh request keeps
+                    // "Create new request" after autosave quietly made a draft —
+                    // it used to flip to "Edit draft" mid-typing (UI review).
+                    builder: (context, mode) => Text(
+                      mode.isBud
+                          ? (isRecipients
+                                ? l10n.postBudInviteTitle
+                                : l10n.postBudAction)
+                          : isRecipients
+                          ? l10n.beaconRecipients
+                          : mode.isEdit
+                          ? l10n.editBeaconTitle
+                          : mode.isLive
+                          ? l10n.liveRequestTitle
+                          : mode.isDraft && widget.draftId.isNotEmpty
+                          ? l10n.editDraftTitle
+                          : l10n.createNewBeacon,
+                    ),
                   ),
-            trailingIsIcon: false,
-            title:
-                BlocSelector<
-                  BeaconCreateCubit,
-                  BeaconCreateState,
-                  ({bool isDraft, bool isEdit, bool isLive, bool isBud})
-                >(
-                  bloc: _beaconCreateCubit,
-                  selector: (s) => (
-                    isDraft: s.draftId != null,
-                    isEdit: s.isEditMode,
-                    isLive: s.isLive,
-                    isBud: s.isPostBud,
+              actions: [
+                // The info step has one exit, «←» (#428); «✕» only on the
+                // recipients step, where «←» goes back a step (#265).
+                if (isRecipients)
+                  IconButton(
+                    icon: Icon(Icons.close, semanticLabel: l10n.buttonClose),
+                    tooltip: l10n.buttonClose,
+                    onPressed: () => unawaited(_leaveForm()),
                   ),
-                  // The title names the step, and a fresh request keeps
-                  // "Create new request" after autosave quietly made a draft —
-                  // it used to flip to "Edit draft" mid-typing (UI review).
-                  builder: (context, mode) => Text(
-                    mode.isBud
-                        ? (isRecipients
-                              ? l10n.postBudInviteTitle
-                              : l10n.postBudAction)
-                        : isRecipients
-                        ? l10n.beaconRecipients
-                        : mode.isEdit
-                        ? l10n.editBeaconTitle
-                        : mode.isLive
-                        ? l10n.liveRequestTitle
-                        : mode.isDraft && widget.draftId.isNotEmpty
-                        ? l10n.editDraftTitle
-                        : l10n.createNewBeacon,
-                  ),
-                ),
-            actions: [
-              // The info step has one exit, «←» (#428); «✕» only on the
-              // recipients step, where «←» goes back a step (#265).
-              if (isRecipients)
-                IconButton(
-                  icon: Icon(Icons.close, semanticLabel: l10n.buttonClose),
-                  tooltip: l10n.buttonClose,
-                  onPressed: () => unawaited(_leaveForm()),
-                ),
-              if (!isRecipients)
-                BlocBuilder<BeaconCreateCubit, BeaconCreateState>(
-                  bloc: _beaconCreateCubit,
-                  buildWhen: (p, c) =>
-                      p.isEditMode != c.isEditMode ||
-                      p.isLive != c.isLive ||
-                      p.isLoading != c.isLoading ||
-                      p.draftId != c.draftId ||
-                      p.isPostBud != c.isPostBud,
-                  builder: (context, state) {
-                    if (state.isEditMode || state.isLive || state.isPostBud) {
-                      return const SizedBox.shrink();
-                    }
-                    return TenturaTextAction(
-                      label: l10n.beaconCreateDraftAction,
-                      tone: TenturaTone.neutral,
-                      onPressed: state.isLoading
-                          ? null
-                          : () => unawaited(
-                              _openDraftMenu(
-                                context,
-                                l10n,
-                                hasDraft: state.draftId != null,
+                if (!isRecipients)
+                  BlocBuilder<BeaconCreateCubit, BeaconCreateState>(
+                    bloc: _beaconCreateCubit,
+                    buildWhen: (p, c) =>
+                        p.isEditMode != c.isEditMode ||
+                        p.isLive != c.isLive ||
+                        p.isLoading != c.isLoading ||
+                        p.draftId != c.draftId ||
+                        p.isPostBud != c.isPostBud,
+                    builder: (context, state) {
+                      if (state.isEditMode || state.isLive || state.isPostBud) {
+                        return const SizedBox.shrink();
+                      }
+                      return TenturaTextAction(
+                        label: l10n.beaconCreateDraftAction,
+                        tone: TenturaTone.neutral,
+                        onPressed: state.isLoading
+                            ? null
+                            : () => unawaited(
+                                _openDraftMenu(
+                                  context,
+                                  l10n,
+                                  hasDraft: state.draftId != null,
+                                ),
                               ),
-                            ),
-                    );
-                  },
-                ),
-            ],
-            progress: BlocSelector<BeaconCreateCubit, BeaconCreateState, bool>(
-              key: const Key('BeaconCreate.LoadIndicator'),
-              bloc: _beaconCreateCubit,
-              selector: (state) => state.isLoading,
-              builder: TenturaTopBar.loadingBar,
-            ),
-          ),
-          bottomNavigationBar: _bottomBar(
-            context,
-            l10n,
-            tt,
-            contextName,
-            compactVertical: shortViewport && isRecipients,
-          ),
-          body: SafeArea(
-            child: TenturaContentColumn(
-              child: BlocListener<BeaconCreateCubit, BeaconCreateState>(
-                bloc: _beaconCreateCubit,
-                listenWhen: (p, c) =>
-                    p.publishBlocker != c.publishBlocker ||
-                    p.draftId != c.draftId,
-                listener: (context, state) {
-                  if (!mounted) return;
-                  if (_step != _recipientsStep) return;
-                  if (state.isEditMode || state.isPostBud) return;
-                  if (state.publishBlocker != null) return;
-                  if (state.draftId != null) return;
-                  if (_recipientsDraftEnsuring) return;
-                  unawaited(_prepareRecipientsTab());
-                },
-                child: BlocBuilder<BeaconCreateCubit, BeaconCreateState>(
-                  bloc: _beaconCreateCubit,
-                  buildWhen: (p, c) =>
-                      p.status != c.status ||
-                      p.draftId != c.draftId ||
-                      p.isEditMode != c.isEditMode ||
-                      p.isPostBud != c.isPostBud,
-                  builder: (context, state) {
-                    if (state.isEditMode && _step != _formStep) {
-                      WidgetsBinding.instance.addPostFrameCallback((_) {
-                        if (mounted && _step != _formStep) {
-                          setState(() => _step = _formStep);
-                        }
-                      });
-                    }
-                    if ((widget.draftId.isNotEmpty && state.draftId == null ||
-                            widget.editId.isNotEmpty && state.editId == null ||
-                            widget.forkSourceId.isNotEmpty &&
-                                state.forkSourceTitle.isEmpty) &&
-                        state.isLoading) {
-                      return const Center(
-                        child: TenturaCircularProgress(adaptive: true),
                       );
-                    }
-                    return Form(
-                      key: _formKey,
-                      child: Padding(
-                        // The recipient steps inset their own rows; only the
-                        // form takes the screen's side padding here.
-                        padding: EdgeInsets.only(top: tt.rowGap),
-                        child:
-                            BlocSelector<
-                              BeaconCreateCubit,
-                              BeaconCreateState,
-                              bool
-                            >(
-                              key: const Key('BeaconCreate.FormBody'),
-                              bloc: _beaconCreateCubit,
-                              selector: (state) => state.isLoading,
-                              builder: (context, isLoading) => AbsorbPointer(
-                                absorbing: isLoading,
-                                child: IndexedStack(
-                                  index: state.isEditMode ? _formStep : _step,
-                                  children: [
-                                    Padding(
-                                      padding: EdgeInsets.symmetric(
-                                        horizontal: tt.screenHPadding,
-                                      ),
-                                      child: InfoTab(
+                    },
+                  ),
+              ],
+              progress:
+                  BlocSelector<BeaconCreateCubit, BeaconCreateState, bool>(
+                    key: const Key('BeaconCreate.LoadIndicator'),
+                    bloc: _beaconCreateCubit,
+                    selector: (state) => state.isLoading,
+                    builder: TenturaTopBar.loadingBar,
+                  ),
+            ),
+            bottomNavigationBar: split
+                ? null
+                : _bottomBar(
+                    context,
+                    l10n,
+                    tt,
+                    contextName,
+                    compactVertical: shortViewport && isRecipients,
+                  ),
+            body: SafeArea(
+              child: TenturaContentColumn(
+                child: BlocListener<BeaconCreateCubit, BeaconCreateState>(
+                  bloc: _beaconCreateCubit,
+                  listenWhen: (p, c) =>
+                      p.publishBlocker != c.publishBlocker ||
+                      p.draftId != c.draftId,
+                  listener: (context, state) {
+                    if (!mounted) return;
+                    if (_step != _recipientsStep) return;
+                    if (state.isEditMode || state.isPostBud) return;
+                    if (state.publishBlocker != null) return;
+                    if (state.draftId != null) return;
+                    if (_recipientsDraftEnsuring) return;
+                    unawaited(_prepareRecipientsTab());
+                  },
+                  child: BlocBuilder<BeaconCreateCubit, BeaconCreateState>(
+                    bloc: _beaconCreateCubit,
+                    buildWhen: (p, c) =>
+                        p.status != c.status ||
+                        p.draftId != c.draftId ||
+                        p.isEditMode != c.isEditMode ||
+                        p.isPostBud != c.isPostBud,
+                    builder: (context, state) {
+                      if (state.isEditMode && _step != _formStep) {
+                        WidgetsBinding.instance.addPostFrameCallback((_) {
+                          if (mounted && _step != _formStep) {
+                            setState(() => _step = _formStep);
+                          }
+                        });
+                      }
+                      if ((widget.draftId.isNotEmpty && state.draftId == null ||
+                              widget.editId.isNotEmpty &&
+                                  state.editId == null ||
+                              widget.forkSourceId.isNotEmpty &&
+                                  state.forkSourceTitle.isEmpty) &&
+                          state.isLoading) {
+                        return const Center(
+                          child: TenturaCircularProgress(adaptive: true),
+                        );
+                      }
+                      return Form(
+                        key: _formKey,
+                        child: Padding(
+                          // Both steps inset their own rows.
+                          padding: EdgeInsets.only(
+                            top: isRecipients ? tt.rowGap : 0,
+                          ),
+                          child:
+                              BlocSelector<
+                                BeaconCreateCubit,
+                                BeaconCreateState,
+                                bool
+                              >(
+                                key: const Key('BeaconCreate.FormBody'),
+                                bloc: _beaconCreateCubit,
+                                selector: (state) => state.isLoading,
+                                builder: (context, isLoading) => AbsorbPointer(
+                                  absorbing: isLoading,
+                                  child: IndexedStack(
+                                    index: state.isEditMode ? _formStep : _step,
+                                    children: [
+                                      InfoTab(
                                         key: const ValueKey(
                                           'BeaconCreate.InfoTab',
                                         ),
+                                        split: split,
+                                        actions: split
+                                            ? _stepActions(l10n, contextName)
+                                            : null,
                                         openImagesInitially:
                                             widget.initialTab ==
                                             kBeaconCreateTabImage,
@@ -834,18 +843,18 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
                                               onPublished: widget.onPublished,
                                             ),
                                       ),
-                                    ),
-                                    if (state.postBud case final bud?)
-                                      _buildBudInviteStep(bud)
-                                    else
-                                      _buildRecipientsTab(state, contextName),
-                                  ],
+                                      if (state.postBud case final bud?)
+                                        _buildBudInviteStep(bud)
+                                      else
+                                        _buildRecipientsTab(state, contextName),
+                                    ],
+                                  ),
                                 ),
                               ),
-                            ),
-                      ),
-                    );
-                  },
+                        ),
+                      );
+                    },
+                  ),
                 ),
               ),
             ),
@@ -881,196 +890,11 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
                 tt.screenHPadding,
                 tt.rowGap,
               ),
-              child: BlocBuilder<BeaconCreateCubit, BeaconCreateState>(
-                bloc: _beaconCreateCubit,
-                builder: (context, state) {
-                  if (state.isEditMode) {
-                    final canSave = state.editSaveBlocker == null;
-                    return SizedBox(
-                      width: double.infinity,
-                      child: FilledButton(
-                        key: const Key('BeaconEdit.SaveChangesButton'),
-                        onPressed: state.isLoading || !canSave
-                            ? null
-                            : () async {
-                                await _beaconCreateCubit.saveEdit(
-                                  context: contextName,
-                                );
-                              },
-                        child: _BusyLabel(
-                          isSaving: state.isLoading,
-                          label: l10n.buttonSaveChanges,
-                        ),
-                      ),
-                    );
-                  }
-
-                  if (state.postBud case final bud?) {
-                    return _budBottomBar(state, bud, l10n, tt);
-                  }
-
-                  if (_step == _recipientsStep) {
-                    return Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (!compactVertical) ...[
-                          const TenturaHairlineDivider(subtle: true),
-                          SizedBox(height: tt.rowGap),
-                        ],
-                        Row(
-                          children: [
-                            // Forwarding (the composer above) is this step's
-                            // primary action; publishing without sending is
-                            // the quiet escape hatch, not a second big CTA.
-                            if (!state.isLive)
-                              Expanded(
-                                child: TextButton(
-                                  key: TestIds.key(TestIds.requestMakeLive),
-                                  onPressed:
-                                      state.isLoading || !state.canTryToPublish
-                                      ? null
-                                      : () => unawaited(_makeLive()),
-                                  child: _BusyLabel(
-                                    isSaving: state.isLoading,
-                                    label: l10n.beaconMakeLiveWithoutSending,
-                                  ),
-                                ),
-                              ),
-                            if (state.isLive)
-                              Expanded(
-                                child: FilledButton(
-                                  key: const Key(
-                                    'BeaconCreate.SaveChangesButton',
-                                  ),
-                                  onPressed: state.isLoading
-                                      ? null
-                                      : () async {
-                                          await _beaconCreateCubit.saveEdit(
-                                            context: contextName,
-                                            navigateBack: false,
-                                          );
-                                        },
-                                  child: _BusyLabel(
-                                    isSaving: state.isLoading,
-                                    label: l10n.buttonSaveChanges,
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                        // The action publishes the Request (#440): say who
-                        // can see it without being sent it.
-                        if (!state.isLive && !compactVertical) ...[
-                          SizedBox(height: tt.tightGap),
-                          Text(
-                            state.isDiscoverable
-                                ? l10n.beaconPublishWithoutSendingDiscoverableHint
-                                // Members of the parent Request can read a
-                                // child Request without being sent it.
-                                : state.isChildMode && !state.isPostBud
-                                ? l10n.beaconPublishWithoutSendingHiddenChildHint
-                                : l10n.beaconPublishWithoutSendingHiddenHint,
-                            key: BeaconCreateScreen.publishHintKey,
-                            textAlign: TextAlign.center,
-                            style: TenturaText.bodySmall(tt.textMuted),
-                          ),
-                        ],
-                      ],
-                    );
-                  }
-
-                  final valid = state.publishBlocker == null;
-                  return Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const TenturaHairlineDivider(subtle: true),
-                      SizedBox(height: tt.rowGap),
-                      if (state.isLive)
-                        SizedBox(
-                          height: tt.buttonHeight,
-                          width: double.infinity,
-                          child: FilledButton(
-                            key: const Key('BeaconCreate.SaveChangesButton'),
-                            onPressed: state.isLoading
-                                ? null
-                                : () async {
-                                    await _beaconCreateCubit.saveEdit(
-                                      context: contextName,
-                                      navigateBack: false,
-                                    );
-                                  },
-                            child: _BusyLabel(
-                              isSaving: state.isLoading,
-                              label: l10n.buttonSaveChanges,
-                            ),
-                          ),
-                        )
-                      else
-                        // Not-ready still answers a tap with validation, so it
-                        // stays enabled but wears the neutral disabled colours
-                        // instead of a 40 % washed-out brand (UI review #197).
-                        SizedBox(
-                          width: double.infinity,
-                          child: FilledButton(
-                            key: TestIds.key(TestIds.requestRecipientsTab),
-                            style: valid
-                                ? null
-                                : FilledButton.styleFrom(
-                                    backgroundColor: Theme.of(
-                                      context,
-                                    ).colorScheme.surfaceContainerHighest,
-                                    foregroundColor: Theme.of(
-                                      context,
-                                    ).colorScheme.onSurfaceVariant,
-                                  ),
-                            onPressed: state.isLoading
-                                ? null
-                                : () => unawaited(_onNext()),
-                            child: Text(l10n.beaconCreateNextRecipients),
-                          ),
-                        ),
-                      if (!state.isLive) ...[
-                        SizedBox(height: tt.tightGap),
-                        // The dimmed button still answers a tap with
-                        // validation; this says what it waits for first.
-                        if (state.publishBlocker != null)
-                          Text(
-                            switch (state.publishBlocker!) {
-                              BeaconPublishBlocker.title =>
-                                l10n.beaconCreateNextNeedsTitle,
-                              BeaconPublishBlocker.description =>
-                                l10n.beaconCreateNextNeedsDescription,
-                            },
-                            textAlign: TextAlign.center,
-                            style: TenturaText.bodySmall(tt.textMuted),
-                          )
-                        else if (state.isAutosaving)
-                          Text(
-                            l10n.beaconCreateAutosaving,
-                            style: TenturaText.bodySmall(tt.textFaint),
-                          )
-                        else if (state.lastAutosavedAt != null)
-                          Text(
-                            l10n.beaconCreateAutosavedJustNow,
-                            style: TenturaText.bodySmall(tt.textFaint),
-                          ),
-                      ],
-                      if (state.isLive) ...[
-                        SizedBox(height: tt.rowGap),
-                        SizedBox(
-                          width: double.infinity,
-                          child: OutlinedButton(
-                            key: TestIds.key(TestIds.requestRecipientsTab),
-                            onPressed: () => unawaited(_openRecipientsStep()),
-                            child: Text(l10n.beaconCreateNextRecipients),
-                          ),
-                        ),
-                      ],
-                    ],
-                  );
-                },
+              child: _stepActions(
+                l10n,
+                contextName,
+                divider: !compactVertical,
+                compactVertical: compactVertical,
               ),
             ),
           ),
@@ -1079,24 +903,225 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
     );
   }
 
+  /// The step's buttons and what they say under them: in the bottom bar, or
+  /// under the settings when those stand beside the text.
+  Widget _stepActions(
+    L10n l10n,
+    String contextName, {
+    bool divider = false,
+    bool compactVertical = false,
+  }) => BlocBuilder<BeaconCreateCubit, BeaconCreateState>(
+    bloc: _beaconCreateCubit,
+    builder: (context, state) {
+      final tt = context.tt;
+      // The line under a button starts or centres with it.
+      final hintAlign = context.windowClass == WindowClass.compact || !divider
+          ? TextAlign.center
+          : TextAlign.end;
+      if (state.isEditMode) {
+        final canSave = state.editSaveBlocker == null;
+        return _wideAction(
+          FilledButton(
+            key: const Key('BeaconEdit.SaveChangesButton'),
+            onPressed: state.isLoading || !canSave
+                ? null
+                : () async {
+                    await _beaconCreateCubit.saveEdit(
+                      context: contextName,
+                    );
+                  },
+            child: _BusyLabel(
+              isSaving: state.isLoading,
+              label: l10n.buttonSaveChanges,
+            ),
+          ),
+        );
+      }
+
+      if (state.postBud case final bud?) {
+        return _budBottomBar(state, bud, l10n, divider: divider);
+      }
+
+      if (_step == _recipientsStep) {
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (divider) ...[
+              const TenturaHairlineDivider(subtle: true),
+              SizedBox(height: tt.rowGap),
+            ],
+            TenturaActionGroup(
+              alignment: WrapAlignment.end,
+              children: [
+                // Forwarding (the composer above) is this step's
+                // primary action; publishing without sending is
+                // the quiet escape hatch, not a second big CTA.
+                if (!state.isLive)
+                  TextButton(
+                    key: TestIds.key(TestIds.requestMakeLive),
+                    onPressed: state.isLoading || !state.canTryToPublish
+                        ? null
+                        : () => unawaited(_makeLive()),
+                    child: _BusyLabel(
+                      isSaving: state.isLoading,
+                      label: l10n.beaconMakeLiveWithoutSending,
+                    ),
+                  ),
+                if (state.isLive)
+                  FilledButton(
+                    key: const Key(
+                      'BeaconCreate.SaveChangesButton',
+                    ),
+                    onPressed: state.isLoading
+                        ? null
+                        : () async {
+                            await _beaconCreateCubit.saveEdit(
+                              context: contextName,
+                              navigateBack: false,
+                            );
+                          },
+                    child: _BusyLabel(
+                      isSaving: state.isLoading,
+                      label: l10n.buttonSaveChanges,
+                    ),
+                  ),
+              ],
+            ),
+            // The action publishes the Request (#440): say who
+            // can see it without being sent it.
+            if (!state.isLive && !compactVertical) ...[
+              SizedBox(height: tt.tightGap),
+              Text(
+                state.isDiscoverable
+                    ? l10n.beaconPublishWithoutSendingDiscoverableHint
+                    // Members of the parent Request can read a
+                    // child Request without being sent it.
+                    : state.isChildMode && !state.isPostBud
+                    ? l10n.beaconPublishWithoutSendingHiddenChildHint
+                    : l10n.beaconPublishWithoutSendingHiddenHint,
+                key: BeaconCreateScreen.publishHintKey,
+                textAlign: hintAlign,
+                style: TenturaText.bodySmall(tt.textMuted),
+              ),
+            ],
+          ],
+        );
+      }
+
+      final valid = state.publishBlocker == null;
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (divider) ...[
+            const TenturaHairlineDivider(subtle: true),
+            SizedBox(height: tt.rowGap),
+          ],
+          if (state.isLive)
+            _wideAction(
+              FilledButton(
+                key: const Key('BeaconCreate.SaveChangesButton'),
+                onPressed: state.isLoading
+                    ? null
+                    : () async {
+                        await _beaconCreateCubit.saveEdit(
+                          context: contextName,
+                          navigateBack: false,
+                        );
+                      },
+                child: _BusyLabel(
+                  isSaving: state.isLoading,
+                  label: l10n.buttonSaveChanges,
+                ),
+              ),
+            )
+          else
+            // Not-ready still answers a tap with validation, so it
+            // stays enabled but wears the neutral disabled colours
+            // instead of a 40 % washed-out brand (UI review #197).
+            _wideAction(
+              FilledButton(
+                key: TestIds.key(TestIds.requestRecipientsTab),
+                style: valid
+                    ? null
+                    : FilledButton.styleFrom(
+                        backgroundColor: Theme.of(
+                          context,
+                        ).colorScheme.surfaceContainerHighest,
+                        foregroundColor: Theme.of(
+                          context,
+                        ).colorScheme.onSurfaceVariant,
+                      ),
+                onPressed: state.isLoading ? null : () => unawaited(_onNext()),
+                child: Text(l10n.beaconCreateNextRecipients),
+              ),
+            ),
+          if (!state.isLive) ...[
+            SizedBox(height: tt.tightGap),
+            // The dimmed button still answers a tap with
+            // validation; this says what it waits for first.
+            if (state.publishBlocker != null)
+              Text(
+                switch (state.publishBlocker!) {
+                  BeaconPublishBlocker.title => l10n.beaconCreateNextNeedsTitle,
+                  BeaconPublishBlocker.description =>
+                    l10n.beaconCreateNextNeedsDescription,
+                },
+                textAlign: hintAlign,
+                style: TenturaText.bodySmall(tt.textMuted),
+              )
+            else if (state.isAutosaving)
+              Text(
+                l10n.beaconCreateAutosaving,
+                textAlign: hintAlign,
+                style: TenturaText.bodySmall(tt.textFaint),
+              )
+            else if (state.lastAutosavedAt != null)
+              Text(
+                l10n.beaconCreateAutosavedJustNow,
+                textAlign: hintAlign,
+                style: TenturaText.bodySmall(tt.textFaint),
+              ),
+          ],
+          if (state.isLive) ...[
+            SizedBox(height: tt.rowGap),
+            _wideAction(
+              OutlinedButton(
+                key: TestIds.key(TestIds.requestRecipientsTab),
+                onPressed: () => unawaited(_openRecipientsStep()),
+                child: Text(l10n.beaconCreateNextRecipients),
+              ),
+            ),
+          ],
+        ],
+      );
+    },
+  );
+
+  /// [button] over the whole bar on a phone, as wide as its label elsewhere.
+  Widget _wideAction(Widget button) => TenturaActionGroup(
+    alignment: WrapAlignment.end,
+    children: [button],
+  );
+
   /// Bud mode: «Next» to the invite step, then «Оформить запрос».
   Widget _budBottomBar(
     BeaconCreateState state,
     PostBudForm bud,
-    L10n l10n,
-    TenturaTokens tt,
-  ) {
+    L10n l10n, {
+    required bool divider,
+  }) {
     final onInvites = _step == _recipientsStep;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const TenturaHairlineDivider(),
         // No spacer: the button's 48 dp tap target already adds 4 dp above
         // its face, and the invite step needs the height (#1608).
-        SizedBox(
-          width: double.infinity,
-          child: onInvites
+        if (divider) const TenturaHairlineDivider(),
+        _wideAction(
+          onInvites
               ? BlocSelector<ForwardCubit, ForwardState, bool>(
                   bloc: _budInviteCubitFor(bud),
                   selector: (s) => s.candidatesLoad.isLoaded,

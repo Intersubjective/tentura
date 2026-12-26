@@ -101,8 +101,11 @@ Future<void> _settle(WidgetTester tester) async {
   }
 }
 
-Future<_LifetimeRecordingPort> _pumpPostCreate(WidgetTester tester) async {
-  tester.view.physicalSize = const Size(800, 1200);
+Future<_LifetimeRecordingPort> _pumpPostCreate(
+  WidgetTester tester, {
+  Size size = const Size(800, 1200),
+}) async {
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
@@ -278,6 +281,59 @@ void main() {
         expect(tester.takeException(), isNull);
       });
     }
+
+    testWidgets('a wide window has the settings beside the text', (
+      tester,
+    ) async {
+      final port = await _pumpPostCreate(tester, size: const Size(1440, 900));
+
+      // The choice is right there: no row, no sheet.
+      expect(find.byKey(PostCreateScreen.lifetimeRowKey), findsNothing);
+      final picker = find.byType(SegmentedButton<int>);
+      final editor = tester.getRect(find.byKey(PostCreateScreen.textFieldKey));
+      final next = tester.getRect(find.byKey(PostCreateScreen.nextButtonKey));
+      expect(tester.getRect(picker).left, greaterThan(editor.right));
+      expect(next.left, greaterThan(editor.right));
+      expect(
+        next.top,
+        greaterThan(tester.getRect(find.byType(SwitchListTile)).bottom),
+      );
+      expect(next.right - editor.left, lessThanOrEqualTo(1000));
+      expect((next.right + editor.left) / 2, closeTo(720, 24));
+
+      await tester.tap(
+        find.descendant(of: picker, matching: find.text('6 часов')),
+      );
+      await _settle(tester);
+      expect(tester.widget<SegmentedButton<int>>(picker).selected, {6});
+      await _writeAndSend(tester);
+      expect(port.lifetimes, [const Duration(hours: 6)]);
+    });
+
+    testWidgets('a resize between the layouts keeps the text and its focus', (
+      tester,
+    ) async {
+      await _pumpPostCreate(tester, size: const Size(1440, 900));
+      await tester.enterText(
+        find.byKey(PostCreateScreen.textFieldKey),
+        'Кто в субботу?',
+      );
+      await _settle(tester);
+
+      tester.view.physicalSize = const Size(800, 900);
+      await _settle(tester);
+
+      expect(find.byKey(PostCreateScreen.lifetimeRowKey), findsOneWidget);
+      expect(find.text('Кто в субботу?'), findsWidgets);
+      expect(
+        tester
+            .state<EditableTextState>(find.byType(EditableText))
+            .widget
+            .focusNode
+            .hasFocus,
+        isTrue,
+      );
+    });
 
     testWidgets('the hint sits directly above the «Можно пересылать» switch', (
       tester,

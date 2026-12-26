@@ -21,6 +21,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/pending_attachments.dart';
 
 import '../bloc/beacon_create_cubit.dart';
+import '../widget/composer_columns.dart';
 import '../widget/copy_existing_action.dart';
 import 'beacon_create_screen.dart'
     show popCreateAndOpenLiveBeacon, syncDraftIdToBrowserUrl;
@@ -113,6 +114,8 @@ class _PostCreateScreenState extends State<PostCreateScreen>
 
   final _text = TextEditingController();
   late final _textFocus = FocusNode(onKeyEvent: _onTextKey);
+  // Keeps the field and its focus when a resize moves it between layouts.
+  final _editorKey = GlobalKey();
 
   var _onRecipientsStep = false;
   var _draftEnsuring = false;
@@ -374,73 +377,84 @@ class _PostCreateScreenState extends State<PostCreateScreen>
             },
           ),
         ],
-        child: Scaffold(
-          appBar: TenturaTopBar.of(
-            context,
-            title: Text(
-              onRecipients ? l10n.beaconRecipients : l10n.postsTabNewPost,
-            ),
-            leading: onRecipients
-                ? IconButton(
-                    icon: const Icon(Icons.arrow_back),
-                    tooltip: MaterialLocalizations.of(
-                      context,
-                    ).backButtonTooltip,
-                    onPressed: _showForm,
-                  )
-                : IconButton(
+        child: ComposerColumns(
+          twoColumns: !onRecipients,
+          builder: (context, {required split}) => Scaffold(
+            appBar: TenturaTopBar.of(
+              context,
+              title: Text(
+                onRecipients ? l10n.beaconRecipients : l10n.postsTabNewPost,
+              ),
+              leading: onRecipients
+                  ? IconButton(
+                      icon: const Icon(Icons.arrow_back),
+                      tooltip: MaterialLocalizations.of(
+                        context,
+                      ).backButtonTooltip,
+                      onPressed: _showForm,
+                    )
+                  : IconButton(
+                      icon: const Icon(Icons.close),
+                      tooltip: MaterialLocalizations.of(
+                        context,
+                      ).closeButtonTooltip,
+                      onPressed: () => unawaited(_close()),
+                    ),
+              actions: [
+                if (onRecipients)
+                  IconButton(
                     icon: const Icon(Icons.close),
                     tooltip: MaterialLocalizations.of(
                       context,
                     ).closeButtonTooltip,
                     onPressed: () => unawaited(_close()),
-                  ),
-            actions: [
-              if (onRecipients)
-                IconButton(
-                  icon: const Icon(Icons.close),
-                  tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-                  onPressed: () => unawaited(_close()),
-                )
-              else
-                Builder(
-                  builder: (anchor) => IconButton(
-                    icon: const Icon(Icons.more_vert),
-                    tooltip: MaterialLocalizations.of(context).showMenuTooltip,
-                    onPressed: () => unawaited(
-                      showAnchoredPopupMenu<void>(
-                        anchorContext: anchor,
-                        sheetTitle: l10n.beaconHudOverflowMore,
-                        items: [
-                          if (_createCubit.state.isBlankNew)
+                  )
+                else
+                  Builder(
+                    builder: (anchor) => IconButton(
+                      icon: const Icon(Icons.more_vert),
+                      tooltip: MaterialLocalizations.of(
+                        context,
+                      ).showMenuTooltip,
+                      onPressed: () => unawaited(
+                        showAnchoredPopupMenu<void>(
+                          anchorContext: anchor,
+                          sheetTitle: l10n.beaconHudOverflowMore,
+                          items: [
+                            if (_createCubit.state.isBlankNew)
+                              PopupMenuItem<void>(
+                                onTap: () => unawaited(_copyExisting()),
+                                child: Text(l10n.copyExistingAction),
+                              ),
                             PopupMenuItem<void>(
-                              onTap: () => unawaited(_copyExisting()),
-                              child: Text(l10n.copyExistingAction),
+                              onTap: () => context
+                                  .read<ScreenCubit>()
+                                  .showBeaconCreate(),
+                              child: Text(l10n.postCreateNeedHelp),
                             ),
-                          PopupMenuItem<void>(
-                            onTap: () =>
-                                context.read<ScreenCubit>().showBeaconCreate(),
-                            child: Text(l10n.postCreateNeedHelp),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                ),
-            ],
-            progress: BlocSelector<BeaconCreateCubit, BeaconCreateState, bool>(
-              selector: (state) => state.isLoading,
-              builder: TenturaTopBar.loadingBar,
+              ],
+              progress:
+                  BlocSelector<BeaconCreateCubit, BeaconCreateState, bool>(
+                    selector: (state) => state.isLoading,
+                    builder: TenturaTopBar.loadingBar,
+                  ),
             ),
-          ),
-          bottomNavigationBar: onRecipients ? null : _nextBar(context, l10n),
-          body: SafeArea(
-            child: TenturaContentColumn(
+            bottomNavigationBar: onRecipients || split
+                ? null
+                : _nextBar(context, l10n),
+            body: SafeArea(
               child: BlocSelector<BeaconCreateCubit, BeaconCreateState, bool>(
                 selector: (state) => state.isLoading,
                 builder: (context, busy) => onRecipients
-                    ? _recipientsStep(context, l10n, busy: busy)
-                    : _formStep(context, l10n, busy: busy),
+                    ? TenturaContentColumn(
+                        child: _recipientsStep(context, l10n, busy: busy),
+                      )
+                    : _formStep(context, l10n, busy: busy, split: split),
               ),
             ),
           ),
@@ -476,6 +490,34 @@ class _PostCreateScreenState extends State<PostCreateScreen>
     ),
   );
 
+  /// The lifetime segments and what they mean: in the phone's sheet, or right
+  /// in the settings column.
+  List<Widget> _lifetimeChoice(
+    TenturaTokens tt,
+    L10n l10n, {
+    required ValueChanged<int>? onChanged,
+  }) => [
+    SegmentedButton<int>(
+      showSelectedIcon: false,
+      segments: [
+        for (final hours in _lifetimeChoices)
+          ButtonSegment(
+            value: hours,
+            label: Text(_lifetimeLabel(l10n, hours)),
+          ),
+      ],
+      selected: {_lifetimeHours},
+      onSelectionChanged: onChanged == null
+          ? null
+          : (selected) => onChanged(selected.single),
+    ),
+    SizedBox(height: tt.rowGap),
+    Text(
+      l10n.postCreateLifetimeHint,
+      style: TenturaText.bodySmall(tt.textMuted),
+    ),
+  ];
+
   /// Picking a lifetime applies it and closes the sheet; closing it any other
   /// way keeps the current one.
   Future<void> _pickLifetime(L10n l10n) async {
@@ -491,23 +533,10 @@ class _PostCreateScreenState extends State<PostCreateScreen>
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               SizedBox(height: tt.tightGap),
-              SegmentedButton<int>(
-                showSelectedIcon: false,
-                segments: [
-                  for (final hours in _lifetimeChoices)
-                    ButtonSegment(
-                      value: hours,
-                      label: Text(_lifetimeLabel(l10n, hours)),
-                    ),
-                ],
-                selected: {_lifetimeHours},
-                onSelectionChanged: (selected) =>
-                    Navigator.of(sheetContext).pop(selected.single),
-              ),
-              SizedBox(height: tt.rowGap),
-              Text(
-                l10n.postCreateLifetimeHint,
-                style: TenturaText.bodySmall(tt.textMuted),
+              ..._lifetimeChoice(
+                tt,
+                l10n,
+                onChanged: (hours) => Navigator.of(sheetContext).pop(hours),
               ),
               SizedBox(height: tt.rowGap),
             ],
@@ -521,61 +550,90 @@ class _PostCreateScreenState extends State<PostCreateScreen>
 
   /// What the reader has to know before sending: how long the Post stays open
   /// and whether others may pass it on.
-  Widget _conditions(TenturaTokens tt, L10n l10n, {required bool busy}) =>
-      TenturaMenuGroup(
-        children: [
-          TenturaMenuTile(
-            key: PostCreateScreen.lifetimeRowKey,
-            icon: TenturaLifetimePill.glyph,
-            title: l10n.postCreateLifetimeLabel,
-            subtitle: l10n.postCreateLifetimeHint,
-            trailing: Text(
-              _lifetimeLabel(l10n, _lifetimeHours),
-              key: PostCreateScreen.lifetimeValueKey,
-              style: TenturaText.bodyMedium(tt.info),
-            ),
-            keepChevron: true,
-            onTap: busy ? null : () => unawaited(_pickLifetime(l10n)),
-          ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.only(
-              left: tt.menuIconStart,
-              right: tt.rowGap,
-            ),
-            minLeadingWidth: tt.iconSize,
-            horizontalTitleGap: tt.avatarTextGap,
-            // Same keylines as the row above on desktop density too.
-            visualDensity: VisualDensity.standard,
-            secondary: Icon(
-              Icons.north_east,
-              size: tt.iconSize,
-              color: tt.textMuted,
-            ),
-            title: Text(
-              l10n.postCreateAllowForwarding,
-              style: TenturaText.bodyMedium(tt.text),
-            ),
-            subtitle: ExcludeSemantics(
-              child: Text(
-                _forwardable
-                    ? l10n.postCreateForwardingOnHint
-                    : l10n.postCreateForwardingOffHint,
-                style: TenturaText.bodySmall(tt.textMuted),
+  Widget _conditions(
+    TenturaTokens tt,
+    L10n l10n, {
+    required bool busy,
+    required bool inlineLifetime,
+  }) => TenturaMenuGroup(
+    children: [
+      if (inlineLifetime)
+        Padding(
+          padding: tt.cardPadding,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                l10n.postCreateLifetimeLabel,
+                style: TenturaText.bodyMedium(tt.text),
               ),
-            ),
-            value: _forwardable,
-            onChanged: busy
-                ? null
-                : (value) => _createCubit.setPostForwardPolicy(
-                    value
-                        ? BeaconForwardPolicyValue.open
-                        : BeaconForwardPolicyValue.closed,
-                  ),
+              SizedBox(height: tt.rowGap),
+              ..._lifetimeChoice(
+                tt,
+                l10n,
+                onChanged: busy ? null : _createCubit.setPostLifetime,
+              ),
+            ],
           ),
-        ],
-      );
+        )
+      else
+        TenturaMenuTile(
+          key: PostCreateScreen.lifetimeRowKey,
+          icon: TenturaLifetimePill.glyph,
+          title: l10n.postCreateLifetimeLabel,
+          subtitle: l10n.postCreateLifetimeHint,
+          trailing: Text(
+            _lifetimeLabel(l10n, _lifetimeHours),
+            key: PostCreateScreen.lifetimeValueKey,
+            style: TenturaText.bodyMedium(tt.info),
+          ),
+          keepChevron: true,
+          onTap: busy ? null : () => unawaited(_pickLifetime(l10n)),
+        ),
+      SwitchListTile(
+        contentPadding: EdgeInsets.only(
+          left: tt.menuIconStart,
+          right: tt.rowGap,
+        ),
+        minLeadingWidth: tt.iconSize,
+        horizontalTitleGap: tt.avatarTextGap,
+        // Same keylines as the row above on desktop density too.
+        visualDensity: VisualDensity.standard,
+        secondary: Icon(
+          Icons.north_east,
+          size: tt.iconSize,
+          color: tt.textMuted,
+        ),
+        title: Text(
+          l10n.postCreateAllowForwarding,
+          style: TenturaText.bodyMedium(tt.text),
+        ),
+        subtitle: ExcludeSemantics(
+          child: Text(
+            _forwardable
+                ? l10n.postCreateForwardingOnHint
+                : l10n.postCreateForwardingOffHint,
+            style: TenturaText.bodySmall(tt.textMuted),
+          ),
+        ),
+        value: _forwardable,
+        onChanged: busy
+            ? null
+            : (value) => _createCubit.setPostForwardPolicy(
+                value
+                    ? BeaconForwardPolicyValue.open
+                    : BeaconForwardPolicyValue.closed,
+              ),
+      ),
+    ],
+  );
 
-  Widget _formStep(BuildContext context, L10n l10n, {required bool busy}) {
+  Widget _formStep(
+    BuildContext context,
+    L10n l10n, {
+    required bool busy,
+    required bool split,
+  }) {
     final tt = context.tt;
     final canAttach = !busy && remainingAttachmentSlots > 0;
     final canPaste = supportsImagePaste;
@@ -587,12 +645,15 @@ class _PostCreateScreenState extends State<PostCreateScreen>
     final count = BeaconCreateCubit.postBodyLength(_text.text);
     final profile = context.read<ProfileCubit>().state.profile;
     final pin = RoomPostRootPin(messageId: '', excerpt: _text.text.trim());
-    return ListView(
-      padding: EdgeInsets.symmetric(
-        horizontal: tt.screenHPadding,
-        vertical: tt.rowGap,
+    final replyHint = Text(
+      l10n.postCreateReplyLifetimeHint(
+        _lifetimeLabel(l10n, _lifetimeHours),
       ),
-      children: [
+      style: TenturaText.bodySmall(tt.textMuted),
+    );
+    return ComposerPanes(
+      split: split,
+      primary: [
         PostRootPinCard(
           pin: pin,
           collapsed: false,
@@ -600,36 +661,31 @@ class _PostCreateScreenState extends State<PostCreateScreen>
           now: DateTime.now(),
           author: profile,
           editorLifetimeLabel: _draftLifetimeVisibleLabel(l10n),
-          editorBody: TextField(
-            key: PostCreateScreen.textFieldKey,
-            controller: _text,
-            focusNode: _textFocus,
-            enabled: !busy,
-            autofocus: true,
-            minLines: 6,
-            maxLines: null,
-            keyboardType: TextInputType.multiline,
-            textCapitalization: TextCapitalization.sentences,
-            decoration:
-                tenturaFormFieldDecoration(
-                  context,
-                  hintText: l10n.postCreateTextHint,
-                ).copyWith(
-                  counterText: count >= _bodyCounterFrom
-                      ? '$count/$kBeaconDescriptionMaxLength'
-                      : '',
-                ),
+          editorBody: KeyedSubtree(
+            key: _editorKey,
+            child: TextField(
+              key: PostCreateScreen.textFieldKey,
+              controller: _text,
+              focusNode: _textFocus,
+              enabled: !busy,
+              autofocus: true,
+              minLines: 6,
+              maxLines: null,
+              keyboardType: TextInputType.multiline,
+              textCapitalization: TextCapitalization.sentences,
+              decoration:
+                  tenturaFormFieldDecoration(
+                    context,
+                    hintText: l10n.postCreateTextHint,
+                  ).copyWith(
+                    counterText: count >= _bodyCounterFrom
+                        ? '$count/$kBeaconDescriptionMaxLength'
+                        : '',
+                  ),
+            ),
           ),
         ),
-        SizedBox(height: tt.rowGap),
-        Text(
-          l10n.postCreateReplyLifetimeHint(
-            _lifetimeLabel(l10n, _lifetimeHours),
-          ),
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-          ),
-        ),
+        if (!split) ...[SizedBox(height: tt.rowGap), replyHint],
         if (pendingUploads.isNotEmpty) ...[
           SizedBox(height: tt.rowGap),
           Wrap(
@@ -684,8 +740,16 @@ class _PostCreateScreenState extends State<PostCreateScreen>
             ),
           ],
         ),
-        SizedBox(height: tt.tightGap),
-        _conditions(tt, l10n, busy: busy),
+      ],
+      supporting: [
+        if (!split) SizedBox(height: tt.tightGap),
+        _conditions(tt, l10n, busy: busy, inlineLifetime: split),
+        if (split) ...[
+          SizedBox(height: tt.rowGap),
+          replyHint,
+          SizedBox(height: tt.rowGap),
+          _nextButton(l10n),
+        ],
       ],
     );
   }
@@ -784,18 +848,17 @@ class _PostCreateScreenState extends State<PostCreateScreen>
                 tt.screenHPadding,
                 tt.rowGap,
               ),
-              child: SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  key: PostCreateScreen.nextButtonKey,
-                  onPressed: _hasContent ? _showRecipients : null,
-                  child: Text(l10n.beaconCreateNextRecipients),
-                ),
-              ),
+              child: _nextButton(l10n),
             ),
           ),
         ),
       ),
     );
   }
+
+  Widget _nextButton(L10n l10n) => TenturaSheetActions(
+    primaryKey: PostCreateScreen.nextButtonKey,
+    primaryLabel: l10n.beaconCreateNextRecipients,
+    onPrimary: _hasContent ? _showRecipients : null,
+  );
 }

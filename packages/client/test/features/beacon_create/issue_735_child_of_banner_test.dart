@@ -22,6 +22,7 @@ import 'package:tentura/features/context/domain/entity/context_entity.dart';
 import 'package:tentura/features/context/ui/bloc/context_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/test_ids.dart';
 
 import '../../support/beacon_create_case_factory.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
@@ -62,8 +63,8 @@ Future<void> _pump(
   WidgetTester tester, {
   required BeaconCreateCubit cubit,
   Locale locale = const Locale('en'),
+  Size surface = const Size(800, 1200),
 }) async {
-  const surface = Size(800, 1200);
   await tester.binding.setSurfaceSize(surface);
   addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -75,7 +76,7 @@ Future<void> _pump(
       supportedLocales: L10n.supportedLocales,
       theme: TenturaTheme.light(),
       home: MediaQuery(
-        data: const MediaQueryData(size: surface),
+        data: MediaQueryData(size: surface),
         child: TenturaResponsiveScope(
           child: RouterScope(
             controller: router,
@@ -144,6 +145,30 @@ void main() {
     await _pump(tester, cubit: cubit, locale: const Locale('ru'));
 
     expect(find.text('Дочерний запрос для «$_parentTitle»'), findsOneWidget);
+  });
+
+  testWidgets('a wide window has the settings and Next beside the text', (
+    tester,
+  ) async {
+    final h = BudHarness(parent: _parentRequest());
+    final cubit = h.cubit(effects: effects);
+    addTearDown(cubit.close);
+
+    await _pump(tester, cubit: cubit, surface: const Size(1440, 900));
+
+    final text = tester.getRect(
+      find.byKey(TestIds.key(TestIds.requestDescription)),
+    );
+    final when = tester.getRect(
+      find.byKey(const Key('BeaconCreate.TimingRow')),
+    );
+    final next = tester.getRect(
+      find.byKey(TestIds.key(TestIds.requestRecipientsTab)),
+    );
+    expect(when.left, greaterThan(text.right));
+    expect(next.left, greaterThan(text.right));
+    expect(next.top, greaterThan(when.bottom));
+    expect(next.right - text.left, lessThanOrEqualTo(1000));
   });
 
   testWidgets('guard: a Post bud has its own flow and no such line', (

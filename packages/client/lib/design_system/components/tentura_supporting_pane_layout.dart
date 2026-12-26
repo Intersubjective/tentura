@@ -6,7 +6,8 @@ import 'tentura_vertical_hairline.dart';
 
 /// A full-width header above primary and supporting content in one scroll.
 /// The Post room uses [TenturaSupportingPaneLayout.independent] to keep its
-/// interactive chat viewport independent from the details panel.
+/// interactive chat viewport independent from the details panel; the composers
+/// use it so the settings stay in view beside a long text.
 class TenturaSupportingPaneLayout extends StatelessWidget {
   const TenturaSupportingPaneLayout({
     required this.primarySlivers,
@@ -168,15 +169,19 @@ class TenturaSupportingPaneScope extends StatefulWidget {
     required this.builder,
     this.splitContentMaxWidth = TenturaSpacing.otherProfileContentMaxWidth,
     super.key,
-  });
+  }) : _independent = false;
 
+  /// Without [splitContentMaxWidth] the supporting pane is added to the
+  /// ordinary content column.
   const TenturaSupportingPaneScope.independent({
     required this.builder,
+    this.splitContentMaxWidth,
     super.key,
-  }) : splitContentMaxWidth = null;
+  }) : _independent = true;
 
   final WidgetBuilder builder;
   final double? splitContentMaxWidth;
+  final bool _independent;
 
   @override
   State<TenturaSupportingPaneScope> createState() =>
@@ -228,7 +233,7 @@ class _TenturaSupportingPaneScopeState
     builder: (context, constraints) {
       final theme = _wideTheme;
       final width = constraints.maxWidth;
-      final split = widget.splitContentMaxWidth == null
+      final split = widget._independent
           ? tenturaSupportingPanesFit(context.tt, width)
           : _sharedPanesFit(context, width);
       if (theme == null || !split) return widget.builder(context);

@@ -72,6 +72,9 @@ abstract final class TenturaSpacing {
   /// are hard to follow on a wide window.
   static const double readingMaxWidth = 600;
 
+  /// A composer in two columns: what is written, and its settings beside it.
+  static const double composerContentMaxWidth = 1000;
+
   static const double sharedSupportingMinWidth = 320;
   static const double ownProfileContentMaxWidth = 960;
   static const double otherProfileContentMaxWidth = 1040;

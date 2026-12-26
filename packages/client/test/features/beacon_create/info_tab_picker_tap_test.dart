@@ -343,7 +343,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('No date'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('OK'));
+    await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
 
     expect(cubit.state.title, titleText);
@@ -692,7 +692,7 @@ void main() {
       await tester.pumpAndSettle();
       // Close timing sheet if still open (date picker was stacked above it).
       if (find.text('When?').evaluate().isNotEmpty) {
-        await tester.tap(find.text('OK'));
+        await tester.tap(find.text('Save'));
         await tester.pumpAndSettle();
       }
       _expectPrimaryFocusOnScope();
