@@ -23,6 +23,11 @@ typedef FieldSearchPage = ({
   String? nextCursor,
 });
 
+typedef FieldSearchRecipients = ({
+  List<FieldSearchPersonMatch> people,
+  SemanticSearchState availability,
+});
+
 typedef _Meaning = ({SemanticSearchState availability, List<double>? vector});
 
 /// Searches people, Requests and Posts by wording and, when the encoder
@@ -81,6 +86,32 @@ final class FieldSearchCase {
       nextCursor: matches.hasMore
           ? '${offset + kFieldSearchPageSize}.$scope.$revision'
           : null,
+    );
+  }
+
+  /// The best people of [search] to whom [viewerId] could still forward the
+  /// Request [beaconId]. The caller has checked that they may read it.
+  Future<FieldSearchRecipients> recipients({
+    required String viewerId,
+    required String beaconId,
+    required String query,
+    required String context,
+  }) async {
+    final words = FieldVisibilityCase.queryWords(query);
+    final meaning = await _meaning(words.isEmpty ? null : query);
+    return (
+      people: words.isEmpty
+          ? const <FieldSearchPersonMatch>[]
+          : await _repository.recipients(
+              viewerId: viewerId,
+              beaconId: beaconId,
+              context: context,
+              query: query,
+              words: words,
+              limit: kFieldSearchPageSize,
+              queryVector: meaning.vector,
+            ),
+      availability: meaning.availability,
     );
   }
 

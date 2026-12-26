@@ -169,6 +169,27 @@ ORDER BY page.activity_at DESC, page.id DESC
   );
 
   @override
+  Future<List<FieldSearchPersonMatch>> recipients({
+    required String viewerId,
+    required String beaconId,
+    required String context,
+    required String query,
+    required List<String> words,
+    required int limit,
+    List<double>? queryVector,
+  }) async => (await _match(
+    viewerId: viewerId,
+    context: context,
+    query: query,
+    words: words,
+    offset: 0,
+    limit: limit,
+    searchStatements: true,
+    queryVector: queryVector,
+    recipientsOf: beaconId,
+  )).people;
+
+  @override
   Future<FieldSearchEmptyReason> emptyReason({
     required String viewerId,
     required String context,
@@ -227,6 +248,7 @@ SELECT EXISTS (
     actorUserId: viewerId,
   );
 
+  /// With [recipientsOf], only people to whom that Request can be forwarded.
   Future<FieldSearchMatches> _match({
     required String viewerId,
     required String context,
@@ -236,6 +258,7 @@ SELECT EXISTS (
     required int limit,
     required bool searchStatements,
     List<double>? queryVector,
+    String? recipientsOf,
   }) => _withFrozenVisibility(viewerId, context, () async {
     await DbSpanDatabase.suppressPrivateTextLogging(_database);
     return DbSpanDatabase.withoutStatementLogging(() async {
@@ -272,6 +295,7 @@ WITH $fieldPopulationCtesSql, profiles AS (
   LEFT JOIN public.user_contact contact ON contact.viewer_id = \$1 AND contact.subject_id = u.id
   WHERE u.id IN (SELECT id FROM population)
     AND NOT public.block_hides(\$1, u.id)
+    ${recipientsOf == null ? '' : _canReceiveSql}
 ), matches AS (
   SELECT p.*, ${_matches("concat_ws(' ', display_name, handle, contact_name)")} AS literal_hit
   FROM profiles p
@@ -291,15 +315,18 @@ ORDER BY lower(display_name), id
                   }.toList(),
                 ),
               ),
+              if (recipientsOf != null) Variable.withString(recipientsOf),
             ],
           )
           .get();
       final statuses = constellationFieldBeaconStatuses(
         showClosed: true,
       ).toList()..sort();
-      final items = await _database
-          .customSelect(
-            '''
+      final items = recipientsOf != null
+          ? const <QueryRow>[]
+          : await _database
+                .customSelect(
+                  '''
 WITH visible AS MATERIALIZED (
   SELECT unnest(public.person_visible_peer_ids_tx(\$1, \$2)) AS id
 ), eligible AS (
@@ -352,14 +379,18 @@ LEFT JOIN LATERAL ($_wordingSql) k ON c.text IS NOT NULL
 WHERE c.id IN (SELECT id FROM readable)
 ORDER BY c.kind, c.literal_hit DESC, c.activity_at DESC, c.id
 ''',
-            variables: [
-              ...variables,
-              Variable(TypedValue(Type.integerArray, statuses)),
-              Variable.withString(query),
-              Variable.withBool(queryVector != null),
-            ],
-          )
-          .get();
+                  variables: [
+                    ...variables,
+                    Variable(TypedValue(Type.integerArray, statuses)),
+                    Variable.withString(query),
+                    Variable.withBool(queryVector != null),
+                  ],
+                )
+                .get();
+      // Whoever may not be listed takes no place in the ranking either.
+      final profiles = {
+        for (final row in people) row.read<String>('id'): row,
+      };
       final direct = [
         for (final row in people)
           if (row.read<bool>('literal_hit')) row.read<String>('id'),
@@ -377,7 +408,17 @@ ORDER BY c.kind, c.literal_hit DESC, c.activity_at DESC, c.id
       final posts = _contentEvidence(others, kind: 1);
       final ranked = rankSearchResults(
         query: query,
-        people: (direct: direct, keyword: keyword, semantic: semantic),
+        people: (
+          direct: direct,
+          keyword: [
+            for (final hit in keyword)
+              if (profiles.containsKey(hit.statement.subjectId)) hit,
+          ],
+          semantic: [
+            for (final hit in semantic)
+              if (profiles.containsKey(hit.statement.subjectId)) hit,
+          ],
+        ),
         requests: requests,
         posts: posts,
         queryVector: queryVector,
@@ -389,18 +430,12 @@ ORDER BY c.kind, c.literal_hit DESC, c.activity_at DESC, c.id
         ]),
         limit: people.length + items.length,
       );
-      final profiles = {
-        for (final row in people) row.read<String>('id'): row,
-      };
       // The policy orders direct hits by their other evidence. Here names keep
       // the order that name search always had, as titles do below.
       final rest = {for (final hit in ranked.people) hit.id: hit};
       final allPeople = [
-        for (final hit in [
-          for (final id in direct) ?rest.remove(id),
-          ...rest.values,
-        ])
-          if (profiles.containsKey(hit.id)) hit,
+        for (final id in direct) ?rest.remove(id),
+        ...rest.values,
       ];
       final reasons = {
         for (final hit in [...ranked.requests, ...ranked.posts])
@@ -615,6 +650,22 @@ JOIN (SELECT DISTINCT term, dutch, english, russian
     },
   );
 }
+
+/// Whether the viewer (`$1`) can offer the Request (`$5`) to the user `u`: the
+/// people whom `beaconForward` accepts, without those already involved.
+const _canReceiveSql = r'''
+AND u.id <> $1
+    AND u.id IN (SELECT id FROM visible UNION SELECT id FROM bond)
+    AND NOT EXISTS (SELECT 1 FROM public.beacon b
+                    WHERE b.id = $5 AND b.user_id = u.id)
+    AND NOT EXISTS (SELECT 1 FROM public.beacon_forward_edge f
+                    WHERE f.beacon_id = $5 AND f.sender_id = $1
+                      AND f.recipient_id = u.id AND f.cancelled_at IS NULL)
+    AND NOT EXISTS (SELECT 1 FROM public.beacon_help_offer o
+                    WHERE o.beacon_id = $5 AND o.user_id = u.id
+                      AND o.status IN (0, 1))
+    AND NOT EXISTS (SELECT 1 FROM public.inbox_item i
+                    WHERE i.beacon_id = $5 AND i.user_id = u.id AND i.status = 2)''';
 
 /// How the query of `q` matches the text of a candidate `c`. The words of a
 /// title and of its description form no phrase together.

@@ -48,6 +48,18 @@ abstract class FieldSearchRepositoryPort {
     List<double>? queryVector,
   });
 
+  /// The people of [search] to whom [viewerId] could still forward the Request
+  /// [beaconId]: at most [limit], chosen among those alone.
+  Future<List<FieldSearchPersonMatch>> recipients({
+    required String viewerId,
+    required String beaconId,
+    required String context,
+    required String query,
+    required List<String> words,
+    required int limit,
+    List<double>? queryVector,
+  });
+
   Future<FieldSearchEmptyReason> emptyReason({
     required String viewerId,
     required String context,

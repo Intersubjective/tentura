@@ -1,3 +1,4 @@
+import 'package:tentura_server/domain/port/field_search_repository_port.dart';
 import 'package:tentura_server/domain/use_case/field_search_case.dart';
 
 import '../custom_types.dart';
@@ -34,31 +35,7 @@ final class QueryFieldSearch extends GqlNodeBase {
           cursor: _cursor.fromArgs(args),
         );
         return {
-          'people': [
-            for (final (item: person, :reason, :quote) in matches.people)
-              {
-                'id': person.id,
-                'displayName': person.displayName,
-                'handle': person.handle,
-                'reason': reason.name,
-                'quote': quote == null
-                    ? null
-                    : {
-                        'statementId': quote.statement.statementId,
-                        'revisionId': quote.statement.revisionId,
-                        'authorId': quote.statement.authorId,
-                        'text': quote.statement.text,
-                        'highlights': [
-                          for (final span in quote.highlights)
-                            {
-                              'start': span.start,
-                              'end': span.end,
-                              'kind': span.kind,
-                            },
-                        ],
-                      },
-              },
-          ],
+          'people': matches.people.map(fieldSearchPersonToGql).toList(),
           'requests': [
             for (final (:item, :reason) in matches.requests)
               {
@@ -91,4 +68,26 @@ final class QueryFieldSearch extends GqlNodeBase {
       },
     ),
   ];
+}
+
+Map<String, dynamic> fieldSearchPersonToGql(FieldSearchPersonMatch match) {
+  final (item: person, :reason, :quote) = match;
+  return {
+    'id': person.id,
+    'displayName': person.displayName,
+    'handle': person.handle,
+    'reason': reason.name,
+    'quote': quote == null
+        ? null
+        : {
+            'statementId': quote.statement.statementId,
+            'revisionId': quote.statement.revisionId,
+            'authorId': quote.statement.authorId,
+            'text': quote.statement.text,
+            'highlights': [
+              for (final span in quote.highlights)
+                {'start': span.start, 'end': span.end, 'kind': span.kind},
+            ],
+          },
+  };
 }

@@ -5319,6 +5319,7 @@ type query_root {
   forwardCandidates(context: String!): [v2_user!]!
   forwardContext(beaconId: String!, context: String): [v2_v2_ForwardBandRow!]
   forwardReasonsByBeacon(id: String!): [v2_v2_ForwardReasonRow!]
+  forwardSuggestions(beaconId: String!, context: String, query: String): v2_ForwardSuggestions!
 
   """
   execute function "graph" which returns "graph_score"
@@ -10155,6 +10156,12 @@ type v2_FieldSearchResult {
   availability: String!
   emptyReason: String
   nextCursor: String
+}
+
+type v2_ForwardSuggestions {
+  query: String!
+  people: [v2_FieldSearchPerson!]!
+  availability: String!
 }
 
 type v2_OwnStatement {

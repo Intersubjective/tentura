@@ -45,6 +45,7 @@ List<GraphQLType<dynamic, dynamic>> get customTypes => [
   gqlTypeFieldSearchHighlight,
   gqlTypeFieldSearchRequest,
   gqlTypeFieldSearchPost,
+  gqlTypeForwardSuggestions,
   InputFieldCoordinates.type,
   InputFieldForwardRecipientBandProvenance.type,
   InputFieldForwardRecipientReasons.type,
@@ -2857,6 +2858,16 @@ final gqlTypeFieldSearchResult = GraphQLObjectType('FieldSearchResult', null)
     field('availability', graphQLString.nonNullable()),
     field('emptyReason', graphQLString),
     field('nextCursor', graphQLString),
+  ]);
+
+final gqlTypeForwardSuggestions = GraphQLObjectType('ForwardSuggestions', null)
+  ..fields.addAll([
+    field('query', graphQLString.nonNullable()),
+    field(
+      'people',
+      GraphQLListType(gqlTypeFieldSearchPerson.nonNullable()).nonNullable(),
+    ),
+    field('availability', graphQLString.nonNullable()),
   ]);
 
 final gqlTypePersonFieldItem = GraphQLObjectType('PersonFieldItem', null)

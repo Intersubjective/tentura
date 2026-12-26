@@ -74,6 +74,15 @@ const IndexGeneration _generation = (
   background: kBackgroundVersion,
 );
 
+/// Selects all that [type] declares, down to its scalars.
+String selectEveryField(GraphQLType<dynamic, dynamic> type) => switch (type) {
+  GraphQLNonNullableType(:final ofType) => selectEveryField(ofType),
+  GraphQLListType(:final ofType) => selectEveryField(ofType),
+  GraphQLObjectType(:final fields) =>
+    '{ ${[for (final field in fields) '${field.name} ${selectEveryField(field.type)}'].join(' ')} }',
+  _ => '',
+};
+
 /// `fieldSearch` as its signed-in user calls it, over [f]'s production router.
 ///
 /// Contract to implement; the names are bound here and in the matchers below:
@@ -95,16 +104,8 @@ final class FieldSearchApi {
   late final index = SearchIndexMaintenance(f.pg);
   late final GraphQLObjectField<dynamic, dynamic> operation = queriesAll
       .singleWhere((field) => field.name == 'fieldSearch');
-  late final String _everyField = _select(operation.type);
+  late final String _everyField = selectEveryField(operation.type);
   var _submissions = 0;
-
-  static String _select(GraphQLType<dynamic, dynamic> type) => switch (type) {
-    GraphQLNonNullableType(:final ofType) => _select(ofType),
-    GraphQLListType(:final ofType) => _select(ofType),
-    GraphQLObjectType(:final fields) =>
-      '{ ${[for (final field in fields) '${field.name} ${_select(field.type)}'].join(' ')} }',
-    _ => '',
-  };
 
   /// Installs a MeritRank that has a score for nobody. The function that lists
   /// everyone a viewer sees fails closed when there is no MeritRank at all, and
