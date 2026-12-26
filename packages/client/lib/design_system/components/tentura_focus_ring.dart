@@ -46,7 +46,7 @@ class TenturaFocusRing extends StatefulWidget {
   /// first-run offer it can cover just under half the app, which the
   /// half-app skip misses. Focused controls inside [child] still get a ring.
   static Widget excludeScope({required Widget child, Key? key}) =>
-      _TenturaFocusRingExcludeScope(key: key, child: child);
+      _TenturaFocusRingExclude(key: key, scopeOnly: true, child: child);
 
   @override
   State<TenturaFocusRing> createState() => _TenturaFocusRingState();
@@ -135,9 +135,7 @@ class _TenturaFocusRingState extends State<TenturaFocusRing> {
     }
     if (context.widget is EditableText ||
         context.findAncestorWidgetOfExactType<EditableText>() != null ||
-        context.findAncestorWidgetOfExactType<_TenturaFocusRingExclude>() !=
-            null ||
-        _focusIsExcludedScope(context)) {
+        _focusIsExcluded(context)) {
       return null;
     }
     final target = context.findRenderObject();
@@ -167,13 +165,18 @@ class _TenturaFocusRingState extends State<TenturaFocusRing> {
     return rect;
   }
 
-  /// True when the focused widget is the direct child of excludeScope.
-  /// A descendant control has other ancestors in between, so it still rings.
-  bool _focusIsExcludedScope(BuildContext context) {
+  /// True below [TenturaFocusRing.exclude], or when the focused widget is the
+  /// direct child of [TenturaFocusRing.excludeScope]. A control deeper in an
+  /// excluded scope has other ancestors in between, so it still rings.
+  bool _focusIsExcluded(BuildContext context) {
     var excluded = false;
+    var direct = true;
     context.visitAncestorElements((ancestor) {
-      excluded = ancestor.widget is _TenturaFocusRingExcludeScope;
-      return false;
+      final widget = ancestor.widget;
+      excluded =
+          widget is _TenturaFocusRingExclude && (direct || !widget.scopeOnly);
+      direct = false;
+      return !excluded;
     });
     return excluded;
   }
@@ -214,18 +217,16 @@ class _TenturaFocusRingState extends State<TenturaFocusRing> {
 }
 
 class _TenturaFocusRingExclude extends StatelessWidget {
-  const _TenturaFocusRingExclude({required this.child, super.key});
+  const _TenturaFocusRingExclude({
+    required this.child,
+    this.scopeOnly = false,
+    super.key,
+  });
 
   final Widget child;
 
-  @override
-  Widget build(BuildContext context) => child;
-}
-
-class _TenturaFocusRingExcludeScope extends StatelessWidget {
-  const _TenturaFocusRingExcludeScope({required this.child, super.key});
-
-  final Widget child;
+  /// Skips the ring only for [child]'s own focus, not for controls below it.
+  final bool scopeOnly;
 
   @override
   Widget build(BuildContext context) => child;
