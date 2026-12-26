@@ -494,7 +494,6 @@ class RequestAttentionCard extends StatelessWidget {
     onCantHelp: onCantHelp,
     cantHelpActionLabel: cantHelpLabel,
     onForwardsGraph: onForwardsGraph,
-    onActivityLog: onOpenTimeline,
     onComplaint: onComplaint,
   );
 

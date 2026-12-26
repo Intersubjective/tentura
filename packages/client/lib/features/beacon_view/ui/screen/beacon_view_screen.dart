@@ -8,7 +8,6 @@ import 'package:get_it/get_it.dart';
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/home/ui/widget/home_rail_frame.dart';
-import 'package:tentura/domain/entity/beacon_activity_event.dart';
 import 'package:tentura/domain/entity/coordination_item.dart';
 import 'package:tentura/features/beacon_threads/domain/entity/request_thread.dart';
 import 'package:tentura/features/beacon_threads/domain/entity/room_composer_intent.dart';
@@ -42,7 +41,6 @@ import 'package:tentura/ui/util/ui_utils.dart';
 import 'package:tentura/ui/widget/auto_leading_with_fallback.dart';
 
 import '../widget/beacon_unavailable_body.dart';
-import '../widget/beacon_activity_sheet.dart';
 import '../widget/beacon_anchor_status.dart';
 import 'package:tentura/ui/widget/beacon_involved_people_face_pile.dart';
 
@@ -200,7 +198,6 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
   String? _roomScrollCoordinationItemId;
 
   /// Guards legacy `?tab=log` from opening the Activity sheet twice.
-  bool _didOpenActivitySheetForLogTab = false;
 
   /// Author previewing the showcase ("How others see it").
   bool _previewAsOutsider = false;
@@ -482,25 +479,6 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
     unawaited(context.read<ThreadsCubit>().fetch());
   }
 
-  void _maybeOpenActivitySheetForLogTab() {
-    if (widget.viewTab != 'log' || _didOpenActivitySheetForLogTab) return;
-    _didOpenActivitySheetForLogTab = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      unawaited(_openActivitySheet());
-    });
-  }
-
-  Future<void> _openActivitySheet() async {
-    if (!mounted) return;
-    final cubit = context.read<BeaconViewCubit>();
-    await showBeaconActivitySheet(
-      context,
-      cubit: cubit,
-      onTapCoordinationEvent: _onTapCoordinationLogEvent,
-    );
-  }
-
   void _scheduleSplitEdgeHandling({required bool isSplit}) {
     final previous = _lastIsSplit;
     _lastIsSplit = isSplit;
@@ -532,9 +510,6 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
     _peopleTabAttentionActive =
         _beaconPeopleTabAttentionQueryTruthy(widget.peopleTabAttention) &&
         _selectedSurface == BeaconSurface.people;
-    if (widget.viewTab == 'log') {
-      _maybeOpenActivitySheetForLogTab();
-    }
     WidgetsBinding.instance.addPostFrameCallback((_) => _maybeFocusFact());
   }
 
@@ -577,7 +552,6 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
       _focusUserId = null;
       _hadThreadRowsAtLeastOnce = false;
       _lastIsSplit = null;
-      _didOpenActivitySheetForLogTab = false;
       _previewAsOutsider = false;
     }
     if (oldWidget.stepId != widget.stepId || oldWidget.id != widget.id) {
@@ -588,9 +562,6 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
     }
     if (oldWidget.viewTab != widget.viewTab) {
       _selectedSurface = beaconViewSurfaceForTab(widget.viewTab);
-      if (widget.viewTab == 'log') {
-        _maybeOpenActivitySheetForLogTab();
-      }
     }
     // A screen already in the stack is reused when an origin walk arrives
     // with a new `focus_fact=`: focus that fact too.
@@ -710,46 +681,6 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
       _peopleTabAttentionActive = false;
     });
     unawaited(_syncSurfaceQuery(BeaconSurface.room));
-  }
-
-  void _onTapCoordinationLogEvent(BeaconActivityEvent e) {
-    final kind = e.coordinationKind;
-    final itemId = e.coordinationItemId?.trim();
-
-    if (kind == CoordinationItemKind.ask ||
-        kind == CoordinationItemKind.promise ||
-        kind == CoordinationItemKind.blocker) {
-      _focusDiscussionGeneral();
-      return;
-    }
-
-    if (kind == CoordinationItemKind.plan) {
-      setState(() {
-        _selectedSurface = BeaconSurface.room;
-        _focusThreadId = null;
-        _focusUserId = null;
-        _peopleTabAttentionActive = false;
-      });
-      final messageId = e.sourceMessageId?.trim();
-      unawaited(
-        _openGeneralThread(
-          messageId: messageId,
-          coordinationItemId: itemId,
-        ),
-      );
-      return;
-    }
-
-    final userId = (e.targetUserId ?? e.actorId)?.trim();
-    if (userId != null && userId.isNotEmpty) {
-      setState(() {
-        _selectedSurface = BeaconSurface.people;
-        _focusUserId = userId;
-        _focusThreadId = null;
-        _peopleTabAttentionActive = false;
-      });
-      unawaited(_syncSurfaceQuery(BeaconSurface.people));
-    }
   }
 
   void _clearOperationalFocus() {
@@ -1242,7 +1173,6 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
                             : null,
                         roomCubit: context.read<ThreadHostCubit>().roomCubit,
                         onItemsTabRefresh: _refreshThreadsTab,
-                        onActivityLog: () => unawaited(_openActivitySheet()),
                         onAuthorManageStatus: () async {
                           await beaconViewCubit.refreshClosureState();
                           if (!context.mounted) return;

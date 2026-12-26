@@ -3794,24 +3794,6 @@
   "@labelTimeline": {
     "context": "BeaconViewScreen"
   },
-  "timelineHelpOffered": "{user} предложил(а) помощь",
-  "@timelineHelpOffered": {
-    "context": "BeaconViewScreen",
-    "placeholders": {
-      "user": {
-        "type": "String"
-      }
-    }
-  },
-  "timelineWithdrew": "{user} отказался(-ась)",
-  "@timelineWithdrew": {
-    "context": "BeaconViewScreen",
-    "placeholders": {
-      "user": {
-        "type": "String"
-      }
-    }
-  },
   "labelWithdrawn": "Отказ",
   "@labelWithdrawn": {
     "context": "BeaconViewScreen",
@@ -3822,41 +3804,6 @@
   "helpOfferDeclinedNoticeHint": "Если что-то изменится, можно предложить помощь снова.",
   "helpOfferStatusDeclined": "Отклонено",
   "@helpOfferStatusDeclined": {},
-  "timelineCreated": "{author} создал(а) запрос",
-  "@timelineCreated": {
-    "context": "BeaconViewScreen",
-    "placeholders": {
-      "author": {
-        "type": "String"
-      }
-    }
-  },
-  "timelineHelpOfferDetailsUpdated": "{user} обновил(а) предложение помощи",
-  "@timelineHelpOfferDetailsUpdated": {
-    "context": "BeaconViewScreen",
-    "description": "Timeline: helper changed message or help type",
-    "placeholders": {
-      "user": {
-        "type": "String"
-      }
-    }
-  },
-  "timelineAuthorCoordinationResponseLine": "{author} задал(а) ответ для {committer}: {label}",
-  "@timelineAuthorCoordinationResponseLine": {
-    "context": "BeaconViewScreen",
-    "description": "Timeline: beacon author coordination response for a help offer",
-    "placeholders": {
-      "author": {
-        "type": "String"
-      },
-      "committer": {
-        "type": "String"
-      },
-      "label": {
-        "type": "String"
-      }
-    }
-  },
   "labelForwards": "Пересылки",
   "@labelForwards": {
     "context": "BeaconViewScreen",
@@ -4108,7 +4055,6 @@
   "withdrawWrongFit": "Не мой формат",
   "withdrawSomeoneElseTookOver": "Кто-то другой подхватил",
   "withdrawOther": "Другое",
-  "labelBeaconTabLog": "Журнал",
   "labelBeaconTabNow": "Обзор",
   "labelBeaconTabChat": "Обсуждение",
   "requestDiscussionPaneTitle": "Обсуждение",
@@ -4312,17 +4258,6 @@
   "beaconStatusRowOutcomeSumUp": "Подвести итоги и закрыть",
   "beaconStatusRowOutcomeClosed": "Запрос закрыт; обсуждение только для чтения",
   "beaconStatusRowOutcomeCancelled": "Запрос отменён; координация прекращена",
-  "timelineRequestStatusChanged": "{author} сменил(а) статус: «{status}»",
-  "@timelineRequestStatusChanged": {
-    "placeholders": {
-      "author": {
-        "type": "String"
-      },
-      "status": {
-        "type": "String"
-      }
-    }
-  },
   "requestStatusActivityOpen": "Открыт",
   "requestStatusActivityMoreHelp": "Нужна ещё помощь",
   "requestStatusActivityEnoughHelp": "Помощи хватает",
@@ -4376,7 +4311,6 @@
       }
     }
   },
-  "beaconNoActivityYetShort": "Пока нет событий",
   "helpOffersTabNoAuthorLabelYet": "требуется оценка автора",
   "helpOfferAuthorNotSeenYet": "Отправлено · автор пока не видел",
   "helpOfferAuthorSeen": "Автор видел · ждём решения",

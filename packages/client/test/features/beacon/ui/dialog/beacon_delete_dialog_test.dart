@@ -155,7 +155,6 @@ void main() {
                       screenCubit: _Navigation(),
                       l10n: l10n,
                       onAuthorManageStatus: () async {},
-                      onActivityLog: () {},
                       inRoomSurface: false,
                       onItemsTabRefresh: () {},
                     ),

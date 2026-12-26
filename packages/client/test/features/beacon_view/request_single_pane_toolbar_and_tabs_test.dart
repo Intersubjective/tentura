@@ -20,6 +20,7 @@ import 'package:tentura/ui/util/ui_utils.dart';
 import 'package:tentura/ui/widget/linear_pi_active.dart';
 
 import '../../support/fake_app_navigator.dart';
+import '../../support/popup_menu_geometry.dart';
 
 import 'beacon_detail_header_finders.dart';
 import 'beacon_view_screen_harness.dart';
@@ -227,9 +228,12 @@ void main() {
 
       expect(
         find.byKey(TestIds.key(TestIds.beaconOverflowActivity)),
-        findsOneWidget,
-        reason: 'The author sees the activity log action in the menu',
+        findsNothing,
+        reason: 'Request Log was removed from the toolbar overflow menu',
       );
+      final labels = openOverflowMenuLabels(tester);
+      expect(labels, isNot(contains('Журнал')));
+      expect(labels, isNot(contains('Log')));
     },
   );
 

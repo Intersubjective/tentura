@@ -21,7 +21,6 @@ class BeaconOverflowMenu extends StatelessWidget {
     this.editActionLabel,
     this.onOpenBeacon,
     this.onRequestStatus,
-    this.onActivityLog,
     this.onPreviewAsOthers,
     this.onCloseBeacon,
     this.closeActionLabel,
@@ -54,7 +53,6 @@ class BeaconOverflowMenu extends StatelessWidget {
   final VoidCallback? onOpenBeacon;
 
   final Future<void> Function()? onRequestStatus;
-  final VoidCallback? onActivityLog;
 
   /// Author: show the Request as people outside it see it (showcase).
   final VoidCallback? onPreviewAsOthers;
@@ -115,7 +113,6 @@ class BeaconOverflowMenu extends StatelessWidget {
             'request_status' => TestIds.key(
               TestIds.beaconOverflowRequestStatus,
             ),
-            'activity_log' => TestIds.key(TestIds.beaconOverflowActivity),
             'add_plan' => TestIds.key(TestIds.beaconOverflowAddPlan),
             'forward' => TestIds.key(TestIds.beaconForward),
             _ => null,
@@ -145,13 +142,6 @@ class BeaconOverflowMenu extends StatelessWidget {
         'request_status',
         Icons.tune_outlined,
         l10n.beaconStatusSheetTitle,
-      );
-    }
-    if (onActivityLog != null) {
-      add(
-        'activity_log',
-        Icons.history_outlined,
-        l10n.labelBeaconTabLog,
       );
     }
     if (onPreviewAsOthers != null) {
@@ -299,8 +289,6 @@ class BeaconOverflowMenu extends StatelessWidget {
           onOpenBeacon?.call();
         case 'request_status':
           unawaited(_deferPopupAction(context, onRequestStatus));
-        case 'activity_log':
-          _deferSync(context, onActivityLog);
         case 'preview_as_others':
           _deferSync(context, onPreviewAsOthers);
         case 'close_beacon':

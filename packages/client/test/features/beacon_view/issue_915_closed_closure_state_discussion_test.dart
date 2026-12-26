@@ -21,8 +21,8 @@ import 'package:tentura/features/beacon_threads/ui/bloc/room_cubit.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/room_message_tile.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/room_system_line.dart';
 import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_cubit.dart';
-import 'package:tentura/features/beacon_view/ui/widget/beacon_activity_sheet.dart';
 import 'package:tentura/features/closure/data/repository/closure_repository.dart';
+import 'package:tentura/ui/util/beacon_activity_event_presenter.dart';
 import 'package:tentura/features/closure/domain/entity/beacon_close_result.dart';
 import 'package:tentura/features/closure/domain/entity/closure_role.dart';
 import 'package:tentura/features/closure/domain/entity/closure_state.dart';
@@ -444,49 +444,33 @@ void main() {
       expect(find.byType(RoomMessageTile), findsNWidgets(2));
     });
 
-    testWidgets('activity log omits the skipped final check step', (
-      tester,
-    ) async {
-      late BeaconViewCubit cubit;
-      await tester.runAsync(() async {
-        final loaded = await _loadClosedCubit(
-          viewer: _author,
-          closureRole: 'author',
-        );
-        cubit = loaded.$1;
-      });
-      addTearDown(cubit.close);
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: TenturaTheme.light(),
-          locale: const Locale('en'),
-          localizationsDelegates: L10n.localizationsDelegates,
-          supportedLocales: L10n.supportedLocales,
-          home: TenturaResponsiveScope(
-            child: BlocProvider.value(
-              value: cubit,
-              child: Builder(
-                builder: (context) => Scaffold(
-                  body: ElevatedButton(
-                    onPressed: () => showBeaconActivitySheet(
-                      context,
-                      cubit: cubit,
-                      onTapCoordinationEvent: (_) {},
-                    ),
-                    child: const Text('log'),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-      await tester.tap(find.text('log'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
+    test('filtered activity events omit the skipped final check step', () {
       final en = lookupL10n(const Locale('en'));
-      expect(find.text(en.beaconLifecycleReviewOpen), findsNothing);
-      expect(find.text(en.beaconLifecycleClosed), findsOneWidget);
+      final now = DateTime.utc(2026, 11, 1, 12);
+      final opened = BeaconActivityEvent(
+        id: 'ev-review',
+        beaconId: 'b915',
+        visibility: 0,
+        type: BeaconActivityEventTypeBits.beaconLifecycleChanged,
+        createdAt: now,
+        diffJson:
+            '{"fromState":${BeaconStatus.enoughHelp.smallintValue},"toState":${BeaconStatus.reviewOpen.smallintValue},"reason":"${BeaconLifecycleChangeReason.closureOpened}"}',
+      );
+      final closed = BeaconActivityEvent(
+        id: 'ev-closed',
+        beaconId: 'b915',
+        visibility: 0,
+        type: BeaconActivityEventTypeBits.beaconLifecycleChanged,
+        createdAt: now.add(const Duration(minutes: 1)),
+        diffJson:
+            '{"fromState":${BeaconStatus.reviewOpen.smallintValue},"toState":${BeaconStatus.closed.smallintValue},"reason":"${BeaconLifecycleChangeReason.authorCloseNow}"}',
+      );
+      final labels = omitSkippedFinalCheckActivityEvents([
+        opened,
+        closed,
+      ]).map((e) => beaconActivityEventLabel(en, e)).toList();
+      expect(labels, isNot(contains(en.beaconLifecycleReviewOpen)));
+      expect(labels, contains(en.beaconLifecycleClosed));
     });
   });
 

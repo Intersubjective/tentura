@@ -10,7 +10,6 @@ import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/beacon_activity_event.dart';
 import 'package:tentura/domain/entity/beacon_activity_event_consts.dart';
 import 'package:tentura/domain/entity/profile.dart';
-import 'package:tentura/features/beacon_view/ui/widget/activity_list.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_showcase_surface.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_view_details_sheet.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
@@ -125,49 +124,6 @@ Future<void> _openDetailsSheet(
   await tester.pump(const Duration(milliseconds: 400));
 }
 
-Future<void> _pumpLog(
-  WidgetTester tester, {
-  required Locale locale,
-  required DateTime createdAt,
-}) async {
-  final beacon = Beacon(
-    id: 'b-450',
-    title: 'Garden beds',
-    author: const Profile(id: 'author-450', displayName: 'Author'),
-    createdAt: createdAt,
-    updatedAt: createdAt,
-  );
-  final event = BeaconActivityEvent(
-    id: 'ev-published-450',
-    beaconId: 'b-450',
-    visibility: BeaconActivityEventVisibilityBits.public,
-    type: BeaconActivityEventTypeBits.beaconPublished,
-    createdAt: createdAt,
-    actorId: 'author-450',
-    diffJson: jsonEncode({'title': 'Garden beds'}),
-  );
-  await tester.pumpWidget(
-    MaterialApp(
-      theme: TenturaTheme.light(),
-      localizationsDelegates: L10n.localizationsDelegates,
-      supportedLocales: L10n.supportedLocales,
-      locale: locale,
-      home: TenturaResponsiveScope(
-        child: Scaffold(
-          body: BeaconActivityList(
-            timeline: const [],
-            beacon: beacon,
-            isAuthorView: true,
-            roomActivityEvents: [event],
-            coordinationLogOnly: true,
-          ),
-        ),
-      ),
-    ),
-  );
-  await tester.pump();
-}
-
 void main() {
   setUpAll(() async {
     await initializeDateFormatting('en');
@@ -279,30 +235,5 @@ void main() {
       }
       _expectNoNumericDates(texts);
     });
-  });
-
-  group('Log', () {
-    for (final locale in _locales) {
-      testWidgets(
-        'row timestamp uses the same date format (${locale.languageCode})',
-        (
-          tester,
-        ) async {
-          final created = _localAt(-3, 14, 30);
-          await _pumpLog(tester, locale: locale, createdAt: created);
-
-          final localeName = lookupL10n(locale).localeName;
-          final date = _editorDate(created, locale);
-          final time = DateFormat.Hm(localeName).format(created.toLocal());
-          final texts = _textsUnder(tester, find.byType(BeaconActivityList));
-          expect(
-            texts.where((t) => t.contains(date) && t.contains(time)),
-            hasLength(1),
-            reason: 'texts: $texts',
-          );
-          _expectNoNumericDates(texts);
-        },
-      );
-    }
   });
 }

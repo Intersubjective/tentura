@@ -564,15 +564,6 @@ BeaconActivityEvent _coordinationEvent({
   sourceMessageId: sourceMessageId,
 );
 
-Future<void> _openActivitySheetFromOverflow(WidgetTester tester) async {
-  final l10n = await L10n.delegate.load(const Locale('en'));
-  await tester.tap(find.byKey(TestIds.key(TestIds.beaconOverflowMenu)).last);
-  await tester.pumpAndSettle();
-  await tester.tap(find.text(l10n.labelBeaconTabLog).last);
-  await tester.pump();
-  await tester.pump(const Duration(milliseconds: 400));
-}
-
 Future<void> _setupGetIt({Profile? profile}) async {
   final getIt = GetIt.I;
   if (!getIt.isRegistered<ImageRepository>()) {
@@ -1084,54 +1075,4 @@ void main() {
     );
   });
 
-  group('Log adaptive', () {
-    testWidgets(
-      'plan row in Activity sheet opens General and scrolls to sourceMessageId',
-      (tester) async {
-        const planId = 'log-plan';
-        const messageId = 'msg-plan-anchor';
-        final plan = _item(
-          id: planId,
-          kind: CoordinationItemKind.plan,
-          linkedMessageId: messageId,
-        );
-        final threads = _threadsState(
-          threads: [
-            _generalThread(),
-            _semanticThread(item: plan),
-          ],
-        );
-        final recorder = RoomCubitFactoryRecorder();
-        final host = _host(recorder: recorder);
-        final beacon = _authorBeaconState(
-          roomActivityEvents: [
-            _coordinationEvent(
-              kind: CoordinationItemKind.plan,
-              itemId: planId,
-              sourceMessageId: messageId,
-            ),
-          ],
-        );
-        await _pumpHarness(
-          tester,
-          size: _kExpanded,
-          beaconState: beacon,
-          threadsState: threads,
-          host: host,
-          recorder: recorder,
-        );
-        await _openActivitySheetFromOverflow(tester);
-
-        final l10n = await L10n.delegate.load(const Locale('en'));
-        await tester.tap(find.text(l10n.coordinationSemanticPlanOpened).first);
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 100));
-
-        expect(host.state.openThreadId, RequestThread.generalId);
-        final roomCubit = recorder.created.last;
-        expect(roomCubit.lastScrollMessageId, messageId);
-        expect(roomCubit.lastScrollCoordinationItemId, planId);
-      },
-    );
-  });
 }

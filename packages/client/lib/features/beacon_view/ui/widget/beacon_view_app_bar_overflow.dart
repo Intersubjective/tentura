@@ -290,7 +290,6 @@ Widget beaconViewAppBarOverflow({
   required ScreenCubit screenCubit,
   required L10n l10n,
   required Future<void> Function() onAuthorManageStatus,
-  required VoidCallback onActivityLog,
   required bool inRoomSurface,
   required VoidCallback onItemsTabRefresh,
   RoomCubit? roomCubit,
@@ -310,7 +309,6 @@ Widget beaconViewAppBarOverflow({
     screenCubit: screenCubit,
     l10n: l10n,
     onAuthorManageStatus: onAuthorManageStatus,
-    onActivityLog: onActivityLog,
     inRoomSurface: inRoomSurface,
     onItemsTabRefresh: onItemsTabRefresh,
     roomCubit: roomCubit,
@@ -360,7 +358,6 @@ Widget _beaconViewAppBarOverflowMenu({
   required ScreenCubit screenCubit,
   required L10n l10n,
   required Future<void> Function() onAuthorManageStatus,
-  required VoidCallback onActivityLog,
   required bool inRoomSurface,
   required VoidCallback onItemsTabRefresh,
   required RoomCubit? roomCubit,
@@ -428,7 +425,6 @@ Widget _beaconViewAppBarOverflowMenu({
               closeReviewWindowExpectationKnown(state)
           ? () => beaconViewRunAuthorCloseSheet(context: context, cubit: cubit)
           : null,
-      onActivityLog: onActivityLog,
       onPreviewAsOthers: showBeaconManagementOverflow
           ? onPreviewAsOthers
           : null,
@@ -485,7 +481,6 @@ Widget _beaconViewAppBarOverflowMenu({
             await onAuthorManageStatus();
           }
         : null,
-    onActivityLog: onActivityLog,
     onCreatePromise: onCreatePromise,
     onUpdatePlan: onUpdatePlan,
     onAddPlan: onAddPlan,

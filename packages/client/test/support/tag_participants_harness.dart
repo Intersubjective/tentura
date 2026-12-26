@@ -190,7 +190,6 @@ Future<void> pumpTagParticipantsOverflow(
               screenCubit: screen,
               l10n: lookupL10n(locale),
               onAuthorManageStatus: () async {},
-              onActivityLog: () {},
               inRoomSurface: false,
               onItemsTabRefresh: () {},
               peopleTagsEnabled: peopleTagsEnabled,

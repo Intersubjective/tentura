@@ -4254,24 +4254,6 @@
   "@labelTimeline": {
     "context": "BeaconViewScreen"
   },
-  "timelineHelpOffered": "{user} offered help",
-  "@timelineHelpOffered": {
-    "context": "BeaconViewScreen",
-    "placeholders": {
-      "user": {
-        "type": "String"
-      }
-    }
-  },
-  "timelineWithdrew": "{user} withdrew",
-  "@timelineWithdrew": {
-    "context": "BeaconViewScreen",
-    "placeholders": {
-      "user": {
-        "type": "String"
-      }
-    }
-  },
   "labelWithdrawn": "Withdrawn",
   "@labelWithdrawn": {
     "context": "BeaconViewScreen",
@@ -4285,41 +4267,6 @@
   "helpOfferDeclinedNoticeHint": "You can offer help again if something changes.",
   "helpOfferStatusDeclined": "Declined",
   "@helpOfferStatusDeclined": {},
-  "timelineCreated": "{author} created the request",
-  "@timelineCreated": {
-    "context": "BeaconViewScreen",
-    "placeholders": {
-      "author": {
-        "type": "String"
-      }
-    }
-  },
-  "timelineHelpOfferDetailsUpdated": "{user} updated help offer",
-  "@timelineHelpOfferDetailsUpdated": {
-    "context": "BeaconViewScreen",
-    "description": "Timeline: helper changed message or help type",
-    "placeholders": {
-      "user": {
-        "type": "String"
-      }
-    }
-  },
-  "timelineAuthorCoordinationResponseLine": "{author} set response for {committer}: {label}",
-  "@timelineAuthorCoordinationResponseLine": {
-    "context": "BeaconViewScreen",
-    "description": "Timeline: beacon author coordination response for a help offer",
-    "placeholders": {
-      "author": {
-        "type": "String"
-      },
-      "committer": {
-        "type": "String"
-      },
-      "label": {
-        "type": "String"
-      }
-    }
-  },
   "labelForwards": "Forwards",
   "@labelForwards": {
     "context": "BeaconViewScreen",
@@ -4574,7 +4521,6 @@
   "withdrawWrongFit": "Wrong fit",
   "withdrawSomeoneElseTookOver": "Someone else took over",
   "withdrawOther": "Other",
-  "labelBeaconTabLog": "Log",
   "labelBeaconTabNow": "Overview",
   "labelBeaconTabChat": "Discussion",
   "requestDiscussionPaneTitle": "Discussion",
@@ -4865,17 +4811,6 @@
   },
   "beaconStatusRowOutcomeClosed": "Request is closed; discussion is read-only",
   "beaconStatusRowOutcomeCancelled": "Request is cancelled; no further coordination",
-  "timelineRequestStatusChanged": "{author} marked the request as {status}",
-  "@timelineRequestStatusChanged": {
-    "placeholders": {
-      "author": {
-        "type": "String"
-      },
-      "status": {
-        "type": "String"
-      }
-    }
-  },
   "requestStatusActivityOpen": "open for offers",
   "requestStatusActivityMoreHelp": "needing more help",
   "requestStatusActivityEnoughHelp": "having enough help",
@@ -4932,7 +4867,6 @@
       }
     }
   },
-  "beaconNoActivityYetShort": "No activity yet",
   "helpOffersTabNoAuthorLabelYet": "author review required",
   "helpOfferAuthorNotSeenYet": "Sent · not seen by the author yet",
   "helpOfferAuthorSeen": "Seen by the author · awaiting decision",

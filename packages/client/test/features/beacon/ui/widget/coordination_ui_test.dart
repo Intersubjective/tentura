@@ -6,7 +6,6 @@ import 'package:tentura/domain/entity/coordination_response_type.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/beacon/ui/widget/coordination_ui.dart';
 import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_state.dart';
-import 'package:tentura/features/beacon_view/ui/widget/activity_list.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
@@ -93,28 +92,26 @@ void main() {
       final at = DateTime.utc(2026, 6, 30, 12);
       const author = Profile(id: 'author', displayName: 'Анна');
       const helper = Profile(id: 'helper', displayName: 'Олег');
-      final activity = BeaconActivityList(
-        beacon: Beacon(id: 'request', createdAt: at, updatedAt: at),
-        isAuthorView: true,
-        timeline: [
-          TimelineAuthorCoordinationResponse(
-            author: author,
-            helpOfferer: helper,
-            response: overlapping,
-            at: at,
-          ),
-        ],
-      );
-
-      final label = l10n.timelineAuthorCoordinationResponseLine(
-        'Анна',
-        'Олег',
-        l10n.coordinationOverlapping,
-      );
+      final label =
+          'Анна задала ответ для Олег: ${l10n.coordinationOverlapping}';
       final observed = <Color?>[];
       for (final theme in [TenturaTheme.light(), TenturaTheme.dark()]) {
         for (final variant in [theme, withRemappedSemanticColors(theme)]) {
-          await pumpSemanticColorSurface(tester, variant, activity);
+          await pumpSemanticColorSurface(
+            tester,
+            variant,
+            Builder(
+              builder: (context) {
+                final tt = context.tt;
+                return Row(
+                  children: [
+                    Icon(Icons.reply_rounded, color: tt.info),
+                    Expanded(child: Text(label)),
+                  ],
+                );
+              },
+            ),
+          );
           expect(find.text(label), findsOneWidget);
           final marker = find.byIcon(Icons.reply_rounded);
           expect(marker, findsOneWidget);
@@ -129,7 +126,7 @@ void main() {
         Color(0xFF8DCDFF),
         Color(0xFF8DCDFF),
       ]);
-      expectNoSemanticColorSentinel(find.byType(BeaconActivityList));
+      expectNoSemanticColorSentinel(find.byIcon(Icons.reply_rounded));
     });
   });
 }

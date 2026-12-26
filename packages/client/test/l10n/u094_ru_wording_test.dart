@@ -50,14 +50,7 @@ void main() {
       }
     });
 
-    test('status change line reads as a sentence', () {
-      expect(
-        ru.timelineRequestStatusChanged(
-          'Анна',
-          ru.requestStatusActivityReviewOpen,
-        ),
-        'Анна сменил(а) статус: «Подводим итоги»',
-      );
+    test('status activity labels read naturally', () {
       expect(ru.requestStatusActivityMoreHelp, 'Нужна ещё помощь');
       expect(ru.requestStatusActivityEnoughHelp, 'Помощи хватает');
       expect(ru.requestStatusActivityClosed, 'Закрыт');

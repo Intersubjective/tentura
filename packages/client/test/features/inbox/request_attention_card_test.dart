@@ -1175,15 +1175,13 @@ void main() {
 
     expect(find.byKey(RequestAttentionCard.clearAllKey), findsNothing);
     expect(find.byKey(RequestAttentionIndicators.dotKey), findsNothing);
-    // The Timeline is always one tap away, from the footer and from ⋮.
     expect(find.text('Хронология ›'), findsOneWidget);
     expect(find.textContaining('Слежу', findRichText: true), findsOneWidget);
 
-    await tester.tap(find.byKey(RequestAttentionCard.overflowKey));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Журнал'));
+    await tester.tap(find.text('Хронология ›'));
     await tester.pumpAndSettle();
     expect(timeline, 1);
+    expect(find.text('Журнал'), findsNothing);
   });
 
   testWidgets('the header names the Request bare and attributes its author', (
