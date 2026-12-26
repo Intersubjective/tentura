@@ -372,56 +372,58 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
         ],
       ),
       SizedBox(height: tt.rowGap),
-      FutureBuilder<void>(
-        future: _tagsLoaded,
-        builder: (context, snapshot) {
-          if (snapshot.hasError) {
-            return Text(l10n.errorGenericAction);
-          }
-          final tags = widget.create.tags;
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (tags.isNotEmpty)
-                Text(
-                  l10n.constellationTagsSection,
-                  style: textTheme.titleSmall,
-                ),
-              Wrap(
-                spacing: tt.rowGap,
-                children: [
-                  ActionChip(
-                    avatar: const Icon(Icons.add),
-                    label: Text(l10n.peopleTagsNewTag),
-                    onPressed:
-                        canEdit &&
-                            snapshot.connectionState == ConnectionState.done
-                        ? _newTag
-                        : null,
+      TenturaAnimatedHeight(
+        child: FutureBuilder<void>(
+          future: _tagsLoaded,
+          builder: (context, snapshot) {
+            if (snapshot.hasError) {
+              return Text(l10n.errorGenericAction);
+            }
+            final tags = widget.create.tags;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (tags.isNotEmpty)
+                  Text(
+                    l10n.constellationTagsSection,
+                    style: textTheme.titleSmall,
                   ),
-                  for (final tag in tags)
-                    FilterChip(
-                      avatar: TagGlyph(
-                        glyph: tag.glyph,
-                        colorIndex: tag.color,
-                      ),
-                      label: Text(tag.name),
-                      selected: _tagIds.contains(tag.id),
-                      onSelected: canEdit
-                          ? (selected) => setState(() {
-                              if (selected) {
-                                _tagIds.add(tag.id);
-                              } else {
-                                _tagIds.remove(tag.id);
-                              }
-                            })
+                Wrap(
+                  spacing: tt.rowGap,
+                  children: [
+                    ActionChip(
+                      avatar: const Icon(Icons.add),
+                      label: Text(l10n.peopleTagsNewTag),
+                      onPressed:
+                          canEdit &&
+                              snapshot.connectionState == ConnectionState.done
+                          ? _newTag
                           : null,
                     ),
-                ],
-              ),
-            ],
-          );
-        },
+                    for (final tag in tags)
+                      FilterChip(
+                        avatar: TagGlyph(
+                          glyph: tag.glyph,
+                          colorIndex: tag.color,
+                        ),
+                        label: Text(tag.name),
+                        selected: _tagIds.contains(tag.id),
+                        onSelected: canEdit
+                            ? (selected) => setState(() {
+                                if (selected) {
+                                  _tagIds.add(tag.id);
+                                } else {
+                                  _tagIds.remove(tag.id);
+                                }
+                              })
+                            : null,
+                      ),
+                  ],
+                ),
+              ],
+            );
+          },
+        ),
       ),
       SizedBox(height: tt.rowGap),
       Align(

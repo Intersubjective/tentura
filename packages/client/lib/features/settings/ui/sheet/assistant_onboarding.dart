@@ -176,24 +176,26 @@ class _AssistantOnboardingStepsState extends State<AssistantOnboardingSteps> {
           l10n.assistantOnboardingExplanation,
           style: TenturaText.body(tt.textMuted),
         ),
-        FutureBuilder<List<AgentGrant>>(
-          future: _grants,
-          builder: (context, snapshot) {
-            final names = [
-              for (final grant in snapshot.data ?? const <AgentGrant>[])
-                if (!grant.revoked)
-                  grant.clientName ?? l10n.assistantGrantUnnamed,
-            ];
-            return names.isEmpty
-                ? const SizedBox.shrink()
-                : TenturaNotice.inset(
-                    icon: Icons.check_circle_outline,
-                    tone: TenturaTone.good,
-                    message: l10n.assistantOnboardingConnected(
-                      names.join(', '),
-                    ),
-                  );
-          },
+        TenturaAnimatedHeight(
+          child: FutureBuilder<List<AgentGrant>>(
+            future: _grants,
+            builder: (context, snapshot) {
+              final names = [
+                for (final grant in snapshot.data ?? const <AgentGrant>[])
+                  if (!grant.revoked)
+                    grant.clientName ?? l10n.assistantGrantUnnamed,
+              ];
+              return names.isEmpty
+                  ? const SizedBox.shrink()
+                  : TenturaNotice.inset(
+                      icon: Icons.check_circle_outline,
+                      tone: TenturaTone.good,
+                      message: l10n.assistantOnboardingConnected(
+                        names.join(', '),
+                      ),
+                    );
+            },
+          ),
         ),
         TenturaMenuGroup(
           title: l10n.assistantOnboardingChoose,

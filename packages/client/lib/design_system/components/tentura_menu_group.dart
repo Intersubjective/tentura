@@ -258,3 +258,28 @@ class TenturaMenuTile extends StatelessWidget {
           );
   }
 }
+
+/// The switch of a [TenturaMenuTile] whose value may still be loading: until
+/// [value] is known the row keeps the room for it and shows no guess.
+class TenturaMenuSwitch extends StatelessWidget {
+  const TenturaMenuSwitch({
+    required this.value,
+    required this.onChanged,
+    super.key,
+  });
+
+  final bool? value;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) => Visibility(
+    visible: value != null,
+    maintainSize: true,
+    maintainAnimation: true,
+    maintainState: true,
+    child: Switch(
+      value: value ?? false,
+      onChanged: value == null ? null : onChanged,
+    ),
+  );
+}

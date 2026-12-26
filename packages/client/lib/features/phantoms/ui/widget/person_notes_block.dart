@@ -48,7 +48,24 @@ class _NoteSections extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (sections == null && state.busy)
-            const Center(child: TenturaCircularProgress()),
+            // The room the note takes, so the page below does not move.
+            const Stack(
+              alignment: Alignment.center,
+              children: [
+                Visibility(
+                  visible: false,
+                  maintainSize: true,
+                  maintainAnimation: true,
+                  maintainState: true,
+                  child: _NoteEditor(
+                    section: (body: '', mergedFrom: null),
+                    busy: true,
+                    deferEmptyDraft: false,
+                  ),
+                ),
+                TenturaCircularProgress(),
+              ],
+            ),
           if (sections != null)
             for (final section in sections)
               _NoteEditor(

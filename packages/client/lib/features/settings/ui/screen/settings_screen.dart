@@ -342,8 +342,8 @@ class _SettingsListPaneState extends State<SettingsListPane> {
           FutureBuilder<bool>(
             future: _session.maps(geo),
             builder: (context, snapshot) {
+              if (snapshot.hasError) return const SizedBox.shrink();
               final enabled = snapshot.data;
-              if (enabled == null) return const SizedBox.shrink();
               final saving = snapshot.connectionState != ConnectionState.done;
               void change(bool value) => unawaited(_setMapsChoice(geo, value));
               return Semantics(
@@ -352,8 +352,11 @@ class _SettingsListPaneState extends State<SettingsListPane> {
                   icon: Icons.location_on_outlined,
                   title: l10n.settingsMapsChoice,
                   opensPage: false,
-                  onTap: saving ? null : () => change(!enabled),
-                  trailing: Switch(
+                  enabled: enabled == null ? true : null,
+                  onTap: saving || enabled == null
+                      ? null
+                      : () => change(!enabled),
+                  trailing: TenturaMenuSwitch(
                     value: enabled,
                     onChanged: saving ? null : change,
                   ),
@@ -381,30 +384,36 @@ class _SettingsListPaneState extends State<SettingsListPane> {
             builder: (context, grants) => TenturaMenuGroup(
               title: l10n.settingsSectionAccount,
               children: [
-                if (seed != null && seed.isNotEmpty)
-                  TenturaMenuTile(
-                    icon: Icons.remove_red_eye_outlined,
-                    title: l10n.showSeed,
-                    onTap: () async {
-                      if (context.mounted) {
-                        await ShowSeedDialog.show(context, seed: seed);
-                      }
-                    },
-                  ),
+                TenturaAnimatedHeight(
+                  child: seed == null || seed.isEmpty
+                      ? const SizedBox.shrink()
+                      : TenturaMenuTile(
+                          icon: Icons.remove_red_eye_outlined,
+                          title: l10n.showSeed,
+                          onTap: () async {
+                            if (context.mounted) {
+                              await ShowSeedDialog.show(context, seed: seed);
+                            }
+                          },
+                        ),
+                ),
                 TenturaMenuTile(
                   icon: Icons.key_outlined,
                   title: l10n.signInsAndAccess,
                   selected: selection == SettingsDetail.signIns.name,
                   onTap: () => openSettingsDetail(context, CredentialsRoute()),
                 ),
-                if (!dismissed && grants.hasData)
-                  TenturaNotice.bar(
-                    message: l10n.assistantConnectionHint,
-                    actionLabel: l10n.buttonDismiss,
-                    onAction: () => unawaited(
-                      settingsCubit.dismissAssistantConnectionHint(),
-                    ),
-                  ),
+                TenturaAnimatedHeight(
+                  child: dismissed || !grants.hasData
+                      ? const SizedBox.shrink()
+                      : TenturaNotice.bar(
+                          message: l10n.assistantConnectionHint,
+                          actionLabel: l10n.buttonDismiss,
+                          onAction: () => unawaited(
+                            settingsCubit.dismissAssistantConnectionHint(),
+                          ),
+                        ),
+                ),
                 TenturaMenuTile(
                   icon: Icons.group_add_outlined,
                   title: l10n.assistantOnboardingTitle,

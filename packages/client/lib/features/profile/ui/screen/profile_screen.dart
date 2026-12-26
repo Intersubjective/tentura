@@ -83,7 +83,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     SliverPadding(
                       padding: context.tt.cardPadding,
                       sliver: SliverToBoxAdapter(
-                        child: ProfileNameNudge(profile: profile),
+                        child: TenturaAnimatedHeight(
+                          child: ProfileNameNudge(profile: profile),
+                        ),
                       ),
                     ),
                     SliverPadding(

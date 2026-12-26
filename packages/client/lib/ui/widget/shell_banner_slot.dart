@@ -35,7 +35,7 @@ class ShellBannerSlot extends StatelessWidget {
         constraints: const BoxConstraints(
           maxWidth: TenturaSpacing.emptyStateMaxWidth,
         ),
-        child: Builder(builder: banner),
+        child: TenturaAnimatedHeight(child: Builder(builder: banner)),
       ),
     );
   }

@@ -421,11 +421,13 @@ class _OnlyForYouSection extends StatelessWidget {
                 showAutomatic: false,
                 appearance: PersonTagChipAppearance.field,
               ),
-              MutualTrustTagSuggestion(
-                personId: profile.id,
-                personName: profile.shownName,
-                isMutual: profile.isMutualFriend,
-                inline: true,
+              TenturaAnimatedHeight(
+                child: MutualTrustTagSuggestion(
+                  personId: profile.id,
+                  personName: profile.shownName,
+                  isMutual: profile.isMutualFriend,
+                  inline: true,
+                ),
               ),
             ],
             PersonNotesBlock(subject: UserNoteSubject(profile.id)),
