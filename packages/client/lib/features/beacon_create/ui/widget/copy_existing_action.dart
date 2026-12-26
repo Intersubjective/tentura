@@ -25,11 +25,19 @@ class CopyExistingAction extends StatelessWidget {
     alignment: AlignmentDirectional.centerStart,
     child: TenturaTextAction(
       label: L10n.of(context)!.copyExistingAction,
-      onPressed: () => unawaited(_pick(context)),
+      flushStart: true,
+      onPressed: () =>
+          unawaited(pick(context, kind: kind, onSelected: onSelected)),
     ),
   );
 
-  Future<void> _pick(BuildContext context) async {
+  /// The action itself, for a composer that offers it from its menu.
+  static Future<void> pick(
+    BuildContext context, {
+    required BeaconKind kind,
+    required Future<void> Function(BuildContext context, String sourceId)
+    onSelected,
+  }) async {
     final sourceId = await showCopySourcePickerSheet(context, kind: kind);
     if (sourceId == null || !context.mounted) return;
     await onSelected(context, sourceId);

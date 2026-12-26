@@ -39,7 +39,8 @@ void main() {
             final action = inRussian
                 ? find.text(russianCopyActionLabel(), findRichText: true)
                 : copyExistingAction;
-            expectCopyActionOffered(tester, action);
+            await expectCopyActionOffered(tester, action);
+            await openCopyActionPlace(tester);
             await revealEditorControl(tester, action);
             if (inRussian) expect(copyExistingAction, findsNothing);
             await tester.tap(action);
@@ -62,7 +63,7 @@ void main() {
     ) async {
       await withCopyEditor(tester, CopyEditorWire(), (router) async {
         await openNewEditor(tester, router, BeaconKind.request);
-        expectCopyActionOffered(tester);
+        await expectCopyActionOffered(tester);
         await revealEditorControl(tester, field);
         await tester.enterText(field, 'My own $name');
         await tester.pump();
@@ -71,7 +72,7 @@ void main() {
             ? requestDescriptionField
             : requestTitleField;
         expect(fieldText(tester, other), isEmpty);
-        expect(copyExistingAction, findsNothing);
+        await expectNoCopyAction(tester);
       });
     });
   }
@@ -93,7 +94,7 @@ void main() {
         await waitForPicker(tester, find.text(visible, findRichText: true));
         await settleEditor(tester);
         expect(requestTitleField, findsOneWidget);
-        expect(copyExistingAction, findsNothing);
+        await expectNoCopyAction(tester);
         await expectBlankEditorOffersCopy(tester, router, BeaconKind.request);
       });
     });
@@ -121,7 +122,7 @@ void main() {
                 : find.byKey(InfoTab.childOfBannerKey),
           );
           expectEmptyEditor(tester, BeaconKind.request);
-          expect(copyExistingAction, findsNothing);
+          await expectNoCopyAction(tester);
           await expectBlankEditorOffersCopy(tester, router, BeaconKind.request);
         },
         registerMode: () {
@@ -143,11 +144,11 @@ void main() {
   testWidgets('typing in an empty Post hides the copy action', (tester) async {
     await withCopyEditor(tester, CopyEditorWire(), (router) async {
       await openNewEditor(tester, router, BeaconKind.post);
-      expectCopyActionOffered(tester);
+      await expectCopyActionOffered(tester);
       await tester.enterText(postBodyField, 'My own Post');
       await tester.pump();
       expect(fieldText(tester, postBodyField), 'My own Post');
-      expect(copyExistingAction, findsNothing);
+      await expectNoCopyAction(tester);
     });
   });
 
@@ -170,7 +171,7 @@ void main() {
         await withCopyEditor(tester, CopyEditorWire(), (router) async {
           try {
             await openNewEditor(tester, router, BeaconKind.post);
-            expectCopyActionOffered(tester);
+            await expectCopyActionOffered(tester);
             final attach = find.byIcon(icon);
             await revealEditorControl(tester, attach);
             await tester.tap(attach);
@@ -178,7 +179,7 @@ void main() {
             expect(fieldText(tester, postBodyField), isEmpty);
             // The attachment itself disqualifies the form, before any server
             // draft can have been assigned.
-            expect(copyExistingAction, findsNothing);
+            await expectNoCopyAction(tester);
           } finally {
             create.complete();
           }
@@ -192,12 +193,12 @@ void main() {
   ) async {
     await withCopyEditor(tester, CopyEditorWire(), (router) async {
       await openNewEditor(tester, router, BeaconKind.post);
-      expectCopyActionOffered(tester);
+      await expectCopyActionOffered(tester);
       await tester.enterText(postBodyField, 'My own Post');
       await tester.pump();
       await tester.tap(postNextButton);
       await waitForPicker(tester, find.text(en.beaconRecipients));
-      expect(copyExistingAction, findsNothing);
+      await expectNoCopyAction(tester);
     });
   });
 
@@ -218,7 +219,7 @@ void main() {
         );
         await settleEditor(tester);
         expectEmptyEditor(tester, BeaconKind.post);
-        expect(copyExistingAction, findsNothing);
+        await expectNoCopyAction(tester);
         await expectBlankEditorOffersCopy(tester, router, BeaconKind.post);
       });
     },
@@ -238,7 +239,7 @@ void main() {
         description: 'The copy should populate the Post editor',
       );
       await settleEditor(tester);
-      expect(copyExistingAction, findsNothing);
+      await expectNoCopyAction(tester);
     });
   });
 }
@@ -253,5 +254,5 @@ Future<void> expectBlankEditorOffersCopy(
   router.popUntilRoot();
   await settleEditor(tester);
   await openNewEditor(tester, router, kind);
-  expectCopyActionOffered(tester);
+  await expectCopyActionOffered(tester);
 }

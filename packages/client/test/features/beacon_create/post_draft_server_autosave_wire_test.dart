@@ -49,6 +49,7 @@ import '../../support/test_forward_case.dart';
 import '../../support/test_realtime_sync.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import 'fake_beacon_ports.dart' show kTinyPng;
+import '../../support/post_lifetime_row.dart';
 
 const _draftId = 'Bpostdraft001';
 const _attachmentId = 'Adraftphoto01';
@@ -355,16 +356,7 @@ Future<void> _reveal(WidgetTester tester, Finder finder) async {
 }
 
 Future<void> _chooseLifetime(WidgetTester tester, int hours) async {
-  final label = find.text(hours == 6 ? '6 часов' : '24 часа');
-  await _reveal(tester, label);
-  await tester.tap(label);
-  await tester.pump();
-  expect(
-    tester
-        .widget<SegmentedButton<int>>(find.byType(SegmentedButton<int>))
-        .selected,
-    {hours},
-  );
+  await choosePostLifetime(tester, hours);
 }
 
 Future<void> _toggleForwarding(WidgetTester tester) async {
@@ -798,7 +790,7 @@ void main() {
             expect(wire.draftAttachments, hasLength(2));
             // The phone form is a lazy ListView: reveal the attachments'
             // section before counting its rendered previews.
-            await _reveal(tester, find.byType(SegmentedButton<int>));
+            await revealPostLifetime(tester);
             expect(find.byType(PendingAttachmentPreview), findsNWidgets(2));
             expect(find.text('saved-1.txt'), findsOneWidget);
             expect(find.text('saved-2.txt'), findsOneWidget);
@@ -824,15 +816,8 @@ void main() {
         await withServerPostComposer(
           tester,
           (cubit, forward, wire) async {
-            await _reveal(tester, find.byType(SegmentedButton<int>));
-            expect(
-              tester
-                  .widget<SegmentedButton<int>>(
-                    find.byType(SegmentedButton<int>),
-                  )
-                  .selected,
-              {6},
-            );
+            await revealPostLifetime(tester);
+            expect(shownPostLifetime(tester), 6);
             expect(wire.calls('PostPublish'), isEmpty);
           },
           policy: 0,
@@ -853,15 +838,13 @@ void main() {
                 .widget<TextField>(find.byKey(PostCreateScreen.textFieldKey))
                 .controller!
                 .text;
-            await _reveal(tester, find.byType(SegmentedButton<int>));
+            await revealPostLifetime(tester);
             final previews = tester
                 .widgetList<PendingAttachmentPreview>(
                   find.byType(PendingAttachmentPreview),
                 )
                 .toList();
-            final selected = tester
-                .widget<SegmentedButton<int>>(find.byType(SegmentedButton<int>))
-                .selected;
+            final selected = {shownPostLifetime(tester)};
             await _reveal(tester, find.byType(SwitchListTile));
             expect(
               {

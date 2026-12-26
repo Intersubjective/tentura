@@ -104,9 +104,47 @@ String russianCopyActionLabel() {
   return label!;
 }
 
-/// Exactly one copy action is on screen and it can be activated.
-void expectCopyActionOffered(WidgetTester tester, [Finder? action]) {
-  final finder = action ?? copyExistingAction;
+final _postMenuButton = find.byIcon(Icons.more_vert);
+
+/// A Post keeps the copy action in its «⋮» menu, a Request shows it on the
+/// form. Opens the menu when the form on screen has one.
+Future<bool> openCopyActionPlace(WidgetTester tester) async {
+  if (postBodyField.evaluate().isEmpty) return false;
+  await tester.tap(_postMenuButton);
+  await settleEditor(tester);
+  expect(find.text(_needHelpLabel(tester)), findsOneWidget);
+  return true;
+}
+
+String _needHelpLabel(WidgetTester tester) =>
+    L10n.of(tester.element(postBodyField))!.postCreateNeedHelp;
+
+Future<void> _closeMenu(WidgetTester tester) async {
+  final label = _needHelpLabel(tester);
+  await tester.tapAt(const Offset(4, 4));
+  await settleEditor(tester);
+  expect(find.text(label), findsNothing);
+}
+
+/// Exactly one copy action is offered and it can be activated.
+Future<void> expectCopyActionOffered(
+  WidgetTester tester, [
+  Finder? action,
+]) async {
+  final inMenu = await openCopyActionPlace(tester);
+  _expectOneEnabled(tester, action ?? copyExistingAction);
+  if (inMenu) await _closeMenu(tester);
+}
+
+/// Neither the form nor its menu offers to copy a source.
+Future<void> expectNoCopyAction(WidgetTester tester) async {
+  expect(copyExistingAction, findsNothing);
+  final inMenu = await openCopyActionPlace(tester);
+  expect(copyExistingAction, findsNothing);
+  if (inMenu) await _closeMenu(tester);
+}
+
+void _expectOneEnabled(WidgetTester tester, Finder finder) {
   expect(
     finder,
     findsOneWidget,
@@ -174,7 +212,8 @@ void expectEmptyEditor(WidgetTester tester, BeaconKind kind) {
 }
 
 Future<void> tapCopyAction(WidgetTester tester) async {
-  expectCopyActionOffered(tester);
+  await openCopyActionPlace(tester);
+  _expectOneEnabled(tester, copyExistingAction);
   await revealEditorControl(tester, copyExistingAction);
   await tester.tap(copyExistingAction);
   await waitForPicker(tester, pickerTitle);

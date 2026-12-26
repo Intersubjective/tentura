@@ -130,8 +130,14 @@ Future<void> main() async {
         (result['files']! as List<String>).add(widget.upload.fileName);
       } else if (widget is SwitchListTile) {
         result['canForward'] = widget.value;
-      } else if (widget is SegmentedButton<int>) {
-        result['lifetimeHours'] = widget.selected.single;
+      } else if (widget is Text &&
+          widget.key == PostCreateScreen.lifetimeValueKey) {
+        final l10n = L10n.of(element)!;
+        result['lifetimeHours'] = {
+          l10n.postCreateLifetime6h: 6,
+          l10n.postCreateLifetime24h: 24,
+          l10n.postCreateLifetime3d: 72,
+        }[widget.data];
       }
       element.visitChildren(visit);
     }
