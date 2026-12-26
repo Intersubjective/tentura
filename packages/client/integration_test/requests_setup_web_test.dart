@@ -159,7 +159,8 @@ Future<_BrowserPermission> _launch(WidgetTester tester) async {
     }
   });
   await pumpSettleBounded(tester);
-  expect(GetIt.I<FirebaseService>().isInitialized, isTrue);
+  // Firebase starts only once push is enabled on this device.
+  expect(GetIt.I<FirebaseService>().isInitialized, isFalse);
   expect(GetIt.I<FcmLocalRepositoryPort>(), isA<FcmLocalRepository>());
   expect(web.Notification.permission, 'default');
   return browser;
