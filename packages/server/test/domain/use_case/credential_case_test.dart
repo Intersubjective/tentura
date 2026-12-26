@@ -11,6 +11,7 @@ import 'package:tentura_server/domain/entity/account_credential_entity.dart';
 import 'package:tentura_server/domain/entity/oidc_identity.dart';
 import 'package:tentura_server/domain/entity/oidc_provider_id.dart';
 import 'package:tentura_server/domain/exception.dart';
+import 'package:tentura_server/domain/port/oidc_provider_lookup.dart';
 import 'package:tentura_server/domain/port/oidc_provider_port.dart';
 import 'package:tentura_server/domain/use_case/auth_case.dart';
 import 'package:tentura_server/domain/use_case/credential_auth_case.dart';
@@ -123,6 +124,7 @@ void main() {
       userRepo,
       authCase,
       _FakeOidcProvider(),
+      OidcProviderLookup(const []),
       oidcCase,
       env: env,
       logger: Logger('CredentialCaseTest'),

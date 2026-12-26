@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:dart_jsonwebtoken/dart_jsonwebtoken.dart';
+import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:injectable/injectable.dart' show Environment;
 import 'package:logging/logging.dart';
 import 'package:mockito/mockito.dart';
@@ -8,11 +9,15 @@ import 'package:shelf_plus/shelf_plus.dart';
 import 'package:test/test.dart';
 
 import 'package:tentura_server/api/controllers/account_credentials_controller.dart';
+import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/domain/entity/account_credential_entity.dart';
 import 'package:tentura_server/domain/entity/jwt_entity.dart';
 import 'package:tentura_server/domain/entity/oidc_identity.dart';
+import 'package:tentura_server/domain/entity/oidc_provider_id.dart';
 import 'package:tentura_server/domain/exception.dart';
+import 'package:tentura_server/domain/port/oidc_provider_lookup.dart';
 import 'package:tentura_server/domain/port/oidc_provider_port.dart';
+import 'package:tentura_server/domain/port/user_repository_port.dart';
 import 'package:tentura_server/domain/use_case/auth_case.dart';
 import 'package:tentura_server/domain/use_case/credential_auth_case.dart';
 import 'package:tentura_server/domain/use_case/credential_case.dart';
@@ -23,10 +28,22 @@ import '../../domain/use_case/invitation_case_mocks.mocks.dart';
 import '../../support/build_test_invitation_case.dart';
 import '../../support/invalid_json_body.dart';
 import '../../support/log_capture.dart';
+import '../../support/session_database_di_harness.dart';
 
 /// Google id-token verification fails with [error] (the controller's
 /// exception mapping is what is under test, not the OIDC link itself).
 final class _FakeOidcProvider implements OidcProviderPort {
+  _FakeOidcProvider({
+    this.id = OidcProviderId.google,
+    this.isConfigured = false,
+  });
+
+  @override
+  final OidcProviderId id;
+
+  @override
+  final bool isConfigured;
+
   Exception error = const ContactConflictException();
 
   @override
@@ -102,6 +119,7 @@ void main() {
         userRepo,
         authCase,
         oidcProvider,
+        OidcProviderLookup(const []),
         OidcCase(credentialAuthCase, userRepo, env: env, logger: logger),
         env: env,
         logger: logger,
@@ -189,6 +207,114 @@ void main() {
       final credentials = (await jsonOf(r))['credentials']! as List;
       expect(credentials.single, containsPair('id', 'Cabc'));
       verify(userRepo.listCredentials(accountId: _account)).called(1);
+    });
+
+    /// The controller as the server assembles it, with providers that are set
+    /// up or not as asked and no database behind the account repository.
+    Future<AccountCredentialsController> serverController({
+      required bool google,
+      required bool telegram,
+    }) async {
+      // Each case builds a new graph, so a new database object that is never
+      // opened.
+      driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+      await getIt.reset();
+      addTearDown(() async {
+        await getIt.reset();
+        getIt.skipDoubleRegistration = false;
+      });
+      getIt
+        ..skipDoubleRegistration = true
+        ..registerSingleton<UserRepositoryPort>(userRepo)
+        ..registerSingleton<OidcProviderPort>(
+          _FakeOidcProvider(isConfigured: google),
+        )
+        ..registerSingleton<OidcProviderPort>(
+          _FakeOidcProvider(
+            id: OidcProviderId.telegram,
+            isConfigured: telegram,
+          ),
+          instanceName: kTelegramOidcProvider,
+        );
+      await configureSessionDatabaseTestGraph(
+        Env(
+          environment: Environment.dev,
+          publicKey: Env.kJwtPublicKey,
+          privateKey: Env.kJwtPrivateKey,
+          serverUri: Uri.parse('https://test.tentura.local'),
+          googleClientId: google ? 'google-client' : '',
+          googleClientSecret: google ? 'google-secret' : '',
+          telegramLoginClientId: telegram ? '7000000001' : '',
+          telegramLoginClientSecret: telegram ? 'telegram-secret' : '',
+        ),
+      );
+      return getIt<AccountCredentialsController>();
+    }
+
+    for (final (name, google, telegram, linkable) in [
+      ('only Google', true, false, ['oidc:google']),
+      ('only Telegram', false, true, ['oidc:telegram']),
+      ('Google and Telegram', true, true, ['oidc:google', 'oidc:telegram']),
+      ('no provider', false, false, <String>[]),
+    ]) {
+      test('with $name set up, linkableProviders is $linkable', () async {
+        when(
+          userRepo.listCredentials(accountId: anyNamed('accountId')),
+        ).thenAnswer((_) async => [_credential]);
+        final controller = await serverController(
+          google: google,
+          telegram: telegram,
+        );
+
+        final r = await controller.list(request('GET'));
+
+        expect(r.statusCode, 200);
+        expect((await jsonOf(r))['linkableProviders'], linkable);
+      });
+    }
+
+    test('the providers that can be linked come beside the credentials, whose '
+        'entries keep their fields', () async {
+      when(
+        userRepo.listCredentials(accountId: anyNamed('accountId')),
+      ).thenAnswer(
+        (_) async => [
+          _credential,
+          AccountCredentialEntity(
+            id: 'Cdef',
+            accountId: _account,
+            type: CredentialType.oidcTelegram,
+            identifier: 'sub-2',
+            createdAt: DateTime.utc(2026, 1, 2, 3, 4, 5),
+            publicData: const {
+              AccountCredentialEntity.kDeviceLabelKey: '@handle',
+            },
+          ),
+        ],
+      );
+      final controller = await serverController(google: true, telegram: true);
+
+      final body = await jsonOf(await controller.list(request('GET')));
+
+      expect(body, {
+        'credentials': [
+          {
+            'id': 'Cabc',
+            'type': 'ed25519_device',
+            'identifier': 'pk-1',
+            'createdAt': null,
+            'deviceLabel': null,
+          },
+          {
+            'id': 'Cdef',
+            'type': 'oidc:telegram',
+            'identifier': 'sub-2',
+            'createdAt': '2026-01-02T03:04:05.000Z',
+            'deviceLabel': '@handle',
+          },
+        ],
+        'linkableProviders': ['oidc:google', 'oidc:telegram'],
+      });
     });
 
     test('500 on an unexpected error, logged first', () async {

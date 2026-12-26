@@ -14,4 +14,8 @@ class OidcProviderLookup {
 
   /// The provider with [id], or null when it is not registered.
   OidcProviderPort? byId(OidcProviderId id) => _providers[id];
+
+  /// The providers this server has settings for, in registration order.
+  Iterable<OidcProviderPort> get configured =>
+      _providers.values.where((provider) => provider.isConfigured);
 }
