@@ -941,6 +941,56 @@ void main() {
     });
   });
 
+  group('typing into a blank New Post', () {
+    for (final size in const [Size(375, 667), Size(1440, 900)]) {
+      testWidgets(
+        'one focused field takes every character, including after the text '
+        'is deleted and retyped, at ${size.width.toInt()}x'
+        '${size.height.toInt()}',
+        (tester) async {
+          final h = await _pumpPostCreate(tester, size: size);
+          await tester.tap(_textField);
+          await tester.pump();
+          final editable = find.descendant(
+            of: _textField,
+            matching: find.byType(EditableText),
+          );
+          final live = tester.state<EditableTextState>(editable);
+
+          // Unlike WidgetTester.enterText, this does not focus the field
+          // again: it types into whatever holds the text input connection.
+          Future<void> type(String text) async {
+            tester.testTextInput.enterText(text);
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 50));
+            final current = tester.state<EditableTextState>(editable);
+            expect(
+              current,
+              same(live),
+              reason: 'the text field was recreated at "$text"',
+            );
+            expect(current.widget.focusNode.hasFocus, isTrue, reason: text);
+            expect(current.widget.controller.text, text);
+          }
+
+          for (final text in ['О', 'От', 'Отд', 'От', 'О', '', 'Д', 'Да']) {
+            await type(text);
+          }
+          expect(
+            h.write.createdFields,
+            isEmpty,
+            reason: 'the delete and retype happened before any draft save',
+          );
+          const phrase = 'Отдаю коляску';
+          for (var end = 1; end <= phrase.length; end++) {
+            await type(phrase.substring(0, end));
+          }
+          await _letDraftSave(tester);
+        },
+      );
+    }
+  });
+
   group('route', () {
     test('lives at /post/new and carries the forward-to user in the query', () {
       expect(kPathPostNew, '/post/new');

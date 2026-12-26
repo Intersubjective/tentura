@@ -499,6 +499,62 @@ void main() {
   });
 
   group('Post draft autosave through the real transport', () {
+    testWidgets(
+      'a new Post keeps its focused field while typing continues across the '
+      'first autosave',
+      (tester) async {
+        await withServerPostComposer(tester, existingDraft: false, (
+          cubit,
+          forward,
+          wire,
+        ) async {
+          final field = find.byKey(PostCreateScreen.textFieldKey);
+          await tester.tap(field);
+          await tester.pump();
+          final editable = find.descendant(
+            of: field,
+            matching: find.byType(EditableText),
+          );
+          final live = tester.state<EditableTextState>(editable);
+
+          void expectLiveField(String text) {
+            final current = tester.state<EditableTextState>(editable);
+            expect(
+              current,
+              same(live),
+              reason: 'the text field was recreated at "$text"',
+            );
+            expect(current.widget.focusNode.hasFocus, isTrue, reason: text);
+            expect(current.widget.controller.text, text);
+          }
+
+          Future<void> typeUpTo(String phrase, {required int from}) async {
+            for (var end = from; end <= phrase.length; end++) {
+              tester.testTextInput.enterText(phrase.substring(0, end));
+              await tester.pump();
+              expectLiveField(phrase.substring(0, end));
+            }
+          }
+
+          const start = 'Отдаю';
+          const whole = 'Отдаю коляску';
+          await typeUpTo(start, from: 1);
+          expect(cubit.state.draftId, isNull);
+          await _pauseForSave(tester);
+          expect(cubit.state.draftId, _draftId);
+          expectLiveField(start);
+
+          await typeUpTo(whole, from: start.length + 1);
+          await _pauseForSave(tester);
+          expectLiveField(whole);
+          expect(
+            wire.calls('PostUpdateDraft').last.variables['body'],
+            whole,
+          );
+        });
+      },
+    );
+
     testWidgets('typing saves only the final body after a 1.5 second pause', (
       tester,
     ) async {

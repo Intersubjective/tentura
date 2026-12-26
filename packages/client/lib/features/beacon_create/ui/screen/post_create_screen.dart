@@ -462,6 +462,8 @@ class _PostCreateScreenState extends State<PostCreateScreen>
         vertical: tt.sectionGap,
       ),
       children: [
+        // The slot stays when the action goes: removing it would shift the
+        // card below, rebuilding its text field and dropping browser focus.
         if (_createCubit.state.isBlankNew)
           CopyExistingAction(
             kind: BeaconKind.post,
@@ -474,7 +476,9 @@ class _PostCreateScreenState extends State<PostCreateScreen>
                 onPublished: widget.onPublished,
               ),
             ),
-          ),
+          )
+        else
+          const SizedBox.shrink(),
         PostRootPinCard(
           pin: pin,
           collapsed: false,
