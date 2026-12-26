@@ -792,13 +792,9 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
                     return Form(
                       key: _formKey,
                       child: Padding(
-                        padding: EdgeInsets.only(
-                          left: tt.screenHPadding,
-                          top: isRecipients && shortViewport
-                              ? tt.rowGap
-                              : tt.sectionGap * 2,
-                          right: tt.screenHPadding,
-                        ),
+                        // The recipient steps inset their own rows; only the
+                        // form takes the screen's side padding here.
+                        padding: EdgeInsets.only(top: tt.rowGap),
                         child:
                             BlocSelector<
                               BeaconCreateCubit,
@@ -813,26 +809,31 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
                                 child: IndexedStack(
                                   index: state.isEditMode ? _formStep : _step,
                                   children: [
-                                    InfoTab(
-                                      key: const ValueKey(
-                                        'BeaconCreate.InfoTab',
+                                    Padding(
+                                      padding: EdgeInsets.symmetric(
+                                        horizontal: tt.screenHPadding,
                                       ),
-                                      openImagesInitially:
-                                          widget.initialTab ==
-                                          kBeaconCreateTabImage,
-                                      onCopySource: (context, sourceId) =>
-                                          runBeaconCreateFromAction(
-                                            context,
-                                            sourceBeaconId: sourceId,
-                                            forwardToUserId:
-                                                widget.forwardToUserId,
-                                            initialRecipientIds:
-                                                widget.initialRecipientIds,
-                                            initialNotes: widget.initialNotes,
-                                            onRecipientsChanged:
-                                                widget.onRecipientsChanged,
-                                            onPublished: widget.onPublished,
-                                          ),
+                                      child: InfoTab(
+                                        key: const ValueKey(
+                                          'BeaconCreate.InfoTab',
+                                        ),
+                                        openImagesInitially:
+                                            widget.initialTab ==
+                                            kBeaconCreateTabImage,
+                                        onCopySource: (context, sourceId) =>
+                                            runBeaconCreateFromAction(
+                                              context,
+                                              sourceBeaconId: sourceId,
+                                              forwardToUserId:
+                                                  widget.forwardToUserId,
+                                              initialRecipientIds:
+                                                  widget.initialRecipientIds,
+                                              initialNotes: widget.initialNotes,
+                                              onRecipientsChanged:
+                                                  widget.onRecipientsChanged,
+                                              onPublished: widget.onPublished,
+                                            ),
+                                      ),
                                     ),
                                     if (state.postBud case final bud?)
                                       _buildBudInviteStep(bud)
@@ -876,9 +877,9 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
             child: Padding(
               padding: EdgeInsets.fromLTRB(
                 tt.screenHPadding,
-                compactVertical ? tt.tightGap : tt.cardPadding.top,
+                compactVertical ? tt.tightGap : tt.rowGap,
                 tt.screenHPadding,
-                compactVertical ? tt.rowGap : tt.sectionGap,
+                tt.rowGap,
               ),
               child: BlocBuilder<BeaconCreateCubit, BeaconCreateState>(
                 bloc: _beaconCreateCubit,
@@ -1131,16 +1132,24 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
         )
       : const SizedBox.shrink();
 
+  /// A centred message in place of the picker, with the screen's side padding.
+  Widget _recipientsMessage(List<Widget> children) => Center(
+    child: Padding(
+      padding: EdgeInsets.symmetric(horizontal: context.tt.screenHPadding),
+      child: Column(mainAxisSize: MainAxisSize.min, children: children),
+    ),
+  );
+
   Widget _buildRecipientsTab(BeaconCreateState state, String contextName) {
     final l10n = L10n.of(context)!;
     if (state.isEditMode) {
-      return Center(
-        child: Text(
+      return _recipientsMessage([
+        Text(
           l10n.beaconSendRequestBlockedRecipients,
           textAlign: TextAlign.center,
           style: TenturaText.bodySmall(context.tt.textMuted),
         ),
-      );
+      ]);
     }
 
     // IndexedStack keeps both steps mounted. Creating ForwardCubit while still
@@ -1156,40 +1165,30 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
         return const BeaconRecipientsBlockedTab();
       }
       if (_recipientsDraftEnsuring) {
-        return Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const TenturaCircularProgress(adaptive: true),
-              SizedBox(height: context.tt.rowGap),
-              Text(
-                l10n.beaconRecipientsPreparing,
-                style: TenturaText.bodySmall(context.tt.textMuted),
-              ),
-            ],
+        return _recipientsMessage([
+          const TenturaCircularProgress(adaptive: true),
+          SizedBox(height: context.tt.rowGap),
+          Text(
+            l10n.beaconRecipientsPreparing,
+            style: TenturaText.bodySmall(context.tt.textMuted),
           ),
-        );
+        ]);
       }
     }
     if (draftId == null || draftId.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              l10n.beaconRecipientsPrepareFailed,
-              style: TenturaText.bodySmall(context.tt.textMuted),
-              textAlign: TextAlign.center,
-            ),
-            SizedBox(height: context.tt.rowGap),
-            TenturaCommandButton(
-              key: const Key('BeaconCreate.RecipientsRetry'),
-              label: l10n.myWorkRetry,
-              onPressed: () => unawaited(_prepareRecipientsTab()),
-            ),
-          ],
+      return _recipientsMessage([
+        Text(
+          l10n.beaconRecipientsPrepareFailed,
+          style: TenturaText.bodySmall(context.tt.textMuted),
+          textAlign: TextAlign.center,
         ),
-      );
+        SizedBox(height: context.tt.rowGap),
+        TenturaCommandButton(
+          key: const Key('BeaconCreate.RecipientsRetry'),
+          label: l10n.myWorkRetry,
+          onPressed: () => unawaited(_prepareRecipientsTab()),
+        ),
+      ]);
     }
 
     final forwardCubit = _forwardCubitFor(state, contextName)!;

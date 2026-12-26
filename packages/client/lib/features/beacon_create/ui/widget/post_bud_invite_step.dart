@@ -43,30 +43,35 @@ class PostBudInviteStep extends StatelessWidget {
                       embedded: true,
                       copyProfile: ForwardTargetProfile.postBudInvite,
                       recipientNoteHint: l10n.postBudInviteNoteHint,
-                      header: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Text(
-                            l10n.postBudInviteExplanation,
-                            style: explanationStyle,
-                          ),
-                          SizedBox(height: tt.rowGap),
-                          Text(
-                            closePost == true
-                                ? l10n.postBudInvitePrivacyHintClosingPost
-                                : l10n.postBudInvitePrivacyHint,
-                            style: explanationStyle,
-                          ),
-                          SizedBox(height: tt.rowGap),
-                          if (ticked > kPostBudInviteWarningAbove) ...[
-                            TenturaNotice(
-                              key: const Key('PostBud.ManyWarning'),
-                              icon: Icons.warning_amber_rounded,
-                              message: l10n.postBudInviteManyWarning(ticked),
+                      header: Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: tt.screenHPadding,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              l10n.postBudInviteExplanation,
+                              style: explanationStyle,
                             ),
                             SizedBox(height: tt.rowGap),
+                            Text(
+                              closePost == true
+                                  ? l10n.postBudInvitePrivacyHintClosingPost
+                                  : l10n.postBudInvitePrivacyHint,
+                              style: explanationStyle,
+                            ),
+                            SizedBox(height: tt.rowGap),
+                            if (ticked > kPostBudInviteWarningAbove) ...[
+                              TenturaNotice(
+                                key: const Key('PostBud.ManyWarning'),
+                                icon: Icons.warning_amber_rounded,
+                                message: l10n.postBudInviteManyWarning(ticked),
+                              ),
+                              SizedBox(height: tt.rowGap),
+                            ],
                           ],
-                        ],
+                        ),
                       ),
                     ),
                   ),
@@ -75,7 +80,9 @@ class PostBudInviteStep extends StatelessWidget {
                     const TenturaHairlineDivider(),
                     CheckboxListTile(
                       key: const Key('PostBud.ClosePost'),
-                      contentPadding: EdgeInsets.zero,
+                      contentPadding: EdgeInsets.symmetric(
+                        horizontal: tt.screenHPadding,
+                      ),
                       controlAffinity: ListTileControlAffinity.leading,
                       value: closePost,
                       onChanged: (value) => context

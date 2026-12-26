@@ -619,52 +619,58 @@ class _PostCreateScreenState extends State<PostCreateScreen>
     if (draftId == null || draftId.isEmpty) {
       final muted = TenturaText.bodySmall(context.tt.textMuted);
       return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: _draftEnsuring
-              ? [
-                  const TenturaCircularProgress(adaptive: true),
-                  SizedBox(height: context.tt.rowGap),
-                  Text(l10n.beaconRecipientsPreparing, style: muted),
-                ]
-              : [
-                  Text(
-                    l10n.beaconRecipientsPrepareFailed,
-                    style: muted,
-                    textAlign: TextAlign.center,
-                  ),
-                  SizedBox(height: context.tt.rowGap),
-                  TenturaCommandButton(
-                    label: l10n.myWorkRetry,
-                    onPressed: () => unawaited(_prepareRecipients()),
-                  ),
-                ],
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: context.tt.screenHPadding),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: _draftEnsuring
+                ? [
+                    const TenturaCircularProgress(adaptive: true),
+                    SizedBox(height: context.tt.rowGap),
+                    Text(l10n.beaconRecipientsPreparing, style: muted),
+                  ]
+                : [
+                    Text(
+                      l10n.beaconRecipientsPrepareFailed,
+                      style: muted,
+                      textAlign: TextAlign.center,
+                    ),
+                    SizedBox(height: context.tt.rowGap),
+                    TenturaCommandButton(
+                      label: l10n.myWorkRetry,
+                      onPressed: () => unawaited(_prepareRecipients()),
+                    ),
+                  ],
+          ),
         ),
       );
     }
-    return Padding(
-      padding: EdgeInsets.symmetric(horizontal: context.tt.screenHPadding),
-      child: BlocSelector<ForwardCubit, ForwardState, bool>(
-        selector: (state) => state.selectedIds.isNotEmpty,
-        builder: (context, hasRecipients) => ForwardRecipientPicker(
-          beaconId: draftId,
-          isLive: _createCubit.state.isLive,
-          embedded: true,
-          sendEnabled: hasRecipients && !busy,
-          externalActionLoading: busy,
-          sendLabel: l10n.postCreateSendToCount,
-          opensSendForm: false,
-          copyProfile: ForwardTargetProfile.post,
-          onSendPressed: () => unawaited(_send()),
-          header: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              PostRootDraftPreviewCard(
-                excerpt: _text.text.trim(),
-                onTap: _showForm,
-              ),
-              if (_createCubit.descriptionTooLong)
-                InputDecorator(
+    // The picker and the Post preview inset their own rows.
+    return BlocSelector<ForwardCubit, ForwardState, bool>(
+      selector: (state) => state.selectedIds.isNotEmpty,
+      builder: (context, hasRecipients) => ForwardRecipientPicker(
+        beaconId: draftId,
+        isLive: _createCubit.state.isLive,
+        embedded: true,
+        sendEnabled: hasRecipients && !busy,
+        externalActionLoading: busy,
+        sendLabel: l10n.postCreateSendToCount,
+        opensSendForm: false,
+        copyProfile: ForwardTargetProfile.post,
+        onSendPressed: () => unawaited(_send()),
+        header: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            PostRootDraftPreviewCard(
+              excerpt: _text.text.trim(),
+              onTap: _showForm,
+            ),
+            if (_createCubit.descriptionTooLong)
+              Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: context.tt.screenHPadding,
+                ),
+                child: InputDecorator(
                   decoration: tenturaFormFieldDecoration(
                     context,
                     errorText: l10n.beaconDescriptionTooLong(
@@ -672,8 +678,8 @@ class _PostCreateScreenState extends State<PostCreateScreen>
                     ),
                   ),
                 ),
-            ],
-          ),
+              ),
+          ],
         ),
       ),
     );

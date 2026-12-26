@@ -25,42 +25,99 @@ class BeaconRecipientsTab extends StatelessWidget {
     final tt = context.tt;
     final scheme = Theme.of(context).colorScheme;
 
-    final header = Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (context.read<BeaconCreateCubit>().descriptionTooLong)
-          InputDecorator(
-            decoration: tenturaFormFieldDecoration(
-              context,
-              errorText: l10n.beaconDescriptionTooLong(
-                kBeaconDescriptionMaxLength,
+    final header = Padding(
+      padding: EdgeInsets.symmetric(horizontal: tt.screenHPadding),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (context.read<BeaconCreateCubit>().descriptionTooLong)
+            InputDecorator(
+              decoration: tenturaFormFieldDecoration(
+                context,
+                errorText: l10n.beaconDescriptionTooLong(
+                  kBeaconDescriptionMaxLength,
+                ),
               ),
             ),
+          BlocSelector<ForwardCubit, ForwardState, bool>(
+            selector: (state) => state.candidatesLoad.isLoaded,
+            builder: (context, candidatesShown) {
+              // Once sent, "nobody will see it" is false; it showed behind the
+              // "Request sent" dialog (#442).
+              final isLive = context.select<BeaconCreateCubit, bool>(
+                (cubit) => cubit.state.isLive,
+              );
+              // A discoverable Request can be found in the Field without
+              // being sent, so "nobody will see it" would be false (#440).
+              final isDiscoverable = context.select<BeaconCreateCubit, bool>(
+                (cubit) => cubit.state.isDiscoverable,
+              );
+              // Members of the parent Request can read a child Request
+              // without being sent it.
+              final isRequestChild = context.select<BeaconCreateCubit, bool>(
+                (cubit) => cubit.state.isChildMode && !cubit.state.isPostBud,
+              );
+              if (!candidatesShown || isLive) return const SizedBox.shrink();
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Material(
+                    color: scheme.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(tt.cardRadius),
+                    child: Padding(
+                      padding: EdgeInsets.all(tt.cardPadding.top),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(
+                            Icons.send_outlined,
+                            size: tt.iconSize,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                          SizedBox(width: tt.tightGap * 2),
+                          Expanded(
+                            child: Text(
+                              isDiscoverable
+                                  ? l10n.beaconRoutingBannerDiscoverable
+                                  : isRequestChild
+                                  ? l10n.beaconRoutingBannerChild
+                                  : l10n.beaconRoutingBanner,
+                              style: TenturaText.body(scheme.onSurfaceVariant),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  SizedBox(height: tt.rowGap),
+                ],
+              );
+            },
           ),
-        BlocSelector<ForwardCubit, ForwardState, bool>(
-          selector: (state) => state.candidatesLoad.isLoaded,
-          builder: (context, candidatesShown) {
-            // Once sent, "nobody will see it" is false; it showed behind the
-            // "Request sent" dialog (#442).
-            final isLive = context.select<BeaconCreateCubit, bool>(
-              (cubit) => cubit.state.isLive,
-            );
-            // A discoverable Request can be found in the Field without
-            // being sent, so "nobody will see it" would be false (#440).
-            final isDiscoverable = context.select<BeaconCreateCubit, bool>(
-              (cubit) => cubit.state.isDiscoverable,
-            );
-            // Members of the parent Request can read a child Request
-            // without being sent it.
-            final isRequestChild = context.select<BeaconCreateCubit, bool>(
-              (cubit) => cubit.state.isChildMode && !cubit.state.isPostBud,
-            );
-            if (!candidatesShown || isLive) return const SizedBox.shrink();
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Material(
+          BlocSelector<ForwardCubit, ForwardState, (Set<String>, Profile?)>(
+            selector: (state) {
+              final dropped = state.droppedPreselectedIds;
+              if (dropped.isEmpty) return (const <String>{}, null);
+              final id = dropped.first;
+              final byId = {
+                for (final c in [
+                  ...state.candidates,
+                  ...state.lineageSuggestions,
+                ])
+                  c.id: c,
+              };
+              return (dropped, byId[id]?.profile);
+            },
+            builder: (context, rec) {
+              final (droppedIds, droppedProfile) = rec;
+              if (droppedIds.isEmpty) return const SizedBox.shrink();
+              final droppedLabel = droppedProfile != null
+                  ? droppedProfile.displayLabel(l10n.unknownPerson)
+                  : l10n.unknownPerson;
+              return Padding(
+                padding: EdgeInsets.only(bottom: tt.rowGap),
+                child: Material(
                   color: scheme.surfaceContainerHighest,
                   borderRadius: BorderRadius.circular(tt.cardRadius),
                   child: Padding(
@@ -69,82 +126,28 @@ class BeaconRecipientsTab extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Icon(
-                          Icons.send_outlined,
+                          Icons.info_outline,
                           size: tt.iconSize,
                           color: scheme.onSurfaceVariant,
                         ),
                         SizedBox(width: tt.tightGap * 2),
                         Expanded(
                           child: Text(
-                            isDiscoverable
-                                ? l10n.beaconRoutingBannerDiscoverable
-                                : isRequestChild
-                                ? l10n.beaconRoutingBannerChild
-                                : l10n.beaconRoutingBanner,
-                            style: TenturaText.body(scheme.onSurfaceVariant),
+                            l10n.beaconRecipientsPreselectDropped(droppedLabel),
+                            style: TenturaText.bodySmall(
+                              scheme.onSurfaceVariant,
+                            ),
                           ),
                         ),
                       ],
                     ),
                   ),
                 ),
-                SizedBox(height: tt.rowGap),
-              ],
-            );
-          },
-        ),
-        BlocSelector<ForwardCubit, ForwardState, (Set<String>, Profile?)>(
-          selector: (state) {
-            final dropped = state.droppedPreselectedIds;
-            if (dropped.isEmpty) return (const <String>{}, null);
-            final id = dropped.first;
-            final byId = {
-              for (final c in [
-                ...state.candidates,
-                ...state.lineageSuggestions,
-              ])
-                c.id: c,
-            };
-            return (dropped, byId[id]?.profile);
-          },
-          builder: (context, rec) {
-            final (droppedIds, droppedProfile) = rec;
-            if (droppedIds.isEmpty) return const SizedBox.shrink();
-            final droppedLabel = droppedProfile != null
-                ? droppedProfile.displayLabel(l10n.unknownPerson)
-                : l10n.unknownPerson;
-            return Padding(
-              padding: EdgeInsets.only(bottom: tt.rowGap),
-              child: Material(
-                color: scheme.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(tt.cardRadius),
-                child: Padding(
-                  padding: EdgeInsets.all(tt.cardPadding.top),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(
-                        Icons.info_outline,
-                        size: tt.iconSize,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                      SizedBox(width: tt.tightGap * 2),
-                      Expanded(
-                        child: Text(
-                          l10n.beaconRecipientsPreselectDropped(droppedLabel),
-                          style: TenturaText.bodySmall(
-                            scheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            );
-          },
-        ),
-      ],
+              );
+            },
+          ),
+        ],
+      ),
     );
 
     return BlocSelector<
@@ -200,11 +203,14 @@ class BeaconRecipientsBlockedTab extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        TenturaNotice.inset(
-          tone: TenturaTone.danger,
-          icon: Icons.error_outline,
-          title: l10n.beaconRecipientsBlockedBannerTitle,
-          message: l10n.beaconRecipientsBlockedBannerBody,
+        Padding(
+          padding: EdgeInsets.symmetric(horizontal: tt.screenHPadding),
+          child: TenturaNotice.inset(
+            tone: TenturaTone.danger,
+            icon: Icons.error_outline,
+            title: l10n.beaconRecipientsBlockedBannerTitle,
+            message: l10n.beaconRecipientsBlockedBannerBody,
+          ),
         ),
         SizedBox(height: tt.rowGap),
         Expanded(

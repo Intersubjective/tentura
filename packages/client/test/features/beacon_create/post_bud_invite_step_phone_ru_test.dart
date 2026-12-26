@@ -478,73 +478,21 @@ Map<String, dynamic> _arb(String path) =>
 
 const _privacyKey = 'postBudInvitePrivacyHint';
 
-// Keep the concepts within a clause without pinning the translation to a
-// single wording. Editorial review still checks the meaning in context.
-const _withinClause = r'[^.!?;()\n]*';
-const _enUnticked =
-    r'(?:\bun(?:ticked|checked|selected|chosen|marked)|(?:\bnot|n[’\x27]t)\s+(?:\w+\s+){0,2}(?:tick\w*|check\w*|select\w*|choos\w*|chosen|pick\w*|mark\w*))\b';
-const _enUnaware =
-    r'\b(?:not|won[’\x27]t|never)\s+(?:be\s+)?(?:know|learn|find out|hear|see|become aware|aware)\b';
-const _ruUnticked = r'(?:не\s*(?:отмет|выбер|выбра)[а-яё]*|без отметки)';
-const _ruUnaware =
-    r'(?:не\s+(?:узна[а-яё]*|увид[а-яё]*|услыш[а-яё]*|буд[а-яё]*\s+(?:знать|в курсе))|остан[а-яё]*\s+в неведении)';
-
+// The line may only promise who gets an invitation. A Request open to the
+// Field can still be found by anyone, so it must not say who will not learn.
 Matcher _privacyCopy(Locale locale) => switch (locale.languageCode) {
   'ru' => allOf(
-    anyOf(
-      matches(
-        '$_ruUnticked$_withinClause$_ruUnaware$_withinClause'
-        'запрос',
-      ),
-      matches(
-        '$_ruUnticked$_withinClause'
-        'запрос$_withinClause$_ruUnaware',
-      ),
-      matches(
-        '(?:о запросе|про запрос)$_withinClause$_ruUnaware$_withinClause$_ruUnticked',
-      ),
-      matches(
-        '(?:о запросе|про запрос)$_withinClause(?:узна[а-яё]*|увид[а-яё]*)'
-        r'\s+только\s+(?:отмеч|выбран)[а-яё]*',
-      ),
-      matches(
-        r'только\s+(?:отмеч|выбран)[а-яё]*'
-        '$_withinClause(?:узна[а-яё]*|увид[а-яё]*)$_withinClause'
-        'запрос',
-      ),
-    ),
-    matches(
-      r'пост\s+(?:(?:остан[а-яё]*|оста[её]тся|сохранится)\s+)?(?:без изменени[яй]|как есть|как был[оа]?|прежним)|'
-      r'пост\s+не (?:изменится|меняется|будет измен[её]н)|'
-      '(?:не изменит|не меняет|не затронет)$_withinClauseпост',
-    ),
+    matches(r'приглашение получат только (?:отмеч|выбран)[а-яё]*'),
+    matches(r'пост остан[а-яё]* как есть'),
+    isNot(matches(r'не узна|не увид')),
     isNot(contains('просьб')),
     isNot(contains('маяк')),
     isNot(contains('beacon')),
   ),
   _ => allOf(
-    matches(RegExp(r"\bnot\b|won['’]t")),
-    anyOf(
-      matches(
-        '$_enUnticked$_withinClause$_enUnaware$_withinClause\\brequest\\b',
-      ),
-      matches(
-        '$_enUnaware$_withinClause\\brequest\\b$_withinClause$_enUnticked',
-      ),
-      matches(
-        r'\bonly\s+(?:the\s+)?(?:ticked|checked|selected|chosen|picked|marked)'
-        '$_withinClause(?:know|learn|hear|see|find out)$_withinClause\\brequest\\b',
-      ),
-      matches(
-        '$_enUnaware$_withinClause\\brequest\\b$_withinClause\\bunless\\b'
-        '$_withinClause(?:tick|check|select|choose|pick|mark)',
-      ),
-    ),
-    matches(
-      r'\bpost\s+(?:itself\s+)?(?:will\s+)?(?:(?:stays?|remains?|is|be)\s+)?(?:unchanged|as (?:it is|it was|is)|the same)|'
-      r'\bpost\s+(?:itself\s+)?(?:will\s+)?(?:not|won[’\x27]t)\s+(?:be\s+)?(?:change[ds]?|affected)|'
-      '(?:not|won[’\\x27]t)\\s+(?:change|affect)$_withinClause\\bpost\\b',
-    ),
+    matches(r'\bonly the people you (?:pick|tick)\b.*\binvitation\b'),
+    matches(r'\bpost stays as it is\b'),
+    isNot(matches(r'(?:not|won[’\x27]t) (?:know|learn|see)')),
     isNot(contains('beacon')),
   ),
 };
