@@ -141,9 +141,13 @@ Future<void> main() async {
           invite: invite,
         );
 
-        final callback = await login.complete(telegramPerson(subject));
+        final confirmation = await TelegramConfirmation.read(
+          login.browser,
+          await login.complete(telegramPerson(subject)),
+        );
+        final callback = await confirmation.createProfile();
 
-        expect(callback.statusCode, 302);
+        expect(callback.statusCode, anyOf(302, 303));
         final location = Uri.parse(callback.headers['location']!);
         expect(location.origin, fixture.origin);
         expect(location.path, '/invite/$invite');
@@ -193,6 +197,7 @@ Future<void> main() async {
       expect(callback.statusCode, 403);
       expect(callback.mimeType, 'text/html');
       expectNoSessionCookie(callback);
+      expect(confirmationCookies(callback), isEmpty);
       expect(await accountCount(fixture), before);
       expect(await telegramCredentials(fixture, subject), isEmpty);
       expect(await sessionRows(fixture), isEmpty);
@@ -309,18 +314,26 @@ Future<void> main() async {
       final invite = await createInvite();
       final telegram = telegramPerson(subject);
 
-      final (result: callback, :output) = await captureServerOutput(() async {
-        final login = await TelegramSignIn.begin(
+      final (
+        result: (confirmation, callback),
+        :output,
+      ) = await captureServerOutput(() async {
+        final confirmation = await TelegramConfirmation.open(
           fixture,
+          telegram,
           returnTo: '/invite/$invite',
           invite: invite,
         );
-        return login.complete(telegram);
+        return (confirmation, await confirmation.createProfile());
       });
 
       expect(sessionCookie(callback), isNotEmpty);
       expect(await telegramCredentials(fixture, subject), hasLength(1));
-      expectNoTelegramSecrets(output, telegram);
+      expectNoTelegramSecrets(
+        output,
+        telegram,
+        confirmation: confirmation.cookie,
+      );
     });
 
     for (final (failure, prepare)

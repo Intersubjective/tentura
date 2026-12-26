@@ -1,8 +1,6 @@
 @Tags(['pg'])
 library;
 
-import 'dart:convert';
-
 import 'package:shelf/shelf.dart';
 import 'package:test/test.dart';
 
@@ -39,46 +37,12 @@ Future<void> main() async {
     }
   }
 
-  EmailBrowser signedInBrowser(BrowserSession session) =>
-      EmailBrowser(fixture)
-        ..receive(Response.ok('', headers: {'set-cookie': session.cookie}));
-
-  /// The bearer token the app gets for [session].
-  Future<String> bearerFor(BrowserSession session) async {
-    final response = await fixture.api(
-      Request(
-        'POST',
-        Uri.parse('${fixture.origin}/api/v2/session/access-token'),
-        headers: {'cookie': session.cookie},
-      ),
-    );
-    expect(response.statusCode, 200);
-    final body =
-        jsonDecode(await response.readAsString()) as Map<String, Object?>;
-    return body['access_token']! as String;
-  }
-
-  Future<Response> linkIntent({String? bearer}) async => fixture.api(
-    Request(
-      'POST',
-      Uri.parse('${fixture.origin}/api/auth/telegram/link/intent'),
-      headers: {if (bearer != null) 'authorization': 'Bearer $bearer'},
-    ),
-  );
-
-  /// The link address the app opens for the account of [session].
-  Future<Uri> linkUrl(BrowserSession session) async {
-    final response = await linkIntent(bearer: await bearerFor(session));
-    final body = await response.readAsString();
-    expect(response.statusCode, 200, reason: body);
-    return Uri.parse(
-      (jsonDecode(body) as Map<String, Object?>)['url']! as String,
-    );
-  }
-
   Future<TelegramSignIn> beginLink(BrowserSession session) async {
-    final browser = signedInBrowser(session);
-    return TelegramSignIn(browser, await browser.send(await linkUrl(session)));
+    final browser = signedInBrowser(fixture, session);
+    return TelegramSignIn(
+      browser,
+      await browser.send(await telegramLinkUrl(fixture, session)),
+    );
   }
 
   String linked(String status) =>
@@ -102,7 +66,7 @@ Future<void> main() async {
       ('with an invalid bearer token', 'not-a-token'),
     ]) {
       test('$name no link address is given', () async {
-        final response = await linkIntent(bearer: bearer);
+        final response = await telegramLinkIntent(fixture, bearer: bearer);
         expect(response.statusCode, 401);
       });
     }
@@ -110,13 +74,13 @@ Future<void> main() async {
     test('the link address leads its own account to Telegram', () async {
       final session = await fixture.session(user: _account);
 
-      final url = await linkUrl(session);
+      final url = await telegramLinkUrl(fixture, session);
 
       expect(url.origin, fixture.origin);
       expect(url.path, '/api/auth/telegram/link/start');
       expect(url.queryParameters.keys, ['lt']);
       expect(url.queryParameters['lt'], isNotEmpty);
-      final start = await signedInBrowser(session).send(url);
+      final start = await signedInBrowser(fixture, session).send(url);
       expectTelegramAuthorize(start);
     });
 
@@ -163,8 +127,12 @@ Future<void> main() async {
     test(
       'a link address opened in a session of another account is refused',
       () async {
-        final url = await linkUrl(await fixture.session(user: _account));
+        final url = await telegramLinkUrl(
+          fixture,
+          await fixture.session(user: _account),
+        );
         final browser = signedInBrowser(
+          fixture,
           await fixture.session(user: _otherAccount),
         );
         final before = await sessionRows(fixture);
@@ -181,7 +149,10 @@ Future<void> main() async {
     );
 
     test('a link address alone, without a session, starts no link', () async {
-      final url = await linkUrl(await fixture.session(user: _account));
+      final url = await telegramLinkUrl(
+        fixture,
+        await fixture.session(user: _account),
+      );
       final before = await sessionRows(fixture);
       final telegram = telegramPerson('tg-link-no-session');
 
@@ -240,8 +211,13 @@ Future<void> main() async {
     }
 
     test('a signed-in member cannot ask for a link address', () async {
-      final bearer = await bearerFor(await fixture.session(user: _account));
-      await expectNotConfigured(await linkIntent(bearer: bearer));
+      final bearer = await bearerFor(
+        fixture,
+        await fixture.session(user: _account),
+      );
+      await expectNotConfigured(
+        await telegramLinkIntent(fixture, bearer: bearer),
+      );
     });
   });
 }

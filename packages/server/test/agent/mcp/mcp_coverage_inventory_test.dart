@@ -1735,6 +1735,7 @@ void main({bool auditLiveCoverage = false}) {
       ('POST /api/auth/telegram/link/intent', 'linkIntent'),
       ('GET /api/auth/telegram/link/start', 'linkStart'),
       ('GET /api/auth/telegram/callback', 'callback'),
+      ('POST /api/auth/telegram/confirm', null),
     ]) {
       test('the $name keeps $route with the person as a credential', () {
         final inventory =
@@ -1758,8 +1759,10 @@ void main({bool auditLiveCoverage = false}) {
         );
         expect(
           row['liveHandler'],
-          'packages/server/lib/api/controllers/auth_oidc_controller.dart'
-          '#AuthOidcController.$handler',
+          handler == null
+              ? isNotEmpty
+              : 'packages/server/lib/api/controllers/auth_oidc_controller.dart'
+                    '#AuthOidcController.$handler',
         );
         final testPath = row['testPath'];
         expect(testPath, isA<String>());

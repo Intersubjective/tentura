@@ -6458,6 +6458,24 @@
       "testPath": "packages/server/test/agent/auth/oauth_telegram_sign_in_pg_test.dart"
     },
     {
+      "id": "route.post.api-auth-telegram-confirm",
+      "action": "Confirm a new profile for a Telegram identity",
+      "surface": "REST/media",
+      "route": "POST /api/auth/telegram/confirm",
+      "uiEntry": "packages/server/lib/api/root_router.dart#RootRouter.routeHandler (POST /api/auth/telegram/confirm)",
+      "transport": "HTTP POST /api/auth/telegram/confirm",
+      "liveHandler": "packages/server/lib/api/controllers/auth_oidc_controller.dart#AuthOidcController.confirm",
+      "authorization": "route middleware (session cookie or bearer JWT)",
+      "inputSchema": "HTTP request to POST /api/auth/telegram/confirm",
+      "outputSchema": "HTTP response of AuthOidcController.confirm",
+      "tools": [],
+      "visibleUnder": [],
+      "status": "excluded",
+      "exclusion": "credentials",
+      "exclusionReason": "Confirm a new profile for a Telegram identity (POST /api/auth/telegram/confirm) handles the person's own sign-in credentials. Credentials stay with the person: an assistant grant never signs in, links or removes a sign-in method.",
+      "testPath": "packages/server/test/agent/auth/oauth_telegram_confirm_pg_test.dart"
+    },
+    {
       "id": "route.post.api-v2-auth-email-start",
       "action": "Start email sign-in",
       "surface": "REST/media",

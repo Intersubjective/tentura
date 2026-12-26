@@ -531,6 +531,13 @@ class RootRouter {
         ),
       )
       ..post(
+        '/api/auth/telegram/confirm',
+        (Request request) => authTelegramController.confirm(
+          request,
+          onNewOAuthAccount: onNewOAuthAccount,
+        ),
+      )
+      ..post(
         '/api/v2/auth/email/start',
         _authEmailController.start,
       )

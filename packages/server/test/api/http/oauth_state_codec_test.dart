@@ -3,6 +3,7 @@ import 'package:injectable/injectable.dart' show Environment;
 import 'package:test/test.dart';
 
 import 'package:tentura_server/api/http/oauth_state_codec.dart';
+import 'package:tentura_server/domain/entity/oidc_identity.dart';
 import 'package:tentura_server/domain/entity/oidc_provider_id.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/env.dart';
@@ -34,6 +35,25 @@ void main() {
     );
     final decoded = codec.decode(codec.encode(payload));
     expect(decoded.authAttemptId, payload.authAttemptId);
+  });
+
+  test('a confirmation keeps the attempt id and is no OAuth state', () {
+    const payload = OidcConfirmationPayload(
+      provider: OidcProviderId.telegram,
+      identity: OidcIdentity(sub: 'sub', name: 'Ada', publicData: {'a': 1}),
+      formToken: 'form',
+      returnTo: '',
+      authAttemptId: 'Gabc1234567890',
+    );
+    final token = codec.encodeConfirmation(payload);
+    final decoded = codec.decodeConfirmation(token)!;
+    expect(decoded.authAttemptId, payload.authAttemptId);
+    expect(decoded.identity, payload.identity);
+    expect(decoded.inviteId, isNull);
+    expect(
+      () => codec.decode(token),
+      throwsA(isA<OidcStateMismatchException>()),
+    );
   });
 
   test('round-trip encodes OAuth transaction payload', () {

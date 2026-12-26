@@ -20,6 +20,24 @@ final class OidcCase extends UseCaseBase {
   final CredentialAuthCase _credentialAuthCase;
   final UserRepositoryPort _userRepository;
 
+  /// Whether [complete] would create an account for an identity that gives no
+  /// contact to recognise an existing member by. There is no account merge, so
+  /// the person must confirm that they are new first.
+  Future<bool> needsNewAccountConfirmation(
+    OidcIdentity identity, {
+    required CredentialType type,
+    String? inviteId,
+  }) async {
+    if (assertsContacts(type)) return false;
+    final mayCreateAccount =
+        !env.isNeedInvite || (inviteId != null && inviteId.isNotEmpty);
+    return mayCreateAccount &&
+        !await _credentialAuthCase.credentialExists(
+          type: type,
+          identifier: identity.sub,
+        );
+  }
+
   /// Resolve or create the account for a verified OIDC identity (login).
   /// [type] names the provider that verified it.
   /// Returns the account id, the linked credential id (session attribution),

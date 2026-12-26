@@ -19,14 +19,18 @@ bool isAuthoritativeEmail({
   }
 }
 
+/// Whether a credential of [source] can carry a contact at all. Telegram
+/// asserts none, whatever its payload claims.
+bool assertsContacts(CredentialType source) =>
+    source != CredentialType.oidcTelegram;
+
 /// Builds email [AssertedContact]s for a credential [source].
-/// Telegram asserts no contacts, whatever its payload claims.
 List<AssertedContact> emailContactsForCredential({
   required CredentialType source,
   required String rawEmail,
   required bool providerEmailVerified,
 }) {
-  if (source == CredentialType.oidcTelegram) return const [];
+  if (!assertsContacts(source)) return const [];
   final authoritative = isAuthoritativeEmail(
     source: source,
     providerEmailVerified: providerEmailVerified,

@@ -40,9 +40,21 @@ Future<void> main() async {
         returnTo: returnTo(resume),
       );
 
-      final callback = await login.complete(telegramPerson(subject));
+      final confirmation = await TelegramConfirmation.read(
+        login.browser,
+        await login.complete(telegramPerson(subject)),
+      );
+      Future<Object?> pendingSetup() async => (await fixture.query(
+        'SELECT profile_setup_user_id FROM public.oauth_authorize_tx '
+        'WHERE id::text = @tx',
+        {'tx': resume.queryParameters['tx']},
+      )).single.single;
+      expect(await pendingSetup(), isNull);
+      expect(await telegramCredentials(fixture, subject), isEmpty);
 
-      expect(callback.statusCode, 302);
+      final callback = await confirmation.createProfile();
+
+      expect(callback.statusCode, anyOf(302, 303));
       expect(sessionCookie(callback), isNotEmpty);
       expect(
         resume.resolve(callback.headers['location']!),
@@ -51,12 +63,7 @@ Future<void> main() async {
         ),
       );
       final account = (await telegramCredentials(fixture, subject)).single.last;
-      final pending = await fixture.query(
-        'SELECT profile_setup_user_id FROM public.oauth_authorize_tx '
-        'WHERE id::text = @tx',
-        {'tx': resume.queryParameters['tx']},
-      );
-      expect(pending.single.single, account);
+      expect(await pendingSetup(), account);
       final profile = await fixture.query(
         'SELECT display_name FROM public."user" WHERE id = @account',
         {'account': account},

@@ -10,9 +10,11 @@ import 'package:uuid/uuid.dart';
 import 'package:tentura_server/api/http/auth_invite_required_page.dart';
 import 'package:tentura_server/api/http/auth_page_language.dart';
 import 'package:tentura_server/api/http/cookies.dart';
+import 'package:tentura_server/api/http/oauth_form.dart';
 import 'package:tentura_server/api/http/oauth_return_uri.dart';
 import 'package:tentura_server/api/http/oauth_state_codec.dart';
 import 'package:tentura_server/api/http/oauth_warmup_interstitial_page.dart';
+import 'package:tentura_server/api/http/oidc_confirmation_page.dart';
 import 'package:tentura_server/app/sentry/auth_telemetry.dart';
 import 'package:tentura_server/consts.dart';
 import 'package:tentura_server/domain/entity/jwt_entity.dart';
@@ -339,14 +341,118 @@ final class AuthOidcController extends BaseController {
       return Response.found(_linkReturn(_slug), headers: clearOauth);
     }
 
+    if (await _oidcCase.needsNewAccountConfirmation(
+      identity,
+      type: _provider.credentialType,
+      inviteId: payload.inviteId,
+    )) {
+      await emitAuthOutcome(
+        '${_slug}_callback_outcome',
+        authOutcome: 'confirmation_required',
+        authAttemptId: attemptId,
+        authMethod: _slug,
+        request: request,
+      );
+      return _confirmationPage(
+        OidcConfirmationPayload(
+          provider: _provider,
+          identity: identity,
+          formToken: _randomUrlSafe(16),
+          returnTo: payload.returnTo,
+          inviteId: payload.inviteId,
+          authAttemptId: attemptId,
+        ),
+        ru: prefersRussianAuthPage(request.headers['accept-language']),
+      );
+    }
+
+    return _completeSignIn(
+      request,
+      identity: identity,
+      returnTo: payload.returnTo,
+      inviteId: payload.inviteId,
+      attemptId: attemptId,
+      outcomeEvent: '${_slug}_callback_outcome',
+      onNewOAuthAccount: onNewOAuthAccount,
+    );
+  }
+
+  /// `POST /api/auth/<slug>/confirm` — the answer to [_confirmationPage].
+  /// The cookie stays after a new profile is made, so submitting the same form
+  /// again signs in to it.
+  Future<Response> confirm(
+    Request request, {
+    Future<void> Function(String tx, String accountId)? onNewOAuthAccount,
+  }) async {
+    if (!_oidcProvider.isConfigured) {
+      return Response(503, body: '${_provider.label} OAuth is not configured');
+    }
+    final payload = _oauthStateCodec.decodeConfirmation(
+      readCookie(request, kCookieOidcConfirmationName) ?? '',
+    );
+    final form = await readOAuthForm(request);
+    final choice = OidcConfirmationChoice.values
+        .asNameMap()[form?[OidcConfirmationChoice.field]];
+    if (payload == null ||
+        payload.provider != _provider ||
+        payload.formToken != form?[kOidcConfirmationTokenField] ||
+        choice == null) {
+      await emitAuthOutcome(
+        '${_slug}_confirm_outcome',
+        authOutcome: 'invalid_confirmation',
+        authMethod: _slug,
+        request: request,
+      );
+      return _oauthStateError(reason: _authErrorFailed);
+    }
+    switch (choice) {
+      case OidcConfirmationChoice.existing:
+        await emitAuthOutcome(
+          '${_slug}_confirm_outcome',
+          authOutcome: 'existing_profile',
+          authAttemptId: payload.authAttemptId,
+          authMethod: _slug,
+          request: request,
+        );
+        return Response.found(
+          _signInOrigin(payload.returnTo),
+          headers: withSetCookie(
+            {kHeaderCacheControl: kCacheControlNoStore},
+            buildClearCookie(kCookieOidcConfirmationName),
+          ),
+        );
+      case OidcConfirmationChoice.create:
+        return _completeSignIn(
+          request,
+          identity: payload.identity,
+          returnTo: payload.returnTo,
+          inviteId: payload.inviteId,
+          attemptId: payload.authAttemptId,
+          outcomeEvent: '${_slug}_confirm_outcome',
+          onNewOAuthAccount: onNewOAuthAccount,
+        );
+    }
+  }
+
+  /// Signs a verified [identity] in, creating its account when it has none.
+  Future<Response> _completeSignIn(
+    Request request, {
+    required OidcIdentity identity,
+    required String returnTo,
+    required String? inviteId,
+    required String? attemptId,
+    required String outcomeEvent,
+    required Future<void> Function(String tx, String accountId)?
+    onNewOAuthAccount,
+  }) async {
     try {
       final resolved = await _oidcCase.complete(
         identity,
         type: _provider.credentialType,
-        inviteId: payload.inviteId,
+        inviteId: inviteId,
       );
       if (resolved.isNewAccount && onNewOAuthAccount != null) {
-        final returnUri = Uri.parse(payload.returnTo);
+        final returnUri = Uri.parse(returnTo);
         if ((returnUri.path, returnUri.queryParametersAll['tx']) case (
           '/oauth/authorize',
           [final tx],
@@ -359,13 +465,13 @@ final class AuthOidcController extends BaseController {
         credentialId: resolved.credentialId,
       );
       final destination = destinationAfterOAuthCallback(
-        returnTo: payload.returnTo,
+        returnTo: returnTo,
         publicOrigin: env.publicOrigin,
         isNewAccount: resolved.isNewAccount,
         requestLapsed: resolved.requestLapsed,
       );
       await emitAuthOutcome(
-        '${_slug}_callback_outcome',
+        outcomeEvent,
         authOutcome: resolved.isNewAccount ? 'success_new' : 'success_existing',
         authAttemptId: attemptId,
         authMethod: _slug,
@@ -382,7 +488,7 @@ final class AuthOidcController extends BaseController {
           maxAgeSeconds: _sessionCase.sessionCookieMaxAge().inSeconds,
         ),
       );
-      if (_shouldPreload(payload.returnTo)) {
+      if (_shouldPreload(returnTo)) {
         return Response.ok(
           renderOAuthWarmupInterstitial(redirectUri: destination),
           headers: {
@@ -394,28 +500,67 @@ final class AuthOidcController extends BaseController {
       return Response.found(destination, headers: headers);
     } on OidcInviteRequiredException {
       await emitAuthOutcome(
-        '${_slug}_callback_outcome',
+        outcomeEvent,
         authOutcome: 'invite_required',
         authAttemptId: attemptId,
         authMethod: _slug,
         request: request,
       );
       return _inviteRequiredPage(
-        payload.returnTo,
+        returnTo,
         ru: prefersRussianAuthPage(request.headers['accept-language']),
       );
     } catch (e, st) {
       _log.severe('${_provider.label} OAuth login callback failed', e, st);
       await emitAuthOutcome(
-        '${_slug}_callback_outcome',
+        outcomeEvent,
         authOutcome: 'unexpected_error',
         authAttemptId: attemptId,
         authMethod: _slug,
         request: request,
       );
-      return _callbackFailure(request, payload: payload);
+      return _oauthStateError(reason: _authErrorFailed, returnTo: returnTo);
     }
   }
+
+  /// Asks whether to create a profile; [payload] waits in a signed cookie.
+  Response _confirmationPage(
+    OidcConfirmationPayload payload, {
+    required bool ru,
+  }) => Response.ok(
+    renderOidcConfirmationPage(
+      providerLabel: _provider.label,
+      action: '/api/auth/$_slug/confirm',
+      formToken: payload.formToken,
+      ru: ru,
+    ),
+    headers: withSetCookie(
+      withSetCookie(
+        {
+          kHeaderContentType: 'text/html; charset=utf-8',
+          kHeaderCacheControl: kCacheControlNoStore,
+        },
+        buildClearCookie(kCookieOAuthStateName),
+      ),
+      buildSetCookie(
+        name: kCookieOidcConfirmationName,
+        value: _oauthStateCodec.encodeConfirmation(payload),
+        maxAgeSeconds: kOidcConfirmationExpiresIn,
+      ),
+    ),
+  );
+
+  /// The page a sign-in with [returnTo] was started from.
+  String _signInOrigin(String returnTo) =>
+      isOAuthReturnTo(returnTo) ? returnTo : _inviteOrLandingUrl(returnTo);
+
+  /// The invite page in [returnTo], or the landing page.
+  String _inviteOrLandingUrl(String returnTo) =>
+      invitePageUrlFromReturnTo(
+        returnTo: returnTo,
+        publicOrigin: env.publicOrigin,
+      ) ??
+      publicLandingUrl(env.publicOrigin);
 
   bool _shouldPreload(String returnTo) =>
       env.oauthPreloadEnabled && !isOAuthReturnTo(returnTo);
@@ -450,14 +595,8 @@ final class AuthOidcController extends BaseController {
     required String reason,
     String returnTo = '',
   }) {
-    final base =
-        invitePageUrlFromReturnTo(
-          returnTo: returnTo,
-          publicOrigin: env.publicOrigin,
-        ) ??
-        publicLandingUrl(env.publicOrigin);
     return Response.found(
-      '$base?auth_error=$reason',
+      '${_inviteOrLandingUrl(returnTo)}?auth_error=$reason',
       headers: withSetCookie(
         {kHeaderCacheControl: kCacheControlNoStore},
         buildClearCookie(kCookieOAuthStateName),
