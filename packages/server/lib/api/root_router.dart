@@ -19,6 +19,7 @@ import 'package:tentura_server/data/repository/onboarding_run_repository.dart';
 import 'package:tentura_server/data/repository/agent_people_read_repository.dart';
 import 'package:tentura_server/data/repository/field_search_reader.dart';
 import 'package:tentura_server/data/repository/agent_context_repository.dart';
+import 'package:tentura_server/domain/entity/oidc_provider_id.dart';
 import 'package:tentura_server/domain/port/person_capability_event_repository_port.dart';
 import 'package:tentura_server/domain/port/oidc_provider_lookup.dart';
 import 'package:tentura_server/domain/port/oidc_provider_port.dart';
@@ -201,7 +202,6 @@ import 'controllers/room_attachment_download_controller.dart';
 import 'controllers/session_controller.dart';
 import 'http/client_ip_resolver.dart';
 import 'http/dev_login_path.dart';
-import 'http/oauth_google_sign_in.dart';
 import 'http/oauth_state_codec.dart';
 import 'http/qa_request_gate.dart';
 import 'http/request_log_sanitizer.dart';
@@ -491,7 +491,7 @@ class RootRouter {
         use: _authMiddleware.verifyBearerJwt,
       )
       ..get(
-        oauthGoogleStartPath,
+        '/api/auth/google/start',
         _authGoogleController.start,
       )
       ..post(
@@ -954,7 +954,10 @@ class RootRouter {
         _issuer,
         _authEmailController,
         needInvite: _env.isNeedInvite,
-        googleEnabled: _authGoogleController.isConfigured,
+        providers: [
+          if (_authGoogleController.isConfigured) OidcProviderId.google,
+          if (authTelegramController.isConfigured) OidcProviderId.telegram,
+        ],
       );
       late final tokens = OAuthTokenController(
         OAuthTokenCase(

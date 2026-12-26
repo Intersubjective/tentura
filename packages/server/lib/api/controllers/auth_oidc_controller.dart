@@ -574,7 +574,10 @@ final class AuthOidcController extends BaseController {
         returnTo: returnTo,
         publicOrigin: env.publicOrigin,
       ),
-      oauthReturnTo: isOAuthReturnTo(returnTo) ? returnTo : null,
+      signIn: (
+        provider: _provider,
+        oauthReturnTo: isOAuthReturnTo(returnTo) ? returnTo : null,
+      ),
     ),
     headers: withSetCookie(
       {

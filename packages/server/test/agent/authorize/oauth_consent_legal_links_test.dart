@@ -60,7 +60,7 @@ Future<void> main() async {
             ),
             ru: language == 'ru',
             needInvite: false,
-            googleEnabled: false,
+            providers: const [],
           ),
         );
         for (final earlier in [login, profile]) {

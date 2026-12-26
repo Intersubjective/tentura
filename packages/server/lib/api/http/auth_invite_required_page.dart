@@ -1,5 +1,7 @@
+import 'package:tentura_server/domain/entity/oidc_provider_id.dart';
+
 import 'auth_page_shell.dart';
-import 'oauth_google_sign_in.dart';
+import 'oauth_provider_sign_in.dart';
 
 /// Signed-out landing URL on the public host.
 String publicLandingUrl(String publicOrigin) {
@@ -36,11 +38,15 @@ String _escapeHtmlAttr(String value) => value
 
 /// Shown when a sign-in method succeeds at the provider but Tentura has no
 /// matching account and the server is invite-only (no invite in this flow).
+///
+/// [signIn] is the OIDC provider the person used (null for email). Its
+/// `oauthReturnTo` is set when the sign-in came from an authorization page,
+/// and adds a form to retry there with an invite code.
 String renderAuthInviteRequiredPage({
   required String landingUrl,
   bool ru = false,
   String? inviteUrl,
-  String? oauthReturnTo,
+  ({OidcProviderId provider, String? oauthReturnTo})? signIn,
 }) {
   final safeLanding = _escapeHtmlAttr(landingUrl);
   final safeInvite = inviteUrl == null ? '' : _escapeHtmlAttr(inviteUrl);
@@ -48,9 +54,19 @@ String renderAuthInviteRequiredPage({
       ? ''
       : '''
       <a class="btn btn-secondary" href="$safeInvite">${ru ? 'Вернуться к приглашению' : 'Return to your invite'}</a>''';
-  final inviteForm = oauthReturnTo == null
+  final inviteForm = switch (signIn) {
+    (:final provider, :final oauthReturnTo?) => renderOAuthInviteForm(
+      provider,
+      oauthReturnTo,
+      ru: ru,
+    ),
+    _ => '',
+  };
+  final addTelegramHint = signIn?.provider != OidcProviderId.telegram
       ? ''
-      : renderOAuthGoogleInviteForm(oauthReturnTo, ru: ru);
+      : ru
+      ? '<p>Уже есть профиль? Войдите другим способом и добавьте Telegram в настройках.</p>'
+      : '<p>Already have a profile? Sign in another way, then add Telegram in Settings.</p>';
 
   final explanation = ru
       ? 'Tentura — закрытая сеть. Этот способ входа пока не привязан к профилю, '
@@ -79,6 +95,7 @@ String renderAuthInviteRequiredPage({
         '''
       <p>$explanation</p>
       <p>$recovery</p>
+      $addTelegramHint
       $inviteForm
       <a class="btn btn-primary" href="$safeLanding">${ru ? 'Вернуться ко входу' : 'Back to sign in'}</a>
       $inviteCta

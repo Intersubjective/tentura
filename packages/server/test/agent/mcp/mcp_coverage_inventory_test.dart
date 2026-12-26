@@ -14,7 +14,6 @@ import 'package:tentura_server/api/controllers/oauth/oauth_discovery_controller.
 import 'package:tentura_server/api/controllers/private_avatar_download_controller.dart';
 import 'package:tentura_server/api/controllers/push_action_controller.dart';
 import 'package:tentura_server/api/http/dev_login_path.dart';
-import 'package:tentura_server/api/http/oauth_google_sign_in.dart';
 import 'package:tentura_server/consts.dart';
 
 import 'mcp_coverage_fixture.dart';
@@ -2537,7 +2536,6 @@ Set<String> _registeredRoutes(String source) {
     'PushActionController.path': PushActionController.path,
     'AgentClientRegistrationController.path':
         AgentClientRegistrationController.path,
-    'oauthGoogleStartPath': oauthGoogleStartPath,
     'oauthEmailStartPath': oauthEmailStartPath,
     'oauthEmailCodePath': oauthEmailCodePath,
     'oauthProfilePath': oauthProfilePath,

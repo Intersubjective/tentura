@@ -33,13 +33,14 @@ const telegramNumericId = 987654321012;
 
 const _callbackPath = '/api/auth/telegram/callback';
 
-/// A server without app warm-up pages. A provider that is off gets empty
-/// settings, so the settings of the host are never picked up.
+/// A server without app warm-up pages unless [preload] is set. A provider that
+/// is off gets empty settings, so the settings of the host are never picked up.
 Future<Connection> setUpTelegramDatabase(
   DisposablePgTarget target, {
   bool needInvite = false,
   bool google = false,
   bool telegram = true,
+  bool preload = false,
 }) => setUpAgentClientDatabase(
   target,
   isNeedInvite: needInvite,
@@ -48,7 +49,7 @@ Future<Connection> setUpTelegramDatabase(
   googleClientSecret: google ? 'fake-google-client-secret' : '',
   telegramLoginClientId: telegram ? FakeTelegramOidc.clientId : '',
   telegramLoginClientSecret: telegram ? FakeTelegramOidc.clientSecret : '',
-  oauthPreloadEnabled: false,
+  oauthPreloadEnabled: preload,
 );
 
 /// Telegram answering for the person known as [subject].

@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 import 'package:tentura_server/consts.dart';
 import 'package:tentura_server/domain/entity/agent_auth.dart';
 import 'package:tentura_server/domain/entity/email_auth_peek.dart';
+import 'package:tentura_server/domain/entity/oidc_provider_id.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/use_case/oauth_authorize_case.dart';
 import 'package:tentura_server/domain/util/account_profile_util.dart';
@@ -22,14 +23,14 @@ final class OAuthAuthorizeController {
     this._issuer,
     this._email, {
     required this._needInvite,
-    required this._googleEnabled,
+    required this._providers,
   });
 
   final OAuthAuthorizeCase _authorize;
   final Uri _issuer;
   final AuthEmailController _email;
   final bool _needInvite;
-  final bool _googleEnabled;
+  final List<OidcProviderId> _providers;
   static final _s256Challenge = RegExp(r'^[A-Za-z0-9_-]{43}$');
   static final _emailAttemptId = RegExp(r'^E[0-9a-f]{12}$');
   static final _emailCode = RegExp(r'^[0-9]{6}$');
@@ -108,7 +109,7 @@ final class OAuthAuthorizeController {
         page,
         ru: prefersRussianAuthPage(request.headers['accept-language']),
         needInvite: _needInvite,
-        googleEnabled: _googleEnabled,
+        providers: _providers,
         attemptId: attemptId,
         feedback: feedback,
         profileFeedback: profileFeedback,
