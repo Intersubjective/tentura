@@ -49,14 +49,15 @@ class PlanStepRow extends StatelessWidget {
     final start = step.startAt;
     final end = step.endAt;
     final timeLabel = start != null
-        ? planTime(start, l10n.localeName)
+        ? [
+            planTime(start, l10n.localeName),
+            if (end != null) '–${planTime(end, l10n.localeName)}',
+          ].join('\n')
         : end != null
         ? l10n.planEndOnly(planTime(end, l10n.localeName))
         : l10n.planUntimed;
 
     final meta = <Widget>[
-      if (start != null && end != null)
-        TenturaStatusText('–${planTime(end, l10n.localeName)}'),
       if (assigneeId == null)
         TenturaStatusText(l10n.planNoAssignee, tone: TenturaTone.warn)
       else
@@ -83,9 +84,28 @@ class PlanStepRow extends StatelessWidget {
     final timeStyle = TenturaText.withTabular(
       TenturaText.status(overdue != null ? tt.danger : tt.textMuted),
     );
-    final time = Semantics(
-      label: step.isUntimed ? l10n.planUntimedSemantics : null,
-      child: Text(timeLabel, style: timeStyle),
+    // The width of a full time, so that every task starts at the same place,
+    // an untimed one too. A range takes two lines, the end under the start.
+    final time = Stack(
+      alignment: AlignmentDirectional.topEnd,
+      children: [
+        ExcludeSemantics(
+          child: Visibility(
+            visible: false,
+            maintainState: true,
+            maintainAnimation: true,
+            maintainSize: true,
+            child: Text(
+              '–${planTime(_widestTime, l10n.localeName)}',
+              style: timeStyle,
+            ),
+          ),
+        ),
+        Semantics(
+          label: step.isUntimed ? l10n.planUntimedSemantics : null,
+          child: Text(timeLabel, style: timeStyle, textAlign: TextAlign.end),
+        ),
+      ],
     );
     final assignee = assigneeId == null
         ? Icon(
@@ -117,25 +137,7 @@ class PlanStepRow extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.baseline,
                       textBaseline: TextBaseline.alphabetic,
                       children: [
-                        // The width of a full time, so that every task
-                        // starts at the same place, an untimed one too.
-                        Stack(
-                          children: [
-                            ExcludeSemantics(
-                              child: Visibility(
-                                visible: false,
-                                maintainState: true,
-                                maintainAnimation: true,
-                                maintainSize: true,
-                                child: Text(
-                                  planTime(_widestTime, l10n.localeName),
-                                  style: timeStyle,
-                                ),
-                              ),
-                            ),
-                            time,
-                          ],
-                        ),
+                        time,
                         SizedBox(width: tt.iconTextGap),
                         Expanded(child: title),
                       ],
@@ -156,8 +158,11 @@ class PlanStepRow extends StatelessWidget {
           ]
         : [
             Padding(
-              padding: EdgeInsets.only(top: tt.rowGap + tt.tightGap),
-              child: SizedBox(width: tt.avatarSize * 1.75, child: time),
+              padding: EdgeInsetsDirectional.only(
+                top: tt.rowGap + tt.tightGap,
+                end: tt.avatarTextGap,
+              ),
+              child: time,
             ),
             Padding(
               padding: EdgeInsets.only(top: tt.rowGap),

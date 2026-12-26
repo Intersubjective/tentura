@@ -3128,9 +3128,8 @@ class _MessageBubbleInteractionState extends State<_MessageBubbleInteraction>
   /// the toolbar never covers text (#478).
   static const _toolbarOverlap = 4.0;
 
-  /// The toolbar floats above the bubble's top edge in the overlay (below its
-  /// bottom edge when there is no room above): drawn inside the bubble it hid
-  /// the first line of the text / caption (#478).
+  /// The toolbar floats in the overlay, see [HoverToolbarLayout]: drawn inside
+  /// the bubble it hid the first line of the text / caption (#478).
   final _toolbarController = OverlayPortalController();
 
   Timer? _growTimer;
@@ -3484,10 +3483,12 @@ class _MessageBubbleInteractionState extends State<_MessageBubbleInteraction>
   }
 }
 
-/// Places the hover toolbar over the bubble's top edge, pinned to its near
-/// side, or flips it under the bubble when there is no room above inside
-/// [bounds] (the bubble is at the top of the chat) (#478). It never leaves
-/// [bounds] sideways either: on a narrow window a short bubble would
+/// Places the hover toolbar beside the bubble, in the free part of its row,
+/// where it covers nothing. A bubble as wide as the chat has it over its top
+/// edge, pinned to its near side; one whose top is scrolled away has it at its
+/// own visible top; one at the top of the chat has it below, when there is no
+/// room above inside [bounds] (#478). It never leaves [bounds] sideways
+/// either: on a narrow window a short bubble would
 /// otherwise push the strip past the edge.
 @visibleForTesting
 class HoverToolbarLayout extends SingleChildLayoutDelegate {
@@ -3521,6 +3522,19 @@ class HoverToolbarLayout extends SingleChildLayoutDelegate {
 
   @override
   Offset getPositionForChild(Size size, Size childSize) {
+    final beside = alignLeft
+        ? bubble.left + overlap - childSize.width
+        : bubble.right - overlap;
+    if (beside >= bounds.left && beside + childSize.width <= bounds.right) {
+      final top = math.max(bubble.top, bounds.top);
+      return Offset(
+        beside,
+        top.clamp(
+          bounds.top,
+          math.max(bounds.top, bounds.bottom - childSize.height),
+        ),
+      );
+    }
     final pinned = alignLeft
         ? bubble.left + 4
         : bubble.right - 4 - childSize.width;
@@ -3538,10 +3552,13 @@ class HoverToolbarLayout extends SingleChildLayoutDelegate {
     final double y;
     if (above >= bounds.top) {
       y = above;
+    } else if (bubble.top < bounds.top &&
+        bubble.bottom >= bounds.top + childSize.height) {
+      y = bounds.top;
     } else if (belowStart + childSize.height <= bounds.bottom) {
       y = belowStart;
     } else {
-      // Neither side fits (a bubble taller than the view): keep it in view.
+      // Neither side fits: keep it in view.
       y = bounds.top;
     }
     return Offset(x, y);

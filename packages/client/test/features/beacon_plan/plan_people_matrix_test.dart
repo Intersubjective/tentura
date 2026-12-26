@@ -2,12 +2,14 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/beacon_plan/domain/entity/beacon_plan.dart';
 import 'package:tentura/features/beacon_plan/ui/bloc/plan_cubit.dart';
+import 'package:tentura/features/beacon_plan/ui/util/plan_presenter.dart';
 import 'package:tentura/features/beacon_plan/ui/widget/beacon_plan_surface.dart';
 import 'package:tentura/features/beacon_plan/ui/widget/plan_people_matrix.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_surface_tabs.dart';
@@ -164,6 +166,50 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       await tester.runAsync(cubit.close);
     });
+
+  testWidgets('the hours take the width there is; a long name keeps its '
+      'words', (tester) async {
+    tester.view
+      ..physicalSize = const Size(900, 800)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    const name = 'Anna Konstantinopolskaya';
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: TenturaTheme.light(),
+        localizationsDelegates: L10n.localizationsDelegates,
+        supportedLocales: L10n.supportedLocales,
+        home: Scaffold(
+          body: PlanPeopleMatrix(
+            plan: BeaconPlan(
+              beaconId: 'B1',
+              steps: [
+                _step(
+                  'S1',
+                  start: DateTime(2026, 10, 12, 9),
+                  end: DateTime(2026, 10, 12, 10),
+                  who: 'U2',
+                ),
+              ],
+            ),
+            people: PlanPeople(
+              admitted: const [Profile(id: 'U2', displayName: name)],
+            ),
+            now: DateTime(2026, 10, 11),
+          ),
+        ),
+      ),
+    );
+    final row = tester.getRect(find.byKey(PlanPeopleMatrix.rowKey('U2')));
+    final matrix = tester.getRect(find.byKey(PlanPeopleMatrix.matrixKey));
+    expect(matrix.right - row.right, lessThan(40));
+    final paragraph = tester.renderObject<RenderParagraph>(find.text(name));
+    final word = paragraph.getBoxesForSelection(
+      const TextSelection(baseOffset: 5, extentOffset: name.length),
+    );
+    expect(word.map((box) => box.top).toSet(), hasLength(1));
+    expect(paragraph.didExceedMaxLines, isFalse);
+  });
 
   group('Plan tab badge', () {
     PlanState state(BeaconPlan plan) =>

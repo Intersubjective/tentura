@@ -1181,6 +1181,82 @@ void main() {
     },
   );
 
+  testWidgets('the jump button stands under the messages, over none of them', (
+    tester,
+  ) async {
+    final base = DateTime.utc(2026, 6, 30, 12);
+    final messages = [
+      for (var i = 0; i < 30; i++)
+        RoomMessage(
+          id: 'm$i',
+          beaconId: 'b1',
+          authorId: 'peer-1',
+          author: const Profile(id: 'peer-1', displayName: 'Peer 1'),
+          body: 'Message $i',
+          createdAt: base.add(Duration(minutes: i)),
+        ),
+    ];
+    await tester.binding.setSurfaceSize(const Size(390, 720));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MultiBlocProvider(
+        providers: [
+          BlocProvider<ProfileCubit>.value(value: _TestProfileCubit()),
+          BlocProvider<PresenceCubit>.value(value: _TestPresenceCubit()),
+        ],
+        child: MaterialApp(
+          locale: const Locale('en'),
+          theme: TenturaTheme.light(),
+          localizationsDelegates: L10n.localizationsDelegates,
+          supportedLocales: L10n.supportedLocales,
+          home: MediaQuery(
+            data: const MediaQueryData(size: Size(390, 720)),
+            child: TenturaResponsiveScope(
+              child: Scaffold(
+                body: BasicChatBody(
+                  messages: messages,
+                  myProfile: const Profile(id: 'me', displayName: 'Me'),
+                  participants: const [],
+                  isLoading: false,
+                  imageRepository: ImageRepository(),
+                  clipboardImageRepository: ClipboardImageRepository(),
+                  enableComposerAttachments: false,
+                  enableParticipantMentions: false,
+                  onSend: (_, _) async => true,
+                  onToggleReaction: (_, _) async {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final list = find.byType(ListView).first;
+    final position =
+        tester
+            .state<ScrollableState>(
+              find
+                  .descendant(of: list, matching: find.byType(Scrollable))
+                  .first,
+            )
+            .position
+          ..jumpTo(100);
+    await tester.pumpAndSettle();
+    final button = find.byType(FloatingActionButton);
+    expect(
+      tester.getRect(button).top,
+      greaterThanOrEqualTo(tester.getRect(list).bottom),
+    );
+    expect(position.pixels, 100);
+
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(button, findsNothing);
+    expect(position.pixels, closeTo(position.maxScrollExtent, 1));
+  });
+
   testWidgets('scrollToMessage sets highlight notifier on the target id', (
     tester,
   ) async {

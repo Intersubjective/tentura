@@ -1094,28 +1094,33 @@ class BasicChatBodyState extends State<BasicChatBody> {
                             ),
                           ),
                         ),
-                        if (_showJumpFab && !_listHidden)
-                          // Over the photo column: at the other edge it would
-                          // cover the time and the counts of the messages.
-                          PositionedDirectional(
-                            start: TenturaSpacing.cardGap,
-                            bottom: TenturaSpacing.tight,
-                            child: Badge(
-                              isLabelVisible: widget.unreadCount > 0,
-                              label: Text('${widget.unreadCount}'),
-                              child: FloatingActionButton.small(
-                                heroTag: widget.jumpFabHeroTag,
-                                tooltip: l10n.beaconRoomScrollToLatestTooltip,
-                                onPressed: () => unawaited(_jumpToLatest()),
-                                child: const Icon(
-                                  Icons.arrow_downward_rounded,
-                                ),
-                              ),
-                            ),
-                          ),
                       ],
                     ),
             ),
+            // A place of its own: over the list it covers a photo, a text or
+            // a time. The list gives up its bottom edge, so nothing moves.
+            if (_showJumpFab &&
+                !_listHidden &&
+                showListContent &&
+                messages.isNotEmpty)
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: Padding(
+                  padding: kPaddingH.add(
+                    const EdgeInsets.only(top: TenturaSpacing.tight),
+                  ),
+                  child: Badge(
+                    isLabelVisible: widget.unreadCount > 0,
+                    label: Text('${widget.unreadCount}'),
+                    child: FloatingActionButton.small(
+                      heroTag: widget.jumpFabHeroTag,
+                      tooltip: l10n.beaconRoomScrollToLatestTooltip,
+                      onPressed: () => unawaited(_jumpToLatest()),
+                      child: const Icon(Icons.arrow_downward_rounded),
+                    ),
+                  ),
+                ),
+              ),
             // The composer is the room's primary action at the body bottom:
             // notice bars float above it instead of covering it, also when it
             // grows or comes in after the bar is up (#605, from #406).

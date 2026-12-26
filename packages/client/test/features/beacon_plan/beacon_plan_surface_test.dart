@@ -208,6 +208,13 @@ void main() {
       final avatar = tester.getRect(
         find.descendant(of: row, matching: find.byType(TenturaAvatar)),
       );
+      // Both ends of the range stand in the time column, one under the other.
+      final range = find.descendant(
+        of: row,
+        matching: find.textContaining(RegExp(r'^\d+:00.*\n–\d+:30')),
+      );
+      expect(range, findsOneWidget);
+      expect(tester.getRect(range).right, lessThanOrEqualTo(title.left));
       if (compact) {
         expect(avatar.top, greaterThanOrEqualTo(title.bottom));
         expect(avatar.left, lessThan(title.left));
