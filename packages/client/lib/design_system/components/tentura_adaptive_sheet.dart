@@ -29,6 +29,11 @@ import 'tentura_sheet_snack_bar_host.dart';
 /// the control that opened the sheet; a text field that held focus is not
 /// refocused (#403).
 ///
+/// A sheet opened from a home-tab root must pass `useRootNavigator: true`:
+/// the compact bottom bar sits outside the tab's navigator, so a sheet on that
+/// navigator opens under the bar and can hide its actions. The root navigator
+/// does not see providers below the app root, so pass the sheet its cubits.
+///
 /// [focusDialogOnOpen] moves focus to the first control in the wide dialog
 /// when its content does not already own focus. Leave it off for sheets that
 /// manage their own initial focus or intentionally start on the route scope.

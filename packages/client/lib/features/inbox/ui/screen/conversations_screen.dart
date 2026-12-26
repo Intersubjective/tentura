@@ -9,6 +9,7 @@ import 'package:tentura/features/home/ui/bloc/home_tab_reselect_cubit.dart';
 import 'package:tentura/features/home/ui/widget/home_account_avatar_button.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/widget/shell_banner_slot.dart';
 
 import '../widget/posts_tab_view.dart';
 
@@ -76,14 +77,16 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
         ],
         account: homeTopBarAccount(context),
       ),
-      body: SafeArea(
-        minimum: EdgeInsets.symmetric(horizontal: context.tt.screenHPadding),
-        child: TenturaContentColumn(
-          child: PostsTabView(
-            canCreatePost: canCreatePost,
-            onCreatePost: () => context.read<ScreenCubit>().showPostCreate(),
-            onOpenPost: (id) => context.router.push(PostViewRoute(id: id)),
-            scrollController: _scrollController,
+      body: ShellBannerSlot(
+        child: SafeArea(
+          minimum: EdgeInsets.symmetric(horizontal: context.tt.screenHPadding),
+          child: TenturaContentColumn(
+            child: PostsTabView(
+              canCreatePost: canCreatePost,
+              onCreatePost: () => context.read<ScreenCubit>().showPostCreate(),
+              onOpenPost: (id) => context.router.push(PostViewRoute(id: id)),
+              scrollController: _scrollController,
+            ),
           ),
         ),
       ),

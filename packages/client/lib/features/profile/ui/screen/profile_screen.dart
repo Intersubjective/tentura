@@ -7,6 +7,7 @@ import 'package:tentura/features/profile_view/ui/bloc/profile_statements_cubit.d
 import 'package:tentura/features/profile_view/ui/widget/profile_statements_sliver.dart';
 import 'package:tentura/features/profile_view/ui/widget/write_statement_action.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
+import 'package:tentura/ui/widget/shell_banner_slot.dart';
 
 import '../bloc/profile_cubit.dart';
 import '../widget/profile_name_nudge.dart';
@@ -62,74 +63,76 @@ class _ProfileScreenState extends State<ProfileScreen> {
               profile: profile,
               showTitle: _identityScrolledOff,
             ),
-            body: SafeArea(
-              child: TenturaSupportingPaneLayout(
-                onRefresh: () => Future.wait([
-                  GetIt.I<ProfileCubit>().fetch(),
-                  ?context.read<ProfileStatementsCubit?>()?.fetch(),
-                ]),
-                wrapPrimaryScroll: (scroll) => TenturaPageTitle.watchScroll(
-                  context,
-                  titleKey: _identityKey,
-                  onScrolledOff: (scrolled) {
-                    if (scrolled != _identityScrolledOff) {
-                      setState(() => _identityScrolledOff = scrolled);
-                    }
-                  },
-                  child: scroll,
-                ),
-                header: SliverMainAxisGroup(
-                  slivers: [
-                    SliverPadding(
-                      padding: context.tt.cardPadding,
-                      sliver: SliverToBoxAdapter(
-                        child: ProfileNameNudge(profile: profile),
+            body: ShellBannerSlot(
+              child: SafeArea(
+                child: TenturaSupportingPaneLayout(
+                  onRefresh: () => Future.wait([
+                    GetIt.I<ProfileCubit>().fetch(),
+                    ?context.read<ProfileStatementsCubit?>()?.fetch(),
+                  ]),
+                  wrapPrimaryScroll: (scroll) => TenturaPageTitle.watchScroll(
+                    context,
+                    titleKey: _identityKey,
+                    onScrolledOff: (scrolled) {
+                      if (scrolled != _identityScrolledOff) {
+                        setState(() => _identityScrolledOff = scrolled);
+                      }
+                    },
+                    child: scroll,
+                  ),
+                  header: SliverMainAxisGroup(
+                    slivers: [
+                      SliverPadding(
+                        padding: context.tt.cardPadding,
+                        sliver: SliverToBoxAdapter(
+                          child: ProfileNameNudge(profile: profile),
+                        ),
                       ),
-                    ),
+                      SliverPadding(
+                        padding: context.tt.cardPadding,
+                        sliver: ProfileBody(
+                          key: Key('ProfileBody:${profile.id}'),
+                          profile: profile,
+                          profileCubit: GetIt.I<ProfileCubit>(),
+                          part: ProfileBodyPart.hero,
+                          identityKey: _identityKey,
+                        ),
+                      ),
+                    ],
+                  ),
+                  primarySlivers: [
                     SliverPadding(
                       padding: context.tt.cardPadding,
                       sliver: ProfileBody(
-                        key: Key('ProfileBody:${profile.id}'),
+                        key: Key('ProfileBody.availability:${profile.id}'),
                         profile: profile,
                         profileCubit: GetIt.I<ProfileCubit>(),
-                        part: ProfileBodyPart.hero,
-                        identityKey: _identityKey,
+                        part: ProfileBodyPart.availability,
+                      ),
+                    ),
+                    // Provided by the route, like the screen's other state.
+                    if (context.read<ProfileStatementsCubit?>() != null)
+                      ProfileStatementsSliver(
+                        viewerId: profile.id,
+                        actions: [
+                          ?widget.statementsAction,
+                          const WriteStatementAction(),
+                        ],
+                        detailAction: widget.statementDetailAction,
+                      ),
+                  ],
+                  supportingSlivers: [
+                    SliverPadding(
+                      padding: context.tt.cardPadding,
+                      sliver: ProfileBody(
+                        key: Key('ProfileBody.menus:${profile.id}'),
+                        profile: profile,
+                        profileCubit: GetIt.I<ProfileCubit>(),
+                        part: ProfileBodyPart.menus,
                       ),
                     ),
                   ],
                 ),
-                primarySlivers: [
-                  SliverPadding(
-                    padding: context.tt.cardPadding,
-                    sliver: ProfileBody(
-                      key: Key('ProfileBody.availability:${profile.id}'),
-                      profile: profile,
-                      profileCubit: GetIt.I<ProfileCubit>(),
-                      part: ProfileBodyPart.availability,
-                    ),
-                  ),
-                  // Provided by the route, like the screen's other state.
-                  if (context.read<ProfileStatementsCubit?>() != null)
-                    ProfileStatementsSliver(
-                      viewerId: profile.id,
-                      actions: [
-                        ?widget.statementsAction,
-                        const WriteStatementAction(),
-                      ],
-                      detailAction: widget.statementDetailAction,
-                    ),
-                ],
-                supportingSlivers: [
-                  SliverPadding(
-                    padding: context.tt.cardPadding,
-                    sliver: ProfileBody(
-                      key: Key('ProfileBody.menus:${profile.id}'),
-                      profile: profile,
-                      profileCubit: GetIt.I<ProfileCubit>(),
-                      part: ProfileBodyPart.menus,
-                    ),
-                  ),
-                ],
               ),
             ),
           ),

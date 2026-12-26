@@ -1390,7 +1390,9 @@ class RoomMessageTile extends StatelessWidget {
         break;
       }
     }
-    final authorRoleLabel = authorParticipant?.roleLabel;
+    // No label when there is no role: a placeholder does not fit the avatar
+    // gutter and repeated under every author it reads as broken.
+    final authorRoleLabel = authorParticipant?.roleLabel?.trim() ?? '';
 
     final imageAttachments = message.attachments
         .where((a) => a.isImage && a.imageId.isNotEmpty)
@@ -1852,7 +1854,12 @@ class RoomMessageTile extends StatelessWidget {
       pickReactionCb = (emoji) => unawaited(toggleReaction(message.id, emoji));
     }
 
-    final bubbleBg = isMine ? scheme.primaryContainer : tt.card;
+    // One tonal step off whatever the chat is painted on.
+    final bubbleBg = isMine
+        ? scheme.primaryContainer
+        : TenturaChatOnCard.of(context)
+        ? tt.bg
+        : tt.card;
 
     final replyQuoteFields = message.isReply
         ? roomReplyQuoteFields(
@@ -2283,7 +2290,7 @@ class RoomMessageTile extends StatelessWidget {
                       ),
                       if (capabilities.commitmentSheet &&
                           authorParticipant != null &&
-                          authorRoleLabel != null) ...[
+                          authorRoleLabel.isNotEmpty) ...[
                         SizedBox(height: tt.tightGap),
                         _AuthorRoleLabel(
                           roleLabel: authorRoleLabel,
@@ -3671,13 +3678,10 @@ class _AuthorRoleLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
     final scheme = Theme.of(context).colorScheme;
-    final display = roleLabel.trim().isEmpty
-        ? l10n.helpOfferRoleLabelPlaceholder
-        : roleLabel.trim();
     final name = author.shownNameOr(
       participant.displayLabel(l10n.unknownPerson),
     );
-    final semanticLabel = l10n.roomAuthorRoleLabelSemantic(name, display);
+    final semanticLabel = l10n.roomAuthorRoleLabelSemantic(name, roleLabel);
 
     return Tooltip(
       message: semanticLabel,
@@ -3702,7 +3706,7 @@ class _AuthorRoleLabel extends StatelessWidget {
               child: Align(
                 alignment: Alignment.topCenter,
                 child: Text(
-                  display,
+                  roleLabel,
                   textAlign: TextAlign.center,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,

@@ -23,6 +23,7 @@ Future<void> showAvailabilitySheet(
   final cubit = profileCubit ?? GetIt.I<ProfileCubit>();
   return showTenturaAdaptiveSheet<void>(
     context: context,
+    useRootNavigator: true,
     builder: (ctx) => AvailabilitySheetBody(
       profileCubit: cubit,
       clock: clock,

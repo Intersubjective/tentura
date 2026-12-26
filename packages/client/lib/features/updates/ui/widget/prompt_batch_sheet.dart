@@ -32,6 +32,7 @@ class PromptBatchSheet extends StatefulWidget {
     required List<AttentionReceipt> receipts,
   }) => showTenturaAdaptiveSheet<void>(
     context: context,
+    useRootNavigator: true,
     isScrollControlled: true,
     showDragHandle: true,
     useSafeArea: true,

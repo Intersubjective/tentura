@@ -57,6 +57,7 @@ Future<void> showContactImportSheet(
   final existingNames = namesOnMap();
   await showTenturaAdaptiveSheet<void>(
     context: context,
+    useRootNavigator: true,
     limitCompactHeight: true,
     builder: (_) => BlocProvider(
       create: (_) {

@@ -17,6 +17,7 @@ import 'package:tentura/features/home/ui/widget/home_account_avatar_button.dart'
 import 'package:tentura/features/updates/ui/bloc/updates_feed_cubit.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/widget/show_anchored_popup_menu.dart';
+import 'package:tentura/ui/widget/shell_banner_slot.dart';
 import '../bloc/activity_offers_cubit.dart';
 import '../bloc/inbox_cubit.dart';
 import '../widget/activity_stream_view.dart';
@@ -129,23 +130,25 @@ class _InboxScreenState extends State<InboxScreen> {
                       actions: const [_InboxOverflowMenu()],
                       account: homeTopBarAccount(context),
                     ),
-                    body: SafeArea(
-                      minimum: EdgeInsets.symmetric(
-                        horizontal: tt.screenHPadding,
-                      ),
-                      child: TenturaContentColumn(
-                        child: TenturaPageTitle.watchScroll(
-                          context,
-                          titleKey: _pageTitleKey,
-                          onScrolledOff: (scrolled) {
-                            if (scrolled != _titleScrolledOff) {
-                              setState(() => _titleScrolledOff = scrolled);
-                            }
-                          },
-                          child: _inboxActivityFeedBody(
+                    body: ShellBannerSlot(
+                      child: SafeArea(
+                        minimum: EdgeInsets.symmetric(
+                          horizontal: tt.screenHPadding,
+                        ),
+                        child: TenturaContentColumn(
+                          child: TenturaPageTitle.watchScroll(
                             context,
-                            scrollController: _activityScrollController,
-                            pageTitleKey: _pageTitleKey,
+                            titleKey: _pageTitleKey,
+                            onScrolledOff: (scrolled) {
+                              if (scrolled != _titleScrolledOff) {
+                                setState(() => _titleScrolledOff = scrolled);
+                              }
+                            },
+                            child: _inboxActivityFeedBody(
+                              context,
+                              scrollController: _activityScrollController,
+                              pageTitleKey: _pageTitleKey,
+                            ),
                           ),
                         ),
                       ),

@@ -222,7 +222,7 @@ void main() {
     (tester) async {
       final desk = stubRequestsDesk(const MyWorkState());
       await mountRequests(tester, desk);
-      expect(find.textContaining('Loading your desk…'), findsOneWidget);
+      expect(find.textContaining('Loading your requests…'), findsOneWidget);
       expect(find.textContaining(RegExp(r'\b0\b')), findsNothing);
       desk.finishLoading(loadedRequests(inProgress: 2));
       await tester.pumpAndSettle();
