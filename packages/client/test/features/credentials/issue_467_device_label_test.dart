@@ -8,6 +8,7 @@ import 'package:tentura/domain/port/platform_repository_port.dart';
 import 'package:tentura/features/credentials/data/repository/credentials_repository.dart';
 import 'package:tentura/features/credentials/data/service/device_label_parser.dart';
 import 'package:tentura/features/credentials/domain/entity/credential_entity.dart';
+import 'package:tentura/features/credentials/domain/entity/sign_in_methods.dart';
 import 'package:tentura/features/credentials/domain/entity/credential_types.dart';
 import 'package:tentura/features/credentials/domain/use_case/credentials_case.dart';
 import 'package:tentura/features/credentials/ui/bloc/credentials_cubit.dart';
@@ -29,8 +30,8 @@ class _ListCredentialsRepository extends Fake implements CredentialsRepository {
   final List<CredentialEntity> credentials;
 
   @override
-  Future<List<CredentialEntity>> fetchCredentials() async =>
-      List.of(credentials);
+  Future<SignInMethods> fetchCredentials() async =>
+      SignInMethods(credentials: List.of(credentials));
 }
 
 class _NoopEffects implements UiEffectPort {

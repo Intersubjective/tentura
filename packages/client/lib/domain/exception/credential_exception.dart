@@ -45,6 +45,7 @@ final class CredentialLinkedMessage extends LocalizableMessage {
   @override
   String get toEn => switch (method) {
     'google' => 'Google linked',
+    'telegram' => 'Telegram linked',
     'email' => 'Email linked',
     'seed' => 'Recovery seed linked',
     _ => 'Sign-in method linked',
@@ -53,6 +54,7 @@ final class CredentialLinkedMessage extends LocalizableMessage {
   @override
   String get toRu => switch (method) {
     'google' => 'Google привязан',
+    'telegram' => 'Telegram привязан',
     'email' => 'Почта привязана',
     'seed' => 'Ключ восстановления привязан',
     _ => 'Способ входа привязан',

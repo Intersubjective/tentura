@@ -2211,6 +2211,10 @@
   "@credentialGoogle": {
     "context": "CredentialsScreen"
   },
+  "credentialTelegram": "Telegram",
+  "@credentialTelegram": {
+    "context": "CredentialsScreen"
+  },
   "credentialEmail": "Почта",
   "@credentialEmail": {
     "context": "CredentialsScreen"
@@ -2253,6 +2257,10 @@
   },
   "credentialLinkConflict": "Этот способ входа уже привязан к другому аккаунту",
   "@credentialLinkConflict": {
+    "context": "CredentialsScreen"
+  },
+  "credentialLinkFailed": "Не удалось добавить способ входа. Попробуйте ещё раз.",
+  "@credentialLinkFailed": {
     "context": "CredentialsScreen"
   },
   "light": "Светлая",
@@ -5290,7 +5298,7 @@
   "authRecoverySignInAgain": "Войти снова",
   "authRecoveryResetLocalTitle": "Сбросить локальные данные",
   "authRecoveryResetLocalBody": "Будут удалены все аккаунты и ключи на этом устройстве. Аккаунт на сервере не удаляется.",
-  "authRecoveryResetSeedWarning": "После сброса вход с этого устройства может быть невозможен без ключа восстановления или привязанного Google/email.",
+  "authRecoveryResetSeedWarning": "После сброса вход с этого устройства может быть невозможен без ключа восстановления или привязанного Google/Telegram/email.",
   "buttonDismiss": "Закрыть",
   "beaconCreateFromAction": "Создать на основе этого запроса",
   "beaconLineageParentLinkLabel": "Создано на основе предыдущего запроса",

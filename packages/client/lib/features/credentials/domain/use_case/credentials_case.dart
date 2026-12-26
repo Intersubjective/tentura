@@ -6,7 +6,8 @@ import 'package:tentura/features/auth/domain/port/auth_local_repository_port.dar
 import '../../data/repository/credentials_repository.dart';
 import '../entity/agent_grant.dart';
 import '../entity/agent_operation.dart';
-import '../entity/credential_entity.dart';
+import '../entity/sign_in_methods.dart';
+import '../entity/web_link_provider.dart';
 import '../port/agent_grant_repository_port.dart';
 
 @injectable
@@ -28,7 +29,7 @@ final class CredentialsCase {
   final AuthLocalRepositoryPort _authLocalRepository;
   final AgentGrantRepositoryPort? _agentGrants;
 
-  Future<List<CredentialEntity>> fetch() => _repository.fetchCredentials();
+  Future<SignInMethods> fetch() => _repository.fetchCredentials();
 
   Future<List<AgentGrant>> fetchAgentGrants() async =>
       await _agentGrants?.fetch() ?? const [];
@@ -64,7 +65,8 @@ final class CredentialsCase {
 
   Future<void> linkGoogleNative() => _repository.linkGoogleNative();
 
-  Future<String> googleLinkStartUrl() => _repository.fetchGoogleLinkStartUrl();
+  Future<String> linkStartUrl(WebLinkProvider provider) =>
+      _repository.fetchLinkStartUrl(provider);
 
   Future<void> startEmailLink(String email) =>
       _repository.startEmailLink(email);
