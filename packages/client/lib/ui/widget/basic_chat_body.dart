@@ -1123,7 +1123,7 @@ class BasicChatBodyState extends State<BasicChatBody> {
 
   Expanded _expandTimeline(Widget? header, {required Widget child}) {
     final line = widget.aboveComposer;
-    child = Stack(
+    final timeline = Stack(
       fit: StackFit.expand,
       children: [
         child,
@@ -1142,7 +1142,7 @@ class BasicChatBodyState extends State<BasicChatBody> {
           ),
       ],
     );
-    if (header == null) return Expanded(child: child);
+    if (header == null) return Expanded(child: timeline);
     return Expanded(
       child: LayoutBuilder(
         builder: (context, constraints) => Column(
@@ -1156,7 +1156,7 @@ class BasicChatBodyState extends State<BasicChatBody> {
               ),
               child: SingleChildScrollView(primary: false, child: header),
             ),
-            Expanded(child: child),
+            Expanded(child: timeline),
           ],
         ),
       ),

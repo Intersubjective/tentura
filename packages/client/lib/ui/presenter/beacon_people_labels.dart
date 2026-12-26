@@ -171,19 +171,18 @@ String? beaconPeopleCardStatusLine(
       ? helpOfferEndLabel(l10n, endKind, HelpOfferEndLabelSurface.peopleBadge)
       : helps
       ? l10n.beaconPeopleStatusHelping
-      : stakeEnd != null
-      ? stakeEnd
-      : status != null
-      ? beaconPeopleOfferStatusLine(
-          l10n,
-          status: status,
-          endKind: endKind,
-          coordinationResponse: coordinationResponse,
-          admissionAction: admissionAction,
-        )
-      : acknowledged || isOffer
-      ? l10n.beaconPeopleStatusOfferedHelp
-      : null;
+      : stakeEnd ??
+            (status != null
+                ? beaconPeopleOfferStatusLine(
+                    l10n,
+                    status: status,
+                    endKind: endKind,
+                    coordinationResponse: coordinationResponse,
+                    admissionAction: admissionAction,
+                  )
+                : acknowledged || isOffer
+                ? l10n.beaconPeopleStatusOfferedHelp
+                : null);
   final parts = [
     ?roleLabel,
     if (statusLabel != null && statusLabel.isNotEmpty) statusLabel,

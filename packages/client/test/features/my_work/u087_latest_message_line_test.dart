@@ -51,7 +51,7 @@ Widget _harness(MyWorkCardViewModel vm, {Locale locale = const Locale('en')}) =>
 
 void main() {
   testWidgets(
-    'shows who wrote last, what and when; the count is the card corner\'s',
+    'shows who wrote last, what and when; the count is in the card corner',
     (
       tester,
     ) async {

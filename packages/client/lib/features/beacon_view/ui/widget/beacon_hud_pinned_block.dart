@@ -84,11 +84,10 @@ class BeaconHudPinnedBlock extends StatelessWidget {
     return ColoredBox(
       color: scheme.surface,
       child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          tt.screenHPadding,
-          tt.cardGap,
-          tt.screenHPadding,
-          0,
+        padding: EdgeInsets.only(
+          left: tt.screenHPadding,
+          top: tt.cardGap,
+          right: tt.screenHPadding,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
