@@ -31,6 +31,7 @@ class TenturaMenuGroup extends StatefulWidget {
   const TenturaMenuGroup({
     required this.children,
     this.title,
+    this.leadingIcons = true,
     super.key,
   });
 
@@ -39,6 +40,10 @@ class TenturaMenuGroup extends StatefulWidget {
 
   /// Usually [TenturaMenuTile]s. Hidden (zero-size) children get no divider.
   final List<Widget> children;
+
+  /// Whether the rows start with an icon. Without one their titles sit on the
+  /// icon keyline, and the dividers follow them.
+  final bool leadingIcons;
 
   @override
   State<TenturaMenuGroup> createState() => _TenturaMenuGroupState();
@@ -94,7 +99,12 @@ class _TenturaMenuGroupState extends State<TenturaMenuGroup> {
         // replace unkeyed rows (and their state).
         SizedBox(
           child: _dividersBefore.contains(index)
-              ? Divider(indent: tt.menuTextStart, height: 1)
+              ? Divider(
+                  indent: widget.leadingIcons
+                      ? tt.menuTextStart
+                      : tt.menuIconStart,
+                  height: 1,
+                )
               : null,
         ),
         SizeChangedLayoutNotifier(

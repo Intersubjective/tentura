@@ -172,45 +172,56 @@ class _AssistantOnboardingStepsState extends State<AssistantOnboardingSteps> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: tt.sectionGap,
       children: [
-        Text(
-          l10n.assistantOnboardingExplanation,
-          style: TenturaText.body(tt.textMuted),
-        ),
-        TenturaAnimatedHeight(
-          child: FutureBuilder<List<AgentGrant>>(
-            future: _grants,
-            builder: (context, snapshot) {
-              final names = [
-                for (final grant in snapshot.data ?? const <AgentGrant>[])
-                  if (!grant.revoked)
-                    grant.clientName ?? l10n.assistantGrantUnnamed,
-              ];
-              return names.isEmpty
-                  ? const SizedBox.shrink()
-                  : TenturaNotice.inset(
-                      icon: Icons.check_circle_outline,
-                      tone: TenturaTone.good,
-                      message: l10n.assistantOnboardingConnected(
-                        names.join(', '),
-                      ),
-                    );
-            },
-          ),
-        ),
-        TenturaMenuGroup(
-          title: l10n.assistantOnboardingChoose,
+        // The group's own header brings the gap above it.
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            assistantTile(
-              _Assistant.claude,
-              l10n.assistantOnboardingClaude,
+            Text(
+              l10n.assistantOnboardingExplanation,
+              style: TenturaText.body(tt.textMuted),
             ),
-            assistantTile(
-              _Assistant.claudeCode,
-              l10n.assistantOnboardingClaudeCode,
+            TenturaAnimatedHeight(
+              child: FutureBuilder<List<AgentGrant>>(
+                future: _grants,
+                builder: (context, snapshot) {
+                  final names = [
+                    for (final grant in snapshot.data ?? const <AgentGrant>[])
+                      if (!grant.revoked)
+                        grant.clientName ?? l10n.assistantGrantUnnamed,
+                  ];
+                  return names.isEmpty
+                      ? const SizedBox.shrink()
+                      : Padding(
+                          padding: EdgeInsetsDirectional.only(
+                            top: tt.sectionGap,
+                          ),
+                          child: TenturaNotice.inset(
+                            icon: Icons.check_circle_outline,
+                            tone: TenturaTone.good,
+                            message: l10n.assistantOnboardingConnected(
+                              names.join(', '),
+                            ),
+                          ),
+                        );
+                },
+              ),
             ),
-            assistantTile(
-              _Assistant.unlisted,
-              l10n.assistantOnboardingUnlisted,
+            TenturaMenuGroup(
+              title: l10n.assistantOnboardingChoose,
+              children: [
+                assistantTile(
+                  _Assistant.claude,
+                  l10n.assistantOnboardingClaude,
+                ),
+                assistantTile(
+                  _Assistant.claudeCode,
+                  l10n.assistantOnboardingClaudeCode,
+                ),
+                assistantTile(
+                  _Assistant.unlisted,
+                  l10n.assistantOnboardingUnlisted,
+                ),
+              ],
             ),
           ],
         ),

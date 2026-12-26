@@ -328,7 +328,7 @@ Find the role you need, then use or extend the listed widget: a parameter, a slo
 | Card / grouped surface | `TenturaTechCard`, `TenturaTechCardStatic` (DS) | |
 | Inset content inside a card | `TenturaInsetBox` (DS) | `.attention` for content inside an attention surface |
 | Request card in a list | `BeaconCardShell` + `BeaconCardHeaderRow` / `BeaconRequestPreviewIdentity` (ui) | The forward-to-person tile composes `BeaconCardShell` and `BeaconIdentityTile`. |
-| Navigation rows on one surface | `TenturaMenuGroup` + `TenturaMenuTile` (DS) | Settings, profile menus and create details. Replaces `CreateDetailsRow` and `_OrientNavRow`. A row with a current value and a menu of choices is `SettingsValueTile` (`features/settings/ui/widget/settings_value_tile.dart`). |
+| Navigation rows on one surface | `TenturaMenuGroup` + `TenturaMenuTile` (DS) | Settings, profile menus and create details. `leadingIcons: false` for rows without an icon, so the dividers start at the titles. Replaces `CreateDetailsRow` and `_OrientNavRow`. A row with a current value and a menu of choices is `SettingsValueTile` (`features/settings/ui/widget/settings_value_tile.dart`). |
 | Parent reference | `BeaconParentLinkRow` (ui) | `BeaconLineageParentLink` and `BeaconHierarchyParentLink` supply data/navigation; replaces hierarchy’s `_AvailableRow` and `_UnavailableRow`. |
 | Person / plain list row | `TenturaListRow` (DS) | Optional avatar, secondary text, trailing controls, and selection. `ForwardRecipientRow` (forward) adapts it for recipients |
 | Narrow a list of people by tags | `PeopleTagFilterMenu` (people_tags) on compact, `ForwardTagCloud` (forward) on wider windows | Both draw the options of `PeopleTagFilterOptions`, which loads the viewer's own and automatic tags |

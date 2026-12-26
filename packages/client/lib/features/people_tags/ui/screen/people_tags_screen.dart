@@ -186,6 +186,7 @@ class _PeopleTagsScreenState extends State<PeopleTagsScreen> {
                     if (auto.isNotEmpty) ...[
                       TenturaMenuGroup(
                         title: l10n.peopleTagsAutomatic,
+                        leadingIcons: false,
                         children: [
                           for (final a in auto)
                             ListTile(

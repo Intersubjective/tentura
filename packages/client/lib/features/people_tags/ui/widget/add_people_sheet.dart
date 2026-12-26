@@ -96,22 +96,27 @@ class _AddPeopleSheetState extends State<_AddPeopleSheet> {
                 title: l10n.constellationFieldSearchEmpty,
               ),
             )
-          : SliverList.list(
-              children: [
-                for (final p in people)
-                  CheckboxListTile(
-                    value: widget.checked.contains(p.id),
-                    onChanged: (on) => setState(() {
-                      if (on ?? false) {
-                        widget.checked.add(p.id);
-                      } else {
-                        widget.checked.remove(p.id);
-                      }
-                    }),
-                    controlAffinity: ListTileControlAffinity.leading,
-                    title: Text(p.displayName ?? p.id),
-                  ),
-              ],
+          // One-line rows at the minimum tap height: more people fit above the
+          // pinned button on a phone.
+          : ListTileTheme.merge(
+              minTileHeight: kMinInteractiveDimension,
+              child: SliverList.list(
+                children: [
+                  for (final p in people)
+                    CheckboxListTile(
+                      value: widget.checked.contains(p.id),
+                      onChanged: (on) => setState(() {
+                        if (on ?? false) {
+                          widget.checked.add(p.id);
+                        } else {
+                          widget.checked.remove(p.id);
+                        }
+                      }),
+                      controlAffinity: ListTileControlAffinity.leading,
+                      title: Text(p.displayName ?? p.id),
+                    ),
+                ],
+              ),
             ),
     );
   }

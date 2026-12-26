@@ -181,6 +181,16 @@ class PeopleListPaneState extends State<PeopleListPane>
       await GetIt.I<PeopleTagsCase>().ensureLoaded();
     } on Exception catch (error, stackTrace) {
       if (!mounted) return;
+      final friendsCubit = GetIt.I<FriendsCubit>();
+      if (!friendsCubit.state.firstLoadDone) {
+        // The list is not there either: its panel says so and has the retry,
+        // which a bar would cover. The tags load again once the list does.
+        final listLoaded = await friendsCubit.stream.any(
+          (state) => state.firstLoadDone,
+        );
+        if (listLoaded && mounted) await _loadPeopleTags();
+        return;
+      }
       showSnackBar(
         context,
         text: L10n.of(context)!.errorGenericAction,
@@ -424,9 +434,10 @@ class PeopleListPaneState extends State<PeopleListPane>
                         actions,
                       ],
                     ),
-                  if (split || replaceTitle) ?searchField,
+                  // Below the tabs, which stay put when a tab has no search.
+                  if (replaceTitle) ?searchField,
                   tabBar,
-                  if (!split && !replaceTitle) ?searchField,
+                  if (!replaceTitle) ?searchField,
                   Expanded(
                     child: TabBarView(
                       controller: _tabController,
