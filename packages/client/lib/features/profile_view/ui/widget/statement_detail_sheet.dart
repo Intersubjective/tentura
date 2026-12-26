@@ -36,6 +36,7 @@ Future<void> showStatementDetailSheet(
         BlocProvider(
           create: (_) => StatementDetailCubit(
             revisionId: revisionId,
+            subjectId: list.subjectId,
             onRefused: () {
               if (!list.isClosed) unawaited(list.fetch(showLoading: false));
             },

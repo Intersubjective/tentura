@@ -285,7 +285,6 @@ const tenturaDirectOperationNames = {
   'SetBeaconStatus',
   'SetCoordinationResponse',
   'SetNoisyWallEnabled',
-  'SetRoutingMute',
   'SignIn',
   'SignOut',
   'SignUp',

@@ -12247,12 +12247,12 @@
       "action": "Set Routing Mute (mutation, capability)",
       "surface": "GraphQL",
       "operation": "SetRoutingMute",
-      "uiEntry": "packages/client/lib/features/capability/data/repository/capability_repository.dart",
-      "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
+      "uiEntry": "none: the client screen for routing mutes was retired",
+      "transport": "GraphQL POST /api/v2/graphql (Tentura V2)",
       "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_capability_routing.dart#MutationCapabilityRouting.setRoutingMute; MCP tentura_routing_mute_set (packages/server/lib/api/controllers/mcp/mcp_forward_writes.dart#mcpForwardWrites)",
       "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope requests.write. Only one capability for the caller.",
-      "inputSchema": "variables of mutation SetRoutingMute in packages/client/lib/features/capability/data/gql/set_routing_mute.graphql; tools/list inputSchema of tentura_routing_mute_set",
-      "outputSchema": "selection set of SetRoutingMute (setRoutingMute) in packages/client/lib/features/capability/data/gql/set_routing_mute.graphql; tools/list outputSchema of tentura_routing_mute_set",
+      "inputSchema": "arguments of mutation setRoutingMute in the V2 schema; tools/list inputSchema of tentura_routing_mute_set",
+      "outputSchema": "result type of setRoutingMute in the V2 schema; tools/list outputSchema of tentura_routing_mute_set",
       "tools": [
         "tentura_routing_mute_set"
       ],
@@ -15334,31 +15334,6 @@
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {
-      "id": "screen.RoutingMuteScreen",
-      "action": "Open Routing Mute Screen (navigation)",
-      "surface": "non-GQL",
-      "screen": "RoutingMuteScreen",
-      "uiEntry": "packages/client/lib/features/capability/ui/screen/routing_mute_screen.dart#RoutingMuteScreen",
-      "transport": "in-app navigation (auto_route); data via the GraphQL rows of its feature",
-      "liveHandler": "packages/client/lib/features/capability/ui/screen/routing_mute_screen.dart#RoutingMuteScreen; MCP tentura_routing_mutes (packages/server/lib/api/controllers/mcp/mcp_people_reads.dart#McpPeopleReads.tools)",
-      "authorization": "signed-in client session; MCP OAuth scope tentura.read. Change one preference with `tentura_routing_mute_set` (`requests.write`), as recorded under `gql.SetRoutingMute`.",
-      "inputSchema": "route parameters of the screen; tools/list inputSchema of tentura_routing_mutes",
-      "outputSchema": "rendered screen; tools/list outputSchema of tentura_routing_mutes",
-      "tools": [
-        "tentura_routing_mutes"
-      ],
-      "visibleUnder": [
-        "full",
-        "tentura.read"
-      ],
-      "status": "full",
-      "owner": "R04",
-      "testPath": "packages/server/test/agent/parity/r04_pg_test.dart",
-      "flags": {
-        "AGENT_API_ENABLED": true
-      }
-    },
-    {
       "id": "screen.SettingsScreen",
       "action": "Open Settings Screen (navigation)",
       "surface": "non-GQL",
@@ -15383,6 +15358,33 @@
         "AGENT_API_ENABLED": true
       },
       "reviewedReason": "MCP covers discoverability and the noisy wall; language, theme, the map choice, intro replays, legal pages, the seed, sign-ins, assistant access, local reset and account deletion stay in the app."
+    },
+    {
+      "id": "screen.StatementsScreen",
+      "action": "Open Statements Screen (navigation)",
+      "surface": "non-GQL",
+      "screen": "StatementsScreen",
+      "uiEntry": "packages/client/lib/features/statement/ui/screen/statements_screen.dart#StatementsScreen",
+      "transport": "in-app navigation (auto_route); data via the GraphQL rows of its feature",
+      "liveHandler": "packages/client/lib/features/statement/ui/screen/statements_screen.dart#StatementsScreen; MCP tentura_statements_own and tentura_statement_reviews (packages/server/lib/api/controllers/mcp/mcp_statements.dart#mcpStatements)",
+      "authorization": "signed-in client session; MCP OAuth scope tentura.read. Change statements with `tentura_statement_edit`, `tentura_statement_withdraw`, `tentura_statement_remove` and `tentura_statement_report` (`people.write`), as recorded under their `gql.Statement*` rows.",
+      "inputSchema": "route parameters of the screen; tools/list inputSchema of tentura_statements_own and tentura_statement_reviews",
+      "outputSchema": "rendered screen; tools/list outputSchema of tentura_statements_own and tentura_statement_reviews",
+      "tools": [
+        "tentura_statements_own",
+        "tentura_statement_reviews"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "partial",
+      "owner": "N05",
+      "testPath": "packages/server/test/statement_search/m01_consent_tools_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      },
+      "reviewedReason": "MCP lists the statements I wrote and those I approved, and edits, withdraws, removes or reports them; publishing or rewording my own self-description stays in the app, as recorded under gql.StatementPublish."
     },
     {
       "id": "screen.UpdatesScreen",

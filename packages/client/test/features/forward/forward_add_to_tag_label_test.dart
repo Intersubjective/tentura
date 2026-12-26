@@ -13,8 +13,4 @@ void main() {
     expect(message.label.toRu, 'В тег…');
     expect(message.label.toRu, L10nRu().peopleTagsAddToTag);
   });
-
-  test('RU routing-mute title spells «теги»', () {
-    expect(L10nRu().settingsRoutingMute, startsWith('Теги'));
-  });
 }

@@ -9,6 +9,14 @@ final class StatementLinkRefusedException implements Exception {
   static const code = '1001';
 }
 
+/// The statement to take down is no longer there. Nothing was changed.
+final class StatementGoneException implements Exception {
+  const StatementGoneException();
+
+  /// The server's general code for something that does not exist.
+  static const code = '1002';
+}
+
 /// The revision a decision, edit or publication was based on is no longer the
 /// current one. Nothing was saved.
 final class StatementRevisionStaleException extends LocalizableException {

@@ -49,7 +49,7 @@ Cross-checked `root_router.dart` against all `@RoutePage()` annotations. **Widge
 | **InboxWatchingScreen** | `/home/inbox/watching` | `lib/features/inbox/ui/screen/inbox_watching_screen.dart` | Full-screen watching list |
 | **UpdatesScreen** | `/home/inbox/history` | `lib/features/updates/ui/screen/updates_screen.dart` | Full notification history |
 | **NotificationSettingsScreen** | `/settings/notifications` | `lib/features/notification_settings/ui/screen/notification_settings_screen.dart` | Fullscreen notification preferences |
-| **RoutingMuteScreen** | `/settings/routing-mute` | `lib/features/capability/ui/screen/routing_mute_screen.dart` | Capability routing mutes |
+| **StatementsScreen** | `/settings/statements` | `lib/features/statement/ui/screen/statements_screen.dart` | Statements about me and written by me: edit, withdraw, remove, report. `/settings/routing-mute` redirects here |
 | **MyFactsScreen** | `/my-facts` | `lib/features/beacon_threads/ui/screen/my_facts_screen.dart` | The viewer's saved facts: open, copy, remove |
 | **PeopleTagsScreen** | `/settings/people-tags` | `lib/features/people_tags/ui/screen/people_tags_screen.dart` | Manage custom contact tags |
 | **PeopleAutoTagScreen** | `/settings/people-tags/auto/:kind` | `lib/features/people_tags/ui/screen/people_auto_tag_screen.dart` | Auto-tag rules configuration |
@@ -283,7 +283,7 @@ App (RootRouter — packages/client/lib/app/router/root_router.dart)
 │   └── Notification history list
 │
 ├── NotificationSettingsScreen (/settings/notifications) [full-screen]
-├── RoutingMuteScreen (/settings/routing-mute) [full-screen]
+├── StatementsScreen (/settings/statements) [full-screen]
 ├── PeopleTagsScreen (/settings/people-tags) [full-screen]
 │   ├── PeopleAutoTagScreen (/settings/people-tags/auto/:kind)
 │   └── PeopleTagScreen (/settings/people-tags/:tagId)

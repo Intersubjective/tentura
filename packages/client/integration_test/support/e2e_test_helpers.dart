@@ -1157,20 +1157,6 @@ Future<void> triggerCloseNow(WidgetTester tester) async {
   );
 }
 
-Future<void> toggleRoutingMute(
-  WidgetTester tester, {
-  required String capabilityLabel,
-  required String groupLabel,
-}) async {
-  await goToPath(tester, kPathRoutingMute);
-  final switchFinder = find.widgetWithText(SwitchListTile, capabilityLabel);
-  if (!await tryPumpUntilVisible(tester, switchFinder)) {
-    await tapAndSettle(tester, find.text(groupLabel).first);
-    await pumpUntilVisible(tester, switchFinder);
-  }
-  await tapAndSettle(tester, switchFinder.first);
-}
-
 /// Bounded pumps for screens with repeating animations (e.g. the trust graph).
 bool e2eDrainExceptions = true;
 

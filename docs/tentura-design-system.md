@@ -357,7 +357,8 @@ Find the role you need, then use or extend the listed widget: a parameter, a slo
 | Request identity tile | `BeaconIdentityTile` (ui) on `TenturaIdentityTileFrame` (DS) | |
 | Images | `TenturaPhoto`, `TenturaPhotoCollage` (DS); `BeaconImage`, `BeaconImageGallery`, `BeaconGalleryViewer` (ui) | Use `TenturaPhoto` for fact thumbnails and the media adapters for Request loading and gallery navigation. |
 | Person tags / capabilities | `PersonTagChip`, `AutoTagChip`, `TagGlyph`, `TenturaCapabilityGlyph` (DS); `BeaconRequirementsBar` (ui) | `large` for a chip that is a control of the screen; `PersonTagChipAppearance.field` shows the tag's colour. Tag filters draw an option with `PeopleTagFilterChip`. |
-| Collapsible capability groups | `CapabilityGroupSection` (capability) | Replaces both `_GroupSection` copies (capability picker and routing mute). |
+| Collapsible capability groups | `CapabilityGroupSection` (capability) | Used by the capability picker; replaces its private `_GroupSection`. |
+| Statement with its actions | `ManagedStatementCard` (statement) | Used by both lists of the Statements page, on `TenturaTechCardStatic`; the caller supplies the actions. |
 | Buttons and actions | `TenturaTextAction`, `TenturaCommandButton` (DS); `CardTriageActionRow`, `TenturaInfoHintButton`, `OneNodeButton` (ui) | Inline text actions in rows and cards use `TenturaTextAction` (it aligns with body text); dialogs and sheet footers use the themed `TextButton` / `TenturaSheetActions` |
 | Menus that are not routes (`MenuAnchor`) | `TenturaMenuAnchor` (DS) | Never a bare `MenuAnchor`: browser and system Back must close the menu. Popup menus and sheets get this without extra code |
 | Row dismiss action | `TenturaDismissButton` (DS) | 48 dp target with a single spoken label and an optional focus node. Replaces `_DismissControl` (mini-card and tombstone) and `_ActivityDismissControl`. |

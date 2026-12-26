@@ -60,6 +60,9 @@ const kQueryInboxWatchingHighlight = 'highlightBeaconId';
 const kPathUpdates = '/home/updates';
 const kPathNotifications = '/notifications';
 const kPathNotificationSettings = '/settings/notifications';
+const kPathStatements = '/settings/statements';
+
+/// Retired; leads to [kPathStatements].
 const kPathRoutingMute = '/settings/routing-mute';
 const kPathPeopleTags = '/settings/people-tags';
 const kPathPeopleAutoTag = '/settings/people-tags/auto/:kind';

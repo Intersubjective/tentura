@@ -2645,14 +2645,6 @@
   "@beaconRoomSendRetry": {
     "context": "Room composer: button next to the not-sent notice that sends the kept text again (#513)"
   },
-  "routingMuteScreenTitle": "Tags others can give me",
-  "@routingMuteScreenTitle": {
-    "description": "Title for the routing-mute settings screen: tags other people can give the user; each switch below controls whether third parties may see tags of that type."
-  },
-  "routingMuteScreenDescription": "Other people can leave you tags — for example after a completed request. Tentura may show those tags to other users as a hint about the kinds of help you can provide. If you do not want some tags shown to anyone except the person who set them, turn those types off here. The person who tagged you can still see their own tag.",
-  "@routingMuteScreenDescription": {
-    "description": "Explains that others may leave tags and the user can hide them from third parties."
-  },
   "attentionResetCounters": "Reset counters",
   "@attentionResetCounters": {
     "context": "SettingsScreen",
@@ -2686,10 +2678,6 @@
   "@attentionResetCountersFailed": {
     "context": "SettingsScreen",
     "description": "SettingsScreen — honest failure when the recheck did not complete."
-  },
-  "settingsRoutingMute": "Tags others can give me",
-  "@settingsRoutingMute": {
-    "description": "Settings menu entry for the routing-mute screen."
   },
   "settingsNoisyWall": "Mute people whose forwards I ignore",
   "@settingsNoisyWall": {
@@ -13106,5 +13094,51 @@
   "statementRequestPickerFailed": "Couldn't load the shared Requests.",
   "@statementRequestPickerFailed": {"description": "Request picker of the statement composer; shown with a retry action"},
   "statementRequestPickerNoLink": "Continue without a link",
-  "@statementRequestPickerNoLink": {"description": "Request picker of the statement composer: returns without a linked Request"}
+  "@statementRequestPickerNoLink": {"description": "Request picker of the statement composer: returns without a linked Request"},
+  "statementsTitle": "Statements",
+  "@statementsTitle": {"description": "Title of the page that manages statements by and about the account"},
+  "statementsManage": "Manage statements",
+  "@statementsManage": {"description": "Settings and own profile: opens the Statements page"},
+  "statementsAboutMe": "About me",
+  "@statementsAboutMe": {"description": "Statements page: the choice that lists statements about the account"},
+  "statementsWritten": "Written by me",
+  "@statementsWritten": {"description": "Statements page: the choice that lists what the account wrote about others"},
+  "statementsApproved": "Approved by you",
+  "@statementsApproved": {"description": "Statements page: heading of published statements by other people"},
+  "statementsAboutMeEmpty": "No statements about you yet.",
+  "@statementsAboutMeEmpty": {"description": "Statements page: nothing under About me"},
+  "statementsWrittenEmpty": "You haven't written about anyone yet.",
+  "@statementsWrittenEmpty": {"description": "Statements page: nothing under Written by me"},
+  "statementsLoadFailed": "Couldn't load your statements.",
+  "@statementsLoadFailed": {"description": "Statements page: the lists could not be read; shown with a retry action"},
+  "statementsSubmitted": "Submitted",
+  "@statementsSubmitted": {"description": "Statements page: status of a statement about another person; says nothing about delivery"},
+  "statementsUnnamedPerson": "Someone",
+  "@statementsUnnamedPerson": {"description": "Stands for the name of a person whose profile cannot be read; must not say why"},
+  "statementsEdit": "Edit",
+  "@statementsEdit": {"description": "Statements page: opens the composer with this statement"},
+  "statementsWithdraw": "Withdraw",
+  "@statementsWithdraw": {"description": "Statements page: takes down a statement the account wrote; also confirms it"},
+  "statementsWithdrawQuestion": "Withdraw this statement?",
+  "@statementsWithdrawQuestion": {"description": "Title of the question that quotes the statement to withdraw"},
+  "statementsWithdrawn": "Your statement was withdrawn.",
+  "@statementsWithdrawn": {"description": "Shown after a statement was withdrawn"},
+  "statementsRemove": "Remove from profile",
+  "@statementsRemove": {"description": "Statements page: takes what another person wrote off the own profile; also confirms it"},
+  "statementsRemoveQuestion": "Remove this statement from your profile?",
+  "@statementsRemoveQuestion": {"description": "Title of the question that quotes the statement to remove"},
+  "statementsRemoved": "Removed from your profile.",
+  "@statementsRemoved": {"description": "Shown after a statement was removed"},
+  "statementsReport": "Report statement",
+  "@statementsReport": {"description": "Statements page: reports what another person wrote"},
+  "statementsGone": "This statement is no longer here.",
+  "@statementsGone": {"description": "Shown when the statement to withdraw or remove was already gone"},
+  "statementsActionFailed": "Couldn't do that. Try again.",
+  "@statementsActionFailed": {"description": "Shown when withdrawing or removing a statement failed"},
+  "statementComposerEditTitle": "Edit your statement",
+  "@statementComposerEditTitle": {"description": "Title of the composer when it changes an existing statement"},
+  "statementComposerEditNotice": "Sending this change removes the old text from search. {name} must approve the new version.",
+  "@statementComposerEditNotice": {"description": "Statement composer: what changing a statement about another person does", "placeholders": {"name": {"type": "String"}}},
+  "statementComposerStale": "This statement was changed elsewhere, so your text was not sent. It is still here. Close and open Edit again to see the current wording.",
+  "@statementComposerStale": {"description": "Statement composer: the wording being replaced is no longer the current one"}
 }

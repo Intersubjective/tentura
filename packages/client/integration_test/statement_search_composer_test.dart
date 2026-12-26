@@ -5,89 +5,29 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:get_it/get_it.dart';
-import 'package:http/http.dart' as http;
 import 'package:integration_test/integration_test.dart';
-import 'package:web/web.dart' as web;
 
-import 'package:tentura/app/router/root_router.dart';
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
-import 'package:tentura/features/settings/ui/bloc/settings_cubit.dart';
-import 'package:tentura/features/statement/domain/use_case/statement_session_case.dart';
-import 'package:tentura/main.dart' as app;
 
 import '../test/support/keyboard_focus.dart';
 import 'support/browser_history.dart';
 import 'support/e2e_test_helpers.dart'
-    show
-        goToPath,
-        launchApp,
-        pumpSettleBounded,
-        pumpUntil,
-        pumpUntilVisible,
-        tapAndSettle,
-        uniqueRunId;
-import 'support/statement_browser_support.dart';
+    show pumpSettleBounded, pumpUntil, pumpUntilVisible, tapAndSettle;
+import 'support/statement_author_journey.dart';
 
-const _phone = Size(375, 667);
 const _aboutHelper = 'They restored the backups with me.';
 const _aboutMe = 'I repair bicycles on Sundays.';
 
-final _field = find.byType(EditableText);
+/// The composer's own field: the profile has a private note field, too.
+final _field = find.descendant(
+  of: find.byType(TenturaSheetBody),
+  matching: find.byType(EditableText),
+);
 final _prompt = find.byType(TenturaConfirmDialog);
-
-web.Element? _focusedElement() {
-  var element = web.document.activeElement;
-  var nested = element?.shadowRoot?.activeElement;
-  while (nested != null) {
-    element = nested;
-    nested = element.shadowRoot?.activeElement;
-  }
-  return element;
-}
-
-bool _browserIsEditing() =>
-    const {'textarea', 'input'}.contains(_focusedElement()?.localName);
 
 String _draft(WidgetTester tester) =>
     tester.widget<EditableText>(_field).controller.text;
-
-/// Runs [journey] as a disposable author at [path] of the seeded pair, and
-/// withdraws what the author wrote.
-Future<void> _asAuthor(
-  WidgetTester tester, {
-  required String runName,
-  required String Function(StatementSeed seed) path,
-  required Future<void> Function(StatementSessionCase session) journey,
-}) async {
-  await launchApp(app.main);
-  await resizeViewport(tester, _phone);
-  final support = StatementBrowserSupport(
-    client: http.Client(),
-    pageOrigin: Uri.base,
-    serverName: kServerName,
-    qaToken: const String.fromEnvironment('QA_AUTH_TOKEN'),
-  );
-  await support.signOut();
-  await support.withCleanup(() async {
-    final seed = await support.seed(runId: uniqueRunId(runName));
-    await support.switchTo(seed.author);
-    await GetIt.I<SettingsCubit>().setLocalePreference(kLocalePreferenceEn);
-    final session = GetIt.I<StatementSessionCase>();
-    try {
-      await goToPath(tester, path(seed));
-      await journey(session);
-    } finally {
-      await session.refreshOwnStatements();
-      for (final own in session.ownStatements) {
-        await session.withdraw(statementId: own.statementId);
-      }
-      await GetIt.I<RootRouter>().replaceAll([const AuthLoginRoute()]);
-      await tester.pump(const Duration(milliseconds: 150));
-    }
-  });
-}
 
 Future<void> _press(WidgetTester tester, LogicalKeyboardKey key) async {
   await tester.sendKeyEvent(key);
@@ -104,7 +44,7 @@ Future<void> _tabTo(WidgetTester tester, Finder target) async {
 
 Future<void> _expectEditing(WidgetTester tester) async {
   await pumpUntilVisible(tester, _field);
-  await pumpUntil(tester, _browserIsEditing, label: 'DOM focus on the text');
+  await pumpUntil(tester, browserIsEditing, label: 'DOM focus on the text');
 }
 
 void main() {
@@ -113,11 +53,11 @@ void main() {
   testWidgets(
     'a statement about another person is written with the keyboard, survives '
     'browser Back and is submitted once',
-    (tester) => _asAuthor(
+    (tester) => asStatementAuthor(
       tester,
       runName: 'statement-composer-named',
       path: (seed) => '$kPathProfileView/${seed.helper.userId}',
-      journey: (session) async {
+      journey: (_, session) async {
         final entry = find.textContaining(
           RegExp('^Write about '),
           skipOffstage: false,
@@ -138,7 +78,7 @@ void main() {
           expect(_field, findsNothing);
           expect(browserRoute(), address);
           expect(labelHasPrimaryFocus(entry), isTrue);
-          expect(_browserIsEditing(), isFalse);
+          expect(browserIsEditing(), isFalse);
         }
 
         await openWithEnter();
@@ -203,13 +143,17 @@ void main() {
 
   testWidgets(
     'a statement about myself is published by touch and shown on the profile',
-    (tester) => _asAuthor(
+    (tester) => asStatementAuthor(
       tester,
       runName: 'statement-composer-self',
       path: (_) => kPathProfile,
-      journey: (session) async {
+      journey: (_, session) async {
         Future<void> touch(Finder target) async {
-          await tester.ensureVisible(target);
+          // To the middle: at the top edge the app bar takes the touch.
+          await Scrollable.ensureVisible(
+            tester.element(target),
+            alignment: 0.5,
+          );
           await pumpSettleBounded(tester);
           await tester.tap(target); // A touch pointer by default.
           await pumpSettleBounded(tester);

@@ -226,6 +226,7 @@ class RootRouter extends RootStackRouter implements AppNavigator {
     RedirectRoute(path: kPathHomeActivityAlias, redirectTo: kPathInbox),
     RedirectRoute(path: kPathHomePeopleAlias, redirectTo: kPathNetwork),
     RedirectRoute(path: kPathProfileTabAlias, redirectTo: kPathProfile),
+    RedirectRoute(path: kPathRoutingMute, redirectTo: kPathStatements),
 
     // Notification settings (full-screen stack route; no bottom tabs)
     AutoRoute(
@@ -240,8 +241,8 @@ class RootRouter extends RootStackRouter implements AppNavigator {
     ),
 
     AutoRoute(
-      page: RoutingMuteRoute.page,
-      path: kPathRoutingMute,
+      page: StatementsRoute.page,
+      path: kPathStatements,
       guards: [
         AutoRouteGuard.redirect(
           (_) => _introPending ? const IntroRoute() : null,
@@ -1081,6 +1082,9 @@ class RootRouter extends RootStackRouter implements AppNavigator {
 
   @override
   Future<void> openProfile(String id) => push(ProfileViewRoute(id: id));
+
+  @override
+  Future<void> openStatements() => push(const StatementsRoute());
 
   @override
   Future<void> openPeopleTags() => push(const PeopleTagsRoute());

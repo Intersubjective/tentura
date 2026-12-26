@@ -157,7 +157,7 @@ void main() {
     expect(find.text(l10n.labelSettings), findsOneWidget);
     expect(find.text(_version), findsOneWidget);
     expect(find.text(l10n.attentionResetCounters), findsOneWidget);
-    expect(find.text(l10n.settingsRoutingMute), findsOneWidget);
+    expect(find.text('Manage statements'), findsOneWidget);
 
     expect(find.text(l10n.settingsDebug), findsNothing);
     expect(find.byIcon(Icons.bug_report_outlined), findsNothing);
@@ -182,7 +182,7 @@ void main() {
     expect(tester.widget<TenturaMenuTile>(debugTile).onTap, isNotNull);
     // Nothing else in Settings changed.
     expect(find.text(l10n.attentionResetCounters), findsOneWidget);
-    expect(find.text(l10n.settingsRoutingMute), findsOneWidget);
+    expect(find.text('Manage statements'), findsOneWidget);
     expect(find.text(_version), findsOneWidget);
   });
 

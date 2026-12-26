@@ -72,11 +72,6 @@ abstract class CapabilityRepositoryPort {
     required String slug,
   });
 
-  Future<void> setRoutingMute({
-    required String slug,
-    required bool muted,
-  });
-
   Future<InviteSeedPromptState> fetchInviteSeedPromptState(String subjectId);
 
   Future<Map<String, InviteSeedPromptState>> fetchInviteSeedPromptStates(

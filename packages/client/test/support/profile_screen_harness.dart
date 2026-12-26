@@ -146,6 +146,9 @@ class NoStatements extends Cubit<ProfileStatementsState>
   NoStatements() : super(const ProfileStatementsState());
 
   @override
+  String get subjectId => '';
+
+  @override
   Future<void> fetch({bool showLoading = true}) async {}
 }
 

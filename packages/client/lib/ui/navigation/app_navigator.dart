@@ -89,6 +89,9 @@ abstract interface class AppNavigator {
   /// Pushes another person's profile on the root stack.
   Future<void> openProfile(String id);
 
+  /// Pushes the management of statements by and about the account.
+  Future<void> openStatements();
+
   /// Pushes the people tags list.
   Future<void> openPeopleTags();
 

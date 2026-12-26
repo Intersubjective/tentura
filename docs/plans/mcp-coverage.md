@@ -54,8 +54,8 @@ Negative fixture: `packages/server/tool/mcp_coverage/negative_manifest.json` (`n
 
 | Status | Rows |
 |---|---|
-| full | 327 |
-| partial | 57 |
+| full | 326 |
+| partial | 58 |
 | missing | 0 |
 | excluded | 137 |
 
@@ -65,7 +65,7 @@ By surface:
 
 - GraphQL: full 294, partial 39, missing 0, excluded 24
 - REST/media: full 10, partial 0, missing 0, excluded 52
-- non-GQL: full 18, partial 18, missing 0, excluded 51
+- non-GQL: full 17, partial 19, missing 0, excluded 51
 - MCP-only: full 5, partial 0, missing 0, excluded 10
 
 ## Row contract
@@ -536,7 +536,7 @@ Every missing or partial row, grouped by its owning delivery ID. Z01 left no row
 | G03 | Post forward changes, per-recipient notes and recipient suggestions |
 | G04 | the remaining draft fields and Post mentions |
 
-The other partial rows leave only app layout or device UI.
+The other partial rows leave only app layout, device UI or an action that its own row excludes.
 
 ### B01 Read actionable Request state
 
@@ -734,8 +734,6 @@ Evidence: `packages/server/test/agent/parity/r03_pg_test.dart` (HTTP MCP and Pos
 
 `gql.SetRoutingMute` full: `tentura_routing_mute_set` (`requests.write`). Only one capability for the caller.
 
-`screen.RoutingMuteScreen` full: `tentura_routing_mutes` (`tentura.read`). Change one preference with `tentura_routing_mute_set` (`requests.write`), as recorded under `gql.SetRoutingMute`.
-
 `tentura_request_pending_forwards` (`tentura.read`, `gql.ForwardReasonsFetch`) returns the caller’s private delivery rows. Unlike `tentura_invitation_delete`, dismissing an offer does not revoke a link. A new delivery requires explicit confirmation of the selected offer; there is no broadcast action.
 
 Evidence: `packages/server/test/agent/parity/r04_pg_test.dart` (HTTP MCP, app GraphQL and PostgreSQL, including concurrent invitation revocation and signup, blocked recipients, grants and operation replay).
@@ -766,6 +764,7 @@ Evidence: `packages/server/test/agent/parity/r04_pg_test.dart` (HTTP MCP, app Gr
 - `screen.ProfileEditScreen` partial: `tentura_profile_update` (`profile.write`). MCP edits the same text fields; choosing, cropping or removing the public profile picture stays in the app.
 - `screen.ProfileScreen` partial: `tentura_overview`, `tentura_personal_settings` (`tentura.read`). MCP reads the profile and availability this screen shows; the public profile picture, the joiner review entry and the menu links stay in the app.
 - `screen.SettingsScreen` partial: `tentura_personal_settings` (`tentura.read`). MCP covers discoverability and the noisy wall; language, theme, the map choice, intro replays, legal pages, the seed, sign-ins, assistant access, local reset and account deletion stay in the app.
+- `screen.StatementsScreen` partial: `tentura_statements_own` and `tentura_statement_reviews` (`tentura.read`). MCP lists the statements I wrote and those I approved, and edits, withdraws, removes or reports them; publishing or rewording my own self-description stays in the app, as recorded under `gql.StatementPublish`.
 
 ## Evidence
 
