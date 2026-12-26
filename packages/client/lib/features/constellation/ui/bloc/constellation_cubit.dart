@@ -1476,9 +1476,13 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     );
   }
 
+  bool _screenVisible = true;
+
   /// Screen visibility contributes to the shared store's lease visibility.
   void setVisible(bool visible) {
-    if (!isClosed) _storeLease.setVisible(visible);
+    if (isClosed) return;
+    _screenVisible = visible;
+    _storeLease.setVisible(visible);
   }
 
   /// A new visit to the Field tab starts fitted, like the first one: the
@@ -4093,12 +4097,17 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
   /// The camera pan (no zoom) that keeps [node] clear of [insets], e.g.
   /// beside the preview sheet or person panel (#458); null when no pan is
   /// needed. The caller animates it through [panCameraTo].
+  ///
+  /// Null while the Field is hidden: another tab lays it out at a different
+  /// height, and panning for that height would lose the viewer's camera.
   ({Offset from, Offset to})? revealPanFor(
     NodeDetails node, {
     required EdgeInsets insets,
     bool centreVertically = false,
   }) {
-    if (isClosed || state.placementPhase != ConstellationPlacementPhase.idle) {
+    if (isClosed ||
+        !_screenVisible ||
+        state.placementPhase != ConstellationPlacementPhase.idle) {
       return null;
     }
     return _scene.revealPan(
