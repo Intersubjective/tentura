@@ -49,9 +49,7 @@ void main() {
       (l10n.settingsRoutingMute, RoutingMuteScreen),
       (l10n.assistantOnboardingTitle, AssistantOnboardingScreen),
     ]) {
-      await tester.ensureVisible(row(title));
-      await tester.tap(row(title));
-      await settleAccessScreen(tester);
+      await tapAccessControl(tester, row(title));
       expect(find.byType(screen), findsOneWidget, reason: title);
       expect(find.byType(SettingsListPane), findsOneWidget);
       expect(selected(tester, title), isTrue);
@@ -86,9 +84,7 @@ void main() {
     await settleAccessScreen(tester);
     expect(find.byType(CredentialsScreen), findsNothing);
 
-    await tester.ensureVisible(row(l10n.notificationSettings));
-    await tester.tap(row(l10n.notificationSettings));
-    await settleAccessScreen(tester);
+    await tapAccessControl(tester, row(l10n.notificationSettings));
 
     expect(find.byType(NotificationSettingsScreen), findsOneWidget);
     expect(find.byType(SettingsListPane), findsNothing);

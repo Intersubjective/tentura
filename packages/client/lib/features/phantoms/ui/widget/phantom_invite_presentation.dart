@@ -81,11 +81,10 @@ Future<String?> pickPlaceholderForwardItem(
               TenturaSheetHeader(title: title),
               if (searchHint != null && items.isNotEmpty)
                 Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    tt.screenHPadding,
-                    0,
-                    tt.screenHPadding,
-                    tt.rowGap,
+                  padding: EdgeInsets.only(
+                    left: tt.screenHPadding,
+                    right: tt.screenHPadding,
+                    bottom: tt.rowGap,
                   ),
                   child: TenturaSearchField(
                     hintText: searchHint,

@@ -108,6 +108,7 @@ class _NoteLoading extends StatelessWidget {
   );
 }
 
+/// The look shared by the note field and [_NoteLoading].
 InputDecoration _noteDecoration(L10n l10n, {bool tooLong = false}) =>
     InputDecoration(
       isDense: true,
