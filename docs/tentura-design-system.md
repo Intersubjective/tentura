@@ -116,7 +116,7 @@ Width drives layout density and the page and detail title sizes:
 
 `TenturaResponsiveScope` selects the `TenturaTokens` preset per class. Use `TenturaText.pageTitle` and `detailTitle` for the responsive title sizes. The remaining type roles use a fixed scale.
 
-On **regular** and **expanded**, tab and standalone route bodies use [`TenturaContentColumn`](../packages/client/lib/design_system/tentura_responsive_scope.dart) to center content at `contentMaxWidth` **720** logical px in both classes. **Compact** has no cap (`TenturaContentColumn` is a no-op). Room chat uses [`TenturaChatColumn`](../packages/client/lib/design_system/tentura_responsive_scope.dart): it stays full-panel below `chatWideWidth` **840** and centers list/composer content at `chatColumnMaxWidth` **720** once the chat panel is wide. [`TenturaResponsiveScope`](../packages/client/lib/design_system/tentura_responsive_scope.dart) at the app root applies token density only — it does **not** cap layout width globally (avoids clipping the nav rail or graph canvas).
+On **regular** and **expanded**, tab and standalone route bodies use [`TenturaContentColumn`](../packages/client/lib/design_system/tentura_responsive_scope.dart) to center content at `contentMaxWidth` **720** logical px in both classes. The Requests cards stand in one column of `TenturaSpacing.requestsColumnMaxWidth` (**560**): no card grid and no side pane inside a card, because wider cards are hard to read; a decision and its content-sized, end-aligned button stand under the card's text at every width. On **expanded**, where the content area has room for it, the header becomes a filter pane left of the cards (`requestsFilterPaneWidth` **240**, down to `requestsFilterPaneMinWidth` **184**, 24 px gap): title, summary and setup action, the filters as rows, sorting and scope as radios, nothing behind a menu. The cards stay centred in the content area right of the rail, the pane sits against them in the left gutter, the right gutter stays empty; the pane scrolls on its own. Narrower, the same header stands above the cards. **Compact** has no cap (`TenturaContentColumn` is a no-op). Room chat uses [`TenturaChatColumn`](../packages/client/lib/design_system/tentura_responsive_scope.dart): it stays full-panel below `chatWideWidth` **840** and centers list/composer content at `chatColumnMaxWidth` **720** once the chat panel is wide. [`TenturaResponsiveScope`](../packages/client/lib/design_system/tentura_responsive_scope.dart) at the app root applies token density only — it does **not** cap layout width globally (avoids clipping the nav rail or graph canvas).
 
 ### Full-bleed routes
 
@@ -201,6 +201,15 @@ Unit tests: [`test/app/orientation_policy_test.dart`](../packages/client/test/ap
 
 After changing `manifest.json` orientation, users may need to **re-install** the PWA to pick up the new manifest.
 
+### Nothing jumps
+
+Content the user is looking at must not move by itself. Nothing may suddenly appear above or before it: no filter, chip, banner, notice or late block.
+
+1. Load what decides the layout behind the first-load gate (`TenturaFirstLoadGate`), before the screen is shown.
+2. Otherwise reserve the slot. The typing line of a chat has its place in the padding under the last message; the Requests filter pane keeps the same summary for every filter, so the filters never shift; a card's counter has a fixed place.
+3. If the height is not known, keep the block's slot in the tree with [`TenturaAnimatedHeight`](../packages/client/lib/design_system/components/tentura_animated_height.dart) (empty child while there is nothing): the shift takes 180 ms, or none under reduced motion.
+4. An order that depends on the viewer's role is chosen when the screen opens and kept for the visit.
+
 ## Hard floors
 
 - **Metadata / secondary readable text:** minimum **14** logical px (`bodySmall`).
@@ -216,19 +225,20 @@ Do **not** scale the whole UI proportionally from screen width (no `fontSize: 14
 
 ## Beacon detail — type hierarchy
 
-On **Beacon view** (`features/beacon_view`), tabs are **Items**, **People**, **Log**. Keep a clear ladder:
+On **Beacon view** (`features/beacon_view`), tabs are **Overview**, **Plan**, **Discussion**, **People**. Keep a clear ladder:
 
 | Element | Role |
 |--------|------|
-| App bar title ([`BeaconViewScreen`](../packages/client/lib/features/beacon_view/ui/screen/beacon_view_screen.dart)) | `titleLarge` (20 / 700) |
-| Beacon title (header) | `titleMedium` (18 / 700) — pass `titleStyle` into [`BeaconCardHeaderRow`](../packages/client/lib/ui/widget/beacon_card_primitives.dart) from the detail screen only; **list cards** keep default `titleSmall`. |
+| App bar ([`BeaconViewScreen`](../packages/client/lib/features/beacon_view/ui/screen/beacon_view_screen.dart)) | While Overview shows its own title, the bar carries the lifecycle `TenturaStatusPill`. Once that title has scrolled off, and on the other tabs, the bar carries the Request title in `titleLarge` |
+| Beacon title (`BeaconDetailHeader`) | `sectionTitle` (20 / 26) on compact, `detailTitle` on regular and expanded. It starts on the content edge, without a category tile: the symbol is the first capability tag, the photo is in the gallery |
+| Overview order ([`BeaconNowSurface`](../packages/client/lib/features/beacon_view/ui/widget/beacon_now_surface.dart)) | Header and offers awaiting a decision first. Then by role: a finished Request shows its result, a person who can still offer help reads the gist, everyone else the status and next step. Closing the Request is only in ⋮ and the status sheet, never in the body. Blocks stand `cardGap` apart |
 | Operational header ([`BeaconOperationalHeaderCard`](../packages/client/lib/features/beacon_view/ui/widget/beacon_operational_header_card.dart)) — STATUS / NOW / YOU / ACT | STATUS & NOW: `TenturaText.status` (14); YOU segment: `bodySmall`; ACT buttons: `labelLarge` (14 / 600) |
 | Items tab foldable section titles | `titleSmall` (16 / 600) |
 | Items tab coordination **collapsed** summary (accent line under section title) | `TenturaText.status` (14 / 400) |
 | Items tab coordination **expanded** diagnosis title | `TenturaText.eyebrow` (12 / 650) |
 | Items tab prose (need excerpt, pinned facts, coordination copy) | `bodyMedium` (16 / 400) |
 | Metadata (counts, timestamps) | `bodySmall` / `TenturaText.status` (14) |
-| People tab display name | `titleSmall` — below beacon title, above body message |
+| People tab card ([`HelpOfferTile`](../packages/client/lib/features/beacon_view/ui/widget/help_offer_tile.dart)) | Avatar, name (`titleSmall`, two lines) and ⋮; one status line with the age; a chosen role as «Role: …». An unset role is not shown. Setting the role, access details, the forward path and «End participation» are in ⋮ |
 | Log tab section headers | `titleSmall` — same weight as other section titles |
 | Primary / secondary Material buttons (incl. [`CardTriageActionRow`](../packages/client/lib/ui/widget/card_triage_action_row.dart), beacon detail CTAs) | `labelLarge` (14 / 600) via `theme.textTheme.labelLarge` |
 
@@ -284,7 +294,7 @@ All overlays use `PositionedDirectional` or start/end geometry. Never anchor the
 
 ### Updates feed (home tab)
 
-Dense list rows, not cards. Scaffold uses `tt.bg`. Row padding is `tt.listRowPadding`. Headline is the Request title (`titleSmall`); event copy is line 2 (`bodySmall`); relative time sits on line 1 (`bodySmall` + tabular, `textFaint`). Unread leading glyph is `tt.surface` with a `tt.onNeutralCounter` dot (`unreadDotSize`); separators are `TenturaHairlineDivider`. Search uses `searchBarHeight` / `searchBarRadius`. Tab counts on this screen use `TenturaTabCountStyle.plainText`. Top bar stays `TenturaTopBarTone.surface` so the `--info` “Read all” action keeps contrast.
+Dense list rows, not cards. Scaffold uses `tt.bg`. Row padding is `tt.listRowPadding`. Headline is the event (`titleSmall`) and reads in full; the Request title and the event copy follow (`bodySmall`). Relative time (`bodySmall` + tabular, `textMuted`) never takes width from the headline on a phone: it is the last line there, and sits on line 1 at its own width from 600 up. Unread leading glyph is `tt.surface` with a `tt.onNeutralCounter` dot (`unreadDotSize`); separators are `TenturaHairlineDivider`. Search uses `searchBarHeight` / `searchBarRadius`. Tab counts on this screen use `TenturaTabCountStyle.plainText`. Top bar stays `TenturaTopBarTone.surface` so the `--info` “Read all” action keeps contrast.
 
 ## Shape, spacing and sizes
 
@@ -303,9 +313,9 @@ that grow with text scaling. Interactive controls keep a hit target of at least
 | Top bar | `appBarHeight` 56 compact, 64 regular and expanded. |
 | Avatars | `avatarSize` 40, `activityActorAvatarSize` 32, `metadataAvatarSize` 24, `avatarTinySize` 18 (20 expanded), `avatarBigSize` 104 compact and 120 wider. Stacks use a 2 px card-coloured ring and 6 px overlap. |
 | Media and category tiles | `thumbnailSize` 64, `categoryTileSize` 44. |
-| Requests media slot | `compactMediaSlotSize` 56: the leading slot of Requests list cards (`BeaconRequestPreviewIdentity` with `statusAsEyebrow`). A photo fills it, cropped; a category or neutral glyph sits centred at `categoryTileSize` 44. Text starts 12 px (`avatarTextGap`) after it, so every card kind shares one content edge. The overflow menu keeps a 48×48 dp target at the top end; the eyebrow clears it, the title’s second line may run underneath, and overdue or flag rows start on the title keyline. List-card footer actions (`TenturaTextAction`) sit on the card’s end edge. |
+| Requests media slot | `compactMediaSlotSize` 56: the leading slot of Requests list cards (`BeaconRequestPreviewIdentity` with `statusAsEyebrow`). A photo fills it, cropped; a category or neutral glyph sits centred at `categoryTileSize` 44. Text starts 12 px (`avatarTextGap`) after it, so every card kind shares one content edge. The overflow menu keeps a 48×48 dp target at the top end; the eyebrow clears it, the title’s second line may run underneath, and overdue or flag rows start on the title keyline. List-card footer actions (`TenturaTextAction`) sit on the card’s end edge. On compact a card shows one thing: *Needs you* the decision and its button, *In progress* the next step and the latest message, *Finished* the result. Place, tag and people stay on the Request; archiving a finished one is in ⋮. The unread dot and «N new» stand in one place on every card: its top end, right before the menu. |
 | Icons and rows | `iconSize` 24, `controlIconSize` 20, `inlineMetaIconSize` 18, `listRowHeight` 72, `settingRowHeight` 56. |
-| Content and panes | `contentMaxWidth` 720 on regular and expanded, uncapped on compact. `discussionPaneWidth` 400 and `listPaneWidth` 360. Use available pane width to admit a split. |
+| Content and panes | `contentMaxWidth` 720 on regular and expanded, uncapped on compact. `discussionPaneWidth` 400 and `listPaneWidth` 360. Use available pane width to admit a split. In a wide Request the Discussion is the wider pane: it takes `discussionPaneTargetShare` (57%), the details at least 440. A viewer who is not a participant yet gets the Request’s Questions in the same pane; the Questions card then leaves the details. Every chat bubble (text, photo, file, poll, fact, baton) is capped at `chatBubbleMaxWidth` 480, system lines stay centred. |
 
 ### Photo treatment
 
