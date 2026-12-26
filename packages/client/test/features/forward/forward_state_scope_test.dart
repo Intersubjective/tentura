@@ -8,11 +8,11 @@ import 'package:tentura/features/forward/domain/entity/lineage_suggestion_group.
 import 'package:tentura/features/forward/ui/bloc/forward_state.dart';
 
 void main() {
-  test('defaults to unseen scope', () {
-    expect(const ForwardState().activeFilter, ForwardFilter.unseen);
+  test('opens on everybody, not on the chain', () {
+    expect(const ForwardState().showsChain, isFalse);
   });
 
-  test('scopeCounts unseen includes paused unseen rows', () {
+  test('the list includes paused people, best standing first', () {
     const open = ForwardCandidate(
       profile: Profile(
         id: 'open',
@@ -33,49 +33,51 @@ void main() {
 
     final state = ForwardState(candidates: [open, paused]);
 
-    expect(state.scopeCounts.unseen, 2);
-    expect(state.visibleRecipients.map((c) => c.id).toList(), ['paused', 'open']);
+    expect(state.visibleRecipients.map((c) => c.id), ['paused', 'open']);
+    expect(state.chainRecipients, isEmpty);
     expect(paused.canForwardToOn(DateTime.utc(2026, 8, 14)), isFalse);
     expect(open.canForwardToOn(DateTime.utc(2026, 8, 14)), isTrue);
   });
 
-  test('scopeCounts and visibleRecipients for unseen (MR order)', () {
-    const low = ForwardCandidate(
-      profile: Profile(
-        id: 'a',
-        displayName: 'Low',
-        rScore: 1,
-        score: 10,
-      ),
-    );
-    const high = ForwardCandidate(
-      profile: Profile(
-        id: 'b',
-        displayName: 'High',
-        rScore: 1,
-        score: 90,
-      ),
-    );
-    const blocked = ForwardCandidate(
-      profile: Profile(
-        id: 'c',
-        displayName: 'Blocked',
-        rScore: 1,
-        score: 99,
-      ),
-      involvement: CandidateInvolvement.helpOffered,
-    );
+  test(
+    'the list holds everybody in MR order, people in the chain included',
+    () {
+      const low = ForwardCandidate(
+        profile: Profile(
+          id: 'a',
+          displayName: 'Low',
+          rScore: 1,
+          score: 10,
+        ),
+      );
+      const high = ForwardCandidate(
+        profile: Profile(
+          id: 'b',
+          displayName: 'High',
+          rScore: 1,
+          score: 90,
+        ),
+      );
+      const offered = ForwardCandidate(
+        profile: Profile(
+          id: 'c',
+          displayName: 'Offered',
+          rScore: 1,
+          score: 99,
+        ),
+        involvement: CandidateInvolvement.helpOffered,
+      );
 
-    const state = ForwardState(
-      candidates: [low, high, blocked],
-    );
+      const state = ForwardState(
+        candidates: [low, high, offered],
+      );
 
-    expect(state.scopeCounts.unseen, 2);
-    expect(state.scopeCounts.involved, 1);
-    expect(state.visibleRecipients.map((c) => c.id).toList(), ['b', 'a']);
-  });
+      expect(state.visibleRecipients.map((c) => c.id), ['c', 'b', 'a']);
+      expect(state.chainRecipients.map((c) => c.id), ['c']);
+    },
+  );
 
-  test('involved scope includes forwarded-by-others', () {
+  test('the chain includes forwarded-by-others', () {
     const forwarded = ForwardCandidate(
       profile: Profile(id: 'f', displayName: 'F', rScore: 1, score: 50),
       involvement: CandidateInvolvement.forwarded,
@@ -86,14 +88,14 @@ void main() {
 
     const state = ForwardState(
       candidates: [forwarded, unseen],
-      activeFilter: ForwardFilter.alreadyInvolved,
+      showsChain: true,
     );
 
-    expect(state.scopeCounts.involved, 1);
+    expect(state.chainRecipients.single.id, 'f');
     expect(state.visibleRecipients.single.id, 'f');
   });
 
-  test('involved scope excludes lineage-only unseen suggestions', () {
+  test('the chain excludes lineage-only unseen suggestions', () {
     const lineageOnly = ForwardCandidate(
       profile: Profile(
         id: 'lineage',
@@ -111,15 +113,15 @@ void main() {
     const state = ForwardState(
       candidates: [involved],
       lineageSuggestions: [lineageOnly],
-      activeFilter: ForwardFilter.alreadyInvolved,
+      showsChain: true,
     );
 
-    expect(state.scopeCounts.involved, 1);
-    expect(state.visibleRecipients.map((c) => c.id).toList(), ['inv']);
+    expect(state.chainRecipients.map((c) => c.id), ['inv']);
+    expect(state.visibleRecipients.map((c) => c.id), ['inv']);
   });
 
   test(
-    'involved scope includes candidate also listed as lineage suggestion',
+    'the chain includes a candidate also listed as lineage suggestion',
     () {
       const shared = ForwardCandidate(
         profile: Profile(
@@ -143,7 +145,7 @@ void main() {
       const state = ForwardState(
         candidates: [shared],
         lineageSuggestions: [lineageDup],
-        activeFilter: ForwardFilter.alreadyInvolved,
+        showsChain: true,
       );
 
       expect(state.visibleRecipients.single.id, 'shared');
@@ -182,29 +184,7 @@ void main() {
     expect(filtered.map((c) => c.id).toList(), ['high', 'low']);
   });
 
-  test('scopeCountsForSearch reflects filtered candidates on each tab', () {
-    const unseenA = ForwardCandidate(
-      profile: Profile(id: 'a', displayName: 'Alice', rScore: 1, score: 50),
-    );
-    const unseenB = ForwardCandidate(
-      profile: Profile(id: 'b', displayName: 'Bob', rScore: 1, score: 40),
-    );
-    const involved = ForwardCandidate(
-      profile: Profile(id: 'c', displayName: 'Carol', rScore: 1, score: 30),
-      involvement: CandidateInvolvement.forwarded,
-    );
-    const state = ForwardState(
-      candidates: [unseenA, unseenB, involved],
-    );
-    expect(state.scopeCountsForSearch('').unseen, 2);
-
-    // "o" matches Bob on Unseen and Carol on Involved, not Alice.
-    final filtered = state.scopeCountsForSearch('o');
-    expect(filtered.unseen, 1);
-    expect(filtered.involved, 1);
-  });
-
-  test('filterCandidatesByQuery respects involved scope input', () {
+  test('filterCandidatesByQuery searches within the chain', () {
     const involved = ForwardCandidate(
       profile: Profile(
         id: 'inv',
@@ -225,7 +205,7 @@ void main() {
 
     const state = ForwardState(
       candidates: [involved, unseen],
-      activeFilter: ForwardFilter.alreadyInvolved,
+      showsChain: true,
     );
     final filtered = ForwardState.filterCandidatesByQuery(
       state.visibleRecipients,

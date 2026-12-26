@@ -31,7 +31,6 @@ import 'package:tentura/features/context/ui/bloc/context_cubit.dart';
 import 'package:tentura/features/forward/data/repository/forward_repository.dart';
 import 'package:tentura/features/forward/domain/use_case/forward_case.dart';
 import 'package:tentura/features/forward/ui/bloc/forward_cubit.dart';
-import 'package:tentura/features/forward/ui/widget/forward_invite_bar.dart';
 import 'package:tentura/features/forward/ui/widget/forward_recipient_picker.dart';
 import 'package:tentura/features/invitation/data/repository/invitation_repository.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
@@ -443,12 +442,9 @@ Future<void> _pick(WidgetTester tester, _Harness h) async {
 Future<void> _invite(
   WidgetTester tester, {
   required L10n l10n,
-  bool empty = false,
   bool request = false,
 }) async {
-  final action = empty
-      ? find.text(l10n.emptyInviteSomeoneAction)
-      : find.byKey(TestIds.key(TestIds.forwardInviteNewPerson));
+  final action = find.byKey(TestIds.key(TestIds.forwardInviteNewPerson));
   expect(action, findsOneWidget);
   await tester.ensureVisible(action);
   await tester.pump();
@@ -457,20 +453,20 @@ Future<void> _invite(
   _expectPublishPrompt(subject: request ? 'Request draft' : 'Post draft');
 }
 
-// The invite chip stays on the bar after a pick; tap it like a user.
+// The invite row stays after a pick; tap it like a user.
 Future<void> _inviteWithContactPicked(WidgetTester tester) async {
-  final chip = find.byKey(TestIds.key(TestIds.forwardInviteNewPerson));
+  final row = find.byKey(TestIds.key(TestIds.forwardInviteNewPerson));
   expect(
-    chip,
+    row,
     findsOneWidget,
     reason: 'Invite new person must stay tappable once a contact is picked',
   );
   expect(
-    tester.widget<ForwardInviteBar>(find.byType(ForwardInviteBar)).hasSelection,
-    isTrue,
+    tester.element(row).read<ForwardCubit>().state.selectedIds,
+    isNotEmpty,
   );
-  await tester.ensureVisible(chip);
-  await tester.tap(chip);
+  await tester.ensureVisible(row);
+  await tester.tap(row);
   await _frames(tester);
   _expectPublishPrompt(subject: 'Post draft');
 }
@@ -582,7 +578,7 @@ Future<void> _requestPrompt(
       ),
     );
     await _frames(tester);
-    await _invite(tester, l10n: l10n, empty: true, request: true);
+    await _invite(tester, l10n: l10n, request: true);
     final dialog = tester.widget<TenturaConfirmDialog>(
       find.byType(TenturaConfirmDialog),
     );
@@ -842,7 +838,7 @@ void main() {
             reason: 'A saved Post draft must offer «Invite new person»',
           );
           expect(
-            tester.widget<TenturaCommandButton>(action).onPressed,
+            tester.widget<TenturaListRow>(action).onTap,
             isNotNull,
             reason: 'The action must be enabled, not greyed out',
           );
@@ -949,7 +945,7 @@ void main() {
         await run(tester, (h) async {
           await _typeAndNext(tester, h);
           expect(find.text(l10n.forwardEmptyNoContactsTitle), findsOneWidget);
-          await _invite(tester, l10n: l10n, empty: true);
+          await _invite(tester, l10n: l10n);
           _postWording(tester, locale, l10n);
           expect(h.invitations.created, isEmpty);
           await tester.tap(find.text(l10n.beaconMakeLiveWithoutSending));

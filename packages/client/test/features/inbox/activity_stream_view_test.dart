@@ -36,6 +36,7 @@ import 'package:tentura/ui/test_ids.dart';
 
 import '../../support/count_badge_expectations.dart';
 import '../../support/phone_surface.dart';
+import '../../support/popup_menu_geometry.dart';
 import '../../support/typography_expectations.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import 'author_invite_test_support.dart';
@@ -1871,10 +1872,10 @@ void main() {
       expect(find.byType(ActivityInviteCard), findsNothing);
 
       await openMenu(tester);
-      expect(find.text(l10n.inviteDecline), findsOneWidget);
-      expect(find.text(l10n.actionCantHelp), findsNothing);
+      expect(overflowMenuShowsLabel(tester, l10n.inviteDecline), isTrue);
+      expect(overflowMenuShowsLabel(tester, l10n.actionCantHelp), isFalse);
 
-      await tester.tap(find.text(l10n.inviteDecline));
+      await tapOverflowMenuLabel(tester, l10n.inviteDecline);
       await pumpActivityFrames(tester);
       expect(find.text(l10n.inviteDeclineDialogTitle), findsOneWidget);
       expect(find.text(l10n.rejectionDialogTitle), findsNothing);
@@ -1892,10 +1893,10 @@ void main() {
       addTearDown(boot.dispose);
 
       await openMenu(tester);
-      expect(find.text(l10n.actionCantHelp), findsOneWidget);
-      expect(find.text(l10n.inviteDecline), findsNothing);
+      expect(overflowMenuShowsLabel(tester, l10n.actionCantHelp), isTrue);
+      expect(overflowMenuShowsLabel(tester, l10n.inviteDecline), isFalse);
 
-      await tester.tap(find.text(l10n.actionCantHelp));
+      await tapOverflowMenuLabel(tester, l10n.actionCantHelp);
       await pumpActivityFrames(tester);
       expect(find.text(l10n.rejectionDialogTitle), findsOneWidget);
       expect(find.text(l10n.inviteDeclineDialogTitle), findsNothing);

@@ -12,7 +12,6 @@ import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/forward/domain/entity/forward_candidate.dart';
 import 'package:tentura/features/forward/ui/bloc/forward_cubit.dart';
 import 'package:tentura/features/forward/ui/screen/forward_beacon_screen.dart';
-import 'package:tentura/features/forward/ui/widget/forward_invite_bar.dart';
 import 'package:tentura/features/invitation/data/repository/invitation_repository.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/dialog/share_code_dialog.dart';
@@ -166,11 +165,8 @@ Future<String> _openInviteDialog(
 
   final inviteButton = find.byKey(TestIds.key(TestIds.forwardInviteNewPerson));
   expect(inviteButton, findsOneWidget);
-  // Fire the bar's own callback rather than a synthetic pointer tap, so a
-  // hit-test quirk of the test view cannot silently swallow the action.
-  final bar = tester.widget<ForwardInviteBar>(find.byType(ForwardInviteBar));
-  expect(bar.hasSelection, isFalse);
-  bar.onInvite();
+  expect(cubit.state.selectedIds, isEmpty);
+  await tester.tap(inviteButton);
 
   // `_inviteNewPerson` awaits createInvitation, then
   // WidgetsBinding.endOfFrame, then ShareCodeDialog.show: drive explicit,

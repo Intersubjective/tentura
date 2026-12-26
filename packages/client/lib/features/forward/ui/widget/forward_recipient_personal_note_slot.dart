@@ -6,97 +6,68 @@ import 'package:flutter/services.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
-/// Reserved-width control for optional per-recipient notes on forward rows.
-///
-/// Every row keeps the same slot so ticking a recipient never shifts layout.
+/// The note control of a selected recipient: «+ Note», or the start of the
+/// note already written.
 class ForwardRecipientPersonalNoteSlot extends StatelessWidget {
   const ForwardRecipientPersonalNoteSlot({
     required this.recipientName,
-    required this.isSelected,
-    required this.isExpanded,
     required this.notePreview,
     required this.onOpenNote,
     super.key,
   });
 
   final String recipientName;
-  final bool isSelected;
-  final bool isExpanded;
   final String? notePreview;
-  final VoidCallback? onOpenNote;
+  final VoidCallback onOpenNote;
 
   static const slotWidth = kMinInteractiveDimension;
 
-  /// A collapsed note's preview may grow past the reserved slot: the person
-  /// wrote it, so the shift is theirs, and three characters would be useless.
   static const previewMaxWidth = slotWidth * 3;
-
-  /// Whether the slot shows a collapsed note's preview instead of the button.
-  static bool showsPreview({
-    required bool isSelected,
-    required bool isExpanded,
-    required String? notePreview,
-  }) => isSelected && !isExpanded && (notePreview?.trim().isNotEmpty ?? false);
 
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
     final tt = context.tt;
+    final preview = notePreview?.trim() ?? '';
 
-    Widget slot = const SizedBox(
-      width: slotWidth,
-      height: slotWidth,
-    );
-
-    if (isSelected && !isExpanded && onOpenNote != null) {
-      final trimmedPreview = notePreview?.trim();
-      if (trimmedPreview != null && trimmedPreview.isNotEmpty) {
-        slot = InkWell(
-          onTap: onOpenNote,
-          borderRadius: BorderRadius.circular(TenturaRadii.button),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(
-              minWidth: slotWidth,
-              maxWidth: previewMaxWidth,
-              minHeight: slotWidth,
-            ),
-            child: Padding(
-              padding: EdgeInsets.symmetric(horizontal: tt.tightGap),
-              child: Align(
-                widthFactor: 1,
-                child: Text(
-                  trimmedPreview,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TenturaText.bodySmall(tt.textMuted),
+    return Semantics(
+      button: true,
+      label: preview.isEmpty ? l10n.forwardAddPersonalNoteShort : preview,
+      child: preview.isEmpty
+          ? IconButton(
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(
+                minWidth: slotWidth,
+                minHeight: slotWidth,
+              ),
+              tooltip: l10n.forwardAddPersonalNoteForName(recipientName),
+              icon: Icon(Icons.add_comment_outlined, size: tt.iconSize),
+              color: tt.textMuted,
+              onPressed: onOpenNote,
+            )
+          : InkWell(
+              onTap: onOpenNote,
+              borderRadius: BorderRadius.circular(TenturaRadii.button),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  minWidth: slotWidth,
+                  maxWidth: previewMaxWidth,
+                  minHeight: slotWidth,
+                ),
+                child: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: tt.tightGap),
+                  child: Align(
+                    widthFactor: 1,
+                    child: Text(
+                      preview,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TenturaText.bodySmall(tt.textMuted),
+                    ),
+                  ),
                 ),
               ),
             ),
-          ),
-        );
-      } else {
-        slot = IconButton(
-          padding: EdgeInsets.zero,
-          constraints: const BoxConstraints(
-            minWidth: slotWidth,
-            minHeight: slotWidth,
-          ),
-          tooltip: l10n.forwardAddPersonalNoteForName(recipientName),
-          icon: Icon(Icons.add_comment_outlined, size: tt.iconSize),
-          color: tt.textMuted,
-          onPressed: onOpenNote,
-        );
-      }
-    }
-
-    return Semantics(
-      button: isSelected && !isExpanded && onOpenNote != null,
-      label: isSelected && !isExpanded
-          ? (notePreview?.trim().isNotEmpty == true
-                ? notePreview!.trim()
-                : l10n.forwardAddPersonalNoteShort)
-          : null,
-      child: slot,
     );
   }
 }

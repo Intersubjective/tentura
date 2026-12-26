@@ -168,13 +168,15 @@ final class PhantomRepository implements PhantomRepositoryPort {
     required String phantomId,
     required String beaconId,
     String? note,
+    bool preapprove = false,
   }) async {
     final link = await _mutate(
       GForwardRequestToPlaceholderReq((builder) {
         builder.vars
           ..phantomId = phantomId
           ..beaconId = beaconId
-          ..note = note;
+          ..note = note
+          ..preapprove = preapprove;
       }),
       (data) => data.beaconForwardToPhantom,
     );

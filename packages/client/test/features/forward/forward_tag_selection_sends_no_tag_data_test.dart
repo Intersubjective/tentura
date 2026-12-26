@@ -233,7 +233,8 @@ void main() {
 
     await cubit.stream.firstWhere((s) => s.candidates.isNotEmpty);
     cubit
-      ..toggleTag('tag-secret-id', ['U-a', 'U-b']);
+      ..toggleTagFilter('tag-secret-id', ['U-a', 'U-b'])
+      ..selectAllFromTagFilter();
     expect(cubit.state.selectedIds, {'U-a', 'U-b'});
 
     cubit.setNote('tag forward');

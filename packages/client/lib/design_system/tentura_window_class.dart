@@ -17,4 +17,8 @@ WindowClass windowClassForWidth(double width) {
 extension TenturaWindowClassX on BuildContext {
   WindowClass get windowClass =>
       windowClassForWidth(MediaQuery.sizeOf(this).width);
+
+  /// Short phone viewports (e.g. 667×375 landscape): stack footers steal
+  /// scroll height below the app bar (#1671).
+  bool get shortViewportHeight => MediaQuery.sizeOf(this).height < 420;
 }

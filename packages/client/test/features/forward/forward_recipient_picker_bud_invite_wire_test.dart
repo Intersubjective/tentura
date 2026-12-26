@@ -22,11 +22,8 @@ import 'package:tentura/features/forward/domain/forward_target_profile.dart';
 import 'package:tentura/features/forward/domain/use_case/forward_case.dart';
 import 'package:tentura/features/forward/ui/bloc/forward_cubit.dart';
 import 'package:tentura/features/forward/ui/widget/forward_bottom_composer.dart';
-import 'package:tentura/features/forward/ui/widget/forward_invite_bar.dart';
 import 'package:tentura/features/forward/ui/widget/forward_recipient_picker.dart';
 import 'package:tentura/features/forward/ui/widget/forward_recipient_row.dart';
-import 'package:tentura/features/forward/ui/widget/forward_scope_links.dart';
-import 'package:tentura/features/forward/ui/widget/forward_tag_picker.dart';
 import 'package:tentura/features/forward/ui/widget/per_recipient_note_input.dart';
 import 'package:tentura/features/invitation/data/repository/invitation_repository.dart';
 import 'package:tentura/features/profile/data/repository/profile_repository.dart';
@@ -38,12 +35,14 @@ import 'package:tentura/ui/test_ids.dart';
 import '../auth/auth_test_helpers.dart';
 import '../block/support/controllable_block_case.dart';
 import '../contacts/contacts_case_test.dart';
+import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
 import '../../support/users_fetch_by_ids_wire.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 
 const _postId = 'Bpost00000001';
+const _qaLongRecipientName = 'QA-FX 1615 Recipient';
 const _warmA = 'Umember00001';
 const _warmB = 'Umember00002';
 const _viaMember = 'Umember00003';
@@ -115,7 +114,21 @@ class _FakeInvitationRepository extends Fake implements InvitationRepository {
 
 /// A postBudInvite [ForwardCubit] for [_postId], loaded over the fake HTTP
 /// transport through the real repositories and [ForwardCase].
-Future<ForwardCubit> _loadInviteCubit({required bool empty}) async {
+Map<String, dynamic> _usersWithDisplayName(WireSent request, String name) {
+  final ids = (request.variables['ids'] as List).cast<String>();
+  return {
+    '__typename': 'query_root',
+    'user': [
+      for (final id in ids.take(kWireUserRowCap))
+        {...wireUserRow(id), 'display_name': name},
+    ],
+  };
+}
+
+Future<ForwardCubit> _loadInviteCubit({
+  required bool empty,
+  String? wireDisplayName,
+}) async {
   final authLocal = StreamingAuthLocal();
   final contactsRepo = FakeContactsRepository()
     ..fetchMineHandler = () async => {};
@@ -175,7 +188,10 @@ Future<ForwardCubit> _loadInviteCubit({required bool empty}) async {
     },
     responseFor: (request) async => switch (request.operationName) {
       'PostBudInviteCandidates' => _inviteCandidates(empty),
-      'UsersFetchByIds' => cappedUsersAnswer(request),
+      'UsersFetchByIds' =>
+        wireDisplayName == null
+            ? cappedUsersAnswer(request)
+            : _usersWithDisplayName(request, wireDisplayName),
       _ => const <String, dynamic>{},
     },
   );
@@ -187,12 +203,20 @@ Future<ForwardCubit> _pumpLoadedPicker(
   WidgetTester tester, {
   required bool empty,
   Locale locale = const Locale('en'),
+  String? wireDisplayName,
+  bool phoneSurface = false,
 }) async {
-  tester.view
-    ..physicalSize = const Size(1200, 2400)
-    ..devicePixelRatio = 1;
-  addTearDown(tester.view.reset);
-  final cubit = (await tester.runAsync(() => _loadInviteCubit(empty: empty)))!;
+  if (phoneSurface) {
+    await usePhoneSurface(tester);
+  } else {
+    tester.view
+      ..physicalSize = const Size(1200, 2400)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+  }
+  final cubit = (await tester.runAsync(
+    () => _loadInviteCubit(empty: empty, wireDisplayName: wireDisplayName),
+  ))!;
   await tester.pumpWidget(
     MaterialApp(
       locale: locale,
@@ -251,15 +275,14 @@ void main() {
         );
 
         expect(
-          find.byType(ForwardInviteBar, skipOffstage: false),
+          find.byKey(
+            TestIds.key(TestIds.forwardInviteNewPerson),
+            skipOffstage: false,
+          ),
           findsNothing,
         );
         expect(
-          find.byType(ForwardTagPicker, skipOffstage: false),
-          findsNothing,
-        );
-        expect(
-          find.byType(ForwardScopeLinks, skipOffstage: false),
+          find.byKey(ForwardRecipientPicker.chainRowKey, skipOffstage: false),
           findsNothing,
         );
         expect(
@@ -287,7 +310,28 @@ void main() {
       await _pumpLoadedPicker(tester, empty: true);
 
       expect(find.text('No one else in this post to invite'), findsOneWidget);
-      expect(find.text('No one to send to yet'), findsNothing);
+      expect(
+        find.text(
+          lookupL10n(const Locale('en')).forwardEmptyNoContactsTitle,
+        ),
+        findsNothing,
+      );
     });
+
+    testWidgets(
+      'Refs #1672: 375×667 RU wire-loaded recipient name is fully readable',
+      (tester) async {
+        await _pumpLoadedPicker(
+          tester,
+          empty: false,
+          locale: const Locale('ru'),
+          wireDisplayName: _qaLongRecipientName,
+          phoneSurface: true,
+        );
+
+        expect(find.text(_qaLongRecipientName), findsWidgets);
+        expect(find.textContaining('QA-FX 1615 Re…'), findsNothing);
+      },
+    );
   });
 }

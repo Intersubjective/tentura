@@ -437,7 +437,6 @@ for target in "${TARGETS[@]}"; do
       integration_test/constellation_placeholder_tag_focus_phone_test.dart | \
       integration_test/constellation_trust_chain_edges_phone_test.dart | \
       integration_test/request_lifecycle_create_forward_inbox_test.dart | \
-      integration_test/forward_picker_capability_chips_web_test.dart | \
       integration_test/fact_history_phone_web_test.dart | \
       integration_test/fact_pick_from_available_test.dart | \
       integration_test/fact_quote_photo_album_test.dart | \

@@ -10,41 +10,34 @@ void main() {
   group('Inviting Post members to a budded Request', () {
     const p = ForwardTargetProfile.postBudInvite;
 
-    test('hides band, reasons, lineage, attribution, requirements and the '
-        'offer-help nudge', () {
-      expect(p.showsBand, isFalse);
-      expect(p.showsReasons, isFalse);
+    test('hides lineage, attribution and the offer-help nudge', () {
       expect(p.showsLineage, isFalse);
       expect(p.showsAttribution, isFalse);
-      expect(p.showsRequirements, isFalse);
       expect(p.nudgesOfferHelp, isFalse);
     });
 
-    test('keeps one personal note per invitee', () {
+    test('keeps one personal note per invitee, written on the row', () {
       expect(p.showsPersonalNotes, isTrue);
+      expect(p.showsNotesOnRows, isTrue);
     });
   });
 
   group('Forwarding a Request or a Post keeps its affordances', () {
     test('a Request shows every request-only affordance', () {
       const p = ForwardTargetProfile.request;
-      expect(p.showsBand, isTrue);
-      expect(p.showsReasons, isTrue);
       expect(p.showsPersonalNotes, isTrue);
+      expect(p.showsNotesOnRows, isFalse);
       expect(p.showsLineage, isTrue);
       expect(p.showsAttribution, isTrue);
-      expect(p.showsRequirements, isTrue);
       expect(p.nudgesOfferHelp, isTrue);
     });
 
     test('a Post shows none of the request-only affordances', () {
       const p = ForwardTargetProfile.post;
-      expect(p.showsBand, isFalse);
-      expect(p.showsReasons, isFalse);
       expect(p.showsPersonalNotes, isFalse);
+      expect(p.showsNotesOnRows, isFalse);
       expect(p.showsLineage, isFalse);
       expect(p.showsAttribution, isFalse);
-      expect(p.showsRequirements, isFalse);
       expect(p.nudgesOfferHelp, isFalse);
     });
   });

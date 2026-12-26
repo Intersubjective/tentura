@@ -12,6 +12,7 @@ import 'package:tentura/ui/widget/beacon_compact_metadata_strip.dart';
 import 'package:tentura/ui/widget/beacon_hud_metadata_composer.dart';
 import 'package:tentura/ui/widget/beacon_hud_metadata_table.dart';
 import 'package:tentura/ui/widget/beacon_hud_row_lead.dart';
+import 'package:tentura/ui/widget/beacon_request_preview_identity.dart';
 
 /// Request logistics, followed by any existing coordination HUD rows.
 class MyWorkCardMetadataRow extends StatelessWidget {
@@ -64,6 +65,7 @@ class MyWorkCardMetadataRow extends StatelessWidget {
         last != null &&
         myWorkLastEventIsNowRowAttribution(last.event.type);
     final event = preview?.call(inFlag: inFlag);
+    final keyline = beaconRequestPreviewTextStart(tt);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
@@ -72,6 +74,7 @@ class MyWorkCardMetadataRow extends StatelessWidget {
           leadWidth: kBeaconHudRowIconSize + tt.iconTextGap,
           leadIconExtent: kBeaconHudRowIconSize,
           topGap: tt.rowGap,
+          startInset: keyline,
           header: logistics.isEmpty
               ? null
               : Wrap(

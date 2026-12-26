@@ -775,7 +775,7 @@
   "@beaconCreateDescriptionHint": {
     "context": "BeaconCreateScreen"
   },
-  "beaconCreateDetailsLabel": "ДЕТАЛИ",
+  "beaconCreateDetailsLabel": "Детали",
   "@beaconCreateDetailsLabel": {
     "context": "BeaconCreateScreen"
   },
@@ -2610,50 +2610,6 @@
   "@forwardPostTitle": {
     "context": "ForwardBeaconScreen"
   },
-  "forwardBandSectionTitle": "Для этого запроса",
-  "@forwardBandSectionTitle": {
-    "context": "Forward band section header above contextual evidence rows"
-  },
-  "forwardBandExplorationDivider": "Новые для такого запроса",
-  "@forwardBandExplorationDivider": {
-    "context": "Divider label before exploration slots in the forward band"
-  },
-  "forwardBandTierOwnOutcome": "Вы уже работали вместе: {tag}",
-  "@forwardBandTierOwnOutcome": {
-    "context": "Forward band row copy for own-outcome tier evidence",
-    "placeholders": {
-      "tag": {
-        "type": "String"
-      }
-    }
-  },
-  "forwardBandTierOwnRouting": "Вы уже направляли сюда:\n{tag}",
-  "@forwardBandTierOwnRouting": {
-    "context": "Forward band row copy for own-routing tier evidence",
-    "placeholders": {
-      "tag": {
-        "type": "String"
-      }
-    }
-  },
-  "forwardBandTierNetworkOutcome": "Помогает с: {tag}",
-  "@forwardBandTierNetworkOutcome": {
-    "context": "Forward band row copy for network-outcome tier evidence",
-    "placeholders": {
-      "tag": {
-        "type": "String"
-      }
-    }
-  },
-  "forwardBandTierNetworkSeed": "Подходит для: {tag}",
-  "@forwardBandTierNetworkSeed": {
-    "context": "Forward band row copy for network-seed tier evidence",
-    "placeholders": {
-      "tag": {
-        "type": "String"
-      }
-    }
-  },
   "forwardAttributionTitle": "Чей форвард побудил вас переслать этот запрос?",
   "@forwardAttributionTitle": {
     "context": "First-forward attribution dialog title"
@@ -2767,10 +2723,6 @@
       }
     }
   },
-  "forwardRecipientCapabilityMatchesNeed": "Совпадает с заявленными потребностями запроса",
-  "@forwardRecipientCapabilityMatchesNeed": {
-    "context": "ForwardRecipientRow capability chip (tooltip / accessibility)"
-  },
   "forwardRequestNotAllowed": "Вы не можете переслать этот запрос.",
   "forwardPostNotAllowed": "Вы не можете переслать этот пост.",
   "forwardToCount": "Переслать ({count})",
@@ -2786,38 +2738,62 @@
   "@selectRecipients": {
     "context": "ForwardBeaconScreen"
   },
-  "forwardFilterUnseen": "Не видели",
-  "@forwardFilterUnseen": {
+  "forwardHelpOffered": "Уже предложил(а) помощь",
+  "@forwardHelpOffered": {
     "context": "ForwardBeaconScreen"
   },
-  "forwardAlreadyForwarded": "Уже переслано другими",
-  "@forwardAlreadyForwarded": {
-    "context": "ForwardBeaconScreen"
-  },
-  "forwardedByMe": "Переслано вами",
-  "@forwardedByMe": {
-    "context": "ForwardBeaconScreen"
-  },
-  "forwardedByMeWithNote": "Переслано вами: {note}",
-  "@forwardedByMeWithNote": {
+  "forwardInChain": "В цепочке",
+  "@forwardInChain": {
     "context": "ForwardBeaconScreen",
+    "description": "Recipient row: this person already sent or received the forwarded Request."
+  },
+  "forwardChainFrom": "от {name}",
+  "@forwardChainFrom": {
+    "context": "ForwardBeaconScreen",
+    "description": "Who sent the request to this person; follows «In the chain · ».",
     "placeholders": {
-      "note": {
+      "name": {
         "type": "String"
       }
     }
   },
-  "forwardMyNoteViewMore": "Ещё",
-  "@forwardMyNoteViewMore": {
+  "forwardChainFromYou": "от вас",
+  "@forwardChainFromYou": {
+    "context": "ForwardBeaconScreen",
+    "description": "The viewer sent the request to this person, who has no account and cannot have read it; follows «In the chain · »."
+  },
+  "forwardChainRow": "Уже в цепочке",
+  "@forwardChainRow": {
+    "context": "ForwardBeaconScreen",
+    "description": "Row that lists only the people this request already reached."
+  },
+  "forwardShowPath": "Показать путь",
+  "@forwardShowPath": {
+    "context": "ForwardBeaconScreen",
+    "description": "Opens the graph of who forwarded the request to whom."
+  },
+  "forwardChainFromYouNotRead": "от вас, не прочитано",
+  "@forwardChainFromYouNotRead": {
+    "context": "ForwardBeaconScreen",
+    "description": "Follows forwardInChain after a dot."
+  },
+  "forwardChainFromYouRead": "от вас, прочитано",
+  "@forwardChainFromYouRead": {
     "context": "ForwardBeaconScreen"
   },
-  "forwardMyNoteShowLess": "Свернуть",
-  "@forwardMyNoteShowLess": {
+  "forwardChainFromYouForwardedOn": "от вас, переслано дальше",
+  "@forwardChainFromYouForwardedOn": {
     "context": "ForwardBeaconScreen"
   },
-  "forwardHelpOffered": "Предложили помощь",
-  "@forwardHelpOffered": {
-    "context": "ForwardBeaconScreen"
+  "forwardNotTakingUntil": "Не берёт запросы до {when}",
+  "@forwardNotTakingUntil": {
+    "context": "ForwardBeaconScreen",
+    "description": "One-line recipient row caption; the card shows availabilityPausedUntil.",
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
   },
   "forwardWithdrawn": "Отозвали обязательство",
   "@forwardWithdrawn": {
@@ -2835,10 +2811,6 @@
   "@forwardAuthor": {
     "context": "ForwardBeaconScreen"
   },
-  "forwardBeaconAuthorLabel": "Автор:",
-  "@forwardBeaconAuthorLabel": {
-    "context": "ForwardBeaconScreen"
-  },
   "forwardRecipientNoteHint": "Добавьте заметку для {name} (необязательно)",
   "@forwardRecipientNoteHint": {
     "context": "ForwardBeaconScreen",
@@ -2852,7 +2824,7 @@
   "@forwardSharedNoteHint": {
     "context": "ForwardBeaconScreen"
   },
-  "forwardOverlaySearchHint": "поиск получателей",
+  "forwardOverlaySearchHint": "Имя или умение",
   "@forwardOverlaySearchHint": {
     "context": "ForwardBeaconScreen full-screen search"
   },
@@ -2860,9 +2832,54 @@
   "@forwardInviteNewPerson": {
     "context": "ForwardBeaconScreen"
   },
-  "forwardClearSelection": "Снять выбор",
+  "forwardInviteNewPersonHint": "Получит ссылку на этот запрос",
+  "@forwardInviteNewPersonHint": {
+    "context": "ForwardBeaconScreen",
+    "description": "Second line of the invite row."
+  },
+  "forwardInviteNewPersonHintPost": "Получит ссылку на этот пост",
+  "@forwardInviteNewPersonHintPost": {
+    "context": "ForwardBeaconScreen",
+    "description": "Second line of the invite row for a post."
+  },
+  "forwardInviteNamed": "Пригласить: {name}",
+  "@forwardInviteNamed": {
+    "context": "ForwardBeaconScreen",
+    "description": "The invite row when the search found no one; the name is what was typed.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "forwardClearSelection": "Сбросить",
   "@forwardClearSelection": {
     "context": "ForwardBeaconScreen — replaces the invite affordance once at least one recipient is selected"
+  },
+  "forwardSelectAllCount": "Выбрать всех ({count})",
+  "@forwardSelectAllCount": {
+    "context": "ForwardBeaconScreen",
+    "description": "Selects everyone the tag filter shows who can be picked.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "forwardSelectNewCount": "Выбрать новых ({count})",
+  "@forwardSelectNewCount": {
+    "context": "ForwardBeaconScreen",
+    "description": "Like forwardSelectAllCount when some of the people shown are already in the chain and are left out.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "forwardCloseFilter": "Закрыть фильтр",
+  "@forwardCloseFilter": {
+    "context": "ForwardBeaconScreen",
+    "description": "Tooltip of the cross on the filter bar. The selection stays."
   },
   "forwardInviteDialogTitle": "Пригласите человека помочь с этим запросом",
   "@forwardInviteDialogTitle": {
@@ -2912,45 +2929,83 @@
       }
     }
   },
-  "forwardUncoveredRecipientsTitle": "Общая заметка",
-  "@forwardUncoveredRecipientsTitle": {
-    "context": "ForwardBeaconScreen uncovered recipients sheet title"
+  "forwardSendFormTitle": "{count, plural, one{Переслать {count} человеку} few{Переслать {count} людям} many{Переслать {count} людям} other{Переслать {count} людям}}",
+  "@forwardSendFormTitle": {
+    "context": "ForwardBeaconScreen",
+    "description": "Title of the form that sends a request to the picked people.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
-  "forwardUncoveredSharedNoteInfo": "Отправляется всем, у кого нет личной заметки.",
-  "@forwardUncoveredSharedNoteInfo": {
-    "context": "ForwardBeaconScreen uncovered recipients sheet visible helper"
+  "beaconCreateSendFormTitle": "{count, plural, one{Отправить {count} человеку} few{Отправить {count} людям} many{Отправить {count} людям} other{Отправить {count} людям}}",
+  "@beaconCreateSendFormTitle": {
+    "context": "BeaconCreateScreen",
+    "description": "Title of the same form for a request that is not live yet.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
-  "forwardUncoveredRecipientsListCaption": "Без личной заметки",
-  "@forwardUncoveredRecipientsListCaption": {
-    "context": "ForwardBeaconScreen uncovered recipients sheet list caption"
+  "forwardNoteAction": "Заметка",
+  "@forwardNoteAction": {
+    "context": "ForwardBeaconScreen",
+    "description": "Opens the note for one person in the send form."
   },
-  "forwardUncoveredSharedNoteFieldHint": "Необязательно",
-  "@forwardUncoveredSharedNoteFieldHint": {
-    "context": "ForwardBeaconScreen uncovered recipients sheet field hint"
+  "forwardNoteEditAction": "Изменить",
+  "@forwardNoteEditAction": {
+    "context": "ForwardBeaconScreen",
+    "description": "Opens the note already written for one person in the send form."
   },
-  "forwardScopeUnseenShort": "Пока не видели",
-  "@forwardScopeUnseenShort": {
-    "context": "ForwardBeaconScreen"
+  "forwardRemoveRecipientName": "Убрать: {name}",
+  "@forwardRemoveRecipientName": {
+    "context": "ForwardBeaconScreen",
+    "description": "Tooltip of the button that takes one person out of the send form.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
   },
-  "forwardScopeInvolvedShort": "Уже в цепочке",
-  "@forwardScopeInvolvedShort": {
-    "context": "ForwardBeaconScreen"
+  "forwardSharedNoteInfo": "Отправляется всем, у кого нет личной заметки.",
+  "@forwardSharedNoteInfo": {
+    "context": "ForwardBeaconScreen",
+    "description": "Under the shared note in the send form."
   },
-  "forwardScopeUnseenHint": "Люди, которые ещё не видели этот запрос",
-  "@forwardScopeUnseenHint": {
-    "context": "ForwardBeaconScreen"
+  "forwardNoAccountNotice": "{count, plural, one{{names} пока без аккаунта. После отправки покажем ссылку, передайте её сами.} few{{names} пока без аккаунтов. После отправки покажем ссылки, передайте их сами.} many{{names} пока без аккаунтов. После отправки покажем ссылки, передайте их сами.} other{{names} пока без аккаунтов. После отправки покажем ссылки, передайте их сами.}}",
+  "@forwardNoAccountNotice": {
+    "context": "ForwardBeaconScreen",
+    "description": "In the send form, when some of the picked people have no account.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "names": {
+        "type": "String"
+      }
+    }
   },
-  "forwardScopeInvolvedHint": "Люди, уже участвующие в цепочке пересылки",
-  "@forwardScopeInvolvedHint": {
-    "context": "ForwardBeaconScreen"
+  "forwardHandOverTitle": "{count, plural, one{Передайте ссылку сами} few{Передайте ссылки сами} many{Передайте ссылки сами} other{Передайте ссылки сами}}",
+  "@forwardHandOverTitle": {
+    "context": "ForwardBeaconScreen",
+    "description": "Title of the sheet with one link per person without an account, shown after sending.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
-  "forwardScopeUnseenHintPost": "Люди, которые ещё не видели этот пост",
-  "@forwardScopeUnseenHintPost": {
-    "context": "ForwardBeaconScreen"
-  },
-  "forwardScopeInvolvedHintPost": "Люди, уже участвующие в цепочке пересылки поста",
-  "@forwardScopeInvolvedHintPost": {
-    "context": "ForwardBeaconScreen"
+  "forwardHandOverBody": "{count, plural, one{У этого человека пока нет аккаунта. По ссылке откроется этот запрос.} few{Эти люди пока без аккаунта. По ссылке им откроется этот запрос.} many{Эти люди пока без аккаунта. По ссылке им откроется этот запрос.} other{Эти люди пока без аккаунта. По ссылке им откроется этот запрос.}}",
+  "@forwardHandOverBody": {
+    "context": "ForwardBeaconScreen",
+    "description": "Under the title of the sheet with links.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "myWorkSummaryNeedsYou": "{count, plural, one{{count} запрос требует внимания} few{{count} запроса требуют внимания} many{{count} запросов требуют внимания} other{{count} запроса требуют внимания}}",
   "@myWorkSummaryNeedsYou": {
@@ -3849,15 +3904,6 @@
   "forwardStatusNotYetSeen": "Ещё не просмотрено",
   "@forwardStatusNotYetSeen": {
     "description": "Read receipt label: recipient has not seen the forward yet"
-  },
-  "forwardStatusSeenAt": "Просмотрено {time}",
-  "@forwardStatusSeenAt": {
-    "description": "Read receipt tooltip: recipient saw the forward at a relative time",
-    "placeholders": {
-      "time": {
-        "type": "String"
-      }
-    }
   },
   "dialogOfferHelpTitle": "Предложить помощь по запросу",
   "@dialogOfferHelpTitle": {
@@ -5099,7 +5145,6 @@
   "capabilityTagTime": "Время",
   "capabilityTagContact": "Контакт",
   "capabilityTagOther": "Другое",
-  "forwardReasonPrompt": "Почему вы пересылаете этому человеку?",
   "capabilityCueForwardedFor": "Часто пересылаю для: {tags}",
   "@capabilityCueForwardedFor": {
     "placeholders": {
@@ -5239,7 +5284,6 @@
   "composerDiscardConfirm": "Выйти и сбросить",
   "composerDiscardKeepEditing": "Вернуться к заполнению",
   "beaconRequirementsSubheading": "Нужны:",
-  "beaconForwardRequirementsHint": "Нужно:",
   "beaconRequirementsSelectedCount": "{count, plural, =0{Не выбрано} one{Выбран 1 тип} few{Выбрано {count} типа} many{Выбрано {count} типов} other{Выбрано {count} типов}}",
   "@beaconRequirementsSelectedCount": {
     "placeholders": {
@@ -5307,7 +5351,6 @@
   "beaconLineageForwardSectionHelp": "Только на основе вашей собственной прошлой активности — не рейтинг.",
   "beaconLineageAutoSelectHint": "Предложения отмечены заранее — снимите отметку с ненужных.",
   "beaconLineageClearSuggestions": "Очистить предложения",
-  "beaconLineageForwardBadge": "Из прошлого запроса",
   "beaconLineageSuggestedNoteHelper": "Предложенный текст — отредактируйте перед отправкой",
   "lineageReasonHelpedBefore": "Помогал в похожем прошлом запросе",
   "lineageReasonReviewedHelpful": "Вы отмечали этого человека как полезного",
@@ -5836,7 +5879,6 @@
   "forwardCandidateDistantSteps": "Далеко: 3+ шага",
   "forwardCandidateNoDirectVouch": "Никто из ваших доверенных не ручается за них напрямую.",
   "forwardCandidateMemberSinceShort": "В сообществе с {date}",
-  "forwardCandidateMatchesNamed": "Совпадает: {names}",
   "forwardCandidateFindingPath": "Ищем путь в вашей сети…",
   "forwardCandidateLongPathTitle": "Дальняя связь",
   "forwardCandidateContextUnavailable": "Сведения о связи недоступны",
@@ -6054,7 +6096,7 @@
     }
   },
   "postParticipantAuthor": "Автор",
-  "postParticipantsInConversation": "В ПОСТЕ · {count}",
+  "postParticipantsInConversation": "В посте · {count}",
   "@postParticipantsInConversation": {
     "placeholders": {
       "count": {
@@ -6062,7 +6104,7 @@
       }
     }
   },
-  "postParticipantsUnopened": "ЕЩЁ НЕ ОТКРЫЛИ · {count}",
+  "postParticipantsUnopened": "Ещё не открыли · {count}",
   "@postParticipantsUnopened": {
     "placeholders": {
       "count": {
@@ -6143,7 +6185,7 @@
   "postOriginCardTitle": "Участник из поста",
   "postOriginCardBody": "Вы в чате. Чтобы участвовать в деле — предложите помощь.",
   "postOriginLeaveChat": "Выйти из чата",
-  "postOriginPeopleSection": "ИЗ ПОСТА · {count}",
+  "postOriginPeopleSection": "Из поста · {count}",
   "postHeaderOpenInfo": "Открыть сведения о посте",
   "postScreenTitle": "Пост",
   "postMenuDetails": "О посте",
@@ -6805,13 +6847,15 @@
   "homeNavLandmark": "Основная навигация",
   "unknownHashRouteSnackBar": "Эта ссылка недоступна",
   "skipToContent": "Перейти к содержимому",
-  "forwardEmptyNoContactsTitle": "Пока некому отправить",
+  "forwardEmptyNoContactsTitle": "Здесь появятся ваши люди",
+  "forwardEmptyNoContactsBody": "Начните с того, кто может помочь или знает, кто поможет.",
+  "@forwardEmptyNoContactsBody": {
+    "context": "ForwardBeaconScreen"
+  },
   "trustWidensReachHint": "Люди, которым вы доверяете и которые доверяют вам, расширяют круг тех, кого вы видите и кому можете отправлять.",
   "emptyInviteSomeoneAction": "Пригласить того, кому доверяете",
-  "forwardSearchNoMatches": "Никого не нашлось",
+  "forwardSearchNoMatches": "Среди ваших людей никого не нашли.",
   "postBudInviteEmpty": "В посте больше некого позвать",
-  "forwardScopeUnseenEmpty": "Все, кому вы можете отправить, уже участвуют.",
-  "forwardScopeInvolvedEmpty": "Пока никто не участвует.",
   "constellationInvitePeopleWithoutAccounts": "Пригласить тех, кто ещё не здесь",
   "constellationNoAccountsTitle": "В «Поле» пока нет контактов с аккаунтами",
   "constellationNoContactsTitle": "В «Поле» пока никого нет",
@@ -6821,6 +6865,16 @@
   "graphLegendConstellationWiderNetworkReachHint": "Вы и этот человек видите друг друга через сеть доверия, но «Поле» не может показать путь между вами.",
   "ratingColumnsInfoLabel": "Что значат эти числа",
   "forwardSectionDirectContacts": "Ваши связи",
+  "forwardSectionCanHelp": "Могут помочь",
+  "@forwardSectionCanHelp": {
+    "context": "ForwardBeaconScreen",
+    "description": "Section with suggested people."
+  },
+  "forwardSectionByName": "По имени",
+  "@forwardSectionByName": {
+    "context": "ForwardBeaconScreen",
+    "description": "Search results that match the person's name."
+  },
   "forwardSectionNewMutual": "Новые",
   "forwardSectionNewMutualHint": "Взаимное доверие за последнюю неделю",
   "forwardSectionNewMutualSelectAll": "Выбрать все",
@@ -6828,7 +6882,6 @@
   "forwardSectionWiderNetwork": "Широкая сеть",
   "forwardWiderNetworkMorePeople": "{count, plural, one{Ещё {count} человек в широкой сети} few{Ещё {count} человека в широкой сети} many{Ещё {count} человек в широкой сети} other{Ещё {count} человека в широкой сети}}",
   "forwardWiderNetworkExpanderHint": "Вы не знаете их лично.",
-  "forwardReachYouTrustThem": "Вы им доверяете",
   "forwardReachVouchedByOne": "За них поручился {name}",
   "forwardReachVouchedByTwo": "За них поручились {first} и {second}",
   "forwardReachVouchedByOneAndOthers": "За них поручился {name} и ещё {others}",
@@ -6838,6 +6891,10 @@
   "personReachSubjectOnly": "Вы не видите этого человека",
   "personReachNeither": "Вы не видите друг друга",
   "personReachSharedContext": "Вместе в запросе",
+  "@personReachSharedContext": {
+    "context": "ForwardBeaconScreen",
+    "description": "Recipient row: known only through a Request both take part in."
+  },
   "forwardPickerCandidateDetailsTooltip": "Подробнее",
   "beaconPublishWithoutSendingDiscoverableHint": "Его могут найти в «Поле» те, кто видит вас. Напрямую его никто не получит, пока вы его не отправите.",
   "beaconPublishWithoutSendingHiddenHint": "Не виден в «Поле»: его увидят только те, кому его отправят или перешлют.",
@@ -7039,8 +7096,6 @@
   "personNoteAddHint": "Добавить заметку",
   "personNoteTooLong": "Введите не более 4 000 символов.",
   "personNoteRetry": "Попробовать ещё раз",
-  "forwardPickMyPlaceholders": "Выбрать из своих записей",
-  "forwardNoPlaceholders": "У вас нет записей для выбора.",
   "personAttachRequest": "Прикрепить запрос",
   "personNoForwardableRequests": "У вас нет запросов, которые можно переслать.",
   "placeholderForwardName": "{name} (ещё не в Тентуре)",
@@ -7280,6 +7335,28 @@
   "peopleTagsAutoNewOnField": "Новый",
   "peopleTagsForwardOutsideTag": "Вне тега, но может помочь",
   "peopleTagsForwardNote": "Каждый получит пересылку лично. Название тега получатели не видят.",
+  "peopleTagsFilterButton": "Теги",
+  "@peopleTagsFilterButton": {
+    "context": "PeopleTagFilterMenu"
+  },
+  "peopleTagsFilterButtonActive": "Теги · {count}",
+  "@peopleTagsFilterButtonActive": {
+    "context": "PeopleTagFilterMenu",
+    "description": "The number is how many tags the list is narrowed by.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "peopleTagsFilterReset": "Сбросить",
+  "@peopleTagsFilterReset": {
+    "context": "PeopleTagFilterMenu"
+  },
+  "peopleTagsFilterDone": "Готово",
+  "@peopleTagsFilterDone": {
+    "context": "PeopleTagFilterMenu"
+  },
   "peopleTagsScreenTitle": "Теги людей",
   "peopleTagsOffField": "{count} вне поля",
   "peopleTagsShowInFilters": "Показывать в фильтрах",

@@ -11,6 +11,7 @@ import 'package:tentura/features/people_tags/domain/use_case/people_tag_suggesti
 import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
+import 'package:tentura/ui/widget/show_anchored_popup_menu.dart';
 
 /// "Tag them?": offers to put [personIds] into one of the own tags. Shown
 /// once per [event] and only when the server allows suggestions; Not now and
@@ -178,16 +179,25 @@ class _TagSuggestionCardState extends State<TagSuggestionCard> {
                 onPressed: _pickedTagId == null ? null : _add,
                 child: Text(l10n.peopleTagsSuggestionAdd),
               ),
-              PopupMenuButton<void>(
-                key: const ValueKey('tag-suggestion-menu'),
-                popUpAnimationStyle: AnimationStyle.noAnimation,
-                itemBuilder: (_) => [
-                  PopupMenuItem<void>(
-                    key: const ValueKey('tag-suggestion-dont-suggest'),
-                    onTap: () => unawaited(_disable()),
-                    child: Text(l10n.peopleTagsDontSuggest),
+              Builder(
+                builder: (anchor) => IconButton(
+                  key: const ValueKey('tag-suggestion-menu'),
+                  icon: const Icon(Icons.more_vert),
+                  tooltip: MaterialLocalizations.of(context).showMenuTooltip,
+                  onPressed: () => unawaited(
+                    showAnchoredPopupMenu<void>(
+                      anchorContext: anchor,
+                      sheetTitle: l10n.beaconHudOverflowMore,
+                      items: [
+                        PopupMenuItem<void>(
+                          key: const ValueKey('tag-suggestion-dont-suggest'),
+                          onTap: () => unawaited(_disable()),
+                          child: Text(l10n.peopleTagsDontSuggest),
+                        ),
+                      ],
+                    ),
                   ),
-                ],
+                ),
               ),
             ],
           ),

@@ -15,7 +15,6 @@ class TenturaSectionHeader extends StatelessWidget {
     this.attentionCount = false,
     this.subtitle,
     this.subtitleContent,
-    this.uppercase = true,
     this.helperText,
     this.trailing,
     this.inset = false,
@@ -30,7 +29,6 @@ class TenturaSectionHeader extends StatelessWidget {
   final bool attentionCount;
   final String? subtitle;
   final Widget? subtitleContent;
-  final bool uppercase;
 
   /// Muted hint next to the heading; wraps below when space is limited.
   final String? helperText;
@@ -52,7 +50,7 @@ class TenturaSectionHeader extends StatelessWidget {
       children: [
         Flexible(
           child: Text(
-            uppercase ? label.toUpperCase() : label,
+            label,
             style: TenturaText.sectionTitle(tt.text),
           ),
         ),

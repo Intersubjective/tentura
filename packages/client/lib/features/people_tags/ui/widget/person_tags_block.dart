@@ -25,6 +25,7 @@ class PersonTagsBlock extends StatefulWidget {
     this.showHeading = true,
     this.showAutomatic = true,
     this.compact = true,
+    this.appearance = PersonTagChipAppearance.standard,
     super.key,
   }) : onChanged = null;
 
@@ -35,6 +36,7 @@ class PersonTagsBlock extends StatefulWidget {
   }) : trust = null,
        showHeading = false,
        showAutomatic = false,
+       appearance = PersonTagChipAppearance.standard,
        compact = false;
 
   final String personId;
@@ -48,6 +50,7 @@ class PersonTagsBlock extends StatefulWidget {
 
   final bool showAutomatic;
   final bool compact;
+  final PersonTagChipAppearance appearance;
   final Future<void> Function()? onChanged;
 
   @override
@@ -216,6 +219,7 @@ class _PersonTagsBlockState extends State<PersonTagsBlock> {
                       profiles: _profiles,
                       maxWidth: maxChipWidth,
                       compact: widget.compact,
+                      appearance: widget.appearance,
                       onKeep: () => unawaited(_keep(tag.id)),
                       onRemove: () => unawaited(_remove(tag)),
                     ),

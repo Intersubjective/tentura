@@ -17,18 +17,14 @@ import 'package:tentura/features/invitation/data/repository/invitation_repositor
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/l10n/l10n_en.dart';
 import 'package:tentura/ui/test_ids.dart';
 
 import '../../ui/effect/fake_ui_effect_port.dart';
 
-// #453: on Forward, the search icon opened a full-screen overlay on top of
-// the picker. On wide screens it split into a result list plus a detail pane
-// that repeated the same person row, and the overlay covered the footer, so
-// there was no Forward button until you went Back.
-//
-// Rule: search filters the existing recipient list in place (scoped to the
-// active tab), each matching person appears once, and the footer Forward
-// button stays on screen and usable while searching.
+// #453: search filters the existing recipient list in place: each matching
+// person appears once, and the footer Forward button stays on screen and usable
+// while searching. The field is always there, on every width.
 
 const _desktop = Size(1280, 800);
 const _phone = Size(390, 844);
@@ -106,8 +102,8 @@ ForwardCubit _cubit() {
             score: 20,
           ),
         ),
-        // Already forwarded by me: lives on the "Already involved" tab, so a
-        // search on "Not yet seen" must not surface it.
+        // Already forwarded by me: listed and found like anybody else, but
+        // cannot be picked.
         ForwardCandidate(
           profile: Profile(
             id: 'u3',
@@ -157,19 +153,21 @@ Future<ForwardCubit> _pumpForward(WidgetTester tester, Size size) async {
 }
 
 /// The recipient search field, found by its existing hint
-/// (`forwardOverlaySearchHint`, "search recipients").
+/// (`forwardOverlaySearchHint`, "Name or skill").
 final _searchField = find.byWidgetPredicate(
-  (w) => w is TextField && w.decoration?.labelText == 'search recipients',
+  (w) => w is TextField && w.decoration?.labelText == 'Name or skill',
 );
 
 Finder _row(String name) => find.widgetWithText(ForwardRecipientRow, name);
 
-Finder get _forwardButton =>
-    find.widgetWithText(OutlinedButton, 'Forward to 1');
+/// The enabled Forward (1): in the footer on a phone, in the send form beside
+/// the list on a desktop.
+Finder get _forwardButton => find.ancestor(
+  of: find.text(L10nEn().forwardToCount(1)),
+  matching: find.byWidgetPredicate((w) => w is ButtonStyleButton),
+);
 
-Future<void> _openSearchAndType(WidgetTester tester, String query) async {
-  await tester.tap(find.byIcon(Icons.search));
-  await tester.pumpAndSettle();
+Future<void> _search(WidgetTester tester, String query) async {
   expect(_searchField, findsOneWidget);
   await tester.enterText(_searchField, query);
   await tester.pumpAndSettle();
@@ -185,14 +183,17 @@ Future<void> _searchSelectsAndKeepsFooter(
   expect(_row('Clara'), findsOneWidget);
   expect(_row('Zed'), findsOneWidget);
 
-  await _openSearchAndType(tester, 'cla');
+  await _search(tester, 'cla');
 
   // One row per match, no second pane repeating it; non-matches are gone
   // from the list (filtered in place, not covered by another view).
   expect(_row('Clara'), findsOneWidget);
   expect(_row('Zed'), findsNothing);
-  // Scoped to the active tab ("Not yet seen").
-  expect(_row('Clarisse'), findsNothing);
+  expect(_row('Clarisse'), findsOneWidget);
+  expect(
+    find.byKey(TestIds.key(TestIds.forwardRecipientCheckbox('u3'))),
+    findsNothing,
+  );
 
   await tester.tap(
     find.byKey(TestIds.key(TestIds.forwardRecipientCheckbox('u1'))),
@@ -205,7 +206,7 @@ Future<void> _searchSelectsAndKeepsFooter(
   // while search is still active.
   expect(_searchField, findsOneWidget);
   expect(_forwardButton.hitTestable(), findsOneWidget);
-  expect(tester.widget<OutlinedButton>(_forwardButton).onPressed, isNotNull);
+  expect(tester.widget<ButtonStyleButton>(_forwardButton).onPressed, isNotNull);
 }
 
 final _homeKey = GlobalKey(debugLabel: 'home');
@@ -255,30 +256,20 @@ Future<void> _pumpForwardPushed(WidgetTester tester) async {
 }
 
 void main() {
-  testWidgets('Android back while searching closes the search and stays on '
-      'Forward', (tester) async {
+  testWidgets('Android back with a typed query leaves Forward', (
+    tester,
+  ) async {
     await _pumpForwardPushed(tester);
-    await _openSearchAndType(tester, 'cla');
-    expect(_row('Zed'), findsNothing);
+    await _search(tester, 'cla');
 
-    // The system back button (Android), not the header back arrow.
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
 
-    expect(find.byType(ForwardBeaconPage), findsOneWidget);
-    expect(_searchField, findsNothing);
-    // The whole list is back, as when the search is closed by hand.
-    expect(_row('Clara'), findsOneWidget);
-    expect(_row('Zed'), findsOneWidget);
-
-    // With no search open, back leaves Forward as before.
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
     expect(find.byType(ForwardBeaconPage), findsNothing);
     expect(find.byKey(_homeKey), findsOneWidget);
   });
 
-  testWidgets('Android back with no search open leaves Forward', (
+  testWidgets('Android back leaves Forward', (
     tester,
   ) async {
     await _pumpForwardPushed(tester);
@@ -303,8 +294,6 @@ void main() {
   testWidgets('clearing the search restores the whole list once, selection '
       'kept', (tester) async {
     final cubit = await _pumpForward(tester, _desktop);
-    await tester.tap(find.byIcon(Icons.search));
-    await tester.pumpAndSettle();
     const composing = TextEditingValue(
       text: 'cla',
       selection: TextSelection.collapsed(offset: 3),
@@ -326,7 +315,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(_row('Zed'), findsNothing);
-    expect(_row('Clarisse'), findsNothing);
+    expect(_row('Clarisse'), findsOneWidget);
     await tester.tap(
       find.byKey(TestIds.key(TestIds.forwardRecipientCheckbox('u1'))),
     );
@@ -337,7 +326,7 @@ void main() {
 
     expect(_row('Clara'), findsOneWidget);
     expect(_row('Zed'), findsOneWidget);
-    expect(_row('Clarisse'), findsNothing);
+    expect(_row('Clarisse'), findsOneWidget);
     expect(cubit.state.selectedIds, {'u1'});
     expect(_forwardButton.hitTestable(), findsOneWidget);
   });

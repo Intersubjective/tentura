@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/room_message_attachment.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/widget/show_anchored_popup_menu.dart';
 
 import 'room_attachment_widgets.dart';
 
@@ -92,15 +95,26 @@ class FactTile extends StatelessWidget {
                     semanticLabel: l10n.beaconRoomFactPickerTabSaved,
                   ),
                 if (menu.isNotEmpty)
-                  PopupMenuButton<void>(
-                    icon: const Icon(Icons.more_vert),
-                    itemBuilder: (_) => [
-                      for (final action in menu)
-                        PopupMenuItem<void>(
-                          onTap: action.onPressed,
-                          child: Text(action.label),
+                  Builder(
+                    builder: (anchor) => IconButton(
+                      icon: const Icon(Icons.more_vert),
+                      tooltip: MaterialLocalizations.of(
+                        context,
+                      ).showMenuTooltip,
+                      onPressed: () => unawaited(
+                        showAnchoredPopupMenu<void>(
+                          anchorContext: anchor,
+                          sheetTitle: l10n.beaconHudOverflowMore,
+                          items: [
+                            for (final action in menu)
+                              PopupMenuItem<void>(
+                                onTap: action.onPressed,
+                                child: Text(action.label),
+                              ),
+                          ],
                         ),
-                    ],
+                      ),
+                    ),
                   ),
               ],
             )

@@ -34,6 +34,7 @@ import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
 import 'package:tentura/ui/widget/first_load_gate.dart';
+import 'package:tentura/ui/widget/show_anchored_popup_menu.dart';
 
 import '../bloc/friends_cubit.dart';
 import '../invite_pending_subtitle.dart';
@@ -920,7 +921,7 @@ class _InvitesSegmentList extends StatelessWidget {
   Widget _section(String label, Widget rows) => SliverMainAxisGroup(
     slivers: [
       SliverToBoxAdapter(
-        child: TenturaSectionHeader(label: label, uppercase: false),
+        child: TenturaSectionHeader(label: label),
       ),
       TenturaTechCard.sliver(sliver: rows),
     ],
@@ -1113,19 +1114,31 @@ class _InviteListTile extends StatelessWidget {
                 rowWidth: constraints.maxWidth,
                 onPressed: () => unawaited(onCopy()),
               ),
-              PopupMenuButton<Future<void> Function()>(
-                onSelected: (action) => unawaited(action()),
-                itemBuilder: (_) => [
-                  if (onEdit case final edit?)
-                    PopupMenuItem(
-                      value: edit,
-                      child: Text(l10n.inviteEditName),
-                    ),
-                  PopupMenuItem(
-                    value: onDelete,
-                    child: Text(l10n.buttonDelete),
-                  ),
-                ],
+              Builder(
+                builder: (anchor) => IconButton(
+                  icon: const Icon(Icons.more_vert),
+                  tooltip: MaterialLocalizations.of(context).showMenuTooltip,
+                  onPressed: () async {
+                    final selected =
+                        await showAnchoredPopupMenu<Future<void> Function()>(
+                          anchorContext: anchor,
+                          sheetTitle: title,
+                          items: [
+                            if (onEdit case final edit?)
+                              PopupMenuItem(
+                                value: edit,
+                                child: Text(l10n.inviteEditName),
+                              ),
+                            PopupMenuItem(
+                              value: onDelete,
+                              child: Text(l10n.buttonDelete),
+                            ),
+                          ],
+                        );
+                    if (selected == null) return;
+                    unawaited(selected());
+                  },
+                ),
               ),
             ],
           ),

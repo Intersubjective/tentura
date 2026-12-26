@@ -185,7 +185,7 @@ for t in constellation_add_person_gestures_test constellation_tag_hull_drag_test
   constellation_placeholder_invite_banner_phone_test constellation_placeholder_joined_cards_phone_test \
   constellation_placeholder_map_accessibility_phone_test constellation_placeholder_tag_focus_phone_test \
   constellation_trust_chain_edges_phone_test request_lifecycle_create_forward_inbox_test \
-  forward_picker_capability_chips_web_test fact_history_phone_web_test fact_pick_from_available_test \
+  fact_history_phone_web_test fact_pick_from_available_test \
   fact_quote_photo_album_test post_bud_invite_phone_web_test post_chat_message_link_test; do
   check "$t keeps 375x810" "integration_test/$t.dart" 375x810
 done

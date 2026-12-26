@@ -216,7 +216,6 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
     return TenturaSectionHeader(
       key: const Key('PostRoom.RepliesHeader'),
       label: l10n.postRepliesSection,
-      uppercase: false,
       count: replyCount == 0 ? null : replyCount,
       inset: true,
     );

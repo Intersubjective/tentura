@@ -10,6 +10,7 @@ import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/forward/domain/entity/candidate_involvement.dart';
 import 'package:tentura/features/forward/domain/entity/forward_candidate.dart';
 import 'package:tentura/features/forward/domain/entity/forward_reach.dart';
+import 'package:tentura/features/forward/domain/entity/lineage_suggestion_group.dart';
 import 'package:tentura/features/forward/ui/bloc/forward_cubit.dart';
 import 'package:tentura/features/forward_candidate_context/domain/entity/candidate_connection_context.dart';
 import 'package:tentura/features/forward_candidate_context/domain/port/forward_candidate_context_repository_port.dart';
@@ -69,7 +70,6 @@ void main() {
   ForwardCandidate candidate({
     bool direct = false,
     String description = 'Builds bridges between teams.',
-    List<String> capabilities = const ['transport', 'food'],
     ForwardReach? reach,
     DateTime? joinedAt,
   }) => ForwardCandidate(
@@ -84,7 +84,8 @@ void main() {
       joinedAt: joinedAt,
     ),
     reach: reach,
-    topCapabilities: capabilities,
+    lineageGroup: LineageSuggestionGroup.involved,
+    lineageReasonCode: 'lineageReasonHelpedBefore',
   );
 
   Future<void> pumpHost(
@@ -94,7 +95,6 @@ void main() {
     Size size = const Size(390, 844),
     bool viewerIsAuthor = false,
     Locale locale = const Locale('en'),
-    Set<String> needs = const {'transport', 'food'},
   }) async {
     await tester.binding.setSurfaceSize(size);
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -107,7 +107,7 @@ void main() {
       initialState: ForwardState(
         beaconId: 'B1',
         context: 'personal',
-        beacon: Beacon.empty.copyWith(id: 'B1', needs: needs),
+        beacon: Beacon.empty.copyWith(id: 'B1'),
         candidates: [value],
         viewerIsAuthor: viewerIsAuthor,
       ),
@@ -223,7 +223,8 @@ void main() {
       tester,
       const ForwardCandidate(
         profile: mutuallyTrustedRatedProfile,
-        topCapabilities: ['transport'],
+        lineageGroup: LineageSuggestionGroup.involved,
+        lineageReasonCode: 'lineageReasonHelpedBefore',
       ),
       size: kPhoneSurface,
       locale: const Locale('ru'),
@@ -403,7 +404,10 @@ void main() {
         status: CandidateConnectionContextStatus.unavailable,
       ),
     );
-    await pumpHost(tester, candidate());
+    await pumpHost(
+      tester,
+      candidate(reach: const ForwardReach(kind: ForwardReachKind.wider)),
+    );
     await tester.pumpAndSettle();
 
     double top(Finder f) => tester.getTopLeft(f).dy;
@@ -419,7 +423,6 @@ void main() {
       top(find.text('About')),
       lessThan(top(find.widgetWithText(FilledButton, 'Select'))),
     );
-    expect(find.textContaining('Matches:'), findsOneWidget);
   });
 
   testWidgets('375x667 RU sheet headings', (tester) async {
@@ -431,9 +434,10 @@ void main() {
     );
     await pumpHost(
       tester,
-      candidate(direct: true, capabilities: const []),
+      const ForwardCandidate(
+        profile: Profile(id: 'U2', displayName: 'Alice', myVote: 1, score: 50),
+      ),
       locale: const Locale('ru'),
-      needs: const {},
     );
     await tester.pumpAndSettle();
     expect(find.text('Как вы их знаете'), findsOneWidget);
@@ -486,7 +490,6 @@ void main() {
       tester,
       candidate(
         description: '',
-        capabilities: const [],
         reach: const ForwardReach(kind: ForwardReachKind.wider),
       ),
       theme: TenturaTheme.dark(),
@@ -540,17 +543,65 @@ void main() {
       expect(find.text(hint), findsOneWidget);
     });
 
-    testWidgets('Select says to use People › Invite', (tester) async {
+    testWidgets('there is no dead Select button', (tester) async {
       longPath();
       await pumpHost(tester, declined, viewerIsAuthor: true);
       await tester.pumpAndSettle();
 
-      final select = find.widgetWithText(FilledButton, 'Select');
-      await tester.ensureVisible(select);
-      await tester.tap(select);
-      await tester.pumpAndSettle();
+      expect(find.widgetWithText(FilledButton, 'Select'), findsNothing);
+      expect(
+        find.widgetWithText(OutlinedButton, 'View full profile'),
+        findsOne,
+      );
+    });
+  });
 
-      expect(find.text(hint, findRichText: true), findsOneWidget);
+  group('someone the viewer already forwarded to, 375x667 RU', () {
+    const sent = ForwardCandidate(
+      profile: Profile(id: 'U2', displayName: 'Carol', score: 1, rScore: 1),
+      involvement: CandidateInvolvement.forwardedByMe,
+      forwardEdgeId: 'edge-1',
+      myForwardNote: 'Поможешь привезти сцену?',
+    );
+
+    Future<void> open(WidgetTester tester, ForwardCandidate value) async {
+      repository.responses.add(
+        () async => const CandidateConnectionContext(
+          status: CandidateConnectionContextStatus.unavailable,
+        ),
+      );
+      await pumpHost(
+        tester,
+        value,
+        size: kPhoneSurface,
+        locale: const Locale('ru'),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('shows the status, the note and Cancel', (tester) async {
+      await open(tester, sent);
+
+      expect(find.text('В цепочке · от вас, не прочитано'), findsOneWidget);
+      expect(find.text('Поможешь привезти сцену?'), findsOneWidget);
+      expect(find.text('Отменить пересылку'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, 'Выбрать'), findsNothing);
+      expect(
+        find.text('Как вы их знаете'),
+        findsNothing,
+        reason: 'nothing is known about the connection: no empty block',
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Cancel is gone once they read it', (tester) async {
+      await open(
+        tester,
+        sent.copyWith(recipientReadAt: DateTime.utc(2026, 12)),
+      );
+
+      expect(find.text('В цепочке · от вас, прочитано'), findsOneWidget);
+      expect(find.text('Отменить пересылку'), findsNothing);
     });
   });
 }

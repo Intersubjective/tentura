@@ -132,9 +132,16 @@ class TenturaListRow extends StatelessWidget {
       button: onTap == null ? null : true,
       selected: selected ? true : null,
       label: semanticsLabel,
-      child: selected
-          ? Material(color: tt.selection, child: interactiveRow)
-          : interactiveRow,
+      // A row that can be tapped keeps its Material when the selection
+      // changes: adding one would rebuild the row and drop keyboard focus.
+      child: onTap == null && !selected
+          ? interactiveRow
+          : Material(
+              // Not MaterialType.transparency: it puts a ClipPath in each row.
+              color: selected ? tt.selection : Colors.transparent,
+              textStyle: DefaultTextStyle.of(context).style,
+              child: interactiveRow,
+            ),
     );
   }
 }

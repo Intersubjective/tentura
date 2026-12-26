@@ -41,8 +41,7 @@ import '../gql/_g/forward_inbound_sources.req.gql.dart';
 import 'package:tentura/data/gql/_g/schema.schema.gql.dart'
     show
         Gv2_ForwardRecipientBandProvenanceInput,
-        Gv2_ForwardRecipientOfferStatus,
-        Gv2_ForwardRecipientReasonInput;
+        Gv2_ForwardRecipientOfferStatus;
 import '../gql/_g/forward_cancel.req.gql.dart';
 import '../gql/_g/forward_preapproval_revoke.req.gql.dart';
 import '../gql/_g/forward_mark_read.req.gql.dart';
@@ -144,7 +143,6 @@ class ForwardRepository {
     bool preapprove = false,
     String? note,
     Map<String, String>? perRecipientNotes,
-    Map<String, List<String>>? recipientReasons,
     String? context,
     String? parentEdgeId,
     List<String>? attributionParentEdgeIds,
@@ -168,18 +166,6 @@ class ForwardRepository {
                 perRecipientNotes == null || perRecipientNotes.isEmpty
                 ? null
                 : jsonEncode(perRecipientNotes);
-            if (recipientReasons != null && recipientReasons.isNotEmpty) {
-              r.vars.recipientReasons.addAll(
-                recipientReasons.entries
-                    .where((e) => e.value.isNotEmpty)
-                    .map(
-                      (e) => Gv2_ForwardRecipientReasonInput.create(
-                        recipientId: e.key,
-                        slugs: BuiltList<String>.from(e.value),
-                      ),
-                    ),
-              );
-            }
             if (recipientBandProvenance != null &&
                 recipientBandProvenance.isNotEmpty) {
               r.vars.recipientBandProvenance.addAll(
@@ -641,16 +627,12 @@ class ForwardRepository {
   Future<bool> updateForward({
     required String edgeId,
     String? note,
-    List<String>? reasonSlugs,
   }) => _remoteApiService
       .request(
         GForwardUpdateReq(
           (r) => r
             ..vars.id = edgeId
-            ..vars.note = note
-            ..vars.reasons = reasonSlugs != null
-                ? BuiltList<String>.from(reasonSlugs).toBuilder()
-                : null,
+            ..vars.note = note,
         ),
       )
       .firstLinkResponse(label: _label)

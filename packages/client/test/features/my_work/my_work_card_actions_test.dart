@@ -22,6 +22,7 @@ import 'package:tentura/ui/widget/beacon_card_primitives.dart';
 
 import '../../support/fake_app_navigator.dart';
 import '../../support/phone_surface.dart';
+import '../../support/popup_menu_geometry.dart';
 import 'my_work_offer_wire_support.dart';
 import 'requests_title_test_support.dart';
 
@@ -346,18 +347,8 @@ void main() {
 
         await tester.tap(descendantOf(card, find.byType(BeaconOverflowMenu)));
         await tester.pumpAndSettle();
-        final items = [
-          for (final item in find.byType(PopupMenuItem<String>).evaluate())
-            for (final label
-                in find
-                    .descendant(
-                      of: find.byWidget(item.widget),
-                      matching: find.byType(Text),
-                    )
-                    .evaluate())
-              (label.widget as Text).data,
-        ];
-        expect(items, menu);
+        expect(openOverflowMenuLabels(tester), menu);
+        await closeOpenOverflowMenu(tester, card);
       },
     );
   }
@@ -490,10 +481,7 @@ void main() {
           {
             ...before,
             for (final label in secondary)
-              'menu $label': find
-                  .widgetWithText(PopupMenuItem<String>, label)
-                  .evaluate()
-                  .length,
+              'menu $label': overflowMenuShowsLabel(tester, label) ? 1 : 0,
           },
           {
             'waiting': 1,
@@ -504,8 +492,7 @@ void main() {
             for (final label in secondary) 'menu $label': 1,
           },
         );
-        Navigator.of(tester.element(card)).pop();
-        await tester.pumpAndSettle();
+        await closeOpenOverflowMenu(tester, card);
         await tester.tap(primary);
         await tester.pump();
         final intent = navigator.intents.single;
@@ -521,7 +508,7 @@ void main() {
     (true, BeaconStatus.cancelled, 'Cancelled'),
   ]) {
     testWidgets(
-      'a finished ${helping ? 'helping' : 'authored'} Request puts its outcome and Archive on one row',
+      'a finished ${helping ? 'helping' : 'authored'} Request shows its outcome and keeps Archive on the footer end edge',
       (
         tester,
       ) async {
@@ -537,21 +524,16 @@ void main() {
         expect(_controls(card), findsOneWidget);
         expect(archive, findsOneWidget);
         expect(outcomeText, findsOneWidget);
-        final outcomeY = tester.getCenter(outcomeText).dy;
-        final archiveRect = tester.getRect(archive);
+        final inner = requestCardInset(tester, card);
         expect(
-          {
-            'Archive has an icon': descendantOf(
-              archive,
-              find.byType(Icon),
-            ).evaluate().isNotEmpty,
-            'Archive and outcome share the row':
-                outcomeY >= archiveRect.top && outcomeY <= archiveRect.bottom,
-          },
-          {
-            'Archive has an icon': true,
-            'Archive and outcome share the row': true,
-          },
+          tester.getRect(archive).right,
+          closeTo(inner.right, .5),
+          reason: 'Archive sits on the footer end edge',
+        );
+        expect(
+          descendantOf(archive, find.byType(Icon)).evaluate().isNotEmpty,
+          isTrue,
+          reason: 'Archive keeps its icon',
         );
       },
     );

@@ -43,6 +43,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/fact_sheet_feedback.dart';
 import '../../support/phone_surface.dart';
+import '../../support/popup_menu_geometry.dart';
 import '../../support/shared_row_widget.dart';
 import 'fact_origin_test_support.dart';
 import 'room_cubit_fakes.dart';
@@ -245,7 +246,7 @@ void _expectUnavailableRowOffersOnlyRemove() {
   expect(
     _inRow(
       _noLongerAvailable,
-      find.byWidgetPredicate((w) => w is PopupMenuButton),
+      overflowMenuButton,
     ),
     findsNothing,
     reason: 'an unavailable row has no menu',

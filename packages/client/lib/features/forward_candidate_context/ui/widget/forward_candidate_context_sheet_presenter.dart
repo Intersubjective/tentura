@@ -1,12 +1,10 @@
 import 'package:flutter/widgets.dart';
 
-import 'package:tentura/domain/capability/capability_tag.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/forward/domain/entity/forward_candidate.dart';
 import 'package:tentura/features/forward/domain/entity/forward_reach.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/date_format.dart';
-import 'package:tentura/ui/util/capability_tag_presenter.dart';
 import 'package:tentura/ui/util/profile_member_since.dart';
 import 'package:tentura/ui/util/profile_presence_line.dart';
 
@@ -88,23 +86,3 @@ Profile profileFromConnectionNode(CandidateConnectionNode node) => Profile(
   displayName: node.displayName ?? '',
   image: node.image,
 );
-
-String? forwardCandidateMatchesLine({
-  required L10n l10n,
-  required Iterable<String> requiredSlugs,
-  required Iterable<String> candidateSlugs,
-}) {
-  final required = {
-    for (final s in requiredSlugs)
-      if (s.trim().isNotEmpty) s.trim(),
-  };
-  if (required.isEmpty) return null;
-  final labels = <String>[];
-  for (final slug in candidateSlugs) {
-    if (!required.contains(slug.trim())) continue;
-    final tag = CapabilityTag.fromSlug(slug.trim());
-    labels.add(tag?.labelOf(l10n) ?? slug.trim());
-  }
-  if (labels.isEmpty) return null;
-  return l10n.forwardCandidateMatchesNamed(labels.join(', '));
-}

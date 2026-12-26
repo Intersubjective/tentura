@@ -7,7 +7,7 @@ import 'package:tentura/ui/l10n/l10n_ru.dart';
 
 // Issue #720 (#720a, option A): one noun for a Post along the whole flow.
 // The tab says «Posts», so the composer says «New post», the participants
-// sheet «IN THE POST», and leaving, deleting, the read-only hint and the
+// sheet «In the post», and leaving, deleting, the read-only hint and the
 // pinned «sent you» line speak of the post, never of a «chat».
 //
 // Run from packages/client: the ARB files are read by relative path.
@@ -34,9 +34,9 @@ void main() {
     expect(L10nRu().postsTabNewPost, 'Новый пост');
   });
 
-  test('the participants sheet says IN THE POST / В ПОСТЕ', () {
-    expect(L10nEn().postParticipantsInConversation(3), 'IN THE POST · 3');
-    expect(L10nRu().postParticipantsInConversation(3), 'В ПОСТЕ · 3');
+  test('the participants sheet says In the post / В посте', () {
+    expect(L10nEn().postParticipantsInConversation(3), 'In the post · 3');
+    expect(L10nRu().postParticipantsInConversation(3), 'В посте · 3');
   });
 
   test('Post copy names the post, not a chat, in every locale', () {

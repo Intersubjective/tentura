@@ -162,7 +162,7 @@ These flows keep a **single-pane / bottom-sheet** UX on compact and add a wider 
 
 | Flow | Compact | Regular / expanded |
 |------|---------|-------------------|
-| Forward recipient search | In place: the header turns into a search field that filters the recipient list (active tab only); back closes the search ([`forward_recipient_picker.dart`](../packages/client/lib/features/forward/ui/widget/forward_recipient_picker.dart), #453) | Same, in the content column; no overlay or detail pane (the old `forward_search_overlay.dart` is gone) |
+| Forward recipients | The search field and a «Tags» button that opens a checklist (`PeopleTagFilterMenu`); the send form is a sheet | The search field and the tags as chips (`ForwardTagCloud`); the send form is a side panel |
 | Connect | `showModalBottomSheet` | Centered `Dialog` ([`connect_bottom_sheet.dart`](../packages/client/lib/features/connect/ui/widget/connect_bottom_sheet.dart)) |
 | Beacon create images | Gallery on Info tab (`ImageTab` body in sheet on compact/regular, inline on expanded) | 2- / 3-column grid ([`image_tab.dart`](../packages/client/lib/features/beacon_create/ui/widget/image_tab.dart)); not a top-level TabBar tab |
 | Beacon definition media | Fixed-height band | Taller band + max-width centering ([`beacon_definition_body.dart`](../packages/client/lib/features/beacon_view/ui/widget/beacon_definition_body.dart)) |
@@ -234,20 +234,18 @@ On **Beacon view** (`features/beacon_view`), tabs are **Items**, **People**, **L
 
 ## Forward Beacon picker — type hierarchy
 
-On **Forward Beacon** (`features/forward` — `ForwardBeaconPage`, `ForwardRecipientRow`, `ForwardScopeLinks`, `ForwardBottomComposer`), keep a compact list hierarchy; do not compete with `titleMedium` on every row.
+On **Forward Beacon** (`features/forward` — `ForwardBeaconPage`, `ForwardRecipientRow`, `ForwardBottomComposer`, `ForwardSendForm`), keep a compact list hierarchy; do not compete with `titleMedium` on every row.
 
 | Element | Role |
 |--------|------|
 | Screen title (top bar) | `TenturaText.title` / `titleMedium` (18 / 700) — same as other modal-style titles |
 | Subtitle (beacon title · lifecycle) | `bodySmall` muted |
-| Context strip (author · context · dates) | `bodySmall` + `metadataAvatarSize` / token gaps from `context.tt` |
-| Scope tabs (best / unseen / involved) | `TenturaText.tabLabel` (14) for label; `bodySmall` or tabular `bodySmall` for `/count`; **ellipsis** when tight — **no `FittedBox` scale-down** |
 | Recipient display name | `titleSmall` (16 / 600), not `title` — use `SelfUserHighlight.nameStyle` with `TenturaText.titleSmall` as base |
-| Presence + involvement line | `bodySmall` for presence; `TenturaStatusText` + `TenturaTone` for forward-path status (plain text, not chips) |
-| Personalized note action (add/hide) | **Icon only** (`add_comment_outlined` / `expand_less`), **immediately left of** the row checkbox, with the same strings as **tooltip** when the row is selected |
+| Caption, one line at most | `ForwardRecipientCaptionText`: the status in its `TenturaTone`, then a muted `bodySmall` detail. Absent for a direct contact |
+| Notes, pre-approval, who will see | `ForwardSendForm`: a sheet on compact, a panel beside the list where two panes fit. Rows carry no note, except in the Post's «Whom to invite» step |
 | Per-recipient + shared note fields | Same tokenized `InputDecoration` (surface, border, `TenturaRadii.cardDense`, `TenturaText.body` for input) |
 | Primary Forward CTA | `TenturaText.command` / `OutlinedButton` with height ≥ `context.tt.buttonHeight` |
-| List row avatars + checkbox hit targets | Avatar size from `context.tt` (`avatarSize` = medium bucket); checkbox visual stays small but wrap in at least **44×44** logical px tap target |
+| Row layout | `ForwardRecipientRow` on `TenturaListRow`, 56 dp minimum. The avatar opens the person card, the rest selects; both targets are 48 dp. A control that does not apply is absent and takes no width |
 
 ## No global text scaler override
 
@@ -278,7 +276,7 @@ Badges, dots and counters default to **neutral** for collection sizes, new activ
 |---|---|---|---|
 | top-start | — | Object state (blocked, unavailable, deleted account, or Request status) if present, else trust disc | — |
 | top-end | Author star | Neutral unread dot | Forwarded on |
-| bottom-end | Presence dot | Forward-tree outcome marks | — |
+| bottom-end | Presence dot, or the chain status of a recipient on Forward | Forward-tree outcome marks | — |
 | bottom-start | — | +N count | +N count (anonymous-forwarder count wins over hidden-neighbour count) |
 | bottom-centre | — | — | Recipient marker label |
 
@@ -305,7 +303,7 @@ that grow with text scaling. Interactive controls keep a hit target of at least
 | Top bar | `appBarHeight` 56 compact, 64 regular and expanded. |
 | Avatars | `avatarSize` 40, `activityActorAvatarSize` 32, `metadataAvatarSize` 24, `avatarTinySize` 18 (20 expanded), `avatarBigSize` 104 compact and 120 wider. Stacks use a 2 px card-coloured ring and 6 px overlap. |
 | Media and category tiles | `thumbnailSize` 64, `categoryTileSize` 44. |
-| Requests media slot | `compactMediaSlotSize` 56: the leading slot of Requests list cards (`BeaconRequestPreviewIdentity` with `statusAsEyebrow`). A photo fills it, cropped; a category or neutral glyph sits centred at `categoryTileSize` 44. Text starts 12 px (`avatarTextGap`) after it, so every card kind shares one content edge; only the eyebrow and title share their height with the overflow menu. |
+| Requests media slot | `compactMediaSlotSize` 56: the leading slot of Requests list cards (`BeaconRequestPreviewIdentity` with `statusAsEyebrow`). A photo fills it, cropped; a category or neutral glyph sits centred at `categoryTileSize` 44. Text starts 12 px (`avatarTextGap`) after it, so every card kind shares one content edge. The overflow menu keeps a 48×48 dp target at the top end; the eyebrow clears it, the title’s second line may run underneath, and overdue or flag rows start on the title keyline. List-card footer actions (`TenturaTextAction`) sit on the card’s end edge. |
 | Icons and rows | `iconSize` 24, `controlIconSize` 20, `inlineMetaIconSize` 18, `listRowHeight` 72, `settingRowHeight` 56. |
 | Content and panes | `contentMaxWidth` 720 on regular and expanded, uncapped on compact. `discussionPaneWidth` 400 and `listPaneWidth` 360. Use available pane width to admit a split. |
 
@@ -332,11 +330,13 @@ Find the role you need, then use or extend the listed widget: a parameter, a slo
 | Request card in a list | `BeaconCardShell` + `BeaconCardHeaderRow` / `BeaconRequestPreviewIdentity` (ui) | The forward-to-person tile composes `BeaconCardShell` and `BeaconIdentityTile`. |
 | Navigation rows on one surface | `TenturaMenuGroup` + `TenturaMenuTile` (DS) | Settings, profile menus and create details. Replaces `CreateDetailsRow` and `_OrientNavRow`. |
 | Parent reference | `BeaconParentLinkRow` (ui) | `BeaconLineageParentLink` and `BeaconHierarchyParentLink` supply data/navigation; replaces hierarchy’s `_AvailableRow` and `_UnavailableRow`. |
-| Person / plain list row | `TenturaListRow` (DS) | Optional avatar, secondary text, trailing controls, and selection |
+| Person / plain list row | `TenturaListRow` (DS) | Optional avatar, secondary text, trailing controls, and selection. `ForwardRecipientRow` (forward) adapts it for recipients |
+| Narrow a list of people by tags | `PeopleTagFilterMenu` (people_tags) on compact, `ForwardTagCloud` (forward) on wider windows | Both draw the options of `PeopleTagFilterOptions`, which loads the viewer's own and automatic tags |
 | Closure person row and bookmark | `ClosurePersonRow`, `ClosureBookmarkToggle` (closure) | Replaces `_PersonRow` (closure helper) and `_MarkRow` (closure result); `ClosureMemberRow` also shares the bookmark toggle. |
 | Section header | `TenturaSectionHeader` (DS) | Optional count, subtitle, trailing action, and responsive gutter. Replaces `PlanDayHeader`, `LineageForwardSectionHeader` and the `_SectionHeader` copies in notification settings and shared Requests. |
 | Receipt feed day heading | `UpdatesFeedDayHeader` (Updates and Activity) | Localizes the calendar day and uses `TenturaSectionHeader` for layout and heading semantics. |
 | Count badge | `TenturaCountBadge` (DS) | |
+| Icon disc on an avatar | `TenturaAvatarBadge` (DS) | Decorative; the text beside the avatar says the same. `TenturaBadgeDisc` is the disc alone |
 | Inline notice | `TenturaNotice` (DS) | Plain, `.card`, `.inset` or `.bar`. `ClosedRequestBanner`, `RequestAccessReasonBanner` and `DeclinedOfferNotice` adapt it. Retired: `_UnreachableBanner`, `_AvailabilityPausedBanner`, `_Notice` (Post invite step), `_GroupErrorRow`, `_WithdrawalNotice`, `_ComposerUnsentNotice`, `_RealtimeOfflineBanner` and `_RealtimeBackOnlineBanner`. |
 | Room timeline system notice | `RoomSystemLine` (beacon threads) | Replaces `_CenteredSystemNotice`. `_CenteredLinkNotice`, `_CenteredTimelineBar` and `_FactSystemLine` keep their feature content/actions. |
 | Status line / lifecycle | `TenturaStatusText`, `TenturaStatusLine`, `TenturaStatusPill` (DS) | Use the status pill variant in detail headers. Profile retired `BeaconCardPill` and merged lifecycle into the Shared Requests meta line. |
@@ -352,16 +352,18 @@ Find the role you need, then use or extend the listed widget: a parameter, a slo
 | Empty / caught-up / error / first load | `TenturaEmptyState` (DS); `CaughtUpPanel`, `ScreenLoadErrorPanel`, `TenturaFirstLoadGate`, `FirstLoadStatusPanel` (ui) | `TenturaEmptyState` replaces `_PlanEmpty`, `_AcceptedEmptyState` and `PendingInvitesEmptyState`. Use `ScreenLoadErrorPanel` for classified screen load failures and retry. |
 | Progress | `TenturaCircularProgress` (DS); `TenturaTopBar.loadingBar`, `LinearPiActive` (ui) | Raw `CircularProgressIndicator` is linted |
 | Divider | `TenturaHairlineDivider`, `TenturaVerticalHairline` (DS) | |
-| Avatar | `TenturaAvatar` (DS); `SelfAwareAvatar`, `PresenceAvatar` (ui); `PrivatePersonAvatar` (phantoms) | Profiles go through `SelfAwareAvatar`; Field placeholder avatars use `PrivatePersonAvatar.phantom` (photo, emoji, then initials) |
+| Avatar | `TenturaAvatar` (DS); `SelfAwareAvatar`, `PresenceAvatar` (ui); `PrivatePersonAvatar` (phantoms) | Profiles go through `SelfAwareAvatar`; Field placeholder avatars use `PrivatePersonAvatar.phantom` (photo, emoji, then initials). `buildForwardPersonAvatar` (forward) picks between the two for a recipient and draws the dashed `ConstellationTemporaryOutline` around a person without an account |
 | Face pile | `TenturaAvatarStack` (DS); `OverlappingPeopleAvatars` (ui, presence and author markers); `BeaconInvolvedPeopleFacePile` (ui, author + helpers) | The stack replaces `CompactForwarderAvatars` and `_ReactorAvatarStrip`; the involved-people adapter replaces `_PreviewFacePile`. |
 | Request identity tile | `BeaconIdentityTile` (ui) on `TenturaIdentityTileFrame` (DS) | |
 | Images | `TenturaPhoto`, `TenturaPhotoCollage` (DS); `BeaconImage`, `BeaconImageGallery`, `BeaconGalleryViewer` (ui) | Use `TenturaPhoto` for fact thumbnails and the media adapters for Request loading and gallery navigation. |
-| Person tags / capabilities | `PersonTagChip`, `AutoTagChip`, `TagGlyph`, `TenturaCapabilityGlyph` (DS); `BeaconRequirementsBar` (ui) | |
+| Person tags / capabilities | `PersonTagChip`, `AutoTagChip`, `TagGlyph`, `TenturaCapabilityGlyph` (DS); `BeaconRequirementsBar` (ui) | `large` for a chip that is a control of the screen; `PersonTagChipAppearance.field` shows the tag's colour. Tag filters draw an option with `PeopleTagFilterChip`. |
 | Collapsible capability groups | `CapabilityGroupSection` (capability) | Replaces both `_GroupSection` copies (capability picker and routing mute). |
 | Buttons and actions | `TenturaTextAction`, `TenturaCommandButton` (DS); `CardTriageActionRow`, `TenturaInfoHintButton`, `OneNodeButton` (ui) | Inline text actions in rows and cards use `TenturaTextAction` (it aligns with body text); dialogs and sheet footers use the themed `TextButton` / `TenturaSheetActions` |
 | Menus that are not routes (`MenuAnchor`) | `TenturaMenuAnchor` (DS) | Never a bare `MenuAnchor`: browser and system Back must close the menu. Popup menus and sheets get this without extra code |
 | Row dismiss action | `TenturaDismissButton` (DS) | 48 dp target with a single spoken label and an optional focus node. Replaces `_DismissControl` (mini-card and tombstone) and `_ActivityDismissControl`. |
 | Unread activity marker | `TenturaUnreadDot` (DS) | Token-sized dot with an optional ring. Replaces `_ConstellationFieldListUnreadDot` and inline indicators. |
+| Last step before sending to several people | `ForwardSendForm` (forward) | Recipients with a note each, shared note, send button. Changes go to `ForwardCubit` at once, so it needs no `TenturaSheetDismissGuard` |
+| Links to pass on after sending | `showForwardHandoverLinks` (forward) | One row per person without an account: tap opens `ShareCodeDialog`, the button copies |
 | Bottom sheet / side sheet | `showTenturaAdaptiveSheet` + `TenturaSheetActions` footer, `TenturaSheetDismissGuard`, `TenturaSheetSnackBarHost`, `UnfocusSheetBody` | Not `showModalBottomSheet` |
 | Sheet header | `TenturaSheetHeader` (DS) | Accessible title, optional subtitle and leading widget, and a close action |
 | Sheet body | `TenturaSheetBody` (DS) | Keyboard inset, scrolling content, and footer placement |
@@ -369,7 +371,7 @@ Find the role you need, then use or extend the listed widget: a parameter, a slo
 | Confirmation | `TenturaConfirmDialog.show` (DS) | Replaces `BeaconCloseConfirmDialog`, `BeaconPublishDialog`, `ContextRemoveDialog`, `InvitationRemoveDialog`, `MyProfileDeleteDialog` and `FriendRemoveDialog`. `BeaconDeleteDialog` keeps only its blocked explanation. |
 | Search input | `TenturaSearchField` (DS) | Replaces `CapabilitySearchField` and `UpdatesFeedSearchField`. Includes Clear and filters on committed text; Field map/list keep their search geometry (D4). |
 | Text prompt | `TenturaTextPromptDialog.show<T>` (DS) | Owns validation, asynchronous actions and inline errors. Replaces the `RenameContactDialog`, `ContextAddDialog`, `InvitationAddresseeDialog` and `_InboxNoteDialog` widget classes; callers own the action. |
-| Popup / overflow menu | `showAnchoredPopupMenu` / `showPointerPopupMenu` (ui) and `TenturaMenuItemLabel` (DS) | Anchor to a control or pointer location. The label replaces `_MenuRow` and `_beaconOverflowMenuRow`; use its error tone for destructive actions. |
+| Popup / overflow menu | `showAnchoredPopupMenu` / `showPointerPopupMenu` (ui) and `TenturaMenuItemLabel` (DS) | Compact width opens the same entries in a bottom sheet (`TenturaSheetHeader` / `TenturaSheetBody`); wider layouts keep an anchored popup. Long-press on touch uses the sheet at compact width; mouse secondary tap keeps the pointer popup. Prefer `IconButton` + these helpers over raw `PopupMenuButton` on phones. |
 | Layouts | `TenturaContentColumn` (DS scope), `TenturaListDetailLayout`, `TenturaSupportingPaneLayout` (DS); `AccordionExpansionGroup` / `AccordionExpansionTile` (ui) | |
 | Chat surface | `BasicChatBody`, `BeaconRoomComposer` (ui) | Request Discussion and Post Replies share them |
 | Relative time, show more, highlight | `RelativeTimestampTicker`, `ShowMoreText`, `FocusFlashHighlight` (ui); `TenturaChangeHighlight` (DS) | |

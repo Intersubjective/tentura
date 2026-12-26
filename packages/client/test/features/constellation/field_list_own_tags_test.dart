@@ -117,7 +117,7 @@ void main() {
             'untagged placeholder rows while filtered': untaggedWhileFiltered,
             'rendered tag section count': _countIn(
               header,
-              'QA1367',
+              _neighbours.name,
               '1',
             ).evaluate().length,
             'tagged row between its header and the next section': _isBetween(
@@ -195,7 +195,7 @@ void main() {
           expect(_placeholder(_anna), findsOneWidget);
           expect(
             (
-              count: _countIn(header, 'QA1367', '2').evaluate().length,
+              count: _countIn(header, _neighbours.name, '2').evaluate().length,
               accountInSection: _isBetween(tester, _accountRow, header, next),
               placeholderInSection: _isBetween(
                 tester,
@@ -230,9 +230,7 @@ void main() {
         expect(header, findsOneWidget);
         expect(anna, findsOneWidget);
         expect(boris, findsOneWidget);
-        final label = lookupL10n(
-          _ru,
-        ).constellationListWithoutOwnTags.toUpperCase();
+        final label = lookupL10n(_ru).constellationListWithoutOwnTags;
         expect(
           (
             count: _countIn(header, label, '2').evaluate().length,
@@ -271,8 +269,8 @@ void main() {
           expect(anna, findsNWidgets(2));
           final first = _section(_neighbours.id);
           final second = _section(_garden.id);
-          expect(_countIn(first, 'QA1367', '1'), findsOneWidget);
-          expect(_countIn(second, 'САД', '1'), findsOneWidget);
+          expect(_countIn(first, _neighbours.name, '1'), findsOneWidget);
+          expect(_countIn(second, _garden.name, '1'), findsOneWidget);
           expect(_isBetween(tester, anna.at(0), first, second), isTrue);
           expect(
             _isBetween(tester, anna.at(1), second, _section('none')),
@@ -351,7 +349,7 @@ void main() {
       () async {
         await _group(tester);
         expect(
-          _countIn(_section(_neighbours.id), 'QA1367', '1'),
+          _countIn(_section(_neighbours.id), _neighbours.name, '1'),
           findsOneWidget,
         );
         expect(_section(_unused.id), findsNothing);

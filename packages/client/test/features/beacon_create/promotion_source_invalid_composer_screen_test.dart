@@ -46,6 +46,7 @@ import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
+import '../forward/support/forward_send_form_driver.dart';
 import 'child_request_send_widget_support.dart';
 import 'fake_beacon_ports.dart';
 import 'post_bud_fakes.dart';
@@ -195,32 +196,33 @@ Future<void> _pumpApp(
   addTearDown(() => tester.binding.setSurfaceSize(null));
   final router = _Router();
   await tester.pumpWidget(
-    MaterialApp(
-      locale: Locale(locale),
-      localizationsDelegates: L10n.localizationsDelegates,
-      supportedLocales: L10n.supportedLocales,
-      theme: TenturaTheme.light(),
-      home: UiEffectHandler(
-        effects: effects,
-        child: MediaQuery(
-          data: MediaQueryData(size: surface),
-          child: TenturaResponsiveScope(
-            child: RouterScope(
-              controller: router,
-              stateHash: 0,
-              inheritableObserversBuilder: () => const [],
-              child: StackRouterScope(
+    // Above the navigator, as in the app: the send form reads it too.
+    BlocProvider<ProfileCubit>.value(
+      value: GetIt.I<ProfileCubit>(),
+      child: MaterialApp(
+        locale: Locale(locale),
+        localizationsDelegates: L10n.localizationsDelegates,
+        supportedLocales: L10n.supportedLocales,
+        theme: TenturaTheme.light(),
+        home: UiEffectHandler(
+          effects: effects,
+          child: MediaQuery(
+            data: MediaQueryData(size: surface),
+            child: TenturaResponsiveScope(
+              child: RouterScope(
                 controller: router,
                 stateHash: 0,
-                child: MultiBlocProvider(
-                  providers: [
-                    BlocProvider.value(value: contextCubit),
-                    BlocProvider<ProfileCubit>.value(
-                      value: GetIt.I<ProfileCubit>(),
-                    ),
-                    BlocProvider<BeaconCreateCubit>.value(value: cubit),
-                  ],
-                  child: screen,
+                inheritableObserversBuilder: () => const [],
+                child: StackRouterScope(
+                  controller: router,
+                  stateHash: 0,
+                  child: MultiBlocProvider(
+                    providers: [
+                      BlocProvider.value(value: contextCubit),
+                      BlocProvider<BeaconCreateCubit>.value(value: cubit),
+                    ],
+                    child: screen,
+                  ),
                 ),
               ),
             ),
@@ -465,6 +467,8 @@ void main() {
                   isNotNull,
                 );
                 await tester.tap(send);
+                await _settle(tester);
+                await tester.tap(forwardFormSendButton);
                 await _settle(tester);
                 expect(
                   sent.where(

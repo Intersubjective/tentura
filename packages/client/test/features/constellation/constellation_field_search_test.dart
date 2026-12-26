@@ -1118,9 +1118,10 @@ void main() {
 
       await _searchInOpenOverlay(tester, 'move');
 
-      expect(find.text('PEOPLE'), findsOneWidget);
-      expect(find.text('REQUESTS'), findsOneWidget);
-      expect(find.text('POSTS'), findsOneWidget);
+      final l10n = lookupL10n(const Locale('en'));
+      expect(find.text(l10n.constellationFieldSearchPeople), findsOneWidget);
+      expect(find.text(l10n.constellationFieldSearchRequests), findsOneWidget);
+      expect(find.text(l10n.constellationFieldSearchPosts), findsOneWidget);
       expect(find.text('Alex'), findsOneWidget);
       expect(find.text('Moving help'), findsOneWidget);
       expect(find.text('Ladder?'), findsOneWidget);

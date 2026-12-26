@@ -3,27 +3,23 @@ import 'package:flutter/material.dart';
 
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
-import 'package:tentura/domain/capability/capability_tag.dart';
 import 'package:tentura/domain/contacts/contact_name_overlay.dart';
 import 'package:tentura/domain/util/availability_presets.dart';
 import 'package:tentura/features/people_tags/ui/widget/person_menu.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
-import 'package:tentura/ui/util/capability_tag_presenter.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
-import 'package:tentura/ui/util/date_format.dart';
 import 'package:tentura/ui/test_ids.dart';
-import 'package:tentura/ui/widget/self_aware_profile_avatar.dart';
 import 'package:tentura/ui/widget/self_user_highlight.dart';
-import 'package:tentura/ui/widget/show_more_text.dart';
 
 import '../../domain/entity/candidate_involvement.dart';
 import '../../domain/entity/forward_candidate.dart';
-import '../../domain/entity/lineage_suggestion_group.dart';
 import '../model/forward_recipient_row_host.dart';
+import 'forward_person_avatar.dart';
 import 'forward_recipient_personal_note_slot.dart';
-import 'forward_recipient_picker_hover_card.dart';
-import 'lineage_forward_section.dart';
 
+/// One recipient: avatar, name, at most one caption line, checkbox. The avatar
+/// opens the person card, the rest of the row selects. A control that does not
+/// apply is absent and takes no width.
 class ForwardRecipientRow extends StatelessWidget {
   const ForwardRecipientRow({
     required this.candidate,
@@ -31,36 +27,23 @@ class ForwardRecipientRow extends StatelessWidget {
     required this.isSelected,
     required this.onToggle,
     this.onOpenDetails,
-    this.showsPersonalNoteSlot = false,
     this.personalNotePreview,
     this.isPersonalNoteExpanded = false,
     this.onOpenPersonalNote,
-    this.reasonSlugs = const [],
-    this.onEditReasons,
-    this.onEditForward,
-    this.onCancelForward,
-    this.tierEvidenceLabel,
-    this.tierEvidenceTone,
-    this.showPresenceLine = true,
-    this.requiredCapabilitySlugs = const {},
     this.todayUtc,
     this.isPost = false,
-    this.viewerIsAuthor = false,
     this.peopleTagsEnabled = kPeopleTagsEnabled,
-    this.connectionContextQuery = '',
     super.key,
   });
+
+  static const double minHeight = 56;
 
   /// Offers the person menu ("Add to tag…") on other people's rows; off with
   /// the feature gate.
   final bool peopleTagsEnabled;
 
-  /// The forwarded beacon is a Post: relation lines say «post» (#501).
+  /// The forwarded beacon is a Post: its author is the Post's author (#501).
   final bool isPost;
-
-  /// The viewer wrote this Request: a dismissed row says how they can still
-  /// ask that person (#730).
-  final bool viewerIsAuthor;
 
   final ForwardCandidate candidate;
   final ForwardRecipientRowHost host;
@@ -68,766 +51,197 @@ class ForwardRecipientRow extends StatelessWidget {
   final VoidCallback? onToggle;
   final VoidCallback? onOpenDetails;
 
-  /// Reserves the «+ Note» / preview slot on every row when true.
-  final bool showsPersonalNoteSlot;
   final String? personalNotePreview;
   final bool isPersonalNoteExpanded;
+
+  /// Opens this recipient's note; null where the row takes no note.
   final VoidCallback? onOpenPersonalNote;
-
-  /// Capability reason slugs currently selected for this recipient.
-  final List<String> reasonSlugs;
-
-  /// Called when the user taps the Why? button; opens reason picker.
-  final VoidCallback? onEditReasons;
-
-  /// Called when the user wants to edit an existing forward (note / reasons).
-  final VoidCallback? onEditForward;
-
-  /// Called when the user wants to cancel an existing forward.
-  final VoidCallback? onCancelForward;
-
-  /// When set, replaces the involvement / presence status line (band evidence).
-  final String? tierEvidenceLabel;
-
-  /// Tone for [tierEvidenceLabel]; defaults to info.
-  final TenturaTone? tierEvidenceTone;
-
-  /// When false, hides presence and default relation line (band exploration rows).
-  final bool showPresenceLine;
-
-  /// Beacon [`Beacon.needs`] slugs; chips that match are emphasized.
-  final Set<String> requiredCapabilitySlugs;
 
   /// UTC calendar date for availability; defaults to [availabilityTodayUtc].
   final DateTime? todayUtc;
-
-  /// Beacon routing context for connection-path hover preview (#440 mn5y.5).
-  final String connectionContextQuery;
 
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
     final l10n = L10n.of(context)!;
-    final theme = Theme.of(context);
-    final effectiveTodayUtc = todayUtc ?? availabilityTodayUtc();
-    final canSelectNew = candidate.canForwardToOn(effectiveTodayUtc);
-    final checkboxEnabled = forwardRecipientCheckboxEnabled(
-      candidate: candidate,
-      todayUtc: effectiveTodayUtc,
-      isSelected: isSelected,
-    );
-    final line2 = computeForwardRecipientLine2(
+    final today = todayUtc ?? availabilityTodayUtc();
+    final canSelectNew = candidate.canForwardToOn(today);
+    final selectable =
+        onToggle != null &&
+        forwardRecipientCheckboxEnabled(
+          candidate: candidate,
+          todayUtc: today,
+          isSelected: isSelected,
+        );
+    final caption = forwardRecipientCaption(
       candidate: candidate,
       host: host,
-      todayUtc: effectiveTodayUtc,
+      todayUtc: today,
       l10n: l10n,
-      locale: Localizations.localeOf(context),
-      tierEvidenceLabel: tierEvidenceLabel,
-      tierEvidenceTone: tierEvidenceTone,
-      showPresenceLine: showPresenceLine,
       isPost: isPost,
-      viewerIsAuthor: viewerIsAuthor,
     );
-    final nameBaseStyle = TenturaText.titleSmall(
-      canSelectNew ? tt.text : tt.textMuted,
-    );
+    final profile = profileWithContactOverlay(candidate.profile);
     final hasPersonMenu =
         peopleTagsEnabled &&
+        !candidate.isPlaceholder &&
         !SelfUserHighlight.profileIsSelf(
           candidate.profile,
           context.read<ProfileCubit>().state.profile.id,
         );
-    final requiredSet = {
-      for (final slug in requiredCapabilitySlugs)
-        if (slug.trim().isNotEmpty) slug.trim(),
-    };
-    final capabilityHints =
-        showPresenceLine && candidate.topCapabilities.isNotEmpty
-        ? Wrap(
-            spacing: tt.iconTextGap,
-            runSpacing: tt.tightGap,
-            children: [
-              for (final rawSlug in candidate.topCapabilities)
-                if (CapabilityTag.fromSlug(rawSlug.trim()) case final tag?)
-                  _capabilityHint(
-                    context,
-                    l10n,
-                    tag,
-                    matchesNeed: requiredSet.contains(tag.slug),
-                  ),
-            ],
-          )
-        : null;
-    final lineageBadge = candidate.lineageGroup == null
-        ? null
-        : TenturaToneChip(
-            label: l10n.beaconLineageForwardBadge,
-            tone: TenturaTone.info,
-            icon: Icons.history,
-            outlined: true,
-          );
+    // Large text wraps instead of hiding words behind an ellipsis.
+    final largeText = MediaQuery.textScalerOf(context).scale(1) > 1.3;
+    final muted =
+        !canSelectNew && candidate.involvement == CandidateInvolvement.unseen;
 
-    Widget? editForwardButton;
-    Widget? cancelForwardButton;
-    if (candidate.involvement == CandidateInvolvement.forwardedByMe &&
-        onEditForward != null) {
-      editForwardButton = IconButton(
-        padding: EdgeInsets.zero,
-        constraints: const BoxConstraints(
-          minWidth: 44,
-          minHeight: 44,
-        ),
-        tooltip: l10n.forwardEditAction,
-        icon: Icon(
-          Icons.edit_outlined,
-          size: tt.iconSize,
-          color: tt.textMuted,
-        ),
-        onPressed: onEditForward,
-      );
-    }
-    if (candidate.involvement == CandidateInvolvement.forwardedByMe &&
-        onCancelForward != null) {
-      cancelForwardButton = IconButton(
-        padding: EdgeInsets.zero,
-        constraints: const BoxConstraints(
-          minWidth: 44,
-          minHeight: 44,
-        ),
-        tooltip: l10n.forwardCancelAction,
-        style: IconButton.styleFrom(
-          foregroundColor: tt.warn,
-        ),
-        icon: Icon(
-          Icons.cancel_outlined,
-          size: tt.iconSize,
-        ),
-        onPressed: onCancelForward,
-      );
-    }
-    final hasForwardManageActions =
-        editForwardButton != null || cancelForwardButton != null;
-    final displayName = profileWithContactOverlay(candidate.profile).shownName;
-    final personalNoteSlot = ForwardRecipientPersonalNoteSlot(
-      recipientName: displayName,
-      isSelected: isSelected && canSelectNew,
-      isExpanded: isPersonalNoteExpanded,
-      notePreview: personalNotePreview,
-      onOpenNote: onOpenPersonalNote,
-    );
-
-    Widget forwardManageActionsRow() {
-      return Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ?editForwardButton,
-          if (editForwardButton != null && cancelForwardButton != null)
-            SizedBox(width: tt.iconTextGap),
-          ?cancelForwardButton,
-        ],
-      );
-    }
-
-    final stackForwardManageActions =
-        hasForwardManageActions && context.windowClass == WindowClass.compact;
-
-    if (host == ForwardRecipientRowHost.pickerStandard) {
-      return _buildPickerStandardRow(
-        context: context,
-        tt: tt,
-        l10n: l10n,
-        theme: theme,
-        line2: line2,
-        canSelectNew: canSelectNew,
-        checkboxEnabled: checkboxEnabled,
-        nameBaseStyle: nameBaseStyle,
-        hasPersonMenu: hasPersonMenu,
-        requiredSet: requiredSet,
-        capabilityHints: capabilityHints,
-        lineageBadge: lineageBadge,
-        displayName: displayName,
-        editForwardButton: editForwardButton,
-        cancelForwardButton: cancelForwardButton,
-        hasForwardManageActions: hasForwardManageActions,
-        stackForwardManageActions: stackForwardManageActions,
-        personalNoteSlot: personalNoteSlot,
-        forwardManageActionsRow: forwardManageActionsRow,
-      );
-    }
-
-    return RepaintBoundary(
-      child: Semantics(
-        identifier: TestIds.forwardRecipient(candidate.id),
-        child: Padding(
-          padding: EdgeInsets.symmetric(
-            vertical: tt.rowGap / 2,
-            horizontal: tt.screenHPadding,
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: PersonMenuGestures(
-                  enabled: hasPersonMenu,
-                  personId: candidate.id,
-                  child: Semantics(
-                    button: onOpenDetails != null,
-                    child: InkWell(
-                      key: TestIds.key(
-                        TestIds.forwardRecipient(candidate.id),
-                      ),
-                      onTap: onOpenDetails,
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          SelfAwareAvatar.medium(profile: candidate.profile),
-                          SizedBox(width: tt.avatarTextGap),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                BlocBuilder<ProfileCubit, ProfileState>(
-                                  buildWhen: (p, c) =>
-                                      p.profile.id != c.profile.id,
-                                  builder: (context, state) {
-                                    final displayProfile =
-                                        profileWithContactOverlay(
-                                          candidate.profile,
-                                        );
-                                    return Text(
-                                      SelfUserHighlight.displayName(
-                                        l10n,
-                                        displayProfile,
-                                        state.profile.id,
-                                      ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: SelfUserHighlight.nameStyle(
-                                        theme,
-                                        nameBaseStyle,
-                                        SelfUserHighlight.profileIsSelf(
-                                          candidate.profile,
-                                          state.profile.id,
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                ),
-                                SizedBox(height: tt.tightGap),
-                                if (!line2.suppressed)
-                                  _Line2Content(
-                                    line2: line2,
-                                    candidate: candidate,
-                                    l10n: l10n,
-                                    tt: tt,
-                                    theme: theme,
-                                  ),
-                                if (stackForwardManageActions) ...[
-                                  SizedBox(height: tt.tightGap),
-                                  forwardManageActionsRow(),
-                                ],
-                                if (capabilityHints != null) ...[
-                                  SizedBox(height: tt.tightGap),
-                                  capabilityHints,
-                                ],
-                                if (lineageBadge != null) ...[
-                                  SizedBox(height: tt.tightGap * 2),
-                                  lineageBadge,
-                                  TenturaStatusText(
-                                    lineageReasonLabel(
-                                      l10n,
-                                      candidate.lineageReasonCode ?? '',
-                                      arg: candidate.lineageReasonArg,
-                                    ),
-                                    tone:
-                                        candidate.lineageGroup ==
-                                            LineageSuggestionGroup.involved
-                                        ? TenturaTone.good
-                                        : TenturaTone.info,
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              SizedBox(width: tt.rowGap),
-              if (!stackForwardManageActions && hasForwardManageActions) ...[
-                ?editForwardButton,
-                if (editForwardButton != null && cancelForwardButton != null)
-                  SizedBox(width: tt.iconTextGap),
-                ?cancelForwardButton,
-                SizedBox(width: tt.iconTextGap),
-              ],
-              if (onEditReasons != null) ...[
-                if (isSelected && canSelectNew)
-                  IconButton(
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(
-                      minWidth: 44,
-                      minHeight: 44,
-                    ),
-                    tooltip: l10n.forwardReasonPrompt,
-                    icon: Icon(
-                      Icons.label_outline,
-                      size: tt.iconSize,
-                      color: reasonSlugs.isNotEmpty ? tt.info : tt.textMuted,
-                    ),
-                    onPressed: onEditReasons,
-                  )
-                else
-                  const SizedBox(
-                    width: ForwardRecipientPersonalNoteSlot.slotWidth,
-                    height: ForwardRecipientPersonalNoteSlot.slotWidth,
-                  ),
-                SizedBox(width: tt.iconTextGap),
-              ],
-              if (showsPersonalNoteSlot) ...[
-                if (ForwardRecipientPersonalNoteSlot.showsPreview(
-                  isSelected: isSelected && canSelectNew,
-                  isExpanded: isPersonalNoteExpanded,
-                  notePreview: personalNotePreview,
-                ))
-                  Flexible(child: personalNoteSlot)
-                else
-                  personalNoteSlot,
-                SizedBox(width: tt.iconTextGap),
-              ],
-              if (hasPersonMenu) ...[
-                PersonMenuButton(personId: candidate.id),
-                SizedBox(width: tt.iconTextGap),
-              ],
-              _ForwardRowCheckbox(
-                key: TestIds.key(
-                  TestIds.forwardRecipientCheckbox(candidate.id),
-                ),
-                identifier: TestIds.forwardRecipientCheckbox(candidate.id),
-                name: profileWithContactOverlay(candidate.profile).shownName,
-                isSelected: isSelected,
-                enabled: checkboxEnabled,
-                onTap: onToggle,
-              ),
-            ],
-          ),
+    final name = BlocBuilder<ProfileCubit, ProfileState>(
+      buildWhen: (p, c) => p.profile.id != c.profile.id,
+      builder: (context, state) => Text(
+        SelfUserHighlight.displayName(l10n, profile, state.profile.id),
+        maxLines: largeText ? null : 2,
+        overflow: largeText ? null : TextOverflow.ellipsis,
+        style: SelfUserHighlight.nameStyle(
+          Theme.of(context),
+          TenturaText.titleSmall(muted ? tt.textMuted : tt.text),
+          SelfUserHighlight.profileIsSelf(candidate.profile, state.profile.id),
         ),
       ),
     );
-  }
 
-  Widget _buildPickerStandardRow({
-    required BuildContext context,
-    required TenturaTokens tt,
-    required L10n l10n,
-    required ThemeData theme,
-    required ForwardRecipientLine2 line2,
-    required bool canSelectNew,
-    required bool checkboxEnabled,
-    required TextStyle nameBaseStyle,
-    required bool hasPersonMenu,
-    required Set<String> requiredSet,
-    required Widget? capabilityHints,
-    required Widget? lineageBadge,
-    required String displayName,
-    required Widget? editForwardButton,
-    required Widget? cancelForwardButton,
-    required bool hasForwardManageActions,
-    required bool stackForwardManageActions,
-    required ForwardRecipientPersonalNoteSlot personalNoteSlot,
-    required Widget Function() forwardManageActionsRow,
-  }) {
-    final compactPhone = context.windowClass == WindowClass.compact;
-    final leadingCheckbox = compactPhone;
-    Widget nameLine(ProfileState profileState) {
-      final displayProfile = profileWithContactOverlay(candidate.profile);
-      return Text(
-        SelfUserHighlight.displayName(
-          l10n,
-          displayProfile,
-          profileState.profile.id,
-        ),
-        maxLines: compactPhone ? 2 : 1,
-        overflow: TextOverflow.ellipsis,
-        style: SelfUserHighlight.nameStyle(
-          theme,
-          nameBaseStyle,
-          SelfUserHighlight.profileIsSelf(
-            candidate.profile,
-            profileState.profile.id,
-          ),
-        ),
-      );
-    }
+    final showsNote =
+        onOpenPersonalNote != null &&
+        isSelected &&
+        canSelectNew &&
+        !isPersonalNoteExpanded;
 
-    Widget metaColumn() {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          BlocBuilder<ProfileCubit, ProfileState>(
-            buildWhen: (p, c) => p.profile.id != c.profile.id,
-            builder: (context, state) {
-              return ForwardRecipientPickerNameHover(
-                candidate: candidate,
-                line2: line2,
-                requiredCapabilitySlugs: requiredSet,
-                connectionContextQuery: connectionContextQuery,
-                nameChild: nameLine(state),
-              );
-            },
-          ),
-          SizedBox(height: tt.tightGap),
-          if (!line2.suppressed)
-            _Line2Content(
-              line2: line2,
-              candidate: candidate,
-              l10n: l10n,
-              tt: tt,
-              theme: theme,
-            ),
-          if (stackForwardManageActions) ...[
-            SizedBox(height: tt.tightGap),
-            forwardManageActionsRow(),
-          ],
-          if (capabilityHints != null) ...[
-            SizedBox(height: tt.tightGap),
-            capabilityHints,
-          ],
-          if (lineageBadge != null) ...[
-            SizedBox(height: tt.tightGap * 2),
-            lineageBadge,
-            TenturaStatusText(
-              lineageReasonLabel(
-                l10n,
-                candidate.lineageReasonCode ?? '',
-                arg: candidate.lineageReasonArg,
-              ),
-              tone: candidate.lineageGroup == LineageSuggestionGroup.involved
-                  ? TenturaTone.good
-                  : TenturaTone.info,
-            ),
-          ],
-        ],
-      );
-    }
-
-    Widget? detailsButton;
-    if (onOpenDetails != null) {
-      final compact = context.windowClass == WindowClass.compact;
-      final detailTap = kMinInteractiveDimension;
-      detailsButton = IconButton(
-        key: TestIds.key(TestIds.forwardRecipientDetails(candidate.id)),
-        padding: EdgeInsets.zero,
-        visualDensity: compact ? VisualDensity.compact : VisualDensity.standard,
-        constraints: BoxConstraints(
-          minWidth: detailTap,
-          minHeight: detailTap,
-        ),
-        tooltip: l10n.forwardPickerCandidateDetailsTooltip,
-        onPressed: onOpenDetails,
-        icon: Icon(Icons.info_outline, size: tt.iconSize, color: tt.textMuted),
-      );
-    }
-
-    final rowInkWell = Listener(
-      // The person menu handles the secondary tap on pointer-up. Do not
-      // open details first on pointer-down when the menu owns this gesture.
-      onPointerDown: hasPersonMenu
+    Widget row = TenturaListRow(
+      key: TestIds.key(TestIds.forwardRecipient(candidate.id)),
+      minHeight: minHeight,
+      verticalPadding: tt.tightGap,
+      selected: isSelected,
+      onTap: selectable ? onToggle : null,
+      leading: _avatar(context, l10n, profile.shownName),
+      title: name,
+      subtitle: caption == null
           ? null
-          : (event) {
+          : ForwardRecipientCaptionText(caption, wrap: largeText),
+      trailing: !selectable
+          ? null
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (showsNote)
+                  Flexible(
+                    child: ForwardRecipientPersonalNoteSlot(
+                      recipientName: profile.shownName,
+                      notePreview: personalNotePreview,
+                      onOpenNote: onOpenPersonalNote!,
+                    ),
+                  ),
+                _ForwardRowCheckbox(
+                  key: TestIds.key(
+                    TestIds.forwardRecipientCheckbox(candidate.id),
+                  ),
+                  identifier: TestIds.forwardRecipientCheckbox(candidate.id),
+                  name: profile.shownName,
+                  isSelected: isSelected,
+                  onTap: onToggle!,
+                ),
+              ],
+            ),
+    );
+
+    // The person menu owns the secondary tap; without it a secondary click
+    // opens the card.
+    row = hasPersonMenu
+        ? PersonMenuGestures(
+            enabled: true,
+            personId: candidate.id,
+            child: row,
+          )
+        : Listener(
+            onPointerDown: (event) {
               if (event.buttons == kSecondaryMouseButton) {
                 onOpenDetails?.call();
               }
             },
-      child: InkWell(
-        key: TestIds.key(TestIds.forwardRecipient(candidate.id)),
-        onTap: checkboxEnabled ? onToggle : null,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final face = SelfAwareAvatar.medium(profile: candidate.profile);
-            final avatar = onOpenDetails == null
-                ? face
-                : SizedBox(
-                    width: kMinInteractiveDimension,
-                    height: kMinInteractiveDimension,
-                    child: InkWell(
-                      onTap: onOpenDetails,
-                      customBorder: const CircleBorder(),
-                      child: Center(child: face),
-                    ),
-                  );
-            final metadata = metaColumn();
-            if (constraints.maxWidth < tt.avatarSize * 2 + tt.avatarTextGap) {
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: tt.tightGap,
-                children: [avatar, metadata],
-              );
-            }
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                avatar,
-                SizedBox(width: tt.avatarTextGap),
-                Expanded(child: metadata),
-              ],
-            );
-          },
-        ),
-      ),
-    );
+            child: row,
+          );
 
     return RepaintBoundary(
       child: Semantics(
         identifier: TestIds.forwardRecipient(candidate.id),
-        child: Padding(
-          padding: EdgeInsets.symmetric(
-            vertical: tt.rowGap / 2,
-            horizontal: tt.screenHPadding,
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (leadingCheckbox) ...[
-                _ForwardRowCheckbox(
-                  key: TestIds.key(
-                    TestIds.forwardRecipientCheckbox(candidate.id),
-                  ),
-                  identifier: TestIds.forwardRecipientCheckbox(candidate.id),
-                  name: displayName,
-                  isSelected: isSelected,
-                  enabled: checkboxEnabled,
-                  onTap: onToggle,
-                ),
-                SizedBox(width: tt.tightGap),
-              ],
-              Expanded(
-                child: PersonMenuGestures(
-                  enabled: hasPersonMenu,
-                  personId: candidate.id,
-                  child: rowInkWell,
-                ),
-              ),
-              SizedBox(width: tt.rowGap),
-              if (!stackForwardManageActions && hasForwardManageActions) ...[
-                ?editForwardButton,
-                if (editForwardButton != null && cancelForwardButton != null)
-                  SizedBox(width: tt.iconTextGap),
-                ?cancelForwardButton,
-                SizedBox(width: tt.iconTextGap),
-              ],
-              if (onEditReasons != null) ...[
-                if (isSelected && canSelectNew)
-                  IconButton(
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(
-                      minWidth: 44,
-                      minHeight: 44,
-                    ),
-                    tooltip: l10n.forwardReasonPrompt,
-                    icon: Icon(
-                      Icons.label_outline,
-                      size: tt.iconSize,
-                      color: reasonSlugs.isNotEmpty ? tt.info : tt.textMuted,
-                    ),
-                    onPressed: onEditReasons,
-                  )
-                else
-                  const SizedBox(
-                    width: ForwardRecipientPersonalNoteSlot.slotWidth,
-                    height: ForwardRecipientPersonalNoteSlot.slotWidth,
-                  ),
-                SizedBox(width: tt.iconTextGap),
-              ],
-              if (showsPersonalNoteSlot) ...[
-                if (ForwardRecipientPersonalNoteSlot.showsPreview(
-                  isSelected: isSelected && canSelectNew,
-                  isExpanded: isPersonalNoteExpanded,
-                  notePreview: personalNotePreview,
-                ))
-                  Flexible(child: personalNoteSlot)
-                else
-                  personalNoteSlot,
-                SizedBox(width: tt.iconTextGap),
-              ],
-              if (hasPersonMenu && !leadingCheckbox) ...[
-                PersonMenuButton(personId: candidate.id),
-                SizedBox(width: tt.iconTextGap),
-              ],
-              if (!leadingCheckbox) ...[
-                ?detailsButton,
-                if (detailsButton != null) SizedBox(width: tt.iconTextGap),
-              ],
-              if (!leadingCheckbox)
-                _ForwardRowCheckbox(
-                  key: TestIds.key(
-                    TestIds.forwardRecipientCheckbox(candidate.id),
-                  ),
-                  identifier: TestIds.forwardRecipientCheckbox(candidate.id),
-                  name: displayName,
-                  isSelected: isSelected,
-                  enabled: checkboxEnabled,
-                  onTap: onToggle,
-                ),
-            ],
-          ),
+        child: row,
+      ),
+    );
+  }
+
+  Widget _avatar(BuildContext context, L10n l10n, String name) {
+    var face = buildForwardPersonAvatar(context, candidate);
+    if (forwardRecipientBadge(candidate) case final badge?) {
+      face = TenturaAvatarBadge(
+        icon: badge.icon,
+        color: tenturaToneColor(context.tt, badge.tone),
+        child: face,
+      );
+    }
+    final open = onOpenDetails;
+    if (open == null) return face;
+    final details = l10n.forwardPickerCandidateDetailsTooltip;
+    return Semantics(
+      container: true,
+      button: true,
+      label: name.isEmpty ? details : '$name: $details',
+      excludeSemantics: true,
+      onTap: open,
+      child: SizedBox.square(
+        dimension: kMinInteractiveDimension,
+        child: InkWell(
+          key: TestIds.key(TestIds.forwardRecipientDetails(candidate.id)),
+          onTap: open,
+          customBorder: const CircleBorder(),
+          child: Center(child: face),
         ),
       ),
     );
   }
 }
 
-class _Line2Content extends StatelessWidget {
-  const _Line2Content({
-    required this.line2,
-    required this.candidate,
-    required this.l10n,
-    required this.tt,
-    required this.theme,
+/// A [ForwardRecipientCaption] as text: the status in its tone, the rest
+/// muted. [TenturaStatusText] paints one tone, so it cannot show both.
+class ForwardRecipientCaptionText extends StatelessWidget {
+  const ForwardRecipientCaptionText(
+    this.caption, {
+    this.wrap = false,
+    super.key,
   });
 
-  final ForwardRecipientLine2 line2;
-  final ForwardCandidate candidate;
-  final L10n l10n;
-  final TenturaTokens tt;
-  final ThemeData theme;
+  final ForwardRecipientCaption caption;
+
+  /// Shows every line instead of cutting the text at one.
+  final bool wrap;
 
   @override
   Widget build(BuildContext context) {
-    if (line2.tierEvidenceLabel != null) {
-      return TenturaStatusText(
-        line2.tierEvidenceLabel!,
-        tone: line2.tierEvidenceTone ?? TenturaTone.info,
-      );
-    }
-
-    return Wrap(
-      spacing: tt.iconTextGap,
-      runSpacing: tt.tightGap,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        if (line2.presenceOrAvailabilityLine != null)
-          if (line2.presenceOrAvailabilityUsesStatusText)
-            // #267: «Not taking new requests until …» keeps its date on a
-            // phone; the line wraps instead of ellipsizing.
-            TenturaStatusText(
-              line2.presenceOrAvailabilityLine!,
-              tone: line2.presenceOrAvailabilityTone ?? TenturaTone.neutral,
-              maxLines: null,
-              // An ellipsis with no maxLines still cuts at line one.
-              overflow: TextOverflow.clip,
-            )
-          else
-            Text(
-              line2.presenceOrAvailabilityLine!,
-              style: TenturaText.bodySmall(tt.textMuted),
+    final tt = context.tt;
+    final status = caption.status;
+    final detail = caption.detail;
+    return Text.rich(
+      TextSpan(
+        style: TenturaText.bodySmall(tt.textMuted),
+        children: [
+          if (status != null)
+            TextSpan(
+              text: status,
+              style: TenturaText.status(tenturaToneColor(tt, caption.tone)),
             ),
-        if (line2.relationLabel != null)
-          if (line2.forwardedByMeWithNote)
-            ShowMoreText(
-              line2.relationLabel!,
-              style: TenturaText.status(
-                tenturaToneColor(tt, line2.relationTone ?? TenturaTone.neutral),
-              ),
-              colorClickableText: theme.colorScheme.primary,
-              trimLines: 1,
-              trimCollapsedText: l10n.forwardMyNoteViewMore,
-              trimExpandedText: l10n.forwardMyNoteShowLess,
-            )
-          else ...[
-            TenturaStatusText(
-              line2.relationLabel!,
-              tone: line2.relationTone ?? TenturaTone.neutral,
-              maxLines: null,
-              overflow: TextOverflow.clip,
-            ),
-            if (line2.reachViaAvatars.isNotEmpty) ...[
-              TenturaAvatarStack(
-                profiles: line2.reachViaAvatars,
-                max: 2,
-                size: tt.iconSize * 1.35,
-                overlap: tt.tightGap,
-              ),
-            ],
-          ],
-        if (candidate.involvement == CandidateInvolvement.forwardedByMe)
-          _ForwardReadReceipt(
-            readAt: candidate.recipientReadAt,
-            l10n: l10n,
-            tt: tt,
-          ),
-      ],
+          if (detail != null)
+            TextSpan(text: status == null ? detail : ' · $detail'),
+        ],
+      ),
+      maxLines: wrap ? null : 1,
+      overflow: wrap ? null : TextOverflow.ellipsis,
     );
   }
-}
-
-class _ForwardReadReceipt extends StatelessWidget {
-  const _ForwardReadReceipt({
-    required this.readAt,
-    required this.l10n,
-    required this.tt,
-  });
-
-  final DateTime? readAt;
-  final L10n l10n;
-  final TenturaTokens tt;
-
-  @override
-  Widget build(BuildContext context) {
-    final primary = Theme.of(context).colorScheme.primary;
-    final readAt = this.readAt;
-    final icon = Icon(
-      readAt != null ? Icons.done_all : Icons.done,
-      size: tt.iconSize * 0.65,
-      color: readAt != null ? primary : tt.textMuted,
-    );
-    if (readAt == null) {
-      return Tooltip(
-        message: l10n.forwardStatusNotYetSeen,
-        child: icon,
-      );
-    }
-    final locale = Localizations.localeOf(context);
-    final formatted = formatDateWithYearAndTime(
-      readAt,
-      locale: locale.toString(),
-    );
-    return Tooltip(
-      message: l10n.forwardStatusSeenAt(formatted),
-      child: icon,
-    );
-  }
-}
-
-Widget _capabilityHint(
-  BuildContext context,
-  L10n l10n,
-  CapabilityTag tag, {
-  required bool matchesNeed,
-}) {
-  final label = tag.labelOf(l10n);
-  if (!matchesNeed) {
-    return TenturaToneChip.plain(
-      label: label,
-      icon: tag.icon,
-      color: context.capabilityColors.swatchFor(tag.group).onContainer,
-      semanticsLabel: label,
-    );
-  }
-  final matchLabel = l10n.forwardRecipientCapabilityMatchesNeed;
-  return Tooltip(
-    message: matchLabel,
-    excludeFromSemantics: true,
-    child: TenturaToneChip(
-      label: '★ $label',
-      tone: TenturaTone.good,
-      icon: tag.icon,
-      outlined: true,
-      semanticsLabel: '$matchLabel: $label',
-    ),
-  );
 }
 
 class _ForwardRowCheckbox extends StatelessWidget {
@@ -835,7 +249,6 @@ class _ForwardRowCheckbox extends StatelessWidget {
     required this.identifier,
     required this.name,
     required this.isSelected,
-    required this.enabled,
     required this.onTap,
     super.key,
   });
@@ -845,17 +258,11 @@ class _ForwardRowCheckbox extends StatelessWidget {
   /// The candidate's name: every row's checkbox used to read just "Select".
   final String name;
   final bool isSelected;
-  final bool enabled;
-  final VoidCallback? onTap;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
-    // The hairline border colour (~1.3:1) left rows looking unselectable;
-    // an empty box uses the Material 3 unselected-control weight.
-    final borderColor = enabled
-        ? (isSelected ? tt.info : tt.textMuted)
-        : tt.border;
     final l10n = L10n.of(context)!;
     // Named after the person, as a checkbox: "Vadim, checkbox, checked".
     // The action word (Select / Remove) rides `onTapHint`, which only
@@ -866,13 +273,14 @@ class _ForwardRowCheckbox extends StatelessWidget {
         ? l10n.forwardCandidateRemove
         : l10n.forwardCandidateSelect;
     return Semantics(
+      container: true,
       identifier: identifier,
       label: name.isNotEmpty ? name : actionWord,
       checked: isSelected,
-      enabled: enabled,
+      enabled: true,
       onTapHint: actionWord,
       child: InkWell(
-        onTap: enabled ? onTap : null,
+        onTap: onTap,
         customBorder: const CircleBorder(),
         child: SizedBox.square(
           dimension: kMinInteractiveDimension,
@@ -881,14 +289,17 @@ class _ForwardRowCheckbox extends StatelessWidget {
               width: 20,
               height: 20,
               decoration: BoxDecoration(
-                color: isSelected && enabled ? tt.info : Colors.transparent,
+                color: isSelected ? tt.info : Colors.transparent,
                 borderRadius: BorderRadius.circular(TenturaRadii.accentBar),
+                // The hairline border colour (~1.3:1) left rows looking
+                // unselectable; an empty box uses the Material 3
+                // unselected-control weight.
                 border: Border.all(
-                  color: borderColor,
-                  width: isSelected && enabled ? 1 : 2,
+                  color: isSelected ? tt.info : tt.textMuted,
+                  width: isSelected ? 1 : 2,
                 ),
               ),
-              child: isSelected && enabled
+              child: isSelected
                   ? Icon(Icons.check, size: 14, color: tt.surface)
                   : null,
             ),

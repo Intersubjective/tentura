@@ -9,7 +9,6 @@ import 'package:tentura/features/forward/domain/entity/candidate_involvement.dar
 import 'package:tentura/features/forward/domain/entity/forward_candidate.dart';
 import 'package:tentura/features/forward/ui/bloc/forward_cubit.dart';
 import 'package:tentura/features/forward/ui/widget/forward_recipient_picker.dart';
-import 'package:tentura/features/forward/ui/widget/forward_scope_links.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
@@ -39,7 +38,6 @@ ForwardCubit _cubit({required List<ForwardCandidate> candidates}) {
       beaconId: 'draft-1',
       beacon: Beacon.empty.copyWith(id: 'draft-1', title: 'Draft'),
       candidates: candidates,
-      activeFilter: ForwardFilter.unseen,
       candidatesLoad: const ForwardCandidatesReady(),
     ),
   );
@@ -101,22 +99,18 @@ void main() {
       final selectAll = find.byKey(
         const Key('ForwardRecipientPicker.newSelectAll'),
       );
-      final scopeTabs = find.byType(ForwardScopeLinks);
+      final search = find.byType(TenturaSearchField);
       expect(selectAll, findsOneWidget);
-      expect(scopeTabs, findsOneWidget);
-
-      final selectAllBottom = tester.getBottomLeft(selectAll).dy;
-      final tabsBottom = tester.getBottomLeft(scopeTabs).dy;
+      expect(search, findsOneWidget);
       expect(
-        selectAllBottom,
-        lessThan(tabsBottom),
-        reason: '«Выбрать все» must sit wholly above the pinned scope tabs',
+        tester.getTopLeft(selectAll).dy,
+        greaterThanOrEqualTo(tester.getBottomLeft(search).dy),
+        reason: '«Выбрать все» must sit wholly below the pinned search field',
       );
 
       await tester.tap(selectAll);
       await tester.pumpAndSettle();
 
-      expect(cubit.state.activeFilter, ForwardFilter.unseen);
       expect(cubit.state.selectedIds, {'n1', 'n2', 'n3', 'n4'});
       expect(
         find.byKey(TestIds.key(TestIds.forwardRecipientCheckbox('n1'))),
@@ -126,7 +120,7 @@ void main() {
   );
 
   testWidgets(
-    '375×667 RU embedded: first New row is visible below the scope tabs',
+    '375×667 RU embedded: first New row is visible below the search field',
     (tester) async {
       final cubit = _cubit(
         candidates: [
@@ -162,13 +156,13 @@ void main() {
       await tester.pumpAndSettle();
 
       final rowName = find.text('Александр Константинопольский длинное имя');
-      final tabsBottom = tester
-          .getBottomLeft(find.byType(ForwardScopeLinks))
+      final searchBottom = tester
+          .getBottomLeft(find.byType(TenturaSearchField))
           .dy;
       final rowTop = tester.getTopLeft(rowName).dy;
       final viewportBottom = tester.getBottomLeft(find.byType(Scaffold)).dy;
 
-      expect(rowTop, greaterThan(tabsBottom));
+      expect(rowTop, greaterThan(searchBottom));
       expect(rowTop, lessThan(viewportBottom));
       expect(
         find.text('Взаимное доверие за последнюю неделю'),

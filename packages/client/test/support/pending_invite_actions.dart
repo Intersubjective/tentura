@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 
 import 'confirm_flow.dart';
+import 'popup_menu_geometry.dart';
 
 Finder pendingInviteRow(Finder title) => find
     .ancestor(
@@ -15,7 +16,7 @@ Finder pendingInviteRow(Finder title) => find
 
 Finder inviteRowMenu(Finder row) => find.descendant(
   of: row,
-  matching: find.byWidgetPredicate((widget) => widget is PopupMenuButton),
+  matching: overflowMenuButton,
 );
 
 Future<void> chooseInviteMenuAction(

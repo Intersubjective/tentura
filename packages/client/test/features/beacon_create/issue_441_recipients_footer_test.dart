@@ -47,9 +47,8 @@ import '../../ui/effect/fake_ui_effect_port.dart';
 // showed the greyed words «Select recipients» with no outline, which read as
 // a section label instead of a button.
 //
-// The fix this file pins: a `TenturaHairlineDivider` between the list's
-// viewport and the send button (the same hairline the create screen's own
-// bottom bar starts with), the list never running under the footer, and the
+// The fix this file pins: a hairline between the list's viewport and the send
+// button (the top border of the footer), the list never running under the footer, and the
 // disabled send button keeping a visible outline and its label «Send to 0»
 // (ru «Отправить (0)»). Since #720 Forward and new-Post keep their count
 // label too, with a helper line beside the button
@@ -346,18 +345,6 @@ void main() {
       await _settle(tester);
       expect(cubit.state.selectedIds, contains('u1'));
       recordCompositing('selected');
-      await tester.tap(
-        find.descendant(
-          of: entries,
-          matching: find.byIcon(Icons.add_comment_outlined),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(
-        find.descendant(of: entries, matching: find.byType(TextField)),
-        findsOneWidget,
-      );
-      recordCompositing('note open');
       expect(tester.takeException(), isNull);
       expect(violations, isEmpty);
     },
@@ -430,23 +417,23 @@ void main() {
       final position = tester.state<ScrollableState>(scrollable).position;
       expect(position.maxScrollExtent, greaterThan(0));
 
-      // An edge between the list and the footer: a hairline outside the
-      // scrolling list, below its viewport and above the send button.
-      final inList = find
-          .descendant(
-            of: scrollView,
-            matching: find.byType(TenturaHairlineDivider),
-          )
-          .evaluate()
-          .toSet();
+      // An edge between the list and the footer: a painted top border below
+      // the list's viewport and above the send button.
       final edges = find
-          .descendant(of: picker, matching: find.byType(TenturaHairlineDivider))
+          .ancestor(of: _sendButton, matching: find.byType(DecoratedBox))
           .evaluate()
-          .where((e) => !inList.contains(e))
+          .where((e) {
+            final decoration = (e.widget as DecoratedBox).decoration;
+            if (decoration is! BoxDecoration) return false;
+            final border = decoration.border;
+            if (border is! Border) return false;
+            return border.top.style == BorderStyle.solid &&
+                border.top.width > 0 &&
+                border.top.color.a > 0;
+          })
           .map(_rectOf)
           .where(
-            (r) =>
-                r.top >= viewport.bottom - 0.5 && r.bottom <= buttonTop + 0.5,
+            (r) => r.top >= viewport.bottom - 0.5 && r.top <= buttonTop + 0.5,
           );
       expect(
         edges,

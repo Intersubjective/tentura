@@ -24,6 +24,5 @@ class UpdatesFeedDayHeader extends StatelessWidget {
       locale: Localizations.localeOf(context),
     ),
     inset: inset,
-    uppercase: false,
   );
 }

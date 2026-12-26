@@ -22,6 +22,7 @@ import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/burst_coalescer_test_timing.dart';
+import '../../support/popup_menu_geometry.dart';
 import 'my_work_test_support.dart';
 
 const _viewerId = 'helper-1';
@@ -161,9 +162,8 @@ void main() {
       expect(find.text(archiveLabel), findsNothing);
       await tester.tap(find.byType(BeaconOverflowMenu));
       await tester.pumpAndSettle();
-      final archive = find.widgetWithText(PopupMenuItem<String>, archiveLabel);
-      expect(archive, findsOneWidget);
-      await tester.tap(archive);
+      expect(overflowMenuShowsLabel(tester, archiveLabel), isTrue);
+      await tapOverflowMenuLabel(tester, archiveLabel);
       await tester.pumpAndSettle();
 
       // Only the archive call went out, for this request.

@@ -232,7 +232,6 @@ void main() {
         [for (final id in _invitableInServerOrder) _nameOf(id)],
       );
       expect(state.lineageSuggestions, isEmpty);
-      expect(state.band, isEmpty);
     });
 
     test(

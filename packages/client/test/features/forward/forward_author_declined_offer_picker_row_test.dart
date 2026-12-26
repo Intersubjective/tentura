@@ -3,9 +3,8 @@
 // in English and Russian, with the candidate built from a real
 // `beaconInvolvement` response (Ferry link chain, only HTTP faked).
 //
-// The test font draws every glyph as a 13 px square, about twice as wide as
-// the app font; what the test shows honestly is that the whole text is laid
-// out on a 375 px row, nothing ellipsized.
+// The row has one caption line, so the bundled app font is loaded: with real
+// glyph widths the whole text must fit a 375 px row, nothing ellipsized.
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -23,6 +22,7 @@ import 'package:tentura/features/forward/ui/widget/forward_recipient_row.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../support/typography_expectations.dart';
 import 'support/forward_wire_involvement.dart';
 
 class _MockProfileCubit extends Mock implements ProfileCubit {
@@ -101,6 +101,7 @@ void _expectWhole(WidgetTester tester, String text) {
 
 void main() {
   setUpAll(() async {
+    await loadBundledBodyFont();
     await initializeDateFormatting('en');
     await initializeDateFormatting('ru');
   });
@@ -149,7 +150,7 @@ void main() {
         const locale = Locale('ru');
         final candidate = await _candidateFromWire(tester);
         final l10n = lookupL10n(locale);
-        final copy = forwardRecipientRelationLabel(l10n, candidate);
+        final copy = forwardRecipientChainStatus(l10n, candidate)!.status!;
         expect(copy, isNot(l10n.forwardWithdrawn));
         expect(copy, isNot('Offer declined'), reason: 'untranslated');
 

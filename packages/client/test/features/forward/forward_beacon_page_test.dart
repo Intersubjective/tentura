@@ -4,22 +4,23 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
 
+import 'package:tentura/design_system/components/tentura_search_field.dart';
 import 'package:tentura/design_system/tentura_theme.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/invitation_entity.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/forward/data/repository/forward_repository.dart';
+import 'package:tentura/features/forward/domain/entity/candidate_involvement.dart';
 import 'package:tentura/features/forward/domain/entity/forward_candidate.dart';
 import 'package:tentura/features/forward/ui/bloc/forward_cubit.dart';
 import 'package:tentura/features/forward/ui/screen/forward_beacon_screen.dart';
-import 'package:tentura/features/forward/ui/widget/compact_beacon_context_strip.dart';
 import 'package:tentura/features/forward/ui/widget/forward_recipient_picker.dart';
 import 'package:tentura/features/forward/ui/widget/forward_recipient_picker_entry.dart';
+import 'package:tentura/features/forward/ui/widget/forward_send_form.dart';
 import 'package:tentura/features/invitation/data/repository/invitation_repository.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
-import 'package:tentura/ui/util/ui_utils.dart' as dates;
 import 'package:tentura/ui/test_ids.dart';
 
 import '../../support/remote_wire_harness.dart';
@@ -27,6 +28,7 @@ import '../../support/test_forward_case.dart';
 import '../../support/test_realtime_sync.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import 'support/forward_preapproval_test_support.dart';
+import 'support/forward_send_form_driver.dart';
 
 class _MockProfileCubit extends Mock implements ProfileCubit {
   @override
@@ -180,34 +182,28 @@ void main() {
   group('Request share pre-approval', () {
     testWidgets('only the author sees the option in English', (tester) async {
       final label = find.text(preapprovalLabelEn);
-      await pumpPreapprovalForwardScreen(tester, viewer: preapprovalViewer);
-      expect(find.byType(ForwardBeaconScreen), findsOneWidget);
-      expect(find.text('Ира'), findsOneWidget);
-      expect(label, findsNothing);
-      // Recipient selectors are still available but are not the batch option.
-      final recipientSelectors = preapprovalRecipients
-          .map(TestIds.forwardRecipientCheckbox)
-          .toSet();
-      final batchCheckbox = find.descendant(
-        of: find.byType(ForwardBeaconScreen),
+      final checkbox = find.descendant(
+        of: find.byType(ForwardSendForm),
         matching: find.byWidgetPredicate(
-          (widget) =>
-              widget is Checkbox ||
-              widget is CheckboxListTile ||
-              (widget is Semantics &&
-                  widget.properties.checked != null &&
-                  !recipientSelectors.contains(widget.properties.identifier)),
+          (widget) => widget is Checkbox || widget is CheckboxListTile,
         ),
       );
-      expect(batchCheckbox, findsNothing);
+      await pumpPreapprovalForwardScreen(tester, viewer: preapprovalViewer);
+      await openPreapprovalForm(tester);
+      expect(label, findsNothing);
+      expect(checkbox, findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
 
       await pumpPreapprovalForwardScreen(tester);
+      expect(label, findsNothing, reason: 'the option is in the send form');
+      await openPreapprovalForm(tester);
       expect(label, findsOneWidget);
-      expect(batchCheckbox, findsWidgets);
+      expect(checkbox, findsWidgets);
     });
 
     testWidgets('the author sees the formal Russian label', (tester) async {
       await pumpPreapprovalForwardScreen(tester, locale: const Locale('ru'));
+      await openPreapprovalForm(tester);
       expect(find.text(preapprovalLabelRu), findsOneWidget);
     });
 
@@ -234,12 +230,13 @@ void main() {
                 accountId: preapprovalAuthor.id,
               ),
             );
+            await openPreapprovalForm(tester);
             final label = find.text(preapprovalLabelEn);
             final initial = preapprovalCheckboxValue(tester, label);
             if (checked) {
               await checkPreapprovalOption(tester, label);
             }
-            await sendPreapprovalBatch(tester);
+            await sendFromForwardForm(tester);
             final shares = sent.where(
               (r) => r.operationName == 'ForwardBeacon',
             );
@@ -263,40 +260,6 @@ void main() {
       );
     }
   });
-
-  for (final language in ['en', 'ru']) {
-    testWidgets(
-      'forward context date copy shows both endpoints without a year ($language)',
-      (tester) async {
-        _registerInvitationRepository();
-        _registerUiEffectPort();
-        final cubit = _forwardCubitWithBeacon();
-        addTearDown(cubit.close);
-        final start = DateTime(2025, 12, 31, 23, 59);
-        final end = DateTime(2026);
-        cubit.emit(
-          cubit.state.copyWith(
-            beacon: cubit.state.beacon!.copyWith(
-              startAt: start.toUtc(),
-              endAt: end.toUtc(),
-            ),
-          ),
-        );
-        await _pumpForwardPage(tester, cubit: cubit, locale: Locale(language));
-        final firstDay = dates.formatShortDate(start.toUtc(), locale: language);
-        final lastDay = dates.formatShortDate(end.toUtc(), locale: language);
-        expect(
-          find.descendant(
-            of: find.byType(CompactBeaconContextStrip),
-            matching: find.textContaining(
-              '$firstDay—$lastDay',
-            ),
-          ),
-          findsOneWidget,
-        );
-      },
-    );
-  }
 
   testWidgets(
     'shared recipient entries on the forward screen avoid per-row compositing',
@@ -362,99 +325,91 @@ void main() {
       await tester.pumpAndSettle();
       expect(cubit.state.selectedIds, contains('u1'));
       recordCompositing('selected');
-      await tester.tap(
-        find.descendant(
-          of: entries,
-          matching: find.byIcon(Icons.add_comment_outlined),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(
-        find.descendant(of: entries, matching: find.byType(TextField)),
-        findsOneWidget,
-      );
-      recordCompositing('note open');
       expect(tester.takeException(), isNull);
       expect(violations, isEmpty);
     },
   );
-  testWidgets('compact forward page has no chip filters; shows scope row', (
-    tester,
-  ) async {
-    _registerInvitationRepository();
-    _registerUiEffectPort();
+  testWidgets(
+    'compact forward page shows one search field and no chip filters',
+    (
+      tester,
+    ) async {
+      _registerInvitationRepository();
+      _registerUiEffectPort();
 
-    final cubit = ForwardCubit(
-      beaconId: 'b1',
-      debugSkipInitialLoad: true,
-      effects: FakeUiEffectPort(),
-    );
-    addTearDown(cubit.close);
-
-    final beacon = Beacon.empty.copyWith(
-      id: 'aaaaaaaa-bbbb-cccc-dddd-1234567890ab',
-      title: 'Test beacon',
-      context: 'General',
-      startAt: DateTime.utc(2025, 5, 12),
-      endAt: DateTime.utc(2025, 5, 19),
-    );
-
-    final candidates = [
-      const ForwardCandidate(
-        profile: Profile(
-          id: 'u1',
-          displayName: 'Clara',
-          rScore: 1,
-          score: 70,
-        ),
-      ),
-      const ForwardCandidate(
-        profile: Profile(
-          id: 'u2',
-          displayName: 'Zed',
-          rScore: 1,
-          score: 20,
-        ),
-      ),
-    ];
-
-    cubit.emit(
-      ForwardState(
+      final cubit = ForwardCubit(
         beaconId: 'b1',
-        beacon: beacon,
-        candidates: candidates,
-        candidatesLoad: const ForwardCandidatesReady(),
-      ),
-    );
+        debugSkipInitialLoad: true,
+        effects: FakeUiEffectPort(),
+      );
+      addTearDown(cubit.close);
 
-    await tester.pumpWidget(
-      MaterialApp(
-        locale: const Locale('en'),
-        localizationsDelegates: L10n.localizationsDelegates,
-        supportedLocales: L10n.supportedLocales,
-        theme: TenturaTheme.light(),
-        home: MediaQuery(
-          data: const MediaQueryData(size: Size(360, 780)),
-          child: MultiBlocProvider(
-            providers: [
-              BlocProvider<ForwardCubit>.value(value: cubit),
-              BlocProvider<ProfileCubit>.value(value: _MockProfileCubit()),
-            ],
-            child: const ForwardBeaconPage(beaconId: 'b1'),
+      final beacon = Beacon.empty.copyWith(
+        id: 'aaaaaaaa-bbbb-cccc-dddd-1234567890ab',
+        title: 'Test beacon',
+        context: 'General',
+        startAt: DateTime.utc(2025, 5, 12),
+        endAt: DateTime.utc(2025, 5, 19),
+      );
+
+      final candidates = [
+        const ForwardCandidate(
+          profile: Profile(
+            id: 'u1',
+            displayName: 'Clara',
+            rScore: 1,
+            score: 70,
           ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+        const ForwardCandidate(
+          profile: Profile(
+            id: 'u2',
+            displayName: 'Zed',
+            rScore: 1,
+            score: 20,
+          ),
+        ),
+      ];
 
-    expect(find.byType(FilterChip), findsNothing);
-    expect(find.text('BEST NEXT'), findsNothing);
-    expect(find.textContaining('Not yet seen'), findsOneWidget);
-    expect(find.textContaining('Already involved'), findsOneWidget);
-    expect(find.byType(CompactBeaconContextStrip), findsOneWidget);
-  });
+      cubit.emit(
+        ForwardState(
+          beaconId: 'b1',
+          beacon: beacon,
+          candidates: candidates,
+          candidatesLoad: const ForwardCandidatesReady(),
+        ),
+      );
 
-  testWidgets('search icon turns the header into an in-place search field', (
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: L10n.localizationsDelegates,
+          supportedLocales: L10n.supportedLocales,
+          theme: TenturaTheme.light(),
+          home: MediaQuery(
+            data: const MediaQueryData(size: Size(360, 780)),
+            child: MultiBlocProvider(
+              providers: [
+                BlocProvider<ForwardCubit>.value(value: cubit),
+                BlocProvider<ProfileCubit>.value(value: _MockProfileCubit()),
+              ],
+              child: const ForwardBeaconPage(beaconId: 'b1'),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(FilterChip), findsNothing);
+      expect(find.text('BEST NEXT'), findsNothing);
+      expect(find.byType(TenturaSearchField), findsOneWidget);
+      expect(find.text('Test beacon'), findsOneWidget);
+      expect(find.text('Clara'), findsOneWidget);
+      expect(find.text('Zed'), findsOneWidget);
+    },
+  );
+
+  testWidgets('the search field is on screen without opening it', (
     tester,
   ) async {
     _registerInvitationRepository();
@@ -476,7 +431,17 @@ void main() {
       ForwardState(
         beaconId: 'b1',
         beacon: beacon,
-        candidatesLoad: const ForwardCandidatesEmpty(),
+        candidates: const [
+          ForwardCandidate(
+            profile: Profile(
+              id: 'u1',
+              displayName: 'Clara',
+              rScore: 1,
+              score: 70,
+            ),
+          ),
+        ],
+        candidatesLoad: const ForwardCandidatesReady(),
       ),
     );
 
@@ -500,159 +465,18 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.byType(CompactBeaconContextStrip), findsOneWidget);
-
-    await tester.tap(find.byIcon(Icons.search));
-    await tester.pumpAndSettle();
-
-    expect(find.text('search recipients'), findsOneWidget);
+    expect(find.text('Name or skill'), findsOneWidget);
     expect(find.byType(TextField), findsOneWidget);
   });
 
-  testWidgets('reason chip selection persists after list scroll', (
-    tester,
-  ) async {
-    _registerInvitationRepository();
-    _registerUiEffectPort();
-
-    final cubit = ForwardCubit(
-      beaconId: 'b1',
-      debugSkipInitialLoad: true,
-      effects: FakeUiEffectPort(),
-    );
-    addTearDown(cubit.close);
-
-    final beacon = Beacon.empty.copyWith(id: 'b1', title: 'Test');
-
-    final candidates = List.generate(
-      8,
-      (i) => ForwardCandidate(
-        profile: Profile(
-          id: 'u$i',
-          displayName: 'User $i',
-          rScore: 1,
-          score: 50,
-        ),
-      ),
-    );
-
-    cubit.emit(
-      ForwardState(
-        beaconId: 'b1',
-        beacon: beacon,
-        candidates: candidates,
-        selectedIds: {'u0'},
-        recipientReasons: {
-          'u0': ['transport'],
-        },
-        candidatesLoad: const ForwardCandidatesReady(),
-      ),
-    );
-
-    await tester.pumpWidget(
-      MaterialApp(
-        locale: const Locale('en'),
-        localizationsDelegates: L10n.localizationsDelegates,
-        supportedLocales: L10n.supportedLocales,
-        theme: TenturaTheme.light(),
-        home: MediaQuery(
-          data: const MediaQueryData(size: Size(360, 600)),
-          child: MultiBlocProvider(
-            providers: [
-              BlocProvider<ForwardCubit>.value(value: cubit),
-              BlocProvider<ProfileCubit>.value(value: _MockProfileCubit()),
-            ],
-            child: const ForwardBeaconPage(beaconId: 'b1'),
-          ),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    // Label icon for u0 is visible and reasons are set (u0 is selected + has reasons).
-    expect(find.byIcon(Icons.label_outline), findsOneWidget);
-
-    // Scroll down past u0.
-    await tester.drag(find.byType(CustomScrollView), const Offset(0, -400));
-    await tester.pumpAndSettle();
-
-    // Scroll back up.
-    await tester.drag(find.byType(CustomScrollView), const Offset(0, 400));
-    await tester.pumpAndSettle();
-
-    // u0's label icon still present — cubit state preserved the reasons.
-    expect(find.byIcon(Icons.label_outline), findsOneWidget);
-    expect(cubit.state.recipientReasons['u0'], equals(['transport']));
-  });
-
-  testWidgets('collapsed composer has no proactive add-shared-note button', (
-    tester,
-  ) async {
-    _registerInvitationRepository();
-    _registerUiEffectPort();
-
-    final cubit = ForwardCubit(
-      beaconId: 'b1',
-      debugSkipInitialLoad: true,
-      effects: FakeUiEffectPort(),
-    );
-    addTearDown(cubit.close);
-
-    cubit.emit(
-      const ForwardState(candidatesLoad: ForwardCandidatesEmpty()),
-    );
-
-    await tester.pumpWidget(
-      MaterialApp(
-        locale: const Locale('en'),
-        localizationsDelegates: L10n.localizationsDelegates,
-        supportedLocales: L10n.supportedLocales,
-        theme: TenturaTheme.light(),
-        home: MultiBlocProvider(
-          providers: [
-            BlocProvider<ForwardCubit>.value(value: cubit),
-            BlocProvider<ProfileCubit>.value(value: _MockProfileCubit()),
-          ],
-          child: const ForwardBeaconPage(beaconId: 'b1'),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    // Removed: the reminder sheet shown on Forward-press already nudges
-    // the user to add a shared note, so there's no proactive affordance.
-    expect(find.text('Add shared note'), findsNothing);
-  });
-
   testWidgets(
-    'invite-new-person bar shows on both scope tabs, above the tab content',
-    (tester) async {
-      _registerInvitationRepository();
-      _registerUiEffectPort();
-
-      final cubit = _forwardCubitWithBeacon();
-      addTearDown(cubit.close);
-
-      await _pumpForwardPage(tester, cubit: cubit);
-
-      expect(find.text('Invite new person'), findsOneWidget);
-
-      await tester.tap(find.textContaining('Already involved'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Invite new person'), findsOneWidget);
-    },
-  );
-
-  testWidgets(
-    'invite bar stays pinned while the rest of the top sections scroll away; '
-    'switching tabs resets the scroll back to the top',
+    'opening the chain scrolls back to the top, invite row first',
     (tester) async {
       _registerInvitationRepository();
       _registerUiEffectPort();
 
       final candidates = List.generate(
-        10,
+        30,
         (i) => ForwardCandidate(
           profile: Profile(
             id: 'u$i',
@@ -660,6 +484,7 @@ void main() {
             rScore: 1,
             score: 50,
           ),
+          involvement: CandidateInvolvement.forwarded,
         ),
       );
 
@@ -673,22 +498,29 @@ void main() {
         size: const Size(360, 600),
       );
 
-      expect(find.text('Invite new person'), findsOneWidget);
+      ScrollPosition position() => tester
+          .state<ScrollableState>(
+            find
+                .descendant(
+                  of: find.byType(CustomScrollView),
+                  matching: find.byType(Scrollable),
+                )
+                .first,
+          )
+          .position;
 
-      // A single drag on the outer scroll view carries recipient rows off
-      // while the invite bar — pinned like the scope tab bar below it —
-      // stays put, unlike the old fixed-header-plus-inner-list split.
+      expect(find.text('Invite new person').hitTestable(), findsOneWidget);
+
       await tester.drag(find.byType(CustomScrollView), const Offset(0, -600));
       await tester.pumpAndSettle();
+      expect(position().pixels, greaterThan(0));
+      expect(find.text('Invite new person').hitTestable(), findsNothing);
 
-      expect(find.text('Invite new person'), findsOneWidget);
-
-      // Switching tabs resets the scroll position back to 0; the invite
-      // bar is still reachable there too.
-      await tester.tap(find.textContaining('Already involved'));
+      cubit.showChain(show: true);
       await tester.pumpAndSettle();
 
-      expect(find.text('Invite new person'), findsOneWidget);
+      expect(position().pixels, 0);
+      expect(find.text('Invite new person').hitTestable(), findsOneWidget);
     },
   );
 
@@ -713,7 +545,7 @@ void main() {
   });
 
   testWidgets(
-    'invite bar keeps Invite new person and adds clear-selection once a recipient is picked',
+    'the invite row stays while recipients are picked and cleared',
     (
       tester,
     ) async {
@@ -725,19 +557,18 @@ void main() {
 
       await _pumpForwardPage(tester, cubit: cubit);
       expect(find.text('Invite new person'), findsOneWidget);
-      expect(find.byTooltip('Clear selection'), findsNothing);
 
       cubit.toggleSelection('u1');
       await tester.pumpAndSettle();
 
       expect(find.text('Invite new person'), findsOneWidget);
-      expect(find.byTooltip('Clear selection'), findsOneWidget);
 
-      await tester.tap(find.byTooltip('Clear selection'));
+      await tester.tap(
+        find.byKey(TestIds.key(TestIds.forwardClearSelection)),
+      );
       await tester.pumpAndSettle();
 
       expect(find.text('Invite new person'), findsOneWidget);
-      expect(find.byTooltip('Clear selection'), findsNothing);
       expect(cubit.state.selectedIds, isEmpty);
     },
   );

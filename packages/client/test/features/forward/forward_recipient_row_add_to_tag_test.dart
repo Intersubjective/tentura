@@ -1,6 +1,5 @@
-// A forward-picker recipient row offers "Add to tag…" through a visible
-// overflow button, a touch long press and a mouse secondary tap; the entry
-// opens the add-to-tag sheet of that row's person. The viewer's own row and
+// A forward-picker recipient row offers "Add to tag…" through a touch long
+// press and a mouse secondary tap; the entry opens the add-to-tag sheet of that row's person. The viewer's own row and
 // every row while the people-tags feature is off offer nothing, and the row's
 // existing tap (open details) and checkbox keep working.
 
@@ -93,7 +92,10 @@ void main() {
   }
 
   final peer = _candidate(_peerId, 'Peer Person');
-  final overflowButton = find.byIcon(Icons.more_vert);
+  const ways = [
+    PersonMenuOpenWay.touchLongPress,
+    PersonMenuOpenWay.mouseSecondaryTap,
+  ];
 
   group('Forward recipient row: add to tag', () {
     testWidgets('a plain tap on the name toggles selection, not details', (
@@ -120,19 +122,7 @@ void main() {
       expect(toggled, 0);
     });
 
-    testWidgets('the overflow button does not select the recipient', (
-      tester,
-    ) async {
-      await pumpRow(tester, candidate: peer, peopleTagsEnabled: true);
-
-      await tester.tap(overflowButton);
-      await tester.pumpAndSettle();
-
-      expect(toggled, 0);
-      expect(detailsOpened, 0);
-    });
-
-    for (final way in PersonMenuOpenWay.values) {
+    for (final way in ways) {
       testWidgets('"Add to tag…" opened by ${way.name} shows in the menu', (
         tester,
       ) async {
@@ -141,11 +131,12 @@ void main() {
 
         await way.open(
           tester,
-          overflow: overflowButton,
           target: find.text('Peer Person'),
         );
 
         expect(find.text('Add to tag…'), findsOneWidget);
+        expect(toggled, 0);
+        expect(detailsOpened, 0);
       });
 
       testWidgets(
@@ -156,7 +147,6 @@ void main() {
 
           await way.open(
             tester,
-            overflow: overflowButton,
             target: find.text('Peer Person'),
           );
           await tester.tap(find.text('Add to tag…'));
@@ -170,7 +160,7 @@ void main() {
       );
     }
 
-    testWidgets('the viewer row has no overflow button and no menu', (
+    testWidgets('the viewer row has no menu', (
       tester,
     ) async {
       await pumpRow(
@@ -179,7 +169,6 @@ void main() {
         peopleTagsEnabled: true,
       );
 
-      expect(overflowButton, findsNothing);
       await expectNoPersonMenuFromGestures(
         tester,
         target: find.text('You'),
@@ -189,7 +178,6 @@ void main() {
     testWidgets('is absent when the feature is switched off', (tester) async {
       await pumpRow(tester, candidate: peer, peopleTagsEnabled: false);
 
-      expect(overflowButton, findsNothing);
       await expectNoPersonMenuFromGestures(
         tester,
         target: find.text('Peer Person'),
@@ -201,7 +189,6 @@ void main() {
     ) async {
       await pumpRow(tester, candidate: peer, peopleTagsEnabled: false);
 
-      expect(overflowButton, findsNothing);
       await expectNoPersonMenuFromGestures(
         tester,
         target: find.text('Peer Person'),

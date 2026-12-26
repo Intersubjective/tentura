@@ -377,15 +377,12 @@ Widget _myWorkWhatsNewSection(
 /// Composes shell footer: obligations first, then the card's [actions].
 /// Returns null only when every section is absent (D-SC8).
 ///
-/// [actions] start at the title text edge when one stands alone and fits
-/// there, at the footer's leading edge when they follow a full-width section,
-/// are several or are too long (then they wrap over the full width), and at
-/// the end edge with [actionsAtEnd] (Forward).
+/// [actions] always sit on the card's end edge, including a lone «Open
+/// discussion», «Forward», and «Archive».
 Widget? _composeMyWorkFooter(
   BuildContext context, {
   required MyWorkCardViewModel vm,
   List<Widget> actions = const [],
-  bool actionsAtEnd = false,
   bool suppressReviewHelpOffersFallback = false,
   bool decisionsInPane = false,
   String? currentUserId,
@@ -460,26 +457,14 @@ Widget? _composeMyWorkFooter(
     return null;
   }
   final tt = context.tt;
-  // A lone action belongs to the title: it starts on the title text edge.
-  final onTitleEdge =
-      actions.length == 1 &&
-      !actionsAtEnd &&
-      !showObligations &&
-      acceptedEvent == null;
   final actionRow = actions.isEmpty
       ? null
       : Wrap(
-          alignment: actionsAtEnd ? WrapAlignment.end : WrapAlignment.start,
+          alignment: WrapAlignment.end,
           crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: onTitleEdge ? 0 : tt.rowGap,
-          runSpacing: onTitleEdge ? 0 : tt.tightGap,
-          children: [
-            // Holds the lone action on the title text edge; a label too long
-            // to fit there wraps under this empty run and takes the full
-            // width.
-            if (onTitleEdge) SizedBox(width: beaconRequestPreviewTextStart(tt)),
-            ...actions,
-          ],
+          spacing: tt.rowGap,
+          runSpacing: tt.tightGap,
+          children: actions,
         );
   // Sections one row gap apart, the action last.
   final sections = [
@@ -724,6 +709,19 @@ Future<void> _archiveMyWorkCard(BuildContext context, String beaconId) async {
   }
 }
 
+Widget? _myWorkArchiveAction(BuildContext context, MyWorkCardViewModel vm) {
+  if (!vm.showArchiveAffordance) return null;
+  final l10n = L10n.of(context)!;
+  final b = vm.beacon;
+  return TenturaTextAction(
+    label: vm.viewerArchived ? l10n.myWorkUnarchive : l10n.myWorkArchive,
+    icon: vm.viewerArchived ? null : const Icon(Icons.archive_outlined),
+    onPressed: () => vm.viewerArchived
+        ? unawaited(context.read<MyWorkCubit>().unarchiveBeacon(b.id))
+        : unawaited(_archiveMyWorkCard(context, b.id)),
+  );
+}
+
 Widget _myWorkFinishedHeader(
   BuildContext context, {
   required MyWorkCardViewModel vm,
@@ -753,33 +751,7 @@ Widget _myWorkFinishedHeader(
         ? Text(role, style: TenturaText.bodySmall(context.tt.textMuted))
         : null,
   );
-  if (!vm.showArchiveAffordance) return header;
-
-  final archive = TenturaTextAction(
-    label: vm.viewerArchived ? l10n.myWorkUnarchive : l10n.myWorkArchive,
-    icon: vm.viewerArchived ? null : const Icon(Icons.archive_outlined),
-    onPressed: () => vm.viewerArchived
-        ? unawaited(context.read<MyWorkCubit>().unarchiveBeacon(b.id))
-        : unawaited(_archiveMyWorkCard(context, b.id)),
-  );
-  return LayoutBuilder(
-    builder: (context, constraints) {
-      if (context.windowClass == WindowClass.compact) {
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            header,
-            Align(alignment: AlignmentDirectional.centerEnd, child: archive),
-          ],
-        );
-      }
-      return TenturaListRow(
-        title: header,
-        trailing: archive,
-        inset: TenturaListRowInset.none,
-      );
-    },
-  );
+  return header;
 }
 
 Future<void> _withdrawMyWorkOffer(BuildContext context, String beaconId) async {
@@ -1032,7 +1004,6 @@ class _AuthoredActiveCard extends StatelessWidget {
         context,
         vm: vm,
         actions: [?footerAction],
-        actionsAtEnd: forwardCta,
         decisionsInPane: needsYou || refreshing,
         suppressReviewHelpOffersFallback:
             needsYou ||
@@ -1273,6 +1244,7 @@ class _FinishedAuthoredCard extends StatelessWidget {
       footer: _composeMyWorkFooter(
         context,
         vm: vm,
+        actions: [?_myWorkArchiveAction(context, vm)],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1368,6 +1340,7 @@ class _FinishedHelpOfferedCard extends StatelessWidget {
       footer: _composeMyWorkFooter(
         context,
         vm: vm,
+        actions: [?_myWorkArchiveAction(context, vm)],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

@@ -3,12 +3,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
 import 'package:mockito/mockito.dart';
 
+import 'package:tentura/design_system/components/tentura_search_field.dart';
 import 'package:tentura/design_system/tentura_theme.dart';
 import 'package:tentura/design_system/tentura_responsive_scope.dart';
-import 'package:tentura/domain/capability/forward_band_row.dart';
 import 'package:tentura/domain/contacts/contact_name_store.dart';
 import 'package:tentura/domain/entity/beacon.dart';
-import 'package:tentura/domain/port/capability_repository_port.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/beacon/data/repository/beacon_repository.dart';
 import 'package:tentura/features/beacon_threads/data/repository/beacon_fact_card_repository.dart';
@@ -16,12 +15,10 @@ import 'package:tentura/features/contacts/domain/use_case/contacts_case.dart';
 import 'package:tentura/features/forward/data/repository/forward_repository.dart';
 import 'package:tentura/features/forward/domain/use_case/forward_case.dart';
 import 'package:tentura/features/forward/ui/bloc/forward_cubit.dart';
-import 'package:tentura/features/forward/ui/model/forward_recipient_row_host.dart';
-import 'package:tentura/features/forward/ui/widget/forward_band_strip.dart';
 import 'package:tentura/features/forward/ui/widget/forward_recipient_picker.dart';
 import 'package:tentura/features/forward/ui/widget/forward_recipient_picker_entry.dart';
 import 'package:tentura/features/forward/ui/widget/forward_recipient_row.dart';
-import 'package:tentura/features/forward/ui/widget/forward_tag_picker.dart';
+import 'package:tentura/features/people_tags/ui/widget/people_tag_filter_options.dart';
 import 'package:tentura/features/profile/domain/port/profile_repository_port.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
@@ -93,28 +90,6 @@ class _FactCards extends Fake implements BeaconFactCardRepository {}
 
 class _Profiles extends Fake implements ProfileRepositoryPort {}
 
-class _Capabilities extends Fake implements CapabilityRepositoryPort {
-  _Capabilities(this.showBand);
-  final bool showBand;
-
-  @override
-  Future<Map<String, List<String>>> fetchTopCapabilitiesBatch({
-    required List<String> subjectIds,
-    int limit = 2,
-    List<String> prioritizeSlugs = const [],
-  }) async => {};
-
-  @override
-  Future<List<ForwardBandRow>> fetchForwardContext({
-    required String beaconId,
-    String? context,
-  }) async => [
-    if (showBand)
-      for (var i = 90; i < 95; i++)
-        ForwardBandRow(userId: _id(i), isExploration: true),
-  ];
-}
-
 Map<String, dynamic> _wireCandidate(int i, {String? displayName}) => {
   '__typename': 'v2_user',
   'id': _id(i),
@@ -151,7 +126,7 @@ Map<String, dynamic> _wireCandidate(int i, {String? displayName}) => {
 /// repository, use case and cubit feed the same picker used by both hosts.
 Future<void> _withPicker(
   WidgetTester tester, {
-  required bool selectedWithBand,
+  bool withSelection = false,
   required Future<void> Function(ForwardCubit cubit, Map<String, int> builds)
   check,
   String? Function(int)? displayNameFor,
@@ -179,9 +154,6 @@ Future<void> _withPicker(
       logger: Logger('ForwardScrollBudget'),
     );
     GetIt.I.registerSingleton<ContactNameStore>(store);
-    GetIt.I.registerSingleton<CapabilityRepositoryPort>(
-      _Capabilities(selectedWithBand),
-    );
     final synced = contactsRepo.nextSync();
     auth.emit('Uviewer000001');
     await synced.timeout(const Duration(seconds: 10));
@@ -223,7 +195,7 @@ Future<void> _withPicker(
             beaconId: _beaconId,
             embedded: true,
             initialSelectedIds: {
-              if (selectedWithBand)
+              if (withSelection)
                 for (var i = 0; i < 5; i++) _id(i),
             },
             forwardCase: ForwardCase(
@@ -293,7 +265,6 @@ Future<void> _withPicker(
       await contacts.dispose();
       await realtime.port.dispose();
       await auth.dispose();
-      await GetIt.I.unregister<CapabilityRepositoryPort>();
       await GetIt.I.unregister<ContactNameStore>();
       await store.dispose();
     }
@@ -336,7 +307,6 @@ void main() {
       const watchdog = Duration(milliseconds: 2500);
       await _withPicker(
         tester,
-        selectedWithBand: false,
         displayNameFor: (i) => i < 20 || i == targetIndex ? sharedName : null,
         check: (cubit, _) async {
           final id = _id(targetIndex);
@@ -427,7 +397,6 @@ void main() {
     (tester) async {
       await _withPicker(
         tester,
-        selectedWithBand: false,
         check: (cubit, _) async {
           final id = _id(99);
           expect(
@@ -459,7 +428,6 @@ void main() {
     (tester) async {
       await _withPicker(
         tester,
-        selectedWithBand: false,
         check: (cubit, _) async {
           final scrollable = find
               .descendant(
@@ -509,11 +477,10 @@ void main() {
     },
   );
   testWidgets(
-    'recipient entries avoid compositing widgets before and after selecting and opening a note',
+    'recipient entries avoid compositing widgets before and after selecting',
     (tester) async {
       await _withPicker(
         tester,
-        selectedWithBand: false,
         check: (cubit, _) async {
           final id = _id(0);
           final entry = find.byWidgetPredicate(
@@ -527,18 +494,6 @@ void main() {
           await tester.pumpAndSettle();
           expect(cubit.state.selectedIds, contains(id));
           violations.addAll(_compositingViolations(entry, 'selected'));
-          await tester.tap(
-            find.descendant(
-              of: entry,
-              matching: find.byIcon(Icons.add_comment_outlined),
-            ),
-          );
-          await tester.pumpAndSettle();
-          expect(
-            find.descendant(of: entry, matching: find.byType(TextField)),
-            findsOneWidget,
-          );
-          violations.addAll(_compositingViolations(entry, 'note open'));
           expect(tester.takeException(), isNull);
           expect(violations, isEmpty);
         },
@@ -550,7 +505,6 @@ void main() {
     (tester) async {
       await _withPicker(
         tester,
-        selectedWithBand: false,
         check: (cubit, builds) async {
           final picker = find.byType(ForwardRecipientPicker);
           final context = tester.element(picker);
@@ -614,14 +568,14 @@ void main() {
       );
     },
   );
-  for (final selectedWithBand in [false, true]) {
+  for (final withSelection in [false, true]) {
     testWidgets(
       '300 recipients keep scroll builds bounded and selection local '
-      '${selectedWithBand ? 'with five selected and a contextual band' : 'without selection'}',
+      '${withSelection ? 'with five selected' : 'without selection'}',
       (tester) async {
         await _withPicker(
           tester,
-          selectedWithBand: selectedWithBand,
+          withSelection: withSelection,
           check: (cubit, builds) async {
             final failures = <String>[];
             final initialCount = builds.length;
@@ -631,11 +585,9 @@ void main() {
               );
             }
             expect(tester.takeException(), isNull);
-            expect(
-              find.byType(ForwardTagPicker, skipOffstage: false),
-              findsOneWidget,
-            );
-            if (selectedWithBand) {
+            expect(find.byType(TenturaSearchField), findsOneWidget);
+            expect(find.byType(PeopleTagFilterOptions), findsOneWidget);
+            if (withSelection) {
               expect(cubit.state.selectedIds, hasLength(5));
               final scrollable = find
                   .descendant(
@@ -667,18 +619,6 @@ void main() {
                   reason:
                       'each selected recipient must be mounted before the measured drag',
                 );
-                expect(
-                  find.descendant(
-                    of: entry,
-                    matching: find.byIcon(
-                      Icons.add_comment_outlined,
-                      skipOffstage: false,
-                    ),
-                  ),
-                  findsOneWidget,
-                  reason:
-                      'selected recipient $id must expose its + Note control before scrolling',
-                );
                 final row = tester.widget<ForwardRecipientRow>(
                   find.descendant(
                     of: entry,
@@ -689,19 +629,9 @@ void main() {
                   ),
                 );
                 expect(row.isSelected, isTrue);
-                expect(row.showsPersonalNoteSlot, isTrue);
-                expect(row.onOpenPersonalNote, isNotNull);
               }
               position.jumpTo(startingOffset);
               await tester.pumpAndSettle();
-              expect(find.byType(ForwardBandStrip), findsOneWidget);
-              expect(
-                find.descendant(
-                  of: find.byType(ForwardBandStrip),
-                  matching: find.byType(ForwardRecipientRow),
-                ),
-                findsNWidgets(5),
-              );
             }
             expect(tester.takeException(), isNull);
 
@@ -726,10 +656,8 @@ void main() {
             debugOnRebuildDirtyWidget = (element, builtOnce) {
               previousHook?.call(element, builtOnce);
               final widget = element.widget;
-              if (widget is ForwardBandStrip ||
-                  widget is ForwardTagPicker ||
-                  widget is ForwardRecipientRow &&
-                      widget.host == ForwardRecipientRowHost.pickerBand) {
+              if (widget is TenturaSearchField ||
+                  widget is PeopleTagFilterOptions) {
                 chromeBuilds.update(
                   widget.runtimeType,
                   (n) => n + 1,
@@ -852,7 +780,6 @@ void main() {
                 reason:
                     'the final loaded candidate must remain at the bottom after expansion',
               );
-              expect(cubit.state.bandMemberIds, isNot(contains(lastId)));
               final last = find.byKey(
                 TestIds.key(TestIds.forwardRecipient(lastId)),
               );
@@ -862,7 +789,7 @@ void main() {
                 chromeBuilds,
                 isEmpty,
                 reason:
-                    'scrolling must not rebuild the band, its rows or tag picker',
+                    'scrolling must not rebuild the search field or the tags',
               );
               final beforeToggle = Map<String, int>.from(builds);
               expect(cubit.state.selectedIds, isNot(contains(lastId)));
@@ -901,7 +828,7 @@ void main() {
               }
               expect(tester.takeException(), isNull);
               debugPrint(
-                'scroll budget: selectedWithBand=$selectedWithBand '
+                'scroll budget: withSelection=$withSelection '
                 'initial=$initialCount maxPerFrame=$maxBuilds violations=$failures',
               );
               expect(failures, isEmpty);

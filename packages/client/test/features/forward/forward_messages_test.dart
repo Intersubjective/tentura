@@ -112,14 +112,17 @@ void main() {
         involvement: CandidateInvolvement.author,
       );
       expect(
-        forwardRecipientRelationLabel(L10nEn(), author, isPost: true),
+        forwardRecipientChainStatus(L10nEn(), author, isPost: true)?.status,
         'Post author',
       );
       expect(
-        forwardRecipientRelationLabel(L10nRu(), author, isPost: true),
+        forwardRecipientChainStatus(L10nRu(), author, isPost: true)?.status,
         'Автор поста',
       );
-      expect(forwardRecipientRelationLabel(L10nEn(), author), 'Request author');
+      expect(
+        forwardRecipientChainStatus(L10nEn(), author)?.status,
+        'Request author',
+      );
     });
   });
 }

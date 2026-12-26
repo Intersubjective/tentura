@@ -14,9 +14,18 @@ import 'package:flutter/widgets.dart';
 /// it), [snackBarClearanceChanges] tells `showSnackBar` to move that bar
 /// (#605).
 class SnackBarClearance extends StatefulWidget {
-  const SnackBarClearance({required this.child, super.key});
+  const SnackBarClearance({required this.child, super.key})
+    : inSidePane = false;
+
+  /// For an action in a pane beside the content. The pane ends wherever its
+  /// content does, so a bar moves up only while the action is low enough for
+  /// the bar to cover it.
+  const SnackBarClearance.sidePane({required this.child, super.key})
+    : inSidePane = true;
 
   final Widget child;
+
+  final bool inSidePane;
 
   @override
   State<SnackBarClearance> createState() => _SnackBarClearanceState();
@@ -53,8 +62,14 @@ class _SnackBarClearanceState extends State<SnackBarClearance> {
       if (!parent.paintsChild(child)) return 0;
       child = parent;
     }
-    return box.size.height;
+    if (!widget.inSidePane) return box.size.height;
+    final toWindowBottom =
+        MediaQuery.sizeOf(context).height - box.localToGlobal(Offset.zero).dy;
+    return toWindowBottom < box.size.height + _barReach ? toWindowBottom : 0;
   }
+
+  /// How high above the window's bottom a two-line bar can reach.
+  static const _barReach = 96.0;
 
   @override
   Widget build(BuildContext context) =>

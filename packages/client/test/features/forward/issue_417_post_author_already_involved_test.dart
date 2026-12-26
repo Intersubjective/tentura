@@ -19,8 +19,8 @@ import 'package:tentura/ui/test_ids.dart';
 
 import '../../ui/effect/fake_ui_effect_port.dart';
 
-// #417: on a Post, the forward picker's "Already involved" tab said 0 and
-// listed nobody, although the post's author is involved by definition.
+// #417: on a Post, the forward picker's chain must count and list the post's
+// author, who is in it by definition.
 
 class _MockProfileCubit extends Mock implements ProfileCubit {
   @override
@@ -72,9 +72,7 @@ const _unseen = ForwardCandidate(
   ),
 );
 
-ForwardState _postState({
-  ForwardFilter filter = ForwardFilter.alreadyInvolved,
-}) => ForwardState(
+ForwardState _postState({bool showsChain = true}) => ForwardState(
   beaconId: 'P1',
   beacon: Beacon.empty.copyWith(
     id: 'P1',
@@ -82,29 +80,27 @@ ForwardState _postState({
     kind: BeaconKind.post,
   ),
   candidates: const [_unseen, _author],
-  activeFilter: filter,
+  showsChain: showsChain,
   candidatesLoad: const ForwardCandidatesReady(),
 );
 
 void main() {
   group('ForwardState on a Post (#417)', () {
-    test('Already involved counts and lists the post author', () {
+    test('the chain counts and lists the post author', () {
       final state = _postState();
 
-      expect(state.scopeCounts.involved, 1);
+      expect(state.chainRecipients, hasLength(1));
       expect(
         state.visibleRecipients.map((c) => c.id).toList(),
         ['author'],
       );
-      // Not a recipient: the author stays out of "Not yet seen" and cannot
-      // be picked.
-      expect(state.scopeCounts.unseen, 1);
+      // Listed with everybody else, but cannot be picked.
       expect(state.visibleRecipients.single.canForwardTo, isFalse);
       expect(
         _postState(
-          filter: ForwardFilter.unseen,
+          showsChain: false,
         ).visibleRecipients.map((c) => c.id).toList(),
-        ['orphan'],
+        ['author', 'orphan'],
       );
     });
 
@@ -123,7 +119,7 @@ void main() {
         ],
       );
 
-      expect(state.scopeCounts.involved, 1);
+      expect(state.chainRecipients, hasLength(1));
       expect(
         state.visibleRecipients.map((c) => c.id).toList(),
         ['author'],
@@ -145,21 +141,20 @@ void main() {
       await GetIt.I.unregister<UiEffectPort>();
     });
 
-    testWidgets('Already involved tab shows the author, not selectable', (
+    testWidgets('the chain shows the author, not selectable', (
       tester,
     ) async {
       tester.view
         ..physicalSize = const Size(1200, 2400)
         ..devicePixelRatio = 1;
       addTearDown(tester.view.reset);
-      final handle = tester.ensureSemantics();
       final cubit = ForwardCubit(
         beaconId: 'P1',
         debugSkipInitialLoad: true,
         effects: FakeUiEffectPort(),
       );
       addTearDown(cubit.close);
-      cubit.emit(_postState());
+      cubit.emit(_postState(showsChain: false));
 
       await tester.pumpWidget(
         MaterialApp(
@@ -180,33 +175,43 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Scope tab reads "Already involved  1" (it read "Already involved  0").
+      final chainRow = find.byKey(ForwardRecipientPicker.chainRowKey);
       expect(
-        find.text('Already involved\u20021', findRichText: true),
+        find.descendant(
+          of: chainRow,
+          matching: find.text('Already in the chain 1', findRichText: true),
+        ),
         findsOneWidget,
       );
-      expect(find.text('There is nothing here yet'), findsNothing);
+      await tester.tap(chainRow);
+      await tester.pumpAndSettle();
 
-      final authorBox = find.byKey(
-        TestIds.key(TestIds.forwardRecipientCheckbox('author')),
+      final author = find.byKey(
+        TestIds.key(TestIds.forwardRecipient('author')),
       );
-      expect(authorBox, findsOneWidget);
+      expect(author, findsOneWidget);
       expect(
-        tester.getSemantics(authorBox),
-        isSemantics(
-          label: 'Tab QA',
-          hasCheckedState: true,
-          isChecked: false,
-          hasEnabledState: true,
-          isEnabled: false,
+        find.descendant(
+          of: author,
+          matching: find.text(
+            lookupL10n(const Locale('en')).forwardAuthorPost,
+            findRichText: true,
+          ),
         ),
+        findsOneWidget,
       );
-      // The unseen recipient belongs to the other tab.
       expect(
-        find.byKey(TestIds.key(TestIds.forwardRecipientCheckbox('orphan'))),
+        find.byKey(TestIds.key(TestIds.forwardRecipientCheckbox('author'))),
         findsNothing,
       );
-      handle.dispose();
+      await tester.tap(author);
+      await tester.pumpAndSettle();
+      expect(cubit.state.selectedIds, isEmpty);
+      // The unseen recipient is not in the chain.
+      expect(
+        find.byKey(TestIds.key(TestIds.forwardRecipient('orphan'))),
+        findsNothing,
+      );
     });
   });
 }

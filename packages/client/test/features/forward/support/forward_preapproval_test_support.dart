@@ -18,6 +18,7 @@ import 'package:tentura_root/domain/entity/beacon_status.dart';
 import '../../../support/people_tags_widget_harness.dart';
 import '../../../ui/effect/fake_ui_effect_port.dart';
 import '../../beacon_threads/support/room_body_harness.dart';
+import 'forward_send_form_driver.dart';
 
 const preapprovalRequestId = 'B000000000063';
 const preapprovalAuthor = Profile(id: 'U000000000001', displayName: 'Анна');
@@ -108,24 +109,28 @@ Future<void> pumpPreapprovalForwardScreen(
   final profile = RoomBodyHarnessProfileCubit(viewer);
   addTearDown(cubit.close);
   await tester.pumpPeopleTagsWidget(
-    MaterialApp(
-      locale: locale,
-      localizationsDelegates: L10n.localizationsDelegates,
-      supportedLocales: L10n.supportedLocales,
-      theme: TenturaTheme.light(),
-      home: MultiBlocProvider(
-        providers: [
-          BlocProvider.value(value: cubit),
-          BlocProvider<ProfileCubit>.value(value: profile),
-        ],
-        child: const ForwardBeaconScreen(beaconId: preapprovalRequestId),
+    // Above the navigator, as in the app: the send form reads it too.
+    BlocProvider<ProfileCubit>.value(
+      value: profile,
+      child: MaterialApp(
+        locale: locale,
+        localizationsDelegates: L10n.localizationsDelegates,
+        supportedLocales: L10n.supportedLocales,
+        theme: TenturaTheme.light(),
+        home: MultiBlocProvider(
+          providers: [
+            BlocProvider.value(value: cubit),
+          ],
+          child: const ForwardBeaconScreen(beaconId: preapprovalRequestId),
+        ),
       ),
     ),
   );
   await tester.pumpAndSettle();
 }
 
-Future<void> sendPreapprovalBatch(WidgetTester tester) async {
+/// Picks everyone and opens the send form, where the option is.
+Future<void> openPreapprovalForm(WidgetTester tester) async {
   for (final id in preapprovalRecipients) {
     final recipient = find.byKey(
       TestIds.key(TestIds.forwardRecipientCheckbox(id)),
@@ -136,8 +141,7 @@ Future<void> sendPreapprovalBatch(WidgetTester tester) async {
     await tester.tap(recipient);
     await tester.pumpAndSettle();
   }
-  await tester.tap(find.byKey(TestIds.key(TestIds.forwardSubmit)));
-  await tester.pumpAndSettle();
+  await openForwardSendForm(tester);
 }
 
 Finder _checkboxTile(Finder label) => find.ancestor(

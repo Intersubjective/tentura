@@ -188,6 +188,9 @@ class TenturaTokens extends ThemeExtension<TenturaTokens> {
   double get buttonHPaddingCompact => 16;
   double get filterChipHeight => 32;
   double get tagHeight => 24;
+
+  /// A tag chip that is a control of the screen (Material 3 chip height).
+  double get largeTagHeight => 32;
   double get statusPillHeight => 24;
   double get counterPillHeight => 20;
   double get counterPillMinWidth => 20;

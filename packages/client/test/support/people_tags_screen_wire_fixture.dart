@@ -55,7 +55,7 @@ class PeopleTagsScreenWireFixture {
   );
   static Finder get ownRows => find.byWidgetPredicate(
     (widget) =>
-        widget is PopupMenuButton &&
+        widget is IconButton &&
         widget.key is ValueKey<String> &&
         (widget.key! as ValueKey<String>).value.startsWith(
           'people-tags-row-menu-',

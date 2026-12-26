@@ -1,3 +1,3 @@
-mutation ForwardRequestToPlaceholder($beaconId: String!, $phantomId: String!, $note: String) {
-  beaconForwardToPhantom(beaconId: $beaconId, phantomId: $phantomId, note: $note)
+mutation ForwardRequestToPlaceholder($beaconId: String!, $phantomId: String!, $note: String, $preapprove: Boolean) {
+  beaconForwardToPhantom(beaconId: $beaconId, phantomId: $phantomId, note: $note, preapprove: $preapprove)
 }

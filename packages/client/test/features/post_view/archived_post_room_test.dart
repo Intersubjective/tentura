@@ -54,6 +54,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/fake_app_navigator.dart';
 import '../../support/graph_trust_write_fixture.dart';
+import '../../support/popup_menu_geometry.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import '../beacon_threads/support/room_body_harness.dart';
 import '../beacon_view/beacon_view_screen_harness.dart'
@@ -606,7 +607,7 @@ void main() {
         await _openOverflow(tester);
         // The room offers its own «Оформить запрос»; this is the ⋮ entry.
         final menuEntry = find.descendant(
-          of: find.byType(PopupMenuItem<PostAction>),
+          of: overflowMenuRows,
           matching: find.text(_budLabel),
         );
         expect(menuEntry, findsOneWidget);

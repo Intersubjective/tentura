@@ -12,13 +12,13 @@ import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/forward/domain/entity/forward_candidate.dart';
 import 'package:tentura/features/forward/ui/bloc/forward_cubit.dart';
 import 'package:tentura/features/forward/ui/screen/forward_beacon_screen.dart';
-import 'package:tentura/features/forward/ui/widget/forward_invite_bar.dart';
 import 'package:tentura/features/invitation/data/repository/invitation_repository.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/dialog/share_code_dialog.dart';
 import 'package:tentura/ui/effect/ui_effect.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 
 import '../../ui/effect/fake_ui_effect_port.dart';
@@ -227,8 +227,7 @@ Future<_Harness> _openInviteDialog(
   // Precondition: nothing exists before the person asks for an invite.
   expect(server.live, isEmpty);
 
-  // Fire the bar's own callback (see forward_invite_dialog_copy_test).
-  tester.widget<ForwardInviteBar>(find.byType(ForwardInviteBar)).onInvite();
+  await tester.tap(find.byKey(TestIds.key(TestIds.forwardInviteNewPerson)));
 
   final shareDialog = find.byType(ShareCodeDialog);
   for (var i = 0; i < 20 && shareDialog.evaluate().isEmpty; i++) {

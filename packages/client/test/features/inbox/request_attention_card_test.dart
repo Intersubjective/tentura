@@ -333,6 +333,8 @@ void main() {
       expect(decline.hitTestable(), findsOneWidget);
       await tester.tap(decline);
       await pumpActivityFrames(tester);
+      // The menu sheet swallows taps for a moment after it closes (#684).
+      await tester.pump(kTenturaSheetCloseTapShield);
 
       final dialog = find.widgetWithText(
         AlertDialog,
