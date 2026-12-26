@@ -7,6 +7,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'a11y_spoken.dart';
+
 final _icons = RegExp(
   r'[\u{E000}-\u{F8FF}\u{F0000}-\u{10FFFF}]',
   unicode: true,
@@ -101,6 +103,27 @@ List<String> textsOnScreen(WidgetTester tester) => [
     if (_textOf(widget) case final text
         when _letters.hasMatch(text.replaceAll(_icons, '')))
       text,
+];
+
+/// Every text in the widget tree, also where it is not drawn, and in the
+/// semantics.
+List<String> textsAnywhere(WidgetTester tester) => [
+  for (final widget in tester.widgetList(
+    find.byWidgetPredicate((_) => true, skipOffstage: false),
+  ))
+    ...switch (widget) {
+      RichText(:final text) => [text.toPlainText()],
+      EditableText(:final controller) => [controller.text],
+      Tooltip(:final message?) => [message],
+      Semantics(:final properties) => [
+        ?properties.label,
+        ?properties.value,
+        ?properties.hint,
+        ?properties.tooltip,
+      ],
+      _ => const <String>[],
+    },
+  ...spokenNodes(),
 ];
 
 /// [texts] without one occurrence of each of [others].

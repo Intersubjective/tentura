@@ -7585,5 +7585,20 @@
   "statementResponseApproved": "Одобрено · Ответ получили только вы",
   "statementResponseDeclined": "Отклонено · Ответ получили только вы",
   "statementResponseWritten": "Что вы написали",
-  "statementResponseReport": "Пожаловаться на ответ"
+  "statementResponseReport": "Пожаловаться на ответ",
+  "statementReviewTitle": "Опубликовать эту запись?",
+  "statementReviewAudience": "Те, кто видит вас обоих, смогут увидеть этот текст в вашем профиле, в поиске и при пересылке запросов, в том числе через подключённые приложения.",
+  "statementReviewAddNote": "Добавить ответ автору (необязательно)",
+  "statementReviewEditNote": "Ваш ответ · Изменить",
+  "statementReviewNoteTitle": "Ответ для автора: {name}",
+  "statementReviewNoteField": "Ваш ответ",
+  "statementReviewNoteAudience": "Этот ответ получит только {name}.",
+  "statementReviewNoteDone": "Готово",
+  "statementReviewApprove": "Одобрить",
+  "statementReviewDecline": "Отклонить",
+  "statementReviewApproveWithNote": "Одобрить и отправить ответ",
+  "statementReviewDeclineWithNote": "Отклонить и отправить ответ",
+  "statementReviewApproveEffect": "Запись появится в вашем профиле.",
+  "statementReviewDeclineEffect": "Запись не будет опубликована.",
+  "statementReviewFailed": "Не удалось отправить решение. Попробуйте ещё раз."
 }

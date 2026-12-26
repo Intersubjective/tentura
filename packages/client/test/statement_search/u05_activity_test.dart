@@ -24,9 +24,8 @@ import 'package:tentura/features/home/ui/widget/home_bottom_navigation_bar.dart'
 import 'package:tentura/features/inbox/ui/widget/activity_stream_view.dart';
 import 'package:tentura/features/inbox/ui/widget/tombstone_row.dart';
 
-import '../support/a11y_spoken.dart';
-import '../support/forward_outcome_wire.dart';
 import '../support/keyboard_focus.dart';
+import '../support/statement_activity_wire.dart';
 import '../support/statement_app_harness.dart';
 import '../support/statement_copy.dart';
 
@@ -168,19 +167,12 @@ class _Server {
   _Server(this._app) {
     _app.peer
       ..people[_nina.id] = _nina
-      ..surroundings.addAll({
-        'attentionFeed': _feed,
-        'attentionSurfaceSummary': _summary,
-        'attentionMarkSeen': 1,
-        'attentionMarkSeenForBeacon': 1,
-        'attentionMarkUnseen': 1,
-        'activityOffers': {
-          '__typename': 'v2_ActivityOfferPage',
-          'totalCount': 0,
-          'nextCursor': null,
-          'items': const <Object?>[],
-        },
-      })
+      ..surroundings.addAll(
+        activitySurroundings(
+          rows: _rows,
+          unread: (account) => _shown(account).length,
+        ),
+      )
       ..answers.addAll({
         'statementReviewList': (call) => [
           for (final item in _visible(call.account, _Kind.review))
@@ -258,74 +250,24 @@ class _Server {
       if (item.owner.id == account && (item.listed ?? item.visible)) item,
   ];
 
-  Object _feed(String account) {
-    final rows = [
-      for (final other
-          in account == accountA.id ? unrelated : const [_borisItem])
-        attentionStreamRowWire(
-          id: 'N-${other.title}',
-          itemKind: 'receipt',
-          beaconId: 'B${other.title.hashCode}',
-          title: other.title,
-          createdAt: other.at,
-          seenAt: other.at,
-        ),
-      for (final item in _shown(account)) _receipt(item),
-    ]..sort((a, b) => '${b['createdAt']}'.compareTo('${a['createdAt']}'));
-    return {
-      '__typename': 'v2_AttentionFeed',
-      'summary': {
-        '__typename': 'v2_AttentionSummary',
-        'unreadTotal': _shown(account).length,
-        'needsYouTotal': 0,
-      },
-      'page': {
-        '__typename': 'v2_AttentionPage',
-        'nextCursor': null,
-        'items': rows,
-      },
-    };
-  }
+  List<ActivityRow> _rows(String account) => [
+    for (final other in account == accountA.id ? unrelated : const [_borisItem])
+      unrelatedActivityRow(title: other.title, at: other.at),
+    for (final item in _shown(account)) _receipt(item),
+  ];
 
-  Object _summary(String account) => {
-    '__typename': 'v2_AttentionSurfaceSummary',
-    'unreadTotal': _shown(account).length,
-    'needsYouTotal': 0,
-    'myDeskDot': false,
-    'myDeskCount': 0,
-    'forYouDot': _shown(account).isNotEmpty,
-    'forYouSweepEligible': true,
-    'forYouReceiptSweepEligible': true,
-  };
-
-  /// The very receipt the server's Activity dispatch writes.
-  static Map<String, Object?> _receipt(_Item item) => {
-    ...attentionStreamRowWire(
-      id: 'N-${item.kind.name}-${item.id}',
-      itemKind: 'receipt',
-      beaconId: '',
-      kind: 'reviewReady',
-      title: item.kind == _Kind.review ? 'Ready for review' : 'New response',
-      createdAt: _statementAt,
-      presentationPayloadJson: jsonEncode({'eventType': item.kind.eventType}),
-    ),
-    'body': item.kind == _Kind.review
+  static ActivityRow _receipt(_Item item) => statementReceiptRow(
+    id: 'N-${item.kind.name}-${item.id}',
+    revisionId: item.revisionId,
+    eventType: item.kind.eventType,
+    presentationKey: item.kind.presentationKey,
+    title: item.kind == _Kind.review ? 'Ready for review' : 'New response',
+    body: item.kind == _Kind.review
         ? 'Something in Activity is waiting for your review'
         : 'There is a private message for you in Activity',
-    'actionUrl': '/#${item.kind.address(item.revisionId)}',
-    'sourceEventKey': '${item.kind.eventType}:${item.revisionId}',
-    'destinationKind': 'safeTerminal',
-    'targetEntityId': item.revisionId,
-    'presentationKey': item.kind.presentationKey,
-    for (final field in [
-      'beaconId',
-      'beaconTitle',
-      'beaconAuthorId',
-      'beaconAuthorName',
-      'allowsForward',
-    ])
-      field: null,
-  };
+    address: item.kind.address(item.revisionId),
+    createdAt: _statementAt,
+  );
 }
 
 /// One person reading Activity.
@@ -463,25 +405,7 @@ class _Reader {
     return counts.fold(0, (sum, count) => sum + count);
   }
 
-  /// In the widget tree, also where it is not drawn, and in the semantics.
-  List<String> get everything => [
-    for (final widget in tester.widgetList(
-      find.byWidgetPredicate((_) => true, skipOffstage: false),
-    ))
-      ...switch (widget) {
-        RichText(:final text) => [text.toPlainText()],
-        EditableText(:final controller) => [controller.text],
-        Tooltip(:final message?) => [message],
-        Semantics(:final properties) => [
-          ?properties.label,
-          ?properties.value,
-          ?properties.hint,
-          ?properties.tooltip,
-        ],
-        _ => const <String>[],
-      },
-    ...spokenNodes(),
-  ];
+  List<String> get everything => textsAnywhere(tester);
 
   void expectNowhere(Iterable<String> texts) {
     final all = everything.join('\n');
@@ -667,7 +591,7 @@ void main() {
     );
 
     _activityTest(
-      'opens the wording of that moment to read, with nothing to decide',
+      'opens the wording of that moment, and closing it sends nothing',
       (tester, reader) async {
         final item = _review();
         await reader.openWith(item);
@@ -682,13 +606,6 @@ void main() {
             .toList();
         expect(reads, hasLength(1));
         expect(reads.single.args, {'revisionId': 'R-a'});
-        expect(
-          textsOnScreen(
-            tester,
-          ).where(RegExp('^(approve|decline)', caseSensitive: false).hasMatch),
-          isEmpty,
-        );
-        expect(find.byType(EditableText).hitTestable(), findsNothing);
 
         await reader.closeItem(item);
         reader.expectActivity();

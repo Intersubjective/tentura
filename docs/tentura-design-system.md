@@ -330,7 +330,7 @@ Find the role you need, then use or extend the listed widget: a parameter, a slo
 | Request card in a list | `BeaconCardShell` + `BeaconCardHeaderRow` / `BeaconRequestPreviewIdentity` (ui) | The forward-to-person tile composes `BeaconCardShell` and `BeaconIdentityTile`. |
 | Navigation rows on one surface | `TenturaMenuGroup` + `TenturaMenuTile` (DS) | Settings, profile menus and create details. Replaces `CreateDetailsRow` and `_OrientNavRow`. |
 | Parent reference | `BeaconParentLinkRow` (ui) | `BeaconLineageParentLink` and `BeaconHierarchyParentLink` supply data/navigation; replaces hierarchy’s `_AvailableRow` and `_UnavailableRow`. |
-| Person / plain list row | `TenturaListRow` (DS) | Optional avatar, secondary text, trailing controls, and selection. `ForwardRecipientRow` (forward) adapts it for recipients |
+| Person / plain list row | `TenturaListRow` (DS) | Optional avatar, secondary text, trailing controls, focus node, and selection. `ForwardRecipientRow` (forward) adapts it for recipients |
 | Narrow a list of people by tags | `PeopleTagFilterMenu` (people_tags) on compact, `ForwardTagCloud` (forward) on wider windows | Both draw the options of `PeopleTagFilterOptions`, which loads the viewer's own and automatic tags |
 | Closure person row and bookmark | `ClosurePersonRow`, `ClosureBookmarkToggle` (closure) | Replaces `_PersonRow` (closure helper) and `_MarkRow` (closure result); `ClosureMemberRow` also shares the bookmark toggle. |
 | Section header | `TenturaSectionHeader` (DS) | Optional count, subtitle, trailing action, and responsive gutter. Replaces `PlanDayHeader`, `LineageForwardSectionHeader` and the `_SectionHeader` copies in notification settings and shared Requests. |
@@ -359,7 +359,9 @@ Find the role you need, then use or extend the listed widget: a parameter, a slo
 | Person tags / capabilities | `PersonTagChip`, `AutoTagChip`, `TagGlyph`, `TenturaCapabilityGlyph` (DS); `BeaconRequirementsBar` (ui) | `large` for a chip that is a control of the screen; `PersonTagChipAppearance.field` shows the tag's colour. Tag filters draw an option with `PeopleTagFilterChip`. |
 | Collapsible capability groups | `CapabilityGroupSection` (capability) | Used by the capability picker; replaces its private `_GroupSection`. |
 | Statement with its actions | `ManagedStatementCard` (statement) | Used by both lists of the Statements page and by the review and response cards of Activity, on `TenturaTechCardStatic`; the caller supplies the actions. |
-| Report action in a statement sheet | `StatementReportAction` (statement) | The action, its failure and its confirmation. Shared by the profile's statement sheet and the response sheet of Activity. |
+| Report action in a statement sheet | `StatementReportAction` (statement) | The action, its failure and its confirmation. Shared by the statement sheet of a profile and the review and response sheets of Activity. |
+| Linked Request in a statement sheet | `StatementRequestLink` (statement) | Heading and link. Shared by the statement sheet of a profile and the review in Activity. |
+| Review of a statement | `StatementReviewSteps` (statement) | The full wording with both decisions, the note editor and the confirmation, inside the Activity sheet. |
 | Buttons and actions | `TenturaTextAction`, `TenturaCommandButton` (DS); `CardTriageActionRow`, `TenturaInfoHintButton`, `OneNodeButton` (ui) | Inline text actions in rows and cards use `TenturaTextAction` (it aligns with body text); dialogs and sheet footers use the themed `TextButton` / `TenturaSheetActions` |
 | Menus that are not routes (`MenuAnchor`) | `TenturaMenuAnchor` (DS) | Never a bare `MenuAnchor`: browser and system Back must close the menu. Popup menus and sheets get this without extra code |
 | Row dismiss action | `TenturaDismissButton` (DS) | 48 dp target with a single spoken label and an optional focus node. Replaces `_DismissControl` (mini-card and tombstone) and `_ActivityDismissControl`. |

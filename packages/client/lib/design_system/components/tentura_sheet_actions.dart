@@ -19,6 +19,7 @@ class TenturaSheetActions extends StatelessWidget {
     this.primaryKey,
     this.primaryIdentifier,
     this.destructive = false,
+    this.stackLargeText = false,
     super.key,
   });
 
@@ -37,6 +38,10 @@ class TenturaSheetActions extends StatelessWidget {
   /// Paints the primary button in the error role (decline, delete, remove).
   final bool destructive;
 
+  /// Puts the actions below each other at large text sizes, where a third of
+  /// the row would break the words of [cancelLabel].
+  final bool stackLargeText;
+
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
@@ -51,6 +56,30 @@ class TenturaSheetActions extends StatelessWidget {
       style: destructive ? TenturaButtonStyles.destructive(context) : null,
       child: Text(primaryLabel),
     );
+    final primaryAction = identifier == null
+        ? primary
+        : OneNodeButton(
+            identifier: identifier,
+            enabled: onPrimary != null,
+            label: primaryLabel,
+            onTap: onPrimary,
+            child: primary,
+          );
+    if (stackLargeText &&
+        cancel != null &&
+        MediaQuery.textScalerOf(context).scale(1) > 1.3) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: tt.rowGap,
+        children: [
+          primaryAction,
+          TextButton(
+            onPressed: onCancel,
+            child: Text(cancel, textAlign: TextAlign.center),
+          ),
+        ],
+      );
+    }
     return LayoutBuilder(
       builder: (_, constraints) => Row(
         children: [
@@ -69,17 +98,7 @@ class TenturaSheetActions extends StatelessWidget {
             ),
             SizedBox(width: tt.rowGap),
           ],
-          Expanded(
-            child: identifier == null
-                ? primary
-                : OneNodeButton(
-                    identifier: identifier,
-                    enabled: onPrimary != null,
-                    label: primaryLabel,
-                    onTap: onPrimary,
-                    child: primary,
-                  ),
-          ),
+          Expanded(child: primaryAction),
         ],
       ),
     );

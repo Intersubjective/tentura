@@ -153,13 +153,14 @@ final class StatementActivityCase extends UseCaseBase {
   /// Reads [notice] from the server, whatever its card says.
   ///
   /// Throws [StatementGoneException] when the server does not give it to this
-  /// account, for whatever reason.
+  /// account, for whatever reason, or when it is a review already decided.
   Future<OpenedStatement> open(StatementNotice notice) async {
     switch (notice.kind) {
       case StatementNoticeKind.review:
         final review = await _orGone(
           _statements.reviewDetail(revisionId: notice.revisionId),
         );
+        if (review.decision != null) throw const StatementGoneException();
         return OpenedStatementReview(
           notice: notice,
           person: (await _people({review.authorId}))[review.authorId],
@@ -175,8 +176,52 @@ final class StatementActivityCase extends UseCaseBase {
     }
   }
 
-  Future<void> reportResponse(StatementResponse response) =>
-      _statements.responseReport(revisionId: response.revisionId);
+  /// Reports the reviewed statement, or the note of a response.
+  Future<void> report(OpenedStatement opened) => switch (opened) {
+    OpenedStatementReview(:final review) => _statements.report(
+      revisionId: review.revisionId,
+    ),
+    OpenedStatementResponse(:final response) => _statements.responseReport(
+      revisionId: response.revisionId,
+    ),
+  };
+
+  /// Sends [decision] about the wording in [opened], once.
+  ///
+  /// Returns null when it was saved. When the author has changed the statement
+  /// nothing was, and the current wording is returned for a new decision.
+  /// Throws [StatementGoneException] when there is nothing left to decide.
+  Future<OpenedStatementReview?> decide(
+    OpenedStatementReview opened, {
+    required StatementDecision decision,
+    required String? note,
+  }) async {
+    final OpenedStatementReview(:person, :review) = opened;
+    try {
+      await _orGone(
+        _session.decide(
+          revisionId: review.revisionId,
+          decision: decision,
+          note: note,
+        ),
+      );
+      return null;
+    } on StatementRevisionStaleException {
+      final current = _session.reviews.firstWhereOrNull(
+        (other) =>
+            other.statementId == review.statementId && other.decision == null,
+      );
+      if (current == null) throw const StatementGoneException();
+      return OpenedStatementReview(
+        notice: (
+          kind: StatementNoticeKind.review,
+          revisionId: current.revisionId,
+        ),
+        person: person,
+        review: current,
+      );
+    }
+  }
 
   /// The undecided ones among [notices].
   Future<Iterable<_NoticeContent>> _reviewContents(

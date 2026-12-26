@@ -7,6 +7,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import '../../domain/entity/statement.dart';
 import '../bloc/statement_activity_cubit.dart';
 import 'statement_report_action.dart';
+import 'statement_review_steps.dart';
 
 /// The name for [person], whose profile may be out of reach.
 String statementPersonName(L10n l10n, Profile? person) =>
@@ -38,16 +39,22 @@ class _StatementActivitySheet extends StatelessWidget {
         listener: (context, _) {
           final route = ModalRoute.of(context);
           if (route != null && route.isActive) {
-            Navigator.of(context).removeRoute(route);
+            Navigator.of(context)
+              // The question whether to discard a note goes as well, but not
+              // a page opened from here.
+              ..popUntil((other) => other == route || other is PageRoute)
+              ..removeRoute(route);
           }
         },
         builder: (context, state) => switch (state.opened) {
           null => const SizedBox.shrink(),
-          OpenedStatementReview(:final person, :final review) => _review(
-            context,
-            person,
-            review,
-          ),
+          OpenedStatementReview(:final notice, :final person, :final review) =>
+            StatementReviewSteps(
+              // Another wording starts from the top of the full review.
+              key: ValueKey(notice),
+              author: statementPersonName(L10n.of(context)!, person),
+              review: review,
+            ),
           OpenedStatementResponse(:final person, :final response) => _response(
             context,
             person,
@@ -56,22 +63,6 @@ class _StatementActivitySheet extends StatelessWidget {
           ),
         },
       );
-
-  /// To read only: the decision is not taken here yet.
-  Widget _review(
-    BuildContext context,
-    Profile? author,
-    StatementReview review,
-  ) {
-    final l10n = L10n.of(context)!;
-    return TenturaSheetBody(
-      header: TenturaSheetHeader(
-        title: statementPersonName(l10n, author),
-        subtitle: l10n.activityStatementWroteAboutYou,
-      ),
-      child: Text(review.text, style: TenturaText.body(context.tt.text)),
-    );
-  }
 
   Widget _response(
     BuildContext context,
@@ -106,7 +97,7 @@ class _StatementActivitySheet extends StatelessWidget {
           StatementReportAction(
             label: l10n.statementResponseReport,
             status: report,
-            onReport: context.read<StatementActivityCubit>().reportNote,
+            onReport: context.read<StatementActivityCubit>().report,
           ),
         ],
       ),

@@ -7,6 +7,7 @@ import 'package:tentura/features/profile_view/ui/bloc/statement_detail_cubit.dar
     show StatementReportStatus;
 import 'package:tentura/ui/bloc/state_base.dart';
 
+import '../../domain/entity/statement.dart';
 import '../../domain/statement_exception.dart';
 import '../../domain/use_case/statement_activity_case.dart';
 
@@ -26,6 +27,18 @@ export '../../domain/use_case/statement_activity_case.dart'
 
 part 'statement_activity_cubit.freezed.dart';
 
+/// How sending the decision about the open review went.
+enum StatementDecisionStatus {
+  idle,
+  sending,
+
+  /// Nobody knows whether it arrived; it can be sent again.
+  failed,
+
+  /// Nothing was saved, and the author's new wording is open now.
+  changed,
+}
+
 @freezed
 abstract class StatementActivityState extends StateBase
     with _$StatementActivityState {
@@ -39,14 +52,32 @@ abstract class StatementActivityState extends StateBase
     /// What the open surface shows; null closes it.
     OpenedStatement? opened,
 
-    /// How reporting the note in [opened] went.
+    /// How reporting [opened] went.
     @Default(StatementReportStatus.idle) StatementReportStatus report,
+
+    /// The unsent note to the author of the open review. It is kept nowhere
+    /// else and goes with [opened].
+    @Default('') String note,
+    @Default(StatementDecisionStatus.idle) StatementDecisionStatus decision,
 
     /// The last one asked for could not be opened, and nobody was told yet.
     @Default(false) bool isRefused,
   }) = _StatementActivityState;
 
   const StatementActivityState._();
+
+  /// A blank note is none, as for the server.
+  bool get hasNote => note.trim().isNotEmpty;
+
+  bool get isDeciding => decision == StatementDecisionStatus.sending;
+
+  /// Nothing open, and nothing left of what was.
+  StatementActivityState get closed => copyWith(
+    opened: null,
+    report: StatementReportStatus.idle,
+    note: '',
+    decision: StatementDecisionStatus.idle,
+  );
 }
 
 /// The statement cards of Activity and the one that is open.
@@ -132,17 +163,13 @@ class StatementActivityCubit extends Cubit<StatementActivityState> {
     try {
       final opened = await _case.open(notice);
       if (isClosed || read != _openReads) return;
-      emit(
-        state.copyWith(
-          opened: opened,
-          report: StatementReportStatus.idle,
-          isRefused: false,
-        ),
-      );
+      // Opened again by a link, it keeps its unsent note.
+      final base = state.opened?.notice == notice ? state : state.closed;
+      emit(base.copyWith(opened: opened, isRefused: false));
     } on Object catch (error, stackTrace) {
       if (isClosed || read != _openReads) return;
       if (error is! StatementGoneException) addError(error, stackTrace);
-      emit(state.copyWith(opened: null, isRefused: true));
+      emit(state.closed.copyWith(isRefused: true));
       unawaited(refresh());
     } finally {
       if (read == _openReads) _opening = null;
@@ -151,7 +178,7 @@ class StatementActivityCubit extends Cubit<StatementActivityState> {
 
   /// The surface was closed.
   void closeOpened() {
-    if (!isClosed) emit(state.copyWith(opened: null));
+    if (!isClosed) emit(state.closed);
   }
 
   void refusalShown() => emit(state.copyWith(isRefused: false));
@@ -166,17 +193,68 @@ class StatementActivityCubit extends Cubit<StatementActivityState> {
       final opened = await _case.open(notice);
       if (isCurrent()) emit(state.copyWith(opened: opened));
     } on StatementGoneException {
-      if (isCurrent()) emit(state.copyWith(opened: null));
+      if (isCurrent()) emit(state.closed);
     } on Object catch (error, stackTrace) {
       // Not an answer about access, so what is open stays.
       if (!isClosed) addError(error, stackTrace);
     }
   }
 
-  /// Sends one report of the open note; only another call sends it again.
-  Future<void> reportNote() async {
+  /// Keeps the note to the author of the open review; sends nothing.
+  void setNote(String note) => emit(state.copyWith(note: note));
+
+  /// Another decision may follow the one that failed.
+  void clearFailure() {
+    if (state.decision == StatementDecisionStatus.failed) {
+      emit(state.copyWith(decision: StatementDecisionStatus.idle));
+    }
+  }
+
+  /// Sends [decision] about the open review, with the note if there is one.
+  /// Only another call sends it again.
+  Future<void> decide(StatementDecision decision) async {
     final opened = state.opened;
-    if (opened is! OpenedStatementResponse ||
+    if (opened is! OpenedStatementReview || state.isDeciding) return;
+    // It may have been closed or replaced by the time of the answer.
+    bool isCurrent() => state.opened?.notice == opened.notice;
+    emit(state.copyWith(decision: StatementDecisionStatus.sending));
+    try {
+      final changed = await _case.decide(
+        opened,
+        decision: decision,
+        note: state.hasNote ? state.note : null,
+      );
+      if (isClosed) return;
+      if (isCurrent()) {
+        emit(
+          changed == null
+              ? state.closed
+              : state.copyWith(
+                  opened: changed,
+                  report: StatementReportStatus.idle,
+                  decision: StatementDecisionStatus.changed,
+                ),
+        );
+      }
+    } on StatementGoneException {
+      if (isClosed) return;
+      if (isCurrent()) emit(state.closed.copyWith(isRefused: true));
+    } on Object catch (error, stackTrace) {
+      if (isClosed) return;
+      addError(error, stackTrace);
+      if (isCurrent()) {
+        emit(state.copyWith(decision: StatementDecisionStatus.failed));
+        // It may have been saved, or decided on another device before.
+        unawaited(_recheckOpened());
+      }
+    }
+    unawaited(refresh());
+  }
+
+  /// Sends one report of what is open; only another call sends it again.
+  Future<void> report() async {
+    final opened = state.opened;
+    if (opened == null ||
         state.report == StatementReportStatus.sending ||
         state.report == StatementReportStatus.sent) {
       return;
@@ -184,7 +262,7 @@ class StatementActivityCubit extends Cubit<StatementActivityState> {
     emit(state.copyWith(report: StatementReportStatus.sending));
     StatementReportStatus result;
     try {
-      await _case.reportResponse(opened.response);
+      await _case.report(opened);
       result = StatementReportStatus.sent;
     } on Object catch (error, stackTrace) {
       if (!isClosed) addError(error, stackTrace);

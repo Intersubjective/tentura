@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/statement/ui/widget/statement_report_action.dart';
+import 'package:tentura/features/statement/ui/widget/statement_request_link.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/linear_pi_active.dart';
@@ -118,19 +119,11 @@ class _StatementDetail extends StatelessWidget {
             inActionRow: true,
             onPressed: () => context.read<ScreenCubit>().showProfile(author.id),
           ),
-        if (request != null) ...[
-          Text(
-            l10n.profileStatementRelatedRequests,
-            style: TenturaText.titleSmall(tt.text),
+        if (request != null)
+          StatementRequestLink(
+            request: request,
+            onOpen: () => context.read<ScreenCubit>().showBeacon(request.id),
           ),
-          TenturaTextAction(
-            label: request.title,
-            icon: Icon(Icons.link, size: tt.iconSize),
-            flushStart: true,
-            inActionRow: true,
-            onPressed: () => context.read<ScreenCubit>().showBeacon(request.id),
-          ),
-        ],
         if (author.id != viewerId)
           StatementReportAction(
             label: l10n.profileStatementReport,
