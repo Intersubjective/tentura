@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
@@ -18,12 +19,15 @@ import '../widget/profile_shared_beacons_sliver.dart';
 import '../widget/profile_statements_sliver.dart';
 import '../widget/profile_view_app_bar.dart';
 import '../widget/profile_view_body.dart';
+import '../widget/write_statement_action.dart';
 
 @RoutePage()
 class ProfileViewScreen extends StatefulWidget implements AutoRouteWrapper {
   const ProfileViewScreen({
     @PathParam('id') this.id = '',
     @QueryParam(kQueryProfileEntry) this.entry,
+    this.statementsAction,
+    this.statementDetailAction,
     super.key,
   });
 
@@ -32,6 +36,12 @@ class ProfileViewScreen extends StatefulWidget implements AutoRouteWrapper {
   /// [kProfileEntryPeople] when opened from My people: a wide window then
   /// shows the people list beside the profile.
   final String? entry;
+
+  /// Added to the statement section.
+  final Widget? statementsAction;
+
+  /// Added to the detail of a statement.
+  final Widget? statementDetailAction;
 
   @override
   Widget wrappedRoute(BuildContext context) => localScreenCubitScope(
@@ -162,7 +172,23 @@ class _ProfileViewScreenState extends State<ProfileViewScreen> {
                   part: ProfileViewBodyPart.relationship,
                 ),
               ),
-              const ProfileStatementsSliver(),
+              ProfileStatementsSliver(
+                viewerId: context.read<ProfileCubit>().state.profile.id,
+                actions: [
+                  ?widget.statementsAction,
+                  BlocSelector<ProfileViewCubit, ProfileViewState, Profile>(
+                    selector: (state) => state.profile,
+                    builder: (context, profile) => WriteStatementAction(
+                      subject:
+                          profile.id ==
+                              context.read<ProfileCubit>().state.profile.id
+                          ? null
+                          : profile,
+                    ),
+                  ),
+                ],
+                detailAction: widget.statementDetailAction,
+              ),
               const ProfileSharedBeaconsSliver(),
             ],
             supportingSlivers: [

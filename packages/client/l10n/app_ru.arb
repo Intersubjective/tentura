@@ -5015,24 +5015,6 @@
   "profileReachSharedContext": "Видите друг друга, пока оба участвуете в общем запросе",
   "profilePrivateTagsTitle": "Ваши личные метки",
   "profilePrivateTagsHint": "Видите только вы",
-  "profileCanHelpWith": "Может помочь с",
-  "profileHelpTierOwnOutcomeLabel": "Вы подтвердили",
-  "profileHelpTierOwnOutcomeSentence": "Вы подтвердили, что этот человек помог с этим в запросе.",
-  "profileHelpTierNetworkOutcomeLabel": "Сеть подтвердила",
-  "profileHelpTierNetworkOutcomeSentence": "Кто-то из вашей сети подтвердил, что этот человек помог с этим в запросе.",
-  "profileHelpTierOwnRoutingLabel": "Вы переслали",
-  "profileHelpTierOwnRoutingSentence": "Вы выбрали этого человека, когда пересылали запрос с такой просьбой о помощи.",
-  "profileHelpTierNetworkSeedLabel": "Сеть предложила",
-  "profileHelpTierNetworkSeedSentence": "Кто-то из вашей сети выбрал этого человека, когда решал, кому переслать запрос с такой просьбой о помощи.",
-  "profileHelpEvidencePrivacy": "Это ваш личный взгляд, основанный на вашем опыте и мнении людей, которым вы доверяете.",
-  "profileHelpEvidenceDetails": "Подробнее",
-  "profileHelpEvidenceOutcome": "Подтверждение после запроса «{title}»",
-  "profileHelpEvidenceOutcomeWithoutRequest": "Подтверждение оказанной помощи",
-  "profileHelpEvidenceForward": "Направили вас к этому человеку за помощью: {tag}",
-  "profileHelpEvidenceSeed": "Этого человека выбрали люди из вашей сети",
-  "profileHelpEvidenceHiddenActor": "Кто-то из вашей сети",
-  "profileHelpEvidenceHiddenRequest": "Недоступный вам запрос",
-  "profileHelpEvidenceEmpty": "Пока нет подтверждений и рекомендаций",
   "profileTagSuggestionHint": "Выберите метки, чтобы добавить",
   "profilePrivateTagsAdd": "+ Добавить метку",
   "capabilityEditorTitle": "Ваши теги для {name}",
@@ -5068,14 +5050,6 @@
   },
   "capabilityCueMyLabels": "Мои теги: {tags}",
   "@capabilityCueMyLabels": {
-    "placeholders": {
-      "tags": {
-        "type": "String"
-      }
-    }
-  },
-  "capabilityCueSeenHelpingWith": "Замечена помощь с: {tags}",
-  "@capabilityCueSeenHelpingWith": {
     "placeholders": {
       "tags": {
         "type": "String"
@@ -7553,5 +7527,33 @@
   "myFactsFromPost": "Из поста",
   "profileStatementsTitle": "Чем может помочь {name}",
   "profileStatementSelfDescription": "{name} · О себе",
-  "profileStatementsLoadFailed": "Не удалось загрузить, что люди пишут об этом человеке."
+  "profileStatementsLoadFailed": "Не удалось загрузить, что люди пишут об этом человеке.",
+  "profileStatementsOwnTitle": "Чем я могу помочь",
+  "profileStatementsOthersTitle": "Что говорят другие",
+  "profileStatementAboutMe": "Обо мне",
+  "profileStatementDetailTitle": "Запись",
+  "profileStatementViewProfile": "Открыть профиль: {name}",
+  "profileStatementRelatedRequests": "Связанные запросы",
+  "profileStatementReport": "Пожаловаться",
+  "profileStatementReportSent": "Спасибо. Жалоба отправлена.",
+  "profileStatementReportFailed": "Не удалось отправить жалобу. Попробуйте ещё раз.",
+  "profileStatementUnavailable": "Не удалось показать этот текст. Возможно, он больше недоступен.",
+  "profileStatementWriteAbout": "Написать о человеке: {name}",
+  "profileStatementAdd": "Добавить запись о себе",
+  "statementComposerSelfTitle": "Чем вы можете помочь?",
+  "statementComposerNamedField": "Что сделал этот человек?",
+  "statementComposerSelfField": "Что-то одно, что вы умеете",
+  "statementComposerNamedAudience": "Когда этот человек одобрит текст, те, кто видит вас обоих, смогут увидеть ваше имя и слова в его профиле, в поиске и при пересылке запросов, в том числе через подключённые приложения.",
+  "statementComposerSelfAudience": "Те, кто видит вас, смогут увидеть этот текст в вашем профиле, в поиске и при пересылке запросов, в том числе через подключённые приложения.",
+  "statementComposerSend": "Отправить на одобрение",
+  "statementComposerPublish": "Опубликовать",
+  "statementComposerSubmitted": "Ваш текст отправлен.",
+  "statementComposerPublished": "Ваш текст опубликован.",
+  "statementComposerFailed": "Не удалось отправить текст. Он сохранён здесь, попробуйте ещё раз.",
+  "statementComposerLinkRefused": "Ссылка на этот запрос больше недоступна и убрана. Текст можно отправить без неё.",
+  "statementComposerLinkAudience": "Ссылку увидят только те, у кого есть доступ к этому запросу. Не указывайте в тексте личные подробности.",
+  "statementRequestPickerHint": "Выберите один запрос, в котором вы оба участвовали.",
+  "statementRequestPickerEmpty": "Общих запросов нет. Вы всё равно можете написать об этом человеке.",
+  "statementRequestPickerFailed": "Не удалось загрузить общие запросы.",
+  "statementRequestPickerNoLink": "Продолжить без ссылки"
 }

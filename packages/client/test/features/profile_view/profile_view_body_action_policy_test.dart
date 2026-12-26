@@ -441,7 +441,7 @@ void main() {
       );
     }
 
-    testWidgets('mutual trust shows your vote and the capability editor', (
+    testWidgets('mutual trust shows your vote and no capability editor', (
       tester,
     ) async {
       const viewer = Profile(id: 'U-viewer', displayName: 'Viewer');
@@ -461,8 +461,8 @@ void main() {
       expect(reachIcon(Icons.link), findsOneWidget);
       expect(countFilledButtons(tester), 1);
       expect(find.text(l10n.profileSendRequestTo), findsOneWidget);
-      expect(find.text('Can help with'), findsOneWidget);
-      expect(find.text(l10n.profileEditLabels), findsOneWidget);
+      expect(find.text('Can help with'), findsNothing);
+      expect(find.text(l10n.profileEditLabels), findsNothing);
       expect(find.text(l10n.capabilityTagsDisclosure('Peer')), findsNothing);
 
       await openReachInfo(tester);
@@ -473,7 +473,7 @@ void main() {
 
     for (final locale in const [Locale('en'), Locale('ru')]) {
       testWidgets(
-        'capability title, chips, and Edit appear in ${locale.languageCode}',
+        'no capability title, chips or Edit appear in ${locale.languageCode}',
         (tester) async {
           const viewer = Profile(id: 'U-viewer', displayName: 'Viewer');
           const subject = Profile(
@@ -499,11 +499,11 @@ void main() {
             find.text(
               locale.languageCode == 'ru' ? 'Может помочь с' : 'Can help with',
             ),
-            findsOneWidget,
+            findsNothing,
           );
-          expect(find.text(l10n.profileEditLabels), findsOneWidget);
-          expect(find.text(l10n.capabilityTagTransport), findsOneWidget);
-          expect(find.text(l10n.capabilityTagStorage), findsOneWidget);
+          expect(find.text(l10n.profileEditLabels), findsNothing);
+          expect(find.text(l10n.capabilityTagTransport), findsNothing);
+          expect(find.text(l10n.capabilityTagStorage), findsNothing);
         },
       );
     }
@@ -525,7 +525,7 @@ void main() {
     });
 
     testWidgets(
-      'capabilities remain editable on a Russian phone with private tags disabled',
+      'no capability editor on a Russian phone with private tags disabled',
       (
         tester,
       ) async {
@@ -552,10 +552,10 @@ void main() {
         final l10n = lookupL10n(const Locale('ru'));
         expect(
           find.text('Может помочь с'),
-          findsOneWidget,
+          findsNothing,
         );
-        expect(find.text(l10n.profileEditLabels), findsOneWidget);
-        expect(find.text(l10n.capabilityTagTransport), findsOneWidget);
+        expect(find.text(l10n.profileEditLabels), findsNothing);
+        expect(find.text(l10n.capabilityTagTransport), findsNothing);
         expect(find.textContaining('только вы'), findsNothing);
         expect(tester.takeException(), isNull);
       },

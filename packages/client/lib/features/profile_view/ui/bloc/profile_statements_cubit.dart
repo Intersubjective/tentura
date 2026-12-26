@@ -42,6 +42,7 @@ class ProfileStatementsCubit extends Cubit<ProfileStatementsState> {
 
   final String _subjectId;
   final ProfileStatementsCase _case;
+
   late final StreamSubscription<void> _projectionSub;
   late final StreamSubscription<String> _accountSub;
   Timer? _refreshTimer;

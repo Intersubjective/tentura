@@ -35,7 +35,7 @@ import '../contacts/contacts_case_test.dart';
 import '../../support/people_tags_widget_harness.dart';
 
 void main() {
-  group('ProfileViewBody seen helping with strip', () {
+  group('ProfileViewBody capability evidence strip', () {
     late _Harness harness;
     late FakeUiEffectPort effects;
     late ScreenCubit screenCubit;
@@ -93,7 +93,6 @@ void main() {
     testWidgets('hides strip when subjectiveTags is empty', (tester) async {
       const viewer = Profile(id: 'U-viewer', displayName: 'Viewer');
       const subject = Profile(id: 'U-peer', displayName: 'Peer', myVote: 1);
-      final l10n = lookupL10n(const Locale('en'));
 
       await pumpBody(
         tester,
@@ -102,29 +101,18 @@ void main() {
         viewState: const ProfileViewState(subjectiveTags: []),
       );
 
-      expect(find.text(l10n.capabilityCueSeenHelpingWith('')), findsNothing);
+      expect(find.textContaining('Seen helping with'), findsNothing);
     });
 
-    testWidgets('shows strip with up to three subjective tag slugs', (
+    testWidgets('shows no strip even when subjective tags are reported', (
       tester,
     ) async {
       const viewer = Profile(id: 'U-viewer', displayName: 'Viewer');
       const subject = Profile(id: 'U-peer', displayName: 'Peer', myVote: 1);
-      final l10n = lookupL10n(const Locale('en'));
       const tags = [
         TagProjection(
           subjectUserId: 'U-peer',
           tagSlug: 'transport',
-          tier: ProjectionTier.networkOutcome,
-        ),
-        TagProjection(
-          subjectUserId: 'U-peer',
-          tagSlug: 'pets',
-          tier: ProjectionTier.ownOutcome,
-        ),
-        TagProjection(
-          subjectUserId: 'U-peer',
-          tagSlug: 'legal_navigation',
           tier: ProjectionTier.networkOutcome,
         ),
       ];
@@ -136,16 +124,7 @@ void main() {
         viewState: const ProfileViewState(subjectiveTags: tags),
       );
 
-      expect(
-        find.text(
-          l10n.capabilityCueSeenHelpingWith(
-            '${l10n.capabilityTagTransport} · '
-            '${l10n.capabilityTagPets} · '
-            '${l10n.capabilityTagLegalNavigation}',
-          ),
-        ),
-        findsOneWidget,
-      );
+      expect(find.textContaining('Seen helping with'), findsNothing);
     });
   });
 }

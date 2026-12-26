@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:injectable/injectable.dart';
 import 'package:uuid/uuid.dart';
 
+import 'package:tentura/domain/exception/generic_exception.dart';
 import 'package:tentura/domain/use_case/use_case_base.dart';
 import 'package:tentura/features/auth/domain/use_case/auth_case.dart';
 
@@ -129,8 +130,12 @@ final class StatementSessionCase extends UseCaseBase {
     }
   }
 
+  /// Requests that a statement about [subjectId] can link to.
+  Future<List<StatementRequest>> sharedRequests({required String subjectId}) =>
+      _repository.sharedRequests(subjectId: subjectId);
+
   StatementSubmission newSubmission({
-    required String subjectId,
+    required String? subjectId,
     required String text,
     String? requestId,
   }) => StatementSubmission(
@@ -142,11 +147,33 @@ final class StatementSessionCase extends UseCaseBase {
 
   /// Sends [submission] once. After a failure the caller may send the same
   /// object again without submitting twice.
-  Future<StatementReceipt> submit(StatementSubmission submission) =>
-      _repository.submit(
-        subjectId: submission.subjectId,
-        text: submission.text,
-        submissionKey: submission.submissionKey,
-        requestId: submission.requestId,
-      );
+  ///
+  /// Throws [StatementLinkRefusedException] when the server does not accept
+  /// the linked Request.
+  Future<StatementReceipt> submit(StatementSubmission submission) async {
+    try {
+      return await switch (submission.subjectId) {
+        final subjectId? => _repository.submit(
+          subjectId: subjectId,
+          text: submission.text,
+          submissionKey: submission.submissionKey,
+          requestId: submission.requestId,
+        ),
+        null => _repository.publish(
+          text: submission.text,
+          submissionKey: submission.submissionKey,
+          requestId: submission.requestId,
+        ),
+      };
+    } on RemoteApiException catch (error, stackTrace) {
+      if (submission.requestId != null &&
+          error.code == StatementLinkRefusedException.code) {
+        Error.throwWithStackTrace(
+          const StatementLinkRefusedException(),
+          stackTrace,
+        );
+      }
+      rethrow;
+    }
+  }
 }

@@ -65,6 +65,7 @@ import 'package:tentura/features/auth/domain/use_case/auth_case.dart';
 import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
 import 'package:tentura/features/contacts/domain/use_case/contacts_case.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
+import 'package:tentura/features/profile/ui/screen/profile_screen.dart';
 import 'package:tentura/features/profile_view/ui/screen/profile_view_screen.dart';
 import 'package:tentura/features/settings/ui/bloc/settings_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
@@ -134,6 +135,9 @@ class StatementPeer {
   /// Answers by root field. A list operation without one answers `[]`.
   final answers = <String, FutureOr<Object?> Function(StatementCall)>{};
 
+  /// Answers, by root field, that replace what the rest of the client reads.
+  final surroundings = <String, Object?>{};
+
   List<StatementCall> callsTo(String field) => [
     for (final call in calls)
       if (call.field == field) call,
@@ -188,7 +192,9 @@ class StatementPeer {
               ? const <Object?>[]
               : true;
         } else {
-          answer = _surroundings(name, variables);
+          answer = surroundings.containsKey(name)
+              ? surroundings[name]
+              : _surroundings(name, variables);
         }
         data[(field.alias ?? field.name).value] = _select(
           answer,
@@ -512,9 +518,28 @@ class StatementApp {
   Future<void> openProfile({
     Profile subject = alex,
     Locale locale = const Locale('en'),
+  }) => _open(
+    ProfileViewScreen(id: subject.id).wrappedRoute,
+    shown: subject,
+    locale: locale,
+  );
+
+  /// Opens the production screen of the signed-in account's own profile.
+  Future<void> openOwnProfile({
+    Profile account = accountA,
+    Locale locale = const Locale('en'),
+  }) => _open(
+    const ProfileScreen().wrappedRoute,
+    shown: account,
+    locale: locale,
+  );
+
+  Future<void> _open(
+    WidgetBuilder screen, {
+    required Profile shown,
+    required Locale locale,
   }) async {
     await closeProfile();
-    final screen = ProfileViewScreen(id: subject.id);
     await _tester.pumpWidget(
       MaterialApp(
         key: UniqueKey(),
@@ -530,13 +555,13 @@ class StatementApp {
           ],
           child: TenturaResponsiveScope(child: child!),
         ),
-        home: wrapWithMockStackRouter(Builder(builder: screen.wrappedRoute)),
+        home: wrapWithMockStackRouter(Builder(builder: screen)),
       ),
     );
     await until(
-      'the profile of ${subject.displayName} is on screen',
+      'the profile of ${shown.displayName} is on screen',
       () => find
-          .textContaining(subject.displayName, findRichText: true)
+          .textContaining(shown.displayName, findRichText: true)
           .evaluate()
           .isNotEmpty,
     );

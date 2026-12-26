@@ -64,6 +64,7 @@ import 'package:tentura/ui/effect/ui_effect_bus.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/navigation/app_navigator.dart';
+import 'package:tentura/features/profile_view/domain/use_case/profile_statements_case.dart';
 
 import '../../data/service/_session_account_test_harness.dart'
     show FakeRealtimeSocket, FakeRealtimeSocketFactory, waitUntil;
@@ -74,6 +75,7 @@ import '../../support/no_notification_offers.dart';
 import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
+import '../../support/no_profile_statements.dart';
 import '../auth/auth_test_helpers.dart';
 
 const _env = Env(needInviteCode: true);
@@ -1604,6 +1606,7 @@ Future<void> _openApp(
           ..registerSingleton<RootRouter>(router)
           ..registerSingleton<ScreenCubit>(screen)
           ..registerSingleton<ProfileCubit>(profile)
+          ..registerSingleton<ProfileStatementsCase>(noProfileStatements())
           ..registerSingleton<PresenceCubit>(_UnusedPresence())
           ..registerSingleton<AppUpdateCubit>(_NoUpdate())
           ..registerSingleton<RealtimeStatusCubit>(realtime)

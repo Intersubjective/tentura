@@ -30,7 +30,6 @@ import 'package:tentura/features/profile/domain/port/profile_repository_port.dar
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/features/profile_view/domain/use_case/profile_view_case.dart';
 import 'package:tentura/features/profile_view/ui/bloc/profile_view_cubit.dart';
-import 'package:tentura/features/profile_view/ui/dialog/edit_capabilities_dialog.dart';
 import 'package:tentura/features/profile_view/ui/widget/profile_view_body.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
@@ -379,7 +378,7 @@ void main() {
     });
 
     testWidgets(
-      'long profile names do not crowd capability labels on a phone',
+      'a long profile name fits a phone, with no capability card',
       (
         tester,
       ) async {
@@ -392,31 +391,13 @@ void main() {
           peopleTagsEnabled: true,
         );
         final l10n = lookupL10n(const Locale('ru'));
-        expect(find.text('Может помочь с'), findsOneWidget);
+        expect(find.text('Может помочь с'), findsNothing);
         expect(find.text(l10n.peopleTagsYourTags), findsNothing);
-        final transport = find.text(l10n.capabilityTagTransport);
-        expect(transport, findsOneWidget);
-        await tester.ensureVisible(transport);
-        await tester.pumpAndSettle();
-        expect(
-          tester.getSemantics(transport).label,
-          contains(l10n.capabilityTagTransport),
-        );
+        expect(find.text(l10n.capabilityTagTransport), findsNothing);
+        expect(find.byType(FilterChip), findsNothing);
         expect(tester.takeException(), isNull);
       },
     );
-
-    testWidgets('read-only capability labels retain at least 4.5:1 contrast', (
-      tester,
-    ) async {
-      await pumpBody(tester, peopleTagsEnabled: true);
-      final chip = tester.widget<FilterChip>(find.byType(FilterChip).first);
-      final labelStyle = chip.labelStyle!;
-      final bg = chip.selectedColor ?? chip.backgroundColor;
-      expect(bg, isNotNull);
-      expect(labelStyle.color, isNotNull);
-      expect(contrastRatio(labelStyle.color!, bg!), greaterThanOrEqualTo(4.5));
-    });
 
     testWidgets('the × removes the tag from the person', (tester) async {
       await pumpBody(tester, peopleTagsEnabled: true);
@@ -444,7 +425,7 @@ void main() {
       expect(inWidget(card, find.text('Can help with')), findsNothing);
     });
 
-    testWidgets('a friend can edit capabilities even with no labels yet', (
+    testWidgets('a friend is offered no capability editor', (
       tester,
     ) async {
       await pumpBody(
@@ -452,13 +433,9 @@ void main() {
         peopleTagsEnabled: true,
         cues: PersonCapabilityCues.empty,
       );
-      expect(find.text('Can help with'), findsOneWidget);
-      final edit = inWidget(cardWith('Can help with'), find.text('Edit'));
-      expect(edit, findsOneWidget);
-      await tester.ensureVisible(edit);
-      await tester.tap(edit);
-      await tester.pumpAndSettle();
-      expect(find.byType(EditCapabilitiesDialog), findsOneWidget);
+      expectPrivateTagsHeader(_friend);
+      expect(find.text('Can help with'), findsNothing);
+      expect(find.text('Edit'), findsNothing);
     });
 
     testWidgets('the viewer’s own profile hides both tags cards', (
@@ -539,7 +516,7 @@ void main() {
       }
     }
 
-    for (final (locale, title, privacy, help, hint) in const [
+    for (final (locale, title, privacy, retired, hint) in const [
       (
         Locale('en'),
         'Your private tags',
@@ -578,6 +555,7 @@ void main() {
               expect(Theme.of(context).brightness, brightness);
               expect(position.maxScrollExtent, greaterThan(0));
 
+              expect(find.text(retired), findsNothing);
               final card = cardWith(title);
               final notSeen = <String, Finder>{
                 title: find.text(title),
@@ -594,11 +572,6 @@ void main() {
                     FilledButton,
                     lookupL10n(locale).peopleTagsSuggestionAdd,
                   ),
-                ),
-                help: find.text(help),
-                'capability chip': inWidget(
-                  cardWith(help),
-                  find.byType(CapabilityTagFilterChip),
                 ),
               };
               // Sweep overlapping viewports so no off-screen row is skipped.
@@ -633,7 +606,7 @@ void main() {
     }
 
     testWidgets(
-      'a capability from the server is read-only under Can help with',
+      'a capability from the server is not shown on the profile',
       (
         tester,
       ) async {
@@ -680,39 +653,12 @@ void main() {
                   .variables['subjectUserId'],
               _friend.id,
             );
-            final capability = find.byType(CapabilityTagFilterChip);
-            expect(capability, findsOneWidget);
-            final label = tester.widget<CapabilityTagFilterChip>(capability);
-            expect(label.tag.slug, 'transport');
-            expect(label.readOnly, isTrue);
-            expect(label.isAutomatic, isFalse);
+            expect(find.byType(CapabilityTagFilterChip), findsNothing);
             expect(
-              inWidget(
-                capability,
-                find.text(
-                  lookupL10n(const Locale('en')).capabilityTagTransport,
-                ),
-              ),
-              findsOneWidget,
+              find.text(lookupL10n(const Locale('en')).capabilityTagTransport),
+              findsNothing,
             );
-            final chip = inWidget(capability, find.byType(FilterChip));
-            await tester.ensureVisible(chip);
-            await tester.pumpAndSettle();
-            expect(tester.widget<FilterChip>(chip).selected, isTrue);
-            await tester.tapAt(tester.getCenter(chip));
-            await tester.pumpAndSettle();
-            expect(tester.widget<FilterChip>(chip).selected, isTrue);
-            expect(find.byType(EditCapabilitiesDialog), findsNothing);
-            final title = find.text('Can help with');
-            expect(title, findsOneWidget);
-            expect(
-              inWidget(cardWith('Can help with'), capability),
-              findsOneWidget,
-            );
-            expect(
-              tester.getTopLeft(chip).dy,
-              greaterThanOrEqualTo(tester.getBottomLeft(title).dy),
-            );
+            expect(find.text('Can help with'), findsNothing);
           },
         );
       },

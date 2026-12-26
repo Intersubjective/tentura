@@ -328,7 +328,7 @@ class RootRouter extends RootStackRouter implements AppNavigator {
           if (_authCubit.state.deferAuthRedirects) {
             return null;
           }
-          if (_authCubit.state.isAuthenticated) return const ProfileRoute();
+          if (_authCubit.state.isAuthenticated) return ProfileRoute();
           goToLanding();
           return null;
         }),
@@ -373,7 +373,7 @@ class RootRouter extends RootStackRouter implements AppNavigator {
                 ],
               );
             }
-            return const ProfileRoute();
+            return ProfileRoute();
           }
           final rawCode = resolver.route.params.getString('id');
           // #1124: malformed codes cannot be previewed on the landing host
@@ -436,7 +436,7 @@ class RootRouter extends RootStackRouter implements AppNavigator {
             router.navigate(
               HomeRoute(
                 children: [
-                  meTabShell(children: [const ProfileRoute()]),
+                  meTabShell(children: [ProfileRoute()]),
                 ],
               ),
             ),

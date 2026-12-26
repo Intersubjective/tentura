@@ -31,7 +31,15 @@ final class ProfileStatementsCase {
 
   Stream<String> get accountInvalidations => _session.accountInvalidations;
 
+  Future<ProfileStatement> detail(String revisionId) =>
+      _statements.profileDetail(revisionId: revisionId);
+
+  Future<void> report(String revisionId) =>
+      _statements.report(revisionId: revisionId);
+
   Future<List<AttributedStatement>> load(String subjectId) async {
+    // The own profile before the account is known.
+    if (subjectId.isEmpty) return const [];
     final statements = await _statements.profileList(subjectId: subjectId);
     if (statements.isEmpty) return const [];
     final authors = {

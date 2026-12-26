@@ -5786,38 +5786,6 @@
   "profileReachSharedContext": "You can see each other while you’re both taking part in a shared Request",
   "profilePrivateTagsTitle": "Your private tags",
   "profilePrivateTagsHint": "Only you see these",
-  "profileCanHelpWith": "Can help with",
-  "profileHelpTierOwnOutcomeLabel": "You confirmed",
-  "profileHelpTierOwnOutcomeSentence": "You confirmed this person helped with this on a Request.",
-  "profileHelpTierNetworkOutcomeLabel": "Network confirmed",
-  "profileHelpTierNetworkOutcomeSentence": "Someone in your network confirmed this person helped with this on a Request.",
-  "profileHelpTierOwnRoutingLabel": "You forwarded",
-  "profileHelpTierOwnRoutingSentence": "You picked this person when forwarding a Request for this kind of help.",
-  "profileHelpTierNetworkSeedLabel": "Network suggested",
-  "profileHelpTierNetworkSeedSentence": "Someone in your network picked this person for this kind of help when routing a Request.",
-  "profileHelpEvidencePrivacy": "This is your personal view, built from your own experience and people you trust.",
-  "profileHelpEvidenceDetails": "View details",
-  "profileHelpEvidenceOutcome": "confirmed after {title}",
-  "@profileHelpEvidenceOutcome": {
-    "placeholders": {
-      "title": {
-        "type": "String"
-      }
-    }
-  },
-  "profileHelpEvidenceOutcomeWithoutRequest": "confirmed this person helped",
-  "profileHelpEvidenceForward": "forwarded you to them for {tag}",
-  "@profileHelpEvidenceForward": {
-    "placeholders": {
-      "tag": {
-        "type": "String"
-      }
-    }
-  },
-  "profileHelpEvidenceSeed": "picked by people in your network",
-  "profileHelpEvidenceHiddenActor": "someone in your network",
-  "profileHelpEvidenceHiddenRequest": "a Request you cannot see",
-  "profileHelpEvidenceEmpty": "No evidence to show yet",
   "profileTagSuggestionHint": "Select tags to add",
   "profilePrivateTagsAdd": "+ Add tag",
   "capabilityEditorTitle": "Your tags for {name}",
@@ -5853,14 +5821,6 @@
   },
   "capabilityCueMyLabels": "My tags: {tags}",
   "@capabilityCueMyLabels": {
-    "placeholders": {
-      "tags": {
-        "type": "String"
-      }
-    }
-  },
-  "capabilityCueSeenHelpingWith": "Seen helping with: {tags}",
-  "@capabilityCueSeenHelpingWith": {
     "placeholders": {
       "tags": {
         "type": "String"
@@ -13090,5 +13050,61 @@
     "placeholders": {"name": {"type": "String"}}
   },
   "profileStatementsLoadFailed": "Couldn't load what people wrote about this person.",
-  "@profileStatementsLoadFailed": {"description": "Profile: the statements could not be read; shown with a retry action"}
+  "@profileStatementsLoadFailed": {"description": "Profile: the statements could not be read; shown with a retry action"},
+  "profileStatementsOwnTitle": "How I can help",
+  "@profileStatementsOwnTitle": {"description": "Own profile: heading of the statements the account wrote about itself"},
+  "profileStatementsOthersTitle": "What others say",
+  "@profileStatementsOthersTitle": {"description": "Own profile: heading of the statements other people wrote about the account"},
+  "profileStatementAboutMe": "About me",
+  "@profileStatementAboutMe": {"description": "Own profile: under a quote the account wrote about itself"},
+  "profileStatementDetailTitle": "Statement",
+  "@profileStatementDetailTitle": {"description": "Title of the sheet showing one statement"},
+  "profileStatementViewProfile": "View {name}'s profile",
+  "@profileStatementViewProfile": {"description": "Statement sheet: opens the profile of the person who wrote it", "placeholders": {"name": {"type": "String"}}},
+  "profileStatementRelatedRequests": "Related Requests",
+  "@profileStatementRelatedRequests": {"description": "Statement sheet: heading above the linked Request"},
+  "profileStatementReport": "Report",
+  "@profileStatementReport": {"description": "Statement sheet: action that reports the statement"},
+  "profileStatementReportSent": "Thank you. Your report was sent.",
+  "@profileStatementReportSent": {"description": "Statement sheet: shown after the report is accepted"},
+  "profileStatementReportFailed": "Couldn't send your report. Try again.",
+  "@profileStatementReportFailed": {"description": "Statement sheet: shown when the report was not sent"},
+  "profileStatementUnavailable": "Couldn't show this statement. It may no longer be available.",
+  "@profileStatementUnavailable": {"description": "Statement sheet: the statement cannot be read or is no longer visible"},
+  "profileStatementWriteAbout": "Write about {name}",
+  "@profileStatementWriteAbout": {"description": "Another person's profile: opens the statement composer; also its title", "placeholders": {"name": {"type": "String"}}},
+  "profileStatementAdd": "Add a statement",
+  "@profileStatementAdd": {"description": "Own profile: opens the composer of a self-description"},
+  "statementComposerSelfTitle": "How can you help?",
+  "@statementComposerSelfTitle": {"description": "Title of the self-description composer"},
+  "statementComposerNamedField": "What did {name} do?",
+  "@statementComposerNamedField": {"description": "Statement composer: label of the text field about another person", "placeholders": {"name": {"type": "String"}}},
+  "statementComposerSelfField": "One thing you can do",
+  "@statementComposerSelfField": {"description": "Statement composer: label of the text field about oneself"},
+  "statementComposerNamedAudience": "After {name} approves, people who see you both may see your name and words on {name}'s profile, in search and when forwarding Requests, including via connected apps.",
+  "@statementComposerNamedAudience": {"description": "Statement composer: who may see a statement about another person", "placeholders": {"name": {"type": "String"}}},
+  "statementComposerSelfAudience": "People who can see you may see this on your profile, in search and when forwarding Requests, including via connected apps.",
+  "@statementComposerSelfAudience": {"description": "Statement composer: who may see a self-description"},
+  "statementComposerSend": "Send for approval",
+  "@statementComposerSend": {"description": "Statement composer: submits a statement about another person"},
+  "statementComposerPublish": "Publish",
+  "@statementComposerPublish": {"description": "Statement composer: publishes a self-description"},
+  "statementComposerSubmitted": "Your statement was submitted.",
+  "@statementComposerSubmitted": {"description": "Shown after a statement about another person was accepted; says nothing about delivery"},
+  "statementComposerPublished": "Your statement was published.",
+  "@statementComposerPublished": {"description": "Shown after a self-description was published"},
+  "statementComposerFailed": "Couldn't send your text. It is still here, try again.",
+  "@statementComposerFailed": {"description": "Statement composer: the text was not sent and can be sent again"},
+  "statementComposerLinkRefused": "The link to this Request is no longer available and was removed. You can send your text without it.",
+  "@statementComposerLinkRefused": {"description": "Statement composer: the server refused the linked Request"},
+  "statementComposerLinkAudience": "Only people with access to this Request see the link. Leave private details out of your text.",
+  "@statementComposerLinkAudience": {"description": "Statement composer: under the linked Request"},
+  "statementRequestPickerHint": "Select one Request you both took part in.",
+  "@statementRequestPickerHint": {"description": "Request picker of the statement composer"},
+  "statementRequestPickerEmpty": "No shared Requests available. You can still write about {name}.",
+  "@statementRequestPickerEmpty": {"description": "Request picker of the statement composer when there is nothing to choose", "placeholders": {"name": {"type": "String"}}},
+  "statementRequestPickerFailed": "Couldn't load the shared Requests.",
+  "@statementRequestPickerFailed": {"description": "Request picker of the statement composer; shown with a retry action"},
+  "statementRequestPickerNoLink": "Continue without a link",
+  "@statementRequestPickerNoLink": {"description": "Request picker of the statement composer: returns without a linked Request"}
 }
