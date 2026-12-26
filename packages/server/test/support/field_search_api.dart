@@ -74,6 +74,42 @@ const IndexGeneration _generation = (
   background: kBackgroundVersion,
 );
 
+extension SearchVectors on SearchIndexMaintenance {
+  /// Empties the index and makes it ready for the vectors of [embed].
+  Future<void> restart() async {
+    await clear();
+    await stage(_generation);
+    expect(await activate(_generation), isTrue);
+  }
+
+  /// Stores the vector of a statement, Request or Post as the indexer does.
+  Future<void> embed(
+    String sourceId,
+    double similarity, {
+    double mean = 0,
+  }) async {
+    final (generation, source) = (await jobs()).keys.singleWhere(
+      (key) => key.$2.id == sourceId,
+    );
+    expect(
+      await complete(
+        generation,
+        source,
+        Embedding(
+          float32Bytes(_unitVector(similarity)),
+          mean: source.type == 'statement' ? mean : null,
+        ),
+      ),
+      isTrue,
+    );
+  }
+}
+
+/// Selects all that the V2 query [name] declares.
+String selectEveryFieldOf(String name) => selectEveryField(
+  queriesAll.singleWhere((field) => field.name == name).type,
+);
+
 /// Selects all that [type] declares, down to its scalars.
 String selectEveryField(GraphQLType<dynamic, dynamic> type) => switch (type) {
   GraphQLNonNullableType(:final ofType) => selectEveryField(ofType),
@@ -129,9 +165,7 @@ LANGUAGE sql STABLE AS
   /// Four accounts that cannot see each other, and an empty active index.
   Future<void> reset() async {
     await f.reset();
-    await index.clear();
-    await index.stage(_generation);
-    expect(await index.activate(_generation), isTrue);
+    await index.restart();
   }
 
   /// The whole response body, whether the search succeeded or was refused.
@@ -229,27 +263,9 @@ LANGUAGE sql STABLE AS
     isTrue,
   );
 
-  /// Stores the vector of a statement, Request or Post as the indexer does.
-  Future<void> embed(
-    String sourceId,
-    double similarity, {
-    double mean = 0,
-  }) async {
-    final (generation, source) = (await index.jobs()).keys.singleWhere(
-      (key) => key.$2.id == sourceId,
-    );
-    expect(
-      await index.complete(
-        generation,
-        source,
-        Embedding(
-          float32Bytes(_unitVector(similarity)),
-          mean: source.type == 'statement' ? mean : null,
-        ),
-      ),
-      isTrue,
-    );
-  }
+  /// See [SearchVectors.embed].
+  Future<void> embed(String sourceId, double similarity, {double mean = 0}) =>
+      index.embed(sourceId, similarity, mean: mean);
 
   /// Exactly which of the given people the viewer sees, asked pair by pair and
   /// as the list of everyone visible, which search uses as well.

@@ -162,7 +162,14 @@ extension _FieldReads on McpPeopleReads {
         'context': {'type': 'string'},
       },
       requiredFields: const ['query'],
-      outputFields: const ['people', 'requests', 'posts', 'nextCursor'],
+      outputFields: const [
+        'people',
+        'requests',
+        'posts',
+        'availability',
+        'emptyReason',
+        'nextCursor',
+      ],
     ),
     'tentura_person_tags_of': _readTool(
       'List my tags for one person',
@@ -301,63 +308,80 @@ extension _FieldReads on McpPeopleReads {
   }
 
   Future<_Json> _fieldSearch(AuthenticatedAgent agent, _Json args) async {
-    final words = FieldVisibilityCase.queryWords(
-      _stringArgument(args, 'query') ?? '',
-    );
+    final query = _stringArgument(args, 'query') ?? '';
     final context = _stringArgument(args, 'context') ?? kConstellationContext;
     final page = _pageRequest(
       agent,
       args,
-      jsonEncode(['field-search', context, words]),
+      jsonEncode(['field-search', context, query]),
       maximum: 20,
     );
-    final offset = int.parse(page.after ?? '0');
-    final limit = page.limit;
-    final result = words.isEmpty
-        ? emptyFieldSearchResult
-        : await _searchField(
-            viewerId: agent.user.id,
-            context: context,
-            words: words,
-            offset: offset,
-            limit: limit + 1,
-          );
-    final more =
-        result.people.length > limit ||
-        result.requests.length > limit ||
-        result.posts.length > limit;
+    final FieldSearchPage found;
+    try {
+      found = await _search.search(
+        viewerId: agent.user.id,
+        context: context,
+        query: query,
+        cursor: page.after,
+        limit: page.limit,
+      );
+    } on FieldSearchStaleException {
+      throw _staleCursor;
+    }
+    final (:matches, :availability, :emptyReason, :nextCursor) = found;
     return {
-      'people': [
-        for (final p in result.people.take(limit))
-          {
-            'id': p.id,
-            'displayName': _authored(p.displayName ?? '', p.id, p.displayName),
-            'handle': p.handle,
-          },
-      ],
+      'people': matches.people.map(_foundPerson).toList(),
       'requests': [
-        for (final r in result.requests.take(limit))
+        for (final (item: r, :reason) in matches.requests)
           {
             'id': r.id,
             'authorId': r.authorId,
             'title': _authored(r.title, r.authorId, null),
             'hidden': r.hidden,
             'status': r.status,
+            'reason': reason.name,
           },
       ],
       'posts': [
-        for (final r in result.posts.take(limit))
+        for (final (item: p, :reason) in matches.posts)
           {
-            'id': r.id,
-            'authorId': r.authorId,
-            'rootExcerpt': _authored(r.rootExcerpt, r.authorId, null),
-            'hidden': r.hidden,
-            'status': r.status,
+            'id': p.id,
+            'authorId': p.authorId,
+            'rootExcerpt': _authored(p.rootExcerpt, p.authorId, null),
+            'hidden': p.hidden,
+            'status': p.status,
+            'reason': reason.name,
           },
       ],
-      'nextCursor': more
-          ? _cursor(page.cursorDomain, page.grantId, '${offset + limit}')
-          : null,
+      'availability': availability.name,
+      'emptyReason': emptyReason?.name,
+      // The signature binds the position to the grant.
+      'nextCursor': nextCursor == null
+          ? null
+          : _cursor(page.cursorDomain, page.grantId, nextCursor),
     };
   }
+}
+
+_Json _foundPerson(FieldSearchPersonMatch match) {
+  final (item: person, :reason, :quote) = match;
+  return {
+    'id': person.id,
+    'displayName': _authored(
+      person.displayName ?? '',
+      person.id,
+      person.displayName,
+    ),
+    'handle': person.handle,
+    'reason': reason.name,
+    'quote': quote == null
+        ? null
+        : {
+            ...visibleStatementJson(quote.statement),
+            'highlights': [
+              for (final span in quote.highlights)
+                {'start': span.start, 'end': span.end, 'kind': span.kind},
+            ],
+          },
+  };
 }

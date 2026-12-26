@@ -48,11 +48,13 @@ final class FieldSearchCase {
   final SemanticSearchStatusPort _status;
   final Env _env;
 
+  /// The best [limit] matches of each group, or those that follow [cursor].
   Future<FieldSearchPage> search({
     required String viewerId,
     required String query,
     required String context,
     String? cursor,
+    int limit = kFieldSearchPageSize,
   }) async {
     final scope = _digest([viewerId, context, query]);
     final position = cursor == null ? null : _parse(cursor, scope);
@@ -68,7 +70,7 @@ final class FieldSearchCase {
             query: query,
             words: words,
             offset: offset,
-            limit: kFieldSearchPageSize,
+            limit: limit,
             queryVector: meaning.vector,
           );
     // Covers the viewer's own matches on all pages and nothing else, so a
@@ -83,9 +85,7 @@ final class FieldSearchCase {
       emptyReason: matches.order.isEmpty
           ? await _repository.emptyReason(viewerId: viewerId, context: context)
           : null,
-      nextCursor: matches.hasMore
-          ? '${offset + kFieldSearchPageSize}.$scope.$revision'
-          : null,
+      nextCursor: matches.hasMore ? '${offset + limit}.$scope.$revision' : null,
     );
   }
 

@@ -642,6 +642,16 @@ class RealWrapperTest(unittest.TestCase):
                     + " test/mixed_timing_test.dart")
                 self.assertEqual((rc, ran), (2, set()), output)
 
+    def test_a_wrapper_under_another_checkouts_wrapper_reaches_the_real_runner(self):
+        fixture = Fixture(self, wrapper="real")
+        # What the outer wrapper leaves on PATH for the command it runs.
+        path = f"{ROOT / 'scripts/test_runner_shims'}:{fixture.env['PATH']}"
+        for command in (["dart", "test", "test/mixed_timing_test.dart"],
+                        ["env", "FOO=1", "dart", "test", "test/mixed_timing_test.dart"]):
+            with self.subTest(command=command):
+                rc, output, ran = self.wrapped(fixture, "server", *command, env={"PATH": path})
+                self.assertEqual((rc, ran), (0, {"server/test/mixed_timing_test.dart::fast"}), output)
+
     def test_common_runner_spellings_never_run_timing_tests(self):
         # Best effort: accidental and common spellings, not crafted ones.
         fixture = Fixture(self, wrapper="real")

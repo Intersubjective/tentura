@@ -250,9 +250,12 @@ void main() {
       }
       for (final entry in before.entries) {
         expect(
-          beforeOptionalSeedSlugs(
+          beforeStatementSearch(
             entry.key,
-            after[entry.key]! as InventoryJson,
+            beforeOptionalSeedSlugs(
+              entry.key,
+              after[entry.key]! as InventoryJson,
+            ),
           ),
           entry.value,
           reason: entry.key,

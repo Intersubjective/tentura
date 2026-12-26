@@ -54,16 +54,16 @@ Negative fixture: `packages/server/tool/mcp_coverage/negative_manifest.json` (`n
 
 | Status | Rows |
 |---|---|
-| full | 326 |
+| full | 327 |
 | partial | 57 |
 | missing | 0 |
 | excluded | 137 |
 
-Total rows: 520.
+Total rows: 521.
 
 By surface:
 
-- GraphQL: full 293, partial 39, missing 0, excluded 24
+- GraphQL: full 294, partial 39, missing 0, excluded 24
 - REST/media: full 10, partial 0, missing 0, excluded 52
 - non-GQL: full 18, partial 18, missing 0, excluded 51
 - MCP-only: full 5, partial 0, missing 0, excluded 10
@@ -420,6 +420,7 @@ Evidence: `scripts/run_tests.sh server-files test/agent/parity/n05_pg_test.dart`
 - `gql.StatementResponseDetail` full: `tentura_statement_response` (`tentura.read`).
 - `gql.StatementProfileList` full: `tentura_person_statements` (`tentura.read`).
 - `gql.StatementProfileDetail` full: `tentura_person_statements` (`tentura.read`). The list carries every field of the detail.
+- `gql.ForwardSuggestions` full: `tentura_request_forward_candidates` (`tentura.read`). With `suggest: true` and an optional `query`.
 - `gql.StatementSubmit` full: `tentura_statement_submit` (`people.write`).
 - `gql.StatementEdit` full: `tentura_statement_edit` (`people.write`). Statements about other people only.
 - `gql.StatementWithdraw` full: `tentura_statement_withdraw` (`people.write`).
@@ -438,6 +439,10 @@ Evidence: `scripts/run_tests.sh server-files test/agent/parity/n05_pg_test.dart`
 The tools call the same domain cases as the GraphQL fields. A hidden, foreign or unknown ID is `not_found`. Submissions from the app and from assistants share the author's limits, on top of the grant's outward budget. The operation log keeps IDs, the receipt and its times, never the text or the note.
 
 Evidence: `scripts/run_tests.sh server-files test/statement_search/m01_consent_tools_pg_test.dart` (HTTP MCP, app GraphQL comparison and PostgreSQL: grants, consent, identity, replay, limits, visibility, notes, reports and the feedback card).
+
+`tentura_field_search` and `tentura_request_forward_candidates` with `suggest: true` call the same `FieldSearchCase` and `ForwardSuggestionsCase` as `fieldSearch` and `forwardSuggestions`, with the same order, reasons, quotes and `availability`. A quote also names its linked Request, if the caller may read it. Search pages hold 1–20 rows per group; a cursor belongs to one grant, query and context, and is refused with `stale_cursor` once the caller's results change. Suggestions use the Request's visibility context and come beside the unchanged `items`. Neither read stores or sends anything: `tentura_request_share` (`requests.write`) checks the approved recipients again.
+
+Evidence: `scripts/run_tests.sh server-files test/statement_search/m02_search_tools_pg_test.dart` (HTTP MCP, app GraphQL comparison and PostgreSQL: ranking, attribution, Request links, status, paging, hidden people, suggestions, sharing, grants and privacy).
 
 ## H02 Fork work and grow Requests from Posts
 

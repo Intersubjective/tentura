@@ -26,7 +26,6 @@ import 'package:tentura_server/domain/entity/beacon_fact_history_entry_entity.da
 import 'package:tentura_server/domain/entity/beacon_room_record.dart';
 import 'package:tentura_server/domain/entity/constellation_anchor_projection.dart';
 import 'package:tentura_server/domain/entity/constellation_field.dart';
-import 'package:tentura_server/domain/entity/field_search_result.dart';
 import 'package:tentura_server/domain/entity/person_field_items_page.dart';
 import 'package:tentura_server/domain/entity/forward_candidate_context.dart';
 import 'package:tentura_server/domain/entity/forward_tree_edge.dart';
@@ -48,6 +47,7 @@ import 'package:tentura_server/domain/port/attention_query_port.dart';
 import 'package:tentura_server/domain/port/beacon_hierarchy_repository_port.dart';
 import 'package:tentura_server/domain/port/effective_limits_service.dart';
 import 'package:tentura_server/domain/port/email_discoverability_port.dart';
+import 'package:tentura_server/domain/port/field_search_repository_port.dart';
 import 'package:tentura_server/domain/port/person_capability_event_repository_port.dart';
 import 'package:tentura_server/domain/port/person_visibility_repository_port.dart';
 import 'package:tentura_server/domain/port/user_block_repository_port.dart';
@@ -79,11 +79,13 @@ import 'package:tentura_server/domain/use_case/constellation_field_case.dart';
 import 'package:tentura_server/domain/use_case/coordination_case.dart';
 import 'package:tentura_server/domain/use_case/forward_candidate_context_case.dart';
 import 'package:tentura_server/domain/use_case/forward_candidates_case.dart';
+import 'package:tentura_server/domain/use_case/field_search_case.dart';
 import 'package:tentura_server/domain/use_case/field_visibility_case.dart';
 import 'package:tentura_server/domain/use_case/constellation_field_requests_case.dart';
 import 'package:tentura_server/domain/use_case/constellation_tag_magnet_case.dart';
 import 'package:tentura_server/domain/use_case/constellation_layout_snapshot_case.dart';
 import 'package:tentura_server/domain/use_case/forward_case.dart';
+import 'package:tentura_server/domain/use_case/forward_suggestions_case.dart';
 import 'package:tentura_server/domain/use_case/notification_preference_case.dart';
 import 'package:tentura_server/domain/use_case/offer_accepted_dismissal_case.dart';
 import 'package:tentura_server/domain/use_case/people_tags_case.dart';
@@ -104,6 +106,7 @@ import 'mcp_attention.dart' show activityTargetJson;
 import 'mcp_post_writes.dart';
 import 'mcp_registry.dart';
 import 'mcp_request_share.dart';
+import 'mcp_statements.dart' show visibleStatementJson;
 import 'mcp_tool_call.dart' show McpPrivateWriteRefusal, mcpPersonUnavailable;
 
 part 'mcp_activity_reads.dart';
@@ -132,7 +135,8 @@ final class McpPeopleReads {
     required this._fieldRequests,
     required this._magnets,
     required this._snapshots,
-    required this._searchField,
+    required this._search,
+    required this._suggestions,
     required this._posts,
     required this._postCandidates,
     required this._tags,
@@ -196,14 +200,8 @@ final class McpPeopleReads {
   final ConstellationFieldRequestsCase _fieldRequests;
   final ConstellationTagMagnetCase _magnets;
   final ConstellationLayoutSnapshotCase _snapshots;
-  final Future<FieldSearchResult> Function({
-    required String viewerId,
-    required String context,
-    required List<String> words,
-    required int offset,
-    required int limit,
-  })
-  _searchField;
+  final FieldSearchCase _search;
+  final ForwardSuggestionsCase _suggestions;
   final PostCase _posts;
   final Future<Map<String, String>> Function(String) _postCandidates;
   final PeopleTagsCase _tags;
@@ -669,10 +667,15 @@ final class McpPeopleReads {
       properties: const {
         'request_id': {'type': 'string'},
         'candidate_id': {'type': 'string'},
+        'suggest': {'type': 'boolean'},
+        'query': {'type': 'string'},
         ..._pageProperties,
       },
       requiredFields: const ['request_id'],
       outputFields: const ['items', 'nextCursor', 'context'],
+      outputProperties: const {
+        'suggestions': {'type': 'object'},
+      },
     ),
     'tentura_candidate_assess': _readTool(
       'Assess a candidate for my Request',
@@ -895,6 +898,8 @@ final class McpPeopleReads {
     }
 
     final page = _pageRequest(agent, arguments, 'mcp-recipients:$beaconId');
+    final suggest = _expansion(arguments, 'suggest');
+    final typedQuery = _stringArgument(arguments, 'query');
     final peers = await _forwardCandidates.fetch(
       viewerId: viewerId,
       context: context,
@@ -919,7 +924,39 @@ final class McpPeopleReads {
       ],
       'nextCursor': nextCursor,
       'context': null,
+      if (suggest)
+        'suggestions': await _suggestedRecipients(
+          viewerId: viewerId,
+          beaconId: beaconId,
+          context: context,
+          typedQuery: typedQuery,
+        ),
     };
+  }
+
+  Future<_Json> _suggestedRecipients({
+    required String viewerId,
+    required String beaconId,
+    required String context,
+    required String? typedQuery,
+  }) async {
+    try {
+      final (:query, :found) = await _suggestions.suggest(
+        viewerId: viewerId,
+        beaconId: beaconId,
+        context: context,
+        typedQuery: typedQuery,
+      );
+      return {
+        // The text of a Request may be someone else's words.
+        'query': _authored(query, null, null),
+        'people': found.people.map(_foundPerson).toList(),
+        'availability': found.availability.name,
+      };
+    } on UnauthorizedException {
+      // Lost since the check above.
+      throw requestShareUnavailable;
+    }
   }
 
   Future<_Json> _discussion(AuthenticatedAgent agent, _Json arguments) async {
