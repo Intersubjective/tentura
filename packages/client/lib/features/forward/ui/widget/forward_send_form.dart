@@ -67,16 +67,28 @@ Future<bool> showForwardSendForm({
   return sent ?? false;
 }
 
+enum ForwardSendFormLayout {
+  /// Scrolls between its header and footer ([showForwardSendForm]).
+  sheet,
+
+  /// In the panel beside the list, which gives it a height: only the picked
+  /// people scroll, the shared note and the footer hold still.
+  fixedPanel,
+
+  /// In the same panel on a low window, which scrolls all of it and pins
+  /// [ForwardSendFormActions] itself.
+  scrollingPanel,
+}
+
 /// The last step of a forward: the picked people with a note each, the shared
-/// note, and what sending means. A sheet on a phone
-/// ([showForwardSendForm]); where there is room, a part of the panel beside
-/// the list, which scrolls it and pins [ForwardSendFormActions] itself.
+/// note, and what sending means.
 class ForwardSendForm extends StatefulWidget {
   const ForwardSendForm({
     required this.profile,
     required this.showPreapproval,
     required this.showVisibility,
     required this.title,
+    this.layout = ForwardSendFormLayout.sheet,
     this.footer,
     this.noteHint,
     this.onClose,
@@ -106,7 +118,10 @@ class ForwardSendForm extends StatefulWidget {
 
   final String Function(int count) title;
 
-  /// The sheet's pinned actions for the picked count; null in the panel.
+  final ForwardSendFormLayout layout;
+
+  /// The pinned actions for the picked count; null in
+  /// [ForwardSendFormLayout.scrollingPanel].
   final Widget Function(int count)? footer;
 
   /// Hint of a person's note; defaults to one with their name.
@@ -124,6 +139,7 @@ class ForwardSendForm extends StatefulWidget {
 
 class _ForwardSendFormState extends State<ForwardSendForm> {
   late final TextEditingController _sharedNote;
+  final _peopleScroll = ScrollController();
 
   @override
   void initState() {
@@ -136,6 +152,7 @@ class _ForwardSendFormState extends State<ForwardSendForm> {
   @override
   void dispose() {
     _sharedNote.dispose();
+    _peopleScroll.dispose();
     super.dispose();
   }
 
@@ -161,7 +178,16 @@ class _ForwardSendFormState extends State<ForwardSendForm> {
         // One person already has a note of their own to write (#669).
         final showsSharedNote =
             !personalNotes || recipients.length > 1 || state.note.isNotEmpty;
+        final inPanel = widget.layout != ForwardSendFormLayout.sheet;
+        final sidePadding = inPanel ? tt.cardPadding.left : tt.screenHPadding;
         final header = TenturaSheetHeader(
+          padding: inPanel
+              ? EdgeInsetsDirectional.only(
+                  start: sidePadding,
+                  top: tt.tightGap,
+                  end: tt.tightGap,
+                )
+              : null,
           title: widget.title(recipients.length),
           showClose: widget.onClose != null,
           onClose: widget.onClose,
@@ -173,7 +199,7 @@ class _ForwardSendFormState extends State<ForwardSendForm> {
                   child: Text(l10n.forwardClearSelection),
                 ),
         );
-        final content = Column(
+        final people = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             for (final candidate in recipients)
@@ -193,6 +219,11 @@ class _ForwardSendFormState extends State<ForwardSendForm> {
                 ),
               ),
             ],
+          ],
+        );
+        final notes = Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
             if (showsSharedNote) ...[
               SizedBox(height: tt.rowGap),
               if (state.lineageSuggestions.isNotEmpty &&
@@ -251,29 +282,52 @@ class _ForwardSendFormState extends State<ForwardSendForm> {
             ],
           ],
         );
-        final footer = widget.footer;
-        if (footer != null) {
-          return TenturaSheetBody.form(
+        final footer = widget.footer?.call(recipients.length);
+        final side = EdgeInsets.symmetric(horizontal: sidePadding);
+        return switch (widget.layout) {
+          ForwardSendFormLayout.sheet => TenturaSheetBody.form(
             header: header,
-            footer: footer(recipients.length),
-            child: content,
-          );
-        }
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            header,
-            Padding(
-              padding: EdgeInsets.fromLTRB(
-                tt.screenHPadding,
-                0,
-                tt.screenHPadding,
-                tt.rowGap,
-              ),
-              child: content,
+            footer: footer,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [people, notes],
             ),
-          ],
-        );
+          ),
+          ForwardSendFormLayout.fixedPanel => Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              header,
+              Flexible(
+                child: Scrollbar(
+                  controller: _peopleScroll,
+                  thumbVisibility: true,
+                  child: SingleChildScrollView(
+                    controller: _peopleScroll,
+                    padding: side,
+                    child: people,
+                  ),
+                ),
+              ),
+              Padding(padding: side, child: notes),
+              Padding(
+                padding: side.copyWith(top: tt.rowGap, bottom: tt.rowGap),
+                child: footer,
+              ),
+            ],
+          ),
+          ForwardSendFormLayout.scrollingPanel => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              header,
+              Padding(padding: side, child: people),
+              Padding(
+                padding: side.copyWith(bottom: tt.rowGap),
+                child: notes,
+              ),
+            ],
+          ),
+        };
       },
     );
   }
@@ -401,11 +455,18 @@ class _SendFormRecipientState extends State<_SendFormRecipient> {
           ),
         ),
         if (note.isNotEmpty && !_editing)
-          Text(
-            note,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: TenturaText.bodySmall(tt.textMuted),
+          Padding(
+            // Under the name.
+            padding: EdgeInsetsDirectional.only(
+              start: tt.avatarSizeSmall + tt.avatarTextGap,
+              bottom: tt.tightGap,
+            ),
+            child: Text(
+              note,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TenturaText.bodySmall(tt.textMuted),
+            ),
           ),
         if (largeText && noteButton != null)
           Align(

@@ -143,7 +143,8 @@ abstract final class ForwardTagsDialogKeys {
   static const done = Key('ForwardTagsDialog.done');
 }
 
-/// All tags over the whole screen. Each tap narrows the recipient list of
+/// All tags over the whole screen of a phone or a low window, in a dialog
+/// elsewhere. Each tap narrows the recipient list of
 /// [cubit] at once; «Done», the cross and Back only close it. [onToggle] is
 /// the page's own, so a tag still being read is applied after closing too.
 Future<void> showForwardTagsDialog(
@@ -152,9 +153,9 @@ Future<void> showForwardTagsDialog(
   required ValueChanged<PeopleTagFilterOption> onToggle,
 }) => showDialog<void>(
   context: context,
-  builder: (dialogContext) => Dialog.fullscreen(
+  builder: (dialogContext) {
     // A scaffold of its own shows a failed read's snack bar over the tags.
-    child: Scaffold(
+    final tags = Scaffold(
       body: SafeArea(
         child: BlocSelector<ForwardCubit, ForwardState, Set<String>>(
           bloc: cubit,
@@ -185,8 +186,22 @@ Future<void> showForwardTagsDialog(
           ),
         ),
       ),
-    ),
-  ),
+    );
+    if (dialogContext.windowClass == WindowClass.compact ||
+        dialogContext.shortViewportHeight) {
+      return Dialog.fullscreen(child: tags);
+    }
+    return Dialog(
+      clipBehavior: Clip.antiAlias,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: TenturaSpacing.dialogMaxWidth,
+          maxHeight: MediaQuery.sizeOf(dialogContext).height * 0.8,
+        ),
+        child: tags,
+      ),
+    );
+  },
 );
 
 /// Tag chips that can be switched on and off, wrapped over several lines.

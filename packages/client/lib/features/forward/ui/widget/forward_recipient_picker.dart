@@ -233,9 +233,12 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
   }
 
   /// Whether the tags are a button beside the search field: a cloud of chips
-  /// leaves no room for people on a narrow or a low window.
-  static bool _tagsAsButton(BuildContext context) =>
-      context.windowClass == WindowClass.compact || context.shortViewportHeight;
+  /// leaves no room for people on a narrow or a low window, nor, beside the
+  /// list, for the send form.
+  static bool _tagsAsButton(BuildContext context, {required bool sidePane}) =>
+      context.windowClass == WindowClass.compact ||
+      context.shortViewportHeight ||
+      sidePane && MediaQuery.sizeOf(context).height < 840;
 
   /// Search and, where the cloud does not fit, the «Tags» button beside it.
   Widget _buildSearchRow({
@@ -246,6 +249,7 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
     required ValueChanged<PeopleTagFilterOption> onToggleTag,
     required VoidCallback? onInvite,
     required bool inviteRowFits,
+    required bool tagsAsButton,
   }) {
     final tt = context.tt;
     return Row(
@@ -257,7 +261,7 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
             onChanged: (query) => setState(() => _searchQuery = query),
           ),
         ),
-        if (tags.isNotEmpty && _tagsAsButton(context)) ...[
+        if (tags.isNotEmpty && tagsAsButton) ...[
           SizedBox(width: tt.rowGap),
           SizedBox(
             height: tt.searchBarHeight,
@@ -309,6 +313,7 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
     required ForwardState state,
     required String missingName,
     required VoidCallback onInvite,
+    required TenturaListRowInset inset,
   }) {
     final tt = context.tt;
     return Column(
@@ -319,6 +324,7 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
           identifier: TestIds.forwardInviteNewPerson,
           child: TenturaListRow(
             key: TestIds.key(TestIds.forwardInviteNewPerson),
+            inset: inset,
             minHeight: ForwardRecipientRow.minHeight,
             verticalPadding: tt.tightGap,
             onTap: onInvite,
@@ -350,14 +356,22 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
     );
   }
 
-  Widget _buildChainRow(L10n l10n, ForwardCubit cubit, ForwardState state) {
+  /// Beside the list the row stays and shows that the chain is open.
+  Widget _buildChainRow(
+    L10n l10n,
+    ForwardCubit cubit,
+    ForwardState state, {
+    TenturaListRowInset inset = TenturaListRowInset.screen,
+  }) {
     final tt = context.tt;
     final chain = state.chainRecipients;
     return TenturaListRow(
       key: ForwardRecipientPicker.chainRowKey,
+      inset: inset,
+      selected: state.showsChain,
       minHeight: ForwardRecipientRow.minHeight,
       verticalPadding: tt.tightGap,
-      onTap: () => cubit.showChain(show: true),
+      onTap: () => cubit.showChain(show: !state.showsChain),
       leading: SizedBox.square(
         dimension: kMinInteractiveDimension,
         child: Center(
@@ -436,7 +450,7 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
     required ForwardState state,
     required List<PeopleTagFilterOption> tags,
     required int count,
-    required bool selectsAll,
+    required bool sidePane,
   }) {
     final selectable = state.selectableFromTagFilter(
       availabilityTodayUtc(() => cubit.now),
@@ -445,6 +459,7 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
     // Not a section header: its label cannot give way to the actions.
     return TenturaListRow(
       key: ForwardRecipientPicker.filterBarKey,
+      inset: sidePane ? TenturaListRowInset.none : TenturaListRowInset.screen,
       title: Semantics(
         header: true,
         child: state.showsChain
@@ -495,7 +510,7 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
                 child: Text(l10n.forwardShowPath),
               ),
             ),
-          if (selectsAll && selectable.isNotEmpty)
+          if (!sidePane && selectable.isNotEmpty)
             Flexible(
               child: TextButton(
                 key: ForwardRecipientPicker.selectAllKey,
@@ -761,12 +776,13 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
     }
   }
 
-  /// The tools beside the people. The people get about
-  /// [TenturaSpacing.supportingPrimaryMinWidth]: a name far from its checkbox
-  /// is hard to follow.
-  static double _twoColumnsMaxWidth(TenturaTokens tt) =>
-      TenturaSpacing.formPaneMaxWidth +
-      tt.sectionGap * 2 +
+  static const _columnGap = 32.0;
+
+  /// The tools beside the people. The columns stand together in the middle: a
+  /// name far from its checkbox is hard to follow.
+  static const double _columnsMaxWidth =
+      TenturaSpacing.supportingPaneWidth +
+      _columnGap +
       TenturaSpacing.supportingPrimaryMinWidth;
 
   /// The top bar over the same columns as the body.
@@ -775,7 +791,7 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
     ForwardState state, {
     List<Widget>? actions,
   }) => TenturaSupportingPaneScope.independent(
-    splitContentMaxWidth: _twoColumnsMaxWidth(context.tt),
+    splitContentMaxWidth: _columnsMaxWidth + context.tt.screenHPadding * 2,
     builder: (context) => _topBar(context, state, actions: actions),
   );
 
@@ -944,11 +960,6 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
             // A low window keeps its height for people; with no one listed
             // the row is the way on.
             final inviteRowFits = noOneListed || !context.shortViewportHeight;
-            // The field's label floats over its top edge while it is in use.
-            final searchPadding = _tagsAsButton(context)
-                ? tt.iconTextGap
-                : tt.rowGap;
-
             final actionLoading =
                 widget.externalActionLoading ||
                 (state.isLoading && state.candidates.isNotEmpty);
@@ -959,6 +970,15 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
                 final sidePane =
                     !widget.embedded &&
                     tenturaSupportingPanesFit(tt, constraints.maxWidth);
+                final tagsAsButton = _tagsAsButton(context, sidePane: sidePane);
+                // The field's label floats over its top edge while it is in
+                // use.
+                final searchPadding = tagsAsButton ? tt.iconTextGap : tt.rowGap;
+                // The columns bring their own side margins.
+                final sidePadding = sidePane ? 0.0 : tt.screenHPadding;
+                final inset = sidePane
+                    ? TenturaListRowInset.none
+                    : TenturaListRowInset.screen;
                 return IgnorePointer(
                   ignoring: !_hitTestReady,
                   child: Stack(
@@ -998,7 +1018,7 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
                                       ? null
                                       : Padding(
                                           padding: EdgeInsets.symmetric(
-                                            horizontal: tt.screenHPadding,
+                                            horizontal: sidePadding,
                                             vertical: searchPadding,
                                           ),
                                           child: _buildSearchRow(
@@ -1009,14 +1029,14 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
                                             onToggleTag: onToggleTag,
                                             onInvite: onInvite,
                                             inviteRowFits: inviteRowFits,
+                                            tagsAsButton: tagsAsButton,
                                           ),
                                         );
                                   final tools = [
-                                    if (tags.isNotEmpty &&
-                                        !_tagsAsButton(context))
+                                    if (tags.isNotEmpty && !tagsAsButton)
                                       Padding(
                                         padding: EdgeInsets.symmetric(
-                                          horizontal: tt.screenHPadding,
+                                          horizontal: sidePadding,
                                           vertical: tt.rowGap,
                                         ),
                                         child: ForwardTagCloud(
@@ -1036,11 +1056,18 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
                                         state: state,
                                         missingName: noOneListed ? query : '',
                                         onInvite: onInvite,
+                                        inset: inset,
                                       ),
                                     if (sidePane &&
-                                        !state.showsChain &&
                                         state.chainRecipients.isNotEmpty)
-                                      _buildChainRow(l10n, cubit, state),
+                                      _buildChainRow(
+                                        l10n,
+                                        cubit,
+                                        state,
+                                        inset: inset,
+                                      ),
+                                  ];
+                                  final aboveList = [
                                     if (isNarrowed)
                                       _buildFilterBar(
                                         l10n: l10n,
@@ -1050,7 +1077,7 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
                                         count: slots
                                             .whereType<_RecipientListRow>()
                                             .length,
-                                        selectsAll: !sidePane,
+                                        sidePane: sidePane,
                                       ),
                                     if (!noOneListed) _buildAvatarHint(l10n),
                                   ];
@@ -1085,6 +1112,8 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
                                         for (final tool in tools)
                                           SliverToBoxAdapter(child: tool),
                                       ],
+                                      for (final part in aboveList)
+                                        SliverToBoxAdapter(child: part),
                                     ],
                                     empty: noOneListed
                                         ? _ForwardPickerEmptyState(
@@ -1113,8 +1142,9 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
                                   );
                                   if (!sidePane) return list;
                                   final width = math.min(
-                                    constraints.maxWidth,
-                                    _twoColumnsMaxWidth(tt),
+                                    constraints.maxWidth -
+                                        tt.screenHPadding * 2,
+                                    _columnsMaxWidth,
                                   );
                                   return Align(
                                     alignment: Alignment.topCenter,
@@ -1125,10 +1155,8 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
                                             CrossAxisAlignment.stretch,
                                         children: [
                                           SizedBox(
-                                            width: tenturaFormPaneWidth(
-                                              tt,
-                                              width,
-                                            ),
+                                            width: TenturaSpacing
+                                                .supportingPaneWidth,
                                             // Tab goes through the tools, then the
                                             // people, not across the two columns.
                                             child: FocusTraversalGroup(
@@ -1140,7 +1168,7 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
                                               ),
                                             ),
                                           ),
-                                          SizedBox(width: tt.sectionGap),
+                                          const SizedBox(width: _columnGap),
                                           Expanded(
                                             key: ForwardRecipientPicker.listKey,
                                             child: FocusTraversalGroup(
@@ -1257,9 +1285,16 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
     ],
   );
 
+  /// From here up the tools and the send form hold still and only the picked
+  /// people scroll.
+  static const _fixedPaneMinHeight = 600.0;
+
+  /// The send form with one row of picked people.
+  static const _sendFormMinHeight = 440.0;
+
   /// Everything but the people on a wide window, like the filters of a shop:
-  /// [tools] that find them and, below, who is picked. One scroll, with the
-  /// send button always in reach.
+  /// [tools] that find them and, below, who is picked, with the send button
+  /// always in reach. On a low window and with large text both scroll.
   Widget _buildSidePane({
     required L10n l10n,
     required ForwardCubit cubit,
@@ -1267,62 +1302,84 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
     required List<Widget> tools,
   }) {
     final tt = context.tt;
-    return BlocSelector<ForwardCubit, ForwardState, int>(
+    final largeText = MediaQuery.textScalerOf(context).scale(1) > 1.3;
+    return LayoutBuilder(
       key: ForwardRecipientPicker.sidePaneKey,
-      selector: (state) => state.selectedIds.length,
-      builder: (context, picked) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(
-            child: SingleChildScrollView(
-              child: Column(
+      builder: (context, constraints) =>
+          BlocSelector<ForwardCubit, ForwardState, int>(
+            selector: (state) => state.selectedIds.length,
+            builder: (context, picked) {
+              final holdsStill =
+                  !largeText && constraints.maxHeight >= _fixedPaneMinHeight;
+              final toolsColumn = Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  ...tools,
-                  if (tools.isNotEmpty) const TenturaHairlineDivider(),
-                  if (picked == 0)
-                    // Plain text: in a card it read as a field or a button.
-                    Padding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: tt.screenHPadding,
-                        vertical: tt.sectionGap,
-                      ),
-                      child: Text(
-                        l10n.selectRecipients,
-                        style: TenturaText.body(tt.textMuted),
-                      ),
-                    )
-                  else
-                    ForwardSendForm(
-                      profile: profile,
-                      showPreapproval: widget.showPreapproval,
-                      showVisibility: _showsVisibility(profile),
-                      noteHint: widget.recipientNoteHint,
-                      title: _sendFormTitle(context),
-                      onClear: cubit.clearSelection,
-                    ),
-                ],
-              ),
-            ),
-          ),
-          if (picked > 0) ...[
-            const TenturaHairlineDivider(),
-            Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: tt.screenHPadding,
-                vertical: tt.rowGap,
-              ),
+                children: tools,
+              );
               // The side pane has no snack bar host of its own.
-              child: SnackBarClearance.sidePane(
+              Widget send(int count) => SnackBarClearance.sidePane(
                 child: ForwardSendFormActions(
-                  label: _sendLabel(context)(picked),
+                  label: _sendLabel(context)(count),
                   onSend: () => unawaited(_send(context)),
                 ),
-              ),
-            ),
-          ],
-        ],
-      ),
+              );
+              final card = Padding(
+                padding: EdgeInsets.symmetric(vertical: tt.rowGap),
+                child: TenturaTechCard(
+                  padding: picked == 0 ? null : EdgeInsets.zero,
+                  child: picked == 0
+                      ? Text(
+                          l10n.selectRecipients,
+                          style: TenturaText.body(tt.textMuted),
+                        )
+                      : ForwardSendForm(
+                          profile: profile,
+                          showPreapproval: widget.showPreapproval,
+                          showVisibility: _showsVisibility(profile),
+                          noteHint: widget.recipientNoteHint,
+                          title: _sendFormTitle(context),
+                          onClear: cubit.clearSelection,
+                          layout: holdsStill
+                              ? ForwardSendFormLayout.fixedPanel
+                              : ForwardSendFormLayout.scrollingPanel,
+                          footer: holdsStill ? send : null,
+                        ),
+                ),
+              );
+              if (!holdsStill) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: SingleChildScrollView(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [toolsColumn, card],
+                        ),
+                      ),
+                    ),
+                    if (picked > 0)
+                      Padding(
+                        padding: EdgeInsets.symmetric(vertical: tt.rowGap),
+                        child: send(picked),
+                      ),
+                  ],
+                );
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ConstrainedBox(
+                    // Many tags scroll rather than push the form out.
+                    constraints: BoxConstraints(
+                      maxHeight: constraints.maxHeight - _sendFormMinHeight,
+                    ),
+                    child: SingleChildScrollView(child: toolsColumn),
+                  ),
+                  Flexible(child: card),
+                ],
+              );
+            },
+          ),
     );
   }
 
@@ -1363,7 +1420,10 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
                 ),
         );
       },
-      onOpenPersonalNote: () => _expandedPersonalNoteRecipientId.value = id,
+      // Beside the list the send form takes the notes.
+      onOpenPersonalNote: checkboxFirst
+          ? null
+          : () => _expandedPersonalNoteRecipientId.value = id,
       onPersonalNoteCollapsed: _collapseExpandedPersonalNote,
       recipientNoteController: null,
       getRecipientNoteController: () => _recipientNoteControllers[id],
@@ -1637,11 +1697,13 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
       ),
     _RecipientListWiderExpander(:final hiddenCount) =>
       ForwardRecipientWiderExpander(
+        checkboxFirst: checkboxFirst,
         key: ForwardRecipientPicker.widerExpanderKey,
         hiddenCount: hiddenCount,
         onExpand: _expandWiderNetwork,
       ),
     _RecipientListEditPanel() => ForwardEditPanel(
+      sidePadding: checkboxFirst ? 0 : null,
       controller: _editNoteController,
       onNoteChanged: cubit.setEditNote,
       onSave: () => unawaited(cubit.saveForwardEdit()),
@@ -1701,6 +1763,7 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
       padding: EdgeInsets.only(top: tt.rowGap),
       // Not a section header: that one has no place before its label.
       child: TenturaListRow(
+        inset: TenturaListRowInset.none,
         verticalPadding: 0,
         leading: ids.isEmpty
             ? const SizedBox.square(dimension: kMinInteractiveDimension)
@@ -1852,8 +1915,12 @@ class ForwardEditPanel extends StatelessWidget {
     required this.onNoteChanged,
     required this.onSave,
     required this.onCancel,
+    this.sidePadding,
     super.key,
   });
+
+  /// Defaults to the page's.
+  final double? sidePadding;
 
   final TextEditingController controller;
   final ValueChanged<String> onNoteChanged;
@@ -1866,7 +1933,7 @@ class ForwardEditPanel extends StatelessWidget {
     final l10n = L10n.of(context)!;
     return Padding(
       padding: EdgeInsets.symmetric(
-        horizontal: tt.screenHPadding,
+        horizontal: sidePadding ?? tt.screenHPadding,
       ).copyWith(bottom: tt.rowGap),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

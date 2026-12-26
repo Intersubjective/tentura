@@ -226,7 +226,11 @@ void main() {
     });
   });
 
-  for (final size in [kWideForwardSurface, const Size(1100, 500)]) {
+  for (final size in [
+    kWideForwardSurface,
+    const Size(1280, 720),
+    const Size(1100, 500),
+  ]) {
     testWidgets('${size.width.round()}x${size.height.round()}: the tools and '
         'the form are left of the people, send stays in reach', (tester) async {
       final wire = ForwardScreenWire(
@@ -248,7 +252,7 @@ void main() {
           find.byType(TenturaSearchField),
           find.byKey(TestIds.key(TestIds.forwardInviteNewPerson)),
           find.byKey(ForwardRecipientPicker.chainRowKey),
-          size.height < 600
+          size.height < 840
               ? find.byKey(ForwardTagsButton.buttonKey)
               : find.byType(ForwardTagCloud),
         ]) {
@@ -263,6 +267,13 @@ void main() {
         await tester.pumpAndSettle();
         expect(_send.hitTestable(), findsOneWidget);
         expect(find.descendant(of: pane, matching: _send), findsOneWidget);
+        if (size.height > 600) {
+          expect(
+            find.byKey(ForwardSendForm.sharedNoteKey).hitTestable(),
+            findsOneWidget,
+            reason: 'only the picked people scroll',
+          );
+        }
         await tester.ensureVisible(find.byKey(ForwardSendForm.sharedNoteKey));
         await tester.pumpAndSettle();
         expect(
@@ -288,10 +299,14 @@ void main() {
       );
       expect(box(_anna).size, const Size.square(48));
       expect(photo.left, greaterThanOrEqualTo(box(_anna).right));
-      expect(
-        tester.getSize(find.byKey(ForwardRecipientPicker.listKey)).width,
-        lessThanOrEqualTo(600),
+      final list = tester.getRect(find.byKey(ForwardRecipientPicker.listKey));
+      final tools = tester.getRect(
+        find.byKey(ForwardRecipientPicker.sidePaneKey),
       );
+      expect(tools.width, 360);
+      expect(list.left - tools.right, 32);
+      expect(list.width, 560);
+      expect(tools.left, kWideForwardSurface.width - list.right);
       expect(find.byTooltip('Открыть профиль'), findsWidgets);
 
       final all = find.descendant(

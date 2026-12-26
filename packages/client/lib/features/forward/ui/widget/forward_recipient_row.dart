@@ -140,6 +140,9 @@ class ForwardRecipientRow extends StatelessWidget {
 
     Widget row = TenturaListRow(
       key: TestIds.key(TestIds.forwardRecipient(candidate.id)),
+      inset: checkboxFirst
+          ? TenturaListRowInset.none
+          : TenturaListRowInset.screen,
       minHeight: minHeight,
       verticalPadding: tt.tightGap,
       selected: isSelected,
