@@ -858,7 +858,7 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker>
     ForwardState state, {
     List<Widget>? actions,
   }) => TenturaSupportingPaneScope.independent(
-    splitContentMaxWidth: _columnsMaxWidth + context.tt.screenHPadding * 2,
+    splitContentMaxWidth: _columnsMaxWidth,
     builder: (context) => _topBar(context, state, actions: actions),
   );
 
@@ -895,12 +895,14 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker>
             overflow: TextOverflow.ellipsis,
             style: titleStyle,
           ),
-          Text(
-            beacon == null ? '' : _subtitle(l10n, beacon),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: subtitleStyle,
-          ),
+          // Holds its line while the title loads, not over a load error.
+          if (beacon != null || state.candidatesLoad is! ForwardCandidatesError)
+            Text(
+              beacon == null ? '' : _subtitle(l10n, beacon),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: subtitleStyle,
+            ),
         ],
       ),
       // Large text needs more than the usual bar.
@@ -1067,6 +1069,10 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker>
                 // The field's label floats over its top edge while it is in
                 // use.
                 final searchPadding = tagsAsButton ? tt.iconTextGap : tt.rowGap;
+                final columnsWidth = math.min(
+                  constraints.maxWidth - tt.screenHPadding * 2,
+                  _columnsMaxWidth,
+                );
                 // The columns bring their own side margins.
                 final sidePadding = sidePane ? 0.0 : tt.screenHPadding;
                 final inset = sidePane
@@ -1096,7 +1102,12 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker>
                                     ),
                                 ],
                               ),
-                              const TenturaHairlineDivider(),
+                              Center(
+                                child: SizedBox(
+                                  width: sidePane ? columnsWidth : null,
+                                  child: const TenturaHairlineDivider(),
+                                ),
+                              ),
                             ],
                             Expanded(
                               child: PeopleTagFilterOptions(
@@ -1130,7 +1141,6 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker>
                                       Padding(
                                         padding: EdgeInsets.symmetric(
                                           horizontal: sidePadding,
-                                          vertical: tt.rowGap,
                                         ),
                                         child: ForwardTagCloud(
                                           options: tags,
@@ -1228,15 +1238,10 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker>
                                         : null,
                                   );
                                   if (!sidePane) return list;
-                                  final width = math.min(
-                                    constraints.maxWidth -
-                                        tt.screenHPadding * 2,
-                                    _columnsMaxWidth,
-                                  );
                                   return Align(
                                     alignment: Alignment.topCenter,
                                     child: SizedBox(
-                                      width: width,
+                                      width: columnsWidth,
                                       child: Row(
                                         crossAxisAlignment:
                                             CrossAxisAlignment.stretch,
@@ -1386,6 +1391,9 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker>
   /// The send form with one row of picked people.
   static const _sendFormMinHeight = 440.0;
 
+  /// The card in the form's place while no one is picked.
+  static const _pickHintHeight = 96.0;
+
   /// Everything but the people on a wide window, like the filters of a shop:
   /// [tools] that find them and, below, who is picked, with the send button
   /// always in reach. On a low window and with large text both scroll.
@@ -1465,7 +1473,9 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker>
                   ConstrainedBox(
                     // Many tags scroll rather than push the form out.
                     constraints: BoxConstraints(
-                      maxHeight: constraints.maxHeight - _sendFormMinHeight,
+                      maxHeight:
+                          constraints.maxHeight -
+                          (picked == 0 ? _pickHintHeight : _sendFormMinHeight),
                     ),
                     child: SingleChildScrollView(child: toolsColumn),
                   ),
@@ -1829,8 +1839,7 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker>
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Text(slot.label, style: TenturaText.sectionTitle(tt.text)),
-              if (slot.count case final count?)
-                TenturaCountBadge.neutral(count: count),
+              TenturaCountBadge.neutral(count: slot.count),
             ],
           ),
         ),
@@ -1904,13 +1913,13 @@ final class _RecipientListHeader extends _RecipientListSlot {
   final String label;
   final List<ForwardCandidate> people;
 
-  /// What the section is, in place of the number of its people.
+  /// What the section is, under its label.
   final String? hint;
 
   /// Suggestions that the viewer may drop.
   final bool canBeCleared;
 
-  int? get count => hint == null ? people.length : null;
+  int get count => people.length;
 }
 
 final class _RecipientListWiderExpander extends _RecipientListSlot {

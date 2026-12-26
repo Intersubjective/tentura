@@ -272,8 +272,8 @@ class ForwardTagCloud extends StatelessWidget {
   Widget _cloud(BuildContext context, {double? maxWidth}) {
     final tt = context.tt;
     return Wrap(
+      // The rows' tap targets already leave room between the chips.
       spacing: tt.rowGap,
-      runSpacing: tt.rowGap,
       children: [
         for (final option in options)
           Semantics(
