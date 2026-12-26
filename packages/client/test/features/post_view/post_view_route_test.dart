@@ -2,7 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show RenderBox, RenderObject;
+import 'package:flutter/rendering.dart'
+    show RenderAnimatedOpacity, RenderBox, RenderObject;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
@@ -916,6 +917,10 @@ Future<void> exercisePostEmojiRouteTransition(
     if (!(Offset.zero & viewport).contains(center)) return false;
     RenderObject child = box;
     for (var parent = child.parent; parent != null; parent = child.parent) {
+      // The leaving page fades out before it has slid away.
+      if (parent is RenderAnimatedOpacity && parent.opacity.value == 0) {
+        return false;
+      }
       final clip = parent.describeApproximatePaintClip(child);
       if (clip != null &&
           parent is RenderBox &&

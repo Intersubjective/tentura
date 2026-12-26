@@ -688,7 +688,10 @@ void main() {
                 final recovered = cubit.stream.firstWhere(
                   (s) => !s.isLoading && s.rows.single.isEligible,
                 );
-                await tester.tap(find.text(l10n.beaconForwardPersonRetry));
+                final retry = find.text(l10n.beaconForwardPersonRetry);
+                await tester.ensureVisible(retry);
+                await tester.pump();
+                await tester.tap(retry);
                 await recovered.timeout(const Duration(seconds: 10));
                 await tester.pumpAndSettle();
                 expect(find.text(l10n.beaconForwardPersonRetry), findsNothing);

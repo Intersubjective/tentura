@@ -271,6 +271,18 @@ void main() {
           findsOneWidget,
         );
         expect(forwardRepository.sent, isEmpty);
+        await tester.scrollUntilVisible(
+          find.text(chosenRequest.title),
+          40,
+          scrollable: find
+              .descendant(
+                of: personForwardDialog,
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
+        await tester.ensureVisible(find.text(chosenRequest.title));
+        await tester.pumpAndSettle();
         await tester.tap(find.text(chosenRequest.title));
         await tester.pumpAndSettle();
         expect(forwardCubit.state.selectedBeaconId, chosenRequest.id);

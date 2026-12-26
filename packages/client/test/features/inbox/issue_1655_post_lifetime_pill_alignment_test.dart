@@ -13,6 +13,7 @@ import 'post_feed_card_test_support.dart';
 final _now = DateTime.utc(2030, 6, 1, 12);
 
 void main() {
+  setUpAll(loadBundledBodyFont);
   setUp(() {
     RelativeTimestampTicker.debugClock = () => _now;
   });
@@ -22,7 +23,6 @@ void main() {
     testWidgets(
       'the lifetime shares one line with the time at ${size.width} ru',
       (tester) async {
-        await loadBundledBodyFont();
         tester.view
           ..physicalSize = size
           ..devicePixelRatio = 1;

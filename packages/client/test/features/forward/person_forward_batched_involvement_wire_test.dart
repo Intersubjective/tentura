@@ -562,9 +562,12 @@ void main() {
                         (r) => r.block == PersonForwardBlock.alreadySent,
                       ),
                     );
-                    await tester.tap(
-                      find.text(l10n.beaconForwardPersonRetry).first,
-                    );
+                    final retry = find
+                        .text(l10n.beaconForwardPersonRetry)
+                        .first;
+                    await tester.ensureVisible(retry);
+                    await tester.pump();
+                    await tester.tap(retry);
                     await recovered.timeout(const Duration(seconds: 10));
                     expect(
                       manualReads,
