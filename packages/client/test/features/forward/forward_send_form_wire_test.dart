@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/forward/ui/widget/forward_recipient_picker.dart';
 import 'package:tentura/features/forward/ui/widget/forward_send_form.dart';
+import 'package:tentura/features/forward/ui/widget/forward_tag_picker.dart';
 import 'package:tentura/ui/test_ids.dart';
 
 import '../../support/typography_expectations.dart';
@@ -221,6 +222,74 @@ void main() {
       expect(variables['recipientIds'], [_anna, _boris]);
       expect(variables['note'], 'Всем привет');
       expect(tester.takeException(), isNull);
+    });
+  });
+
+  for (final size in [kWideForwardSurface, const Size(1100, 500)]) {
+    testWidgets('${size.width.round()}x${size.height.round()}: the tools and '
+        'the form are left of the people, send stays in reach', (tester) async {
+      final wire = ForwardScreenWire(
+        people: [
+          for (var i = 0; i < 12; i++)
+            wireForwardPerson('Uperson00000$i', 'Человек $i', score: 90.0 - i),
+          wireForwardPerson(_boris, 'Борис', score: 10),
+        ],
+      );
+      wire.involvement['forwardedToIds'] = [_boris];
+      wire.tags['Соседи'] = ['Uperson000000'];
+      await wire.run(tester, size: size, () async {
+        final pane = find.byKey(ForwardRecipientPicker.sidePaneKey);
+        expect(
+          tester.getTopRight(pane).dx,
+          lessThan(tester.getTopLeft(forwardList).dx),
+        );
+        for (final tool in [
+          find.byType(TenturaSearchField),
+          find.byKey(TestIds.key(TestIds.forwardInviteNewPerson)),
+          find.byKey(ForwardRecipientPicker.chainRowKey),
+          size.height < 600
+              ? find.byKey(ForwardTagsButton.buttonKey)
+              : find.byType(ForwardTagCloud),
+        ]) {
+          expect(tool, findsOneWidget);
+          expect(find.descendant(of: pane, matching: tool), findsOneWidget);
+        }
+        expect(find.byKey(ForwardRecipientPicker.inviteIconKey), findsNothing);
+
+        for (var i = 0; i < 12; i++) {
+          wire.cubit.toggleSelection('Uperson00000$i');
+        }
+        await tester.pumpAndSettle();
+        expect(_send.hitTestable(), findsOneWidget);
+        expect(find.descendant(of: pane, matching: _send), findsOneWidget);
+        await tester.ensureVisible(find.byKey(ForwardSendForm.sharedNoteKey));
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(ForwardSendForm.sharedNoteKey).hitTestable(),
+          findsOneWidget,
+        );
+        expect(_send.hitTestable(), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    });
+  }
+
+  testWidgets('1440x900: the search keeps its focus while people are picked', (
+    tester,
+  ) async {
+    final wire = _wire();
+    await wire.run(tester, size: kWideForwardSurface, () async {
+      final field = find.descendant(
+        of: find.byType(TenturaSearchField),
+        matching: find.byType(EditableText),
+      );
+      await tester.enterText(field, 'а');
+      await tester.pumpAndSettle();
+      wire.cubit.toggleSelection(_anna);
+      await tester.pumpAndSettle();
+      expect(_form, findsOneWidget);
+      expect(tester.widget<EditableText>(field).focusNode.hasFocus, isTrue);
+      expect(tester.widget<EditableText>(field).controller.text, 'а');
     });
   });
 
