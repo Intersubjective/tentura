@@ -118,8 +118,11 @@ class _TenturaSearchFieldState extends State<TenturaSearchField> {
             textInputAction: TextInputAction.search,
             style: TenturaText.body(tt.text),
             decoration: InputDecoration(
+              // A label that never floats: it looks like a hint, and unlike
+              // one it stays the field's accessible name while text is typed.
               labelText: widget.hintText,
               labelStyle: TenturaText.body(tt.textMuted),
+              floatingLabelBehavior: FloatingLabelBehavior.never,
               filled: true,
               fillColor: tt.surface,
               prefixIcon:

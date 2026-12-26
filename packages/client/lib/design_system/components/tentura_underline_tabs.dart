@@ -202,10 +202,8 @@ class _TenturaUnderlineTabsState extends State<TenturaUnderlineTabs>
   double _labelWidth(BuildContext context, int index) => _textWidth(
     context,
     widget.tabs[index],
-    TenturaText.tabLabel(
-      context.tt.text,
-      selected: index == widget.selectedIndex,
-    ),
+    // Always the selected weight: switching tabs must not move the slots.
+    TenturaText.tabLabel(context.tt.text, selected: true),
   );
 
   double _countWidth(BuildContext context, int count) {
@@ -220,8 +218,14 @@ class _TenturaUnderlineTabsState extends State<TenturaUnderlineTabs>
     return TenturaCountBadge.widthFor(context, count);
   }
 
-  /// What a flex tab's content needs: icon, label, inline counts or dot.
-  double _contentWidth(BuildContext context, int i, _TabLabelMode mode) {
+  /// What a flex tab's content needs: icon, label, dot and, with
+  /// [withCounts], the inline counts.
+  double _contentWidth(
+    BuildContext context,
+    int i,
+    _TabLabelMode mode, {
+    bool withCounts = true,
+  }) {
     final tt = context.tt;
     final showIcon =
         mode != _TabLabelMode.labelOnly &&
@@ -240,7 +244,11 @@ class _TenturaUnderlineTabsState extends State<TenturaUnderlineTabs>
         : null;
     final hasPrimary = badge != null && badge > 0;
     final hasSecondary = secondary != null && secondary > 0;
-    if (hasPrimary || hasSecondary) {
+    if (!withCounts &&
+        widget.countStyle == TenturaTabCountStyle.badge &&
+        (hasPrimary || hasSecondary)) {
+      // A badge never moves the slots; see [_cornerBadgeTabs].
+    } else if (hasPrimary || hasSecondary) {
       width += tt.iconTextGap;
       if (hasPrimary) width += _countWidth(context, badge);
       if (hasPrimary && hasSecondary) width += tt.tightGap;
@@ -255,9 +263,9 @@ class _TenturaUnderlineTabsState extends State<TenturaUnderlineTabs>
   }
 
   /// Flex factors for the non-compact tabs (#930). Equal slots while every
-  /// tab's content fits one; otherwise the width is shared by content, so a
-  /// tab with a count («Обсуждение ❶») keeps its whole label and the
-  /// shorter tabs give up what they do not use.
+  /// label fits one; otherwise the width is shared by label, so a long label
+  /// stays whole and the shorter tabs give up what they do not use. Count
+  /// badges are not part of this: they never move the tabs.
   List<int>? _contentFlexes(
     BuildContext context,
     double maxWidth,
@@ -277,7 +285,8 @@ class _TenturaUnderlineTabsState extends State<TenturaUnderlineTabs>
             context.tt.tabCompactWidth;
     final slot = available / flexIndices.length;
     final needed = {
-      for (final i in flexIndices) i: _contentWidth(context, i, mode),
+      for (final i in flexIndices)
+        i: _contentWidth(context, i, mode, withCounts: false),
     };
     if (needed.values.every((w) => w <= slot)) return null;
     final total = needed.values.fold<double>(0, (a, b) => a + b);
@@ -292,6 +301,36 @@ class _TenturaUnderlineTabsState extends State<TenturaUnderlineTabs>
     });
   }
 
+  /// Tabs whose count does not fit beside the label in their slot: it sits on
+  /// the label's top corner instead, so the label stays whole (#930).
+  Set<int> _cornerBadgeTabs(
+    BuildContext context,
+    double maxWidth,
+    _TabLabelMode mode,
+    List<int>? flexes,
+  ) {
+    if (!maxWidth.isFinite || widget.countStyle != TenturaTabCountStyle.badge) {
+      return const {};
+    }
+    final n = widget.tabs.length;
+    final compact = widget.compactIconTabs;
+    final flexIndices = [
+      for (var i = 0; i < n; i++)
+        if (!compact.contains(i)) i,
+    ];
+    final available =
+        maxWidth -
+        compact.where((i) => i >= 0 && i < n).length *
+            context.tt.tabCompactWidth;
+    final total = flexIndices.fold<int>(0, (a, i) => a + (flexes?[i] ?? 1));
+    return {
+      for (final i in flexIndices)
+        if (_contentWidth(context, i, mode) >
+            available * (flexes?[i] ?? 1) / total)
+          i,
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
@@ -303,9 +342,7 @@ class _TenturaUnderlineTabsState extends State<TenturaUnderlineTabs>
 
     return DecoratedBox(
       decoration: BoxDecoration(
-        border: Border(
-          bottom: BorderSide(color: tt.divider),
-        ),
+        border: Border(bottom: BorderSide(color: tt.divider)),
       ),
       child: LayoutBuilder(
         builder: (context, constraints) {
@@ -313,6 +350,12 @@ class _TenturaUnderlineTabsState extends State<TenturaUnderlineTabs>
               ? _labelMode(context, constraints.maxWidth)
               : _TabLabelMode.iconAndLabel;
           final flexes = _contentFlexes(context, constraints.maxWidth, mode);
+          final cornerBadges = _cornerBadgeTabs(
+            context,
+            constraints.maxWidth,
+            mode,
+            flexes,
+          );
           return Row(
             crossAxisAlignment: widget.wrapLabels
                 ? CrossAxisAlignment.end
@@ -341,6 +384,7 @@ class _TenturaUnderlineTabsState extends State<TenturaUnderlineTabs>
                       showLabel: mode != _TabLabelMode.iconOnly,
                       showIcon: mode != _TabLabelMode.labelOnly,
                       badgeOverlay: false,
+                      cornerBadge: cornerBadges.contains(i),
                       staticAttentionOpacity: i == widget.attentionIndex
                           ? staticOpacity
                           : 0.0,
@@ -360,6 +404,7 @@ class _TenturaUnderlineTabsState extends State<TenturaUnderlineTabs>
     required bool badgeOverlay,
     required double staticAttentionOpacity,
     bool showIcon = true,
+    bool cornerBadge = false,
   }) {
     final badge = widget.badges != null && index < widget.badges!.length
         ? widget.badges![index]
@@ -391,6 +436,7 @@ class _TenturaUnderlineTabsState extends State<TenturaUnderlineTabs>
       showLabel: showLabel,
       wrapLabel: widget.wrapLabels,
       badgeOverlay: badgeOverlay,
+      cornerBadge: cornerBadge,
       semanticsIdentifier:
           widget.tabIds != null && index < widget.tabIds!.length
           ? widget.tabIds![index]
@@ -432,6 +478,7 @@ class _TabCell extends StatelessWidget {
     required this.showLabel,
     required this.wrapLabel,
     this.badgeOverlay = false,
+    this.cornerBadge = false,
     this.icon,
     this.badge,
     this.attentionBadge = false,
@@ -448,6 +495,7 @@ class _TabCell extends StatelessWidget {
   final bool showLabel;
   final bool wrapLabel;
   final bool badgeOverlay;
+  final bool cornerBadge;
   final String? semanticsIdentifier;
   final bool selected;
   final VoidCallback onTap;
@@ -482,11 +530,7 @@ class _TabCell extends StatelessWidget {
           clipBehavior: Clip.none,
           children: [
             iconWidget,
-            Positioned(
-              top: -6,
-              right: -10,
-              child: countPill,
-            ),
+            Positioned(top: -6, right: -10, child: countPill),
           ],
         );
       }
@@ -574,6 +618,24 @@ class _TabCell extends StatelessWidget {
           )
         : child;
 
+    final onCorner = cornerBadge && showLabel && inlineBadges != null;
+    Widget withCornerBadge(Widget child) => onCorner
+        ? Stack(
+            clipBehavior: Clip.none,
+            children: [
+              child,
+              Positioned(
+                right: -tt.iconTextGap,
+                top: -tt.iconTextGap,
+                child: FractionalTranslation(
+                  translation: const Offset(0.5, 0),
+                  child: inlineBadges,
+                ),
+              ),
+            ],
+          )
+        : child;
+
     Widget content = Padding(
       padding: const EdgeInsets.symmetric(vertical: indicatorSpace),
       child: Row(
@@ -585,20 +647,22 @@ class _TabCell extends StatelessWidget {
           ],
           if (showLabel)
             Flexible(
-              child: withIndicator(
-                Text(
-                  label,
-                  maxLines: wrapLabel ? null : 1,
-                  softWrap: wrapLabel,
-                  overflow: wrapLabel
-                      ? TextOverflow.clip
-                      : TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: TenturaText.tabLabel(color, selected: selected),
+              child: withCornerBadge(
+                withIndicator(
+                  Text(
+                    label,
+                    maxLines: wrapLabel ? null : 1,
+                    softWrap: wrapLabel,
+                    overflow: wrapLabel
+                        ? TextOverflow.clip
+                        : TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: TenturaText.tabLabel(color, selected: selected),
+                  ),
                 ),
               ),
             ),
-          ?inlineBadges,
+          if (!onCorner) ?inlineBadges,
           ?dotWidget,
         ],
       ),
@@ -614,9 +678,7 @@ class _TabCell extends StatelessWidget {
       button: true,
       selected: selected,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(
-          minHeight: kMinInteractiveDimension,
-        ),
+        constraints: const BoxConstraints(minHeight: kMinInteractiveDimension),
         child: InkWell(
           onTap: onTap,
           child: Stack(
