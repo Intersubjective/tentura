@@ -55,9 +55,9 @@ The reported scenario is one cell. Fill the matrix for the behaviour you changed
 At least one test drives real-shaped data along the path the app uses: transport → GQL operation → mapper → repository → cubit → widget. Hand-built entities can carry fields the query never fetches, and states the app never reaches.
 
 - Use `test/support/remote_wire_harness.dart` (real Ferry chain, fake HTTP) and the fixtures under `test/support/`.
-- Browser-only behaviour belongs in the web integration suite (`scripts/run_client_integration_web_local.sh`, `integration_test/`), because a widget test can't show it. That covers touch hit-testing, focus after a remount, Flutter web semantics, and bfcache / `main()` re-runs.
+- Browser-only behaviour belongs in the web integration suite (`scripts/run_client_integration_web_local.sh`, `integration_test/`), because a widget test can't show it. That covers browser Back, reload and bfcache / `main()` re-runs, tab visibility, browser permissions, native touch, and DOM focus and semantics. Name one `integration_test/<file>.dart` per browser criterion. Ordinary Flutter scrolling and layout are proven by widget tests.
 
-**Done when** the test fails on main for the reported scenario, and every behaviour claimed in the commit message, subject and body, is pinned by a test that fails without the change. A browser-only claim (touch, focus, semantics, scroll, bfcache, reload) is pinned by the web integration suite or a Playwright run, never by a widget test alone.
+**Done when** the test fails on main for the reported scenario, and every behaviour claimed in the commit message, subject and body, is pinned by a test that fails without the change. A browser-only claim (the list above) is pinned by a run of its one web integration file or a Playwright run, never by a widget test alone.
 
 ## 4. Phone + RU
 

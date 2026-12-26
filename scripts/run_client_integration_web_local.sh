@@ -216,7 +216,7 @@ if ! capture_step curl -sf -m 10 http://127.0.0.1:2080/api/v2/graphql \
     .data.peer.name == "ConstellationPeer" and
     any(.data.peer.fields[]?; .name == "autoTagKinds")
   ' <<<"$STEP_OUTPUT" >/dev/null 2>&1; then
-  die "tentura-server schema is outdated or cannot be verified (:2080/api/v2/graphql must expose ConstellationAnchorOpInput, ConstellationPost.coverThumb, and ConstellationPeer.autoTagKinds) — stop the server on :2080 and rerun from the current build"
+  die "tentura-server schema is outdated or cannot be verified (:2080/api/v2/graphql must expose ConstellationAnchorOpInput, ConstellationPost.coverThumb, and ConstellationPeer.autoTagKinds) — this run did not start that server, so do not stop it: it may belong to another checkout or person. Report it, and rerun once it serves the current build"
 fi
 log "tentura-server schema OK (ConstellationAnchorOpInput, ConstellationPost.coverThumb, and ConstellationPeer.autoTagKinds)"
 
