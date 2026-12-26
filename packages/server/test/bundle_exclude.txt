@@ -1,0 +1,3 @@
+# main() is async (declares tests after an await); the bundler sees the
+# `void main()` of the probe source embedded in the file instead.
+test/statement_search/n04_isolate_test.dart
