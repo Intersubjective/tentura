@@ -1078,9 +1078,11 @@ class BasicChatBodyState extends State<BasicChatBody> {
                           ),
                         ),
                         if (_showJumpFab && !_listHidden)
-                          Positioned(
-                            right: 12,
-                            bottom: 8,
+                          // Over the photo column: at the other edge it would
+                          // cover the time and the counts of the messages.
+                          PositionedDirectional(
+                            start: TenturaSpacing.cardGap,
+                            bottom: TenturaSpacing.tight,
                             child: Badge(
                               isLabelVisible: widget.unreadCount > 0,
                               label: Text('${widget.unreadCount}'),
