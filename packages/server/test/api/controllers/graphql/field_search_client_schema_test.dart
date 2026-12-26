@@ -50,4 +50,41 @@ void main() {
       }
     },
   );
+
+  // That nothing was taken away is checked in statement_client_schema_test.dart
+  // against the recorded baselines.
+  test(
+    'client codegen can page Field search and select why each result matched',
+    () {
+      final schema = File(
+        '../client/lib/data/gql/schema.graphql',
+      ).readAsStringSync();
+      expect(
+        RegExp(
+          r'^  fieldSearch\(([^)]*)\)',
+          multiLine: true,
+        ).firstMatch(schema)?.group(1),
+        matches(r'\bcursor\s*:\s*String(?!!)'),
+        reason: 'An older client sends no cursor',
+      );
+      for (final (type, fields) in [
+        (
+          'v2_FieldSearchResult',
+          ['availability', 'emptyReason', 'nextCursor'],
+        ),
+        ('v2_FieldSearchPerson', ['reason', 'quote']),
+        ('v2_FieldSearchRequest', ['reason']),
+        ('v2_FieldSearchPost', ['reason']),
+      ]) {
+        final body = schema.split('type $type {').last.split('\n}').first;
+        for (final field in fields) {
+          expect(
+            body,
+            contains(RegExp('^  $field: ', multiLine: true)),
+            reason: '$type.$field',
+          );
+        }
+      }
+    },
+  );
 }

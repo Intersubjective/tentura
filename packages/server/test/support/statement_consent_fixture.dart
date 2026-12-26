@@ -152,10 +152,12 @@ final class StatementConsentFixture extends StatementVisibilityFixture {
   late final List<String> _statementTables;
 
   /// Call from `setUpAll`. With [scores], only MeritRank can make two people
-  /// visible to each other; otherwise there is no MeritRank at all.
+  /// visible to each other; otherwise there is no MeritRank at all. Whatever
+  /// [register] puts into getIt replaces the production registration.
   static Future<StatementConsentFixture> provision({
     bool scores = false,
     bool realtime = false,
+    void Function()? register,
     ({String version, Future<void> Function(Connection) seed})? upgrade,
   }) async {
     final suffix = scores ? '_mr' : '';
@@ -203,6 +205,7 @@ SELECT tablename FROM pg_tables WHERE schemaname = 'public'
       ..registerSingleton<FcmBatchQueuePort>(f.channels)
       ..registerSingleton<FcmRemoteRepositoryPort>(f.channels)
       ..registerSingleton<EmailNotificationPort>(f.channels);
+    register?.call();
     if (realtime) {
       // Install the real LISTEN service before the session harness supplies
       // its offline default. The router subscribes when DI constructs it.
@@ -269,6 +272,27 @@ UPDATE public."user" SET display_name = '$authorName' WHERE id = '$authorId'
     final passed = [
       for (final key in variables.keys) '$key: \$$key',
     ].join(', ');
+    final raw = await execute(
+      actor,
+      '${mutation ? 'mutation' : 'query'}'
+      '${declared.isEmpty ? '' : '($declared)'} { $operation'
+      '${passed.isEmpty ? '' : '($passed)'} $selection }',
+      variables,
+    );
+    return (
+      actor: actor,
+      operation: operation,
+      variables: variables,
+      raw: raw,
+    );
+  }
+
+  /// Sends any [document] as a signed-in [actor], and returns the raw body.
+  Future<String> execute(
+    String actor,
+    String document, [
+    Json variables = const {},
+  ]) async {
     final response = await _handler(
       Request(
         'POST',
@@ -277,23 +301,12 @@ UPDATE public."user" SET display_name = '$authorName' WHERE id = '$authorId'
           'authorization': 'Bearer ${_tokens[actor] ??= await signIn(actor)}',
           'content-type': 'application/json',
         },
-        body: jsonEncode({
-          'query':
-              '${mutation ? 'mutation' : 'query'}'
-              '${declared.isEmpty ? '' : '($declared)'} { $operation'
-              '${passed.isEmpty ? '' : '($passed)'} $selection }',
-          'variables': variables,
-        }),
+        body: jsonEncode({'query': document, 'variables': variables}),
       ),
     );
     final raw = await response.readAsString();
-    expect(response.statusCode, 200, reason: '$operation: $raw');
-    return (
-      actor: actor,
-      operation: operation,
-      variables: variables,
-      raw: raw,
-    );
+    expect(response.statusCode, 200, reason: '$document: $raw');
+    return raw;
   }
 
   Future<T> call<T extends Object>(

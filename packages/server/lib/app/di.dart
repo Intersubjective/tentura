@@ -27,6 +27,7 @@ final getIt = GetIt.instance;
     Env,
     AttentionAckPort,
     AttentionQueryPort,
+    QueryEncoderPort,
     SemanticSearchStatusPort,
   ],
   ignoreUnregisteredTypesInPackages: [

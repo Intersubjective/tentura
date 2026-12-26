@@ -4893,7 +4893,7 @@ type query_root {
   personFieldItems(personId: String!, bucket: String!, query: String, cursor: String): v2_PersonFieldItemsPage!
   personNote(subjectUserId: String, subjectPhantomId: String): [v2_PersonNoteSection!]
   personNoteSearch(q: String!): [v2_PersonNoteSubject!]!
-  fieldSearch(query: String!, context: String!): v2_FieldSearchResult!
+  fieldSearch(query: String!, context: String!, cursor: String): v2_FieldSearchResult!
   statementOwnList: [v2_OwnStatement!]!
   statementSharedRequests(subjectId: String!): [v2_StatementRequest!]!
   statementReviewList: [v2_StatementReview!]!
@@ -10105,10 +10105,26 @@ type v2_PhantomHiddenEntry {
 }
 
 
+type v2_FieldSearchHighlight {
+  start: Int!
+  end: Int!
+  kind: String!
+}
+
+type v2_FieldSearchQuote {
+  statementId: String!
+  revisionId: String!
+  authorId: String!
+  text: String!
+  highlights: [v2_FieldSearchHighlight!]!
+}
+
 type v2_FieldSearchPerson {
   id: String!
   displayName: String
   handle: String
+  reason: String!
+  quote: v2_FieldSearchQuote
 }
 
 type v2_FieldSearchRequest {
@@ -10118,6 +10134,7 @@ type v2_FieldSearchRequest {
   status: Int!
   hidden: Boolean!
   lastActivityAt: String!
+  reason: String!
 }
 
 type v2_FieldSearchPost {
@@ -10128,12 +10145,16 @@ type v2_FieldSearchPost {
   hidden: Boolean!
   lastActivityAt: String!
   expiresAt: String
+  reason: String!
 }
 
 type v2_FieldSearchResult {
   people: [v2_FieldSearchPerson!]
   requests: [v2_FieldSearchRequest!]
   posts: [v2_FieldSearchPost!]
+  availability: String!
+  emptyReason: String
+  nextCursor: String
 }
 
 type v2_OwnStatement {

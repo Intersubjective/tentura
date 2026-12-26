@@ -604,7 +604,8 @@ WHERE datname = current_database() AND pid <> pg_backend_pid() AND (
           () async {
             await f.statement('Lengthy story');
             f.hold('Lengthy');
-            final server = await f.start();
+            // Search asks the encoder too, and waits for it until the deadline.
+            final server = await f.start(settings: shortDeadline);
             await f.awaitAttempt('Lengthy', server);
             return server;
           },
