@@ -380,6 +380,10 @@ class BasicChatBodyState extends State<BasicChatBody> {
   bool _viewportScrollDone = false;
 
   /// Exposed for tests verifying per-tile highlight without list [setState].
+  /// The row that has, or had, the unread band: when the band goes, the
+  /// messages under it ease up instead of jumping.
+  String? _bandSlotMessageId;
+
   ValueListenable<String?> get highlightedMessageId => _highlightedMessageId;
 
   @visibleForTesting
@@ -848,6 +852,10 @@ class BasicChatBodyState extends State<BasicChatBody> {
       }
     }
 
+    if (unreadBandMessageId != null && bandCount > 0) {
+      _bandSlotMessageId = unreadBandMessageId;
+    }
+
     final listHeader = widget.messageListHeader;
     final emptyPlaceholder = widget.emptyPlaceholder;
     final listHeaderCount = listHeader == null ? 0 : 1;
@@ -950,6 +958,8 @@ class BasicChatBodyState extends State<BasicChatBody> {
                                       unreads > 0 &&
                                       unreadBandMessageId != null &&
                                       m.id == unreadBandMessageId;
+                                  final hasBandSlot =
+                                      m.id == _bandSlotMessageId;
 
                                   final toggle = widget.onToggleReaction;
                                   final vote = widget.onVotePoll;
@@ -971,7 +981,7 @@ class BasicChatBodyState extends State<BasicChatBody> {
                                         promotedChildBeaconId,
                                     breakGroupAbove:
                                         dateChanged ||
-                                        showUnreadBand ||
+                                        hasBandSlot ||
                                         (widget.capabilities.childPromotion &&
                                             promotedChildFor(prev) != null),
                                     onActionsPressed: onMessageActions == null
@@ -1060,14 +1070,21 @@ class BasicChatBodyState extends State<BasicChatBody> {
                                     children: [
                                       if (dateChanged)
                                         RoomDateSeparator(date: m.createdAt),
-                                      if (showUnreadBand)
-                                        Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: TenturaSpacing.rowGap,
-                                          ),
-                                          child: RoomUnreadDivider(
-                                            unreadCount: unreads,
-                                          ),
+                                      if (hasBandSlot)
+                                        TenturaAnimatedHeight(
+                                          child: showUnreadBand
+                                              ? Padding(
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
+                                                        horizontal:
+                                                            TenturaSpacing
+                                                                .rowGap,
+                                                      ),
+                                                  child: RoomUnreadDivider(
+                                                    unreadCount: unreads,
+                                                  ),
+                                                )
+                                              : const SizedBox.shrink(),
                                         ),
                                       messageTile,
                                     ],

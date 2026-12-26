@@ -9,6 +9,7 @@ import 'package:tentura/ui/util/ui_utils.dart';
 import '../../domain/use_case/beacon_plan_case.dart';
 import '../bloc/plan_history_cubit.dart';
 import '../util/plan_presenter.dart';
+import '../widget/plan_change_lines.dart';
 
 /// Revisions newest first: who, when, the l10n-rendered changes; tap one to
 /// preview it and «Вернуть эту версию».
@@ -147,12 +148,11 @@ class _PlanHistoryScreenState extends State<PlanHistoryScreen> {
                             '«${entry.comment.trim()}»',
                             style: TenturaText.bodySmall(tt.textMuted),
                           ),
-                        for (final line in planChangeLines(
+                        PlanChangeLines(
                           changes: entry.changes,
                           nameOf: nameOf,
-                          l10n: l10n,
-                        ))
-                          Text(line, style: TenturaText.bodySmall(tt.text)),
+                          color: tt.text,
+                        ),
                       ],
                     ),
                   ),

@@ -1121,43 +1121,42 @@ void main() {
       await tester.binding.setSurfaceSize(const Size(390, 720));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
-      await tester.pumpWidget(
-        MultiBlocProvider(
-          providers: [
-            BlocProvider<ProfileCubit>.value(value: _TestProfileCubit()),
-            BlocProvider<PresenceCubit>.value(value: _TestPresenceCubit()),
-          ],
-          child: MaterialApp(
-            locale: const Locale('en'),
-            theme: TenturaTheme.light(),
-            localizationsDelegates: L10n.localizationsDelegates,
-            supportedLocales: L10n.supportedLocales,
-            home: MediaQuery(
-              data: const MediaQueryData(size: Size(390, 720)),
-              child: TenturaResponsiveScope(
-                child: Scaffold(
-                  body: BasicChatBody(
-                    // Fits the viewport: the room opens at the bottom and
-                    // the live unread state is already read.
-                    messages: [peer('old', 0), peer('m1', 1), peer('m2', 2)],
-                    myProfile: const Profile(id: 'me', displayName: 'Me'),
-                    participants: const [],
-                    isLoading: false,
-                    imageRepository: ImageRepository(),
-                    clipboardImageRepository: ClipboardImageRepository(),
-                    enableComposerAttachments: false,
-                    enableParticipantMentions: false,
-                    onSend: (_, _) async => true,
-                    onToggleReaction: (_, _) async {},
-                    unreadBandMessageId: 'm1',
-                    unreadBandCount: 2,
-                  ),
+      Widget chat({required bool band}) => MultiBlocProvider(
+        providers: [
+          BlocProvider<ProfileCubit>.value(value: _TestProfileCubit()),
+          BlocProvider<PresenceCubit>.value(value: _TestPresenceCubit()),
+        ],
+        child: MaterialApp(
+          locale: const Locale('en'),
+          theme: TenturaTheme.light(),
+          localizationsDelegates: L10n.localizationsDelegates,
+          supportedLocales: L10n.supportedLocales,
+          home: MediaQuery(
+            data: const MediaQueryData(size: Size(390, 720)),
+            child: TenturaResponsiveScope(
+              child: Scaffold(
+                body: BasicChatBody(
+                  // Fits the viewport: the room opens at the bottom and
+                  // the live unread state is already read.
+                  messages: [peer('old', 0), peer('m1', 1), peer('m2', 2)],
+                  myProfile: const Profile(id: 'me', displayName: 'Me'),
+                  participants: const [],
+                  isLoading: false,
+                  imageRepository: ImageRepository(),
+                  clipboardImageRepository: ClipboardImageRepository(),
+                  enableComposerAttachments: false,
+                  enableParticipantMentions: false,
+                  onSend: (_, _) async => true,
+                  onToggleReaction: (_, _) async {},
+                  unreadBandMessageId: band ? 'm1' : null,
+                  unreadBandCount: band ? 2 : 0,
                 ),
               ),
             ),
           ),
         ),
       );
+      await tester.pumpWidget(chat(band: true));
       await tester.pumpAndSettle();
 
       expect(find.byType(RoomUnreadDivider), findsOneWidget);
@@ -1167,6 +1166,18 @@ void main() {
       final dividerY = tester.getTopLeft(find.byType(RoomUnreadDivider)).dy;
       expect(dividerY, greaterThan(tester.getTopLeft(tiles.at(0)).dy));
       expect(dividerY, lessThan(tester.getTopLeft(tiles.at(1)).dy));
+
+      // The band goes when the viewer posts: what is under it eases up.
+      final before = tester.getTopLeft(tiles.at(1)).dy;
+      await tester.pumpWidget(chat(band: false));
+      expect(tester.getTopLeft(tiles.at(1)).dy, closeTo(before, 1));
+      await tester.pump(const Duration(milliseconds: 90));
+      final halfway = tester.getTopLeft(tiles.at(1)).dy;
+      await tester.pumpAndSettle();
+      final after = tester.getTopLeft(tiles.at(1)).dy;
+      expect(halfway, lessThan(before));
+      expect(halfway, greaterThan(after));
+      expect(find.byType(RoomUnreadDivider), findsNothing);
     },
   );
 

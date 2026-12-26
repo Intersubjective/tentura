@@ -9513,25 +9513,7 @@
   "@planHistoryEmpty": {
     "description": "Plan history is empty."
   },
-  "planOpAdded": "+ {step}",
-  "@planOpAdded": {
-    "description": "History change: step added.",
-    "placeholders": {
-      "step": {
-        "type": "String"
-      }
-    }
-  },
-  "planOpRemoved": "– {step}",
-  "@planOpRemoved": {
-    "description": "History change: step removed.",
-    "placeholders": {
-      "step": {
-        "type": "String"
-      }
-    }
-  },
-  "planOpRetitled": "~ {from} → {to}",
+  "planOpRetitled": "{from} → {to}",
   "@planOpRetitled": {
     "description": "History change: step renamed.",
     "placeholders": {
