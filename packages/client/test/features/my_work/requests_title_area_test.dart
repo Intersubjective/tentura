@@ -9,6 +9,9 @@ import 'package:tentura/features/my_work/ui/bloc/my_work_cubit.dart';
 import 'package:tentura/features/my_work/ui/my_work_filter_display_label.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../support/phone_surface.dart';
+import '../../support/requests_chip_row.dart';
+import '../../support/requests_filter_sheet.dart' show smallRequestsPhone;
 import '../inbox/posts_tab_wire_test_support.dart';
 import 'requests_title_test_support.dart';
 
@@ -82,6 +85,26 @@ void _expectSelected(WidgetTester tester, String label, bool selected) {
     selected,
     reason: label,
   );
+}
+
+/// Each fade shows only while chips are hidden past its edge, and sits on it.
+void _expectFades(
+  WidgetTester tester, {
+  required bool start,
+  required bool end,
+}) {
+  final startFade = requestsFilterRowFade('start');
+  final endFade = requestsFilterRowFade('end');
+  expect(startFade, start ? findsOneWidget : findsNothing);
+  expect(endFade, end ? findsOneWidget : findsNothing);
+  // The phone layouts under test read left to right.
+  final row = tester.getRect(requestsFilterRow);
+  if (start) {
+    expect(tester.getRect(startFade).left, closeTo(row.left, 0.5));
+  }
+  if (end) {
+    expect(tester.getRect(endFade).right, closeTo(row.right, 0.5));
+  }
 }
 
 void main() {
@@ -538,6 +561,113 @@ void main() {
         expect(tester.getTopLeft(active).dx, lessThan(before.dx));
       }
       expect(archived.hitTestable(), findsOneWidget);
+    },
+  );
+
+  for (final phone in [kPhoneSurface, smallRequestsPhone]) {
+    final surface = '${phone.width.toInt()}×${phone.height.toInt()}';
+    const ru = Locale('ru');
+
+    testWidgets(
+      'Russian $surface: the overflowing chip row fades its trailing edge and '
+      'every filter can be dragged wholly into view',
+      (tester) async {
+        final l10n = lookupL10n(ru);
+        final labels = [
+          for (final filter in _filters.values)
+            myWorkFilterDisplayLabel(l10n, filter, forTopBarChip: true),
+        ];
+        await mountRequests(
+          tester,
+          stubRequestsDesk(loadedRequests(inProgress: 1)),
+          size: phone,
+          locale: ru,
+        );
+        await settleRequestsFilterRow(tester);
+        final position = requestsFilterRowPosition(tester);
+        expect(position.pixels, 0);
+        expect(position.maxScrollExtent, greaterThan(0));
+        _expectFades(tester, start: false, end: true);
+
+        final reached = <String>{};
+        void collect() => reached.addAll(
+          labels.where((label) => isWhollyInFilterRow(tester, label)),
+        );
+        collect();
+        for (var step = 0; step < 30 && position.extentAfter > 0.5; step++) {
+          await dragRequestsFilterRow(tester, -40);
+          collect();
+          _expectFades(
+            tester,
+            start: position.extentBefore > 0.5,
+            end: position.extentAfter > 0.5,
+          );
+        }
+        expect(reached, unorderedEquals(labels));
+      },
+    );
+
+    testWidgets(
+      'Russian $surface: dragging to the end of the chip row reveals a whole '
+      'tappable Archive chip and moves the fade to the leading edge',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        try {
+          final l10n = lookupL10n(ru);
+          final archived = l10n.myWorkFilterArchived;
+          final desk = stubRequestsDesk(loadedRequests(inProgress: 1));
+          await mountRequests(tester, desk, size: phone, locale: ru);
+          await settleRequestsFilterRow(tester);
+          _expectSelected(tester, l10n.myWorkFilterActive, true);
+          expect(isWhollyInFilterRow(tester, archived), isFalse);
+          _expectFades(tester, start: false, end: true);
+
+          await dragRequestsFilterRow(tester, -2000);
+          expect(isWhollyInFilterRow(tester, archived), isTrue);
+          _expectFades(tester, start: true, end: false);
+
+          await tester.tap(requestsFilterChip(archived));
+          await settleRequestsFilterRow(tester);
+          expect(desk.filters, [MyWorkFilter.archived]);
+          _expectSelected(tester, archived, true);
+          expect(isWhollyInFilterRow(tester, archived), isTrue);
+          _expectFades(tester, start: true, end: false);
+
+          await dragRequestsFilterRow(tester, 2000);
+          _expectFades(tester, start: false, end: true);
+        } finally {
+          semantics.dispose();
+        }
+      },
+    );
+  }
+
+  testWidgets(
+    'the Requests chip row has no edge fade while all filters fit and gains a '
+    'trailing fade when the window narrows to a phone',
+    (tester) async {
+      await mountRequests(
+        tester,
+        stubRequestsDesk(loadedRequests(inProgress: 1)),
+        size: requestsDesktop,
+        locale: const Locale('ru'),
+      );
+      await settleRequestsFilterRow(tester);
+      expect(requestsFilterRowPosition(tester).maxScrollExtent, 0);
+      _expectFades(tester, start: false, end: false);
+
+      tester.view.physicalSize = kPhoneSurface;
+      await settleRequestsFilterRow(tester);
+      expect(
+        requestsFilterRowPosition(tester).maxScrollExtent,
+        greaterThan(0),
+      );
+      _expectFades(tester, start: false, end: true);
+
+      tester.view.physicalSize = requestsDesktop;
+      await settleRequestsFilterRow(tester);
+      expect(requestsFilterRowPosition(tester).maxScrollExtent, 0);
+      _expectFades(tester, start: false, end: false);
     },
   );
 }
