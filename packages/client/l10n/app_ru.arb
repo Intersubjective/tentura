@@ -3015,7 +3015,7 @@
       }
     }
   },
-  "myWorkSummaryNeedsYou": "{count, plural, one{{count} запрос требует внимания} few{{count} запроса требуют внимания} many{{count} запросов требуют внимания} other{{count} запроса требуют внимания}}",
+  "myWorkSummaryNeedsYou": "{count, plural, one{{count} требует внимания} other{{count} требуют внимания}}",
   "@myWorkSummaryNeedsYou": {
     "placeholders": {
       "count": {
@@ -3023,7 +3023,7 @@
       }
     }
   },
-  "myWorkSummaryInProgress": "{count, plural, one{{count} запрос в работе} few{{count} запроса в работе} many{{count} запросов в работе} other{{count} запроса в работе}}",
+  "myWorkSummaryInProgress": "{count, plural, other{{count} в работе}}",
   "@myWorkSummaryInProgress": {
     "placeholders": {
       "count": {
@@ -3031,7 +3031,7 @@
       }
     }
   },
-  "myWorkSummaryFinished": "{count, plural, one{{count} запрос завершён} few{{count} запроса завершено} many{{count} запросов завершено} other{{count} запроса завершено}}",
+  "myWorkSummaryFinished": "{count, plural, one{{count} завершён} other{{count} завершено}}",
   "@myWorkSummaryFinished": {
     "placeholders": {
       "count": {

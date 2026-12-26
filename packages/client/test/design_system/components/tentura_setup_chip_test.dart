@@ -26,7 +26,7 @@ void main() {
       final tt = tester.element(root).tt;
       final icon = find.descendant(
         of: root,
-        matching: find.byIcon(Icons.settings_suggest_outlined),
+        matching: find.byIcon(Icons.notifications_outlined),
       );
       expect(icon, findsOneWidget);
       expectCountBadge(

@@ -165,6 +165,8 @@ class _MyWorkScreenState extends State<MyWorkScreen> {
               : null,
         ),
         actions: [
+          // First: it comes and goes, and the others keep their places.
+          if (useCompactTopBar) const _SetupButton(),
           if (useCompactTopBar) createButton,
           if (useCompactTopBar)
             IconButton(
@@ -172,7 +174,6 @@ class _MyWorkScreenState extends State<MyWorkScreen> {
               onPressed: () => unawaited(_showMyWorkFilterSort(context)),
               icon: const Icon(Icons.tune),
             ),
-          if (useCompactTopBar) const _SetupButton(),
         ],
         account: useCompactTopBar ? const HomeAccountAvatarButton() : null,
         bottom: useCompactTopBar && isPaused
@@ -750,6 +751,17 @@ class _MyWorkListBody extends StatelessWidget {
       ),
   ];
 
+  /// A phone keeps the title in the bar and the summary on one line under it,
+  /// the same one for every filter, so that the filters never move.
+  Widget _buildCompactSummary(String summary) => SliverToBoxAdapter(
+    child: Text(
+      summary,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TenturaText.bodySmall(tt.textMuted),
+    ),
+  );
+
   /// The page title above the filters where the bar has no room for it to
   /// stay: on a phone the bar itself carries the title and the setup action.
   Widget _buildTitle(BuildContext context, String? summary) {
@@ -879,6 +891,8 @@ class _MyWorkListBody extends StatelessWidget {
     final chrome = [
       if (!hasFilterPane && context.windowClass != WindowClass.compact)
         _buildTitle(context, summary),
+      if (!hasFilterPane && context.windowClass == WindowClass.compact)
+        if (_activeSummary case final summary?) _buildCompactSummary(summary),
       if (!hasFilterPane)
         SliverToBoxAdapter(
           child: filterChips.build(

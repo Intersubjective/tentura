@@ -23,7 +23,6 @@ class MyWorkCardMetadataRow extends StatelessWidget {
     this.preview,
     this.hidePeople = false,
     this.hideYou = false,
-    this.hidePlaceAndTag = false,
     super.key,
   });
 
@@ -41,21 +40,15 @@ class MyWorkCardMetadataRow extends StatelessWidget {
   /// as rows with their own CTAs right below.
   final bool hideYou;
 
-  /// When true, the place and the tag stay on the Request itself; dates are
-  /// always shown, a deadline matters in a list.
-  final bool hidePlaceAndTag;
-
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
     final logistics = <Widget>[
       if (beacon.hasScheduleDates)
         BeaconCompactMetadataStrip.inlineSchedule(beacon),
-      if (!hidePlaceAndTag &&
-          BeaconCompactMetadataStrip.hasInlineLocation(beacon))
+      if (BeaconCompactMetadataStrip.hasInlineLocation(beacon))
         BeaconCompactMetadataStrip.inlineLocation(beacon),
-      if (beacon.tags.firstOrNull case final tag? when !hidePlaceAndTag)
-        TenturaMetaText('#$tag'),
+      if (beacon.tags.firstOrNull case final tag?) TenturaMetaText('#$tag'),
     ];
     final now = myWorkDeskNowDisplay(
       L10n.of(context)!,
