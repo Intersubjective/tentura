@@ -12,6 +12,7 @@ import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon_identity.dart';
 import 'package:tentura/domain/entity/beacon_room_consts.dart';
+import 'package:tentura/features/forward/domain/entity/forward_edge.dart';
 import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_cubit.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_hud_sections.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_now_surface.dart';
@@ -235,6 +236,92 @@ void main() {
         expect(tester.takeException(), isNull);
         expect(_position(tester).pixels, 0);
         _expectAuthorOrder(tester, state.beacon.title);
+      },
+    );
+
+    testWidgets(
+      'until the offers and the reach are read, nothing stands under the '
+      'progress that they would push down',
+      (tester) async {
+        final author = overviewAuthorState();
+        final harness = await pumpOverview(
+          tester,
+          author.copyWith(
+            load: BeaconViewLoad.contentRead,
+            offersRead: BeaconContextSlice.unresolved,
+            membershipRead: BeaconContextSlice.unresolved,
+          ),
+        );
+        expect(inOverviewBody(find.byType(LinearPiActive)), findsOneWidget);
+        expect(overviewReviewPanel, findsNothing);
+        expect(overviewSituation, findsNothing);
+        expect(overviewDescription, findsNothing);
+
+        harnessSetBeaconViewState(
+          harness.beaconViewCubit,
+          author.copyWith(load: BeaconViewLoad.ready),
+        );
+        await tester.pump();
+        await tester.pump();
+        // All at once: no block grows above another one.
+        final situation = tester.getRect(overviewSituation).top;
+        expect(tester.getRect(overviewReviewPanel).height, greaterThan(100));
+        await settleOverview(tester);
+        expect(tester.getRect(overviewSituation).top, situation);
+        _expectAuthorOrder(tester, author.beacon.title);
+      },
+    );
+
+    testWidgets(
+      'a helper reads the gist right after the next step',
+      (tester) async {
+        final base = overviewHelperState(photos: 0);
+        await pumpOverview(tester, base.copyWith(isHelpOffered: true));
+        expectTopToBottom(tester, [
+          (
+            'the next step',
+            inOverviewBody(find.text(_l10nEn.beaconHudEditCurrentLineTitle)),
+          ),
+          ('the description', overviewDescription),
+          (
+            'the helpers',
+            inOverviewBody(find.text(_l10nEn.requestHelpersLabel)),
+          ),
+          ('the reach', inOverviewBody(find.text(_l10nEn.requestReachLabel))),
+        ]);
+      },
+    );
+
+    testWidgets(
+      'a finished Request reads its result, the gist, then the reach',
+      (tester) async {
+        final base = overviewAuthorState(photos: 0, pendingOffer: false);
+        await pumpOverview(
+          tester,
+          base.copyWith(
+            beacon: base.beacon.copyWith(
+              status: BeaconStatus.closed,
+              statusChangedAt: kBeaconViewHarnessNow,
+            ),
+            viewerForwardEdges: [
+              ForwardEdge(
+                id: 'edge-1',
+                beaconId: base.beacon.id,
+                createdAt: kBeaconViewHarnessNow,
+                sender: base.myProfile,
+                recipient: kOverviewHelper,
+              ),
+            ],
+          ),
+        );
+        expectTopToBottom(tester, [
+          (
+            'the result',
+            inOverviewBody(find.byType(BeaconHudOutcomeSection)),
+          ),
+          ('the description', overviewDescription),
+          ('the reach', inOverviewBody(find.text(_l10nEn.requestReachLabel))),
+        ]);
       },
     );
 

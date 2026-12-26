@@ -54,6 +54,18 @@ class BeaconDetailHeader extends StatelessWidget {
     sliver: SliverToBoxAdapter(child: this),
   );
 
+  /// The title takes the size its column has room for: on a phone and in a
+  /// narrow details pane it leaves the place to the content under it.
+  static TextStyle _titleStyle(BuildContext context, double width) {
+    final color = context.tt.text;
+    if (context.windowClass == WindowClass.compact || width < 480) {
+      return TenturaText.sectionTitle(color);
+    }
+    return width < 600
+        ? TenturaText.headlineSmall(color)
+        : TenturaText.detailTitle(context);
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
@@ -88,10 +100,6 @@ class BeaconDetailHeader extends StatelessWidget {
         ?cue,
       ],
     );
-    // A phone needs the room for the content under the title.
-    final titleStyle = context.windowClass == WindowClass.compact
-        ? TenturaText.sectionTitle(tt.text)
-        : TenturaText.detailTitle(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -115,13 +123,15 @@ class BeaconDetailHeader extends StatelessWidget {
           onTap: onTitleTap,
           child: Semantics(
             header: true,
-            child: Text(
-              title,
-              style: titleStyle,
-              maxLines: singlePaneOverview ? null : 3,
-              overflow: singlePaneOverview
-                  ? TextOverflow.clip
-                  : TextOverflow.ellipsis,
+            child: LayoutBuilder(
+              builder: (context, constraints) => Text(
+                title,
+                style: _titleStyle(context, constraints.maxWidth),
+                maxLines: singlePaneOverview ? null : 3,
+                overflow: singlePaneOverview
+                    ? TextOverflow.clip
+                    : TextOverflow.ellipsis,
+              ),
             ),
           ),
         ),

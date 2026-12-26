@@ -73,9 +73,12 @@ void main() {
           expect(Theme.of(context).brightness, brightness);
           expect(
             text.style,
-            phone
-                ? TenturaText.sectionTitle(context.tt.text)
-                : TenturaText.detailTitle(context),
+            switch (tester.getSize(requestDetailHeader).width) {
+              _ when phone => TenturaText.sectionTitle(context.tt.text),
+              < 480 => TenturaText.sectionTitle(context.tt.text),
+              < 600 => TenturaText.headlineSmall(context.tt.text),
+              _ => TenturaText.detailTitle(context),
+            },
           );
           expect(text.maxLines, size.width == 390 ? isNull : equals(3));
           expect(text.softWrap, isNot(false));

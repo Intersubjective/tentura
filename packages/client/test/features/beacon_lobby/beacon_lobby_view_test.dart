@@ -129,7 +129,7 @@ Future<void> _pumpLobby(
 /// Why nobody can write in Questions: one line in the composer's place.
 String _readOnlyReason(WidgetTester tester) {
   expect(find.byKey(TestIds.key(TestIds.roomMessageInput)), findsNothing);
-  return tester.widget<TenturaNotice>(find.byType(TenturaNotice)).message;
+  return tester.widget<TenturaNotice>(find.byType(TenturaNotice)).message!;
 }
 
 RoomMessage _message(String id, String authorId, String name, String body) =>

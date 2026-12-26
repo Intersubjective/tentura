@@ -41,6 +41,7 @@ class BeaconHudPinnedBlock extends StatelessWidget {
     this.subrequestCount = 0,
     this.now,
     this.plan,
+    this.gist,
     super.key,
   });
 
@@ -64,6 +65,10 @@ class BeaconHudPinnedBlock extends StatelessWidget {
   /// The Request plan (#220) for insiders; null hides
   /// every plan row, the plan NOW line and the plan counters.
   final BeaconHudPlanData? plan;
+
+  /// What the Request is about, right after the next step. It splits the
+  /// status card in two: the step above it, the people below.
+  final Widget? gist;
 
   BeaconHudPlanData? get _plan {
     final p = plan;
@@ -95,6 +100,7 @@ class BeaconHudPinnedBlock extends StatelessWidget {
           children: [
             if (!closed)
               BeaconHudMetadataTable(
+                bottomGap: tt.cardGap,
                 buildEntries: (rowWidth) => buildBeaconViewHudMetadataEntries(
                   context,
                   rowWidth: rowWidth,
@@ -120,7 +126,13 @@ class BeaconHudPinnedBlock extends StatelessWidget {
                             ),
                 ),
               ),
-            _statusCard(context, l10n),
+            for (final (index, block) in _statusBlocks(
+              context,
+              l10n,
+            ).indexed) ...[
+              if (index > 0) SizedBox(height: tt.cardGap),
+              block,
+            ],
             _HudCounters(
               state: state,
               subrequestCount: subrequestCount,
@@ -132,7 +144,7 @@ class BeaconHudPinnedBlock extends StatelessWidget {
     );
   }
 
-  Widget _statusCard(BuildContext context, L10n l10n) {
+  List<Widget> _statusBlocks(BuildContext context, L10n l10n) {
     final tt = context.tt;
     final beacon = state.beacon;
     final status = beacon.status;
@@ -165,7 +177,7 @@ class BeaconHudPinnedBlock extends StatelessWidget {
         ),
       if (liveInField) TenturaMetaText(l10n.requestReachLiveInField),
     ];
-    final rows = <Widget>[
+    final stepRows = <Widget>[
       ..._step(context, l10n),
       if (_plan case final plan?)
         beaconHudPlanSummary(
@@ -181,6 +193,8 @@ class BeaconHudPinnedBlock extends StatelessWidget {
           ),
           requestFinished: _requestFinished,
         ),
+    ];
+    final peopleRows = <Widget>[
       if (status.isOpenFamily)
         beaconHudStatusRow(
           label: l10n.requestHelpersLabel,
@@ -230,19 +244,27 @@ class BeaconHudPinnedBlock extends StatelessWidget {
           onTap: onOpenFacts,
         ),
     ];
-    if (rows.isEmpty) return const SizedBox.shrink();
-    return TenturaTechCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final (index, row) in rows.indexed) ...[
-            if (index > 0) Divider(color: tt.divider),
-            row,
-          ],
-        ],
-      ),
-    );
+    return [
+      if (gist case final gist?) ...[
+        if (stepRows.isNotEmpty) _card(tt, stepRows),
+        gist,
+        if (peopleRows.isNotEmpty) _card(tt, peopleRows),
+      ] else if (stepRows.isNotEmpty || peopleRows.isNotEmpty)
+        _card(tt, [...stepRows, ...peopleRows]),
+    ];
   }
+
+  Widget _card(TenturaTokens tt, List<Widget> rows) => TenturaTechCard(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (index, row) in rows.indexed) ...[
+          if (index > 0) Divider(color: tt.divider),
+          row,
+        ],
+      ],
+    ),
+  );
 
   List<Widget> _step(BuildContext context, L10n l10n) {
     final tt = context.tt;

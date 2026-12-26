@@ -77,14 +77,19 @@ class BeaconNowSurface extends StatefulWidget {
   State<BeaconNowSurface> createState() => _BeaconNowSurfaceState();
 }
 
+/// Where the gist of a Request stands in Overview: [first] for someone
+/// deciding whether to help, [afterResult] once it is over, [afterStep] for a
+/// helper, [last] for its author.
+enum _GistPlace { first, afterResult, afterStep, last }
+
 class _BeaconNowSurfaceState extends State<BeaconNowSurface> {
   final _subrequestsKey = GlobalKey();
   TimelineHelpOffer? _reviewedOffer;
 
-  /// Whether the gist stands before the status. Chosen when the Request has
-  /// loaded and kept for the visit, so that offering help does not move the
-  /// text the viewer is reading.
-  bool? _gistFirst;
+  /// Where the gist stands. Chosen when the Request has loaded and kept for
+  /// the visit, so that offering help does not move the text the viewer is
+  /// reading.
+  _GistPlace? _gistPlace;
 
   BeaconViewCubit get beaconViewCubit => widget.beaconViewCubit;
   ScreenCubit get screenCubit => widget.screenCubit;
@@ -106,7 +111,7 @@ class _BeaconNowSurfaceState extends State<BeaconNowSurface> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.beaconViewCubit != widget.beaconViewCubit) {
       _reviewedOffer = null;
-      _gistFirst = null;
+      _gistPlace = null;
     }
     if (!oldWidget.beaconState.canPrefetchOverviewForwards ||
         oldWidget.beaconViewCubit != beaconViewCubit) {
@@ -120,6 +125,13 @@ class _BeaconNowSurfaceState extends State<BeaconNowSurface> {
       if (mounted) unawaited(beaconViewCubit.prefetchForwards());
     });
   }
+
+  /// Offers, membership, the next step and the reach are still being read.
+  bool _isSettling(BeaconViewState state) =>
+      state.load == BeaconViewLoad.contentRead ||
+      state.forwardsLoading ||
+      (state.canPrefetchOverviewForwards &&
+          state.forwardsLoad == ForwardsLoad.idle);
 
   void _scrollTo(GlobalKey key) {
     final ctx = key.currentContext;
@@ -413,6 +425,7 @@ class _BeaconNowSurfaceState extends State<BeaconNowSurface> {
           p.needCoordinationHelpOffersCount !=
               c.needCoordinationHelpOffersCount ||
           p.closureState != c.closureState ||
+          p.load != c.load ||
           p.beaconContextLoaded != c.beaconContextLoaded ||
           p.isRoomAdmissionBlocked != c.isRoomAdmissionBlocked ||
           p.beacon.isRequest != c.beacon.isRequest ||
@@ -524,7 +537,8 @@ class _BeaconNowSurfaceState extends State<BeaconNowSurface> {
         final gutter = EdgeInsets.symmetric(horizontal: tt.screenHPadding);
         // The slot stays while it is empty: a block that comes or goes during
         // the visit moves the rest smoothly.
-        Widget block(Widget? child) => SliverToBoxAdapter(
+        Widget block(Widget? child, {Key? key}) => SliverToBoxAdapter(
+          key: key,
           child: TenturaAnimatedHeight(
             child: child == null
                 ? const SizedBox.shrink()
@@ -534,12 +548,23 @@ class _BeaconNowSurfaceState extends State<BeaconNowSurface> {
                   ),
           ),
         );
-        final description = state.beacon.description.trim().isEmpty
+        final gist = state.beacon.description.trim().isEmpty
             ? null
-            : block(BeaconHudEssenceSection(beacon: state.beacon));
+            : BeaconHudEssenceSection(beacon: state.beacon);
 
-        if (state.firstLoadDone) _gistFirst ??= state.canOfferHelp;
-        final gistFirst = _gistFirst ?? state.canOfferHelp;
+        // What stands above depends on reads that arrive together later: until
+        // then nothing is shown under them that they would push down.
+        final settling = _gistPlace == null && _isSettling(state);
+        final gistPlace =
+            _gistPlace ??
+            (state.canOfferHelp
+                ? _GistPlace.first
+                : finished
+                ? _GistPlace.afterResult
+                : state.isBeaconMine
+                ? _GistPlace.last
+                : _GistPlace.afterStep);
+        if (!settling) _gistPlace = gistPlace;
 
         // The order follows what the viewer came for: someone deciding
         // whether to help reads the gist first, the author the offer that
@@ -549,137 +574,160 @@ class _BeaconNowSurfaceState extends State<BeaconNowSurface> {
           physics: const ClampingScrollPhysics(),
           slivers: [
             ?widget.header?.asSliver(context),
-            block(reviewPanel),
+            // A new slot once the reads are in: the offer comes with the rest,
+            // it does not grow above it.
+            block(
+              settling ? null : reviewPanel,
+              key: ValueKey((_GistPlace, settling)),
+            ),
             block(
               finished ? BeaconHudOutcomeSection(beacon: state.beacon) : null,
             ),
-            if (gistFirst) ?description,
-            operationalCard,
-            // With the identity header above this surface, the HUD must be
-            // reachable even when the remaining viewport is shorter than it.
-            SliverToBoxAdapter(
-              child: TenturaAnimatedHeight(
-                child: BlocBuilder<BeaconHierarchyCubit, BeaconHierarchyState>(
-                  buildWhen: (p, c) =>
-                      p.active.items.length != c.active.items.length,
-                  builder: (context, hierarchyState) => _withPlan(
-                    context,
-                    state,
-                    (plan) {
-                      final host = context.watch<ThreadHostCubit?>();
-                      final room = host?.roomCubit;
-                      Widget pinned(int batonAsks) => BeaconHudPinnedBlock(
-                        state: state,
-                        plan: plan,
-                        batonAsks: admitted && state.beacon.status.isOpenFamily
-                            ? batonAsks
-                            : 0,
-                        subrequestCount: admitted
-                            ? hierarchyState.active.items.length
-                            : 0,
-                        onEditStep: _editStepAction(context, state),
-                        offerReviewInOverview: reviewPanel != null,
-                        onReviewAuthorOffers: authorHudAction == null
-                            ? null
-                            : () => authorHudAction(
-                                BeaconHudAuthorAction.reviewOffers,
-                              ),
-                        onOpenTeam: () =>
-                            onSurfaceSelected(BeaconSurface.people),
-                        onOpenSubrequests: () => _scrollTo(_subrequestsKey),
-                        onOpenFacts: () => unawaited(
-                          showBeaconPinnedFactsSheet(
-                            context,
-                            cubit: beaconViewCubit,
-                          ),
+            if (gistPlace == _GistPlace.first) block(gist),
+            if (settling)
+              block(
+                const TenturaTechCard(child: LinearPiActive()),
+                key: const ValueKey('overview-settling'),
+              )
+            else ...[
+              operationalCard,
+              if (gistPlace == _GistPlace.afterResult) block(gist),
+              // With the identity header above this surface, the HUD must be
+              // reachable even when the remaining viewport is shorter than it.
+              SliverToBoxAdapter(
+                child: TenturaAnimatedHeight(
+                  child:
+                      BlocBuilder<BeaconHierarchyCubit, BeaconHierarchyState>(
+                        buildWhen: (p, c) =>
+                            p.active.items.length != c.active.items.length,
+                        builder: (context, hierarchyState) => _withPlan(
+                          context,
+                          state,
+                          (plan) {
+                            final host = context.watch<ThreadHostCubit?>();
+                            final room = host?.roomCubit;
+                            Widget pinned(int batonAsks) =>
+                                BeaconHudPinnedBlock(
+                                  state: state,
+                                  plan: plan,
+                                  gist: gistPlace == _GistPlace.afterStep
+                                      ? gist
+                                      : null,
+                                  batonAsks:
+                                      admitted &&
+                                          state.beacon.status.isOpenFamily
+                                      ? batonAsks
+                                      : 0,
+                                  subrequestCount: admitted
+                                      ? hierarchyState.active.items.length
+                                      : 0,
+                                  onEditStep: _editStepAction(context, state),
+                                  offerReviewInOverview: reviewPanel != null,
+                                  onReviewAuthorOffers: authorHudAction == null
+                                      ? null
+                                      : () => authorHudAction(
+                                          BeaconHudAuthorAction.reviewOffers,
+                                        ),
+                                  onOpenTeam: () =>
+                                      onSurfaceSelected(BeaconSurface.people),
+                                  onOpenSubrequests: () =>
+                                      _scrollTo(_subrequestsKey),
+                                  onOpenFacts: () => unawaited(
+                                    showBeaconPinnedFactsSheet(
+                                      context,
+                                      cubit: beaconViewCubit,
+                                    ),
+                                  ),
+                                  onForward: onForward,
+                                  onRetryFinalCheck: () => unawaited(
+                                    beaconViewCubit.refreshClosureState(),
+                                  ),
+                                );
+                            return room == null
+                                ? pinned(host?.outstandingBatonAsks ?? 0)
+                                : BlocSelector<RoomCubit, RoomState, int>(
+                                    bloc: room,
+                                    selector: (state) =>
+                                        state.outstandingBatonAsks,
+                                    builder: (_, count) => pinned(count),
+                                  );
+                          },
                         ),
-                        onForward: onForward,
-                        onRetryFinalCheck: () =>
-                            unawaited(beaconViewCubit.refreshClosureState()),
-                      );
-                      return room == null
-                          ? pinned(host?.outstandingBatonAsks ?? 0)
-                          : BlocSelector<RoomCubit, RoomState, int>(
-                              bloc: room,
-                              selector: (state) => state.outstandingBatonAsks,
-                              builder: (_, count) => pinned(count),
-                            );
-                    },
-                  ),
+                      ),
                 ),
               ),
-            ),
-            BlocBuilder<BeaconHierarchyCubit, BeaconHierarchyState>(
-              buildWhen: (p, c) => p.parentReference != c.parentReference,
-              builder: (context, hierarchyState) {
-                final reference = hierarchyState.parentReference;
-                if (reference == null) {
-                  return const SliverToBoxAdapter(
-                    child: SizedBox.shrink(),
+              BlocBuilder<BeaconHierarchyCubit, BeaconHierarchyState>(
+                buildWhen: (p, c) => p.parentReference != c.parentReference,
+                builder: (context, hierarchyState) {
+                  final reference = hierarchyState.parentReference;
+                  if (reference == null) {
+                    return const SliverToBoxAdapter(
+                      child: SizedBox.shrink(),
+                    );
+                  }
+                  return SliverToBoxAdapter(
+                    child: ColoredBox(
+                      color: scheme.surface,
+                      child: BeaconHierarchyParentLink(
+                        reference: reference,
+                      ),
+                    ),
                   );
-                }
-                return SliverToBoxAdapter(
+                },
+              ),
+              if (state.beacon.lineageParentBeaconId != null &&
+                  state.beacon.lineageParentBeaconId!.isNotEmpty)
+                SliverToBoxAdapter(
                   child: ColoredBox(
                     color: scheme.surface,
-                    child: BeaconHierarchyParentLink(
-                      reference: reference,
+                    child: BeaconLineageParentLink(
+                      parentBeaconId: state.beacon.lineageParentBeaconId!,
                     ),
                   ),
-                );
-              },
-            ),
-            if (state.beacon.lineageParentBeaconId != null &&
-                state.beacon.lineageParentBeaconId!.isNotEmpty)
-              SliverToBoxAdapter(
-                child: ColoredBox(
-                  color: scheme.surface,
-                  child: BeaconLineageParentLink(
-                    parentBeaconId: state.beacon.lineageParentBeaconId!,
-                  ),
                 ),
-              ),
-            block(
-              switch (state.myDeclinedHelpOffer) {
-                final declined? => DeclinedOfferNotice(
-                  reason: declined.lastDeclineReason,
-                  canOfferAgain:
-                      state.beacon.status.isOpenFamily &&
-                      state.beacon.allowsNewHelpOfferAsNonAuthor,
-                ),
-                null => null,
-              },
-            ),
-            if (singlePaneRequest)
-              if (widget.header?.gallery case final photos?) block(photos),
-            if (!gistFirst) ?description,
-            // Request Questions: the row shows itself only when the
-            // server policy lets this viewer read Questions.
-            if (state.beacon.isRequest)
               block(
-                Material(
-                  color: scheme.surface,
-                  child: BeaconLobbyEntryRow(
-                    beaconId: state.beacon.id,
-                    isAuthor: state.isBeaconMine,
-                    standing: beaconLobbyStanding(state),
+                switch (state.myDeclinedHelpOffer) {
+                  final declined? => DeclinedOfferNotice(
+                    reason: declined.lastDeclineReason,
+                    canOfferAgain:
+                        state.beacon.status.isOpenFamily &&
+                        state.beacon.allowsNewHelpOfferAsNonAuthor,
+                  ),
+                  null => null,
+                },
+              ),
+              if (singlePaneRequest)
+                if (widget.header?.gallery case final photos?) block(photos),
+              if (gistPlace == _GistPlace.last) block(gist),
+              // Request Questions: the row shows itself only when the
+              // server policy lets this viewer read Questions.
+              if (state.beacon.isRequest)
+                block(
+                  Material(
+                    color: scheme.surface,
+                    child: BeaconLobbyEntryRow(
+                      beaconId: state.beacon.id,
+                      isAuthor: state.isBeaconMine,
+                      standing: beaconLobbyStanding(state),
+                    ),
                   ),
                 ),
-              ),
-            if (admitted) ...[
-              SliverPadding(
-                // A section of its own: on the column edge with the pinned
-                // facts card and the Forward action above it, not on the HUD
-                // rows' text line (which left it 32 dp in from everything).
-                padding: EdgeInsets.symmetric(
-                  horizontal: tt.screenHPadding,
-                ),
-                sliver: SliverToBoxAdapter(
-                  child: KeyedSubtree(
-                    key: _subrequestsKey,
-                    child: BeaconChildRequestsSection(beaconState: state),
+              if (admitted) ...[
+                SliverPadding(
+                  // A section of its own: on the column edge with the pinned
+                  // facts card and the Forward action above it, not on the HUD
+                  // rows' text line (which left it 32 dp in from everything).
+                  padding: EdgeInsets.symmetric(
+                    horizontal: tt.screenHPadding,
+                  ),
+                  sliver: SliverToBoxAdapter(
+                    child: KeyedSubtree(
+                      key: _subrequestsKey,
+                      child: BeaconChildRequestsSection(beaconState: state),
+                    ),
                   ),
                 ),
-              ),
+              ],
             ],
             SliverToBoxAdapter(child: SizedBox(height: tt.sectionGap)),
             const SliverFillRemaining(

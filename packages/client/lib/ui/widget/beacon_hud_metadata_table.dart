@@ -53,6 +53,7 @@ class BeaconHudMetadataTable extends StatelessWidget {
     required this.buildEntries,
     this.header,
     this.topGap = 0,
+    this.bottomGap = 0,
     this.startInset = 0,
     this.leadWidth = kBeaconHudRowLeadWidth,
     this.leadIconExtent,
@@ -64,6 +65,9 @@ class BeaconHudMetadataTable extends StatelessWidget {
   /// Optional logistics row and spacing above the non-empty group.
   final Widget? header;
   final double topGap;
+
+  /// Spacing below a non-empty block.
+  final double bottomGap;
 
   /// Insets the whole block from the card content start (title keyline).
   final double startInset;
@@ -86,7 +90,7 @@ class BeaconHudMetadataTable extends StatelessWidget {
 
         final scheme = Theme.of(context).colorScheme;
         return Padding(
-          padding: EdgeInsets.only(top: topGap),
+          padding: EdgeInsets.only(top: topGap, bottom: bottomGap),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
