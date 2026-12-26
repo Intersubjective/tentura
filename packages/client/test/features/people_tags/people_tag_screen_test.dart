@@ -203,6 +203,7 @@ void main() {
     Locale locale = const Locale('en'),
     Size surfaceSize = const Size(900, 1400),
     TextScaler textScaler = TextScaler.noScaling,
+    String tagId = 'Ta',
   }) async {
     await tester.binding.setSurfaceSize(surfaceSize);
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -217,9 +218,7 @@ void main() {
           child: child!,
         ),
         home: wrapWithMockStackRouter(
-          const TenturaResponsiveScope(
-            child: PeopleTagScreen(tagId: 'Ta'),
-          ),
+          TenturaResponsiveScope(child: PeopleTagScreen(tagId: tagId)),
         ),
       ),
     );
@@ -304,6 +303,31 @@ void main() {
       expect(find.text('Ann Archer'), findsOneWidget);
       expect(find.text('Cat Cooper'), findsOneWidget);
       expect(countShown(tester), '3');
+    });
+
+    testWidgets('a tag without people says so and keeps Add people', (
+      tester,
+    ) async {
+      repository.memberList = const [];
+      await peopleTags.load();
+      await pumpScreen(tester);
+
+      final l10n = lookupL10n(const Locale('en'));
+      expect(find.text(l10n.peopleTagEmptyTitle), findsOneWidget);
+      expect(countShown(tester), '0');
+      expect(find.byKey(_addPeopleButton).hitTestable(), findsOneWidget);
+    });
+
+    testWidgets('a deleted tag explains itself and leads back to the tags', (
+      tester,
+    ) async {
+      await pumpScreen(tester, tagId: 'Tgone');
+
+      final l10n = lookupL10n(const Locale('en'));
+      expect(find.text(l10n.peopleTagNotFoundTitle), findsOneWidget);
+      expect(find.text(l10n.peopleTagsScreenTitle), findsOneWidget);
+      expect(find.byKey(_count), findsNothing);
+      expect(find.byKey(_addPeopleButton), findsNothing);
     });
 
     testWidgets('removing a person sends one remove op and lowers the count', (

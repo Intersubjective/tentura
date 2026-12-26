@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../tentura_tokens.dart';
+
 /// Open menus that are not routes, so Back can close them.
 abstract final class TenturaOpenMenus {
   static final _closers = <VoidCallback>[];
@@ -16,8 +18,8 @@ abstract final class TenturaOpenMenus {
   }
 }
 
-/// [MenuAnchor] whose menu closes on browser and system Back. Use it instead
-/// of a bare [MenuAnchor].
+/// [MenuAnchor] whose menu closes on browser and system Back and keeps a gap
+/// to the side edges of the screen. Use it instead of a bare [MenuAnchor].
 class TenturaMenuAnchor extends StatefulWidget {
   const TenturaMenuAnchor({
     required this.menuChildren,
@@ -48,18 +50,32 @@ class _TenturaMenuAnchorState extends State<TenturaMenuAnchor> {
   }
 
   @override
-  Widget build(BuildContext context) => MenuAnchor(
-    controller: _controller,
-    style: widget.style,
-    menuChildren: widget.menuChildren,
-    builder: widget.builder,
-    onOpen: () {
-      TenturaOpenMenus.add(_controller.close);
-      widget.onOpen?.call();
-    },
-    onClose: () {
-      TenturaOpenMenus.remove(_controller.close);
-      widget.onClose?.call();
-    },
-  );
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    return MediaQuery(
+      // The menu layout keeps clear of the view padding only.
+      data: media.copyWith(
+        padding:
+            media.padding +
+            EdgeInsets.symmetric(horizontal: context.tt.iconTextGap),
+      ),
+      child: MenuAnchor(
+        controller: _controller,
+        style: widget.style,
+        menuChildren: widget.menuChildren,
+        builder: (context, controller, child) => MediaQuery(
+          data: media,
+          child: widget.builder(context, controller, child),
+        ),
+        onOpen: () {
+          TenturaOpenMenus.add(_controller.close);
+          widget.onOpen?.call();
+        },
+        onClose: () {
+          TenturaOpenMenus.remove(_controller.close);
+          widget.onClose?.call();
+        },
+      ),
+    );
+  }
 }
