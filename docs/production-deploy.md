@@ -305,6 +305,27 @@ docker stats --no-stream meritrank
 docker compose -f compose.prod.yaml -f compose.override.yaml logs --tail=100 meritrank
 ```
 
+### Semantic search: model files
+
+The model is not in the image. With `SEMANTIC_SEARCH_ENABLED=true` for the
+`tentura` service (in `.env`, `compose.override.yaml` or the deploy environment)
+`deploy.sh` provides it before it touches the running release:
+
+- `ENCODER_MANIFEST` pins the files, their sizes and SHA-256. It defaults to
+  `/opt/tentura/encoder-manifest.json`, which CI copies from
+  `docs/plans/statement-search/model/manifest.json`.
+- `ENCODER_SOURCE_URL` is the base URL of the files: each is fetched from
+  `<base>/<path in the manifest>`. Set it in `.env`. The manifest names no
+  location, and distribution of the model needs separate approval.
+- Checked files go to `/opt/tentura/models/<SHA-256 of the manifest>/`, mounted
+  read-only at `/models/encoder`. An intact copy is used again without a
+  download. A failed download or check stops the deploy; the old release stays.
+- `deploy.log` records the digest as `model_sha256`. The models of the active
+  and the previous release are kept. To go back, deploy with the previous
+  manifest: that needs no download.
+
+With the flag unset or `false` none of this is needed or created.
+
 ### Semantic search: health, crashes and recovery
 
 With `SEMANTIC_SEARCH_ENABLED=true` the server loads a native encoder, which
@@ -468,7 +489,8 @@ The Tentura server applies pending SQL migrations on startup. The history was sq
    smoke checks before the public proxy is stopped or live files are changed.
 3. The script publishes the web files, starts the candidate public proxy, and
    removes the old app containers. Successful deploys record the commit, server
-   image digest, and archive checksum in `/opt/tentura/deploy.log`.
+   image digest, archive checksum and, with semantic search on, model digest in
+   `/opt/tentura/deploy.log`.
 
 Before publishing a staged `privacy.html`, deploy makes anonymous GETs to
 `STORAGE_CUTOVER_BUCKET_URL` and `STORAGE_CUTOVER_CDN_URL`. Set these to the

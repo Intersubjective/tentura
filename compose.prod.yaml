@@ -230,6 +230,9 @@ services:
       - MIN_CLIENT_VERSION
       - SERVER_SENTRY_DSN
       - SENTRY_TRACES_SAMPLE_RATE
+      # When true, deploy.sh stages the search model and mounts it read-only
+      # through the slot overlay (docs/production-deploy.md).
+      - SEMANTIC_SEARCH_ENABLED
 
 volumes:
   caddy_data:
