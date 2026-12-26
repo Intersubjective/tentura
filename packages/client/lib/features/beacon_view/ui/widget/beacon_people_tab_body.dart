@@ -1198,7 +1198,7 @@ class _ObserverActiveHelperTile extends StatelessWidget {
         title: Text(
           name,
           style: nameStyle,
-          maxLines: 1,
+          maxLines: 2,
           overflow: TextOverflow.ellipsis,
         ),
         supporting: slugs.isEmpty

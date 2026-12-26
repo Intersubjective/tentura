@@ -148,7 +148,7 @@ class UnifiedForwardRow extends StatelessWidget {
         Flexible(
           child: Text(
             displayName,
-            style: theme.textTheme.labelSmall?.copyWith(
+            style: theme.textTheme.bodySmall?.copyWith(
               color: scheme.onSurfaceVariant,
               fontWeight: FontWeight.w500,
             ),
@@ -193,7 +193,7 @@ class UnifiedForwardRow extends StatelessWidget {
         ? recipient.shownName
         : accountName;
 
-    final baseName = theme.textTheme.labelSmall?.copyWith(
+    final baseName = theme.textTheme.bodySmall?.copyWith(
       fontWeight: FontWeight.w700,
       color: scheme.onSurface,
     );
@@ -449,7 +449,7 @@ class _ReactionLine extends StatelessWidget {
             textAlign: textAlign,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.labelSmall?.copyWith(
+            style: theme.textTheme.bodySmall?.copyWith(
               color: effectiveTextColor,
             ),
           ),
