@@ -1088,7 +1088,11 @@ List<Widget> _myWorkRedesignSlivers({
               attentionLoaded: state.attentionLoaded,
               hasError: state.hasError,
             )
-            ? CaughtUpPanel(title: l10n.myWorkCaughtUp, compact: true)
+            ? Padding(
+                // The heading below gives no space of its own on a phone.
+                padding: EdgeInsets.only(bottom: tightTop ? tt.rowGap : 0),
+                child: CaughtUpPanel(title: l10n.myWorkCaughtUp, compact: true),
+              )
             : const SizedBox.shrink(),
       ),
     ),
