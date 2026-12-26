@@ -62,14 +62,22 @@ class PostBudInviteStep extends StatelessWidget {
                               style: explanationStyle,
                             ),
                             SizedBox(height: tt.rowGap),
-                            if (ticked > kPostBudInviteWarningAbove) ...[
-                              TenturaNotice(
-                                key: const Key('PostBud.ManyWarning'),
-                                icon: Icons.warning_amber_rounded,
-                                message: l10n.postBudInviteManyWarning(ticked),
-                              ),
-                              SizedBox(height: tt.rowGap),
-                            ],
+                            TenturaAnimatedHeight(
+                              child: ticked <= kPostBudInviteWarningAbove
+                                  ? const SizedBox.shrink()
+                                  : Padding(
+                                      padding: EdgeInsets.only(
+                                        bottom: tt.rowGap,
+                                      ),
+                                      child: TenturaNotice(
+                                        key: const Key('PostBud.ManyWarning'),
+                                        icon: Icons.warning_amber_rounded,
+                                        message: l10n.postBudInviteManyWarning(
+                                          ticked,
+                                        ),
+                                      ),
+                                    ),
+                            ),
                           ],
                         ),
                       ),
@@ -116,36 +124,39 @@ class PostBudFormWarnings extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!showDiscoverable && !showForwarding) return const SizedBox.shrink();
     final l10n = L10n.of(context)!;
     final tt = context.tt;
-    return Padding(
-      padding: EdgeInsets.only(
-        left: tt.cardPadding.left,
-        right: tt.rowGap,
-        bottom: tt.cardPadding.bottom,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (showDiscoverable) ...[
-            TenturaNotice(
-              key: const Key('PostBud.DiscoverableWarning'),
-              icon: Icons.visibility_outlined,
-              message: l10n.postBudDiscoverableWarning,
+    return TenturaAnimatedHeight(
+      child: !showDiscoverable && !showForwarding
+          ? const SizedBox.shrink()
+          : Padding(
+              padding: EdgeInsets.only(
+                left: tt.cardPadding.left,
+                right: tt.rowGap,
+                bottom: tt.cardPadding.bottom,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (showDiscoverable) ...[
+                    TenturaNotice(
+                      key: const Key('PostBud.DiscoverableWarning'),
+                      icon: Icons.visibility_outlined,
+                      message: l10n.postBudDiscoverableWarning,
+                    ),
+                    SizedBox(height: tt.rowGap),
+                  ],
+                  if (showForwarding) ...[
+                    TenturaNotice(
+                      key: const Key('PostBud.ForwardingWarning'),
+                      icon: Icons.north_east,
+                      message: l10n.postBudForwardingWarning,
+                    ),
+                    SizedBox(height: tt.rowGap),
+                  ],
+                ],
+              ),
             ),
-            SizedBox(height: tt.rowGap),
-          ],
-          if (showForwarding) ...[
-            TenturaNotice(
-              key: const Key('PostBud.ForwardingWarning'),
-              icon: Icons.north_east,
-              message: l10n.postBudForwardingWarning,
-            ),
-            SizedBox(height: tt.rowGap),
-          ],
-        ],
-      ),
     );
   }
 }

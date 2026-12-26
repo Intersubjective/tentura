@@ -443,34 +443,40 @@ class _InfoTabState extends State<InfoTab> with StringInputValidator {
                       Theme.of(ctx).colorScheme.onSurfaceVariant,
                     ),
                   ),
-                  if (timingKind != BeaconScheduleKind.none)
-                    Padding(
-                      padding: EdgeInsets.only(top: tt.rowGap),
-                      child:
-                          BlocSelector<
-                            BeaconCreateCubit,
-                            BeaconCreateState,
-                            String
-                          >(
-                            bloc: _cubit,
-                            selector: _timingSummary,
-                            builder: (_, displayText) => _pickerField(
-                              key: const Key('BeaconCreate.TimingField'),
-                              hint: l10n.beaconTimingPickDate,
-                              semanticsLabel:
-                                  timingKind == BeaconScheduleKind.deadline
-                                  ? l10n.beaconTimingDeadline
-                                  : l10n.beaconTimingEvent,
-                              displayText: displayText,
-                              suffixIcon: const Icon(TenturaIcons.calendar),
-                              onTap: () => unawaited(
-                                timingKind == BeaconScheduleKind.deadline
-                                    ? _pickDeadline(context)
-                                    : _pickEventDates(context),
-                              ),
-                            ),
+                  TenturaAnimatedHeight(
+                    child: timingKind == BeaconScheduleKind.none
+                        ? const SizedBox.shrink()
+                        : Padding(
+                            padding: EdgeInsets.only(top: tt.rowGap),
+                            child:
+                                BlocSelector<
+                                  BeaconCreateCubit,
+                                  BeaconCreateState,
+                                  String
+                                >(
+                                  bloc: _cubit,
+                                  selector: _timingSummary,
+                                  builder: (_, displayText) => _pickerField(
+                                    key: const Key('BeaconCreate.TimingField'),
+                                    hint: l10n.beaconTimingPickDate,
+                                    semanticsLabel:
+                                        timingKind ==
+                                            BeaconScheduleKind.deadline
+                                        ? l10n.beaconTimingDeadline
+                                        : l10n.beaconTimingEvent,
+                                    displayText: displayText,
+                                    suffixIcon: const Icon(
+                                      TenturaIcons.calendar,
+                                    ),
+                                    onTap: () => unawaited(
+                                      timingKind == BeaconScheduleKind.deadline
+                                          ? _pickDeadline(context)
+                                          : _pickEventDates(context),
+                                    ),
+                                  ),
+                                ),
                           ),
-                    ),
+                  ),
                 ],
               );
             },
@@ -599,10 +605,18 @@ class _InfoTabState extends State<InfoTab> with StringInputValidator {
         child: ComposerPanes(
           split: widget.split,
           primary: [
-            _copyExistingAction(),
-            _copiedFromBanner(tt),
-            const BroughtFactsSection(),
-            _childOfBanner(tt),
+            // They come and go while the fields below are being filled.
+            TenturaAnimatedHeight(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _copyExistingAction(),
+                  _copiedFromBanner(tt),
+                  const BroughtFactsSection(),
+                  _childOfBanner(tt),
+                ],
+              ),
+            ),
             // Room above the field for its floating label, which sits half
             // over the top border and was clipped by the list (#339).
             Padding(

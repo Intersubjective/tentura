@@ -686,25 +686,29 @@ class _PostCreateScreenState extends State<PostCreateScreen>
           ),
         ),
         if (!split) ...[SizedBox(height: tt.rowGap), replyHint],
-        if (pendingUploads.isNotEmpty) ...[
-          SizedBox(height: tt.rowGap),
-          Wrap(
-            spacing: tt.rowGap,
-            runSpacing: tt.rowGap,
-            children: [
-              for (var i = 0; i < pendingUploads.length; i++)
-                PendingAttachmentPreview(
-                  upload: pendingUploads[i],
-                  onRemove:
-                      busy ||
-                          (_createCubit.state.draftId == null &&
-                              pendingUploads[i] is SavedRoomUpload)
-                      ? null
-                      : () => removePendingUpload(i),
+        TenturaAnimatedHeight(
+          child: pendingUploads.isEmpty
+              ? const SizedBox.shrink()
+              : Padding(
+                  padding: EdgeInsets.only(top: tt.rowGap),
+                  child: Wrap(
+                    spacing: tt.rowGap,
+                    runSpacing: tt.rowGap,
+                    children: [
+                      for (var i = 0; i < pendingUploads.length; i++)
+                        PendingAttachmentPreview(
+                          upload: pendingUploads[i],
+                          onRemove:
+                              busy ||
+                                  (_createCubit.state.draftId == null &&
+                                      pendingUploads[i] is SavedRoomUpload)
+                              ? null
+                              : () => removePendingUpload(i),
+                        ),
+                    ],
+                  ),
                 ),
-            ],
-          ),
-        ],
+        ),
         SizedBox(height: tt.tightGap),
         Wrap(
           spacing: tt.tightGap,

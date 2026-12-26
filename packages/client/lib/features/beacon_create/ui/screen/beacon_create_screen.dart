@@ -1082,7 +1082,10 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
                 l10n.beaconCreateAutosavedJustNow,
                 textAlign: hintAlign,
                 style: TenturaText.bodySmall(tt.textFaint),
-              ),
+              )
+            else
+              // Keeps the line, so the button does not move between saves.
+              Text('', style: TenturaText.bodySmall(tt.textFaint)),
           ],
           if (state.isLive) ...[
             SizedBox(height: tt.rowGap),

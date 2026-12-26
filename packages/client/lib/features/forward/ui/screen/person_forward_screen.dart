@@ -69,7 +69,7 @@ class PersonForwardPage extends StatelessWidget {
           maxWidth: _maxWidth,
           maxHeight: MediaQuery.sizeOf(context).height * _maxHeightFraction,
         ),
-        child: body,
+        child: TenturaAnimatedHeight(child: body),
       ),
     );
   }
@@ -234,7 +234,20 @@ class _PersonForwardForm extends StatelessWidget {
               ),
             ),
             if (canPick)
-              _sendBar(context, l10n, todayUtc, pinsNote ? note : null),
+              _sendBar(
+                context,
+                l10n,
+                todayUtc,
+                pinsNote
+                    ? ConstrainedBox(
+                        // A long text never pushes the Requests out.
+                        constraints: BoxConstraints(
+                          maxHeight: constraints.maxHeight / 2,
+                        ),
+                        child: SingleChildScrollView(child: note),
+                      )
+                    : null,
+              ),
           ],
         );
       },
