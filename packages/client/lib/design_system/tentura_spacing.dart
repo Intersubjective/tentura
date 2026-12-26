@@ -68,6 +68,10 @@ abstract final class TenturaSpacing {
   /// actions.
   static const double formPaneMaxWidth = 480;
 
+  /// Widest column of running text (Posts and their replies): longer lines
+  /// are hard to follow on a wide window.
+  static const double readingMaxWidth = 600;
+
   static const double sharedSupportingMinWidth = 320;
   static const double ownProfileContentMaxWidth = 960;
   static const double otherProfileContentMaxWidth = 1040;

@@ -194,7 +194,7 @@ void main() {
                 expect(_inside(_primary, root), findsOneWidget);
                 final primary = tester.getRect(_primary);
                 final pane = tester.getRect(_pane);
-                expect(primary.width, inInclusiveRange(560, 720));
+                expect(primary.width, inInclusiveRange(560, 600));
                 expect(primary.right, lessThanOrEqualTo(pane.left));
                 expect(pane.width, 360);
                 expect(

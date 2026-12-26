@@ -571,13 +571,13 @@ void main() {
     });
 
     testWidgets(
-      'displays up to three lines of the opening text with ellipsis',
+      'displays up to two lines of the opening text with ellipsis',
       (
         tester,
       ) async {
         await tester.pumpWidget(postCardHost(_post(), now: _now));
         final body = tester.widget<Text>(find.text(_root));
-        expect(body.maxLines, 3);
+        expect(body.maxLines, 2);
         expect(body.overflow, TextOverflow.ellipsis);
       },
     );

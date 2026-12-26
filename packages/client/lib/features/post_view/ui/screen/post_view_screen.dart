@@ -127,34 +127,36 @@ class _PostViewScreenState extends State<PostViewScreen> {
   @override
   Widget build(BuildContext context) {
     final cubit = context.read<PostViewCubit>();
-    return BlocConsumer<PostViewCubit, PostViewState>(
-      listenWhen: (p, c) => p.beacon.expiresAt != c.beacon.expiresAt,
-      listener: (_, state) => _watchDeadline(state),
-      builder: (context, state) {
-        if (state is PostViewUnavailable) {
-          return Scaffold(
-            body: BeaconUnavailableBody.post(
-              authorName: state.authorName,
-              onRetry: () => unawaited(cubit.fetch()),
-              onGoBack: _leave,
-            ),
-          );
-        }
-        return LayoutBuilder(
-          builder: (context, constraints) {
-            final split = tenturaSupportingPanesFit(
-              context.tt,
-              constraints.maxWidth,
+    return TenturaReadingScope(
+      child: BlocConsumer<PostViewCubit, PostViewState>(
+        listenWhen: (p, c) => p.beacon.expiresAt != c.beacon.expiresAt,
+        listener: (_, state) => _watchDeadline(state),
+        builder: (context, state) {
+          if (state is PostViewUnavailable) {
+            return Scaffold(
+              body: BeaconUnavailableBody.post(
+                authorName: state.authorName,
+                onRetry: () => unawaited(cubit.fetch()),
+                onGoBack: _leave,
+              ),
             );
-            if (split && _detailsVisible) {
-              return TenturaSupportingPaneScope.independent(
-                builder: (context) => _scaffold(context, state, split: split),
+          }
+          return LayoutBuilder(
+            builder: (context, constraints) {
+              final split = tenturaSupportingPanesFit(
+                context.tt,
+                constraints.maxWidth,
               );
-            }
-            return _scaffold(context, state, split: split);
-          },
-        );
-      },
+              if (split && _detailsVisible) {
+                return TenturaSupportingPaneScope.independent(
+                  builder: (context) => _scaffold(context, state, split: split),
+                );
+              }
+              return _scaffold(context, state, split: split);
+            },
+          );
+        },
+      ),
     );
   }
 

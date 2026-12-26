@@ -305,7 +305,7 @@ that grow with text scaling. Interactive controls keep a hit target of at least
 | Media and category tiles | `thumbnailSize` 64, `categoryTileSize` 44. |
 | Requests media slot | `compactMediaSlotSize` 56: the leading slot of Requests list cards (`BeaconRequestPreviewIdentity` with `statusAsEyebrow`). A photo fills it, cropped; a category or neutral glyph sits centred at `categoryTileSize` 44. Text starts 12 px (`avatarTextGap`) after it, so every card kind shares one content edge. The overflow menu keeps a 48×48 dp target at the top end; the eyebrow clears it, the title’s second line may run underneath, and overdue or flag rows start on the title keyline. List-card footer actions (`TenturaTextAction`) sit on the card’s end edge. |
 | Icons and rows | `iconSize` 24, `controlIconSize` 20, `inlineMetaIconSize` 18, `listRowHeight` 72, `settingRowHeight` 56. |
-| Content and panes | `contentMaxWidth` 720 on regular and expanded, uncapped on compact. `discussionPaneWidth` 400 and `listPaneWidth` 360. Use available pane width to admit a split. |
+| Content and panes | `contentMaxWidth` 720 on regular and expanded, uncapped on compact. The Posts list (title, filters, cards, empty state) and an opened Post (text and replies) read as running text: `TenturaReadingScope` caps their column and app bar at `TenturaSpacing.readingMaxWidth` 600. `discussionPaneWidth` 400 and `listPaneWidth` 360. Use available pane width to admit a split. |
 
 ### Photo treatment
 

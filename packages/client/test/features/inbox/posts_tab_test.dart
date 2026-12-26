@@ -142,7 +142,7 @@ void main() {
             Finder inCard(Finder finder) =>
                 find.descendant(of: card, matching: finder);
             expect(inCard(find.text('Sasha from the wire')), findsOneWidget);
-            expect(tester.widget<Text>(body).maxLines, 3);
+            expect(tester.widget<Text>(body).maxLines, 2);
             final pill = inCard(find.byType(TenturaLifetimePill));
             expect(pill, findsOneWidget);
             expect(

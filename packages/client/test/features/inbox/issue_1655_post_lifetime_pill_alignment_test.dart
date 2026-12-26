@@ -19,7 +19,7 @@ void main() {
 
   for (final size in [kPhoneSurface, const Size(1440, 900)]) {
     testWidgets(
-      'Refs #1655: lifetime pill hugs card end at ${size.width} ru',
+      'the lifetime shares one line with the time at ${size.width} ru',
       (tester) async {
         if (size == kPhoneSurface) {
           await usePhoneSurface(tester);
@@ -50,9 +50,12 @@ void main() {
         final cardRect = tester.getRect(card);
         final pillRect = tester.getRect(pill);
         final tt = tester.element(card).tt;
+        final attribution = tester.getRect(find.text('вам'));
+        expect(pillRect.center.dy, closeTo(attribution.center.dy, 1));
+        expect(pillRect.left, greaterThan(attribution.right));
         expect(
           pillRect.right,
-          closeTo(cardRect.right - tt.cardPadding.right, 4),
+          lessThanOrEqualTo(cardRect.right - tt.cardPadding.right),
         );
         expect(tester.takeException(), isNull);
       },

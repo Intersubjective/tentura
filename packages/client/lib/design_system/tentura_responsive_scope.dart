@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'tentura_spacing.dart';
 import 'tentura_theme.dart';
 import 'tentura_tokens.dart';
 import 'tentura_window_class.dart';
@@ -65,6 +66,47 @@ class TenturaContentColumn extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Caps the content column, the app bar over it and the chat column inside
+/// [child] at [TenturaSpacing.readingMaxWidth]: a screen of running text needs
+/// shorter lines than one of cards and forms.
+class TenturaReadingScope extends StatefulWidget {
+  const TenturaReadingScope({required this.child, super.key});
+
+  final Widget child;
+
+  @override
+  State<TenturaReadingScope> createState() => _TenturaReadingScopeState();
+}
+
+class _TenturaReadingScopeState extends State<TenturaReadingScope> {
+  late ThemeData _theme;
+
+  // Reuse the theme across rebuilds so scroll positions are not replaced.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final theme = Theme.of(context);
+    final tt = context.tt;
+    const width = TenturaSpacing.readingMaxWidth;
+    _theme = theme.copyWith(
+      extensions: [
+        tt.copyWith(
+          // Uncapped on compact, where the window is narrower anyway.
+          contentMaxWidth: tt.contentMaxWidth == null ? null : width,
+          refreshContentMaxWidth: true,
+          chatWideWidth: width,
+          chatColumnMaxWidth: width,
+        ),
+        ...theme.extensions.values.where((e) => e is! TenturaTokens),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      Theme(data: _theme, child: widget.child);
 }
 
 /// Where a wide [TenturaChatColumn] sits inside its pane.

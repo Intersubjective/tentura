@@ -152,85 +152,14 @@ class PostFeedCard extends StatelessWidget {
                                   ? TenturaText.labelSmall(tt.textMuted)
                                   : TenturaText.titleSmall(tt.text),
                             ),
-                            if (!draft && post.isAuthor && showOwnership)
-                              Text(
-                                attribution,
-                                style: TenturaText.labelLarge(
-                                  Theme.of(context).colorScheme.primary,
-                                ),
-                              ),
-                            // Metadata at the start; lifetime / status at the card
-                            // end on its own row so RU 1.3× does not overflow.
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Wrap(
-                                  spacing: tt.iconTextGap,
-                                  runSpacing: tt.iconTextGap,
-                                  children: [
-                                    RelativeTimestampTicker(
-                                      builder: (context) => Text(
-                                        relativeOrDate(
-                                          when: post.lastActivityAt,
-                                          now: RelativeTimestampTicker.now(),
-                                          l10n: l10n,
-                                          style: draft
-                                              ? RelativeTimeStyle.ago
-                                              : RelativeTimeStyle.compact,
-                                          relativeLabel: draft
-                                              ? l10n.postDraftEdited
-                                              : null,
-                                        ),
-                                        style: TenturaText.bodySmall(
-                                          tt.textMuted,
-                                        ),
-                                      ),
-                                    ),
-                                    if (!draft && !post.isAuthor)
-                                      Text(
-                                        attribution,
-                                        style: TenturaText.bodySmall(
-                                          tt.textMuted,
-                                        ),
-                                      ),
-                                    if (ended != null)
-                                      Text(
-                                        ended,
-                                        style: TenturaText.bodySmall(
-                                          tt.textMuted,
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                                if (closed) ...[
-                                  SizedBox(height: tt.iconTextGap),
-                                  Align(
-                                    alignment: AlignmentDirectional.centerEnd,
-                                    child: Text(
-                                      l10n.postClosedMarker,
-                                      style: TenturaText.bodySmall(
-                                        tt.textMuted,
-                                      ),
-                                    ),
-                                  ),
-                                ] else if (archived) ...[
-                                  SizedBox(height: tt.iconTextGap),
-                                  Align(
-                                    alignment: AlignmentDirectional.centerEnd,
-                                    child: TenturaToneChip(
-                                      label: l10n.postArchivedTag,
-                                      tone: TenturaTone.neutral,
-                                    ),
-                                  ),
-                                ] else if (lifetime != null &&
-                                    remaining != null) ...[
-                                  SizedBox(height: tt.iconTextGap),
-                                  Align(
-                                    alignment: AlignmentDirectional.centerEnd,
-                                    child: TenturaLifetimePill(state: lifetime),
-                                  ),
-                                ],
-                              ],
+                            SizedBox(height: tt.tightGap),
+                            _meta(
+                              context,
+                              l10n,
+                              attribution: attribution,
+                              ended: ended,
+                              archived: archived,
+                              lifetime: lifetime,
                             ),
                           ],
                         ),
@@ -238,10 +167,10 @@ class PostFeedCard extends StatelessWidget {
                     ],
                   ),
                   if (excerpt.isNotEmpty) ...[
-                    SizedBox(height: tt.cardGap),
+                    SizedBox(height: tt.rowGap),
                     Text(
                       excerpt,
-                      maxLines: expandExcerpt ? null : 3,
+                      maxLines: expandExcerpt ? null : 2,
                       overflow: expandExcerpt ? null : TextOverflow.ellipsis,
                       style: excerptStyle,
                     ),
@@ -269,7 +198,6 @@ class PostFeedCard extends StatelessWidget {
               ),
             ],
             if (counts != null) ...[
-              SizedBox(height: tt.tightGap),
               _PostCardFooter(
                 post: post,
                 counts: counts,
@@ -297,6 +225,71 @@ class PostFeedCard extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+
+  /// One line under the name: whose or via whom, when, and how long the Post
+  /// still lives. It wraps only when large text or a long name needs it.
+  Widget _meta(
+    BuildContext context,
+    L10n l10n, {
+    required String attribution,
+    required String? ended,
+    required bool archived,
+    required PostLifetimeState? lifetime,
+  }) {
+    final tt = context.tt;
+    final draft = post.isDraft;
+    final style = TenturaText.bodySmall(tt.textMuted);
+    final facts = [
+      if (!draft && post.isAuthor && showOwnership)
+        Text(
+          attribution,
+          style: TenturaText.labelLarge(Theme.of(context).colorScheme.primary),
+        ),
+      RelativeTimestampTicker(
+        builder: (context) => Text(
+          relativeOrDate(
+            when: post.lastActivityAt,
+            now: RelativeTimestampTicker.now(),
+            l10n: l10n,
+            style: draft ? RelativeTimeStyle.ago : RelativeTimeStyle.compact,
+            relativeLabel: draft ? l10n.postDraftEdited : null,
+          ),
+          style: style,
+        ),
+      ),
+      if (!draft && !post.isAuthor) Text(attribution, style: style),
+      if (ended != null) Text(ended, style: style),
+      if (post.isClosed) Text(l10n.postClosedMarker, style: style),
+    ];
+    return Wrap(
+      spacing: tt.tightGap,
+      runSpacing: tt.tightGap,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        for (final (i, fact) in facts.indexed)
+          if (i == facts.length - 1)
+            fact
+          else
+            // The dot stays with the fact before it when the line wraps.
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(child: fact),
+                Text(' ·', style: style),
+              ],
+            ),
+        if (post.isClosed)
+          const SizedBox.shrink()
+        else if (archived)
+          TenturaToneChip(
+            label: l10n.postArchivedTag,
+            tone: TenturaTone.neutral,
+          )
+        else if (lifetime?.remaining != null)
+          TenturaLifetimePill(state: lifetime!),
+      ],
     );
   }
 
@@ -365,7 +358,10 @@ class _PostCardFooter extends StatelessWidget {
               runSpacing: tt.tightGap,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                if (post.previewParticipants.isNotEmpty)
+                // On a phone the tiny faces only pushed the counts onto a
+                // second line; the Post itself shows who is in it.
+                if (post.previewParticipants.isNotEmpty &&
+                    context.windowClass != WindowClass.compact)
                   TenturaAvatarStack(
                     profiles: [
                       for (final peer in post.previewParticipants)
