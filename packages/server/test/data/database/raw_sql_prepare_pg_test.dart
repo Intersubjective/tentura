@@ -9,6 +9,7 @@ import 'package:postgres/postgres.dart';
 import 'package:test/test.dart';
 
 import 'package:tentura_root/domain/entity/beacon_status.dart';
+import 'package:tentura_server/consts/beacon_room_consts.dart';
 import 'package:tentura_server/consts/coordination_item_consts.dart';
 import 'package:tentura_server/domain/commitment/commitment_event_kind.dart';
 import 'package:tentura_server/domain/coordination/coordination_response_type.dart';
@@ -27,7 +28,7 @@ import '../../support/raw_sql_literals.dart';
 /// may be interpolated) instead of raising it.
 const _maxRuntimeText = 148;
 
-/// Database codes that statements interpolate from enums.
+/// Database codes that statements interpolate from enums and sets.
 final _enumValues = <String, Object>{
   for (final e in AuthorInviteStatus.values)
     'AuthorInviteStatus.${e.name}.code': e.code,
@@ -50,6 +51,8 @@ final _enumValues = <String, Object>{
     'ForwardRecipientOfferStatus.${e.name}.name': e.name,
   for (final e in HelpOfferAdmissionAction.values)
     'HelpOfferAdmissionAction.${e.name}.smallintValue': e.smallintValue,
+  "kBeaconRoomMembershipLineMarkers.join(', ')":
+      kBeaconRoomMembershipLineMarkers.join(', '),
 };
 
 /// Type-checks every static raw SQL statement of the server against the head
