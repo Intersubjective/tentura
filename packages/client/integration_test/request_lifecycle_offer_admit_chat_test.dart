@@ -57,14 +57,16 @@ void main() {
     await openRequestFromMyWork(tester, requestTitle: title);
 
     await _enterChatWhenReady(tester);
-    final parentCubit = tester
-        .element(find.byType(BeaconChildRequestsSection))
-        .read<BeaconViewCubit>();
+    await pumpUntilVisible(tester, _childRequests);
+    final parentCubit = tester.element(_childRequests).read<BeaconViewCubit>();
     final parentId = parentCubit.state.beacon.id;
     final childTitle = uniqueRequestTitle('IT child');
     late String childId;
     await runE2eStep('create child from parent Discussion', () async {
-      final createChild = find.byKey(TestIds.key(TestIds.childRequestCreate));
+      final createChild = find.byKey(
+        TestIds.key(TestIds.childRequestCreate),
+        skipOffstage: false,
+      );
       await pumpUntilVisible(tester, createChild);
       await tester.ensureVisible(createChild);
       await tapAndSettle(tester, createChild);
@@ -116,10 +118,7 @@ void main() {
         find.byKey(TestIds.key(TestIds.childRequestParentLink)),
       );
       await _enterChatWhenReady(tester);
-      final activeCard = find.descendant(
-        of: find.byKey(TestIds.key(TestIds.childRequestsActive)),
-        matching: find.byKey(TestIds.key(TestIds.childRequestCard(childId))),
-      );
+      final activeCard = _childCardIn(TestIds.childRequestsActive, childId);
       await pumpUntilVisible(tester, activeCard);
       expect(
         tester.widget<BeaconChildRequestCard>(activeCard).summary.status,
@@ -160,9 +159,9 @@ void main() {
     await runE2eStep('Finished child card while parent stays open', () async {
       await openRequestFromMyWork(tester, requestTitle: title);
       await _enterChatWhenReady(tester);
-      final finishedCard = find.descendant(
-        of: find.byKey(TestIds.key(TestIds.childRequestsFinished)),
-        matching: find.byKey(TestIds.key(TestIds.childRequestCard(childId))),
+      final finishedCard = _childCardIn(
+        TestIds.childRequestsFinished,
+        childId,
       );
       await pumpUntilVisible(tester, finishedCard);
       expect(
@@ -170,15 +169,12 @@ void main() {
         BeaconStatus.closed,
       );
       expect(
-        find.descendant(
-          of: find.byKey(TestIds.key(TestIds.childRequestsActive)),
-          matching: find.byKey(TestIds.key(TestIds.childRequestCard(childId))),
-        ),
+        _childCardIn(TestIds.childRequestsActive, childId),
         findsNothing,
       );
       expect(
         tester
-            .element(find.byType(BeaconChildRequestsSection))
+            .element(_childRequests)
             .read<BeaconViewCubit>()
             .state
             .beacon
@@ -229,6 +225,21 @@ void main() {
     );
   });
 }
+
+/// Below the fold of the details pane, and only there once its reads are in.
+final Finder _childRequests = find.byType(
+  BeaconChildRequestsSection,
+  skipOffstage: false,
+);
+
+Finder _childCardIn(String group, String childId) => find.descendant(
+  of: find.byKey(TestIds.key(group), skipOffstage: false),
+  matching: find.byKey(
+    TestIds.key(TestIds.childRequestCard(childId)),
+    skipOffstage: false,
+  ),
+  skipOffstage: false,
+);
 
 Future<void> _enterChatWhenReady(WidgetTester tester) async {
   // The card tap settles its animation before the request detail necessarily

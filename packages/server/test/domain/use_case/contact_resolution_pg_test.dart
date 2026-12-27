@@ -386,6 +386,7 @@ WHERE id = '$edgeId'
         expect((await _contact(writer, held)).outcome, outcomeNoEvidence);
       },
       skip: skipReason,
+      tags: ['multi-connection'],
     );
 
     group('a late answer by engaging', () {

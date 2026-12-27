@@ -156,4 +156,21 @@ WHERE id = 'Fquietold$key'
       isEmpty,
     );
   });
+
+  test("the call of the previous release still records a «Can't help», without "
+      'an answer', () async {
+    final item = await app.forward(sender: quietHelper);
+    await app.db.execute(
+      "SELECT public.contact_record_cant_help('${item.beacon}', "
+      "'$quietViewer')",
+    );
+    expect(await app.outcome(item), outcomeCantHelp);
+    expect(
+      await app.db.execute(
+        'SELECT 1 FROM public.contact_cant_help_answer '
+        "WHERE forward_edge_id = '${item.edge}'",
+      ),
+      isEmpty,
+    );
+  });
 }
