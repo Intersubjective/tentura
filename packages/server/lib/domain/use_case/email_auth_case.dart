@@ -8,6 +8,7 @@ import 'package:tentura_server/domain/entity/account_credential_entity.dart';
 import 'package:tentura_server/domain/entity/asserted_contact.dart';
 import 'package:tentura_server/domain/entity/email_auth_peek.dart';
 import 'package:tentura_server/domain/entity/email_auth_transaction_entity.dart';
+import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/port/email_auth_transaction_repository_port.dart';
 import 'package:tentura_server/domain/port/email_sender_port.dart';
 import 'package:tentura_server/domain/port/mutating_unit_of_work_port.dart';
@@ -277,10 +278,13 @@ final class EmailAuthCase extends UseCaseBase {
       bypassInviteForNewAccount: bypassInviteForNewAccount,
       onRequestLapsed: () => requestLapsed = true,
     );
-    final credentialId = await _userRepository.findCredentialId(
-      type: CredentialType.emailOtp,
-      identifier: normalizedEmail,
-    );
+    // Removed since the account was resolved: there is nothing to sign in with.
+    final credentialId =
+        await _userRepository.findCredentialId(
+          type: CredentialType.emailOtp,
+          identifier: normalizedEmail,
+        ) ??
+        (throw const IdNotFoundException());
     if (claimToken != null) await claimToken();
     final sessionToken = await _sessionCase.createSession(
       accountId: resolved.accountId,

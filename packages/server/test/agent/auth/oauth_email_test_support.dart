@@ -39,6 +39,7 @@ final class OAuthEmailFixture {
     DisposablePgTarget target, {
     bool needInvite = false,
     int? maxConnectionCount,
+    void Function()? registerOverrides,
   }) async {
     final mail = <DeliveredEmail>[];
     // Keep the real EmailSenderPort adapter and intercept its delivery so the
@@ -46,12 +47,15 @@ final class OAuthEmailFixture {
     final oauth = await http.runWithClient(
       () => OAuthAuthorizeFixture.start(
         target,
-        setUpDatabase: (target) => setUpAgentClientDatabase(
-          target,
-          isNeedInvite: needInvite,
-          maxConnectionCount: maxConnectionCount,
-          captureOutgoingEmail: true,
-        ),
+        setUpDatabase: (target) {
+          registerOverrides?.call();
+          return setUpAgentClientDatabase(
+            target,
+            isNeedInvite: needInvite,
+            maxConnectionCount: maxConnectionCount,
+            captureOutgoingEmail: true,
+          );
+        },
       ),
       () => MockClient((request) async {
         expect(request.method, 'POST');
