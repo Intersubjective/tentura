@@ -7258,6 +7258,14 @@
   "graphLegendConstellationMutualTrust": "Доверяют друг другу",
   "graphLegendConstellationMutualTrustHint": "Видно, пока выбран человек: двойная линия соединяет его с каждым на «Поле», с кем у него взаимное доверие.",
   "peopleTagsUndo": "Отменить",
+  "peopleQuietForwards": "Приглушить пересылки",
+  "@peopleQuietForwards": {
+    "description": "Person menu entry that quiets the forwards of this person"
+  },
+  "peopleShowAsUsual": "Показывать как обычно",
+  "@peopleShowAsUsual": {
+    "description": "Person menu entry that ends every quiet of this person"
+  },
   "peopleTagsAddToTag": "В тег…",
   "peopleTagsEmpty": "Тегов пока нет",
   "peopleTagsNewTag": "+ Тег",

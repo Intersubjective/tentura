@@ -11981,6 +11981,14 @@
   "@peopleTagsUndo": {
     "description": "Action of the shared Undo snackbar"
   },
+  "peopleQuietForwards": "Quiet forwards",
+  "@peopleQuietForwards": {
+    "description": "Person menu entry that quiets the forwards of this person"
+  },
+  "peopleShowAsUsual": "Show as usual",
+  "@peopleShowAsUsual": {
+    "description": "Person menu entry that ends every quiet of this person"
+  },
   "peopleTagsAddToTag": "Add to tag…",
   "@peopleTagsAddToTag": {
     "description": "Title of the add-to-tag sheet"

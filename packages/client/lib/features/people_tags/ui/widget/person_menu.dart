@@ -2,9 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:get_it/get_it.dart';
 
 import 'package:tentura/design_system/components/tentura_menu_item_label.dart';
+import 'package:tentura/features/settings/domain/use_case/quiet_forwards_case.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/util/ui_utils.dart';
 import 'package:tentura/ui/widget/show_anchored_popup_menu.dart';
 
 import 'add_to_tag_sheet.dart';
@@ -21,9 +24,60 @@ PopupMenuEntry<void> addToTagMenuEntry(
   ),
 );
 
+/// "Quiet forwards", or "Show as usual" while any quiet of [personId] is
+/// active. Which one is read anew each time the menu is built.
+PopupMenuEntry<void> _quietForwardsMenuEntry(
+  BuildContext context, {
+  required String personId,
+}) {
+  final l10n = L10n.of(context)!;
+  // A failed read is shown by the entry and by its tap.
+  final quieted = Future.sync(
+    () => GetIt.I<QuietForwardsCase>().isQuieted(senderId: personId),
+  )..ignore();
+  return PopupMenuItem<void>(
+    onTap: () => unawaited(
+      _toggleQuietForwards(context, personId: personId, quieted: quieted),
+    ),
+    child: FutureBuilder<bool>(
+      future: quieted,
+      builder: (context, snapshot) => TenturaMenuItemLabel(
+        icon: snapshot.data ?? false
+            ? Icons.notifications_active_outlined
+            : Icons.notifications_off_outlined,
+        label: switch (snapshot.data) {
+          true => l10n.peopleShowAsUsual,
+          false => l10n.peopleQuietForwards,
+          null => snapshot.hasError ? l10n.errorGenericAction : '',
+        },
+      ),
+    ),
+  );
+}
+
+/// Does what the entry offered: ends the quiet if [quieted], else starts one.
+Future<void> _toggleQuietForwards(
+  BuildContext context, {
+  required String personId,
+  required Future<bool> quieted,
+}) async {
+  final l10n = L10n.of(context)!;
+  final messenger = resolveSnackBarMessenger(context);
+  try {
+    final quietCase = GetIt.I<QuietForwardsCase>();
+    if (await quieted) {
+      await quietCase.showAsUsual(senderId: personId);
+    } else {
+      await quietCase.quietSender(senderId: personId);
+    }
+  } on Object {
+    showSnackBarOn(messenger, text: l10n.errorGenericAction, isError: true);
+  }
+}
+
 /// The person menu's entries: [leading] ones (e.g. "Profile"), then
-/// "Add to tag…" for [personId] unless [canTag] is false (the viewer's own
-/// row, or tags are off).
+/// "Add to tag…" and the quiet-forwards entry for [personId] unless [canTag]
+/// is false (the viewer's own row, or tags are off).
 List<PopupMenuEntry<void>> personMenuEntries(
   BuildContext context, {
   required String personId,
@@ -32,7 +86,10 @@ List<PopupMenuEntry<void>> personMenuEntries(
   List<PopupMenuEntry<void>> trailing = const [],
 }) => [
   ...leading,
-  if (canTag) addToTagMenuEntry(context, personId: personId),
+  if (canTag) ...[
+    addToTagMenuEntry(context, personId: personId),
+    _quietForwardsMenuEntry(context, personId: personId),
+  ],
   ...trailing,
 ];
 
