@@ -15,8 +15,9 @@ import 'statement_request_picker_sheet.dart';
 
 /// Lets the signed-in account write a statement about [subject] or, without
 /// one, about itself; with a [base], change that statement. A new one starts
-/// linked to [request]. Confirms on the page below that the server accepted it.
-Future<void> showStatementComposer(
+/// linked to [request]. Confirms on the page below that the server accepted it,
+/// and returns whether it did.
+Future<bool> showStatementComposer(
   BuildContext context, {
   Profile? subject,
   OwnStatement? base,
@@ -38,7 +39,7 @@ Future<void> showStatementComposer(
       child: _StatementComposer(subject: subject),
     ),
   );
-  if (accepted != true) return;
+  if (accepted != true) return false;
   showSnackBarOn(
     // The sheet it was opened from may be gone, and its messenger with it.
     messenger.mounted ? messenger : null,
@@ -46,6 +47,7 @@ Future<void> showStatementComposer(
         ? l10n.statementComposerPublished
         : l10n.statementComposerSubmitted,
   );
+  return true;
 }
 
 class _StatementComposer extends StatelessWidget {

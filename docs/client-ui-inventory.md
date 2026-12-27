@@ -138,7 +138,6 @@ Cross-checked `root_router.dart` against all `@RoutePage()` annotations. **Widge
 | **showRequestAttentionTimelineSheet** | `lib/features/attention/ui/widget/request_attention_timeline_sheet.dart` | Attention timeline sheet |
 | **showPostInfoSheet** | `lib/features/post_view/ui/widget/post_info_sheet.dart` | Post info and action sheet |
 | **showHowTenturaWorksSheet** | `lib/features/home/ui/sheet/how_tentura_works_sheet.dart` | "How Tentura Works" onboarding sheet |
-| **showPromptBatchSheet** | `lib/features/updates/ui/widget/prompt_batch_sheet.dart` | Batch prompt updates sheet |
 | **showInviteAcceptedSetupSheet** | `lib/features/updates/ui/widget/invite_accepted_setup_sheet.dart` | Setup wizard for accepted invite |
 | **showPlanStepSheet** | `lib/features/beacon_plan/ui/widget/plan_step_sheet.dart` | Plan step detail sheet |
 | **showPlanStepEditSheet** | `lib/features/beacon_plan/ui/widget/plan_step_edit_sheet.dart` | Edit plan step |

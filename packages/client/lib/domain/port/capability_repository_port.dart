@@ -78,10 +78,7 @@ abstract class CapabilityRepositoryPort {
     Set<String> subjectIds,
   );
 
-  Future<void> inviteSeedPromptAnswer({
-    required String subjectId,
-    required List<String> slugs,
-  });
+  Future<void> inviteSeedPromptAnswer(String subjectId);
 
   Future<void> inviteSeedPromptSkip(String subjectId);
 }

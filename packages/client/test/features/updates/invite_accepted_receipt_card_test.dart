@@ -61,16 +61,13 @@ final class _FakeSetupCase implements InviteAcceptedSetupPort {
   Exception? profileError;
   Exception? promptError;
   Exception? renameError;
-  Exception? answerError;
   Exception? skipError;
 
   int fetchProfileCalls = 0;
   int fetchPromptCalls = 0;
   int renameCalls = 0;
-  int answerCalls = 0;
   int skipCalls = 0;
   String? renamedTo;
-  List<String>? answeredSlugs;
 
   @override
   Future<Profile> fetchProfile(String subjectId) async {
@@ -100,14 +97,7 @@ final class _FakeSetupCase implements InviteAcceptedSetupPort {
   }
 
   @override
-  Future<void> answer({
-    required String subjectId,
-    required List<String> slugs,
-  }) async {
-    answerCalls++;
-    answeredSlugs = List<String>.from(slugs);
-    if (answerError case final error?) throw error;
-  }
+  Future<void> answer(String subjectId) async {}
 
   @override
   Future<void> skip(String subjectId) async {
@@ -200,12 +190,6 @@ void main() {
     expect(find.byType(InviteAcceptedSetupSheet), findsOneWidget);
   }
 
-  void selectCapability(WidgetTester tester) {
-    tester.widget<CapabilityChipSet>(find.byType(CapabilityChipSet)).onChanged({
-      'transport',
-    });
-  }
-
   testWidgets(
     'pinned receipt names the joiner and opens their setup from a tonal action',
     (tester) async {
@@ -220,7 +204,7 @@ void main() {
       );
 
       expect(find.text('Lena Smit joined via your invite'), findsOneWidget);
-      expect(find.textContaining('Set what Lena Smit can see'), findsOneWidget);
+      expect(find.textContaining('can see'), findsNothing);
       final avatar = find.byWidgetPredicate(
         (widget) =>
             widget is TenturaAvatar && widget.profile == setupCase.profile,
@@ -235,7 +219,10 @@ void main() {
         matching: find.byType(ClipOval),
       );
       expect(tester.getSize(paintedFace), const Size.square(40));
-      final action = find.widgetWithText(FilledButton, 'Set up access');
+      final action = find.widgetWithText(
+        FilledButton,
+        'What can Lena Smit help with?',
+      );
       expect(action, findsOneWidget);
       expect(
         tester.getSize(action).height,
@@ -274,7 +261,7 @@ void main() {
     );
     final action = find.widgetWithText(
       FilledButton,
-      lookupL10n(const Locale('ru')).activityPromptSetupAccess,
+      lookupL10n(const Locale('ru')).inviteSeedPromptQuestion('Carol'),
     );
     final rect = tester.getRect(action);
     expect(rect.height, greaterThanOrEqualTo(kMinInteractiveDimension));
@@ -282,8 +269,7 @@ void main() {
     await tester.tapAt(rect.topCenter + const Offset(0, 1));
     await tester.pumpAndSettle();
     expect(find.byType(InviteAcceptedSetupSheet), findsOneWidget);
-    // The sheet itself overflows at 375 RU (predates this change).
-    tester.takeException();
+    expect(tester.takeException(), isNull);
   });
 
   // #721: «Add details» did not say details of what, or for whom.
@@ -291,7 +277,7 @@ void main() {
     testWidgets('names the new connection', (tester) async {
       await pumpCard(tester);
 
-      expect(find.text('Add what Carol can help with'), findsOneWidget);
+      expect(find.text('What can Carol help with?'), findsOneWidget);
       expect(find.text('Add details'), findsNothing);
       expect(_setupAction(), findsOneWidget);
     });
@@ -306,7 +292,7 @@ void main() {
         settle: false,
       );
 
-      expect(find.text('Add what Bob GQ can help with'), findsOneWidget);
+      expect(find.text('What can Bob GQ help with?'), findsOneWidget);
       setupCase.profileCompleter!.complete(
         const Profile(id: 'invitee-1', displayName: 'Bob GQ'),
       );
@@ -368,7 +354,7 @@ void main() {
       expect(find.text(l10n.inviteAcceptedSetupRetry), findsNothing);
     });
 
-    testWidgets('pending prompt shows Add details without inline selector', (
+    testWidgets('pending prompt shows the question without inline selector', (
       tester,
     ) async {
       await pumpCard(tester);
@@ -490,44 +476,23 @@ void main() {
   });
 
   group('modal outcomes', () {
-    testWidgets('Save refreshes private title and marks seen once', (
-      tester,
-    ) async {
-      setupCase.profile = const Profile(
-        id: 'invitee-1',
-        displayName: 'Carol',
-      );
-      await pumpCard(tester);
-      await openSetup(tester);
-      selectCapability(tester);
-      await tester.pump();
-      final changeName = find.byKey(
-        TestIds.key(TestIds.inviteAcceptedSetupChangePrivateName),
-      );
-      await tester.ensureVisible(changeName);
-      await tester.pumpAndSettle();
-      await tester.tap(changeName);
-      await tester.pumpAndSettle();
-      final privateName = find.byKey(
-        TestIds.key(TestIds.inviteAcceptedSetupPrivateName),
-      );
-      await tester.ensureVisible(privateName);
-      await tester.pumpAndSettle();
-      await tester.enterText(privateName, 'Mum');
+    Future<void> saveName(WidgetTester tester, String name) async {
       await tester.tap(
-        find.byKey(TestIds.key(TestIds.inviteAcceptedSetupSave)),
+        find.byKey(
+          TestIds.key(TestIds.inviteAcceptedSetupChangePrivateName),
+        ),
       );
       await tester.pumpAndSettle();
-
-      expect(setupCase.renameCalls, 1);
-      expect(setupCase.answerCalls, 1);
-      expect(setupCase.answeredSlugs, ['transport']);
-      expect(markSeenCalls, 1);
-      // #736: the private name leads the event line, never stands alone.
-      expect(find.text('Mum accepted your invite'), findsOneWidget);
-      expect(find.text('Carol accepted your invite'), findsNothing);
-      expect(_setupAction(), findsNothing);
-    });
+      await tester.enterText(
+        find.byKey(TestIds.key(TestIds.inviteAcceptedSetupPrivateName)),
+        name,
+      );
+      final save = find.text(l10n.inviteAcceptedSetupSave);
+      await tester.ensureVisible(save);
+      await tester.pumpAndSettle();
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+    }
 
     testWidgets('Skip settles prompt and marks seen once', (tester) async {
       await pumpCard(tester);
@@ -538,7 +503,6 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(setupCase.skipCalls, 1);
-      expect(setupCase.answerCalls, 0);
       expect(setupCase.renameCalls, 0);
       expect(markSeenCalls, 1);
       expect(_setupAction(), findsNothing);
@@ -547,13 +511,11 @@ void main() {
     testWidgets('dismissal and failed mutation do not mark seen', (
       tester,
     ) async {
-      setupCase.answerError = Exception('offline');
+      setupCase.skipError = Exception('offline');
       await pumpCard(tester);
       await openSetup(tester);
-      selectCapability(tester);
-      await tester.pump();
       await tester.tap(
-        find.byKey(TestIds.key(TestIds.inviteAcceptedSetupSave)),
+        find.byKey(TestIds.key(TestIds.inviteAcceptedSetupSkip)),
       );
       await tester.pumpAndSettle();
       expect(markSeenCalls, 0);
@@ -562,54 +524,29 @@ void main() {
         find.byKey(TestIds.key(TestIds.inviteAcceptedSetupClose)),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text(l10n.inviteAcceptedSetupDiscardConfirm));
-      await tester.pumpAndSettle();
 
       expect(markSeenCalls, 0);
       expect(_setupAction(), findsOneWidget);
     });
 
-    testWidgets(
-      'dismiss after partial rename refreshes title but stays unread',
-      (
-        tester,
-      ) async {
-        setupCase.answerError = Exception('offline');
-        await pumpCard(tester);
-        await openSetup(tester);
-        selectCapability(tester);
-        await tester.pump();
-        final changeName = find.byKey(
-          TestIds.key(TestIds.inviteAcceptedSetupChangePrivateName),
-        );
-        await tester.ensureVisible(changeName);
-        await tester.pumpAndSettle();
-        await tester.tap(changeName);
-        await tester.pumpAndSettle();
-        final privateName = find.byKey(
-          TestIds.key(TestIds.inviteAcceptedSetupPrivateName),
-        );
-        await tester.ensureVisible(privateName);
-        await tester.pumpAndSettle();
-        await tester.enterText(privateName, 'Mum');
-        await tester.tap(
-          find.byKey(TestIds.key(TestIds.inviteAcceptedSetupSave)),
-        );
-        await tester.pumpAndSettle();
+    testWidgets('dismiss after a rename refreshes title but stays unread', (
+      tester,
+    ) async {
+      await pumpCard(tester);
+      await openSetup(tester);
+      await saveName(tester, 'Mum');
 
-        await tester.tap(
-          find.byKey(TestIds.key(TestIds.inviteAcceptedSetupClose)),
-        );
-        await tester.pumpAndSettle();
-        await tester.tap(find.text(l10n.inviteAcceptedSetupDiscardConfirm));
-        await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(TestIds.key(TestIds.inviteAcceptedSetupClose)),
+      );
+      await tester.pumpAndSettle();
 
-        expect(markSeenCalls, 0);
-        // #736: the private name leads the event line, never stands alone.
-        expect(find.text('Mum accepted your invite'), findsOneWidget);
-        expect(find.text('Carol accepted your invite'), findsNothing);
-        expect(_setupAction(), findsOneWidget);
-      },
-    );
+      expect(setupCase.renameCalls, 1);
+      expect(markSeenCalls, 0);
+      // #736: the private name leads the event line, never stands alone.
+      expect(find.text('Mum accepted your invite'), findsOneWidget);
+      expect(find.text('Carol accepted your invite'), findsNothing);
+      expect(_setupAction(), findsOneWidget);
+    });
   });
 }

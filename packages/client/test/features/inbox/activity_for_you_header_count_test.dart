@@ -7,7 +7,6 @@ import 'package:tentura/features/inbox/ui/widget/request_attention_card.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart' show GetIt;
 import 'package:tentura/features/updates/domain/use_case/invite_accepted_setup_case.dart';
 import 'package:tentura/features/updates/ui/widget/invite_accepted_receipt_card.dart';
-import 'package:tentura/features/updates/ui/widget/updates_feed_pane.dart';
 import 'package:tentura/ui/test_ids.dart';
 
 import '../../support/count_badge_expectations.dart';
@@ -20,17 +19,11 @@ void main() {
   // signature for the pure helper: the count must reflect what is rendered.
   group('For you visible entry counts', () {
     for (final (description, offers, joiners, hasMore, count) in const [
-      ('one offer and one collapsed setup row count as two', 1, 3, false, '2'),
+      ('one offer and three setup receipts count as four', 1, 3, false, '4'),
       ('one offer and one pinned setup receipt count as two', 1, 1, false, '2'),
+      ('five joiners count as five pinned receipts', 0, 5, false, '5'),
       (
-        'five joiners in one collapsed setup row count as one',
-        0,
-        5,
-        false,
-        '1',
-      ),
-      (
-        'keeps the aggregate with a collapsed setup row on a partial page',
+        'keeps the aggregate with several setup receipts on a partial page',
         1,
         3,
         true,
@@ -76,31 +69,17 @@ void main() {
         );
 
         expect(find.byType(RequestAttentionCard), findsNWidgets(offers));
+        // Every joiner has a pinned card of their own; the list is lazy, so
+        // only the first is certainly built.
         expect(
-          find.byType(InviteAcceptedReceiptCard),
-          findsNWidgets(joiners == 1 ? 1 : 0),
-        );
-        if (joiners == 1) {
-          expect(
-            find.descendant(
-              of: find.byKey(
-                TestIds.key(TestIds.activityPromptPin('prompt-batch-0')),
-              ),
-              matching: find.byType(InviteAcceptedReceiptCard),
+          find.descendant(
+            of: find.byKey(
+              TestIds.key(TestIds.activityPromptPin('prompt-batch-0')),
             ),
-            findsOneWidget,
-          );
-        }
-        final collapsed = find.byType(UpdatesCollapsedInvitePromptRow);
-        if (joiners >= 3) {
-          expect(collapsed, findsOneWidget);
-          expect(
-            tester.widget<UpdatesCollapsedInvitePromptRow>(collapsed).count,
-            joiners,
-          );
-        } else {
-          expect(collapsed, findsNothing);
-        }
+            matching: find.byType(InviteAcceptedReceiptCard),
+          ),
+          findsOneWidget,
+        );
         expect(tester.takeException(), isNull);
         final header = find.bySemanticsIdentifier(TestIds.activityForYouHeader);
         expect(header, findsOneWidget);
@@ -171,7 +150,6 @@ void main() {
       offersState: base,
       visiblePinnedCount: 0,
       pinnedPromptRows: false,
-      collapsedInvitePrompt: false,
     );
 
     test('false when the pinned zone is empty', () {
@@ -180,7 +158,6 @@ void main() {
           offersState: zoneInput.offersState,
           visiblePinnedCount: zoneInput.visiblePinnedCount,
           pinnedPromptRows: zoneInput.pinnedPromptRows,
-          collapsedInvitePrompt: zoneInput.collapsedInvitePrompt,
         ),
         isFalse,
       );
@@ -192,7 +169,6 @@ void main() {
           offersState: zoneInput.offersState,
           visiblePinnedCount: 1,
           pinnedPromptRows: false,
-          collapsedInvitePrompt: false,
         ),
         isTrue,
       );
@@ -204,7 +180,6 @@ void main() {
           offersState: zoneInput.offersState.copyWith(items: []),
           visiblePinnedCount: 1,
           pinnedPromptRows: false,
-          collapsedInvitePrompt: false,
         ),
         isTrue,
         reason: 'exitingOffers still count as pinned-zone rows',
@@ -212,23 +187,13 @@ void main() {
     });
 
     test(
-      'true for pinned prompts, collapsed batch, load failure, or unseen pages',
+      'true for pinned prompts, load failure, or unseen pages',
       () {
         expect(
           activityForYouPinnedZoneHasRows(
             offersState: zoneInput.offersState,
             visiblePinnedCount: 0,
             pinnedPromptRows: true,
-            collapsedInvitePrompt: false,
-          ),
-          isTrue,
-        );
-        expect(
-          activityForYouPinnedZoneHasRows(
-            offersState: zoneInput.offersState,
-            visiblePinnedCount: 0,
-            pinnedPromptRows: false,
-            collapsedInvitePrompt: true,
           ),
           isTrue,
         );
@@ -237,7 +202,6 @@ void main() {
             offersState: zoneInput.offersState.copyWith(pageLoadFailed: true),
             visiblePinnedCount: 0,
             pinnedPromptRows: false,
-            collapsedInvitePrompt: false,
           ),
           isTrue,
         );
@@ -249,7 +213,6 @@ void main() {
             ),
             visiblePinnedCount: 0,
             pinnedPromptRows: false,
-            collapsedInvitePrompt: false,
           ),
           isTrue,
         );

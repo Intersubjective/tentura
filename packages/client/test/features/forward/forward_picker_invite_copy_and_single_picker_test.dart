@@ -179,7 +179,6 @@ void main() {
         'ForwardRecipientPicker',
         'ForwardRecipientPickerEntry',
         'ForwardRecipientRow',
-        'UpdatesCollapsedInvitePromptRow',
         '_InviteListTile',
         '_InviteRow',
         // The bud invite step's own list, removed when the step embeds the

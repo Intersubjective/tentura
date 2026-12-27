@@ -19,11 +19,7 @@ import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/updates/domain/entity/prompt_projection.dart';
 import 'package:tentura/features/updates/domain/use_case/invite_accepted_setup_case.dart';
 import 'package:tentura/features/updates/ui/bloc/updates_feed_cubit.dart';
-import 'package:tentura/features/updates/ui/widget/invite_accepted_receipt_card.dart';
-import 'package:tentura/features/updates/ui/widget/invite_accepted_setup_sheet.dart';
-import 'package:tentura/features/updates/ui/widget/prompt_batch_sheet.dart';
 import 'package:tentura/features/updates/ui/widget/updates_feed_pane.dart';
-import 'package:tentura/features/updates/ui/widget/updates_feed_tile.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 
@@ -164,7 +160,6 @@ void main() {
         now: now,
       );
       expect(placement.pinnedReceipts.map((r) => r.id), ['r1']);
-      expect(placement.collapsedCount, 0);
       expect(placement.liftedReceiptIds, {'r1'});
     });
 
@@ -183,10 +178,9 @@ void main() {
         now: now,
       );
       expect(placement.pinnedReceipts.length, 2);
-      expect(placement.collapsedCount, 0);
     });
 
-    test('three fresh pending prompts collapse with N = 3 and no pins', () {
+    test('three fresh pending prompts each pin', () {
       final receipts = [
         _inviteReceipt(id: 'r1', subjectId: 's1'),
         _inviteReceipt(id: 'r2', subjectId: 's2'),
@@ -205,12 +199,14 @@ void main() {
         ),
         now: now,
       );
-      expect(placement.pinnedReceipts, isEmpty);
-      expect(placement.collapsedCount, 3);
-      expect(placement.liftedReceiptIds.length, 3);
+      expect(
+        placement.pinnedReceipts.map((r) => r.id),
+        unorderedEquals(['r1', 'r2', 'r3']),
+      );
+      expect(placement.liftedReceiptIds, {'r1', 'r2', 'r3'});
     });
 
-    test('boundary flips between two pins and collapsed at three', () {
+    test('a third prompt pins beside the first two', () {
       final two = [
         _inviteReceipt(id: 'r1', subjectId: 's1'),
         _inviteReceipt(id: 'r2', subjectId: 's2'),
@@ -235,9 +231,7 @@ void main() {
         now: now,
       );
       expect(atTwo.pinnedReceipts.length, 2);
-      expect(atTwo.collapsedCount, 0);
-      expect(atThree.pinnedReceipts, isEmpty);
-      expect(atThree.collapsedCount, 3);
+      expect(atThree.pinnedReceipts.length, 3);
     });
 
     test('equal timestamps order by receipt id descending', () {
@@ -373,19 +367,13 @@ void main() {
         find.byKey(TestIds.key(TestIds.activityPromptPin('r1'))),
         findsOneWidget,
       );
-      expect(
-        find.byKey(TestIds.key(TestIds.activityPromptCollapsed)),
-        findsNothing,
-      );
 
       await tester.pumpWidget(const SizedBox.shrink());
     });
 
     testWidgets(
-      'Notification history groups three setup prompts and still opens individual setup',
-      (
-        tester,
-      ) async {
+      'Notification history asks about each of three newcomers separately',
+      (tester) async {
         final now = DateTime.now();
         final items = [
           for (var i = 1; i <= 3; i++)
@@ -405,73 +393,12 @@ void main() {
             's3': _pendingPrompt('s3'),
           },
         );
+        await tester.pumpAndSettle();
 
-        expect(
-          find.byKey(TestIds.key(TestIds.activityPromptCollapsed)),
-          findsOneWidget,
-        );
-        expect(
-          find.byKey(const ValueKey<String>('activity-prompt-pin-r1')),
-          findsNothing,
-        );
-        final row = find.byType(UpdatesCollapsedInvitePromptRow);
-        expect(row, findsOneWidget);
-        Finder inRow(Finder matching) =>
-            find.descendant(of: row, matching: matching);
-        final title = inRow(find.text('Set up access for 3 people'));
-        expect(title, findsOneWidget);
-        expect(inRow(find.text('Joined via your invites')), findsOneWidget);
-        final stack = inRow(find.byType(TenturaAvatarStack));
-        expect(stack, findsOneWidget);
-        expect(
-          find.descendant(of: stack, matching: find.byType(TenturaAvatar)),
-          findsExactly(3),
-        );
-        expect(inRow(find.textContaining(RegExp(r'^\+\d+$'))), findsNothing);
-        final chevron = inRow(find.byIcon(Icons.chevron_right));
-        expect(chevron, findsOneWidget);
-        expect(tester.getSize(chevron).width, greaterThan(0));
-        expect(
-          tester.getCenter(chevron).dx,
-          greaterThan(tester.getTopRight(title).dx),
-        );
-        await tester.tap(row);
-        await tester.pumpAndSettle();
-        final batch = find.byType(PromptBatchSheet);
-        expect(batch, findsOneWidget);
-        expect(
-          tester
-              .widget<PromptBatchSheet>(batch)
-              .receipts
-              .map((receipt) => receipt.id),
-          unorderedEquals(['r1', 'r2', 'r3']),
-        );
-        final receipt = find.descendant(
-          of: batch,
-          matching: find.byKey(const ValueKey('r1')),
-        );
-        expect(
-          tester.widget<InviteAcceptedReceiptCard>(receipt).activityRow,
-          isFalse,
-        );
-        expect(
-          find.descendant(of: receipt, matching: find.byType(UpdatesFeedTile)),
-          findsOneWidget,
-        );
-        await tester.tap(
-          find.descendant(
-            of: receipt,
-            matching: find.byWidgetPredicate(
-              (widget) =>
-                  widget is TenturaTextAction &&
-                  widget.semanticsIdentifier == TestIds.inviteAcceptedSetupOpen,
-            ),
-          ),
-        );
-        await tester.pumpAndSettle();
-        final setup = find.byType(InviteAcceptedSetupSheet);
-        expect(setup, findsOneWidget);
-        expect(tester.widget<InviteAcceptedSetupSheet>(setup).subjectId, 's1');
+        for (var i = 1; i <= 3; i++) {
+          expect(find.text('What can Joiner s$i help with?'), findsOneWidget);
+        }
+        expect(find.textContaining('Set up access'), findsNothing);
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox.shrink());
       },

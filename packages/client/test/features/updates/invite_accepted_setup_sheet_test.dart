@@ -13,23 +13,19 @@ import 'package:tentura/features/updates/domain/use_case/invite_accepted_setup_c
 import 'package:tentura/features/updates/ui/widget/invite_accepted_setup_sheet.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/l10n/l10n_en.dart';
-import 'package:tentura/ui/l10n/l10n_ru.dart';
 import 'package:tentura/ui/test_ids.dart';
 
 import '../../support/phone_surface.dart';
+import '../../support/statement_copy.dart';
 
 final class _FakeSetupCase implements InviteAcceptedSetupPort {
   final List<Exception?> renameOutcomes = [];
-  final List<Exception?> answerOutcomes = [];
   final List<Exception?> skipOutcomes = [];
 
-  Completer<void>? answerGate;
+  Completer<void>? skipGate;
 
-  int renameCalls = 0;
-  int answerCalls = 0;
   int skipCalls = 0;
   final List<String> renamedNames = [];
-  final List<List<String>> answers = [];
 
   Exception? _take(List<Exception?> outcomes) =>
       outcomes.isEmpty ? null : outcomes.removeAt(0);
@@ -39,39 +35,76 @@ final class _FakeSetupCase implements InviteAcceptedSetupPort {
     required String subjectId,
     required String privateName,
   }) async {
-    renameCalls++;
     renamedNames.add(privateName);
     if (_take(renameOutcomes) case final error?) throw error;
   }
 
   @override
-  Future<void> answer({
-    required String subjectId,
-    required List<String> slugs,
-  }) async {
-    answerCalls++;
-    answers.add(List<String>.from(slugs));
-    await answerGate?.future;
-    if (_take(answerOutcomes) case final error?) throw error;
-  }
-
-  @override
   Future<void> skip(String subjectId) async {
     skipCalls++;
+    await skipGate?.future;
     if (_take(skipOutcomes) case final error?) throw error;
   }
-
-  @override
-  Future<Profile> fetchProfile(String subjectId) => throw UnimplementedError();
-
-  @override
-  Future<InviteSeedPromptState> fetchPrompt(String subjectId) =>
-      throw UnimplementedError();
 
   @override
   Future<Map<String, InviteSeedPromptState>> fetchPrompts(
     Set<String> subjectIds,
   ) async => {};
+
+  // Nothing else may be asked of the sheet's port in these tests.
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// A button that confirms the typed private name.
+final _confirmName = find.byWidgetPredicate(
+  (widget) =>
+      widget is Text &&
+      RegExp(
+        r'^(Save( (private )?name)?|Done|OK|Сохранить( имя)?|Готово|ОК)$',
+      ).hasMatch(widget.data ?? ''),
+);
+
+final _changeName = find.byKey(
+  TestIds.key(TestIds.inviteAcceptedSetupChangePrivateName),
+);
+final _nameField = find.descendant(
+  of: find.byKey(TestIds.key(TestIds.inviteAcceptedSetupPrivateName)),
+  matching: find.byType(EditableText),
+  matchRoot: true,
+);
+final _skip = find.byKey(TestIds.key(TestIds.inviteAcceptedSetupSkip));
+final _close = find.byKey(TestIds.key(TestIds.inviteAcceptedSetupClose));
+final _sheet = find.byType(InviteAcceptedSetupSheet);
+
+String _nameText(WidgetTester tester) =>
+    tester.widget<EditableText>(_nameField).controller.text;
+
+Future<void> _tapVisible(WidgetTester tester, Finder target) async {
+  await tester.ensureVisible(target);
+  await tester.pumpAndSettle();
+  await tester.tap(target);
+  await tester.pumpAndSettle();
+  expect(tester.takeException(), isNull, reason: 'after tapping $target');
+}
+
+Future<void> _enterName(WidgetTester tester, String name) async {
+  await _tapVisible(tester, _changeName);
+  await tester.ensureVisible(_nameField);
+  await tester.pumpAndSettle();
+  await tester.enterText(_nameField, name);
+  await tester.pumpAndSettle();
+}
+
+/// Confirms the typed name, by its button or else from the keyboard.
+Future<void> _confirm(WidgetTester tester) async {
+  if (_confirmName.evaluate().isNotEmpty) {
+    await _tapVisible(tester, _confirmName);
+  } else {
+    await tester.showKeyboard(_nameField);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+  }
 }
 
 void main() {
@@ -132,277 +165,159 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  void selectCapability(WidgetTester tester, [String slug = 'transport']) {
-    tester.widget<CapabilityChipSet>(find.byType(CapabilityChipSet)).onChanged({
-      slug,
-    });
-  }
-
-  Future<void> enableAndEnterPrivateName(
-    WidgetTester tester,
-    String name,
-  ) async {
-    final changeName = find.byKey(
-      TestIds.key(TestIds.inviteAcceptedSetupChangePrivateName),
-    );
-    await tester.ensureVisible(changeName);
-    await tester.pumpAndSettle();
-    await tester.tap(changeName);
-    await tester.pumpAndSettle();
-    final privateName = find.byKey(
-      TestIds.key(TestIds.inviteAcceptedSetupPrivateName),
-    );
-    await tester.ensureVisible(privateName);
-    await tester.pumpAndSettle();
-    await tester.enterText(privateName, name);
-    await tester.pump();
-  }
-
-  Future<void> tapSave(WidgetTester tester) async {
-    await tester.tap(
-      find.byKey(TestIds.key(TestIds.inviteAcceptedSetupSave)),
-    );
-    await tester.pumpAndSettle();
-  }
-
-  group('selection and private name', () {
-    testWidgets('shows routing disclosure for the invitee', (tester) async {
-      await pumpAndOpen(tester);
-      expect(
-        tester
-            .widget<TenturaSheetHeader>(find.byType(TenturaSheetHeader))
-            .title,
-        l10n.inviteAcceptedSetupTitle,
-      );
-      expect(
-        find.text(l10n.capabilityTagsDisclosure('Carol')),
-        findsOneWidget,
-      );
-    });
-
-    testWidgets('selector is capped at three and Save validates empty choice', (
+  group('contents', () {
+    testWidgets('asks for a statement or Skip, with no tags to choose', (
       tester,
     ) async {
       await pumpAndOpen(tester);
 
-      expect(
-        tester
-            .widget<CapabilityChipSet>(find.byType(CapabilityChipSet))
-            .maxSelection,
-        3,
-      );
-      tester
-          .widget<CapabilityChipSet>(find.byType(CapabilityChipSet))
-          .onChanged({'transport', 'storage', 'pickup_delivery'});
-      await tester.pumpAndSettle();
-      final fourthChip = find.byKey(
-        TestIds.key(TestIds.capabilityChip('tools')),
-      );
-      if (fourthChip.evaluate().isEmpty) {
-        await tester.tap(find.text(l10n.capabilityGroupLogistics));
-        await tester.pumpAndSettle();
+      for (final copy in [
+        RegExp(r'^Carol joined Tentura$'),
+        RegExp(r'^Accepted your invitation$'),
+        RegExp(r'^What can Carol help with\?$'),
+        RegExp(
+          r'^Write a short example\. Carol decides whether to publish it\.$',
+        ),
+        RegExp(r'^Write about Carol$'),
+        RegExp(r'^Change private name$'),
+        RegExp(r'^Skip$'),
+      ]) {
+        expect(
+          find.textContaining(copy, findRichText: true),
+          findsOneWidget,
+          reason: copy.pattern,
+        );
       }
-      expect(tester.widget<FilterChip>(fourthChip).onSelected, isNull);
-
-      tester
-          .widget<CapabilityChipSet>(find.byType(CapabilityChipSet))
-          .onChanged({});
-      await tester.pump();
-      await tapSave(tester);
-
-      expect(
-        find.text(l10n.inviteAcceptedSetupSelectCapabilityError),
-        findsOneWidget,
-      );
-      expect(setupCase.answerCalls, 0);
-      expect(find.byType(InviteAcceptedSetupSheet), findsOneWidget);
+      expect(find.byType(CapabilityChipSet), findsNothing);
+      expect(find.byType(RawChip), findsNothing);
+      expect(find.text(l10n.inviteAcceptedSetupSave), findsNothing);
+      expect(find.text(l10n.capabilityTagsDisclosure('Carol')), findsNothing);
     });
+  });
 
-    testWidgets('private name starts from current private name', (
-      tester,
-    ) async {
-      await pumpAndOpen(
-        tester,
-        profile: const Profile(
+  group('private name', () {
+    for (final (from, profile, initial) in [
+      (
+        'the private name already given',
+        const Profile(
           id: 'invitee-1',
           displayName: 'Carol',
           contactName: 'Caz',
         ),
-      );
-      final changeName = find.byKey(
-        TestIds.key(TestIds.inviteAcceptedSetupChangePrivateName),
-      );
-      await tester.ensureVisible(changeName);
-      await tester.pumpAndSettle();
-      await tester.tap(changeName);
-      await tester.pumpAndSettle();
+        'Caz',
+      ),
+      (
+        'the public name when there is no private one',
+        const Profile(id: 'invitee-1', displayName: 'Carol'),
+        'Carol',
+      ),
+    ]) {
+      testWidgets('starts from $from and says who sees it', (tester) async {
+        await pumpAndOpen(tester, profile: profile);
+        await _tapVisible(tester, _changeName);
 
-      final field = tester.widget<TextFormField>(
-        find.byKey(TestIds.key(TestIds.inviteAcceptedSetupPrivateName)),
-      );
-      expect(field.controller?.text, 'Caz');
-    });
+        expect(_nameText(tester), initial);
+        expect(
+          find.text(l10n.inviteAcceptedSetupPrivateNameHelper),
+          findsOneWidget,
+        );
+      });
+    }
 
-    testWidgets('private name falls back to public name', (tester) async {
-      await pumpAndOpen(tester);
-      final changeName = find.byKey(
-        TestIds.key(TestIds.inviteAcceptedSetupChangePrivateName),
-      );
-      await tester.ensureVisible(changeName);
-      await tester.pumpAndSettle();
-      await tester.tap(changeName);
-      await tester.pumpAndSettle();
-
-      final field = tester.widget<TextFormField>(
-        find.byKey(TestIds.key(TestIds.inviteAcceptedSetupPrivateName)),
-      );
-      expect(field.controller?.text, 'Carol');
-    });
-
-    testWidgets('Skip discards capability and private-name edits', (
+    testWidgets('once saved is no unsaved change: closing asks nothing', (
       tester,
     ) async {
       await pumpAndOpen(tester);
-      selectCapability(tester);
-      await tester.pump();
-      await enableAndEnterPrivateName(tester, 'Mum');
+      await _enterName(tester, 'Mum');
+      await _confirm(tester);
+      expect(setupCase.renamedNames, ['Mum']);
 
-      await tester.tap(
-        find.byKey(TestIds.key(TestIds.inviteAcceptedSetupSkip)),
-      );
-      await tester.pumpAndSettle();
+      await _tapVisible(tester, _close);
 
-      expect(setupCase.skipCalls, 1);
-      expect(setupCase.renameCalls, 0);
-      expect(setupCase.answerCalls, 0);
-      expect(result?.action, InviteAcceptedSetupAction.skipped);
-      expect(result?.profile.contactName, isEmpty);
+      expect(find.text(l10n.inviteAcceptedSetupDiscardTitle), findsNothing);
+      expect(_sheet, findsNothing);
+      expect(setupCase.skipCalls, 0);
     });
-  });
 
-  testWidgets('saving shows progress and disables both footer buttons', (
-    tester,
-  ) async {
-    final gate = setupCase.answerGate = Completer<void>();
-    await pumpAndOpen(tester);
-    selectCapability(tester);
-    await tester.pump();
-    final save = find.byKey(TestIds.key(TestIds.inviteAcceptedSetupSave));
-    final skip = find.byKey(TestIds.key(TestIds.inviteAcceptedSetupSkip));
-
-    await tester.tap(save);
-    await tester.pump();
-
-    expect(
-      find.descendant(
-        of: save,
-        matching: find.byType(TenturaCircularProgress),
-      ),
-      findsOneWidget,
-    );
-    expect(tester.widget<ButtonStyleButton>(save).onPressed, isNull);
-    expect(tester.widget<ButtonStyleButton>(skip).onPressed, isNull);
-
-    gate.complete();
-    await tester.pumpAndSettle();
-    expect(result?.action, InviteAcceptedSetupAction.saved);
-  });
-
-  group('partial failure contract', () {
-    testWidgets('rename failure prevents capability submission', (
+    testWidgets('that cannot be saved is kept and can be tried again', (
       tester,
     ) async {
       setupCase.renameOutcomes.add(Exception('rename failed'));
       await pumpAndOpen(tester);
-      selectCapability(tester);
-      await tester.pump();
-      await enableAndEnterPrivateName(tester, 'Mum');
-      await tapSave(tester);
+      await _enterName(tester, 'Mum');
+      await _confirm(tester);
 
-      expect(setupCase.renameCalls, 1);
-      expect(setupCase.answerCalls, 0);
-      expect(find.text(l10n.inviteAcceptedSetupRenameError), findsOneWidget);
-      expect(find.byType(InviteAcceptedSetupSheet), findsOneWidget);
-    });
-
-    testWidgets('capability retry does not repeat a successful rename', (
-      tester,
-    ) async {
-      setupCase.answerOutcomes.add(Exception('answer failed'));
-      await pumpAndOpen(tester);
-      selectCapability(tester);
-      await tester.pump();
-      await enableAndEnterPrivateName(tester, 'Mum');
-      await tapSave(tester);
-
-      expect(setupCase.renameCalls, 1);
-      expect(setupCase.answerCalls, 1);
       expect(
-        find.text(l10n.inviteAcceptedSetupPartialSuccessError),
+        find.textContaining(RegExp('Couldn.t save the private name')),
         findsOneWidget,
       );
+      expect(_nameText(tester), 'Mum');
+      expect(_sheet, findsOneWidget);
 
-      await tapSave(tester);
-
-      expect(setupCase.renameCalls, 1);
-      expect(setupCase.answerCalls, 2);
-      expect(result?.action, InviteAcceptedSetupAction.saved);
-      expect(result?.profile.contactName, 'Mum');
+      await _confirm(tester);
+      expect(setupCase.renamedNames, ['Mum', 'Mum']);
+      expect(
+        find.textContaining(RegExp('Couldn.t save the private name')),
+        findsNothing,
+      );
     });
+  });
 
-    testWidgets('editing name again after partial success renames on retry', (
-      tester,
-    ) async {
-      setupCase.answerOutcomes.add(Exception('answer failed'));
+  group('Skip', () {
+    testWidgets('drops a private name that was not confirmed', (tester) async {
       await pumpAndOpen(tester);
-      selectCapability(tester);
-      await tester.pump();
-      await enableAndEnterPrivateName(tester, 'Mum');
-      await tapSave(tester);
+      await _enterName(tester, 'Mum');
 
-      await tester.enterText(
-        find.byKey(TestIds.key(TestIds.inviteAcceptedSetupPrivateName)),
-        'Mama',
-      );
-      await tapSave(tester);
+      await _tapVisible(tester, _skip);
 
-      expect(setupCase.renameCalls, 2);
-      expect(setupCase.renamedNames, ['Mum', 'Mama']);
-      expect(setupCase.answerCalls, 2);
-      expect(result?.profile.contactName, 'Mama');
-    });
-
-    testWidgets('Skip after partial success keeps persisted private name', (
-      tester,
-    ) async {
-      setupCase.answerOutcomes.add(Exception('answer failed'));
-      await pumpAndOpen(tester);
-      selectCapability(tester);
-      await tester.pump();
-      await enableAndEnterPrivateName(tester, 'Mum');
-      await tapSave(tester);
-
-      await tester.enterText(
-        find.byKey(TestIds.key(TestIds.inviteAcceptedSetupPrivateName)),
-        'Unsaved edit',
-      );
-      await tester.tap(
-        find.byKey(TestIds.key(TestIds.inviteAcceptedSetupSkip)),
-      );
-      await tester.pumpAndSettle();
-
-      expect(setupCase.renameCalls, 1);
       expect(setupCase.skipCalls, 1);
+      expect(setupCase.renamedNames, isEmpty);
       expect(result?.action, InviteAcceptedSetupAction.skipped);
+      expect(result?.profile.contactName, isEmpty);
+    });
+
+    testWidgets('keeps a private name that was saved', (tester) async {
+      await pumpAndOpen(tester);
+      await _enterName(tester, 'Mum');
+      await _confirm(tester);
+
+      await _tapVisible(tester, _skip);
+
+      expect(setupCase.renamedNames, ['Mum']);
+      expect(setupCase.skipCalls, 1);
       expect(result?.profile.contactName, 'Mum');
+    });
+
+    testWidgets('under way cannot be sent twice or dismissed', (tester) async {
+      final gate = setupCase.skipGate = Completer<void>();
+      await pumpAndOpen(tester);
+      await tester.tap(_skip);
+      await tester.pump();
+
+      await tester.tap(_skip, warnIfMissed: false);
+      await tester.binding.handlePopRoute();
+      await tester.pump(const Duration(seconds: 1));
+      expect(setupCase.skipCalls, 1);
+      expect(_sheet, findsOneWidget);
+
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(result?.action, InviteAcceptedSetupAction.skipped);
+    });
+
+    testWidgets('that fails keeps the sheet and says so', (tester) async {
+      setupCase.skipOutcomes.add(Exception('skip failed'));
+      await pumpAndOpen(tester);
+
+      await _tapVisible(tester, _skip);
+
+      expect(find.text(l10n.inviteAcceptedSetupSkipError), findsOneWidget);
+      expect(_sheet, findsOneWidget);
     });
   });
 
   group('dismiss guard', () {
-    Future<void> makeDirty(WidgetTester tester) async {
-      selectCapability(tester);
-      await tester.pump();
-    }
+    Future<void> makeDirty(WidgetTester tester) => _enterName(tester, 'Mum');
 
     Future<void> expectDiscardAndConfirm(WidgetTester tester) async {
       expect(
@@ -411,8 +326,8 @@ void main() {
       );
       await tester.tap(find.text(l10n.inviteAcceptedSetupDiscardConfirm));
       await tester.pumpAndSettle();
-      expect(find.byType(InviteAcceptedSetupSheet), findsNothing);
-      expect(setupCase.answerCalls, 0);
+      expect(_sheet, findsNothing);
+      expect(setupCase.renamedNames, isEmpty);
       expect(setupCase.skipCalls, 0);
       expect(result, isNull);
     }
@@ -456,7 +371,7 @@ void main() {
       await pumpAndOpen(tester);
       await makeDirty(tester);
       await tester.tap(
-        find.byKey(TestIds.key(TestIds.inviteAcceptedSetupClose)),
+        _close,
       );
       await tester.pumpAndSettle();
 
@@ -468,7 +383,7 @@ void main() {
         find.text(l10n.inviteAcceptedSetupDiscardKeepEditing),
       );
       await tester.pumpAndSettle();
-      expect(find.byType(InviteAcceptedSetupSheet), findsOneWidget);
+      expect(_sheet, findsOneWidget);
       expect(result, isNull);
     });
   });
@@ -481,56 +396,34 @@ void main() {
     final typed = 'Van friend ${'🚐' * 14}';
     final fits = 'Van friend ${'🚐' * 10}';
 
-    String privateNameText(WidgetTester tester) => tester
-        .widget<TextFormField>(
-          find.byKey(TestIds.key(TestIds.inviteAcceptedSetupPrivateName)),
-        )
-        .controller!
-        .text;
-
     testWidgets('emoji name is capped at 32 code units and saves', (
       tester,
     ) async {
       await pumpAndOpen(tester);
-      selectCapability(tester);
-      await tester.pump();
-      await enableAndEnterPrivateName(tester, typed);
-      await tester.pumpAndSettle();
+      await _enterName(tester, typed);
 
-      expect(privateNameText(tester), fits);
+      expect(_nameText(tester), fits);
       expect(find.text('31/32'), findsOneWidget);
       expect(find.text('25/32'), findsNothing);
 
-      await tapSave(tester);
+      await _confirm(tester);
 
       expect(find.text(l10n.displayNameTooLong), findsNothing);
       expect(setupCase.renamedNames, [fits]);
-      expect(setupCase.answerCalls, 1);
-      expect(result?.action, InviteAcceptedSetupAction.saved);
     });
 
     testWidgets('a cap inside an emoji drops the whole emoji', (tester) async {
       await pumpAndOpen(tester);
-      await enableAndEnterPrivateName(tester, '${'a' * 31}🚐');
-      await tester.pumpAndSettle();
+      await _enterName(tester, '${'a' * 31}🚐');
 
-      expect(privateNameText(tester), 'a' * 31);
+      expect(_nameText(tester), 'a' * 31);
       expect(find.text('31/32'), findsOneWidget);
     });
   });
 
+  const ru = Locale('ru');
   for (final textScale in [1.0, 1.3]) {
     group('Russian on a 375×667 phone at text scale $textScale', () {
-      const title = 'Настроить связь';
-      const skipLabel = 'Пропустить';
-      const saveLabel = 'Сохранить';
-      final close = find.byKey(TestIds.key(TestIds.inviteAcceptedSetupClose));
-      final skip = find.byKey(TestIds.key(TestIds.inviteAcceptedSetupSkip));
-      final save = find.byKey(TestIds.key(TestIds.inviteAcceptedSetupSave));
-      final transport = find.byKey(
-        TestIds.key(TestIds.capabilityChip('transport')),
-      );
-      final sheet = find.byType(InviteAcceptedSetupSheet);
       var closed = false;
 
       Future<void> openSheet(WidgetTester tester) async {
@@ -544,7 +437,7 @@ void main() {
         addTearDown(tester.platformDispatcher.clearAllTestValues);
         await tester.pumpWidget(
           MaterialApp(
-            locale: const Locale('ru'),
+            locale: ru,
             localizationsDelegates: L10n.localizationsDelegates,
             supportedLocales: L10n.supportedLocales,
             theme: TenturaTheme.light(),
@@ -573,15 +466,16 @@ void main() {
         );
         await tester.tap(find.text('open'));
         await tester.pumpAndSettle();
-        expect(sheet, findsOneWidget);
+        expect(_sheet, findsOneWidget);
         expect(
-          MediaQuery.textScalerOf(tester.element(sheet)).scale(10),
+          MediaQuery.textScalerOf(tester.element(_sheet)).scale(10),
           closeTo(10 * textScale, 0.001),
         );
         expect(tester.takeException(), isNull, reason: 'on opening the sheet');
       }
 
-      void expectOnScreen(WidgetTester tester, Finder finder) {
+      void expectTappableInPlace(WidgetTester tester, Finder finder) {
+        expect(finder.hitTestable(), findsOneWidget);
         final rect = tester.getRect(finder);
         expect(rect.left, greaterThanOrEqualTo(0), reason: '$finder');
         expect(rect.top, greaterThanOrEqualTo(0), reason: '$finder');
@@ -597,170 +491,78 @@ void main() {
         );
       }
 
-      void expectTappableInPlace(WidgetTester tester, Finder finder) {
-        expect(finder.hitTestable(), findsOneWidget);
-        expectOnScreen(tester, finder);
-      }
-
-      Future<void> scrollTo(WidgetTester tester, Finder finder) async {
-        await tester.ensureVisible(finder);
-        await tester.pumpAndSettle();
-        expectTappableInPlace(tester, finder);
-      }
-
-      Future<void> tapAndSettle(WidgetTester tester, Finder finder) async {
-        await tester.tap(finder);
-        await tester.pumpAndSettle();
-        expect(tester.takeException(), isNull, reason: 'after tapping $finder');
-      }
-
-      Future<void> chooseTransport(WidgetTester tester) async {
-        if (transport.evaluate().isEmpty) {
-          final logistics = find.text(L10nRu().capabilityGroupLogistics);
-          await scrollTo(tester, logistics);
-          await tapAndSettle(tester, logistics);
-        }
-        await scrollTo(tester, transport);
-        await tapAndSettle(tester, transport);
-      }
-
-      testWidgets('the title and footer labels are shown in full', (
-        tester,
-      ) async {
+      testWidgets('the title and actions are shown in full', (tester) async {
         await openSheet(tester);
 
-        for (final label in [title, skipLabel, saveLabel]) {
-          final text = find.descendant(of: sheet, matching: find.text(label));
-          expect(text, findsOneWidget);
-          expectOnScreen(tester, text);
-          final paragraph = tester.renderObject<RenderParagraph>(
-            find.descendant(of: text, matching: find.byType(RichText)),
+        for (final english in [
+          RegExp(r'^\{\w+\} joined Tentura$'),
+          RegExp(r'^What can \{\w+\} help with\?$'),
+          RegExp(r'^Write about \{\w+\}$'),
+          RegExp(r'^Skip$'),
+        ]) {
+          final text = find.descendant(
+            of: _sheet,
+            matching: findMessage(english, ru),
           );
-          expect(paragraph.didExceedMaxLines, isFalse, reason: label);
-          if (!paragraph.softWrap) {
-            expect(
-              paragraph.getMaxIntrinsicWidth(double.infinity),
-              lessThanOrEqualTo(paragraph.size.width + 0.5),
-              reason: '$label is clipped at the side',
-            );
-          }
+          expect(text, findsOneWidget, reason: english.pattern);
+          await tester.ensureVisible(text);
+          await tester.pumpAndSettle();
+          expectTappableInPlace(tester, text);
+          final paragraph = tester.renderObject<RenderParagraph>(text);
+          expect(
+            paragraph.didExceedMaxLines,
+            isFalse,
+            reason: english.pattern,
+          );
           expect(
             paragraph.getMaxIntrinsicHeight(paragraph.size.width),
             lessThanOrEqualTo(paragraph.size.height + 0.5),
-            reason: '$label is clipped at the bottom',
+            reason: '${english.pattern} is clipped at the bottom',
           );
         }
-        // A word split across lines is neither truncated nor clipped, so
-        // count the lines of the one-word footer labels.
-        for (final label in [skipLabel, saveLabel]) {
-          final paragraph = tester.renderObject<RenderParagraph>(
-            find.descendant(
-              of: find.descendant(of: sheet, matching: find.text(label)),
-              matching: find.byType(RichText),
-            ),
-          );
-          final lineTops = paragraph
-              .getBoxesForSelection(
-                TextSelection(baseOffset: 0, extentOffset: label.length),
-              )
-              .map((box) => box.top)
-              .toSet();
-          expect(lineTops, hasLength(1), reason: '$label is split');
-        }
-        for (final control in [close, skip, save]) {
-          expectTappableInPlace(tester, control);
-        }
+        expectTappableInPlace(tester, _close);
       });
 
       testWidgets('Skip is tappable without scrolling and skips the invitee', (
         tester,
       ) async {
         await openSheet(tester);
-        expectTappableInPlace(tester, skip);
+        expectTappableInPlace(tester, _skip);
 
-        await tapAndSettle(tester, skip);
+        await tester.tap(_skip);
+        await tester.pumpAndSettle();
 
         expect(setupCase.skipCalls, 1);
-        expect(setupCase.answerCalls, 0);
         expect(result?.action, InviteAcceptedSetupAction.skipped);
-        expect(sheet, findsNothing);
-      });
-
-      testWidgets('a chosen capability can be saved', (tester) async {
-        await openSheet(tester);
-        await chooseTransport(tester);
-        expectTappableInPlace(tester, save);
-
-        await tapAndSettle(tester, save);
-
-        expect(setupCase.answers, [
-          ['transport'],
-        ]);
-        expect(result?.action, InviteAcceptedSetupAction.saved);
-        expect(sheet, findsNothing);
+        expect(_sheet, findsNothing);
       });
 
       testWidgets('a private name can be scrolled to, entered and saved', (
         tester,
       ) async {
         await openSheet(tester);
-        await chooseTransport(tester);
-        final changeName = find.byKey(
-          TestIds.key(TestIds.inviteAcceptedSetupChangePrivateName),
-        );
-        final privateName = find.byKey(
-          TestIds.key(TestIds.inviteAcceptedSetupPrivateName),
-        );
-        await scrollTo(tester, changeName);
         expect(find.text('Изменить личное имя'), findsOneWidget);
-        await tapAndSettle(tester, changeName);
+        await _enterName(tester, 'Мама');
         expect(find.text('Личное имя'), findsOneWidget);
-        await scrollTo(tester, privateName);
-        await tester.enterText(privateName, 'Мама');
-        await tester.pumpAndSettle();
-        expect(tester.takeException(), isNull, reason: 'after typing a name');
-        expectTappableInPlace(tester, save);
 
-        await tapAndSettle(tester, save);
+        await _confirm(tester);
 
         expect(setupCase.renamedNames, ['Мама']);
-        expect(setupCase.answers, [
-          ['transport'],
-        ]);
-        expect(result?.action, InviteAcceptedSetupAction.saved);
-      });
-
-      testWidgets('Save with nothing chosen shows a reachable error', (
-        tester,
-      ) async {
-        await openSheet(tester);
-        expectTappableInPlace(tester, save);
-
-        await tapAndSettle(tester, save);
-
-        final error = find.text('Выберите хотя бы одну возможность.');
-        expect(error, findsOneWidget);
-        await scrollTo(tester, error);
-        expect(tester.takeException(), isNull);
-        expect(sheet, findsOneWidget);
-        expect(setupCase.answerCalls, 0);
-        expectTappableInPlace(tester, skip);
-        expectTappableInPlace(tester, save);
       });
 
       testWidgets('the close button dismisses an unchanged sheet', (
         tester,
       ) async {
         await openSheet(tester);
-        expectTappableInPlace(tester, close);
+        expectTappableInPlace(tester, _close);
 
-        await tapAndSettle(tester, close);
+        await tester.tap(_close);
+        await tester.pumpAndSettle();
 
-        expect(sheet, findsNothing);
+        expect(_sheet, findsNothing);
         expect(closed, isTrue);
         expect(result, isNull);
         expect(setupCase.skipCalls, 0);
-        expect(setupCase.answerCalls, 0);
       });
     });
   }

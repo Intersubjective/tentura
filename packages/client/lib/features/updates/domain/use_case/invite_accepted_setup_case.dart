@@ -21,10 +21,8 @@ abstract interface class InviteAcceptedSetupPort {
     required String privateName,
   });
 
-  Future<void> answer({
-    required String subjectId,
-    required List<String> slugs,
-  });
+  /// Settles the prompt once a statement about [subjectId] was sent.
+  Future<void> answer(String subjectId);
 
   Future<void> skip(String subjectId);
 }
@@ -70,13 +68,8 @@ final class InviteAcceptedSetupCase implements InviteAcceptedSetupPort {
   );
 
   @override
-  Future<void> answer({
-    required String subjectId,
-    required List<String> slugs,
-  }) => _capabilities.inviteSeedPromptAnswer(
-    subjectId: subjectId,
-    slugs: slugs,
-  );
+  Future<void> answer(String subjectId) =>
+      _capabilities.inviteSeedPromptAnswer(subjectId);
 
   @override
   Future<void> skip(String subjectId) =>

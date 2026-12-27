@@ -133,10 +133,7 @@ class PendingActivityPromptSetup implements InviteAcceptedSetupPort {
       );
 
   @override
-  Future<void> answer({
-    required String subjectId,
-    required List<String> slugs,
-  }) async {}
+  Future<void> answer(String subjectId) async {}
 
   @override
   Future<void> rename({

@@ -595,7 +595,7 @@ void main() {
           expect(card, findsOneWidget);
           // #736: the row says what happened, not the bare name.
           expect(find.text('QA Bob accepted your invite'), findsOneWidget);
-          expect(find.text('Add what QA Bob can help with'), findsOneWidget);
+          expect(find.text('What can QA Bob help with?'), findsOneWidget);
           expect(setupAction, findsOneWidget);
           expect(tester.takeException(), isNull);
           expect(firstVisibleHeight, isNotNull);

@@ -27,7 +27,6 @@ import 'package:tentura/domain/attention/plan_receipt_event_type.dart';
 import 'package:tentura/features/updates/updates_receipt_display_copy.dart';
 import 'package:tentura/features/updates/ui/bloc/updates_feed_cubit.dart';
 import 'package:tentura/features/updates/ui/widget/invite_accepted_receipt_card.dart';
-import 'package:tentura/features/updates/ui/widget/prompt_batch_sheet.dart';
 import 'package:tentura/features/updates/ui/widget/updates_day_groups.dart';
 import 'package:tentura/features/updates/ui/widget/updates_feed_day_header.dart';
 import 'package:tentura/features/updates/ui/widget/updates_feed_pane.dart';
@@ -735,13 +734,11 @@ class _ActivityStreamScrollBody extends StatelessWidget {
       for (final entry in entries) entry.receipt,
     ]);
     onShown([for (final (_, receipts) in dayGroups) ...receipts]);
-    final hasCollapsedPrompt = placement.collapsedCount >= 3;
     final visiblePinnedCount = offersState.items.length + exitingOffers.length;
     final pinnedZoneHasRows = activityForYouPinnedZoneHasRows(
       offersState: offersState,
       visiblePinnedCount: visiblePinnedCount,
       pinnedPromptRows: placement.pinnedReceipts.isNotEmpty,
-      collapsedInvitePrompt: hasCollapsedPrompt,
     );
 
     final forYouCount = activityForYouHeaderCount(
@@ -750,7 +747,6 @@ class _ActivityStreamScrollBody extends StatelessWidget {
       pinnedPromptCount: offersState.pageLoadFailed
           ? 0
           : placement.pinnedReceipts.length,
-      collapsedInvitePrompt: !offersState.pageLoadFailed && hasCollapsedPrompt,
     );
     // InboxScreen already insets the entire content column.
     final slivers = <Widget>[
@@ -795,20 +791,6 @@ class _ActivityStreamScrollBody extends StatelessWidget {
                 streamCubit: streamCubit,
               );
             },
-          ),
-        if (hasCollapsedPrompt)
-          SliverToBoxAdapter(
-            child: UpdatesCollapsedInvitePromptRow(
-              receipts: placement.collapsedReceipts,
-              actors: streamState.actors,
-              onOpenBatch: () => unawaited(
-                PromptBatchSheet.show(
-                  context: context,
-                  cubit: streamCubit,
-                  receipts: placement.collapsedReceipts,
-                ),
-              ),
-            ),
           ),
         SliverList.separated(
           itemCount: offersState.items.length + exitingOffers.length,
@@ -895,8 +877,7 @@ class _ActivityStreamScrollBody extends StatelessWidget {
         hasRows:
             dayGroups.isNotEmpty ||
             streamState.hasNextPage ||
-            placement.pinnedReceipts.isNotEmpty ||
-            hasCollapsedPrompt,
+            placement.pinnedReceipts.isNotEmpty,
         isLoading: streamState.isLoading || offersState.isLoading,
         hasError: streamState.hasRefreshError || offersState.pageLoadFailed,
       ))

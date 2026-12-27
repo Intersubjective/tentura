@@ -6,11 +6,10 @@ bool activityForYouPinnedZoneHasRows({
   required ActivityOffersState offersState,
   required int visiblePinnedCount,
   required bool pinnedPromptRows,
-  required bool collapsedInvitePrompt,
 }) {
   if (offersState.pageLoadFailed) return true;
   if (visiblePinnedCount > 0) return true;
-  if (pinnedPromptRows || collapsedInvitePrompt) return true;
+  if (pinnedPromptRows) return true;
   if (offersState.hasMore) {
     final aggregate = offersState.totalCount;
     if (aggregate != null && aggregate > 0) return true;
@@ -27,7 +26,6 @@ int? activityForYouHeaderCount({
   required ActivityOffersState offersState,
   required int visiblePinnedCount,
   int pinnedPromptCount = 0,
-  bool collapsedInvitePrompt = false,
 }) {
   if (offersState.countLoadFailed) return null;
   if (offersState.hasMore) {
@@ -35,7 +33,6 @@ int? activityForYouHeaderCount({
     if (aggregate == null || aggregate <= 0) return null;
     return aggregate;
   }
-  final count =
-      visiblePinnedCount + pinnedPromptCount + (collapsedInvitePrompt ? 1 : 0);
+  final count = visiblePinnedCount + pinnedPromptCount;
   return count > 0 ? count : null;
 }

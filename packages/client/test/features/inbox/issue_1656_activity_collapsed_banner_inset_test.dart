@@ -23,7 +23,7 @@ final class _NamedPromptSetup extends PendingActivityPromptSetup {
   );
 }
 
-Future<void> _pumpCollapsedBanner(
+Future<void> _pumpPrompts(
   WidgetTester tester, {
   required int count,
 }) async {
@@ -68,17 +68,16 @@ Future<void> _pumpCollapsedBanner(
 }
 
 void main() {
-  for (final (count, matching) in [
-    (1, InviteAcceptedReceiptCard),
-    (20, TenturaAttentionSummaryRow),
-  ]) {
+  for (final count in [1, 20]) {
     testWidgets(
       'Refs #1656: setup prompt shares the section header edges N=$count',
       (tester) async {
-        await _pumpCollapsedBanner(tester, count: count);
+        await _pumpPrompts(tester, count: count);
         final header = tester.getRect(find.byType(TenturaSectionHeader).first);
-        // The painted surface, not a padded wrapper around it.
-        final prompt = tester.getRect(find.byType(matching));
+        // Each joiner has a card of their own, however many there are.
+        final prompt = tester.getRect(
+          find.byType(InviteAcceptedReceiptCard).first,
+        );
         expect(prompt.left, header.left);
         expect(prompt.right, header.right);
         expect(tester.takeException(), isNull);
