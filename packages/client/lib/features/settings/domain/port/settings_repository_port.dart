@@ -23,6 +23,11 @@ abstract class SettingsRepositoryPort {
 
   Future<void> setIsIntroEnabled(bool value);
 
+  /// Device preference; null means Field activity is on by default.
+  Future<bool?> getFieldActivityEnabled();
+
+  Future<void> setFieldActivityEnabled(bool value);
+
   Future<String?> getThemeModeName();
 
   Future<void> setThemeMode(String value);

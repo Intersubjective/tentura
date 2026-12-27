@@ -2044,6 +2044,14 @@
   "@settingsSectionApp": {
     "context": "SettingsScreen"
   },
+  "settingsFieldActivity": "Показывать активность на Поле",
+  "@settingsFieldActivity": {
+    "context": "SettingsScreen"
+  },
+  "settingsFieldActivityHint": "Короткие импульсы показывают, когда люди что-то делают с запросами и постами, которые вам видны.",
+  "@settingsFieldActivityHint": {
+    "context": "SettingsScreen"
+  },
   "settingsPrivacyPolicy": "Политика конфиденциальности",
   "@settingsPrivacyPolicy": {
     "context": "SettingsScreen"

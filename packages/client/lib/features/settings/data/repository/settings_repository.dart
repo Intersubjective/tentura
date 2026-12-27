@@ -119,6 +119,16 @@ class SettingsRepository implements SettingsRepositoryPort {
         ),
       );
 
+  @override
+  Future<bool?> getFieldActivityEnabled() => _database.managers.settings
+      .filter((f) => f.key.equals(_kFieldActivityEnabledKey))
+      .getSingleOrNull()
+      .then((v) => v?.valueBool);
+
+  @override
+  Future<void> setFieldActivityEnabled(bool value) =>
+      _writeDeviceFlag(_kFieldActivityEnabledKey, value);
+
   ///
   /// Theme
   ///
@@ -277,6 +287,7 @@ class SettingsRepository implements SettingsRepositoryPort {
   static const _kThemeModeKey = 'themeMode';
   static const _kLocalePreferenceKey = 'localePreference';
   static const _kIsIntroEnabledKey = 'isIntroEnabled';
+  static const _kFieldActivityEnabledKey = 'fieldActivityEnabled';
   static const _kNotificationPromptDismissedKey = 'notificationPromptDismissed';
   static const _kNotificationOffersKey = 'notificationOffers';
   static const _kAssistantConnectionHintDismissedKey =

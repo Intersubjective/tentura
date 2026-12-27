@@ -3,6 +3,7 @@
 // ignore: avoid_flutter_imports
 import 'package:flutter/material.dart';
 import 'package:injectable/injectable.dart';
+import 'package:synchronized/synchronized.dart';
 
 import 'package:tentura/app/boot_step.dart';
 import 'package:tentura/app/platform/landing_locale_handoff.dart';
@@ -63,6 +64,8 @@ class SettingsCubit extends Cubit<SettingsState> {
       effects: effects,
       state: SettingsState(
         introEnabled: isIntroEnabled,
+        fieldActivityEnabled:
+            await settingsRepository.getFieldActivityEnabled() ?? true,
         assistantConnectionHintDismissed: await settingsRepository
             .getAssistantConnectionHintDismissed(),
         visibleVersion: AppBuildInfo.formatVisibleVersionLabel(
@@ -101,6 +104,7 @@ class SettingsCubit extends Cubit<SettingsState> {
     required UiEffectPort effects,
     SettingsState state = const SettingsState(),
   }) : _effects = effects,
+       _savedFieldActivityEnabled = state.fieldActivityEnabled,
        super(state);
 
   final AuthCase _authCase;
@@ -112,6 +116,10 @@ class SettingsCubit extends Cubit<SettingsState> {
   final SettingsRepositoryPort _settingsRepository;
 
   final UiEffectPort _effects;
+
+  final _fieldActivityWrites = Lock();
+  bool _savedFieldActivityEnabled;
+  int _fieldActivityChoice = 0;
 
   //
   //
@@ -180,6 +188,26 @@ class SettingsCubit extends Cubit<SettingsState> {
 
   //
   //
+  Future<void> setFieldActivityEnabled(bool enabled) {
+    final choice = ++_fieldActivityChoice;
+    emit(state.copyWith(fieldActivityEnabled: enabled));
+    // Keep the switch responsive while a single writer persists tap order.
+    return _fieldActivityWrites.synchronized(() async {
+      try {
+        await _settingsRepository.setFieldActivityEnabled(enabled);
+        _savedFieldActivityEnabled = enabled;
+      } catch (error) {
+        if (isClosed) return;
+        if (choice == _fieldActivityChoice) {
+          emit(
+            state.copyWith(fieldActivityEnabled: _savedFieldActivityEnabled),
+          );
+        }
+        _effects.emit(ShowError(error));
+      }
+    });
+  }
+
   Future<void> signOut() => _authCubit.signOut();
 
   Future<void> resetLocalAuthState() => _authCubit.resetLocalAuthState();

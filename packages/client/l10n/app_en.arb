@@ -2292,6 +2292,14 @@
   "@settingsSectionApp": {
     "context": "SettingsScreen"
   },
+  "settingsFieldActivity": "Show activity on the Field",
+  "@settingsFieldActivity": {
+    "context": "SettingsScreen"
+  },
+  "settingsFieldActivityHint": "Brief impulses show when people act on requests and posts you can see.",
+  "@settingsFieldActivityHint": {
+    "context": "SettingsScreen"
+  },
   "settingsPrivacyPolicy": "Privacy policy",
   "@settingsPrivacyPolicy": {
     "context": "SettingsScreen"
