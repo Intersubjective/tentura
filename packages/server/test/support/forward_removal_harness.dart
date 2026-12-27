@@ -237,16 +237,28 @@ final class ForwardRemovalHarness {
   Future<RemovalAnswer> _call(
     RemovalCall call,
     String? viewer,
-    String id,
-  ) async {
+    String id, {
+    String? note,
+  }) async {
     // A refusal must come from the operation, never from its absence.
+    final arguments = await mutationArguments();
     expect(
-      (await mutationArguments()).containsKey(call.operation),
+      arguments.containsKey(call.operation),
       isTrue,
       reason: 'the server has no ${call.operation} operation yet',
     );
+    if (note != null) {
+      expect(
+        arguments[call.operation]!.keys,
+        contains(RemovalWire.note),
+        reason: '${call.operation} takes no private note yet',
+      );
+    }
     return RemovalAnswer(
-      await post(viewer, 'mutation { ${RemovalWire.field(call, id)} }'),
+      await post(
+        viewer,
+        'mutation { ${RemovalWire.field(call, id, note: note)} }',
+      ),
       call.operation,
     );
   }
@@ -254,7 +266,8 @@ final class ForwardRemovalHarness {
   Future<RemovalAnswer> remove({
     String? as = removalViewer,
     String beacon = removalRequest,
-  }) => _call(RemovalWire.remove, as, beacon);
+    String? note,
+  }) => _call(RemovalWire.remove, as, beacon, note: note);
 
   Future<RemovalAnswer> notForMe({
     String? as = removalViewer,

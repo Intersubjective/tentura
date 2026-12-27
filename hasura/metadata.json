@@ -2208,7 +2208,6 @@
                   "columns": [
                     "status",
                     "rejection_message",
-                    "private_note",
                     "tombstone_dismissed_at"
                   ],
                   "filter": {

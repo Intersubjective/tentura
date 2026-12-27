@@ -272,8 +272,8 @@ void main() {
       );
     });
 
-    testWidgets('an unanswered forward has no dismiss control or @ badge '
-        'and declining from overflow opens the rejection dialog', (
+    testWidgets('an unanswered forward has one ×, for removing it, no @ badge, '
+        'and declining from overflow still opens the rejection dialog', (
       tester,
     ) async {
       final inboxRepo = FakeInboxRepository();
@@ -310,11 +310,10 @@ void main() {
       final hadLegacyBadge = _cardContent(
         find.byKey(RequestAttentionCard.forYouIndicatorKey),
       ).evaluate().isNotEmpty;
-      expect(_cardContent(find.byIcon(Icons.close)), findsNothing);
-      expect(_cardContent(find.text('×')), findsNothing);
+      expect(_cardContent(find.byIcon(Icons.close)), findsOneWidget);
       expect(
-        _cardContent(find.bySubtype<TenturaDismissButton>()),
-        findsNothing,
+        _cardContent(find.byTooltip(l10n.inboxDismissTooltip)),
+        findsOneWidget,
       );
       expect(
         _cardContent(find.byKey(AttentionMiniCard.dismissKey)),
@@ -1033,7 +1032,8 @@ void main() {
     expect(height, lessThanOrEqualTo(kCardCeiling360Scale13));
   });
 
-  testWidgets('the pinned card has no ×; declining is a named ⋮ action', (
+  testWidgets('the pinned card clears no events; declining is a named ⋮ '
+      'action', (
     tester,
   ) async {
     var declined = 0;
@@ -1044,7 +1044,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Nothing on the pinned card offers the quiet private gesture.
+    // Neither the × of an event nor the one that clears them all.
     expect(find.byKey(AttentionMiniCard.dismissKey), findsNothing);
     expect(find.byKey(RequestAttentionCard.clearAllKey), findsNothing);
 

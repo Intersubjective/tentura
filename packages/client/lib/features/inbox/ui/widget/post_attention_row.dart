@@ -42,6 +42,15 @@ PostAttentionVariant postAttentionVariantOf(AttentionReceipt receipt) {
   };
 }
 
+/// Whether [receipt] is drawn as the arrival of a forward that can still be
+/// removed: the server refuses once the Post is over.
+bool isRemovablePostArrival(AttentionReceipt receipt) {
+  final latest = receipt.latestPreviewEvent;
+  return latest != null &&
+      attentionEventTypeOf(latest.presentationPayloadJson) == 'relayReceived' &&
+      (receipt.allowsForward ?? false);
+}
+
 /// A Post in the For You stream: lighter than a Request card — one
 /// row for the latest directed event or the replies to the viewer’s Post.
 class PostAttentionRow extends StatelessWidget {

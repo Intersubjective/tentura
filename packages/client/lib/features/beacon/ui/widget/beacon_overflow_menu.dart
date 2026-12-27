@@ -40,6 +40,7 @@ class BeaconOverflowMenu extends StatelessWidget {
     this.onWatch,
     this.onStopWatching,
     this.onCantHelp,
+    this.onRemoveWithNote,
     this.cantHelpActionLabel,
     this.onMoveToInbox,
     this.onDelete,
@@ -77,6 +78,9 @@ class BeaconOverflowMenu extends StatelessWidget {
   final VoidCallback? onWatch;
   final VoidCallback? onStopWatching;
   final Future<void> Function()? onCantHelp;
+
+  /// Takes the Request out of the viewer's Activity with a private note.
+  final Future<void> Function()? onRemoveWithNote;
 
   /// Overrides the «Can't help» label (#725: «Can't make it» for a viewer
   /// who answered an author invitation).
@@ -264,6 +268,13 @@ class BeaconOverflowMenu extends StatelessWidget {
         cantHelpActionLabel ?? l10n.actionCantHelp,
       );
     }
+    if (onRemoveWithNote != null) {
+      add(
+        'remove_with_note',
+        Icons.edit_note_outlined,
+        l10n.forwardRemoveWithNote,
+      );
+    }
     if (onMoveToInbox != null) {
       add(
         'move_inbox',
@@ -335,6 +346,8 @@ class BeaconOverflowMenu extends StatelessWidget {
           onStopWatching?.call();
         case 'cant_help':
           unawaited(_deferPopupAction(context, onCantHelp));
+        case 'remove_with_note':
+          unawaited(_deferPopupAction(context, onRemoveWithNote));
         case 'move_inbox':
           onMoveToInbox?.call();
         case 'delete':

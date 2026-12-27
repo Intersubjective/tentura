@@ -86,9 +86,13 @@ void main() {
   });
 
   test(
-    'cubit dismiss keeps note private; reject uses the communicated path',
+    'reject sends its message and leaves the private note alone',
     () async {
-      repo.fetchResult = [_item(status: InboxItemStatus.watching)];
+      repo.fetchResult = [
+        _item(
+          status: InboxItemStatus.watching,
+        ).copyWith(privateNote: 'My private note'),
+      ];
       final cubit = InboxCubit(
         userId: 'u1',
         inboxCase: case_,
@@ -97,14 +101,9 @@ void main() {
       addTearDown(cubit.close);
       await cubit.stream.firstWhere((state) => state.isSuccess);
       final id = cubit.state.items.single.beaconId;
-      await cubit.dismiss(id, note: 'My private note');
-      expect(repo.lastDismiss, (beaconId: id, privateNote: 'My private note'));
-      expect(repo.lastSetStatus, isNull);
-      expect(cubit.state.items.single.privateNote, 'My private note');
-      expect(cubit.state.items.single.rejectionMessage, isEmpty);
-      expect(cubit.state.items.single.status, InboxItemStatus.rejected);
       await cubit.reject(id, message: 'Cannot help today');
       expect(repo.lastSetStatus?.rejectionMessage, 'Cannot help today');
+      expect(cubit.state.items.single.status, InboxItemStatus.rejected);
       expect(cubit.state.items.single.privateNote, 'My private note');
     },
   );
@@ -154,15 +153,6 @@ void main() {
       expect(repo.lastSetStatus, isNull);
     });
   });
-
-  test(
-    'dismiss stores a private note without sending a rejection message',
-    () async {
-      await case_.dismiss(beaconId: 'b1', privateNote: 'Only for me');
-      expect(repo.lastDismiss, (beaconId: 'b1', privateNote: 'Only for me'));
-      expect(repo.lastSetStatus, isNull);
-    },
-  );
 
   group('InboxCase.dismissTombstone', () {
     test('delegates beaconId and dismissedAt', () async {
@@ -828,7 +818,6 @@ class _ControllableBlockRepository implements BlockRepository {
 }
 
 class FakeInboxRepository implements InboxRepository {
-  ({String beaconId, String privateNote})? lastDismiss;
   final _localMutationsController = StreamController<void>.broadcast();
 
   List<InboxItem> fetchResult = const [];
@@ -900,14 +889,6 @@ class FakeInboxRepository implements InboxRepository {
   }
 
   @override
-  Future<void> dismiss({
-    required String beaconId,
-    String privateNote = '',
-  }) async {
-    lastDismiss = (beaconId: beaconId, privateNote: privateNote);
-  }
-
-  @override
   Future<bool> cantHelp({
     required String beaconId,
     String message = '',
@@ -921,7 +902,10 @@ class FakeInboxRepository implements InboxRepository {
   }
 
   @override
-  Future<ForwardRemoval> removeForward({required String beaconId}) {
+  Future<ForwardRemoval> removeForward({
+    required String beaconId,
+    String? privateNote,
+  }) {
     throw UnimplementedError();
   }
 

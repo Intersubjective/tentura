@@ -210,12 +210,15 @@ final class InboxCase {
   Future<bool> cantHelp({required String beaconId, String message = ''}) =>
       _repository.cantHelp(beaconId: beaconId, message: message);
 
-  Future<void> dismiss({required String beaconId, String privateNote = ''}) =>
-      _repository.dismiss(beaconId: beaconId, privateNote: privateNote);
-
-  /// Takes a forwarded item out of the viewer's Activity.
-  Future<ForwardRemoval> removeForward({required String beaconId}) =>
-      _repository.removeForward(beaconId: beaconId);
+  /// Takes a forwarded item out of the viewer's Activity. [privateNote], when
+  /// given, replaces the viewer's note on it.
+  Future<ForwardRemoval> removeForward({
+    required String beaconId,
+    String? privateNote,
+  }) => _repository.removeForward(
+    beaconId: beaconId,
+    privateNote: privateNote,
+  );
 
   /// «Not for me» about an item ([beaconId]) or about the removal the viewer
   /// has just made ([decisionId]); exactly one of them.

@@ -29,8 +29,11 @@ import '../../support/attention_case_factory.dart';
 import '../../support/noop_attention_actor_profiles.dart';
 import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
+import '../../support/statement_app_harness.dart' show accountA;
 import '../../support/test_realtime_sync.dart';
 import '../block/support/controllable_block_case.dart';
+import '../inbox/activity_forward_removal_support.dart';
+import '../inbox/activity_quiet_group_support.dart';
 import 'support/noop_invite_setup_port.dart';
 
 const _history = AttentionFeedDestinationId.history;
@@ -566,6 +569,41 @@ void main() {
       },
     );
   }
+
+  late ForwardedItem quietItem;
+  quietGroupTest(
+    'the Activity tab has no dot while only the Quiet group has items, and '
+    'gets one from a usual forward',
+    items: () => [quietItem = quietRequest(1), quietPost(2)],
+    body: (viewer, group) async {
+      final dot = find.descendant(
+        of: find.byType(InboxNavbarItem),
+        matching: find.byType(Badge),
+      );
+      group.expectHeader('Quiet: Alex · 2');
+      expect(find.byType(InboxNavbarItem), findsOneWidget);
+      expect(dot, findsNothing, reason: 'while the group is closed');
+
+      await group.toggle();
+      expect(group.items, contains(quietItem.id));
+      expect(dot, findsNothing, reason: 'while the group is open');
+
+      final usual = usualRequest();
+      viewer.server
+        ..items.insert(0, usual)
+        ..hint(RealtimeEntityKind.inboxItem, usual.id)
+        ..hint(RealtimeEntityKind.notification, accountA.id);
+      // The dot waits for the refreshed inbox and its markers.
+      for (var round = 0; round < 6 && dot.evaluate().isEmpty; round++) {
+        await viewer.app.settle();
+        await viewer.tester.pump(const Duration(seconds: 1));
+      }
+
+      expect(group.normalItems, [usual.id]);
+      expect(dot, findsOneWidget);
+      group.expectHeader('Quiet: Alex · 2');
+    },
+  );
 }
 
 Future<void> _expectSearchResult(_Harness h, String destination) async {

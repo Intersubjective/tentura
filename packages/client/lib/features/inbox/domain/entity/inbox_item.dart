@@ -43,9 +43,8 @@ abstract class InboxItem with _$InboxItem {
   /// **Every** answered outcome, not only the two before-response terminals:
   /// m0183 made the whole set dismissible server-side, and a tombstone is by
   /// definition already answered — nobody is waiting on it, so putting the
-  /// memory away is a private act. [needsMe] is the one exclusion: an
-  /// unanswered forward is a pinned decision, and E17 gives it named outcome
-  /// buttons instead of the quiet gesture.
+  /// memory away is a private act. [needsMe] is the one exclusion: the × of
+  /// an unanswered forward removes the forward itself.
   bool get isDismissibleOutcome =>
       status != InboxItemStatus.needsMe && tombstoneDismissedAt == null;
 }

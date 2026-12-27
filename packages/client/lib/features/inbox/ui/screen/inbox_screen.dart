@@ -20,6 +20,7 @@ import 'package:tentura/features/updates/ui/bloc/updates_feed_cubit.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/widget/show_anchored_popup_menu.dart';
 import '../bloc/activity_offers_cubit.dart';
+import '../bloc/activity_quiet_cubit.dart';
 import '../bloc/inbox_cubit.dart';
 import '../widget/activity_stream_view.dart';
 
@@ -58,8 +59,20 @@ class InboxScreen extends StatefulWidget implements AutoRouteWrapper {
     providers: [
       BlocProvider(create: (_) => StatementActivityCubit()),
       BlocProvider(create: (_) => FeedbackPromptCubit()),
+      BlocProvider(
+        create: (context) => ActivityQuietCubit(
+          userId: context.read<ProfileCubit>().state.profile.id,
+        ),
+      ),
     ],
-    child: this,
+    // The group of quiet forwards is closed whenever Activity is opened.
+    child: BlocListener<HomeAttentionCubit, HomeAttentionState>(
+      listenWhen: (prev, curr) =>
+          prev.activeHomeTab == HomeTab.inbox &&
+          curr.activeHomeTab != HomeTab.inbox,
+      listener: (context, _) => context.read<ActivityQuietCubit>().collapse(),
+      child: this,
+    ),
   );
 
   @override
@@ -293,6 +306,7 @@ Widget _inboxActivityFeedBody(
       // Only the route provides them.
       statements: context.read<StatementActivityCubit?>(),
       feedback: context.read<FeedbackPromptCubit?>(),
+      quiet: context.read<ActivityQuietCubit?>(),
     ),
   );
 }

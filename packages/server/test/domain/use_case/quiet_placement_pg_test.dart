@@ -201,6 +201,24 @@ Future<void> main() async {
         expect((await placement.activity(quietHelper)).dot, isTrue);
       });
 
+      test(
+        'forwarded after «Show as usual» by the person who was quiet is a '
+        'normal item, and the one that came quietly stays in Quiet',
+        () async {
+          final earlier = await forwards.item(kind: kind);
+          final later = await forwards.item(kind: kind);
+          await deliver(earlier, quiet: true);
+
+          await app.quiet.showAsUsual(quietViewer, quietSender);
+          await deliver(later, quiet: false);
+
+          await placement.expectNormal(later, kind: kind);
+          await placement.expectQuiet(earlier, kind: kind);
+          expect((await placement.page()).total, 1);
+          expect((await placement.activity()).dot, isTrue);
+        },
+      );
+
       test('forwarded again by the same person adds no item, receipt or '
           'count', () async {
         for (final quiet in [true, false]) {

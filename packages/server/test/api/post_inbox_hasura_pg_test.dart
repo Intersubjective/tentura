@@ -58,6 +58,9 @@ Future<void> main() async {
     late AuthCase authCase;
     late IsolatedHasuraSession hasura;
 
+    /// The V2 operations over the same database: dismissals go through them.
+    late ForwardRemovalHarness app;
+
     setUpAll(() async {
       session = await setUpDisposablePgWriter(target: target);
       writer = session.writer;
@@ -91,6 +94,7 @@ VALUES ('$_request', '$_author', 'Request', '', 0, now())
         jwtPublicPem: jwtKeys.publicKey,
       );
       await hasura.applyRepoMetadata();
+      app = await ForwardRemovalHarness.start(target, session: session);
     });
 
     setUp(() async {
@@ -105,6 +109,7 @@ VALUES
 
     tearDownAll(() async {
       try {
+        await app.stop();
         await hasura.stop();
       } finally {
         await tearDownDisposablePgWriter(session: session);
@@ -153,6 +158,66 @@ mutation {
       expect(await storedStatus(_request), _inboxRejected);
     });
 
+    test('the owner reads the private note but writes it only with a removal; '
+        'the status and the put-away date stay writable', () async {
+      final token = authCase.issueAccessToken(_member).rawToken;
+      const own = '{user_id: {_eq: "$_member"}, beacon_id: {_eq: "$_request"}}';
+      await writer.execute(
+        "UPDATE public.inbox_item SET private_note = 'Ask me in spring' "
+        "WHERE beacon_id = '$_request'",
+      );
+      Future<Map<String, dynamic>> update(String set) => _graphql(
+        hasura,
+        token,
+        'mutation { update_inbox_item(where: $own, _set: $set) '
+        '{ affected_rows } }',
+      );
+      Future<Object?> stored() async {
+        final read = await _graphql(
+          hasura,
+          token,
+          'query { inbox_item(where: $own) '
+          '{ status private_note tombstone_dismissed_at } }',
+        );
+        expect(read['errors'], isNull);
+        return ((read['data'] as Map)['inbox_item'] as List).single;
+      }
+
+      final before = await stored();
+      expect((before! as Map)['private_note'], 'Ask me in spring');
+
+      for (final refused in [
+        '{private_note: "Rewritten"}',
+        '{status: $_inboxRejected, private_note: "Rewritten"}',
+      ]) {
+        final answer = await update(refused);
+        expect(answer['data'], isNull, reason: refused);
+        expect(
+          '${(answer['errors'] as List).first}',
+          contains('private_note'),
+          reason: refused,
+        );
+        expect(await stored(), before, reason: refused);
+      }
+
+      final status = await update('{status: $_inboxRejected}');
+      expect(status['errors'], isNull);
+      expect((status['data'] as Map)['update_inbox_item'], {
+        'affected_rows': 1,
+      });
+      final putAway = await update(
+        '{tombstone_dismissed_at: "2026-12-20T10:00:00Z"}',
+      );
+      expect(putAway['errors'], isNull);
+      expect((putAway['data'] as Map)['update_inbox_item'], {
+        'affected_rows': 1,
+      });
+      final after = (await stored())! as Map;
+      expect(after['status'], _inboxRejected);
+      expect(after['tombstone_dismissed_at'], isNotNull);
+      expect(after['private_note'], 'Ask me in spring');
+    });
+
     test(
       'dismiss note is owner-only; cannot-help note reaches the sender',
       () async {
@@ -168,21 +233,12 @@ VALUES ('$_request', '$_author', '$_member')
 """);
         final memberToken = authCase.issueAccessToken(_member).rawToken;
         final senderToken = authCase.issueAccessToken(_author).rawToken;
-        final dismissed = await _graphql(
-          hasura,
-          memberToken,
-          File(
-            '../client/lib/features/inbox/data/gql/inbox_dismiss.graphql',
-          ).readAsStringSync(),
-          variables: {
-            'beaconId': _request,
-            'privateNote': 'My private dismiss note',
-          },
+        final dismissed = await app.remove(
+          as: _member,
+          beacon: _request,
+          note: 'My private dismiss note',
         );
-        expect(dismissed['errors'], isNull);
-        expect((dismissed['data'] as Map)['update_inbox_item'], {
-          'affected_rows': 1,
-        });
+        expect(dismissed.applied, isTrue, reason: '$dismissed');
 
         const noteQuery =
             '''
@@ -213,10 +269,8 @@ mutation {
     _set: {private_note: "forged"}) { affected_rows }
 }
 ''');
-        expect(forged['errors'], isNull);
-        expect((forged['data'] as Map)['update_inbox_item'], {
-          'affected_rows': 0,
-        });
+        expect(forged['data'], isNull);
+        expect(forged['errors'], isNotEmpty);
 
         // This is the existing Can't help path. It must still communicate a note.
         final rejected = await _graphql(
@@ -320,6 +374,16 @@ VALUES ('$edgeId', '$_request', '$sender', '$_member')
         return response['data'] as Map<String, dynamic>;
       }
 
+      /// The recipient takes the Request out of their Activity.
+      Future<void> dismiss({String? note}) async {
+        final answer = await app.remove(
+          as: _member,
+          beacon: _request,
+          note: note,
+        );
+        expect(answer.applied, isTrue, reason: '$answer');
+      }
+
       Future<Map<String, dynamic>> readForwards(String user) => _graphql(
         hasura,
         tokenOf(user),
@@ -338,11 +402,8 @@ query {
       for (final note in ['', 'Too far away']) {
         test('dismissing ${note.isEmpty ? 'without' : 'with'} a note records '
             'the contact as removed', () async {
-          final data = await runDocument('inbox_dismiss.graphql', {
-            'privateNote': note,
-          });
+          await dismiss(note: note.isEmpty ? null : note);
 
-          expect(data['update_inbox_item'], {'affected_rows': 1});
           final contact = await readContact(writer, edgeId);
           expect(contact.outcome, outcomeRemoved);
           expect(contact.resolvedAt, isNotNull);
@@ -368,9 +429,7 @@ query {
         'the sender gets the same answer for a removed Request and for one '
         'that is not for its recipient; the recipient keeps their own row',
         () async {
-          await runDocument('inbox_dismiss.graphql', {
-            'privateNote': 'Too far away',
-          });
+          await dismiss(note: 'Too far away');
           expect((await readContact(writer, edgeId)).outcome, outcomeRemoved);
           final removed = await readForwards(sender);
           expect(removed['errors'], isNull);
@@ -403,15 +462,12 @@ query {
 
       test('dismissing again keeps the stricter reason and stores the new '
           'note', () async {
-        await runDocument('inbox_dismiss.graphql', {'privateNote': ''});
+        await dismiss();
         await seedContactOutcome(writer, edgeId, outcomeNotForMe);
         final contact = await readContact(writer, edgeId);
 
-        final data = await runDocument('inbox_dismiss.graphql', {
-          'privateNote': 'Too far away',
-        });
+        await dismiss(note: 'Too far away');
 
-        expect(data['update_inbox_item'], {'affected_rows': 1});
         expect(await readContact(writer, edgeId), contact);
         final own = await readForwards(_member);
         expect(((own['data'] as Map)['inbox_item'] as List).single, {
@@ -427,13 +483,6 @@ query {
       });
 
       group('through the removal operations', () {
-        late ForwardRemovalHarness app;
-
-        setUpAll(() async {
-          app = await ForwardRemovalHarness.start(target, session: session);
-        });
-        tearDownAll(() => app.stop());
-
         /// Everything the API serves [user] about anything, by table.
         Future<Map<String, Set<String>>> served(String user) async {
           final schema = await _graphql(hasura, tokenOf(user), '''
@@ -557,7 +606,7 @@ ORDER BY 1, 2
       });
 
       test('nobody can read or filter by how a contact was resolved', () async {
-        await runDocument('inbox_dismiss.graphql', {'privateNote': ''});
+        await dismiss();
         expect((await readContact(writer, edgeId)).outcome, outcomeRemoved);
         final columns = [
           for (final row in await writer.execute(
@@ -801,7 +850,7 @@ mutation { insert_beacon_forward_edge(objects: [{$column: true}])
 mutation {
   update_inbox_item(
     where: {user_id: {_eq: "$_member"}, beacon_id: {_eq: "$_request"}},
-    _set: {status: $_inboxRejected, private_note: "forged"}
+    _set: {status: $_inboxRejected}
   ) { affected_rows }
 }
 ''');
@@ -814,7 +863,7 @@ mutation {
         expect(untouched.outcome, isNull);
         expect(untouched.resolvedAt, isNull);
 
-        await runDocument('inbox_dismiss.graphql', {'privateNote': ''});
+        await dismiss();
         expect((await readContact(writer, edgeId)).outcome, outcomeRemoved);
       });
     });

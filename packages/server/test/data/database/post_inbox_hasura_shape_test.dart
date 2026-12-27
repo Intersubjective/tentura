@@ -155,13 +155,12 @@ void main() {
         expect(_scopedToViewer(permission['filter']), isTrue);
       });
 
-      test('allows inbox decisions, private notes, and tombstone dismissal', () {
+      test('allows inbox decisions and tombstone dismissal, not private notes', () {
         expect(
           permission['columns'],
           unorderedEquals([
             'status',
             'rejection_message',
-            'private_note',
             'tombstone_dismissed_at',
           ]),
         );

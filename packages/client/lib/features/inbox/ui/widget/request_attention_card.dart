@@ -39,8 +39,8 @@ import 'request_attention_indicators.dart';
 
 /// Which shape of the one card this is (spec §9 state matrix).
 enum RequestAttentionCardVariant {
-  /// An unanswered forward: the action row is the whole point, and there is
-  /// deliberately **no** × (E17).
+  /// An unanswered forward: the action row is the whole point. Its × removes
+  /// the forward privately; it does not answer it.
   pinned,
 
   /// Already answered: events under the header, no action row, and the
@@ -75,6 +75,8 @@ class RequestAttentionCard extends StatelessWidget {
     this.onFollow,
     this.onCantHelp,
     this.cantHelpLabel,
+    this.onRemove,
+    this.onRemoveWithNote,
     this.onForwardsGraph,
     this.onComplaint,
     this.viewerUserId,
@@ -156,12 +158,18 @@ class RequestAttentionCard extends StatelessWidget {
 
   /// «Не могу помочь». Lives in the overflow menu and opens the rejection
   /// dialog: declining is a social act, and must never wear the quiet private
-  /// gesture (E17).
+  /// gesture, which is [onRemove].
   final Future<void> Function()? onCantHelp;
 
   /// #725: the menu words for [onCantHelp] when they are not «Can't help»
   /// (an invited viewer's «Can't make it»).
   final String? cantHelpLabel;
+
+  /// The × of a pinned forward: takes it out of Activity and tells nobody.
+  final VoidCallback? onRemove;
+
+  /// The same from the overflow menu, with a note only the viewer sees.
+  final Future<void> Function()? onRemoveWithNote;
 
   final VoidCallback? onForwardsGraph;
   final VoidCallback? onComplaint;
@@ -402,6 +410,11 @@ class RequestAttentionCard extends StatelessWidget {
                     ),
             ),
             _overflowMenu(),
+            if (onRemove case final onRemove?)
+              TenturaDismissButton(
+                label: l10n.inboxDismissTooltip,
+                onPressed: onRemove,
+              ),
           ],
         ),
         if (note != null)
@@ -493,6 +506,7 @@ class RequestAttentionCard extends StatelessWidget {
     beacon: beacon,
     onCantHelp: onCantHelp,
     cantHelpActionLabel: cantHelpLabel,
+    onRemoveWithNote: onRemoveWithNote,
     onForwardsGraph: onForwardsGraph,
     onActivityLog: onOpenTimeline,
     onComplaint: onComplaint,

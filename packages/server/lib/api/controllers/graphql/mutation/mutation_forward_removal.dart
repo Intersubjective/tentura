@@ -15,6 +15,7 @@ final class MutationForwardRemoval extends GqlNodeBase {
 
   final _beaconId = InputFieldString(fieldName: 'beaconId');
   final _decisionId = InputFieldString(fieldName: 'decisionId');
+  final _privateNote = InputFieldString(fieldName: 'privateNote');
 
   List<GraphQLObjectField<dynamic, dynamic>> get all => [
     remove,
@@ -23,14 +24,17 @@ final class MutationForwardRemoval extends GqlNodeBase {
     returnToInbox,
   ];
 
+  /// `privateNote` replaces the viewer's note on the item; without it the note
+  /// stays as it is.
   GraphQLObjectField<dynamic, dynamic> get remove => GraphQLObjectField(
     'forwardRemove',
     gqlTypeForwardRemoval.nonNullable(),
-    arguments: [_beaconId.field],
+    arguments: [_beaconId.field, _privateNote.fieldNullable],
     resolve: (_, args) => _removals
         .remove(
           userId: getCredentials(args).sub,
           beaconId: _beaconId.fromArgsNonNullable(args),
+          privateNote: _privateNote.fromArgs(args),
         )
         .then(_removalToGqlMap),
   );

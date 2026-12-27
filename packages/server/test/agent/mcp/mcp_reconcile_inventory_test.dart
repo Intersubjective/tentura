@@ -29,7 +29,6 @@ const _surfaces = {
   'gql.AttentionUndo': undo,
   'gql.BeaconUpdateSeenBy': updateReaders,
   'gql.DismissOfferAccepted': dismissAccepted,
-  'gql.InboxDismiss': setStatus,
   'gql.InboxItemStatusForBeacon': inbox,
   'gql.InboxSetStatus': setStatus,
   'gql.InboxTombstoneDismiss': tombstone,

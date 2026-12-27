@@ -46,7 +46,7 @@ Future<String?> showInviteDeclineDialog(BuildContext context) {
   );
 }
 
-/// Inbox card dismiss (X) — same reject action, inbox-oriented copy.
+/// Removal from Activity with an optional note only the viewer sees.
 Future<String?> showInboxDismissDialog(BuildContext context) {
   final l10n = L10n.of(context)!;
   return _showInboxNoteDialog(
