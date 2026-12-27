@@ -42,16 +42,28 @@ class TenturaChatBackgroundScope extends InheritedWidget {
 
 /// Colour and pattern behind chat bubbles; fills the space [child] is given.
 class TenturaChatBackground extends StatelessWidget {
-  const TenturaChatBackground({required this.child, this.style, super.key});
+  const TenturaChatBackground({required this.child, this.style, super.key})
+    : sample = false;
+
+  /// A picker's thumbnail of [style]'s pattern: smaller figures in a clear
+  /// ink, since the real one is meant to be overlooked.
+  const TenturaChatBackground.sample({
+    required TenturaChatBackgroundStyle this.style,
+    required this.child,
+    super.key,
+  }) : sample = true;
 
   final Widget child;
 
-  /// Shows this style instead of the chosen one (option tiles).
+  /// Shows this style instead of the chosen one (preview, option tiles).
   final TenturaChatBackgroundStyle? style;
+
+  final bool sample;
 
   @override
   Widget build(BuildContext context) {
     final (:tint, :pattern) = style ?? TenturaChatBackgroundScope.of(context);
+    final colors = context.palette.chatTints[tint]!;
     return Stack(
       fit: StackFit.passthrough,
       children: [
@@ -60,7 +72,9 @@ class TenturaChatBackground extends StatelessWidget {
           child: RepaintBoundary(
             child: CustomPaint(
               painter: _ChatBackgroundPainter(
-                colors: context.palette.chatTints[tint]!,
+                base: colors.base,
+                ink: sample ? context.palette.textMuted : colors.pattern,
+                tileSize: sample ? _sampleTileSize : _tileSize,
                 pattern: pattern,
                 pixelRatio: MediaQuery.devicePixelRatioOf(context),
               ),
@@ -75,22 +89,26 @@ class TenturaChatBackground extends StatelessWidget {
 
 class _ChatBackgroundPainter extends CustomPainter {
   const _ChatBackgroundPainter({
-    required this.colors,
+    required this.base,
+    required this.ink,
+    required this.tileSize,
     required this.pattern,
     required this.pixelRatio,
   });
 
-  final TenturaChatTintColors colors;
+  final Color base;
+  final Color ink;
+  final double tileSize;
   final TenturaChatPattern pattern;
   final double pixelRatio;
 
   @override
   void paint(Canvas canvas, Size size) {
     final area = Offset.zero & size;
-    canvas.drawRect(area, Paint()..color = colors.base);
+    canvas.drawRect(area, Paint()..color = base);
     if (pattern == TenturaChatPattern.none) return;
     final tile = _patternTile(pattern, pixelRatio);
-    final scale = _tileSize / tile.width;
+    final scale = tileSize / tile.width;
     canvas.drawRect(
       area,
       Paint()
@@ -101,18 +119,21 @@ class _ChatBackgroundPainter extends CustomPainter {
           Matrix4.diagonal3Values(scale, scale, 1).storage,
           filterQuality: FilterQuality.low,
         )
-        ..colorFilter = ColorFilter.mode(colors.pattern, BlendMode.srcIn),
+        ..colorFilter = ColorFilter.mode(ink, BlendMode.srcIn),
     );
   }
 
   @override
   bool shouldRepaint(_ChatBackgroundPainter oldDelegate) =>
-      oldDelegate.colors != colors ||
+      oldDelegate.base != base ||
+      oldDelegate.ink != ink ||
+      oldDelegate.tileSize != tileSize ||
       oldDelegate.pattern != pattern ||
       oldDelegate.pixelRatio != pixelRatio;
 }
 
 const _tileSize = 168.0;
+const _sampleTileSize = _tileSize * 2 / 3;
 const _strokeWidth = 1.6;
 
 /// One image per pattern and screen density: a frame draws a single textured

@@ -59,12 +59,12 @@ class ChatBackgroundScreen extends StatelessWidget {
                               for (final tint in TenturaChatTint.values)
                                 _Option(
                                   label: chatTintLabel(l10n, tint),
-                                  style: (
-                                    tint: tint,
-                                    pattern: TenturaChatPattern.none,
-                                  ),
                                   selected: tint == style.tint,
                                   onTap: () => cubit.setChatTint(tint),
+                                  child: ColoredBox(
+                                    color:
+                                        context.palette.chatTints[tint]!.swatch,
+                                  ),
                                 ),
                             ],
                           ),
@@ -79,9 +79,12 @@ class ChatBackgroundScreen extends StatelessWidget {
                               for (final pattern in TenturaChatPattern.values)
                                 _Option(
                                   label: chatPatternLabel(l10n, pattern),
-                                  style: (tint: style.tint, pattern: pattern),
                                   selected: pattern == style.pattern,
                                   onTap: () => cubit.setChatPattern(pattern),
+                                  child: TenturaChatBackground.sample(
+                                    style: (tint: style.tint, pattern: pattern),
+                                    child: const SizedBox.expand(),
+                                  ),
                                 ),
                             ],
                           ),
@@ -158,19 +161,19 @@ class _Preview extends StatelessWidget {
   }
 }
 
-/// A sample of the background itself.
+/// A colour or a pattern; the choice is marked in a corner, clear of [child].
 class _Option extends StatelessWidget {
   const _Option({
     required this.label,
-    required this.style,
     required this.selected,
     required this.onTap,
+    required this.child,
   });
 
   final String label;
-  final TenturaChatBackgroundStyle style;
   final bool selected;
   final VoidCallback onTap;
+  final Widget child;
 
   @override
   Widget build(BuildContext context) {
@@ -196,17 +199,29 @@ class _Option extends StatelessWidget {
           ),
           child: ClipRRect(
             borderRadius: radius,
-            child: TenturaChatBackground(
-              style: style,
-              child: Center(
-                child: selected
-                    ? Icon(
-                        Icons.check,
-                        size: tt.iconSize,
-                        color: scheme.primary,
-                      )
-                    : null,
-              ),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                child,
+                if (selected)
+                  Align(
+                    alignment: AlignmentDirectional.bottomEnd,
+                    child: Padding(
+                      padding: EdgeInsets.all(tt.tightGap),
+                      child: DecoratedBox(
+                        decoration: ShapeDecoration(
+                          color: scheme.primary,
+                          shape: const CircleBorder(),
+                        ),
+                        child: Icon(
+                          Icons.check,
+                          size: tt.avatarTinySize,
+                          color: scheme.onPrimary,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
         ),

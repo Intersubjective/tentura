@@ -38,7 +38,7 @@ The photo stroke uses eight-digit ARGB.
 | `brand` / `onBrand` | `#006493` / `#FFFFFF` | `#8DCDFF` / `#00344F` | Primary actions, links and focus (Material primary) |
 | `brandContainer` / `onBrandContainer` | `#C9E6FF` / `#001E30` | `#004B70` / `#C9E6FF` | Primary container and outgoing chat bubble |
 | `selection` / `onSelection` | `#D2E5F5` / `#0C1D29` | `#304B5D` / `#D3E5F6` | Selection, tonal buttons and navigation indicator (Material secondary container) |
-| `chatTints` | five pairs, `TenturaChatTint` (neutral `#DFE3E7` / `#CED4DA` by default) | neutral `#131A21` / `#1E2831` | Area behind chat bubbles: base and pattern stroke. The reader picks one in Settings > Chat background; read it only through `TenturaChatBackground` |
+| `chatTints` | five sets, `TenturaChatTint` (neutral `#DFE3E7` / `#CED4DA` by default) | neutral `#131A21` / `#1E2831` | Area behind chat bubbles: base and pattern stroke, plus a stronger `swatch` that names the tint in the picker only. The reader picks one in Settings > Chat background; read it only through `TenturaChatBackground` |
 | `attention` / `onAttention` | `#A8361C` / `#FFFFFF` | `#FFB4A0` / `#4D1609` | Decision action and ink (Material tertiary) |
 | `attentionContainer` / `onAttentionContainer` | `#FFDBD1` / `#3A0B01` | `#5A2A20` / `#FFDBD1` | Decision card and its content ink |
 | `attentionInset` / `attentionInsetBorder` | `#FFF1EC` / transparent | `#3D1D17` / `#7E3F31` | Recessed preview in a decision card and its optional border |

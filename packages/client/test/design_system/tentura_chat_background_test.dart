@@ -69,6 +69,31 @@ void main() {
     }
   }
 
+  for (final palette in [TenturaColorPalette.light, TenturaColorPalette.dark]) {
+    test('${palette.brightness.name} colour swatches are told apart', () {
+      final swatches = [
+        for (final tint in TenturaChatTint.values)
+          palette.chatTints[tint]!.swatch,
+      ];
+      for (final (i, swatch) in swatches.indexed) {
+        expect(
+          _contrast(swatch, palette.bg),
+          greaterThan(palette.brightness == Brightness.dark ? 3 : 1.3),
+          reason: TenturaChatTint.values[i].name,
+        );
+        for (final other in swatches.skip(i + 1)) {
+          expect(_distance(swatch, other), greaterThan(0.12));
+        }
+      }
+    });
+
+    test('a ${palette.brightness.name} pattern sample is easy to see', () {
+      for (final colors in palette.chatTints.values) {
+        expect(_contrast(palette.textMuted, colors.base), greaterThan(4.5));
+      }
+    });
+  }
+
   Future<RenderObject> pump(
     WidgetTester tester, {
     TenturaChatBackgroundStyle? chosen,
@@ -146,4 +171,54 @@ void main() {
       }
     });
   }
+
+  testWidgets('a pattern sample is drawn in a stronger ink', (tester) async {
+    const style = (
+      tint: TenturaChatTint.neutral,
+      pattern: TenturaChatPattern.dots,
+    );
+    Future<Paint> ink(Widget background) async {
+      await tester.pumpWidget(
+        MaterialApp(theme: TenturaTheme.light(), home: background),
+      );
+      final paints = <Paint>[];
+      expect(
+        tester.renderObject(
+          find.descendant(
+            of: find.byType(TenturaChatBackground),
+            matching: find.byType(CustomPaint),
+          ),
+        ),
+        _collectRects(paints),
+      );
+      return paints.last;
+    }
+
+    const child = SizedBox.expand();
+    final real = await ink(
+      const TenturaChatBackground(style: style, child: child),
+    );
+    final sample = await ink(
+      const TenturaChatBackground.sample(style: style, child: child),
+    );
+    const palette = TenturaColorPalette.light;
+    expect(
+      real.colorFilter,
+      ColorFilter.mode(
+        palette.chatTints[TenturaChatTint.neutral]!.pattern,
+        BlendMode.srcIn,
+      ),
+    );
+    expect(
+      sample.colorFilter,
+      ColorFilter.mode(palette.textMuted, BlendMode.srcIn),
+    );
+  });
 }
+
+/// Collects the paint of every rectangle drawn.
+PaintPattern _collectRects(List<Paint> into) =>
+    paints..everything((method, arguments) {
+      if (method == #drawRect) into.add(arguments[1] as Paint);
+      return true;
+    });

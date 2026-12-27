@@ -94,6 +94,17 @@ void main() {
     expect(selected(tester, l10n.chatBackgroundTintSand), isTrue);
     expect(selected(tester, l10n.chatBackgroundTintNeutral), isFalse);
     expect(selected(tester, l10n.chatBackgroundPatternWaves), isTrue);
+    // The mark sits in a corner, off the middle of the picture.
+    final mark = find.descendant(
+      of: option(l10n.chatBackgroundPatternWaves),
+      matching: find.byIcon(Icons.check),
+    );
+    expect(
+      tester
+          .getRect(mark)
+          .contains(tester.getCenter(option(l10n.chatBackgroundPatternWaves))),
+      isFalse,
+    );
     // The preview shows the choice behind real bubbles, and nothing moved.
     expect(
       find.ancestor(
