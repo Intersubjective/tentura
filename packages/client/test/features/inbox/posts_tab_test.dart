@@ -24,7 +24,10 @@ import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
 import '../../support/phone_surface.dart';
 import '../../support/post_feed_finders.dart';
 import '../../support/posts_case_test_support.dart';
+import '../../support/statement_app_harness.dart';
 import '../../support/test_realtime_sync.dart';
+import 'activity_forward_removal_support.dart';
+import 'activity_quiet_group_support.dart';
 import 'post_feed_card_test_support.dart';
 import 'posts_russian_copy.dart';
 import 'posts_tab_wire_test_support.dart';
@@ -1263,6 +1266,46 @@ void main() {
         await tester.pumpAndSettle();
         expect(rowOf('Pa'), findsOneWidget);
         expect(find.byType(TenturaEmptyState), findsNothing);
+      },
+    );
+  });
+
+  group('A quietly forwarded Post', () {
+    late ForwardedItem post;
+    late ForwardedItem usual;
+
+    quietGroupTest(
+      'is an ordinary row of the Posts screen before and after it is grouped '
+      'in Activity, and nothing is grouped there',
+      items: () => [post = quietPost(1), usual = usualPost()],
+      body: (viewer, group) async {
+        void expectPosts(List<ForwardedItem> posts) {
+          group.expectNoGroup(reason: 'on the Posts screen');
+          final tops = [
+            for (final item in posts)
+              viewer.tester.getTopLeft(postFeedEntry(item.id)).dy,
+          ];
+          expect(tops, [...tops]..sort());
+          expect(postFeedEntries(), findsNWidgets(posts.length));
+        }
+
+        group.expectHeader('Quiet: Alex · 1');
+        await group.toggle();
+        expect(group.items, [post.id]);
+
+        await viewer.app.followLink('/home/conversations');
+        expectPosts([post, usual]);
+
+        await viewer.app.followLink(activityPath);
+        post.isQuiet = false;
+        viewer.server
+          ..hint(RealtimeEntityKind.inboxItem, post.id)
+          ..hint(RealtimeEntityKind.notification, accountA.id);
+        await viewer.app.settle();
+        group.expectNoGroup(reason: 'forwarded as usual now');
+
+        await viewer.app.followLink('/home/conversations');
+        expectPosts([post, usual]);
       },
     );
   });

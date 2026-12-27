@@ -13262,6 +13262,8 @@
   "@forwardLessFrom": {"description": "After a removal from Activity: makes the forwards of this one person quiet. Private", "placeholders": {"name": {"type": "String"}}},
   "forwardLessFromMessage": "Forwards from {name} are quiet now",
   "@forwardLessFromMessage": {"description": "After Less from; next to an Undo of that alone", "placeholders": {"name": {"type": "String"}}},
+  "activityQuietGroup": "Quiet: {names} · {count}",
+  "@activityQuietGroup": {"description": "Header of the collapsed group of quiet forwards at the end of Activity: who forwarded, then how many Requests and Posts", "placeholders": {"names": {"type": "String"}, "count": {"type": "int"}}},
   "forwardRemoveWithNote": "Remove with a private note",
   "@forwardRemoveWithNote": {"description": "Request card menu: removes the Request from Activity and keeps a note only the viewer sees"}
 }

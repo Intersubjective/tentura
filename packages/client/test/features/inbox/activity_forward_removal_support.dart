@@ -22,11 +22,15 @@ import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
 import 'package:tentura/features/inbox/ui/widget/post_attention_row.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../support/activity_quiet_forwards_client.dart';
+import '../../support/activity_quiet_forwards_contract.dart';
 import '../../support/forward_outcome_wire.dart';
 import '../../support/forward_removal_contract.dart';
+import '../../support/quiet_forwards_client.dart';
 import '../../support/quiet_forwards_contract.dart';
 import '../../support/statement_activity_wire.dart';
 import '../../support/statement_app_harness.dart';
+import 'posts_tab_wire_test_support.dart' show myPostsWireRow;
 
 const activityPath = '/home/inbox';
 const watchingPath = '/home/inbox/watching';
@@ -52,6 +56,7 @@ class ForwardedItem {
     this.isPost = false,
     this.isOwn = false,
     this.isOver = false,
+    this.isQuiet = false,
     this.status = statusWaiting,
     this.privateNote = '',
     this.preview = const [alexForwards],
@@ -71,6 +76,9 @@ class ForwardedItem {
 
   /// Whether it has ended: its forward can no longer be removed.
   final bool isOver;
+
+  /// Whether it reached the viewer by quiet forwards alone.
+  bool isQuiet;
   final String? inviteId;
   int status;
   String privateNote;
@@ -87,6 +95,10 @@ class ForwardedItem {
 
   /// Live events that are not the forward, newest first.
   List<LiveEvent> events;
+
+  /// Whether its quiet forward is still unanswered.
+  bool get waitsInQuiet =>
+      isQuiet && (isPost ? arrived : status == statusWaiting);
 
   int get wireKind => isPost ? QuietWire.post : QuietWire.request;
 }
@@ -105,9 +117,21 @@ const _arrival = (
 class ForwardsServer {
   ForwardsServer(this._app, this.items) {
     final peer = _app.peer;
+    final surroundings = activitySurroundings(
+      rows: _feed,
+      unread: (_) => _feed('').length,
+    );
     peer.surroundings.addAll({
-      ...activitySurroundings(rows: _feed, unread: (_) => _feed('').length),
+      ...surroundings,
       'activityOffers': _offers,
+      QuietPageWire.operation: _quietPage,
+      'activityAttention': _attentionOf,
+      'postSummary': (PeerRequest request) =>
+          _postSummary(_item('${request.variables['id']}')),
+      'myPosts': (PeerRequest _) => [
+        for (final item in items)
+          if (item.isPost) _postSummary(item),
+      ],
       'inbox_item': _inbox,
       'inbox_item_aggregate': (PeerRequest _) => {
         '__typename': 'inbox_item_aggregate',
@@ -117,9 +141,14 @@ class ForwardsServer {
         },
       },
       'InboxRoomContextBatch': const <Object?>[],
-      'attentionMarkers': {
+      'attentionMarkers': (PeerRequest _) => {
         '__typename': 'v2_AttentionMarkers',
-        'unreadBeaconIds': const <String>[],
+        'unreadBeaconIds': _unreadRequests,
+      },
+      'attentionSurfaceSummary': (PeerRequest request) => {
+        ...(surroundings['attentionSurfaceSummary']!
+            as Map<String, Object?> Function(String))(request.account),
+        'forYouDot': _feed('').isNotEmpty || _unreadRequests.isNotEmpty,
       },
       'myPendingAuthorInvites': (PeerRequest _) => [
         for (final item in items)
@@ -148,7 +177,16 @@ class ForwardsServer {
         'decisionRevision': 0,
       },
       'attentionClear': _write(_clear),
-      'update_inbox_item': _write((_) => _updated),
+      'update_inbox_item': (PeerRequest request) {
+        statusWrites.add(request.variables);
+        if (request.variables case {
+          'beaconId': final String id,
+          'status': final int status,
+        }) {
+          _hint(_item(id)..status = status);
+        }
+        return _write((_) => _updated)(request);
+      },
       'beaconCantHelp': _write((arguments) {
         _item('${arguments['id']}').status = statusDismissed;
         return true;
@@ -163,10 +201,10 @@ class ForwardsServer {
       RemovalWire.remove.operation: _write(_remove),
       RemovalWire.notForMe.operation: _write(_notForMe),
       RemovalWire.undo.operation: _write(_undo),
-      QuietWire.read.operation: {
+      QuietWire.read.operation: (PeerRequest _) => {
         '__typename': 'v2_QuietForwards',
         QuietWire.offers: const <Object?>[],
-        QuietWire.quiets: const <Object?>[],
+        QuietWire.quiets: quiets,
       },
       QuietWire.quietManually.operation: _write(
         (_) => {
@@ -177,9 +215,14 @@ class ForwardsServer {
       QuietWire.undoManual.operation: _write(
         (_) => {'__typename': 'v2_QuietForwards', QuietWire.applied: true},
       ),
-      QuietWire.showAsUsual.operation: _write(
-        (_) => {'__typename': 'v2_QuietForwards', QuietWire.applied: true},
-      ),
+      QuietWire.showAsUsual.operation: _write((arguments) {
+        final sender = '${arguments[QuietWire.showAsUsual.argument]}';
+        setQuiets([
+          for (final quiet in quiets)
+            if (quiet[QuietWire.senderId] != sender) quiet,
+        ], about: sender);
+        return {'__typename': 'v2_QuietForwards', QuietWire.applied: true};
+      }),
     });
   }
 
@@ -193,6 +236,20 @@ class ForwardsServer {
 
   /// Every write the app asked for, with the arguments that have a value.
   final writes = <({String operation, Map<String, Object?> arguments})>[];
+
+  /// The variables of every direct change of an inbox item's status.
+  final statusWrites = <Map<String, dynamic>>[];
+
+  /// The viewer's active quiets, as rows of [QuietPeer.quietRow].
+  List<Map<String, Object?>> quiets = const [];
+
+  /// The cursor of every page of the Quiet list the app asked for.
+  final quietCursors = <String?>[];
+
+  static const quietPageSize = 20;
+
+  static String quietCursorAfter(ForwardedItem item) =>
+      '2026-12-20T09:00:00.000000Z|${item.id}';
 
   /// While set, writes reach the server but are not answered.
   Completer<void>? gate;
@@ -231,11 +288,21 @@ class ForwardsServer {
     orElse: () => throw const PeerRejection(1002),
   );
 
-  Iterable<ForwardedItem> get _pinned =>
-      items.where((item) => !item.isPost && item.status == statusWaiting);
+  Iterable<ForwardedItem> get _pinned => items.where(
+    (item) => !item.isPost && !item.isQuiet && item.status == statusWaiting,
+  );
+
+  /// The Requests that light the Activity tab: a usual forward does, a quiet
+  /// one only through some other event.
+  List<String> get _unreadRequests => [
+    for (final item in items)
+      if (!item.isPost && (_pinned.contains(item) || item.events.isNotEmpty))
+        item.id,
+  ];
 
   static List<LiveEvent> _eventsOf(ForwardedItem item) => [
-    if (item.arrived) _arrival,
+    // A quiet forward is no event of its item.
+    if (item.arrived && !item.isQuiet) _arrival,
     ...item.events,
   ];
 
@@ -323,9 +390,8 @@ class ForwardsServer {
   Object? _clear(Map<String, Object?> arguments) {
     final item = _item('${arguments['snapshotToken']}');
     final cleared = [for (final event in _eventsOf(item)) event.id];
-    item
-      ..arrived = false
-      ..events = const [];
+    if (!item.isQuiet) item.arrived = false;
+    item.events = const [];
     return {
       '__typename': 'v2_AttentionClearResult',
       'operationId': arguments['operationId'],
@@ -355,20 +421,25 @@ class ForwardsServer {
 
   /// The hints the server sends the viewer's sessions after a change.
   void _hint(ForwardedItem item) => scheduleMicrotask(() {
-    for (final (kind, id) in [
-      (RealtimeEntityKind.inboxItem, item.id),
-      (RealtimeEntityKind.notification, accountA.id),
-    ]) {
-      _app.realtime.emitChange(
-        RealtimeEntityChange(
-          kind: kind,
-          aggregateId: id,
-          operation: RealtimeOperation.update,
-          source: RealtimeChangeSource.serverInvalidation,
-        ),
-      );
-    }
+    hint(RealtimeEntityKind.inboxItem, item.id);
+    hint(RealtimeEntityKind.notification, accountA.id);
   });
+
+  /// One hint of the server that something has changed.
+  void hint(RealtimeEntityKind kind, String id) => _app.realtime.emitChange(
+    RealtimeEntityChange(
+      kind: kind,
+      aggregateId: id,
+      operation: RealtimeOperation.update,
+      source: RealtimeChangeSource.serverInvalidation,
+    ),
+  );
+
+  /// Replaces the active quiets and tells the viewer's sessions so.
+  void setQuiets(List<Map<String, Object?>> rows, {required String about}) {
+    quiets = rows;
+    scheduleMicrotask(() => hint(RealtimeEntityKind.contact, about));
+  }
 
   // --- readings ----------------------------------------------------------
 
@@ -403,10 +474,69 @@ class ForwardsServer {
     };
   }
 
+  Object? _quietPage(PeerRequest request) {
+    final cursor = request.variables[QuietPageWire.cursor] as String?;
+    quietCursors.add(cursor);
+    final all = [
+      for (final item in items)
+        if (item.waitsInQuiet) item,
+    ];
+    final start = cursor == null
+        ? 0
+        : all.indexWhere((item) => quietCursorAfter(item) == cursor) + 1;
+    if (cursor != null && start == 0) throw const PeerRejection(1002);
+    final page = all.skip(start).take(quietPageSize).toList();
+    return wireQuietPage(
+      [
+        for (final item in page)
+          wireQuietItem(
+            item.id,
+            kind: item.wireKind,
+            at: _at,
+            senders: {
+              for (final person in item.preview) person.id: person.name,
+            },
+            totalDistinctSenders: item.distinctSenders,
+          ),
+      ],
+      totalCount: all.length,
+      nextCursor: start + page.length < all.length
+          ? quietCursorAfter(page.last)
+          : null,
+    )[QuietPageWire.operation];
+  }
+
+  Object? _attentionOf(PeerRequest request) {
+    final item = _item('${request.variables['beaconId']}');
+    final events = _eventsOf(item);
+    return {
+      '__typename': 'v2_ActivityBeaconAttention',
+      'beaconId': item.id,
+      'eventTotal': events.length,
+      'unseenCount': events.length,
+      'latestAt': _at,
+      'nextCursor': null,
+      'events': [for (final event in events) _event(item, event)],
+    };
+  }
+
+  static Map<String, Object?> _postSummary(ForwardedItem item) => {
+    ...myPostsWireRow(
+      id: item.id,
+      excerpt: item.title,
+      lastActivityAt: DateTime.parse(_at),
+      expiresAt: DateTime.utc(2099),
+    ),
+    'replyCount': 0,
+    'authorId': maria.id,
+    'authorName': maria.displayName,
+    'forwardedByName': item.preview.firstOrNull?.name,
+  };
+
   List<ActivityRow> _feed(String _) => [
     for (final item in items)
       // The pinned card already carries the events of its Request.
-      if ((item.isPost || item.status != statusWaiting) &&
+      if ((item.isPost || item.isQuiet || item.status != statusWaiting) &&
           _eventsOf(item).isNotEmpty)
         {
           ...attentionStreamRowWire(
@@ -539,13 +669,15 @@ void forwardsTest(
   Locale locale = const Locale('en'),
   Size size = tallPhone,
   double textScale = 1,
+  List<Map<String, Object?>> quiets = const [],
 }) => statementTest(description, (tester, app) async {
   tester.view.physicalSize = size;
   tester.platformDispatcher.textScaleFactorTestValue = textScale;
   addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
   final semantics = tester.ensureSemantics();
   try {
-    final viewer = Viewer._(tester, app, ForwardsServer(app, items()), locale);
+    final server = ForwardsServer(app, items())..quiets = quiets;
+    final viewer = Viewer._(tester, app, server, locale);
     await app.openAt(path, locale: locale);
     await body(viewer);
   } finally {

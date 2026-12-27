@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 
+import 'package:tentura/ui/widget/one_node_button.dart';
+
 import '../tentura_spacing.dart';
 import '../tentura_text.dart';
 import '../tentura_tokens.dart';
 import 'tentura_count_badge.dart';
 
 /// Section title with an optional count badge, inline hint, subtitle, and
-/// trailing widget.
+/// trailing widget. With [onToggle] it is the button that opens and closes the
+/// section below it.
 class TenturaSectionHeader extends StatelessWidget {
   const TenturaSectionHeader({
     required this.label,
@@ -20,9 +23,15 @@ class TenturaSectionHeader extends StatelessWidget {
     this.inset = false,
     this.flushTop = false,
     this.semanticsIdentifier,
+    this.expanded = false,
+    this.onToggle,
   }) : assert(
          subtitle == null || subtitleContent == null,
          'Supply either a text subtitle or subtitle content, not both.',
+       ),
+       assert(
+         onToggle == null || trailing == null,
+         'The arrow of a section that folds stands in the trailing place.',
        );
 
   final String label;
@@ -42,6 +51,10 @@ class TenturaSectionHeader extends StatelessWidget {
   final bool flushTop;
 
   final String? semanticsIdentifier;
+
+  /// Whether the section below is open; only read with [onToggle].
+  final bool expanded;
+  final VoidCallback? onToggle;
 
   @override
   Widget build(BuildContext context) {
@@ -97,12 +110,15 @@ class TenturaSectionHeader extends StatelessWidget {
       ],
     );
 
-    final header = Semantics(
-      container: true,
-      header: true,
-      identifier: semanticsIdentifier,
-      child: title,
-    );
+    final toggle = onToggle;
+    final header = toggle == null
+        ? Semantics(
+            container: true,
+            header: true,
+            identifier: semanticsIdentifier,
+            child: title,
+          )
+        : _toggleButton(context, title, toggle);
     final action = trailing;
     return Padding(
       padding: EdgeInsetsDirectional.only(
@@ -120,6 +136,38 @@ class TenturaSectionHeader extends StatelessWidget {
                 action,
               ],
             ),
+    );
+  }
+
+  Widget _toggleButton(
+    BuildContext context,
+    Widget title,
+    VoidCallback toggle,
+  ) {
+    final tt = context.tt;
+    return OneNodeButton(
+      identifier: semanticsIdentifier,
+      enabled: true,
+      label: label,
+      expanded: expanded,
+      onTap: toggle,
+      child: InkWell(
+        onTap: toggle,
+        child: ConstrainedBox(
+          constraints: TenturaSpacing.interactiveMinConstraints,
+          child: Row(
+            children: [
+              Expanded(child: title),
+              SizedBox(width: tt.iconTextGap),
+              Icon(
+                expanded ? Icons.expand_less : Icons.expand_more,
+                size: tt.iconSize,
+                color: tt.icon,
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

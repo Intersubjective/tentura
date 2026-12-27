@@ -346,7 +346,7 @@ Find the role you need, then use or extend the listed widget: a parameter, a slo
 | Narrow a list of people by tags | `ForwardTagCloud` (forward); behind `ForwardTagsButton` on compact and low windows | Draws the options of `PeopleTagFilterOptions`, which loads the viewer's own and automatic tags |
 | All tags at once | `AllTagsView` (people_tags) | Title, «Clear all» / «Select all», the caller's chips, «Manage tags». A sheet on the Field; with `onDone` it fills the screen and pins «Done» |
 | Closure person row and bookmark | `ClosurePersonRow`, `ClosureBookmarkToggle` (closure) | Replaces `_PersonRow` (closure helper) and `_MarkRow` (closure result); `ClosureMemberRow` also shares the bookmark toggle. |
-| Section header | `TenturaSectionHeader` (DS) | Optional count, subtitle, trailing action, and responsive gutter. Replaces `PlanDayHeader`, `LineageForwardSectionHeader` and the `_SectionHeader` copies in notification settings and shared Requests. |
+| Section header | `TenturaSectionHeader` (DS) | Optional count, subtitle, trailing action, and responsive gutter; with `onToggle` the whole header opens and closes its section. Replaces `PlanDayHeader`, `LineageForwardSectionHeader` and the `_SectionHeader` copies in notification settings and shared Requests. |
 | Receipt feed day heading | `UpdatesFeedDayHeader` (Updates and Activity) | Localizes the calendar day and uses `TenturaSectionHeader` for layout and heading semantics. |
 | Count badge | `TenturaCountBadge` (DS) | |
 | Icon disc on an avatar | `TenturaAvatarBadge` (DS) | Decorative; the text beside the avatar says the same. `TenturaBadgeDisc` is the disc alone |
