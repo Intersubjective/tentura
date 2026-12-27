@@ -11,6 +11,7 @@ import '../../support/quiet_delivery_probe.dart';
 import '../../support/quiet_forwards_api.dart';
 import '../../support/quiet_forwards_harness.dart';
 import '../../support/quiet_forwards_probe.dart';
+import '../../support/quiet_placement_probe.dart';
 
 /// Nobody but the viewer can tell that they were asked about a sender, said
 /// no, or keep that sender quiet. The people around a Request read the same
@@ -386,6 +387,77 @@ query($b: String!) { beaconForwardGraph(id: $b) { beaconId authorId viewerId
         expect(upgraded, isEmpty, reason: 'the sender hears of it once');
         final edge = await forwards.edge(beacon);
         expect((await readContact(app.db, edge.id)).outcome, outcomeNotForMe);
+        return seen;
+      }
+
+      final usual = comparable(await life(quietly: false))! as Map;
+      final quiet = comparable(await life(quietly: true))! as Map;
+      for (final part in usual.keys) {
+        expect(quiet[part], usual[part], reason: '$part');
+      }
+    });
+  }
+
+  for (final (name, kind) in [('Request', kindRequest), ('Post', kindPost)]) {
+    test('the viewer reading their Quiet list leaves a $name unseen for its '
+        'sender, opening it does not, and nobody can tell it was in '
+        'Quiet', () async {
+      final placement = QuietPlacement(app);
+
+      Future<Map<String, Object?>> life({required bool quietly}) async {
+        await app.reset();
+        if (quietly) await placement.keepQuiet();
+        final beacon = await held(kind: kind);
+        final item = (beacon: beacon, edge: '', kind: kind);
+        final seen = <String, Object?>{};
+        Future<List<Object?>> step(
+          String name,
+          Future<void> Function() action,
+        ) async {
+          final told = await toldOthers(action);
+          seen['$name: hints'] = told;
+          seen['$name: readings'] = await readings([item]);
+          seen['$name: Quiet lists'] = [
+            for (final other in others)
+              '${await placement.page(viewer: other)}',
+          ];
+          return told;
+        }
+
+        /// «Просмотрено» or «Ещё не просмотрено» for the sender.
+        Future<bool> seenBySender() async =>
+            ((((await app.app.data(
+                              quietSender,
+                              r'query($b: String!) '
+                              r'{ beaconInvolvement(id: $b) '
+                              '{ myForwardedRecipients { readAt } } }',
+                              {'b': beacon},
+                            ))['beaconInvolvement']
+                            as Map)['myForwardedRecipients']
+                        as List)
+                    .single
+                as Map)['readAt'] !=
+            null;
+
+        await step('forwarded', () async => forwards.send(beacon));
+        expect((await forwards.edge(beacon)).quiet, quietly);
+
+        final told = await step('the list read', () async {
+          final page = await placement.page();
+          expect(page.beacons, quietly ? [beacon] : isEmpty);
+          await placement.activity();
+        });
+        expect(told, isEmpty, reason: 'reading a list tells nobody');
+        expect(await seenBySender(), isFalse);
+
+        expect(await step('opened', () => app.open(item)), isNotEmpty);
+        expect(await seenBySender(), isTrue);
+
+        late String decision;
+        await step('removed', () async => decision = await app.remove(item));
+        final upgraded = await step('not for me', () => app.upgrade(decision));
+        expect(upgraded, isEmpty);
+        expect(seen['not for me: readings'], seen['removed: readings']);
         return seen;
       }
 

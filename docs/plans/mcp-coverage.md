@@ -57,13 +57,13 @@ Negative fixture: `packages/server/tool/mcp_coverage/negative_manifest.json` (`n
 | full | 330 |
 | partial | 57 |
 | missing | 0 |
-| excluded | 143 |
+| excluded | 144 |
 
-Total rows: 530.
+Total rows: 531.
 
 By surface:
 
-- GraphQL: full 297, partial 39, missing 0, excluded 30
+- GraphQL: full 297, partial 39, missing 0, excluded 31
 - REST/media: full 10, partial 0, missing 0, excluded 52
 - non-GQL: full 18, partial 18, missing 0, excluded 51
 - MCP-only: full 5, partial 0, missing 0, excluded 10
@@ -334,6 +334,7 @@ Evidence: `scripts/run_tests.sh server-files test/agent/parity/h01_pg_test.dart`
 
 - `gql.ActivityAttention` full: `tentura_request_activity` (`tentura.read`) with `view: receipts`.
 - `gql.ActivityOffersV2` full: `tentura_activity_offers` (`tentura.read`).
+- `gql.ActivityQuietForwards` excluded: No screen lets the person read their Quiet list yet; only the client repository method exists. activityQuietForwards is private to the person, so an assistant must not reach it before the app itself shows it.
 - `gql.AttentionFeed` full: `tentura_attention` (`tentura.read`) with typed `target` and `obligation`.
 - `gql.AttentionLiveObligations` full: `tentura_my_work` (`tentura.read`).
 - `gql.AttentionRequestHistory` full: `tentura_request_activity` (`tentura.read`) with `view: receipts`.

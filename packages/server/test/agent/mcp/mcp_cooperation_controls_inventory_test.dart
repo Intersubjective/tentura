@@ -57,6 +57,10 @@ void main() {
         r'^\s+(?!quietHours)\w*(noisy|quiet)\w*[(:]',
         caseSensitive: false,
       );
+      // Not the setting: the list of what it has kept quiet.
+      const quietList =
+          'activityQuietForwards(cursor: String, limit: Int): '
+          'v2_ActivityQuietForwardPage!';
       final declared = File('../client/lib/data/gql/schema.graphql')
           .readAsLinesSync()
           .where(declaration.hasMatch)
@@ -66,6 +70,7 @@ void main() {
         unorderedEquals([
           'noisyWallEnabled: Boolean!',
           'setNoisyWallEnabled(enabled: Boolean!): Boolean!',
+          quietList,
         ]),
       );
     },

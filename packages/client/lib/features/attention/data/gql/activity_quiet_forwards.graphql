@@ -1,0 +1,16 @@
+query ActivityQuietForwards($cursor: String, $limit: Int) {
+  activityQuietForwards(cursor: $cursor, limit: $limit) {
+    totalCount
+    nextCursor
+    items {
+      beaconId
+      kind
+      listPositionAt
+      senders {
+        id
+        displayName
+      }
+      totalDistinctSenders
+    }
+  }
+}

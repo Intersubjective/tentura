@@ -676,6 +676,50 @@ mutation { insert_beacon_forward_edge(objects: [{$column: true}])
         expect(stamps.map((row) => row.single), [false]);
       });
 
+      test('nobody can read where the recipient finds a forward: a quiet one '
+          'and a usual one read the same', () async {
+        await expectDeliveryStamp(writer);
+        Future<List<Object?>> readings() async => [
+          for (final user in [sender, _author, _member, stranger])
+            await readForwards(user),
+        ];
+        final usual = await readings();
+        expect(
+          ((usual.first! as Map)['data'] as Map)['beacon_forward_edge'],
+          hasLength(1),
+          reason: 'the sender does read their forward',
+        );
+        await writer.runTx((tx) async {
+          // The stamp never changes after the forward; only a fixture may.
+          await tx.execute('SET LOCAL session_replication_role = replica');
+          await tx.execute(
+            'UPDATE public.beacon_forward_edge '
+            "SET ${QuietSpelling.deliveryColumn} = true WHERE id = '$edgeId'",
+          );
+        });
+
+        expect(await readings(), usual);
+
+        for (final user in [sender, _author, _member, stranger]) {
+          final schema = await _graphql(hasura, tokenOf(user), '''
+{ query: __type(name: "query_root") { fields { name } }
+  inbox: __type(name: "inbox_item") { fields { name } }
+  forward: __type(name: "beacon_forward_edge") { fields { name } } }
+''');
+          final names = [
+            for (final type in (schema['data'] as Map).values)
+              for (final field in ((type as Map?)?['fields'] as List?) ?? [])
+                (field as Map)['name'] as String,
+          ];
+          expect(names, contains('inbox_item'), reason: user);
+          expect(
+            names.where((name) => name.toLowerCase().contains('quiet')),
+            isEmpty,
+            reason: user,
+          );
+        }
+      });
+
       test('nobody can read, filter or write quiets, questions and refusals, '
           'the viewer included', () async {
         final tables = await quietForwardTables(writer);

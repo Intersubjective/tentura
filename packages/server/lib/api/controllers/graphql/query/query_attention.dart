@@ -30,6 +30,7 @@ final class QueryAttention extends GqlNodeBase {
     attentionMarkers,
     myWorkAttention,
     activityOffers,
+    activityQuietForwards,
     activityAttention,
     attentionRequestHistory,
     attentionClearSnapshot,
@@ -215,6 +216,41 @@ final class QueryAttention extends GqlNodeBase {
       };
     },
   );
+
+  GraphQLObjectField<dynamic, dynamic> get activityQuietForwards =>
+      GraphQLObjectField(
+        'activityQuietForwards',
+        gqlTypeActivityQuietForwardPage.nonNullable(),
+        arguments: [_cursor.fieldNullable, _limit.fieldNullable],
+        resolve: (_, args) async {
+          final page = await _query.activityQuietForwards(
+            accountId: getCredentials(args).sub,
+            cursor: _decodeCursor(_cursor.fromArgs(args)),
+            limit: _limit.fromArgs(args) ?? 20,
+          );
+          return {
+            'items': [
+              for (final item in page.items)
+                {
+                  'beaconId': item.beaconId,
+                  'kind': item.kind.value,
+                  'listPositionAt': item.listPositionAt
+                      .toUtc()
+                      .toIso8601String(),
+                  'senders': [
+                    for (final sender in item.senders)
+                      {'id': sender.id, 'displayName': sender.displayName},
+                  ],
+                  'totalDistinctSenders': item.totalDistinctSenders,
+                },
+            ],
+            'totalCount': page.totalCount,
+            'nextCursor': page.nextCursor == null
+                ? null
+                : _encodeCursor(page.nextCursor!),
+          };
+        },
+      );
 
   GraphQLObjectField<dynamic, dynamic> get activityAttention =>
       GraphQLObjectField(

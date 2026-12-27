@@ -4584,6 +4584,24 @@
       }
     },
     {
+      "id": "gql.ActivityQuietForwards",
+      "action": "Activity Quiet Forwards (query, attention)",
+      "surface": "GraphQL",
+      "operation": "ActivityQuietForwards",
+      "uiEntry": "packages/client/lib/data/repository/attention_repository.dart",
+      "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_attention.dart#QueryAttention.activityQuietForwards",
+      "authorization": "user session JWT; V2 resolver checks credentials",
+      "inputSchema": "variables of query ActivityQuietForwards in packages/client/lib/features/attention/data/gql/activity_quiet_forwards.graphql",
+      "outputSchema": "selection set of ActivityQuietForwards (activityQuietForwards) in packages/client/lib/features/attention/data/gql/activity_quiet_forwards.graphql",
+      "tools": [],
+      "visibleUnder": [],
+      "status": "excluded",
+      "exclusion": "dormant feature",
+      "exclusionReason": "No screen lets the person read their Quiet list yet; only the client repository method exists. activityQuietForwards is private to the person, so an assistant must not reach it before the app itself shows it.",
+      "testPath": "packages/server/test/api/controllers/graphql/activity_quiet_forwards_graphql_pg_test.dart"
+    },
+    {
       "id": "gql.AgentGrantRevoke",
       "action": "Agent Grant Revoke (mutation, credentials)",
       "surface": "GraphQL",

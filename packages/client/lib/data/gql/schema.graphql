@@ -4930,6 +4930,7 @@ type query_root {
   RoomMessageList(beaconId: String!, beforeIso: String, threadItemId: String): [v2_RoomMessageRow!]
   activityAttention(beaconId: String!, cursor: String, limit: Int): v2_ActivityBeaconAttention!
   activityOffers(beaconId: String, cursor: String, limit: Int): v2_ActivityOfferPage!
+  activityQuietForwards(cursor: String, limit: Int): v2_ActivityQuietForwardPage!
   attentionClearSnapshot(beaconId: String, kind: String!, receiptId: String): v2_AttentionClearSnapshot!
   beaconUpdateSeenBy(id: String!): [v2_BeaconUpdateReader!]!
   beaconPendingForwards(beaconId: String!): [v2_PendingForward!]
@@ -7794,6 +7795,20 @@ type v2_ActivityBeaconAttention {
 
 type v2_ActivityOfferPage {
   items: [v2_ActivityOfferSortRow!]!
+  nextCursor: String
+  totalCount: Int!
+}
+
+type v2_ActivityQuietForward {
+  beaconId: String!
+  kind: Int!
+  listPositionAt: String!
+  senders: [v2_ForwardRemovalPerson!]!
+  totalDistinctSenders: Int!
+}
+
+type v2_ActivityQuietForwardPage {
+  items: [v2_ActivityQuietForward!]!
   nextCursor: String
   totalCount: Int!
 }

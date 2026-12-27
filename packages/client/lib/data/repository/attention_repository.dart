@@ -7,12 +7,14 @@ import 'package:tentura/data/service/remote_api_client/remote_request_client.dar
 import 'package:tentura/data/service/remote_api_service.dart';
 import 'package:tentura/domain/attention/entity/activity_beacon_attention.dart';
 import 'package:tentura/domain/attention/entity/activity_offer_sort_row.dart';
+import 'package:tentura/domain/attention/entity/activity_quiet_forward.dart';
 import 'package:tentura/domain/attention/entity/attention_clear.dart';
 import 'package:tentura/domain/attention/entity/attention_feed.dart';
 import 'package:tentura/domain/attention/entity/attention_receipt.dart';
 import 'package:tentura/domain/attention/entity/attention_summary.dart';
 import 'package:tentura/domain/attention/entity/my_work_beacon_attention.dart';
 import 'package:tentura/domain/attention/port/attention_repository_port.dart';
+import 'package:tentura/domain/entity/beacon_kind.dart';
 import 'package:tentura/features/attention/data/gql/_g/activity_attention.req.gql.dart';
 import 'package:tentura/features/attention/data/gql/_g/attention_clear.req.gql.dart';
 import 'package:tentura/features/attention/data/gql/_g/attention_clear_snapshot.req.gql.dart';
@@ -22,6 +24,7 @@ import 'package:tentura/features/attention/data/gql/_g/attention_request_history
 import 'package:tentura/features/attention/data/gql/_g/attention_request_history.req.gql.dart';
 import 'package:tentura/features/attention/data/gql/_g/attention_undo.req.gql.dart';
 import 'package:tentura/features/attention/data/gql/_g/activity_offers_v2.req.gql.dart';
+import 'package:tentura/features/attention/data/gql/_g/activity_quiet_forwards.req.gql.dart';
 import 'package:tentura/features/attention/data/gql/_g/attention_feed.data.gql.dart';
 import 'package:tentura/features/attention/data/gql/_g/attention_feed.req.gql.dart';
 import 'package:tentura/features/attention/data/gql/_g/attention_receipt_fields.data.gql.dart';
@@ -639,6 +642,41 @@ final class AttentionRepository implements AttentionRepositoryPort {
             ],
             inviteId: row.inviteId,
             declinedInvite: row.declinedInvite,
+          ),
+      ],
+    );
+  }
+
+  @override
+  Future<ActivityQuietForwardPage> activityQuietForwards({
+    String? cursor,
+    int limit = 20,
+  }) async {
+    final data = await _remoteClient
+        .request(
+          GActivityQuietForwardsReq(
+            (request) => request.vars
+              ..cursor = cursor
+              ..limit = limit,
+          ),
+        )
+        .firstLinkResponse(label: _label)
+        .then((response) => response.dataOrThrow(label: _label));
+    final page = data.activityQuietForwards;
+    return ActivityQuietForwardPage(
+      totalCount: page.totalCount,
+      nextCursor: page.nextCursor,
+      items: [
+        for (final item in page.items)
+          ActivityQuietForward(
+            beaconId: item.beaconId,
+            kind: BeaconKind.fromValue(item.kind),
+            listPositionAt: DateTime.parse(item.listPositionAt),
+            senders: [
+              for (final sender in item.senders)
+                (id: sender.id, displayName: sender.displayName),
+            ],
+            totalDistinctSenders: item.totalDistinctSenders,
           ),
       ],
     );

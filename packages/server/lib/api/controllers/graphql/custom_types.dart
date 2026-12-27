@@ -66,6 +66,8 @@ List<GraphQLType<dynamic, dynamic>> get customTypes => [
   gqlTypeForwardDeliveryResult,
   gqlTypeForwardRemovalPerson,
   gqlTypeForwardRemoval,
+  gqlTypeActivityQuietForward,
+  gqlTypeActivityQuietForwardPage,
   gqlTypeQuietOffer,
   gqlTypeActiveQuiet,
   gqlTypeQuietForwards,
@@ -599,6 +601,34 @@ final gqlTypeActivityOfferPage = GraphQLObjectType('ActivityOfferPage', null)
     field('totalCount', graphQLInt.nonNullable()),
     field('nextCursor', graphQLString),
   ]);
+
+final gqlTypeActivityQuietForward =
+    GraphQLObjectType('ActivityQuietForward', null)
+      ..fields.addAll([
+        field('beaconId', graphQLString.nonNullable()),
+        field('kind', graphQLInt.nonNullable()),
+        field('listPositionAt', graphQLString.nonNullable()),
+        field(
+          'senders',
+          GraphQLListType(
+            gqlTypeForwardRemovalPerson.nonNullable(),
+          ).nonNullable(),
+        ),
+        field('totalDistinctSenders', graphQLInt.nonNullable()),
+      ]);
+
+final gqlTypeActivityQuietForwardPage =
+    GraphQLObjectType('ActivityQuietForwardPage', null)
+      ..fields.addAll([
+        field(
+          'items',
+          GraphQLListType(
+            gqlTypeActivityQuietForward.nonNullable(),
+          ).nonNullable(),
+        ),
+        field('totalCount', graphQLInt.nonNullable()),
+        field('nextCursor', graphQLString),
+      ]);
 
 final gqlTypeActivityBeaconAttention =
     GraphQLObjectType('ActivityBeaconAttention', null)

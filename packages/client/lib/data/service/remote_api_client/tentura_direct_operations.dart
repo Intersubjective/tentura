@@ -6,6 +6,7 @@ const tenturaDirectOperationNames = {
   'AcceptHelpOffer',
   'ActivityAttention',
   'ActivityOffersV2',
+  'ActivityQuietForwards',
   'AgentGrantRevoke',
   'AgentGrantUpdate',
   'AgentOperationUndo',

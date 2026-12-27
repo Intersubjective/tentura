@@ -62,6 +62,7 @@ $_authorizedReceiptJoin
 WHERE ${AttentionDismissibleSql.activeAttention('receipt')}
   AND ${AttentionDismissibleSql.primaryPlacement('receipt')}
   AND ${AttentionDismissibleSql.postLifecycleExcluded('receipt')}
+  AND NOT ${AttentionDismissibleSql.quietArrival('receipt')}
   AND receipt.beacon_id IN ($placeholders)''',
           variables: [
             Variable<String>(accountId),
@@ -120,6 +121,8 @@ scoped_receipts AS (
     -- `latestUnseen`, from `needsYouAt` and from the `firstEntryAt` fallback
     -- in one place — every My Desk key this projection produces.
     AND ${AttentionDismissibleSql.primaryPlacement('v')}
+    -- Nor does a forward delivered quietly say anything there.
+    AND NOT ${AttentionDismissibleSql.quietReceipt('v')}
 )
 SELECT
   scoped_receipts.*,
@@ -493,6 +496,7 @@ forward_rows AS (
   static String get _activityGroupingCtes =>
       '''
 ${AttentionDismissibleSql.eligiblePinned},
+${AttentionDismissibleSql.normalPinned},
 $_requestEntryCte,
 -- U15R-a / R1 — *representative* now means "an attention object that owns
 -- this Request's children", and only the pinned zone is one. An outcome row
@@ -503,7 +507,7 @@ $_requestEntryCte,
 -- attention while that attention kept feeding the tab total: a lit tab over
 -- a surface with nothing on it.
 eligible_representative AS (
-  SELECT beacon_id FROM eligible_pinned
+  SELECT beacon_id FROM normal_pinned
 ),
 activity_child_receipts AS (
   SELECT v.*
@@ -1611,6 +1615,7 @@ ranked AS (
         AND ${AttentionDismissibleSql.activeOptional('act')}
         AND ${AttentionDismissibleSql.primaryPlacement('act')}
         AND ${AttentionDismissibleSql.planObligationExcluded('act')}
+        AND NOT ${AttentionDismissibleSql.quietReceipt('act')}
     ) AS unseen,
     -- Plan C6: at most one pending invite per (Request, invitee), by the
     -- `beacon_author_invite_pending_beacon_uq` index.
@@ -1631,7 +1636,7 @@ ranked AS (
       ORDER BY ai.created_at DESC, ai.id DESC
       LIMIT 1
     ), false) AS declined_invite
-  FROM eligible_pinned ep
+  FROM normal_pinned ep
   JOIN public.inbox_item ii
     ON ii.user_id = \$1
    AND ii.beacon_id = ep.beacon_id
@@ -1661,7 +1666,7 @@ LIMIT $limitParam
 WITH $_visibleWithSurfaceCte,
 $_activityGroupingCtes
 SELECT COUNT(*)::int AS total_count
-FROM eligible_pinned
+FROM normal_pinned
 ''',
             variables: [Variable<String>(accountId)],
           )
@@ -1711,6 +1716,112 @@ FROM eligible_pinned
       items: items,
       totalCount: totalCount,
       nextCursor: nextCursor,
+    );
+  }
+
+  @override
+  Future<ActivityQuietForwardPage> activityQuietForwards({
+    required String accountId,
+    AttentionCursor? cursor,
+    int limit = 20,
+  }) async {
+    final boundedLimit = limit.clamp(1, 100);
+    final rows = await _database
+        .customSelect(
+          '''
+WITH ${AttentionDismissibleSql.visibleWithSurface},
+${AttentionDismissibleSql.eligiblePinned},
+unanswered AS (
+  SELECT beacon_id FROM eligible_pinned
+  UNION
+  -- A Post is here for as long as its arrival would be in the stream.
+  SELECT v.beacon_id
+  FROM visible v
+  JOIN public.beacon post ON post.id = v.beacon_id AND post.kind = 1
+  WHERE v.surface = 'activity'
+    AND NOT v.tombstone_copy
+    AND ${AttentionDismissibleSql.forwardArrivalV}
+    AND ${AttentionDismissibleSql.activeOptionalV}
+    AND ${AttentionDismissibleSql.primaryPlacementV}
+    AND ${AttentionDismissibleSql.postMuteExcludedV}
+    AND ${AttentionDismissibleSql.postLifecycleExcludedV}
+),
+quiet AS (
+  SELECT
+    v.beacon_id,
+    b.kind,
+    -- When it first reached the viewer: a later forward does not move it.
+    (
+      SELECT MIN(e.created_at)
+      FROM public.beacon_forward_edge e
+      WHERE e.beacon_id = v.beacon_id AND e.recipient_id = \$1
+    ) AS list_position_at
+  FROM unanswered v
+  JOIN public.beacon b ON b.id = v.beacon_id
+  WHERE ${AttentionDismissibleSql.quietItemV}
+),
+page AS (
+  SELECT quiet.*
+  FROM quiet
+  WHERE \$2::timestamptz IS NULL
+    OR (quiet.list_position_at, quiet.beacon_id) < (\$2::timestamptz, \$3::text)
+  ORDER BY quiet.list_position_at DESC, quiet.beacon_id DESC
+  LIMIT \$4
+)
+SELECT
+  (SELECT COUNT(*) FROM quiet)::int AS total_count,
+  v.*,
+  (
+    SELECT jsonb_agg(
+      jsonb_build_object('id', u.id, 'displayName', u.display_name)
+      ORDER BY e.created_at, e.id
+    )::text
+    FROM public."user" u, ${AttentionDismissibleSql.countedForwardsV}
+      AND u.id = e.sender_id
+  ) AS senders
+FROM (SELECT 1) one
+LEFT JOIN page v ON true
+ORDER BY v.list_position_at DESC, v.beacon_id DESC
+''',
+          variables: [
+            Variable<String>(accountId),
+            Variable<String>(cursor?.createdAt.toUtc().toIso8601String()),
+            Variable<String>(cursor?.id),
+            Variable<int>(boundedLimit + 1),
+          ],
+        )
+        .get();
+    final found = [
+      for (final row in rows)
+        if (row.data['beacon_id'] != null) _quietForward(row),
+    ];
+    final items = found.take(boundedLimit).toList();
+    return ActivityQuietForwardPage(
+      items: items,
+      totalCount: rows.first.read<int>('total_count'),
+      nextCursor: found.length > boundedLimit
+          ? AttentionCursor(
+              createdAt: items.last.listPositionAt,
+              id: items.last.beaconId,
+            )
+          : null,
+    );
+  }
+
+  static ActivityQuietForward _quietForward(QueryRow row) {
+    final senders = [
+      for (final sender in jsonDecode(row.read<String>('senders')) as List)
+        (
+          id: (sender as Map)['id'] as String,
+          displayName: sender['displayName'] as String,
+        ),
+    ];
+    return ActivityQuietForward(
+      beaconId: row.read<String>('beacon_id'),
+      kind: BeaconKind.fromValue(row.read<int>('kind')),
+      listPositionAt: readRowTimestamp(row, 'list_position_at')!,
+      senders: senders,
+      totalDistinctSenders: senders.length,
     );
   }
 

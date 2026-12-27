@@ -1,5 +1,6 @@
 import '../entity/activity_beacon_attention.dart';
 import '../entity/activity_offer_sort_row.dart';
+import '../entity/activity_quiet_forward.dart';
 import '../entity/attention_clear.dart';
 import '../entity/attention_feed.dart';
 import '../entity/attention_summary.dart';
@@ -42,6 +43,12 @@ abstract interface class AttentionRepositoryPort {
     String? cursor,
     int limit = 20,
     String? beaconId,
+  });
+
+  /// What reached the viewer by quiet forwards alone.
+  Future<ActivityQuietForwardPage> activityQuietForwards({
+    String? cursor,
+    int limit = 20,
   });
 
   Future<ActivityBeaconAttention> activityAttention({
