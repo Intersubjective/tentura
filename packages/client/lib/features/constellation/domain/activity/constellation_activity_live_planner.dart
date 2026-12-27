@@ -33,13 +33,26 @@ final class ConstellationActivityLivePlanner {
   /// Planned starts that have not been taken away, earliest first.
   List<ConstellationActivityStart> get starts => List.unmodifiable(_starts);
 
+  /// Hands off pending starts once, keeping the pacing and identity history.
+  List<ConstellationActivityStart> takeStarts() {
+    final pending = starts;
+    _starts.clear();
+    return pending;
+  }
+
   @visibleForTesting
   Set<ConstellationActivityIdentity> get seenIdentities =>
       UnmodifiableSetView(_seen);
 
   /// Plans what is new in [activity], which arrived at the elapsed clock
-  /// reading [now].
-  void add(ConstellationActivity activity, {required Duration now}) {
+  /// reading [now]. On return, compare [dueFrom] with the event's own
+  /// deadline, before latency or pacing can move its start forward.
+  void add(
+    ConstellationActivity activity, {
+    required Duration now,
+    Duration? dueFrom,
+    Set<ConstellationActivityPair>? allowedPairs,
+  }) {
     final forgotten = now - _startMemory;
     _history.removeWhere((start) => start.at <= forgotten);
     dropDueBefore(forgotten);
@@ -48,6 +61,13 @@ final class ConstellationActivityLivePlanner {
         <({Duration due, Duration until, ConstellationActivityEvent event})>[];
     for (final event in activity.events) {
       if (event.personId == viewerId) continue;
+      if (allowedPairs != null &&
+          !allowedPairs.contains((
+            personId: event.personId,
+            beaconId: event.beaconId,
+          ))) {
+        continue;
+      }
       final identity = (
         personId: event.personId,
         beaconId: event.beaconId,
@@ -55,8 +75,10 @@ final class ConstellationActivityLivePlanner {
       );
       if (!_seen.add(identity)) continue;
       final slotAt = activity.sentAt + event.slot.difference(activity.asOf);
+      final due = slotAt + _delay + _offset(identity);
+      if (dueFrom != null && due < dueFrom) continue;
       fresh.add((
-        due: slotAt + _delay + _offset(identity),
+        due: due,
         until: slotAt + _latest,
         event: event,
       ));
