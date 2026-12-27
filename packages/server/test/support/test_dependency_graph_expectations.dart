@@ -57,6 +57,7 @@ import 'package:tentura_server/domain/port/witness_window_port.dart';
 import 'package:tentura_server/domain/use_case/user_trust_edge_case.dart';
 import 'package:tentura_server/env.dart';
 
+import 'constellation_activity_bindings.dart';
 import 'mocks/band_candidate_repository_mock.dart';
 import 'mocks/beacon_member_webs_repository_mock.dart';
 import 'mocks/beacon_repository_mock.dart';
@@ -89,7 +90,9 @@ import 'test_di.dart';
 import 'test_di.config.dart';
 
 Future<void> expectRepositoryImplementationsByEnvironment(Env database) async {
-  const repositories = {
+  final activityPort = await constellationActivityPortType();
+  final repositories = {
+    activityPort: 'ConstellationActivityRepository',
     InviteSeedPromptPort: 'InviteSeedPromptRepository',
     TrustLedgerPort: 'TrustLedgerRepository',
     TrustPreferencePort: 'TrustPreferenceRepository',
@@ -140,6 +143,16 @@ Future<void> expectRepositoryImplementationsByEnvironment(Env database) async {
     repositories.map((port, name) => MapEntry(port, '${name}Mock')),
     reason: 'The live test graph must resolve every repository mock.',
   );
+  final readActivity = await bindActivityRead(
+    getIt.get<Object>(type: activityPort),
+  );
+  for (final replay in [false, true]) {
+    expect(
+      await readActivity(viewer: 'Uviewer', ids: ['Bbeacon'], replay: replay),
+      isEmpty,
+      reason: 'The activity mock answers with no events.',
+    );
+  }
 
   final testOnly = GetIt.asNewInstance()
     ..registerSingleton<Logger>(getIt<Logger>())
