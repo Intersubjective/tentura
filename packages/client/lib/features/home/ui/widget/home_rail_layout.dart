@@ -26,7 +26,6 @@ class HomeRailLayout extends StatefulWidget {
     required ValueChanged<int> this.onTabSelected,
     required this.child,
     this.badged = true,
-    this.allowExtendedRail = true,
     super.key,
   }) : bottomBar = null,
        _compact = false;
@@ -42,7 +41,6 @@ class HomeRailLayout extends StatefulWidget {
   }) : selectedTabIndex = null,
        onTabSelected = null,
        badged = false,
-       allowExtendedRail = false,
        _compact = true;
 
   // Reserve the extended rail for desktops with room for its labels beside
@@ -53,7 +51,6 @@ class HomeRailLayout extends StatefulWidget {
   final int? selectedTabIndex;
   final ValueChanged<int>? onTabSelected;
   final bool badged;
-  final bool allowExtendedRail;
 
   final Widget? bottomBar;
 
@@ -129,8 +126,7 @@ class _HomeRailLayoutState extends State<HomeRailLayout> {
   );
 
   Widget _rail(L10n l10n) {
-    final extended =
-        widget.allowExtendedRail && HomeRailLayout.usesExtendedRail(context);
+    final extended = HomeRailLayout.usesExtendedRail(context);
     final meIndex = HomeTabSpec.forTab(HomeTab.me).index;
     final selectedTabIndex = widget.selectedTabIndex;
     final onTabSelected = widget.onTabSelected;

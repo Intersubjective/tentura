@@ -186,7 +186,7 @@ void main() {
     expect(inside(requestDetailHeader, find.text(_title)), findsOneWidget);
     expect(
       tester.getSize(find.byType(BeaconRoomSurface)).width,
-      closeTo(770.1, 0.5),
+      closeTo(694.8, 0.5),
     );
   });
 

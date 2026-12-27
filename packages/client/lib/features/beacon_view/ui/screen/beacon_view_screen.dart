@@ -1673,8 +1673,6 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
                   );
                   return HomeRailFrame(
                     selectedTab: _railTab,
-                    // Reserve the desktop width for Discussion and details.
-                    allowExtendedRail: false,
                     child: layout,
                   );
                 },

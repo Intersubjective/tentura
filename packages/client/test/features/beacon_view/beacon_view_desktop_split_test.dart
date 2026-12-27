@@ -71,9 +71,9 @@ void main() {
   tearDown(unregisterBeaconViewHarnessGetIt);
 
   for (final (window, bodyWidth, roomWidth) in [
-    (1280, 1191, 678.9),
-    (1440, 1351, 770.1),
-    (1920, 1831, 1043.7),
+    (1280, 1059, 603.6),
+    (1440, 1219, 694.8),
+    (1920, 1699, 968.4),
   ]) {
     testWidgets('Discussion and detail fill the $window px desktop split', (
       tester,
@@ -90,7 +90,7 @@ void main() {
         [body.width, room.width],
         [closeTo(bodyWidth, 0.01), closeTo(roomWidth, 0.5)],
         reason:
-            'Request body after the 88 px rail and hairline, then Discussion',
+            'Request body after the 220 px rail and hairline, then Discussion',
       );
       expect(handle.width, closeTo(12, 0.01));
       expect(detail.width, closeTo(bodyWidth - roomWidth - 12, 0.5));
@@ -114,7 +114,7 @@ void main() {
 
     await tester.drag(
       _handle,
-      const Offset(100, 0),
+      const Offset(50, 0),
       kind: PointerDeviceKind.mouse,
     );
     await tester.pumpAndSettle();
@@ -127,11 +127,11 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(tester.getSize(_room).width, closeTo(360, 0.01));
-    expect(detailAfter, closeTo(detailBefore - 100, 1));
+    expect(detailAfter, closeTo(detailBefore - 50, 1));
     expect(
       [roomBefore, roomAfter],
-      [closeTo(770.1, 0.5), closeTo(870.1, 1)],
-      reason: 'Discussion widths before and after the +100 px drag',
+      [closeTo(694.8, 0.5), closeTo(744.8, 1)],
+      reason: 'Discussion widths before and after the +50 px drag',
     );
     expect(tester.takeException(), isNull);
   });
@@ -327,7 +327,7 @@ void main() {
         inside(_room, find.byType(BeaconInvolvedPeopleFacePile)),
         findsNothing,
       );
-      expect(tester.getSize(_room).width, closeTo(770.1, 0.5));
+      expect(tester.getSize(_room).width, closeTo(694.8, 0.5));
     },
   );
 
