@@ -8,7 +8,8 @@ import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/people_tags/domain/people_tags_exception.dart';
 import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
-import 'package:tentura/features/settings/ui/screen/settings_screen.dart';
+import 'package:tentura/features/home/ui/widget/home_rail_frame.dart';
+import 'package:tentura/ui/widget/auto_leading_with_fallback.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 
@@ -92,14 +93,12 @@ class _PeopleAutoTagScreenState extends State<PeopleAutoTagScreen> {
     final l10n = L10n.of(context)!;
     final tt = context.tt;
     final name = personAutoTagName(l10n, widget.kind);
-    return SettingsDetailFrame(
-      detail: SettingsDetail.peopleTags,
-      fallbackPath: kPathPeopleTags,
-      nested: true,
-      builder: (context, leading) => Scaffold(
+    return HomeRailFrame(
+      selectedTab: HomeTab.me,
+      child: Scaffold(
         appBar: TenturaTopBar.of(
           context,
-          leading: leading,
+          leading: const AutoLeadingWithFallback(fallbackPath: kPathPeopleTags),
           title: Text(name),
         ),
         body: SafeArea(

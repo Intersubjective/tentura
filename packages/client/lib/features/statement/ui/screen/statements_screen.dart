@@ -6,7 +6,9 @@ import 'package:tentura/app/router/root_router.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
-import 'package:tentura/features/settings/ui/screen/settings_screen.dart';
+import 'package:tentura/features/home/ui/widget/home_rail_frame.dart';
+import 'package:tentura/ui/widget/auto_leading_with_fallback.dart';
+import 'package:tentura/consts.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 
@@ -184,12 +186,12 @@ class _StatementsScreenState extends State<StatementsScreen> {
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
     final tt = context.tt;
-    return SettingsDetailFrame(
-      detail: SettingsDetail.statements,
-      builder: (context, leading) => Scaffold(
+    return HomeRailFrame(
+      selectedTab: HomeTab.me,
+      child: Scaffold(
         appBar: TenturaTopBar.of(
           context,
-          leading: leading,
+          leading: const AutoLeadingWithFallback(fallbackPath: kPathSettings),
           title: Text(l10n.statementsTitle),
         ),
         body: BlocConsumer<StatementsCubit, StatementsState>(

@@ -68,7 +68,6 @@ const kPathPeopleTags = '/settings/people-tags';
 const kPathPeopleAutoTag = '/settings/people-tags/auto/:kind';
 const kPathPeopleTag = '/settings/people-tags/:tagId';
 const kPathDebugSettings = '/settings/debug';
-const kPathAssistantOnboarding = '/settings/invite-network';
 const kPathMyWork = '/home/work';
 const kPathConstellation = '/home/constellation';
 const kPathNetwork = '/home/network';
