@@ -1,9 +1,18 @@
-query FieldSearch($query: String!, $context: String!) {
-  fieldSearch(query: $query, context: $context) {
+query FieldSearch($query: String!, $context: String!, $cursor: String) {
+  fieldSearch(query: $query, context: $context, cursor: $cursor) {
     people {
       id
       displayName
       handle
+      reason
+      quote {
+        authorId
+        text
+        highlights {
+          start
+          end
+        }
+      }
     }
     requests {
       id
@@ -12,6 +21,7 @@ query FieldSearch($query: String!, $context: String!) {
       status
       hidden
       lastActivityAt
+      reason
     }
     posts {
       id
@@ -21,6 +31,10 @@ query FieldSearch($query: String!, $context: String!) {
       hidden
       lastActivityAt
       expiresAt
+      reason
     }
+    availability
+    emptyReason
+    nextCursor
   }
 }

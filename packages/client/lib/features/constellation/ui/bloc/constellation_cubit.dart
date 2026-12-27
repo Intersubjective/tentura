@@ -6209,7 +6209,10 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
   /// Selects the person for two seconds (highlighting the node and opening
   /// the person panel), and centres the camera, keeping the zoom (#253).
   /// An intentional selection takes over from the temporary search focus.
-  Future<ConstellationFieldSearchResult> searchField(String query) async {
+  Future<ConstellationFieldSearchResult> searchField(
+    String query, {
+    String? cursor,
+  }) async {
     final searchCase = _fieldSearchCase;
     final trimmed = query.trim();
     if (searchCase == null || trimmed.length < 2) {
@@ -6218,8 +6221,32 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     return searchCase.search(
       query: trimmed,
       context: state.field?.context ?? '',
+      cursor: cursor,
     );
   }
+
+  /// Fires when results found earlier may show what this account can no longer
+  /// see: the Field was read again, or a relationship on it changed.
+  Stream<void> get fieldSearchInvalidations {
+    var seen = state.field;
+    return stream
+        .where((state) {
+          final previous = seen;
+          final field = seen = state.field;
+          return field != null &&
+              !identical(field, previous) &&
+              (previous == null || !_sameRelationships(previous, field));
+        })
+        .map((_) {});
+  }
+
+  static bool _sameRelationships(ConstellationField a, ConstellationField b) =>
+      a.loadedAt == b.loadedAt &&
+      listEquals(a.edges, b.edges) &&
+      listEquals(
+        [for (final peer in a.peers) peer.id],
+        [for (final peer in b.peers) peer.id],
+      );
 
   bool isFieldSearchPick(String beaconId) => _searchPickBeaconId == beaconId;
 

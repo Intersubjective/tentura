@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:get_it/get_it.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
@@ -9,6 +10,7 @@ import 'package:tentura/features/phantoms/domain/entity/person_note.dart';
 import 'package:tentura/features/phantoms/domain/entity/phantom.dart';
 import 'package:tentura/features/phantoms/ui/widget/private_person_avatar.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/navigation/app_navigator.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 import 'package:tentura/ui/widget/semantics_free_tooltip.dart';
@@ -24,6 +26,9 @@ const kConstellationPersonSearchLimit = 200;
 const _fieldSearchDebounce = Duration(milliseconds: 300);
 const _fieldSearchMinLength = 2;
 
+/// The page after the ones on screen.
+enum _NextPage { idle, loading, failed }
+
 /// In-flight / resolved field search state for the open [SearchAnchor] view.
 /// [SearchAnchor] only re-invokes [SearchAnchor.suggestionsBuilder] when the
 /// query text changes, so completion must notify this listenable.
@@ -33,25 +38,42 @@ class _FieldSearchViewState extends ChangeNotifier {
   ConstellationFieldSearchResult resolvedResults =
       emptyConstellationFieldSearchResult;
   Object? searchError;
+  _NextPage nextPage = _NextPage.idle;
 
   void reset() {
     inFlightQuery = null;
     resolvedQuery = null;
     resolvedResults = emptyConstellationFieldSearchResult;
     searchError = null;
+    nextPage = _NextPage.idle;
     notifyListeners();
   }
 
   void beginQuery(String query) {
     inFlightQuery = query;
+    nextPage = _NextPage.idle;
     notifyListeners();
   }
+
+  void beginPage() {
+    nextPage = _NextPage.loading;
+    notifyListeners();
+  }
+
+  void failPage() {
+    nextPage = _NextPage.failed;
+    notifyListeners();
+  }
+
+  void completePage(ConstellationFieldSearchResult page) =>
+      completeSuccess(resolvedQuery!, resolvedResults.followedBy(page));
 
   void completeSuccess(String query, ConstellationFieldSearchResult results) {
     resolvedQuery = query;
     inFlightQuery = null;
     resolvedResults = results;
     searchError = null;
+    nextPage = _NextPage.idle;
     notifyListeners();
   }
 
@@ -60,6 +82,7 @@ class _FieldSearchViewState extends ChangeNotifier {
     inFlightQuery = null;
     resolvedResults = emptyConstellationFieldSearchResult;
     searchError = error;
+    nextPage = _NextPage.idle;
     notifyListeners();
   }
 }
@@ -81,6 +104,7 @@ class _ConstellationPersonSearchButtonState
     extends State<ConstellationPersonSearchButton> {
   Timer? _debounce;
   int _searchGeneration = 0;
+  StreamSubscription<void>? _invalidations;
   final _viewState = _FieldSearchViewState();
   final _controller = SearchController();
   final _opener = FocusNode();
@@ -92,6 +116,7 @@ class _ConstellationPersonSearchButtonState
   @override
   void dispose() {
     _debounce?.cancel();
+    unawaited(_invalidations?.cancel());
     if (kIsWeb) {
       FocusManager.instance.removeEarlyKeyEventHandler(_searchShortcut);
     }
@@ -112,6 +137,8 @@ class _ConstellationPersonSearchButtonState
     _debounce?.cancel();
     _debounce = null;
     _searchGeneration++;
+    unawaited(_invalidations?.cancel());
+    _invalidations = null;
     _query = '';
     _controller.removeListener(_onSearchQueryTextChanged);
     _viewState.reset();
@@ -125,20 +152,73 @@ class _ConstellationPersonSearchButtonState
       return;
     }
     _viewState.beginQuery(query);
-    _debounce = Timer(_fieldSearchDebounce, () async {
-      try {
-        final results = await cubit.searchField(query);
-        if (!mounted || generation != _searchGeneration) {
-          return;
-        }
-        _viewState.completeSuccess(query, results);
-      } on Object catch (error) {
-        if (!mounted || generation != _searchGeneration) {
-          return;
-        }
-        _viewState.completeError(query, error);
+    _debounce = Timer(
+      _fieldSearchDebounce,
+      () => _runSearch(cubit, query, generation),
+    );
+  }
+
+  Future<void> _runSearch(
+    ConstellationCubit cubit,
+    String query,
+    int generation,
+  ) async {
+    try {
+      final page = await cubit.searchField(query);
+      if (!mounted || generation != _searchGeneration) {
+        return;
       }
-    });
+      _viewState.completeSuccess(
+        query,
+        emptyConstellationFieldSearchResult.followedBy(page),
+      );
+    } on Object catch (error) {
+      if (!mounted || generation != _searchGeneration) {
+        return;
+      }
+      _viewState.completeError(query, error);
+    }
+  }
+
+  /// Runs the current query again from its start. The rows stay until the
+  /// answer, which replaces them all; a failure leaves none of them.
+  void _restartSearch(ConstellationCubit cubit) {
+    if (cubit.fieldSearchCase == null ||
+        _query.length < _fieldSearchMinLength) {
+      return;
+    }
+    _debounce?.cancel();
+    _viewState.beginPage();
+    unawaited(_runSearch(cubit, _query, ++_searchGeneration));
+  }
+
+  Future<void> _loadNextPage(ConstellationCubit cubit) async {
+    final query = _viewState.resolvedQuery;
+    final cursor = _viewState.resolvedResults.nextCursor;
+    if (query == null ||
+        cursor == null ||
+        _viewState.nextPage == _NextPage.loading) {
+      return;
+    }
+    final generation = _searchGeneration;
+    _viewState.beginPage();
+    try {
+      final page = await cubit.searchField(query, cursor: cursor);
+      if (!mounted || generation != _searchGeneration) {
+        return;
+      }
+      _viewState.completePage(page);
+    } on ConstellationFieldSearchStaleException {
+      if (!mounted || generation != _searchGeneration) {
+        return;
+      }
+      _restartSearch(cubit);
+    } on Object {
+      if (!mounted || generation != _searchGeneration) {
+        return;
+      }
+      _viewState.failPage();
+    }
   }
 
   List<ConstellationFieldPerson> _localPeopleMatches(
@@ -212,8 +292,13 @@ class _ConstellationPersonSearchButtonState
     required DateTime lastActivityAt,
     required int status,
     required bool hidden,
+    required ConstellationFieldSearchReason reason,
   }) {
-    final parts = <String>[_personLabel(cubit, authorId)];
+    final parts = <String>[
+      if (reason == ConstellationFieldSearchReason.semantic)
+        l10n.constellationFieldSearchRelated,
+      _personLabel(cubit, authorId),
+    ];
     if (hidden) {
       parts.add(l10n.constellationFieldSearchStatusHidden);
     } else if (!BeaconStatus.fromSmallint(status).isOpenFamily) {
@@ -226,6 +311,117 @@ class _ConstellationPersonSearchButtonState
     return parts.join(' · ');
   }
 
+  Widget _groupHeader(String label) => Semantics(
+    container: true,
+    header: true,
+    label: label,
+    child: TenturaSectionHeader(label: label),
+  );
+
+  /// The words that explain a person hit, and who wrote them.
+  Widget _quote(
+    BuildContext context,
+    ConstellationFieldSearchPersonHit hit,
+    ConstellationFieldSearchQuote quote, {
+    required String name,
+  }) {
+    final tt = context.tt;
+    final style = TenturaText.body(tt.text);
+    final matched = style.copyWith(fontWeight: FontWeight.w700);
+    final spans = <TextSpan>[];
+    var end = 0;
+    for (final range in quote.highlights) {
+      spans
+        ..add(TextSpan(text: quote.text.substring(end, range.start)))
+        ..add(
+          TextSpan(
+            text: quote.text.substring(range.start, range.end),
+            style: matched,
+          ),
+        );
+      end = range.end;
+    }
+    spans.add(TextSpan(text: quote.text.substring(end)));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text.rich(TextSpan(children: spans), style: style),
+        Text(
+          hit.isSelfDescription
+              ? L10n.of(context)!.profileStatementSelfDescription(name)
+              : quote.authorName,
+          style: TenturaText.meta(tt.textMuted),
+        ),
+      ],
+    );
+  }
+
+  Widget _emptyResult(
+    BuildContext context,
+    SearchController controller, {
+    required bool onlyViewer,
+  }) {
+    final l10n = L10n.of(context)!;
+    final (title, body) = switch (_viewState.resolvedResults.emptyReason) {
+      _ when onlyViewer => (l10n.constellationFieldSearchSelfOnly, null),
+      ConstellationFieldSearchEmptyReason.noVisiblePeople => (
+        l10n.constellationFieldSearchNoPeople,
+        null,
+      ),
+      ConstellationFieldSearchEmptyReason.noVisibleStatements => (
+        l10n.constellationFieldSearchNoStatements,
+        l10n.constellationFieldSearchNoStatementsExample,
+      ),
+      ConstellationFieldSearchEmptyReason.noMatches || null => (
+        l10n.constellationFieldSearchNoResults,
+        l10n.constellationFieldSearchNoResultsAdvice,
+      ),
+    };
+    final canInvite =
+        !onlyViewer &&
+        _viewState.resolvedResults.emptyReason ==
+            ConstellationFieldSearchEmptyReason.noVisiblePeople;
+    return TenturaEmptyState(
+      key: const Key('constellation.field_search.empty'),
+      icon: Icons.search_off,
+      title: title,
+      body: body,
+      inline: true,
+      actionLabel: canInvite ? l10n.constellationFieldSearchInvite : null,
+      onAction: canInvite
+          ? () {
+              controller.closeView(null);
+              unawaited(GetIt.I<AppNavigator>().openInvitations());
+            }
+          : null,
+    );
+  }
+
+  Widget _nextPageControl(BuildContext context, ConstellationCubit cubit) {
+    final l10n = L10n.of(context)!;
+    void load() => unawaited(_loadNextPage(cubit));
+    return switch (_viewState.nextPage) {
+      _NextPage.loading => _progress(context),
+      _NextPage.failed => TenturaNotice.bar(
+        message: l10n.constellationFieldSearchMoreFailed,
+        actionLabel: l10n.constellationFieldSearchShowMore,
+        onAction: load,
+      ),
+      _NextPage.idle => Center(
+        child: TenturaTextAction(
+          label: l10n.constellationFieldSearchShowMore,
+          minInteractive: true,
+          onPressed: load,
+        ),
+      ),
+    };
+  }
+
+  Widget _progress(BuildContext context) => Padding(
+    padding: EdgeInsets.symmetric(vertical: context.tt.rowGap),
+    child: const Center(child: TenturaCircularProgress()),
+  );
+
   Iterable<Widget> _localPeopleSuggestions(
     BuildContext context,
     ConstellationCubit cubit,
@@ -237,17 +433,12 @@ class _ConstellationPersonSearchButtonState
     if (matches.isEmpty) {
       yield ListTile(
         key: const Key('constellation.search.no_match'),
-        title: Text(l10n.constellationFieldSearchEmpty),
+        title: Text(l10n.constellationFieldSearchNoResults),
       );
       return;
     }
     if (grouped) {
-      yield Semantics(
-        container: true,
-        header: true,
-        label: l10n.constellationFieldSearchPeople,
-        child: TenturaSectionHeader(label: l10n.constellationFieldSearchPeople),
-      );
+      yield _groupHeader(l10n.constellationFieldSearchPeople);
     }
     for (final person in matches.take(kConstellationPersonSearchLimit)) {
       yield _PersonSuggestion(
@@ -349,10 +540,7 @@ class _ConstellationPersonSearchButtonState
     if (_viewState.inFlightQuery == query ||
         _viewState.resolvedQuery != query) {
       return [
-        Padding(
-          padding: EdgeInsets.symmetric(vertical: tt.rowGap),
-          child: const Center(child: TenturaCircularProgress()),
-        ),
+        _progress(context),
       ];
     }
 
@@ -400,15 +588,17 @@ class _ConstellationPersonSearchButtonState
       return [...widgets, ...phantomSuggestions];
     }
 
+    final closestOnly =
+        serverPeopleFiltered.isNotEmpty &&
+        serverPeopleFiltered.every(
+          (hit) => hit.reason == ConstellationFieldSearchReason.semantic,
+        );
     if (serverPeopleFiltered.isNotEmpty) {
       widgets.add(
-        Semantics(
-          container: true,
-          header: true,
-          label: l10n.constellationFieldSearchPeople,
-          child: TenturaSectionHeader(
-            label: l10n.constellationFieldSearchPeople,
-          ),
+        _groupHeader(
+          closestOnly
+              ? l10n.constellationFieldSearchClosestStatements
+              : l10n.constellationFieldSearchPeople,
         ),
       );
       for (final hit in serverPeopleFiltered) {
@@ -426,6 +616,10 @@ class _ConstellationPersonSearchButtonState
               displayName: name,
             ),
             title: Text(name, overflow: TextOverflow.ellipsis),
+            subtitle: switch (hit.quote) {
+              null => null,
+              final quote => _quote(context, hit, quote, name: name),
+            },
             onTap: () {
               controller.closeView(null);
               WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -438,18 +632,17 @@ class _ConstellationPersonSearchButtonState
       }
     }
 
+    if (closestOnly) {
+      widgets.add(
+        TenturaNotice.bar(message: l10n.constellationFieldSearchWeakHint),
+      );
+    }
+
     widgets.addAll(phantomSuggestions);
 
     if (_viewState.resolvedResults.requests.isNotEmpty) {
       widgets.add(
-        Semantics(
-          container: true,
-          header: true,
-          label: l10n.constellationFieldSearchRequests,
-          child: TenturaSectionHeader(
-            label: l10n.constellationFieldSearchRequests,
-          ),
-        ),
+        _groupHeader(l10n.constellationFieldSearchRequests),
       );
       for (final hit in _viewState.resolvedResults.requests) {
         widgets.add(
@@ -465,6 +658,7 @@ class _ConstellationPersonSearchButtonState
                 lastActivityAt: hit.lastActivityAt,
                 status: hit.status,
                 hidden: hit.hidden,
+                reason: hit.reason,
               ),
             ),
             onTap: () {
@@ -481,14 +675,7 @@ class _ConstellationPersonSearchButtonState
 
     if (_viewState.resolvedResults.posts.isNotEmpty) {
       widgets.add(
-        Semantics(
-          container: true,
-          header: true,
-          label: l10n.constellationFieldSearchPosts,
-          child: TenturaSectionHeader(
-            label: l10n.constellationFieldSearchPosts,
-          ),
-        ),
+        _groupHeader(l10n.constellationFieldSearchPosts),
       );
       for (final hit in _viewState.resolvedResults.posts) {
         widgets.add(
@@ -504,6 +691,7 @@ class _ConstellationPersonSearchButtonState
                 lastActivityAt: hit.lastActivityAt,
                 status: hit.status,
                 hidden: hit.hidden,
+                reason: hit.reason,
               ),
             ),
             onTap: () {
@@ -519,22 +707,23 @@ class _ConstellationPersonSearchButtonState
     }
 
     if (widgets.isEmpty) {
-      final onlyViewer =
-          serverPeople.isNotEmpty &&
-          serverPeople.every((hit) => hit.id == viewerId);
       widgets.add(
-        ListTile(
-          key: const Key('constellation.field_search.empty'),
-          title: Text(
-            onlyViewer
-                ? l10n.constellationFieldSearchSelfOnly
-                : l10n.constellationFieldSearchEmpty,
-          ),
+        _emptyResult(
+          context,
+          controller,
+          onlyViewer:
+              serverPeople.isNotEmpty &&
+              serverPeople.every((hit) => hit.id == viewerId),
         ),
       );
     }
 
-    return widgets;
+    return [
+      if (results.availability != ConstellationFieldSearchAvailability.ready)
+        TenturaNotice.bar(message: l10n.constellationFieldSearchKeywordOnly),
+      ...widgets,
+      if (results.nextCursor != null) _nextPageControl(context, cubit),
+    ];
   }
 
   @override
@@ -563,6 +752,9 @@ class _ConstellationPersonSearchButtonState
           }
           _controller.clear();
           _controller.addListener(_onSearchQueryTextChanged);
+          _invalidations = cubit.fieldSearchInvalidations.listen(
+            (_) => _restartSearch(cubit),
+          );
         },
         viewOnClose: () {
           if (kIsWeb) {

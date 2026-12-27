@@ -81,6 +81,7 @@ final class _FakeSearchPort implements ConstellationFieldSearchPort {
   Future<ConstellationFieldSearchResult> search({
     required String query,
     required String context,
+    String? cursor,
   }) async {
     queries.add(query);
     if (delay > Duration.zero) {
@@ -104,6 +105,7 @@ final class _QueryKeyedFakeSearchPort implements ConstellationFieldSearchPort {
   Future<ConstellationFieldSearchResult> search({
     required String query,
     required String context,
+    String? cursor,
   }) async {
     queries.add(query);
     if (delay > Duration.zero) {
@@ -120,6 +122,7 @@ final class _PendingSearchPort implements ConstellationFieldSearchPort {
   Future<ConstellationFieldSearchResult> search({
     required String query,
     required String context,
+    String? cursor,
   }) => (pending[query] = Completer<ConstellationFieldSearchResult>()).future;
 
   void complete(String query, List<ConstellationFieldSearchPersonHit> people) {
@@ -1811,7 +1814,10 @@ void main() {
             find.byKey(const Key('constellation.field_search.empty')),
             findsOneWidget,
           );
-          expect(find.text('No matches on your Field.'), findsOneWidget);
+          expect(
+            find.textContaining('No results for this search'),
+            findsOneWidget,
+          );
         },
       );
 

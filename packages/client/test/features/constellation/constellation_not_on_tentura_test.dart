@@ -209,6 +209,7 @@ class _Directory implements ConstellationFieldSearchPort {
   Future<ConstellationFieldSearchResult> search({
     required String query,
     required String context,
+    String? cursor,
   }) async => query.toLowerCase() == 'ann'
       ? const ConstellationFieldSearchResult(
           people: [

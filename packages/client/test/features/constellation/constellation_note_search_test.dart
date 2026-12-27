@@ -126,9 +126,15 @@ void main() {
 
           await _search(tester, _query, copy: copy);
           wire.expectNameSearch(_query);
+          expect(_empty, findsOneWidget);
           expect(
-            _inRow(_empty, copy['constellationFieldSearchEmpty']),
-            findsOneWidget,
+            copy.translationsOf('No results for this search'),
+            contains(
+              predicate<String>(
+                (text) => find.textContaining(text).evaluate().isNotEmpty,
+                'is on screen',
+              ),
+            ),
           );
           expect(_personRow(_offFieldUser), findsNothing);
           expect(_accountlessRow(_offFieldAccountless), findsNothing);
@@ -323,6 +329,13 @@ final class _SearchCopy {
   final Map<String, Object?> other;
 
   String operator [](String key) => current[key]! as String;
+
+  /// The messages that start with [english] in the English catalog.
+  Iterable<String> translationsOf(String english) => [
+    for (final MapEntry(:key, :value) in _readArb('en').entries)
+      if (!key.startsWith('@') && value is String && value.startsWith(english))
+        this[key],
+  ];
 
   static Map<String, Object?> _readArb(String language) =>
       (jsonDecode(File('l10n/app_$language.arb').readAsStringSync()) as Map)
@@ -557,10 +570,13 @@ final class _SearchWire {
                   'id': _annaId,
                   'displayName': 'Anna',
                   'handle': null,
+                  'reason': 'direct',
                 },
             ],
             'requests': <Object>[],
             'posts': <Object>[],
+            'availability': 'ready',
+            'emptyReason': 'noMatches',
           },
         },
         'PersonNoteSearch' => {

@@ -777,6 +777,7 @@ Future<void> _withField(
           'people': <Object?>[],
           'requests': <Object?>[],
           'posts': <Object?>[],
+          'availability': 'ready',
         },
       },
       'PhantomTieCreate': {
