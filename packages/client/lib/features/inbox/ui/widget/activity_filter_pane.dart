@@ -9,12 +9,26 @@ import '../bloc/inbox_cubit.dart';
 /// What Activity can show. A phone opens all but [current] from the menu.
 enum ActivitySection { current, watching, rejected, history }
 
+/// «2 for you · 12 updates»; null while there is nothing of either.
+String? activitySummary(
+  L10n l10n, {
+  required int? forYou,
+  required int updates,
+}) {
+  final parts = [
+    if (forYou != null) l10n.activitySubtitleForYou(forYou),
+    if (updates > 0) l10n.activitySubtitleUpdates(updates),
+  ];
+  return parts.isEmpty ? null : parts.join(' · ');
+}
+
 /// The filters of Activity beside its lists on a wide window, the same on
 /// each of them.
 class ActivityFilterPane extends StatelessWidget {
   const ActivityFilterPane({
     required this.section,
     required this.onSection,
+    this.summary,
     this.footer,
     super.key,
   });
@@ -23,6 +37,10 @@ class ActivityFilterPane extends StatelessWidget {
 
   final ActivitySection section;
   final ValueChanged<ActivitySection> onSection;
+
+  /// What [ActivitySection.current] holds. The other lists have no summary;
+  /// its place stays, so that the filters do not move.
+  final String? summary;
 
   /// What only this [section] offers, under the filters.
   final Widget? footer;
@@ -37,6 +55,8 @@ class ActivityFilterPane extends StatelessWidget {
     return TenturaFilterPane<ActivitySection>(
       key: paneKey,
       title: l10n.inbox,
+      subtitle: summary,
+      otherSubtitles: [activitySummary(l10n, forYou: 99, updates: 99)!],
       groups: [
         (
           label: null,

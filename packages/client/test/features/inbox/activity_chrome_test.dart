@@ -1610,6 +1610,35 @@ void _activityChromeTests() {
       (const Locale('en'), kPhoneSurface, 'EN 375×667'),
       (const Locale('ru'), const Size(1280, 800), 'RU desktop'),
       (const Locale('en'), const Size(1280, 800), 'EN desktop'),
+    for (final size in [const Size(1024, 768), const Size(1440, 900)]) {
+      testWidgets('the counts stand under the title of the filters at '
+          '${size.width}', (tester) async {
+        const locale = Locale('ru');
+        final l10n = lookupL10n(locale);
+        await _pumpInbox(
+          tester,
+          attentionRepo: _countedActivity(forYou: 1, updates: 5),
+          router: _HarnessRouter(),
+          logicalSize: size,
+          locale: locale,
+        );
+        final expected = _expectActivitySubtitle(
+          tester,
+          l10n,
+          forYou: 1,
+          updates: 5,
+        )!;
+        expect(
+          find.descendant(
+            of: find.byKey(ActivityFilterPane.paneKey),
+            matching: find.text(expected),
+          ),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      });
+    }
+
     ]) {
       for (final eligible in [true, false]) {
         testWidgets(

@@ -54,6 +54,7 @@ import 'post_attention_row.dart';
 import 'request_attention_card.dart';
 import 'request_attention_card_mapper.dart';
 import 'tombstone_row.dart';
+import 'activity_filter_pane.dart';
 import 'activity_for_you_header_count.dart';
 import 'for_you_empty_state.dart';
 
@@ -62,6 +63,7 @@ class ActivityStreamView extends StatefulWidget {
   const ActivityStreamView({
     this.scrollController,
     this.pageTitleKey,
+    this.summary,
     this.statements,
     this.feedback,
     super.key,
@@ -69,6 +71,9 @@ class ActivityStreamView extends StatefulWidget {
 
   final ScrollController? scrollController;
   final GlobalKey? pageTitleKey;
+
+  /// Told [activitySummary], for the filters beside the stream.
+  final ValueNotifier<String?>? summary;
 
   /// Gives receipts about statements their content. Without it they are left
   /// out, like any whose content the server refuses.
@@ -116,6 +121,15 @@ class _ActivityStreamViewState extends State<ActivityStreamView>
 
   var _lastScrolledAway = false;
   StreamSubscription<String>? _demotedSub;
+
+  /// The stream knows its counts as it is built, too late for what stands
+  /// beside it in the same frame.
+  void _tellSummary(String? summary) {
+    if (widget.summary == null || widget.summary!.value == summary) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.summary?.value = summary;
+    });
+  }
 
   @override
   void initState() {
@@ -592,6 +606,7 @@ class _ActivityStreamViewState extends State<ActivityStreamView>
                       headingFocusNode: _headingFocus,
                       rowFocusNodeFor: _rowFocusNode,
                       onShown: (receipts) => _shownReceipts = receipts,
+                      onSummary: _tellSummary,
                     ),
                     if (offersState.heldBackIds.isNotEmpty)
                       _ActivityNewItemsPill(
@@ -668,6 +683,7 @@ class _ActivityStreamScrollBody extends StatelessWidget {
     required this.headingFocusNode,
     required this.rowFocusNodeFor,
     required this.onShown,
+    required this.onSummary,
   });
 
   final ScrollController scrollController;
@@ -689,6 +705,7 @@ class _ActivityStreamScrollBody extends StatelessWidget {
 
   /// Told the rows of the stream, from the top, each time they are built.
   final void Function(List<AttentionReceipt> receipts) onShown;
+  final ValueChanged<String?> onSummary;
 
   @override
   Widget build(BuildContext context) {
@@ -752,6 +769,12 @@ class _ActivityStreamScrollBody extends StatelessWidget {
           : placement.pinnedReceipts.length,
       collapsedInvitePrompt: !offersState.pageLoadFailed && hasCollapsedPrompt,
     );
+    final summary = activitySummary(
+      l10n,
+      forYou: forYouCount,
+      updates: entries.length,
+    );
+    onSummary(summary);
     // InboxScreen already insets the entire content column.
     final slivers = <Widget>[
       if (pageTitleKey case final key?)
@@ -759,14 +782,7 @@ class _ActivityStreamScrollBody extends StatelessWidget {
           key: key,
           title: l10n.inbox,
           titleFocusNode: headingFocusNode,
-          subtitle: switch ([
-            if (forYouCount != null) l10n.activitySubtitleForYou(forYouCount),
-            if (entries.isNotEmpty)
-              l10n.activitySubtitleUpdates(entries.length),
-          ]) {
-            [] => null,
-            final parts => parts.join(' · '),
-          },
+          subtitle: summary,
         )
       else
         // Beside the filter pane, which has the heading: only what is focused

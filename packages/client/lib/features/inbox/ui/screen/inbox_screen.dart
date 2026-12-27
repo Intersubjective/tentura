@@ -72,6 +72,9 @@ class _InboxScreenState extends State<InboxScreen> {
   var _lastHandledReceiptsOpenCount = 0;
   final ScrollController _activityScrollController = ScrollController();
   final _pageTitleKey = GlobalKey();
+
+  /// The stream's counts, for the filters beside it.
+  final _activitySummary = ValueNotifier<String?>(null);
   var _titleScrolledOff = false;
 
   @override
@@ -107,6 +110,7 @@ class _InboxScreenState extends State<InboxScreen> {
   @override
   void dispose() {
     _activityScrollController.dispose();
+    _activitySummary.dispose();
     super.dispose();
   }
 
@@ -198,12 +202,17 @@ class _InboxScreenState extends State<InboxScreen> {
                       ),
                       child: TenturaFilterPaneLayout(
                         pane: hasFilterPane
-                            ? ActivityFilterPane(
-                                section: ActivitySection.current,
-                                onSection: (section) => unawaited(
-                                  _openArchive(context, section),
-                                ),
-                                footer: const _DismissAllAction(),
+                            ? ValueListenableBuilder(
+                                valueListenable: _activitySummary,
+                                builder: (context, summary, _) =>
+                                    ActivityFilterPane(
+                                      section: ActivitySection.current,
+                                      summary: summary,
+                                      onSection: (section) => unawaited(
+                                        _openArchive(context, section),
+                                      ),
+                                      footer: const _DismissAllAction(),
+                                    ),
                               )
                             : null,
                         content: TenturaPageTitle.watchScroll(
@@ -218,6 +227,7 @@ class _InboxScreenState extends State<InboxScreen> {
                             context,
                             scrollController: _activityScrollController,
                             pageTitleKey: hasFilterPane ? null : _pageTitleKey,
+                            summary: _activitySummary,
                           ),
                         ),
                       ),
@@ -288,6 +298,7 @@ Widget _inboxActivityFeedBody(
   BuildContext context, {
   required ScrollController scrollController,
   required GlobalKey? pageTitleKey,
+  required ValueNotifier<String?> summary,
 }) {
   final userId = context.read<ProfileCubit>().state.profile.id;
   return MultiBlocProvider(
@@ -308,6 +319,7 @@ Widget _inboxActivityFeedBody(
     child: ActivityStreamView(
       scrollController: scrollController,
       pageTitleKey: pageTitleKey,
+      summary: summary,
       // Only the route provides them.
       statements: context.read<StatementActivityCubit?>(),
       feedback: context.read<FeedbackPromptCubit?>(),
