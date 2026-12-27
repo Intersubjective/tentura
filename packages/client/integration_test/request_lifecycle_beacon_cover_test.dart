@@ -96,7 +96,7 @@ void main() {
     );
     expect(_previewIdentity(tester), 'symbol');
 
-    await tapAndSettle(tester, find.byIcon(Icons.close_rounded).first);
+    await tapAndSettle(tester, _closeSheet());
 
     // Removing the selected primary promotes the canonical next capability
     // instead of leaving a dangling selection.
@@ -108,7 +108,7 @@ void main() {
       find.textContaining(_label(tester, 'transport')),
     );
     expect(_previewIdentity(tester), 'symbol');
-    await tapAndSettle(tester, find.byIcon(Icons.close_rounded).first);
+    await tapAndSettle(tester, _closeSheet());
 
     // Publish to the recipient and verify the author's My Desk.
     // Next: Recipients runs async prepare/flush before swapping the step;
@@ -160,6 +160,11 @@ void main() {
 }
 
 Finder _sourceControl() => find.byKey(const Key('BeaconCover.SourceControl'));
+
+Finder _closeSheet() => find.descendant(
+  of: find.byType(TenturaSheetHeader),
+  matching: find.byType(TenturaDismissButton),
+);
 
 Finder _symbolOption(String slug) =>
     find.byKey(Key('BeaconCover.Symbol.$slug'));
