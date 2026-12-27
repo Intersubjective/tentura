@@ -13,6 +13,9 @@ import 'package:tentura_server/domain/attention/attention_undo_models.dart';
 import 'package:tentura_server/domain/use_case/attention_sweep_case.dart';
 
 import '../../support/disposable_pg_target.dart';
+import '../../support/quiet_forwards_harness.dart';
+import '../../support/quiet_forwards_probe.dart';
+import '../../support/quiet_placement_probe.dart';
 
 /// U09b — `attentionDismissAll`.
 ///
@@ -982,6 +985,99 @@ VALUES ('OPu09bstranger', @account, 'activity', 'pending', 0, 0, 0)
             'not from the first call — a bounded sweep is one gesture',
       );
     });
+  }, skip: skipReason);
+
+  // Last: its harness replaces the visibility rule for the whole database.
+  group('forwards delivered quietly', () {
+    late QuietForwardsHarness app;
+    late QuietPlacement placement;
+
+    setUpAll(() async {
+      app = await QuietForwardsHarness.start(target, session: session);
+      placement = QuietPlacement(app);
+    });
+    setUp(() => app.reset());
+    tearDownAll(() => app.stop());
+
+    for (final outcomes in [true, false]) {
+      test('stay in Quiet as they were, while their other events, usual Posts '
+          '${outcomes ? 'and answered Requests ' : ''}are swept and '
+          'unanswered Requests stay pinned', () async {
+        final forwards = placement.forwards;
+        await placement.keepQuiet();
+        Future<String> delivered(int kind, {required bool quietly}) async {
+          final item = await forwards.item(kind: kind);
+          final edge = await forwards.deliver(
+            item,
+            sender: quietly ? quietSender : quietSecondSender,
+          );
+          expect(edge.quiet, quietly);
+          return item;
+        }
+
+        final quiet = [
+          for (final kind in [kindRequest, kindPost])
+            await delivered(kind, quietly: true),
+        ];
+        final eventful = [
+          for (final kind in [kindRequest, kindPost])
+            await delivered(kind, quietly: true),
+        ];
+        final events = [
+          await placement.event(eventful[0], kind: kindRequest),
+          await placement.event(eventful[1], kind: kindPost),
+        ];
+        final pinned = await delivered(kindRequest, quietly: false);
+        final usualPost = await delivered(kindPost, quietly: false);
+        final watched = await delivered(kindRequest, quietly: false);
+        await writer.execute(
+          'UPDATE public.inbox_item SET status = 1 '
+          "WHERE user_id = '$quietViewer' AND beacon_id = '$watched'",
+        );
+        final before = '${await placement.page()}';
+        expect((await placement.page()).total, 4);
+        final inQuiet = [...quiet, ...eventful];
+
+        final result =
+            (await app.app.data(
+                  quietViewer,
+                  r'''
+mutation($o: String!, $all: Boolean) {
+  attentionDismissAll(operationId: $o, includeOutcomes: $all) {
+    status appliedReceiptIds appliedOutcomeBeaconIds } }
+''',
+                  {'o': 'OPquietsweep$outcomes', 'all': outcomes},
+                ))['attentionDismissAll']
+                as Map;
+
+        expect(result['status'], 'complete');
+        final arrival = await forwards.forwardReceipt(
+          usualPost,
+          actor: quietSecondSender,
+        );
+        expect(
+          result['appliedReceiptIds'],
+          unorderedEquals([...events, arrival.id]),
+        );
+        expect(result['appliedOutcomeBeaconIds'], [if (outcomes) watched]);
+
+        expect('${await placement.page()}', before);
+        for (final item in inQuiet) {
+          final receipt = await forwards.forwardReceipt(item);
+          expect(await _clearedAt(writer, receipt.id), isNull);
+          expect(await forwards.inbox(item), (0, false));
+          expect(await placement.normalRows(item), isEmpty);
+        }
+        for (final event in events) {
+          expect(await _clearedAt(writer, event), isNotNull);
+        }
+        expect(await placement.normalRows(pinned), ['pinned']);
+        expect(await placement.normalRows(usualPost), isEmpty);
+        expect(await placement.normalRows(watched), [
+          if (!outcomes) 'watching',
+        ]);
+      });
+    }
   }, skip: skipReason);
 }
 

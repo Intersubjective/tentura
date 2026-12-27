@@ -12,6 +12,7 @@ import 'package:tentura_root/domain/entity/beacon_access.dart';
 
 import 'package:tentura/data/service/remote_api_service.dart';
 import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/domain/util/burst_coalescer.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_cubit.dart';
 import 'package:tentura/features/inbox/domain/enum.dart';
@@ -344,6 +345,39 @@ void main() {
       },
     );
   }
+
+  for (final (newer, shown) in [
+    (null, InboxItemStatus.needsMe),
+    (1, InboxItemStatus.watching),
+  ]) {
+    testWidgets(
+      'returning a dismissed Request from its screen '
+      '${newer == null ? 'withdraws the dismissal' : 'keeps a newer decision'}',
+      (tester) async {
+        final wire = _FollowWire(initialStatus: 2);
+        await _withRequest(tester, 'en', wire, (l10n) async {
+          // Another session decides anew while this screen is open.
+          if (newer != null) wire.decideElsewhere(newer);
+          await _openMenu(tester);
+          await tester.tap(find.text(l10n.actionMoveToInbox));
+          await wire.settle(tester);
+          // The refresh waits for a burst of hints to end.
+          await tester.pump(BurstCoalescer.window);
+          await wire.settle(tester);
+          await tester.pumpAndSettle();
+
+          expect(wire.returns, [wire.beaconId]);
+          expect(
+            wire.writes,
+            isEmpty,
+            reason: 'A bare status write leaves the contact marks behind.',
+          );
+          final cubit = tester.element(_overflow).read<BeaconViewCubit>();
+          expect(cubit.state.inboxStatus, shown);
+        });
+      },
+    );
+  }
 }
 
 /// The HTTP peer holds the recipient's Inbox row; the app must read and write
@@ -364,6 +398,13 @@ class _FollowWire {
       ? const Profile(id: kOpenRoundsAuthorId, displayName: 'Анна')
       : _recipient;
   final writes = <(String, int)>[];
+
+  /// The Requests returned from the dismissed ones through the guarded call.
+  final returns = <String>[];
+  var _returned = false;
+
+  void decideElsewhere(int status) => _inboxStatus = status;
+
   late var _inboxStatus = initialStatus;
 
   late final server = GraphqlRoundTripServer(
@@ -406,6 +447,7 @@ class _FollowWire {
       }),
       ('inbox_item', 'latest_note_preview') => '',
       ('inbox_item_mutation_response', 'affected_rows') => 1,
+      ('v2_ForwardRemoval', 'applied') => _returned,
       _ => GraphqlRoundTripServer.auto,
     },
   );
@@ -417,8 +459,13 @@ class _FollowWire {
       final body = jsonDecode(request.body);
       for (final operation in body is List ? body : [body]) {
         final op = operation as Map<String, dynamic>;
+        final variables = op['variables'] as Map<String, dynamic>? ?? const {};
+        if (op['operationName'] == 'ForwardRemovalReturn') {
+          returns.add(variables['beaconId'] as String);
+          _returned = _inboxStatus == 2;
+          if (_returned) _inboxStatus = 0;
+        }
         if (op['operationName'] != _inboxSetStatus) continue;
-        final variables = op['variables'] as Map<String, dynamic>;
         final id = variables['beaconId'] as String;
         final status = variables['status'] as int;
         writes.add((id, status));

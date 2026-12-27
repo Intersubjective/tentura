@@ -111,6 +111,7 @@ import 'package:tentura_server/domain/use_case/dev_login_link_case.dart';
 import 'package:tentura_server/domain/use_case/forward_candidate_context_case.dart';
 import 'package:tentura_server/domain/use_case/forward_candidates_case.dart';
 import 'package:tentura_server/domain/use_case/forward_case.dart';
+import 'package:tentura_server/domain/use_case/forward_removal_case.dart';
 import 'package:tentura_server/domain/use_case/forward_suggestions_case.dart';
 import 'package:tentura_server/domain/use_case/help_offer_case.dart';
 import 'package:tentura_server/domain/use_case/invitation_case.dart';
@@ -934,6 +935,7 @@ class RootRouter {
             beacons: agentBeacons,
             sweeps: agentAttention,
             inbox: agentInbox,
+            removals: GetIt.I<ForwardRemovalCase>(),
             marks: GetIt.I<AttentionAckPort>(),
             settlement: GetIt.I<AttentionSettlementCase>(),
             clearing: GetIt.I<AttentionClearCase>(),

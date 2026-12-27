@@ -27,7 +27,10 @@ class BeaconForwardEdges extends Table {
       .withLength(max: kDescriptionMaxLength)
       .withDefault(const Constant(''))();
 
-  late final parentEdgeId = text().nullable().references(BeaconForwardEdges, #id)();
+  late final parentEdgeId = text().nullable().references(
+    BeaconForwardEdges,
+    #id,
+  )();
 
   late final batchId = text().nullable()();
 
@@ -35,11 +38,11 @@ class BeaconForwardEdges extends Table {
     PgTypes.timestampWithTimezone,
   ).clientDefault(() => PgDateTime(DateTime.timestamp()))();
 
-  late final recipientRejected = boolean()
-      .withDefault(const Constant(false))();
+  late final recipientRejected = boolean().withDefault(const Constant(false))();
 
-  late final recipientRejectionMessage = text()
-      .withDefault(const Constant(''))();
+  late final recipientRejectionMessage = text().withDefault(
+    const Constant(''),
+  )();
 
   late final cancelledAt = customType(
     PgTypes.timestampWithTimezone,
@@ -48,6 +51,9 @@ class BeaconForwardEdges extends Table {
   late final recipientReadAt = customType(
     PgTypes.timestampWithTimezone,
   ).nullable()();
+
+  /// Written with the edge and never changed; private to the recipient.
+  late final quietDelivery = boolean().withDefault(const Constant(false))();
 
   @override
   Set<Column<Object>> get primaryKey => {id};

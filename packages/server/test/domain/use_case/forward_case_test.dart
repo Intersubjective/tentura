@@ -15,7 +15,6 @@ import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/exception_codes.dart';
 import 'package:tentura_server/domain/use_case/forward_case.dart';
 
-
 import 'forward_case_mocks.mocks.dart';
 import '../../support/fake_beacon_access_guard.dart';
 import '../../support/fake_user_block_repository.dart';
@@ -265,35 +264,38 @@ void main() {
       verifyNoMoreInteractions(capabilityEvidence);
     });
 
-    test('recipient with empty per-recipient override clears reasons', () async {
-      await case_.forward(
-        senderId: 'U1',
-        beaconId: 'B1',
-        recipientIds: ['R1', 'R2'],
-        sharedReasonSlugs: ['transport'],
-        perRecipientReasonSlugs: {
-          'R1': [],
-        },
-      );
+    test(
+      'recipient with empty per-recipient override clears reasons',
+      () async {
+        await case_.forward(
+          senderId: 'U1',
+          beaconId: 'B1',
+          recipientIds: ['R1', 'R2'],
+          sharedReasonSlugs: ['transport'],
+          perRecipientReasonSlugs: {
+            'R1': [],
+          },
+        );
 
-      verify(
-        capabilityEvidence.reconcileForwardReasons(
-          forwardEdgeId: 'E1',
-          observerId: 'U1',
-          subjectId: 'R1',
-          slugs: const [],
-        ),
-      ).called(1);
-      verify(
-        capabilityEvidence.reconcileForwardReasons(
-          forwardEdgeId: 'E2',
-          observerId: 'U1',
-          subjectId: 'R2',
-          slugs: ['transport'],
-        ),
-      ).called(1);
-      verifyNoMoreInteractions(capabilityEvidence);
-    });
+        verify(
+          capabilityEvidence.reconcileForwardReasons(
+            forwardEdgeId: 'E1',
+            observerId: 'U1',
+            subjectId: 'R1',
+            slugs: const [],
+          ),
+        ).called(1);
+        verify(
+          capabilityEvidence.reconcileForwardReasons(
+            forwardEdgeId: 'E2',
+            observerId: 'U1',
+            subjectId: 'R2',
+            slugs: ['transport'],
+          ),
+        ).called(1);
+        verifyNoMoreInteractions(capabilityEvidence);
+      },
+    );
   });
 
   group('forward — push notifications', () {
@@ -338,10 +340,12 @@ void main() {
             parentEdgeId: anyNamed('parentEdgeId'),
             onAfterEdgesInserted: anyNamed('onAfterEdgesInserted'),
           ),
-        ).thenAnswer((_) async => const ForwardBatchCreateResult(
-          createdEdges: [],
-          availabilitySkippedRecipientIds: [],
-        ));
+        ).thenAnswer(
+          (_) async => const ForwardBatchCreateResult(
+            createdEdges: [],
+            availabilitySkippedRecipientIds: [],
+          ),
+        );
 
         await case_.forward(
           senderId: 'U1',
@@ -494,6 +498,12 @@ void main() {
       ).thenAnswer((_) async => false);
       when(forwardEdgeRepo.cancel('E1', 'U1')).thenAnswer((_) async {});
       when(
+        forwardEdgeRepo.hasOrdinaryActiveInboundEdge(
+          beaconId: 'B1',
+          recipientId: 'R1',
+        ),
+      ).thenAnswer((_) async => false);
+      when(
         inboxRepo.markForwardCancelledForRecipient(
           beaconId: anyNamed('beaconId'),
           recipientId: anyNamed('recipientId'),
@@ -604,6 +614,30 @@ void main() {
         ),
       ).called(1);
     });
+
+    test(
+      'cancels edge and keeps inbox while another forward remains',
+      () async {
+        when(
+          forwardEdgeRepo.hasOrdinaryActiveInboundEdge(
+            beaconId: 'B1',
+            recipientId: 'R1',
+          ),
+        ).thenAnswer((_) async => true);
+
+        expect(
+          await case_.cancelForward(edgeId: 'E1', senderId: 'U1'),
+          isTrue,
+        );
+        verify(forwardEdgeRepo.cancel('E1', 'U1')).called(1);
+        verifyNever(
+          inboxRepo.markForwardCancelledForRecipient(
+            beaconId: anyNamed('beaconId'),
+            recipientId: anyNamed('recipientId'),
+          ),
+        );
+      },
+    );
   });
 
   group('forward — parentEdgeId lineage', () {
@@ -890,34 +924,37 @@ void main() {
   });
 
   group('forward — band provenance telemetry (G1a)', () {
-    test('logs conversion counts by tier and exploration, no recipient ids', () async {
-      final records = <LogRecord>[];
-      Logger('ForwardCaseTest').onRecord.listen(records.add);
+    test(
+      'logs conversion counts by tier and exploration, no recipient ids',
+      () async {
+        final records = <LogRecord>[];
+        Logger('ForwardCaseTest').onRecord.listen(records.add);
 
-      await case_.forward(
-        senderId: 'U1',
-        beaconId: 'B1',
-        recipientIds: ['R1', 'R2', 'R3'],
-        perRecipientBandProvenance: {
-          'R1': (tier: 'networkOutcome', isExploration: false),
-          'R2': (tier: null, isExploration: true),
-          // R3 intentionally omitted: not selected from the band.
-        },
-      );
+        await case_.forward(
+          senderId: 'U1',
+          beaconId: 'B1',
+          recipientIds: ['R1', 'R2', 'R3'],
+          perRecipientBandProvenance: {
+            'R1': (tier: 'networkOutcome', isExploration: false),
+            'R2': (tier: null, isExploration: true),
+            // R3 intentionally omitted: not selected from the band.
+          },
+        );
 
-      final conversionRecords = records.where(
-        (r) => r.message.startsWith('forward_band_conversion'),
-      );
-      expect(conversionRecords, hasLength(1));
-      final message = conversionRecords.single.message;
-      expect(message, contains('beacon=B1'));
-      expect(message, contains('networkOutcome=1'));
-      expect(message, contains('exploration=1'));
-      expect(message, contains('main_list=1'));
-      expect(message, isNot(contains('R1')));
-      expect(message, isNot(contains('R2')));
-      expect(message, isNot(contains('R3')));
-    });
+        final conversionRecords = records.where(
+          (r) => r.message.startsWith('forward_band_conversion'),
+        );
+        expect(conversionRecords, hasLength(1));
+        final message = conversionRecords.single.message;
+        expect(message, contains('beacon=B1'));
+        expect(message, contains('networkOutcome=1'));
+        expect(message, contains('exploration=1'));
+        expect(message, contains('main_list=1'));
+        expect(message, isNot(contains('R1')));
+        expect(message, isNot(contains('R2')));
+        expect(message, isNot(contains('R3')));
+      },
+    );
 
     test('does not log band conversion when provenance is omitted', () async {
       final records = <LogRecord>[];
@@ -990,37 +1027,40 @@ void main() {
       );
     });
 
-    test('preserves repository delivery and skip order in typed result', () async {
-      when(
-        forwardEdgeRepo.createBatch(
-          beaconId: anyNamed('beaconId'),
-          senderId: anyNamed('senderId'),
-          recipientIds: anyNamed('recipientIds'),
-          batchId: anyNamed('batchId'),
-          noteForRecipient: anyNamed('noteForRecipient'),
-          context: anyNamed('context'),
-          parentEdgeId: anyNamed('parentEdgeId'),
-          onAfterEdgesInserted: anyNamed('onAfterEdgesInserted'),
-        ),
-      ).thenAnswer(
-        (_) async => const ForwardBatchCreateResult(
-          createdEdges: [
-            ForwardEdgeCreated(edgeId: 'E1', recipientId: 'R1'),
-            ForwardEdgeCreated(edgeId: 'E3', recipientId: 'R3'),
-          ],
-          availabilitySkippedRecipientIds: ['R2', 'R4'],
-        ),
-      );
+    test(
+      'preserves repository delivery and skip order in typed result',
+      () async {
+        when(
+          forwardEdgeRepo.createBatch(
+            beaconId: anyNamed('beaconId'),
+            senderId: anyNamed('senderId'),
+            recipientIds: anyNamed('recipientIds'),
+            batchId: anyNamed('batchId'),
+            noteForRecipient: anyNamed('noteForRecipient'),
+            context: anyNamed('context'),
+            parentEdgeId: anyNamed('parentEdgeId'),
+            onAfterEdgesInserted: anyNamed('onAfterEdgesInserted'),
+          ),
+        ).thenAnswer(
+          (_) async => const ForwardBatchCreateResult(
+            createdEdges: [
+              ForwardEdgeCreated(edgeId: 'E1', recipientId: 'R1'),
+              ForwardEdgeCreated(edgeId: 'E3', recipientId: 'R3'),
+            ],
+            availabilitySkippedRecipientIds: ['R2', 'R4'],
+          ),
+        );
 
-      final result = await case_.forward(
-        senderId: 'U1',
-        beaconId: 'B1',
-        recipientIds: ['R1', 'R2', 'R3', 'R4'],
-      );
+        final result = await case_.forward(
+          senderId: 'U1',
+          beaconId: 'B1',
+          recipientIds: ['R1', 'R2', 'R3', 'R4'],
+        );
 
-      expect(result.deliveredRecipientIds, ['R1', 'R3']);
-      expect(result.availabilitySkippedRecipientIds, ['R2', 'R4']);
-    });
+        expect(result.deliveredRecipientIds, ['R1', 'R3']);
+        expect(result.availabilitySkippedRecipientIds, ['R2', 'R4']);
+      },
+    );
 
     test('downstream effects only include delivered recipient ids', () async {
       when(
@@ -1074,35 +1114,38 @@ void main() {
       );
     });
 
-    test('active-edge duplicate is not reported as availability skipped', () async {
-      when(
-        forwardEdgeRepo.createBatch(
-          beaconId: anyNamed('beaconId'),
-          senderId: anyNamed('senderId'),
-          recipientIds: anyNamed('recipientIds'),
-          batchId: anyNamed('batchId'),
-          noteForRecipient: anyNamed('noteForRecipient'),
-          context: anyNamed('context'),
-          parentEdgeId: anyNamed('parentEdgeId'),
-          onAfterEdgesInserted: anyNamed('onAfterEdgesInserted'),
-        ),
-      ).thenAnswer(
-        (_) async => const ForwardBatchCreateResult(
-          createdEdges: [],
-          availabilitySkippedRecipientIds: [],
-        ),
-      );
+    test(
+      'active-edge duplicate is not reported as availability skipped',
+      () async {
+        when(
+          forwardEdgeRepo.createBatch(
+            beaconId: anyNamed('beaconId'),
+            senderId: anyNamed('senderId'),
+            recipientIds: anyNamed('recipientIds'),
+            batchId: anyNamed('batchId'),
+            noteForRecipient: anyNamed('noteForRecipient'),
+            context: anyNamed('context'),
+            parentEdgeId: anyNamed('parentEdgeId'),
+            onAfterEdgesInserted: anyNamed('onAfterEdgesInserted'),
+          ),
+        ).thenAnswer(
+          (_) async => const ForwardBatchCreateResult(
+            createdEdges: [],
+            availabilitySkippedRecipientIds: [],
+          ),
+        );
 
-      final result = await case_.forward(
-        senderId: 'U1',
-        beaconId: 'B1',
-        recipientIds: ['Rdup'],
-      );
+        final result = await case_.forward(
+          senderId: 'U1',
+          beaconId: 'B1',
+          recipientIds: ['Rdup'],
+        );
 
-      expect(result.deliveredRecipientIds, isEmpty);
-      expect(result.availabilitySkippedRecipientIds, isEmpty);
-      expect(attention.recorded, isEmpty);
-    });
+        expect(result.deliveredRecipientIds, isEmpty);
+        expect(result.availabilitySkippedRecipientIds, isEmpty);
+        expect(attention.recorded, isEmpty);
+      },
+    );
 
     test('limited-only skip list stays empty when edge is delivered', () async {
       when(

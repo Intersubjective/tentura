@@ -34,6 +34,7 @@ import 'closure_repository.dart';
 import 'forward_parent_chain_lock.dart';
 import 'owner_graph_unit_of_work.dart';
 import 'post_lock_repository.dart';
+import 'quiet_forward_sql.dart';
 import 'statement_review_delivery_repository.dart';
 import 'vote_user_friendship_lookup.dart';
 
@@ -168,6 +169,19 @@ class UserRepository implements UserRepositoryPort, PlaceholderInviteClaimPort {
         .getSingleOrNull();
     if (existing != null) return false;
 
+    final delivery = await _database
+        .customSelect(
+          '''
+SELECT $quietDeliverySql AS quiet
+FROM (SELECT \$3::text AS recipient_id) r
+''',
+          variables: [
+            Variable.withString(beaconId),
+            Variable.withString(senderId),
+            Variable.withString(recipientId),
+          ],
+        )
+        .getSingle();
     final created = await _database
         .into(_database.beaconForwardEdges)
         .insertReturningOrNull(
@@ -177,6 +191,7 @@ class UserRepository implements UserRepositoryPort, PlaceholderInviteClaimPort {
             recipientId: recipientId,
             note: const Value(''),
             parentEdgeId: Value(parentForwardEdgeId),
+            quietDelivery: Value(delivery.read<bool>('quiet')),
           ),
           onConflict: DoNothing(),
         );
@@ -1014,10 +1029,12 @@ WHERE s.subject_id = $1
     required String invitationId,
     required String userId,
     bool previewedLapsed = false,
+    Future<void> Function()? onForwardCreated,
   }) => _acceptInvite(
     invitationId: invitationId,
     userId: userId,
     mode: _InviteAcceptanceMode.requestAdmission,
+    onForwardCreated: onForwardCreated,
     previewedLapsed: previewedLapsed,
   );
 

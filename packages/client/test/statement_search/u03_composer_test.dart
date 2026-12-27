@@ -507,7 +507,7 @@ void main() {
         expect(tops, [...tops]..sort());
         expect(tops.toSet(), hasLength(_requests.length));
         expect(
-          _onTop(find.byType(EditableText)),
+          onTopRoute(find.byType(EditableText)),
           findsNothing,
           reason: 'No URL or ID can be typed',
         );

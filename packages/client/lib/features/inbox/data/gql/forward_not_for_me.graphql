@@ -1,0 +1,9 @@
+# import 'forward_removal_fields.graphql'
+
+# «Not for me»: about an item, in one step ($beaconId), or about the removal
+# just made ($decisionId). Exactly one of them.
+mutation ForwardNotForMe($beaconId: String, $decisionId: String) {
+  forwardNotForMe(beaconId: $beaconId, decisionId: $decisionId) {
+    ...ForwardRemovalFields
+  }
+}

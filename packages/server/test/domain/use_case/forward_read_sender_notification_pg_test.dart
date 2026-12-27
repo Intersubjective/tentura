@@ -14,13 +14,19 @@ import 'package:tentura_server/data/repository/forward_edge_repository.dart';
 import 'package:tentura_server/data/repository/help_offer_admission_repository.dart';
 import 'package:tentura_server/data/repository/help_offer_repository.dart';
 import 'package:tentura_server/data/repository/inbox_repository.dart';
+import 'package:tentura_server/data/repository/mutating_unit_of_work.dart';
+import 'package:tentura_server/data/repository/trust_ledger_repository.dart';
 import 'package:tentura_server/domain/use_case/beacon_involvement_case.dart';
 
+import '../../support/contact_resolution_fixture.dart';
 import '../../support/disposable_pg_target.dart';
 import '../../support/fake_beacon_access_guard.dart';
 import '../../support/forward_contact_probe.dart';
+import '../../support/forward_removal_harness.dart';
 import '../../support/pg_notification_recorder.dart';
 import '../../support/pg_test_public_keys.dart';
+import '../../support/quiet_forwards_harness.dart';
+import '../../support/quiet_forwards_probe.dart';
 
 const _author = 'Ureadhintauth';
 const _sender = 'Ureadhintsend';
@@ -554,6 +560,62 @@ VALUES (@id, @beacon, @user, 0, 0, @admitted, now(), now())
         });
       }
 
+      for (final outcome in [
+        outcomeOpenedSilent,
+        outcomePassedOver,
+        outcomeNoEvidence,
+      ]) {
+        test('$outcome recorded by the deadline sweep reaches nobody, keeps '
+            'the read receipt as it is and leaves the first read to tell the '
+            'sender once', () async {
+          final sweep = buildContactResolutionSweep(
+            unitOfWork: MutatingUnitOfWork(db),
+            forwardEdgeRepository: ForwardEdgeRepository(db),
+            trustLedger: TrustLedgerRepository(db),
+            env: target.databaseEnv,
+            logger: Logger('ForwardReadSenderNotificationPgTest'),
+          );
+          final edgeId = await forwardedEdge();
+          final other = await seedOtherForward(session.writer, edgeId);
+          Future<List<Map<String, dynamic>>> heardSweeping() async {
+            await prepareSweepOutcome(
+              session.writer,
+              edgeId: edgeId,
+              otherBeaconId: other,
+              outcome: outcome,
+            );
+            final heard = await heardDuring(sweep.runDue);
+            expect(
+              (await readContact(session.writer, edgeId)).outcome,
+              outcome,
+            );
+            return heard;
+          }
+
+          expect(await heardSweeping(), isEmpty);
+          expect(await receiptCount(), 0);
+          expect((await readContact(session.writer, edgeId)).readAt, isNull);
+
+          await heardDuring(() => edges.markAsRead(edgeId, _reader));
+          expect(hints(), hasLength(1));
+          expect(hints().single['user_ids'], [_sender]);
+          final read = await readContact(session.writer, edgeId);
+          expect(read.readAt, isNotNull);
+          expect(read.outcome, outcome);
+          expect(
+            await heardDuring(() => edges.markAsRead(edgeId, _reader)),
+            isEmpty,
+          );
+
+          expect(await heardSweeping(), isEmpty);
+          expect(
+            (await readContact(session.writer, edgeId)).readAt,
+            read.readAt,
+          );
+          expect(await receiptCount(), 0);
+        });
+      }
+
       test('sends the same hints for a removed Request as for one that is not '
           'for its recipient, and leaves the read receipt alone', () async {
         final heard = <List<Map<String, dynamic>>>[];
@@ -587,6 +649,143 @@ VALUES (@id, @beacon, @user, 0, 0, @admitted, now(), now())
         expect(heard.first, isNotEmpty, reason: 'the rejection itself is told');
         expect(heard.last, heard.first);
         expect(await receiptCount(), 0);
+      });
+
+      group('given by the reader in the app', () {
+        late ForwardRemovalHarness app;
+
+        setUpAll(() async {
+          app = await ForwardRemovalHarness.start(target, session: session);
+        });
+        tearDownAll(() => app.stop());
+
+        /// Hints that reach anybody besides the reader.
+        List<Map<String, dynamic>> toOthers(
+          List<Map<String, dynamic>> heard,
+        ) => [
+          for (final hint in heard)
+            if ((hint['user_ids'] as List? ?? const []).any(
+              (user) => user != _reader,
+            ))
+              hint,
+        ];
+
+        test('sends others the same hints for a removal as for a direct '
+            '«Not for me», and nothing for changing one into the '
+            'other', () async {
+          final told = <List<Map<String, dynamic>>>[];
+          for (final direct in [false, true]) {
+            final edgeId = await forwardedEdge();
+            late RemovalAnswer answer;
+            told.add(
+              toOthers(
+                await heardDuring(() async {
+                  answer = direct
+                      ? await app.notForMe(as: _reader, beacon: _beacon)
+                      : await app.remove(as: _reader, beacon: _beacon);
+                }),
+              ),
+            );
+            expect(answer.applied, isTrue, reason: '$answer');
+            if (!direct) {
+              final upgrade = await heardDuring(() async {
+                answer = await app.upgrade(answer.decisionId, as: _reader);
+              });
+              expect(answer.applied, isTrue, reason: '$answer');
+              expect(toOthers(upgrade), isEmpty);
+            }
+            expect(
+              (await readContact(session.writer, edgeId)).outcome,
+              outcomeNotForMe,
+            );
+            await session.writer.execute(
+              "DELETE FROM public.beacon_forward_edge WHERE id = '$edgeId'",
+            );
+            await session.writer.execute(
+              "DELETE FROM public.inbox_item WHERE user_id = '$_reader'",
+            );
+          }
+          expect(
+            told.first,
+            isNotEmpty,
+            reason: 'the rejection itself is told',
+          );
+          expect(told.last, told.first);
+          expect(await receiptCount(), 0);
+        });
+
+        test('tells others the same for the removal that makes the server ask '
+            'about the sender as for any other, and nothing for the '
+            'answer', () async {
+          await clearQuietForwards(session.writer);
+          final edgeId = await forwardedEdge();
+          await edges.markAsRead(edgeId, _reader);
+          Future<DateTime?> seenBySender() async => (await involvement.asMap(
+            beaconId: _beacon,
+            currentUserId: _sender,
+          )).myForwardedRecipients.single.readAt;
+          final receipt = await seenBySender();
+          expect(receipt, isNotNull);
+          const quiet = QuietForwards();
+
+          final told = <List<String>>[];
+          for (var i = 0; i < 3; i++) {
+            expect((await quiet.state(_reader)).offers, isEmpty);
+            final heard = await heardDuring(
+              () => removeOneMore(app, sender: _sender, viewer: _reader),
+            );
+            // Which item it was differs; who hears what kind of thing does not.
+            String described(Map<String, dynamic> hint) =>
+                '${hint['entity']} ${hint['event']} '
+                '${hintedAccounts(hint)..sort()} ${hint.keys.toList()..sort()}';
+            told.add([...toOthers(heard).map(described)]..sort());
+          }
+          expect((await quiet.state(_reader)).offers, hasLength(1));
+          expect(told.first, isNotEmpty);
+          expect(told[1], told.first);
+          expect(told[2], told.first);
+          await quiet.showAsUsual(_reader, _sender);
+          await clearQuietForwards(session.writer);
+
+          await throughEveryQuietState(
+            app,
+            viewer: _reader,
+            sender: _sender,
+            around: (state, reach) async {
+              expect(
+                toOthers(await heardDuring(reach)),
+                isEmpty,
+                reason: state,
+              );
+              expect(await seenBySender(), receipt, reason: state);
+            },
+          );
+          expect(await receiptCount(), 0);
+        });
+
+        for (final read in [false, true]) {
+          test('leaves a ${read ? 'seen' : 'not yet seen'} forward as the '
+              'sender sees it through removal, «Not for me» and '
+              'Undo', () async {
+            final edgeId = await forwardedEdge();
+            if (read) await edges.markAsRead(edgeId, _reader);
+            Future<DateTime?> seenBySender() async => (await involvement.asMap(
+              beaconId: _beacon,
+              currentUserId: _sender,
+            )).myForwardedRecipients.single.readAt;
+            final receipt = await seenBySender();
+            expect(receipt, read ? isNotNull : isNull);
+
+            final removal = await app.remove(as: _reader, beacon: _beacon);
+            expect(removal.applied, isTrue, reason: '$removal');
+            expect(await seenBySender(), receipt);
+            await app.upgrade(removal.decisionId, as: _reader);
+            expect(await seenBySender(), receipt);
+            final undone = await app.undo(removal.decisionId, as: _reader);
+            expect(undone.applied, isTrue, reason: '$undone');
+            expect(await seenBySender(), receipt);
+          });
+        }
       });
 
       test('does not stop the first read after it from telling the sender '

@@ -12,6 +12,7 @@ import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/domain/entity/agent_auth.dart';
 import 'package:tentura_server/domain/entity/forward_candidate_context.dart';
 import 'package:tentura_server/domain/entity/gql_public/forward_reach_record.dart';
+import 'package:tentura_server/domain/use_case/contact_resolution_sweep_case.dart';
 import 'package:tentura_server/domain/use_case/forward_candidate_context_case.dart';
 import 'package:tentura_server/domain/use_case/forward_candidates_case.dart';
 import 'package:tentura_server/domain/use_case/forward_case.dart';
@@ -19,8 +20,11 @@ import 'package:tentura_server/domain/use_case/user_block_case.dart';
 import 'package:tentura_server/utils/id.dart';
 
 import '../../../tool/mcp_conformance/probe.dart';
+import '../../support/contact_resolution_fixture.dart';
 import '../../support/forward_contact_probe.dart';
 import '../../support/forward_preapproval_pg_fixture.dart';
+import '../../support/quiet_forwards_probe.dart';
+import '../../../../client/test/support/forward_removal_contract.dart';
 import '../budget/agent_budget_pg_fixture.dart' show AgentBudgetPgFixture;
 import '../grants/agent_grants_pg_fixture.dart';
 import '../requests/mcp_request_pg_fixture.dart';
@@ -42,6 +46,9 @@ List<JsonObject> _rows(http.Response response) {
 
 Iterable<Object?> _ids(http.Response response) =>
     _rows(response).map((row) => row['id']);
+
+Iterable<Object?> _candidateIds(JsonObject output) =>
+    jsonRows(output['candidates'] ?? output['items']).map((row) => row['id']);
 
 void _noScores(Object? value) {
   if (value is List<Object?>) {
@@ -506,6 +513,186 @@ VALUES (@other, @peer, 2, 0, 3)
         expect(await outcome(), outcomeNotForMe);
 
         expect(await readings(), removed);
+      },
+    );
+
+    test(
+      'a sender reads the same candidates and forwards after the recipient '
+      'removes the Request and after they call it «Not for me»',
+      () async {
+        final peer = await request.recipient();
+        await request.forward(peer);
+        await api.oauth.query(
+          "UPDATE public.inbox_item SET private_note = 'Too far away' "
+          'WHERE user_id = @peer AND beacon_id = @id',
+          {'peer': peer, 'id': request.id},
+        );
+        final edgeId = (await request.edge(peer))['id']! as String;
+        final jwt = await api.humanJwt(user: peer);
+        Future<List<JsonObject>> readings() async => [
+          readToolOutput(await preview()),
+          for (final tool in [
+            'tentura_request_forward_tree',
+            'tentura_request_inbound_forwards',
+            'tentura_request_pending_forwards',
+          ])
+            readToolOutput(
+              await readCandidates(tool, {'request_id': request.id}),
+            ),
+        ];
+
+        final removal =
+            (await api.graphqlSuccess(
+                  jwt,
+                  'mutation { '
+                  '${RemovalWire.field(RemovalWire.remove, request.id)} }',
+                  RemovalWire.remove.operation,
+                ))!
+                as JsonObject;
+        expect(removal[RemovalWire.applied], isTrue);
+        final db = api.oauth.writer;
+        expect((await readContact(db, edgeId)).outcome, outcomeRemoved);
+        final removed = await readings();
+        final id = removal[RemovalWire.decision]! as String;
+        expect(
+          jsonRows(
+            removed.first['items'],
+          ).singleWhere((row) => row['id'] == peer)['restrictions'],
+          contains('dismissed'),
+        );
+
+        final upgraded =
+            (await api.graphqlSuccess(
+                  jwt,
+                  'mutation { ${RemovalWire.field(RemovalWire.upgrade, id)} }',
+                  RemovalWire.upgrade.operation,
+                ))!
+                as JsonObject;
+        expect(upgraded[RemovalWire.applied], isTrue);
+        expect((await readContact(db, edgeId)).outcome, outcomeNotForMe);
+
+        expect(await readings(), removed);
+        expect(jsonEncode(removed), isNot(contains(id)));
+        expect(jsonEncode(removed), isNot(contains('Too far away')));
+      },
+    );
+
+    test(
+      'a sender reads the same candidates and forwards whatever the sweep '
+      'recorded after the deadline',
+      () async {
+        final peer = await request.recipient();
+        final fresh = await request.recipient();
+        await request.forward(peer);
+        final db = api.oauth.writer;
+        final edgeId = (await request.edge(peer))['id']! as String;
+        final other = await seedOtherForward(db, edgeId);
+
+        Future<List<JsonObject>> readings() async => [
+          readToolOutput(await preview()),
+          for (final tool in [
+            'tentura_request_forward_tree',
+            'tentura_request_inbound_forwards',
+            'tentura_request_pending_forwards',
+          ])
+            readToolOutput(
+              await readCandidates(tool, {'request_id': request.id}),
+            ),
+        ];
+
+        final unresolved = await readings();
+        expect(_candidateIds(unresolved.first), containsAll([peer, fresh]));
+        expect(jsonRows(unresolved[1]['items']), hasLength(1));
+
+        for (final outcome in [
+          outcomeNoEvidence,
+          outcomeOpenedSilent,
+          outcomePassedOver,
+        ]) {
+          await prepareSweepOutcome(
+            db,
+            edgeId: edgeId,
+            otherBeaconId: other,
+            outcome: outcome,
+          );
+          await getIt<ContactResolutionSweepCase>().runDue();
+          expect((await readContact(db, edgeId)).outcome, outcome);
+
+          expect(await readings(), unresolved, reason: 'outcome $outcome');
+        }
+      },
+    );
+
+    test(
+      'a sender reads the same candidates and counts whether or not the '
+      'recipient was asked about them, refused or keeps them quiet',
+      () async {
+        final peer = await request.recipient();
+        await request.forward(peer);
+        final jwt = await api.humanJwt(user: peer);
+        const quiet = QuietForwards();
+        Future<List<JsonObject>> readings() async => [
+          readToolOutput(await preview()),
+          for (final tool in [
+            'tentura_request_forward_tree',
+            'tentura_request_inbound_forwards',
+            'tentura_request_pending_forwards',
+          ])
+            readToolOutput(
+              await readCandidates(tool, {'request_id': request.id}),
+            ),
+        ];
+        final before = await readings();
+        expect(_candidateIds(before.first), contains(peer));
+
+        /// The recipient removes [times] other Requests of this sender.
+        Future<void> removeOthers(int times) async {
+          for (var i = 0; i < times; i++) {
+            final other = await ForwardShare.create(api);
+            await other.forward(peer);
+            final removal =
+                (await api.graphqlSuccess(
+                      jwt,
+                      'mutation { '
+                      '${RemovalWire.field(RemovalWire.remove, other.id)} }',
+                      RemovalWire.remove.operation,
+                    ))!
+                    as JsonObject;
+            expect(removal[RemovalWire.applied], isTrue);
+          }
+        }
+
+        /// The one question the recipient is being asked, about this sender.
+        Future<PendingOffer> asked() async {
+          final offer = (await quiet.state(peer)).offers.single;
+          expect(offer.sender, grantOwner);
+          expect(offer.kind, kindRequest);
+          return offer;
+        }
+
+        await removeOthers(3);
+        await asked();
+        expect(await readings(), before, reason: 'asked');
+
+        final change = await quiet.quietManually(peer, grantOwner);
+        expect((await quiet.state(peer)).quiets, isNotEmpty);
+        expect(await readings(), before, reason: 'manually quiet');
+        await quiet.undoManual(peer, change);
+
+        // Enough on their own, whether or not the earlier three still count.
+        await removeOthers(3);
+        await quiet.accept(peer, (await asked()).id);
+        expect((await quiet.state(peer)).quiets, isNotEmpty);
+        expect(await readings(), before, reason: 'quiet by consent');
+        await quiet.showAsUsual(peer, grantOwner);
+
+        await removeOthers(3);
+        await quiet.decline(peer, (await asked()).id);
+        expect((await quiet.state(peer)).offers, isEmpty);
+        expect((await quiet.state(peer)).quiets, isEmpty);
+        expect(await readings(), before, reason: 'refused');
+
+        expect((await quiet.state(grantOwner)).quiets, isEmpty);
       },
     );
 

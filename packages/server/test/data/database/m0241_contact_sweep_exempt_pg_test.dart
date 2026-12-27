@@ -1,6 +1,7 @@
 @Tags(['pg'])
 library;
 
+import 'package:injectable/injectable.dart' show Environment;
 import 'package:logging/logging.dart';
 import 'package:postgres/postgres.dart';
 import 'package:test/test.dart';
@@ -12,8 +13,11 @@ import 'package:tentura_server/data/repository/forward_edge_repository.dart';
 import 'package:tentura_server/data/repository/mutating_unit_of_work.dart';
 import 'package:tentura_server/data/repository/trust_ledger_repository.dart';
 import 'package:tentura_server/domain/use_case/contact_resolution_sweep_case.dart';
+import 'package:tentura_server/env.dart';
 
+import '../../support/contact_resolution_fixture.dart';
 import '../../support/disposable_pg_target.dart';
+import '../../support/forward_contact_probe.dart';
 import '../../support/pg_test_public_keys.dart';
 
 /// m0241 (budding B5, Arch §2.5, I8): the ignored-contact sweep skips
@@ -86,7 +90,7 @@ Future<void> main() async {
       writer = session.writer;
       database = openDisposablePgDatabase(target);
       forwardEdges = ForwardEdgeRepository(database);
-      sweep = ContactResolutionSweepCase(
+      sweep = buildContactResolutionSweep(
         unitOfWork: MutatingUnitOfWork(database),
         forwardEdgeRepository: forwardEdges,
         trustLedger: TrustLedgerRepository(database),
@@ -165,32 +169,55 @@ WHERE beacon_id = '$_beacon' AND user_id = '${_recipients[0]}'
       final edge = await _edge(writer, _recipients[0]);
       await _pastDeadline(writer, edge);
       await sweep.runDue();
-      expect((await _contact(writer, edge)).outcome, 3);
+      final swept = await _contact(writer, edge);
+      expect(swept.outcome, outcomeNoEvidence);
 
       expect(await _resolve(writer, edge), isFalse);
-      expect((await _contact(writer, edge)).outcome, 3);
-      expect(await _contactEvidence(writer), ['contact:$edge:noisy']);
+      expect(await _contact(writer, edge), swept);
+      expect(await _contactEvidence(writer), isEmpty);
     });
 
-    test('old exempt rows do not starve the sweep of a younger '
-        'non-exempt row', () async {
-      final exempt = [
-        for (final r in _recipients.take(3))
-          await _edge(writer, r, exempt: true),
-      ];
-      for (final (i, edge) in exempt.indexed) {
-        await _pastDeadline(writer, edge, hours: 10 + i);
-      }
-      final ordinary = await _edge(writer, _recipients[3]);
-      await _pastDeadline(writer, ordinary);
+    for (final (label, exempt) in [('warm', true), ('cold', false)]) {
+      test('old $label author invitations do not use up the claim limit ahead '
+          'of a younger ordinary edge', () async {
+        final invitations = [
+          for (final r in _recipients.take(3))
+            await _edge(writer, r, exempt: exempt),
+        ];
+        for (final (i, edge) in invitations.indexed) {
+          await writer.execute(
+            'INSERT INTO public.author_invite_edge (forward_edge_id) '
+            "VALUES ('$edge')",
+          );
+          await _pastDeadline(writer, edge, hours: 10 + i);
+        }
+        final ordinary = await _edge(writer, _recipients[3]);
+        await _pastDeadline(writer, ordinary);
 
-      final claimed = await forwardEdges.claimIgnoredContacts(limit: 2);
+        // One run that may claim two contacts at most.
+        await buildContactResolutionSweep(
+          unitOfWork: MutatingUnitOfWork(database),
+          forwardEdgeRepository: forwardEdges,
+          trustLedger: TrustLedgerRepository(database),
+          env: Env(
+            environment: Environment.test,
+            printEnv: false,
+            contactResolutionBatchSize: 2,
+            contactResolutionRunRowBudget: 2,
+          ),
+          logger: Logger('M0241SweepExemptPgTest'),
+        ).runDue();
 
-      expect(claimed.map((c) => c.edgeId), [ordinary]);
-      for (final edge in exempt) {
-        expect((await _contact(writer, edge)).resolvedAt, isNull);
-      }
-    });
+        expect((await _contact(writer, ordinary)).outcome, outcomeNoEvidence);
+        for (final edge in invitations) {
+          expect(await _contact(writer, edge), (
+            outcome: null,
+            resolvedAt: null,
+          ));
+        }
+        expect(await _contactEvidence(writer), isEmpty);
+      });
+    }
   });
 }
 

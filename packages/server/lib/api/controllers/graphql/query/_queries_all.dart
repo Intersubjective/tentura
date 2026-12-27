@@ -53,6 +53,7 @@ import 'query_notification_preferences.dart';
 import 'query_people_list_meta.dart';
 import 'query_people_tags.dart';
 import 'query_statement.dart';
+import 'query_quiet_forwards.dart';
 import 'query_trust_preference.dart';
 import 'query_user_block.dart';
 import 'query_version.dart';
@@ -121,6 +122,7 @@ List<GraphQLObjectField<dynamic, dynamic>> get queriesAll => [
   ...QueryPersonSharedContexts().all,
   ...QueryStatement().all,
   ...QueryTrustPreference().all,
+  ...QueryQuietForwards().all,
   ...QueryUserBlock().all,
   queryVersion,
 ];

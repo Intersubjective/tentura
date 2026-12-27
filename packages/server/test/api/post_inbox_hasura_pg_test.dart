@@ -8,15 +8,22 @@ import 'package:http/http.dart' as http;
 import 'package:logging/logging.dart';
 import 'package:postgres/postgres.dart';
 import 'package:test/test.dart';
+import 'package:tentura_server/data/repository/forward_edge_repository.dart';
+import 'package:tentura_server/data/repository/mutating_unit_of_work.dart';
+import 'package:tentura_server/data/repository/trust_ledger_repository.dart';
 import 'package:tentura_server/domain/port/invitation_repository_port.dart';
 import 'package:tentura_server/domain/port/user_repository_port.dart';
 import 'package:tentura_server/domain/use_case/auth_case.dart';
 import 'package:tentura_server/env.dart';
 
+import '../support/contact_resolution_fixture.dart';
 import '../support/disposable_pg_target.dart';
 import '../support/forward_contact_probe.dart';
+import '../support/forward_removal_harness.dart';
 import '../support/hasura_pg_jwt_keys.dart';
 import '../support/isolated_hasura_session.dart';
+import '../support/quiet_forwards_harness.dart' show expectDeliveryStamp;
+import '../support/quiet_forwards_probe.dart';
 
 /// Through a real Hasura, role `user` can still reject a Request in their
 /// inbox, but cannot change the inbox row of a Post: leaving a Post goes
@@ -263,6 +270,21 @@ mutation {
         'recipient_read_at',
       };
 
+      /// The columns of an inbox row role `user` may read.
+      const readableInboxFields = {
+        'user_id',
+        'beacon_id',
+        'context',
+        'forward_count',
+        'latest_forward_at',
+        'latest_note_preview',
+        'status',
+        'rejection_message',
+        'private_note',
+        'before_response_terminal_at',
+        'tombstone_dismissed_at',
+      };
+
       String tokenOf(String user) => authCase.issueAccessToken(user).rawToken;
 
       setUpAll(() async {
@@ -373,11 +395,166 @@ query {
           ]);
           final other = await readForwards(stranger);
           expect(other['data'], {
-          'beacon_forward_edge': isEmpty,
-          'inbox_item': isEmpty,
-        });
+            'beacon_forward_edge': isEmpty,
+            'inbox_item': isEmpty,
+          });
         },
       );
+
+      test('dismissing again keeps the stricter reason and stores the new '
+          'note', () async {
+        await runDocument('inbox_dismiss.graphql', {'privateNote': ''});
+        await seedContactOutcome(writer, edgeId, outcomeNotForMe);
+        final contact = await readContact(writer, edgeId);
+
+        final data = await runDocument('inbox_dismiss.graphql', {
+          'privateNote': 'Too far away',
+        });
+
+        expect(data['update_inbox_item'], {'affected_rows': 1});
+        expect(await readContact(writer, edgeId), contact);
+        final own = await readForwards(_member);
+        expect(((own['data'] as Map)['inbox_item'] as List).single, {
+          'user_id': _member,
+          'status': _inboxRejected,
+          'private_note': 'Too far away',
+        });
+        expect(
+          (((own['data'] as Map)['beacon_forward_edge'] as List).single
+              as Map)['recipient_rejection_message'],
+          isEmpty,
+        );
+      });
+
+      group('through the removal operations', () {
+        late ForwardRemovalHarness app;
+
+        setUpAll(() async {
+          app = await ForwardRemovalHarness.start(target, session: session);
+        });
+        tearDownAll(() => app.stop());
+
+        /// Everything the API serves [user] about anything, by table.
+        Future<Map<String, Set<String>>> served(String user) async {
+          final schema = await _graphql(hasura, tokenOf(user), '''
+{ __schema { types { name kind fields { name } } } }
+''');
+          expect(schema['errors'], isNull);
+          return {
+            for (final type
+                in (((schema['data'] as Map)['__schema'] as Map)['types']
+                        as List)
+                    .cast<Map<String, dynamic>>())
+              if (type['kind'] == 'OBJECT')
+                type['name'] as String: {
+                  for (final field in type['fields'] as List)
+                    (field as Map)['name'] as String,
+                },
+          };
+        }
+
+        for (final direct in [false, true]) {
+          test('the sender, the author and a stranger get the same answer '
+              'for a removal and ${direct ? 'a direct' : 'an upgraded'} '
+              '«Not for me»', () async {
+            await writer.execute(
+              "UPDATE public.inbox_item SET private_note = 'Too far away' "
+              "WHERE beacon_id = '$_request'",
+            );
+            Future<List<Object?>> readings() async => [
+              for (final user in [sender, _author, stranger])
+                await readForwards(user),
+            ];
+            final untouched = await readings();
+            final removal = await app.remove(as: _member, beacon: _request);
+            expect(removal.applied, isTrue, reason: '$removal');
+            expect(
+              (await readContact(writer, edgeId)).outcome,
+              outcomeRemoved,
+            );
+            final removed = await readings();
+            expect(removed, isNot(untouched), reason: 'the sender sees that');
+
+            final RemovalAnswer second;
+            if (direct) {
+              final undone = await app.undo(removal.decisionId, as: _member);
+              expect(undone.applied, isTrue, reason: '$undone');
+              expect(await readings(), untouched);
+              second = await app.notForMe(as: _member, beacon: _request);
+            } else {
+              second = await app.upgrade(removal.decisionId, as: _member);
+            }
+            expect(second.applied, isTrue, reason: '$second');
+            expect(
+              (await readContact(writer, edgeId)).outcome,
+              outcomeNotForMe,
+            );
+
+            expect(await readings(), removed);
+            expect('$removed', isNot(contains(removal.decisionId)));
+            expect('$removed', isNot(contains('Too far away')));
+          });
+        }
+
+        test('nobody can query what an Undo would restore, the viewer '
+            'included', () async {
+          final removal = await app.remove(as: _member, beacon: _request);
+          expect(removal.applied, isTrue, reason: '$removal');
+          // Find wherever the server keeps the decision, by its identity.
+          final keeping = <String, Set<String>>{};
+          for (final row in await writer.execute('''
+SELECT c.table_name, c.column_name FROM information_schema.columns c
+JOIN information_schema.tables t USING (table_schema, table_name)
+WHERE c.table_schema = 'public' AND t.table_type = 'BASE TABLE'
+ORDER BY 1, 2
+''')) {
+            keeping
+                .putIfAbsent(row[0]! as String, () => {})
+                .add(row[1]! as String);
+          }
+          final places = {
+            for (final MapEntry(key: table, value: columns) in keeping.entries)
+              for (final column in columns)
+                if ((await writer.execute(
+                  Sql.named(
+                    'SELECT 1 FROM public."$table" '
+                    'WHERE "$column"::text = @id LIMIT 1',
+                  ),
+                  parameters: {'id': removal.decisionId},
+                )).isNotEmpty)
+                  '$table.$column',
+          };
+          expect(places, isNotEmpty, reason: 'the decision is kept somewhere');
+          for (final user in [_member, sender, _author, stranger]) {
+            final api = await served(user);
+            for (final place in places) {
+              final table = place.split('.').first;
+              // The row the viewer already reads may carry the identity, but
+              // nothing it did not serve before.
+              if (table == 'inbox_item') continue;
+              expect(api.keys, isNot(contains(table)), reason: user);
+            }
+            expect(
+              keeping['inbox_item']!
+                  .intersection(api['inbox_item']!)
+                  .difference(readableInboxFields),
+              places
+                  .where((p) => p.startsWith('inbox_item.'))
+                  .map((p) => p.split('.').last)
+                  .toSet()
+                  .intersection(api['inbox_item']!),
+              reason: user,
+            );
+            expect(
+              keeping['beacon_forward_edge']!
+                  .intersection(api['beacon_forward_edge']!)
+                  .difference(readableEdgeFields),
+              isEmpty,
+              reason: user,
+            );
+          }
+        });
+      });
 
       test('nobody can read or filter by how a contact was resolved', () async {
         await runDocument('inbox_dismiss.graphql', {'privateNote': ''});
@@ -398,6 +575,7 @@ query {
             'contact_resolved_at',
             'contact_deadline_at',
             'contact_sweep_exempt',
+            QuietSpelling.deliveryColumn,
           ]),
         );
         for (final user in [sender, _member, stranger]) {
@@ -417,6 +595,202 @@ query {
                 reason: '$user: $query',
               );
             }
+          }
+        }
+      });
+
+      test('everybody reads the same forward and inbox rows whatever the sweep '
+          'recorded after the deadline', () async {
+        final db = openDisposablePgDatabase(target);
+        addTearDown(db.close);
+        final sweep = buildContactResolutionSweep(
+          unitOfWork: MutatingUnitOfWork(db),
+          forwardEdgeRepository: ForwardEdgeRepository(db),
+          trustLedger: TrustLedgerRepository(db),
+          env: target.databaseEnv,
+          logger: Logger('PostInboxHasuraPgTest'),
+        );
+        final other = await seedOtherForward(writer, edgeId);
+        Future<List<Object?>> readings() async => [
+          for (final user in [sender, _member, stranger])
+            await readForwards(user),
+        ];
+        final unresolved = await readings();
+        final own = (unresolved[1]! as Map)['data'] as Map;
+        expect(
+          ((own['beacon_forward_edge'] as List).single as Map).keys,
+          unorderedEquals([...readableEdgeFields, 'blocked_recipient_name']),
+        );
+        expect(own['inbox_item'], [
+          {
+            'user_id': _member,
+            'status': _inboxNeedsMe,
+            'private_note': isA<Object?>(),
+          },
+        ]);
+
+        for (final outcome in [
+          outcomeNoEvidence,
+          outcomeOpenedSilent,
+          outcomePassedOver,
+        ]) {
+          await prepareSweepOutcome(
+            writer,
+            edgeId: edgeId,
+            otherBeaconId: other,
+            outcome: outcome,
+          );
+          await sweep.runDue();
+          expect((await readContact(writer, edgeId)).outcome, outcome);
+
+          expect(await readings(), unresolved, reason: 'outcome $outcome');
+        }
+      });
+
+      test('nobody can read, filter by or write whether a forward was '
+          'delivered quietly', () async {
+        await expectDeliveryStamp(writer);
+        const column = QuietSpelling.deliveryColumn;
+        for (final user in [_member, sender, _author, stranger]) {
+          for (final query in [
+            'query { beacon_forward_edge { $column } }',
+            'query { beacon_forward_edge(where: {$column: {_eq: true}}) { id } }',
+            'query { beacon_forward_edge(order_by: {$column: asc}) { id } }',
+            '''
+mutation { update_beacon_forward_edge(where: {}, _set: {$column: true})
+  { affected_rows } }
+''',
+            '''
+mutation { insert_beacon_forward_edge(objects: [{$column: true}])
+  { affected_rows } }
+''',
+          ]) {
+            final response = await _graphql(hasura, tokenOf(user), query);
+            expect(response['data'], isNull, reason: '$user: $query');
+            expect(response['errors'], isNotEmpty, reason: '$user: $query');
+          }
+        }
+        final stamps = await writer.execute(
+          'SELECT DISTINCT $column FROM public.beacon_forward_edge',
+        );
+        expect(stamps.map((row) => row.single), [false]);
+      });
+
+      test('nobody can read where the recipient finds a forward: a quiet one '
+          'and a usual one read the same', () async {
+        await expectDeliveryStamp(writer);
+        Future<List<Object?>> readings() async => [
+          for (final user in [sender, _author, _member, stranger])
+            await readForwards(user),
+        ];
+        final usual = await readings();
+        expect(
+          ((usual.first! as Map)['data'] as Map)['beacon_forward_edge'],
+          hasLength(1),
+          reason: 'the sender does read their forward',
+        );
+        await writer.runTx((tx) async {
+          // The stamp never changes after the forward; only a fixture may.
+          await tx.execute('SET LOCAL session_replication_role = replica');
+          await tx.execute(
+            'UPDATE public.beacon_forward_edge '
+            "SET ${QuietSpelling.deliveryColumn} = true WHERE id = '$edgeId'",
+          );
+        });
+
+        expect(await readings(), usual);
+
+        for (final user in [sender, _author, _member, stranger]) {
+          final schema = await _graphql(hasura, tokenOf(user), '''
+{ query: __type(name: "query_root") { fields { name } }
+  inbox: __type(name: "inbox_item") { fields { name } }
+  forward: __type(name: "beacon_forward_edge") { fields { name } } }
+''');
+          final names = [
+            for (final type in (schema['data'] as Map).values)
+              for (final field in ((type as Map?)?['fields'] as List?) ?? [])
+                (field as Map)['name'] as String,
+          ];
+          expect(names, contains('inbox_item'), reason: user);
+          expect(
+            names.where((name) => name.toLowerCase().contains('quiet')),
+            isEmpty,
+            reason: user,
+          );
+        }
+      });
+
+      test('nobody can read, filter or write quiets, questions and refusals, '
+          'the viewer included', () async {
+        final tables = await quietForwardTables(writer);
+        for (final user in [_member, sender, _author, stranger]) {
+          final schema = await _graphql(hasura, tokenOf(user), '''
+{ __schema { types { name fields { name } inputFields { name } } } }
+''');
+          expect(schema['errors'], isNull);
+          final names = {
+            for (final type
+                in (((schema['data'] as Map)['__schema'] as Map)['types']
+                        as List)
+                    .cast<Map<String, dynamic>>()) ...[
+              type['name'] as String,
+              for (final key in ['fields', 'inputFields'])
+                for (final field in (type[key] as List?) ?? const [])
+                  (field as Map)['name'] as String,
+            ],
+          };
+          expect(names, contains('beacon_forward_edge'), reason: user);
+          expect(
+            names.where((name) => name.contains(QuietSpelling.tablePrefix)),
+            isEmpty,
+            reason: user,
+          );
+          for (final table in tables) {
+            for (final query in [
+              'query { $table { __typename } }',
+              'query { ${table}_aggregate { aggregate { count } } }',
+              'mutation { delete_$table(where: {}) { affected_rows } }',
+            ]) {
+              final response = await _graphql(hasura, tokenOf(user), query);
+              expect(response['data'], isNull, reason: '$user: $query');
+              expect(
+                '${(response['errors'] as List).first}',
+                contains('not found'),
+                reason: '$user: $query',
+              );
+            }
+          }
+        }
+      });
+
+      test('nobody can query who opened a Request or when, the reader '
+          'included', () async {
+        await seedOpening(
+          writer,
+          userId: _member,
+          beaconId: _request,
+          at: DateTime.now(),
+        );
+        addTearDown(
+          () => writer.execute('DELETE FROM public.beacon_field_seen'),
+        );
+        const timed = '{opened_at: {_is_null: false}}';
+        for (final user in [sender, _member, stranger]) {
+          for (final query in [
+            'query { beacon_field_seen { beacon_id } }',
+            'query { beacon_field_seen { opened_at } }',
+            'query { beacon_field_seen(where: $timed) { user_id } }',
+            'query { beacon_field_seen_aggregate { aggregate { count } } }',
+            'subscription { beacon_field_seen { opened_at } }',
+            'query { beacon { beacon_field_seens { opened_at } } }',
+          ]) {
+            final response = await _graphql(hasura, tokenOf(user), query);
+            expect(response['data'], isNull, reason: '$user: $query');
+            expect(
+              '${(response['errors'] as List).first}',
+              allOf(contains('beacon_field_seen'), contains('not found')),
+              reason: '$user: $query',
+            );
           }
         }
       });

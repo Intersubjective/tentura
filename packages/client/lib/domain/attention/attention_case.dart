@@ -21,6 +21,7 @@ import 'attention_clear_store.dart';
 import 'attention_group_projection.dart';
 import 'entity/activity_beacon_attention.dart';
 import 'entity/activity_offer_beacon_meta.dart';
+import 'entity/activity_quiet_forward.dart';
 import 'entity/attention_clear.dart';
 import 'entity/attention_cursor.dart';
 import 'entity/activity_offer_sort_row.dart';
@@ -464,6 +465,12 @@ final class AttentionCase implements AttentionReconcilePort {
     _publishOfferGroups();
     return page;
   }
+
+  /// A page of the Quiet list, which no count or dot includes.
+  Future<ActivityQuietForwardPage> activityQuietForwards({
+    String? cursor,
+    int limit = 20,
+  }) => _repository.activityQuietForwards(cursor: cursor, limit: limit);
 
   /// One beacon's pinned-zone row, refreshed in place: a live update learns
   /// its eligibility and invite facts (#725, #928). Null when the beacon is

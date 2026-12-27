@@ -356,17 +356,23 @@ class InboxCubit extends Cubit<InboxState> {
     );
   }
 
+  /// Shows what the server then has: a newer decision made elsewhere stays.
   Future<void> unreject(String beaconId) async {
     final idx = state.items.indexWhere((e) => e.beaconId == beaconId);
-    if (idx >= 0 && state.items[idx].beacon?.kind == BeaconKind.post) {
-      // A Post was left, not declined: `postReturn` re-admits the viewer.
-      await _returnToPost(beaconId);
+    try {
+      if (idx >= 0 && state.items[idx].beacon?.kind == BeaconKind.post) {
+        // A Post was left, not declined: `postReturn` re-admits the viewer.
+        await (_postMembershipRepository ??=
+                GetIt.I<PostMembershipRepository>())
+            .postReturn(beaconId);
+      } else {
+        await _inboxCase.returnToInbox(beaconId: beaconId);
+      }
+    } catch (e) {
+      _emitSnackError(e);
       return;
     }
-    await _updateStatus(
-      beaconId,
-      InboxItemStatus.needsMe,
-    );
+    await fetch(showLoading: false, showError: false);
   }
 
   /// Puts an outcome's tombstone away (card spec §8, amendment A1).
@@ -409,17 +415,6 @@ class InboxCubit extends Cubit<InboxState> {
     } catch (e) {
       _emitSnackError(e);
     }
-  }
-
-  Future<void> _returnToPost(String beaconId) async {
-    try {
-      await (_postMembershipRepository ??= GetIt.I<PostMembershipRepository>())
-          .postReturn(beaconId);
-    } catch (e) {
-      _emitSnackError(e);
-      return;
-    }
-    await fetch(showLoading: false, showError: false);
   }
 
   Future<void> _updateStatus(

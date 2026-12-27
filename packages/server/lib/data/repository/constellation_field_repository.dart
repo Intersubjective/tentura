@@ -14,6 +14,7 @@ import 'package:tentura_server/domain/port/constellation_field_repository_port.d
 import 'package:tentura_server/domain/port/user_profile_batch_lookup_port.dart';
 import 'package:tentura_server/domain/request_context.dart';
 
+import '../database/sql/help_offer_settlement_sql.dart';
 import '../database/tentura_db.dart';
 import 'constellation_field_snapshot_reader.dart';
 import 'constellation_new_people_repository.dart';
@@ -51,6 +52,34 @@ LEFT JOIN public.beacon_image gallery_link
   ON gallery_link.beacon_id = b.id AND gallery_link.image_id = b.cover_image_id
 LEFT JOIN public.image gallery_cover ON gallery_cover.id = gallery_link.image_id''';
 
+/// Offerers who wait for the viewer's answer on Request `b`, oldest offer
+/// first; the SQL twin of the client's `isActionablePendingOffer`. Only the
+/// author gets them: the CASE keeps the offers unread for everyone else.
+const _pendingHelpOfferUserIdsSql =
+    '''
+CASE WHEN b.user_id = \$1 AND b.kind = 0 AND b.status IN (0, 7, 8) THEN ARRAY(
+    SELECT ho.user_id FROM public.beacon_help_offer ho
+    WHERE ho.beacon_id = b.id AND ho.status = 0
+      AND NOT EXISTS (
+        SELECT 1 FROM public.beacon_help_offer_coordination answer
+        WHERE answer.offer_beacon_id = b.id AND answer.offer_user_id = ho.user_id
+      )
+      AND NOT EXISTS (
+        SELECT 1 FROM public.beacon_participant admitted
+        WHERE admitted.beacon_id = b.id AND admitted.user_id = ho.user_id
+          AND admitted.room_access = 3
+      )
+      AND NOT public.block_hides(\$1, ho.user_id)
+      AND (ho.offer_kind <> 1 OR (b.status IN (0, 7) AND EXISTS (
+        SELECT 1 FROM public.notification_outbox AS outbox
+        JOIN public.attention_occurrence AS occ ON outbox.occurrence_id = occ.id
+        WHERE outbox.beacon_id = b.id AND outbox.account_id = \$1
+          AND outbox.target_entity_id = ho.user_id
+          AND ${HelpOfferSettlementSql.unsettledOfferObligation}
+      )))
+    ORDER BY ho.created_at, ho.user_id
+  ) ELSE '{}'::text[] END''';
+
 String _constellationRequestSelectColumns({bool includePosts = false}) =>
     '''
   b.id,
@@ -60,6 +89,7 @@ String _constellationRequestSelectColumns({bool includePosts = false}) =>
   b.kind,
   $constellationLastActivitySql AS last_activity_at,
   ${fieldHasUnreadSql(includePosts: includePosts)} AS has_unread,
+  $fieldViewerMutedSql AS viewer_muted,
   b.needs,
   b.primary_need_slug,
   b.cover_source,
@@ -96,6 +126,7 @@ String _constellationRequestSelectColumns({bool includePosts = false}) =>
     SELECT COUNT(*)::int FROM public.beacon_help_offer ho
     WHERE ho.beacon_id = b.id AND ho.status = 0
   ) AS help_offer_count,
+  $_pendingHelpOfferUserIdsSql AS pending_help_offer_user_ids,
   $constellationCoverThumbColumns,
   gallery_cover.id::text AS gallery_cover_id,
   gallery_cover.hash AS gallery_cover_hash,
@@ -460,8 +491,12 @@ ConstellationRequestRecord readConstellationRequestRow(
       _ => throw const FormatException('Invalid incoming-forward sender'),
     },
     helpOfferCount: row.read<int>('help_offer_count'),
+    pendingHelpOfferUserIds: row
+        .read<List<dynamic>>('pending_help_offer_user_ids')
+        .cast<String>(),
     kind: row.read<int>('kind'),
     hasUnread: row.read<bool>('has_unread'),
+    viewerMuted: row.read<bool>('viewer_muted'),
     lastActivityAt: readCustomSelectTimestamptz(row.data['last_activity_at']),
     coverSource: row.read<int>('cover_source'),
     coverThumb: readConstellationCover(row, 'cover_thumb'),

@@ -20,8 +20,8 @@ import 'package:tentura_server/data/repository/attention_repository.dart';
 import 'package:tentura_server/data/repository/forward_edge_repository.dart';
 import 'package:tentura_server/data/repository/mutating_unit_of_work.dart';
 import 'package:tentura_server/data/repository/trust_ledger_repository.dart';
-import 'package:tentura_server/domain/use_case/contact_resolution_sweep_case.dart';
 
+import '../../support/contact_resolution_fixture.dart';
 import '../../support/disposable_pg_target.dart';
 import '../../support/pg_test_public_keys.dart';
 
@@ -196,7 +196,7 @@ Future<void> main() async {
           "SET contact_deadline_at = now() - interval '1 hour' "
           "WHERE id = '$_latestEdge'",
         );
-        await ContactResolutionSweepCase(
+        await buildContactResolutionSweep(
           unitOfWork: MutatingUnitOfWork(database),
           forwardEdgeRepository: ForwardEdgeRepository(database),
           trustLedger: TrustLedgerRepository(database),
