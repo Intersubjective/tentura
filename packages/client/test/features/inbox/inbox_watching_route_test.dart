@@ -26,6 +26,7 @@ import 'package:tentura/features/inbox/ui/bloc/inbox_cubit.dart';
 import 'package:tentura/features/inbox/ui/screen/inbox_rejected_screen.dart';
 import 'package:tentura/features/inbox/ui/screen/inbox_screen.dart';
 import 'package:tentura/features/inbox/ui/screen/inbox_watching_screen.dart';
+import 'package:tentura/features/inbox/ui/widget/activity_filter_pane.dart';
 import 'package:tentura/features/inbox/ui/widget/inbox_watchlist_row.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/features/updates/domain/use_case/invite_accepted_setup_case.dart';
@@ -45,6 +46,16 @@ import '../../support/noop_attention_actor_profiles.dart';
 class _HarnessRouter extends Mock implements StackRouter {
   int pushCount = 0;
   PageRouteInfo? lastPush;
+  PageRouteInfo? replacement;
+
+  @override
+  Future<T?> replace<T extends Object?>(
+    PageRouteInfo route, {
+    OnNavigationFailure? onFailure,
+  }) async {
+    replacement = route;
+    return null;
+  }
 
   @override
   PagelessRoutesObserver get pagelessRoutesObserver => PagelessRoutesObserver();
@@ -387,6 +398,78 @@ void main() {
     );
     expect(tiles.where((t) => t.isSelected), hasLength(1));
     expect(tiles.firstWhere((t) => t.isSelected).item.beaconId, 'b-target');
+  });
+
+  testWidgets('on a wide window Following is one of the filters of Activity', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final cubit = _TestInboxCubit(
+      InboxState(
+        items: [_watchingItem('b1', 'First'), _watchingItem('b2', 'Second')],
+        status: const StateIsSuccess(),
+        projectionLoaded: true,
+        currentUserId: 'viewer',
+      ),
+    );
+    unawaited(cubit.close());
+    final navigator = registerFakeAppNavigator();
+    final router = _HarnessRouter();
+    await tester.pumpWidget(
+      RouterScope(
+        controller: router,
+        stateHash: 0,
+        inheritableObserversBuilder: () => const [],
+        child: StackRouterScope(
+          controller: router,
+          stateHash: 0,
+          child: MaterialApp(
+            locale: const Locale('en'),
+            theme: TenturaTheme.light(),
+            localizationsDelegates: L10n.localizationsDelegates,
+            supportedLocales: L10n.supportedLocales,
+            home: TenturaResponsiveScope(
+              child: MultiBlocProvider(
+                providers: [
+                  BlocProvider<InboxCubit>.value(value: cubit),
+                  BlocProvider<ProfileCubit>.value(value: _TestProfileCubit()),
+                  BlocProvider(create: (_) => ScreenCubit.local()),
+                ],
+                child: const InboxWatchingScreen(),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final pane = find.byKey(ActivityFilterPane.paneKey);
+    Finder row(String label) => find.ancestor(
+      of: find.descendant(of: pane, matching: find.text(label)),
+      matching: find.byType(TenturaListRow),
+    );
+    expect(tester.widget<TenturaListRow>(row('Following')).selected, isTrue);
+    expect(
+      find.descendant(of: row('Following'), matching: find.text('2')),
+      findsOneWidget,
+    );
+    expect(find.byType(BackButtonIcon), findsNothing);
+    expect(
+      tester.getTopLeft(find.byType(InboxWatchlistRow).first).dx,
+      greaterThan(tester.getTopRight(pane).dx),
+    );
+
+    // Another archive takes this one's place; the live feed is Home's tab.
+    await tester.tap(row('Dismissed'));
+    expect(router.replacement, isA<InboxRejectedRoute>());
+    await tester.tap(row('History'));
+    expect(router.replacement, isA<UpdatesRoute>());
+    expect(router.pushCount, 0);
+    await tester.tap(row('Current'));
+    expect(navigator.intents.map((intent) => intent.method), ['openHomeTab']);
+    expect(tester.takeException(), isNull);
   });
 
   // #485: the archive of requests the viewer dismissed ("Can't help" or

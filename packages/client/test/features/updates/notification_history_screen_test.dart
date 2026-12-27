@@ -18,6 +18,7 @@ import 'package:tentura/domain/attention/feed_session_registry.dart';
 import 'package:tentura/domain/attention/port/attention_account_port.dart';
 import 'package:tentura/domain/use_case/realtime_sync_case.dart';
 import 'package:tentura/features/updates/domain/use_case/invite_accepted_setup_case.dart';
+import 'package:tentura/features/inbox/ui/widget/activity_filter_pane.dart';
 import 'package:tentura/features/updates/ui/screen/updates_screen.dart';
 import 'package:tentura/features/updates/ui/widget/updates_feed_tile.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
@@ -123,7 +124,11 @@ class _HistoryFeedRepo extends AttentionRepositoryFake {
 Future<void> _pumpHistory(
   WidgetTester tester, {
   required _HistoryFeedRepo repository,
+  Size size = const Size(800, 800),
 }) async {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
   final accounts = _Accounts();
   final sync = buildTestRealtimeSync();
   final attention = buildAttentionCase(
@@ -176,7 +181,7 @@ Future<void> _pumpHistory(
         controller: router,
         stateHash: 0,
         child: MediaQuery(
-          data: const MediaQueryData(size: Size(800, 800)),
+          data: MediaQueryData(size: size),
           child: TenturaResponsiveScope(
             child: MaterialApp(
               locale: const Locale('en'),
@@ -303,6 +308,36 @@ void main() {
     expect(find.text('Garden cleanup activity'), findsOneWidget);
     expect(find.text('Desk obligation item'), findsNothing);
     expect(repo.lastSearch, 'Garden');
+  });
+
+  testWidgets('on a wide window All and Unread stand among the filters', (
+    tester,
+  ) async {
+    await _pumpHistory(
+      tester,
+      size: const Size(1440, 900),
+      repository: _HistoryFeedRepo([
+        _receipt(
+          id: 'a1',
+          title: 'Only activity',
+          surface: AttentionSurface.activity,
+        ),
+      ]),
+    );
+    final pane = find.byKey(ActivityFilterPane.paneKey);
+    final all = find.byKey(const ValueKey('updates-all'));
+    final unread = find.byKey(const ValueKey('updates-unread'));
+    TenturaListRow row(Finder finder) => tester.widget(finder);
+    expect(find.descendant(of: pane, matching: all), findsOneWidget);
+    expect(find.descendant(of: pane, matching: unread), findsOneWidget);
+    expect(row(all).selected, isTrue);
+    final rows = [tester.getRect(all), tester.getRect(unread)];
+    await tester.tap(unread);
+    await tester.pumpAndSettle();
+    expect(row(all).selected, isFalse);
+    expect(row(unread).selected, isTrue);
+    expect([tester.getRect(all), tester.getRect(unread)], rows);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets(

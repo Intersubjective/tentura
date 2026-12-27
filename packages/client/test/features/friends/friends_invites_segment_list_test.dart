@@ -277,7 +277,11 @@ Finder _segment(String name) => find.byKey(ValueKey('invites-segment-$name'));
 Finder _chip(String name) => _inside(
   _segment(name),
   find.byWidgetPredicate(
-    (widget) => widget is ChoiceChip || widget is FilterChip,
+    (widget) =>
+        widget is ChoiceChip ||
+        widget is FilterChip ||
+        // A row of the filter pane on a wide window.
+        widget is TenturaListRow,
   ),
 );
 

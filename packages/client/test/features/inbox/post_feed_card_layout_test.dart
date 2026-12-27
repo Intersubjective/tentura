@@ -230,11 +230,13 @@ void main() {
 
               // The sliver can discard the filter row while the footer of
               // the second card is visible. Scroll it back into the tree.
-              await tester.scrollUntilVisible(
-                postsChipRow,
-                -160,
-                scrollable: _verticalFeed,
-              );
+              if (find.byKey(PostsFilterPane.paneKey).evaluate().isEmpty) {
+                await tester.scrollUntilVisible(
+                  postsChipRow,
+                  -160,
+                  scrollable: _verticalFeed,
+                );
+              }
               await tester.pump();
               await pickPostsFilter(
                 tester,
@@ -436,7 +438,7 @@ void main() {
             clock: () => now,
             wire: PostsTabWire(rows),
             body: (_) async {
-              expect(postsChipRow, findsOneWidget);
+              expect(postsFilters, findsOneWidget);
               await body();
               expect(tester.takeException(), isNull);
             },

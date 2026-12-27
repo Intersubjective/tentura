@@ -43,7 +43,6 @@ import '../invite_pending_title.dart';
 import '../widget/accepted_invite_list_tile.dart';
 import '../widget/friends_app_bar_actions.dart';
 import '../widget/invite_copy_link_button.dart';
-import '../widget/people_detail_hint.dart';
 import '../widget/people_list_pane.dart';
 import '../widget/people_ordered_list.dart';
 import '../widget/people_without_accounts.dart';
@@ -64,21 +63,22 @@ class FriendsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) {
-      if (!TenturaListDetailLayout.fits(constraints)) {
-        return PeopleListPane.singleColumn(initialTab: initialTab);
-      }
-      return TenturaListDetailLayout(
-        roomyListPaneWidth: TenturaSpacing.peopleListPaneWidth,
-        list: PeopleListPane(initialTab: initialTab),
-        detail: peopleDetailHint,
-      );
-    },
+    builder: (context, constraints) => PeopleListPane.singleColumn(
+      initialTab: initialTab,
+      hasFilterPane: TenturaFilterPaneLayout.fits(
+        context,
+        constraints.maxWidth,
+      ),
+    ),
   );
 }
 
+/// What People can show: the trusted, or one kind of invitations.
+enum PeopleFilter { trusted, pendingInvites, acceptedInvites }
+
 class PeopleListPaneState extends State<PeopleListPane>
     with SingleTickerProviderStateMixin {
+  static const filterPaneKey = Key('people-filter-pane');
   static final _listStorage = Expando<PageStorageBucket>();
   late final TabController _tabController;
   late final InvitationCubit _invitationCubit;
@@ -124,8 +124,30 @@ class PeopleListPaneState extends State<PeopleListPane>
     _tabController.addListener(_syncPeopleSearchBrowserBack);
   }
 
+  /// The search field is always there, not opened from the bar.
+  bool get _inlineSearch => widget.split || widget.hasFilterPane;
+
   bool get _searchActive =>
-      widget.split ? _peopleSearchQuery.isNotEmpty : _peopleSearchOpen;
+      _inlineSearch ? _peopleSearchQuery.isNotEmpty : _peopleSearchOpen;
+
+  PeopleFilter get _filter => switch ((_tabController.index, _invitesSegment)) {
+    (0, _) => PeopleFilter.trusted,
+    (_, 0) => PeopleFilter.pendingInvites,
+    _ => PeopleFilter.acceptedInvites,
+  };
+
+  void _setFilter(PeopleFilter filter) {
+    setState(() {
+      if (filter != PeopleFilter.trusted) {
+        _invitesSegment = filter == PeopleFilter.pendingInvites ? 0 : 1;
+      }
+    });
+    // At once, as any other filter: there is no tab strip to slide along.
+    _tabController.animateTo(
+      filter == PeopleFilter.trusted ? 0 : 1,
+      duration: Duration.zero,
+    );
+  }
 
   void _syncPeopleSearchBrowserBack() {
     if (_titleTab != _tabController.index) {
@@ -275,6 +297,7 @@ class PeopleListPaneState extends State<PeopleListPane>
     final scheme = Theme.of(context).colorScheme;
     final l10n = L10n.of(context)!;
     final split = widget.split;
+    final hasFilterPane = widget.hasFilterPane;
     final tabBar = BlocSelector<FriendsCubit, FriendsState, bool>(
       bloc: friendsCubit,
       selector: (state) => state.firstLoadDone,
@@ -319,11 +342,14 @@ class PeopleListPaneState extends State<PeopleListPane>
     final peopleSearchOnPeopleTab = _searchActive && _tabController.index == 0;
 
     final replaceTitle =
-        !split &&
+        !_inlineSearch &&
         peopleSearchOnPeopleTab &&
         context.windowClass == WindowClass.compact;
+    // Beside the list the field stays when a filter has no search, so that the
+    // filters under it do not move.
+    final onPeopleTab = _tabController.index == 0;
     final searchField =
-        (split || peopleSearchOnPeopleTab) && _tabController.index == 0
+        hasFilterPane || (split || peopleSearchOnPeopleTab) && onPeopleTab
         ? Padding(
             key: const ValueKey('friends.people_search.header'),
             padding: EdgeInsetsDirectional.only(
@@ -335,7 +361,10 @@ class PeopleListPaneState extends State<PeopleListPane>
               controller: _peopleSearchController,
               focusNode: _peopleSearchFocusNode,
               hintText: l10n.friendsPeopleSearch,
-              leading: split ? null : BackButton(onPressed: _closePeopleSearch),
+              enabled: onPeopleTab,
+              leading: _inlineSearch
+                  ? null
+                  : BackButton(onPressed: _closePeopleSearch),
               onChanged: _onPeopleSearchTextChanged,
             ),
           )
@@ -343,42 +372,107 @@ class PeopleListPaneState extends State<PeopleListPane>
 
     final actions = FriendsAppBarActions(
       searchOpen: _peopleSearchOpen,
-      onSearch: split ? null : _togglePeopleSearch,
+      onSearch: _inlineSearch ? null : _togglePeopleSearch,
       onCreateInvitation: () => unawaited(_addPerson(context, friendsCubit)),
       onScanInvitationQr: () => unawaited(ConnectBottomSheet.show(context)),
       onBlockedPeople: () => navigateToBlockedPeopleFromFriends(context),
     );
+    String? summary(FriendsState state) => state.firstLoadDone
+        ? l10n.peopleRootSubtitle(
+            state.friends.length,
+            buildPeopleListSections(
+              friends: state.friends,
+              listMeta: state.listMeta,
+              optimisticNew: state.optimisticListMeta,
+            ).newPeople.length,
+          )
+        : null;
     final title = BlocBuilder<FriendsCubit, FriendsState>(
       bloc: friendsCubit,
       builder: (context, state) => TenturaPageTitle(
         key: _pageTitleKey,
         title: l10n.network,
-        subtitle: state.firstLoadDone
-            ? l10n.peopleRootSubtitle(
-                state.friends.length,
-                buildPeopleListSections(
-                  friends: state.friends,
-                  listMeta: state.listMeta,
-                  optimisticNew: state.optimisticListMeta,
-                ).newPeople.length,
-              )
-            : null,
+        subtitle: summary(state),
       ),
     );
+    final filterPane = !hasFilterPane
+        ? null
+        : BlocBuilder<FriendsCubit, FriendsState>(
+            bloc: friendsCubit,
+            builder: (context, state) =>
+                BlocSelector<InvitationCubit, InvitationState, int>(
+                  bloc: _invitationCubit,
+                  selector: (invitations) => invitations.pendingCount,
+                  builder: (context, pendingInvites) =>
+                      TenturaFilterPane<PeopleFilter>(
+                        key: filterPaneKey,
+                        title: l10n.network,
+                        subtitle: summary(state),
+                        reservedSubtitle: l10n.peopleRootSubtitle(0, 0),
+                        header: searchField,
+                        groups: [
+                          (
+                            label: null,
+                            items: [
+                              (
+                                value: PeopleFilter.trusted,
+                                label: l10n.friendsTitle,
+                                count: 0,
+                              ),
+                            ],
+                          ),
+                          (
+                            label: l10n.invitationScreenTitle,
+                            items: [
+                              (
+                                value: PeopleFilter.pendingInvites,
+                                label: l10n.friendsInvitesSegmentPending,
+                                count: state.firstLoadDone ? pendingInvites : 0,
+                              ),
+                              (
+                                value: PeopleFilter.acceptedInvites,
+                                label: l10n.friendsInvitesSegmentAccepted,
+                                count: 0,
+                              ),
+                            ],
+                          ),
+                        ],
+                        selected: _filter,
+                        onSelected: _setFilter,
+                        itemKey: (filter) => switch (filter) {
+                          PeopleFilter.trusted => const ValueKey(
+                            'people-trusted-filter',
+                          ),
+                          PeopleFilter.pendingInvites => const ValueKey(
+                            'invites-segment-pending',
+                          ),
+                          PeopleFilter.acceptedInvites => const ValueKey(
+                            'invites-segment-accepted',
+                          ),
+                        },
+                      ),
+                ),
+          );
 
     Widget screen = Scaffold(
       // Only inline search uses the keyboard on this route. Modal sheets
       // handle their own insets without squeezing the chrome behind them.
-      resizeToAvoidBottomInset: split || peopleSearchOnPeopleTab,
+      resizeToAvoidBottomInset: _inlineSearch || peopleSearchOnPeopleTab,
       backgroundColor: scheme.surface,
       appBar: split
           ? null
           : TenturaTopBar.of(
               context,
               tone: TenturaTopBarTone.primary,
+              alignment: hasFilterPane
+                  ? TenturaTopBarAlignment.besideFilterPane
+                  : TenturaTopBarAlignment.content,
               title: TenturaPageTitle.toolbarTitle(
                 context,
-                !replaceTitle && _titleTab == 0 && _titleScrolledOff
+                !replaceTitle &&
+                        !hasFilterPane &&
+                        _titleTab == 0 &&
+                        _titleScrolledOff
                     ? l10n.network
                     : null,
               ),
@@ -409,8 +503,9 @@ class PeopleListPaneState extends State<PeopleListPane>
             ),
       body: SafeArea(
         minimum: EdgeInsets.symmetric(horizontal: context.tt.screenHPadding),
-        child: TenturaContentColumn(
-          child: PhantomFieldBuilder(
+        child: TenturaFilterPaneLayout(
+          pane: filterPane,
+          content: PhantomFieldBuilder(
             builder: (context, field) {
               final people = field?.phantoms ?? const <Phantom>[];
               final query = _peopleSearchQuery;
@@ -436,11 +531,16 @@ class PeopleListPaneState extends State<PeopleListPane>
                     ),
                   // Below the tabs, which stay put when a tab has no search.
                   if (replaceTitle) ?searchField,
-                  tabBar,
-                  if (!replaceTitle) ?searchField,
+                  if (!hasFilterPane) ...[
+                    tabBar,
+                    if (!replaceTitle) ?searchField,
+                  ],
                   Expanded(
                     child: TabBarView(
                       controller: _tabController,
+                      physics: hasFilterPane
+                          ? const NeverScrollableScrollPhysics()
+                          : null,
                       children: [
                         FriendsListBody(
                           friendsCubit: friendsCubit,
@@ -469,10 +569,12 @@ class PeopleListPaneState extends State<PeopleListPane>
                         ),
                         _InvitesTabBody(
                           invitationCubit: _invitationCubit,
-                          profileEntry: split ? kProfileEntryPeople : null,
+                          profileEntry: _inlineSearch
+                              ? kProfileEntryPeople
+                              : null,
                           l10n: l10n,
                           segment: _invitesSegment,
-                          filters: _invitesFilters,
+                          filters: hasFilterPane ? null : _invitesFilters,
                           onSegmentChanged: (i) =>
                               setState(() => _invitesSegment = i),
                           onCreateInvitation: () =>
@@ -486,7 +588,7 @@ class PeopleListPaneState extends State<PeopleListPane>
                   ),
                 ],
               );
-              if (split) {
+              if (_inlineSearch) {
                 // Each route has a separate default bucket. Keep the keyed
                 // tab offsets with the shared list, not the profile route.
                 return PageStorage(
@@ -782,7 +884,9 @@ class _InvitesTabBody extends StatelessWidget {
 
   /// 0 = Pending, 1 = Accepted.
   final int segment;
-  final TenturaFilterChipRow<int> filters;
+
+  /// Null beside a filter pane, which lists both kinds.
+  final TenturaFilterChipRow<int>? filters;
   final ValueChanged<int> onSegmentChanged;
   final VoidCallback onCreateInvitation;
   final Map<String, Phantom> peopleWithoutAccounts;
@@ -794,23 +898,24 @@ class _InvitesTabBody extends StatelessWidget {
 
     return Column(
       children: [
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: filters.build(
-            context,
-            items: [
-              (value: 0, label: l10n.friendsInvitesSegmentPending, count: 0),
-              (value: 1, label: l10n.friendsInvitesSegmentAccepted, count: 0),
-            ],
-            selected: segment,
-            onSelected: onSegmentChanged,
-            itemKey: (value) => value == 0
-                ? const ValueKey('invites-segment-pending')
-                : const ValueKey('invites-segment-accepted'),
-            showCheckmark: true,
-            compact: true,
+        if (filters case final filters?)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: filters.build(
+              context,
+              items: [
+                (value: 0, label: l10n.friendsInvitesSegmentPending, count: 0),
+                (value: 1, label: l10n.friendsInvitesSegmentAccepted, count: 0),
+              ],
+              selected: segment,
+              onSelected: onSegmentChanged,
+              itemKey: (value) => value == 0
+                  ? const ValueKey('invites-segment-pending')
+                  : const ValueKey('invites-segment-accepted'),
+              showCheckmark: true,
+              compact: true,
+            ),
           ),
-        ),
         SizedBox(height: tt.tightGap),
         Align(
           alignment: AlignmentDirectional.centerStart,

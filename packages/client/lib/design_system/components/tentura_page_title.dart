@@ -138,8 +138,9 @@ class TenturaPageTitle extends StatelessWidget {
         ? null
         : Text(
                 text,
-                maxLines: subtitleTrailing == null ? 1 : null,
-                overflow: subtitleTrailing == null
+                // A side pane is too narrow for one line.
+                maxLines: subtitleTrailing == null && !narrow ? 1 : null,
+                overflow: subtitleTrailing == null && !narrow
                     ? TextOverflow.ellipsis
                     : null,
                 style: TenturaText.bodySmall(

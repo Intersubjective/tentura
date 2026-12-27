@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:tentura/ui/widget/linear_pi_active.dart';
 
 import '../tentura_tokens.dart';
+import 'tentura_filter_pane_layout.dart';
 import 'tentura_top_bar_control.dart';
 import '../tentura_text.dart';
 
@@ -14,6 +15,9 @@ enum TenturaTopBarTone { primary, surface }
 enum TenturaTopBarAlignment {
   content,
   fullWidth,
+
+  /// Over the content column of a [TenturaFilterPaneLayout] body.
+  besideFilterPane,
 
   /// No horizontal screen padding: a custom [TenturaTopBar.row] owns its
   /// insets so split headers can share the body's pane edges.
@@ -323,6 +327,12 @@ class TenturaTopBar extends StatelessWidget implements PreferredSizeWidget {
           constraints: BoxConstraints(maxWidth: contentMaxWidth!),
           child: current,
         ),
+      );
+    }
+    if (alignment == TenturaTopBarAlignment.besideFilterPane) {
+      current = TenturaFilterPaneLayout(
+        pane: const SizedBox.shrink(),
+        content: current,
       );
     }
     return Padding(

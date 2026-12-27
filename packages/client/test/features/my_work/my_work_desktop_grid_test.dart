@@ -197,7 +197,7 @@ void main() {
         final pane = tester.getRect(requestsFilterPane);
         final cards = tester.getRect(_list);
         final gap = tester.element(_list).tt.sectionGap;
-        expect(pane.width, centred ? 240 : 184);
+        expect(pane.width, centred ? 240 : 192);
         expect(cards.width, 560);
         expect(cards.left - pane.right, closeTo(gap, 0.5));
         expect((cards.center.dx - width / 2).abs() < 0.5, centred);
@@ -226,7 +226,7 @@ void main() {
     tester.view.physicalSize = const Size(840, 900);
     await tester.pumpAndSettle();
     expect(requestsFilterPane, findsOneWidget);
-    expect(tester.getSize(requestsFilterPane).width, 184);
+    expect(tester.getSize(requestsFilterPane).width, 192);
     final texts = descendantOf(requestsFilterPane, find.byType(RichText));
     for (final element in texts.evaluate()) {
       final paragraph = element.renderObject! as RenderParagraph;

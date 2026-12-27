@@ -203,12 +203,10 @@ class _MyWorkScreenState extends State<MyWorkScreen> {
     Widget buildBar({required bool isPaused}) => LayoutBuilder(
       builder: (context, constraints) => buildScaffold(
         isPaused: isPaused,
-        hasFilterPane:
-            useExpandedPane &&
-            constraints.maxWidth - tt.screenHPadding * 2 >=
-                _filterPaneMinWidth(context) +
-                    tt.sectionGap +
-                    TenturaSpacing.requestsColumnMaxWidth,
+        hasFilterPane: TenturaFilterPaneLayout.fits(
+          context,
+          constraints.maxWidth,
+        ),
       ),
     );
 
@@ -380,15 +378,6 @@ List<_ChoiceGroup> _filterSortChoices(
     (label: l10n.myWorkShowSectionLabel, choices: showChoices),
   ];
 }
-
-/// The filter pane needs more room for enlarged text; without that room the
-/// filters stay above the cards.
-double _filterPaneMinWidth(BuildContext context) => math.max(
-  TenturaSpacing.requestsFilterPaneMinWidth,
-  MediaQuery.textScalerOf(
-    context,
-  ).scale(TenturaSpacing.requestsFilterPaneMinWidth),
-);
 
 /// The choices as radio lists: in the phone sheet and in the filter pane.
 class _ChoiceLists extends StatelessWidget {
@@ -789,69 +778,21 @@ class _MyWorkListBody extends StatelessWidget {
 
   /// The header of narrower windows as a column of its own: the same title,
   /// summary, setup action, filters and sorting, with nothing behind a menu.
-  Widget _buildFilterPane(BuildContext context) {
-    final inset = tt.screenHPadding;
-    final scope = _extraScope(state.filter);
-    return SingleChildScrollView(
-      key: MyWorkScreen.filterPaneKey,
-      primary: false,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: EdgeInsets.symmetric(horizontal: inset),
-            child: TenturaPageTitle(
-              title: l10n.myWork,
-              // The whole desk's summary whatever the filter: the filters
-              // under it must not move when one is chosen.
-              subtitle: _activeSummary,
-              narrow: true,
-              subtitleTrailing: const _SetupButton(),
-            ),
-          ),
-          for (final item in _filterItems)
-            TenturaListRow(
-              title: Text(item.label),
-              trailing: item.count == 0
-                  ? null
-                  : TenturaCountBadge.neutral(count: item.count),
-              selected: scope == null && state.filter == item.value,
-              onTap: () => cubit.setFilter(item.value),
-            ),
-          SizedBox(height: tt.sectionGap),
-          _ChoiceLists(
-            groups: _filterSortChoices(l10n, cubit, state),
-            onChosen: (apply) => apply?.call(),
-            inset: inset,
-          ),
-          SizedBox(height: tt.rowGap),
-        ],
-      ),
-    );
-  }
-
-  /// The cards in the middle of the window, or as near to it as the filter
-  /// pane on their left lets them.
-  Widget _beside(Widget pane, Widget cards) => LayoutBuilder(
-    builder: (context, constraints) {
-      const cardsWidth = TenturaSpacing.requestsColumnMaxWidth;
-      final gutter = (constraints.maxWidth - cardsWidth) / 2;
-      final minWidth = _filterPaneMinWidth(context);
-      final paneWidth = clampDouble(
-        gutter - tt.sectionGap,
-        minWidth,
-        math.max(minWidth, TenturaSpacing.requestsFilterPaneWidth),
-      );
-      return Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SizedBox(width: math.max(0, gutter - tt.sectionGap - paneWidth)),
-          SizedBox(width: paneWidth, child: pane),
-          SizedBox(width: tt.sectionGap),
-          SizedBox(width: cardsWidth, child: cards),
-        ],
-      );
-    },
+  Widget _buildFilterPane() => TenturaFilterPane<MyWorkFilter>(
+    key: MyWorkScreen.filterPaneKey,
+    title: l10n.myWork,
+    // The whole desk's summary whatever the filter: the filters under it must
+    // not move when one is chosen.
+    subtitle: _activeSummary,
+    subtitleTrailing: const _SetupButton(),
+    groups: [(label: null, items: _filterItems)],
+    selected: _extraScope(state.filter) == null ? state.filter : null,
+    onSelected: cubit.setFilter,
+    footer: _ChoiceLists(
+      groups: _filterSortChoices(l10n, cubit, state),
+      onChosen: (apply) => apply?.call(),
+      inset: tt.screenHPadding,
+    ),
   );
 
   @override
@@ -884,8 +825,9 @@ class _MyWorkListBody extends StatelessWidget {
     );
     final scope = _extraScope(state.filter);
     final summary = _deskSummary(l10n, sections);
-    Widget withFilterPane(Widget cards) =>
-        hasFilterPane ? _beside(_buildFilterPane(context), cards) : cards;
+    Widget withFilterPane(Widget cards) => hasFilterPane
+        ? TenturaFilterPaneLayout(pane: _buildFilterPane(), content: cards)
+        : cards;
     final chrome = [
       if (!hasFilterPane && context.windowClass != WindowClass.compact)
         _buildTitle(context, summary),

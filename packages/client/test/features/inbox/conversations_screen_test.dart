@@ -34,6 +34,7 @@ import 'package:tentura/features/home/ui/widget/home_account_avatar_button.dart'
 import 'package:tentura/features/inbox/ui/bloc/posts_cubit.dart';
 import 'package:tentura/features/inbox/ui/screen/conversations_screen.dart';
 import 'package:tentura/features/inbox/ui/screen/inbox_screen.dart';
+import 'package:tentura/features/inbox/ui/widget/activity_filter_pane.dart';
 import 'package:tentura/features/inbox/ui/widget/activity_stream_view.dart';
 import 'package:tentura/features/inbox/ui/widget/post_feed_card.dart';
 import 'package:tentura/features/inbox/ui/widget/posts_tab_view.dart';
@@ -403,7 +404,14 @@ void main() {
                 final endGap = size.width - feed.right;
                 expect(startGap, isNonNegative);
                 expect(endGap, isNonNegative);
-                expect(startGap, closeTo(endGap, 1));
+                // Its filters stand in the start gutter; at 1024 px it is too
+                // narrow for them and the feed moves aside.
+                expect(find.byKey(PostsFilterPane.paneKey), findsOneWidget);
+                if (size.width == 1440) {
+                  expect(startGap, closeTo(endGap, 1));
+                } else {
+                  expect(startGap, greaterThan(endGap));
+                }
               } else {
                 expect(rail, findsNothing);
               }
@@ -666,6 +674,59 @@ void main() {
         tester.getSize(find.byType(PostsTabView)).width,
         lessThanOrEqualTo(600),
       );
+    });
+
+    testWidgets('the filters stand left of the feed, not above it', (
+      tester,
+    ) async {
+      await _pumpInbox(tester, posts: [_unreadPost('Pa')], logicalSize: wide);
+      final pane = find.byKey(PostsFilterPane.paneKey);
+      final feed = find.byType(PostsTabView);
+      expect(find.byType(TenturaFilterChipRow<PostsFilter>), findsNothing);
+      expect(titleIn(feed, 'Посты'), findsNothing);
+      expect(titleIn(pane, 'Посты'), findsOneWidget);
+      expect(
+        tester.getTopRight(pane).dx,
+        lessThan(tester.getTopLeft(feed).dx),
+      );
+      final row = find.descendant(of: pane, matching: find.text('Черновики'));
+      final before = tester.getRect(row);
+      await tester.tap(row);
+      await _settle(tester);
+      expect(postFeedEntry('Pa'), findsNothing);
+      expect(tester.getRect(row), before);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Activity lists its archives as filters, with no menu', (
+      tester,
+    ) async {
+      await _pumpInbox(tester, conversations: false, logicalSize: wide);
+      final pane = find.byKey(ActivityFilterPane.paneKey);
+      Finder row(String label) =>
+          find.descendant(of: pane, matching: find.text(label));
+      expect(find.byIcon(Icons.more_vert), findsNothing);
+      expect(titleIn(pane, 'Активность'), findsOneWidget);
+      expect(
+        titleIn(find.byType(ActivityStreamView), 'Активность'),
+        findsNothing,
+      );
+      for (final label in [
+        'Актуальное',
+        'Слежу',
+        'Убранные',
+        'История',
+      ]) {
+        expect(row(label).hitTestable(), findsOneWidget, reason: label);
+      }
+      expect(
+        tester.getSize(find.byType(ActivityStreamView)).width,
+        TenturaSpacing.requestsColumnMaxWidth,
+      );
+      await tester.tap(row('Актуальное'));
+      expect(_router.pushed, isEmpty);
+      await tester.tap(row('Слежу'));
+      expect(_router.pushed.single, isA<InboxWatchingRoute>());
     });
 
     testWidgets('the tapped Post is pushed without selecting either card', (

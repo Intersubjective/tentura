@@ -369,8 +369,6 @@
   "@invitationsSectionSubtitle": {
     "context": "FriendsScreen"
   },
-  "peopleDetailHintTitle": "Выберите человека",
-  "peopleDetailHintBody": "Здесь появятся профиль и действия",
   "peopleRootSubtitle": "{trusted} {trusted, plural, one{доверенный} few{доверенных} many{доверенных} other{доверенного}} · {newCount} {newCount, plural, one{новый} few{новых} many{новых} other{нового}}",
   "friendsHowTrustWorks": "Как устроено доверие",
   "friendsTitle": "Доверенные",
@@ -2407,6 +2405,10 @@
   "attentionEventDismiss": "Убрать событие",
   "attentionEventDismissed": "Событие убрано",
   "attentionRelationHelping": "Помогаю",
+  "activityFilterCurrent": "Актуальное",
+  "@activityFilterCurrent": {
+    "description": "First filter beside Activity on a wide window: the live feed, as opposed to Following, Dismissed and the history."
+  },
   "inboxWatching": "Слежу",
   "@inboxWatching": {
     "context": "InboxScreen"
