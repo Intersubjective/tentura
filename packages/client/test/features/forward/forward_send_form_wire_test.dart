@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
@@ -148,6 +150,50 @@ void main() {
       expect(_form, findsNothing);
       expect(forwardRow(_anna), findsOneWidget);
       expect(wire.sentNamed('ForwardBeacon'), isEmpty);
+    });
+  });
+
+  testWidgets('375x667 RU: nobody is added after Send', (tester) async {
+    final wire = _wire();
+    final sources = Completer<void>();
+    wire.holds['ForwardInboundSources'] = sources.future;
+    await wire.run(tester, () async {
+      await _pick(tester, [_anna]);
+      await revealInForwardList(tester, forwardCheckbox(_boris));
+      await tester.tap(_footer);
+      await tester.pumpAndSettle();
+      await tester.tap(_send);
+      // The held response keeps the spinner turning: nothing settles.
+      await tester.pump();
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(_form, findsNothing);
+      expect(wire.sentNamed('ForwardInboundSources'), hasLength(1));
+      expect(wire.sentNamed('ForwardBeacon'), isEmpty);
+
+      await tester.tap(forwardCheckbox(_boris), warnIfMissed: false);
+      await tester.pump();
+      expect(wire.cubit.state.selectedIds, {_anna}, reason: 'tap');
+      // Nor from the keyboard.
+      Focus.of(
+        tester.element(
+          find
+              .descendant(
+                of: forwardCheckbox(_boris),
+                matching: find.byType(Semantics),
+              )
+              .last,
+        ),
+      ).requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.pump();
+      expect(wire.cubit.state.selectedIds, {_anna}, reason: 'keyboard');
+
+      sources.complete();
+      await tester.pumpAndSettle();
+      expect(_sentVariables(wire)['recipientIds'], [_anna]);
     });
   });
 

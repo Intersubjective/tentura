@@ -527,14 +527,21 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
   String Function(int count) _sendFormTitle(BuildContext context) =>
       widget.sendFormTitle ?? L10n.of(context)!.forwardSendFormTitle;
 
+  /// Between Send and the request going out nobody may be added or removed.
+  bool _awaitingInboundSources = false;
+
   Future<void> _submitForward(BuildContext context) async {
     final cubit = context.read<ForwardCubit>();
     List<String>? attributionParentEdgeIds;
     if (_profile(cubit.state).showsAttribution &&
         !cubit.state.hasMyOutgoingForward &&
         cubit.state.selectedRecipients.any((c) => !c.isPlaceholder)) {
+      setState(() => _awaitingInboundSources = true);
       try {
-        final sources = await cubit.fetchInboundSources();
+        // Off again before the dialog, which blocks the picker itself.
+        final sources = await cubit.fetchInboundSources().whenComplete(() {
+          if (mounted) setState(() => _awaitingInboundSources = false);
+        });
         if (!context.mounted) return;
         if (sources.length > 1) {
           attributionParentEdgeIds = await showForwardAttributionDialog(
@@ -779,6 +786,7 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
 
             final actionLoading =
                 widget.externalActionLoading ||
+                _awaitingInboundSources ||
                 (state.isLoading && state.candidates.isNotEmpty);
 
             final topBarLeading = IconButton(
@@ -839,232 +847,241 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
                   ignoring: !_hitTestReady,
                   child: Stack(
                     children: [
-                      AbsorbPointer(
-                        absorbing: actionLoading,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            if (!widget.embedded) ...[
-                              TenturaTopBar.of(
-                                context,
-                                leading: topBarLeading,
-                                title: topBarTitle,
-                                // Large text needs more than the usual bar.
-                                minimumToolbarHeight:
-                                    lineHeight(titleStyle) +
-                                    lineHeight(subtitleStyle),
-                                actions: [?_inviteIcon(l10n, onInvite)],
-                              ),
-                              const TenturaHairlineDivider(),
-                            ],
-                            Expanded(
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  Expanded(
-                                    child: PeopleTagFilterOptions(
-                                      activeIds: state.tagFilter.keys.toSet(),
-                                      onToggle: cubit.toggleTagFilter,
-                                      builder: (context, allTags, onToggleTag) {
-                                        final tags =
-                                            profile.showsTagChips &&
-                                                !noConnections
-                                            ? allTags
-                                            : const <PeopleTagFilterOption>[];
-                                        return CustomScrollView(
-                                          controller: _scrollController,
-                                          slivers: [
-                                            if (widget.header
-                                                case final header?)
-                                              SliverToBoxAdapter(child: header),
-                                            if (!noConnections)
-                                              SliverPersistentHeader(
-                                                pinned: true,
-                                                delegate:
-                                                    ForwardPinnedSliverHeaderDelegate(
-                                                      height:
-                                                          tt.searchBarHeight +
-                                                          searchPadding * 2,
-                                                      child: Padding(
-                                                        padding:
-                                                            EdgeInsets.symmetric(
-                                                              horizontal: tt
-                                                                  .screenHPadding,
-                                                              vertical:
-                                                                  searchPadding,
-                                                            ),
-                                                        child: _buildSearchRow(
-                                                          l10n: l10n,
-                                                          cubit: cubit,
-                                                          state: state,
-                                                          tags: tags,
-                                                          onToggleTag:
-                                                              onToggleTag,
-                                                          onInvite: onInvite,
-                                                        ),
+                      ExcludeFocus(
+                        excluding: _awaitingInboundSources,
+                        child: AbsorbPointer(
+                          absorbing: actionLoading,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (!widget.embedded) ...[
+                                TenturaTopBar.of(
+                                  context,
+                                  leading: topBarLeading,
+                                  title: topBarTitle,
+                                  // Large text needs more than the usual bar.
+                                  minimumToolbarHeight:
+                                      lineHeight(titleStyle) +
+                                      lineHeight(subtitleStyle),
+                                  actions: [?_inviteIcon(l10n, onInvite)],
+                                ),
+                                const TenturaHairlineDivider(),
+                              ],
+                              Expanded(
+                                child: Row(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    Expanded(
+                                      child: PeopleTagFilterOptions(
+                                        activeIds: state.tagFilter.keys.toSet(),
+                                        onToggle: cubit.toggleTagFilter,
+                                        builder: (context, allTags, onToggleTag) {
+                                          final tags =
+                                              profile.showsTagChips &&
+                                                  !noConnections
+                                              ? allTags
+                                              : const <PeopleTagFilterOption>[];
+                                          return CustomScrollView(
+                                            controller: _scrollController,
+                                            slivers: [
+                                              if (widget.header
+                                                  case final header?)
+                                                SliverToBoxAdapter(
+                                                  child: header,
+                                                ),
+                                              if (!noConnections)
+                                                SliverPersistentHeader(
+                                                  pinned: true,
+                                                  delegate: ForwardPinnedSliverHeaderDelegate(
+                                                    height:
+                                                        tt.searchBarHeight +
+                                                        searchPadding * 2,
+                                                    child: Padding(
+                                                      padding:
+                                                          EdgeInsets.symmetric(
+                                                            horizontal: tt
+                                                                .screenHPadding,
+                                                            vertical:
+                                                                searchPadding,
+                                                          ),
+                                                      child: _buildSearchRow(
+                                                        l10n: l10n,
+                                                        cubit: cubit,
+                                                        state: state,
+                                                        tags: tags,
+                                                        onToggleTag:
+                                                            onToggleTag,
+                                                        onInvite: onInvite,
                                                       ),
                                                     ),
-                                              ),
-                                            if (tags.isNotEmpty && !compact)
-                                              SliverToBoxAdapter(
-                                                child: Padding(
-                                                  padding: EdgeInsets.symmetric(
-                                                    horizontal:
-                                                        tt.screenHPadding,
-                                                    vertical: tt.rowGap,
-                                                  ),
-                                                  child: ForwardTagCloud(
-                                                    options: tags,
-                                                    activeIds: state
-                                                        .tagFilter
-                                                        .keys
-                                                        .toSet(),
-                                                    onToggle: onToggleTag,
                                                   ),
                                                 ),
-                                              ),
-                                            if (onInvite != null)
-                                              SliverToBoxAdapter(
-                                                child: _buildInviteRow(
-                                                  l10n: l10n,
-                                                  state: state,
-                                                  missingName: noOneListed
-                                                      ? query
-                                                      : '',
-                                                  onInvite: onInvite,
+                                              if (tags.isNotEmpty && !compact)
+                                                SliverToBoxAdapter(
+                                                  child: Padding(
+                                                    padding:
+                                                        EdgeInsets.symmetric(
+                                                          horizontal:
+                                                              tt.screenHPadding,
+                                                          vertical: tt.rowGap,
+                                                        ),
+                                                    child: ForwardTagCloud(
+                                                      options: tags,
+                                                      activeIds: state
+                                                          .tagFilter
+                                                          .keys
+                                                          .toSet(),
+                                                      onToggle: onToggleTag,
+                                                    ),
+                                                  ),
                                                 ),
-                                              ),
-                                            if (isNarrowed)
-                                              SliverToBoxAdapter(
-                                                child: _buildFilterBar(
-                                                  l10n: l10n,
-                                                  cubit: cubit,
-                                                  state: state,
-                                                  tags: tags,
-                                                  count: slots
-                                                      .whereType<
-                                                        _RecipientListRow
-                                                      >()
-                                                      .length,
+                                              if (onInvite != null)
+                                                SliverToBoxAdapter(
+                                                  child: _buildInviteRow(
+                                                    l10n: l10n,
+                                                    state: state,
+                                                    missingName: noOneListed
+                                                        ? query
+                                                        : '',
+                                                    onInvite: onInvite,
+                                                  ),
                                                 ),
-                                              ),
-                                            if (noOneListed)
-                                              SliverFillRemaining(
-                                                hasScrollBody: false,
-                                                child: _ForwardPickerEmptyState(
-                                                  kind: !noConnections
-                                                      ? _PickerEmptyKind
-                                                            .searchNoMatches
-                                                      : profile ==
-                                                            ForwardTargetProfile
-                                                                .postBudInvite
-                                                      ? _PickerEmptyKind
-                                                            .noOneToInvite
-                                                      : _PickerEmptyKind
-                                                            .noOneToSendTo,
-                                                  // Not inside a create flow:
-                                                  // leaving drops the draft.
-                                                  onInvite:
-                                                      noConnections &&
-                                                          onInvite == null &&
-                                                          !widget.embedded
-                                                      ? () => unawaited(
-                                                          GetIt.I<
-                                                                AppNavigator
-                                                              >()
-                                                              .openInvitations(),
-                                                        )
-                                                      : null,
+                                              if (isNarrowed)
+                                                SliverToBoxAdapter(
+                                                  child: _buildFilterBar(
+                                                    l10n: l10n,
+                                                    cubit: cubit,
+                                                    state: state,
+                                                    tags: tags,
+                                                    count: slots
+                                                        .whereType<
+                                                          _RecipientListRow
+                                                        >()
+                                                        .length,
+                                                  ),
                                                 ),
-                                              )
-                                            else ...[
-                                              SliverPadding(
-                                                padding: EdgeInsets.only(
-                                                  bottom: tt.rowGap,
+                                              if (noOneListed)
+                                                SliverFillRemaining(
+                                                  hasScrollBody: false,
+                                                  child: _ForwardPickerEmptyState(
+                                                    kind: !noConnections
+                                                        ? _PickerEmptyKind
+                                                              .searchNoMatches
+                                                        : profile ==
+                                                              ForwardTargetProfile
+                                                                  .postBudInvite
+                                                        ? _PickerEmptyKind
+                                                              .noOneToInvite
+                                                        : _PickerEmptyKind
+                                                              .noOneToSendTo,
+                                                    // Not inside a create flow:
+                                                    // leaving drops the draft.
+                                                    onInvite:
+                                                        noConnections &&
+                                                            onInvite == null &&
+                                                            !widget.embedded
+                                                        ? () => unawaited(
+                                                            GetIt.I<
+                                                                  AppNavigator
+                                                                >()
+                                                                .openInvitations(),
+                                                          )
+                                                        : null,
+                                                  ),
+                                                )
+                                              else ...[
+                                                SliverPadding(
+                                                  padding: EdgeInsets.only(
+                                                    bottom: tt.rowGap,
+                                                  ),
+                                                  sliver: SliverList.builder(
+                                                    itemCount: slots.length,
+                                                    itemBuilder:
+                                                        (context, index) =>
+                                                            _buildSlot(
+                                                              context: context,
+                                                              cubit: cubit,
+                                                              state: state,
+                                                              slot:
+                                                                  slots[index],
+                                                            ),
+                                                  ),
                                                 ),
-                                                sliver: SliverList.builder(
-                                                  itemCount: slots.length,
-                                                  itemBuilder:
-                                                      (context, index) =>
-                                                          _buildSlot(
-                                                            context: context,
-                                                            cubit: cubit,
-                                                            state: state,
-                                                            slot: slots[index],
-                                                          ),
+                                                const SliverFillRemaining(
+                                                  hasScrollBody: false,
+                                                  child: SizedBox.shrink(),
                                                 ),
-                                              ),
-                                              const SliverFillRemaining(
-                                                hasScrollBody: false,
-                                                child: SizedBox.shrink(),
-                                              ),
+                                              ],
                                             ],
-                                          ],
-                                        );
-                                      },
-                                    ),
-                                  ),
-                                  if (sidePane) ...[
-                                    SizedBox(width: tt.sectionGap),
-                                    SizedBox(
-                                      width: tenturaFormPaneWidth(
-                                        tt,
-                                        constraints.maxWidth,
-                                      ),
-                                      child: _buildSidePane(
-                                        l10n: l10n,
-                                        cubit: cubit,
-                                        profile: profile,
+                                          );
+                                        },
                                       ),
                                     ),
+                                    if (sidePane) ...[
+                                      SizedBox(width: tt.sectionGap),
+                                      SizedBox(
+                                        width: tenturaFormPaneWidth(
+                                          tt,
+                                          constraints.maxWidth,
+                                        ),
+                                        child: _buildSidePane(
+                                          l10n: l10n,
+                                          cubit: cubit,
+                                          profile: profile,
+                                        ),
+                                      ),
+                                    ],
                                   ],
-                                ],
+                                ),
                               ),
-                            ),
-                            // An embedded picker without its host's send action has
-                            // no send footer of its own (#720 keeps the count label
-                            // on the disabled button, so it must not show here).
-                            if (!sidePane &&
-                                profile.showsSharedComposer &&
-                                (!widget.embedded ||
-                                    widget.onSendPressed != null)) ...[
-                              BlocBuilder<ForwardCubit, ForwardState>(
-                                buildWhen: (prev, next) =>
-                                    prev.selectedIds != next.selectedIds,
-                                builder: (context, footerState) =>
-                                    // The route shows it once someone is picked;
-                                    // a host's own send button is always there.
-                                    !widget.embedded &&
-                                        footerState.selectedIds.isEmpty
-                                    ? const SizedBox.shrink()
-                                    : ForwardBottomComposer(
-                                        onClear: footerState.selectedIds.isEmpty
-                                            ? null
-                                            : cubit.clearSelection,
-                                        sendLabel: widget.sendLabel,
-                                        selectedIds: footerState.selectedIds,
-                                        onForward: widget.onSendPressed != null
-                                            ? (widget.sendEnabled
-                                                  ? () => unawaited(
-                                                      _handleForwardPressed(
-                                                        context,
-                                                      ),
-                                                    )
-                                                  : null)
-                                            : (!widget.embedded &&
-                                                      footerState
-                                                              .selectedCount >
-                                                          0
-                                                  ? () => unawaited(
-                                                      _handleForwardPressed(
-                                                        context,
-                                                      ),
-                                                    )
-                                                  : null),
-                                      ),
-                              ),
+                              // An embedded picker without its host's send action has
+                              // no send footer of its own (#720 keeps the count label
+                              // on the disabled button, so it must not show here).
+                              if (!sidePane &&
+                                  profile.showsSharedComposer &&
+                                  (!widget.embedded ||
+                                      widget.onSendPressed != null)) ...[
+                                BlocBuilder<ForwardCubit, ForwardState>(
+                                  buildWhen: (prev, next) =>
+                                      prev.selectedIds != next.selectedIds,
+                                  builder: (context, footerState) =>
+                                      // The route shows it once someone is picked;
+                                      // a host's own send button is always there.
+                                      !widget.embedded &&
+                                          footerState.selectedIds.isEmpty
+                                      ? const SizedBox.shrink()
+                                      : ForwardBottomComposer(
+                                          onClear:
+                                              footerState.selectedIds.isEmpty
+                                              ? null
+                                              : cubit.clearSelection,
+                                          sendLabel: widget.sendLabel,
+                                          selectedIds: footerState.selectedIds,
+                                          onForward:
+                                              widget.onSendPressed != null
+                                              ? (widget.sendEnabled
+                                                    ? () => unawaited(
+                                                        _handleForwardPressed(
+                                                          context,
+                                                        ),
+                                                      )
+                                                    : null)
+                                              : (!widget.embedded &&
+                                                        footerState
+                                                                .selectedCount >
+                                                            0
+                                                    ? () => unawaited(
+                                                        _handleForwardPressed(
+                                                          context,
+                                                        ),
+                                                      )
+                                                    : null),
+                                        ),
+                                ),
+                              ],
                             ],
-                          ],
+                          ),
                         ),
                       ),
                       if (actionLoading)

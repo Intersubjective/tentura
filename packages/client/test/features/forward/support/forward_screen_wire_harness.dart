@@ -163,6 +163,9 @@ class ForwardScreenWire {
   /// Operation name → GraphQL error.
   final errors = <String, Map<String, dynamic>>{};
 
+  /// Operation name → the response waits until this completes.
+  final holds = <String, Future<void>>{};
+
   /// Extra or overriding responses by operation name.
   final responses = <String, Map<String, dynamic>>{};
 
@@ -456,7 +459,10 @@ class ForwardScreenWire {
           failingPhantoms.contains(request.variables['phantomId'])
           ? const {'message': 'phantom'}
           : errors[request.operationName],
-      responseFor: (request) async => _respond(request),
+      responseFor: (request) async {
+        await holds[request.operationName];
+        return _respond(request);
+      },
       sessionSubject: forwardViewer.id,
       deferClose: addTearDown,
     );
