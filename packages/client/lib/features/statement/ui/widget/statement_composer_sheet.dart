@@ -14,12 +14,13 @@ import '../bloc/statement_composer_cubit.dart';
 import 'statement_request_picker_sheet.dart';
 
 /// Lets the signed-in account write a statement about [subject] or, without
-/// one, about itself; with a [base], change that statement. Confirms on the
-/// page below that the server accepted it.
+/// one, about itself; with a [base], change that statement. A new one starts
+/// linked to [request]. Confirms on the page below that the server accepted it.
 Future<void> showStatementComposer(
   BuildContext context, {
   Profile? subject,
   OwnStatement? base,
+  StatementRequest? request,
 }) async {
   // The person may become unavailable, and [context] with them, while the
   // composer is open. The confirmation must not depend on that.
@@ -29,13 +30,18 @@ Future<void> showStatementComposer(
     context: context,
     useBottomSafeArea: true,
     builder: (_) => BlocProvider(
-      create: (_) => StatementComposerCubit(subjectId: subject?.id, base: base),
+      create: (_) => StatementComposerCubit(
+        subjectId: subject?.id,
+        base: base,
+        request: request,
+      ),
       child: _StatementComposer(subject: subject),
     ),
   );
   if (accepted != true) return;
   showSnackBarOn(
-    messenger,
+    // The sheet it was opened from may be gone, and its messenger with it.
+    messenger.mounted ? messenger : null,
     text: subject == null
         ? l10n.statementComposerPublished
         : l10n.statementComposerSubmitted,

@@ -1,5 +1,7 @@
 import 'package:tentura_root/domain/entity/localizable.dart';
 
+import 'package:tentura/domain/exception/generic_exception.dart';
+
 /// The linked Request is not, or no longer, one that the author and the
 /// subject share. Nothing was saved.
 final class StatementLinkRefusedException implements Exception {
@@ -9,12 +11,24 @@ final class StatementLinkRefusedException implements Exception {
   static const code = '1001';
 }
 
-/// The statement to take down is no longer there. Nothing was changed.
+/// The statement, or the feedback card, is no longer there for this account.
+/// Nothing was changed.
 final class StatementGoneException implements Exception {
   const StatementGoneException();
 
   /// The server's general code for something that does not exist.
   static const code = '1002';
+}
+
+/// The answer of [call], or [StatementGoneException] when the server says that
+/// what it is about does not exist.
+Future<T> orStatementGone<T>(Future<T> call) async {
+  try {
+    return await call;
+  } on RemoteApiException catch (error, stackTrace) {
+    if (error.code != StatementGoneException.code) rethrow;
+    Error.throwWithStackTrace(const StatementGoneException(), stackTrace);
+  }
 }
 
 /// The revision a decision, edit or publication was based on is no longer the

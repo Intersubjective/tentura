@@ -7600,5 +7600,15 @@
   "statementReviewDeclineWithNote": "Отклонить и отправить ответ",
   "statementReviewApproveEffect": "Запись появится в вашем профиле.",
   "statementReviewDeclineEffect": "Запись не будет опубликована.",
-  "statementReviewFailed": "Не удалось отправить решение. Попробуйте ещё раз."
+  "statementReviewFailed": "Не удалось отправить решение. Попробуйте ещё раз.",
+  "feedbackLabel": "Кто помог · {title}",
+  "feedbackHint": "С чем они помогли? Каждый прочитает ваши слова до публикации.",
+  "feedbackGive": "Написать об участниках",
+  "feedbackLater": "Позже",
+  "feedbackDismiss": "Больше не спрашивать",
+  "feedbackPaused": "Напомним через 3 дня",
+  "feedbackDismissed": "Карточка убрана",
+  "feedbackWrite": "Написать",
+  "feedbackDone": "Готово",
+  "feedbackUnavailable": "Не удалось открыть. Возможно, это больше недоступно."
 }

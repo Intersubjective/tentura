@@ -2,6 +2,7 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 
 import 'attention_clear.dart';
 import 'attention_feed.dart';
+import 'feedback_prompt.dart';
 
 part 'attention_receipt.freezed.dart';
 
@@ -100,6 +101,8 @@ abstract class AttentionReceipt with _$AttentionReceipt {
     PersonLinkNotice? personLinkNotice,
     LinkedPersonForwardOffer? linkedPersonForwardOffer,
     StatementNotice? statementNotice,
+    // Null on a feedback card that names nobody or cannot be read.
+    FeedbackPrompt? feedbackPrompt,
     String? destinationKind,
     String? targetEntityId,
     String? presentationKey,
@@ -146,6 +149,9 @@ abstract class AttentionReceipt with _$AttentionReceipt {
 
   const AttentionReceipt._();
 
+  /// The [presentationKey] of the card that asks for feedback.
+  static const feedbackCardKey = 'feedback_prompt';
+
   AttentionReceipt? get latestPreviewEvent {
     AttentionReceipt? latest;
     for (final event in eventsPreview) {
@@ -155,6 +161,8 @@ abstract class AttentionReceipt with _$AttentionReceipt {
     }
     return latest;
   }
+
+  bool get isFeedbackCard => presentationKey == feedbackCardKey;
 
   bool get isSeen => seenAt != null;
   bool get isCleared => clearedAt != null;

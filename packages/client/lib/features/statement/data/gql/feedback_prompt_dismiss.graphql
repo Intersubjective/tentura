@@ -1,0 +1,3 @@
+mutation FeedbackPromptDismiss($cardId: String!, $actionKey: String!) {
+  feedbackPromptDismiss(cardId: $cardId, actionKey: $actionKey)
+}

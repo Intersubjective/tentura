@@ -62,15 +62,19 @@ abstract class StatementComposerState extends StateBase
 }
 
 /// One statement about [subjectId] or, without it, about its author: a new one
-/// or, with a [base], new wording for that one.
+/// or, with a [base], new wording for that one. A new one may start with a
+/// linked Request.
 class StatementComposerCubit extends Cubit<StatementComposerState> {
   StatementComposerCubit({
     required this.subjectId,
     this.base,
+    StatementRequest? request,
     StatementSessionCase? session,
   }) : _session = session ?? GetIt.I<StatementSessionCase>(),
        super(
-         StatementComposerState(text: base?.text ?? '', request: base?.request),
+         base == null
+             ? StatementComposerState(request: request)
+             : StatementComposerState(text: base.text, request: base.request),
        ) {
     _accountSub = _session.accountInvalidations.listen(
       (_) => emit(

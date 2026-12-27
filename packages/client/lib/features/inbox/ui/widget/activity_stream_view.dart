@@ -8,6 +8,7 @@ import 'package:tentura/domain/attention/attention_dismissible_membership.dart';
 import 'package:tentura/domain/attention/entity/attention_clear.dart';
 import 'package:tentura/domain/attention/entity/attention_feed.dart';
 import 'package:tentura/domain/attention/entity/attention_receipt.dart';
+import 'package:tentura/domain/attention/entity/feedback_prompt.dart';
 import 'package:tentura/domain/attention/for_you_stream_entries.dart';
 import 'package:tentura/domain/attention/request_card_room_attention.dart';
 import 'package:tentura/features/beacon_threads/data/repository/beacon_room_hints_repository.dart';
@@ -16,7 +17,9 @@ import 'package:tentura/domain/attention/attention_actor_ids.dart';
 import 'package:tentura/domain/contacts/contact_name_overlay.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/inbox/ui/bloc/inbox_cubit.dart';
+import 'package:tentura/features/statement/ui/bloc/feedback_prompt_cubit.dart';
 import 'package:tentura/features/statement/ui/bloc/statement_activity_cubit.dart';
+import 'package:tentura/features/statement/ui/widget/feedback_picker_sheet.dart';
 import 'package:tentura/features/statement/ui/widget/managed_statement_card.dart';
 import 'package:tentura/features/statement/ui/widget/statement_activity_sheet.dart';
 import 'package:tentura/features/updates/domain/entity/prompt_projection.dart';
@@ -35,6 +38,7 @@ import 'package:tentura/features/attention/ui/widget/request_attention_timeline_
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/navigation/app_navigator.dart';
 import 'package:tentura/ui/widget/first_load_gate.dart';
+import 'package:tentura/ui/widget/undo_snack_bar.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 
@@ -59,6 +63,7 @@ class ActivityStreamView extends StatefulWidget {
     this.scrollController,
     this.pageTitleKey,
     this.statements,
+    this.feedback,
     super.key,
   });
 
@@ -68,6 +73,9 @@ class ActivityStreamView extends StatefulWidget {
   /// Gives receipts about statements their content. Without it they are left
   /// out, like any whose content the server refuses.
   final StatementActivityCubit? statements;
+
+  /// Answers feedback cards. Without it they are left out.
+  final FeedbackPromptCubit? feedback;
 
   /// One bounded offer card height (UNIT 15); scroll past → held-back live arrivals.
   static const scrolledAwayThreshold = 180.0;
@@ -100,6 +108,12 @@ class _ActivityStreamViewState extends State<ActivityStreamView>
   var _statementState = const StatementActivityState();
   StreamSubscription<StatementActivityState>? _statementSub;
 
+  var _feedbackState = const FeedbackPromptState();
+  StreamSubscription<FeedbackPromptState>? _feedbackSub;
+
+  /// Where a card that was put away can still be brought back.
+  ScaffoldMessengerState? _undoMessenger;
+
   var _lastScrolledAway = false;
   StreamSubscription<String>? _demotedSub;
 
@@ -116,6 +130,10 @@ class _ActivityStreamViewState extends State<ActivityStreamView>
     if (widget.statements case final statements?) {
       _statementState = statements.state;
       _statementSub = statements.stream.listen(_onStatements);
+    }
+    if (widget.feedback case final feedback?) {
+      _feedbackState = feedback.state;
+      _feedbackSub = feedback.stream.listen(_onFeedback);
     }
     _scrollController.addListener(_onScroll);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -202,6 +220,71 @@ class _ActivityStreamViewState extends State<ActivityStreamView>
     } else {
       _focusFirstOf(_belowOpened);
     }
+  }
+
+  void _onFeedback(FeedbackPromptState current) {
+    final feedback = widget.feedback;
+    if (feedback == null) return;
+    final previous = _feedbackState;
+    setState(() => _feedbackState = current);
+    if (previous.picker == null && current.picker != null) {
+      unawaited(
+        // Whoever closed it, nothing is open any more.
+        showFeedbackPicker(
+          context,
+          feedback,
+        ).then((_) => feedback.closePicker()),
+      );
+    }
+    if (current.putAway != previous.putAway) {
+      if (current.putAway case final putAway?) {
+        _offerUndo(feedback, putAway);
+      } else {
+        _withdrawUndo();
+      }
+    }
+    if (current.notice case final notice? when notice != previous.notice) {
+      final l10n = L10n.of(context)!;
+      showSnackBar(
+        context,
+        text: switch (notice) {
+          FeedbackPromptNotice.unavailable => l10n.feedbackUnavailable,
+          FeedbackPromptNotice.failed => l10n.statementsActionFailed,
+          FeedbackPromptNotice.notUndone => l10n.inboxDismissAllUndoFailed,
+        },
+        isError: true,
+      );
+      feedback.noticeShown();
+    }
+  }
+
+  void _offerUndo(FeedbackPromptCubit feedback, FeedbackPutAway putAway) {
+    final l10n = L10n.of(context)!;
+    // Not that of the picker, which is about to go.
+    final messenger = ScaffoldMessenger.of(context);
+    final bar = showUndoSnackBar(
+      context,
+      messenger: messenger,
+      text: switch (putAway.choice) {
+        FeedbackChoice.later => l10n.feedbackPaused,
+        FeedbackChoice.dismiss => l10n.feedbackDismissed,
+      },
+      onUndo: () => unawaited(feedback.undo(putAway)),
+    );
+    if (bar == null) return;
+    _undoMessenger = messenger;
+    unawaited(
+      bar.closed.then((_) {
+        // Another card may have been put away since.
+        if (feedback.state.putAway == putAway) _undoMessenger = null;
+      }),
+    );
+  }
+
+  void _withdrawUndo() {
+    final messenger = _undoMessenger;
+    _undoMessenger = null;
+    if (messenger != null && messenger.mounted) messenger.clearSnackBars();
   }
 
   void _syncScrollAwayFromOffset() {
@@ -441,6 +524,9 @@ class _ActivityStreamViewState extends State<ActivityStreamView>
     WidgetsBinding.instance.removeObserver(this);
     unawaited(_demotedSub?.cancel());
     unawaited(_statementSub?.cancel());
+    unawaited(_feedbackSub?.cancel());
+    // The bar outlives this page, but the tree is locked now.
+    scheduleMicrotask(_withdrawUndo);
     _headingFocus.dispose();
     for (final node in _rowFocus.values) {
       node.dispose();
@@ -501,6 +587,8 @@ class _ActivityStreamViewState extends State<ActivityStreamView>
                       statementCards: _statementState.cards,
                       onOpenStatement: (notice) =>
                           unawaited(widget.statements?.open(notice)),
+                      feedback: widget.feedback,
+                      isFeedbackSending: _feedbackState.isSending,
                       headingFocusNode: _headingFocus,
                       rowFocusNodeFor: _rowFocusNode,
                       onShown: (receipts) => _shownReceipts = receipts,
@@ -575,6 +663,8 @@ class _ActivityStreamScrollBody extends StatelessWidget {
     required this.forwardRowKeyFor,
     required this.statementCards,
     required this.onOpenStatement,
+    required this.feedback,
+    required this.isFeedbackSending,
     required this.headingFocusNode,
     required this.rowFocusNodeFor,
     required this.onShown,
@@ -592,6 +682,8 @@ class _ActivityStreamScrollBody extends StatelessWidget {
   final GlobalKey Function(String beaconId) forwardRowKeyFor;
   final Map<StatementNotice, StatementNoticeCard> statementCards;
   final void Function(StatementNotice notice) onOpenStatement;
+  final FeedbackPromptCubit? feedback;
+  final bool isFeedbackSending;
   final FocusNode headingFocusNode;
   final FocusNode Function(String receiptId) rowFocusNodeFor;
 
@@ -619,6 +711,11 @@ class _ActivityStreamScrollBody extends StatelessWidget {
           (r) =>
               r.statementNotice == null ||
               statementCards.containsKey(r.statementNotice),
+        )
+        .where(
+          (r) =>
+              !r.isFeedbackCard ||
+              (feedback != null && r.feedbackPrompt != null),
         )
         .toList(growable: false);
     // One representative per Request (§6). The pinned zone is a Request's
@@ -847,6 +944,8 @@ class _ActivityStreamScrollBody extends StatelessWidget {
                     forwardRowKeyFor: forwardRowKeyFor,
                     statementCard: statementCards[receipt.statementNotice],
                     onOpenStatement: onOpenStatement,
+                    feedback: feedback,
+                    isFeedbackSending: isFeedbackSending,
                     focusNode: rowFocusNodeFor(receipt.id),
                     animateMotion: animateMotion,
                   );
@@ -1216,6 +1315,8 @@ class _ActivityStreamCell extends StatelessWidget {
     required this.forwardRowKeyFor,
     required this.statementCard,
     required this.onOpenStatement,
+    required this.feedback,
+    required this.isFeedbackSending,
     required this.focusNode,
     required this.animateMotion,
   });
@@ -1230,6 +1331,8 @@ class _ActivityStreamCell extends StatelessWidget {
   final GlobalKey Function(String beaconId) forwardRowKeyFor;
   final StatementNoticeCard? statementCard;
   final void Function(StatementNotice notice) onOpenStatement;
+  final FeedbackPromptCubit? feedback;
+  final bool isFeedbackSending;
   final FocusNode focusNode;
   final bool animateMotion;
 
@@ -1264,6 +1367,13 @@ class _ActivityStreamCell extends StatelessWidget {
       final card?,
     )) {
       return _statementCard(context, notice, card);
+    }
+
+    if ((receipt.feedbackPrompt, feedback) case (
+      final prompt?,
+      final feedback?,
+    )) {
+      return _feedbackCard(context, prompt, feedback);
     }
 
     Future<void> onOpenReceipt(AttentionReceipt target) async {
@@ -1472,6 +1582,38 @@ class _ActivityStreamCell extends StatelessWidget {
         enabled: true,
         actions: [
           (label: action, onPressed: () async => onOpenStatement(notice)),
+        ],
+      ),
+    );
+  }
+
+  Widget _feedbackCard(
+    BuildContext context,
+    FeedbackPrompt prompt,
+    FeedbackPromptCubit feedback,
+  ) {
+    final l10n = L10n.of(context)!;
+    return Padding(
+      key: ValueKey(receipt.id),
+      padding: context.tt.listRowPadding,
+      child: ManagedStatementCard(
+        label: l10n.feedbackLabel(prompt.requestTitle),
+        people: [
+          for (final other in prompt.collaborators)
+            profileWithContactOverlay(other.person),
+        ],
+        text: l10n.feedbackHint,
+        enabled: !isFeedbackSending,
+        actions: [
+          (label: l10n.feedbackGive, onPressed: () => feedback.open(prompt)),
+          for (final (label, choice) in [
+            (l10n.feedbackLater, FeedbackChoice.later),
+            (l10n.feedbackDismiss, FeedbackChoice.dismiss),
+          ])
+            (
+              label: label,
+              onPressed: () => feedback.putAway(prompt.cardId, choice),
+            ),
         ],
       ),
     );

@@ -14,6 +14,7 @@ import 'package:tentura/ui/widget/undo_snack_bar.dart';
 import 'package:tentura/features/home/ui/bloc/home_tab_reselect_cubit.dart';
 import 'package:tentura/features/home/ui/bloc/home_attention_cubit.dart';
 import 'package:tentura/features/home/ui/widget/home_account_avatar_button.dart';
+import 'package:tentura/features/statement/ui/bloc/feedback_prompt_cubit.dart';
 import 'package:tentura/features/statement/ui/bloc/statement_activity_cubit.dart';
 import 'package:tentura/features/updates/ui/bloc/updates_feed_cubit.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
@@ -53,8 +54,13 @@ class InboxScreen extends StatefulWidget implements AutoRouteWrapper {
   };
 
   @override
-  Widget wrappedRoute(BuildContext context) =>
-      BlocProvider(create: (_) => StatementActivityCubit(), child: this);
+  Widget wrappedRoute(BuildContext context) => MultiBlocProvider(
+    providers: [
+      BlocProvider(create: (_) => StatementActivityCubit()),
+      BlocProvider(create: (_) => FeedbackPromptCubit()),
+    ],
+    child: this,
+  );
 
   @override
   State<InboxScreen> createState() => _InboxScreenState();
@@ -284,8 +290,9 @@ Widget _inboxActivityFeedBody(
     child: ActivityStreamView(
       scrollController: scrollController,
       pageTitleKey: pageTitleKey,
-      // Only the route provides it.
+      // Only the route provides them.
       statements: context.read<StatementActivityCubit?>(),
+      feedback: context.read<FeedbackPromptCubit?>(),
     ),
   );
 }

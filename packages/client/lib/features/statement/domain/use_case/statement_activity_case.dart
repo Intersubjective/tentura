@@ -7,7 +7,6 @@ import 'package:tentura/domain/attention/entity/attention_feed.dart';
 import 'package:tentura/domain/attention/entity/attention_receipt.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
-import 'package:tentura/domain/exception/generic_exception.dart';
 import 'package:tentura/domain/use_case/realtime_sync_case.dart';
 import 'package:tentura/domain/use_case/use_case_base.dart';
 import 'package:tentura/features/profile/domain/port/profile_repository_port.dart';
@@ -157,7 +156,7 @@ final class StatementActivityCase extends UseCaseBase {
   Future<OpenedStatement> open(StatementNotice notice) async {
     switch (notice.kind) {
       case StatementNoticeKind.review:
-        final review = await _orGone(
+        final review = await orStatementGone(
           _statements.reviewDetail(revisionId: notice.revisionId),
         );
         if (review.decision != null) throw const StatementGoneException();
@@ -198,7 +197,7 @@ final class StatementActivityCase extends UseCaseBase {
   }) async {
     final OpenedStatementReview(:person, :review) = opened;
     try {
-      await _orGone(
+      await orStatementGone(
         _session.decide(
           revisionId: review.revisionId,
           decision: decision,
@@ -241,16 +240,9 @@ final class StatementActivityCase extends UseCaseBase {
   }
 
   Future<StatementResponse> _response(StatementNotice notice) =>
-      _orGone(_statements.responseDetail(responseId: notice.revisionId));
-
-  Future<T> _orGone<T>(Future<T> read) async {
-    try {
-      return await read;
-    } on RemoteApiException catch (error, stackTrace) {
-      if (error.code != StatementGoneException.code) rethrow;
-      Error.throwWithStackTrace(const StatementGoneException(), stackTrace);
-    }
-  }
+      orStatementGone(
+        _statements.responseDetail(responseId: notice.revisionId),
+      );
 
   Future<Map<String, Profile>> _people(Set<String> ids) async => {
     if (ids.isNotEmpty)

@@ -95,3 +95,44 @@ ActivityRow statementReceiptRow({
   ])
     field: null,
 };
+
+/// The receipt of a feedback prompt as the server sends it: general wording of
+/// its own, and the Request and [collaborators] read live for this answer.
+ActivityRow feedbackReceiptRow({
+  required String id,
+  required String requestId,
+  required String requestTitle,
+  required List<Map<String, Object?>> collaborators,
+  required String createdAt,
+}) => {
+  ...attentionStreamRowWire(
+    id: id,
+    itemKind: 'receipt',
+    beaconId: '',
+    kind: 'coordinationChanged',
+    title: 'Give feedback',
+    createdAt: createdAt,
+    presentationPayloadJson: jsonEncode({
+      'eventType': 'feedbackPrompt',
+      'relatedBeaconId': requestId,
+      'epoch': 1,
+      'collaborators': collaborators,
+    }),
+  ),
+  'category': 'connections',
+  'body': 'What did they help with?',
+  'actionUrl': '',
+  'sourceEventKey': 'feedbackPrompt:P-$id',
+  'destinationKind': 'safeTerminal',
+  'targetEntityId': 'P-$id',
+  'presentationKey': 'feedback_prompt',
+  'relatedBeaconTitle': requestTitle,
+  for (final field in [
+    'beaconId',
+    'beaconTitle',
+    'beaconAuthorId',
+    'beaconAuthorName',
+    'allowsForward',
+  ])
+    field: null,
+};

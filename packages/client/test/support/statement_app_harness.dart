@@ -131,7 +131,8 @@ class StatementPeer {
     for (final person in [accountA, accountB, alex, maria]) person.id: person,
   };
 
-  /// Every `statement*` root field the client asked for, in order.
+  /// Every `statement*` and `feedbackPrompt*` root field the client asked for,
+  /// in order.
   final calls = <StatementCall>[];
 
   /// Answers by root field. A list operation without one answers `[]`.
@@ -181,7 +182,7 @@ class StatementPeer {
         final name = field.name.value;
         if (name == '__typename') continue;
         final Object? answer;
-        if (name.startsWith('statement')) {
+        if (name.startsWith('statement') || name.startsWith('feedbackPrompt')) {
           final call = (
             path: path,
             field: name,
