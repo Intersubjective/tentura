@@ -559,6 +559,7 @@ The other partial rows leave only app layout, device UI or an action that its ow
 ### B02 Find existing work before drafting
 
 - `gql.BeaconsFetchByUserId` partial: `tentura_requests_list`, `tentura_request_search` (`tentura.read`). MCP cannot list one other person's Requests: neither Request read filters by author. Follow-up: G01.
+- `gql.BeaconsForwardableByViewer` partial: `tentura_requests_list`, `tentura_request_search` (`tentura.read`). MCP cannot list other people's Requests by the viewer's right to forward them: neither Request read filters by it.
 - `screen.BeaconScreen` partial: `tentura_requests_list`, `tentura_request_search` (`tentura.read`). MCP lists my own Requests but not the Requests on another person's profile. Follow-up: G01.
 - `screen.InvolvedBeaconScreen` partial: `tentura_requests_list`, `tentura_request_search` (`tentura.read`). MCP cannot narrow the Requests forwarded to me to one author. Follow-up: G01.
 

@@ -14650,8 +14650,8 @@
       "tools": [],
       "visibleUnder": [],
       "status": "excluded",
-      "exclusion": "device-only",
-      "exclusionReason": "The page shows the prompt a person copies into their assistant and a link to its guide. It reads no server data; the assistant that receives the prompt is already past it.",
+      "exclusion": "grant management",
+      "exclusionReason": "Open Assistant Onboarding Screen shows a person how to connect an assistant and gives them the prompt to copy. The person decides to connect; an assistant that could call a tool is already connected.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {
