@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura_root/domain/entity/beacon_creation_context.dart';
@@ -13,7 +14,6 @@ import 'package:integration_test/integration_test.dart';
 import 'package:tentura/main.dart' as app;
 import 'package:tentura/ui/test_ids.dart';
 
-import '../test/support/statement_copy.dart' show onTopRoute;
 import 'support/e2e_test_helpers.dart';
 
 void main() {
@@ -228,12 +228,11 @@ void main() {
 }
 
 /// Below the fold of the details pane, and only there once its reads are in.
-/// The pages under the open one keep their own copies.
-final Finder _childRequests = onTopRoute(
+final Finder _childRequests = _onOpenPage(
   find.byType(BeaconChildRequestsSection, skipOffstage: false),
 );
 
-Finder _childCardIn(String group, String childId) => onTopRoute(
+Finder _childCardIn(String group, String childId) => _onOpenPage(
   find.descendant(
     of: find.byKey(TestIds.key(group), skipOffstage: false),
     matching: find.byKey(
@@ -243,6 +242,22 @@ Finder _childCardIn(String group, String childId) => onTopRoute(
     skipOffstage: false,
   ),
 );
+
+/// Pages under the open one keep their own copies of the section.
+Finder _onOpenPage(Finder matching) => find.byElementPredicate(
+  (element) => _isOnOpenPage(element) && matching.evaluate().contains(element),
+  skipOffstage: false,
+);
+
+bool _isOnOpenPage(BuildContext element) {
+  var route = ModalRoute.of(element);
+  while (route != null) {
+    if (!route.isCurrent) return false;
+    // A page inside a nested navigator is open only if that one is.
+    route = ModalRoute.of(route.navigator!.context);
+  }
+  return true;
+}
 
 Future<void> _enterChatWhenReady(WidgetTester tester) async {
   // The card tap settles its animation before the request detail necessarily
