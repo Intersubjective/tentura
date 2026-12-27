@@ -17,14 +17,23 @@ void main() {
     overlap: 6,
   ).getPositionForChild(bounds.size, strip);
 
-  test('a short incoming bubble keeps the strip inside the left edge', () {
-    final at = place(const Rect.fromLTWH(12, 300, 60, 36), alignLeft: false);
-    expect(at.dx, bounds.left);
+  test('the strip stands beside a bubble that leaves room in its row', () {
+    const incoming = Rect.fromLTWH(12, 300, 60, 36);
+    expect(
+      place(incoming, alignLeft: false),
+      Offset(incoming.right - 6, incoming.top),
+    );
+    const own = Rect.fromLTWH(260, 300, 50, 36);
+    expect(
+      place(own, alignLeft: true),
+      Offset(own.left + 6 - strip.width, own.top),
+    );
   });
 
-  test('an own bubble near the right edge keeps the strip inside it', () {
-    final at = place(const Rect.fromLTWH(260, 300, 50, 36), alignLeft: true);
-    expect(at.dx, bounds.right - strip.width);
+  test('a wide bubble scrolled under the top has the strip on itself, not on '
+      'the message below', () {
+    const bubble = Rect.fromLTWH(20, -200, 280, 400);
+    expect(place(bubble, alignLeft: false).dy, bounds.top);
   });
 
   test('a strip with room stays pinned to the bubble edge', () {

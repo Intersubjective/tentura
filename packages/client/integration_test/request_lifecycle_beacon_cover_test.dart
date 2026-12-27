@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 
+import 'package:tentura/features/capability/ui/widget/capability_requirement_tags.dart';
+import 'package:tentura/features/beacon_view/ui/widget/beacon_view_app_bar_title.dart';
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/capability/capability_tag.dart';
@@ -146,10 +148,13 @@ void main() {
     await pumpUntilVisible(tester, findRequestTitle(title));
 
     await openRequestFromInbox(tester, requestTitle: title);
-    await pumpUntilVisible(tester, find.byType(BeaconIdentityTile));
-    expect(
-      _identityOf(tester, find.byType(BeaconIdentityTile).first),
-      'symbol',
+    // The page has no tile by the title: the symbol is the capability tag.
+    await pumpUntilVisible(
+      tester,
+      find.descendant(
+        of: find.byType(BeaconDetailHeader),
+        matching: find.byType(CapabilityRequirementTags),
+      ),
     );
   });
 }

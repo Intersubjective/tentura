@@ -1015,7 +1015,7 @@ void main() {
         expect(hasPlaceholder, isFalse);
         expect(
           feed.width,
-          inInclusiveRange(1, TenturaSpacing.requestsContentMaxWidth),
+          inInclusiveRange(1, 720),
         );
 
         await tester.pageBack();

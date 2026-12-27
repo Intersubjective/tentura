@@ -6,23 +6,28 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/relative_time.dart';
 import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
 
-/// U087 — one "latest" line per Request card: who wrote last, what, how long
-/// ago, and how many messages are unread ("Nina: Parking sorted? · 1m",
-/// "2 new"). A message with no text reads as what it carries ("📷 Photo",
-/// #498); a poll reads as its question ("📊 Lunch?", #609). Renders
-/// nothing without a member message.
+/// U087 — one "latest" line per Request card: who wrote last, what and how
+/// long ago ("Nina: Parking sorted? · 1m"). The unread count stands in the
+/// card's corner; the spoken line says it too. A message with no text reads as
+/// what it carries ("📷 Photo", #498); a poll reads as its question
+/// ("📊 Lunch?", #609). Renders nothing without a member message.
 class MyWorkLatestMessageLine extends StatelessWidget {
   const MyWorkLatestMessageLine({
     required this.vm,
     required this.currentUserId,
     this.now,
     this.muted = false,
+    this.maxLines = 2,
     super.key,
   });
 
   final MyWorkCardViewModel vm;
   final String currentUserId;
   final bool muted;
+
+  /// Two leave room for a long name at large text instead of cutting the age
+  /// off a single line.
+  final int maxLines;
 
   /// Fixed clock for tests; the card passes none and follows the shared
   /// relative-time clock.
@@ -103,29 +108,11 @@ class MyWorkLatestMessageLine extends StatelessWidget {
         container: true,
         label: semanticsLabel,
         child: ExcludeSemantics(
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  '${l10n.myWorkLatestMessage(name, text)}$age',
-                  // Room for a long name at large text instead of cutting
-                  // the age off a single line.
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: style,
-                ),
-              ),
-              if (unread > 0) ...[
-                SizedBox(width: tt.tightGap),
-                Text(
-                  l10n.myWorkUnreadCount(unread),
-                  style: theme.textTheme.labelSmall!.copyWith(
-                    color: scheme.primary,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ],
+          child: Text(
+            '${l10n.myWorkLatestMessage(name, text)}$age',
+            maxLines: maxLines,
+            overflow: TextOverflow.ellipsis,
+            style: style,
           ),
         ),
       ),

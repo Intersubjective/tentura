@@ -291,13 +291,15 @@ void _expectOneContentEdge(WidgetTester tester, _Spec spec) {
   expect(preview, findsOneWidget, reason: '${spec.title}: preview line');
   expect(x(preview), closeTo(start, _tol), reason: '${spec.title}: preview');
   final pile = _in(card, find.byType(BeaconInvolvedPeopleFacePile));
-  if (spec.people || spec.author.id != _viewer.id) {
+  // A phone leaves the people of the viewer's own Request to the Request.
+  final wide = tester.element(card).windowClass != WindowClass.compact;
+  if ((spec.people && wide) || spec.author.id != _viewer.id) {
     expect(pile, findsOneWidget, reason: '${spec.title}: people shown');
   }
   final l10n = L10n.of(tester.element(card))!;
   final byline = _in(
     card,
-    find.text(l10n.constellationPreviewAuthorLine(spec.author.displayName)),
+    find.text(l10n.requestCardAuthorLine(spec.author.displayName)),
   );
   // The people row starts with the author name when there is one, else the
   // face pile.
@@ -364,8 +366,8 @@ void _expectMenu(WidgetTester tester, _Spec spec) {
   expect(m.overlaps(preview), isFalse, reason: 'menu over the preview');
   expect(
     preview.right,
-    closeTo(end, _tol),
-    reason: '${spec.title}: preview below the menu uses the full width',
+    lessThanOrEqualTo(end + _tol),
+    reason: '${spec.title}: preview below the menu ends inside the card',
   );
   final pile = _in(card, find.byType(BeaconInvolvedPeopleFacePile));
   if (pile.evaluate().isNotEmpty) {
@@ -542,44 +544,15 @@ void main() {
               expect(rects[i].top - rects[i - 1].bottom, closeTo(12, _tol));
             }
           } else {
-            // Desktop: In progress is a grid inside the content column; the
-            // cards fill the column and neighbours stay 12 px apart.
-            final column = tester.getRect(
-              find.descendant(
-                of: find.byType(TenturaContentColumn),
-                matching: find.byType(CustomScrollView),
-              ),
-            );
-            final left = rects
-                .map((r) => r.left)
-                .reduce((a, b) => a < b ? a : b);
-            final right = rects
-                .map((r) => r.right)
-                .reduce((a, b) => a > b ? a : b);
-            expect(left, closeTo(column.left, _tol));
-            expect(right, closeTo(column.right, _tol));
-            var neighbours = 0;
-            for (final a in rects) {
-              for (final b in rects) {
-                if ((a.top - b.top).abs() < _tol && b.left > a.right) {
-                  neighbours++;
-                  expect(
-                    b.left - a.right,
-                    closeTo(12, _tol),
-                    reason: 'row gap',
-                  );
-                }
-                if ((a.left - b.left).abs() < _tol && b.top > a.bottom) {
-                  neighbours++;
-                  expect(
-                    b.top - a.bottom,
-                    closeTo(12, _tol),
-                    reason: 'column gap',
-                  );
-                }
+            // Desktop: one column; each card fills it, 12 px apart.
+            final column = tester.getRect(find.byType(CustomScrollView));
+            for (final (i, rect) in rects.indexed) {
+              expect(rect.left, closeTo(column.left, _tol));
+              expect(rect.right, closeTo(column.right, _tol));
+              if (i > 0) {
+                expect(rect.top - rects[i - 1].bottom, closeTo(12, _tol));
               }
             }
-            expect(neighbours, greaterThan(0));
           }
           for (final s in specs) {
             final card = _cardOf(s.title);

@@ -87,7 +87,11 @@ void main() {
 
       await _pumpRequest(tester);
       expect(find.byType(BeaconNowSurface), findsOneWidget);
-      final header = find.byType(BeaconOperationalHeaderCard);
+      // Without an action for the viewer the card is there but empty.
+      final header = find.byType(
+        BeaconOperationalHeaderCard,
+        skipOffstage: false,
+      );
       expect(header, findsOneWidget);
       final headerEntries = _in(header, _details).evaluate().length;
       expect(_in(header, find.text(l10n.beaconDetailsSection)), findsNothing);
@@ -145,7 +149,10 @@ void main() {
               : find.byType(BeaconNowSurface);
           expect(page, findsOneWidget);
           if (!viewer) {
-            expect(find.byType(BeaconOperationalHeaderCard), findsOneWidget);
+            expect(
+              find.byType(BeaconOperationalHeaderCard, skipOffstage: false),
+              findsOneWidget,
+            );
           }
           final scroll = tester
               .state<ScrollableState>(

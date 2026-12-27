@@ -451,6 +451,9 @@ Widget _beaconViewAppBarOverflowMenu({
       onUpdatePlan: onUpdatePlan,
       onAddPlan: onAddPlan,
       onForward: onForward,
+      onForwardsGraph: showBeaconManagementOverflow
+          ? () => screenCubit.showForwardsGraphFor(beaconId, kind: b.kind)
+          : null,
       onTagParticipants: onTagParticipants,
       onArchive: showBeaconManagementOverflow && deleteBlocked
           ? () => archiveBeaconFromDetail(beaconId)
@@ -490,6 +493,9 @@ Widget _beaconViewAppBarOverflowMenu({
     onUpdatePlan: onUpdatePlan,
     onAddPlan: onAddPlan,
     onForward: onForward,
+    onForwardsGraph: showBeaconManagementOverflow
+        ? () => screenCubit.showForwardsGraphFor(beaconId, kind: b.kind)
+        : null,
     onTagParticipants: onTagParticipants,
     onOfferHelp: !hideOfferHelpWithdraw && state.canOfferHelp
         ? () async {

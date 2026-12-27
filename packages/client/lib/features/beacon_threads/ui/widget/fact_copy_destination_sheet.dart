@@ -147,15 +147,11 @@ class _FactCopyDestinationSheetState extends State<_FactCopyDestinationSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: padding.copyWith(top: context.tt.rowGap),
-              child: Text(
-                l10n.beaconRoomFactCardActionUseElsewhere,
-                style: theme.textTheme.titleMedium,
-              ),
+            TenturaSheetHeader(
+              title: l10n.beaconRoomFactCardActionUseElsewhere,
             ),
             Padding(
-              padding: padding.copyWith(top: context.tt.rowGap / 2),
+              padding: padding,
               child: Text(
                 widget.fact.factText,
                 maxLines: 3,

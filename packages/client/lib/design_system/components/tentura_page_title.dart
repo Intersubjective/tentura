@@ -17,6 +17,7 @@ class TenturaPageTitle extends StatelessWidget {
     this.trailing,
     this.subtitleTrailing,
     this.reservedSubtitle,
+    this.narrow = false,
     super.key,
   }) : _inSliver = false;
 
@@ -27,7 +28,8 @@ class TenturaPageTitle extends StatelessWidget {
     this.subtitleTrailing,
     this.reservedSubtitle,
     super.key,
-  }) : _inSliver = true;
+  }) : narrow = false,
+       _inSliver = true;
 
   static Widget sliver({
     required String title,
@@ -55,6 +57,10 @@ class TenturaPageTitle extends StatelessWidget {
   /// [subtitleTrailing] wrap as they would with this text and content below
   /// the title (for example filter chips) does not jump.
   final String? reservedSubtitle;
+
+  /// In a side pane: the heading takes the size it has in a toolbar, so that
+  /// a long word does not break.
+  final bool narrow;
 
   /// A control sharing the summary line when it fits, otherwise below it.
   final Widget? subtitleTrailing;
@@ -148,7 +154,12 @@ class TenturaPageTitle extends StatelessWidget {
     }
     final heading = Semantics(
       header: true,
-      child: Text(title, style: TenturaText.pageTitle(context)),
+      child: Text(
+        title,
+        style: narrow
+            ? TenturaText.titleLarge(Theme.of(context).colorScheme.onSurface)
+            : TenturaText.pageTitle(context),
+      ),
     );
     return Padding(
       padding: EdgeInsets.symmetric(vertical: tt.rowGap),
@@ -175,7 +186,9 @@ class TenturaPageTitle extends StatelessWidget {
               ?summary
             else if (summary == null)
               Align(
-                alignment: AlignmentDirectional.centerEnd,
+                alignment: narrow
+                    ? AlignmentDirectional.centerStart
+                    : AlignmentDirectional.centerEnd,
                 child: subtitleTrailing,
               )
             else

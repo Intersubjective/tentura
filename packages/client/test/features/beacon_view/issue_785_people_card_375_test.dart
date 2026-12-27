@@ -15,13 +15,13 @@ import 'package:tentura/domain/entity/coordination_response_type.dart';
 import 'package:tentura/domain/entity/help_offer_admission_action.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_state.dart';
-import 'package:tentura/ui/presenter/beacon_people_labels.dart';
 import 'package:tentura/features/beacon_view/ui/widget/help_offer_tile.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/phone_surface.dart';
+import 'people_section_finders.dart';
 
 class _MockProfileCubit extends Mock implements ProfileCubit {
   @override
@@ -157,9 +157,14 @@ void main() {
       );
       _expectWholeLine(tester, l10n.helpOfferAdmissionAccept);
       _expectWholeLine(tester, l10n.helpOfferAdmissionDecline);
-      _expectWholeLine(tester, role);
-      _expectWholeLine(tester, l10n.helpOfferRoleLabelEditAction);
+      _expectWholeLine(tester, '${l10n.helpOfferRoleLabelField}: $role');
       expect(find.text(l10n.helpOfferRoleLabelPlaceholder), findsNothing);
+      expect(find.text(l10n.helpOfferRoleLabelEditAction), findsNothing);
+      await openPersonCardMenu(
+        tester,
+        card: find.widgetWithText(HelpOfferTile, 'Борис'),
+      );
+      _expectWholeLine(tester, l10n.helpOfferRoleLabelEditAction);
     },
   );
 
@@ -188,21 +193,12 @@ void main() {
     );
 
     for (final locale in const [Locale('en'), Locale('ru')]) {
-      testWidgets('${locale.languageCode}: role line and badge stay readable', (
+      testWidgets('${locale.languageCode}: the status line stays readable', (
         tester,
       ) async {
         final l10n = lookupL10n(locale);
         final offer = endedOffer(displayName: 'Alex');
         final participant = endedParticipant();
-        final roleLine =
-            '${beaconPeopleRoleLabel(l10n, participant.role)} · '
-            '${beaconPeopleStatusLabel(
-              l10n,
-              participant.status,
-              offer.coordinationResponse,
-              admissionAction: offer.admissionAction,
-            )}';
-
         await _pumpTile(
           tester,
           offer: offer,
@@ -210,18 +206,18 @@ void main() {
           locale: locale,
         );
 
-        _expectWholeLine(tester, roleLine);
+        // One status line, never the end reason and the old status twice.
         _expectWholeLine(tester, l10n.helpOfferParticipationEndedLabel);
 
-        final roleParagraph = tester.renderObject<RenderParagraph>(
-          find.text(roleLine),
+        final statusParagraph = tester.renderObject<RenderParagraph>(
+          find.text(l10n.helpOfferParticipationEndedLabel),
         );
         // Test font glyphs are wider than the app font; three lines is fine
-        // if the full role line is present and not ellipsized.
+        // if the full line is present and not ellipsized.
         expect(
-          _lineCount(roleParagraph),
+          _lineCount(statusParagraph),
           lessThanOrEqualTo(locale.languageCode == 'en' ? 4 : 3),
-          reason: 'role line should wrap at words, not fragment',
+          reason: 'the line should wrap at words, not fragment',
         );
         expect(tester.takeException(), isNull);
       });
@@ -229,7 +225,7 @@ void main() {
   });
 
   group('#785 admitted helper badge at 375 px (RU)', () {
-    testWidgets('long name ellipsizes; offering-help badge is whole', (
+    testWidgets('a short name takes one line; the status is whole', (
       tester,
     ) async {
       const locale = Locale('ru');
@@ -267,7 +263,7 @@ void main() {
       final nameParagraph = tester.renderObject<RenderParagraph>(nameFinder);
       expect(_lineCount(nameParagraph), 1);
 
-      _expectWholeLine(tester, l10n.beaconPeopleStatusHelpOffered);
+      _expectWholeLine(tester, l10n.beaconPeopleStatusHelping);
       expect(tester.takeException(), isNull);
     });
   });

@@ -239,7 +239,10 @@ void main() {
           );
           expect(descendantOf(before, range), findsOneWidget);
           expect(descendantOf(before, picked), findsNothing);
-          expect(descendantOf(before, find.text(step)), findsOneWidget);
+          expect(
+            descendantOf(before, find.textContaining(step)),
+            findsOneWidget,
+          );
           final after = await mountAuthoredRequest(
             tester,
             deadline,
@@ -250,7 +253,9 @@ void main() {
           expect(
             tester.getTopLeft(descendantOf(after, picked)).dx,
             closeTo(
-              tester.getTopLeft(descendantOf(after, find.text(step))).dx,
+              tester
+                  .getTopLeft(descendantOf(after, find.textContaining(step)))
+                  .dx,
               .5,
             ),
           );

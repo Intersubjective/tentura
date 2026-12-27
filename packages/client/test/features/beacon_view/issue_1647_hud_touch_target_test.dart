@@ -239,6 +239,11 @@ void main() {
     expect(spec, isNotNull);
     var taps = 0;
     await usePhoneSurface(tester);
+    // The window class reads the view: a phone fills the width.
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = kPhoneSurface;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(
       MaterialApp(
         locale: const Locale('ru'),

@@ -379,7 +379,12 @@ void main() {
       final close = find.byKey(TestIds.key(TestIds.beaconOverflowClose));
       expect(close.hitTestable(), findsOneWidget);
       expect(
-        find.descendant(of: close, matching: find.text('Закрыть запрос')),
+        find.descendant(
+          of: close,
+          matching: find.text(
+            lookupL10n(const Locale('ru')).requestCloseAction,
+          ),
+        ),
         findsOneWidget,
       );
       expect(tester.takeException(), isNull);

@@ -183,6 +183,63 @@ void main() {
     await tester.runAsync(cubit.close);
   });
 
+  // A phone gives the task the width: the time leads its line and the person
+  // stands below; a wider pane keeps the time in a column of its own.
+  for (final (name, size, compact) in [
+    ('phone', kPhoneSurface, true),
+    ('wide', const Size(1000, 800), false),
+  ]) {
+    testWidgets('a $name plan row places the assignee and keeps the time', (
+      tester,
+    ) async {
+      tester.view
+        ..physicalSize = size
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final cubit = await _pump(
+        tester,
+        FakeBeaconPlanRepository(BeaconPlan.decode(planJson())),
+      );
+      expect(tester.takeException(), isNull);
+      final row = find.byKey(PlanStepRow.keyFor('PS000000000002'));
+      final title = tester.getRect(
+        find.descendant(of: row, matching: find.text('Bring boards')),
+      );
+      final avatar = tester.getRect(
+        find.descendant(of: row, matching: find.byType(TenturaAvatar)),
+      );
+      // Both ends of the range stand in the time column, one under the other.
+      final range = find.descendant(
+        of: row,
+        matching: find.textContaining(RegExp(r'^\d+:00.*\n–\d+:30')),
+      );
+      expect(range, findsOneWidget);
+      expect(tester.getRect(range).right, lessThanOrEqualTo(title.left));
+      if (compact) {
+        expect(avatar.top, greaterThanOrEqualTo(title.bottom));
+        expect(avatar.left, lessThan(title.left));
+        // A task without a time starts where the timed ones do.
+        final untimed = find.byKey(PlanStepRow.keyFor('PS000000000004'));
+        expect(
+          tester
+              .getTopLeft(
+                find.descendant(
+                  of: untimed,
+                  matching: find.text('Return the cart'),
+                ),
+              )
+              .dx,
+          moreOrLessEquals(title.left, epsilon: 0.5),
+        );
+      } else {
+        expect(avatar.right, lessThanOrEqualTo(title.left));
+        expect(avatar.top, lessThan(title.bottom));
+      }
+      await tester.pumpWidget(const SizedBox());
+      await tester.runAsync(cubit.close);
+    });
+  }
+
   testWidgets('tick box ticks optimistically', (tester) async {
     final repo = FakeBeaconPlanRepository(BeaconPlan.decode(planJson()));
     final cubit = await _pump(tester, repo);

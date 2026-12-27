@@ -37,6 +37,7 @@ import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/widget/show_more_text.dart';
 
 import '../beacon_threads/room_cubit_fakes.dart';
+import '../beacon_threads/support/compact_composer.dart';
 import '../beacon_threads/support/room_body_harness.dart'
     show RoomBodyHarnessPresenceCubit, RoomBodyHarnessProfileCubit;
 import 'fake_lobby_port.dart';
@@ -543,7 +544,7 @@ void main() {
     });
   });
 
-  group('Questions read-only reason is the hint of a disabled composer', () {
+  group('Questions read-only reason takes the place of the composer', () {
     for (final (reason, hint) in [
       (BeaconLobbyLimitReason.closed, l10n.beaconLobbyReadOnlyClosed),
       (BeaconLobbyLimitReason.withdrew, l10n.beaconLobbyReadOnlyWithdrew),
@@ -566,10 +567,7 @@ void main() {
 
         expect(_oldQuestionsBody, findsNothing);
         expect(find.byType(RoomMessageTile), findsOneWidget);
-        expect(_composer, findsOneWidget);
-        final field = tester.widget<TextField>(_composer);
-        expect(field.enabled, isFalse);
-        expect(field.decoration?.hintText, hint);
+        expectReadOnlyComposer(hint);
       });
     }
   });

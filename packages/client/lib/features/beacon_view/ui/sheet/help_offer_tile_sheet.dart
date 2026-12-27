@@ -84,80 +84,72 @@ class _HelpOfferTileSheetBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
     final tt = context.tt;
-    return SafeArea(
-      child: Padding(
-        padding: EdgeInsets.all(tt.cardPadding.left),
-        child: BlocBuilder<HelpOfferTileSheetCubit, HelpOfferTileSheetState>(
-          builder: (context, state) {
-            if (state.isLoading && state.offer == null) {
-              return const SizedBox(
-                height: 160,
-                child: Center(child: TenturaCircularProgress()),
-              );
-            }
-            if (state.loadError != null && state.offer == null) {
-              return Padding(
-                padding: EdgeInsets.symmetric(vertical: tt.sectionGap),
-                child: TenturaStatusText(l10n.beaconViewLoadErrorBody),
-              );
-            }
-            final offer = state.offer;
-            if (offer == null) {
-              return Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Padding(
-                    padding: EdgeInsets.symmetric(vertical: tt.sectionGap),
-                    child: TenturaStatusText(
-                      l10n.myWorkObligationOfferMissing,
-                    ),
-                  ),
-                  _closeCard(context, l10n),
-                ],
-              );
-            }
-            final cubit = context.read<HelpOfferTileSheetCubit>();
-            final canManage = cubit.canManageOffer;
-            return SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _tile(context, l10n, state, cubit, offer, canManage),
-                  // A backup offer is answered here, not admitted (#596).
-                  if (cubit.canAnswerBackupOffer) ...[
-                    SizedBox(height: tt.tightGap),
-                    _BackupOfferActions(
-                      offerUserId: offer.user.id,
-                      onKeepStandby: () async {
-                        final ok = await cubit.keepStandby();
-                        if (!ok || !context.mounted) return;
-                        showSnackBar(
-                          context,
-                          text: l10n.helpOfferKeptStandby,
-                        );
-                        Navigator.of(context).pop();
-                      },
-                      onDecline: () =>
-                          unawaited(_decline(context, l10n, cubit)),
-                    ),
+    return BlocBuilder<HelpOfferTileSheetCubit, HelpOfferTileSheetState>(
+      builder: (context, state) {
+        final cubit = context.read<HelpOfferTileSheetCubit>();
+        final offer = state.offer;
+        final canManage = offer != null && cubit.canManageOffer;
+        final loading = state.isLoading && offer == null;
+        final failed = state.loadError != null && offer == null;
+        final requestTitle = state.beacon.title.trim();
+
+        return TenturaSheetBody.form(
+          // The Request it is about: the sheet opens over a list of them.
+          header: TenturaSheetHeader(
+            title: requestTitle.isEmpty ? l10n.beaconViewTitle : requestTitle,
+            onClose: () => Navigator.of(context).pop(),
+          ),
+          footer: loading || failed
+              ? null
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // A backup offer is answered here, not admitted (#596).
+                    if (offer != null && cubit.canAnswerBackupOffer)
+                      _BackupOfferActions(
+                        offerUserId: offer.user.id,
+                        onKeepStandby: () async {
+                          final ok = await cubit.keepStandby();
+                          if (!ok || !context.mounted) return;
+                          showSnackBar(
+                            context,
+                            text: l10n.helpOfferKeptStandby,
+                          );
+                          Navigator.of(context).pop();
+                        },
+                        onDecline: () =>
+                            unawaited(_decline(context, l10n, cubit)),
+                      ),
+                    _closeCard(context, l10n),
                   ],
-                  // Accepting from My Desk explains the shared discussion
-                  // too (#268), as the People tab does.
-                  if (canManage) ...[
-                    SizedBox(height: tt.tightGap),
-                    Text(
-                      l10n.helpOfferAcceptSharedChatHint,
-                      style: TenturaText.bodySmall(tt.textMuted),
-                    ),
+                ),
+          child: loading
+              ? const SizedBox(
+                  height: 160,
+                  child: Center(child: TenturaCircularProgress()),
+                )
+              : failed
+              ? TenturaStatusText(l10n.beaconViewLoadErrorBody)
+              : offer == null
+              ? TenturaStatusText(l10n.myWorkObligationOfferMissing)
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _tile(context, l10n, state, cubit, offer, canManage),
+                    // Accepting from My Desk explains the shared discussion
+                    // too (#268), as the People tab does.
+                    if (canManage) ...[
+                      SizedBox(height: tt.tightGap),
+                      Text(
+                        l10n.helpOfferAcceptSharedChatHint,
+                        style: TenturaText.bodySmall(tt.textMuted),
+                      ),
+                    ],
                   ],
-                  _closeCard(context, l10n),
-                ],
-              ),
-            );
-          },
-        ),
-      ),
+                ),
+        );
+      },
     );
   }
 

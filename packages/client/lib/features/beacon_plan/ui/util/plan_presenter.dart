@@ -313,16 +313,17 @@ List<PlanListItem> buildPlanEditItems(List<PlanStepSnapshot> steps) {
   return items;
 }
 
-/// One line per change of a revision, l10n-rendered.
-List<String> planChangeLines({
+/// One line per change of a revision, l10n-rendered: a mark and its text.
+List<({String mark, String text})> planChangeLines({
   required List<PlanChange> changes,
   required String Function(String? userId) nameOf,
   required L10n l10n,
 }) => [
   for (final c in changes)
     switch (c.op) {
-      PlanChangeOp.added => l10n.planOpAdded(
-        _withMeta(
+      PlanChangeOp.added => (
+        mark: '+',
+        text: _withMeta(
           c.title,
           c.toStartAt ?? c.toEndAt,
           c.toAssigneeId,
@@ -330,20 +331,32 @@ List<String> planChangeLines({
           l10n,
         ),
       ),
-      PlanChangeOp.removed => l10n.planOpRemoved(c.title),
-      PlanChangeOp.retitled => l10n.planOpRetitled(c.fromTitle ?? '', c.title),
-      PlanChangeOp.redescribed => l10n.planOpRedescribed(c.title),
-      PlanChangeOp.retimed => l10n.planOpRetimed(
-        c.title,
-        planStepTimeLabelLong(c.fromStartAt, c.fromEndAt, l10n),
-        planStepTimeLabelLong(c.toStartAt, c.toEndAt, l10n),
+      PlanChangeOp.removed => (mark: '–', text: c.title),
+      PlanChangeOp.retitled => (
+        mark: '~',
+        text: l10n.planOpRetitled(c.fromTitle ?? '', c.title),
       ),
-      PlanChangeOp.reassigned => l10n.planOpReassigned(
-        c.title,
-        nameOf(c.fromAssigneeId),
-        nameOf(c.toAssigneeId),
+      PlanChangeOp.redescribed => (
+        mark: '~',
+        text: l10n.planOpRedescribed(c.title),
       ),
-      PlanChangeOp.moved => l10n.planOpMoved(c.title),
+      PlanChangeOp.retimed => (
+        mark: '~',
+        text: l10n.planOpRetimed(
+          c.title,
+          planStepTimeLabelLong(c.fromStartAt, c.fromEndAt, l10n),
+          planStepTimeLabelLong(c.toStartAt, c.toEndAt, l10n),
+        ),
+      ),
+      PlanChangeOp.reassigned => (
+        mark: '~',
+        text: l10n.planOpReassigned(
+          c.title,
+          nameOf(c.fromAssigneeId),
+          nameOf(c.toAssigneeId),
+        ),
+      ),
+      PlanChangeOp.moved => (mark: '~', text: l10n.planOpMoved(c.title)),
     },
 ];
 

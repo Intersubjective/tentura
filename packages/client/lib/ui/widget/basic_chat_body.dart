@@ -12,6 +12,7 @@ import 'package:tentura/app/platform/text_input_focus.dart';
 import 'package:tentura/app/platform/web_safe_text_field_enabled.dart';
 import 'package:tentura/data/repository/clipboard_image_repository.dart';
 import 'package:tentura/data/repository/image_repository.dart';
+import 'package:tentura/design_system/components/room_message_bubble_shape.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/coordination_item.dart';
 import 'package:tentura/domain/entity/beacon_room_consts.dart';
@@ -307,7 +308,9 @@ class BasicChatBody extends StatefulWidget {
   /// The composer's text on every edit (typing indicator).
   final ValueChanged<String>? onComposerTextChanged;
 
-  /// A line shown right above the composer (e.g. who is typing).
+  /// A line shown right above the composer (e.g. who is typing). It has its
+  /// place under the last message, so the messages do not move when it comes
+  /// and goes.
   final Widget? aboveComposer;
 
   /// Distinct [FloatingActionButton.small] hero tag when multiple chat bodies
@@ -377,6 +380,10 @@ class BasicChatBodyState extends State<BasicChatBody> {
   bool _viewportScrollDone = false;
 
   /// Exposed for tests verifying per-tile highlight without list [setState].
+  /// The row that has, or had, the unread band: when the band goes, the
+  /// messages under it ease up instead of jumping.
+  String? _bandSlotMessageId;
+
   ValueListenable<String?> get highlightedMessageId => _highlightedMessageId;
 
   @visibleForTesting
@@ -769,9 +776,7 @@ class BasicChatBodyState extends State<BasicChatBody> {
     // Same length but the newest row changed: e.g. an own send's images arrive
     // with the server row after the caption-only optimistic row was shown.
     final newestChanged = newLen == oldLen && newest != oldWidget.messages.last;
-    final typingLineChanged =
-        (widget.aboveComposer == null) != (oldWidget.aboveComposer == null);
-    if (newLen == oldLen && !newestChanged && !typingLineChanged) return;
+    if (newLen == oldLen && !newestChanged) return;
 
     final mine = newest.authorId == widget.myProfile.id;
     final nearBottom =
@@ -847,6 +852,10 @@ class BasicChatBodyState extends State<BasicChatBody> {
       }
     }
 
+    if (unreadBandMessageId != null && bandCount > 0) {
+      _bandSlotMessageId = unreadBandMessageId;
+    }
+
     final listHeader = widget.messageListHeader;
     final emptyPlaceholder = widget.emptyPlaceholder;
     final listHeaderCount = listHeader == null ? 0 : 1;
@@ -908,8 +917,12 @@ class BasicChatBodyState extends State<BasicChatBody> {
                                 // Small gap so the last bubble (notably a full-width
                                 // poll) doesn't sit flush against the composer, which
                                 // made its tap target compete with the text field.
-                                padding: const EdgeInsets.only(
-                                  bottom: kSpacingSmall,
+                                // Where typing is reported, the line has its
+                                // place here.
+                                padding: EdgeInsets.only(
+                                  bottom: widget.onComposerTextChanged == null
+                                      ? kSpacingSmall
+                                      : _lineAboveComposerHeight(context),
                                 ),
                                 itemCount:
                                     visibleMessages.length + listHeaderCount,
@@ -945,6 +958,8 @@ class BasicChatBodyState extends State<BasicChatBody> {
                                       unreads > 0 &&
                                       unreadBandMessageId != null &&
                                       m.id == unreadBandMessageId;
+                                  final hasBandSlot =
+                                      m.id == _bandSlotMessageId;
 
                                   final toggle = widget.onToggleReaction;
                                   final vote = widget.onVotePoll;
@@ -966,7 +981,7 @@ class BasicChatBodyState extends State<BasicChatBody> {
                                         promotedChildBeaconId,
                                     breakGroupAbove:
                                         dateChanged ||
-                                        showUnreadBand ||
+                                        hasBandSlot ||
                                         (widget.capabilities.childPromotion &&
                                             promotedChildFor(prev) != null),
                                     onActionsPressed: onMessageActions == null
@@ -1055,14 +1070,21 @@ class BasicChatBodyState extends State<BasicChatBody> {
                                     children: [
                                       if (dateChanged)
                                         RoomDateSeparator(date: m.createdAt),
-                                      if (showUnreadBand)
-                                        Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: TenturaSpacing.rowGap,
-                                          ),
-                                          child: RoomUnreadDivider(
-                                            unreadCount: unreads,
-                                          ),
+                                      if (hasBandSlot)
+                                        TenturaAnimatedHeight(
+                                          child: showUnreadBand
+                                              ? Padding(
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
+                                                        horizontal:
+                                                            TenturaSpacing
+                                                                .rowGap,
+                                                      ),
+                                                  child: RoomUnreadDivider(
+                                                    unreadCount: unreads,
+                                                  ),
+                                                )
+                                              : const SizedBox.shrink(),
                                         ),
                                       messageTile,
                                     ],
@@ -1072,30 +1094,36 @@ class BasicChatBodyState extends State<BasicChatBody> {
                             ),
                           ),
                         ),
-                        if (_showJumpFab && !_listHidden)
-                          Positioned(
-                            right: 12,
-                            bottom: 8,
-                            child: Badge(
-                              isLabelVisible: widget.unreadCount > 0,
-                              label: Text('${widget.unreadCount}'),
-                              child: FloatingActionButton.small(
-                                heroTag: widget.jumpFabHeroTag,
-                                tooltip: l10n.beaconRoomScrollToLatestTooltip,
-                                onPressed: () => unawaited(_jumpToLatest()),
-                                child: const Icon(
-                                  Icons.arrow_downward_rounded,
-                                ),
-                              ),
-                            ),
-                          ),
                       ],
                     ),
             ),
+            // A place of its own: over the list it covers a photo, a text or
+            // a time. The list gives up its bottom edge, so nothing moves.
+            if (_showJumpFab &&
+                !_listHidden &&
+                showListContent &&
+                messages.isNotEmpty)
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: Padding(
+                  padding: kPaddingH.add(
+                    const EdgeInsets.only(top: TenturaSpacing.tight),
+                  ),
+                  child: Badge(
+                    isLabelVisible: widget.unreadCount > 0,
+                    label: Text('${widget.unreadCount}'),
+                    child: FloatingActionButton.small(
+                      heroTag: widget.jumpFabHeroTag,
+                      tooltip: l10n.beaconRoomScrollToLatestTooltip,
+                      onPressed: () => unawaited(_jumpToLatest()),
+                      child: const Icon(Icons.arrow_downward_rounded),
+                    ),
+                  ),
+                ),
+              ),
             // The composer is the room's primary action at the body bottom:
             // notice bars float above it instead of covering it, also when it
             // grows or comes in after the bar is up (#605, from #406).
-            ?widget.aboveComposer,
             // A long draft scrolls inside the input instead of pushing the
             // messages (and the tabs above them) out of a keyboard-short body.
             ConstrainedBox(
@@ -1110,8 +1138,35 @@ class BasicChatBodyState extends State<BasicChatBody> {
     );
   }
 
+  double _lineAboveComposerHeight(BuildContext context) {
+    final style = TenturaText.bodySmall(context.tt.textMuted);
+    return MediaQuery.textScalerOf(
+      context,
+    ).scale(style.fontSize! * style.height!);
+  }
+
   Expanded _expandTimeline(Widget? header, {required Widget child}) {
-    if (header == null) return Expanded(child: child);
+    final line = widget.aboveComposer;
+    final timeline = Stack(
+      fit: StackFit.expand,
+      children: [
+        child,
+        if (line != null)
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            // Someone reading older messages has a message behind the line.
+            child: ColoredBox(
+              color: TenturaChatOnCard.of(context)
+                  ? context.tt.surface
+                  : context.tt.bg,
+              child: line,
+            ),
+          ),
+      ],
+    );
+    if (header == null) return Expanded(child: timeline);
     return Expanded(
       child: LayoutBuilder(
         builder: (context, constraints) => Column(
@@ -1125,7 +1180,7 @@ class BasicChatBodyState extends State<BasicChatBody> {
               ),
               child: SingleChildScrollView(primary: false, child: header),
             ),
-            Expanded(child: child),
+            Expanded(child: timeline),
           ],
         ),
       ),

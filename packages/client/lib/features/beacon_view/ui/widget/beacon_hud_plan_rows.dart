@@ -82,7 +82,8 @@ BeaconYouPlanSlots beaconHudPlanSlots(
   now: data.now,
 );
 
-/// HUD rows for the plan: the YOU replacement and BY PLAN / NEXT after it.
+/// HUD rows for the plan: the YOU replacement and BY PLAN after it. The next
+/// step has its own place, see [beaconHudPlanSummary].
 BeaconHudPlanRows buildBeaconHudPlanRows(
   BuildContext context,
   BeaconHudPlanData data, {
@@ -100,7 +101,6 @@ BeaconHudPlanRows buildBeaconHudPlanRows(
     required Key key,
     required IconData icon,
     required String label,
-    bool muted = false,
   }) => slot == null
       ? null
       : BeaconHudMetadataEntry(
@@ -112,7 +112,6 @@ BeaconHudPlanRows buildBeaconHudPlanRows(
               slot: slot,
               label: label,
               data: data,
-              muted: muted,
             ),
           ),
         );
@@ -130,13 +129,84 @@ BeaconHudPlanRows buildBeaconHudPlanRows(
         icon: BeaconHudRowIcons.plan,
         label: l10n.beaconHudByPlanLabel,
       ),
-      ?entry(
-        slots.next,
-        key: BeaconHudPlanKeys.next,
-        icon: BeaconHudRowIcons.next,
-        label: l10n.beaconHudNextLabel,
-        muted: true,
+    ],
+  );
+}
+
+/// The plan on the status card: progress (opens the Plan) and, under it, the
+/// step that comes next for the viewer.
+Widget beaconHudPlanSummary(
+  BuildContext context,
+  BeaconHudPlanData data, {
+  required bool systemOccupiesYou,
+  required bool requestFinished,
+}) {
+  final l10n = L10n.of(context)!;
+  final tt = context.tt;
+  final plan = data.plan;
+  final total = plan.steps.length;
+  final overdue = plan.viewerOverdueCount(
+    now: data.now,
+    viewerId: data.viewerId,
+  );
+  final next = beaconHudPlanSlots(
+    data,
+    systemOccupiesYou: systemOccupiesYou,
+    requestFinished: requestFinished,
+  ).next;
+  return Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      beaconHudStatusRow(
+        key: BeaconHudPlanKeys.counter,
+        semanticsLabel: [
+          l10n.beaconHudCounterPlan(plan.doneCount, total),
+          if (overdue > 0) l10n.beaconHudCounterPlanOverdue(overdue),
+        ].join(', '),
+        leading: Icon(
+          BeaconHudRowIcons.plan,
+          color: tt.icon,
+          size: tt.iconSize,
+        ),
+        head: Wrap(
+          spacing: tt.iconTextGap,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(
+              l10n.beaconHudPlanCounter(plan.doneCount, total),
+              style: TenturaText.withTabular(TenturaText.titleSmall(tt.text)),
+            ),
+            if (overdue > 0)
+              TenturaStatusText(
+                l10n.beaconHudPlanOverdueCounter(overdue),
+                key: BeaconHudPlanKeys.overdue,
+                tone: TenturaTone.danger,
+              ),
+          ],
+        ),
+        trailing: Icon(
+          Icons.chevron_right,
+          color: tt.textMuted,
+          size: tt.iconSize,
+        ),
+        onTap: data.onOpenPlan,
       ),
+      if (next != null)
+        Padding(
+          padding: EdgeInsetsDirectional.only(
+            start: tt.iconSize + tt.avatarTextGap,
+          ),
+          child: KeyedSubtree(
+            key: BeaconHudPlanKeys.next,
+            child: _PlanSlotBody(
+              slot: next,
+              label: l10n.beaconHudNextLabel,
+              data: data,
+              muted: true,
+            ),
+          ),
+        ),
     ],
   );
 }
@@ -295,7 +365,7 @@ class _StepBody extends StatelessWidget {
           children: [
             TextSpan(
               text: '$label  ',
-              style: TenturaText.eyebrow(tt.textMuted),
+              style: TenturaText.labelLarge(tt.textMuted),
             ),
             TextSpan(
               text: state.title,
@@ -402,7 +472,7 @@ class _PendingBody extends StatelessWidget {
             children: [
               TextSpan(
                 text: '$label  ',
-                style: TenturaText.eyebrow(tt.textMuted),
+                style: TenturaText.labelLarge(tt.textMuted),
               ),
               TextSpan(text: text(), style: TenturaText.hudBodySmall(tt.info)),
             ],
@@ -565,7 +635,7 @@ class _LabeledText extends StatelessWidget {
         children: [
           TextSpan(
             text: '$label  ',
-            style: TenturaText.eyebrow(tt.textMuted),
+            style: TenturaText.labelLarge(tt.textMuted),
           ),
           TextSpan(text: text, style: TenturaText.hudBodySmall(color)),
         ],

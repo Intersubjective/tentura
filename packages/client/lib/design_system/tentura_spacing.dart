@@ -71,6 +71,13 @@ abstract final class TenturaSpacing {
   /// A composer in two columns: what is written, and its settings beside it.
   static const double composerContentMaxWidth = 1000;
 
+  /// The Requests cards column; wider cards are hard to read.
+  static const double requestsColumnMaxWidth = 560;
+
+  /// Filters and sorting of Requests, left of the cards on a wide window.
+  static const double requestsFilterPaneWidth = 240;
+  static const double requestsFilterPaneMinWidth = 184;
+
   static const double sharedSupportingMinWidth = 320;
   static const double ownProfileContentMaxWidth = 960;
   static const double otherProfileContentMaxWidth = 1040;
@@ -89,10 +96,6 @@ abstract final class TenturaSpacing {
   /// Narrowest primary pane beside a supporting pane; below it the two
   /// stack into one column.
   static const double supportingPrimaryMinWidth = 560;
-
-  /// Expanded Requests desk and the smallest card in its two-column layout.
-  static const double requestsContentMaxWidth = 1024;
-  static const double requestsGridCardMinWidth = 440;
 
   /// Width of the fade over a horizontally scrolled row's edge where more
   /// content is hidden (e.g. the Field visibility chips, #659).

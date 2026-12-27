@@ -140,16 +140,7 @@ class _CreateSheetState extends State<_CreateSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: hPad,
-              child: Semantics(
-                header: true,
-                child: Text(
-                  l10n.batonCreateTitle,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-              ),
-            ),
+            TenturaSheetHeader(title: l10n.batonCreateTitle),
             Padding(
               padding: EdgeInsets.symmetric(
                 horizontal: tt.screenHPadding,
@@ -268,13 +259,11 @@ class _CreateSheetState extends State<_CreateSheet> {
                 right: tt.screenHPadding,
                 bottom: tt.rowGap,
               ),
-              child: FilledButton(
-                onPressed: _canAsk ? _ask : null,
-                child: Text(
-                  widget.initial == null
-                      ? l10n.batonCreateSubmit
-                      : l10n.batonEditSubmit,
-                ),
+              child: TenturaSheetActions(
+                primaryLabel: widget.initial == null
+                    ? l10n.batonCreateSubmit
+                    : l10n.batonEditSubmit,
+                onPrimary: _canAsk ? _ask : null,
               ),
             ),
           ],

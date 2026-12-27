@@ -24,22 +24,11 @@ void main() {
       );
       final root = find.byKey(rootKey);
       final tt = tester.element(root).tt;
-      final bell = find.descendant(
+      final icon = find.descendant(
         of: root,
-        matching: find.byWidgetPredicate(
-          (widget) =>
-              widget is Icon &&
-              const [
-                Icons.notifications,
-                Icons.notifications_active,
-                Icons.notifications_active_outlined,
-                Icons.notifications_none,
-                Icons.notifications_outlined,
-              ].contains(widget.icon),
-          description: 'notification bell',
-        ),
+        matching: find.byIcon(Icons.notifications_outlined),
       );
-      expect(bell, findsOneWidget);
+      expect(icon, findsOneWidget);
       expectCountBadge(
         tester,
         badge: find.descendant(
@@ -65,7 +54,7 @@ void main() {
           description: 'inset chip surface',
         ),
       );
-      final surface = find.ancestor(of: bell, matching: insetSurfaces);
+      final surface = find.ancestor(of: icon, matching: insetSurfaces);
       expect(surface, findsOneWidget);
       expect(tester.getSize(surface).height, greaterThanOrEqualTo(28));
       expect(

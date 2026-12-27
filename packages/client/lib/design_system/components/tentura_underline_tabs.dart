@@ -264,8 +264,10 @@ class _TenturaUnderlineTabsState extends State<TenturaUnderlineTabs>
 
   /// Flex factors for the non-compact tabs (#930). Equal slots while every
   /// label fits one; otherwise the width is shared by label, so a long label
-  /// stays whole and the shorter tabs give up what they do not use. Count
-  /// badges are not part of this: they never move the tabs.
+  /// stays whole and the shorter tabs give up what they do not use. In a row
+  /// that shows counts every tab has room for one, whether it is there or
+  /// not: a count never moves the tabs. Without that much width the counts go
+  /// to the corners, see [_cornerBadgeTabs].
   List<int>? _contentFlexes(
     BuildContext context,
     double maxWidth,
@@ -284,12 +286,20 @@ class _TenturaUnderlineTabsState extends State<TenturaUnderlineTabs>
         compact.where((i) => i >= 0 && i < n).length *
             context.tt.tabCompactWidth;
     final slot = available / flexIndices.length;
-    final needed = {
+    var needed = {
       for (final i in flexIndices)
         i: _contentWidth(context, i, mode, withCounts: false),
     };
+    var total = needed.values.fold<double>(0, (a, b) => a + b);
+    if (widget.badges != null &&
+        widget.countStyle == TenturaTabCountStyle.badge) {
+      final place = context.tt.iconTextGap + _countWidth(context, 9);
+      if (total + place * flexIndices.length <= available) {
+        needed = needed.map((i, w) => MapEntry(i, w + place));
+        total += place * flexIndices.length;
+      }
+    }
     if (needed.values.every((w) => w <= slot)) return null;
-    final total = needed.values.fold<double>(0, (a, b) => a + b);
     final share = total < available
         ? (available - total) / flexIndices.length
         : 0.0;

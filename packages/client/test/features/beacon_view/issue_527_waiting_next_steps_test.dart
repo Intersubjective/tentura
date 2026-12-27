@@ -20,6 +20,7 @@ import 'package:tentura/ui/test_ids.dart';
 
 import '../beacon_lobby/fake_lobby_port.dart';
 import 'beacon_view_screen_harness.dart';
+import 'questions_chat_support.dart';
 
 void main() {
   const viewer = 'dave';
@@ -101,8 +102,9 @@ void main() {
       ),
       threadsState: beaconViewHarnessThreadsState(),
       locale: locale,
+      afterGetItRegistered: registerQuestionsChat,
     );
-    await tester.pumpAndSettle();
+    await pumpBesideChat(tester);
   }
 
   for (final (name, size) in [('phone', phone), ('desktop', desktop)]) {
@@ -143,7 +145,7 @@ void main() {
       );
 
       await tester.tap(find.byIcon(Icons.more_vert).first);
-      await tester.pumpAndSettle();
+      await pumpBesideChat(tester);
       expect(find.byKey(TestIds.key(TestIds.beaconForward)), findsNothing);
       expect(find.text('Forward'), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -159,12 +161,12 @@ void main() {
       expect(toggle, findsOneWidget);
       await tester.ensureVisible(toggle);
       await tester.tap(toggle);
-      await tester.pumpAndSettle();
+      await pumpBesideChat(tester);
       expect(tester.widget<Text>(find.byKey(quoteKey)).maxLines, isNull);
 
       await tester.ensureVisible(toggle);
       await tester.tap(toggle);
-      await tester.pumpAndSettle();
+      await pumpBesideChat(tester);
       expect(tester.widget<Text>(find.byKey(quoteKey)).maxLines, 2);
       expect(tester.takeException(), isNull);
     });
@@ -197,7 +199,7 @@ void main() {
     Future<void> expectReachable(WidgetTester tester, Finder f) async {
       expect(f, findsOneWidget);
       await tester.ensureVisible(f);
-      await tester.pumpAndSettle();
+      await pumpBesideChat(tester);
       expect(f.hitTestable(), findsOneWidget);
     }
 
@@ -267,7 +269,7 @@ void main() {
       final toggle = find.byKey(toggleKey);
       await tester.ensureVisible(toggle);
       await tester.tap(toggle);
-      await tester.pumpAndSettle();
+      await pumpBesideChat(tester);
       expect(tester.widget<Text>(find.byKey(quoteKey)).maxLines, isNull);
       await expectFits(tester);
     });

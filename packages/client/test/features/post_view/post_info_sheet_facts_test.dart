@@ -394,7 +394,6 @@ void main() {
     },
   );
 
-
   group('Facts section of the Post info sheet', () {
     testWidgets('lists the Post facts top to bottom in list order, each as '
         'the existing fact row, under a «Facts» heading', (tester) async {
@@ -412,52 +411,55 @@ void main() {
       expect(tops[0], lessThan(tops[1]));
     });
 
-    testWidgets('shows an empty state when an archived Post has no facts; the author header, '
-        'forwarding line, quick actions and participants still render', (
-      tester,
-    ) async {
-      final l10n = await L10n.delegate.load(const Locale('en'));
-      await _openInfoSheet(tester, rows: const [], archived: true);
+    testWidgets(
+      'shows an empty state when an archived Post has no facts; the author header, '
+      'forwarding line, quick actions and participants still render',
+      (
+        tester,
+      ) async {
+        final l10n = await L10n.delegate.load(const Locale('en'));
+        await _openInfoSheet(tester, rows: const [], archived: true);
 
-      expect(_inSheet(find.text('Facts')), findsOneWidget);
-      expect(_inSheet(find.text('No facts yet')), findsOneWidget);
-      expect(_inSheet(find.text('Add fact')), findsNothing);
-      expect(_inSheet(find.byType(BeaconPinnedFactCard)), findsNothing);
-      expect(
-        _inSheet(find.text('Maria')),
-        findsWidgets,
-        reason: 'author header',
-      );
-      expect(
-        _inSheet(
-          find.byWidgetPredicate(
-            (w) =>
-                w is Text &&
-                (w.data == l10n.postInfoForwardingOpen ||
-                    w.data == l10n.postInfoForwardingClosed),
-          ),
-        ),
-        findsOneWidget,
-      );
-      for (final label in [
-        l10n.postInfoActionMute,
-        l10n.postInfoActionPin,
-        l10n.postInfoActionField,
-      ]) {
+        expect(_inSheet(find.text('Facts')), findsOneWidget);
+        expect(_inSheet(find.text('No facts yet')), findsOneWidget);
+        expect(_inSheet(find.text('Add fact')), findsNothing);
+        expect(_inSheet(find.byType(BeaconPinnedFactCard)), findsNothing);
         expect(
-          _inSheet(find.text(label)),
-          findsOneWidget,
-          reason: 'quick action «$label»',
+          _inSheet(find.text('Maria')),
+          findsWidgets,
+          reason: 'author header',
         );
-      }
-      expect(
-        find.descendant(
-          of: find.byKey(PostInfoSheet.participantsKey),
-          matching: find.byType(PostParticipantsList),
-        ),
-        findsOneWidget,
-      );
-    });
+        expect(
+          _inSheet(
+            find.byWidgetPredicate(
+              (w) =>
+                  w is Text &&
+                  (w.data == l10n.postInfoForwardingOpen ||
+                      w.data == l10n.postInfoForwardingClosed),
+            ),
+          ),
+          findsOneWidget,
+        );
+        for (final label in [
+          l10n.postInfoActionMute,
+          l10n.postInfoActionPin,
+          l10n.postInfoActionField,
+        ]) {
+          expect(
+            _inSheet(find.text(label)),
+            findsOneWidget,
+            reason: 'quick action «$label»',
+          );
+        }
+        expect(
+          find.descendant(
+            of: find.byKey(PostInfoSheet.participantsKey),
+            matching: find.byType(PostParticipantsList),
+          ),
+          findsOneWidget,
+        );
+      },
+    );
 
     test(
       'the «Facts» heading has English and Russian ARB entries under one key',
@@ -542,7 +544,7 @@ void main() {
       final l10n = await L10n.delegate.load(const Locale('en'));
       final sheet = find.ancestor(
         of: find.text(l10n.beaconRoomFactManageSheetTitle),
-        matching: find.byType(SingleChildScrollView),
+        matching: find.byType(TenturaSheetBody),
       );
       expect(sheet, findsWidgets);
       expect(

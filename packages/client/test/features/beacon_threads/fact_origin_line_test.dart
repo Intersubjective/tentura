@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/app/router/root_router.dart';
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon_fact_card.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/fact_actions_sheet.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/fact_history_sheet.dart';
@@ -51,7 +52,7 @@ void main() {
       final header = find
           .ancestor(
             of: find.text(l10n.beaconRoomFactManageSheetTitle),
-            matching: find.byType(SingleChildScrollView),
+            matching: find.byType(TenturaSheetBody),
           )
           .first;
       expect(originLinesUnder(tester, header), [kOriginFromRequest]);

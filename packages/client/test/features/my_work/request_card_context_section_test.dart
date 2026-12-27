@@ -442,6 +442,7 @@ void _expectContext(
   required String? flag,
   bool overdue = true,
 }) {
+  final step = flag == null ? null : l10n.myWorkNextStep(flag);
   final shell = tester.widget<BeaconCardShell>(card);
   final body = tester.getRect(find.byWidget(shell.child));
   expect(shell.footer, isNotNull, reason: 'Members keep the discussion action');
@@ -457,9 +458,10 @@ void _expectContext(
   final identity = tester.getRect(
     descendantOf(card, find.byType(BeaconRequestPreviewIdentity)),
   );
-  final people = tester.getRect(
-    descendantOf(card, find.byType(BeaconInvolvedPeopleFacePile)),
-  );
+  // A phone leaves the people of the viewer's own Request to the Request;
+  // the identity block then ends the header.
+  final pile = descendantOf(card, find.byType(BeaconInvolvedPeopleFacePile));
+  final people = pile.evaluate().isEmpty ? null : tester.getRect(pile);
   final actions = tester.getRect(footer);
   final tt = tester.element(card).tt;
   // Derive the target edges from the card surface independently of both
@@ -469,30 +471,33 @@ void _expectContext(
   expect(body.right, closeTo(inner.right, .5));
   expect(identity.left, closeTo(inner.left, .5));
   expect(identity.width, closeTo(inner.width, .5));
-  expect(
-    people.top,
-    greaterThanOrEqualTo(tester.getBottomLeft(_label(card, _title)).dy),
-  );
+  if (people != null) {
+    expect(
+      people.top,
+      greaterThanOrEqualTo(tester.getBottomLeft(_label(card, _title)).dy),
+    );
+  }
+  final header = people ?? identity;
 
   final timer = descendantOf(card, find.byIcon(Icons.timer_outlined));
   final pin = descendantOf(card, find.byIcon(Icons.flag_outlined));
   expect(timer, schedule == null ? findsNothing : findsOneWidget);
-  expect(pin, flag == null ? findsNothing : findsOneWidget);
+  expect(pin, step == null ? findsNothing : findsOneWidget);
   expect(_label(card, l10n.beaconHudNoCurrentLine), findsNothing);
-  if (flag != null) expect(_label(card, flag), findsOneWidget);
+  if (step != null) expect(_label(card, step), findsOneWidget);
   expect(
     _label(card, l10n.beaconCardScheduleOverdue),
     schedule != null && overdue ? findsOneWidget : findsNothing,
   );
-  if (schedule == null && flag == null) {
+  if (schedule == null && step == null) {
     expect(
       body.bottom,
-      closeTo(people.bottom, .5),
+      closeTo(header.bottom, .5),
       reason: 'No empty context occupies space after the face pile',
     );
     expect(actions.top - body.bottom, closeTo(tt.rowGap, .5));
     expect(
-      actions.top - people.bottom,
+      actions.top - header.bottom,
       closeTo(tt.rowGap, .5),
       reason: 'Only the normal footer gap, no empty context spacer',
     );
@@ -517,13 +522,13 @@ void _expectContext(
     starts[schedule] = _paintedStarts(tester, date);
   }
   Rect? flagRow;
-  if (flag != null) {
-    final text = _label(card, flag);
+  if (step != null) {
+    final text = _label(card, step);
     final age = compactRelativeTimeAgo(when: _pinned, now: _now, l10n: l10n);
     final byline = _label(card, '${l10n.myWorkLastEventYou} · $age');
     contents.addAll([pin, text, byline]);
     starts['author/time'] = _paintedStarts(tester, byline);
-    starts[flag] = _paintedStarts(tester, text, wraps: flag == _long);
+    starts[step] = _paintedStarts(tester, text, wraps: step.endsWith(_long));
     final attribution = tester.getRect(byline);
     expect(
       attribution.top - tester.getBottomLeft(text).dy,
@@ -531,14 +536,14 @@ void _expectContext(
     );
     flagRow = row(pin, text).expandToInclude(attribution);
   }
-  if (schedule != null && flag != null) {
+  if (schedule != null && step != null) {
     expect(
       tester.getCenter(timer).dx,
       closeTo(tester.getCenter(pin).dx, .5),
       reason:
           'Deadline and next step share one icon axis; text starts: $starts',
     );
-    expect(starts[schedule]!.first, closeTo(starts[flag]!.first, .5));
+    expect(starts[schedule]!.first, closeTo(starts[step]!.first, .5));
   }
   final keyline = beaconRequestPreviewTextStart(tt);
   final textStart = inner.left + keyline + 20 + tt.iconTextGap;
@@ -551,7 +556,7 @@ void _expectContext(
       );
     }
   }
-  for (final icon in [if (schedule != null) timer, if (flag != null) pin]) {
+  for (final icon in [if (schedule != null) timer, if (step != null) pin]) {
     expect(tester.getSize(icon), const Size.square(20));
     expect(tester.getTopLeft(icon).dx, closeTo(inner.left + keyline, .5));
     expect(
@@ -577,7 +582,7 @@ void _expectContext(
       ? deadlineRow
       : deadlineRow.expandToInclude(flagRow);
   expect(rows.top, greaterThan(identity.bottom));
-  expect(rows.top - people.bottom, inInclusiveRange(12, 16));
+  expect(rows.top - header.bottom, inInclusiveRange(12, 16));
   expect(
     rows.top - identity.bottom,
     _groupGap(tt),
@@ -590,7 +595,7 @@ void _expectContext(
     rows,
     inner,
     identity,
-    people,
+    header,
     actions,
   );
 }
