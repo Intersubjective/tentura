@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart'
-    show AppBar, Icons, Locale, Navigator, Text;
+    show Icons, Locale, Navigator, Size, Text;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:tentura/consts.dart';
@@ -90,6 +90,10 @@ void main() {
             );
             expect(((update['data'] as Map)['userUpdate'] as Map)['id'], id);
           }
+          // On a wide window the details are a pane that is already open.
+          tester.view.physicalSize =
+              const Size(700, 1000) * tester.view.devicePixelRatio;
+          addTearDown(tester.view.resetPhysicalSize);
           await goToDeepLink(tester, '$kPathBeaconView/$beaconId');
           final screen = find.byType(PostViewScreen);
           await pumpUntilVisible(tester, screen);
@@ -100,9 +104,8 @@ void main() {
           Future<void> openDetails() async {
             await tapAndSettle(
               tester,
-              // The people in the details pane have menus of their own.
               find.descendant(
-                of: find.descendant(of: screen, matching: find.byType(AppBar)),
+                of: screen,
                 matching: find.byIcon(Icons.more_vert),
               ),
             );
@@ -223,6 +226,8 @@ void main() {
             reason:
                 'the refreshed projection is shown in the titled Details surface',
           );
+          tester.view.resetPhysicalSize();
+          await pumpSettleBounded(tester);
         },
       );
 
