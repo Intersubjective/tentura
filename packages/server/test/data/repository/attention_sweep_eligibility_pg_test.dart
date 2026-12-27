@@ -10,6 +10,9 @@ import 'package:tentura_server/data/repository/attention_repository.dart';
 import 'package:tentura_server/data/repository/attention_sweep_repository.dart';
 
 import '../../support/disposable_pg_target.dart';
+import '../../support/quiet_forwards_harness.dart';
+import '../../support/quiet_forwards_probe.dart';
+import '../../support/quiet_placement_probe.dart';
 
 /// U16c-1 — the *Dismiss all* enablement signal, and the one property that
 /// makes it honest.
@@ -193,6 +196,44 @@ Future<void> main() async {
       },
     );
   }, skip: skipReason);
+
+  // Last: its harness replaces the visibility rule for the whole database.
+  group('With a forward delivered quietly', () {
+    late QuietForwardsHarness app;
+    late QuietPlacement placement;
+
+    setUpAll(() async {
+      app = await QuietForwardsHarness.start(target, session: session);
+      placement = QuietPlacement(app);
+    });
+    setUp(() => app.reset());
+    tearDownAll(() => app.stop());
+
+    for (final (name, kind) in [('Request', kindRequest), ('Post', kindPost)]) {
+      test('a $name in Quiet is no reason to offer a sweep and is not '
+          'captured by one; what else happens to it is', () async {
+        Future<void> expectEligible({required bool eligible}) async {
+          final summary = await query.surfaceSummary(accountId: quietViewer);
+          final captured = await _captureCount(writer, account: quietViewer);
+          expect(captured, eligible ? 1 : 0);
+          expect(summary.forYouSweepEligible, eligible);
+          expect(summary.forYouReceiptSweepEligible, eligible);
+        }
+
+        final item = await placement.forwards.item(kind: kind);
+        await placement.keepQuiet();
+        await placement.forwards.deliver(item);
+        await placement.expectQuiet(item, kind: kind);
+        await expectEligible(eligible: false);
+
+        final event = await placement.event(item, kind: kind);
+        await expectEligible(eligible: true);
+
+        await placement.clear(event);
+        await expectEligible(eligible: false);
+      });
+    }
+  }, skip: skipReason);
 }
 
 const _viewerId = 'Uu16celig01';
@@ -207,10 +248,13 @@ const _forwardedBeaconIds = [
 
 /// The sweep's *own* capture statement, run verbatim. Nothing here paraphrases
 /// it — that is the guard.
-Future<int> _captureCount(Connection writer) async {
+Future<int> _captureCount(
+  Connection writer, {
+  String account = _viewerId,
+}) async {
   final rows = await writer.execute(
     AttentionSweepRepository.captureSql,
-    parameters: [_viewerId],
+    parameters: [account],
   );
   return rows.length;
 }

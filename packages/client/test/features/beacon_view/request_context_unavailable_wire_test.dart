@@ -518,9 +518,10 @@ void main() {
             expect(wire.readsOf('BeaconFetchById'), greaterThan(0));
             expect(cubit.state.beacon.accessLevel, BeaconAccessLevel.member);
             final title = toolbarTitle('Перенести лестницу');
-            expect(title, findsOneWidget);
+            expect(title, findsNothing, reason: 'Overview shows it itself');
             await tester.drag(overview, const Offset(0, -180));
             await settleReading(tester);
+            expect(title, findsOneWidget);
             final overviewY = readingPosition(tester, overview).pixels;
             expect(overviewY, greaterThan(0));
             await tap(discussionTab);

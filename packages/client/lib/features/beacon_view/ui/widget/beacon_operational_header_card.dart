@@ -5,6 +5,7 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/coordination_item.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/util/beacon_pinned_facts.dart';
+import 'package:tentura/features/beacon_view/domain/request_access_reason.dart';
 import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_state.dart';
 import 'package:tentura/features/beacon_view/ui/presenter/beacon_hud_author_action.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_details_facts_access_row.dart';
@@ -38,7 +39,6 @@ class BeaconOperationalHeaderCard extends StatelessWidget {
     this.onEditNowLine,
     this.onOpenItemDiscussion,
     this.onOpenPinnedFacts,
-    this.onCloseRequest,
     this.onOpenClosureReview,
     this.showHudRows = true,
     this.offerReviewInOverview = false,
@@ -64,8 +64,6 @@ class BeaconOperationalHeaderCard extends StatelessWidget {
   final VoidCallback? onEditHelpOffer;
   final VoidCallback? onWatch;
   final VoidCallback? onStopWatching;
-
-  final VoidCallback? onCloseRequest;
 
   /// Switches to the People lens (tab index 1).
   final VoidCallback? onSwitchToPeopleTab;
@@ -93,9 +91,8 @@ class BeaconOperationalHeaderCard extends StatelessWidget {
         (offerReviewInOverview &&
                 derivedAuthorSpec?.action ==
                     BeaconHudAuthorAction.reviewOffers) ||
-            (onCloseRequest != null &&
-                derivedAuthorSpec?.action ==
-                    BeaconHudAuthorAction.wrapUpForReview)
+            // Ending the Request is rare: it is in ⋮ and the status sheet.
+            derivedAuthorSpec?.action == BeaconHudAuthorAction.wrapUpForReview
         ? null
         : derivedAuthorSpec;
     final showPostOriginCard =
@@ -114,16 +111,16 @@ class BeaconOperationalHeaderCard extends StatelessWidget {
     final hasOtherAction = authorSpec != null || helperActions.hasActions;
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(
-        tt.screenHPadding,
-        TenturaSpacing.row,
-        tt.screenHPadding,
-        TenturaSpacing.cardGap,
-      ),
+      // Each block brings its own gap, so a card with nothing to say takes no
+      // height.
+      padding: EdgeInsets.symmetric(horizontal: tt.screenHPadding),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (state.beacon.status == BeaconStatus.closed ||
+              requestAccessViaRelated(state.beacon))
+            SizedBox(height: tt.cardGap),
           if (showHudRows) ClosedRequestBanner(beacon: state.beacon),
           if (state.beacon.status == BeaconStatus.closed)
             ClosureHelpPathBlock(
@@ -177,6 +174,7 @@ class BeaconOperationalHeaderCard extends StatelessWidget {
             const SizedBox(height: kBeaconHudRowGap),
           ],
           if (showPostOriginCard) ...[
+            SizedBox(height: tt.cardGap),
             _PostOriginCard(
               l10n: l10n,
               onOfferHelp: onOfferHelp,
@@ -197,13 +195,8 @@ class BeaconOperationalHeaderCard extends StatelessWidget {
             ),
             const SizedBox(height: kBeaconHudRowGap),
           ],
-          if (onCloseRequest != null)
-            OutlinedButton(
-              onPressed: onCloseRequest,
-              child: Text(l10n.requestCloseAction),
-            ),
           if (hasOtherAction) ...[
-            const SizedBox(height: 10),
+            SizedBox(height: tt.cardGap),
             if (authorSpec != null)
               BeaconHudAuthorActBlock(
                 spec: authorSpec,
@@ -213,9 +206,7 @@ class BeaconOperationalHeaderCard extends StatelessWidget {
               )
             else if (helperActions.hasActions)
               _HudActionStack(actions: helperActions),
-            const SizedBox(height: 10),
           ],
-          Divider(height: 1, color: tt.border),
         ],
       ),
     );

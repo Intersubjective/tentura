@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:drift_postgres/drift_postgres.dart';
 import 'package:injectable/injectable.dart';
 import 'package:logging/logging.dart';
 import 'package:meta/meta.dart';
@@ -39,7 +40,10 @@ class AttentionDispatchRepository implements AttentionDispatchPort {
   );
 
   @override
-  Future<void> record(AttentionDispatchIntent intent) async {
+  Future<void> record(AttentionDispatchIntent source) async {
+    final intent = source.eventType == AttentionEventType.relayReceived
+        ? await _withoutQuietChannels(source)
+        : source;
     final occurrenceRow = await _recordOccurrence(
       sourceEventKey: intent.sourceEventKey,
       eventType: intent.eventType.name,
@@ -72,6 +76,39 @@ class AttentionDispatchRepository implements AttentionDispatchPort {
       eventType: intent.eventType,
       recipientCount: intent.recipients.length,
       occurrenceAt: occurrenceAt,
+    );
+  }
+
+  /// A forward stamped as delivered quietly gets its receipt but no push or
+  /// email. The stamp was written with the edge earlier in this transaction.
+  Future<AttentionDispatchIntent> _withoutQuietChannels(
+    AttentionDispatchIntent intent,
+  ) async {
+    final rows = await _database
+        .customSelect(
+          r'''
+SELECT recipient_id FROM public.beacon_forward_edge
+WHERE beacon_id = $1 AND sender_id = $2 AND cancelled_at IS NULL
+  AND quiet_delivery AND recipient_id = ANY($3::text[])
+''',
+          variables: [
+            Variable<String>(intent.beaconId),
+            Variable<String>(intent.actorUserId),
+            Variable<List<String>>([
+              for (final recipient in intent.recipients) recipient.recipientId,
+            ], PgTypes.textArray),
+          ],
+        )
+        .get();
+    final quiet = {for (final row in rows) row.read<String>('recipient_id')};
+    return intent.copyWith(
+      recipients: [
+        for (final recipient in intent.recipients)
+          if (quiet.contains(recipient.recipientId))
+            recipient.copyWith(channelEligible: false)
+          else
+            recipient,
+      ],
     );
   }
 

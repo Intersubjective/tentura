@@ -4,6 +4,7 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/attention/entity/attention_clear.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/caught_up_panel.dart';
+import 'package:tentura/ui/widget/shell_banner_slot.dart';
 
 /// U16c-1 — the three ways For You can be empty, which
 /// `docs/features/request-attention.md` §4 requires to **read differently**.
@@ -173,6 +174,9 @@ class ForYouEmptyState extends StatelessWidget {
           ? l10n.forYouEmptyNoNewUpdates
           : kind.title(l10n),
       body: kind.hint(l10n),
+      footer: kind == ForYouEmptyKind.nothingHere
+          ? const ShellBannerSlot()
+          : null,
     );
   }
 }

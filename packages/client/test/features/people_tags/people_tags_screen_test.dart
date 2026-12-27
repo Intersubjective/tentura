@@ -18,6 +18,7 @@ import '../../support/people_tags_screen_wire_fixture.dart';
 import '../../support/phone_surface.dart';
 import '../../support/test_realtime_sync.dart';
 import '../../support/mock_stack_router_scope.dart';
+import '../../support/settings_list_fakes.dart';
 
 const _tagA = PersonTag(
   id: 'Ta',
@@ -217,6 +218,7 @@ void main() {
         logger: Logger('test'),
       );
       await peopleTags.load();
+      registerSettingsListFakes();
       GetIt.I
         ..registerSingleton<PeopleTagsRepositoryPort>(repository)
         ..registerSingleton<PeopleTagsCase>(peopleTags);

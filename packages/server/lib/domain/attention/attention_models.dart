@@ -1,5 +1,6 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:tentura_server/domain/entity/forward_helped_content.dart';
+import 'package:tentura_server/domain/entity/forward_removal.dart';
 
 import 'package:tentura_server/domain/entity/help_path_node.dart';
 
@@ -853,6 +854,29 @@ abstract class ActivityOfferPage with _$ActivityOfferPage {
     required int totalCount,
     AttentionCursor? nextCursor,
   }) = _ActivityOfferPage;
+}
+
+@freezed
+abstract class ActivityQuietForwardPage with _$ActivityQuietForwardPage {
+  const factory ActivityQuietForwardPage({
+    required List<ActivityQuietForward> items,
+    required int totalCount,
+    AttentionCursor? nextCursor,
+  }) = _ActivityQuietForwardPage;
+}
+
+/// A Request or Post that reached the viewer by quiet forwards alone.
+@freezed
+abstract class ActivityQuietForward with _$ActivityQuietForward {
+  const factory ActivityQuietForward({
+    required String beaconId,
+    required BeaconKind kind,
+
+    /// When it first reached the viewer; later forwards do not move it.
+    required DateTime listPositionAt,
+    required List<ForwardRemovalPerson> senders,
+    required int totalDistinctSenders,
+  }) = _ActivityQuietForward;
 }
 
 /// Server-ordered «For you» row. Client hydrates InboxItem details separately.

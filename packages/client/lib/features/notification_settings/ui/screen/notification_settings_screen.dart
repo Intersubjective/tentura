@@ -10,9 +10,7 @@ import 'package:tentura/ui/util/ui_utils.dart';
 import '../../domain/entity/notification_settings.dart';
 import '../bloc/notification_settings_cubit.dart';
 import 'package:tentura/app/router/root_router.dart';
-import 'package:tentura/features/home/ui/widget/home_rail_frame.dart';
-import 'package:tentura/ui/widget/auto_leading_with_fallback.dart';
-import 'package:tentura/consts.dart';
+import 'package:tentura/features/settings/ui/screen/settings_screen.dart';
 import 'package:tentura/features/notification/ui/widget/notification_explain_sheet.dart';
 import 'package:tentura/features/notification/ui/widget/notification_permission_device_tile.dart';
 import 'package:tentura/features/notification/ui/bloc/fcm_cubit.dart';
@@ -37,12 +35,12 @@ class NotificationSettingsScreen extends StatelessWidget
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
     final push = GetIt.I.maybeGet<FcmCubit>();
-    return HomeRailFrame(
-      selectedTab: HomeTab.me,
-      child: Scaffold(
+    return SettingsDetailFrame(
+      detail: SettingsDetail.notifications,
+      builder: (context, leading) => Scaffold(
         appBar: TenturaTopBar.of(
           context,
-          leading: const AutoLeadingWithFallback(fallbackPath: kPathSettings),
+          leading: leading,
           title: Text(l10n.notificationSettings),
         ),
         body: BlocBuilder<NotificationSettingsCubit, NotificationSettingsState>(

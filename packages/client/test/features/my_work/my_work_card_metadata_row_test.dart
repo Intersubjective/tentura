@@ -148,7 +148,7 @@ void main() {
           final flag = descendantOf(card, find.byIcon(BeaconHudRowIcons.now));
           final keyline = requestTitleKeyline(tester, card);
           expect(
-            tester.getTopLeft(descendantOf(card, find.text(step))).dx,
+            tester.getTopLeft(descendantOf(card, find.textContaining(step))).dx,
             closeTo(keyline + 28, .5),
           );
           expect(tester.getTopLeft(flag).dx, closeTo(keyline, .5));
@@ -249,7 +249,7 @@ void main() {
               tags: tags,
             ),
           );
-          final tag = find.text(first, findRichText: true);
+          final tag = find.text('#$first', findRichText: true);
           expect(tag, findsOneWidget);
           expect(find.textContaining(second, findRichText: true), findsNothing);
           final schedule = _expectItem(tester, _calendar, _schedule);
@@ -394,7 +394,7 @@ void main() {
 
     expect(find.text('NOW'), findsNothing);
     expect(find.text('YOU'), findsNothing);
-    expect(find.text('Pick up supplies at noon'), findsOneWidget);
+    expect(find.text('Next: Pick up supplies at noon'), findsOneWidget);
     expect(find.byIcon(BeaconHudRowIcons.now), findsOneWidget);
     expect(find.byIcon(BeaconHudRowIcons.you), findsOneWidget);
 

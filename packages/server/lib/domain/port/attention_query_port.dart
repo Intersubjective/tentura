@@ -54,6 +54,15 @@ abstract interface class AttentionQueryPort {
     String? beaconId,
   });
 
+  /// What reached the viewer by quiet forwards alone and would otherwise wait
+  /// in Activity, newest first arrival first. Cursor is
+  /// `(listPositionAt, beaconId)`.
+  Future<ActivityQuietForwardPage> activityQuietForwards({
+    required String accountId,
+    AttentionCursor? cursor,
+    int limit = 20,
+  });
+
   /// The viewer's own authorized receipt history for one Request (D17).
   ///
   /// Unlike [activityAttention] this spans every surface and every lifecycle

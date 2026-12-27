@@ -810,17 +810,17 @@ void main() {
 
       expect(a.membership.postReturnCalls, [_archivedPostId]);
       expect(a.inbox.lastSetStatus, isNull);
+      expect(a.inbox.returnedToInbox, isEmpty);
     });
 
-    testWidgets('a Request row keeps the plain status change', (tester) async {
+    testWidgets('a Request row returns through the guarded return', (tester) async {
       final a = await _pumpArchive(tester);
 
       await _moveRowBack(tester, _archivedRequestId);
 
-      expect(a.inbox.lastSetStatus?.beaconId, _archivedRequestId);
-      // `InboxCubit.unreject`: back to «needs me» with no rejection note.
-      expect(a.inbox.lastSetStatus?.status, InboxItemStatus.needsMe);
-      expect(a.inbox.lastSetStatus?.rejectionMessage, isEmpty);
+      expect(a.inbox.returnedToInbox, [_archivedRequestId]);
+      // A bare status write would leave the marks of the removal behind.
+      expect(a.inbox.lastSetStatus, isNull);
       expect(a.membership.postReturnCalls, isEmpty);
     });
   });

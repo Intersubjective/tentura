@@ -50,12 +50,8 @@ Finder _cardContaining(Finder content) =>
     find.ancestor(of: content, matching: find.byType(TenturaTechCard));
 Finder _tags(L10n l10n) =>
     _cardContaining(find.text(l10n.profilePrivateTagsTitle));
-Finder _workingTogether(L10n l10n) => find.byWidgetPredicate(
-  (widget) =>
-      widget is TenturaSectionHeader &&
-      widget.label == l10n.profileSharedBeaconsCoHelpOfferedSection,
-  description: l10n.profileSharedBeaconsCoHelpOfferedSection,
-);
+Finder _workingTogether(L10n l10n) =>
+    find.text(l10n.profileSharedBeaconsCoHelpOfferedSection);
 
 void main() {
   setUpAll(initializeDateFormatting);
@@ -115,7 +111,7 @@ void main() {
 
   for (final (width, scale) in [(1440.0, 1.5), (900.0, 1.0)]) {
     testWidgets(
-      'another profile reads main content before supporting cards at $width px and $scale text scale',
+      'another profile keeps the viewer-only card right after trust at $width px and $scale text scale',
       (tester) async {
         useProfileViewport(tester, Size(width, 900), scale: scale);
         final l10n = await _openWireProfile(tester);
@@ -123,14 +119,22 @@ void main() {
         final workingTogether = _workingTogether(l10n);
         expect(
           tester.getTopLeft(_relationship).dy,
-          lessThan(tester.getTopLeft(workingTogether).dy),
-        );
-        expect(
-          tester.getTopLeft(workingTogether).dy,
           lessThan(tester.getTopLeft(_tags(l10n)).dy),
         );
         expect(
           tester.getTopLeft(_tags(l10n)).dy,
+          lessThan(tester.getTopLeft(workingTogether).dy),
+        );
+        await tester.scrollUntilVisible(
+          _network,
+          50,
+          scrollable: inside(
+            find.byType(CustomScrollView),
+            find.byType(Scrollable),
+          ).first,
+        );
+        expect(
+          tester.getTopLeft(workingTogether).dy,
           lessThan(tester.getTopLeft(_network).dy),
         );
         expect(_columns, findsNothing);

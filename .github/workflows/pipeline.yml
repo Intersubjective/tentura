@@ -151,7 +151,8 @@ jobs:
           # not pick up the artifact that change produced.
           mapfile -t recipe < <(python3 scripts/ci_changes.py --ci-inputs)
           shared=(lib pubspec.yaml pubspec.lock pubspec_overrides.yaml "${recipe[@]}")
-          server_key=$(git ls-tree -r HEAD packages/server "${shared[@]}" | sha256sum | cut -c1-20)
+          mapfile -t native < <(python3 scripts/ci_changes.py --native-library-inputs)
+          server_key=$(git ls-tree -r HEAD packages/server "${native[@]}" "${shared[@]}" | sha256sum | cut -c1-20)
           web_key=$(git ls-tree -r HEAD packages/client packages/landing packages/ferry_generator \
             packages/force_directed_graphview packages/image_cropper_for_web \
             packages/web_socket_client "${shared[@]}" | sha256sum | cut -c1-20)
@@ -420,8 +421,11 @@ jobs:
             bash scripts/test_resolve_deploy_web_config.sh
           fi
           pg_args=()
-          # The server tests run the landing page's node tests.
+          # The server tests run the landing page's node tests, and read
+          # Compose files with the Docker CLI (no daemon: no socket).
           if [ "$target" = "server" ]; then
+            pg_args+=(-v "$(command -v docker):/usr/local/bin/docker:ro")
+            pg_args+=(-v /usr/libexec/docker/cli-plugins:/usr/libexec/docker/cli-plugins:ro)
             node_root=$(dirname "$(dirname "$(command -v node)")")
             pg_args+=(-v "$node_root:/opt/consent-node:ro")
           fi
@@ -518,12 +522,12 @@ jobs:
                   # caps and RSS under overload, so they must not overlap
                   # each other: `-j 1`.
                   # This runner shard of the files that can hold pg tests,
-                  # packed by measured duration, with the time of the
-                  # multi-connection run booked on the last shard, which runs
-                  # it below. Listing files also spares dart test loading all
-                  # 600+ suites to discover test-level tags.
+                  # packed by measured duration around this runner shard of
+                  # the multi-connection run, which follows below. Listing
+                  # files also spares dart test loading all 600+ suites to
+                  # discover test-level tags.
                   pg_files=$(python3 ../../scripts/ci_select_tests.py test --tag pg --shard "$SHARD" \
-                    --balance pg --reserve-last multi-connection)
+                    --balance pg --alongside multi-connection)
                   # Only the shard running the consent test needs a browser.
                   if grep -qxF test/agent/authorize/oauth_consent_scope_disclosure_pg_test.dart <<< "$pg_files"; then
                     export PATH="/opt/consent-node/bin:$PATH"
@@ -551,11 +555,14 @@ jobs:
                       test/data/repository/constellation_field_first_seen_owner_scope_pg_test.dart \
                       test/data/repository/constellation_field_deferred_sightings_pg_test.dart
                   fi
-                  # On the last shard (or the only one). Loading every suite
-                  # one by one to find these took 132 s of a 172 s run; list
-                  # them instead.
-                  if [ "${SHARD%%/*}" = "${SHARD##*/}" ]; then
-                    multi_files=$(python3 ../../scripts/ci_select_tests.py test --tag multi-connection)
+                  # This shard of the multi-connection run. It takes ~40 min
+                  # in one piece, so every pg shard runs a part, serially on
+                  # its own Postgres. Loading every suite one by one to find
+                  # these took 132 s of a 172 s run; list them instead. No
+                  # files must not mean `dart test` on everything.
+                  multi_files=$(python3 ../../scripts/ci_select_tests.py test --tag multi-connection \
+                    --shard "$SHARD" --balance multi-connection)
+                  if [ -n "$multi_files" ]; then
                     allow_empty dart test --tags multi-connection "${only[@]}" --exclude-tags mr,toolchain -j 1 \
                       --file-reporter "json:$reports/multi-connection--$SHARD_NAME.json" $multi_files
                   fi
@@ -634,7 +641,8 @@ jobs:
           token: ${{ github.token }}
 
       # Same images and wiring as the pg shards in test-shards.
-      - name: Start Postgres and MeritRank
+      - &start-postgres
+        name: Start Postgres and MeritRank
         run: |
           set -euo pipefail
           docker network create tentura-ci
@@ -664,7 +672,8 @@ jobs:
           docker logs tentura-pg >&2 || true
           exit 1
 
-      - name: Cache pub dependencies
+      - &cache-pub
+        name: Cache pub dependencies
         uses: actions/cache@v5
         with:
           path: .pub-cache
@@ -672,7 +681,8 @@ jobs:
           restore-keys: pub-
 
       # Reads the server codegen cache test-shards saves; never writes it.
-      - name: Restore codegen cache
+      - &restore-server-codegen
+        name: Restore codegen cache
         uses: actions/cache/restore@v5
         with:
           path: |
@@ -681,10 +691,12 @@ jobs:
           key: codegen-v2-server-${{ hashFiles('pubspec.lock') }}-${{ hashFiles('packages/server/pubspec.yaml', 'packages/server/build.yaml', 'packages/server/lib/**', 'packages/server/test/**') }}
           restore-keys: codegen-v2-server-${{ hashFiles('pubspec.lock') }}-
 
-      - name: Pull the builder image
+      - &pull-builder
+        name: Pull the builder image
         run: docker pull -q "${{ env.BUILDER_IMAGE }}:latest"
 
-      - name: Generate server code in builder container
+      - &generate-server-code
+        name: Generate server code in builder container
         run: |
           set -euo pipefail
           docker run --rm \
@@ -711,9 +723,35 @@ jobs:
               ! dart tool/check_mcp_coverage.dart --manifest=tool/mcp_coverage/negative_manifest.json || exit 1
             '
 
+  # The compiled server with search by meaning off, and with a small C library
+  # as its encoder, which can crash. The mounted model is only checked by
+  # native-validation.yml.
+  native-runtime:
+    needs: changes
+    if: needs.changes.outputs.native == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - *start-postgres
+      - *cache-pub
+      - *restore-server-codegen
+      - *pull-builder
+      - *generate-server-code
+      - name: Check the compiled server without a model
+        run: |
+          docker run --rm --network host \
+            -v "${{ github.workspace }}":/app -w /app \
+            -v "${{ github.workspace }}/.pub-cache":/root/.pub-cache \
+            ${{ env.BUILDER_IMAGE }}:latest \
+            bash scripts/statement_search/runtime_ci.sh --model-free
+
   pr-checks:
     name: PR checks
-    needs: [changes, test-shards, mcp-parity, native-cargo]
+    needs: [changes, test-shards, mcp-parity, native-cargo, native-runtime]
     if: always() && github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
@@ -725,14 +763,16 @@ jobs:
           SHARDS: ${{ needs.test-shards.result }}
           PARITY: ${{ needs.mcp-parity.result }}
           NATIVE: ${{ needs.native-cargo.result }}
+          RUNTIME: ${{ needs.native-runtime.result }}
           SELECTED: ${{ needs.changes.outputs.native }}
         run: |
-          echo "changes: $CHANGES, test shards: $SHARDS, MCP parity: $PARITY, native: $NATIVE"
-          if [[ "$CHANGES" == success && "$SHARDS" == success && "$PARITY" == success &&
-                ( "$NATIVE" == success || ( "$SELECTED" == false && "$NATIVE" == skipped ) ) ]]; then
+          echo "changes: $CHANGES, test shards: $SHARDS, MCP parity: $PARITY, native: $NATIVE, native runtime: $RUNTIME"
+          selected_native() { [[ "$1" == success || ( "$SELECTED" == false && "$1" == skipped ) ]]; }
+          if [[ "$CHANGES" == success && "$SHARDS" == success && "$PARITY" == success ]] &&
+             selected_native "$NATIVE" && selected_native "$RUNTIME"; then
             exit 0
           fi
-          echo "::error::PR checks failed (changes: $CHANGES, test shards: $SHARDS, MCP parity: $PARITY, native: $NATIVE)"
+          echo "::error::PR checks failed (changes: $CHANGES, test shards: $SHARDS, MCP parity: $PARITY, native: $NATIVE, native runtime: $RUNTIME)"
           exit 1
 
   coverage:
@@ -1086,6 +1126,22 @@ jobs:
               dart build cli -t bin/tentura.dart -o bin/cli-build
               mkdir -p bin/cli-build/bundle/bin/assets
               cp -R assets/agent_guide bin/cli-build/bundle/bin/assets/
+            '
+
+      # On the Debian release of the runtime image: a library linked against
+      # the runner's newer libc might not load there.
+      - name: Add the native encoder library to the bundle
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            -v "${{ github.workspace }}":/app -w /app \
+            rust:1.95-slim-bookworm \
+            bash -c '
+              set -euo pipefail
+              apt-get update -qq
+              apt-get install -y -qq --no-install-recommends python3-pip
+              bash scripts/statement_search/native_library.sh --fetch-runtime \
+                packages/server/bin/cli-build/bundle/lib
             '
 
       - name: Log in to GHCR

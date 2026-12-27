@@ -24,6 +24,7 @@ Future<void> _showVisibilitySheet(
   L10n l10n,
 ) => showTenturaAdaptiveSheet<void>(
   context: context,
+  useRootNavigator: true,
   builder: (context) {
     final tt = context.tt;
     return TenturaSheetBody(

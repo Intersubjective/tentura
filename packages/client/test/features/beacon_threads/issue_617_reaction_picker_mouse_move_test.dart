@@ -136,7 +136,11 @@ void main() {
     // picker alike.
     await mouse.moveTo(heartRect.bottomCenter + const Offset(0, 6));
     await tester.pumpAndSettle();
-    expect(find.text(l10n.beaconRoomReactionPickerHint), findsOneWidget);
+    // The pointer may be over an emoji now: the line then names it.
+    expect(
+      find.byKey(TestIds.key(TestIds.roomReactionPickerPreviewLine)),
+      findsOneWidget,
+    );
     await mouse.moveTo(const Offset(4, 596));
     await tester.pumpAndSettle();
     expect(

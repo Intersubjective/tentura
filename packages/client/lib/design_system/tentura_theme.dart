@@ -152,7 +152,7 @@ abstract final class TenturaTheme {
       ),
       segmentedButtonTheme: SegmentedButtonThemeData(
         style: ButtonStyle(
-          textStyle: WidgetStatePropertyAll(textTheme.labelMedium),
+          textStyle: WidgetStatePropertyAll(textTheme.labelLarge),
           minimumSize: const WidgetStatePropertyAll(
             Size(0, kMinInteractiveDimension),
           ),

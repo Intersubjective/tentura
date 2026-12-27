@@ -19,19 +19,6 @@ typedef _Contract = CrashRecoveryContract;
 
 const _marker = 'zqmarker81c4';
 
-Future<String> _compile(String source, Directory into) async {
-  final kernel = '${into.path}/${source.split('/').last}.dill';
-  final result = await Process.run(Platform.resolvedExecutable, [
-    'compile',
-    'kernel',
-    source,
-    '-o',
-    kernel,
-  ]);
-  expect(result.exitCode, 0, reason: '${result.stderr}');
-  return kernel;
-}
-
 /// Forms in which a text could be recognised without being quoted.
 Set<String> _traces(String text) => {
   for (final form in {text, text.trim(), text.toLowerCase()}) ...{
@@ -54,12 +41,7 @@ Future<void> main() async {
   final target = CrashRecoveryFixture.newTarget('crash_recovery');
   final skipReason = await pgSkipReason(target);
 
-  // tentura-pyi22: on CI the server's clean shutdown races and the shard never exits.
-  final quarantine = Platform.environment['CI'] == 'true'
-      ? 'quarantined on CI: tentura-pyi22'
-      : null;
-
-  group('Server with a crashing encoder', skip: skipReason ?? quarantine, () {
+  group('Server with a crashing encoder', skip: skipReason, () {
     late CrashRecoveryFixture f;
 
     setUpAll(() async {
@@ -71,8 +53,8 @@ Future<void> main() async {
       final build = await Directory.systemTemp.createTemp('crash_build_');
       addTearDown(() => build.delete(recursive: true));
       final [server, command] = await Future.wait([
-        _compile('test/statement_search/encoder_server_probe.dart', build),
-        _compile('bin/tentura.dart', build),
+        compileKernel('test/statement_search/encoder_server_probe.dart', build),
+        compileKernel('bin/tentura.dart', build),
       ]);
       final library = buildCrashingEncoder(build);
       final session = await setUpDisposablePgWriter(

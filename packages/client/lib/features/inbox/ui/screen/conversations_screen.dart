@@ -53,7 +53,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
         listenWhen: (prev, curr) =>
             prev.conversationsReselectCount != curr.conversationsReselectCount,
         listener: (_, _) => _scrollToTop(),
-        child: _buildList(context),
+        child: TenturaReadingScope(child: Builder(builder: _buildList)),
       );
 
   Widget _buildList(BuildContext context) {

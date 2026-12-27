@@ -21,7 +21,9 @@ unless the owner repository sets `NATIVE_ENCODER_ENABLED=true`.
 Restrict the `statement-encoder` runner group to that workflow and reviewed
 refs. Provision Linux x86-64, Rust with locked dependencies cached, Python 3,
 jq, `ORT_DYLIB_PATH` pointing to the pinned CPU library, and Docker with the
-`Dockerfile.runtime` base already present. Set `TENTURA_ENCODER_DIR` on the
+`Dockerfile.runtime` base already present, and for the runtime gate the
+Flutter SDK, cc and the Postgres and MeritRank images of the `pg` shards,
+reachable as in local development. Set `TENTURA_ENCODER_DIR` on the
 runner to the [read-only bundle](plans/statement-search/model/README.md)
 outside the checkout. The job neither downloads nor caches the bundle.
 Missing prerequisites fail an enabled run. Locally, use the same environment:
@@ -36,6 +38,44 @@ additionally ranks the encoded reference examples with the production policy
 and prints memory, latency and queue figures beside `policy.json`. Run it by
 hand: a miss is reported, but only parity, ranking and bad-vector rejection
 decide the exit code (0 passed, 1 failed, 3 unavailable).
+
+The server image ships the library, never the model. A change to its sources,
+lockfile or `model/manifest.json` (`NATIVE_LIBRARY_INPUTS` in
+`scripts/ci_changes.py`) rebuilds and deploys that image. To build the runtime
+image locally and check its layers, symbols, and the server with search by
+meaning off and on (exit codes as above; nothing is pushed), run:
+
+```sh
+TENTURA_ENCODER_DIR=<bundle> scripts/run_with_test_cleanup.sh -- bash scripts/statement_search/runtime_image.sh
+```
+
+The runtime gate runs that image check and the compiled server on a disposable
+database: with search by meaning off, after crashes of its encoder, after a
+rollback of the model, and with an encoder that is held past the deadline or
+has another ABI version. It first checks the bundle against
+`model/manifest.json` and prints the manifest's digest as `model_sha256`:
+
+```sh
+TENTURA_ENCODER_DIR=<bundle> scripts/run_with_test_cleanup.sh -- bash scripts/statement_search/runtime_ci.sh
+```
+
+Exit codes: 0 all checks passed, 1 a check failed, 3 unavailable, as without a
+bundle. Native validation runs it on the trusted runner. On selected pushes
+and PRs, Pipeline runs the part that needs no model:
+
+```sh
+scripts/run_with_test_cleanup.sh -- bash scripts/statement_search/runtime_ci.sh --model-free
+```
+
+No gate has a limit on latency. For release evidence, measure Field search with
+the model on an idle machine:
+
+```sh
+TENTURA_ENCODER_DIR=<bundle> scripts/run_with_test_cleanup.sh -- bash scripts/statement_search/release_latency.sh
+```
+
+The manifest's `distributionApproved` is still false: passing these checks does
+not approve distribution of the model.
 
 ## MCP parity audit
 

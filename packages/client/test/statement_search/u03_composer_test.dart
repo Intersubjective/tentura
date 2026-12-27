@@ -506,7 +506,11 @@ void main() {
         ];
         expect(tops, [...tops]..sort());
         expect(tops.toSet(), hasLength(_requests.length));
-        expect(writer.field, findsNothing, reason: 'No URL or ID can be typed');
+        expect(
+          onTopRoute(find.byType(EditableText)),
+          findsNothing,
+          reason: 'No URL or ID can be typed',
+        );
         final copy = StatementCopy(_en);
         for (final text in writer.texts) {
           expect(

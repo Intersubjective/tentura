@@ -100,6 +100,13 @@ void main() {
         tester.getBottomLeft(lastCategory.last).dy,
         lessThanOrEqualTo(visibleBottom),
       );
+      // The actions stay pinned under the list, clear of the inset too.
+      final save = tester.getRect(find.widgetWithText(FilledButton, 'Save'));
+      expect(save.bottom, lessThanOrEqualTo(visibleBottom));
+      expect(
+        save.top,
+        greaterThanOrEqualTo(tester.getBottomLeft(lastCategory.last).dy),
+      );
     },
   );
 }

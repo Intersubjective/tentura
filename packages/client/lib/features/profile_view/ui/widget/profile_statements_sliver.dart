@@ -32,8 +32,9 @@ class ProfileStatementsSliver extends StatelessWidget {
   final Widget? detailAction;
 
   @override
-  Widget build(BuildContext context) =>
-      BlocBuilder<ProfileStatementsCubit, ProfileStatementsState>(
+  Widget build(BuildContext context) => SliverToBoxAdapter(
+    child: TenturaAnimatedHeight(
+      child: BlocBuilder<ProfileStatementsCubit, ProfileStatementsState>(
         builder: (context, state) {
           final l10n = L10n.of(context)!;
           final cubit = context.read<ProfileStatementsCubit>();
@@ -73,23 +74,23 @@ class ProfileStatementsSliver extends StatelessWidget {
           }
           sections.addAll(actions);
           if (sections.isEmpty) {
-            return const SliverToBoxAdapter(child: SizedBox.shrink());
+            return const SizedBox.shrink();
           }
-          return SliverToBoxAdapter(
-            child: Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: context.tt.screenHPadding,
-                vertical: context.tt.sectionGap / 2,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: context.tt.rowGap,
-                children: sections,
-              ),
+          return Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: context.tt.screenHPadding,
+              vertical: context.tt.sectionGap / 2,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: context.tt.rowGap,
+              children: sections,
             ),
           );
         },
-      );
+      ),
+    ),
+  );
 
   Widget _card(String title, List<AttributedStatement> rows) => _StatementsCard(
     title: title,

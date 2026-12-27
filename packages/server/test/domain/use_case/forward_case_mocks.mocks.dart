@@ -1465,6 +1465,20 @@ class MockForwardEdgeRepositoryPort extends _i1.Mock
           as _i3.Future<List<_i19.ForwardTreeEdge>>);
 
   @override
+  _i3.Future<Set<String>> fetchFullChainBeaconIds({
+    required String? viewerId,
+    required Iterable<String>? beaconIds,
+  }) =>
+      (super.noSuchMethod(
+            Invocation.method(#fetchFullChainBeaconIds, [], {
+              #viewerId: viewerId,
+              #beaconIds: beaconIds,
+            }),
+            returnValue: _i3.Future<Set<String>>.value(<String>{}),
+          )
+          as _i3.Future<Set<String>>);
+
+  @override
   _i3.Future<List<_i18.ForwardEdgeEntity>> fetchHelpOffererPathChain({
     required String? beaconId,
     required String? helpOffererId,
@@ -1562,6 +1576,20 @@ class MockForwardEdgeRepositoryPort extends _i1.Mock
           as _i3.Future<List<_i18.ForwardEdgeEntity>>);
 
   @override
+  _i3.Future<bool> hasOrdinaryActiveInboundEdge({
+    required String? beaconId,
+    required String? recipientId,
+  }) =>
+      (super.noSuchMethod(
+            Invocation.method(#hasOrdinaryActiveInboundEdge, [], {
+              #beaconId: beaconId,
+              #recipientId: recipientId,
+            }),
+            returnValue: _i3.Future<bool>.value(false),
+          )
+          as _i3.Future<bool>);
+
+  @override
   _i3.Future<List<_i18.ForwardEdgeEntity>> lockActiveInboundEdges({
     required String? beaconId,
     required String? recipientId,
@@ -1656,45 +1684,12 @@ class MockForwardEdgeRepositoryPort extends _i1.Mock
           as _i3.Future<Set<String>>);
 
   @override
-  _i3.Future<
-    List<
-      ({String beaconId, String edgeId, String recipientId, String senderId})
-    >
-  >
-  claimIgnoredContacts({int? limit = 200}) =>
+  _i3.Future<int> resolveDueContacts({required int? limit}) =>
       (super.noSuchMethod(
-            Invocation.method(#claimIgnoredContacts, [], {#limit: limit}),
-            returnValue:
-                _i3.Future<
-                  List<
-                    ({
-                      String beaconId,
-                      String edgeId,
-                      String recipientId,
-                      String senderId,
-                    })
-                  >
-                >.value(
-                  <
-                    ({
-                      String beaconId,
-                      String edgeId,
-                      String recipientId,
-                      String senderId,
-                    })
-                  >[],
-                ),
+            Invocation.method(#resolveDueContacts, [], {#limit: limit}),
+            returnValue: _i3.Future<int>.value(0),
           )
-          as _i3.Future<
-            List<
-              ({
-                String beaconId,
-                String edgeId,
-                String recipientId,
-                String senderId,
-              })
-            >
-          >);
+          as _i3.Future<int>);
 
   @override
   _i3.Future<bool> recordCantHelp({

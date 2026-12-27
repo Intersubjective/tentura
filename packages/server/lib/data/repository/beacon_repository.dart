@@ -1163,9 +1163,10 @@ WHERE id = $1 AND kind = 1 AND status = 0''',
     required String beaconId,
     required String userId,
   }) async {
-    // Before the status, which alone means a plain dismissal.
+    // Before the status, which alone means a plain dismissal. Leaving is no
+    // answer to whoever forwarded the Post.
     await _database.customStatement(
-      r'SELECT public.contact_record_cant_help($1, $2)',
+      r'SELECT public.contact_record_cant_help($1, $2, false)',
       [beaconId, userId],
     );
     await _database.customStatement(

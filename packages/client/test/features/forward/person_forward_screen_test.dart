@@ -26,13 +26,13 @@ import 'package:tentura/features/forward/ui/bloc/person_forward_cubit.dart';
 import 'package:tentura/features/forward/ui/screen/person_forward_screen.dart';
 import 'package:tentura/features/profile/domain/port/profile_repository_port.dart';
 import 'package:tentura/features/profile_view/ui/widget/mutual_friends_button.dart';
+import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/availability_line.dart';
 
 import 'package:tentura/ui/widget/beacon_card_primitives.dart';
 import 'package:tentura/ui/widget/beacon_identity_tile.dart';
-import 'package:tentura/ui/widget/focus_flash_highlight.dart';
 
 import '../../support/mock_stack_router_scope.dart';
 import '../../support/notice_expectations.dart';
@@ -43,15 +43,23 @@ import '../../support/test_realtime_sync.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import '../auth/auth_test_helpers.dart';
 import '../contacts/contacts_case_test.dart';
+import 'support/person_forward_dialog_host.dart';
 
 class _RecordingScreenCubit extends ScreenCubit {
   _RecordingScreenCubit() : super(FakeUiEffectPort());
 
   String? lastCreateForUserId;
 
+  String? lastPostForUserId;
+
   @override
   void showBeaconCreateFor(String userId) {
     lastCreateForUserId = userId;
+  }
+
+  @override
+  void showPostCreateFor(String userId) {
+    lastPostForUserId = userId;
   }
 }
 
@@ -80,13 +88,11 @@ Future<void> _pumpPersonForwardPage(
               providers: [
                 BlocProvider<PersonForwardCubit>.value(value: cubit),
                 BlocProvider<ScreenCubit>.value(value: screen),
-              ],
-              child: Scaffold(
-                body: BlocBuilder<PersonForwardCubit, PersonForwardState>(
-                  builder: (context, state) =>
-                      personForwardBodyForTest(state: state),
+                BlocProvider<ProfileCubit>(
+                  create: (_) => LoadedOwnProfile(const Profile(id: 'U-me')),
                 ),
-              ),
+              ],
+              child: const PersonForwardDialogHost(),
             ),
           ),
         ),
@@ -98,14 +104,13 @@ Future<void> _pumpPersonForwardPage(
 
 Profile _reachablePerson({
   Availability availability = const Availability(),
-}) =>
-    Profile(
-      id: 'U-target',
-      displayName: 'Ada',
-      score: 1,
-      rScore: 1,
-      availability: availability,
-    );
+}) => Profile(
+  id: 'U-target',
+  displayName: 'Ada',
+  score: 1,
+  rScore: 1,
+  availability: availability,
+);
 
 Beacon _openBeacon() => Beacon.empty.copyWith(
   id: 'B-open',
@@ -222,11 +227,12 @@ void main() {
   group('PersonForwardScreen availability gate', () {
     final newRequestButton = find.widgetWithText(
       TextButton,
-      lookupL10n(const Locale('en')).beaconForwardPersonNewRequest('Ada'),
+      lookupL10n(const Locale('en')).newBeacon,
     );
 
-    testWidgets('direct deep link shows paused banner and disables actions',
-        (tester) async {
+    testWidgets('direct deep link shows paused banner and disables actions', (
+      tester,
+    ) async {
       final cubit = PersonForwardCubit(
         personId: 'U-target',
         debugSkipInitialLoad: true,
@@ -264,7 +270,9 @@ void main() {
       );
     });
 
-    testWidgets('existing request keeps send enabled when open', (tester) async {
+    testWidgets('existing request keeps send enabled when open', (
+      tester,
+    ) async {
       final cubit = PersonForwardCubit(
         personId: 'U-target',
         debugSkipInitialLoad: true,
@@ -291,7 +299,9 @@ void main() {
       );
     });
 
-    testWidgets('new request path stays enabled for limited person', (tester) async {
+    testWidgets('new request path stays enabled for limited person', (
+      tester,
+    ) async {
       final screenCubit = _RecordingScreenCubit();
       final cubit = PersonForwardCubit(
         personId: 'U-target',
@@ -320,13 +330,28 @@ void main() {
       expect(find.text(l10n.availabilityLimitedTitle), findsOneWidget);
       final newRequest = tester.widget<TextButton>(newRequestButton);
       expect(newRequest.onPressed, isNotNull);
+      expect(find.text(l10n.beaconForwardPersonEmpty('Ada')), findsOneWidget);
+      expect(find.byType(FilledButton), findsNothing);
+      expect(find.byType(TextField), findsNothing);
       await tester.tap(newRequestButton);
-      await tester.pump();
+      await tester.pumpAndSettle();
       expect(screenCubit.lastCreateForUserId, 'U-target');
+      expect(personForwardDialog, findsNothing);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _pumpPersonForwardPage(
+        tester,
+        cubit: cubit,
+        screenCubit: screenCubit,
+      );
+      await tester.tap(find.text(l10n.postsTabNewPost));
+      await tester.pumpAndSettle();
+      expect(screenCubit.lastPostForUserId, 'U-target');
     });
 
-    testWidgets('resume-day equality hides paused banner and enables send',
-        (tester) async {
+    testWidgets('resume-day equality hides paused banner and enables send', (
+      tester,
+    ) async {
       final cubit = PersonForwardCubit(
         personId: 'U-target',
         debugSkipInitialLoad: true,
@@ -350,14 +375,19 @@ void main() {
 
       await _pumpPersonForwardPage(tester, cubit: cubit);
 
-      expect(find.textContaining("isn't taking new requests until"), findsNothing);
+      expect(
+        find.textContaining("isn't taking new requests until"),
+        findsNothing,
+      );
       expect(
         tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
         isNotNull,
       );
     });
 
-    testWidgets('empty state disables new request while paused', (tester) async {
+    testWidgets('empty state disables new request while paused', (
+      tester,
+    ) async {
       final cubit = PersonForwardCubit(
         personId: 'U-target',
         debugSkipInitialLoad: true,
@@ -386,8 +416,9 @@ void main() {
       );
     });
 
-    testWidgets('unreachable person keeps lifecycle banner without send',
-        (tester) async {
+    testWidgets('unreachable person keeps lifecycle banner without send', (
+      tester,
+    ) async {
       final cubit = PersonForwardCubit(
         personId: 'U-target',
         debugSkipInitialLoad: true,
@@ -410,15 +441,19 @@ void main() {
       await _pumpPersonForwardPage(tester, cubit: cubit);
       final l10n = lookupL10n(const Locale('en'));
 
-      expect(find.text(l10n.beaconForwardPersonUnreachable('Ada')), findsOneWidget);
+      expect(
+        find.text(l10n.beaconForwardPersonUnreachable('Ada')),
+        findsOneWidget,
+      );
       expect(
         tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
         isNull,
       );
     });
 
-    testWidgets('already-sent block keeps row subtitle without enabling send',
-        (tester) async {
+    testWidgets('already-sent block keeps row subtitle without enabling send', (
+      tester,
+    ) async {
       final cubit = PersonForwardCubit(
         personId: 'U-target',
         debugSkipInitialLoad: true,
@@ -444,14 +479,15 @@ void main() {
         find.text(l10n.beaconForwardPersonReasonAlreadySent),
         findsOneWidget,
       );
-      expect(
-        tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
-        isNull,
-      );
+      // Nothing can be sent: an explanation instead of a disabled form.
+      expect(find.byType(FilledButton), findsNothing);
+      expect(find.byType(TextField), findsNothing);
+      expect(find.text(l10n.beaconForwardPersonEmpty('Ada')), findsOneWidget);
     });
 
-    testWidgets('already-sent cancellable row shows cancel and edit actions',
-        (tester) async {
+    testWidgets('already-sent cancellable row shows cancel and edit actions', (
+      tester,
+    ) async {
       final cubit = PersonForwardCubit(
         personId: 'U-target',
         debugSkipInitialLoad: true,
@@ -720,6 +756,11 @@ void _personForwardCardTests() {
         );
         expect(cubit.state.selectedBeaconId, isNull);
         expect(find.byIcon(Icons.radio_button_unchecked), findsExactly(2));
+        expect(
+          find.text('${l10n.beaconViewAuthorLineYou} · '),
+          findsExactly(2),
+          reason: 'each row names the author',
+        );
         expect(find.byIcon(Icons.radio_button_checked), findsNothing);
         expect(find.byTooltip(l10n.forwardEditAction), findsNothing);
         expect(find.byTooltip(l10n.forwardCancelAction), findsNothing);
@@ -737,6 +778,11 @@ void _personForwardCardTests() {
             isFalse,
           );
         }
+        expect(
+          find.widgetWithText(TextButton, l10n.buttonCancel),
+          findsOneWidget,
+          reason: 'a phone offers Cancel beside Send, not only the cross',
+        );
         await tester.tap(find.text(sent));
         await tester.pump();
         expect(router.pushes, [
@@ -783,7 +829,7 @@ void _personForwardCardTests() {
             final checked = find.byIcon(Icons.radio_button_checked);
             final unchecked = find.byIcon(Icons.radio_button_unchecked);
             Finder controls(String title) =>
-                _inside(_row(title, FocusFlashHighlight), unchecked);
+                _inside(_row(title, BeaconCardShell), unchecked);
             for (final (target, id, selected, other) in [
               (find.text(open), 'B-open', open, second),
               (controls(second), 'B-second', second, open),
@@ -792,7 +838,7 @@ void _personForwardCardTests() {
               await tester.pumpAndSettle();
               expect(cubit.state.selectedBeaconId, id);
               expect(
-                _inside(_row(selected, FocusFlashHighlight), checked),
+                _inside(_row(selected, BeaconCardShell), checked),
                 findsOneWidget,
               );
               expect(controls(other), findsOneWidget);
@@ -861,7 +907,7 @@ void _personForwardCardTests() {
               TextButton,
               l10n.beaconForwardPersonRetry,
             );
-            Finder row(String title) => _row(title, FocusFlashHighlight);
+            Finder row(String title) => _row(title, BeaconCardShell);
             for (final action in [edit, cancel]) {
               expect(action, findsOneWidget);
               expect(_inside(row(cancellable), action), findsOneWidget);
@@ -884,10 +930,12 @@ void _personForwardCardTests() {
               ),
               findsOneWidget,
             );
+            // The only Request to send is picked from the start.
+            expect(cubit.state.selectedBeaconId, 'B-open');
             await tester.tap(find.text(declined));
             await tester.pump();
             expect(router.pushes, isEmpty);
-            expect(cubit.state.selectedBeaconId, isNull);
+            expect(cubit.state.selectedBeaconId, 'B-open');
             await tester.tap(edit);
             await tester.pump();
             expect(router.pushes, [
@@ -931,7 +979,7 @@ void _personForwardCardTests() {
     );
 
     testWidgets(
-      'a delivery flashes only its Request and an unreachable recipient mutes eligible cards',
+      'an unreachable recipient mutes eligible cards',
       (
         tester,
       ) async {
@@ -952,17 +1000,11 @@ void _personForwardCardTests() {
                 block: PersonForwardBlock.alreadySent,
               ),
             ],
-            lastDeliveredBeaconId: 'B-open',
             status: const StateIsSuccess(),
           ),
         );
         await _pumpPersonForwardPage(tester, cubit: cubit);
 
-        for (final (title, active) in [(open, true), (sent, false)]) {
-          final flash = _row(title, FocusFlashHighlight);
-          expect(tester.widget<FocusFlashHighlight>(flash).active, active);
-          expect(_inside(flash, find.byType(BeaconCardShell)), findsOneWidget);
-        }
         expect(
           tester.widget<BeaconCardShell>(_row(open, BeaconCardShell)).muted,
           isTrue,
@@ -1078,11 +1120,11 @@ void _personForwardLinkTests() {
           }
           expect(find.textContaining('ProfileFetchException'), findsNothing);
           expect(find.byType(BeaconIdentityTile), findsNothing);
-          expect(find.byType(FocusFlashHighlight), findsNothing);
+          expect(find.byType(BeaconCardShell), findsNothing);
           expect(find.byIcon(Icons.radio_button_unchecked), findsNothing);
           final l10n = lookupL10n(locale);
           expect(
-            find.text(l10n.beaconForwardPersonNewRequest('Ada')),
+            find.text(l10n.newBeacon),
             findsNothing,
           );
           expect(find.text(l10n.beaconForwardPersonSend), findsNothing);
@@ -1121,7 +1163,7 @@ void _personForwardLinkTests() {
           findsOneWidget,
         );
         expect(
-          find.text(l10n.beaconForwardPersonNewRequest('Ada')).hitTestable(),
+          find.text(l10n.newBeacon).hitTestable(),
           findsOneWidget,
         );
         expect(find.text(l10n.myWorkRetry), findsNothing);

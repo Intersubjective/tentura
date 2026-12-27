@@ -168,10 +168,13 @@ abstract class UserRepositoryPort {
   /// [previewedLapsed] means the user was shown the closed-Request dialog:
   /// the invite is then claimed only while the Request is still lapsed, and
   /// a Request that reopened since is left unclaimed for the user to confirm.
+  ///
+  /// [onForwardCreated] is the same as in [bindMutual].
   Future<InviteAcceptance> acceptRequestInvite({
     required String invitationId,
     required String userId,
     bool previewedLapsed = false,
+    Future<void> Function()? onForwardCreated,
   });
 
   /// [onForwardCreated] runs inside the accepting transaction only when a

@@ -15,6 +15,8 @@ import 'package:tentura/features/inbox/ui/widget/request_attention_card.dart';
 import 'package:tentura/features/updates/ui/widget/invite_accepted_receipt_card.dart';
 import 'package:tentura/ui/test_ids.dart';
 
+import '../../support/activity_quiet_forwards_client.dart';
+import '../../support/activity_quiet_forwards_contract.dart';
 import '../../support/remote_wire_harness.dart';
 import 'activity_stream_test_support.dart';
 import 'inbox_case_test.dart' show FakeInboxRepository;
@@ -224,6 +226,118 @@ void main() {
       ),
     );
   });
+
+  for (final quiet in [true, false]) {
+    testWidgets(
+      'a Request forwarded ${quiet ? 'quietly is read as Quiet and '
+                'not counted' : 'as usual is counted once'} in «For you»',
+      (
+        tester,
+      ) async {
+        final offer = activityTestOffer('Boffer0000001');
+        final at = offer.latestForwardAt.toIso8601String();
+        final sent = <WireSent>[];
+        await tester.runAsync(
+          () => withRemoteWire(
+            {
+              'ActivityOffersV2': quiet
+                  ? _emptyOffers
+                  : {
+                      '__typename': 'query_root',
+                      'activityOffers': {
+                        '__typename': 'v2_ActivityOfferPage',
+                        'totalCount': 1,
+                        'nextCursor': null,
+                        'items': [
+                          {
+                            '__typename': 'v2_ActivityOfferSortRow',
+                            'beaconId': offer.beaconId,
+                            'listPositionAt': at,
+                            'effectiveActivityAt': at,
+                            'latestForwardAt': at,
+                            'unseen': true,
+                            'declinedInvite': false,
+                            'eventTotal': 0,
+                            'eventUnseenCount': 0,
+                            'eventsPreview': <Object?>[],
+                          },
+                        ],
+                      },
+                    },
+              QuietPageWire.document: wireQuietPage([
+                if (quiet) wireQuietItem(offer.beaconId),
+              ]),
+              'AttentionFeed': _activityFeed(const []),
+              'AttentionSurfaceSummary': {
+                '__typename': 'query_root',
+                'attentionSurfaceSummary': {
+                  '__typename': 'v2_AttentionSurfaceSummary',
+                  'unreadTotal': quiet ? 0 : 1,
+                  'needsYouTotal': 0,
+                  'myDeskDot': false,
+                  'myDeskCount': 0,
+                  'forYouDot': !quiet,
+                  'forYouSweepEligible': false,
+                  'forYouReceiptSweepEligible': false,
+                },
+              },
+              'AttentionMarkers': {
+                'attentionMarkers': {'unreadBeaconIds': <String>[]},
+              },
+              'AttentionLiveObligations': {'liveObligationBeacons': <String>[]},
+            },
+            sent,
+            (remote) async {
+              final boot = await bootActivityStream(
+                // The inbox itself knows the Request either way.
+                inboxRepo: FakeInboxRepository()
+                  ..inboxItemsByBeacon = {offer.beaconId: offer},
+                attentionRepo: AttentionRepository(remote),
+                accountId: 'Uviewer000001',
+              );
+              try {
+                final page = await ActivityQuietClient(boot.attention).page();
+                expect(
+                  [for (final item in page.items) item.beaconId],
+                  [if (quiet) offer.beaconId],
+                );
+                await pumpActivityStream(
+                  tester,
+                  boot: boot,
+                  logicalSize: const Size(800, 900),
+                );
+
+                expect(boot.offers.state.pageLoadError, isNull);
+                expect(boot.offers.state.totalCount, quiet ? 0 : 1);
+                final header = find.bySemanticsIdentifier(
+                  TestIds.activityForYouHeader,
+                );
+                final count = find.descendant(
+                  of: header,
+                  matching: find.descendant(
+                    of: find.byType(TenturaCountBadge),
+                    matching: find.byType(Text),
+                  ),
+                );
+                if (quiet) {
+                  expect(count, findsNothing, reason: 'nothing is counted');
+                } else {
+                  expect(tester.widget<Text>(count).data, '1');
+                }
+                expect(
+                  find.byType(RequestAttentionCard),
+                  quiet ? findsNothing : findsOneWidget,
+                );
+                expect(tester.takeException(), isNull);
+              } finally {
+                await boot.dispose();
+              }
+            },
+          ),
+        );
+      },
+    );
+  }
 
   test(
     'wire feed with four stream receipts and no offers is not a pinned zone',

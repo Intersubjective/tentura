@@ -12,14 +12,18 @@ String fieldHasUnreadSql({bool includePosts = false}) => _fieldHasUnreadSql(
 
 String fieldPostHasUnreadSql() => _fieldHasUnreadSql(_postUnreadSql);
 
+/// Whether the viewer `$1` has an active mute on Field item `b`.
+const fieldViewerMutedSql = r'''
+EXISTS (
+    SELECT 1 FROM public.notification_beacon_mute mute
+    WHERE mute.account_id = $1 AND mute.beacon_id = b.id
+      AND (mute.muted_until IS NULL OR mute.muted_until > now())
+  )''';
+
 String _fieldHasUnreadSql(String unreadMessages) =>
     '''
 (
-  NOT EXISTS (
-    SELECT 1 FROM public.notification_beacon_mute mute
-    WHERE mute.account_id = \$1 AND mute.beacon_id = b.id
-      AND (mute.muted_until IS NULL OR mute.muted_until > now())
-  )
+  NOT $fieldViewerMutedSql
   AND (
     (b.user_id <> \$1 AND NOT EXISTS (
       SELECT 1 FROM public.beacon_field_seen opened

@@ -279,12 +279,15 @@ class _UpdatesFeedPaneState extends State<UpdatesFeedPane>
                   controller: _scrollController,
                   physics: const AlwaysScrollableScrollPhysics(),
                   slivers: [
-                    if (state.hasRefreshError)
-                      SliverToBoxAdapter(
-                        child: UpdatesRefreshErrorBanner(
-                          onRetry: () => unawaited(cubit.refresh()),
-                        ),
+                    SliverToBoxAdapter(
+                      child: TenturaAnimatedHeight(
+                        child: state.hasRefreshError
+                            ? UpdatesRefreshErrorBanner(
+                                onRetry: () => unawaited(cubit.refresh()),
+                              )
+                            : const SizedBox.shrink(),
                       ),
+                    ),
                     if (placement.pinnedReceipts.isNotEmpty)
                       SliverList.builder(
                         itemCount: placement.pinnedReceipts.length,

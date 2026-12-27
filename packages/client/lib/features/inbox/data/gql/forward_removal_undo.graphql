@@ -1,0 +1,8 @@
+# import 'forward_removal_fields.graphql'
+
+# Takes back that one removal; the server alone knows what it restores.
+mutation ForwardRemovalUndo($decisionId: String!) {
+  forwardRemovalUndo(decisionId: $decisionId) {
+    ...ForwardRemovalFields
+  }
+}

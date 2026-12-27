@@ -39,3 +39,49 @@ scripts/run_tests.sh server-files test/statement_search/a01_toolchain_canary_tes
   to `supplied` with client version, source commit, lowercase SHA-256 of the
   archive, byte size and external location. Metadata validation does not prove
   the build runs. An unavailable build leaves the rehearsal gate outstanding.
+
+## Evaluate relevance
+
+`relevance.sh` compares keyword search (the baseline), search by meaning and
+their fusion with the production ranking, on one fixed set of visible texts. It
+needs the mounted model of [model/README.md](model/README.md) and no network.
+Its suite also needs `bwrap` and PostgreSQL.
+
+```sh
+export TENTURA_ENCODER_DIR="$PWD/packages/server/models/encoder"
+scripts/run_with_test_cleanup.sh -- bash scripts/statement_search/relevance.sh
+scripts/run_tests.sh server-files test/statement_search/v03_relevance_test.dart
+```
+
+Exit codes: 0 passed, 1 mismatch or bad data, 3 unavailable prerequisite (not a
+pass). `relevance/fixtures.json` is synthetic, with recorded rows of the
+PostgreSQL matcher and expected lists; `relevance/reference.json` has the
+vectors and means. Their figures show that the harness works, not how good
+search is. Record memory and p95 by hand on the reference host with
+`reference_scorecard.sh`. They decide nothing here.
+
+### Consented corpus
+
+The header of `packages/server/test/statement_search/relevance_fixture.dart`
+describes the corpus and every output file. Keep the corpus and the output
+**outside Git**, readable only by you or the evaluators' group. The script
+refuses a corpus inside a worktree, readable by other users, without a consent
+record or expiry date, past that date, or with a question that is also in its
+calibration set or in `model/background.json`.
+
+1. Run with `--corpus FILE --out DIR`. Give the judges `sheet.json` only: it has
+   the texts under opaque IDs, not the method or rank. `report.json` and
+   `scores.json` have no content or source IDs. The ranks in `scores.json` and
+   k give the fused scores.
+2. Run again with `--judgments FILE`, one judgment for each candidate on the
+   sheet. The run passes when the share of answerable questions with a useful
+   result in the fused top three reaches `usefulTopThree` of `policy.json`.
+   Questions without any useful candidate are coverage gaps, shown separately.
+3. Choose settings such as k on the calibration set only. After any change of
+   settings, model or corpus, `--corpus FILE --result report.json` says
+   `needs rerun`. Rerun before signoff, which belongs to the release.
+4. The operator deletes the corpus, the sheets and the judgments on the agreed
+   expiry date. The script refuses an expired corpus but does not delete it.
+
+Only a judged corpus with source `pilot` counts as pilot evidence. Until then
+every report says that the gate is outstanding.

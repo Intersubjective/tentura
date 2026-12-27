@@ -131,3 +131,15 @@ class RoomMessageBubbleShape extends ShapeBorder {
   int get hashCode =>
       Object.hash(topLeft, topRight, bottomLeft, bottomRight, side);
 }
+
+/// Marks a chat painted on a card surface (the desktop Discussion pane), where
+/// a card-coloured incoming bubble would not be seen.
+class TenturaChatOnCard extends InheritedWidget {
+  const TenturaChatOnCard({required super.child, super.key});
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<TenturaChatOnCard>() != null;
+
+  @override
+  bool updateShouldNotify(TenturaChatOnCard oldWidget) => false;
+}

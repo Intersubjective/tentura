@@ -1,20 +1,16 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import 'package:tentura/app/router/browse_deep_link.dart';
 import 'package:tentura/app/router/root_router.dart';
 import 'package:tentura/consts.dart';
-import 'package:tentura/domain/attention/attention_case.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/home/ui/widget/home_rail_frame.dart';
-import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
-import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/auto_leading_with_fallback.dart';
 
-import '../../domain/use_case/beacon_lobby_case.dart';
-import '../bloc/beacon_lobby_cubit.dart';
 import '../widget/beacon_lobby_chat.dart';
 
 /// The app-bar arrow on Questions (#689): leave Questions so that it is not
@@ -81,19 +77,8 @@ class BeaconLobbyScreen extends StatelessWidget implements AutoRouteWrapper {
   final String beaconId;
 
   @override
-  Widget wrappedRoute(BuildContext context) => BlocProvider(
-    create: (_) {
-      final cubit = BeaconLobbyCubit(
-        GetIt.I<BeaconLobbyCase>(),
-        GetIt.I<UiEffectPort>(),
-        beaconId: beaconId,
-        attention: GetIt.I<AttentionCase>(),
-      );
-      unawaited(cubit.load());
-      return cubit;
-    },
-    child: this,
-  );
+  Widget wrappedRoute(BuildContext context) =>
+      BeaconLobbyScope(beaconId: beaconId, child: this);
 
   @override
   Widget build(BuildContext context) => HomeRailFrame(

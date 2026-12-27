@@ -166,7 +166,7 @@ void main() {
       expect(_controls(card), findsOneWidget);
       expect(discussion, findsOneWidget);
       final step = tester.getRect(
-        descendantOf(card, find.text('Collect paint')),
+        descendantOf(card, find.textContaining('Collect paint')),
       );
       final deadline = tester.getRect(
         descendantOf(card, find.text('Deadline passed')),
@@ -293,8 +293,14 @@ void main() {
           false,
           MyWorkFilter.active,
           null,
-          ['Archive'],
-          ['Create from this request', 'Track of forwards', 'Delete request'],
+          // A phone keeps finished cards short: Archive is in the menu.
+          <String>[],
+          [
+            'Create from this request',
+            'Archive',
+            'Track of forwards',
+            'Delete request',
+          ],
         ),
       ]) {
     testWidgets(
@@ -693,7 +699,7 @@ void main() {
       ),
   ]) {
     testWidgets(
-      'Requests fit on $name with one action per card except drafts',
+      'Requests fit on $name with at most one action per card except drafts',
       (
         tester,
       ) async {
@@ -777,7 +783,14 @@ void main() {
         expect(tester.takeException(), isNull, reason: 'empty desk at $name');
         expect(counts, {
           for (final (_, card) in cases)
-            card.beaconId: card.kind == MyWorkCardKind.authoredDraft ? 2 : 1,
+            card.beaconId: switch (card.kind) {
+              MyWorkCardKind.authoredDraft => 2,
+              // Archive is in the menu of a phone's finished card.
+              MyWorkCardKind.authoredFinished ||
+              MyWorkCardKind.helpOfferedFinished when size != requestsDesktop =>
+                0,
+              _ => 1,
+            },
         });
       },
     );

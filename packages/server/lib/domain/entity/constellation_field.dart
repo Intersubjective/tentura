@@ -421,6 +421,7 @@ class ConstellationRequestRecord {
     required this.viewerHasForwardEdge,
     this.forwardedBy,
     required this.helpOfferCount,
+    this.pendingHelpOfferUserIds = const [],
     this.kind = 0,
     this.coverSource = 0,
     this.coverThumb,
@@ -429,6 +430,7 @@ class ConstellationRequestRecord {
     this.pinState,
     this.parentBeaconId,
     this.hasUnread = false,
+    this.viewerMuted = false,
     this.lastActivityAt,
   });
 
@@ -456,6 +458,7 @@ class ConstellationRequestRecord {
        viewerHasForwardEdge = false,
        forwardedBy = null,
        helpOfferCount = 0,
+       pendingHelpOfferUserIds = const [],
        kind = 0,
        coverSource = 0,
        coverThumb = null,
@@ -463,6 +466,7 @@ class ConstellationRequestRecord {
        viewerParticipates = null,
        parentBeaconId = null,
        hasUnread = false,
+       viewerMuted = false,
        lastActivityAt = null;
 
   final String id;
@@ -484,6 +488,10 @@ class ConstellationRequestRecord {
   /// The sender of the viewer's most recent active incoming forward.
   final ({String id, String? displayName})? forwardedBy;
   final int helpOfferCount;
+
+  /// Offerers still waiting for the viewer's answer, oldest offer first.
+  /// Filled only when the viewer is the author.
+  final List<String> pendingHelpOfferUserIds;
 
   /// Wire: 0 = Request, 1 = Post (matches `beacon.kind`).
   final int kind;
@@ -511,6 +519,9 @@ class ConstellationRequestRecord {
   final String? parentBeaconId;
   final bool hasUnread;
 
+  /// The viewer has an active mute on this item.
+  final bool viewerMuted;
+
   /// Latest activity, falling back to publication or creation. Absent on
   /// identity-only placeholders.
   final DateTime? lastActivityAt;
@@ -536,6 +547,10 @@ class ConstellationRequestRecord {
           other.viewerHasForwardEdge == viewerHasForwardEdge &&
           other.forwardedBy == forwardedBy &&
           other.helpOfferCount == helpOfferCount &&
+          _stringListEquals(
+            other.pendingHelpOfferUserIds,
+            pendingHelpOfferUserIds,
+          ) &&
           other.kind == kind &&
           other.coverSource == coverSource &&
           other.coverThumb == coverThumb &&
@@ -544,6 +559,7 @@ class ConstellationRequestRecord {
           other.pinState == pinState &&
           other.parentBeaconId == parentBeaconId &&
           other.hasUnread == hasUnread &&
+          other.viewerMuted == viewerMuted &&
           other.lastActivityAt == lastActivityAt;
 
   @override
@@ -565,6 +581,7 @@ class ConstellationRequestRecord {
     viewerHasForwardEdge,
     forwardedBy,
     helpOfferCount,
+    Object.hashAll(pendingHelpOfferUserIds),
     kind,
     coverSource,
     coverThumb,
@@ -573,6 +590,7 @@ class ConstellationRequestRecord {
     pinState,
     parentBeaconId,
     hasUnread,
+    viewerMuted,
     lastActivityAt,
   ]);
 }

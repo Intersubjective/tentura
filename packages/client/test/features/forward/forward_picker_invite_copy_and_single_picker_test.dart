@@ -152,6 +152,8 @@ void main() {
         'BeaconMyInviteCubit',
         'ConstellationComposerCubit',
         'FactPickerCubit',
+        // A flag of the picker's one-time hint; it knows no people.
+        'ForwardAvatarHintCubit',
         'ForwardCandidateContextCubit',
         'ForwardCubit',
         'OrientationInviterCubit',
@@ -226,6 +228,8 @@ void main() {
         'ForwardRecipientWiderExpander',
         // The last step before sending; it lists who is picked.
         'ForwardSendForm',
+        // Its button, pinned by whoever shows the form.
+        'ForwardSendFormActions',
         // The chips of ForwardTagPicker, without its selection copy.
         'ForwardTagCloud',
         'ForwardTagPicker',
@@ -233,7 +237,8 @@ void main() {
         'PostBudFormWarnings',
         'PostBudInviteStep',
         '_ForwardPickerEmptyState',
-        '_ForwardRowCheckbox',
+        // The box of a row, and of a section over its rows.
+        'ForwardRowCheckbox',
         '_PreviewBody',
       };
       final forwardWidgets = {

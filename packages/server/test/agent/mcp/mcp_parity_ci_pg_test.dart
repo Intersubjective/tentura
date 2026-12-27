@@ -186,7 +186,7 @@ Future<void> main() => McpPgFixture.register('parity', (fixture) {
           final result = await runChecker([
             '$schemaSnapshotFlag=${writeScratchJson('snapshot.json', snapshot)}',
           ]);
-          expect(result.exitCode, 1, reason: '$key $change accepted');
+          expect(result.exitCode, 1, reason: '$key $change accepted\n${result.stderr}');
           expectRejectedOnStderr(result, [name, legacyRevision]);
         }
       }
@@ -318,7 +318,7 @@ Future<void> main() => McpPgFixture.register('parity', (fixture) {
         final result = await runChecker([
           '--manifest=${writeScratchJson('manifest.json', manifest)}',
         ]);
-        expect(result.exitCode, 1, reason: '$change accepted');
+        expect(result.exitCode, 1, reason: '$change accepted\n${result.stderr}');
         expectRejectedOnStderr(result, [tool]);
       }
       final undocumented = File(

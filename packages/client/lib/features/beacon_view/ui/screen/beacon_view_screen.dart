@@ -26,6 +26,12 @@ import 'package:tentura/features/beacon_view/ui/widget/beacon_pinned_facts_sheet
 import 'package:tentura/ui/beacon/beacon_room_lease.dart';
 import 'package:tentura/features/beacon_view/ui/util/beacon_request_modes.dart';
 import 'package:tentura/features/beacon_view/ui/util/beacon_plan_people.dart';
+import 'package:tentura/features/beacon_view/ui/util/beacon_lobby_standing.dart';
+import 'package:tentura/features/beacon_lobby/domain/entity/beacon_lobby.dart';
+import 'package:tentura/features/beacon_lobby/ui/bloc/beacon_lobby_cubit.dart';
+import 'package:tentura/features/beacon_lobby/ui/bloc/beacon_lobby_entry_cubit.dart';
+import 'package:tentura/features/beacon_lobby/ui/widget/beacon_lobby_chat.dart';
+import 'package:tentura/features/beacon_lobby/ui/widget/beacon_lobby_entry_row.dart';
 import 'package:tentura/features/beacon_plan/domain/entity/beacon_plan.dart';
 import 'package:tentura/features/beacon_plan/ui/bloc/plan_cubit.dart';
 import 'package:tentura/features/beacon_plan/ui/widget/beacon_plan_surface.dart';
@@ -71,9 +77,11 @@ bool beaconViewUsesExpandedThreadSplit({
 }) => windowClass == WindowClass.expanded && showBeaconContent && hasThreadRows;
 
 const _discussionMinWidth = 360.0;
-const _detailMinWidth = 560.0;
-const _splitMinWidth =
-    _discussionMinWidth + _detailMinWidth + TenturaSpacing.row;
+const _detailMinWidth = 440.0;
+
+/// Below this body width the Discussion is a tab. Wider than both pane
+/// minimums, so at the threshold the Discussion is still the wider pane.
+const _splitMinWidth = 920.0 + TenturaSpacing.row;
 
 /// The leading Discussion pane's width, after reserving the handle and the
 /// trailing detail pane's minimum. Only called for widths that can fit a split.
@@ -184,6 +192,11 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
   /// its start (title activation, Overview reselect) and leaves the saved
   /// positions of the other surfaces alone.
   int _overviewEpoch = 0;
+
+  /// Single pane: the full title in Overview; the toolbar repeats it only once
+  /// it has scrolled away.
+  final _overviewTitleKey = GlobalKey();
+  bool _overviewTitleScrolledOff = false;
 
   bool _didApplyThreadsResolution = false;
 
@@ -921,6 +934,7 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
     final singlePaneRequest = !isSplit && beaconState.beacon.isRequest;
     final header = beaconState.beaconContentLoaded
         ? BeaconDetailHeader(
+            key: singlePaneRequest ? _overviewTitleKey : null,
             beacon: beaconState.beacon,
             trailing: headerTrailing,
             // Single pane: the toolbar title is the button instead.
@@ -979,7 +993,18 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
                 headerSliverBuilder: (_, _) => [?header?.asSliver(context)],
                 body: tabsAndBody,
               )
-            : tabsAndBody,
+            : TenturaPageTitle.watchScroll(
+                context,
+                titleKey: _overviewTitleKey,
+                onScrolledOff: (scrolled) {
+                  if (_selectedSurface != BeaconSurface.now ||
+                      scrolled == _overviewTitleScrolledOff) {
+                    return;
+                  }
+                  setState(() => _overviewTitleScrolledOff = scrolled);
+                },
+                child: tabsAndBody,
+              ),
       );
     }
 
@@ -994,24 +1019,98 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
     );
   }
 
-  /// Keep the leading Discussion and trailing details in separate focus groups.
+  /// The Request of someone inside: Discussion beside the details.
   Widget _buildExpandedSplitBody({
     required BeaconViewState beaconState,
     required BeaconViewCubit beaconViewCubit,
     required ScreenCubit screenCubit,
-    required TenturaTokens tt,
     required L10n l10n,
     required BeaconRoomLease roomLease,
     required double bodyWidth,
     required Widget overflow,
+  }) => _buildChatSplit(
+    bodyWidth: bodyWidth,
+    chat: BeaconRoomSurface(
+      host: beaconViewCubit,
+      paneHeader: _discussionHeader(beaconState, l10n),
+      roomLease: roomLease,
+      contextLoad: beaconState.contextLoad,
+      legacyThreadId: widget.threadId,
+      messageId: widget.messageId,
+      onCoordinationSaved: _refreshThreadsTab,
+      onOpenCoordinationItem: _onOpenCoordinationItemFromThread,
+      closureHadNoFinalCheck: beaconState.closureState?.hadNoFinalCheck,
+    ),
+    // A plan page takes the plan's pane; the chat stays beside it.
+    details: switch (_activePlanPage) {
+      final page? => _buildPlanPage(page, beaconState),
+      null => _buildTabbedContent(
+        beaconViewCubit: beaconViewCubit,
+        screenCubit: screenCubit,
+        beaconState: beaconState,
+        isSplit: true,
+        headerTrailing: overflow,
+        roomLease: roomLease,
+      ),
+    },
+  );
+
+  /// The Request of someone who is not inside yet but may read its Questions:
+  /// the Questions chat stands where the Discussion will be.
+  Widget _buildQuestionsSplitBody({
+    required BeaconViewState beaconState,
+    required BeaconViewCubit beaconViewCubit,
+    required ScreenCubit screenCubit,
+    required L10n l10n,
+    required double bodyWidth,
+    required Widget overflow,
+  }) => _buildChatSplit(
+    bodyWidth: bodyWidth,
+    chat: BeaconLobbyScope(
+      key: ValueKey(beaconState.beacon.id),
+      beaconId: beaconState.beacon.id,
+      // The entry's access also follows the viewer's own acts on this page
+      // (an offer, "Can't help"), which realtime does not report (#655).
+      child: BlocListener<BeaconLobbyEntryCubit, BeaconLobbyAccess?>(
+        listenWhen: (p, c) =>
+            (p?.canPost, p?.isHelper, p?.takesOffers, p?.limitReason) !=
+            (c?.canPost, c?.isHelper, c?.takesOffers, c?.limitReason),
+        listener: (context, _) =>
+            unawaited(context.read<BeaconLobbyCubit>().refresh()),
+        child: BeaconChatPane(
+          header: TenturaSectionHeader(
+            key: beaconSplitChatHeaderKey,
+            label: l10n.beaconLobbyTitle,
+            inset: true,
+          ),
+          child: const BeaconLobbyChat(),
+        ),
+      ),
+    ),
+    details: TenturaContentColumn(
+      child: BeaconShowcaseSurface(
+        beaconViewCubit: beaconViewCubit,
+        screenCubit: screenCubit,
+        showQuestionsEntry: false,
+        headerTrailing: overflow,
+      ),
+    ),
+  );
+
+  /// Keep the leading chat and trailing details in separate focus groups.
+  Widget _buildChatSplit({
+    required double bodyWidth,
+    required Widget chat,
+    required Widget details,
   }) {
-    double discussionWidth({double? preferredWidth}) =>
+    final tt = context.tt;
+    double chatWidth({double? preferredWidth}) =>
         beaconViewDiscussionSplitPaneWidth(
           tt,
           bodyWidth: bodyWidth,
           preferredWidth: preferredWidth ?? _sessionDiscussionPaneWidth,
         );
-    final width = discussionWidth();
+    final width = chatWidth();
     final direction = Directionality.of(context);
 
     // Tab walks the chat pane (messages, then the composer) before the
@@ -1025,20 +1124,7 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
             width: width,
             child: FocusTraversalOrder(
               order: const NumericFocusOrder(1),
-              child: FocusTraversalGroup(
-                child: BeaconRoomSurface(
-                  host: beaconViewCubit,
-                  paneHeader: _discussionHeader(beaconState, l10n),
-                  roomLease: roomLease,
-                  contextLoad: beaconState.contextLoad,
-                  legacyThreadId: widget.threadId,
-                  messageId: widget.messageId,
-                  onCoordinationSaved: _refreshThreadsTab,
-                  onOpenCoordinationItem: _onOpenCoordinationItemFromThread,
-                  closureHadNoFinalCheck:
-                      beaconState.closureState?.hadNoFinalCheck,
-                ),
-              ),
+              child: FocusTraversalGroup(child: chat),
             ),
           ),
           TenturaVerticalResizeHandle(
@@ -1046,10 +1132,9 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
               // Each move starts from the latest override, even when
               // several pointer updates land in the same frame.
               setState(() {
-                _sessionDiscussionPaneWidth = discussionWidth(
+                _sessionDiscussionPaneWidth = chatWidth(
                   preferredWidth:
-                      discussionWidth() +
-                      (direction == TextDirection.ltr ? dx : -dx),
+                      chatWidth() + (direction == TextDirection.ltr ? dx : -dx),
                 );
               });
             },
@@ -1067,19 +1152,7 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
                     primary: false,
                     backgroundColor: tt.bg,
                     resizeToAvoidBottomInset: false,
-                    // A plan page takes the plan's pane; the chat stays beside
-                    // it.
-                    body: switch (_activePlanPage) {
-                      final page? => _buildPlanPage(page, beaconState),
-                      null => _buildTabbedContent(
-                        beaconViewCubit: beaconViewCubit,
-                        screenCubit: screenCubit,
-                        beaconState: beaconState,
-                        isSplit: true,
-                        headerTrailing: overflow,
-                        roomLease: roomLease,
-                      ),
-                    },
+                    body: details,
                   ),
                 ),
               ),
@@ -1175,7 +1248,6 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
                     p.openThreadId != c.openThreadId ||
                     p.switching != c.switching,
                 builder: (context, hostState) {
-                  final tt = context.tt;
                   final beaconPending =
                       state.retryingContext ||
                       (state.isLoading &&
@@ -1203,349 +1275,400 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
                           windowClass == WindowClass.expanded &&
                           bodyWidth >= _splitMinWidth;
                       final showcase = _isShowcase(state);
-                      final isSplit =
-                          !showcase &&
-                          wideViewport &&
-                          beaconViewUsesExpandedThreadSplit(
-                            windowClass: windowClass,
-                            showBeaconContent: showBeaconContent,
-                            hasThreadRows: _hadThreadRowsAtLeastOnce,
-                          );
 
-                      _scheduleSplitEdgeHandling(isSplit: isSplit);
+                      Widget frame(
+                        BeaconLobbyAccess? questions, {
+                        required bool questionsPending,
+                      }) {
+                        final questionsSplit = questions?.canRead ?? false;
+                        final isSplit =
+                            !showcase &&
+                            wideViewport &&
+                            beaconViewUsesExpandedThreadSplit(
+                              windowClass: windowClass,
+                              showBeaconContent: showBeaconContent,
+                              hasThreadRows: _hadThreadRowsAtLeastOnce,
+                            );
 
-                      if (threadsState.isSuccess &&
-                          isSplit &&
-                          !_didApplyThreadsResolution) {
-                        WidgetsBinding.instance.addPostFrameCallback((_) {
-                          if (!mounted) return;
-                          unawaited(
-                            _applyThreadsResolution(threadsState),
-                          );
-                        });
-                      }
+                        _scheduleSplitEdgeHandling(isSplit: isSplit);
 
-                      // The split combines both menus in the detail header.
-                      Widget overflow() => beaconViewAppBarOverflow(
-                        context: context,
-                        state: state,
-                        cubit: beaconViewCubit,
-                        screenCubit: screenCubit,
-                        l10n: l10n,
-                        inRoomSurface:
-                            isSplit ||
-                            (!showcase &&
-                                _selectedSurface == BeaconSurface.room),
-                        combineSplitPanes: isSplit,
-                        onPreviewAsOthers: !showcase && state.isBeaconMine
-                            ? () => _setPreviewAsOutsider(true)
-                            : null,
-                        roomCubit: context.read<ThreadHostCubit>().roomCubit,
-                        onItemsTabRefresh: _refreshThreadsTab,
-                        onActivityLog: () => unawaited(_openActivitySheet()),
-                        onAuthorManageStatus: () async {
-                          await beaconViewCubit.refreshClosureState();
-                          if (!context.mounted) return;
-                          await showBeaconViewUpdateStatusSheet(
-                            context,
-                            beaconViewCubit.state,
-                            beaconViewCubit,
-                            onOpenPeopleTab: () =>
-                                _switchToSurface(BeaconSurface.people),
-                            onOpenGeneralThread: () =>
-                                unawaited(_openGeneralThread()),
-                          );
-                        },
-                      );
+                        if (threadsState.isSuccess &&
+                            isSplit &&
+                            !_didApplyThreadsResolution) {
+                          WidgetsBinding.instance.addPostFrameCallback((_) {
+                            if (!mounted) return;
+                            unawaited(
+                              _applyThreadsResolution(threadsState),
+                            );
+                          });
+                        }
 
-                      var gateTheBody = false;
-
-                      Widget body;
-                      if (showInitialUnavailable) {
-                        body = BeaconUnavailableBody(
-                          load: state.load,
-                          onRetry: () =>
-                              unawaited(beaconViewCubit.retryInitialLoad()),
-                          onGoBack: () => unawaited(_leaveBeaconView(context)),
+                        // The split combines both menus in the detail header.
+                        Widget overflow() => beaconViewAppBarOverflow(
+                          context: context,
+                          state: state,
+                          cubit: beaconViewCubit,
+                          screenCubit: screenCubit,
+                          l10n: l10n,
+                          inRoomSurface:
+                              isSplit ||
+                              (!showcase &&
+                                  _selectedSurface == BeaconSurface.room),
+                          combineSplitPanes: isSplit,
+                          onPreviewAsOthers: !showcase && state.isBeaconMine
+                              ? () => _setPreviewAsOutsider(true)
+                              : null,
+                          roomCubit: context.read<ThreadHostCubit>().roomCubit,
+                          onItemsTabRefresh: _refreshThreadsTab,
+                          onActivityLog: () => unawaited(_openActivitySheet()),
+                          onAuthorManageStatus: () async {
+                            await beaconViewCubit.refreshClosureState();
+                            if (!context.mounted) return;
+                            await showBeaconViewUpdateStatusSheet(
+                              context,
+                              beaconViewCubit.state,
+                              beaconViewCubit,
+                              onOpenPeopleTab: () =>
+                                  _switchToSurface(BeaconSurface.people),
+                              onOpenGeneralThread: () =>
+                                  unawaited(_openGeneralThread()),
+                            );
+                          },
                         );
-                      } else if (initialError != null) {
-                        // The same panel as every other screen whose load
-                        // failed (#1110).
-                        body = ScreenLoadErrorPanel(
-                          details: describeScreenLoadError(
-                            error: initialError,
-                            l10n: l10n,
-                          ),
-                          onRetry: () =>
-                              unawaited(beaconViewCubit.retryInitialLoad()),
-                        );
-                      } else {
-                        final Widget content;
-                        if (beaconPending) {
-                          content = const SizedBox.shrink();
-                        } else if (showcase) {
-                          // Outsiders get no tab row: nothing to switch to
-                          // until the author lets them in (#159, #104).
-                          content = TenturaContentColumn(
-                            child: BeaconShowcaseSurface(
-                              beaconViewCubit: beaconViewCubit,
-                              screenCubit: screenCubit,
-                              isPreview: _previewAsOutsider,
+
+                        var gateTheBody = false;
+
+                        Widget body;
+                        if (showInitialUnavailable) {
+                          body = BeaconUnavailableBody(
+                            load: state.load,
+                            onRetry: () =>
+                                unawaited(beaconViewCubit.retryInitialLoad()),
+                            onGoBack: () =>
+                                unawaited(_leaveBeaconView(context)),
+                          );
+                        } else if (initialError != null) {
+                          // The same panel as every other screen whose load
+                          // failed (#1110).
+                          body = ScreenLoadErrorPanel(
+                            details: describeScreenLoadError(
+                              error: initialError,
+                              l10n: l10n,
                             ),
-                          );
-                        } else if (isSplit) {
-                          content = _buildExpandedSplitBody(
-                            beaconState: state,
-                            beaconViewCubit: beaconViewCubit,
-                            screenCubit: screenCubit,
-                            tt: tt,
-                            l10n: l10n,
-                            roomLease: roomLease,
-                            bodyWidth: bodyWidth,
-                            overflow: overflow(),
+                            onRetry: () =>
+                                unawaited(beaconViewCubit.retryInitialLoad()),
                           );
                         } else {
-                          content = _buildTabbedContent(
-                            beaconViewCubit: beaconViewCubit,
-                            screenCubit: screenCubit,
-                            beaconState: state,
-                            isSplit: false,
-                            roomLease: roomLease,
-                          );
+                          final Widget content;
+                          if (beaconPending) {
+                            content = const SizedBox.shrink();
+                          } else if (questionsSplit) {
+                            content = _buildQuestionsSplitBody(
+                              beaconState: state,
+                              beaconViewCubit: beaconViewCubit,
+                              screenCubit: screenCubit,
+                              l10n: l10n,
+                              bodyWidth: bodyWidth,
+                              overflow: overflow(),
+                            );
+                          } else if (showcase) {
+                            // Outsiders get no tab row: nothing to switch to
+                            // until the author lets them in (#159, #104).
+                            content = TenturaContentColumn(
+                              child: BeaconShowcaseSurface(
+                                beaconViewCubit: beaconViewCubit,
+                                screenCubit: screenCubit,
+                                isPreview: _previewAsOutsider,
+                              ),
+                            );
+                          } else if (isSplit) {
+                            content = _buildExpandedSplitBody(
+                              beaconState: state,
+                              beaconViewCubit: beaconViewCubit,
+                              screenCubit: screenCubit,
+                              l10n: l10n,
+                              roomLease: roomLease,
+                              bodyWidth: bodyWidth,
+                              overflow: overflow(),
+                            );
+                          } else {
+                            content = _buildTabbedContent(
+                              beaconViewCubit: beaconViewCubit,
+                              screenCubit: screenCubit,
+                              beaconState: state,
+                              isSplit: false,
+                              roomLease: roomLease,
+                            );
+                          }
+                          // The room is primary content wherever it is shown
+                          // and opens; the gate keeps it mounted so it loads
+                          // meanwhile. The gate wraps the scaffold below so the
+                          // bar can read the same reveal as the body (#545).
+                          gateTheBody = true;
+                          body = content;
                         }
-                        // The room is primary content wherever it is shown
-                        // and opens; the gate keeps it mounted so it loads
-                        // meanwhile. The gate wraps the scaffold below so the
-                        // bar can read the same reveal as the body (#545).
-                        gateTheBody = true;
-                        body = content;
-                      }
 
-                      _maybeLoadPlan(
-                        context.read<PlanCubit?>(),
-                        insider:
-                            showBeaconContent &&
-                            !showcase &&
-                            !state.isRoomAdmissionBlocked,
-                      );
-
-                      // Narrow windows: a plan page is a screen of its own,
-                      // with its own top bar and back.
-                      final planPage = _activePlanPage;
-                      if (planPage != null &&
-                          !isSplit &&
-                          !showcase &&
-                          showBeaconContent) {
-                        return _buildPlanPage(planPage, state);
-                      }
-
-                      Widget screenFrame({
-                        required Widget frameBody,
-                        required bool phaseStatusVisible,
-                      }) {
-                        final loadingShell = gateTheBody && !phaseStatusVisible;
-                        final contentColumn = Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            if (showcase && _previewAsOutsider)
-                              MaterialBanner(
-                                content: Text(l10n.beaconPreviewBanner),
-                                actions: [
-                                  TextButton(
-                                    onPressed: () =>
-                                        _setPreviewAsOutsider(false),
-                                    child: Text(l10n.beaconPreviewExit),
-                                  ),
-                                ],
-                              ),
-                            if (state.showFollowDisclosure)
-                              TenturaNotice.bar(
-                                message: l10n.followForwarderDisclosure(
-                                  l10n.forwardReactionWatching,
-                                ),
-                                actionLabel: l10n.beaconViewBannerDismiss,
-                                onAction:
-                                    beaconViewCubit.dismissFollowDisclosure,
-                              ),
-                            Expanded(child: frameBody),
-                          ],
+                        _maybeLoadPlan(
+                          context.read<PlanCubit?>(),
+                          insider:
+                              showBeaconContent &&
+                              !showcase &&
+                              !state.isRoomAdmissionBlocked,
                         );
 
-                        final browseDepth = _browseStackDepth(context.router);
+                        // Narrow windows: a plan page is a screen of its own,
+                        // with its own top bar and back.
+                        final planPage = _activePlanPage;
+                        if (planPage != null &&
+                            !isSplit &&
+                            !showcase &&
+                            showBeaconContent) {
+                          return _buildPlanPage(planPage, state);
+                        }
 
-                        return BeaconRoomNavigationScope(
-                          isRoomPresented:
-                              !showcase &&
-                              isBeaconRoomPresented(
-                                isSplit: isSplit,
-                                selectedSurface: _selectedSurface,
-                              ),
-                          roomLease: roomLease,
-                          openGeneralAnchor: _openGeneralThread,
-                          child: PopScope(
-                            // Nested Request detail (e.g. child after Send) must
-                            // stay poppable while a single open detail keeps the
-                            // back sentinel so NOW/system leave runs the draft
-                            // guard (#1105, #154).
-                            canPop:
-                                (showcase && !_previewAsOutsider) ||
-                                (!showcase &&
-                                    _selectedSurface == BeaconSurface.now &&
-                                    browseDepth > 1),
-                            onPopInvokedWithResult: (didPop, result) {
-                              if (didPop) return;
-                              if (_leaveNavigationInFlight) return;
-                              // An open plan page handles the back itself.
-                              if (_activePlanPage != null) return;
-                              if (showcase) {
-                                _setPreviewAsOutsider(false);
-                                return;
-                              }
-                              if (_selectedSurface == BeaconSurface.room ||
-                                  _selectedSurface == BeaconSurface.plan ||
-                                  _selectedSurface == BeaconSurface.people) {
-                                _switchToSurface(BeaconSurface.now);
-                                return;
-                              }
-                              if (_selectedSurface == BeaconSurface.now) {
-                                unawaited(_leaveBeaconView(context));
-                              }
-                            },
-                            child: Scaffold(
-                              appBar: loadingShell
-                                  ? beaconViewLoadingShellAppBar(
-                                      context,
-                                      onBack: () =>
-                                          unawaited(_leaveBeaconView(context)),
-                                    )
-                                  : TenturaTopBar.of(
-                                      context,
-                                      alignment: isSplit
-                                          ? TenturaTopBarAlignment.fullWidth
-                                          : TenturaTopBarAlignment.content,
-                                      leading: AutoLeadingWithFallback(
-                                        fallbackPath: kPathMyWork,
-                                        onPressed: () => unawaited(
+                        Widget screenFrame({
+                          required Widget frameBody,
+                          required bool phaseStatusVisible,
+                        }) {
+                          final loadingShell =
+                              gateTheBody && !phaseStatusVisible;
+                          final contentColumn = Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (showcase && _previewAsOutsider)
+                                MaterialBanner(
+                                  content: Text(l10n.beaconPreviewBanner),
+                                  actions: [
+                                    TextButton(
+                                      onPressed: () =>
+                                          _setPreviewAsOutsider(false),
+                                      child: Text(l10n.beaconPreviewExit),
+                                    ),
+                                  ],
+                                ),
+                              if (state.showFollowDisclosure)
+                                TenturaNotice.bar(
+                                  message: l10n.followForwarderDisclosure(
+                                    l10n.forwardReactionWatching,
+                                  ),
+                                  actionLabel: l10n.beaconViewBannerDismiss,
+                                  onAction:
+                                      beaconViewCubit.dismissFollowDisclosure,
+                                ),
+                              Expanded(child: frameBody),
+                            ],
+                          );
+
+                          final browseDepth = _browseStackDepth(context.router);
+
+                          return BeaconRoomNavigationScope(
+                            isRoomPresented:
+                                !showcase &&
+                                isBeaconRoomPresented(
+                                  isSplit: isSplit,
+                                  selectedSurface: _selectedSurface,
+                                ),
+                            roomLease: roomLease,
+                            openGeneralAnchor: _openGeneralThread,
+                            child: PopScope(
+                              // Nested Request detail (e.g. child after Send) must
+                              // stay poppable while a single open detail keeps the
+                              // back sentinel so NOW/system leave runs the draft
+                              // guard (#1105, #154).
+                              canPop:
+                                  (showcase && !_previewAsOutsider) ||
+                                  (!showcase &&
+                                      _selectedSurface == BeaconSurface.now &&
+                                      browseDepth > 1),
+                              onPopInvokedWithResult: (didPop, result) {
+                                if (didPop) return;
+                                if (_leaveNavigationInFlight) return;
+                                // An open plan page handles the back itself.
+                                if (_activePlanPage != null) return;
+                                if (showcase) {
+                                  _setPreviewAsOutsider(false);
+                                  return;
+                                }
+                                if (_selectedSurface == BeaconSurface.room ||
+                                    _selectedSurface == BeaconSurface.plan ||
+                                    _selectedSurface == BeaconSurface.people) {
+                                  _switchToSurface(BeaconSurface.now);
+                                  return;
+                                }
+                                if (_selectedSurface == BeaconSurface.now) {
+                                  unawaited(_leaveBeaconView(context));
+                                }
+                              },
+                              child: Scaffold(
+                                appBar: loadingShell
+                                    ? beaconViewLoadingShellAppBar(
+                                        context,
+                                        onBack: () => unawaited(
                                           _leaveBeaconView(context),
                                         ),
-                                      ),
-                                      // The split keeps the title in its
-                                      // detail pane header.
-                                      title:
-                                          !isSplit &&
-                                              !showcase &&
-                                              showBeaconContent
-                                          ? BeaconViewToolbarTitle(
-                                              beacon: state.beacon,
-                                              onTap: _showOverviewStart,
-                                            )
-                                          : const SizedBox.shrink(),
-                                      actions: [
-                                        if (!isSplit && showBeaconContent)
-                                          overflow(),
-                                      ],
-                                      progress: TenturaTopBar.loadingBar(
+                                      )
+                                    : TenturaTopBar.of(
                                         context,
-                                        state.isLoading && state.firstLoadDone,
+                                        alignment: isSplit || questionsSplit
+                                            ? TenturaTopBarAlignment.fullWidth
+                                            : TenturaTopBarAlignment.content,
+                                        leading: AutoLeadingWithFallback(
+                                          fallbackPath: kPathMyWork,
+                                          onPressed: () => unawaited(
+                                            _leaveBeaconView(context),
+                                          ),
+                                        ),
+                                        // The split keeps the title in its
+                                        // detail pane header.
+                                        title:
+                                            !isSplit &&
+                                                !showcase &&
+                                                showBeaconContent
+                                            ? BeaconViewToolbarTitle(
+                                                beacon: state.beacon,
+                                                status:
+                                                    _selectedSurface ==
+                                                            BeaconSurface.now &&
+                                                        state
+                                                            .beacon
+                                                            .isRequest &&
+                                                        !_overviewTitleScrolledOff
+                                                    ? beaconViewStatusSlots(
+                                                        L10n.of(context)!,
+                                                        state,
+                                                      ).presentation
+                                                    : null,
+                                                onTap: _showOverviewStart,
+                                              )
+                                            : const SizedBox.shrink(),
+                                        actions: [
+                                          if (!isSplit &&
+                                              !questionsSplit &&
+                                              showBeaconContent)
+                                            overflow(),
+                                        ],
+                                        progress: TenturaTopBar.loadingBar(
+                                          context,
+                                          state.isLoading &&
+                                              state.firstLoadDone,
+                                        ),
                                       ),
-                                    ),
-                              body: SafeArea(
-                                // The resizing Scaffold has already subtracted
-                                // the keyboard from the body's view padding.
-                                maintainBottomViewPadding: true,
-                                child: contentColumn,
+                                body: SafeArea(
+                                  // The resizing Scaffold has already subtracted
+                                  // the keyboard from the body's view padding.
+                                  maintainBottomViewPadding: true,
+                                  child: contentColumn,
+                                ),
                               ),
                             ),
-                          ),
-                        );
-                      }
-
-                      if (!gateTheBody) {
-                        return screenFrame(
-                          frameBody: body,
-                          phaseStatusVisible: true,
-                        );
-                      }
-
-                      // Both pane headers reveal together with their content.
-                      final roomExpected =
-                          !showcase &&
-                          !state.isRoomAdmissionBlocked &&
-                          !_isLegacyThreadId(widget.threadId) &&
-                          !(threadsState.isSuccess &&
-                              _generalThread(threadsState) == null) &&
-                          isBeaconRoomPresented(
-                            isSplit: isSplit,
-                            selectedSurface: _selectedSurface,
                           );
-                      final room = context.read<ThreadHostCubit>().roomCubit;
-                      final splitLayoutPending =
-                          showBeaconContent &&
-                          !showcase &&
-                          wideViewport &&
-                          !threadsState.isSuccess &&
-                          !threadsState.hasError;
-                      return StreamBuilder<void>(
-                        stream: room?.stream,
-                        builder: (context, _) =>
-                            BlocBuilder<
-                              BeaconHierarchyCubit,
-                              BeaconHierarchyState
-                            >(
-                              builder: (context, hierarchy) {
-                                final hierarchyBlocks =
-                                    requestHierarchyBlocksFirstLoad(
-                                      showcase: showcase,
-                                      isSplit: isSplit,
-                                      nowSurfaceSelected:
-                                          _selectedSurface == BeaconSurface.now,
-                                      hierarchyLoading: hierarchy.isLoading,
-                                      hierarchyHasCapabilities:
-                                          hierarchy.hasCapabilities,
-                                      hierarchyCapabilitiesError:
-                                          hierarchy.capabilitiesError,
-                                    );
-                                return TenturaFirstLoadGate(
-                                  progress: requestFirstLoadProgress(
-                                    l10n: l10n,
-                                    beacon: state,
-                                    roomExpected: roomExpected,
-                                    roomFirstLoadDone:
-                                        room?.state.firstLoadDone ??
-                                        !roomExpected,
-                                    hierarchyBlocks: hierarchyBlocks,
-                                  ),
-                                  // Timeout may reveal other partial data,
-                                  // but child/forward reads must finish first.
-                                  revealOnTimeout:
-                                      !hierarchy.isLoading &&
-                                      !state.forwardsLoading,
-                                  ready:
-                                      state.firstLoadDone &&
-                                      (room?.state.firstLoadDone ??
-                                          !roomExpected) &&
-                                      !splitLayoutPending &&
-                                      (showcase ||
-                                          (!isSplit &&
-                                              _selectedSurface !=
-                                                  BeaconSurface.now) ||
-                                          (!hierarchy.isLoading &&
-                                              (hierarchy.hasCapabilities ||
-                                                  hierarchy.capabilitiesError !=
-                                                      null))),
-                                  onRetry: () => unawaited(
-                                    beaconViewCubit.retryInitialLoad(),
-                                  ),
-                                  frameBuilder: (_, revealed, gated) =>
-                                      screenFrame(
-                                        frameBody: gated,
-                                        phaseStatusVisible: revealed,
-                                      ),
-                                  child: body,
-                                );
-                              },
-                            ),
-                      );
+                        }
+
+                        if (!gateTheBody) {
+                          return screenFrame(
+                            frameBody: body,
+                            phaseStatusVisible: true,
+                          );
+                        }
+
+                        // Both pane headers reveal together with their content.
+                        final roomExpected =
+                            !showcase &&
+                            !state.isRoomAdmissionBlocked &&
+                            !_isLegacyThreadId(widget.threadId) &&
+                            !(threadsState.isSuccess &&
+                                _generalThread(threadsState) == null) &&
+                            isBeaconRoomPresented(
+                              isSplit: isSplit,
+                              selectedSurface: _selectedSurface,
+                            );
+                        final room = context.read<ThreadHostCubit>().roomCubit;
+                        final splitLayoutPending =
+                            showBeaconContent &&
+                            !showcase &&
+                            wideViewport &&
+                            !threadsState.isSuccess &&
+                            !threadsState.hasError;
+                        return StreamBuilder<void>(
+                          stream: room?.stream,
+                          builder: (context, _) =>
+                              BlocBuilder<
+                                BeaconHierarchyCubit,
+                                BeaconHierarchyState
+                              >(
+                                builder: (context, hierarchy) {
+                                  final hierarchyBlocks =
+                                      requestHierarchyBlocksFirstLoad(
+                                        showcase: showcase,
+                                        isSplit: isSplit,
+                                        nowSurfaceSelected:
+                                            _selectedSurface ==
+                                            BeaconSurface.now,
+                                        hierarchyLoading: hierarchy.isLoading,
+                                        hierarchyHasCapabilities:
+                                            hierarchy.hasCapabilities,
+                                        hierarchyCapabilitiesError:
+                                            hierarchy.capabilitiesError,
+                                      );
+                                  return TenturaFirstLoadGate(
+                                    progress: requestFirstLoadProgress(
+                                      l10n: l10n,
+                                      beacon: state,
+                                      roomExpected: roomExpected,
+                                      roomFirstLoadDone:
+                                          room?.state.firstLoadDone ??
+                                          !roomExpected,
+                                      hierarchyBlocks: hierarchyBlocks,
+                                    ),
+                                    // Timeout may reveal other partial data,
+                                    // but child/forward reads must finish first.
+                                    revealOnTimeout:
+                                        !hierarchy.isLoading &&
+                                        !state.forwardsLoading,
+                                    ready:
+                                        state.firstLoadDone &&
+                                        (room?.state.firstLoadDone ??
+                                            !roomExpected) &&
+                                        !splitLayoutPending &&
+                                        !questionsPending &&
+                                        (showcase ||
+                                            (!isSplit &&
+                                                _selectedSurface !=
+                                                    BeaconSurface.now) ||
+                                            (!hierarchy.isLoading &&
+                                                (hierarchy.hasCapabilities ||
+                                                    hierarchy
+                                                            .capabilitiesError !=
+                                                        null))),
+                                    onRetry: () => unawaited(
+                                      beaconViewCubit.retryInitialLoad(),
+                                    ),
+                                    frameBuilder: (_, revealed, gated) =>
+                                        screenFrame(
+                                          frameBody: gated,
+                                          phaseStatusVisible: revealed,
+                                        ),
+                                    child: body,
+                                  );
+                                },
+                              ),
+                        );
+                      }
+
+                      // Someone who is not inside yet has no Discussion; on
+                      // a wide screen Questions takes its place when the
+                      // server lets them read it.
+                      return showcase &&
+                              wideViewport &&
+                              !_previewAsOutsider &&
+                              state.beacon.isRequest
+                          ? BeaconLobbyAccessScope(
+                              beaconId: state.beacon.id,
+                              standing: beaconLobbyStanding(state),
+                              builder: (_, access, {required pending}) =>
+                                  frame(access, questionsPending: pending),
+                            )
+                          : frame(null, questionsPending: false);
                     },
                   );
                   return HomeRailFrame(

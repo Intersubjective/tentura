@@ -5,6 +5,7 @@ import 'package:test/test.dart';
 
 import 'package:tentura_server/utils/id.dart';
 
+import '../../../../client/test/support/forward_removal_contract.dart';
 import '../../support/isolated_hasura_session.dart';
 import '../authorize/oauth_authorize_pg_fixture.dart' show authorizeScopes;
 import '../grants/agent_grants_pg_fixture.dart' show AgentGrantsPgFixture;
@@ -36,6 +37,10 @@ const setStatus = 'tentura_inbox_set_status';
 const tombstone = 'tentura_inbox_tombstone_dismiss';
 const accepted = 'tentura_offer_accepted_dismissals';
 const dismissAccepted = 'tentura_offer_accepted_dismiss';
+
+/// The guarded removal beside [setStatus].
+final removalWrites = {for (final each in RemovalTools.all) each.tool};
+
 const activityWrites = [
   seen,
   unseen,

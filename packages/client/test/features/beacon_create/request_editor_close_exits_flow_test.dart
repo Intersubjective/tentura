@@ -839,7 +839,7 @@ void main() {
 
     final draftMenu = find.descendant(
       of: find.byType(TenturaTopBar),
-      matching: find.text('Draft'),
+      matching: find.byIcon(Icons.more_vert),
     );
 
     int writes() =>

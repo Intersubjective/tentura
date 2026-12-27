@@ -1,7 +1,9 @@
 # Runtime image for the tentura server. CI builds the binary first
 # (`dart build cli` in the builder image, see build-server in
 # .github/workflows/pipeline.yml) and uses its bundle directory as the build
-# context: bin/tentura, bin/assets/agent_guide and lib/libsqlite3.so.
+# context: bin/tentura, bin/assets/agent_guide, lib/libsqlite3.so and the native
+# encoder files that scripts/statement_search/native_library.sh puts into lib/.
+# Dockerfile.runtime.dockerignore admits nothing else.
 FROM debian:bookworm-slim
 ARG GIT_SHA=unknown
 ARG SERVER_VERSION=0.0.0
@@ -10,6 +12,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 COPY bin/tentura /tentura
 COPY bin/assets/agent_guide /assets/agent_guide
 COPY lib/libsqlite3.so /lib/libsqlite3.so
+COPY lib/libstatement_encoder.so /lib/libstatement_encoder.so
+COPY lib/libonnxruntime.so.1 /lib/libonnxruntime.so.1
+
+# Search by meaning stays off until the caller enables it and mounts a model.
+ENV TENTURA_ENCODER_LIBRARY=/lib/libstatement_encoder.so
+ENV ORT_DISABLE_TELEMETRY=1
 
 ENV SENTRY_RELEASE=tentura-server@${SERVER_VERSION}
 ENV SENTRY_DIST=${GIT_SHA}

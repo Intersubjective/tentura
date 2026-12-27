@@ -10,6 +10,8 @@ import 'package:test/test.dart';
 
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura_server/consts/coordination_item_consts.dart';
+import 'package:tentura_server/domain/commitment/commitment_event_kind.dart';
+import 'package:tentura_server/domain/coordination/coordination_response_type.dart';
 import 'package:tentura_server/domain/entity/author_invite.dart';
 import 'package:tentura_server/domain/entity/beacon_kind.dart';
 import 'package:tentura_server/domain/entity/contact_outcome.dart';
@@ -32,12 +34,16 @@ final _enumValues = <String, Object>{
   for (final e in BeaconKind.values) 'BeaconKind.${e.name}.value': e.value,
   for (final e in BeaconStatus.values)
     'BeaconStatus.${e.name}.smallintValue': e.smallintValue,
+  for (final e in CommitmentEventKind.values)
+    'CommitmentEventKind.${e.name}.smallintValue': e.smallintValue,
   for (final e in ContactOutcome.values)
     'ContactOutcome.${e.name}.code': e.code,
   for (final e in CoordinationItemKind.values)
     'CoordinationItemKind.${e.name}.smallintValue': e.smallintValue,
   for (final e in CoordinationItemStatus.values)
     'CoordinationItemStatus.${e.name}.smallintValue': e.smallintValue,
+  for (final e in CoordinationResponseType.values)
+    'CoordinationResponseType.${e.name}.smallintValue': e.smallintValue,
   for (final e in FieldTargetKind.values)
     'FieldTargetKind.${e.name}.value': e.value,
   for (final e in ForwardRecipientOfferStatus.values)

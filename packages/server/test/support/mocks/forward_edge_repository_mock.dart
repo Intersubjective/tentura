@@ -107,6 +107,12 @@ class ForwardEdgeRepositoryMock implements ForwardEdgeRepositoryPort {
   }) => Future.value(const []);
 
   @override
+  Future<bool> hasOrdinaryActiveInboundEdge({
+    required String beaconId,
+    required String recipientId,
+  }) => Future.value(false);
+
+  @override
   Future<List<ForwardEdgeEntity>> lockActiveInboundEdges({
     required String beaconId,
     required String recipientId,
@@ -145,8 +151,13 @@ class ForwardEdgeRepositoryMock implements ForwardEdgeRepositoryPort {
   }) => Future.value(const {});
 
   @override
-  Future<List<IgnoredContact>> claimIgnoredContacts({int limit = 200}) =>
-      Future.value(const []);
+  Future<int> resolveDueContacts({required int limit}) => Future.value(0);
+
+  @override
+  Future<Set<String>> fetchFullChainBeaconIds({
+    required String viewerId,
+    required Iterable<String> beaconIds,
+  }) => Future.value({});
 
   @override
   Future<bool> recordCantHelp({

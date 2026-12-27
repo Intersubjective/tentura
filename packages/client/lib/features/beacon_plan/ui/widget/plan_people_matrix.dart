@@ -8,8 +8,10 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import '../../domain/entity/beacon_plan.dart';
 import '../util/plan_presenter.dart';
 
-/// Panel width from which the Plan tab offers «По людям» (plan §5.4, D6).
-const kPlanMatrixMinWidth = 600.0;
+/// Panel width from which the Plan tab offers «По людям» (plan §5.4, D6):
+/// any details pane beside the chat, where the hours scroll sideways, but not
+/// a phone.
+const kPlanMatrixMinWidth = 432.0;
 
 /// Width of the trailing «Без времени» column on wide panels.
 const kPlanMatrixAsideMinWidth = 840.0;
@@ -17,9 +19,9 @@ const kPlanMatrixAsideMinWidth = 840.0;
 /// How long a step with only a start (or only an end) is drawn (P18).
 const kPlanMatrixOpenBlock = Duration(minutes: 30);
 
-const double _hourWidth = 72;
+const double _hourMinWidth = 72;
 const double _rowHeight = 52;
-const double _nameColumnWidth = 128;
+const double _nameColumnMinWidth = 128;
 const double _asideWidth = 240;
 const double _nowLineWidth = 2;
 
@@ -266,11 +268,37 @@ class _Grid extends StatelessWidget {
   final DateTime now;
   final ValueChanged<String>? onOpenStep;
 
+  /// Room for the longest word of a name, so that no name breaks inside one.
+  double _nameColumnWidth(BuildContext context, double maxWidth) {
+    final tt = context.tt;
+    final l10n = L10n.of(context)!;
+    var widest = _nameColumnMinWidth - tt.iconTextGap;
+    for (final userId in rows) {
+      if (userId == null) continue;
+      for (final word in people.nameOf(userId, l10n).split(RegExp(r'\s+'))) {
+        final painter = TextPainter(
+          text: TextSpan(text: word, style: TenturaText.bodySmall(tt.text)),
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+          maxLines: 1,
+        )..layout();
+        widest = math.max(widest, painter.width.ceilToDouble() + 1);
+        painter.dispose();
+      }
+    }
+    return math.min(widest + tt.iconTextGap, maxWidth / 2);
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => _build(context, constraints.maxWidth),
+  );
+
+  Widget _build(BuildContext context, double maxWidth) {
     final l10n = L10n.of(context)!;
     final tt = context.tt;
     final scheme = Theme.of(context).colorScheme;
+    final nameColumnWidth = _nameColumnWidth(context, maxWidth);
 
     // Hours of the day the blocks cover, at least four.
     var firstHour = 24;
@@ -292,10 +320,15 @@ class _Grid extends StatelessWidget {
     }
     final origin = day.add(Duration(hours: firstHour));
     final hours = lastHour - firstHour;
-    final width = hours * _hourWidth;
+    // The hours share the width there is and scroll when it is too little.
+    final hourWidth = math.max(
+      _hourMinWidth,
+      (maxWidth - nameColumnWidth) / hours,
+    );
+    final width = hours * hourWidth;
     double x(DateTime t) {
       final minutes = t.toLocal().difference(origin).inSeconds / 60;
-      return (minutes / 60 * _hourWidth).clamp(0, width).toDouble();
+      return (minutes / 60 * hourWidth).clamp(0, width).toDouble();
     }
 
     final localNow = now.toLocal();
@@ -321,7 +354,7 @@ class _Grid extends StatelessWidget {
                 if (b.step.assigneeId == userId)
                   Positioned(
                     left: x(b.start),
-                    width: math.max(x(b.end) - x(b.start), _hourWidth / 4),
+                    width: math.max(x(b.end) - x(b.start), hourWidth / 4),
                     top: tt.tightGap,
                     bottom: tt.tightGap,
                     child: _Block(
@@ -350,7 +383,7 @@ class _Grid extends StatelessWidget {
                   children: [
                     for (var h = firstHour; h < lastHour; h++)
                       SizedBox(
-                        width: _hourWidth,
+                        width: hourWidth,
                         child: Text(
                           planTime(
                             day.add(Duration(hours: h)),
@@ -384,7 +417,7 @@ class _Grid extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SizedBox(
-          width: _nameColumnWidth,
+          width: nameColumnWidth,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -394,14 +427,17 @@ class _Grid extends StatelessWidget {
                   height: _rowHeight,
                   child: Align(
                     alignment: AlignmentDirectional.centerStart,
-                    child: Text(
-                      userId == null
-                          ? l10n.planMatrixUnassignedRow
-                          : people.nameOf(userId, l10n),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TenturaText.bodySmall(
-                        userId == null ? scheme.error : tt.text,
+                    child: Padding(
+                      padding: EdgeInsetsDirectional.only(end: tt.iconTextGap),
+                      child: Text(
+                        userId == null
+                            ? l10n.planMatrixUnassignedRow
+                            : people.nameOf(userId, l10n),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TenturaText.bodySmall(
+                          userId == null ? scheme.error : tt.text,
+                        ),
                       ),
                     ),
                   ),

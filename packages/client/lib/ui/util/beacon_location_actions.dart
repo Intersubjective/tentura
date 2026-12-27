@@ -35,6 +35,7 @@ Future<void> showBeaconLocationActions(BuildContext context, Beacon beacon) {
 
   return showTenturaAdaptiveSheet<void>(
     context: context,
+    useRootNavigator: true,
     builder: (ctx) => SafeArea(
       child: SingleChildScrollView(
         child: Column(

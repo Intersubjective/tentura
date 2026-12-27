@@ -1,0 +1,7 @@
+# «Return to inbox» for a dismissed Request: withdraws the marks of its
+# removal with it. `applied` is false when the item is no longer dismissed.
+mutation ForwardRemovalReturn($beaconId: String!) {
+  forwardRemovalReturn(beaconId: $beaconId) {
+    applied
+  }
+}

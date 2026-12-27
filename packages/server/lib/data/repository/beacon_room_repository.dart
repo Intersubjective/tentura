@@ -42,6 +42,7 @@ import 'participant_activity_sql.dart';
 import '../mapper/coordination_row_mappers.dart';
 import 'offer_accepted_dismissal_repository.dart';
 import 'published_child_lookup.dart';
+import 'room_access_sql.dart';
 import 'room_message_media_cleanup.dart';
 
 /// Beacon Room messages + participants — Postgres via Drift.
@@ -2320,6 +2321,28 @@ LEFT JOIN public."user" u ON u.id = lm.author_id
           lastMessageKind: row.data['last_message_kind'] as String?,
         ),
     };
+  }
+
+  @override
+  Future<Set<String>> fetchUsableRoomBeaconIds({
+    required String viewerId,
+    required Iterable<String> beaconIds,
+  }) async {
+    final ids = beaconIds.toSet().toList();
+    if (ids.isEmpty) return {};
+    final rows = await _db
+        .customSelect(
+          '''
+SELECT b.id FROM public.beacon b
+WHERE b.id = ANY(\$2::text[]) AND $viewerCanUseRoomSql
+''',
+          variables: [
+            Variable<String>(viewerId),
+            Variable<List<String>>(ids, PgTypes.textArray),
+          ],
+        )
+        .get();
+    return {for (final row in rows) row.read<String>('id')};
   }
 
   @override

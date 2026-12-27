@@ -22,6 +22,7 @@ import 'package:tentura/ui/widget/basic_chat_body.dart';
 import '../../support/phone_surface.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import '../beacon_threads/room_cubit_fakes.dart';
+import '../beacon_threads/support/compact_composer.dart';
 import '../beacon_threads/support/room_body_harness.dart';
 import 'beacon_detail_header_finders.dart'
     show expectRequestTabs, requestDetailHeader;
@@ -54,17 +55,17 @@ List<String> _displayedTimes(Finder section) => [
       match.group(0)!,
 ];
 
+/// On a phone the result card right below the title is the one place with the
+/// completion time; beside the split the header repeats the same one.
 void _expectMatchingCompletionTimes({
   required List<String> outcome,
   required List<String> header,
+  required bool split,
   required L10n l10n,
 }) {
-  expect(outcome, [timeFormatHm(_completedAt, locale: l10n.localeName)]);
-  expect(
-    header,
-    outcome,
-    reason: 'Identity and outcome display the same local completion time',
-  );
+  final time = timeFormatHm(_completedAt, locale: l10n.localeName);
+  expect(outcome, [time]);
+  expect(header, [if (split) time]);
 }
 
 Future<void> _pumpRequest(
@@ -155,14 +156,7 @@ Future<void> _expectReadOnlyDiscussion(
   final room = find.byType(BeaconRoomSurface);
   expect(_in(room, find.byType(BasicChatBody)), findsOneWidget);
   if (!mobile) await pumpUntilViewportDone(tester);
-  final input = tester.widget<TextField>(
-    _in(room, find.byKey(TestIds.key(TestIds.roomMessageInput))),
-  );
-  expect(input.enabled, isFalse);
-  expect(
-    _in(room, find.text(l10n.beaconRoomMessageReadOnlyHint)),
-    findsOneWidget,
-  );
+  expectReadOnlyComposer(l10n.beaconRoomMessageReadOnlyHint, within: room);
 }
 
 // Unmount the screen before teardown closes the real RoomCubit it observes.
@@ -197,6 +191,12 @@ void main() {
           expect(_in(_overview, find.bySubtype<FilledButton>()), findsNothing);
           expect(_in(_overview, find.text(en.labelForward)), findsNothing);
           expect(_outcome, findsOneWidget);
+          _expectMatchingCompletionTimes(
+            outcome: _displayedTimes(_outcome),
+            header: _displayedTimes(requestDetailHeader),
+            split: size == _desktop,
+            l10n: en,
+          );
           expect(
             _in(_outcome, find.byIcon(Icons.check_circle_outline)),
             findsOneWidget,
@@ -303,6 +303,7 @@ void main() {
       _expectMatchingCompletionTimes(
         outcome: _displayedTimes(_outcome),
         header: _displayedTimes(requestDetailHeader),
+        split: false,
         l10n: en,
       );
     },
@@ -341,6 +342,7 @@ void main() {
       _expectMatchingCompletionTimes(
         outcome: outcomeTimes,
         header: headerTimes,
+        split: false,
         l10n: ru,
       );
     },

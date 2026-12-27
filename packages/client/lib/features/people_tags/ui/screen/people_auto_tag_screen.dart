@@ -6,9 +6,9 @@ import 'package:get_it/get_it.dart';
 import 'package:tentura/app/router/root_router.dart';
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
-import 'package:tentura/ui/widget/auto_leading_with_fallback.dart';
 import 'package:tentura/features/people_tags/domain/people_tags_exception.dart';
 import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
+import 'package:tentura/features/settings/ui/screen/settings_screen.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 
@@ -92,41 +92,51 @@ class _PeopleAutoTagScreenState extends State<PeopleAutoTagScreen> {
     final l10n = L10n.of(context)!;
     final tt = context.tt;
     final name = personAutoTagName(l10n, widget.kind);
-    return Scaffold(
-      appBar: TenturaTopBar.of(
-        context,
-        leading: const AutoLeadingWithFallback(fallbackPath: kPathPeopleTags),
-        title: Text(name),
-      ),
-      body: SafeArea(
-        child: TenturaContentColumn(
-          child: ListView(
-            padding: EdgeInsets.all(tt.screenHPadding),
-            children: [
-              Row(
-                children: [
-                  Text(
-                    '${_people.length}',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  const Spacer(),
-                  Flexible(
-                    child: FilledButton(
-                      onPressed: _busy ? null : () => unawaited(_makeMine()),
-                      child: Text(
-                        l10n.peopleTagsMakeMine,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.center,
+    return SettingsDetailFrame(
+      detail: SettingsDetail.peopleTags,
+      fallbackPath: kPathPeopleTags,
+      nested: true,
+      builder: (context, leading) => Scaffold(
+        appBar: TenturaTopBar.of(
+          context,
+          leading: leading,
+          title: Text(name),
+        ),
+        body: SafeArea(
+          child: TenturaContentColumn(
+            child: ListView(
+              padding: EdgeInsets.all(tt.screenHPadding),
+              children: [
+                Row(
+                  children: [
+                    Text(
+                      '${_people.length}',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const Spacer(),
+                    Flexible(
+                      child: FilledButton(
+                        onPressed: _busy ? null : () => unawaited(_makeMine()),
+                        child: Text(
+                          l10n.peopleTagsMakeMine,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                        ),
                       ),
                     ),
+                  ],
+                ),
+                SizedBox(height: tt.rowGap),
+                if (_people.isNotEmpty)
+                  TenturaMenuGroup(
+                    children: [
+                      for (final id in _people)
+                        PeopleTagPersonRow(id: id, profile: _profiles.of(id)),
+                    ],
                   ),
-                ],
-              ),
-              SizedBox(height: tt.rowGap),
-              for (final id in _people)
-                PeopleTagPersonRow(id: id, profile: _profiles.of(id)),
-            ],
+              ],
+            ),
           ),
         ),
       ),

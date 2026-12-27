@@ -140,6 +140,7 @@ class _BeaconPlanViewState extends State<BeaconPlanView> {
 
   /// «По людям» chosen (only offered on panels ≥ [kPlanMatrixMinWidth]).
   bool _matrix = false;
+  final _scopeChips = TenturaFilterChipRow<_PlanScope>();
   late DateTime _now = _clock();
 
   DateTime _clock() => (widget.clock ?? DateTime.now)();
@@ -271,6 +272,7 @@ class _BeaconPlanViewState extends State<BeaconPlanView> {
                 children: [
                   _PlanHeader(plan: plan, now: _now, people: people),
                   _PlanControls(
+                    chips: _scopeChips,
                     plan: plan,
                     filter: state.filter,
                     people: people,
@@ -282,8 +284,11 @@ class _BeaconPlanViewState extends State<BeaconPlanView> {
                       matrix: matrix,
                       onChanged: (v) => setState(() => _matrix = v),
                     ),
-                  if (plan.hasViewerPending)
-                    _PlanPendingCard(plan: plan, people: people),
+                  TenturaAnimatedHeight(
+                    child: plan.hasViewerPending
+                        ? _PlanPendingCard(plan: plan, people: people)
+                        : const SizedBox.shrink(),
+                  ),
                   if (matrix)
                     Padding(
                       padding: EdgeInsets.only(top: tt.rowGap),
@@ -350,7 +355,8 @@ class _BeaconPlanViewState extends State<BeaconPlanView> {
   }
 }
 
-/// «Список / По людям» (plan §5.4); shown only on panels ≥ 600.
+/// «Список / По людям» (plan §5.4); shown only on panels ≥
+/// [kPlanMatrixMinWidth].
 class _PlanViewToggle extends StatelessWidget {
   const _PlanViewToggle({required this.matrix, required this.onChanged});
 
@@ -423,7 +429,7 @@ class _PlanHeader extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: Text(title, style: TenturaText.eyebrow(tt.textMuted)),
+            child: Text(title, style: TenturaText.bodySmall(tt.textMuted)),
           ),
           if (overdue > 0)
             Semantics(
@@ -440,8 +446,13 @@ class _PlanHeader extends StatelessWidget {
   }
 }
 
+/// What the filter row chooses between: the plan of one person (a menu, also
+/// «everyone» and «nobody») or the viewer's own steps.
+enum _PlanScope { people, mine }
+
 class _PlanControls extends StatelessWidget {
   const _PlanControls({
+    required this.chips,
     required this.plan,
     required this.filter,
     required this.people,
@@ -449,6 +460,7 @@ class _PlanControls extends StatelessWidget {
     this.onEdit,
   });
 
+  final TenturaFilterChipRow<_PlanScope> chips;
   final BeaconPlan plan;
   final PlanFilter filter;
   final PlanPeople people;
@@ -496,42 +508,44 @@ class _PlanControls extends StatelessWidget {
 
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: tt.screenHPadding),
-      // #448: the filter buttons give way (their labels wrap) at narrow
-      // widths so History and Edit keep their place instead of overflowing.
+      // #448: the filter row scrolls at narrow widths so History and Edit
+      // keep their place instead of overflowing.
       child: Row(
         children: [
           Expanded(
-            child: Row(
-              children: [
-                Flexible(
-                  child: Builder(
-                    builder: (anchorContext) => Tooltip(
-                      message: l10n.planFilterAll,
-                      child: TenturaCommandButton(
-                        key: BeaconPlanView.personFilterKey,
-                        label: '$personLabel ▾',
-                        selected:
-                            filter.kind == PlanFilterKind.person ||
-                            filter.kind == PlanFilterKind.unassigned,
-                        onPressed: () => showPersonFilter(anchorContext),
-                      ),
-                    ),
+            child: Builder(
+              builder: (anchorContext) => chips.build(
+                context,
+                items: [
+                  (
+                    value: _PlanScope.people,
+                    label: '$personLabel ▾',
+                    count: 0,
                   ),
-                ),
-                SizedBox(width: tt.rowGap),
-                Flexible(
-                  child: TenturaCommandButton(
-                    key: BeaconPlanView.mineKey,
+                  (
+                    value: _PlanScope.mine,
                     label: l10n.planFilterMine,
-                    selected: filter.kind == PlanFilterKind.mine,
-                    onPressed: () => cubit.setFilter(
-                      filter.kind == PlanFilterKind.mine
-                          ? const PlanFilter.all()
-                          : const PlanFilter.mine(),
-                    ),
+                    count: 0,
                   ),
-                ),
-              ],
+                ],
+                selected: filter.kind == PlanFilterKind.mine
+                    ? _PlanScope.mine
+                    : _PlanScope.people,
+                onSelected: (scope) => switch (scope) {
+                  _PlanScope.people => unawaited(
+                    showPersonFilter(anchorContext),
+                  ),
+                  _PlanScope.mine => cubit.setFilter(
+                    filter.kind == PlanFilterKind.mine
+                        ? const PlanFilter.all()
+                        : const PlanFilter.mine(),
+                  ),
+                },
+                itemKey: (scope) => switch (scope) {
+                  _PlanScope.people => BeaconPlanView.personFilterKey,
+                  _PlanScope.mine => BeaconPlanView.mineKey,
+                },
+              ),
             ),
           ),
           TenturaTextAction(

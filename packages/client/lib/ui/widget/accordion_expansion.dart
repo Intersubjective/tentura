@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
-import 'package:tentura/design_system/tentura_window_class.dart';
 
 /// Scope for [AccordionExpansionTile] siblings inside [AccordionExpansionGroup].
 ///

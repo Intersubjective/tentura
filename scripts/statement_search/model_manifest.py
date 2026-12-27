@@ -110,6 +110,9 @@ def verify(manifest, bundle):
     require(isinstance(versions, dict), "invalid bundle.json")
     for key in ("encoderVersion", "backgroundVersion"):
         match(key, manifest[key], versions.get(key))
+
+
+def verify_python_runtime(manifest):
     match("runtimeName", "onnxruntime", manifest["runtimeName"])
     match("runtimeVersion", manifest["runtimeVersion"], version("onnxruntime"))
 
@@ -202,6 +205,10 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--verify", action="store_true", help="verify local files and versions only")
     mode.add_argument(
+        "--verify-bundle", action="store_true",
+        help="as --verify, but without the Python runtime that reproduces the reference",
+    )
+    mode.add_argument(
         "--compare", type=Path, help="compare observed reference JSON without a model"
     )
     parser.add_argument("--manifest", type=Path, default=MODEL / "manifest.json")
@@ -218,8 +225,10 @@ def main():
     background = check_manifest(manifest)
     if not args.compare:
         verify(manifest, bundle)
+        if not args.verify_bundle:
+            verify_python_runtime(manifest)
         print(f"manifest sha256={hashlib.sha256(raw).hexdigest()}")
-        if args.verify:
+        if args.verify or args.verify_bundle:
             return
     reference = read_json(MODEL / "reference.json")
 

@@ -3,6 +3,9 @@ import 'dart:math';
 import 'package:tentura_server/domain/port/person_visibility_repository_port.dart';
 import 'package:tentura_server/domain/port/statement_repository_port.dart';
 
+/// Reciprocal rank fusion adds `1 / (this + rank)` for each path of a result.
+const kRankFusionConstant = 10;
+
 /// A query token credited by the lexical matcher, not the spelling in the
 /// passage. A single occurrence can match several distinct query tokens.
 typedef QueryTermMatch = ({String term, bool exact});
@@ -68,7 +71,7 @@ RankedSearchResults rankSearchResults({
   required int limit,
   List<double>? queryVector,
   Map<String, Set<QueryTermMatch>> matchesByForm = const {},
-  int k = 10,
+  int k = kRankFusionConstant,
 }) {
   RangeError.checkNotNegative(k, 'k');
   RangeError.checkNotNegative(limit, 'limit');

@@ -285,7 +285,7 @@ void editorSheetInsetTests({
       await _pumpWithInset(tester, inset, viewport, body);
       await tester.pumpAndSettle();
       final open = find.text(
-        isSendForm ? l10n.forwardToCount(2) : 'Открыть',
+        isSendForm ? l10n.forwardNextToCount(2) : 'Открыть',
       );
       await tester.tap(open.hitTestable());
       await tester.pumpAndSettle();
@@ -417,7 +417,7 @@ Future<void> checkSendFormKeepsDraft(
   await _pumpWithInset(tester, inset, viewport, body);
   await tester.pumpAndSettle();
 
-  final open = find.text(l10n.forwardToCount(2));
+  final open = find.text(l10n.forwardNextToCount(2));
   final field = find.byKey(ForwardSendForm.sharedNoteKey);
   await tester.tap(open.hitTestable());
   await tester.pumpAndSettle();

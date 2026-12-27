@@ -1,6 +1,7 @@
 import 'package:drift_postgres/drift_postgres.dart';
 import 'package:injectable/injectable.dart';
 
+import 'package:tentura_server/domain/entity/beacon_kind.dart';
 import 'package:tentura_server/domain/entity/contact_outcome.dart';
 import 'package:tentura_server/domain/entity/forward_batch_create_result.dart';
 import 'package:tentura_server/domain/entity/forward_edge_created.dart';
@@ -13,6 +14,8 @@ import 'package:tentura_server/domain/port/forward_edge_repository_port.dart';
 
 import '../database/tentura_db.dart';
 import 'closure_repository.dart';
+import 'forward_full_chain_sql.dart';
+import 'quiet_forward_sql.dart';
 
 @Injectable(
   as: ForwardEdgeRepositoryPort,
@@ -213,9 +216,33 @@ WHERE id = $1 AND sender_id = $2 AND cancelled_at IS NULL AND recipient_read_at 
     Iterable<String> beaconIds,
   ) => _database.managers.beaconForwardEdges
       .filter((e) => e.beaconId.id.isIn(beaconIds) & e.cancelledAt.isNull())
-      .orderBy((e) => e.createdAt.desc())
+      // The id too: forwards sent together share a time, and any other order
+      // would tell a sender that a recipient's row was rewritten.
+      .orderBy((e) => e.createdAt.desc() & e.id.desc())
       .get()
       .then((rows) => rows.map(_toEntity).toList());
+
+  @override
+  Future<Set<String>> fetchFullChainBeaconIds({
+    required String viewerId,
+    required Iterable<String> beaconIds,
+  }) async {
+    final ids = beaconIds.toSet().toList();
+    if (ids.isEmpty) return {};
+    final rows = await _database
+        .customSelect(
+          '''
+SELECT b.id FROM public.beacon b
+WHERE b.id = ANY(\$2::text[]) AND $viewerSeesFullChainSql
+''',
+          variables: [
+            Variable<String>(viewerId),
+            Variable<List<String>>(ids, PgTypes.textArray),
+          ],
+        )
+        .get();
+    return {for (final row in rows) row.read<String>('id')};
+  }
 
   @override
   Future<List<ForwardTreeEdge>> fetchForwardTree({
@@ -420,6 +447,7 @@ ORDER BY route.position
   Future<List<String>> fetchDistinctSenderIdsByBeaconId(String beaconId) =>
       _database.managers.beaconForwardEdges
           .filter((e) => e.beaconId.id(beaconId) & e.cancelledAt.isNull())
+          .orderBy((e) => e.createdAt.desc() & e.id.desc())
           .get()
           .then(
             (rows) => rows.map((r) => r.senderId).toSet().toList(),
@@ -471,6 +499,29 @@ ORDER BY route.position
       .orderBy((e) => e.createdAt.desc() & e.id.desc())
       .get()
       .then((rows) => rows.map(_toEntity).toList());
+
+  @override
+  Future<bool> hasOrdinaryActiveInboundEdge({
+    required String beaconId,
+    required String recipientId,
+  }) async {
+    final row = await _database
+        .customSelect(
+          r'''
+SELECT EXISTS (
+  SELECT 1 FROM public.beacon_forward_edge e
+  WHERE e.beacon_id = $1 AND e.recipient_id = $2
+    AND public.contact_edge_is_eligible(e)
+) AS remains
+''',
+          variables: [
+            Variable.withString(beaconId),
+            Variable.withString(recipientId),
+          ],
+        )
+        .getSingle();
+    return row.read<bool>('remains');
+  }
 
   @override
   Future<List<ForwardEdgeEntity>> lockActiveInboundEdges({
@@ -606,7 +657,7 @@ WHERE sender_id = $1
     final recipientIds = edgeIds.keys.toList();
     final rows = await _database
         .customSelect(
-          r'''
+          '''
 WITH inserted AS (
 INSERT INTO public.beacon_forward_edge (
   id,
@@ -617,25 +668,27 @@ INSERT INTO public.beacon_forward_edge (
   context,
   parent_edge_id,
   batch_id,
-  contact_sweep_exempt
+  contact_sweep_exempt,
+  quiet_delivery
 )
 SELECT
   r.edge_id,
-  $1,
-  $2,
+  \$1,
+  \$2,
   r.recipient_id,
   r.note,
-  $3,
-  $4,
-  $5,
-  r.recipient_id = ANY($6::text[])
-FROM unnest($7::text[], $8::text[], $9::text[])
+  \$3,
+  \$4,
+  \$5,
+  r.recipient_id = ANY(\$6::text[]),
+  NOT \$10 AND $quietDeliverySql
+FROM unnest(\$7::text[], \$8::text[], \$9::text[])
   WITH ORDINALITY AS r(edge_id, recipient_id, note, ord)
 WHERE NOT EXISTS (
   SELECT 1
   FROM public.beacon_forward_edge e
-  WHERE e.beacon_id = $1
-    AND e.sender_id = $2
+  WHERE e.beacon_id = \$1
+    AND e.sender_id = \$2
     AND e.recipient_id = r.recipient_id
     AND e.cancelled_at IS NULL
 )
@@ -651,7 +704,7 @@ DO NOTHING
 RETURNING id, recipient_id
 ), invitations AS (
   INSERT INTO public.author_invite_edge (forward_edge_id)
-  SELECT id FROM inserted WHERE $10
+  SELECT id FROM inserted WHERE \$10
 )
 SELECT recipient_id FROM inserted
 ''',
@@ -769,7 +822,7 @@ FROM (SELECT id FROM unnest($1::text[]) WITH ORDINALITY AS t(id, ord) ORDER BY o
       );
 
   @override
-  Future<List<IgnoredContact>> claimIgnoredContacts({int limit = 200}) async {
+  Future<int> resolveDueContacts({required int limit}) async {
     // The claim is a materialized CTE so it runs once. As a FROM subquery a
     // nested loop could rescan it per target row; each rescan's LockRows
     // skips the rows this UPDATE already changed, so LIMIT handed out the
@@ -781,7 +834,7 @@ WITH due AS MATERIALIZED (
   SELECT f.id FROM public.beacon_forward_edge f
   WHERE f.contact_resolved_at IS NULL
     AND f.contact_deadline_at <= now()
-    AND NOT f.contact_sweep_exempt
+    AND public.contact_edge_is_eligible(f)
     AND NOT EXISTS (
       SELECT 1 FROM public.inbox_item i
       WHERE i.user_id = f.recipient_id AND i.beacon_id = f.beacon_id
@@ -791,24 +844,58 @@ WITH due AS MATERIALIZED (
   FOR UPDATE SKIP LOCKED
 )
 UPDATE public.beacon_forward_edge e
-SET contact_outcome = ${ContactOutcome.ignored.code}, contact_resolved_at = now()
+SET contact_outcome = $_deadlineOutcomeSql, contact_resolved_at = now()
 FROM due
 WHERE e.id = due.id
-RETURNING e.id, e.beacon_id, e.sender_id, e.recipient_id
+RETURNING e.id
 ''',
           variables: [Variable<int>(limit)],
         )
         .get();
-    return [
-      for (final r in rows)
-        (
-          edgeId: r.read<String>('id'),
-          beaconId: r.read<String>('beacon_id'),
-          senderId: r.read<String>('sender_id'),
-          recipientId: r.read<String>('recipient_id'),
-        ),
-    ];
+    return rows.length;
   }
+
+  /// The outcome of the unanswered edge `e` as of its deadline, however late
+  /// the sweep runs.
+  ///
+  /// Passed over means: after `e` arrived the recipient first opened another
+  /// item, which somebody else's ordinary forward had brought them by then.
+  /// An item the sender of `e` forwarded to them too never counts.
+  static final _deadlineOutcomeSql =
+      '''
+CASE
+  WHEN EXISTS (
+    SELECT 1 FROM public.beacon_field_seen own
+    WHERE own.user_id = e.recipient_id AND own.beacon_id = e.beacon_id
+      AND (own.opened_at IS NULL OR own.opened_at <= e.contact_deadline_at)
+  ) THEN (
+    SELECT CASE WHEN b.kind = ${BeaconKind.post.value}
+      THEN ${ContactOutcome.noEvidence.code}
+      ELSE ${ContactOutcome.openedAndSilent.code} END
+    FROM public.beacon b WHERE b.id = e.beacon_id
+  )
+  WHEN EXISTS (
+    SELECT 1 FROM public.beacon_field_seen other
+    WHERE other.user_id = e.recipient_id AND other.beacon_id <> e.beacon_id
+      AND other.opened_at > e.created_at
+      AND other.opened_at <= e.contact_deadline_at
+      AND EXISTS (
+        SELECT 1 FROM public.beacon_forward_edge f
+        WHERE f.beacon_id = other.beacon_id
+          AND f.recipient_id = e.recipient_id
+          AND f.sender_id <> e.sender_id
+          AND f.created_at <= other.opened_at
+          AND (f.cancelled_at IS NULL OR f.cancelled_at > other.opened_at)
+          AND public.contact_edge_is_ordinary(f))
+      AND NOT EXISTS (
+        SELECT 1 FROM public.beacon_forward_edge f
+        WHERE f.beacon_id = other.beacon_id
+          AND f.recipient_id = e.recipient_id
+          AND f.sender_id = e.sender_id
+          AND f.created_at <= e.contact_deadline_at)
+  ) THEN ${ContactOutcome.passedOver.code}
+  ELSE ${ContactOutcome.noEvidence.code}
+END''';
 
   @override
   Future<bool> recordCantHelp({
@@ -817,7 +904,7 @@ RETURNING e.id, e.beacon_id, e.sender_id, e.recipient_id
   }) async {
     final row = await _database
         .customSelect(
-          r'SELECT public.contact_record_cant_help($1, $2) AS recorded',
+          r'SELECT public.contact_record_cant_help($1, $2, true) AS recorded',
           variables: [
             Variable.withString(beaconId),
             Variable.withString(recipientId),

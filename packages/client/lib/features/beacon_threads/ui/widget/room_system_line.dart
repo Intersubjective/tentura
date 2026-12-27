@@ -34,7 +34,6 @@ class RoomSystemLine extends StatelessWidget {
     final eventIcon = glyph == null
         ? leading
         : Icon(glyph, size: tt.roomSystemIconSize, color: color);
-    final hasLeading = eventIcon != null || leadingAvatarTrail != null;
     return Semantics(
       container: true,
       label: text,
@@ -57,9 +56,7 @@ class RoomSystemLine extends StatelessWidget {
               textAlign: TextAlign.center,
               maxLines: maxLines,
               overflow: TextOverflow.ellipsis,
-              style: hasLeading
-                  ? TenturaText.roomSystemLabel(color)
-                  : TenturaText.bodySmall(tt.textMuted),
+              style: TenturaText.bodySmall(tt.textMuted),
             ),
           ),
         ],

@@ -83,8 +83,14 @@ class _NoopForwardEdgeRepositoryPort implements ForwardEdgeRepositoryPort {
   );
 
   @override
-  Future<List<IgnoredContact>> claimIgnoredContacts({int limit = 200}) =>
-      _d.claimIgnoredContacts(limit: limit);
+  Future<int> resolveDueContacts({required int limit}) =>
+      _d.resolveDueContacts(limit: limit);
+
+  @override
+  Future<Set<String>> fetchFullChainBeaconIds({
+    required String viewerId,
+    required Iterable<String> beaconIds,
+  }) => _d.fetchFullChainBeaconIds(viewerId: viewerId, beaconIds: beaconIds);
 
   @override
   Future<bool> recordCantHelp({
@@ -159,6 +165,15 @@ class _NoopForwardEdgeRepositoryPort implements ForwardEdgeRepositoryPort {
     required String beaconId,
     required String recipientId,
   }) async => const [];
+
+  @override
+  Future<bool> hasOrdinaryActiveInboundEdge({
+    required String beaconId,
+    required String recipientId,
+  }) => _d.hasOrdinaryActiveInboundEdge(
+    beaconId: beaconId,
+    recipientId: recipientId,
+  );
 
   @override
   Future<List<ForwardEdgeEntity>> lockActiveInboundEdges({
@@ -243,11 +258,10 @@ class _NoopForwardEdgeRepositoryPort implements ForwardEdgeRepositoryPort {
   Future<Set<String>> fetchRecipientIdsForwardedBySenderWithinDays({
     required String senderId,
     required int withinDays,
-  }) =>
-      _d.fetchRecipientIdsForwardedBySenderWithinDays(
-        senderId: senderId,
-        withinDays: withinDays,
-      );
+  }) => _d.fetchRecipientIdsForwardedBySenderWithinDays(
+    senderId: senderId,
+    withinDays: withinDays,
+  );
 }
 
 class _UnimplementedForwardEdgeRepositoryPort

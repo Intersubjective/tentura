@@ -51,10 +51,14 @@ class BeaconHudAuthorActBlock extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SizedBox(
-              width: double.infinity,
-              child: buttonChild,
-            ),
+            // Full width on a phone only; wider, the label sizes it.
+            if (context.windowClass == WindowClass.compact)
+              buttonChild
+            else
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: buttonChild,
+              ),
             if (presentation ==
                 BeaconHudAuthorActEffectPresentation.mutedSubtitle) ...[
               SizedBox(height: tt.tightGap),

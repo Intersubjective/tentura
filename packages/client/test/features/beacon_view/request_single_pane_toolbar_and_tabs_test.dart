@@ -107,11 +107,16 @@ void _expectTabsUnderToolbar(WidgetTester tester, String moment) {
 
 void _expectHeaderOnlyInOverview(WidgetTester tester) {
   expect(requestDetailHeader, findsOneWidget);
-  final pill = inside(requestDetailHeader, find.byType(TenturaStatusPill));
+  final pill = requestStatusPill;
   expect(
-    pill,
+    inside(_bar, pill),
     findsOneWidget,
-    reason: 'The Overview header still shows the lifecycle status',
+    reason: 'The toolbar over Overview shows the lifecycle status',
+  );
+  expect(
+    _barTitle,
+    findsNothing,
+    reason: 'Overview shows the title itself, never twice',
   );
   final lookingForHelpers = lookupL10n(
     const Locale('ru'),
@@ -206,7 +211,7 @@ void main() {
     'mobile Request toolbar Back on Overview leaves the Request',
     (tester) async {
       await _pumpPhone(tester, viewTab: 'now');
-      expect(_barTitle, findsOneWidget);
+      expect(inside(_bar, requestStatusPill), findsOneWidget);
 
       await tester.tap(_barBack);
       await _pumpFor(tester);
@@ -290,7 +295,6 @@ void main() {
       await _selectTab(tester, TestIds.beaconTabNow);
       _expectTabsUnderToolbar(tester, 'Overview again');
       _expectHeaderOnlyInOverview(tester);
-      expect(_barTitle, findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

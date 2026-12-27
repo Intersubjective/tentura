@@ -15,7 +15,7 @@ void main() {
     'filter chips stay aligned when the desk summary line is empty (#1588)',
     (tester) async {
       final desk = stubRequestsDesk(loadedRequests(needsYou: 1, finished: 3));
-      await mountRequests(tester, desk);
+      await mountRequests(tester, desk, size: requestsTablet);
       final chipsWithSummary = tester.getRect(requestsChipRow).top;
       desk.setFilter(MyWorkFilter.helpOffered);
       await tester.pumpAndSettle();
@@ -29,8 +29,7 @@ void main() {
     },
   );
 
-  // The reporter's header: a summary long enough to push the setup chip onto
-  // its own line. A blank reserved line left the chip beside it (42 dp jump).
+  // On a phone the setup action sits in the bar and must stay there.
   for (final locale in const [Locale('ru'), Locale('en')]) {
     testWidgets(
       '${locale.languageCode} 375×667 with the setup chip: no jump on Drafts '

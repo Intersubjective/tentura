@@ -88,10 +88,16 @@ List<Map<String, dynamic>> _writes(List<WireSent> sent, String operation) => [
     if (request.operationName == operation) request.variables,
 ];
 
-Future<void> _archiveHelping(WidgetTester tester, List<WireSent> sent) async {
+Future<void> _openMenu(WidgetTester tester) async {
   expect(_card, findsOneWidget);
-  await tester.tap(descendantOf(_card, find.byType(BeaconOverflowMenu)));
+  final menu = descendantOf(_card, find.byType(BeaconOverflowMenu));
+  await tester.ensureVisible(menu);
+  await tester.tap(menu);
   await tester.pumpAndSettle();
+}
+
+Future<void> _archiveHelping(WidgetTester tester, List<WireSent> sent) async {
+  await _openMenu(tester);
   expect(
     overflowMenuShowsLabel(tester, 'Archive'),
     isTrue,
@@ -287,9 +293,13 @@ void main() {
         (desk, sent, _, _) async {
           expect(_card, findsOneWidget);
           final l10n = L10n.of(tester.element(_card))!;
-          final archive = descendantOf(_card, find.text(l10n.myWorkArchive));
-          expect(archive, findsOneWidget);
-          await tester.tap(archive);
+          // A phone keeps finished cards short: archiving is in the menu.
+          expect(
+            descendantOf(_card, find.text(l10n.myWorkArchive)),
+            findsNothing,
+          );
+          await _openMenu(tester);
+          await tapOverflowMenuLabel(tester, l10n.myWorkArchive);
           await waitForOfferDesk(
             tester,
             () => _card.evaluate().isEmpty,
@@ -398,7 +408,8 @@ void main() {
           } finally {
             await subscription.cancel();
           }
-          await tester.tap(descendantOf(_card, find.text('Archive')));
+          await _openMenu(tester);
+          await tapOverflowMenuLabel(tester, 'Archive');
           await waitForOfferDesk(
             tester,
             () => _card.evaluate().isEmpty,

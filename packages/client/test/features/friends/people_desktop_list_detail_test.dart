@@ -134,7 +134,7 @@ void main() {
   }
 
   testWidgets(
-    'the list places Add and More beside People, then inline search and tabs',
+    'the list places Add and More beside People, then tabs and inline search',
     (tester) async {
       await _withDesktop(tester, (effects) async {
         expect(_rootList, findsOneWidget);
@@ -142,6 +142,17 @@ void main() {
       });
     },
   );
+
+  testWidgets('the tabs stay put when Invitations has no search', (
+    tester,
+  ) async {
+    await _withDesktop(tester, (effects) async {
+      final before = tester.getRect(_tabs);
+      await _openInvitations(tester);
+      expect(_search, findsNothing);
+      expect(tester.getRect(_tabs), before);
+    });
+  });
 
   testWidgets(
     'inline name search filters trusted people without replacing the hint',
@@ -413,11 +424,11 @@ void _expectHeader(WidgetTester tester, Finder list) {
   expect(_in(tabs, find.text('Invitations')), findsOneWidget);
   expect(
     tester.getBottomLeft(title).dy,
-    lessThanOrEqualTo(tester.getTopLeft(field).dy),
+    lessThanOrEqualTo(tester.getTopLeft(tabs).dy),
   );
   expect(
-    tester.getBottomLeft(field).dy,
-    lessThanOrEqualTo(tester.getTopLeft(tabs).dy),
+    tester.getBottomLeft(tabs).dy,
+    lessThanOrEqualTo(tester.getTopLeft(field).dy),
   );
 }
 

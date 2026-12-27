@@ -26,6 +26,7 @@ import '../../support/beacon_create_case_factory.dart';
 import '../../support/min_interactive_hit.dart';
 import '../../support/phone_surface.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
+import '../../support/post_lifetime_row.dart';
 
 const _viewer = Profile(id: 'Uviewer', displayName: 'Олег');
 
@@ -176,13 +177,10 @@ void main() {
   ) async {
     await _pumpPostCreate(tester);
     final l10n = lookupL10n(const Locale('ru'));
-    final list = find.byType(ListView);
-    expect(list, findsOneWidget);
-    await tester.drag(list, const Offset(0, -500));
-    await tester.pump();
-    final segmented = find.byType(SegmentedButton<int>);
-    await tester.ensureVisible(segmented);
-    await tester.pump();
+    final row = find.byKey(PostCreateScreen.lifetimeRowKey);
+    await revealPostLifetime(tester);
+    expectMinInteractiveHit(tester, row);
+    final segmented = await openPostLifetimeSheet(tester);
     expectMinInteractiveHit(tester, segmented);
     final firstSegment = find.descendant(
       of: segmented,
@@ -190,13 +188,10 @@ void main() {
     );
     final segmentBounds = tester.getRect(firstSegment);
     await tester.tapAt(segmentBounds.topCenter + const Offset(0, 1));
-    await tester.pump();
-    expect(
-      tester
-          .widget<SegmentedButton<int>>(find.byType(SegmentedButton<int>))
-          .selected,
-      {6},
-    );
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(shownPostLifetime(tester), 6);
     expect(tester.takeException(), isNull);
   });
 }

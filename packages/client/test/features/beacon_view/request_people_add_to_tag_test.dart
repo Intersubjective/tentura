@@ -28,6 +28,7 @@ import '../../support/optional_gate_call.dart';
 import '../../support/people_tags_widget_harness.dart';
 import '../../support/person_menu_open_way.dart';
 import '../../support/tag_participants_harness.dart';
+import 'people_section_finders.dart';
 
 const _author = Profile(id: 'U-author', displayName: 'Olga Author');
 const _helper = Profile(id: 'U-helper', displayName: 'Helen Helper');
@@ -304,11 +305,13 @@ void main() {
     testWidgets('is absent when the feature is switched off', (tester) async {
       await pumpPeopleTab(tester, peopleTagsEnabled: false);
 
-      expect(find.byIcon(Icons.more_vert), findsNothing);
       await expectNoPersonMenuFromGestures(
         tester,
         target: find.text('Helen Helper'),
       );
+      // The card's own ⋮ stays, without the tag entry.
+      await openPersonCardMenu(tester, card: entryOf('Helen Helper'));
+      expect(find.text('Add to tag…'), findsNothing);
     });
 
     testWidgets('is absent when phase 1 is explicitly disabled', (
@@ -316,17 +319,19 @@ void main() {
     ) async {
       await pumpPeopleTab(tester, peopleTagsEnabled: false);
 
-      expect(find.byIcon(Icons.more_vert), findsNothing);
       await expectNoPersonMenuFromGestures(
         tester,
         target: find.text('Helen Helper'),
       );
+      // The card's own ⋮ stays, without the tag entry.
+      await openPersonCardMenu(tester, card: entryOf('Helen Helper'));
+      expect(find.text('Add to tag…'), findsNothing);
     });
   });
 
   group('Request People tab, offer card of the viewer: add to tag', () {
     testWidgets(
-      'the viewer own offer card has no overflow button and no menu',
+      'the viewer own offer card has no tag entry in its overflow and no menu',
       (
         tester,
       ) async {
@@ -350,11 +355,12 @@ void main() {
         );
 
         expect(find.byType(HelpOfferTile), findsOneWidget);
-        expect(find.byIcon(Icons.more_vert), findsNothing);
         await expectNoPersonMenuFromGestures(
           tester,
           target: find.byType(HelpOfferTile),
         );
+        await openPersonCardMenu(tester);
+        expect(find.text('Add to tag…'), findsNothing);
       },
     );
   });
@@ -396,19 +402,27 @@ void main() {
       final viewAs = level == null ? 'a member' : 'an observer';
 
       testWidgets(
-        'the own card has no overflow button and no menu, seen as $viewAs, '
-        'while another person card has the button',
+        'the own card has no tag entry and no menu, seen as $viewAs, '
+        'while another person card has it',
         (tester) async {
           await pumpOwnOfferTab(tester, accessLevel: level);
           expect(find.text('You'), findsWidgets);
           expect(find.text('Otto Other'), findsOneWidget);
 
-          expect(overflowOf('Otto Other'), findsOneWidget);
-          expect(overflowOf('You'), findsNothing);
           await expectNoPersonMenuFromGestures(
             tester,
             target: find.text('You').first,
           );
+          if (overflowOf('You').evaluate().isNotEmpty) {
+            await tester.tap(overflowOf('You'));
+            await tester.pumpAndSettle();
+            expect(find.text('Add to tag…'), findsNothing);
+            await tester.tapAt(Offset.zero);
+            await tester.pumpAndSettle();
+          }
+          await tester.tap(overflowOf('Otto Other'));
+          await tester.pumpAndSettle();
+          expect(find.text('Add to tag…'), findsOneWidget);
         },
       );
     }

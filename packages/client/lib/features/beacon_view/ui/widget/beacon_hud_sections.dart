@@ -46,7 +46,10 @@ class BeaconHudOutcomeSection extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        TenturaSectionHeader(label: l10n.beaconOutcomeSection),
+        TenturaSectionHeader(
+          label: l10n.beaconOutcomeSection,
+          flushTop: true,
+        ),
         Row(
           children: [
             Icon(icon, size: tt.iconSize, color: foreground),
@@ -140,7 +143,10 @@ class _BeaconHudEssenceSectionState extends State<BeaconHudEssenceSection> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          TenturaSectionHeader(label: l10n.beaconHudEssenceLabel),
+          TenturaSectionHeader(
+            label: l10n.beaconHudEssenceLabel,
+            flushTop: true,
+          ),
           widget.descriptionBody ??
               LayoutBuilder(
                 builder: (context, constraints) {

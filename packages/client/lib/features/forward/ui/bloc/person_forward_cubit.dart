@@ -91,11 +91,16 @@ class PersonForwardCubit extends Cubit<PersonForwardState> {
     try {
       final load = await case_.load(state.personId);
       if (isClosed) return;
-      final selectedId =
-          load.rows.any(
-            (r) => r.beacon.id == state.selectedBeaconId && r.isEligible,
-          )
+      final eligible = [
+        for (final row in load.rows)
+          if (row.isEligible) row.beacon.id,
+      ];
+      final selectedId = eligible.contains(state.selectedBeaconId)
           ? state.selectedBeaconId
+          // The only one there is needs no choice, unless the note is already
+          // written for another.
+          : !state.hasNote
+          ? eligible.singleOrNull
           : null;
       emit(
         state.copyWith(
@@ -258,7 +263,6 @@ class PersonForwardCubit extends Cubit<PersonForwardState> {
             ),
           ),
         );
-        await load();
         if (!isClosed) {
           emit(
             state.copyWith(

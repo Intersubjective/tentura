@@ -9,6 +9,7 @@ import 'package:tentura_server/domain/port/constellation_field_requests_port.dar
 
 import '../database/tentura_db.dart';
 import 'constellation_field_repository.dart';
+import 'field_activity_eligibility_sql.dart';
 
 @LazySingleton(
   as: ConstellationFieldRequestsPort,
@@ -82,5 +83,31 @@ ORDER BY b.user_id, b.id
         )
         .get();
     return rows.map(readConstellationRequestRow).toList(growable: false);
+  }
+
+  /// Those of [beaconIds] whose activity [viewerId] may see on their Field:
+  /// [fieldActivityEligibleSql], and readable by the viewer with no block
+  /// either way (`beacon_readable_ids`). Unknown ids are left out.
+  Future<Set<String>> fetchActivityEligibleIds({
+    required String viewerId,
+    required Set<String> beaconIds,
+  }) async {
+    if (beaconIds.isEmpty) return const {};
+    final rows = await _database
+        .customSelect(
+          '''
+SELECT readable.id
+FROM public.beacon_readable_ids(\$1, ARRAY(
+  SELECT b.id FROM public.beacon b
+  WHERE b.id = ANY(\$2::text[]) AND $fieldActivityEligibleSql
+)) AS readable(id)
+''',
+          variables: [
+            Variable.withString(viewerId),
+            Variable(TypedValue(Type.textArray, beaconIds.toList())),
+          ],
+        )
+        .get();
+    return {for (final row in rows) row.read<String>('id')};
   }
 }

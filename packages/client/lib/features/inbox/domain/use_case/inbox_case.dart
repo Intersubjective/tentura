@@ -12,6 +12,7 @@ import 'package:tentura/features/forward/data/repository/forward_repository.dart
 import 'package:tentura/features/forward/domain/entity/help_offer_event.dart';
 
 import '../../data/repository/inbox_repository.dart';
+import '../entity/forward_removal.dart';
 import '../entity/inbox_item.dart';
 import '../enum.dart';
 
@@ -211,6 +212,24 @@ final class InboxCase {
 
   Future<void> dismiss({required String beaconId, String privateNote = ''}) =>
       _repository.dismiss(beaconId: beaconId, privateNote: privateNote);
+
+  /// Takes a forwarded item out of the viewer's Activity.
+  Future<ForwardRemoval> removeForward({required String beaconId}) =>
+      _repository.removeForward(beaconId: beaconId);
+
+  /// «Not for me» about an item ([beaconId]) or about the removal the viewer
+  /// has just made ([decisionId]); exactly one of them.
+  Future<ForwardRemoval> markNotForMe({String? beaconId, String? decisionId}) =>
+      _repository.markNotForMe(beaconId: beaconId, decisionId: decisionId);
+
+  /// Takes back that one removal, unless something newer has overtaken it.
+  Future<ForwardRemoval> undoForwardRemoval({required String decisionId}) =>
+      _repository.undoForwardRemoval(decisionId: decisionId);
+
+  /// Puts a dismissed Request back among those waiting for the viewer. False
+  /// when a newer decision stands.
+  Future<bool> returnToInbox({required String beaconId}) =>
+      _repository.returnToInbox(beaconId: beaconId);
 
   Future<void> dismissTombstone({
     required String beaconId,

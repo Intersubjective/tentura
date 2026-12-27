@@ -44,6 +44,7 @@ import '../../agent/authorize/oauth_authorize_pg_fixture.dart';
 import '../../agent/mcp/mcp_people_read_pg_fixture.dart' show readToolOutput;
 import '../../agent/mcp/mcp_transport_fixture.dart';
 import '../../agent/token/oauth_token_pg_fixture.dart';
+import '../../support/contact_resolution_fixture.dart';
 import '../../support/disposable_pg_target.dart';
 import '../../support/fake_beacon_access_guard.dart';
 import '../../support/fake_user_block_repository.dart';
@@ -58,6 +59,7 @@ const _authorId = 'Ucr0206author';
 const _senderId = 'Ucr0206sender';
 const _recipientId = 'Ucr0206recip1';
 const _thirdId = 'Ucr0206third1';
+const _otherSenderId = 'Ucr0206other1';
 
 Future<void> main() async {
   final target = DisposablePgTarget.fromNamedEnvironment(
@@ -126,7 +128,7 @@ Future<void> main() async {
           env: env,
           logger: logger,
         );
-        sweep = ContactResolutionSweepCase(
+        sweep = buildContactResolutionSweep(
           unitOfWork: unitOfWork,
           forwardEdgeRepository: forwardEdges,
           trustLedger: TrustLedgerRepository(database),
@@ -235,7 +237,8 @@ WHERE id = '$edgeId'
     );
 
     test(
-      'deadline passes unresolved: sweep records noisy and resolves as ignored',
+      'deadline passes with nothing opened: the sweep records no evidence and '
+      'leaves trust alone',
       () async {
         final edgeId = await createEdge();
         await pastDeadline(edgeId);
@@ -243,14 +246,9 @@ WHERE id = '$edgeId'
         await sweep.runDue();
 
         final contact = await _contact(writer, edgeId);
-        expect(contact.outcome, 3);
+        expect(contact.outcome, outcomeNoEvidence);
         expect(contact.resolvedAt, isNotNull);
-        final evidence = await _evidence(writer, 'contact:$edgeId:noisy');
-        expect(evidence, isNotNull);
-        expect(evidence!.subject, _recipientId);
-        expect(evidence.object, _senderId);
-        expect(evidence.kind, 7);
-        expect(evidence.retracted, isFalse);
+        expect(await _contactEvidenceCount(writer), 0);
       },
       skip: skipReason,
     );
@@ -265,99 +263,130 @@ WHERE id = '$edgeId'
           senderId: _senderId,
         );
         await pastDeadline(cancelled);
+        final cancelledBefore = await _contact(writer, cancelled);
+        final due = await createEdge(recipient: _otherSenderId);
+        await pastDeadline(due);
 
         await sweep.runDue();
 
-        expect((await _contact(writer, future)).resolvedAt, isNull);
-        expect((await _contact(writer, cancelled)).outcome, isNull);
+        expect((await _contact(writer, due)).outcome, outcomeNoEvidence);
+        expect(await _contact(writer, future), (
+          outcome: null,
+          resolvedAt: null,
+        ));
+        expect(await _contact(writer, cancelled), cancelledBefore);
         expect(await _contactEvidenceCount(writer), 0);
       },
       skip: skipReason,
     );
 
     test(
-      'sweep is idempotent: a second run adds no second noisy row',
+      'sweep keeps every outcome that was recorded before it',
       () async {
         final edgeId = await createEdge();
         await pastDeadline(edgeId);
+        for (var outcome = outcomeEngaged; outcome <= 8; outcome++) {
+          await seedContactOutcome(writer, edgeId, outcome);
+          final before = await readContact(writer, edgeId);
 
-        await sweep.runDue();
-        await sweep.runDue();
+          await sweep.runDue();
 
-        expect(await _contactEvidenceCount(writer), 1);
-        expect((await _contact(writer, edgeId)).outcome, 3);
+          expect(await readContact(writer, edgeId), before);
+        }
+        await seedContactOutcome(writer, edgeId, null);
+        await sweep.runDue();
+        expect((await _contact(writer, edgeId)).outcome, outcomeNoEvidence);
       },
       skip: skipReason,
     );
 
     test(
-      'watching is neutral: no evidence after the deadline sweep',
+      'a second sweep changes neither the outcome nor its time',
       () async {
         final edgeId = await createEdge();
-        await InboxRepository(database).setStatus(
-          userId: _recipientId,
-          beaconId: _beaconId,
-          status: 1,
-          rejectionMessage: '',
-        );
         await pastDeadline(edgeId);
 
         await sweep.runDue();
+        final first = await _contact(writer, edgeId);
+        await sweep.runDue();
 
+        expect(first.outcome, outcomeNoEvidence);
+        expect(await _contact(writer, edgeId), first);
         expect(await _contactEvidenceCount(writer), 0);
-        expect((await _contact(writer, edgeId)).outcome, isNot(3));
       },
       skip: skipReason,
     );
 
     test(
-      'late engagement after ignored retracts noisy and records engaged',
+      'watching is neutral until the recipient stops watching',
       () async {
         final edgeId = await createEdge();
+        Future<void> setInbox(int status) =>
+            InboxRepository(database).setStatus(
+              userId: _recipientId,
+              beaconId: _beaconId,
+              status: status,
+              rejectionMessage: '',
+            );
+        await setInbox(1);
         await pastDeadline(edgeId);
+
         await sweep.runDue();
-        expect((await _contact(writer, edgeId)).outcome, 3);
+        expect(await _contact(writer, edgeId), (
+          outcome: null,
+          resolvedAt: null,
+        ));
 
-        await helpOfferCase.offerHelp(
-          beaconId: _beaconId,
-          userId: _recipientId,
-        );
-
-        final noisy = await _evidence(writer, 'contact:$edgeId:noisy');
-        expect(noisy, isNotNull);
-        expect(noisy!.retracted, isTrue);
-        final engaged = await _evidence(writer, 'contact:$edgeId:engaged');
-        expect(engaged, isNotNull);
-        expect(engaged!.retracted, isFalse);
-        expect((await _contact(writer, edgeId)).outcome, 1);
+        await setInbox(0);
+        await sweep.runDue();
+        expect((await _contact(writer, edgeId)).outcome, outcomeNoEvidence);
+        expect(await _contactEvidenceCount(writer), 0);
       },
       skip: skipReason,
     );
 
     test(
-      'late forward after ignored retracts noisy and records engaged',
+      'an edge locked on a second connection is skipped without waiting and '
+      'resolved by the next run after the lock is gone',
       () async {
-        final edgeId = await createEdge();
-        await pastDeadline(edgeId);
+        final held = await createEdge();
+        final free = await createEdge(recipient: _thirdId);
+        await pastDeadline(held);
+        await pastDeadline(free);
+        final before = await readContact(writer, held);
+
+        final holder = await Connection.open(
+          target.databaseEnv.pgEndpoint,
+          settings: target.databaseEnv.pgEndpointSettings,
+        );
+        try {
+          await holder.execute('BEGIN');
+          final locked = await holder.execute(
+            Sql.named(
+              'SELECT id FROM public.beacon_forward_edge '
+              'WHERE id = @id FOR UPDATE',
+            ),
+            parameters: {'id': held},
+          );
+          expect(locked.single.single, held);
+
+          // The lock outlives this call, so a sweep that waits for it fails
+          // here instead of finishing late.
+          await sweep.runDue().timeout(const Duration(seconds: 10));
+
+          expect(await readContact(writer, held), before);
+          expect(before.resolvedAt, isNull);
+          expect((await _contact(writer, free)).outcome, outcomeNoEvidence);
+          await holder.execute('ROLLBACK');
+        } finally {
+          await holder.close();
+        }
+
         await sweep.runDue();
-
-        await forwardCase.forward(
-          senderId: _recipientId,
-          beaconId: _beaconId,
-          recipientIds: [_thirdId],
-        );
-
-        expect(
-          (await _evidence(writer, 'contact:$edgeId:noisy'))!.retracted,
-          isTrue,
-        );
-        expect(
-          (await _evidence(writer, 'contact:$edgeId:engaged'))!.retracted,
-          isFalse,
-        );
-        expect((await _contact(writer, edgeId)).outcome, 1);
+        expect((await _contact(writer, held)).outcome, outcomeNoEvidence);
       },
       skip: skipReason,
+      tags: ['multi-connection'],
     );
 
     group('a late answer by engaging', () {
@@ -414,6 +443,738 @@ WHERE id = '$edgeId'
         }, skip: skipReason);
       }
     });
+
+    group('an ignored contact from before the finer outcomes', () {
+      for (final (route, engage) in [
+        (
+          'offering help',
+          () => helpOfferCase.offerHelp(
+            beaconId: _beaconId,
+            userId: _recipientId,
+          ),
+        ),
+        (
+          'forwarding on',
+          () => forwardCase.forward(
+            senderId: _recipientId,
+            beaconId: _beaconId,
+            recipientIds: [_thirdId],
+          ),
+        ),
+      ]) {
+        test('$route retracts its noisy row and records engaged', () async {
+          final edgeId = await createEdge();
+          await pastDeadline(edgeId);
+          await seedContactOutcome(writer, edgeId, outcomeIgnored);
+          await writer.execute(
+            Sql.named('''
+INSERT INTO public.trust_evidence
+  (id, subject_user_id, object_user_id, kind, count, source_key, beacon_id)
+VALUES ('historicalnoisy', @recipient, @sender, 7, 1, @key, @beacon)
+'''),
+            parameters: {
+              'recipient': _recipientId,
+              'sender': _senderId,
+              'key': 'contact:$edgeId:noisy',
+              'beacon': _beaconId,
+            },
+          );
+
+          await sweep.runDue();
+          expect((await _contact(writer, edgeId)).outcome, outcomeIgnored);
+          expect(
+            (await _evidence(writer, 'contact:$edgeId:noisy'))!.retracted,
+            isFalse,
+          );
+
+          await engage();
+
+          expect((await _contact(writer, edgeId)).outcome, outcomeEngaged);
+          expect(
+            (await _evidence(writer, 'contact:$edgeId:noisy'))!.retracted,
+            isTrue,
+          );
+          expect(await _liveContactEvidence(writer), [
+            ('contact:$edgeId:engaged', _recipientId, _senderId, 6),
+          ]);
+        }, skip: skipReason);
+      }
+    });
+
+    group('classification as of the deadline', () {
+      // The sweep below always runs ten days after the deadline.
+      final deadline = DateTime.now().toUtc().subtract(
+        const Duration(days: 10),
+      );
+      final arrival = deadline.subtract(const Duration(days: 8));
+      const hour = Duration(hours: 1);
+      final inTime = arrival.add(const Duration(days: 2));
+      const otherItem = 'Bcr0206other1';
+      const secondItem = 'Bcr0206other2';
+
+      Future<void> item(
+        String id, {
+        int kind = _request,
+        String author = _thirdId,
+      }) => writer.execute(
+        Sql.named('''
+INSERT INTO public.beacon
+  (id, user_id, title, description, status, kind, is_discoverable,
+   published_at)
+VALUES (@id, @author, @title, '', 0, @kind, false, @at::timestamptz)
+'''),
+        parameters: {
+          'id': id,
+          'author': author,
+          'title': kind == _postKind ? '' : 'Another item',
+          'kind': kind,
+          'at': arrival.subtract(const Duration(days: 30)).toIso8601String(),
+        },
+      );
+
+      Future<String> forwarded(
+        String beacon, {
+        required DateTime at,
+        String sender = _otherSenderId,
+        String recipient = _recipientId,
+        DateTime? due,
+        DateTime? cancelledAt,
+        bool invitation = false,
+        bool exempt = false,
+      }) async {
+        final id =
+            (await writer.execute(
+                  Sql.named('''
+INSERT INTO public.beacon_forward_edge
+  (beacon_id, sender_id, recipient_id, created_at, cancelled_at,
+   contact_resolved_at, contact_sweep_exempt)
+VALUES (@beacon, @sender, @recipient, @at::timestamptz,
+        @cancelled::timestamptz, @cancelled::timestamptz, @exempt)
+RETURNING id
+'''),
+                  parameters: {
+                    'beacon': beacon,
+                    'sender': sender,
+                    'recipient': recipient,
+                    'at': at.toIso8601String(),
+                    'cancelled': cancelledAt?.toIso8601String(),
+                    'exempt': exempt,
+                  },
+                )).single.single!
+                as String;
+        if (due != null) {
+          await writer.execute(
+            Sql.named(
+              'UPDATE public.beacon_forward_edge '
+              'SET contact_deadline_at = @due::timestamptz WHERE id = @id',
+            ),
+            parameters: {'id': id, 'due': due.toIso8601String()},
+          );
+        }
+        if (invitation) {
+          await writer.execute(
+            Sql.named(
+              'INSERT INTO public.author_invite_edge (forward_edge_id) '
+              'VALUES (@id)',
+            ),
+            parameters: {'id': id},
+          );
+        }
+        return id;
+      }
+
+      Future<void> opened(
+        String beacon, {
+        required DateTime? at,
+        String by = _recipientId,
+      }) => seedOpening(writer, userId: by, beaconId: beacon, at: at);
+
+      /// A valid comparison: another item, forwarded by somebody else before
+      /// the recipient opened it inside the window.
+      Future<void> passOver({int kind = _request}) async {
+        await item(otherItem, kind: kind);
+        await forwarded(otherItem, at: arrival.subtract(hour));
+        await opened(otherItem, at: inTime);
+      }
+
+      /// Another item opened at [openedAt], with the given forwards first.
+      Future<void> other(
+        List<Future<Object?> Function()> forwards, {
+        DateTime? openedAt,
+      }) async {
+        await item(otherItem);
+        for (final forward in forwards) {
+          await forward();
+        }
+        await opened(otherItem, at: openedAt ?? inTime);
+      }
+
+      /// The evaluated item. Its kind is fixed when it is created.
+      Future<void> makeItem(int kind) async {
+        await writer.execute(
+          "DELETE FROM public.beacon WHERE id = '$_beaconId'",
+        );
+        await item(_beaconId, kind: kind, author: _authorId);
+      }
+
+      Future<String> evaluated({String sender = _senderId, DateTime? at}) =>
+          forwarded(
+            _beaconId,
+            sender: sender,
+            at: at ?? arrival,
+            due: deadline,
+          );
+
+      const openedItem = {
+        _request: outcomeOpenedSilent,
+        _postKind: outcomeNoEvidence,
+      };
+      const passed = {
+        _request: outcomePassedOver,
+        _postKind: outcomePassedOver,
+      };
+      const nothing = {
+        _request: outcomeNoEvidence,
+        _postKind: outcomeNoEvidence,
+      };
+
+      final cases = <(String, Map<int, int>, Future<void> Function())>[
+        // This item.
+        for (final (moment, at) in [
+          ('between arrival and deadline', inTime),
+          ('exactly at the deadline', deadline),
+          ('before this forward arrived', arrival.subtract(hour)),
+          ('at an unrecorded time', null),
+        ]) ...[
+          (
+            'this item opened $moment',
+            openedItem,
+            () => opened(_beaconId, at: at),
+          ),
+          (
+            'this item opened $moment, and another one passed it over',
+            openedItem,
+            () async {
+              await opened(_beaconId, at: at);
+              await passOver();
+            },
+          ),
+        ],
+        (
+          'this item opened only after the deadline',
+          nothing,
+          () => opened(_beaconId, at: deadline.add(hour)),
+        ),
+        (
+          'this item opened only after the deadline, another one in time',
+          passed,
+          () async {
+            await opened(_beaconId, at: deadline.add(hour));
+            await passOver();
+          },
+        ),
+        (
+          'this item opened only by somebody else',
+          nothing,
+          () => opened(_beaconId, at: inTime, by: _thirdId),
+        ),
+        ('nothing opened', nothing, () async {}),
+
+        // Another item that counts.
+        ('another Request opened instead', passed, passOver),
+        (
+          'another Post opened instead',
+          passed,
+          () => passOver(kind: _postKind),
+        ),
+        (
+          'another item opened exactly at the deadline',
+          passed,
+          () => other([
+            () => forwarded(otherItem, at: arrival),
+          ], openedAt: deadline),
+        ),
+        (
+          'another item opened at the moment it was forwarded',
+          passed,
+          () => other([() => forwarded(otherItem, at: inTime)]),
+        ),
+        (
+          'another item that arrived in the window and was opened after it',
+          passed,
+          () => other([
+            () => forwarded(otherItem, at: inTime.subtract(hour)),
+          ]),
+        ),
+        (
+          'another item whose own contact was answered',
+          passed,
+          () => other([
+            () async => seedContactOutcome(
+              writer,
+              await forwarded(otherItem, at: arrival),
+              outcomeEngaged,
+            ),
+          ]),
+        ),
+        (
+          'one other item opened too early and a second one in time',
+          passed,
+          () async {
+            await other([
+              () => forwarded(otherItem, at: arrival.subtract(hour * 2)),
+            ], openedAt: arrival.subtract(hour));
+            await item(secondItem);
+            await forwarded(secondItem, at: arrival);
+            await opened(secondItem, at: inTime);
+          },
+        ),
+
+        // Another item opened at the wrong time.
+        (
+          'another item opened before this forward arrived',
+          nothing,
+          () => other([
+            () => forwarded(otherItem, at: arrival.subtract(hour * 2)),
+          ], openedAt: arrival.subtract(hour)),
+        ),
+        (
+          'another item opened exactly when this forward arrived',
+          nothing,
+          () => other([
+            () => forwarded(otherItem, at: arrival.subtract(hour)),
+          ], openedAt: arrival),
+        ),
+        (
+          'another item opened after the deadline',
+          nothing,
+          () => other([
+            () => forwarded(otherItem, at: arrival),
+          ], openedAt: deadline.add(hour)),
+        ),
+        (
+          'another item opened at an unrecorded time',
+          nothing,
+          () async {
+            await item(otherItem);
+            await forwarded(otherItem, at: arrival);
+            await opened(otherItem, at: null);
+          },
+        ),
+        (
+          'another item opened only by somebody else',
+          nothing,
+          () async {
+            await item(otherItem, author: _authorId);
+            await forwarded(otherItem, at: arrival);
+            await opened(otherItem, at: inTime, by: _thirdId);
+          },
+        ),
+
+        // Another item without an eligible forward.
+        (
+          'another item forwarded only after it was opened',
+          nothing,
+          () => other([
+            () => forwarded(otherItem, at: inTime.add(hour)),
+          ]),
+        ),
+        (
+          'another item never forwarded to the recipient',
+          nothing,
+          () => other([
+            () => forwarded(
+              otherItem,
+              at: arrival,
+              recipient: _authorId,
+            ),
+          ]),
+        ),
+        for (final (label, kind) in [
+          ('Request', _request),
+          ('Post', _postKind),
+        ])
+          (
+            "the recipient's own $label opened, though somebody sent it "
+                'back to them',
+            nothing,
+            () async {
+              await item(otherItem, kind: kind, author: _recipientId);
+              await forwarded(otherItem, at: arrival);
+              await opened(otherItem, at: inTime);
+            },
+          ),
+        for (final (label, exempt) in [('warm', true), ('cold', false)])
+          (
+            'another item that came only as a $label author invitation',
+            nothing,
+            () => other([
+              () => forwarded(
+                otherItem,
+                sender: _thirdId,
+                at: arrival,
+                invitation: true,
+                exempt: exempt,
+              ),
+            ]),
+          ),
+        (
+          'another item that came as an invitation and as a forward',
+          passed,
+          () => other([
+            () => forwarded(
+              otherItem,
+              sender: _thirdId,
+              at: arrival,
+              invitation: true,
+            ),
+            () => forwarded(otherItem, at: arrival),
+          ]),
+        ),
+
+        // The evaluated sender forwarded the other item too.
+        (
+          'another item forwarded only by the same sender',
+          nothing,
+          () => other([
+            () => forwarded(otherItem, sender: _senderId, at: arrival),
+          ]),
+        ),
+        for (final (moment, at, cancelledAt) in [
+          ('before it was opened', inTime.subtract(hour), null),
+          ('after it was opened', inTime.add(hour), null),
+          (
+            'and cancelled before it was opened',
+            arrival,
+            inTime.subtract(hour),
+          ),
+        ])
+          (
+            'another item the same sender forwarded too, $moment',
+            nothing,
+            () => other([
+              () => forwarded(otherItem, at: arrival),
+              () => forwarded(
+                otherItem,
+                sender: _senderId,
+                at: at,
+                cancelledAt: cancelledAt,
+              ),
+            ]),
+          ),
+        (
+          'another item the same sender forwarded too, after the deadline',
+          passed,
+          () => other([
+            () => forwarded(otherItem, at: arrival),
+            () => forwarded(
+              otherItem,
+              sender: _senderId,
+              at: deadline.add(hour),
+            ),
+          ]),
+        ),
+        (
+          'another item the same sender forwarded to somebody else',
+          passed,
+          () => other([
+            () => forwarded(otherItem, at: arrival),
+            () => forwarded(
+              otherItem,
+              sender: _senderId,
+              recipient: _authorId,
+              at: arrival,
+            ),
+          ]),
+        ),
+
+        // Forwards that were cancelled.
+        for (final (moment, cancelledAt, expected) in [
+          ('after it was opened', inTime.add(hour), passed),
+          ('after the deadline', deadline.add(hour), passed),
+          ('before it was opened', inTime.subtract(hour), nothing),
+          (
+            'at the very moment it was opened (counts as before)',
+            inTime,
+            nothing,
+          ),
+        ])
+          (
+            'another item whose forward was cancelled $moment',
+            expected,
+            () => other([
+              () => forwarded(
+                otherItem,
+                at: arrival,
+                cancelledAt: cancelledAt,
+              ),
+            ]),
+          ),
+        (
+          'another item with one cancelled and one active sender',
+          passed,
+          () => other([
+            () => forwarded(
+              otherItem,
+              at: arrival,
+              cancelledAt: inTime.subtract(hour),
+            ),
+            () => forwarded(otherItem, sender: _thirdId, at: arrival),
+          ]),
+        ),
+        (
+          'another item whose senders all cancelled before it was opened '
+              'or forwarded after',
+          nothing,
+          () => other([
+            () => forwarded(
+              otherItem,
+              at: arrival,
+              cancelledAt: inTime.subtract(hour),
+            ),
+            () => forwarded(
+              otherItem,
+              sender: _thirdId,
+              at: inTime.add(hour),
+            ),
+          ]),
+        ),
+        (
+          'another item cancelled and forwarded again before it was opened',
+          passed,
+          () => other([
+            () => forwarded(
+              otherItem,
+              at: arrival,
+              cancelledAt: inTime.subtract(hour * 2),
+            ),
+            () => forwarded(otherItem, at: inTime.subtract(hour)),
+          ]),
+        ),
+      ];
+
+      for (final (kind, kindLabel) in [
+        (_request, 'Request'),
+        (_postKind, 'Post'),
+      ]) {
+        group('of a $kindLabel', () {
+          for (final (description, expected, arrange) in cases) {
+            test('$description: outcome ${expected[kind]}', () async {
+              await makeItem(kind);
+              final edgeId = await evaluated();
+              await arrange();
+
+              await sweep.runDue();
+
+              final contact = await _contact(writer, edgeId);
+              expect(contact.outcome, expected[kind]);
+              expect(contact.resolvedAt, isNotNull);
+              expect(await _noisyEvidenceCount(writer), 0);
+            }, skip: skipReason);
+          }
+
+          test('judges each sender of the same item on their own', () async {
+            await makeItem(kind);
+            final fromA = await evaluated();
+            final fromB = await evaluated(sender: _otherSenderId);
+            final late = await evaluated(
+              sender: _thirdId,
+              at: inTime.add(hour),
+            );
+            // B also forwarded the item that was opened instead, so it passes
+            // over A's forward but not B's. The third sender's forward arrived
+            // after that opening, so it was not passed over either.
+            await passOver();
+
+            await sweep.runDue();
+
+            expect(
+              (await _contact(writer, fromA)).outcome,
+              outcomePassedOver,
+            );
+            expect(
+              (await _contact(writer, fromB)).outcome,
+              outcomeNoEvidence,
+            );
+            expect(
+              (await _contact(writer, late)).outcome,
+              outcomeNoEvidence,
+            );
+          }, skip: skipReason);
+        });
+      }
+
+      test('one opening is in time for a later deadline and late for an '
+          'earlier one', () async {
+        final early = await evaluated();
+        final later = await forwarded(
+          _beaconId,
+          at: arrival,
+          due: deadline.add(hour * 2),
+        );
+        await opened(_beaconId, at: deadline.add(hour));
+
+        await sweep.runDue();
+
+        expect((await _contact(writer, early)).outcome, outcomeNoEvidence);
+        expect((await _contact(writer, later)).outcome, outcomeOpenedSilent);
+      }, skip: skipReason);
+
+      for (final (kind, kindLabel) in [
+        (_request, 'Request'),
+        (_postKind, 'Post'),
+      ]) {
+        test('author invitations to a $kindLabel stay unresolved, whatever was '
+            'opened', () async {
+          await makeItem(kind);
+          final cold = await forwarded(
+            _beaconId,
+            sender: _authorId,
+            at: arrival,
+            due: deadline,
+            invitation: true,
+          );
+          final warm = await forwarded(
+            _beaconId,
+            sender: _authorId,
+            recipient: _thirdId,
+            at: arrival,
+            due: deadline,
+            invitation: true,
+            exempt: true,
+          );
+          final ordinary = await evaluated();
+          await opened(_beaconId, at: inTime);
+
+          await sweep.runDue();
+
+          expect((await _contact(writer, ordinary)).outcome, openedItem[kind]);
+          for (final edgeId in [cold, warm]) {
+            expect(await _contact(writer, edgeId), (
+              outcome: null,
+              resolvedAt: null,
+            ));
+          }
+        }, skip: skipReason);
+      }
+
+      group('has no effect on trust:', () {
+        /// One edge per outcome; returns them with the outcome expected.
+        Future<Map<String, int>> oneOfEach([int kind = _request]) async {
+          await makeItem(kind);
+          final silent = await evaluated();
+          await opened(_beaconId, at: inTime);
+          await item(secondItem, kind: kind);
+          final skipped = await forwarded(
+            secondItem,
+            sender: _senderId,
+            at: arrival,
+            due: deadline,
+          );
+          await passOver();
+          final unknown = await forwarded(
+            _beaconId,
+            sender: _senderId,
+            recipient: _thirdId,
+            at: arrival,
+            due: deadline,
+          );
+          return {
+            silent: openedItem[kind]!,
+            skipped: outcomePassedOver,
+            unknown: outcomeNoEvidence,
+          };
+        }
+
+        for (final (kind, kindLabel) in [
+          (_request, 'Request'),
+          (_postKind, 'Post'),
+        ]) {
+          test(
+            'a sweep over opened, passed over and unopened ${kindLabel}s '
+            'writes no evidence, projects no pair and never passes through ignored',
+            () async {
+              final edges = await oneOfEach(kind);
+              final capabilities = await _capabilityEvidence(writer);
+              await installContactOutcomeAudit(writer);
+              await clearContactOutcomeAudit(writer);
+              await logTrustProjections(writer);
+              addTearDown(() => stopLoggingTrustProjections(writer));
+
+              await sweep.runDue();
+
+              for (final MapEntry(key: edgeId, value: outcome)
+                  in edges.entries) {
+                expect((await _contact(writer, edgeId)).outcome, outcome);
+                expect(
+                  await auditedOutcomes(writer, edgeId),
+                  isNot(contains(outcomeIgnored)),
+                );
+              }
+              expect(await _contactEvidenceCount(writer), 0);
+              expect(await loggedTrustProjections(writer), isEmpty);
+              expect(await _capabilityEvidence(writer), capabilities);
+            },
+            skip: skipReason,
+          );
+        }
+
+        for (final (route, engage) in [
+          (
+            'a help offer',
+            (String beacon, String user) =>
+                helpOfferCase.offerHelp(beaconId: beacon, userId: user),
+          ),
+          (
+            'an onward forward',
+            (String beacon, String user) => forwardCase.forward(
+              senderId: user,
+              beaconId: beacon,
+              recipientIds: [_otherSenderId],
+            ),
+          ),
+        ]) {
+          test(
+            '$route after the sweep turns 6, 7 and 8 on a Request into engaged',
+            () async {
+              final edges = await oneOfEach();
+              await sweep.runDue();
+              for (final MapEntry(key: edgeId, value: outcome)
+                  in edges.entries) {
+                expect((await _contact(writer, edgeId)).outcome, outcome);
+                final edge = (await writer.execute(
+                  Sql.named(
+                    'SELECT beacon_id, recipient_id '
+                    'FROM public.beacon_forward_edge WHERE id = @id',
+                  ),
+                  parameters: {'id': edgeId},
+                )).single;
+                final user = edge[1]! as String;
+
+                await engage(edge[0]! as String, user);
+
+                expect(
+                  (await _contact(writer, edgeId)).outcome,
+                  outcomeEngaged,
+                );
+                final engaged = await _evidence(
+                  writer,
+                  'contact:$edgeId:engaged',
+                );
+                expect(engaged, (
+                  subject: user,
+                  object: _senderId,
+                  kind: 6,
+                  retracted: false,
+                ));
+              }
+              expect(await _noisyEvidenceCount(writer), 0);
+            },
+            skip: skipReason,
+          );
+        }
+      });
+    });
   });
 
   final discoverabilityTarget = DisposablePgTarget.fromNamedEnvironment(
@@ -426,6 +1187,10 @@ WHERE id = '$edgeId'
   );
 }
 
+/// Request or Post, as `beacon.kind` stores them.
+const _request = 0;
+const _postKind = 1;
+
 Future<void> _resetFixture(Connection writer) async {
   await writer.execute('''
 TRUNCATE TABLE
@@ -436,7 +1201,13 @@ TRUNCATE TABLE
   public."user"
 CASCADE
 ''');
-  for (final id in [_authorId, _senderId, _recipientId, _thirdId]) {
+  for (final id in [
+    _authorId,
+    _senderId,
+    _recipientId,
+    _thirdId,
+    _otherSenderId,
+  ]) {
     await writer.execute('''
 INSERT INTO public."user" (id, display_name, public_key)
 VALUES ('$id', '$id', 'key-$id')
@@ -482,6 +1253,19 @@ Future<int> _contactEvidenceCount(Connection writer) async {
   );
   return rows.single.single! as int;
 }
+
+/// Rows of the capability event log and of the evidence built from it.
+Future<List<Object?>> _capabilityEvidence(Connection writer) async =>
+    (await writer.execute(
+      'SELECT (SELECT count(*) FROM public.person_capability_event), '
+      '(SELECT count(*) FROM public.capability_evidence_edge)',
+    )).single.toList();
+
+Future<int> _noisyEvidenceCount(Connection writer) async =>
+    (await writer.execute(
+          'SELECT count(*)::int FROM public.trust_evidence WHERE kind = 7',
+        )).single.single!
+        as int;
 
 Future<({String subject, String object, int kind, bool retracted})?> _evidence(
   Connection writer,

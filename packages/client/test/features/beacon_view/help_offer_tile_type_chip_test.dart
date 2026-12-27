@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/domain/entity/beacon_participant.dart';
 import 'package:tentura/domain/entity/coordination_response_type.dart';
 import 'package:tentura/domain/entity/help_offer_admission_action.dart';
 import 'package:tentura/domain/entity/beacon_room_consts.dart';
@@ -12,10 +13,13 @@ import 'package:tentura/domain/port/platform_repository_port.dart';
 import 'package:tentura/features/beacon/ui/widget/coordination_ui.dart';
 import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_state.dart';
 import 'package:tentura/features/beacon_view/ui/widget/help_offer_tile.dart';
+import 'package:tentura/features/people_tags/ui/widget/person_menu.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/show_more_text.dart';
+
+import 'people_section_finders.dart';
 
 class _FakePlatformRepository implements PlatformRepositoryPort {
   Uri? launchedUserLink;
@@ -401,8 +405,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Role'), findsOneWidget);
-    expect(find.text('driver'), findsOneWidget);
+    expect(find.text('Role: driver'), findsOneWidget);
+    expect(find.text('Edit role'), findsNothing);
+    await openPersonCardMenu(tester);
     await tester.tap(find.text('Edit role'));
     await tester.pumpAndSettle();
     expect(edited, isTrue);
@@ -429,8 +434,59 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('No role yet'), findsOneWidget);
-    expect(find.text('Edit role'), findsOneWidget);
+    expect(find.textContaining('Role'), findsNothing);
+    expect(find.text('No role yet'), findsNothing);
+    await openPersonCardMenu(tester);
+    expect(find.text('Set a role'), findsOneWidget);
+  });
+
+  testWidgets("an admitted helper's card says one status; the details and "
+      'actions stand in its menu', (tester) async {
+    final l10n = lookupL10n(const Locale('en'));
+    await tester.pumpWidget(
+      _wrap(
+        HelpOfferTile(
+          helpOffer: _helpOffer(
+            userId: 'c1',
+            roleLabel: '',
+            roomAccess: RoomAccessBits.admitted,
+            admissionAction: HelpOfferAdmissionAction.accept,
+          ),
+          participant: BeaconParticipant(
+            id: 'p1',
+            beaconId: 'B1',
+            userId: 'c1',
+            role: BeaconParticipantRoleBits.helper,
+            status: BeaconParticipantStatusBits.committed,
+            roomAccess: RoomAccessBits.admitted,
+            createdAt: DateTime.utc(2025),
+            updatedAt: DateTime.utc(2025),
+          ),
+          beaconId: 'B1',
+          beaconAuthor: const Profile(id: 'auth', displayName: 'Author'),
+          beaconAuthorId: 'auth',
+          isAuthorView: true,
+          onEditRole: () {},
+          onReleaseCommitment: () {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text(l10n.beaconPeopleStatusHelping), findsOneWidget);
+    final details = [
+      l10n.helpOfferAdmittedLabel,
+      l10n.helpOffererForwardPathTooltip,
+      l10n.helpOfferRoleLabelSetAction,
+      l10n.helpOfferReleaseCommitment,
+    ];
+    for (final entry in details) {
+      expect(find.text(entry), findsNothing, reason: entry);
+    }
+    await openPersonCardMenu(tester);
+    for (final entry in details) {
+      expect(find.text(entry), findsOneWidget, reason: entry);
+    }
   });
 
   testWidgets('role editor hidden for observer without onEditRole', (
@@ -448,9 +504,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Role'), findsOneWidget);
-    expect(find.text('nav'), findsOneWidget);
+    expect(find.text('Role: nav'), findsOneWidget);
+    await openPersonCardMenu(tester);
     expect(find.text('Edit role'), findsNothing);
+    expect(find.text('Set a role'), findsNothing);
   });
 
   testWidgets('withdrawn offer shows role read-only', (tester) async {
@@ -471,7 +528,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('was driver'), findsOneWidget);
+    expect(find.text('Role: was driver'), findsOneWidget);
+    expect(find.byType(PersonMenuButton), findsNothing);
     expect(find.text('Edit role'), findsNothing);
   });
 
@@ -557,6 +615,7 @@ void main() {
 
     expect(find.text(l10n.helpOfferBackupHintAdmitted), findsOneWidget);
     expect(find.text(l10n.helpOfferBackupHint), findsNothing);
+    await openPersonCardMenu(tester);
     expect(find.text(l10n.helpOfferCanReadChat), findsOneWidget);
   });
 

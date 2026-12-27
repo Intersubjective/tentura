@@ -17,6 +17,7 @@ import 'package:tentura_server/domain/port/user_profile_batch_lookup_port.dart';
 import '../database/tentura_db.dart' hide ConstellationAnchor;
 import 'constellation_anchor_projection_reader.dart';
 import 'constellation_field_repository.dart';
+import 'field_activity_eligibility_sql.dart';
 import 'phantom_tie_repository.dart';
 import 'room_unread_sql.dart';
 import 'shared_phantom_sql.dart';
@@ -26,8 +27,8 @@ final class ConstellationFieldSnapshotReader {
   ConstellationFieldSnapshotReader(
     this._database,
     this._profiles, {
-    Future<void> Function(TenturaDb db)? snapshotOpenProbe,
-  }) : _snapshotOpenProbe = snapshotOpenProbe;
+    this._snapshotOpenProbe,
+  });
 
   final TenturaDb _database;
   final UserProfileBatchLookup _profiles;
@@ -713,29 +714,12 @@ LEFT JOIN public.beacon_room_message root ON root.id = b.post_root_message_id
 $constellationCoverThumbJoin
 WHERE b.kind = 1
   AND public.field_item_visible(\$1, b.kind, b.id)
-  AND b.status IN (0, 6)
   AND CASE
     WHEN b.id = ANY(\$3::text[]) THEN true
     WHEN b.id = ANY(\$4::text[]) THEN false
     ELSE ${constellationBeaconContentReadableSql(viewerParam: r'$1', beaconAlias: 'b')}
   END
-  -- The viewer's own Posts, as an array: it is compared before the checks
-  -- above run, whatever the plan.
-  AND b.id = ANY(ARRAY(
-    SELECT own.id FROM public.beacon own
-    WHERE own.user_id = \$1 AND own.kind = 1
-    UNION
-    SELECT bp.beacon_id FROM public.beacon_participant bp
-    WHERE bp.user_id = \$1 AND bp.role = 6 AND bp.room_access = 3
-  ))
-  AND (
-    (b.status = 0 AND b.expires_at > now())
-    OR b.id = ANY(\$3::text[])
-    OR EXISTS (
-      SELECT 1 FROM public.beacon_pinned pin
-      WHERE pin.beacon_id = b.id AND pin.user_id = \$1
-    )
-  )
+  AND $fieldPostOnMapSql
 ORDER BY last_activity_at DESC, b.id
 ''',
           variables: [

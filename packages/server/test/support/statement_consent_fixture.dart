@@ -153,11 +153,13 @@ final class StatementConsentFixture extends StatementVisibilityFixture {
 
   /// Call from `setUpAll`. With [scores], only MeritRank can make two people
   /// visible to each other; otherwise there is no MeritRank at all. Whatever
-  /// [register] puts into getIt replaces the production registration.
+  /// [register] puts into getIt replaces the production registration. Without
+  /// a [semanticSearchTimeout], search waits for the encoder as in production.
   static Future<StatementConsentFixture> provision({
     bool scores = false,
     bool realtime = false,
     void Function()? register,
+    Duration? semanticSearchTimeout,
     ({String version, Future<void> Function(Connection) seed})? upgrade,
   }) async {
     final suffix = scores ? '_mr' : '';
@@ -165,6 +167,7 @@ final class StatementConsentFixture extends StatementVisibilityFixture {
       envVarName: 'TENTURA_STATEMENT_CONSENT${suffix.toUpperCase()}_TEST_DB',
       defaultNamePrefix: 'tentura_test_statement_consent$suffix',
       useDevBindings: true,
+      semanticSearchTimeout: semanticSearchTimeout,
     );
     final session = await setUpDisposablePgWriter(
       target: target,

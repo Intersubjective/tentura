@@ -4,8 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'package:tentura/app/router/root_router.dart';
+import 'package:tentura/design_system/components/tentura_modal_keyboard.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon.dart';
+import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/features/profile/ui/widget/profile_unavailable.dart';
 import 'package:tentura/features/profile_view/ui/widget/mutual_friends_button.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
@@ -14,8 +17,9 @@ import 'package:tentura/ui/util/availability_line.dart';
 import 'package:tentura/ui/util/snack_bar_clearance.dart';
 import 'package:tentura/ui/widget/beacon_card_primitives.dart';
 import 'package:tentura/ui/widget/beacon_identity_tile.dart';
-import 'package:tentura/ui/widget/focus_flash_highlight.dart';
 import 'package:tentura/ui/widget/help_tag_visibility_notice.dart';
+import 'package:tentura/ui/widget/linear_pi_active.dart';
+import 'package:tentura/ui/widget/self_user_highlight.dart';
 
 import '../../domain/entity/person_forward_row.dart';
 import '../bloc/person_forward_cubit.dart';
@@ -41,30 +45,99 @@ class PersonForwardScreen extends StatelessWidget implements AutoRouteWrapper {
   }
 }
 
+/// A dialog over the page it was opened from; over the whole screen on a phone.
 class PersonForwardPage extends StatelessWidget {
   const PersonForwardPage({super.key});
+
+  static const _maxWidth = 480.0;
+  static const _maxHeightFraction = 0.8;
+
+  @override
+  Widget build(BuildContext context) {
+    final fullScreen = context.windowClass == WindowClass.compact;
+    final body = _PersonForwardBody(
+      // Turning the phone rebuilds the dialog around it.
+      key: GlobalObjectKey(context.read<PersonForwardCubit>()),
+      fullScreen: fullScreen,
+    );
+    if (fullScreen) {
+      return Dialog.fullscreen(child: SafeArea(child: body));
+    }
+    return Dialog(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: _maxWidth,
+          maxHeight: MediaQuery.sizeOf(context).height * _maxHeightFraction,
+        ),
+        child: TenturaAnimatedHeight(child: body),
+      ),
+    );
+  }
+}
+
+class _PersonForwardBody extends StatelessWidget {
+  const _PersonForwardBody({required this.fullScreen, super.key});
+
+  final bool fullScreen;
+
+  /// The other pages above the dialog, a confirmation say, close with it.
+  static void _closeSent(BuildContext context) {
+    final dialog = ModalRoute.of(context);
+    Navigator.of(context)
+      ..popUntil((route) => route == dialog)
+      ..pop();
+  }
 
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
-    final tt = context.tt;
-    return BlocBuilder<PersonForwardCubit, PersonForwardState>(
+    return BlocConsumer<PersonForwardCubit, PersonForwardState>(
+      listenWhen: (previous, current) =>
+          current.lastDeliveredBeaconId != null &&
+          current.lastDeliveredBeaconId != previous.lastDeliveredBeaconId,
+      listener: (context, _) => _closeSent(context),
       builder: (context, state) {
         final person = state.person;
-        final title = person == null
-            ? l10n.labelForward
-            : l10n.beaconForwardToPersonTitle(person.shownName);
-        return Scaffold(
-          backgroundColor: tt.bg,
-          appBar: TenturaTopBar.of(
-            context,
-            leading: const AutoLeadingButton(),
-            title: Text(title),
-            progress: TenturaTopBar.loadingBar(context, state.isLoading),
-          ),
-          body: SafeArea(
-            child: TenturaContentColumn(
-              child: personForwardBodyForTest(state: state),
+        return TenturaModalKeyboard(
+          focusOnOpen: true,
+          child: TenturaSheetDismissGuard(
+            isDirty: state.hasNote,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TenturaSheetHeader(
+                  title: person == null
+                      ? l10n.labelForward
+                      : l10n.beaconForwardToPersonTitle(person.shownName),
+                ),
+                if (person != null)
+                  LinearPiActive.builder(context, state.isLoading),
+                Flexible(
+                  fit: fullScreen ? FlexFit.tight : FlexFit.loose,
+                  child: switch (state) {
+                    PersonForwardState(person: final person?) =>
+                      _PersonForwardForm(
+                        person: person,
+                        state: state,
+                        fullScreen: fullScreen,
+                      ),
+                    PersonForwardState(loadError: final error?) =>
+                      buildProfileUnavailable(
+                        context,
+                        error: error,
+                        onRetry: context.read<PersonForwardCubit>().load,
+                      ),
+                    _ => Padding(
+                      padding: EdgeInsets.all(context.tt.sectionGap),
+                      child: const Center(
+                        heightFactor: 1,
+                        child: TenturaCircularProgress(adaptive: true),
+                      ),
+                    ),
+                  },
+                ),
+              ],
             ),
           ),
         );
@@ -73,135 +146,185 @@ class PersonForwardPage extends StatelessWidget {
   }
 }
 
-@visibleForTesting
-Widget personForwardBodyForTest({required PersonForwardState state}) =>
-    _PersonForwardBody(state: state);
+/// What to forward, from the top: a new Request or Post, warnings about the
+/// person, the Requests, and the note with Send.
+class _PersonForwardForm extends StatelessWidget {
+  const _PersonForwardForm({
+    required this.person,
+    required this.state,
+    required this.fullScreen,
+  });
 
-class _PersonForwardBody extends StatelessWidget {
-  const _PersonForwardBody({required this.state});
+  /// Below this window height the note scrolls with the Requests. The window,
+  /// not what the keyboard leaves of it: the field must not move while typed in.
+  static const _pinnedNoteMinHeight = 600.0;
 
+  /// Below this height what stands above the Requests scrolls with them.
+  static const _pinnedTopMinHeight = 440.0;
+
+  final Profile person;
   final PersonForwardState state;
+  final bool fullScreen;
 
   @override
   Widget build(BuildContext context) {
-    final tt = context.tt;
-    if (state.person == null && state.isLoading) {
-      return const Center(child: TenturaCircularProgress(adaptive: true));
-    }
-    if (state case PersonForwardState(person: null, loadError: final error?)) {
-      return buildProfileUnavailable(
-        context,
-        error: error,
-        onRetry: context.read<PersonForwardCubit>().load,
-      );
-    }
-
-    final person = state.person;
-    if (person == null) {
-      return const SizedBox.shrink();
-    }
-
     final l10n = L10n.of(context)!;
+    final tt = context.tt;
     final todayUtc = context.select<PersonForwardCubit, DateTime>(
       (cubit) => cubit.todayUtc,
     );
+    final isPaused = person.availability.blocksNewRequestsOn(todayUtc);
+    final canPick = state.rows.any((row) => row.isEligible);
+    final normalText = MediaQuery.textScalerOf(context).scale(1) < 1.3;
+    final pinsNote =
+        normalText && MediaQuery.sizeOf(context).height >= _pinnedNoteMinHeight;
+    final inset = EdgeInsets.symmetric(horizontal: tt.screenHPadding);
+
+    final note = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _Note(state: state, enabled: state.canSendOn(todayUtc)),
+        SizedBox(height: tt.tightGap),
+        helpTagVisibilityNotice(
+          context,
+          message: l10n.helpTagVisibilityForward,
+        ),
+      ],
+    );
+    final createActions = _CreateActions(
+      personId: person.id,
+      enabled: !isPaused && state.isPersonReachable,
+    );
+    final top = [
+      if (state.rows.isNotEmpty) createActions,
+      ..._warnings(context, l10n, todayUtc, isPaused: isPaused),
+    ];
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final pinsTop =
+            normalText && constraints.maxHeight >= _pinnedTopMinHeight;
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (pinsTop)
+              for (final part in top) Padding(padding: inset, child: part),
+            Flexible(
+              fit: fullScreen ? FlexFit.tight : FlexFit.loose,
+              child: ListView(
+                shrinkWrap: !fullScreen,
+                padding: inset.copyWith(top: tt.rowGap, bottom: tt.rowGap),
+                children: [
+                  if (!pinsTop) ...top,
+                  for (final row in state.rows)
+                    Padding(
+                      padding: EdgeInsets.only(bottom: tt.rowGap),
+                      child: _PersonForwardRowTile(row: row, state: state),
+                    ),
+                  // No form to fill where nothing can be sent: say so.
+                  if (!canPick)
+                    Text(
+                      l10n.beaconForwardPersonEmpty(person.shownName),
+                      style: TenturaText.body(tt.textMuted),
+                    ),
+                  if (state.rows.isEmpty) createActions,
+                  if (canPick && !pinsNote) note,
+                ],
+              ),
+            ),
+            if (canPick)
+              _sendBar(
+                context,
+                l10n,
+                todayUtc,
+                pinsNote
+                    ? ConstrainedBox(
+                        // A long text never pushes the Requests out.
+                        constraints: BoxConstraints(
+                          maxHeight: constraints.maxHeight / 2,
+                        ),
+                        child: SingleChildScrollView(child: note),
+                      )
+                    : null,
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  /// Why the person may not get it, or may take longer than usual.
+  List<Widget> _warnings(
+    BuildContext context,
+    L10n l10n,
+    DateTime todayUtc, {
+    required bool isPaused,
+  }) {
     final availability = person.availability;
-    final isPaused = availability.blocksNewRequestsOn(todayUtc);
     final limitedLine = otherAvailabilityStatusLine(
       l10n,
       availability,
       todayUtc,
     );
+    return [
+      if (!state.isPersonReachable)
+        TenturaNotice.inset(
+          message: l10n.beaconForwardPersonUnreachable(person.shownName),
+          child: MutualFriendsButton.onDemand(userId: person.id),
+        ),
+      if (availability.resumeOn case final resumeOn?
+          when isPaused && state.isPersonReachable)
+        TenturaNotice.inset(
+          message: personForwardPausedBanner(
+            l10n,
+            name: person.shownName,
+            resumeOn: resumeOn,
+            todayUtc: todayUtc,
+          ),
+        ),
+      if (limitedLine != null && !isPaused)
+        TenturaStatusText(
+          limitedLine,
+          tone: TenturaTone.neutral,
+          maxLines: null,
+          softWrap: true,
+        ),
+    ];
+  }
 
-    final list = ListView(
-      padding: EdgeInsets.fromLTRB(
-        tt.screenHPadding,
-        tt.sectionGap,
-        tt.screenHPadding,
-        tt.sectionGap,
+  Widget _sendBar(
+    BuildContext context,
+    L10n l10n,
+    DateTime todayUtc,
+    Widget? note,
+  ) {
+    final tt = context.tt;
+    final bar = Padding(
+      padding: EdgeInsets.symmetric(
+        horizontal: tt.screenHPadding,
+        vertical: tt.rowGap,
       ),
-      children: [
-        helpTagVisibilityNotice(
-          context,
-          message: l10n.helpTagVisibilityForward,
-        ),
-        if (!state.isPersonReachable) ...[
-          TenturaNotice.inset(
-            message: l10n.beaconForwardPersonUnreachable(person.shownName),
-            child: MutualFriendsButton.onDemand(userId: person.id),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (note != null) ...[note, SizedBox(height: tt.rowGap)],
+          TenturaSheetActions(
+            primaryLabel: l10n.beaconForwardPersonSend,
+            onPrimary: state.canSendOn(todayUtc) && !state.isLoading
+                ? () => unawaited(context.read<PersonForwardCubit>().send())
+                : null,
+            cancelLabel: l10n.buttonCancel,
+            onCancel: () => unawaited(Navigator.of(context).maybePop()),
           ),
-          SizedBox(height: tt.sectionGap),
         ],
-        if (availability.resumeOn case final resumeOn?
-            when isPaused && state.isPersonReachable) ...[
-          TenturaNotice.inset(
-            message: personForwardPausedBanner(
-              l10n,
-              name: person.shownName,
-              resumeOn: resumeOn,
-              todayUtc: todayUtc,
-            ),
-          ),
-          SizedBox(height: tt.sectionGap),
-        ],
-        if (limitedLine != null && !isPaused) ...[
-          TenturaStatusText(
-            limitedLine,
-            tone: TenturaTone.neutral,
-            maxLines: null,
-            softWrap: true,
-          ),
-          SizedBox(height: tt.sectionGap),
-        ],
-        if (state.rows.isEmpty)
-          _EmptyRequests(
-            personName: person.shownName,
-            personId: person.id,
-            canCreateRequest: !isPaused,
-          )
-        else
-          for (final row in state.rows)
-            Padding(
-              padding: EdgeInsets.only(bottom: tt.rowGap),
-              child: _PersonForwardRowTile(row: row, state: state),
-            ),
-      ],
+      ),
     );
-    if (state.rows.isEmpty) return list;
-
-    // #605 (#406): Send and «Create a new request for …» are pinned under
-    // the list in a SnackBarClearance, so the «Request sent» bar (or a
-    // taller error bar) floats above them instead of covering the end of a
-    // list that cannot scroll it clear.
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Expanded(child: list),
-        SnackBarClearance(
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              tt.screenHPadding,
-              tt.rowGap,
-              tt.screenHPadding,
-              tt.rowGap,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _NoteAndSend(state: state),
-                SizedBox(height: tt.rowGap),
-                _NewRequestButton(
-                  personName: person.shownName,
-                  personId: person.id,
-                  enabled: !isPaused,
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
+    // #605 (#406): an error bar floats above Send instead of covering it.
+    return fullScreen
+        ? SnackBarClearance(child: bar)
+        : SnackBarClearance.sidePane(child: bar);
   }
 }
 
@@ -224,6 +347,8 @@ class _PersonForwardRowTile extends StatelessWidget {
     final muted = !enabled;
     final subtitle = _rowSubtitle(l10n, row);
     final beacon = row.beacon;
+    final title = beacon.title.isEmpty ? l10n.beaconUntitled : beacon.title;
+    final author = _authorLine(context, l10n, beacon.author);
     final selected = state.selectedBeaconId == beacon.id;
 
     void selectBeacon() =>
@@ -233,124 +358,129 @@ class _PersonForwardRowTile extends StatelessWidget {
       context.router.push(ForwardBeaconRoute(beaconId: beacon.id)),
     );
 
-    return FocusFlashHighlight(
-      active: state.lastDeliveredBeaconId == beacon.id,
-      borderRadius: BorderRadius.circular(tt.cardRadius),
-      child: BeaconCardShell(
-        muted: muted,
-        selected: selected,
-        onTap: enabled
-            ? selectBeacon
-            : alreadySent
-            ? openForward
-            : null,
-        tapSemanticsLabel: '',
-        bodyMinHeight: 0,
-        footer: Row(
-          mainAxisAlignment: MainAxisAlignment.end,
-          children: [
-            if (showForwardEdgeActions) ...[
-              IconButton(
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(
-                  minWidth: 44,
-                  minHeight: 44,
-                ),
-                tooltip: l10n.forwardEditAction,
-                icon: Icon(
-                  Icons.edit_outlined,
-                  size: tt.iconSize,
-                  color: tt.textMuted,
-                ),
-                onPressed: openForward,
-              ),
-              IconButton(
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(
-                  minWidth: 44,
-                  minHeight: 44,
-                ),
-                tooltip: l10n.forwardCancelAction,
-                style: IconButton.styleFrom(
-                  foregroundColor: tt.warn,
-                ),
-                icon: Icon(
-                  Icons.cancel_outlined,
-                  size: tt.iconSize,
-                ),
-                onPressed: () => unawaited(
-                  context.read<PersonForwardCubit>().cancelSelectedOr(
-                    beacon.id,
+    final controls = <Widget>[
+      if (showForwardEdgeActions) ...[
+        IconButton(
+          tooltip: l10n.forwardEditAction,
+          icon: Icon(
+            Icons.edit_outlined,
+            size: tt.iconSize,
+            color: tt.textMuted,
+          ),
+          onPressed: openForward,
+        ),
+        IconButton(
+          tooltip: l10n.forwardCancelAction,
+          style: IconButton.styleFrom(foregroundColor: tt.warn),
+          icon: Icon(Icons.cancel_outlined, size: tt.iconSize),
+          onPressed: () => unawaited(
+            context.read<PersonForwardCubit>().cancelSelectedOr(beacon.id),
+          ),
+        ),
+      ] else if (row.block == PersonForwardBlock.involvementUnavailable)
+        TextButton(
+          onPressed: () => unawaited(context.read<PersonForwardCubit>().load()),
+          child: Text(l10n.beaconForwardPersonRetry),
+        )
+      else
+        IconButton(
+          tooltip: enabled ? title : subtitle,
+          onPressed: enabled ? selectBeacon : null,
+          icon: Icon(
+            selected
+                ? Icons.radio_button_checked
+                : Icons.radio_button_unchecked,
+            color: enabled ? Theme.of(context).colorScheme.primary : null,
+          ),
+        ),
+    ];
+
+    return BeaconCardShell(
+      muted: muted,
+      selected: selected,
+      onTap: enabled
+          ? selectBeacon
+          : alreadySent
+          ? openForward
+          : null,
+      tapSemanticsLabel: '',
+      bodyMinHeight: 0,
+      padding: EdgeInsetsDirectional.only(
+        start: tt.cardPadding.left,
+        end: tt.tightGap,
+        top: tt.tightGap,
+        bottom: tt.tightGap,
+      ),
+      child: Row(
+        children: [
+          BeaconIdentityTile(
+            beacon: beacon,
+            size: kBeaconCardHeaderIconSize,
+            semanticsIncludeTitle: false,
+          ),
+          SizedBox(width: tt.avatarTextGap),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: TenturaText.titleSmall(
+                    muted ? tt.textMuted : tt.text,
                   ),
                 ),
-              ),
-            ],
-            if (row.block == PersonForwardBlock.involvementUnavailable)
-              TextButton(
-                onPressed: () => unawaited(
-                  context.read<PersonForwardCubit>().load(),
-                ),
-                child: Text(l10n.beaconForwardPersonRetry),
-              )
-            else
-              IconButton(
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(
-                  minWidth: 44,
-                  minHeight: 44,
-                ),
-                tooltip: enabled ? l10n.beaconForwardPersonSend : subtitle,
-                onPressed: enabled ? selectBeacon : null,
-                icon: Icon(
-                  selected
-                      ? Icons.radio_button_checked
-                      : Icons.radio_button_unchecked,
-                  color: enabled ? Theme.of(context).colorScheme.primary : null,
-                ),
-              ),
-          ],
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            BeaconIdentityTile(beacon: beacon, semanticsIncludeTitle: false),
-            SizedBox(width: tt.rowGap),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    beacon.title.isEmpty ? l10n.beaconUntitled : beacon.title,
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      color: muted ? tt.textMuted : tt.text,
+                // Two texts, so a long reason wraps as a whole under the
+                // author.
+                Wrap(
+                  children: [
+                    if (author != null)
+                      Text(
+                        '$author · ',
+                        style: TenturaText.bodySmall(tt.textMuted),
+                      ),
+                    Text(
+                      subtitle,
+                      style: TenturaText.bodySmall(tt.textMuted),
                     ),
-                  ),
-                  SizedBox(height: tt.tightGap),
-                  Text(subtitle, style: TenturaText.bodySmall(tt.textMuted)),
-                ],
-              ),
+                  ],
+                ),
+              ],
             ),
-          ],
-        ),
+          ),
+          ...controls,
+        ],
       ),
     );
   }
 }
 
-class _NoteAndSend extends StatefulWidget {
-  const _NoteAndSend({required this.state});
-
-  final PersonForwardState state;
-
-  @override
-  State<_NoteAndSend> createState() => _NoteAndSendState();
+/// «Author: …», or null while the name is not known.
+String? _authorLine(BuildContext context, L10n l10n, Profile author) {
+  final viewerId = context.select<ProfileCubit, String>(
+    (cubit) => cubit.state.profile.id,
+  );
+  if (SelfUserHighlight.profileIsSelf(author, viewerId)) {
+    return l10n.beaconViewAuthorLineYou;
+  }
+  final name = author.shownName;
+  return name.isEmpty ? null : l10n.beaconViewAuthorLine(name);
 }
 
-class _NoteAndSendState extends State<_NoteAndSend> {
+class _Note extends StatefulWidget {
+  const _Note({required this.state, required this.enabled});
+
+  final PersonForwardState state;
+  final bool enabled;
+
+  @override
+  State<_Note> createState() => _NoteState();
+}
+
+class _NoteState extends State<_Note> {
   late final _note = TextEditingController(text: widget.state.note);
 
   @override
-  void didUpdateWidget(covariant _NoteAndSend oldWidget) {
+  void didUpdateWidget(covariant _Note oldWidget) {
     super.didUpdateWidget(oldWidget);
     // The field shows the cubit's note: a reset (e.g. after a send) clears it.
     if (_note.text != widget.state.note) {
@@ -364,101 +494,55 @@ class _NoteAndSendState extends State<_NoteAndSend> {
     super.dispose();
   }
 
-  Future<void> _handleSend(BuildContext context) async {
-    await context.read<PersonForwardCubit>().send();
-  }
-
   @override
-  Widget build(BuildContext context) {
-    final l10n = L10n.of(context)!;
-    final tt = context.tt;
-    final state = widget.state;
-    final todayUtc = context.select<PersonForwardCubit, DateTime>(
-      (cubit) => cubit.todayUtc,
-    );
-    final canSend = state.canSendOn(todayUtc);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        TextField(
-          controller: _note,
-          enabled: canSend,
-          onChanged: context.read<PersonForwardCubit>().setNote,
-          decoration: InputDecoration(
-            hintText: l10n.beaconForwardPersonNoteHint,
-          ),
-          minLines: 1,
-          maxLines: 3,
-        ),
-        SizedBox(height: tt.rowGap),
-        FilledButton(
-          onPressed: canSend && !state.isLoading
-              ? () => unawaited(_handleSend(context))
-              : null,
-          child: Text(l10n.beaconForwardPersonSend),
-        ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => TextField(
+    controller: _note,
+    enabled: widget.enabled,
+    onChanged: context.read<PersonForwardCubit>().setNote,
+    decoration: InputDecoration(
+      hintText: L10n.of(context)!.beaconForwardPersonNoteHint,
+    ),
+    minLines: 1,
+    maxLines: 3,
+  );
 }
 
-class _EmptyRequests extends StatelessWidget {
-  const _EmptyRequests({
-    required this.personName,
-    required this.personId,
-    required this.canCreateRequest,
-  });
+/// A new Request or Post, with this person already picked.
+class _CreateActions extends StatelessWidget {
+  const _CreateActions({required this.personId, required this.enabled});
 
-  final String personName;
-  final String personId;
-  final bool canCreateRequest;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = L10n.of(context)!;
-    final tt = context.tt;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          l10n.beaconForwardPersonEmpty(personName),
-          style: TenturaText.bodySmall(tt.textMuted),
-          textAlign: TextAlign.center,
-        ),
-        SizedBox(height: tt.rowGap),
-        _NewRequestButton(
-          personName: personName,
-          personId: personId,
-          enabled: canCreateRequest,
-        ),
-      ],
-    );
-  }
-}
-
-class _NewRequestButton extends StatelessWidget {
-  const _NewRequestButton({
-    required this.personName,
-    required this.personId,
-    required this.enabled,
-  });
-
-  final String personName;
   final String personId;
   final bool enabled;
 
+  /// Leaves the dialog first, so that Back from the composer does not return
+  /// to it. A note already typed is worth asking about.
+  Future<void> _leaveTo(BuildContext context, VoidCallback open) async {
+    final dialog = ModalRoute.of(context);
+    await TenturaSheetDismissGuard.requestClose(
+      context,
+      isDirty: context.read<PersonForwardCubit>().state.hasNote,
+    );
+    if (!(dialog?.isActive ?? false)) open();
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
-    final reachable = context.select<PersonForwardCubit, bool>(
-      (c) => c.state.isPersonReachable,
-    );
-    return TextButton.icon(
-      onPressed: reachable && enabled
-          ? () => context.read<ScreenCubit>().showBeaconCreateFor(personId)
-          : null,
-      icon: const Icon(Icons.add),
-      label: Text(l10n.beaconForwardPersonNewRequest(personName)),
+    final screen = context.read<ScreenCubit>();
+    return Wrap(
+      children: [
+        for (final (label, open) in [
+          (l10n.newBeacon, screen.showBeaconCreateFor),
+          (l10n.postsTabNewPost, screen.showPostCreateFor),
+        ])
+          TextButton.icon(
+            onPressed: enabled
+                ? () => unawaited(_leaveTo(context, () => open(personId)))
+                : null,
+            icon: const Icon(Icons.add),
+            label: Text(label),
+          ),
+      ],
     );
   }
 }

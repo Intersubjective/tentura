@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura_root/domain/entity/beacon_creation_context.dart';
@@ -57,14 +58,16 @@ void main() {
     await openRequestFromMyWork(tester, requestTitle: title);
 
     await _enterChatWhenReady(tester);
-    final parentCubit = tester
-        .element(find.byType(BeaconChildRequestsSection))
-        .read<BeaconViewCubit>();
+    await pumpUntilVisible(tester, _childRequests);
+    final parentCubit = tester.element(_childRequests).read<BeaconViewCubit>();
     final parentId = parentCubit.state.beacon.id;
     final childTitle = uniqueRequestTitle('IT child');
     late String childId;
     await runE2eStep('create child from parent Discussion', () async {
-      final createChild = find.byKey(TestIds.key(TestIds.childRequestCreate));
+      final createChild = find.byKey(
+        TestIds.key(TestIds.childRequestCreate),
+        skipOffstage: false,
+      );
       await pumpUntilVisible(tester, createChild);
       await tester.ensureVisible(createChild);
       await tapAndSettle(tester, createChild);
@@ -116,10 +119,7 @@ void main() {
         find.byKey(TestIds.key(TestIds.childRequestParentLink)),
       );
       await _enterChatWhenReady(tester);
-      final activeCard = find.descendant(
-        of: find.byKey(TestIds.key(TestIds.childRequestsActive)),
-        matching: find.byKey(TestIds.key(TestIds.childRequestCard(childId))),
-      );
+      final activeCard = _childCardIn(TestIds.childRequestsActive, childId);
       await pumpUntilVisible(tester, activeCard);
       expect(
         tester.widget<BeaconChildRequestCard>(activeCard).summary.status,
@@ -160,9 +160,9 @@ void main() {
     await runE2eStep('Finished child card while parent stays open', () async {
       await openRequestFromMyWork(tester, requestTitle: title);
       await _enterChatWhenReady(tester);
-      final finishedCard = find.descendant(
-        of: find.byKey(TestIds.key(TestIds.childRequestsFinished)),
-        matching: find.byKey(TestIds.key(TestIds.childRequestCard(childId))),
+      final finishedCard = _childCardIn(
+        TestIds.childRequestsFinished,
+        childId,
       );
       await pumpUntilVisible(tester, finishedCard);
       expect(
@@ -170,15 +170,12 @@ void main() {
         BeaconStatus.closed,
       );
       expect(
-        find.descendant(
-          of: find.byKey(TestIds.key(TestIds.childRequestsActive)),
-          matching: find.byKey(TestIds.key(TestIds.childRequestCard(childId))),
-        ),
+        _childCardIn(TestIds.childRequestsActive, childId),
         findsNothing,
       );
       expect(
         tester
-            .element(find.byType(BeaconChildRequestsSection))
+            .element(_childRequests)
             .read<BeaconViewCubit>()
             .state
             .beacon
@@ -223,15 +220,50 @@ void main() {
         await endHelperParticipation(tester, fixture: fixture);
         await pumpUntil(
           tester,
-          () => !finderHasMatch(
-            find.byKey(
-              TestIds.key(TestIds.helpOfferRelease(fixture.helperUserId)),
-            ),
-          ),
+          () => !finderHasMatch(findEndableHelperCard(fixture)),
         );
       },
     );
   });
+}
+
+/// Below the fold of the details pane, and only there once its reads are in.
+final Finder _childRequests = _OnOpenPage(
+  find.byType(BeaconChildRequestsSection, skipOffstage: false),
+);
+
+Finder _childCardIn(String group, String childId) => _OnOpenPage(
+  find.descendant(
+    of: find.byKey(TestIds.key(group), skipOffstage: false),
+    matching: find.byKey(
+      TestIds.key(TestIds.childRequestCard(childId)),
+      skipOffstage: false,
+    ),
+    skipOffstage: false,
+  ),
+);
+
+/// Pages under the open one keep their own copies of the section.
+class _OnOpenPage extends ChainedFinder {
+  _OnOpenPage(super.parent);
+
+  @override
+  String get description =>
+      '${parent.describeMatch(Plurality.many)} on the open page';
+
+  @override
+  Iterable<Element> filter(Iterable<Element> parentCandidates) =>
+      parentCandidates.where(_isOnOpenPage);
+
+  static bool _isOnOpenPage(Element element) {
+    var route = ModalRoute.of(element);
+    while (route != null) {
+      if (!route.isCurrent) return false;
+      // A page inside a nested navigator is open only if that one is.
+      route = ModalRoute.of(route.navigator!.context);
+    }
+    return true;
+  }
 }
 
 Future<void> _enterChatWhenReady(WidgetTester tester) async {

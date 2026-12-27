@@ -36,6 +36,9 @@ const requestsTestViewerName = 'Desk owner';
 const requestsPhone = Size(390, 844);
 const requestsDesktop = Size(1440, 900);
 
+/// Too narrow for the filter pane beside the cards: filters stay on top.
+const requestsTablet = Size(800, 900);
+
 class RequestsDeskStub extends Cubit<MyWorkState> implements MyWorkCubit {
   RequestsDeskStub(super.initialState);
 
@@ -323,14 +326,27 @@ RequestsDeskStub stubRequestsDesk(MyWorkState state) {
   return desk;
 }
 
+/// The title above the filters; a phone has it in [requestsBar] instead.
 Finder get requestsPageTitle => find.byType(TenturaPageTitle);
+Finder get requestsBar => find.byType(TenturaTopBar);
 Finder descendantOf(Finder parent, Finder child) =>
     find.descendant(of: parent, matching: child);
 
 Finder get requestsChipRow => find.byKey(TenturaFilterChipRow.scrollKey);
 
-Finder requestsChip(String label) =>
-    descendantOf(requestsChipRow, find.text(label));
+/// Beside the cards on a wide window: title, filters and sorting.
+Finder get requestsFilterPane => find.byKey(MyWorkScreen.filterPaneKey);
+
+/// A filter: a chip above the cards, or a row of [requestsFilterPane].
+Finder requestsChip(String label) => descendantOf(
+  find.byWidgetPredicate(
+    (widget) =>
+        widget.key == TenturaFilterChipRow.scrollKey ||
+        widget.key == MyWorkScreen.filterPaneKey,
+    description: 'the Requests filters',
+  ),
+  find.text(label),
+);
 
 void setUpRequestsTitleTests() {
   setUp(() {

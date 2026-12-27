@@ -86,11 +86,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Cards and segmented controls fill the list, so their shared start edge
-      // is the first card's.
+      // Cards fill the list, so the shared start edge is the first card's.
       final edge = tester.getTopLeft(find.byType(Card).first).dx;
       final headings = find.byType(TenturaSectionHeader, skipOffstage: false);
-      expect(headings, findsAtLeast(5));
+      expect(headings, findsAtLeast(3));
       for (final heading in headings.evaluate()) {
         final label = (heading.widget as TenturaSectionHeader).label;
         expect(label, isNot(label.toUpperCase()), reason: label);

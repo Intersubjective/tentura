@@ -212,10 +212,19 @@ final class ForwardCase extends UseCaseBase {
           subjectId: edge.recipientId,
           slugs: const [],
         );
-        await _inboxRepository.markForwardCancelledForRecipient(
-          beaconId: edge.beaconId,
-          recipientId: edge.recipientId,
-        );
+        // The locks above exclude other forwards and cancels of this item, so
+        // the last of several cancels sees that nothing remains.
+        final remains = await _forwardEdgeRepository
+            .hasOrdinaryActiveInboundEdge(
+              beaconId: edge.beaconId,
+              recipientId: edge.recipientId,
+            );
+        if (!remains) {
+          await _inboxRepository.markForwardCancelledForRecipient(
+            beaconId: edge.beaconId,
+            recipientId: edge.recipientId,
+          );
+        }
         return true;
       },
     );

@@ -16,9 +16,8 @@ import '_use_case_base.dart';
 
 /// Builds the forward tree powering the V2 `beaconForwardGraph` query.
 ///
-/// A chain participant gets every live edge: the author, anyone who sent or
-/// received a live edge, anyone with a help offer (any status) and, for a
-/// Post, admitted room members. Other viewers who may read involvement get
+/// Whoever [ForwardEdgeRepositoryPort.fetchFullChainBeaconIds] accepts gets
+/// every live edge. Other viewers who may read involvement get
 /// the chains to active help offerers (and, for a Post steward, to admitted
 /// members) with their ancestors.
 ///
@@ -55,13 +54,17 @@ final class BeaconForwardGraphCase extends UseCaseBase {
       );
     }
 
-    final (beacon, tree, helpOffers) = await (
+    final (beacon, tree, helpOffers, fullChainIds) = await (
       _beaconRepository.getBeaconById(beaconId: beaconId),
       _forwardEdgeRepository.fetchForwardTree(
         beaconId: beaconId,
         viewerId: currentUserId,
       ),
       _helpOfferRepository.fetchAllByBeaconId(beaconId),
+      _forwardEdgeRepository.fetchFullChainBeaconIds(
+        viewerId: currentUserId,
+        beaconIds: [beaconId],
+      ),
     ).waitAll;
 
     final authorId = beacon.author.id;
@@ -70,38 +73,23 @@ final class BeaconForwardGraphCase extends UseCaseBase {
         .map((c) => c.userId)
         .toSet();
 
-    // A Post has no help offers: admitted room members take part (#718).
-    var admittedIds = const <String>{};
-    if (beacon.kind == BeaconKind.post) {
-      admittedIds = (await _roomRepository.listParticipants(beaconId))
-          .where((p) => p.roomAccess == RoomAccessBits.admitted)
-          .map((p) => p.userId)
-          .toSet();
-    }
-
-    final isParticipant =
-        currentUserId == authorId ||
-        admittedIds.contains(currentUserId) ||
-        helpOffers.any((offer) => offer.userId == currentUserId) ||
-        tree.any(
-          (e) =>
-              e.edge.senderId == currentUserId ||
-              e.edge.recipientId == currentUserId,
-        );
-
-    final visible = isParticipant
+    final visible = fullChainIds.contains(beaconId)
         ? tree
         : _chainsToSeeds(
             tree,
             seedRecipientIds: {
               ...helpOffererIds,
-              // A steward reads how each current member of a Post got in.
-              if (admittedIds.isNotEmpty &&
+              // A Post has no help offers: admitted room members take part
+              // (#718), and a steward reads how each of them got in.
+              if (beacon.kind == BeaconKind.post &&
                   await _roomRepository.isBeaconSteward(
                     beaconId: beaconId,
                     userId: currentUserId,
                   ))
-                ...admittedIds,
+                for (final p in await _roomRepository.listParticipants(
+                  beaconId,
+                ))
+                  if (p.roomAccess == RoomAccessBits.admitted) p.userId,
             },
           );
 

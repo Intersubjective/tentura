@@ -20,6 +20,7 @@ import 'package:tentura/main.dart' as app;
 import 'package:tentura/ui/widget/pending_attachments.dart';
 
 import 'support/e2e_test_helpers.dart';
+import '../test/support/post_lifetime_row.dart';
 
 const _body = 'Черновик поста сохраняет текст, файл, пересылку и срок жизни.';
 const _fileName = 'notes.txt';
@@ -48,14 +49,13 @@ Future<Map<String, Object?>> _visibleDraft(WidgetTester tester) async {
     );
   }
   final body = tester.widget<TextField>(field).controller!.text;
-  final picker = find.byType(SegmentedButton<int>);
-  await _reveal(tester, picker);
+  await revealPostLifetime(tester);
   final previews = tester
       .widgetList<PendingAttachmentPreview>(
         find.byType(PendingAttachmentPreview),
       )
       .toList();
-  final lifetime = tester.widget<SegmentedButton<int>>(picker).selected;
+  final lifetime = shownPostLifetime(tester);
   final toggle = find.byType(SwitchListTile);
   await _reveal(tester, toggle);
   return {
@@ -98,10 +98,7 @@ void main() {
         () => find.byType(PendingAttachmentPreview).evaluate().length == 1,
         label: 'the selected document appears in the existing attachment strip',
       );
-      final lifetime = find.text('24 часа');
-      await _reveal(tester, lifetime);
-      await tester.tap(lifetime);
-      await tester.pump();
+      await choosePostLifetime(tester, 24);
       final toggle = find.byType(SwitchListTile);
       await _reveal(tester, toggle);
       await tester.tap(
@@ -112,7 +109,7 @@ void main() {
         'body': _body,
         'files': [_fileName],
         'canForward': false,
-        'lifetime': {24},
+        'lifetime': 24,
       };
       expect(
         await _visibleDraft(tester),

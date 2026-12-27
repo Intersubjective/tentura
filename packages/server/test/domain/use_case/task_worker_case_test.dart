@@ -5,6 +5,7 @@ import 'package:injectable/injectable.dart' show Environment;
 import 'package:logging/logging.dart';
 import 'package:test/test.dart';
 
+import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/data/database/tentura_db.dart'
     hide isNotNull, isNull;
 import 'package:tentura_server/data/repository/forward_edge_repository.dart';
@@ -31,7 +32,11 @@ import 'package:tentura_server/domain/use_case/task_worker_case.dart';
 import 'package:tentura_server/domain/use_case/user_availability_case.dart';
 import 'package:tentura_server/env.dart';
 
+import '../../support/contact_resolution_fixture.dart';
+import '../../support/disposable_pg_target.dart';
 import '../../support/open_notification_identity.dart';
+import '../../support/quiet_forwards_harness.dart';
+import '../../support/quiet_forwards_probe.dart';
 import '../../support/recording_beacon_hierarchy_outbox.dart';
 import '../../support/transaction_statement_recorder.dart';
 import '../../support/test_attention_harness.dart';
@@ -355,7 +360,7 @@ void main() {
       final claims = <String>[];
       final recorder = TransactionStatementRecorder(
         select: (sql, arguments) {
-          if (sql.contains('UPDATE public.beacon_forward_edge')) {
+          if (isContactClaim(sql)) {
             claims.add(sql);
           }
           return [];
@@ -374,7 +379,7 @@ void main() {
         images: _FakeImageRepo(),
         digest: _digestCase(_CountingOutbox()),
         outbox: _CountingOutbox(),
-        contactResolutionSweep: ContactResolutionSweepCase(
+        contactResolutionSweep: buildContactResolutionSweep(
           unitOfWork: MutatingUnitOfWork(database),
           forwardEdgeRepository: ForwardEdgeRepository(database),
           trustLedger: TrustLedgerRepository(database),
@@ -402,6 +407,51 @@ void main() {
         () async {
       expect(await claimsWithin(interval: const Duration(hours: 1)), 1);
     }, tags: ['timing']);
+  });
+
+  group('TaskWorkerCase quiet forwards', () {
+    test('the running worker ends a quiet whose 14 days are over and hints its '
+        'viewer, though nobody does anything', () async {
+      final target = DisposablePgTarget.fromNamedEnvironment(
+        envVarName: 'TENTURA_TASK_WORKER_QUIET_TEST_DB',
+        defaultNamePrefix: 'tentura_test_worker_quiet',
+      );
+      if (await pgSkipReason(target) case final reason?) {
+        markTestSkipped(reason);
+        return;
+      }
+      final app = await QuietForwardsHarness.start(target);
+      addTearDown(app.stop);
+      await app.reset();
+      for (var i = 0; i < 3; i++) {
+        await app.remove(await app.forward());
+      }
+      await app.quiet.accept(quietViewer, (await app.state()).offers.single.id);
+      // The first round on a new database also publishes the trust graph, which
+      // is announced to everybody. Nothing is due for the quiet yet.
+      await app.runScheduledWork();
+      expect((await app.state()).quiets, hasLength(1));
+      await app.pass(const Duration(days: 14), itemsStayNew: true);
+      final due = await storedQuietForwards(app.db);
+      final hints = await app.listen();
+      addTearDown(hints.stop);
+
+      final sent = await hints.during(() async {
+        final worker = await getIt.getAsync<TaskWorkerCase>();
+        unawaited(worker.run());
+        final giveUp = DateTime.now().add(const Duration(seconds: 20));
+        while ('${await storedQuietForwards(app.db)}' == '$due' &&
+            DateTime.now().isBefore(giveUp)) {
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+        }
+        await worker.dispose();
+      });
+
+      expect((await app.state()).quiets, isEmpty);
+      expect(sent.map(hintedAccounts), [
+        [quietViewer],
+      ]);
+    }, tags: ['pg']);
   });
 
   group('TaskWorkerCase post expiry sweep cadence', () {

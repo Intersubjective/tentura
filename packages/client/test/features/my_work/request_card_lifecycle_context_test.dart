@@ -22,6 +22,7 @@ import 'package:tentura/domain/attention/entity/attention_feed.dart';
 import 'package:tentura/domain/attention/entity/attention_receipt.dart';
 import 'package:tentura/domain/attention/entity/my_work_beacon_attention.dart';
 import 'package:tentura/domain/entity/beacon_activity_event_consts.dart';
+import 'package:tentura/features/beacon/ui/widget/beacon_overflow_menu.dart';
 import 'package:tentura/features/inbox/domain/entity/inbox_room_card_hints.dart';
 import 'package:tentura/features/my_work/data/repository/my_work_repository.dart';
 import 'package:tentura/features/my_work/ui/bloc/my_work_cubit.dart';
@@ -657,6 +658,7 @@ void main() {
             expect(row.top - people.bottom, inInclusiveRange(12, 16));
           },
           now: now,
+          size: requestsDesktop,
         );
       },
     );
@@ -677,13 +679,16 @@ void main() {
               final status = _rect(tester, _statusText(card));
               final title = _rect(tester, _text(card, _title));
               final context = _rect(tester, _textContaining(card, _quiet34));
-              final people = _rect(
-                tester,
-                _in(card, find.byType(BeaconInvolvedPeopleFacePile)),
+              final people = _in(
+                card,
+                find.byType(BeaconInvolvedPeopleFacePile),
               );
               expect(title.top, greaterThan(status.bottom - .01));
               expect(context.top, greaterThan(title.bottom));
-              expect(people.top, greaterThan(context.bottom - .01));
+              expect(
+                _rect(tester, people).top,
+                greaterThan(context.bottom - .01),
+              );
               expect(tester.takeException(), isNull);
             },
             now: now,
@@ -769,42 +774,53 @@ void main() {
   });
 
   group('Recomposed header keeps other cues', () {
-    testWidgets('unread count stays on the latest-message line', (
-      tester,
-    ) async {
-      final now = DateTime.now();
-      final at = now.subtract(const Duration(hours: 2));
-      await _withCard(
+    testWidgets(
+      'the unread count stands before the menu, not in the message line',
+      (
         tester,
-        _request(now: now, admitted: true),
-        (card, l10n) {
-          final line = _in(card, find.byType(MyWorkLatestMessageLine));
-          expect(line, findsOneWidget);
-          expect(_textContaining(line, 'Parking sorted?'), findsOneWidget);
-          expect(
-            _textContaining(line, l10n.myWorkUnreadCount(3)),
-            findsOneWidget,
-          );
-          // Under the recomposed header: the short lifecycle, then the title.
-          expect(_texts(tester, _statusNode(card)), ['Согласование']);
-          expect(
-            _rect(tester, _textContaining(line, 'Parking sorted?')).top,
-            greaterThan(_rect(tester, _text(card, _title)).bottom),
-          );
-        },
-        now: now,
-        locale: _ru,
-        roomHints: InboxRoomCardHints(
-          isRoomMember: true,
-          roomUnreadCount: 3,
-          lastActivityAt: at,
-          lastMessageAt: at,
-          lastMessageText: 'Parking sorted?',
-          lastMessageAuthorId: _helperId,
-          lastMessageAuthorName: 'Bob',
-        ),
-      );
-    });
+      ) async {
+        final now = DateTime.now();
+        final at = now.subtract(const Duration(hours: 2));
+        await _withCard(
+          tester,
+          _request(now: now, admitted: true),
+          (card, l10n) {
+            final line = _in(card, find.byType(MyWorkLatestMessageLine));
+            expect(line, findsOneWidget);
+            expect(_textContaining(line, 'Parking sorted?'), findsOneWidget);
+            final count = l10n.myWorkUnreadCount(3);
+            expect(_textContaining(line, count), findsNothing);
+            final countRect = _rect(tester, _text(card, count));
+            final menu = _rect(
+              tester,
+              _in(card, find.byType(BeaconOverflowMenu)),
+            );
+            expect(countRect.right, lessThanOrEqualTo(menu.left));
+            expect(
+              countRect.bottom,
+              lessThanOrEqualTo(_rect(tester, _text(card, _title)).top),
+            );
+            // Under the recomposed header: the short lifecycle, then the title.
+            expect(_texts(tester, _statusNode(card)), ['Согласование']);
+            expect(
+              _rect(tester, _textContaining(line, 'Parking sorted?')).top,
+              greaterThan(_rect(tester, _text(card, _title)).bottom),
+            );
+          },
+          now: now,
+          locale: _ru,
+          roomHints: InboxRoomCardHints(
+            isRoomMember: true,
+            roomUnreadCount: 3,
+            lastActivityAt: at,
+            lastMessageAt: at,
+            lastMessageText: 'Parking sorted?',
+            lastMessageAuthorId: _helperId,
+            lastMessageAuthorName: 'Bob',
+          ),
+        );
+      },
+    );
 
     testWidgets(
       'a pinned fact keeps its own date beside the later latest-message age',

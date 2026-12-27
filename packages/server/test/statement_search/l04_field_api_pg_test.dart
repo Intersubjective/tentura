@@ -465,12 +465,6 @@ void main() {
         ];
       }
 
-      String cursorOf(Json page) {
-        final cursor = page['nextCursor'];
-        expect(cursor, isA<String>());
-        return cursor! as String;
-      }
-
       for (final (long, short) in [
         (peopleGroup, requestsGroup),
         (requestsGroup, postsGroup),
@@ -517,50 +511,6 @@ void main() {
           expect(await last(), second);
           expect(await api.search(rankedQuery), first);
         });
-      }
-
-      void expectNoRows(Json reply, List<String> ids, {String? reason}) {
-        final data = reply['data'] as Json?;
-        if (data?['fieldSearch'] case final Json result) {
-          for (final group in searchGroups) {
-            expect(
-              result[group],
-              anyOf(isNull, isEmpty),
-              reason: '$reason $group',
-            );
-          }
-        }
-        final raw = jsonEncode(reply);
-        for (final id in ids) {
-          expect(raw, isNot(contains(id)), reason: reason);
-        }
-      }
-
-      /// Every `code` in a reply, as an error or as a typed result, with the
-      /// object that carries it.
-      List<Json> outcomes(Object? value) => switch (value) {
-        final Json map => [
-          if (map['code'] != null) map,
-          for (final child in map.values) ...outcomes(child),
-        ],
-        final List<Object?> list => [
-          for (final child in list) ...outcomes(child),
-        ],
-        _ => const [],
-      };
-
-      void expectStale(Json reply, List<String> ids) {
-        expect(
-          outcomes(reply),
-          contains(
-            allOf(
-              containsPair('code', 'STALE_REVISION'),
-              containsPair('action', 'reload'),
-            ),
-          ),
-          reason: '$reply',
-        );
-        expectNoRows(reply, ids);
       }
 
       /// 22 people quoted from the first author and one from the second, who

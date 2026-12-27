@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'tentura_sheet_header.dart';
 import 'tentura_sheet_snack_bar_host.dart';
 
 /// Modal bottom sheet route that dismisses via [Navigator.maybePop].
@@ -85,7 +86,10 @@ class TenturaModalBottomSheetRoute<T> extends PopupRoute<T> {
           navigator?.maybePop();
         }
       },
-      builder: builder,
+      builder: showDragHandle
+          ? (context) =>
+                TenturaSheetDragHandleScope(child: Builder(builder: builder))
+          : builder,
     );
 
     var content = useSafeArea

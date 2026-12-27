@@ -16,7 +16,7 @@ const _russianCatalogCopy = {
   'postsSummaryArchived': 'Только для чтения по истечении срока',
   'postCardOpen': ruOpen,
   'postCardAddressedToYou': 'вам',
-  'postCardForwardedVia': 'через {name}',
+  'postCardForwardedVia': 'переслано: {name}',
   'postConversationYours': 'Ваш пост',
   'postDraftEyebrow': ruDraftEyebrow,
   'postDraftEdited': 'Изменён {age}',

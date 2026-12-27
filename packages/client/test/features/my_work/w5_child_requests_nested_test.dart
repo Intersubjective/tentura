@@ -101,11 +101,11 @@ void main() {
         final flatParent = tester.getTopLeft(parentCard);
         final flatSibling = tester.getTopLeft(siblingCard);
         expect(
-          flatParent.dy,
-          closeTo(flatSibling.dy, 0.01),
-          reason: 'Without a child, the same desktop group fits a grid row',
+          flatParent.dx,
+          closeTo(flatSibling.dx, 0.01),
+          reason: 'Without a child, the same desktop group stays flat',
         );
-        expect(flatParent.dx, isNot(closeTo(flatSibling.dx, 0.01)));
+        expect(flatParent.dy, isNot(closeTo(flatSibling.dy, 0.01)));
       },
     );
   });

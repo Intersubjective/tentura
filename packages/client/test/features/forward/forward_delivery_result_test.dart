@@ -301,7 +301,7 @@ void main() {
       expect(await cubit.forward(), isTrue);
 
       final message = effects.emitted.whereType<ShowMessage>().single.message;
-      expect(message.toEn, "Request forwarded. It's in My Work.");
+      expect(message.toEn, "Request forwarded. It's in Requests.");
       expect(effects.emitted.whereType<ShowError>(), isEmpty);
       if (mode == 'enabled') {
         expect(tags.suggestionsLoaded, isTrue);
@@ -487,7 +487,7 @@ void main() {
         (effects.emitted.whereType<ShowMessage>().single.message
                 as ForwardLocationMyWorkMessage)
             .toEn,
-        "Request forwarded. It's in My Work. — Carol isn't taking new requests right now.",
+        "Request forwarded. It's in Requests. — Carol isn't taking new requests right now.",
       );
     },
   );
@@ -578,7 +578,7 @@ void main() {
     expect(message, isA<ForwardLocationMyWorkMessage>());
     expect(
       (message as ForwardLocationMyWorkMessage).toEn,
-      "Request forwarded. It's in My Work.",
+      "Request forwarded. It's in Requests.",
     );
     expect(cubit.state.lastDeliveryOutcome?.deliveredCount, 2);
   });
@@ -718,7 +718,7 @@ void main() {
         (effects.emitted.whereType<ShowMessage>().single.message
                 as ForwardLocationMyWorkMessage)
             .toEn,
-        "Request forwarded. It's in My Work. — 2 people aren't taking new requests right now.",
+        "Request forwarded. It's in Requests. — 2 people aren't taking new requests right now.",
       );
       expect(harness.forwardRepo.lastRecipientIds, ['U-alice']);
     },

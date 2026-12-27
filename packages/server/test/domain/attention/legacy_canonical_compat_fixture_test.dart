@@ -171,6 +171,13 @@ final class _FixtureQuery implements AttentionQueryPort {
   }) async => const ActivityOfferPage(items: [], totalCount: 0);
 
   @override
+  Future<ActivityQuietForwardPage> activityQuietForwards({
+    required String accountId,
+    AttentionCursor? cursor,
+    int limit = 20,
+  }) async => const ActivityQuietForwardPage(items: [], totalCount: 0);
+
+  @override
   Future<AttentionPage> attentionRequestHistory({
     required String accountId,
     required String beaconId,

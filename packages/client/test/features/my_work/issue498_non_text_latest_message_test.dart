@@ -117,7 +117,6 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.textContaining('Nina: $en'), findsOneWidget);
         expect(find.textContaining('—'), findsNothing);
-        expect(find.text('2 new'), findsOneWidget);
       });
 
       testWidgets('$kind reads "$ru" in ru', (tester) async {

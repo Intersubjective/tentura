@@ -271,10 +271,15 @@ class FastProfileTest(unittest.TestCase):
             shutil.copy2(ROOT / "scripts" / name, self.repo / "scripts" / name)
         model_suites = ["test/statement_search/n02_native_encoder_test.dart",
                         "test/statement_search/n03_ffi_queue_test.dart",
-                        "test/statement_search/v06_reference_scorecard_test.dart"]
+                        "test/statement_search/v06_reference_scorecard_test.dart",
+                        "test/statement_search/i01_runtime_image_test.dart",
+                        "test/statement_search/i03_runtime_ci_test.dart",
+                        "test/statement_search/v03_relevance_test.dart"]
         canary = "test/statement_search/a01_toolchain_canary_test.dart"
         for suite in model_suites:
-            self.write_test("server", suite, "@Tags(['toolchain', 'repo-files'])\n")
+            # The relevance suite needs a database as well.
+            tags = "'pg', " if suite.endswith("v03_relevance_test.dart") else ""
+            self.write_test("server", suite, f"@Tags([{tags}'toolchain', 'repo-files'])\n")
         self.write_test("server", canary, "@Tags(['toolchain'])\n")
         every = self.seed_and_touch_every_server_test()
         fast = self.expected_server_fast_files()

@@ -83,27 +83,66 @@ class PlanStepSheet extends StatelessWidget {
         final member = assigneeId == null ? null : plan.memberOf(assigneeId);
         final ackedAt = member?.ackedAt;
         final peopleNamed = people.withNames(plan.names);
+        final canTick = plan.tickable;
         return SafeArea(
-          child: SingleChildScrollView(
-            padding: EdgeInsets.symmetric(
-              horizontal: tt.screenHPadding,
-              vertical: tt.rowGap,
+          child: TenturaSheetBody(
+            header: TenturaSheetHeader(
+              title: step.title,
+              subtitle: l10n.planStepOf(step.index, plan.steps.length),
             ),
+            footer: !canTick
+                ? null
+                : Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: tt.screenHPadding,
+                      vertical: tt.rowGap,
+                    ),
+                    child: OverflowBar(
+                      alignment: MainAxisAlignment.end,
+                      overflowAlignment: OverflowBarAlignment.end,
+                      spacing: tt.rowGap,
+                      overflowSpacing: tt.tightGap,
+                      children: [
+                        if (isMine && !step.isDone)
+                          OutlinedButton(
+                            onPressed: () => showPlanCantMakeSheet(
+                              context,
+                              cubit: context.read<PlanCubit>(),
+                              step: step,
+                              people: peopleNamed,
+                              onOpenDiscussion: onOpenDiscussion,
+                              onCantMakeChat: onCantMakeChat == null
+                                  ? null
+                                  : (s) {
+                                      // The step card goes too: the person is
+                                      // on their way to the discussion.
+                                      Navigator.of(context).pop();
+                                      onCantMakeChat!(s);
+                                    },
+                            ),
+                            child: Text(l10n.planActionCantMake),
+                          ),
+                        if (step.isDone)
+                          OutlinedButton(
+                            onPressed: () => _toggle(context),
+                            child: Text(l10n.planActionUndone),
+                          )
+                        else
+                          FilledButton(
+                            onPressed: () => _toggle(context),
+                            child: Text(l10n.planActionDone),
+                          ),
+                      ],
+                    ),
+                  ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  l10n.planStepOf(step.index, plan.steps.length),
-                  style: TenturaText.eyebrow(tt.textMuted),
-                ),
-                SizedBox(height: tt.tightGap),
-                Text(step.title, style: TenturaText.titleSmall(tt.text)),
                 if (step.description.trim().isNotEmpty) ...[
-                  SizedBox(height: tt.tightGap),
                   Text(step.description, style: TenturaText.body(tt.text)),
+                  SizedBox(height: tt.rowGap),
                 ],
-                SizedBox(height: tt.rowGap),
                 Row(
                   children: [
                     if (assigneeId == null)
@@ -153,51 +192,15 @@ class PlanStepSheet extends StatelessWidget {
                     l10n.planDoneBy(peopleNamed.nameOf(step.doneById, l10n)),
                     tone: TenturaTone.good,
                   ),
-                const TenturaHairlineDivider(),
-                SizedBox(height: tt.rowGap),
-                Wrap(
-                  spacing: tt.rowGap,
-                  runSpacing: tt.rowGap,
-                  children: [
-                    if (plan.tickable && step.isDone)
-                      OutlinedButton(
-                        onPressed: () => _toggle(context),
-                        child: Text(l10n.planActionUndone),
-                      ),
-                    if (plan.tickable && !step.isDone)
-                      FilledButton(
-                        onPressed: () => _toggle(context),
-                        child: Text(l10n.planActionDone),
-                      ),
-                    if (isMine && !step.isDone && plan.tickable)
-                      OutlinedButton(
-                        onPressed: () => showPlanCantMakeSheet(
-                          context,
-                          cubit: context.read<PlanCubit>(),
-                          step: step,
-                          people: peopleNamed,
-                          onOpenDiscussion: onOpenDiscussion,
-                          onCantMakeChat: onCantMakeChat == null
-                              ? null
-                              : (s) {
-                                  // The step card goes too: the person is
-                                  // on their way to the discussion.
-                                  Navigator.of(context).pop();
-                                  onCantMakeChat!(s);
-                                },
-                        ),
-                        child: Text(l10n.planActionCantMake),
-                      ),
-                    if (plan.editable && onEdit != null)
-                      OutlinedButton(
-                        onPressed: () {
-                          Navigator.of(context).pop();
-                          onEdit!();
-                        },
-                        child: Text(l10n.planActionEdit),
-                      ),
-                  ],
-                ),
+                if (plan.editable && onEdit != null)
+                  TenturaTextAction(
+                    label: l10n.planActionEdit,
+                    flushStart: true,
+                    onPressed: () {
+                      Navigator.of(context).pop();
+                      onEdit!();
+                    },
+                  ),
                 if (onOpenDiscussion != null)
                   TenturaTextAction(
                     label: l10n.planDiscuss,
@@ -233,85 +236,81 @@ Future<void> showPlanCantMakeSheet(
     final tt = ctx.tt;
     final navigator = Navigator.of(ctx);
     return SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: tt.screenHPadding,
-              vertical: tt.rowGap,
+      child: TenturaSheetBody(
+        padding: EdgeInsets.only(bottom: tt.rowGap),
+        header: TenturaSheetHeader(
+          title: l10n.planActionCantMake,
+          subtitle: step.title,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.schedule),
+              title: Text(l10n.planCantMakeReschedule),
+              onTap: () async {
+                final moved = await showTenturaAdaptiveSheet<_Reschedule>(
+                  context: ctx,
+                  useRootNavigator: true,
+                  builder: (_) => _RescheduleSheet(step: step),
+                );
+                if (moved == null) return;
+                final ok = await cubit.cantMake(
+                  stepId: step.id,
+                  option: PlanCantMakeOption.reschedule,
+                  newStartAt: moved.startAt,
+                  newEndAt: moved.endAt,
+                );
+                if (ok && navigator.mounted) navigator.pop();
+              },
             ),
-            child: Text(
-              '${l10n.planActionCantMake} · ${step.title}',
-              style: TenturaText.titleSmall(tt.text),
+            ListTile(
+              leading: const Icon(Icons.swap_horiz),
+              title: Text(l10n.planCantMakeHandover),
+              onTap: () async {
+                final candidates = [
+                  for (final p in people.admitted)
+                    if (p.id != cubit.state.viewerId) p,
+                ];
+                final pick = await showPlanPersonPicker(
+                  ctx,
+                  title: l10n.planHandoverPickerTitle,
+                  people: candidates,
+                  emptyText: l10n.planHandoverNobody,
+                );
+                final to = pick?.userId;
+                if (to == null) return;
+                final ok = await cubit.cantMake(
+                  stepId: step.id,
+                  option: PlanCantMakeOption.handover,
+                  toUserId: to,
+                );
+                if (ok && navigator.mounted) navigator.pop();
+              },
             ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.schedule),
-            title: Text(l10n.planCantMakeReschedule),
-            onTap: () async {
-              final moved = await showTenturaAdaptiveSheet<_Reschedule>(
-                context: ctx,
-                useRootNavigator: true,
-                builder: (_) => _RescheduleSheet(step: step),
-              );
-              if (moved == null) return;
-              final ok = await cubit.cantMake(
-                stepId: step.id,
-                option: PlanCantMakeOption.reschedule,
-                newStartAt: moved.startAt,
-                newEndAt: moved.endAt,
-              );
-              if (ok && navigator.mounted) navigator.pop();
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.swap_horiz),
-            title: Text(l10n.planCantMakeHandover),
-            onTap: () async {
-              final candidates = [
-                for (final p in people.admitted)
-                  if (p.id != cubit.state.viewerId) p,
-              ];
-              final pick = await showPlanPersonPicker(
-                ctx,
-                title: l10n.planHandoverPickerTitle,
-                people: candidates,
-                emptyText: l10n.planHandoverNobody,
-              );
-              final to = pick?.userId;
-              if (to == null) return;
-              final ok = await cubit.cantMake(
-                stepId: step.id,
-                option: PlanCantMakeOption.handover,
-                toUserId: to,
-              );
-              if (ok && navigator.mounted) navigator.pop();
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.forum_outlined),
-            title: Text(l10n.planCantMakeChat),
-            onTap: () async {
-              final toChat = onCantMakeChat;
-              if (toChat != null) {
-                // Recorded when the quoted message is actually sent.
-                navigator.pop();
-                toChat(step);
-                return;
-              }
-              final ok = await cubit.cantMake(
-                stepId: step.id,
-                option: PlanCantMakeOption.chat,
-              );
-              if (!ok) return;
-              if (navigator.mounted) navigator.pop();
-              onOpenDiscussion?.call();
-            },
-          ),
-          SizedBox(height: tt.rowGap),
-        ],
+            ListTile(
+              leading: const Icon(Icons.forum_outlined),
+              title: Text(l10n.planCantMakeChat),
+              onTap: () async {
+                final toChat = onCantMakeChat;
+                if (toChat != null) {
+                  // Recorded when the quoted message is actually sent.
+                  navigator.pop();
+                  toChat(step);
+                  return;
+                }
+                final ok = await cubit.cantMake(
+                  stepId: step.id,
+                  option: PlanCantMakeOption.chat,
+                );
+                if (!ok) return;
+                if (navigator.mounted) navigator.pop();
+                onOpenDiscussion?.call();
+              },
+            ),
+          ],
+        ),
       ),
     );
   },
@@ -346,20 +345,18 @@ class _RescheduleSheetState extends State<_RescheduleSheet> {
     final s = _start;
     final e = _end;
     return SafeArea(
-      child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: tt.screenHPadding,
-          vertical: tt.rowGap,
+      child: TenturaSheetBody.form(
+        header: TenturaSheetHeader(title: l10n.planCantMakeReschedule),
+        footer: TenturaSheetActions(
+          primaryLabel: l10n.planActionReschedule,
+          onPrimary: _valid
+              ? () => Navigator.of(context).pop((startAt: s, endAt: e))
+              : null,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              l10n.planCantMakeReschedule,
-              style: TenturaText.titleSmall(tt.text),
-            ),
-            SizedBox(height: tt.rowGap),
             PlanDateTimeField(
               label: l10n.planFieldStart,
               value: s,
@@ -382,13 +379,6 @@ class _RescheduleSheetState extends State<_RescheduleSheet> {
                 l10n.planValidationEndBeforeStart,
                 tone: TenturaTone.danger,
               ),
-            SizedBox(height: tt.rowGap),
-            FilledButton(
-              onPressed: _valid
-                  ? () => Navigator.of(context).pop((startAt: s, endAt: e))
-                  : null,
-              child: Text(l10n.planActionReschedule),
-            ),
           ],
         ),
       ),

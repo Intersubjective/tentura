@@ -1,7 +1,7 @@
 /// The compiled server without, and with, the mounted model.
 ///
-/// `scripts/statement_search/isolate.sh` compiles the server and runs these
-/// tests. The name keeps them out of every ordinary test selection.
+/// `scripts/statement_search/runtime_ci.sh` compiles the server and runs these
+/// tests, `isolate.sh` there runs them alone. The name keeps them out of every ordinary test selection.
 @Tags(['pg', 'multi-connection', 'toolchain'])
 @Timeout(Duration(minutes: 5))
 library;
@@ -12,7 +12,8 @@ import 'dart:math';
 import 'package:test/test.dart';
 
 import '../support/disposable_pg_target.dart';
-import 'encoder_server_fixture.dart';
+import '../support/search_index_maintenance.dart';
+import 'crash_recovery_fixture.dart';
 import 'statement_contract_fixture.dart';
 
 final _server = Platform.environment['TENTURA_ENCODER_SMOKE_SERVER']!;
@@ -25,11 +26,14 @@ double _dot(List<num> a, List<num> b) {
   return sum;
 }
 
+Matcher found(IndexSource request, String availability) => equals({
+  'ids': [request.id],
+  'availability': availability,
+});
+
 void main() {
-  final target = DisposablePgTarget.fromNamedEnvironment(
-    envVarName: 'TENTURA_ENCODER_SMOKE_PG_TEST_DB',
-    defaultNamePrefix: 'tentura_test_encoder_smoke',
-  );
+  final target = CrashRecoveryFixture.newTarget('encoder_smoke');
+  late CrashRecoveryFixture f;
 
   setUpAll(() async {
     final session = await setUpDisposablePgWriter(
@@ -37,8 +41,18 @@ void main() {
       createPgmer2Extension: true,
     );
     addTearDown(() => tearDownDisposablePgWriter(session: session));
-    await prepareServerDatabase(session.writer);
+    // For its database and its searches: the servers here are started without
+    // the crashing library.
+    f = await CrashRecoveryFixture.prepare(
+      session,
+      server: [_server],
+      command: const [],
+      library: '',
+    );
+    addTearDown(f.people.db.close);
   });
+
+  setUp(() => f.reset());
 
   test('Disabled AOT server runs without a library or bundle', () async {
     // The flag stays unset, as in an installation that never heard of it.
@@ -55,6 +69,23 @@ void main() {
     );
     running.terminate();
     await running.expectCleanExit();
+  });
+
+  test('Disabled AOT server finds a Request by keyword', () async {
+    final request = await f.request('', title: 'Paint the lighthouse');
+    await f.request('', title: 'Lend a ladder');
+    final running = await EncoderServer.start([_server], target);
+    for (final worker in webWorkers) {
+      expect(
+        await f.findRequests(running, worker, 'lighthouse'),
+        found(request, 'disabled'),
+      );
+    }
+    expect(await running.semanticState(webWorkers.first), 'disabled');
+    expect(
+      running.mappedFiles,
+      isNot(matches('statement_encoder|onnxruntime')),
+    );
   });
 
   group('Enabled AOT server', () {
@@ -133,6 +164,58 @@ void main() {
       running.switchOff('hold-encode');
       expect(await running.semanticState('Worker #1'), 'ready');
       expect(await running.encode('Worker #1', 'next'), contains('vector'));
+    });
+
+    test('answers a search by keyword while the encoder is held past the '
+        'deadline, and by meaning again afterwards', () async {
+      final request = await f.request('', title: 'Paint the lighthouse');
+      final running = await start({'SEMANTIC_SEARCH_TIMEOUT_MS': '3000'});
+      await running.awaitState('ready');
+      await soon(
+        () async => (await f.index.current()).any((v) => v.key.$2 == request),
+        'The Request never entered the active index.\n${running.output}',
+      );
+
+      running.switchOn('hold-encode');
+      final held = f.findRequests(running, webWorkers.first, 'lighthouse');
+      // Asserts HTTP 200 on both workers, one of which has the held search.
+      for (final worker in webWorkers) {
+        await running.semanticState(worker);
+      }
+      expect(await held, found(request, 'degraded'));
+
+      running.switchOff('hold-encode');
+      await soon(
+        () async =>
+            (await f.findRequests(
+              running,
+              webWorkers.first,
+              'lighthouse',
+            ))['availability'] ==
+            'ready',
+        'Search by meaning never came back.\n${running.output}',
+      );
+      expect(
+        await f.findRequests(running, webWorkers.first, 'lighthouse'),
+        found(request, 'ready'),
+      );
+    });
+
+    test('stays healthy and answers by keyword with a library of another ABI '
+        'version', () async {
+      final request = await f.request('', title: 'Paint the lighthouse');
+      final running = await start({
+        ...noDeadline,
+        'STUB_ABI_VERSION': '999',
+      });
+      await running.awaitState('degraded');
+      for (final worker in webWorkers) {
+        expect(
+          await f.findRequests(running, worker, 'lighthouse'),
+          found(request, 'degraded'),
+        );
+      }
+      expect(running.events, isEmpty, reason: 'no session was opened');
     });
 
     test('serves without the model when the bundle is missing', () async {

@@ -352,12 +352,14 @@ class StatementPeer {
 }
 
 /// Declares a widget test that runs [body] in the signed-in app of
-/// [accountA].
+/// [accountA]. [arrange] prepares the server before the app signs in.
 void statementTest(
   String description,
-  Future<void> Function(WidgetTester tester, StatementApp app) body,
-) => testWidgets(description, (tester) async {
+  Future<void> Function(WidgetTester tester, StatementApp app) body, {
+  void Function(StatementApp app)? arrange,
+}) => testWidgets(description, (tester) async {
   final app = StatementApp._(tester);
+  arrange?.call(app);
   await http.runWithClient(() async {
     try {
       await app._start();

@@ -66,7 +66,7 @@ String forwardLocationCopyEn({
 }) {
   final base = inWatching
       ? "Request forwarded. It's in Following."
-      : "Request forwarded. It's in My Work.";
+      : "Request forwarded. It's in Requests.";
   return '$base${_forwardSkipSuffixEn(skippedName: skippedName, skippedCount: skippedCount, alreadyForwardedNames: alreadyForwardedNames, blockedNames: blockedNames)}';
 }
 
@@ -79,7 +79,7 @@ String forwardLocationCopyRu({
 }) {
   final base = inWatching
       ? 'Запрос переслан. Он во вкладке «Слежу».'
-      : 'Запрос переслан. Он в «Моей работе».';
+      : 'Запрос переслан. Он в разделе «Запросы».';
   return '$base${_forwardSkipSuffixRu(skippedName: skippedName, skippedCount: skippedCount, alreadyForwardedNames: alreadyForwardedNames, blockedNames: blockedNames)}';
 }
 

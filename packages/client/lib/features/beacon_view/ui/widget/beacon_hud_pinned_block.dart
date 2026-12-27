@@ -11,6 +11,7 @@ import 'package:tentura/domain/util/beacon_pinned_facts.dart';
 import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_state.dart';
 import 'package:tentura/features/beacon_view/ui/util/beacon_request_modes.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/util/beacon_you_presentation.dart';
 import 'package:tentura/ui/util/date_format.dart';
 import 'package:tentura/ui/util/schedule_date_format.dart';
 import 'package:tentura/ui/test_ids.dart';
@@ -40,6 +41,7 @@ class BeaconHudPinnedBlock extends StatelessWidget {
     this.subrequestCount = 0,
     this.now,
     this.plan,
+    this.gist,
     super.key,
   });
 
@@ -64,10 +66,18 @@ class BeaconHudPinnedBlock extends StatelessWidget {
   /// every plan row, the plan NOW line and the plan counters.
   final BeaconHudPlanData? plan;
 
+  /// What the Request is about, right after the next step. It splits the
+  /// status card in two: the step above it, the people below.
+  final Widget? gist;
+
   BeaconHudPlanData? get _plan {
     final p = plan;
     return p != null && p.hasSteps ? p : null;
   }
+
+  bool get _requestFinished =>
+      state.beacon.status.isFinished ||
+      state.beacon.status == BeaconStatus.deleted;
 
   @override
   Widget build(BuildContext context) {
@@ -76,17 +86,13 @@ class BeaconHudPinnedBlock extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final closed = state.beacon.status == BeaconStatus.closed;
 
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        border: Border(bottom: BorderSide(color: tt.borderSubtle)),
-      ),
+    return ColoredBox(
+      color: scheme.surface,
       child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          tt.screenHPadding,
-          tt.rowGap,
-          tt.screenHPadding,
-          tt.tightGap,
+        padding: EdgeInsets.only(
+          left: tt.screenHPadding,
+          top: tt.cardGap,
+          right: tt.screenHPadding,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -94,6 +100,7 @@ class BeaconHudPinnedBlock extends StatelessWidget {
           children: [
             if (!closed)
               BeaconHudMetadataTable(
+                bottomGap: tt.cardGap,
                 buildEntries: (rowWidth) => buildBeaconViewHudMetadataEntries(
                   context,
                   rowWidth: rowWidth,
@@ -115,16 +122,19 @@ class BeaconHudPinnedBlock extends StatelessWidget {
                               context,
                               _plan!,
                               systemOccupiesYou: systemOccupiesYou,
-                              requestFinished:
-                                  state.beacon.status.isFinished ||
-                                  state.beacon.status == BeaconStatus.deleted,
+                              requestFinished: _requestFinished,
                             ),
                 ),
               ),
-            _statusCard(context, l10n),
+            for (final (index, block) in _statusBlocks(
+              context,
+              l10n,
+            ).indexed) ...[
+              if (index > 0) SizedBox(height: tt.cardGap),
+              block,
+            ],
             _HudCounters(
               state: state,
-              plan: _plan,
               subrequestCount: subrequestCount,
               onOpenSubrequests: onOpenSubrequests,
             ),
@@ -134,7 +144,7 @@ class BeaconHudPinnedBlock extends StatelessWidget {
     );
   }
 
-  Widget _statusCard(BuildContext context, L10n l10n) {
+  List<Widget> _statusBlocks(BuildContext context, L10n l10n) {
     final tt = context.tt;
     final beacon = state.beacon;
     final status = beacon.status;
@@ -167,8 +177,24 @@ class BeaconHudPinnedBlock extends StatelessWidget {
         ),
       if (liveInField) TenturaMetaText(l10n.requestReachLiveInField),
     ];
-    final rows = <Widget>[
+    final stepRows = <Widget>[
       ..._step(context, l10n),
+      if (_plan case final plan?)
+        beaconHudPlanSummary(
+          context,
+          plan,
+          systemOccupiesYou: hasBeaconYouPersonalObligation(
+            input: beaconViewYouSituation(
+              state,
+              offerReviewInOverview: offerReviewInOverview,
+              // The width changes the wording, not whether there is a duty.
+              compactSurface: true,
+            ),
+          ),
+          requestFinished: _requestFinished,
+        ),
+    ];
+    final peopleRows = <Widget>[
       if (status.isOpenFamily)
         beaconHudStatusRow(
           label: l10n.requestHelpersLabel,
@@ -218,19 +244,27 @@ class BeaconHudPinnedBlock extends StatelessWidget {
           onTap: onOpenFacts,
         ),
     ];
-    if (rows.isEmpty) return const SizedBox.shrink();
-    return TenturaTechCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final (index, row) in rows.indexed) ...[
-            if (index > 0) Divider(color: tt.divider),
-            row,
-          ],
-        ],
-      ),
-    );
+    return [
+      if (gist case final gist?) ...[
+        if (stepRows.isNotEmpty) _card(tt, stepRows),
+        gist,
+        if (peopleRows.isNotEmpty) _card(tt, peopleRows),
+      ] else if (stepRows.isNotEmpty || peopleRows.isNotEmpty)
+        _card(tt, [...stepRows, ...peopleRows]),
+    ];
   }
+
+  Widget _card(TenturaTokens tt, List<Widget> rows) => TenturaTechCard(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (index, row) in rows.indexed) ...[
+          if (index > 0) Divider(color: tt.divider),
+          row,
+        ],
+      ],
+    ),
+  );
 
   List<Widget> _step(BuildContext context, L10n l10n) {
     final tt = context.tt;
@@ -298,9 +332,7 @@ class BeaconHudPinnedBlock extends StatelessWidget {
           )
         : null;
     Widget stepRow(DateTime at) => beaconHudStatusRow(
-      label: plan == null
-          ? l10n.beaconHudEditCurrentLineTitle
-          : l10n.beaconHudNowLabel,
+      label: l10n.beaconHudEditCurrentLineTitle,
       head: Text(
         step.isNotEmpty ? step : l10n.requestStepNotSet,
         style: TenturaText.bodyMedium(step.isNotEmpty ? tt.text : tt.textMuted),
@@ -335,7 +367,8 @@ class BeaconHudPinnedBlock extends StatelessWidget {
       if (planNow != null)
         beaconHudStatusRow(
           key: beaconHudPlanNowKey,
-          head: Text('${l10n.beaconHudNowLabel}  ${planNow.text}'),
+          label: l10n.beaconHudNowLabel,
+          head: Text(planNow.text),
           subline: planNow.subline,
           leading: Icon(
             BeaconHudRowIcons.now,
@@ -375,12 +408,10 @@ class _HudCounters extends StatelessWidget {
   const _HudCounters({
     required this.state,
     required this.subrequestCount,
-    this.plan,
     this.onOpenSubrequests,
   });
 
   final BeaconViewState state;
-  final BeaconHudPlanData? plan;
   final int subrequestCount;
   final VoidCallback? onOpenSubrequests;
 
@@ -388,12 +419,6 @@ class _HudCounters extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
     final tt = context.tt;
-    final plan = this.plan;
-    final planDone = plan?.plan.doneCount ?? 0;
-    final planTotal = plan?.plan.steps.length ?? 0;
-    final planOverdue =
-        plan?.plan.viewerOverdueCount(now: plan.now, viewerId: plan.viewerId) ??
-        0;
     final participants = {
       for (final participant in state.roomParticipants)
         participant.userId: participant,
@@ -431,25 +456,8 @@ class _HudCounters extends StatelessWidget {
           semanticsLabel: l10n.beaconHudCounterSubrequests(subrequestCount),
           onTap: onOpenSubrequests,
         ),
-      if (plan != null) ...[
-        _HudCounter(
-          key: BeaconHudPlanKeys.counter,
-          icon: BeaconHudRowIcons.plan,
-          label: l10n.beaconHudPlanCounter(planDone, planTotal),
-          semanticsLabel: l10n.beaconHudCounterPlan(planDone, planTotal),
-          onTap: plan.onOpenPlan,
-        ),
-        if (planOverdue > 0)
-          _HudCounter(
-            key: BeaconHudPlanKeys.overdue,
-            label: l10n.beaconHudPlanOverdueCounter(planOverdue),
-            semanticsLabel: l10n.beaconHudCounterPlanOverdue(planOverdue),
-            onTap: plan.onOpenPlan,
-            attention: true,
-            attentionTone: TenturaTone.danger,
-          ),
-      ],
     ];
+    if (counters.isEmpty) return const SizedBox.shrink();
 
     return Padding(
       padding: EdgeInsets.only(top: tt.tightGap),
@@ -468,27 +476,17 @@ class _HudCounter extends StatelessWidget {
     this.icon,
     this.leading,
     this.onTap,
-    this.attention = false,
-    this.attentionTone = TenturaTone.warn,
-    super.key,
   });
 
-  /// Null when the label carries its own glyph (e.g. «⏰ 1»).
   final IconData? icon;
   final Widget? leading;
   final String label;
   final String semanticsLabel;
   final VoidCallback? onTap;
 
-  final bool attention;
-  final TenturaTone attentionTone;
-
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
-    final color = attention
-        ? tenturaToneColor(tt, attentionTone)
-        : tt.textMuted;
     // #415: the pill names itself, so it carries the focus state too.
     return TenturaFocusSemantics(
       builder: (_, focused) => Semantics(
@@ -513,7 +511,11 @@ class _HudCounter extends StatelessWidget {
                     facepile,
                     SizedBox(width: tt.tightGap),
                   ] else if (icon != null) ...[
-                    Icon(icon, size: kBeaconHudRowIconSize, color: color),
+                    Icon(
+                      icon,
+                      size: kBeaconHudRowIconSize,
+                      color: tt.textMuted,
+                    ),
                     SizedBox(width: tt.tightGap),
                   ],
                   // A long label («Пока нет помощников» on a phone) wraps
@@ -522,9 +524,7 @@ class _HudCounter extends StatelessWidget {
                     child: Text(
                       label,
                       style: TenturaText.withTabular(
-                        TenturaText.status(
-                          icon == null && attention ? color : tt.text,
-                        ),
+                        TenturaText.status(tt.text),
                       ),
                     ),
                   ),

@@ -13,6 +13,7 @@ import 'package:tentura/features/beacon_view/ui/widget/beacon_anchor_status.dart
 import 'package:tentura/features/forward/domain/entity/forward_edge.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../support/typography_expectations.dart';
 import 'beacon_detail_header_finders.dart';
 import 'beacon_view_screen_harness.dart';
 
@@ -50,7 +51,7 @@ List<RenderParagraph> _statusParagraphs(
   required List<String> pieces,
 }) {
   final finder = find.descendant(
-    of: requestDetailHeader,
+    of: requestHeaderOrToolbarTitle,
     matching: find.byWidgetPredicate(
       (w) =>
           w is RichText &&
@@ -105,6 +106,9 @@ void _expectNotTruncated(RenderParagraph p) {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  // The pill shares the toolbar with its actions: measure real glyphs, the
+  // test font is about twice as wide.
+  setUpAll(loadBundledBodyFont);
 
   setUp(() async {
     await registerBeaconViewHarnessGetIt();

@@ -44,7 +44,8 @@ import '../../ui/effect/fake_ui_effect_port.dart';
 // #439: on the new-Request Recipients step the author sends their own
 // Request, yet the primary button and the form it opens spoke of forwarding,
 // and the per-person note hint read «Note for Clara». Forwarding is what other people do with someone else's
-// Request: the author's step says «Send to N» and the note hint reads
+// Request: the button of the author's step names no forwarding («Next · N
+// recipients»), the form says «Send to N» and the note hint reads
 // «Add a note for this person (optional)». The forward flow keeps «Forward
 // (N)»; that side is pinned by forward_recipient_picker_test.dart.
 
@@ -286,13 +287,13 @@ void main() {
     return field.decoration?.hintText ?? '';
   }
 
-  testWidgets('author send button reads Send to 1, not Forward to 1', (
+  testWidgets('author first button reads Next, not Forward to 1', (
     tester,
   ) async {
     await pumpAuthorRecipientsWithOnePicked(tester);
 
     expect(
-      find.descendant(of: _sendButton, matching: find.text('Send to 1')),
+      find.descendant(of: _sendButton, matching: find.text('Next · 1 recipient')),
       findsOneWidget,
     );
     expect(find.text(L10nEn().forwardToCount(1)), findsNothing);
@@ -355,7 +356,7 @@ void main() {
     expect(await noteHint(tester), 'Add a note for this person (optional)');
   });
 
-  testWidgets('ru: author send button reads Otpravit, not Pereslat', (
+  testWidgets('ru: author first button reads Dalee, not Pereslat', (
     tester,
   ) async {
     await pumpAuthorRecipientsWithOnePicked(
@@ -364,7 +365,7 @@ void main() {
     );
 
     expect(
-      find.descendant(of: _sendButton, matching: find.text('Отправить (1)')),
+      find.descendant(of: _sendButton, matching: find.text('Далее · 1 получатель')),
       findsOneWidget,
     );
     expect(find.text('Переслать (1)'), findsNothing);

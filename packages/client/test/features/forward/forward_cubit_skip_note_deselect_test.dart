@@ -83,7 +83,7 @@ void main() {
 
     cubit
       ..toggleTagFilter('t1', ['u1', 'u2'])
-      ..selectAllFromTagFilter(query: '');
+      ..selectAllOf(cubit.state.tagFilteredRecipients);
     expect(cubit.state.selectedIds, {'u1', 'u2'});
     expect(cubit.state.perRecipientNotes, {'u1': 'n1', 'u2': 'n2'});
 
@@ -93,7 +93,7 @@ void main() {
     expect(cubit.state.selectedIds, isEmpty);
     expect(cubit.state.perRecipientNotes, {'u1': 'n1', 'u2': 'n2'});
 
-    cubit.selectAllFromTagFilter(query: '');
+    cubit.selectAllOf(cubit.state.tagFilteredRecipients);
     expect(cubit.state.selectedIds, {'u1', 'u2'});
     expect(cubit.state.perRecipientNotes, {'u1': 'n1', 'u2': 'n2'});
 

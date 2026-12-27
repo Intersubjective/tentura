@@ -707,7 +707,7 @@ void main() {
         expect(
           find.descendant(
             of: submit,
-            matching: find.text(l10n.forwardToCount(1)),
+            matching: find.text(l10n.forwardNextToCount(1)),
           ),
           findsOneWidget,
         );

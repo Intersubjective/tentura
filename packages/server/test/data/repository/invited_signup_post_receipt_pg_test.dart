@@ -18,6 +18,7 @@ import 'package:tentura_server/domain/use_case/auth_case.dart';
 import 'package:tentura_server/domain/use_case/credential_auth_case.dart';
 import 'package:tentura_server/domain/use_case/forward_case.dart';
 import 'package:tentura_server/domain/use_case/invitation_case.dart';
+import 'package:tentura_server/domain/use_case/quiet_forwards_case.dart';
 import 'package:tentura_server/env.dart';
 
 import '../../support/disposable_pg_target.dart';
@@ -364,5 +365,82 @@ WHERE beacon_id = @beacon AND sender_id = @bob AND recipient_id = @newcomer
         expect(await receivedPosts(request.id, newcomerId), receipts);
       });
     });
+
+    for (final kind in BeaconKind.values) {
+      test('a new account that came with a ${kind.name} link through $path got '
+          'it as usual, and gets the next one quietly once it quiets the '
+          'inviter', () async {
+        Future<String> held() async {
+          final item = await getIt<BeaconRepositoryPort>().createBeacon(
+            authorId: _alice,
+            title: kind == BeaconKind.post ? '' : 'Move the piano',
+            description: '',
+            kind: kind,
+            isDiscoverable: false,
+          );
+          await getIt<ForwardCase>().forward(
+            senderId: _alice,
+            beaconId: item.id,
+            recipientIds: [_bob],
+          );
+          return item.id;
+        }
+
+        final first = await held();
+        final invitation = await getIt<InvitationCase>().create(
+          userId: _bob,
+          addresseeName: 'Newcomer',
+          beaconId: first,
+        );
+        final newcomer = credentialSignup
+            ? (await getIt<CredentialAuthCase>().resolveOrCreate(
+                type: CredentialType.emailOtp,
+                identifier: 'quiet-${kind.name}-newcomer@example.test',
+                displayName: 'Newcomer',
+                inviteId: invitation.id,
+              )).accountId
+            : (await getIt<AuthCase>().signUp(
+                authRequestToken: _authRequestToken(invitation.id),
+                displayName: 'Newcomer',
+              )).sub;
+
+        /// Stamp, channel decision and number of jobs of every receipt of the
+        /// forward of [beacon] to the new account.
+        Future<List<(bool, bool, int)>> deliveries(String beacon) async => [
+          for (final row in await writer.execute(
+            Sql.named('''
+SELECT e.quiet_delivery, r.channel_eligible,
+  (SELECT count(*)::int FROM public.attention_channel_delivery d
+   WHERE d.account_id = r.account_id AND d.occurrence_id = r.occurrence_id)
+FROM public.beacon_forward_edge e
+JOIN public.attention_occurrence o ON o.event_type = 'relayReceived'
+  AND o.immutable_payload ->> 'beaconId' = e.beacon_id
+  AND o.actor_user_id = e.sender_id
+JOIN public.attention_occurrence_recipient r
+  ON r.occurrence_id = o.id AND r.account_id = e.recipient_id
+WHERE e.beacon_id = @beacon AND e.sender_id = @bob
+  AND e.recipient_id = @newcomer
+'''),
+            parameters: {'beacon': beacon, 'bob': _bob, 'newcomer': newcomer},
+          ))
+            (row[0]! as bool, row[1]! as bool, row[2]! as int),
+        ];
+        expect(await deliveries(first), [(false, true, 1)]);
+
+        await getIt<QuietForwardsCase>().quietSender(
+          userId: newcomer,
+          senderId: _bob,
+        );
+        final next = await held();
+        await getIt<ForwardCase>().forward(
+          senderId: _bob,
+          beaconId: next,
+          recipientIds: [newcomer],
+        );
+
+        expect(await deliveries(next), [(true, false, 0)]);
+        expect(await deliveries(first), [(false, true, 1)]);
+      });
+    }
   }
 }

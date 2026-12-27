@@ -501,7 +501,7 @@ void main() {
 
       expect(find.byType(Dialog), findsOneWidget);
       expect(find.byType(BottomSheet), findsNothing);
-      expect(capturedMaxWidth, 720);
+      expect(capturedMaxWidth, TenturaSpacing.dialogMaxWidth);
     });
   });
 }

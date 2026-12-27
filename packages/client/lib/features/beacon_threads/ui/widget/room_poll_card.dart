@@ -89,10 +89,7 @@ class _RoomPollCardState extends State<RoomPollCard> {
             color: theme.colorScheme.primary,
           ),
           SizedBox(width: context.tt.rowGap),
-          Expanded(
-            child: Text(v.description, style: theme.textTheme.bodyMedium),
-          ),
-          if (widget.isAuthor) ..._buildResultLabels(context, theme, v),
+          Expanded(child: _buildVariantLabel(context, theme, v)),
         ],
       ),
     ),
@@ -128,10 +125,7 @@ class _RoomPollCardState extends State<RoomPollCard> {
                 : context.tt.outline,
           ),
           SizedBox(width: context.tt.rowGap),
-          Expanded(
-            child: Text(v.description, style: theme.textTheme.bodyMedium),
-          ),
-          if (widget.isAuthor) ..._buildResultLabels(context, theme, v),
+          Expanded(child: _buildVariantLabel(context, theme, v)),
         ],
       ),
     ),
@@ -172,26 +166,7 @@ class _RoomPollCardState extends State<RoomPollCard> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(v.description, style: theme.textTheme.bodyMedium),
-            ),
-            if (widget.isAuthor)
-              Flexible(
-                child: Wrap(
-                  alignment: WrapAlignment.end,
-                  spacing: context.tt.tightGap * 2,
-                  children: _buildResultLabels(
-                    context,
-                    theme,
-                    v,
-                    inline: false,
-                  ),
-                ),
-              ),
-          ],
-        ),
+        _buildVariantLabel(context, theme, v),
         RoomPollRatingBar.editable(
           key: ValueKey('poll-rating-bar-${v.id}'),
           variant: v.description,
@@ -215,22 +190,30 @@ class _RoomPollCardState extends State<RoomPollCard> {
     return '${(poll.percentageFor(v.id) * 100).round()}%';
   }
 
-  /// Trailing result labels (primary label + vote count) shown to the poll
-  /// author next to the vote controls before they have voted.
-  List<Widget> _buildResultLabels(
+  /// The option text. The poll author also sees its result before voting,
+  /// under the text: the end of the row is where the chat's jump button floats.
+  Widget _buildVariantLabel(
     BuildContext context,
     ThemeData theme,
-    RoomPollVariant v, {
-    bool inline = true,
-  }) {
+    RoomPollVariant v,
+  ) {
     final style = theme.textTheme.bodySmall?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
-    return [
-      Text(_primaryResultLabel(v), style: style),
-      if (inline) SizedBox(width: context.tt.tightGap * 2),
-      Text('(${v.votesCount})', style: style),
-    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(v.description, style: theme.textTheme.bodyMedium),
+        if (widget.isAuthor)
+          Wrap(
+            spacing: context.tt.tightGap,
+            children: [
+              Text(_primaryResultLabel(v), style: style),
+              Text('(${v.votesCount})', style: style),
+            ],
+          ),
+      ],
+    );
   }
 
   Widget _buildVoterAvatarsWrap({
@@ -398,20 +381,23 @@ class _RoomPollCardState extends State<RoomPollCard> {
                   ),
                   if (!voted && poll.pollType != PollType.single) ...[
                     SizedBox(height: context.tt.rowGap),
-                    FilledButton(
-                      onPressed: switch (poll.pollType) {
-                        PollType.multiple when _pendingMultiple.isNotEmpty =>
-                          () {
-                            _submitVote(_pendingMultiple.toList());
-                          },
-                        PollType.range when _pendingRange.isNotEmpty =>
-                          _submitRatings,
-                        _ => null,
-                      },
-                      child: Text(
-                        poll.pollType == PollType.range
-                            ? l10n.beaconRoomPollSubmitRatings
-                            : l10n.beaconRoomPollSubmit,
+                    Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: FilledButton(
+                        onPressed: switch (poll.pollType) {
+                          PollType.multiple when _pendingMultiple.isNotEmpty =>
+                            () {
+                              _submitVote(_pendingMultiple.toList());
+                            },
+                          PollType.range when _pendingRange.isNotEmpty =>
+                            _submitRatings,
+                          _ => null,
+                        },
+                        child: Text(
+                          poll.pollType == PollType.range
+                              ? l10n.beaconRoomPollSubmitRatings
+                              : l10n.beaconRoomPollSubmit,
+                        ),
                       ),
                     ),
                   ],
@@ -437,20 +423,30 @@ class _RoomPollCardState extends State<RoomPollCard> {
                     ),
                     onPressed: () => showTenturaAdaptiveSheet<void>(
                       context: context,
-                      builder: (sheetContext) => ListView(
-                        shrinkWrap: true,
-                        padding: sheetContext.tt.cardPadding,
-                        children: [
-                          for (final id in voterIds)
-                            ListTile(
-                              title: Text(
-                                participantsByUserId[id]?.displayLabel(
-                                      l10n.unknownPerson,
-                                    ) ??
-                                    l10n.unknownPerson,
-                              ),
+                      builder: (sheetContext) => SafeArea(
+                        child: TenturaSheetBody(
+                          padding: EdgeInsets.zero,
+                          header: TenturaSheetHeader(
+                            title: l10n.beaconRoomPollVotesCount(
+                              poll.totalVotes,
                             ),
-                        ],
+                            subtitle: poll.question,
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              for (final id in voterIds)
+                                ListTile(
+                                  title: Text(
+                                    participantsByUserId[id]?.displayLabel(
+                                          l10n.unknownPerson,
+                                        ) ??
+                                        l10n.unknownPerson,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
                     child: voteCount,
@@ -476,7 +472,8 @@ class _RoomPollCardState extends State<RoomPollCard> {
 }
 
 /// One option of a poll's results, the same for every poll type: the value in a
-/// fixed column, then the option text with its vote count above the bar.
+/// fixed column with the vote count under it, then the option text above the bar.
+/// No number stands at the end of the row: the chat's jump button floats there.
 class _PollResultRow extends StatelessWidget {
   const _PollResultRow({
     required this.poll,
@@ -540,8 +537,24 @@ class _PollResultRow extends StatelessWidget {
                       color: isMine ? cs.primary : cs.onSurface,
                     ),
                   ),
-                  if (isMine)
-                    Icon(Icons.check, size: _kCheckSize, color: cs.primary),
+                  Wrap(
+                    alignment: WrapAlignment.end,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (isMine)
+                        Icon(
+                          Icons.check,
+                          size: _kCheckSize,
+                          color: cs.primary,
+                        ),
+                      Text(
+                        '(${variant.votesCount})',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
                 ],
               ),
             ),
@@ -550,27 +563,11 @@ class _PollResultRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          variant.description,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            fontWeight: isMine
-                                ? FontWeight.w700
-                                : FontWeight.normal,
-                          ),
-                        ),
-                      ),
-                      SizedBox(width: tt.iconTextGap),
-                      Text(
-                        '(${variant.votesCount})',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: cs.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
+                  Text(
+                    variant.description,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      fontWeight: isMine ? FontWeight.w700 : FontWeight.normal,
+                    ),
                   ),
                   SizedBox(height: padding),
                   RoomPollRatingBar.result(

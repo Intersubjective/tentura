@@ -166,15 +166,20 @@ void main() {
       find.text('Olga changed the plan', findRichText: true),
       findsOneWidget,
     );
-    expect(
-      find.text('~ Frame → Build frame', findRichText: true),
-      findsOneWidget,
-    );
-    expect(
-      find.text('+ Water beds (Olga)', findRichText: true),
-      findsOneWidget,
-    );
-    expect(find.text('– Buy paint', findRichText: true), findsOneWidget);
+    // The marks stand in a column of their own, the steps in another.
+    final starts = <double>{};
+    for (final (mark, step) in const [
+      ('~', 'Frame → Build frame'),
+      ('+', 'Water beds (Olga)'),
+      ('–', 'Buy paint'),
+    ]) {
+      final markRect = tester.getRect(find.text(mark));
+      final stepRect = tester.getRect(find.text(step));
+      expect(markRect.right, lessThan(stepRect.left));
+      expect(markRect.top, closeTo(stepRect.top, 1));
+      starts.add(stepRect.left);
+    }
+    expect(starts, hasLength(1));
     expect(find.textContaining('Lunch', findRichText: true), findsNothing);
     expect(find.text('1 more', findRichText: true), findsOneWidget);
     expect(find.text('«rain»', findRichText: true), findsOneWidget);

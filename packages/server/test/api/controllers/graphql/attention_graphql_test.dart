@@ -163,6 +163,13 @@ class _FakeQuery implements AttentionQueryPort {
     return const ActivityOfferPage(items: [], totalCount: 0);
   }
 
+  @override
+  Future<ActivityQuietForwardPage> activityQuietForwards({
+    required String accountId,
+    AttentionCursor? cursor,
+    int limit = 20,
+  }) async => const ActivityQuietForwardPage(items: [], totalCount: 0);
+
   String? historyBeaconId;
   int? historyLimit;
 
