@@ -254,6 +254,31 @@ void main() {
     expect(find.byKey(BeaconHudPlanKeys.overdue), findsNothing);
   });
 
+  testWidgets('a step without a time ends with its title, no dash', (
+    tester,
+  ) async {
+    final json = jsonDecode(planJson()) as Map<String, Object?>;
+    for (final step in json['steps']! as List) {
+      (step as Map<String, Object?>)
+        ..['startAt'] = null
+        ..['endAt'] = null;
+    }
+    await _pump(
+      tester,
+      BeaconHudPinnedBlock(
+        state: _state(),
+        now: _now,
+        plan: _data(BeaconPlan.decode(jsonEncode(json)), _Calls()),
+      ),
+    );
+    final title = find.textContaining('Bring boards', findRichText: true);
+    expect(title, findsOneWidget);
+    expect(
+      tester.widget<RichText>(title).text.toPlainText(),
+      endsWith('Bring boards'),
+    );
+  });
+
   testWidgets('overdue: danger «+N» and the due time, ⏰ counter', (
     tester,
   ) async {

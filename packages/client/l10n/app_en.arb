@@ -9053,10 +9053,6 @@
   "@planNoAssignee": {
     "description": "Step row: the step has nobody assigned."
   },
-  "planUntimed": "—",
-  "@planUntimed": {
-    "description": "Step row time slot of a step without time."
-  },
   "planUntimedSemantics": "no time",
   "@planUntimedSemantics": {
     "description": "Semantics for a step without time."

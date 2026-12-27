@@ -319,6 +319,10 @@ class _BeaconPlanViewState extends State<BeaconPlanView> {
   ) {
     final l10n = L10n.of(context)!;
     final tt = context.tt;
+    final timeSlots = PlanStepRow.timeSlotsFor([
+      for (final item in items)
+        if (item is PlanListStep) item.step,
+    ], l10n);
     return [
       if (items.isEmpty)
         Padding(
@@ -341,6 +345,7 @@ class _BeaconPlanViewState extends State<BeaconPlanView> {
             now: _now,
             tickable: plan.tickable,
             showAckState: plan.editable,
+            timeSlots: timeSlots,
             dimmed: dimmed,
             busy: state.busyStepIds.contains(step.id),
             onToggleDone: () => unawaited(

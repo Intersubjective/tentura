@@ -6570,7 +6570,6 @@
   "planHistoryAction": "История",
   "planNowLineLabel": "{time} сейчас",
   "planNoAssignee": "нет исполнителя",
-  "planUntimed": "—",
   "planUntimedSemantics": "без времени",
   "planEndOnly": "до {time}",
   "planDoneBy": "отметка: {name}",

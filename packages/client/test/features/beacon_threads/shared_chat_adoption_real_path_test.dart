@@ -265,8 +265,8 @@ void main() {
           );
           expect(
             material.color,
-            // Beside the split the chat itself is a card.
-            !post && size.width > 1000 ? context.tt.bg : context.tt.card,
+            // On a wide window the chat itself is a card.
+            size.width > 1000 ? context.tt.bg : context.tt.card,
           );
           if (post) {
             final day = find.descendant(

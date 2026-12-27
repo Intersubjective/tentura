@@ -5,6 +5,7 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/features/beacon/data/repository/beacon_repository.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/post_root_pin_card.dart';
+import 'package:tentura/features/beacon_view/ui/widget/beacon_room_surface.dart';
 import 'package:tentura/features/favorites/data/repository/favorites_remote_repository.dart';
 import 'package:tentura/features/inbox/domain/entity/post_summary.dart';
 import 'package:tentura/features/inbox/domain/port/posts_repository_port.dart';
@@ -194,7 +195,20 @@ void main() {
                 expect(_inside(_primary, root), findsOneWidget);
                 final primary = tester.getRect(_primary);
                 final pane = tester.getRect(_pane);
-                expect(primary.width, inInclusiveRange(560, 600));
+                expect(primary.width, closeTo(636, 0.5));
+                // The same chat pane as a wide Request, the Post on it.
+                expect(
+                  tester.getRect(find.byType(BeaconChatPane)),
+                  primary,
+                );
+                expect(pane.left - primary.right, closeTo(12, 0.5));
+                final post = tester.widget<DecoratedBox>(
+                  _inside(root, find.byType(DecoratedBox)).first,
+                );
+                expect(
+                  (post.decoration as BoxDecoration).color,
+                  tester.element(root).tt.card,
+                );
                 expect(primary.right, lessThanOrEqualTo(pane.left));
                 expect(pane.width, 360);
                 expect(
@@ -306,6 +320,13 @@ void main() {
         expect(find.byType(Dialog), findsNothing);
         expect(find.byType(BottomSheet), findsNothing);
         expect(find.byType(PostRootPinCard), findsOneWidget);
+        // The chat keeps its card, now alone in the middle of the page.
+        final chat = tester.getRect(find.byType(BeaconChatPane));
+        expect(chat.width, closeTo(600, 0.5));
+        expect(
+          chat.center.dx,
+          closeTo(tester.getCenter(find.byType(AppBar)).dx, 0.5),
+        );
         expect(await _selectDetails(tester, screen), 0);
         _expectInlineDetails();
         expect(_paneText('About this post').hitTestable(), findsOneWidget);

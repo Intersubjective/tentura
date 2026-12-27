@@ -21,38 +21,51 @@ class BeaconDetailHeader extends StatelessWidget {
     this.singlePaneOverview = false,
     this.showAuthor = false,
     this.onAuthorTap,
-    this.onTitleTap,
-    this.trailing,
+    this.titleInToolbar = false,
     super.key,
   });
 
   final Beacon beacon;
   final BeaconPhaseStatusPresentation phaseStatus;
 
-  /// Makes the title a button (the split detail pane: back to Overview).
-  final VoidCallback? onTitleTap;
+  /// On a wide window the toolbar names the Request and its status, see
+  /// [BeaconViewToolbarTitle]; what else there is to know stays here.
+  final bool titleInToolbar;
 
   /// In member Overview the title expands, the gallery follows the HUD and the
   /// status stands in the toolbar above, see [BeaconViewToolbarTitle].
   final bool singlePaneOverview;
   final bool showAuthor;
   final VoidCallback? onAuthorTap;
-  final Widget? trailing;
 
   BeaconImageGallery? get gallery => beacon.hasPicture
       ? BeaconImageGallery(beacon: beacon, collage: true)
       : null;
 
-  Widget asSliver(BuildContext context) => SliverPadding(
-    padding: EdgeInsetsDirectional.fromSTEB(
-      context.tt.screenHPadding,
-      context.tt.rowGap,
-      context.tt.screenHPadding,
-      // The following review panel or action card already has a top gap.
-      singlePaneOverview ? 0 : context.tt.rowGap,
-    ),
-    sliver: SliverToBoxAdapter(child: this),
-  );
+  bool get _hasMeta =>
+      beacon.hasScheduleDates ||
+      (beacon.coordinates?.isNotEmpty ?? false) ||
+      resolveCapabilityRequirementTags(beacon.needs).isNotEmpty;
+
+  /// The status beyond its pill; the result card right below a member Overview
+  /// says when a Request was closed.
+  bool get _hasCue => beacon.status == BeaconStatus.closed
+      ? beacon.statusChangedAt != null && !singlePaneOverview ||
+            beacon.statusChangedAt == null && phaseStatus.slot2 != null
+      : phaseStatus.slot2 != null;
+
+  Widget asSliver(BuildContext context) =>
+      titleInToolbar && !_hasCue && !showAuthor && !_hasMeta
+      ? const SliverToBoxAdapter(child: SizedBox.shrink())
+      : SliverPadding(
+          // The following review panel or action card has a top gap.
+          padding: EdgeInsetsDirectional.only(
+            start: context.tt.screenHPadding,
+            top: context.tt.rowGap,
+            end: context.tt.screenHPadding,
+          ),
+          sliver: SliverToBoxAdapter(child: this),
+        );
 
   /// The title takes the size its column has room for: on a phone and in a
   /// narrow details pane it leaves the place to the content under it.
@@ -95,7 +108,7 @@ class BeaconDetailHeader extends StatelessWidget {
       spacing: tt.iconTextGap,
       runSpacing: tt.tightGap,
       children: [
-        if (!singlePaneOverview)
+        if (!singlePaneOverview && !titleInToolbar)
           TenturaStatusPill(phaseStatus.slot1, tone: phaseStatus.slot1Tone),
         ?cue,
       ],
@@ -104,24 +117,14 @@ class BeaconDetailHeader extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (trailing case final action?)
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(child: status),
-              SizedBox(width: tt.iconTextGap),
-              action,
-            ],
-          )
-        else if (status.children.isNotEmpty)
+        if (status.children.isNotEmpty) ...[
           status,
-        if (trailing != null || status.children.isNotEmpty)
           SizedBox(height: tt.tightGap),
+        ],
         // The title starts on the page edge; its symbol is the first capability
         // tag below and its photo is in the gallery.
-        _RequestTitleButton(
-          onTap: onTitleTap,
-          child: Semantics(
+        if (!titleInToolbar)
+          Semantics(
             header: true,
             child: LayoutBuilder(
               builder: (context, constraints) => Text(
@@ -134,7 +137,6 @@ class BeaconDetailHeader extends StatelessWidget {
               ),
             ),
           ),
-        ),
         if (showAuthor)
           InkWell(
             onTap: onAuthorTap,
@@ -204,7 +206,7 @@ class BeaconDetailHeader extends StatelessWidget {
             ],
           ),
         ],
-        if (!singlePaneOverview)
+        if (!singlePaneOverview && !titleInToolbar)
           if (gallery case final photos?) ...[
             SizedBox(height: tt.rowGap),
             photos,
@@ -214,40 +216,48 @@ class BeaconDetailHeader extends StatelessWidget {
   }
 }
 
-/// Single-pane Request toolbar title: the author's photo when there is one,
-/// then the title on one ellipsized line (screen readers get it in full).
+/// Request toolbar title: the author's photo when there is one, then the title
+/// on one ellipsized line (screen readers get it in full).
 ///
-/// While Overview shows the full title itself, [status] takes this place, so
-/// the title never stands twice on one screen.
+/// Single pane: while Overview shows the full title itself, [status] takes
+/// this place, so the title never stands twice on one screen. A wide window
+/// has room for both ([statusAfterTitle]).
 class BeaconViewToolbarTitle extends StatelessWidget {
   const BeaconViewToolbarTitle({
     required this.beacon,
     this.status,
+    this.statusAfterTitle = false,
     this.onTap,
     super.key,
   });
 
   final Beacon beacon;
   final BeaconPhaseStatusPresentation? status;
+  final bool statusAfterTitle;
 
   /// Makes the whole title a button (single pane: back to Overview).
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    if (status case final phase?) {
+    final pill = switch (status) {
+      final phase? => TenturaStatusPill(phase.slot1, tone: phase.slot1Tone),
+      null => null,
+    };
+    if (pill != null && !statusAfterTitle) {
       return Align(
         alignment: AlignmentDirectional.centerStart,
-        child: TenturaStatusPill(phase.slot1, tone: phase.slot1Tone),
+        child: pill,
       );
     }
     final tt = context.tt;
     final title = beacon.title.isEmpty
         ? L10n.of(context)!.beaconViewTitle
         : beacon.title;
-    return _RequestTitleButton(
+    final titleButton = _RequestTitleButton(
       onTap: onTap,
       child: Row(
+        mainAxisSize: statusAfterTitle ? MainAxisSize.min : MainAxisSize.max,
         children: [
           if (beacon.author.hasAvatar) ...[
             ExcludeSemantics(
@@ -255,7 +265,8 @@ class BeaconViewToolbarTitle extends StatelessWidget {
             ),
             SizedBox(width: tt.avatarTextGap),
           ],
-          Expanded(
+          Flexible(
+            fit: statusAfterTitle ? FlexFit.loose : FlexFit.tight,
             child: Semantics(
               header: true,
               child: Text(
@@ -267,6 +278,22 @@ class BeaconViewToolbarTitle extends StatelessWidget {
           ),
         ],
       ),
+    );
+    if (pill == null) return titleButton;
+    return Row(
+      children: [
+        // The title may be cut and, on a wide window, stands nowhere else.
+        Flexible(
+          child: Tooltip(
+            message: title,
+            excludeFromSemantics: true,
+            child: titleButton,
+          ),
+        ),
+        SizedBox(width: tt.avatarTextGap),
+        pill,
+        SizedBox(width: tt.avatarTextGap),
+      ],
     );
   }
 }

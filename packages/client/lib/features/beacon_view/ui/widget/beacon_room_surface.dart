@@ -369,12 +369,13 @@ class _BeaconRoomSurfaceState extends State<BeaconRoomSurface> {
   }
 }
 
-/// The leading chat pane of a wide Request: its own header over [child] (the
-/// Discussion, or Questions for someone who is not inside yet).
+/// The leading chat pane of a wide Request or Post. A Request names the chat in
+/// a [header] over [child] (the Discussion, or Questions for someone who is not
+/// inside yet); a Post starts with its own text.
 class BeaconChatPane extends StatelessWidget {
-  const BeaconChatPane({required this.header, required this.child, super.key});
+  const BeaconChatPane({required this.child, this.header, super.key});
 
-  final Widget header;
+  final Widget? header;
   final Widget child;
 
   @override
@@ -385,7 +386,7 @@ class BeaconChatPane extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        header,
+        ?header,
         Expanded(child: TenturaChatOnCard(child: child)),
       ],
     ),

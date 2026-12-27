@@ -695,7 +695,12 @@ void main() {
                 (cubit, _) async {
                   expect(cubit.state.helpOffers, hasLength(pending ? 1 : 0));
                   expect(tester.takeException(), isNull);
-                  expect(requestDetailHeader, findsOneWidget);
+                  // Beside the split only the offer cue is left for the header.
+                  expect(
+                    requestDetailHeader,
+                    split && !pending ? findsNothing : findsOneWidget,
+                  );
+                  expect(requestStatusPill.hitTestable(), findsOneWidget);
                   expectRequestTabs(split: split);
                   final overview = find.byType(BeaconNowSurface);
                   final label = pending
@@ -723,11 +728,8 @@ void main() {
                   await tester.pumpAndSettle();
                   final people = find.byType(BeaconPeopleTabBody);
                   expect(people, findsOneWidget);
-                  // Single pane: the header lives in Overview only.
-                  expect(
-                    requestDetailHeader,
-                    split ? findsOneWidget : findsNothing,
-                  );
+                  // The header lives in Overview only.
+                  expect(requestDetailHeader, findsNothing);
                   expectRequestTabs(split: split);
                   expect(
                     inside(people, find.byType(HelpOfferTile)),

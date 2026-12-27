@@ -403,7 +403,7 @@ void requestReadingPositionScenario() {
 
 void desktopRequestTitleScenario() {
   testWidgets(
-    'clicking the split detail title selects Overview at the start',
+    'clicking the split toolbar title selects Overview at the start',
     (tester) async {
       addTearDown(unregisterBeaconViewHarnessGetIt);
       final harness = await _open(tester, size: kBeaconViewHarnessExpanded);
@@ -411,7 +411,7 @@ void desktopRequestTitleScenario() {
       expect(overview, findsNothing);
       expect(composer, findsOneWidget);
       await tester.tap(
-        inside(requestDetailHeader, find.text(_title)),
+        toolbarTitle(_title),
         kind: PointerDeviceKind.mouse,
       );
       await settleReading(tester);

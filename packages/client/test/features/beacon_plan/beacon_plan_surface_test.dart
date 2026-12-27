@@ -422,4 +422,97 @@ void main() {
       await tester.runAsync(cubit.close);
     },
   );
+
+  group('the time column (owner 2026-12-27)', () {
+    const untimed = [
+      PlanStep(id: 'PS000000000007', title: 'Lunch', assigneeId: 'U2'),
+      PlanStep(id: 'PS000000000008', title: 'Photos', assigneeId: 'ME'),
+      PlanStep(id: 'PS000000000009', title: 'Thank people'),
+    ];
+    final timed = [
+      ...BeaconPlan.decode(planJson()).steps,
+      PlanStep(
+        id: 'PS000000000010',
+        title: 'Clean up',
+        assigneeId: 'U2',
+        endAt: _now.add(const Duration(hours: 2)),
+      ),
+    ];
+
+    Future<void> pumpSteps(
+      WidgetTester tester,
+      List<PlanStep> steps,
+      Size size,
+    ) async {
+      tester.view
+        ..physicalSize = size
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final repo = FakeBeaconPlanRepository(
+        BeaconPlan.decode(planJson()).withSteps(steps),
+      );
+      final cubit = await _pump(tester, repo, locale: const Locale('ru'));
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.runAsync(cubit.close);
+      });
+      expect(tester.takeException(), isNull);
+    }
+
+    Finder inRow(PlanStep step, Finder what) => find.descendant(
+      of: find.byKey(PlanStepRow.keyFor(step.id)),
+      matching: what,
+    );
+
+    /// Where the row's content starts: its checkbox and the usual gap.
+    double contentLeft(WidgetTester tester, PlanStep step) =>
+        tester.getRect(inRow(step, find.byType(Checkbox))).right +
+        tester.element(find.byType(PlanStepRow).first).tt.tightGap;
+
+    for (final size in const [
+      Size(375, 1600),
+      Size(440, 1600),
+      Size(1000, 1600),
+    ]) {
+      final width = size.width.toInt();
+
+      testWidgets('no step has a time at $width: no dash, no empty column', (
+        tester,
+      ) async {
+        await pumpSteps(tester, untimed, size);
+        for (final step in untimed) {
+          expect(inRow(step, find.text('—')), findsNothing);
+          final title = tester.getRect(inRow(step, find.text(step.title)));
+          final person = tester.getRect(
+            inRow(
+              step,
+              step.assigneeId == null
+                  ? find.byIcon(Icons.person_off_outlined)
+                  : find.byType(TenturaAvatar),
+            ),
+          );
+          expect(
+            size.width < 600 ? title.left : person.left,
+            moreOrLessEquals(contentLeft(tester, step)),
+          );
+        }
+      });
+
+      testWidgets('some steps have a time at $width: every title in one line', (
+        tester,
+      ) async {
+        await pumpSteps(tester, timed, size);
+        expect(find.text('—'), findsNothing);
+        final lefts = [
+          for (final step in timed)
+            tester.getRect(inRow(step, find.text(step.title))).left,
+        ];
+        for (final left in lefts) {
+          expect(left, moreOrLessEquals(lefts.first));
+        }
+        expect(lefts.first, greaterThan(contentLeft(tester, timed.first)));
+        expect(find.bySemanticsLabel(RegExp('без времени')), findsWidgets);
+      });
+    }
+  });
 }

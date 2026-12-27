@@ -36,6 +36,7 @@ class TenturaTopBar extends StatelessWidget implements PreferredSizeWidget {
     Widget? row,
     Widget? account,
     double? minimumToolbarHeight,
+    double? contentMaxWidth,
     Key? key,
   }) {
     assert(
@@ -62,7 +63,7 @@ class TenturaTopBar extends StatelessWidget implements PreferredSizeWidget {
         double.infinity,
       ),
       screenHPadding: tt.screenHPadding,
-      contentMaxWidth: tt.contentMaxWidth,
+      contentMaxWidth: contentMaxWidth ?? tt.contentMaxWidth,
       iconTextGap: tt.iconTextGap,
       iconEdgeCompensation: _iconEdgeCompensation(tt),
     );
@@ -107,6 +108,9 @@ class TenturaTopBar extends StatelessWidget implements PreferredSizeWidget {
   final Widget? account;
   final double toolbarHeight;
   final double screenHPadding;
+
+  /// Width of the column the bar shares with the body below it
+  /// ([TenturaTopBarAlignment.content]); the page's content column if unset.
   final double? contentMaxWidth;
   final double iconTextGap;
   final double iconEdgeCompensation;

@@ -18,6 +18,7 @@ class PlanStepRow extends StatelessWidget {
     required this.now,
     required this.tickable,
     required this.showAckState,
+    required this.timeSlots,
     this.dimmed = false,
     this.busy = false,
     this.onToggleDone,
@@ -32,12 +33,27 @@ class PlanStepRow extends StatelessWidget {
 
   /// Editors see «ждёт подтверждения: X».
   final bool showAckState;
+
+  /// What the time column holds at its widest, see [timeSlotsFor]. Empty when
+  /// no step of the list has a time: there is no such column then.
+  final List<String> timeSlots;
   final bool dimmed;
   final bool busy;
   final VoidCallback? onToggleDone;
   final VoidCallback? onTap;
 
   static Key keyFor(String stepId) => Key('plan-step-$stepId');
+
+  /// The [timeSlots] shared by all rows of a list, so that every title starts
+  /// at the same place, one without a time too.
+  static List<String> timeSlotsFor(Iterable<PlanStep> steps, L10n l10n) {
+    final widest = planTime(_widestTime, l10n.localeName);
+    return [
+      if (steps.any((step) => step.startAt != null)) '–$widest',
+      if (steps.any((step) => step.startAt == null && step.endAt != null))
+        l10n.planEndOnly(widest),
+    ];
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -55,7 +71,7 @@ class PlanStepRow extends StatelessWidget {
           ].join('\n')
         : end != null
         ? l10n.planEndOnly(planTime(end, l10n.localeName))
-        : l10n.planUntimed;
+        : null;
 
     final meta = <Widget>[
       if (assigneeId == null)
@@ -84,29 +100,29 @@ class PlanStepRow extends StatelessWidget {
     final timeStyle = TenturaText.withTabular(
       TenturaText.status(overdue != null ? tt.danger : tt.textMuted),
     );
-    // The width of a full time, so that every task starts at the same place,
-    // an untimed one too. A range takes two lines, the end under the start.
-    final time = Stack(
-      alignment: AlignmentDirectional.topEnd,
-      children: [
-        ExcludeSemantics(
-          child: Visibility(
-            visible: false,
-            maintainState: true,
-            maintainAnimation: true,
-            maintainSize: true,
-            child: Text(
-              '–${planTime(_widestTime, l10n.localeName)}',
-              style: timeStyle,
+    // A range takes two lines, the end under the start.
+    final time = timeSlots.isEmpty
+        ? null
+        : Semantics(
+            label: step.isUntimed ? l10n.planUntimedSemantics : null,
+            child: Stack(
+              alignment: AlignmentDirectional.topEnd,
+              children: [
+                for (final slot in timeSlots)
+                  ExcludeSemantics(
+                    child: Visibility(
+                      visible: false,
+                      maintainState: true,
+                      maintainAnimation: true,
+                      maintainSize: true,
+                      child: Text(slot, style: timeStyle),
+                    ),
+                  ),
+                if (timeLabel != null)
+                  Text(timeLabel, style: timeStyle, textAlign: TextAlign.end),
+              ],
             ),
-          ),
-        ),
-        Semantics(
-          label: step.isUntimed ? l10n.planUntimedSemantics : null,
-          child: Text(timeLabel, style: timeStyle, textAlign: TextAlign.end),
-        ),
-      ],
-    );
+          );
     final assignee = assigneeId == null
         ? Icon(
             Icons.person_off_outlined,
@@ -137,8 +153,10 @@ class PlanStepRow extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.baseline,
                       textBaseline: TextBaseline.alphabetic,
                       children: [
-                        time,
-                        SizedBox(width: tt.iconTextGap),
+                        if (time != null) ...[
+                          time,
+                          SizedBox(width: tt.iconTextGap),
+                        ],
                         Expanded(child: title),
                       ],
                     ),
@@ -157,13 +175,14 @@ class PlanStepRow extends StatelessWidget {
             ),
           ]
         : [
-            Padding(
-              padding: EdgeInsetsDirectional.only(
-                top: tt.rowGap + tt.tightGap,
-                end: tt.avatarTextGap,
+            if (time != null)
+              Padding(
+                padding: EdgeInsetsDirectional.only(
+                  top: tt.rowGap + tt.tightGap,
+                  end: tt.avatarTextGap,
+                ),
+                child: time,
               ),
-              child: time,
-            ),
             Padding(
               padding: EdgeInsets.only(top: tt.rowGap),
               child: assignee,

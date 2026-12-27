@@ -58,6 +58,11 @@ abstract final class TenturaSpacing {
     minHeight: kMinInteractiveDimension,
   );
 
+  /// Width of an anchored menu: room round short labels, and the Material 3
+  /// limit for long ones.
+  static const double menuMinWidth = 200;
+  static const double menuMaxWidth = 280;
+
   /// Readable measure for an empty-state explanation (≈ 45 characters).
   static const double emptyStateMaxWidth = 360;
 
@@ -96,6 +101,11 @@ abstract final class TenturaSpacing {
   /// Narrowest primary pane beside a supporting pane; below it the two
   /// stack into one column.
   static const double supportingPrimaryMinWidth = 560;
+
+  /// From this body width an opened Request and an opened Post both show the
+  /// chat and its details as two card panes, [row] apart; below it one column.
+  static const double cardPanesMinWidth =
+      supportingPrimaryMinWidth + supportingPaneWidth + row;
 
   /// Width of the fade over a horizontally scrolled row's edge where more
   /// content is hidden (e.g. the Field visibility chips, #659).

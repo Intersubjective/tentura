@@ -1,6 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
+import 'package:tentura/design_system/components/room_message_bubble_shape.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/entity/room_message.dart';
@@ -133,7 +134,8 @@ class PostRootPinCard extends StatelessWidget {
         decoration: BoxDecoration(
           color: highlighted
               ? tt.selection
-              : collapsed
+              // On the wide chat pane the Post lies on the card itself.
+              : collapsed || TenturaChatOnCard.of(context)
               ? tt.card
               : tt.bg,
           border: highlighted

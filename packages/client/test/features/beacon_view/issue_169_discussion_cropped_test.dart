@@ -153,8 +153,7 @@ void main() {
       final header = find.byKey(beaconSplitChatHeaderKey);
       final discussionTitle = find.text('Discussion').hitTestable();
       final requestTitle = find.text(_kFormalRequestTitle);
-      expect(requestTitle, findsOneWidget);
-      expect(inside(requestDetailHeader, requestTitle), findsOneWidget);
+      expectToolbarNamesRequest(_kFormalRequestTitle);
       expect(inside(room, requestTitle), findsNothing);
       expect(inside(header, discussionTitle), findsOneWidget);
       expect(inside(header, find.text(_kSnippetMessage)), findsNothing);

@@ -13,40 +13,24 @@ HomeTab homeTabForBeaconViewEntry(String? entry) => switch (entry?.trim()) {
   _ => HomeTab.work,
 };
 
-/// Back-only top bar row shared by the kind gate and the Request first-load
-/// shell (#545 PR A).
-Widget beaconViewLoadingShellTopBarRow({
-  required BuildContext context,
-  required VoidCallback onBack,
-}) {
-  final tt = context.tt;
-  return Padding(
-    padding: EdgeInsetsDirectional.symmetric(horizontal: tt.screenHPadding),
-    child: Row(
-      children: [
-        AutoLeadingWithFallback(
-          fallbackPath: kPathMyWork,
-          onFallback: onBack,
-        ),
-      ],
-    ),
-  );
-}
-
+/// Back-only top bar shared by the kind gate and the Request first-load shell
+/// (#545 PR A). The arrow stands where the loaded page keeps it: on wide
+/// windows at the start of the two panes, unless [singleColumn].
 PreferredSizeWidget beaconViewLoadingShellAppBar(
   BuildContext context, {
   required VoidCallback onBack,
-}) {
-  return TenturaTopBar.of(
-    context,
-    alignment: TenturaTopBarAlignment.edgeToEdge,
-    title: const SizedBox.shrink(),
-    row: beaconViewLoadingShellTopBarRow(
-      context: context,
-      onBack: onBack,
-    ),
-  );
-}
+  bool singleColumn = false,
+}) => TenturaTopBar.of(
+  context,
+  contentMaxWidth: !singleColumn && context.windowClass == WindowClass.expanded
+      ? context.tt.chatPanesMaxWidth
+      : null,
+  title: const SizedBox.shrink(),
+  leading: AutoLeadingWithFallback(
+    fallbackPath: kPathMyWork,
+    onFallback: onBack,
+  ),
+);
 
 /// Full-frame shell while the kind gate or Request body gate has not revealed.
 class BeaconViewLoadingShellFrame extends StatelessWidget {

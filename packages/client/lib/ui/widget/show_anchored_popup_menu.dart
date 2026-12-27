@@ -108,6 +108,9 @@ Future<T?> _showPopupMenuSheet<T>({
               final PopupMenuItem<T> item => ListTile(
                 key: item.key,
                 enabled: item.enabled,
+                // As tight as a touch target allows: a long menu must fit a
+                // small phone, not end in the middle of a row.
+                minTileHeight: kMinInteractiveDimension,
                 contentPadding: EdgeInsetsDirectional.symmetric(
                   horizontal: tt.screenHPadding,
                 ),

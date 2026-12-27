@@ -179,17 +179,19 @@ abstract final class TestIds {
   static const beaconOverflowRequestStatus = 'beacon.overflow.request_status';
   static const beaconOverflowActivity = 'beacon.overflow.activity';
   static const beaconOverflowAddPlan = 'beacon.overflow.add_plan';
+  static const beaconOverflowSumUp = 'beacon.overflow.sum_up';
+  static const beaconOverflowCloseNow = 'beacon.overflow.close_now';
   static const beaconCloseConfirm = 'beacon.close.confirm';
 
   /// Confirm action of the shared close-now sheet, shown from every author
-  /// close-now entry (HUD, status sheet, My Work card CTA).
+  /// close-now entry (Request ⋮ menu, status sheet, My Work card CTA).
   static const beaconCloseNowConfirm = 'beacon.close_now.confirm';
 
   /// Status bottom-sheet row, keyed by `BeaconStatusMenuRowId.name`.
   static String beaconStatusRow(String rowId) => 'beacon.status_row.$rowId';
 
   /// Author HUD primary action, keyed by `BeaconHudAuthorAction.name`
-  /// (e.g. `wrapUpForReview`, `closeNow`).
+  /// (e.g. `reviewOffers`, `markEnoughHelp`).
   static String beaconHudAuthorAction(String action) =>
       'beacon.hud_author_action.$action';
 
