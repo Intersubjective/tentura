@@ -233,7 +233,7 @@ void main() {
         matching: find.byType(Switch),
       );
       await pumpUntilVisible(tester, control);
-      await tester.ensureVisible(control);
+      await tester.ensureVisible(surface);
       await pumpBounded(tester);
       final name = noisy
           ? l10n.settingsNoisyWall
@@ -269,7 +269,7 @@ void main() {
       if (inSetup && !finderHasMatch(control)) {
         await goToPath(tester, kPathSettings);
         await pumpUntilVisible(tester, control);
-        await tester.ensureVisible(control);
+        await tester.ensureVisible(surface);
         await pumpBounded(tester);
         _browserSwitch(
           tester,
