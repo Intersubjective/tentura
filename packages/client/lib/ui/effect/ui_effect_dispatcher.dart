@@ -113,7 +113,7 @@ void dispatchUiEffect(
                 : null,
             error: error is AuthSessionLostException ? null : error,
           );
-          NetworkErrorPresence.track(error, bar);
+          NetworkErrorPresence.track(context, error, bar);
         default:
           // Unmapped errors are usually transport / GraphQL text
           // ("field 'x' not found in type 'query_root'"): say something a
@@ -126,7 +126,7 @@ void dispatchUiEffect(
             detail: error.toString(),
             error: error is AuthSessionLostException ? null : error,
           );
-          NetworkErrorPresence.track(error, bar);
+          NetworkErrorPresence.track(context, error, bar);
       }
   }
 }

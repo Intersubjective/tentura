@@ -15,6 +15,7 @@ import 'package:tentura/domain/exception/parallel_wait_failure.dart';
 import 'package:tentura/domain/exception/server_exception.dart';
 import 'package:tentura/features/auth/domain/exception.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/util/ui_utils.dart';
 import 'package:tentura/ui/util/copy_text_to_clipboard.dart';
 
 import 'accordion_expansion.dart';
@@ -358,18 +359,23 @@ abstract final class NetworkErrorPresence {
 
   static ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? _bar;
 
+  static ScaffoldMessengerState? _messenger;
+
   /// Whether [error] is already explained by a panel the viewer can see.
   static bool covers(Object error) =>
       _isNetworkFailure(error) && _panels.any((panel) => panel._onScreen);
 
-  /// Remembers a shown bar for [error], so a panel that appears after it
-  /// (the usual order: effect first, rebuild next) takes it down.
+  /// Remembers a [bar] shown from [context] for [error], so a panel that
+  /// appears after it (the usual order: effect first, rebuild next) takes it
+  /// down.
   static void track(
+    BuildContext context,
     Object error,
     ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? bar,
   ) {
     if (bar == null || !_isNetworkFailure(error)) return;
     _bar = bar;
+    _messenger = resolveSnackBarMessenger(context);
     unawaited(
       bar.closed.then((_) {
         if (identical(_bar, bar)) _bar = null;
@@ -383,7 +389,9 @@ abstract final class NetworkErrorPresence {
   static void _dismissBar() {
     final bar = _bar;
     _bar = null;
-    bar?.close();
+    // A bar gone together with its messenger never reports that it closed.
+    if (_messenger?.mounted ?? false) bar?.close();
+    _messenger = null;
   }
 }
 
