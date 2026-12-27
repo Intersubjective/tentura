@@ -135,13 +135,17 @@ CHROMEDRIVER_BIN="$CHROMEDRIVER_DIR/chromedriver"
 if [[ ! -x "$CHROMEDRIVER_BIN" ]] || ! "$CHROMEDRIVER_BIN" --version | grep -q " $CHROME_MAJOR\."; then
   log "fetching Chromedriver for Chrome $CHROME_MAJOR"
   CHROME_BUILD="$(google-chrome --version | grep -oE '[0-9]+\.[0-9]+\.[0-9]+')"
+  case "$(uname -m)" in
+    aarch64 | arm64) CHROMEDRIVER_PLATFORM=linux-arm64 ;;
+    *) CHROMEDRIVER_PLATFORM=linux64 ;;
+  esac
   URL="$(curl -sf https://googlechromelabs.github.io/chrome-for-testing/latest-patch-versions-per-build-with-downloads.json \
-    | jq -r --arg build "$CHROME_BUILD" '.builds[$build].downloads.chromedriver[] | select(.platform=="linux64") | .url')"
+    | jq -r --arg p "$CHROMEDRIVER_PLATFORM" --arg build "$CHROME_BUILD" '.builds[$build].downloads.chromedriver[] | select(.platform==$p) | .url')"
   [[ -n "$URL" && "$URL" != null ]] || die "no Chromedriver for Chrome build $CHROME_BUILD"
   mkdir -p "$CHROMEDRIVER_DIR"
   TMPZIP="$(mktemp --suffix=.zip)"
   curl -sf -o "$TMPZIP" "$URL"
-  unzip -o -q -j "$TMPZIP" 'chromedriver-linux64/chromedriver' -d "$CHROMEDRIVER_DIR"
+  unzip -o -q -j "$TMPZIP" "chromedriver-$CHROMEDRIVER_PLATFORM/chromedriver" -d "$CHROMEDRIVER_DIR"
   rm -f "$TMPZIP"
 fi
 if ! curl -sf -m 2 "http://127.0.0.1:$CHROMEDRIVER_PORT/status" >/dev/null 2>&1; then
