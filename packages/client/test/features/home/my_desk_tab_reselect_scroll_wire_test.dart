@@ -685,8 +685,15 @@ void main() {
               );
               final screen = find.byType(MyWorkScreen);
               // The title never scrolls away: a phone has it in the bar, a
-              // wide window in the filter pane beside the cards.
+              // wide window in the filter pane beside the cards. Text twice
+              // as large leaves no room for that pane: the title then stands
+              // above the filters until the bar takes it over.
               final phone = size == kPhoneSurface;
+              final pane = !phone && scale < 2;
+              expect(
+                find.byKey(MyWorkScreen.filterPaneKey),
+                pane ? findsOneWidget : findsNothing,
+              );
               final cards = find.descendant(
                 of: screen,
                 matching: find.byType(CustomScrollView),
@@ -700,15 +707,21 @@ void main() {
                 expect(controller.offset, offset);
                 expect(
                   titleIn(rootToolbar(screen), l10n.myWork),
-                  phone ? findsOneWidget : findsNothing,
+                  phone || !pane && offset > 0 ? findsOneWidget : findsNothing,
                 );
                 expect(
                   titleIn(
                     find.byKey(MyWorkScreen.filterPaneKey),
                     l10n.myWork,
                   ),
-                  phone ? findsNothing : findsOneWidget,
+                  pane ? findsOneWidget : findsNothing,
                 );
+                if (!phone && !pane && offset == 0) {
+                  expect(
+                    titleIn(find.byType(TenturaPageTitle), l10n.myWork),
+                    findsOneWidget,
+                  );
+                }
                 expect(tester.takeException(), isNull);
               }
             });
