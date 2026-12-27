@@ -16,11 +16,14 @@ class TenturaSupportingPaneLayout extends StatelessWidget {
     this.onRefresh,
     this.wrapPrimaryScroll,
     super.key,
-  }) : _independent = false;
+  }) : _independent = false,
+       cardPanes = false;
 
+  /// Without [supportingSlivers] the primary pane takes the whole column.
   const TenturaSupportingPaneLayout.independent({
     required this.primarySlivers,
     required this.supportingSlivers,
+    this.cardPanes = false,
     super.key,
   }) : _independent = true,
        header = null,
@@ -35,6 +38,9 @@ class TenturaSupportingPaneLayout extends StatelessWidget {
   final List<Widget> supportingSlivers;
   final Future<void> Function()? onRefresh;
   final Widget Function(Widget)? wrapPrimaryScroll;
+
+  /// Both panes are cards of their own: a small gap parts them, no hairline.
+  final bool cardPanes;
   final bool _independent;
 
   @override
@@ -120,16 +126,22 @@ class TenturaSupportingPaneLayout extends StatelessWidget {
           Expanded(
             child: CustomScrollView(key: primaryKey, slivers: primarySlivers),
           ),
-          SizedBox(width: tt.sectionGap),
-          const TenturaVerticalHairline(),
-          SizedBox(width: tt.sectionGap),
-          SizedBox(
-            width: TenturaSpacing.supportingPaneWidth,
-            child: CustomScrollView(
-              key: supportingKey,
-              slivers: supportingSlivers,
+          if (supportingSlivers.isNotEmpty) ...[
+            if (cardPanes)
+              const SizedBox(width: TenturaSpacing.row)
+            else ...[
+              SizedBox(width: tt.sectionGap),
+              const TenturaVerticalHairline(),
+              SizedBox(width: tt.sectionGap),
+            ],
+            SizedBox(
+              width: TenturaSpacing.supportingPaneWidth,
+              child: CustomScrollView(
+                key: supportingKey,
+                slivers: supportingSlivers,
+              ),
             ),
-          ),
+          ],
         ],
       ),
     ),

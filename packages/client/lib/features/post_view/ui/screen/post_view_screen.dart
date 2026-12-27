@@ -147,8 +147,12 @@ class _PostViewScreenState extends State<PostViewScreen> {
                 context.tt,
                 constraints.maxWidth,
               );
-              if (split && _detailsVisible) {
+              if (split) {
                 return TenturaSupportingPaneScope.independent(
+                  // Without the details the chat keeps its own column.
+                  splitContentMaxWidth: _detailsVisible
+                      ? null
+                      : context.tt.contentMaxWidth,
                   builder: (context) => _scaffold(context, state, split: split),
                 );
               }
@@ -235,24 +239,29 @@ class _PostViewScreenState extends State<PostViewScreen> {
           ),
         ],
       ),
-      body: split && _detailsVisible
+      body: split
           ? TenturaSupportingPaneLayout.independent(
-              primarySlivers: [SliverFillRemaining(child: room)],
+              cardPanes: true,
+              primarySlivers: [
+                // The same chat pane as on a wide Request.
+                SliverFillRemaining(child: BeaconChatPane(child: room)),
+              ],
               supportingSlivers: [
-                SliverToBoxAdapter(
-                  child: TenturaTechCard(
-                    borderOverride: context.tt.paneBorder,
-                    radius: TenturaRadii.pane,
-                    padding: EdgeInsets.zero,
-                    child: PostDetailsContent(
-                      cubit: cubit,
-                      host: context.read<ThreadHostCubit>(),
-                      showContext: false,
-                      participantsRequest: _participantsRequest,
-                      onAction: run,
+                if (_detailsVisible)
+                  SliverToBoxAdapter(
+                    child: TenturaTechCard(
+                      borderOverride: context.tt.paneBorder,
+                      radius: TenturaRadii.pane,
+                      padding: EdgeInsets.zero,
+                      child: PostDetailsContent(
+                        cubit: cubit,
+                        host: context.read<ThreadHostCubit>(),
+                        showContext: false,
+                        participantsRequest: _participantsRequest,
+                        onAction: run,
+                      ),
                     ),
                   ),
-                ),
               ],
             )
           : room,
