@@ -13,6 +13,7 @@ import 'package:integration_test/integration_test.dart';
 import 'package:tentura/main.dart' as app;
 import 'package:tentura/ui/test_ids.dart';
 
+import '../test/support/statement_copy.dart' show onTopRoute;
 import 'support/e2e_test_helpers.dart';
 
 void main() {
@@ -227,18 +228,20 @@ void main() {
 }
 
 /// Below the fold of the details pane, and only there once its reads are in.
-final Finder _childRequests = find.byType(
-  BeaconChildRequestsSection,
-  skipOffstage: false,
+/// The pages under the open one keep their own copies.
+final Finder _childRequests = onTopRoute(
+  find.byType(BeaconChildRequestsSection, skipOffstage: false),
 );
 
-Finder _childCardIn(String group, String childId) => find.descendant(
-  of: find.byKey(TestIds.key(group), skipOffstage: false),
-  matching: find.byKey(
-    TestIds.key(TestIds.childRequestCard(childId)),
+Finder _childCardIn(String group, String childId) => onTopRoute(
+  find.descendant(
+    of: find.byKey(TestIds.key(group), skipOffstage: false),
+    matching: find.byKey(
+      TestIds.key(TestIds.childRequestCard(childId)),
+      skipOffstage: false,
+    ),
     skipOffstage: false,
   ),
-  skipOffstage: false,
 );
 
 Future<void> _enterChatWhenReady(WidgetTester tester) async {
