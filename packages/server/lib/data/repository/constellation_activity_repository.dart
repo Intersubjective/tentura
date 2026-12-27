@@ -4,12 +4,15 @@ import 'package:postgres/postgres.dart' show Type, TypedValue;
 import 'package:tentura_server/consts/beacon_activity_event_consts.dart';
 import 'package:tentura_server/consts/beacon_room_consts.dart';
 import 'package:tentura_server/consts/constellation_consts.dart';
+import 'package:tentura_server/domain/commitment/commitment_event_kind.dart';
+import 'package:tentura_server/domain/coordination/coordination_response_type.dart';
 import 'package:tentura_server/domain/entity/constellation_activity.dart';
 import 'package:tentura_server/domain/entity/help_offer_admission_event.dart';
 import 'package:tentura_server/domain/port/constellation_activity_port.dart';
 
 import '../database/tentura_db.dart';
 import 'field_activity_eligibility_sql.dart';
+import 'forward_full_chain_sql.dart';
 
 // The sources of activity, joined in `facts`. Each one selects `access,
 // beacon_id, person_id, created_at` for the ids in `eligible`, since
@@ -53,6 +56,41 @@ WHERE latest.created_at >= (SELECT started FROM bounds)
   )
 ''';
 
+/// Offers that are active now, each at the time it was made. An edit or a
+/// readmission writes no `offered` event, so neither moves the offer.
+final _helpOffersSql =
+    '''
+SELECT 'full_chain', latest.beacon_id, latest.user_id, latest.created_at
+FROM (
+  SELECT DISTINCT ON (c.beacon_id, c.user_id)
+         c.beacon_id, c.user_id, c.created_at
+  FROM public.beacon_commitment_event c
+  WHERE c.beacon_id = ANY(ARRAY(SELECT id FROM eligible))
+    AND c.kind = ${CommitmentEventKind.offered.smallintValue}
+  ORDER BY c.beacon_id, c.user_id, c.seq DESC
+) latest
+JOIN public.beacon_help_offer ho
+  ON ho.beacon_id = latest.beacon_id
+  AND ho.user_id = latest.user_id
+  AND ho.status = 0
+WHERE latest.created_at >= (SELECT started FROM bounds)
+  AND NOT EXISTS (
+    SELECT 1 FROM public.beacon_help_offer_coordination hoc
+    WHERE hoc.offer_beacon_id = latest.beacon_id
+      AND hoc.offer_user_id = latest.user_id
+      AND hoc.response_type = ${CoordinationResponseType.notSuitable.smallintValue}
+  )
+''';
+
+/// A forward that its recipient rejected stays: its absence would tell.
+const _forwardsSql = '''
+SELECT 'full_chain', fe.beacon_id, fe.sender_id, fe.created_at
+FROM public.beacon_forward_edge fe
+WHERE fe.beacon_id = ANY(ARRAY(SELECT id FROM eligible))
+  AND fe.created_at >= (SELECT started FROM bounds)
+  AND fe.cancelled_at IS NULL
+''';
+
 /// The read for viewer `$1`, ids `$2` and trust context `$3`, in slots of `$4`
 /// seconds that began in the last `$5` seconds.
 ///
@@ -83,6 +121,10 @@ facts AS MATERIALIZED (
 $_beaconEventsSql
 UNION ALL
 $_admissionsSql
+UNION ALL
+$_helpOffersSql
+UNION ALL
+$_forwardsSql
   ) events
 ),
 readable AS MATERIALIZED (
@@ -101,12 +143,23 @@ involved AS MATERIALIZED (
   SELECT a.beacon_id FROM involvement_asked a
   WHERE public.beacon_can_read_involvement(a.beacon_id, \$1)
 ),
+full_chain_asked AS MATERIALIZED (
+  SELECT DISTINCT f.beacon_id
+  FROM facts f JOIN readable r ON r.id = f.beacon_id
+  WHERE f.access = 'full_chain'
+),
+full_chain AS MATERIALIZED (
+  SELECT b.id AS beacon_id
+  FROM full_chain_asked a JOIN public.beacon b ON b.id = a.beacon_id
+  WHERE $viewerSeesFullChainSql
+),
 allowed AS MATERIALIZED (
   SELECT f.person_id, f.beacon_id, f.slot
   FROM facts f JOIN readable r ON r.id = f.beacon_id
   WHERE CASE f.access
     WHEN 'content' THEN true
     WHEN 'involvement' THEN f.beacon_id IN (SELECT beacon_id FROM involved)
+    WHEN 'full_chain' THEN f.beacon_id IN (SELECT beacon_id FROM full_chain)
     ELSE false
   END
 ),

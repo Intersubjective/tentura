@@ -1083,10 +1083,13 @@ VALUES (@id, @author, '', '', 1, 0, false, now() - interval '2 days',
     return id;
   }
 
+  /// A forward gives access here. It is older than every window, so that it is
+  /// no activity itself.
   Future<void> _forward(String id, String sender, String recipient) => _run(
     '''
-INSERT INTO public.beacon_forward_edge (beacon_id, sender_id, recipient_id)
-VALUES (@id, @sender, @recipient)
+INSERT INTO public.beacon_forward_edge
+  (beacon_id, sender_id, recipient_id, created_at)
+VALUES (@id, @sender, @recipient, now() - interval '2 days')
 ''',
     {'id': id, 'sender': sender, 'recipient': recipient},
   );
