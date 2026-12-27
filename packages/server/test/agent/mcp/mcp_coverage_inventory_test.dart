@@ -80,6 +80,27 @@ Object? _historicalOutput(String name, InventoryJson tool) {
 }
 
 void main({bool auditLiveCoverage = false}) {
+  test('the report counts each exclusion category as the inventory does', () {
+    final counted = <String, int>{};
+    for (final row in inventoryRows(readInventory())) {
+      if (row['exclusion'] case final String category) {
+        counted[category] = (counted[category] ?? 0) + 1;
+      }
+    }
+    final section = RegExp(
+      r'^## Exclusions\n([\s\S]*?)(?=^## |(?![\s\S]))',
+      multiLine: true,
+    ).firstMatch(coverageArtifact('md'));
+    final published = {
+      for (final line in RegExp(
+        r'^- (.+): (\d+) rows$',
+        multiLine: true,
+      ).allMatches(section![1]!))
+        line[1]!: int.parse(line[2]!),
+    };
+    expect(published, counted);
+  });
+
   test(
     'Community onboarding inventory records reproducible evidence and accounts for Intro navigation',
     () async {

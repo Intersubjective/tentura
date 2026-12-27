@@ -93,8 +93,8 @@ Non-GQL rows list each routed screen once and each device call site (clipboard, 
 - account deletion: 1 rows
 - complaints: 2 rows
 - credentials: 28 rows
-- device-only: 44 rows
-- dormant feature: 3 rows
+- device-only: 45 rows
+- dormant feature: 10 rows
 - grant management: 13 rows
 - internal/dev: 34 rows
 - sessions: 12 rows
