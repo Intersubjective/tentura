@@ -1465,6 +1465,20 @@ class MockForwardEdgeRepositoryPort extends _i1.Mock
           as _i3.Future<List<_i19.ForwardTreeEdge>>);
 
   @override
+  _i3.Future<Set<String>> fetchFullChainBeaconIds({
+    required String? viewerId,
+    required Iterable<String>? beaconIds,
+  }) =>
+      (super.noSuchMethod(
+            Invocation.method(#fetchFullChainBeaconIds, [], {
+              #viewerId: viewerId,
+              #beaconIds: beaconIds,
+            }),
+            returnValue: _i3.Future<Set<String>>.value(<String>{}),
+          )
+          as _i3.Future<Set<String>>);
+
+  @override
   _i3.Future<List<_i18.ForwardEdgeEntity>> fetchHelpOffererPathChain({
     required String? beaconId,
     required String? helpOffererId,

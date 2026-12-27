@@ -57,6 +57,14 @@ abstract class BeaconRoomRepositoryPort {
     required String viewerUserId,
   });
 
+  /// Those of [beaconIds] whose room [viewerId] may use, read in one
+  /// statement. Never wider than `RoomAccessPolicy.canUseRoom`; a block with
+  /// the author closes a Request's room here too. Unknown ids are left out.
+  Future<Set<String>> fetchUsableRoomBeaconIds({
+    required String viewerId,
+    required Iterable<String> beaconIds,
+  });
+
   /// [RoomViewerFacts] for the beacons in [beaconIds] whose content
   /// [viewerUserId] can read, keyed by beacon id, read in one query.
   Future<Map<String, RoomViewerFacts>> roomViewerFacts(

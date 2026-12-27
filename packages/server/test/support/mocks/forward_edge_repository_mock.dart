@@ -154,6 +154,12 @@ class ForwardEdgeRepositoryMock implements ForwardEdgeRepositoryPort {
   Future<int> resolveDueContacts({required int limit}) => Future.value(0);
 
   @override
+  Future<Set<String>> fetchFullChainBeaconIds({
+    required String viewerId,
+    required Iterable<String> beaconIds,
+  }) => Future.value({});
+
+  @override
   Future<bool> recordCantHelp({
     required String beaconId,
     required String recipientId,

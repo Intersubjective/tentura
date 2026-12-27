@@ -87,6 +87,12 @@ class _NoopForwardEdgeRepositoryPort implements ForwardEdgeRepositoryPort {
       _d.resolveDueContacts(limit: limit);
 
   @override
+  Future<Set<String>> fetchFullChainBeaconIds({
+    required String viewerId,
+    required Iterable<String> beaconIds,
+  }) => _d.fetchFullChainBeaconIds(viewerId: viewerId, beaconIds: beaconIds);
+
+  @override
   Future<bool> recordCantHelp({
     required String beaconId,
     required String recipientId,

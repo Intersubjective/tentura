@@ -1749,6 +1749,20 @@ class MockForwardEdgeRepositoryPort extends _i1.Mock
           as _i3.Future<List<_i21.ForwardTreeEdge>>);
 
   @override
+  _i3.Future<Set<String>> fetchFullChainBeaconIds({
+    required String? viewerId,
+    required Iterable<String>? beaconIds,
+  }) =>
+      (super.noSuchMethod(
+            Invocation.method(#fetchFullChainBeaconIds, [], {
+              #viewerId: viewerId,
+              #beaconIds: beaconIds,
+            }),
+            returnValue: _i3.Future<Set<String>>.value(<String>{}),
+          )
+          as _i3.Future<Set<String>>);
+
+  @override
   _i3.Future<List<_i20.ForwardEdgeEntity>> fetchHelpOffererPathChain({
     required String? beaconId,
     required String? helpOffererId,
@@ -2474,6 +2488,20 @@ class MockBeaconRoomRepositoryPort extends _i1.Mock
             ),
           )
           as _i3.Future<Map<String, _i27.RoomLatestActivity>>);
+
+  @override
+  _i3.Future<Set<String>> fetchUsableRoomBeaconIds({
+    required String? viewerId,
+    required Iterable<String>? beaconIds,
+  }) =>
+      (super.noSuchMethod(
+            Invocation.method(#fetchUsableRoomBeaconIds, [], {
+              #viewerId: viewerId,
+              #beaconIds: beaconIds,
+            }),
+            returnValue: _i3.Future<Set<String>>.value(<String>{}),
+          )
+          as _i3.Future<Set<String>>);
 
   @override
   _i3.Future<Map<String, _i26.RoomViewerFacts>> roomViewerFacts(
