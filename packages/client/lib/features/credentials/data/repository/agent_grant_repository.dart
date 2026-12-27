@@ -15,11 +15,20 @@ class AgentGrantRepository implements AgentGrantRepositoryPort {
 
   final RemoteRequestClient _remote;
 
+  int _fetches = 0;
+
   @override
   Future<List<AgentGrant>> fetch() async {
     const label = 'MyAgentGrants';
+    // Settings stays mounted under Sign-ins and both ask at once when the page
+    // opens by its link. Ferry gives equal requests one stream, and neither
+    // caller would get an answer: an id of its own keeps each one separate.
     final response = await _remote
-        .request(GMyAgentGrantsReq())
+        .request(
+          GMyAgentGrantsReq(
+            (request) => request.requestId = '$label ${_fetches++}',
+          ),
+        )
         .firstLinkResponse(label: label);
     final grants = response.dataOrThrow(label: label).myAgentGrants;
     if (grants == null) return const [];
