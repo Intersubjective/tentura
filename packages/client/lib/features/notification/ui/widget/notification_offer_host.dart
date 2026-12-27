@@ -25,6 +25,16 @@ class NotificationOfferHost extends StatefulWidget {
   State<NotificationOfferHost> createState() => _NotificationOfferHostState();
 }
 
+/// One signed-in account value. An offer belongs to the session that asked for
+/// it and is dropped once another one begins.
+class _Session {
+  _Session(this.accountId);
+
+  final String accountId;
+
+  bool busy = false;
+}
+
 class _NotificationOfferHostState extends State<NotificationOfferHost> {
   final _offers = GetIt.I<NotificationOfferCase>();
 
@@ -32,9 +42,7 @@ class _NotificationOfferHostState extends State<NotificationOfferHost> {
 
   late final StreamSubscription<NotificationOfferTrigger> _momentSub;
 
-  String _accountId = '';
-
-  bool _busy = false;
+  _Session _session = _Session('');
 
   @override
   void initState() {
@@ -42,18 +50,20 @@ class _NotificationOfferHostState extends State<NotificationOfferHost> {
     // Every new account value is a session: an app start or a sign-in.
     _accountSub = GetIt.I<AuthCase>().currentAccountChanges().distinct().listen(
       (accountId) {
-        _accountId = accountId;
+        final session = _session = _Session(accountId);
         if (accountId.isEmpty) return;
         unawaited(
-          _offer(() => _offers.startSession(accountId: accountId)),
+          _offer(session, () => _offers.startSession(accountId: accountId)),
         );
       },
     );
     _momentSub = _offers.moments.listen((trigger) {
-      final accountId = _accountId;
+      final session = _session;
+      final accountId = session.accountId;
       if (accountId.isEmpty) return;
       unawaited(
         _offer(
+          session,
           () => _offers.claimOffer(accountId: accountId, trigger: trigger),
         ),
       );
@@ -70,17 +80,21 @@ class _NotificationOfferHostState extends State<NotificationOfferHost> {
   @override
   Widget build(BuildContext context) => widget.child;
 
-  Future<void> _offer(Future<bool> Function() claim) async {
-    if (_busy) return;
-    _busy = true;
+  bool _isCurrent(_Session session) => mounted && identical(session, _session);
+
+  Future<void> _offer(_Session session, Future<bool> Function() claim) async {
+    if (session.busy) return;
+    session.busy = true;
     try {
       await _untilNoPopup();
-      if (!mounted || !await claim() || !mounted) return;
+      if (!_isCurrent(session) || !await claim() || !_isCurrent(session)) {
+        return;
+      }
       final context = widget.navigatorKey.currentState?.overlay?.context;
       if (context == null || !context.mounted) return;
       await showNotificationExplainSheet(context, GetIt.I<FcmCubit>());
     } finally {
-      _busy = false;
+      session.busy = false;
     }
   }
 

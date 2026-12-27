@@ -17,7 +17,6 @@ import 'package:tentura_server/data/repository/agent_inbox_repository.dart';
 import 'package:tentura_server/data/repository/agent_operation_repository.dart';
 import 'package:tentura_server/data/repository/onboarding_run_repository.dart';
 import 'package:tentura_server/data/repository/agent_people_read_repository.dart';
-import 'package:tentura_server/data/repository/field_search_reader.dart';
 import 'package:tentura_server/data/repository/agent_context_repository.dart';
 import 'package:tentura_server/domain/entity/oidc_provider_id.dart';
 import 'package:tentura_server/domain/port/person_capability_event_repository_port.dart';
@@ -112,12 +111,15 @@ import 'package:tentura_server/domain/use_case/dev_login_link_case.dart';
 import 'package:tentura_server/domain/use_case/forward_candidate_context_case.dart';
 import 'package:tentura_server/domain/use_case/forward_candidates_case.dart';
 import 'package:tentura_server/domain/use_case/forward_case.dart';
+import 'package:tentura_server/domain/use_case/forward_removal_case.dart';
+import 'package:tentura_server/domain/use_case/forward_suggestions_case.dart';
 import 'package:tentura_server/domain/use_case/help_offer_case.dart';
 import 'package:tentura_server/domain/use_case/invitation_case.dart';
 import 'package:tentura_server/domain/use_case/oauth_authorize_case.dart';
 import 'package:tentura_server/domain/use_case/oauth_token_case.dart';
 import 'package:tentura_server/domain/use_case/constellation_anchor_case.dart';
 import 'package:tentura_server/domain/use_case/constellation_new_people_case.dart';
+import 'package:tentura_server/domain/use_case/field_search_case.dart';
 import 'package:tentura_server/domain/use_case/field_visibility_case.dart';
 import 'package:tentura_server/domain/use_case/constellation_field_requests_case.dart';
 import 'package:tentura_server/domain/use_case/constellation_tag_magnet_case.dart';
@@ -696,7 +698,8 @@ class RootRouter {
       facts: GetIt.I<BeaconFactCardCase>(),
       savedFacts: GetIt.I<SavedFactCase>(),
       plans: GetIt.I<BeaconPlanCase>(),
-      searchField: FieldSearchReader(GetIt.I<TenturaDb>()).read,
+      search: GetIt.I<FieldSearchCase>(),
+      suggestions: GetIt.I<ForwardSuggestionsCase>(),
       visibility: GetIt.I<FieldVisibilityCase>(),
       fieldRequests: GetIt.I<ConstellationFieldRequestsCase>(),
       magnets: GetIt.I<ConstellationTagMagnetCase>(),
@@ -932,6 +935,7 @@ class RootRouter {
             beacons: agentBeacons,
             sweeps: agentAttention,
             inbox: agentInbox,
+            removals: GetIt.I<ForwardRemovalCase>(),
             marks: GetIt.I<AttentionAckPort>(),
             settlement: GetIt.I<AttentionSettlementCase>(),
             clearing: GetIt.I<AttentionClearCase>(),

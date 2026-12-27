@@ -394,8 +394,11 @@ VALUES ('$request', '$b', 1), ('$request', '$c', 1)
 
   Future<void> sweep() async => (await worker()).tick();
 
+  final cardsByDefault =
+      StatementReviewDeliveryRepository.feedbackPromptCardsEnabled;
   tearDownAll(
-    () => StatementReviewDeliveryRepository.feedbackPromptCardsEnabled = false,
+    () => StatementReviewDeliveryRepository.feedbackPromptCardsEnabled =
+        cardsByDefault,
   );
   setUpAll(() async {
     StatementReviewDeliveryRepository.feedbackPromptCardsEnabled = true;
@@ -447,7 +450,10 @@ INSERT INTO public.beacon_closure_result (beacon_id, epoch, user_id, outcome, ba
 VALUES ('$request', 1, '$b', 1, 1, 1), ('$request', 1, '$c', 1, 1, 1)
 ''');
     await migrateDbSchema(f.pg);
-    added = (await columns()).difference(before);
+    added = (await columns()).difference(before)
+      // Not storage of prompts: how a forward was delivered, on a table that
+      // Hasura tracks. post_inbox_hasura_pg_test proves that column private.
+      ..remove(('beacon_forward_edge', 'quiet_delivery'));
     storage = added.map((col) => col.$1).toSet();
     phone = _Device(f.primary);
     web = _Device(f.db);

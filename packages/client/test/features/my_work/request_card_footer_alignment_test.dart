@@ -118,8 +118,9 @@ Future<void> _mount(
   bool refreshing = false,
   MyWorkState? state,
   List<MyWorkBeaconAttention> attention = const [],
+  Size? size,
 }) async {
-  await usePhoneSurface(tester);
+  if (size == null) await usePhoneSurface(tester);
   await mountRequests(
     tester,
     stubRequestsDesk(
@@ -139,7 +140,7 @@ Future<void> _mount(
             archivedCountHint: cards.where((c) => c.viewerArchived).length,
           ),
     ),
-    size: kPhoneSurface,
+    size: size ?? kPhoneSurface,
     locale: locale,
     brightness: brightness,
     textScale: textScale,
@@ -628,7 +629,13 @@ void main() {
         final locale = archiveLabel == 'В архив'
             ? const Locale('ru')
             : const Locale('en');
-        await _mount(tester, [vm], filter: MyWorkFilter.all, locale: locale);
+        await _mount(
+          tester,
+          [vm],
+          filter: MyWorkFilter.all,
+          locale: locale,
+          size: requestsDesktop,
+        );
         final card = _card(vm.beacon.title);
         expect(card, findsOneWidget);
         expect(_footer(tester, card), isNotNull);

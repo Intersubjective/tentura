@@ -57,6 +57,10 @@ void main() {
         r'^\s+(?!quietHours)\w*(noisy|quiet)\w*[(:]',
         caseSensitive: false,
       );
+      // Not the setting: the list of what it has kept quiet.
+      const quietList =
+          'activityQuietForwards(cursor: String, limit: Int): '
+          'v2_ActivityQuietForwardPage!';
       final declared = File('../client/lib/data/gql/schema.graphql')
           .readAsLinesSync()
           .where(declaration.hasMatch)
@@ -66,6 +70,7 @@ void main() {
         unorderedEquals([
           'noisyWallEnabled: Boolean!',
           'setNoisyWallEnabled(enabled: Boolean!): Boolean!',
+          quietList,
         ]),
       );
     },
@@ -248,11 +253,22 @@ void main() {
         expect(fields.remove('pinnedAt'), isA<InventoryJson>());
         if (fields.isEmpty) output.remove('properties');
       }
+      // A removal names its decision, an optional output added later.
+      final status = after['tentura_inbox_set_status']! as InventoryJson;
+      final decided = status['outputSchema']! as InventoryJson;
+      expect(decided['required'], isNot(contains('decisionId')));
+      expect(
+        (decided['properties']! as InventoryJson).remove('decisionId'),
+        {'type': 'string', 'minLength': 1},
+      );
       for (final entry in before.entries) {
         expect(
-          beforeOptionalSeedSlugs(
+          beforeStatementSearch(
             entry.key,
-            after[entry.key]! as InventoryJson,
+            beforeOptionalSeedSlugs(
+              entry.key,
+              after[entry.key]! as InventoryJson,
+            ),
           ),
           entry.value,
           reason: entry.key,

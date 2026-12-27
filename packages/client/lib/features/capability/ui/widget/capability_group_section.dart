@@ -12,7 +12,7 @@ import 'package:tentura/ui/widget/accordion_expansion.dart';
 /// A capability group with count badges and selectable tags.
 ///
 /// Composes [AccordionExpansionTile] with the capability-specific counters,
-/// chip styling, and selection limit used by both capability screens.
+/// chip styling, and selection limit of the capability picker.
 class CapabilityGroupSection extends StatelessWidget {
   const CapabilityGroupSection({
     required this.group,
@@ -22,8 +22,6 @@ class CapabilityGroupSection extends StatelessWidget {
     this.initiallyExpanded = false,
     this.automaticSlugs = const {},
     this.maxSelection,
-    this.showTotal = false,
-    this.fillChipWidth = true,
     super.key,
   });
 
@@ -34,11 +32,6 @@ class CapabilityGroupSection extends StatelessWidget {
   final Set<String> automaticSlugs;
   final int? maxSelection;
   final void Function(String slug, bool selected) onToggle;
-
-  /// Shows the routing screen's selected/total badge in place of picker badges.
-  final bool showTotal;
-
-  final bool fillChipWidth;
 
   @override
   Widget build(BuildContext context) {
@@ -83,16 +76,14 @@ class CapabilityGroupSection extends StatelessWidget {
           // Widest plausible badges (`★ 9`) reserve space so selection
           // counters never shift the title or chip wrap below.
           CapabilityReservedCountSlot(
-            visible: showTotal || selectedCount > 0,
+            visible: selectedCount > 0,
             count: selectedCount,
-            total: showTotal ? groupSlugs.length : null,
           ),
-          if (!showTotal)
-            CapabilityReservedCountSlot(
-              visible: autoCount > 0,
-              count: autoCount,
-              preExisting: true,
-            ),
+          CapabilityReservedCountSlot(
+            visible: autoCount > 0,
+            count: autoCount,
+            preExisting: true,
+          ),
         ],
       ),
       children: [
@@ -105,7 +96,7 @@ class CapabilityGroupSection extends StatelessWidget {
           // Full width: ExpansionTile centres its children column, which
           // would centre a shrink-wrapped Wrap and float short rows (#436).
           child: SizedBox(
-            width: fillChipWidth ? double.infinity : null,
+            width: double.infinity,
             child: Wrap(
               spacing: context.tt.tightGap,
               runSpacing: context.tt.tightGap,

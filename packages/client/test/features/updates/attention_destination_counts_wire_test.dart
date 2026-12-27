@@ -14,6 +14,8 @@ import 'package:tentura/domain/attention/entity/attention_feed.dart';
 import 'package:tentura/domain/attention/feed_session_registry.dart';
 import 'package:tentura/domain/attention/port/attention_account_port.dart';
 import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
+import 'package:tentura/features/home/ui/bloc/home_attention_cubit.dart';
+import 'package:tentura/features/home/ui/widget/inbox_navbar_item.dart';
 import 'package:tentura/features/updates/ui/bloc/updates_feed_cubit.dart';
 import 'package:tentura/features/updates/ui/widget/updates_feed_pane.dart';
 import 'package:tentura/features/updates/ui/widget/updates_feed_tile.dart';
@@ -21,6 +23,8 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/model/tab_attention_display.dart';
 import 'package:tentura/ui/widget/tab_attention_scope.dart';
 
+import '../../support/activity_quiet_forwards_client.dart';
+import '../../support/activity_quiet_forwards_contract.dart';
 import '../../support/attention_case_factory.dart';
 import '../../support/noop_attention_actor_profiles.dart';
 import '../../support/phone_surface.dart';
@@ -464,6 +468,102 @@ void main() {
         );
       },
       timeout: const Timeout(Duration(seconds: 20)),
+    );
+  }
+
+  for (final quiet in [true, false]) {
+    testWidgets(
+      'the Activity tab has ${quiet ? 'no dot for a Request that is '
+                'only in Quiet' : 'a dot for a Request forwarded as usual'}',
+      (
+        tester,
+      ) async {
+        const beaconId = 'Bforward00001';
+        final sent = <WireSent>[];
+        late HomeAttentionCubit home;
+        late _Harness h;
+        await tester.runAsync(
+          () => withRemoteWire(
+            {
+              'AttentionSurfaceSummary': {
+                '__typename': 'query_root',
+                'attentionSurfaceSummary': {
+                  '__typename': 'v2_AttentionSurfaceSummary',
+                  'myDeskDot': false,
+                  'myDeskCount': 0,
+                  'forYouDot': !quiet,
+                  'forYouSweepEligible': false,
+                  'forYouReceiptSweepEligible': false,
+                  'unreadTotal': quiet ? 0 : 1,
+                  'needsYouTotal': 0,
+                },
+              },
+              'AttentionMarkers': {
+                'attentionMarkers': {
+                  'unreadBeaconIds': [if (!quiet) beaconId],
+                },
+              },
+              'AttentionLiveObligations': {'liveObligationBeacons': <String>[]},
+              QuietPageWire.document: wireQuietPage([
+                if (quiet) wireQuietItem(beaconId),
+              ]),
+            },
+            sent,
+            (remote) async {
+              h = _Harness(remote, sent);
+              home = HomeAttentionCubit(
+                h.attention,
+                h.accounts,
+                Logger('activity-tab-dot'),
+              );
+              h.accounts.signIn();
+              await _drain();
+              // The viewer's inbox holds the Request either way.
+              home
+                ..reportInboxSnapshot(
+                  accountId: 'Uviewer000001',
+                  beaconIds: {beaconId},
+                  loaded: true,
+                )
+                ..reportMyWorkSnapshot(
+                  accountId: 'Uviewer000001',
+                  beaconIds: const {},
+                  loaded: true,
+                );
+              // Reading the Quiet list lights nothing either.
+              final page = await ActivityQuietClient(h.attention).page();
+              expect(
+                [for (final item in page.items) item.beaconId],
+                [if (quiet) beaconId],
+              );
+              await _until(
+                () =>
+                    home.state.surfaceSummaryLoaded &&
+                    home.state.markerQueryComplete,
+                'the summary and the markers',
+              );
+            },
+          ),
+        );
+        try {
+          await tester.pumpWidget(
+            BlocProvider<HomeAttentionCubit>.value(
+              value: home,
+              child: const MaterialApp(
+                localizationsDelegates: L10n.localizationsDelegates,
+                supportedLocales: L10n.supportedLocales,
+                home: Scaffold(body: InboxNavbarItem()),
+              ),
+            ),
+          );
+          expect(find.byType(Badge), quiet ? findsNothing : findsOneWidget);
+        } finally {
+          await tester.runAsync(() async {
+            await home.close();
+            await h.dispose();
+          });
+        }
+      },
     );
   }
 }

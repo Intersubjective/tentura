@@ -85,6 +85,9 @@ per-pair cost above; not re-measured on the perf-DB clone).
 | --- | --- | --- |
 | 200 -> 25 | 1422.579 | ~175 |
 
+Since migration m0428 the sweep records no evidence and projects no pair: a
+chunk is one claim-and-classify statement. The estimates above predate that.
+
 Env knobs:
 
 | Variable | Default | Meaning |

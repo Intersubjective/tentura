@@ -7,6 +7,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'a11y_spoken.dart';
+
 final _icons = RegExp(
   r'[\u{E000}-\u{F8FF}\u{F0000}-\u{10FFFF}]',
   unicode: true,
@@ -103,6 +105,27 @@ List<String> textsOnScreen(WidgetTester tester) => [
       text,
 ];
 
+/// Every text in the widget tree, also where it is not drawn, and in the
+/// semantics.
+List<String> textsAnywhere(WidgetTester tester) => [
+  for (final widget in tester.widgetList(
+    find.byWidgetPredicate((_) => true, skipOffstage: false),
+  ))
+    ...switch (widget) {
+      RichText(:final text) => [text.toPlainText()],
+      EditableText(:final controller) => [controller.text],
+      Tooltip(:final message?) => [message],
+      Semantics(:final properties) => [
+        ?properties.label,
+        ?properties.value,
+        ?properties.hint,
+        ?properties.tooltip,
+      ],
+      _ => const <String>[],
+    },
+  ...spokenNodes(),
+];
+
 /// [texts] without one occurrence of each of [others].
 List<String> textsBeyond(List<String> texts, List<String> others) {
   final rest = [...texts];
@@ -121,3 +144,55 @@ Finder findCopy(Set<String> copies, [Iterable<String> data = const []]) =>
 
 Finder findWords(String words) =>
     find.textContaining(words, findRichText: true);
+
+/// Text or an icon button's tooltip that reads as a catalog message whose
+/// English wording matches [english]. Placeholders match anything.
+Finder findMessage(RegExp english, Locale locale) {
+  Map<String, dynamic> read(String code) =>
+      jsonDecode(File('l10n/app_$code.arb').readAsStringSync())
+          as Map<String, dynamic>;
+  final source = read('en');
+  final target = read(locale.languageCode);
+  final patterns = [
+    for (final MapEntry(:key, :value) in source.entries)
+      if (!key.startsWith('@') && value is String && english.hasMatch(value))
+        if (target[key] case final String message)
+          RegExp(
+            '^${RegExp.escape(copyOf(message.replaceAll(RegExp(r'\{\w+\}'), 'PLACEHOLDER'))).replaceAll('PLACEHOLDER', '.+')}\$',
+          ),
+  ];
+  return find.byWidgetPredicate((widget) {
+    final text = switch (widget) {
+      final RichText rich => rich.text.toPlainText(includePlaceholders: false),
+      IconButton(:final tooltip?) => tooltip,
+      _ => null,
+    };
+    return text != null &&
+        patterns.any((pattern) => pattern.hasMatch(copyOf(text)));
+  }, description: 'copy "${english.pattern}" in ${locale.languageCode}');
+}
+
+/// The part of [matching] that is on the topmost route.
+Finder onTopRoute(FinderBase<Element> matching) => _OnTopRoute(matching);
+
+class _OnTopRoute extends ChainedFinder {
+  _OnTopRoute(super.parent);
+
+  @override
+  String get description =>
+      '${parent.describeMatch(Plurality.many)} on the topmost route';
+
+  @override
+  Iterable<Element> filter(Iterable<Element> parentCandidates) =>
+      parentCandidates.where(
+        (element) => ModalRoute.of(element)?.isCurrent ?? false,
+      );
+}
+
+/// What the topmost route shows, in tree order, without icons.
+List<String> textsOnTopRoute() => [
+  for (final element in onTopRoute(find.byType(RichText)).evaluate())
+    if (_textOf(element.widget) case final text
+        when _letters.hasMatch(text.replaceAll(_icons, '')))
+      text,
+];

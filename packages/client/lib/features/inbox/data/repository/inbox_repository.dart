@@ -6,11 +6,17 @@ import 'package:tentura/data/model/beacon_model.dart';
 import 'package:tentura/data/service/remote_api_client/remote_request_client.dart';
 import 'package:tentura/data/service/remote_api_service.dart';
 
+import '../../domain/entity/forward_removal.dart';
 import '../../domain/entity/inbox_item.dart';
 import '../../domain/entity/inbox_provenance.dart';
 import '../../domain/enum.dart';
 import '../gql/_g/activity_offers.req.gql.dart';
 import '../gql/_g/activity_offers_hydrate.req.gql.dart';
+import '../gql/_g/forward_not_for_me.req.gql.dart';
+import '../gql/_g/forward_removal_fields.data.gql.dart';
+import '../gql/_g/forward_removal_return.req.gql.dart';
+import '../gql/_g/forward_removal_undo.req.gql.dart';
+import '../gql/_g/forward_remove.req.gql.dart';
 import '../gql/_g/inbox_cant_help.req.gql.dart';
 import '../gql/_g/inbox_dismiss.req.gql.dart';
 import '../gql/_g/inbox_fetch.req.gql.dart';
@@ -219,9 +225,7 @@ class InboxRepository {
         )
         .firstLinkResponse(label: _label)
         .then((r) => r.dataOrThrow(label: _label));
-    if (!_localMutationController.isClosed) {
-      _localMutationController.add(null);
-    }
+    _notifyLocalMutation();
   }
 
   /// «Can't help» (#486): declines the forwarded Request with [message] and
@@ -244,9 +248,7 @@ class InboxRepository {
         )
         .firstLinkResponse(label: _label)
         .then((r) => r.dataOrThrow(label: _label).beaconCantHelp);
-    if (!_localMutationController.isClosed) {
-      _localMutationController.add(null);
-    }
+    _notifyLocalMutation();
     return declined;
   }
 
@@ -266,6 +268,72 @@ class InboxRepository {
         )
         .firstLinkResponse(label: _label)
         .then((r) => r.dataOrThrow(label: _label));
+    _notifyLocalMutation();
+  }
+
+  /// Takes a forwarded item out of the viewer's Activity.
+  Future<ForwardRemoval> removeForward({required String beaconId}) async {
+    final data = await _remoteApiService
+        .request(GForwardRemoveReq((r) => r..vars.beaconId = beaconId))
+        .firstLinkResponse(label: _label)
+        .then((r) => r.dataOrThrow(label: _label).forwardRemove);
+    return _removalDone(data);
+  }
+
+  /// «Not for me» about an item ([beaconId]) or about the removal the viewer
+  /// has just made ([decisionId]); exactly one of them.
+  Future<ForwardRemoval> markNotForMe({
+    String? beaconId,
+    String? decisionId,
+  }) async {
+    final data = await _remoteApiService
+        .request(
+          GForwardNotForMeReq(
+            (r) => r
+              ..vars.beaconId = beaconId
+              ..vars.decisionId = decisionId,
+          ),
+        )
+        .firstLinkResponse(label: _label)
+        .then((r) => r.dataOrThrow(label: _label).forwardNotForMe);
+    return _removalDone(data);
+  }
+
+  /// Takes back that one removal, unless something newer has overtaken it.
+  Future<ForwardRemoval> undoForwardRemoval({
+    required String decisionId,
+  }) async {
+    final data = await _remoteApiService
+        .request(GForwardRemovalUndoReq((r) => r..vars.decisionId = decisionId))
+        .firstLinkResponse(label: _label)
+        .then((r) => r.dataOrThrow(label: _label).forwardRemovalUndo);
+    return _removalDone(data);
+  }
+
+  /// Puts a dismissed Request back among those waiting for the viewer. False
+  /// when it is no longer dismissed: a newer decision stands.
+  Future<bool> returnToInbox({required String beaconId}) async {
+    final applied = await _remoteApiService
+        .request(GForwardRemovalReturnReq((r) => r..vars.beaconId = beaconId))
+        .firstLinkResponse(label: _label)
+        .then((r) => r.dataOrThrow(label: _label).forwardRemovalReturn.applied);
+    if (applied) _notifyLocalMutation();
+    return applied;
+  }
+
+  ForwardRemoval _removalDone(GForwardRemovalFields data) {
+    if (data.applied) _notifyLocalMutation();
+    return (
+      applied: data.applied,
+      decisionId: data.decisionId,
+      forwarders: [
+        for (final person in data.forwarders)
+          (id: person.id, displayName: person.displayName),
+      ],
+    );
+  }
+
+  void _notifyLocalMutation() {
     if (!_localMutationController.isClosed) {
       _localMutationController.add(null);
     }
@@ -286,9 +354,7 @@ class InboxRepository {
         )
         .firstLinkResponse(label: _label)
         .then((r) => r.dataOrThrow(label: _label));
-    if (!_localMutationController.isClosed) {
-      _localMutationController.add(null);
-    }
+    _notifyLocalMutation();
   }
 
   static const _label = 'Inbox';

@@ -49,7 +49,7 @@ const _dismiss = 'feedbackPromptDismiss';
 const _undo = 'feedbackPromptUndo';
 const _threeDays = Duration(days: 3);
 const _receipt =
-    '$consentReceiptFields eventTotal eventUnseenCount digestCount';
+    '$consentReceiptFields relatedBeaconTitle eventTotal eventUnseenCount digestCount';
 const _docs = {
   'attentionFeed':
       '''
@@ -425,6 +425,9 @@ WHERE beacon_id = '$request' AND presentation_key IN ('closure_finalized', 'clos
 }
 
 void main() {
+  // Read before any setup of this or another suite changes it.
+  final cardsByDefault =
+      StatementReviewDeliveryRepository.feedbackPromptCardsEnabled;
   late StatementConsentFixture f;
   late _Activity api;
   var serial = 0;
@@ -516,6 +519,38 @@ FROM public.image i WHERE i.author_id = public."user".id
       await api.refused(_a, _detail, {'id': id});
       await f.unblock(_c, _a);
       await api.visible(_a, id, submitted: true);
+    },
+  );
+
+  test(
+    'without any setup, a finalized Request gives each participant one card about the others',
+    () async {
+      final before =
+          StatementReviewDeliveryRepository.feedbackPromptCardsEnabled;
+      addTearDown(
+        () => StatementReviewDeliveryRepository.feedbackPromptCardsEnabled =
+            before,
+      );
+      StatementReviewDeliveryRepository.feedbackPromptCardsEnabled =
+          cardsByDefault;
+      await api.finalize();
+      final cards = <String>{};
+      for (final session in [_a, _b, _c]) {
+        final card = await api.one(session, _prompt);
+        cards.add(_id(card));
+        expect(card['relatedBeaconTitle'], _title);
+        final payload = _payload(card);
+        expect(payload['relatedBeaconId'], api.request);
+        expect(
+          [
+            for (final person in rows(payload, 'collaborators'))
+              person['userId'],
+          ],
+          unorderedEquals([_a, _b, _c]..remove(session)),
+          reason: session,
+        );
+      }
+      expect(cards, hasLength(3), reason: 'Each has a card of their own');
     },
   );
 

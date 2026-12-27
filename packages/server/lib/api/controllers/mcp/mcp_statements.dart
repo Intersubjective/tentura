@@ -309,7 +309,7 @@ Map<String, McpPrincipalTool> mcpStatements({
                         ),
                       ])
               {
-                ..._visible(review),
+                ...visibleStatementJson(review),
                 'decision': ?review.decision,
                 // Where the notification about this review leads as well.
                 'link': publicOrigin
@@ -356,7 +356,7 @@ Map<String, McpPrincipalTool> mcpStatements({
             viewerId: user,
             subjectId: _idIn(args, 'person_id'),
           ))
-            _visible(statement),
+            visibleStatementJson(statement),
         ],
       },
     ),
@@ -384,13 +384,16 @@ _Json _list(String name) => {
   },
 };
 
-_Json _visible(VisibleStatementRevision revision) => {
-  ..._ids(revision.statementId, revision.revisionId),
-  'authorId': revision.authorId,
-  'subjectId': revision.subjectId,
-  'text': _by(revision.authorId, revision.text),
-  'request': ?_request(revision.requestId, revision.requestTitle),
-};
+/// A statement as every read tool shows it, with its Request only if the
+/// reader found that the viewer may read it.
+Map<String, Object?> visibleStatementJson(VisibleStatementRevision revision) =>
+    {
+      ..._ids(revision.statementId, revision.revisionId),
+      'authorId': revision.authorId,
+      'subjectId': revision.subjectId,
+      'text': _by(revision.authorId, revision.text),
+      'request': ?_request(revision.requestId, revision.requestTitle),
+    };
 
 _Json _ids(String statement, String revision) => {
   'statementId': statement,

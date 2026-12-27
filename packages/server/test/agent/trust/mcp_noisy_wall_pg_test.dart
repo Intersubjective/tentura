@@ -81,9 +81,30 @@ Future<void> main() => controlTests('noisy_wall', (fixture) {
         'name': null,
         'ofType': {'kind': 'SCALAR', 'name': 'Boolean'},
       };
-      expect(setting('queryType'), [
-        {'name': 'noisyWallEnabled', 'args': <Object>[], 'type': boolean},
-      ]);
+      Map<String, Object?> scalar(String name) => {
+        'kind': 'SCALAR',
+        'name': name,
+        'ofType': null,
+      };
+      expect(
+        setting('queryType'),
+        unorderedEquals([
+          {'name': 'noisyWallEnabled', 'args': <Object>[], 'type': boolean},
+          // Not the setting: the list of what it has kept quiet.
+          {
+            'name': 'activityQuietForwards',
+            'args': [
+              {'name': 'cursor', 'type': scalar('String')},
+              {'name': 'limit', 'type': scalar('Int')},
+            ],
+            'type': {
+              'kind': 'NON_NULL',
+              'name': null,
+              'ofType': {'kind': 'OBJECT', 'name': 'ActivityQuietForwardPage'},
+            },
+          },
+        ]),
+      );
       expect(setting('mutationType'), [
         {
           'name': 'setNoisyWallEnabled',

@@ -23,6 +23,7 @@ import '../agent/mcp/mcp_pg_fixture.dart';
 import '../agent/mcp/mcp_tool_error_fixture.dart';
 import '../agent/mcp/mcp_transport_fixture.dart';
 import '../agent/token/oauth_token_pg_fixture.dart';
+import '../support/field_search_api.dart' show selectEveryFieldOf;
 
 const ownTool = 'tentura_statements_own';
 const sharedRequestsTool = 'tentura_statement_shared_requests';
@@ -72,11 +73,13 @@ const _attributed =
 const _receipt =
     '{ statementId revisionId subjectId receipt submittedAt expiresAt }';
 
-/// The selection of each GraphQL operation; empty for a scalar result.
+/// The selection of each GraphQL operation; empty for a scalar result. Any
+/// other query selects every field that the server declares.
 const _selections = {
   'statementSubmit': _receipt,
   'statementPublish': _receipt,
   'statementDecide': '',
+  'statementWithdraw': '',
   'statementReport': '',
   'statementResponseReport': '',
   'statementOwnList':
@@ -95,6 +98,7 @@ const _mutations = {
   'statementSubmit',
   'statementPublish',
   'statementDecide',
+  'statementWithdraw',
   'statementReport',
   'statementResponseReport',
 };
@@ -280,7 +284,7 @@ final class StatementMcpFixture {
     ].join(', ');
     return '${_mutations.contains(operation) ? 'mutation' : 'query'} '
         '{ $operation${passed.isEmpty ? '' : '($passed)'} '
-        '${_selections[operation]!} }';
+        '${_selections[operation] ?? selectEveryFieldOf(operation)} }';
   }
 
   Future<T> graphql<T extends Object>(

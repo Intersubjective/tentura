@@ -21,6 +21,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/phone_surface.dart';
 import '../../support/test_realtime_sync.dart';
+import '../../support/settings_list_fakes.dart';
 
 const _tag = PersonTag(
   id: 'Ta',
@@ -109,6 +110,7 @@ Future<void> _registerPeopleTags() async {
     logger: Logger('test'),
   );
   await peopleTags.load();
+  registerSettingsListFakes();
   GetIt.I
     ..registerSingleton<PeopleTagsRepositoryPort>(repository)
     ..registerSingleton<PeopleTagsCase>(peopleTags)

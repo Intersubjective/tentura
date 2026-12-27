@@ -1,0 +1,3 @@
+mutation FeedbackPromptUndo($cardId: String!, $actionId: String!) {
+  feedbackPromptUndo(cardId: $cardId, actionId: $actionId)
+}

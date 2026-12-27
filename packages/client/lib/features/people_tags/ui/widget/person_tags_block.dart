@@ -206,40 +206,46 @@ class _PersonTagsBlockState extends State<PersonTagsBlock> {
               Text(l10n.peopleTagsYourTags, style: textTheme.labelLarge),
               SizedBox(height: runSpacing),
             ],
-            Wrap(
-              spacing: spacing,
-              runSpacing: runSpacing,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                for (final tag in _peopleTags.tags)
-                  if (own.contains(tag.id))
-                    PersonOwnTagChip(
-                      tag: tag,
-                      personId: widget.personId,
-                      profiles: _profiles,
-                      maxWidth: maxChipWidth,
-                      compact: widget.compact,
-                      appearance: widget.appearance,
-                      onKeep: () => unawaited(_keep(tag.id)),
-                      onRemove: () => unawaited(_remove(tag)),
+            TenturaAnimatedHeight(
+              child: Wrap(
+                spacing: spacing,
+                runSpacing: runSpacing,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  for (final tag in _peopleTags.tags)
+                    if (own.contains(tag.id))
+                      PersonOwnTagChip(
+                        tag: tag,
+                        personId: widget.personId,
+                        profiles: _profiles,
+                        maxWidth: maxChipWidth,
+                        compact: widget.compact,
+                        appearance: widget.appearance,
+                        onKeep: () => unawaited(_keep(tag.id)),
+                        onRemove: () => unawaited(_remove(tag)),
+                      ),
+                  if (widget.compact)
+                    OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: Size(0, tt.tagHeight),
+                        // The desktop theme shrinks it to the drawn 24 dp.
+                        tapTargetSize: MaterialTapTargetSize.padded,
+                        padding: EdgeInsets.symmetric(
+                          horizontal: tt.iconTextGap,
+                        ),
+                        side: BorderSide(color: tt.addTagOutline),
+                        textStyle: TenturaText.labelMedium(tt.text),
+                      ),
+                      onPressed: addTag,
+                      child: Text(l10n.profilePrivateTagsAdd),
+                    )
+                  else
+                    TextButton(
+                      onPressed: addTag,
+                      child: Text(l10n.constellationTagRowAdd),
                     ),
-                if (widget.compact)
-                  OutlinedButton(
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: Size(0, tt.tagHeight),
-                      padding: EdgeInsets.symmetric(horizontal: tt.iconTextGap),
-                      side: BorderSide(color: tt.addTagOutline),
-                      textStyle: TenturaText.labelMedium(tt.text),
-                    ),
-                    onPressed: addTag,
-                    child: Text(l10n.profilePrivateTagsAdd),
-                  )
-                else
-                  TextButton(
-                    onPressed: addTag,
-                    child: Text(l10n.constellationTagRowAdd),
-                  ),
-              ],
+                ],
+              ),
             ),
             if (_auto case final auto?)
               PersonAutoTagsRow.forFacts(
@@ -314,20 +320,22 @@ class PersonAutoTagsRow extends StatelessWidget {
     PersonAutoFacts facts, {
     PersonTrustFacts? trust,
     bool connectionDetails = true,
-  }) => FutureBuilder<List<PersonAutoTagOf>>(
-    key: ValueKey(facts._snapshot),
-    future: facts._snapshot,
-    builder: (context, snapshot) {
-      final tags = snapshot.data;
-      if (connectionDetails && tags == null) return const SizedBox.shrink();
-      final auto = PersonAutoFacts._project(tags ?? const [], trust);
-      return auto.isEmpty
-          ? const SizedBox.shrink()
-          : PersonAutoTagsRow._(
-              facts: auto,
-              connectionDetails: connectionDetails,
-            );
-    },
+  }) => TenturaAnimatedHeight(
+    child: FutureBuilder<List<PersonAutoTagOf>>(
+      key: ValueKey(facts._snapshot),
+      future: facts._snapshot,
+      builder: (context, snapshot) {
+        final tags = snapshot.data;
+        if (connectionDetails && tags == null) return const SizedBox.shrink();
+        final auto = PersonAutoFacts._project(tags ?? const [], trust);
+        return auto.isEmpty
+            ? const SizedBox.shrink()
+            : PersonAutoTagsRow._(
+                facts: auto,
+                connectionDetails: connectionDetails,
+              );
+      },
+    ),
   );
 
   static String _autoName(L10n l10n, PersonAutoTagOf tag) {

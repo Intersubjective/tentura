@@ -139,6 +139,7 @@ class _TagSuggestionCardState extends State<TagSuggestionCard> {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (widget.inline) ...[
+            SizedBox(height: tt.rowGap),
             const TenturaHairlineDivider(),
             SizedBox(height: tt.rowGap),
           ],

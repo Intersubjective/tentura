@@ -369,11 +369,11 @@ Future<RootRouter> _pumpCopyToPostRouter(
 
 Finder _sheetTitle(L10n l10n) => find.text(l10n.beaconRoomFactManageSheetTitle);
 
-/// The open fact actions sheet (the scroll view holding its title).
+/// The open fact actions sheet (its pinned title and the scrolling body).
 Finder _actionsSheet(L10n l10n) => find
     .ancestor(
       of: _sheetTitle(l10n),
-      matching: find.byType(SingleChildScrollView),
+      matching: find.byType(TenturaSheetBody),
     )
     .first;
 

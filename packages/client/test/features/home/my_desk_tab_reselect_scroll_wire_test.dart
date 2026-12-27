@@ -629,11 +629,11 @@ Future<void> _expectRegularRequestTitle(
     void expectTitleAt(double offset) {
       expect(position.pixels, offset);
       expect(tester.takeException(), isNull, reason: 'layout at $offset px');
-      // A phone Request keeps its title fixed in the single-pane toolbar
-      // at every offset; the split leaves the toolbar untitled.
+      // The single-pane toolbar takes the title over once the overview's own
+      // title has scrolled off; the split leaves the toolbar untitled.
       expect(
         titleIn(bar, title),
-        size.width < 600 ? findsOneWidget : findsNothing,
+        size.width < 600 && offset > 0 ? findsOneWidget : findsNothing,
       );
       expect(pageTitle, findsNothing);
     }
@@ -660,14 +660,14 @@ void main() {
 
   setUp(() => _attention = _Attention.dot);
 
-  group('Requests scroll-linked page title', () {
+  group('Requests page title', () {
     for (final (label, size) in [
       ('phone', kPhoneSurface),
       ('desktop', const Size(1440, 900)),
     ]) {
       for (final scale in [1.3, 2.0]) {
         testWidgets(
-          'hands off the root title and shows the Request title in the body at $label width and $scale× in Russian',
+          'keeps the root title and shows the Request title in the body at $label width and $scale× in Russian',
           (tester) async {
             await tester.runAsync(loadBundledBodyFont);
             useTitleTestViewport(tester, size, scale);
@@ -680,13 +680,33 @@ void main() {
                 reason: 'the authored Request reached the desk from GraphQL',
               );
               final screen = find.byType(MyWorkScreen);
-              await expectRootTitleHandoff(
-                tester,
-                screen: screen,
-                scroll: verticalRootScroll(screen),
-                title: l10n.myWork,
-                returnToTop: true,
+              // The title never scrolls away: a phone has it in the bar, a
+              // wide window in the filter pane beside the cards.
+              final phone = size == kPhoneSurface;
+              final cards = find.descendant(
+                of: screen,
+                matching: find.byType(CustomScrollView),
               );
+              final controller = tester
+                  .widget<CustomScrollView>(cards)
+                  .controller!;
+              for (final offset in [0.0, 300.0, 0.0]) {
+                controller.jumpTo(offset);
+                await tester.pumpAndSettle();
+                expect(controller.offset, offset);
+                expect(
+                  titleIn(rootToolbar(screen), l10n.myWork),
+                  phone ? findsOneWidget : findsNothing,
+                );
+                expect(
+                  titleIn(
+                    find.byKey(MyWorkScreen.filterPaneKey),
+                    l10n.myWork,
+                  ),
+                  phone ? findsNothing : findsOneWidget,
+                );
+                expect(tester.takeException(), isNull);
+              }
             });
           },
         );
@@ -694,7 +714,7 @@ void main() {
     }
 
     testWidgets(
-      'filter and sort, create and account stay tappable as the title moves',
+      'filter and sort, create and account stay tappable while the list scrolls',
       (tester) async {
         await tester.runAsync(loadBundledBodyFont);
         useTitleTestViewport(tester, kPhoneSurface, 2);
@@ -770,7 +790,7 @@ void main() {
             await tester.pumpAndSettle();
             expect(accountMenu, findsNothing);
           }
-          expect(titleCounts, [0, 1]);
+          expect(titleCounts, [1, 1]);
           final context = tester.element(barTitle);
           expect(
             tester.widget<Text>(barTitle).style,

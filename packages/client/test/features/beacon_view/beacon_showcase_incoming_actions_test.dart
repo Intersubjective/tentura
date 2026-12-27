@@ -7,6 +7,7 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/beacon_lobby/domain/entity/beacon_lobby.dart';
 import 'package:tentura/features/beacon_lobby/domain/use_case/beacon_lobby_case.dart';
+import 'package:tentura/features/beacon_lobby/ui/widget/beacon_lobby_chat.dart';
 import 'package:tentura/features/beacon_lobby/ui/widget/beacon_lobby_entry_row.dart';
 import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_state.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_showcase_surface.dart';
@@ -17,6 +18,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import '../beacon_lobby/fake_lobby_port.dart';
 import 'beacon_detail_header_finders.dart';
 import 'beacon_view_screen_harness.dart';
+import 'questions_chat_support.dart';
 
 const _phone = Size(390, 844);
 const _desktop = Size(1440, 900);
@@ -69,7 +71,8 @@ Future<void> _openRequest(
       inboxStatus: InboxItemStatus.needsMe,
     ),
     threadsState: beaconViewHarnessThreadsState(),
-    afterGetItRegistered: () {
+    afterGetItRegistered: () async {
+      await registerQuestionsChat();
       final port = FakeLobbyPort(viewerId: _viewerId)
         ..accessAnswer = const BeaconLobbyAccess(canRead: true, canPost: true);
       GetIt.I.registerSingleton<BeaconLobbyCase>(
@@ -78,7 +81,7 @@ Future<void> _openRequest(
     },
   );
   addTearDown(() => GetIt.I.unregister<BeaconLobbyCase>());
-  await tester.pumpAndSettle();
+  await pumpBesideChat(tester);
   expect(find.byType(BeaconShowcaseSurface), findsOneWidget);
 }
 
@@ -116,47 +119,57 @@ void main() {
       }
     }
 
-    testWidgets('desktop actions scroll directly below the Questions card', (
-      tester,
-    ) async {
-      await _openRequest(tester, size: _desktop);
-      expect(tester.takeException(), isNull);
-      final lastCard = find.byKey(BeaconLobbyEntryRow.entryKey);
-      expect(lastCard, findsOneWidget);
-      final scroll = find.ancestor(
-        of: lastCard,
-        matching: find.byType(Scrollable),
-      );
-      expect(scroll, findsOneWidget);
-
-      final labels = [
-        l10n.labelOfferHelp,
-        l10n.beaconHeaderWatch,
-        l10n.labelForward,
-      ];
-      final buttons = [
-        for (final label in labels)
-          _inShowcase(
-            find.ancestor(
-              of: find.text(label),
-              matching: find.bySubtype<ButtonStyleButton>(),
-            ),
-          ),
-      ];
-      final sectionGap = tester.element(lastCard).tt.sectionGap;
-      expect(
-        [for (final button in buttons) tester.getRect(button).bottom],
-        everyElement(lessThan(_desktop.height - sectionGap)),
-        reason: 'short content must not pin the actions to the viewport bottom',
-      );
-      for (final button in buttons) {
-        expect(find.descendant(of: scroll, matching: button), findsOneWidget);
-        expect(
-          tester.getTopLeft(button).dy,
-          greaterThanOrEqualTo(tester.getBottomLeft(lastCard).dy),
+    testWidgets(
+      'desktop actions scroll with the details, Questions being the chat beside',
+      (
+        tester,
+      ) async {
+        await _openRequest(tester, size: _desktop);
+        expect(tester.takeException(), isNull);
+        expect(find.byType(BeaconLobbyChat), findsOneWidget);
+        expect(find.byKey(BeaconLobbyEntryRow.entryKey), findsNothing);
+        final text = _inShowcase(find.text('Help carry a ladder on Saturday.'));
+        final scroll = find.ancestor(
+          of: text,
+          matching: find.byType(Scrollable),
         );
-      }
-    });
+        expect(scroll, findsOneWidget);
+
+        final labels = [
+          l10n.labelOfferHelp,
+          l10n.beaconHeaderWatch,
+          l10n.labelForward,
+        ];
+        final buttons = [
+          for (final label in labels)
+            _inShowcase(
+              find.ancestor(
+                of: find.text(label),
+                matching: find.bySubtype<ButtonStyleButton>(),
+              ),
+            ),
+        ];
+        final sectionGap = tester.element(text).tt.sectionGap;
+        expect(
+          [for (final button in buttons) tester.getRect(button).bottom],
+          everyElement(lessThan(_desktop.height - sectionGap)),
+          reason:
+              'short content must not pin the actions to the viewport bottom',
+        );
+        for (final button in buttons) {
+          expect(find.descendant(of: scroll, matching: button), findsOneWidget);
+          expect(
+            tester.getSize(button).width,
+            lessThan(tester.getSize(scroll).width / 2),
+            reason: 'a wide window sizes a button by its label',
+          );
+          expect(
+            tester.getTopLeft(button).dy,
+            greaterThanOrEqualTo(tester.getBottomLeft(text).dy),
+          );
+        }
+      },
+    );
 
     testWidgets('phone Offer help stays put while content scrolls and clears '
         'the keyboard and home indicator', (tester) async {

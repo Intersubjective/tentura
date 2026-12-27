@@ -331,9 +331,9 @@ void main() {
   );
 
   // A bubble at the top of the chat has no room above it: the strip used to
-  // float over the app bar (or above the screen edge). It flips below (#478).
+  // float over the app bar (or above the screen edge) (#478).
   group('bubble at the top of the view', () {
-    testWidgets('strip flips below the bubble, clear of the app bar', (
+    testWidgets('strip stays clear of the app bar and the text', (
       tester,
     ) async {
       final replied = <String>[];
@@ -348,22 +348,16 @@ void main() {
       final l10n = lookupL10n(const Locale('en'));
       final strip = _stripRect(tester, l10n);
       final appBar = tester.getRect(find.byType(AppBar));
-      final text = tester.getRect(find.textContaining(_caption));
       expect(
         strip.top,
         greaterThanOrEqualTo(appBar.bottom),
         reason: 'strip $strip must not cover the app bar $appBar',
       );
-      expect(
-        strip.top,
-        greaterThan(text.bottom),
-        reason: 'strip $strip sits under the bubble text $text',
-      );
       await _expectStripClearOfText(tester);
       await _expectStripStillWorks(tester, gesture, replied);
     });
 
-    testWidgets('strip of another author flips below too', (tester) async {
+    testWidgets('strip of another author stays clear too', (tester) async {
       final replied = <String>[];
       await _pumpTileInList(
         tester,
@@ -409,8 +403,11 @@ void main() {
     });
   });
 
-  // Guard: with room above, the strip keeps its place over the bubble's top.
-  testWidgets('strip stays above a bubble with room above it', (tester) async {
+  // In the free part of the row it covers neither this message nor its
+  // neighbours.
+  testWidgets('strip stands beside a bubble that leaves room in its row', (
+    tester,
+  ) async {
     final replied = <String>[];
     await _pumpTileInList(
       tester,
@@ -424,10 +421,11 @@ void main() {
     final strip = _stripRect(tester, l10n);
     final text = tester.getRect(find.textContaining(_caption));
     expect(
-      strip.bottom,
-      lessThanOrEqualTo(text.top),
-      reason: 'strip $strip sits above the bubble text $text',
+      strip.right,
+      lessThanOrEqualTo(text.left),
+      reason: 'strip $strip sits beside the bubble text $text',
     );
+    expect(strip.top, lessThan(text.bottom));
     await _expectStripStillWorks(tester, gesture, replied);
   });
 }

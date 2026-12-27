@@ -93,6 +93,7 @@ WHERE (visible.receipt).presentation_key IN (
     Iterable<String> beaconIds,
   ) => _database.managers.inboxItems
       .filter((e) => e.beaconId.id.isIn(beaconIds) & e.status.isIn([1, 2]))
+      .orderBy((e) => e.userId.id.asc())
       .get()
       .then((rows) => rows.map(_toEntity).toList());
 
@@ -103,6 +104,7 @@ WHERE (visible.receipt).presentation_key IN (
           .filter(
             (e) => e.beaconId.id(beaconId) & e.status.equals(2),
           )
+          .orderBy((e) => e.userId.id.asc())
           .get()
           .then((rows) => rows.map((r) => r.userId).toList());
 
@@ -113,6 +115,7 @@ WHERE (visible.receipt).presentation_key IN (
           .filter(
             (e) => e.beaconId.id(beaconId) & e.status.equals(1),
           )
+          .orderBy((e) => e.userId.id.asc())
           .get()
           .then((rows) => rows.map((r) => r.userId).toList());
 

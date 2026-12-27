@@ -647,6 +647,8 @@ void main() {
         archived: true,
       );
 
+      await tester.ensureVisible(_inSheet(find.text(_keyFact)));
+      await tester.pump();
       await tester.tap(_inSheet(find.text(_keyFact)));
       await _settleLong(tester);
 

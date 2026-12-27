@@ -2,6 +2,7 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 
 import 'attention_clear.dart';
 import 'attention_feed.dart';
+import 'feedback_prompt.dart';
 
 part 'attention_receipt.freezed.dart';
 
@@ -65,6 +66,20 @@ typedef LinkedPersonForwardOffer = ({
   String? recipientId,
 });
 
+/// What a receipt about a statement is for.
+enum StatementNoticeKind {
+  /// Someone wrote about the account, which has yet to decide.
+  review,
+
+  /// Someone answered what the account wrote about them.
+  response,
+}
+
+/// Which revision a statement receipt is about. The receipt itself says
+/// nothing of the people, the wording or the answer: those are read with the
+/// statement operations, which check access each time.
+typedef StatementNotice = ({StatementNoticeKind kind, String revisionId});
+
 @freezed
 abstract class AttentionReceipt with _$AttentionReceipt {
   const factory AttentionReceipt({
@@ -85,6 +100,9 @@ abstract class AttentionReceipt with _$AttentionReceipt {
     String? sourceEventKey,
     PersonLinkNotice? personLinkNotice,
     LinkedPersonForwardOffer? linkedPersonForwardOffer,
+    StatementNotice? statementNotice,
+    // Null on a feedback card that names nobody or cannot be read.
+    FeedbackPrompt? feedbackPrompt,
     String? destinationKind,
     String? targetEntityId,
     String? presentationKey,
@@ -131,6 +149,9 @@ abstract class AttentionReceipt with _$AttentionReceipt {
 
   const AttentionReceipt._();
 
+  /// The [presentationKey] of the card that asks for feedback.
+  static const feedbackCardKey = 'feedback_prompt';
+
   AttentionReceipt? get latestPreviewEvent {
     AttentionReceipt? latest;
     for (final event in eventsPreview) {
@@ -140,6 +161,8 @@ abstract class AttentionReceipt with _$AttentionReceipt {
     }
     return latest;
   }
+
+  bool get isFeedbackCard => presentationKey == feedbackCardKey;
 
   bool get isSeen => seenAt != null;
   bool get isCleared => clearedAt != null;

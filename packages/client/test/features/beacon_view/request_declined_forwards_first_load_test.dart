@@ -316,7 +316,7 @@ void _expectKindGateLoadingShell(WidgetTester tester, Size size) {
 }
 
 Finder _headerText(String text) => find.descendant(
-  of: requestDetailHeader,
+  of: requestHeaderOrToolbarTitle,
   matching: find.textContaining(text, findRichText: true),
 );
 
@@ -421,10 +421,7 @@ Future<void> _checkChromeReveal(
           expect(_headerText('no offers yet'), findsNothing);
           expect(_headerText('declined'), findsNothing);
           expect(
-            find.descendant(
-              of: requestDetailHeader,
-              matching: find.byType(TenturaStatusPill),
-            ),
+            requestStatusPill,
             findsNothing,
           );
           expect(find.byType(BeaconInvolvedPeopleFacePile), findsNothing);
@@ -604,7 +601,10 @@ Future<void> _checkChromeReveal(
             'Ищем помощь',
             'отказались: 2 из 2 — перешлите кому-то ещё',
           ]) {
-            final paragraph = inside(requestDetailHeader, find.text(copy));
+            final paragraph = inside(
+              requestHeaderOrToolbarTitle,
+              find.text(copy),
+            );
             expect(paragraph, findsOneWidget);
             expect(
               tester.renderObject<RenderParagraph>(paragraph).didExceedMaxLines,
@@ -881,10 +881,7 @@ void main() {
       BeaconViewHarness? harness;
       addTearDown(unregisterBeaconViewHarnessGetIt);
 
-      int statusPills() => inside(
-        requestDetailHeader,
-        find.byType(TenturaStatusPill),
-      ).evaluate().length;
+      int statusPills() => requestStatusPill.evaluate().length;
 
       try {
         harness = await pumpBeaconViewHarness(

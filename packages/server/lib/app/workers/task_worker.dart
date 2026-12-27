@@ -40,8 +40,9 @@ Future<void> serveTask(
       await subscription.cancel();
       await taskWorker.dispose();
       await getIt.reset();
-      params.sendPort.send(null);
+      // Log before acknowledging: the process may exit right after the ack.
       print('${Isolate.current.debugName} stoped at ${DateTime.timestamp()}');
+      params.sendPort.send(null);
     },
   );
 }

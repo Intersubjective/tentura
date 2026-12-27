@@ -1,5 +1,6 @@
 import 'package:tentura/domain/attention/entity/activity_beacon_attention.dart';
 import 'package:tentura/domain/attention/entity/activity_offer_sort_row.dart';
+import 'package:tentura/domain/attention/entity/activity_quiet_forward.dart';
 import 'package:tentura/domain/attention/entity/attention_clear.dart';
 import 'package:tentura/domain/attention/entity/attention_feed.dart';
 import 'package:tentura/domain/attention/entity/attention_summary.dart';
@@ -30,6 +31,12 @@ abstract class AttentionRepositoryFake implements AttentionRepositoryPort {
     int limit = 20,
     String? beaconId,
   }) async => const ActivityOfferPage();
+
+  @override
+  Future<ActivityQuietForwardPage> activityQuietForwards({
+    String? cursor,
+    int limit = 20,
+  }) async => const ActivityQuietForwardPage();
 
   @override
   Future<ActivityBeaconAttention> activityAttention({

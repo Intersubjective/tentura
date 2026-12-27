@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 import 'package:get_it/get_it.dart';
 
 import 'package:tentura/domain/entity/beacon_fact_card.dart';
-import 'package:tentura/domain/entity/beacon_kind.dart';
 import 'package:tentura/ui/widget/facts_to_bring_checklist.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/geo/data/repository/geo_repository.dart';
@@ -19,7 +18,6 @@ import 'package:tentura/ui/util/schedule_date_format.dart';
 import 'package:tentura/ui/util/string_input_validator.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/widget/unfocus_sheet_body.dart';
-import 'package:tentura/features/beacon/ui/util/beacon_lineage_overflow_actions.dart';
 import 'package:tentura/features/beacon/ui/widget/beacon_discoverability_control.dart';
 import 'package:tentura/features/capability/ui/widget/capability_chip_set.dart';
 import 'package:tentura/features/context/ui/widget/context_drop_down.dart';
@@ -31,7 +29,7 @@ import 'package:tentura/ui/util/capability_tag_presenter.dart';
 
 import '../bloc/beacon_create_cubit.dart';
 import 'brought_facts_section.dart';
-import 'copy_existing_action.dart';
+import 'composer_columns.dart';
 import 'cover_block.dart';
 import 'cover_symbol_sheet.dart';
 import 'image_tab.dart';
@@ -40,17 +38,20 @@ import 'post_bud_invite_step.dart';
 class InfoTab extends StatefulWidget {
   const InfoTab({
     this.openImagesInitially = false,
-    this.onCopySource,
+    this.split = false,
+    this.actions,
     super.key,
   });
 
+  /// Settings beside the text instead of under it (see `ComposerColumns`).
+  final bool split;
+
+  /// The step's actions, under the settings when [split]; otherwise the screen
+  /// keeps them in its bottom bar.
+  final Widget? actions;
+
   /// When true (e.g. `?tab=image`), open/focus the Images editor after first frame.
   final bool openImagesInitially;
-
-  /// Opens a copy of the source picked through «Copy an existing one»; the
-  /// screen passes on what it was opened with.
-  final Future<void> Function(BuildContext context, String sourceId)?
-  onCopySource;
 
   /// «Child request of ‘…’» above a new child request's title (#735).
   static const childOfBannerKey = Key('BeaconCreate.ChildOfBanner');
@@ -293,10 +294,6 @@ class _InfoTabState extends State<InfoTab> with StringInputValidator {
                         children: [
                           TenturaSheetHeader(
                             title: l10n.beaconRequirementsTitle,
-                            trailing: FilledButton(
-                              onPressed: saveAndClose,
-                              child: Text(l10n.buttonSave),
-                            ),
                             onClose: () => unawaited(requestClose(ctx)),
                           ),
                           Expanded(
@@ -316,12 +313,7 @@ class _InfoTabState extends State<InfoTab> with StringInputValidator {
                                   padding: EdgeInsets.only(
                                     left: tt.screenHPadding,
                                     right: tt.screenHPadding,
-                                    // The compact sheet runs under the home
-                                    // indicator; clear it so the last category
-                                    // ("Other") scrolls fully into view (#436).
-                                    bottom:
-                                        tt.sectionGap * 2 +
-                                        MediaQuery.paddingOf(ctx).bottom,
+                                    bottom: tt.rowGap,
                                   ),
                                   children: [
                                     Text(
@@ -348,6 +340,23 @@ class _InfoTabState extends State<InfoTab> with StringInputValidator {
                               ),
                             ),
                           ),
+                          const TenturaHairlineDivider(),
+                          // The compact sheet runs under the home indicator.
+                          SafeArea(
+                            top: false,
+                            child: Padding(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: tt.screenHPadding,
+                                vertical: tt.rowGap,
+                              ),
+                              child: TenturaSheetActions(
+                                cancelLabel: l10n.buttonCancel,
+                                onCancel: () => unawaited(requestClose(ctx)),
+                                primaryLabel: l10n.buttonSave,
+                                onPrimary: saveAndClose,
+                              ),
+                            ),
+                          ),
                         ],
                       ),
                     ),
@@ -366,104 +375,108 @@ class _InfoTabState extends State<InfoTab> with StringInputValidator {
     if (!context.mounted) return;
     final l10n = L10n.of(context)!;
     // Everything done in the sheet (segment switches and picked dates) is
-    // provisional until OK: closing it any other way ((x), scrim, Escape,
+    // provisional until Save: closing it any other way ((x), scrim, Escape,
     // back) puts the timing back as it was on open (UI review; #607).
     final kindOnOpen = _timingKindNotifier.value;
     final timingOnOpen = _cubit.state;
     final confirmed = await showTenturaAdaptiveSheet<bool>(
       context: context,
-      builder: (_) => UnfocusSheetBody(
-        child: SafeArea(
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              context.tt.screenHPadding,
-              context.tt.sectionGap,
-              context.tt.screenHPadding,
-              context.tt.sectionGap,
-            ),
-            child: ValueListenableBuilder<BeaconScheduleKind>(
-              valueListenable: _timingKindNotifier,
-              builder: (ctx, timingKind, _) {
-                final tt = ctx.tt;
-                return Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    TenturaSheetHeader(title: l10n.beaconTimingWhenTitle),
-                    SizedBox(height: tt.rowGap),
-                    SegmentedButton<BeaconScheduleKind>(
-                      // Filled + checked so the choice in use is clear (#434).
-                      style: SegmentedButton.styleFrom(
-                        selectedBackgroundColor: Theme.of(
-                          ctx,
-                        ).colorScheme.primary,
-                        selectedForegroundColor: Theme.of(
-                          ctx,
-                        ).colorScheme.onPrimary,
+      useBottomSafeArea: true,
+      builder: (sheetContext) => UnfocusSheetBody(
+        child: TenturaSheetBody.form(
+          header: TenturaSheetHeader(title: l10n.beaconTimingWhenTitle),
+          footer: TenturaSheetActions(
+            cancelLabel: l10n.buttonCancel,
+            onCancel: () => Navigator.of(sheetContext).pop(),
+            primaryLabel: l10n.buttonSave,
+            onPrimary: () => Navigator.of(sheetContext).pop(true),
+          ),
+          child: ValueListenableBuilder<BeaconScheduleKind>(
+            valueListenable: _timingKindNotifier,
+            builder: (ctx, timingKind, _) {
+              final tt = ctx.tt;
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(height: tt.tightGap),
+                  SegmentedButton<BeaconScheduleKind>(
+                    // Filled so the choice in use is clear (#434), checked too
+                    // where three labels and a check fit in one line.
+                    showSelectedIcon:
+                        context.windowClass != WindowClass.compact,
+                    style: SegmentedButton.styleFrom(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: tt.tightGap * 2,
                       ),
-                      segments: [
-                        ButtonSegment(
-                          value: BeaconScheduleKind.deadline,
-                          label: Text(l10n.beaconTimingDeadline),
-                        ),
-                        ButtonSegment(
-                          value: BeaconScheduleKind.event,
-                          label: Text(l10n.beaconTimingEvent),
-                        ),
-                        ButtonSegment(
-                          value: BeaconScheduleKind.none,
-                          label: Text(l10n.beaconTimingNone),
-                        ),
-                      ],
-                      selected: {timingKind},
-                      onSelectionChanged: (s) => _onTimingKindChanged(s.first),
+                      selectedBackgroundColor: Theme.of(
+                        ctx,
+                      ).colorScheme.primary,
+                      selectedForegroundColor: Theme.of(
+                        ctx,
+                      ).colorScheme.onPrimary,
                     ),
-                    SizedBox(height: tt.tightGap * 2),
-                    Text(
-                      _timingKindHint(timingKind),
-                      style: TenturaText.bodySmall(
-                        Theme.of(ctx).colorScheme.onSurfaceVariant,
+                    segments: [
+                      ButtonSegment(
+                        value: BeaconScheduleKind.deadline,
+                        label: Text(l10n.beaconTimingDeadline),
                       ),
+                      ButtonSegment(
+                        value: BeaconScheduleKind.event,
+                        label: Text(l10n.beaconTimingEvent),
+                      ),
+                      ButtonSegment(
+                        value: BeaconScheduleKind.none,
+                        label: Text(l10n.beaconTimingNone),
+                      ),
+                    ],
+                    selected: {timingKind},
+                    onSelectionChanged: (s) => _onTimingKindChanged(s.first),
+                  ),
+                  SizedBox(height: tt.tightGap * 2),
+                  Text(
+                    _timingKindHint(timingKind),
+                    style: TenturaText.bodySmall(
+                      Theme.of(ctx).colorScheme.onSurfaceVariant,
                     ),
-                    if (timingKind != BeaconScheduleKind.none)
-                      Padding(
-                        padding: EdgeInsets.only(top: tt.rowGap),
-                        child:
-                            BlocSelector<
-                              BeaconCreateCubit,
-                              BeaconCreateState,
-                              String
-                            >(
-                              bloc: _cubit,
-                              selector: _timingSummary,
-                              builder: (_, displayText) => _pickerField(
-                                key: const Key('BeaconCreate.TimingField'),
-                                hint: l10n.beaconTimingPickDate,
-                                semanticsLabel:
-                                    timingKind == BeaconScheduleKind.deadline
-                                    ? l10n.beaconTimingDeadline
-                                    : l10n.beaconTimingEvent,
-                                displayText: displayText,
-                                suffixIcon: const Icon(TenturaIcons.calendar),
-                                onTap: () => unawaited(
-                                  timingKind == BeaconScheduleKind.deadline
-                                      ? _pickDeadline(context)
-                                      : _pickEventDates(context),
+                  ),
+                  TenturaAnimatedHeight(
+                    child: timingKind == BeaconScheduleKind.none
+                        ? const SizedBox.shrink()
+                        : Padding(
+                            padding: EdgeInsets.only(top: tt.rowGap),
+                            child:
+                                BlocSelector<
+                                  BeaconCreateCubit,
+                                  BeaconCreateState,
+                                  String
+                                >(
+                                  bloc: _cubit,
+                                  selector: _timingSummary,
+                                  builder: (_, displayText) => _pickerField(
+                                    key: const Key('BeaconCreate.TimingField'),
+                                    hint: l10n.beaconTimingPickDate,
+                                    semanticsLabel:
+                                        timingKind ==
+                                            BeaconScheduleKind.deadline
+                                        ? l10n.beaconTimingDeadline
+                                        : l10n.beaconTimingEvent,
+                                    displayText: displayText,
+                                    suffixIcon: const Icon(
+                                      TenturaIcons.calendar,
+                                    ),
+                                    onTap: () => unawaited(
+                                      timingKind == BeaconScheduleKind.deadline
+                                          ? _pickDeadline(context)
+                                          : _pickEventDates(context),
+                                    ),
+                                  ),
                                 ),
-                              ),
-                            ),
-                      ),
-                    SizedBox(height: tt.sectionGap),
-                    TenturaSheetActions(
-                      cancelLabel: l10n.buttonCancel,
-                      onCancel: () => Navigator.of(ctx).pop(),
-                      primaryLabel: l10n.buttonOk,
-                      onPrimary: () => Navigator.of(ctx).pop(true),
-                    ),
-                  ],
-                );
-              },
-            ),
+                          ),
+                  ),
+                ],
+              );
+            },
           ),
         ),
       ),
@@ -489,13 +502,13 @@ class _InfoTabState extends State<InfoTab> with StringInputValidator {
     final tt = context.tt;
     await showTenturaAdaptiveSheet<void>(
       context: context,
+      useBottomSafeArea: true,
+      limitCompactHeight: true,
       builder: (_) => UnfocusSheetBody(
-        child: DraggableScrollableSheet(
-          expand: false,
-          initialChildSize: 0.75,
-          minChildSize: 0.4,
-          maxChildSize: 0.95,
-          builder: (ctx, _) => Column(
+        // As tall as what is in it: grows as images are added.
+        child: TenturaAnimatedHeight(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
               TenturaSheetHeader(title: l10n.beaconCreateCoverRow),
               Padding(
@@ -513,12 +526,13 @@ class _InfoTabState extends State<InfoTab> with StringInputValidator {
                 ),
               ),
               SizedBox(height: tt.sectionGap),
-              Expanded(
+              Flexible(
                 child: BlocProvider<BeaconCreateCubit>.value(
                   value: _cubit,
                   child: const ImageTab(),
                 ),
               ),
+              SizedBox(height: tt.rowGap),
             ],
           ),
         ),
@@ -586,14 +600,20 @@ class _InfoTabState extends State<InfoTab> with StringInputValidator {
               break;
           }
         },
-        child: ListView(
-          // Floating labels on the first field sit above the border (#339).
-          clipBehavior: Clip.none,
-          children: [
-            _copyExistingAction(),
-            _copiedFromBanner(tt),
-            const BroughtFactsSection(),
-            _childOfBanner(tt),
+        child: ComposerPanes(
+          split: widget.split,
+          primary: [
+            // They come and go while the fields below are being filled.
+            TenturaAnimatedHeight(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _copiedFromBanner(tt),
+                  const BroughtFactsSection(),
+                  _childOfBanner(tt),
+                ],
+              ),
+            ),
             // Room above the field for its floating label, which sits half
             // over the top border and was clipped by the list (#339).
             Padding(
@@ -602,30 +622,19 @@ class _InfoTabState extends State<InfoTab> with StringInputValidator {
             ),
             SizedBox(height: tt.sectionGap + tt.rowGap),
             _descriptionField(context, tt),
-            SizedBox(height: tt.sectionGap + tt.rowGap),
+          ],
+          supporting: [
+            if (!widget.split) SizedBox(height: tt.sectionGap + tt.rowGap),
             _detailsCard(tt),
+            if (widget.actions case final actions? when widget.split) ...[
+              SizedBox(height: tt.sectionGap),
+              actions,
+            ],
           ],
         ),
       ),
     );
   }
-
-  Widget _copyExistingAction() =>
-      BlocSelector<BeaconCreateCubit, BeaconCreateState, bool>(
-        bloc: _cubit,
-        selector: (state) => state.isBlankNew,
-        builder: (context, isBlankNew) => isBlankNew
-            ? CopyExistingAction(
-                kind: BeaconKind.request,
-                onSelected:
-                    widget.onCopySource ??
-                    (context, sourceId) => runBeaconCreateFromAction(
-                      context,
-                      sourceBeaconId: sourceId,
-                    ),
-              )
-            : const SizedBox.shrink(),
-      );
 
   /// One line naming the request a «Create from this request» copy came
   /// from (#493); nothing for any other editor.
@@ -737,9 +746,15 @@ class _InfoTabState extends State<InfoTab> with StringInputValidator {
                 focusNode: _titleFocus,
                 controller: _titleController,
                 style: tenturaFormFieldTextStyle(context),
+                // Two lines show a whole title on a phone; it is still one line
+                // of text, so Enter and pasted line breaks add none.
                 keyboardType: TextInputType.text,
+                textInputAction: TextInputAction.next,
+                minLines: 1,
+                maxLines: 2,
                 maxLength: kBeaconTitleMaxLength,
                 inputFormatters: [
+                  FilteringTextInputFormatter.singleLineFormatter,
                   CodeUnitLengthLimitingTextInputFormatter(
                     kBeaconTitleMaxLength,
                     onTruncated: () => _titleCutThisEdit = true,

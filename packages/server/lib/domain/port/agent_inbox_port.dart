@@ -46,13 +46,6 @@ abstract interface class AgentInboxPort {
     required String requestId,
   });
 
-  /// Tells nobody; [privateNote] stays with the person.
-  Future<bool> rejectQuietly({
-    required String userId,
-    required String requestId,
-    required String privateNote,
-  });
-
   /// Puts an answered or ended card away; repeating it keeps the first time.
   /// False when the card still awaits an answer or is unavailable.
   Future<bool> dismissCard({

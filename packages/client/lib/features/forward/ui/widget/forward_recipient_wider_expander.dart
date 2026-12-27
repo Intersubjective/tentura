@@ -9,11 +9,15 @@ class ForwardRecipientWiderExpander extends StatelessWidget {
   const ForwardRecipientWiderExpander({
     required this.hiddenCount,
     required this.onExpand,
+    this.checkboxFirst = false,
     super.key,
   });
 
   final int hiddenCount;
   final VoidCallback onExpand;
+
+  /// The arrow stands in the column of the rows' checkboxes.
+  final bool checkboxFirst;
 
   @override
   Widget build(BuildContext context) {
@@ -31,18 +35,23 @@ class ForwardRecipientWiderExpander extends StatelessWidget {
         onTap: onExpand,
         child: Padding(
           padding: EdgeInsets.symmetric(
-            horizontal: tt.screenHPadding,
+            horizontal: checkboxFirst ? 0 : tt.screenHPadding,
             vertical: tt.rowGap,
           ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(
-                Icons.expand_more,
-                size: tt.iconSize,
-                color: scheme.primary,
+              SizedBox(
+                width: checkboxFirst ? kMinInteractiveDimension : null,
+                child: Icon(
+                  Icons.expand_more,
+                  size: tt.iconSize,
+                  color: scheme.primary,
+                ),
               ),
-              SizedBox(width: tt.iconTextGap),
+              SizedBox(
+                width: checkboxFirst ? tt.avatarTextGap : tt.iconTextGap,
+              ),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,

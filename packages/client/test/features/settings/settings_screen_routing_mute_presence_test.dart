@@ -7,13 +7,13 @@ import 'package:logging/logging.dart';
 import 'package:tentura/app/router/root_router.dart';
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
-import 'package:tentura/domain/port/capability_repository_port.dart';
 import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
 import 'package:tentura/features/home/ui/bloc/post_join_navigation_cubit.dart';
 import 'package:tentura/features/settings/ui/bloc/settings_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../support/statement_app_harness.dart';
 import 'noisy_wall_screen_support.dart';
 import 'settings_reset_counters_support.dart';
 
@@ -40,16 +40,54 @@ class _FakeSettingsCubit extends Fake implements SettingsCubit {
   Future<String?> tryGetCurrentAccountSeed() async => null;
 }
 
-class _FakeCapabilityRepository implements CapabilityRepositoryPort {
-  @override
-  Future<List<String>> fetchMyRoutingTags() async => const [];
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
 void main() {
-  testWidgets('Settings exposes routing mute entry and navigates to screen', (
+  statementTest(
+    'Settings leads to Statements beside People tags and Notifications',
+    (tester, app) async {
+      app.peer.answers['statementOwnList'] = (_) => [
+        ownRow(
+          '1',
+          subject: accountA,
+          text: 'I repair bicycles.',
+          status: 'published',
+        ),
+      ];
+      app.peer.answers['statementProfileList'] = (_) => [
+        profileRow(
+          '1',
+          author: accountA,
+          subject: accountA,
+          text: 'I repair bicycles.',
+        ),
+      ];
+      await app.openAt(kPathSettings);
+      final l10n = lookupL10n(const Locale('en'));
+      expect(find.text(l10n.peopleTagsScreenTitle), findsOneWidget);
+      expect(find.text(l10n.notificationSettings), findsOneWidget);
+      expect(find.text('Tags others can give me'), findsNothing);
+
+      final entry = find.widgetWithText(TenturaMenuTile, 'Manage statements');
+      expect(entry, findsOneWidget);
+      double top(Finder row) => tester.getTopLeft(row).dy;
+      expect(
+        top(entry),
+        allOf(
+          greaterThan(top(find.text(l10n.notificationSettings))),
+          lessThan(top(find.text(l10n.peopleTagsScreenTitle))),
+        ),
+        reason: 'Between Notifications and People tags',
+      );
+      await tester.tap(entry);
+      await app.settle();
+      expect(find.text('Statements'), findsOneWidget);
+      expect(find.text('I repair bicycles.'), findsOneWidget);
+
+      await app.goBack();
+      expect(entry, findsOneWidget);
+    },
+  );
+
+  testWidgets('Settings stores the noisy-wall choice made next to it', (
     tester,
   ) async {
     final getIt = GetIt.I;
@@ -57,7 +95,6 @@ void main() {
     final settingsCubit = _FakeSettingsCubit();
     var registeredAuth = false;
     var registeredSettings = false;
-    var registeredCapability = false;
     var registeredEffects = false;
 
     if (!getIt.isRegistered<AuthCubit>()) {
@@ -67,12 +104,6 @@ void main() {
     if (!getIt.isRegistered<SettingsCubit>()) {
       getIt.registerSingleton<SettingsCubit>(settingsCubit);
       registeredSettings = true;
-    }
-    if (!getIt.isRegistered<CapabilityRepositoryPort>()) {
-      getIt.registerSingleton<CapabilityRepositoryPort>(
-        _FakeCapabilityRepository(),
-      );
-      registeredCapability = true;
     }
     if (!getIt.isRegistered<UiEffectPort>()) {
       getIt.registerSingleton<UiEffectPort>(FakeUiEffectPort());
@@ -97,10 +128,6 @@ void main() {
       if (registeredSettings && getIt.isRegistered<SettingsCubit>()) {
         getIt.unregister<SettingsCubit>();
       }
-      if (registeredCapability &&
-          getIt.isRegistered<CapabilityRepositoryPort>()) {
-        getIt.unregister<CapabilityRepositoryPort>();
-      }
       if (registeredEffects && getIt.isRegistered<UiEffectPort>()) {
         getIt.unregister<UiEffectPort>();
       }
@@ -123,10 +150,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text(l10n.settingsRoutingMute), findsOneWidget);
-    expect(find.byIcon(Icons.alt_route_outlined), findsOneWidget);
-
-    // The noisy-wall switch sits in the same group and stores the choice.
+    // In the same group as the way to the statements.
+    expect(find.text('Manage statements'), findsOneWidget);
     expect(find.text(l10n.settingsNoisyWall), findsOneWidget);
     final noisySwitch = find.widgetWithText(
       TenturaMenuTile,
@@ -146,18 +171,5 @@ void main() {
     await tester.tap(noisyWallLabel);
     await tester.pumpAndSettle();
     expect(trustPreferences.enabled, isTrue);
-
-    // Issue #468: the row names what the page does (tags other people
-    // give me), not a self-described list of help I can provide.
-    expect(find.text('Tags others can give me'), findsOneWidget);
-    expect(find.text('Help types I can provide'), findsNothing);
-
-    await tester.tap(find.text(l10n.settingsRoutingMute));
-    await tester.pumpAndSettle();
-
-    expect(find.text(l10n.routingMuteScreenTitle), findsOneWidget);
-    // The page it opens carries the same name.
-    expect(find.text('Tags others can give me'), findsOneWidget);
-    expect(find.text('Help types I can provide'), findsNothing);
   });
 }

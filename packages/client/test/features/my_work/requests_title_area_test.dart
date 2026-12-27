@@ -24,8 +24,8 @@ const _filters = {
 const _sortLabels = ['Newest first', 'Oldest first', 'A–Z'];
 const _scopeLabels = ['No extra filter', 'Created by me', 'All requests'];
 
-Finder get _bar => find.byType(TenturaTopBar);
-Finder get _tune => descendantOf(_bar, find.byTooltip('Filter and sort'));
+Finder get _tune =>
+    descendantOf(requestsBar, find.byTooltip('Filter and sort'));
 Future<void> _tap(WidgetTester tester, Finder finder) async {
   expect(finder.hitTestable(), findsOneWidget);
   await tester.tap(finder);
@@ -41,11 +41,14 @@ void _expectRadios(WidgetTester tester, List<String> labels, String checked) {
       .where((data) => data.flagsCollection.isInMutuallyExclusiveGroup)
       .toList();
   expect(
-    radios.map((data) => data.label),
+    // A choice may add a hint on its own line.
+    radios.map((data) => data.label.split('\n').first),
     unorderedEquals([..._sortLabels, ..._scopeLabels]),
   );
   for (final label in labels) {
-    final data = radios.singleWhere((data) => data.label == label);
+    final data = radios.singleWhere(
+      (data) => data.label.split('\n').first == label,
+    );
     expect(
       data.flagsCollection.isChecked != CheckedState.none,
       isTrue,
@@ -151,7 +154,7 @@ void main() {
 
   for (final brightness in Brightness.values) {
     testWidgets(
-      'Requests has a page heading and three fixed phone actions in ${brightness.name} mode',
+      'Requests has its heading and three fixed phone actions in the bar in ${brightness.name} mode',
       (tester) async {
         final semantics = tester.ensureSemantics();
         try {
@@ -160,17 +163,13 @@ void main() {
             stubRequestsDesk(loadedRequests(inProgress: 1)),
             brightness: brightness,
           );
-          final heading = descendantOf(
-            requestsPageTitle,
-            find.text('Requests'),
-          );
+          // The bar carries the title: the first card starts right under the
+          // filters.
+          final heading = descendantOf(requestsBar, find.text('Requests'));
           expect(heading.hitTestable(), findsOneWidget);
-          expect(
-            tester.widget<Text>(heading).style,
-            TenturaText.pageTitle(tester.element(heading)),
-          );
+          expect(requestsPageTitle, findsNothing);
           final avatar = descendantOf(
-            _bar,
+            requestsBar,
             find.byKey(HomeAccountAvatarButton.buttonKey),
           );
           expect(avatar.hitTestable(), findsOneWidget);
@@ -193,14 +192,17 @@ void main() {
             ('New request', Icons.add),
             ('Filter and sort', Icons.tune),
           ]) {
-            final action = descendantOf(_bar, find.byTooltip(label));
+            final action = descendantOf(requestsBar, find.byTooltip(label));
             expect(action.hitTestable(), findsOneWidget);
             expect(descendantOf(action, find.byIcon(icon)), findsOneWidget);
             final data = tester.getSemantics(action).getSemanticsData();
             expect(data.hasAction(SemanticsAction.tap), isTrue, reason: label);
             expect([data.label, data.tooltip], contains(label));
           }
-          expect(descendantOf(_bar, find.byType(Tooltip)), findsNWidgets(3));
+          expect(
+            descendantOf(requestsBar, find.byType(Tooltip)),
+            findsNWidgets(3),
+          );
           expect(find.byType(TenturaTitleFilterControls), findsNothing);
           expect(find.byType(PopupMenuButton<MyWorkFilter>), findsNothing);
         } finally {
@@ -218,15 +220,18 @@ void main() {
           await mountRequests(
             tester,
             desk,
-            size: requestsDesktop,
+            size: requestsTablet,
             brightness: brightness,
           );
-          expect(descendantOf(_bar, find.byIcon(Icons.add)), findsNothing);
+          expect(
+            descendantOf(requestsBar, find.byIcon(Icons.add)),
+            findsNothing,
+          );
           final trigger = find.text('Newest first');
           expect(trigger.hitTestable(), findsOneWidget);
           final popoverAnchor = tester.getRect(trigger);
           final triggerInBar = descendantOf(
-            _bar,
+            requestsBar,
             trigger,
           ).evaluate().isNotEmpty;
           await _tap(tester, trigger);
@@ -284,30 +289,24 @@ void main() {
   }
 
   testWidgets(
-    'page heading moves with the list while Filter and sort stays fixed',
+    'on a phone the heading and Filter and sort stay fixed over the list',
     (tester) async {
       await mountRequests(
         tester,
         stubRequestsDesk(loadedRequests(inProgress: 14)),
       );
-      final heading = descendantOf(requestsPageTitle, find.text('Requests'));
-      final initial = tester.getTopLeft(heading);
+      final heading = descendantOf(requestsBar, find.text('Requests'));
+      final headingRect = tester.getRect(heading);
+      final actionCenter = tester.getCenter(_tune);
       final controller = tester
           .widget<CustomScrollView>(find.byType(CustomScrollView))
           .controller!;
       expect(controller.position.maxScrollExtent, greaterThan(300));
-      expect(_tune.hitTestable(), findsOneWidget);
-      final actionCenter = tester.getCenter(_tune);
-      controller.jumpTo(20);
-      await tester.pump();
-      expect(tester.getTopLeft(heading), initial.translate(0, -20));
       controller.jumpTo(300);
       await tester.pumpAndSettle();
       expect(controller.offset, 300);
-      expect(heading.hitTestable(), findsNothing);
-      if (heading.evaluate().isNotEmpty) {
-        expect(tester.getTopLeft(heading), initial.translate(0, -300));
-      }
+      expect(heading.hitTestable(), findsOneWidget);
+      expect(tester.getRect(heading), headingRect);
       expect(_tune.hitTestable(), findsOneWidget);
       expect(tester.getCenter(_tune), actionCenter);
     },
@@ -321,7 +320,7 @@ void main() {
         final desk = stubRequestsDesk(
           loadedRequests(inProgress: 1, helping: 1),
         );
-        await mountRequests(tester, desk, size: requestsDesktop);
+        await mountRequests(tester, desk, size: requestsTablet);
         expect(requestsChipRow, findsOneWidget);
         expect(
           descendantOf(requestsChipRow, find.byType(FilterChip)),
@@ -389,7 +388,7 @@ void main() {
 
   for (final compact in [true, false]) {
     final surface = compact ? 'phone sheet' : 'desktop menu';
-    final size = compact ? requestsPhone : requestsDesktop;
+    final size = compact ? requestsPhone : requestsTablet;
     for (final filter in _filters.entries) {
       testWidgets(
         '$surface: Show is set to None when ${filter.key} is selected',
@@ -530,7 +529,7 @@ void main() {
         locale: ru,
         textScale: 1.3,
       );
-      final context = tester.element(requestsPageTitle);
+      final context = tester.element(requestsChipRow);
       expect(MediaQuery.sizeOf(context), const Size(375, 667));
       expect(MediaQuery.textScalerOf(context).scale(10), closeTo(13, 0.001));
       expect(find.text(lookupL10n(ru).myWork).hitTestable(), findsOneWidget);
@@ -649,7 +648,7 @@ void main() {
       await mountRequests(
         tester,
         stubRequestsDesk(loadedRequests(inProgress: 1)),
-        size: requestsDesktop,
+        size: requestsTablet,
         locale: const Locale('ru'),
       );
       await settleRequestsFilterRow(tester);
@@ -664,7 +663,7 @@ void main() {
       );
       _expectFades(tester, start: false, end: true);
 
-      tester.view.physicalSize = requestsDesktop;
+      tester.view.physicalSize = requestsTablet;
       await settleRequestsFilterRow(tester);
       expect(requestsFilterRowPosition(tester).maxScrollExtent, 0);
       _expectFades(tester, start: false, end: false);

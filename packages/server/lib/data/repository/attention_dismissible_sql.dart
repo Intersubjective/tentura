@@ -158,9 +158,73 @@ eligible_pinned AS (
     AND ii.beacon_id NOT IN (SELECT scope.beacon_id FROM scope)
 )''';
 
+  /// The part of [eligiblePinned], which must precede it, that normal Activity
+  /// shows. The rest is in Quiet: as unanswered and as protected from the
+  /// sweep, but outside every normal list, count and dot.
+  static final normalPinned =
+      '''
+normal_pinned AS (
+  SELECT ep.beacon_id
+  FROM eligible_pinned ep
+  WHERE NOT ${quietItem('ep')}
+)''';
+
+  /// [ofV], a fragment written for alias `v`, for [alias]. The fragments a raw
+  /// SQL read interpolates are named constants, so that the raw SQL check can
+  /// read the statement; the others get the same text from here.
+  static String _forAlias(String alias, String ofV) =>
+      ofV.replaceAll(RegExp(r'\bv\.'), '$alias.');
+
+  /// The forwards of beacon `v.beacon_id` that decide where it stands for the
+  /// viewer, as `e`: active, ordinary (no author invitation) and by nobody
+  /// blocked.
+  static const countedForwardsV =
+      'public.beacon_forward_edge e '
+      r'WHERE e.beacon_id = v.beacon_id AND e.recipient_id = $1 '
+      'AND public.contact_edge_is_eligible(e) '
+      r'AND NOT public.block_hides(e.sender_id, $1)';
+
+  /// Whether the beacon of [alias] reached the viewer by quiet forwards alone.
+  /// One usual forward makes it normal, whichever came first, and a pending
+  /// invitation shows it as the invite card.
+  static String quietItem(String alias) => _forAlias(alias, quietItemV);
+
+  /// [quietItem] for alias `v`.
+  static const quietItemV =
+      '((SELECT bool_and(e.quiet_delivery) '
+      'FROM $countedForwardsV) IS TRUE '
+      'AND NOT EXISTS (SELECT 1 FROM public.beacon_author_invite bai '
+      r'WHERE bai.beacon_id = v.beacon_id AND bai.invitee_id = $1 '
+      'AND bai.status = 0))';
+
+  /// The arrival receipt of a forward, for a Request or a Post.
+  static String forwardArrival(String alias) =>
+      _forAlias(alias, forwardArrivalV);
+
+  /// [forwardArrival] for alias `v`.
+  static const forwardArrivalV =
+      "(v.presentation_key = 'relay_received') IS TRUE";
+
+  /// The arrival of a forward that was delivered quietly. It never counts,
+  /// not even once that forward is cancelled or another one is usual.
+  static String quietReceipt(String alias) =>
+      '(${forwardArrival(alias)} AND EXISTS ( '
+      'SELECT 1 FROM public.beacon_forward_edge e '
+      'WHERE e.beacon_id = $alias.beacon_id '
+      'AND e.sender_id = $alias.actor_user_id '
+      'AND e.recipient_id = $alias.account_id AND e.quiet_delivery '
+      "AND $alias.source_event_key = 'forward_batch:' || e.batch_id))";
+
+  /// An arrival with no place in normal Activity: a [quietReceipt], or any
+  /// arrival of an item that is in Quiet by now.
+  static String quietArrival(String alias) =>
+      '(${quietReceipt(alias)} OR (${forwardArrival(alias)} '
+      'AND ${quietItem(alias)}))';
+
   /// What the sweep needs before either dismissible set: visibility, scope,
   /// surface, and the pinned zone it must never sweep.
-  static final prelude = '$visibleWithSurface,\n$eligiblePinned';
+  static final prelude =
+      '$visibleWithSurface,\n$eligiblePinned,\n$normalPinned';
 
   /// U10b — the active-attention axis, as one function (D02, D09, §6 M1).
   ///
@@ -227,7 +291,7 @@ eligible_pinned AS (
   /// The History unread view, also used by its account-wide summary.
   static String historyAttention(String alias) =>
       '(${activeAttention(alias)} AND ${postLifecycleExcluded(alias)} '
-      'AND NOT ${fieldPersonLink(alias)})';
+      'AND NOT ${fieldPersonLink(alias)} AND NOT ${quietArrival(alias)})';
 
   /// U11 / D16 — the *placement* filter: does this receipt speak on a primary
   /// surface at all?
@@ -258,30 +322,39 @@ eligible_pinned AS (
   /// `roomMention`. Requests are not affected. Hidden rows are not cleared by
   /// *Dismiss all*, and come back once the mute ends.
   static String postMuteExcluded(String alias) =>
+      _forAlias(alias, postMuteExcludedV);
+
+  /// [postMuteExcluded] for alias `v`.
+  static const postMuteExcludedV =
       'NOT EXISTS (SELECT 1 FROM public.notification_beacon_mute nm '
       'JOIN public.beacon mb ON mb.id = nm.beacon_id '
-      'WHERE nm.account_id = $alias.account_id '
-      'AND nm.beacon_id = $alias.beacon_id AND mb.kind = 1 '
+      'WHERE nm.account_id = v.account_id '
+      'AND nm.beacon_id = v.beacon_id AND mb.kind = 1 '
       'AND (nm.muted_until IS NULL OR nm.muted_until > now()) '
-      "AND $alias.kind IS DISTINCT FROM 'roomMention')";
+      "AND v.kind IS DISTINCT FROM 'roomMention')";
 
   /// Post attention leaves primary surfaces at expiry, without waiting for a
   /// closing sweep. Requests and beacon-less receipts keep their eligibility.
   /// History reads do not apply this predicate.
   static String postLifecycleExcluded(String alias) =>
+      _forAlias(alias, postLifecycleExcludedV);
+
+  /// [postLifecycleExcluded] for alias `v`.
+  static const postLifecycleExcludedV =
       'NOT EXISTS (SELECT 1 FROM public.beacon lb '
-      'WHERE lb.id = $alias.beacon_id AND lb.kind = 1 '
+      'WHERE lb.id = v.beacon_id AND lb.kind = 1 '
       'AND (lb.status = 0 AND lb.expires_at > now()) IS NOT TRUE)';
 
   /// Kind-aware eligibility of a receipt for grouping, previews, counts and
   /// sweeps. A Request's `relay_received` row is the synthetic forward shell
   /// and is excluded; a Post's (`kind = 1`) is its arrival and counts like any
-  /// other child. Muted and archived Post receipts are excluded by
-  /// [postMuteExcluded] and [postLifecycleExcluded].
+  /// other child, unless it is a [quietArrival]. Muted and archived Post
+  /// receipts are excluded by [postMuteExcluded] and [postLifecycleExcluded].
   static String relayShellExcluded(String alias) =>
       "(($alias.presentation_key IS DISTINCT FROM 'relay_received' OR "
       'EXISTS (SELECT 1 FROM public.beacon pk WHERE pk.id = $alias.beacon_id '
       'AND pk.kind = 1)) '
+      'AND NOT ${quietArrival(alias)} '
       'AND ${postMuteExcluded(alias)} '
       'AND ${postLifecycleExcluded(alias)})';
 
@@ -355,6 +428,7 @@ EXISTS (
   SELECT 1
   FROM visible v
   WHERE v.surface = 'myWork'
+    AND NOT ${quietReceipt('v')}
     AND ${activeOptional('v')}
     AND ${primaryPlacement('v')}
 )
@@ -411,7 +485,7 @@ EXISTS (
   WHERE ${primaryPlacement('v')}
 )
 OR EXISTS (SELECT 1 FROM activity_outcome_dismissible)
-OR EXISTS (SELECT 1 FROM eligible_pinned)
+OR EXISTS (SELECT 1 FROM normal_pinned)
 OR EXISTS (
   SELECT 1 FROM visible v
   WHERE ${pendingPrompt('v')} AND ${activeOptional('v')}
@@ -427,7 +501,7 @@ OR EXISTS (
   /// live capture SQL — U15R-d's verify pass caught a guard that carried its
   /// own slightly looser copy of the predicate it existed to protect.
   ///
-  /// It is **not** [forYouDotExpression]: that carries `eligible_pinned`, so
+  /// It is **not** [forYouDotExpression]: that carries `normal_pinned`, so
   /// gating the button on it would light a control when only an unanswered
   /// forward remains, and tapping it would do nothing. Owner decision A keeps
   /// the pin out of the sweep; this keeps it out of the sweep's *affordance*

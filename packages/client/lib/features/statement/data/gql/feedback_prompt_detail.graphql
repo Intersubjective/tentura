@@ -1,0 +1,10 @@
+query FeedbackPromptDetail($cardId: String!) {
+  feedbackPromptDetail(cardId: $cardId) {
+    collaborators {
+      userId
+      displayName
+      imageId
+      submitted
+    }
+  }
+}

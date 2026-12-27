@@ -21,27 +21,33 @@ class EmailDiscoverabilityControl extends StatelessWidget {
   Widget build(BuildContext context) {
     final cubit = GetIt.I.maybeGet<EmailDiscoverabilityCubit>();
     if (cubit == null) return const SizedBox.shrink();
-    return BlocBuilder<EmailDiscoverabilityCubit, EmailDiscoverabilityState?>(
-      bloc: cubit,
-      builder: (context, state) {
-        if (state == null) return const SizedBox.shrink();
-        return MergeSemantics(
-          child: TenturaMenuTile(
-            canRequestFocus: false,
-            icon: Icons.alternate_email,
-            title: _inSetup
-                ? l10n.emailDiscoverabilityExplainerTitle
-                : l10n.settingsEmailDiscoverability,
-            subtitle: _inSetup ? l10n.emailDiscoverabilityExplainerBody : null,
-            onTap: state.saving ? null : () => cubit.setEnabled(!state.enabled),
-            opensPage: false,
-            trailing: Switch(
-              value: state.enabled,
-              onChanged: state.saving ? null : cubit.setEnabled,
+    return TenturaAnimatedHeight(
+      child: BlocBuilder<EmailDiscoverabilityCubit, EmailDiscoverabilityState?>(
+        bloc: cubit,
+        builder: (context, state) {
+          if (state == null) return const SizedBox.shrink();
+          return MergeSemantics(
+            child: TenturaMenuTile(
+              canRequestFocus: false,
+              icon: Icons.alternate_email,
+              title: _inSetup
+                  ? l10n.emailDiscoverabilityExplainerTitle
+                  : l10n.settingsEmailDiscoverability,
+              subtitle: _inSetup
+                  ? l10n.emailDiscoverabilityExplainerBody
+                  : null,
+              onTap: state.saving
+                  ? null
+                  : () => cubit.setEnabled(!state.enabled),
+              opensPage: false,
+              trailing: Switch(
+                value: state.enabled,
+                onChanged: state.saving ? null : cubit.setEnabled,
+              ),
             ),
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 }

@@ -123,6 +123,8 @@ abstract class StatementReceipt with _$StatementReceipt {
 ///
 /// Without a [subjectId] it is the author's self-description, which is
 /// published at once. Any other waits for the subject's approval.
+///
+/// With a [base] it replaces that revision of the author's statement.
 @freezed
 abstract class StatementSubmission with _$StatementSubmission {
   const factory StatementSubmission({
@@ -130,5 +132,6 @@ abstract class StatementSubmission with _$StatementSubmission {
     required String? subjectId,
     required String text,
     String? requestId,
+    OwnStatement? base,
   }) = _StatementSubmission;
 }

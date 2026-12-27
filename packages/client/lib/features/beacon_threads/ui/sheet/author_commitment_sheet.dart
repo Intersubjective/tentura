@@ -22,7 +22,6 @@ Future<void> showAuthorCommitmentSheet(
   return showTenturaAdaptiveSheet<void>(
     context: context,
     useRootNavigator: true,
-    showDragHandle: false,
     maxWidth: 360,
     maxHeightFraction: 0.5,
     builder: (sheetContext) {
@@ -68,28 +67,12 @@ class _AuthorCommitmentSheetBody extends StatelessWidget {
     return SafeArea(
       child: Semantics(
         label: l10n.roomAuthorCommitmentSheetTitle,
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            tt.cardPadding.left,
-            tt.rowGap,
-            tt.cardPadding.right,
-            tt.sectionGap,
-          ),
+        child: TenturaSheetBody(
+          header: TenturaSheetHeader(title: name, subtitle: statusLine),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                name,
-                style: theme.textTheme.titleSmall?.copyWith(
-                  color: scheme.onSurface,
-                ),
-              ),
-              SizedBox(height: tt.tightGap),
-              Text(
-                statusLine,
-                style: TenturaText.status(scheme.onSurfaceVariant),
-              ),
               if (roleDisplay != null) ...[
                 SizedBox(height: tt.rowGap),
                 Text(

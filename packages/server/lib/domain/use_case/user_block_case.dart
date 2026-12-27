@@ -382,10 +382,23 @@ final class UserBlockCase extends UseCaseBase {
         subjectId: edge.recipientId,
         slugs: const [],
       );
-      await _inbox.markForwardCancelledForRecipient(
-        beaconId: edge.beaconId,
-        recipientId: edge.recipientId,
-      );
+      // A forward by somebody else keeps the shared inbox item. The blocked
+      // person's own one stays active once read, so it is no such forward.
+      final remains =
+          inbound.any(
+            (other) =>
+                other.beaconId == edge.beaconId && other.senderId != senderId,
+          ) &&
+          await _forwardEdges.hasOrdinaryActiveInboundEdge(
+            beaconId: edge.beaconId,
+            recipientId: edge.recipientId,
+          );
+      if (!remains) {
+        await _inbox.markForwardCancelledForRecipient(
+          beaconId: edge.beaconId,
+          recipientId: edge.recipientId,
+        );
+      }
     }
   }
 

@@ -143,8 +143,9 @@ void requestOverviewOrderScrollScenario() {
           reason: 'The full title is visible again at the top',
         );
         expect(
-          tester.getRect(overviewStatusPill).top,
-          greaterThanOrEqualTo(viewportTop - 0.5),
+          overviewStatusPill.hitTestable(),
+          findsOneWidget,
+          reason: 'The status is back above the title, not the title twice',
         );
         expect(
           tester.getRect(title).bottom,

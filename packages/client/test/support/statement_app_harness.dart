@@ -54,7 +54,9 @@ import 'package:shared_preferences_platform_interface/in_memory_shared_preferenc
 // ignore: depend_on_referenced_packages
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
+import 'package:tentura/app/app.dart';
 import 'package:tentura/app/di/di_current.config.dart';
+import 'package:tentura/app/router/root_router.dart' show RootRouter;
 import 'package:tentura/data/service/remote_api_service.dart'
     show RealtimeSocketFactory, RemoteApiService;
 import 'package:tentura/design_system/tentura_design_system.dart';
@@ -129,13 +131,15 @@ class StatementPeer {
     for (final person in [accountA, accountB, alex, maria]) person.id: person,
   };
 
-  /// Every `statement*` root field the client asked for, in order.
+  /// Every `statement*` and `feedbackPrompt*` root field the client asked for,
+  /// in order.
   final calls = <StatementCall>[];
 
   /// Answers by root field. A list operation without one answers `[]`.
   final answers = <String, FutureOr<Object?> Function(StatementCall)>{};
 
   /// Answers, by root field, that replace what the rest of the client reads.
+  /// A function is asked with the ID of the calling account.
   final surroundings = <String, Object?>{};
 
   List<StatementCall> callsTo(String field) => [
@@ -144,6 +148,11 @@ class StatementPeer {
   ];
 
   Future<http.Response> respond(http.Request request) async {
+    // A server takes real time, whatever the clock of the test says. An
+    // instant answer finds the client still joining an equal read, and is lost.
+    await Zone.root.run(
+      () => Future<void>.delayed(const Duration(milliseconds: 1)),
+    );
     if (await intercept?.call(request) case final response?) return response;
     final path = request.url.path;
     if (path.endsWith('/session/access-token')) {
@@ -173,15 +182,12 @@ class StatementPeer {
         final name = field.name.value;
         if (name == '__typename') continue;
         final Object? answer;
-        if (name.startsWith('statement')) {
+        if (name.startsWith('statement') || name.startsWith('feedbackPrompt')) {
           final call = (
             path: path,
             field: name,
             args: _arguments(field, variables),
-            account: (request.headers['authorization'] ?? '').replaceFirst(
-              'Bearer token-',
-              '',
-            ),
+            account: _accountOf(request),
             body: request.body,
           );
           calls.add(call);
@@ -192,9 +198,16 @@ class StatementPeer {
               ? const <Object?>[]
               : true;
         } else {
-          answer = surroundings.containsKey(name)
-              ? surroundings[name]
-              : _surroundings(name, variables);
+          answer = switch (surroundings[name]) {
+            final Object? Function(String accountId) of => of(
+              _accountOf(request),
+            ),
+            null when !surroundings.containsKey(name) => _surroundings(
+              name,
+              variables,
+            ),
+            final value => value,
+          };
         }
         data[(field.alias ?? field.name).value] = _select(
           answer,
@@ -215,6 +228,12 @@ class StatementPeer {
     }
     return _json({'data': data});
   }
+
+  static String _accountOf(http.Request request) =>
+      (request.headers['authorization'] ?? '').replaceFirst(
+        'Bearer token-',
+        '',
+      );
 
   /// What the rest of the signed-in client reads.
   Object? _surroundings(String field, Map<String, dynamic> variables) =>
@@ -450,9 +469,19 @@ class StatementApp {
     _started = false;
     await _tester.pumpWidget(const SizedBox.shrink());
     await settle();
-    await run(GetIt.I.reset);
-    await run(realtime.dispose);
+    // A subscription that a widget made ends on a turn of the test's own
+    // clock, so the disposal needs frames to finish.
+    await _runWithFrames(GetIt.I.reset);
+    await _runWithFrames(realtime.dispose);
     SharedPreferences.resetStatic();
+  }
+
+  Future<void> _runWithFrames(Future<void> Function() action) async {
+    var done = false;
+    await begin(() => action().whenComplete(() => done = true));
+    for (var attempt = 0; attempt < 200 && !done; attempt++) {
+      await settle(rounds: 1);
+    }
   }
 
   /// Runs [action] with real I/O and reports what it returned or threw.
@@ -499,9 +528,17 @@ class StatementApp {
   /// Lets I/O, debounce timers and frames run for a bounded while.
   Future<void> settle({int rounds = 12}) async {
     for (var round = 0; round < rounds; round++) {
-      await _tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 10)),
-      );
+      for (var turn = 0; turn < 3; turn++) {
+        await _tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 4)),
+        );
+        await _tester.pump();
+        // A read that equals one under way joins it on a real turn. It must
+        // have joined before an answer comes or the clock moves: the client
+        // gives the earlier read up by the clock, and would wait for ever.
+        await _tester.runAsync(() async {});
+        await _tester.pump();
+      }
       await _tester.pump(const Duration(milliseconds: 50));
     }
   }
@@ -513,6 +550,38 @@ class StatementApp {
     }
     fail('Never happened: $reason');
   }
+
+  /// Starts the whole app on the address [path], once per test.
+  Future<void> openAt(
+    String path, {
+    Locale locale = const Locale('en'),
+  }) async {
+    await valueOf(() async {
+      final settings = GetIt.I<SettingsCubit>();
+      await settings.setIntroEnabled(false);
+      await settings.setLocalePreference(locale.languageCode);
+      return null;
+    });
+    _tester.platformDispatcher.defaultRouteNameTestValue = path;
+    addTearDown(_tester.platformDispatcher.clearDefaultRouteNameTestValue);
+    await _tester.pumpWidget(const App());
+    await settle();
+  }
+
+  /// The platform hands the running app a link to [path].
+  Future<void> followLink(String path) async {
+    await _tester.binding.handlePushRoute(path);
+    await settle();
+  }
+
+  /// The system's Back.
+  Future<void> goBack() async {
+    await _tester.binding.handlePopRoute();
+    await settle();
+  }
+
+  /// The path of the page that [openAt] has led to.
+  String get address => Uri.parse(GetIt.I<RootRouter>().currentUrl).path;
 
   /// Opens the production screen of another person's profile.
   Future<void> openProfile({
@@ -755,6 +824,52 @@ Map<String, Object?> ownRow(
   'requestId': null,
   'requestTitle': null,
 };
+
+/// Answers every read of published statements from [rows], the statements by
+/// and about anybody. Like the server, it gives the caller nothing about
+/// themselves in the profile reads, but in their own lists.
+void servePublished(
+  StatementPeer peer,
+  List<Map<String, Object?>> Function() rows, {
+  required PeerRejection notFound,
+}) {
+  List<Map<String, Object?>> discovered(StatementCall call) => [
+    for (final row in rows())
+      if (row['subjectId'] != call.account) row,
+  ];
+  peer.answers.addAll({
+    'statementProfileList': (call) => [
+      for (final row in discovered(call))
+        if (row['subjectId'] == call.args['subjectId']) row,
+    ],
+    'statementProfileDetail': (call) => discovered(call).firstWhere(
+      (row) => row['revisionId'] == call.args['revisionId'],
+      orElse: () => throw notFound,
+    ),
+    'statementOwnList': (call) => [
+      for (final row in rows())
+        if (row['authorId'] == call.account)
+          {
+            ...row,
+            '__typename': 'v2_OwnStatement',
+            'status': row['subjectId'] == call.account
+                ? 'published'
+                : 'submitted',
+            'submittedAt': '2026-12-20T10:00:00.000Z',
+            'expiresAt': null,
+          },
+    ],
+    'statementReviewList': (call) => [
+      for (final row in rows())
+        if (row['subjectId'] == call.account && row['authorId'] != call.account)
+          {
+            ...row,
+            '__typename': 'v2_StatementReview',
+            'decision': 'approved',
+          },
+    ],
+  });
+}
 
 Map<String, Object?> receiptRow(String id, {Profile subject = alex}) => {
   '__typename': 'v2_StatementReceipt',

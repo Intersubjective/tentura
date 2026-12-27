@@ -71,16 +71,12 @@ final _ownOther = profileRow(
 );
 
 /// The server's answers: [rows] as the list, and each of them by revision.
-void _serve(StatementApp app, List<Map<String, Object?>> rows) {
-  app.peer.answers['statementProfileList'] = (call) => [
-    for (final row in rows)
-      if (row['subjectId'] == call.args['subjectId']) row,
-  ];
-  app.peer.answers['statementProfileDetail'] = (call) => rows.firstWhere(
-    (row) => row['revisionId'] == call.args['revisionId'],
-    orElse: () => throw const PeerRejection(_notFound),
-  );
-}
+void _serve(StatementApp app, List<Map<String, Object?>> rows) =>
+    servePublished(
+      app.peer,
+      () => rows,
+      notFound: const PeerRejection(_notFound),
+    );
 
 FakeAppNavigator _fakeNavigator() {
   final navigator = FakeAppNavigator();
@@ -220,15 +216,17 @@ Future<void> _openDetail(
   String words,
 ) async {
   final page = ModalRoute.of(tester.element(findWords(words)))!;
-  final before = app.peer.callsTo('statementProfileDetail').length;
+  // The account reads a statement about itself from its own lists.
+  int reads() =>
+      app.peer.callsTo('statementProfileDetail').length +
+      app.peer.callsTo('statementReviewList').length;
+  final before = reads();
   await tester.ensureVisible(findWords(words));
   await tester.pump();
   await tester.tap(findWords(words));
   await app.until(
     'the detail of "$words" opens',
-    () =>
-        !page.isCurrent &&
-        app.peer.callsTo('statementProfileDetail').length > before,
+    () => !page.isCurrent && reads() > before,
   );
   await app.settle();
 }
@@ -465,7 +463,7 @@ void main() {
           'You trust them',
           'Send a request',
           'Invite tree',
-          "Requests I'm involved in",
+          "Requests from this person",
         ]) {
           expect(findWords(kept), findsOneWidget, reason: kept);
         }
@@ -896,10 +894,8 @@ void main() {
       (tester, app) async {
         await _openOwn(tester, app, [_ownOther, _ownSelf]);
 
-        final calls = app.peer.callsTo('statementProfileList');
-        expect(calls, isNotEmpty);
-        for (final call in calls) {
-          expect(call.args, {'subjectId': accountA.id});
+        for (final read in ['statementOwnList', 'statementReviewList']) {
+          expect(app.peer.callsTo(read), isNotEmpty, reason: read);
         }
         expect(headingAbove(tester, _mine), 'How I can help');
         expect(headingAbove(tester, _aboutMe), 'What others say');
@@ -1010,33 +1006,27 @@ void main() {
       });
     }
 
-    statementTest('left empty add no management controls anywhere', (
-      tester,
-      app,
-    ) async {
-      final management = find.textContaining(
-        RegExp(
-          'manage statements|withdraw|remove',
-          caseSensitive: false,
-        ),
-        findRichText: true,
-      );
-      for (final (open, rows, words) in [
-        (_openPeer, [_named, _self], _marias),
-        (_openOwn, [_ownSelf, _ownOther], _aboutMe),
-      ]) {
-        await open(tester, app, rows);
-        expect(findWords(words), findsOneWidget);
+    statementTest(
+      'left empty add no management controls to another person’s profile',
+      (tester, app) async {
+        final management = find.textContaining(
+          RegExp(
+            'manage statements|withdraw|remove',
+            caseSensitive: false,
+          ),
+          findRichText: true,
+        );
+        await _openPeer(tester, app, [_named, _self]);
+        expect(findWords(_marias), findsOneWidget);
         expect(management, findsNothing);
-        // The own profile's 'Edit profile' is a different, kept control.
         expect(find.text('Edit'), findsNothing);
 
-        await _openDetail(tester, app, words);
+        await _openDetail(tester, app, _marias);
         expect(_onTop(management), findsNothing);
         expect(_onTop(find.text('Edit')), findsNothing);
         await _closeAll(tester, app);
-      }
-    });
+      },
+    );
   });
 
   group('On a 375x667 phone', () {
@@ -1061,6 +1051,13 @@ void main() {
 
     /// Scrolls [target] into view and checks that it is drawn whole.
     Future<void> expectWhole(WidgetTester tester, Finder target) async {
+      if (target.evaluate().isEmpty) {
+        await tester.scrollUntilVisible(
+          target,
+          100,
+          scrollable: find.byType(Scrollable).first,
+        );
+      }
       expect(target, findsWidgets);
       await tester.ensureVisible(target.first);
       await tester.pump();

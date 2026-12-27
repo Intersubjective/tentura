@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/util/ui_utils.dart';
 import 'package:tentura_root/consts.dart';
 
 import '../../domain/entity/statement.dart';
@@ -13,20 +14,39 @@ import '../bloc/statement_composer_cubit.dart';
 import 'statement_request_picker_sheet.dart';
 
 /// Lets the signed-in account write a statement about [subject] or, without
-/// one, about itself. Whether the server accepted it.
-Future<bool> showStatementComposer(
+/// one, about itself; with a [base], change that statement. A new one starts
+/// linked to [request]. Confirms on the page below that the server accepted it.
+Future<void> showStatementComposer(
   BuildContext context, {
   Profile? subject,
-}) async =>
-    await showTenturaAdaptiveSheet<bool>(
-      context: context,
-      useBottomSafeArea: true,
-      builder: (_) => BlocProvider(
-        create: (_) => StatementComposerCubit(subjectId: subject?.id),
-        child: _StatementComposer(subject: subject),
+  OwnStatement? base,
+  StatementRequest? request,
+}) async {
+  // The person may become unavailable, and [context] with them, while the
+  // composer is open. The confirmation must not depend on that.
+  final messenger = ScaffoldMessenger.of(context);
+  final l10n = L10n.of(context)!;
+  final accepted = await showTenturaAdaptiveSheet<bool>(
+    context: context,
+    useBottomSafeArea: true,
+    builder: (_) => BlocProvider(
+      create: (_) => StatementComposerCubit(
+        subjectId: subject?.id,
+        base: base,
+        request: request,
       ),
-    ) ??
-    false;
+      child: _StatementComposer(subject: subject),
+    ),
+  );
+  if (accepted != true) return;
+  showSnackBarOn(
+    // The sheet it was opened from may be gone, and its messenger with it.
+    messenger.mounted ? messenger : null,
+    text: subject == null
+        ? l10n.statementComposerPublished
+        : l10n.statementComposerSubmitted,
+  );
+}
 
 class _StatementComposer extends StatelessWidget {
   const _StatementComposer({required this.subject});
@@ -39,6 +59,7 @@ class _StatementComposer extends StatelessWidget {
     final tt = context.tt;
     final cubit = context.read<StatementComposerCubit>();
     final subject = this.subject;
+    final isEdit = cubit.base != null;
     return BlocConsumer<StatementComposerCubit, StatementComposerState>(
       listenWhen: (previous, current) => previous.stage != current.stage,
       listener: (context, state) {
@@ -55,15 +76,18 @@ class _StatementComposer extends StatelessWidget {
           StatementComposerStage.failed => l10n.statementComposerFailed,
           StatementComposerStage.linkRefused =>
             l10n.statementComposerLinkRefused,
+          StatementComposerStage.stale => l10n.statementComposerStale,
           _ => null,
         };
         return TenturaSheetDismissGuard(
-          isDirty: state.text.isNotEmpty,
+          isDirty: cubit.isDirty,
           // A text on its way can no longer be discarded.
           canDismiss: !state.isSending,
           child: TenturaSheetBody(
             header: TenturaSheetHeader(
-              title: subject == null
+              title: isEdit
+                  ? l10n.statementComposerEditTitle
+                  : subject == null
                   ? l10n.statementComposerSelfTitle
                   : l10n.profileStatementWriteAbout(subject.shownName),
               closeEnabled: !state.isSending,
@@ -72,7 +96,8 @@ class _StatementComposer extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: tt.rowGap,
               children: [
-                TextField(
+                TextFormField(
+                  initialValue: cubit.base?.text,
                   autofocus: true,
                   readOnly: state.isSending,
                   minLines: 3,
@@ -101,6 +126,11 @@ class _StatementComposer extends StatelessWidget {
                       icon: Icons.error_outline,
                       message: error,
                     ),
+                  ),
+                if (isEdit && subject != null)
+                  Text(
+                    l10n.statementComposerEditNotice(subject.shownName),
+                    style: TenturaText.bodySmall(tt.textMuted),
                   ),
                 Text(
                   subject == null

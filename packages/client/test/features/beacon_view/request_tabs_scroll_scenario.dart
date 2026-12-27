@@ -1239,10 +1239,8 @@ void requestPhoneContentScenario() {
           void expectAccess() {
             expectLatestMessageAboveComposer(tester, room);
             if (status == BeaconStatus.closed) {
-              expect(inputField(tester).enabled, isFalse);
-              expect(
-                find.text(lookupL10n(ru).beaconRoomMessageReadOnlyHint),
-                findsOneWidget,
+              expectReadOnlyComposer(
+                lookupL10n(ru).beaconRoomMessageReadOnlyHint,
               );
             } else {
               _expectChat(tester, kPhoneSurface);

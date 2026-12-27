@@ -250,8 +250,10 @@ Map<String, dynamic> _liveRequestToGqlMap(ConstellationRequestRecord request) =>
       'forwardedById': request.forwardedBy?.id,
       'forwardedByName': request.forwardedBy?.displayName,
       'helpOfferCount': request.helpOfferCount,
+      'pendingHelpOfferUserIds': request.pendingHelpOfferUserIds,
       'kind': request.kind,
       'has_unread': request.isPlaceholder ? null : request.hasUnread,
+      'viewerMuted': request.viewerMuted,
       'coverSource': request.coverSource,
       'coverThumb': request.coverThumb == null
           ? null

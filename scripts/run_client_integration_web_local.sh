@@ -452,6 +452,11 @@ for target in "${TARGETS[@]}"; do
       die "joined-card fixture setup failed"
     fixture_defines+=(--dart-define="QA_JOINED_PHONE_OWNER=$STEP_OUTPUT")
   fi
+  if [[ "$target" == integration_test/statement_search_management_test.dart ]]; then
+    QA_AUTH_TOKEN="$QA_AUTH_TOKEN" capture_step bash "$CLIENT_DIR/integration_test/support/seed_settled_statement_fixture.sh" ||
+      die "settled-statement fixture setup failed"
+    fixture_defines+=(--dart-define="QA_SETTLED_STATEMENT_PAIR=$STEP_OUTPUT")
+  fi
   driver=test_driver/integration_test.dart
   case "$target" in
     integration_test/tentura_text_prompt_multiline_web_test.dart)

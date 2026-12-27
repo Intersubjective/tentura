@@ -64,13 +64,27 @@ abstract final class TenturaSpacing {
   /// Material 3 fixed pane width for list and supporting panes (360 dp).
   static const double supportingPaneWidth = 360;
 
-  /// A supporting pane that holds a form: rows of a whole name and two
-  /// actions.
-  static const double formPaneMaxWidth = 480;
+  /// Widest column of running text (Posts and their replies): longer lines
+  /// are hard to follow on a wide window.
+  static const double readingMaxWidth = 600;
+
+  /// A composer in two columns: what is written, and its settings beside it.
+  static const double composerContentMaxWidth = 1000;
+
+  /// The Requests cards column; wider cards are hard to read.
+  static const double requestsColumnMaxWidth = 560;
+
+  /// Filters and sorting of Requests, left of the cards on a wide window.
+  static const double requestsFilterPaneWidth = 240;
+  static const double requestsFilterPaneMinWidth = 184;
 
   static const double sharedSupportingMinWidth = 320;
   static const double ownProfileContentMaxWidth = 960;
   static const double otherProfileContentMaxWidth = 1040;
+
+  /// Width of a dialog on regular and expanded windows (the Material 3
+  /// maximum). Content that needs more room asks for it explicitly.
+  static const double dialogMaxWidth = 560;
 
   /// Width of the list pane beside a detail.
   static const double listPaneWidth = 360;
@@ -82,10 +96,6 @@ abstract final class TenturaSpacing {
   /// Narrowest primary pane beside a supporting pane; below it the two
   /// stack into one column.
   static const double supportingPrimaryMinWidth = 560;
-
-  /// Expanded Requests desk and the smallest card in its two-column layout.
-  static const double requestsContentMaxWidth = 1024;
-  static const double requestsGridCardMinWidth = 440;
 
   /// Width of the fade over a horizontally scrolled row's edge where more
   /// content is hidden (e.g. the Field visibility chips, #659).

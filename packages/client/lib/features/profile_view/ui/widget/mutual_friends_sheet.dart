@@ -22,6 +22,7 @@ Future<void> showMutualFriendsSheet(
     isScrollControlled: true,
     showDragHandle: true,
     useSafeArea: true,
+    useRootNavigator: true,
     builder: (ctx) {
       final tt = ctx.tt;
       return DraggableScrollableSheet(
@@ -33,18 +34,7 @@ Future<void> showMutualFriendsSheet(
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Padding(
-                padding: EdgeInsets.fromLTRB(
-                  tt.screenHPadding,
-                  tt.rowGap,
-                  tt.screenHPadding,
-                  tt.rowGap,
-                ),
-                child: Text(
-                  l10n.mutualFriendsTitle,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-              ),
+              TenturaSheetHeader(title: l10n.mutualFriendsTitle),
               Expanded(
                 child: ListView.separated(
                   controller: scrollController,
@@ -72,7 +62,7 @@ Future<void> showMutualFriendsSheet(
                             ),
                             style: SelfUserHighlight.nameStyle(
                               Theme.of(context),
-                              Theme.of(context).textTheme.bodyLarge,
+                              Theme.of(context).textTheme.titleSmall,
                               SelfUserHighlight.profileIsSelf(
                                 profile,
                                 state.profile.id,

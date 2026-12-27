@@ -32,6 +32,7 @@ class PromptBatchSheet extends StatefulWidget {
     required List<AttentionReceipt> receipts,
   }) => showTenturaAdaptiveSheet<void>(
     context: context,
+    useRootNavigator: true,
     isScrollControlled: true,
     showDragHandle: true,
     useSafeArea: true,
@@ -163,30 +164,16 @@ class _PromptBatchSheetState extends State<PromptBatchSheet> {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Padding(
-                padding: EdgeInsetsDirectional.fromSTEB(
-                  tt.screenHPadding,
-                  tt.rowGap,
-                  tt.screenHPadding - 12,
-                  tt.rowGap,
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        l10n.inviteAcceptedSetupTitle,
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                    ),
-                    if (pendingCount > 0)
-                      TenturaTextAction(
+              TenturaSheetHeader(
+                title: l10n.inviteAcceptedSetupTitle,
+                trailing: pendingCount == 0
+                    ? null
+                    : TenturaTextAction(
                         label: l10n.promptBatchSkipAll(pendingCount),
                         onPressed: _running
                             ? null
                             : () => unawaited(_confirmSkipAll(pendingCount)),
                       ),
-                  ],
-                ),
               ),
               if (outcome != null)
                 Padding(

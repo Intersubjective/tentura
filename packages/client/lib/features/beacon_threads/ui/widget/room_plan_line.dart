@@ -6,6 +6,7 @@ import 'package:tentura/features/beacon_plan/domain/entity/plan_revision.dart';
 import 'package:tentura/features/beacon_plan/domain/entity/plan_room_line.dart';
 import 'package:tentura/features/beacon_plan/ui/bloc/plan_cubit.dart';
 import 'package:tentura/features/beacon_plan/ui/widget/beacon_plan_page.dart';
+import 'package:tentura/features/beacon_plan/ui/widget/plan_change_lines.dart';
 import 'package:tentura/features/beacon_plan/ui/util/plan_presenter.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
@@ -118,12 +119,16 @@ class _RevisedLine extends StatelessWidget {
       icon: Icons.checklist_outlined,
       headline: headline,
       details: [
-        for (final text in planChangeLines(
-          changes: shown,
-          nameOf: nameOf,
-          l10n: l10n,
-        ))
-          _PlanLineDetail(text: text),
+        if (shown.isNotEmpty)
+          Padding(
+            padding: EdgeInsets.only(top: context.tt.tightGap),
+            child: PlanChangeLines(
+              changes: shown,
+              nameOf: nameOf,
+              color: context.tt.textMuted,
+              maxLines: 2,
+            ),
+          ),
         if (more > 0) _PlanLineDetail(text: l10n.planLineMore(more)),
         if (line.comment.isNotEmpty)
           _PlanLineDetail(text: '«${line.comment}»', italic: true),

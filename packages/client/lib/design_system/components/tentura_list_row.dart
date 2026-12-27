@@ -28,6 +28,7 @@ class TenturaListRow extends StatelessWidget {
     this.supporting,
     this.trailing,
     this.onTap,
+    this.focusNode,
     this.selected = false,
     this.semanticsLabel,
     this.inset = TenturaListRowInset.screen,
@@ -43,6 +44,9 @@ class TenturaListRow extends StatelessWidget {
   final Widget? supporting;
   final Widget? trailing;
   final VoidCallback? onTap;
+
+  /// Focus of the row itself, which needs [onTap].
+  final FocusNode? focusNode;
   final bool selected;
 
   /// Replaces the spoken content of the row while leaving trailing controls
@@ -126,7 +130,7 @@ class TenturaListRow extends StatelessWidget {
     final onTap = this.onTap;
     final interactiveRow = onTap == null
         ? row
-        : InkWell(onTap: onTap, child: row);
+        : InkWell(onTap: onTap, focusNode: focusNode, child: row);
     return Semantics(
       container: true,
       button: onTap == null ? null : true,

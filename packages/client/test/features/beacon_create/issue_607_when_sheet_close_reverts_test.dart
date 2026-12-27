@@ -179,8 +179,8 @@ void main() {
     });
   });
 
-  group('When? sheet OK still confirms (#607 guards)', () {
-    testWidgets('pick a date then OK keeps it', (tester) async {
+  group('When? sheet Save still confirms (#607 guards)', () {
+    testWidgets('pick a date then Save keeps it', (tester) async {
       await tester.pumpWidget(_infoTabHarness(cubit));
       await tester.pumpAndSettle();
 
@@ -190,7 +190,7 @@ void main() {
       final picked = cubit.state.endAt;
       expect(picked, isNotNull);
 
-      await tester.tap(find.widgetWithText(FilledButton, 'OK'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
       await tester.pumpAndSettle();
       expect(_segmentedButton(), findsNothing);
 

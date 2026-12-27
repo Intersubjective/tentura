@@ -6,7 +6,9 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/forward/ui/widget/forward_recipient_picker.dart';
+import 'package:tentura/features/forward/ui/widget/forward_recipient_row.dart';
 import 'package:tentura/features/forward/ui/widget/forward_send_form.dart';
+import 'package:tentura/features/forward/ui/widget/forward_tag_picker.dart';
 import 'package:tentura/ui/test_ids.dart';
 
 import '../../support/typography_expectations.dart';
@@ -224,10 +226,162 @@ void main() {
     });
   });
 
-  testWidgets('1440x900 RU: a three-word name takes one line in the panel', (
+  for (final size in [
+    kWideForwardSurface,
+    const Size(1280, 720),
+    const Size(1100, 500),
+  ]) {
+    testWidgets('${size.width.round()}x${size.height.round()}: the tools and '
+        'the form are left of the people, send stays in reach', (tester) async {
+      final wire = ForwardScreenWire(
+        people: [
+          for (var i = 0; i < 12; i++)
+            wireForwardPerson('Uperson00000$i', 'Человек $i', score: 90.0 - i),
+          wireForwardPerson(_boris, 'Борис', score: 10),
+        ],
+      );
+      wire.involvement['forwardedToIds'] = [_boris];
+      wire.tags['Соседи'] = ['Uperson000000'];
+      await wire.run(tester, size: size, () async {
+        final pane = find.byKey(ForwardRecipientPicker.sidePaneKey);
+        expect(
+          tester.getTopRight(pane).dx,
+          lessThan(tester.getTopLeft(forwardList).dx),
+        );
+        for (final tool in [
+          find.byType(TenturaSearchField),
+          find.byKey(TestIds.key(TestIds.forwardInviteNewPerson)),
+          find.byKey(ForwardRecipientPicker.chainRowKey),
+          size.height < 840
+              ? find.byKey(ForwardTagsButton.buttonKey)
+              : find.byType(ForwardTagCloud),
+        ]) {
+          expect(tool, findsOneWidget);
+          expect(find.descendant(of: pane, matching: tool), findsOneWidget);
+        }
+        expect(find.byKey(ForwardRecipientPicker.inviteIconKey), findsNothing);
+
+        for (var i = 0; i < 12; i++) {
+          wire.cubit.toggleSelection('Uperson00000$i');
+        }
+        await tester.pumpAndSettle();
+        expect(_send.hitTestable(), findsOneWidget);
+        expect(find.descendant(of: pane, matching: _send), findsOneWidget);
+        if (size.height > 600) {
+          expect(
+            find.byKey(ForwardSendForm.sharedNoteKey).hitTestable(),
+            findsOneWidget,
+            reason: 'only the picked people scroll',
+          );
+        }
+        await tester.ensureVisible(find.byKey(ForwardSendForm.sharedNoteKey));
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(ForwardSendForm.sharedNoteKey).hitTestable(),
+          findsOneWidget,
+        );
+        expect(_send.hitTestable(), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    });
+  }
+
+  testWidgets('1440x900: checkboxes come first, the section has its own', (
     tester,
   ) async {
-    const name = 'Галина Петровна Архипова';
+    final wire = _wire();
+    await wire.run(tester, size: kWideForwardSurface, () async {
+      Rect box(String id) => tester.getRect(
+        find.byKey(TestIds.key(TestIds.forwardRecipientCheckbox(id))),
+      );
+      final photo = tester.getRect(
+        find.byKey(TestIds.key(TestIds.forwardRecipientDetails(_anna))),
+      );
+      expect(box(_anna).size, const Size.square(48));
+      expect(photo.left, greaterThanOrEqualTo(box(_anna).right));
+      final list = tester.getRect(find.byKey(ForwardRecipientPicker.listKey));
+      final tools = tester.getRect(
+        find.byKey(ForwardRecipientPicker.sidePaneKey),
+      );
+      expect(tools.width, 360);
+      expect(list.left - tools.right, 32);
+      expect(list.width, 560);
+      expect(tools.left, kWideForwardSurface.width - list.right);
+      expect(find.byTooltip('Открыть профиль'), findsWidgets);
+
+      final all = find.descendant(
+        of: find.byKey(ForwardRecipientPicker.directSectionKey),
+        matching: find.byType(ForwardRowCheckbox),
+      );
+      expect(tester.getRect(all).left, box(_anna).left);
+      bool? value() => tester.widget<ForwardRowCheckbox>(all).value;
+      expect(value(), isFalse);
+
+      await tester.tap(forwardRow(_anna));
+      await tester.pumpAndSettle();
+      expect(value(), isNull, reason: 'one of several');
+      await tester.tap(all);
+      await tester.pumpAndSettle();
+      expect(value(), isTrue);
+      expect(wire.cubit.state.selectedIds, containsAll([_anna, _boris]));
+      await tester.tap(all);
+      await tester.pumpAndSettle();
+      expect(wire.cubit.state.selectedIds, isEmpty);
+    });
+  });
+
+  testWidgets('1440x900: a section box skips who already got the Request from '
+      'someone else, who can still be ticked alone', (tester) async {
+    final wire = _wire()..involvement['forwardedToIds'] = [_boris];
+    await wire.run(tester, size: kWideForwardSurface, () async {
+      final all = find.descendant(
+        of: find.byKey(ForwardRecipientPicker.directSectionKey),
+        matching: find.byType(ForwardRowCheckbox),
+      );
+      bool? value() => tester.widget<ForwardRowCheckbox>(all).value;
+      Future<Set<String>> tick(Finder box) async {
+        await tester.tap(box);
+        await tester.pumpAndSettle();
+        return wire.cubit.state.selectedIds;
+      }
+
+      expect(await tick(all), {_anna, _vera});
+      expect(value(), isTrue, reason: 'everyone it picks is ticked');
+
+      expect(await tick(forwardCheckbox(_boris)), {_anna, _vera, _boris});
+      expect(value(), isTrue);
+      expect(await tick(all), isEmpty);
+      expect(value(), isFalse);
+
+      expect(await tick(forwardCheckbox(_boris)), {_boris});
+      expect(value(), isNull);
+      expect(await tick(all), {_anna, _vera, _boris});
+    });
+  });
+
+  testWidgets('1440x900: the search keeps its focus while people are picked', (
+    tester,
+  ) async {
+    final wire = _wire();
+    await wire.run(tester, size: kWideForwardSurface, () async {
+      final field = find.descendant(
+        of: find.byType(TenturaSearchField),
+        matching: find.byType(EditableText),
+      );
+      await tester.enterText(field, 'а');
+      await tester.pumpAndSettle();
+      wire.cubit.toggleSelection(_anna);
+      await tester.pumpAndSettle();
+      expect(_form, findsOneWidget);
+      expect(tester.widget<EditableText>(field).focusNode.hasFocus, isTrue);
+      expect(tester.widget<EditableText>(field).controller.text, 'а');
+    });
+  });
+
+  testWidgets('1440x900 RU: a name of two words takes one line in the panel', (
+    tester,
+  ) async {
+    const name = 'Нина Аверьянова';
     final wire = ForwardScreenWire(
       people: [wireForwardPerson(_anna, name, score: 90)],
     );

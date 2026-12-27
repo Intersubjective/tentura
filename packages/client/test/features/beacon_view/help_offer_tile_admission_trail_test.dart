@@ -14,6 +14,8 @@ import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import 'people_section_finders.dart';
+
 /// #496 — the admission line on a helper card must come from the same
 /// forward-trail data as the Forwards block (`isDirectAuthorForward`, i.e. an
 /// active author -> helper forward edge), not from the admission event alone.
@@ -137,6 +139,7 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
+        await openPersonCardMenu(tester);
 
         expect(find.text(_directHintEn), findsNothing);
         expect(find.text(_networkHintEn), findsOneWidget);
@@ -159,6 +162,7 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
+        await openPersonCardMenu(tester);
 
         expect(find.text(_directHintEn), findsNothing);
         expect(find.text(_networkHintEn), findsOneWidget);
@@ -180,6 +184,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await openPersonCardMenu(tester);
 
       expect(find.text(_directHintEn), findsOneWidget);
       expect(find.text(_networkHintEn), findsNothing);
@@ -197,13 +202,14 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await openPersonCardMenu(tester);
 
       expect(find.text(_directHintRu), findsNothing);
       // A real translation, not the English fallback.
       expect(find.text(_networkHintEn), findsNothing);
       expect(
         find.descendant(
-          of: find.byType(HelpOfferTile),
+          of: find.byType(TenturaMenuItemLabel),
           matching: find.textContaining('сет'),
         ),
         findsOneWidget,
@@ -298,6 +304,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await openPersonCardMenu(tester);
 
       expect(find.text(_directHintEn), findsNothing);
       expect(find.text(_stewardDirectHintEn), findsOneWidget);
@@ -313,6 +320,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await openPersonCardMenu(tester);
 
       expect(find.text(_stewardDirectHintEn), findsNothing);
       expect(find.text(_networkHintEn), findsOneWidget);

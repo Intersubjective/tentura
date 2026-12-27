@@ -65,7 +65,7 @@ Future<void> _pumpLoadingPage(WidgetTester tester, Locale locale) async {
 }
 
 Finder _topBarText(bool Function(String text) test) => find.descendant(
-  of: find.byType(TenturaTopBar),
+  of: find.byType(TenturaSheetHeader),
   matching: find.byWidgetPredicate(
     (w) => w is Text && test(w.data ?? w.textSpan?.toPlainText() ?? ''),
   ),

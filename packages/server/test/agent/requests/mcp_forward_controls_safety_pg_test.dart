@@ -1,12 +1,22 @@
 @Tags(['pg'])
 library;
 
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
 import 'package:test/test.dart';
 
+import 'package:tentura_server/app/di.dart';
+import 'package:tentura_server/domain/use_case/quiet_forwards_case.dart';
+
+import '../../../../client/test/support/forward_removal_contract.dart';
+import '../../../tool/mcp_conformance/probe.dart' show requireResult;
 import '../authorize/oauth_authorize_pg_fixture.dart' show authorizeScopes;
 import '../budget/agent_budget_pg_fixture.dart' show AgentBudgetPgFixture;
+import '../mcp/mcp_people_read_pg_fixture.dart' show PeopleReadPgFixture;
 import '../mcp/mcp_transport_fixture.dart';
 import 'mcp_forward_controls_fixture.dart';
+import 'mcp_forward_reads_fixture.dart' show inboundTool, treeTool;
 
 Future<void> main() => registerGrantTests('targeted_forwarding', (fixture) {
   late RequestPgFixture actor;
@@ -177,6 +187,111 @@ WHERE r.account_id = @user AND e.event_type = 'relayReceived'
         containsPair('delivered', [selected]),
       );
       expect((await edgesFor(share)).single['recipient_id'], selected);
+    },
+  );
+
+  test(
+    'the sender’s agent cannot tell a forward delivered quietly from a usual one, whatever its recipient does with it',
+    () async {
+      final api = fixture();
+      await PeopleReadPgFixture(api).installForwardGraph();
+
+      /// Everything the sender’s agent is told about one share, with the
+      /// recipient, the Request and every other identity numbered.
+      Future<Map<String, Object?>> life({required bool quietly}) async {
+        final share = await ForwardShare.create(api);
+        final user = await share.recipient();
+        if (quietly) {
+          await getIt<QuietForwardsCase>().quietSender(
+            userId: user,
+            senderId: grantOwner,
+          );
+        }
+        final numbers = {share.id: 0, user: 1};
+        Object? comparable(http.Response response) => jsonDecode(
+          jsonEncode(
+                requireResult(response)['structuredContent'],
+              )
+              .replaceAll(
+                RegExp(r'\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d[\d.]*Z?'),
+                'a time',
+              )
+              .replaceAllMapped(
+                RegExp(r'\b[A-Z]{1,2}[0-9a-f]{12}\b'),
+                (match) =>
+                    'id ${numbers.putIfAbsent(match[0]!, () => numbers.length)}',
+              ),
+        );
+        final seen = <String, Object?>{};
+        Future<void> look(String moment) async {
+          for (final tool in [
+            treeTool,
+            inboundTool,
+            'tentura_request_forward_candidates',
+          ]) {
+            final response = await callPeopleReadTool(
+              api,
+              actor.grant.token,
+              tool,
+              {
+                'request_id': share.id,
+                if (tool.endsWith('candidates')) 'candidate_id': user,
+              },
+            );
+            expect(requireResult(response)['isError'], isNot(true));
+            seen['$moment: $tool'] = comparable(response);
+          }
+        }
+
+        seen['the share'] = comparable(
+          await actor.call('tentura_request_share', 'share-${share.id}', {
+            'request_id': share.id,
+            'recipients': [user],
+          }),
+        );
+        final edge = (await edgesFor(share)).single;
+        expect(edge['quiet_delivery'], quietly);
+        await look('shared');
+        expect('${seen['shared: $treeTool']}', contains('id 1'));
+
+        final jwt = await api.humanJwt(user: user);
+        await api.expectMutationSuccess(
+          jwt,
+          'mutation { beaconForwardMarkRead(id: "${share.id}") }',
+          'beaconForwardMarkRead',
+        );
+        await look('opened');
+        expect(seen['opened: $treeTool'], isNot(seen['shared: $treeTool']));
+
+        final removed =
+            (await api.graphqlSuccess(
+                  jwt,
+                  'mutation { '
+                  '${RemovalWire.field(RemovalWire.remove, share.id)} }',
+                  RemovalWire.remove.operation,
+                ))!
+                as Map;
+        await look('removed');
+        await api.graphqlSuccess(
+          jwt,
+          'mutation { ${RemovalWire.field(
+            RemovalWire.upgrade,
+            removed[RemovalWire.decision]! as String,
+          )} }',
+          RemovalWire.upgrade.operation,
+        );
+        await look('not for me');
+        for (final tool in [treeTool, inboundTool]) {
+          expect(seen['not for me: $tool'], seen['removed: $tool']);
+        }
+        return seen;
+      }
+
+      final usual = await life(quietly: false);
+      final quiet = await life(quietly: true);
+      for (final part in usual.keys) {
+        expect(quiet[part], usual[part], reason: part);
+      }
     },
   );
 });

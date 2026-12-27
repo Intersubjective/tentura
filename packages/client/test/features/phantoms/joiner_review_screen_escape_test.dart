@@ -54,11 +54,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(JoinerReviewScreen), findsOneWidget);
 
-  await tester.tap(find.byType(JoinerReviewScreen));
-  await tester.pump();
-  await tester.sendKeyDownEvent(LogicalKeyboardKey.escape);
-  await tester.sendKeyUpEvent(LogicalKeyboardKey.escape);
-  await tester.pumpAndSettle();
+    // An empty corner: a click beside the controls keeps the shortcut working.
+    await tester.tapAt(const Offset(4, 4));
+    await tester.pump();
+    expect(find.byType(JoinerReviewScreen), findsOneWidget);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.escape);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
     expect(find.byType(JoinerReviewScreen), findsNothing);
   });
 }

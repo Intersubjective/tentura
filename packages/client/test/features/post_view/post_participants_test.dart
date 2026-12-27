@@ -479,7 +479,7 @@ void main() {
     ) async {
       final h = await _pump(tester);
 
-      expect(h.hasSubtitleFor('Света', find.text('через Мария')), isTrue);
+      expect(h.hasSubtitleFor('Света', find.text('переслано: Мария')), isTrue);
     });
 
     testWidgets('participant rows offer no inline trust control', (
@@ -579,7 +579,7 @@ void main() {
         );
         expect(find.widgetWithText(TenturaCountBadge, '7'), findsOneWidget);
         expect(find.text('В посте · 5'), findsOneWidget);
-        expect(h.hasSubtitleFor('Света', find.text('через Мария')), isTrue);
+        expect(h.hasSubtitleFor('Света', find.text('переслано: Мария')), isTrue);
         expect(find.byType(Switch), findsNothing);
       },
     );

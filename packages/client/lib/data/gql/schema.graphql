@@ -3985,6 +3985,10 @@ type mutation_root {
   feedbackPromptLater(actionKey: String!, cardId: String!): String!
   feedbackPromptDismiss(actionKey: String!, cardId: String!): String!
   feedbackPromptUndo(actionId: String!, cardId: String!): Boolean!
+  forwardNotForMe(beaconId: String, decisionId: String): v2_ForwardRemoval!
+  forwardRemovalReturn(beaconId: String!): v2_ForwardRemoval!
+  forwardRemovalUndo(decisionId: String!): v2_ForwardRemoval!
+  forwardRemove(beaconId: String!): v2_ForwardRemoval!
   constellationAnchorsApply(ops: [v2_ConstellationAnchorOpInput!]!): v2_ConstellationAnchorsApplyResult!
   constellationAnchorsReset(clientOpId: String!, saveHistory: Boolean): v2_ConstellationAnchorsResetResult!
   constellationAcknowledgeNew(peerIds: [String!]!): Boolean!
@@ -4222,6 +4226,11 @@ type mutation_root {
   postPublish(body: String!, forwardPolicy: Int!, id: String!, lifetimeHours: Int, mentionLengths: [Int!], mentionOffsets: [Int!], mentionUserIds: [String!], notes: String, recipientIds: [String!]): v2_PostPublishResult!
   postReturn(id: String!): Boolean!
   postShorten(id: String!, expiresAt: String!): Boolean!
+  silencedForwardsAcceptOffer(offerId: String!): v2_QuietOfferAcceptance!
+  silencedForwardsDeclineOffer(offerId: String!): v2_QuietForwardsChange!
+  silencedForwardsSilenceSender(senderId: String!): v2_QuietSenderChange!
+  silencedForwardsShowAsUsual(senderId: String!): v2_QuietForwardsChange!
+  silencedForwardsUndoSilenceSender(changeId: String!): v2_QuietForwardsChange!
   releaseCommitment(id: String!, offerUserId: String!, reason: String!): v2_BeaconStatusResult!
   removeFromRoom(id: String!, offerUserId: String!, reason: String!): v2_BeaconStatusResult!
   revokeAcknowledgement(beaconId: String!, slug: String!, subjectId: String!): Boolean!
@@ -4921,6 +4930,7 @@ type query_root {
   RoomMessageList(beaconId: String!, beforeIso: String, threadItemId: String): [v2_RoomMessageRow!]
   activityAttention(beaconId: String!, cursor: String, limit: Int): v2_ActivityBeaconAttention!
   activityOffers(beaconId: String, cursor: String, limit: Int): v2_ActivityOfferPage!
+  activityQuietForwards(cursor: String, limit: Int): v2_ActivityQuietForwardPage!
   attentionClearSnapshot(beaconId: String, kind: String!, receiptId: String): v2_AttentionClearSnapshot!
   beaconUpdateSeenBy(id: String!): [v2_BeaconUpdateReader!]!
   beaconPendingForwards(beaconId: String!): [v2_PendingForward!]
@@ -5596,6 +5606,7 @@ type query_root {
   personFriendContextBatch(subjectUserIds: [String!]): [v2_v2_PersonFriendContext!]
   personSharedContexts(userId: String!): [v2_PersonSharedContext!]!
   personTopCapabilitiesBatch(limit: Int, prioritizeSlugs: [String!], subjectUserIds: [String!]): [v2_v2_PersonTopCapabilities!]
+  silencedForwards: v2_QuietForwards!
 
   """
   fetch data from the table: "polling"
@@ -7788,6 +7799,20 @@ type v2_ActivityOfferPage {
   totalCount: Int!
 }
 
+type v2_ActivityQuietForward {
+  beaconId: String!
+  kind: Int!
+  listPositionAt: String!
+  senders: [v2_ForwardRemovalPerson!]!
+  totalDistinctSenders: Int!
+}
+
+type v2_ActivityQuietForwardPage {
+  items: [v2_ActivityQuietForward!]!
+  nextCursor: String
+  totalCount: Int!
+}
+
 type v2_ActivityOfferSortRow {
   beaconId: String!
   effectiveActivityAt: String!
@@ -8720,6 +8745,7 @@ type v2_ConstellationRequest {
   pinState: String
   isMine: Boolean!
   needs: [String!]!
+  pendingHelpOfferUserIds: [String!]!
   primaryNeedSlug: String
   startAt: String
   status: Int!
@@ -8727,6 +8753,7 @@ type v2_ConstellationRequest {
   viewerHasActiveHelpOffer: Boolean!
   viewerHasForwardEdge: Boolean!
   viewerIsRoomParticipant: Boolean!
+  viewerMuted: Boolean!
   parentBeaconId: String
 }
 
@@ -8903,6 +8930,48 @@ enum v2_ForwardRecipientOfferStatus {
   none
   offered
   withdrawn
+}
+
+type v2_ForwardRemoval {
+  applied: Boolean!
+  decisionId: String
+  forwarders: [v2_ForwardRemovalPerson!]!
+}
+
+type v2_ForwardRemovalPerson {
+  displayName: String!
+  id: String!
+}
+
+type v2_QuietOffer {
+  id: String!
+  kind: Int!
+  senderId: String!
+}
+
+type v2_ActiveQuiet {
+  endsAt: v2_Date
+  kind: Int
+  senderId: String!
+  source: String!
+}
+
+type v2_QuietForwards {
+  offers: [v2_QuietOffer!]!
+  silenced: [v2_ActiveQuiet!]!
+}
+
+type v2_QuietOfferAcceptance {
+  applied: Boolean!
+  silenced: v2_ActiveQuiet
+}
+
+type v2_QuietForwardsChange {
+  applied: Boolean!
+}
+
+type v2_QuietSenderChange {
+  changeId: String
 }
 
 type v2_ForwardReach {

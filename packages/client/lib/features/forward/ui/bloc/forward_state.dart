@@ -272,13 +272,6 @@ abstract class ForwardState extends StateBase with _$ForwardState {
     return list;
   }
 
-  /// The people of [tagFilteredRecipients] that «Select all» picks: those who
-  /// can be picked and are not in the chain yet.
-  List<ForwardCandidate> selectableFromTagFilter(DateTime todayUtc) => [
-    for (final c in tagFilteredRecipients)
-      if (c.isUnseen && c.canForwardToOn(todayUtc)) c,
-  ];
-
   /// Up to three eligible people outside [memberIds], those matching the
   /// Request's capability labels first, then by score.
   List<ForwardCandidate> outsideTagSuggestions(Iterable<String> memberIds) {

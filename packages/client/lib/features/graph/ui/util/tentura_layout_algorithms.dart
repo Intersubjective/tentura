@@ -280,6 +280,18 @@ final class LayeredDagLayoutAlgorithm implements SceneLayoutAlgorithm {
 }
 
 /// ID-keyed deterministic layout for the Constellation field map.
+/// Live Field viewport class: [current] is the class of the window now,
+/// [computed] is the class the last accepted layout ran in. Prior hints are
+/// stamped with [computed], never with a class that has not laid out yet.
+final class ConstellationViewportLayoutClass {
+  ConstellationViewportLayoutClass([
+    this.current = ConstellationViewportClass.expanded,
+  ]) : computed = current;
+
+  ConstellationViewportClass current;
+  ConstellationViewportClass computed;
+}
+
 @immutable
 final class ConstellationSceneLayoutAlgorithm implements SceneLayoutAlgorithm {
   const ConstellationSceneLayoutAlgorithm({
@@ -300,6 +312,7 @@ final class ConstellationSceneLayoutAlgorithm implements SceneLayoutAlgorithm {
     this.footprints = const {},
     this.spacing = 16,
     this.viewportClass = ConstellationViewportClass.expanded,
+    this.viewportLayoutClass,
     this.slicer,
   });
 
@@ -322,6 +335,11 @@ final class ConstellationSceneLayoutAlgorithm implements SceneLayoutAlgorithm {
   final Map<String, ConstellationFootprint> footprints;
   final double spacing;
   final ConstellationViewportClass viewportClass;
+
+  /// When set, merged prior hints keep [ConstellationViewportLayoutClass.computed].
+  /// Not part of equality: the holder is updated after a layout without
+  /// asking the graph to lay out again.
+  final ConstellationViewportLayoutClass? viewportLayoutClass;
 
   /// When set, the layout runs as a resumable job in frame slices instead of
   /// one synchronous pass. Not part of the algorithm's identity.
@@ -594,7 +612,7 @@ final class ConstellationSceneLayoutAlgorithm implements SceneLayoutAlgorithm {
     return (
       positions: positions,
       ring: ring,
-      viewportClass: viewportClass,
+      viewportClass: viewportLayoutClass?.computed ?? viewportClass,
     );
   }
 

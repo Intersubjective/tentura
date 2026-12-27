@@ -3,24 +3,36 @@ import 'dart:async';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
+import 'package:tentura/design_system/components/tentura_menu_item_label.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/show_anchored_popup_menu.dart';
 
 import 'add_to_tag_sheet.dart';
 
+/// "Add to tag…", shared by the person menu and the profile's own menu.
+PopupMenuEntry<void> addToTagMenuEntry(
+  BuildContext context, {
+  required String personId,
+}) => PopupMenuItem<void>(
+  onTap: () => unawaited(showAddToTagSheet(context, personId: personId)),
+  child: TenturaMenuItemLabel(
+    icon: Icons.new_label_outlined,
+    label: L10n.of(context)!.peopleTagsAddToTag,
+  ),
+);
+
 /// The person menu's entries: [leading] ones (e.g. "Profile"), then
-/// "Add to tag…" for [personId].
+/// "Add to tag…" for [personId] unless [canTag] is false (the viewer's own
+/// row, or tags are off).
 List<PopupMenuEntry<void>> personMenuEntries(
   BuildContext context, {
   required String personId,
+  bool canTag = true,
   List<PopupMenuEntry<void>> leading = const [],
   List<PopupMenuEntry<void>> trailing = const [],
 }) => [
   ...leading,
-  PopupMenuItem<void>(
-    onTap: () => unawaited(showAddToTagSheet(context, personId: personId)),
-    child: Text(L10n.of(context)!.peopleTagsAddToTag),
-  ),
+  if (canTag) addToTagMenuEntry(context, personId: personId),
   ...trailing,
 ];
 
@@ -28,12 +40,15 @@ List<PopupMenuEntry<void>> personMenuEntries(
 class PersonMenuButton extends StatelessWidget {
   const PersonMenuButton({
     required this.personId,
+    this.canTag = true,
     this.leading = const [],
     this.trailing = const [],
     super.key,
   });
 
   final String personId;
+
+  final bool canTag;
 
   final List<PopupMenuEntry<void>> leading;
 
@@ -50,6 +65,7 @@ class PersonMenuButton extends StatelessWidget {
         items: personMenuEntries(
           context,
           personId: personId,
+          canTag: canTag,
           leading: leading,
           trailing: trailing,
         ),
@@ -66,6 +82,7 @@ class PersonMenuGestures extends StatelessWidget {
     required this.enabled,
     required this.personId,
     required this.child,
+    this.canTag = true,
     this.leading = const [],
     this.trailing = const [],
     super.key,
@@ -74,6 +91,8 @@ class PersonMenuGestures extends StatelessWidget {
   final bool enabled;
 
   final String personId;
+
+  final bool canTag;
 
   final List<PopupMenuEntry<void>> leading;
 
@@ -100,6 +119,7 @@ class PersonMenuGestures extends StatelessWidget {
         items: personMenuEntries(
           context,
           personId: personId,
+          canTag: canTag,
           leading: leading,
           trailing: trailing,
         ),

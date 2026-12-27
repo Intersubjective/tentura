@@ -196,7 +196,7 @@ void main() {
     // The sheet is the focused fact's: its provenance names Fiona, who
     // pinned it, not Oscar, who pinned the other fact.
     final sheet = find
-        .ancestor(of: title, matching: find.byType(SingleChildScrollView))
+        .ancestor(of: title, matching: find.byType(TenturaSheetBody))
         .first;
     expect(
       find.descendant(of: sheet, matching: find.textContaining('Fiona')),

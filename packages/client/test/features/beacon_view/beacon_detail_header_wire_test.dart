@@ -186,7 +186,7 @@ void main() {
     expect(inside(requestDetailHeader, find.text(_title)), findsOneWidget);
     expect(
       tester.getSize(find.byType(BeaconRoomSurface)).width,
-      closeTo(540.4, 0.5),
+      closeTo(770.1, 0.5),
     );
   });
 
@@ -206,12 +206,12 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(
         inside(find.byType(TenturaTopBar), find.text(_title)),
-        findsOneWidget,
-        reason: 'The single-pane toolbar carries the Request title',
+        findsNothing,
+        reason: 'The title stands once while Overview shows it',
       );
       expect(requestDetailHeader, findsOneWidget);
       expect(inside(requestDetailHeader, find.text(_title)), findsOneWidget);
-      final pill = inside(requestDetailHeader, find.byType(TenturaStatusPill));
+      final pill = inside(find.byType(TenturaTopBar), requestStatusPill);
       expect(inside(pill, find.text('Looking for helpers')), findsOneWidget);
       final gallery = overviewGallery;
       expect(

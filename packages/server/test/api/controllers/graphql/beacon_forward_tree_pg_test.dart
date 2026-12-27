@@ -22,15 +22,20 @@ import 'package:tentura_server/data/repository/beacon_repository.dart';
 import 'package:tentura_server/data/repository/beacon_room_repository.dart';
 import 'package:tentura_server/data/repository/forward_edge_repository.dart';
 import 'package:tentura_server/data/repository/help_offer_repository.dart';
+import 'package:tentura_server/data/repository/mutating_unit_of_work.dart';
+import 'package:tentura_server/data/repository/trust_ledger_repository.dart';
 import 'package:tentura_server/data/repository/inbox_repository.dart';
 import 'package:tentura_server/domain/entity/jwt_entity.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/use_case/beacon_forward_graph_case.dart';
 
+import '../../../support/contact_resolution_fixture.dart';
 import '../../../support/disposable_pg_target.dart';
 import '../../../support/forward_contact_probe.dart';
+import '../../../support/forward_removal_harness.dart';
 import '../../../support/pg_test_public_keys.dart';
 import '../../../support/query_counter.dart';
+import '../../../support/quiet_forwards_harness.dart';
 
 const _a = 'Utreeauthor';
 const _b = 'Utreeboris';
@@ -752,6 +757,137 @@ VALUES ('Edeclinekim', @beacon, @helper, @author, 2, 'Different help needed')
       await seedContactOutcome(session.writer, edgeId, outcomeNotForMe);
 
       expect(await readings(), removed);
+    });
+
+    test('everybody else reads the same tree after a removal and after '
+        '«Not for me», without the decision or the private note', () async {
+      final removals = await ForwardRemovalHarness.start(
+        target,
+        session: session,
+      );
+      addTearDown(removals.stop);
+      await session.writer.execute(
+        "UPDATE public.inbox_item SET private_note = 'Too far away' "
+        "WHERE user_id = '$_k' AND beacon_id = '$_beacon'",
+      );
+      Future<List<String>> readings() async => [
+        for (final viewer in [..._participants, _outsider])
+          if (viewer != _k)
+            jsonEncode(
+              await removals.post(
+                viewer,
+                r'''
+query ForwardTree($id: String!) {
+  beaconForwardGraph(id: $id) {
+    beaconId authorId
+    edges { id senderId recipientId parentEdgeId offerStatus }
+  }
+}
+''',
+                {'id': _beacon},
+              ),
+            ),
+      ];
+
+      final removal = await removals.remove(as: _k, beacon: _beacon);
+      expect(removal.applied, isTrue, reason: '$removal');
+      expect(
+        (await readContact(session.writer, 'Fbk')).outcome,
+        outcomeRemoved,
+      );
+      final removed = await readings();
+      expect(removed.first, contains('"Fbk"'));
+
+      final upgraded = await removals.upgrade(removal.decisionId, as: _k);
+      expect(upgraded.applied, isTrue, reason: '$upgraded');
+      expect(
+        (await readContact(session.writer, 'Fbk')).outcome,
+        outcomeNotForMe,
+      );
+
+      expect(await readings(), removed);
+      for (final reading in removed) {
+        expect(reading, isNot(contains(removal.decisionId)));
+        expect(reading, isNot(contains('Too far away')));
+      }
+    });
+
+    test('everybody else reads the same tree whether the recipient is asked '
+        'about the sender, refuses or keeps them quiet', () async {
+      final app = await ForwardRemovalHarness.start(target, session: session);
+      addTearDown(app.stop);
+      expect((await app.remove(as: _k, beacon: _beacon)).applied, isTrue);
+      Future<List<String>> readings() async => [
+        for (final viewer in [..._participants, _outsider])
+          if (viewer != _k)
+            jsonEncode(
+              await app.post(
+                viewer,
+                r'''
+query ForwardTree($id: String!) {
+  beaconForwardGraph(id: $id) {
+    beaconId authorId viewerId helpOffererIds
+    edges { id senderId recipientId parentEdgeId createdAt forwardedOn
+      offerStatus readAt declinedInvite recipientPreapproved }
+  }
+}
+''',
+                {'id': _beacon},
+              ),
+            ),
+      ];
+      final before = await readings();
+      expect(before.first, contains('"Fbk"'));
+
+      await throughEveryQuietState(
+        app,
+        viewer: _k,
+        sender: _b,
+        around: (state, reach) async {
+          await reach();
+          expect(await readings(), before, reason: state);
+        },
+      );
+    });
+
+    test('a passed deadline changes nothing in the tree, whatever the sweep '
+        'recorded', () async {
+      const edgeId = 'Fbk';
+      final other = await seedOtherForward(session.writer, edgeId);
+      final sweep = buildContactResolutionSweep(
+        unitOfWork: MutatingUnitOfWork(db),
+        forwardEdgeRepository: ForwardEdgeRepository(db),
+        trustLedger: TrustLedgerRepository(db),
+        env: target.databaseEnv,
+        logger: Logger('ForwardTreePgTest'),
+      );
+      Future<List<Object?>> readings() async => [
+        for (final viewer in _participants) ...[
+          await query(viewer, withOfferStatus: true),
+          await projection(viewer),
+        ],
+      ];
+      final unresolved = await readings();
+      for (final viewer in _participants) {
+        expect(byId(await query(viewer)), contains(edgeId), reason: viewer);
+      }
+
+      for (final outcome in [
+        outcomeNoEvidence,
+        outcomeOpenedSilent,
+        outcomePassedOver,
+      ]) {
+        await prepareSweepOutcome(
+          session.writer,
+          edgeId: edgeId,
+          otherBeaconId: other,
+          outcome: outcome,
+        );
+        await sweep.runDue();
+        expect((await readContact(session.writer, edgeId)).outcome, outcome);
+
+        expect(await readings(), unresolved, reason: 'outcome $outcome');
+      }
     });
 
     test('offer status follows each edge recipient when Vera is declined '

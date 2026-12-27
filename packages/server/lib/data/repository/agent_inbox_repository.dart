@@ -99,43 +99,27 @@ LIMIT \$5
     required String requestId,
   }) => _decide(userId, requestId, AgentInboxStatus.needsMe);
 
-  @override
-  Future<bool> rejectQuietly({
-    required String userId,
-    required String requestId,
-    required String privateNote,
-  }) => _decide(
-    userId,
-    requestId,
-    AgentInboxStatus.rejected,
-    privateNote: privateNote,
-  );
-
-  /// The shared rejection message is emptied, as the app's quiet decisions do;
-  /// a decision without a note leaves the stored one alone.
+  /// The shared rejection message is emptied, as the app's own writes do.
   Future<bool> _decide(
     String userId,
     String requestId,
-    AgentInboxStatus status, {
-    String? privateNote,
-  }) => _db.withMutatingUser(userId, () async {
+    AgentInboxStatus status,
+  ) => _db.withMutatingUser(userId, () async {
     final changed = await _db.customUpdate(
       '''
 UPDATE public.inbox_item target
-SET status = \$3, rejection_message = '',
-    private_note = COALESCE(\$4::text, target.private_note)
+SET status = \$3, rejection_message = ''
 WHERE target.user_id = \$1
   AND target.beacon_id IN (
     SELECT ii.beacon_id $_listed
       AND ii.beacon_id = \$2
-      AND ii.status <= \$5
+      AND ii.status <= \$4
   )
 ''',
       variables: [
         Variable<String>(userId),
         Variable<String>(requestId),
         Variable<int>(status.index),
-        Variable<String>(privateNote),
         Variable<int>(AgentInboxStatus.rejected.index),
       ],
       updateKind: UpdateKind.update,

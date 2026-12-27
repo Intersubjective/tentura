@@ -319,7 +319,7 @@ void _arrivalNotesMatrix() {
         locale: const Locale('ru'),
         size: kPhoneSurface,
         invited: 'приглашён(а) Alice',
-        forwarded: 'через Bob',
+        forwarded: 'переслано: Bob',
       ),
     ]) {
       testWidgets(

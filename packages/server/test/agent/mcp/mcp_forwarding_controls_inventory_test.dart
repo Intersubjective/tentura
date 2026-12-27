@@ -151,7 +151,6 @@ Future<void> main() async {
       final report = coverageArtifact('md');
       final ids = {
         ..._surfaces.keys,
-        'screen.RoutingMuteScreen',
         for (final row in rows)
           if (row['owner'] == 'R04') row['id']! as String,
       };

@@ -17,6 +17,7 @@ import 'package:tentura/features/inbox/ui/bloc/posts_cubit.dart';
 import 'package:tentura/features/my_work/ui/bloc/my_work_cubit.dart';
 import 'package:tentura/features/my_work/ui/widget/my_work_attention_reporter.dart';
 import 'package:tentura/features/my_work/ui/widget/my_work_tab_reentry_listener.dart';
+import 'package:tentura/ui/widget/shell_banner_slot.dart';
 
 import '../bloc/home_activation_cubit.dart';
 import '../bloc/home_tab_reselect_cubit.dart';
@@ -197,28 +198,15 @@ class _HomeShellState extends State<_HomeShell> {
             l10n: widget.l10n,
             useSideNav: widget.useSideNav,
             tabsRouter: tabsRouter,
-            content: Column(
-              children: [
-                assistantOnboardingBanner(
-                  // The Field map needs the whole height of a small phone.
-                  hidden:
-                      HomeTabSpec.fromIndex(tabsRouter.activeIndex)?.tab ==
-                          HomeTab.constellation ||
-                      (tabsRouter
-                                  .stackRouterOfIndex(tabsRouter.activeIndex)
-                                  ?.stackData
-                                  .length ??
-                              1) >
-                          1,
-                ),
-                Expanded(
-                  child: RepositoryProvider.value(
-                    key: _pages,
-                    value: _chrome.slot,
-                    child: content,
-                  ),
-                ),
-              ],
+            // The empty states of the tab roots place the banner after their
+            // main action ([ShellBannerSlot]); a tab with content has no slot.
+            content: ShellBannerScope(
+              banner: (_) => assistantOnboardingBanner(hidden: false),
+              child: RepositoryProvider.value(
+                key: _pages,
+                value: _chrome.slot,
+                child: content,
+              ),
             ),
           ),
         );

@@ -28,7 +28,18 @@ class NotificationOutboxRepository implements NotificationOutboxRepositoryPort {
 
   final TenturaDb _database;
 
+  /// A forward's receipt has no push or email decided for it only when the
+  /// forward was delivered quietly; then nothing of it may reach an email.
+  /// Other receipts without push keep their place in the digest.
+  static const _quietForward = '''
+(kind = 'newRelay' AND EXISTS (
+  SELECT 1 FROM public.attention_occurrence_recipient decided
+  WHERE decided.occurrence_id = notification_outbox.occurrence_id
+    AND decided.account_id = notification_outbox.account_id
+    AND NOT decided.channel_eligible))''';
+
   static final _emailEligible =
+      'NOT $_quietForward AND '
       "NOT ${AttentionDismissibleSql.fieldPersonLink('notification_outbox')} "
       "AND presentation_key IS DISTINCT FROM '$kRequestForwardLapsedPresentationKey' "
       "AND presentation_key IS DISTINCT FROM '$kRequestForwardOfferedPresentationKey' "
@@ -239,6 +250,7 @@ LEFT JOIN LATERAL (
   SELECT edge.note FROM public.beacon_forward_edge edge
   WHERE edge.beacon_id = b.id AND edge.sender_id = pending.actor_user_id
     AND edge.recipient_id = pending.account_id AND edge.cancelled_at IS NULL
+    AND NOT edge.quiet_delivery
   ORDER BY edge.created_at DESC, edge.id DESC LIMIT 1
 ) share ON true
 ORDER BY pending.created_at DESC, pending.id

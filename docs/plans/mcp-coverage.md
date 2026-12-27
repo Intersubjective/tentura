@@ -54,18 +54,18 @@ Negative fixture: `packages/server/tool/mcp_coverage/negative_manifest.json` (`n
 
 | Status | Rows |
 |---|---|
-| full | 326 |
-| partial | 57 |
+| full | 330 |
+| partial | 59 |
 | missing | 0 |
-| excluded | 137 |
+| excluded | 145 |
 
-Total rows: 520.
+Total rows: 534.
 
 By surface:
 
-- GraphQL: full 293, partial 39, missing 0, excluded 24
+- GraphQL: full 298, partial 40, missing 0, excluded 31
 - REST/media: full 10, partial 0, missing 0, excluded 52
-- non-GQL: full 18, partial 18, missing 0, excluded 51
+- non-GQL: full 17, partial 19, missing 0, excluded 52
 - MCP-only: full 5, partial 0, missing 0, excluded 10
 
 ## Row contract
@@ -334,6 +334,7 @@ Evidence: `scripts/run_tests.sh server-files test/agent/parity/h01_pg_test.dart`
 
 - `gql.ActivityAttention` full: `tentura_request_activity` (`tentura.read`) with `view: receipts`.
 - `gql.ActivityOffersV2` full: `tentura_activity_offers` (`tentura.read`).
+- `gql.ActivityQuietForwards` excluded: No screen lets the person read their Quiet list yet; only the client repository method exists. activityQuietForwards is private to the person, so an assistant must not reach it before the app itself shows it.
 - `gql.AttentionFeed` full: `tentura_attention` (`tentura.read`) with typed `target` and `obligation`.
 - `gql.AttentionLiveObligations` full: `tentura_my_work` (`tentura.read`).
 - `gql.AttentionRequestHistory` full: `tentura_request_activity` (`tentura.read`) with `view: receipts`.
@@ -364,6 +365,10 @@ Evidence: `scripts/run_tests.sh server-files test/agent/parity/t01_pg_test.dart`
 - `gql.AttentionUndo` full: `tentura_attention_undo` (`tentura.read`).
 - `gql.BeaconUpdateSeenBy` full: `tentura_request_update_seen_by` (`tentura.read`).
 - `gql.DismissOfferAccepted` full: `tentura_offer_accepted_dismiss` (`tentura.read`).
+- `gql.ForwardNotForMe` full: `tentura_inbox_not_for_me` (`requests.write`). By `request_id`, or by the `decision_id` of a removal.
+- `gql.ForwardRemovalReturn` full: `tentura_inbox_set_status` (`requests.write`). `status: needsMe`.
+- `gql.ForwardRemovalUndo` full: `tentura_inbox_removal_undo` (`requests.write`). By the removal's `decision_id`.
+- `gql.ForwardRemove` full: `tentura_inbox_set_status` (`requests.write`). `status: rejected`; answers the removal's `decisionId`.
 - `gql.InboxDismiss` full: `tentura_inbox_set_status` (`requests.write`). `status: rejected` with an optional `private_note`.
 - `gql.InboxItemStatusForBeacon` full: `tentura_inbox` (`tentura.read`). With `request_id`.
 - `gql.InboxSetStatus` full: `tentura_inbox_set_status` (`requests.write`).
@@ -374,7 +379,7 @@ Evidence: `scripts/run_tests.sh server-files test/agent/parity/t01_pg_test.dart`
 - `screen.InboxRejectedScreen` full: `tentura_inbox` (`tentura.read`). `status: rejected`, with the private note.
 - `screen.InboxWatchingScreen` full: `tentura_inbox` (`tentura.read`). `status: watching`.
 
-Reads never mark anything seen. Every write takes an `operation_id`, commits through the app's own case and answers in the app's words: `complete`, `partial`, `stale`, `denied`, `pending` or `expired`, with a reason for each skipped member. An undo is open for 30 seconds. `tentura_inbox_set_status` rejects quietly: the note stays with its author, and nobody is notified. `tentura_cant_help` is still the way to tell the author.
+Reads never mark anything seen. Every write takes an `operation_id`, commits through the app's own case and answers in the app's words: `complete`, `partial`, `stale`, `denied`, `pending` or `expired`, with a reason for each skipped member. An undo is open for 30 seconds. `tentura_inbox_set_status` rejects quietly: the note stays with its author, nobody is notified, and the Request leaves Activity without a card. A removal is undone by its own identity and has no time limit; a newer decision ends it. `tentura_cant_help` is still the way to tell the author.
 
 Evidence: `scripts/run_tests.sh server-files test/agent/parity/t02_pg_test.dart` (HTTP MCP, PostgreSQL, app GraphQL and Hasura comparison, stale snapshots, bounded sweeps, undo, tombstones, two-session convergence, replay, access loss, schemas, inventory and guides). The inbox cases need an isolated Hasura and fail locally without it.
 
@@ -397,6 +402,12 @@ Evidence: `scripts/run_tests.sh server-files test/agent/parity/t02_pg_test.dart`
 - `gql.UserAvailabilityResume` full: `tentura_availability_set` (`profile.write`). `action: resume`. Clears only the date.
 - `gql.UserAvailabilitySetLimited` full: `tentura_availability_set` (`profile.write`). `action: set_limited` with `is_limited`.
 - `gql.UserBlockPromote` full: `tentura_block_promote` (`trust.write`). Only for a person blocked through someone else.
+- `gql.SilencedForwards` excluded: No screen lets the person read whose forwards the person gets quietly and which offers are open yet; only the client repository method exists. silencedForwards is private to the person, so an assistant must not reach it before the app itself shows it.
+- `gql.SilencedForwardsAcceptOffer` excluded: No screen lets the person answer yes to an offer to quiet a sender yet; only the client repository method exists. silencedForwardsAcceptOffer is private to the person, so an assistant must not reach it before the app itself shows it.
+- `gql.SilencedForwardsDeclineOffer` excluded: No screen lets the person answer no to an offer to quiet a sender yet; only the client repository method exists. silencedForwardsDeclineOffer is private to the person, so an assistant must not reach it before the app itself shows it.
+- `gql.SilencedForwardsSilenceSender` excluded: No screen lets the person quiet a sender by hand yet; only the client repository method exists. silencedForwardsSilenceSender is private to the person, so an assistant must not reach it before the app itself shows it.
+- `gql.SilencedForwardsShowAsUsual` excluded: No screen lets the person end every quiet of a sender yet; only the client repository method exists. silencedForwardsShowAsUsual is private to the person, so an assistant must not reach it before the app itself shows it.
+- `gql.SilencedForwardsUndoSilenceSender` excluded: No screen lets the person take back quieting a sender by hand yet; only the client repository method exists. silencedForwardsUndoSilenceSender is private to the person, so an assistant must not reach it before the app itself shows it.
 - `gql.UserSubscribe` excluded: No repository, cubit or screen calls it; only the generated operation and its routing entry remain.
 - `gql.UserVote` full: `tentura_connect`, `tentura_disconnect` (`trust.write`). Adds or removes one mark, as the app does. A negative amount is not offered.
 - `route.get.api-v2-accounts-me-profile` full: `tentura_overview` (`tentura.read`).
@@ -420,6 +431,7 @@ Evidence: `scripts/run_tests.sh server-files test/agent/parity/n05_pg_test.dart`
 - `gql.StatementResponseDetail` full: `tentura_statement_response` (`tentura.read`).
 - `gql.StatementProfileList` full: `tentura_person_statements` (`tentura.read`).
 - `gql.StatementProfileDetail` full: `tentura_person_statements` (`tentura.read`). The list carries every field of the detail.
+- `gql.ForwardSuggestions` full: `tentura_request_forward_candidates` (`tentura.read`). With `suggest: true` and an optional `query`.
 - `gql.StatementSubmit` full: `tentura_statement_submit` (`people.write`).
 - `gql.StatementEdit` full: `tentura_statement_edit` (`people.write`). Statements about other people only.
 - `gql.StatementWithdraw` full: `tentura_statement_withdraw` (`people.write`).
@@ -438,6 +450,10 @@ Evidence: `scripts/run_tests.sh server-files test/agent/parity/n05_pg_test.dart`
 The tools call the same domain cases as the GraphQL fields. A hidden, foreign or unknown ID is `not_found`. Submissions from the app and from assistants share the author's limits, on top of the grant's outward budget. The operation log keeps IDs, the receipt and its times, never the text or the note.
 
 Evidence: `scripts/run_tests.sh server-files test/statement_search/m01_consent_tools_pg_test.dart` (HTTP MCP, app GraphQL comparison and PostgreSQL: grants, consent, identity, replay, limits, visibility, notes, reports and the feedback card).
+
+`tentura_field_search` and `tentura_request_forward_candidates` with `suggest: true` call the same `FieldSearchCase` and `ForwardSuggestionsCase` as `fieldSearch` and `forwardSuggestions`, with the same order, reasons, quotes and `availability`. A quote also names its linked Request, if the caller may read it. Search pages hold 1–20 rows per group; a cursor belongs to one grant, query and context, and is refused with `stale_cursor` once the caller's results change. Suggestions use the Request's visibility context and come beside the unchanged `items`. Neither read stores or sends anything: `tentura_request_share` (`requests.write`) checks the approved recipients again.
+
+Evidence: `scripts/run_tests.sh server-files test/statement_search/m02_search_tools_pg_test.dart` (HTTP MCP, app GraphQL comparison and PostgreSQL: ranking, attribution, Request links, status, paging, hidden people, suggestions, sharing, grants and privacy).
 
 ## H02 Fork work and grow Requests from Posts
 
@@ -531,7 +547,7 @@ Every missing or partial row, grouped by its owning delivery ID. Z01 left no row
 | G03 | Post forward changes, per-recipient notes and recipient suggestions |
 | G04 | the remaining draft fields and Post mentions |
 
-The other partial rows leave only app layout or device UI.
+The other partial rows leave only app layout, device UI or an action that its own row excludes.
 
 ### B01 Read actionable Request state
 
@@ -543,6 +559,7 @@ The other partial rows leave only app layout or device UI.
 ### B02 Find existing work before drafting
 
 - `gql.BeaconsFetchByUserId` partial: `tentura_requests_list`, `tentura_request_search` (`tentura.read`). MCP cannot list one other person's Requests: neither Request read filters by author. Follow-up: G01.
+- `gql.BeaconsForwardableByViewer` partial: `tentura_requests_list`, `tentura_request_search` (`tentura.read`). MCP cannot list other people's Requests by the viewer's right to forward them: neither Request read filters by it.
 - `screen.BeaconScreen` partial: `tentura_requests_list`, `tentura_request_search` (`tentura.read`). MCP lists my own Requests but not the Requests on another person's profile. Follow-up: G01.
 - `screen.InvolvedBeaconScreen` partial: `tentura_requests_list`, `tentura_request_search` (`tentura.read`). MCP cannot narrow the Requests forwarded to me to one author. Follow-up: G01.
 
@@ -729,8 +746,6 @@ Evidence: `packages/server/test/agent/parity/r03_pg_test.dart` (HTTP MCP and Pos
 
 `gql.SetRoutingMute` full: `tentura_routing_mute_set` (`requests.write`). Only one capability for the caller.
 
-`screen.RoutingMuteScreen` full: `tentura_routing_mutes` (`tentura.read`). Change one preference with `tentura_routing_mute_set` (`requests.write`), as recorded under `gql.SetRoutingMute`.
-
 `tentura_request_pending_forwards` (`tentura.read`, `gql.ForwardReasonsFetch`) returns the caller’s private delivery rows. Unlike `tentura_invitation_delete`, dismissing an offer does not revoke a link. A new delivery requires explicit confirmation of the selected offer; there is no broadcast action.
 
 Evidence: `packages/server/test/agent/parity/r04_pg_test.dart` (HTTP MCP, app GraphQL and PostgreSQL, including concurrent invitation revocation and signup, blocked recipients, grants and operation replay).
@@ -761,6 +776,7 @@ Evidence: `packages/server/test/agent/parity/r04_pg_test.dart` (HTTP MCP, app Gr
 - `screen.ProfileEditScreen` partial: `tentura_profile_update` (`profile.write`). MCP edits the same text fields; choosing, cropping or removing the public profile picture stays in the app.
 - `screen.ProfileScreen` partial: `tentura_overview`, `tentura_personal_settings` (`tentura.read`). MCP reads the profile and availability this screen shows; the public profile picture, the joiner review entry and the menu links stay in the app.
 - `screen.SettingsScreen` partial: `tentura_personal_settings` (`tentura.read`). MCP covers discoverability and the noisy wall; language, theme, the map choice, intro replays, legal pages, the seed, sign-ins, assistant access, local reset and account deletion stay in the app.
+- `screen.StatementsScreen` partial: `tentura_statements_own` and `tentura_statement_reviews` (`tentura.read`). MCP lists the statements I wrote and those I approved, and edits, withdraws, removes or reports them; publishing or rewording my own self-description stays in the app, as recorded under `gql.StatementPublish`.
 
 ## Evidence
 

@@ -372,51 +372,57 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
         ],
       ),
       SizedBox(height: tt.rowGap),
-      FutureBuilder<void>(
-        future: _tagsLoaded,
-        builder: (context, snapshot) {
-          if (snapshot.hasError) {
-            return Text(l10n.errorGenericAction);
-          }
-          final tags = widget.create.tags;
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (tags.isNotEmpty)
-                Text(
-                  l10n.constellationTagsSection,
-                  style: textTheme.titleSmall,
-                ),
-              Wrap(
-                spacing: tt.rowGap,
-                children: [
-                  ActionChip(
-                    label: Text(l10n.peopleTagsNewTag),
-                    onPressed:
-                        canEdit &&
-                            snapshot.connectionState == ConnectionState.done
-                        ? _newTag
-                        : null,
+      TenturaAnimatedHeight(
+        child: FutureBuilder<void>(
+          future: _tagsLoaded,
+          builder: (context, snapshot) {
+            if (snapshot.hasError) {
+              return Text(l10n.errorGenericAction);
+            }
+            final tags = widget.create.tags;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (tags.isNotEmpty)
+                  Text(
+                    l10n.constellationTagsSection,
+                    style: textTheme.titleSmall,
                   ),
-                  for (final tag in tags)
-                    FilterChip(
-                      label: Text(tag.name),
-                      selected: _tagIds.contains(tag.id),
-                      onSelected: canEdit
-                          ? (selected) => setState(() {
-                              if (selected) {
-                                _tagIds.add(tag.id);
-                              } else {
-                                _tagIds.remove(tag.id);
-                              }
-                            })
+                Wrap(
+                  spacing: tt.rowGap,
+                  children: [
+                    ActionChip(
+                      label: Text(l10n.peopleTagsNewTag),
+                      onPressed:
+                          canEdit &&
+                              snapshot.connectionState == ConnectionState.done
+                          ? _newTag
                           : null,
                     ),
-                ],
-              ),
-            ],
-          );
-        },
+                    for (final tag in tags)
+                      FilterChip(
+                        avatar: TagGlyph(
+                          glyph: tag.glyph,
+                          colorIndex: tag.color,
+                        ),
+                        label: Text(tag.name),
+                        selected: _tagIds.contains(tag.id),
+                        onSelected: canEdit
+                            ? (selected) => setState(() {
+                                if (selected) {
+                                  _tagIds.add(tag.id);
+                                } else {
+                                  _tagIds.remove(tag.id);
+                                }
+                              })
+                            : null,
+                      ),
+                  ],
+                ),
+              ],
+            );
+          },
+        ),
       ),
       SizedBox(height: tt.rowGap),
       Align(
@@ -567,13 +573,21 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
     ),
   ];
 
-  Widget _footer(List<Widget> children) => SnackBarClearance(
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: children,
-    ),
-  );
+  Widget _footer(L10n l10n, TenturaTokens tt, List<Widget> actions) =>
+      SnackBarClearance(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (_inviteStep == null)
+              if (_saveError case final message?) ...[
+                _status(message, TenturaTone.danger),
+                SizedBox(height: tt.rowGap),
+              ],
+            TenturaActionGroup(alignment: WrapAlignment.end, children: actions),
+          ],
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -598,12 +612,7 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
             // action pinned, so the focused field has room above it.
             final pinPrimary = constraints.maxHeight >= _kPinPrimaryMinHeight;
             final pinAll = constraints.maxHeight >= _kPinAllMinHeight;
-            final primary = [
-              if (step == null)
-                if (_saveError case final message?) ...[
-                  _status(message, TenturaTone.danger),
-                  SizedBox(height: tt.rowGap),
-                ],
+            final pinned = [
               actions.first,
               if (pinAll) ...actions.skip(1),
             ];
@@ -633,7 +642,7 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
                           ..._inviteFields(l10n, tt, step, textTheme),
                         if (!pinPrimary) ...[
                           SizedBox(height: tt.sectionGap),
-                          _footer(primary),
+                          _footer(l10n, tt, pinned),
                         ],
                         if (!pinAll) ...actions.skip(1),
                       ],
@@ -648,7 +657,7 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
                             top: tt.tightGap,
                             bottom: tt.tightGap,
                           ),
-                    child: _footer(primary),
+                    child: _footer(l10n, tt, pinned),
                   ),
               ],
             );

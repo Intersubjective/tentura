@@ -18,6 +18,16 @@ abstract final class HelpOfferSettlementSql {
   /// answered: acknowledged, acknowledgementSoftened, releasedByAuthor.
   static const answeredCommitmentKinds = '(1, 2, 4)';
 
+  /// The `outbox` row (with its occurrence `occ`) is a live «new help offer»
+  /// obligation about the offerer `outbox.target_entity_id`. A backup offer
+  /// waits for an answer only while it has one: keep-as-standby settles the
+  /// obligation without changing the offer. A named constant so a read can
+  /// interpolate it.
+  static const unsettledOfferObligation =
+      '''
+occ.event_type = '$helpOfferSubmitted' AND outbox.requires_action
+  AND outbox.settlement_kind IS NULL AND outbox.target_entity_id IS NOT NULL''';
+
   /// `EXISTS` predicate: the helper [userColumn] has a commitment event of one
   /// of [kinds] on Request [beaconColumn] newer than their latest `offered`
   /// (kind 0) event. A re-offer starts a new generation, so history before it

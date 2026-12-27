@@ -30,6 +30,7 @@ final class StatementSessionCase extends UseCaseBase {
   static const _uuid = Uuid();
 
   final StatementRepositoryPort _repository;
+  final _changes = StreamController<void>.broadcast();
   final _invalidations = StreamController<String>.broadcast(sync: true);
   late final StreamSubscription<String> _accountSub;
 
@@ -47,13 +48,21 @@ final class StatementSessionCase extends UseCaseBase {
 
   List<StatementReview> get reviews => _reviews;
 
+  bool isAccount(String userId) => userId == _accountId;
+
   /// The new account's ID (empty after signing out), once this state no
   /// longer holds anything of the previous one.
   Stream<String> get accountInvalidations => _invalidations.stream;
 
+  /// Statements by or about this account are no longer what was last read:
+  /// it has just changed them, or a refused write has shown that they were
+  /// changed elsewhere.
+  Stream<void> get changes => _changes.stream;
+
   @disposeMethod
   Future<void> dispose() async {
     await _accountSub.cancel();
+    await _changes.close();
     await _invalidations.close();
   }
 
@@ -83,12 +92,34 @@ final class StatementSessionCase extends UseCaseBase {
   /// Needs no access to the subject or their profile.
   Future<void> withdraw({required String statementId}) async {
     final accountId = _accountId;
-    await _repository.withdraw(statementId: statementId);
+    await _takeDown(() => _repository.withdraw(statementId: statementId));
     if (accountId != _accountId) return;
     _ownStatements = List.unmodifiable(
       _ownStatements.where((own) => own.statementId != statementId),
     );
     await _reread(refreshOwnStatements);
+  }
+
+  /// Takes what another person wrote off this account's profile.
+  Future<void> remove({required String revisionId}) =>
+      _takeDown(() => _repository.remove(revisionId: revisionId));
+
+  /// Throws [StatementGoneException] when there is nothing left to take down.
+  Future<void> _takeDown(Future<void> Function() write) async {
+    final accountId = _accountId;
+    try {
+      await write();
+    } on RemoteApiException catch (error, stackTrace) {
+      if (error.code != StatementGoneException.code) rethrow;
+      _announceChange(accountId);
+      Error.throwWithStackTrace(const StatementGoneException(), stackTrace);
+    }
+    _announceChange(accountId);
+  }
+
+  /// A change made as [accountId] says nothing about the next account.
+  void _announceChange(String? accountId) {
+    if (accountId == _accountId && !_changes.isClosed) _changes.add(null);
   }
 
   /// Throws [StatementRevisionStaleException] when [revisionId] is no longer
@@ -138,33 +169,52 @@ final class StatementSessionCase extends UseCaseBase {
     required String? subjectId,
     required String text,
     String? requestId,
+    OwnStatement? base,
   }) => StatementSubmission(
     submissionKey: _uuid.v4(),
     subjectId: subjectId,
     text: text,
     requestId: requestId,
+    base: base,
   );
 
   /// Sends [submission] once. After a failure the caller may send the same
   /// object again without submitting twice.
   ///
   /// Throws [StatementLinkRefusedException] when the server does not accept
-  /// the linked Request.
+  /// the linked Request, and [StatementRevisionStaleException] when the
+  /// revision to replace is no longer current.
   Future<StatementReceipt> submit(StatementSubmission submission) async {
+    final accountId = _accountId;
+    final base = submission.base;
     try {
-      return await switch (submission.subjectId) {
-        final subjectId? => _repository.submit(
+      final receipt = await switch ((submission.subjectId, base)) {
+        (null, _) => _repository.publish(
+          text: submission.text,
+          submissionKey: submission.submissionKey,
+          statementId: base?.statementId,
+          baseRevisionId: base?.revisionId,
+          requestId: submission.requestId,
+        ),
+        (final subjectId?, null) => _repository.submit(
           subjectId: subjectId,
           text: submission.text,
           submissionKey: submission.submissionKey,
           requestId: submission.requestId,
         ),
-        null => _repository.publish(
+        (_, final base?) => _repository.edit(
+          statementId: base.statementId,
+          baseRevisionId: base.revisionId,
           text: submission.text,
           submissionKey: submission.submissionKey,
           requestId: submission.requestId,
         ),
       };
+      _announceChange(accountId);
+      return receipt;
+    } on StatementRevisionStaleException {
+      _announceChange(accountId);
+      rethrow;
     } on RemoteApiException catch (error, stackTrace) {
       if (submission.requestId != null &&
           error.code == StatementLinkRefusedException.code) {

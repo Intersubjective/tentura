@@ -45,63 +45,99 @@ class BeaconLobbyEntryRow extends StatelessWidget {
   final bool prominent;
 
   @override
+  Widget build(BuildContext context) => BeaconLobbyAccessScope(
+    beaconId: beaconId,
+    standing: standing,
+    builder: (context, access, {required pending}) {
+      // The access may arrive when the page is already being read.
+      if (access == null || !access.canRead) {
+        return const TenturaAnimatedHeight(child: SizedBox.shrink());
+      }
+      Future<void> open() async {
+        await GetIt.I<AppNavigator>().openBeaconLobby(beaconId);
+        if (context.mounted) {
+          await context.read<BeaconLobbyEntryCubit>().load();
+        }
+      }
+
+      return TenturaAnimatedHeight(
+        child: prominent
+            ? _EntryCard(access: access, isAuthor: isAuthor, onTap: open)
+            : _EntryTile(access: access, isAuthor: isAuthor, onTap: open),
+      );
+    },
+  );
+}
+
+/// The viewer's access to a Request's Questions as the server states it, for
+/// the entry row and the desktop Questions pane. Below it,
+/// [BeaconLobbyEntryCubit] is in the context when Questions is wired.
+class BeaconLobbyAccessScope extends StatelessWidget {
+  const BeaconLobbyAccessScope({
+    required this.beaconId,
+    required this.builder,
+    this.standing,
+    super.key,
+  });
+
+  final String beaconId;
+
+  /// See [BeaconLobbyEntryRow.standing].
+  final Object? standing;
+
+  /// `pending` until the first read has answered or failed.
+  final Widget Function(
+    BuildContext context,
+    BeaconLobbyAccess? access, {
+    required bool pending,
+  })
+  builder;
+
+  @override
   Widget build(BuildContext context) =>
-      // Not wired (isolated widget tests of the Request page): no row.
+      // Not wired (isolated widget tests of the Request page): no access.
       !GetIt.I.isRegistered<BeaconLobbyCase>()
-      ? const SizedBox.shrink()
+      ? builder(context, null, pending: false)
       : BlocProvider(
           key: ValueKey(beaconId),
-          create: (_) {
-            final cubit = BeaconLobbyEntryCubit(
-              GetIt.I<BeaconLobbyCase>(),
-              beaconId: beaconId,
-            );
-            unawaited(cubit.load());
-            return cubit;
-          },
-          child: _StandingWatcher(
-            standing: standing,
-            child: BlocBuilder<BeaconLobbyEntryCubit, BeaconLobbyAccess?>(
-              builder: (context, access) {
-                if (access == null || !access.canRead) {
-                  return const SizedBox.shrink();
-                }
-                Future<void> open() async {
-                  await GetIt.I<AppNavigator>().openBeaconLobby(beaconId);
-                  if (context.mounted) {
-                    await context.read<BeaconLobbyEntryCubit>().load();
-                  }
-                }
-
-                return prominent
-                    ? _EntryCard(
-                        access: access,
-                        isAuthor: isAuthor,
-                        onTap: open,
-                      )
-                    : _EntryTile(
-                        access: access,
-                        isAuthor: isAuthor,
-                        onTap: open,
-                      );
-              },
-            ),
+          create: (_) => BeaconLobbyEntryCubit(
+            GetIt.I<BeaconLobbyCase>(),
+            beaconId: beaconId,
           ),
+          child: _StandingWatcher(standing: standing, builder: builder),
         );
 }
 
-/// Reads the access again when [standing] changes.
+/// Reads the access on start and again when [standing] changes.
 class _StandingWatcher extends StatefulWidget {
-  const _StandingWatcher({required this.standing, required this.child});
+  const _StandingWatcher({required this.standing, required this.builder});
 
   final Object? standing;
-  final Widget child;
+  final Widget Function(
+    BuildContext context,
+    BeaconLobbyAccess? access, {
+    required bool pending,
+  })
+  builder;
 
   @override
   State<_StandingWatcher> createState() => _StandingWatcherState();
 }
 
 class _StandingWatcherState extends State<_StandingWatcher> {
+  bool _pending = true;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_firstRead());
+  }
+
+  Future<void> _firstRead() async {
+    await context.read<BeaconLobbyEntryCubit>().load();
+    if (mounted) setState(() => _pending = false);
+  }
+
   @override
   void didUpdateWidget(covariant _StandingWatcher oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -111,7 +147,11 @@ class _StandingWatcherState extends State<_StandingWatcher> {
   }
 
   @override
-  Widget build(BuildContext context) => widget.child;
+  Widget build(BuildContext context) =>
+      BlocBuilder<BeaconLobbyEntryCubit, BeaconLobbyAccess?>(
+        builder: (context, access) =>
+            widget.builder(context, access, pending: _pending),
+      );
 }
 
 String _subtitle(

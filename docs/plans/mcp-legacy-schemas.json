@@ -4321,6 +4321,8 @@
           "people",
           "requests",
           "posts",
+          "availability",
+          "emptyReason",
           "nextCursor"
         ]
       },
@@ -4898,6 +4900,89 @@
         }
       ]
     },
+    "tentura_inbox_not_for_me": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "request_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "decision_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "operation_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "decisionId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "decisionId"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-inbox-not-for-me",
+          "request_id": "B0a1b2c3d4e5f"
+        },
+        {
+          "operation_id": "legacy-inbox-removal-not-for-me",
+          "decision_id": "D0a1b2c3d4e5f"
+        }
+      ]
+    },
+    "tentura_inbox_removal_undo": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "decision_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "operation_id",
+          "decision_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "decisionId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "decisionId"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-inbox-removal-undo",
+          "decision_id": "D0a1b2c3d4e5f"
+        }
+      ]
+    },
     "tentura_inbox_set_status": {
       "inputSchema": {
         "type": "object",
@@ -4937,6 +5022,10 @@
             "minLength": 1
           },
           "status": {
+            "type": "string",
+            "minLength": 1
+          },
+          "decisionId": {
             "type": "string",
             "minLength": 1
           }
@@ -11078,6 +11167,12 @@
           "candidate_id": {
             "type": "string"
           },
+          "suggest": {
+            "type": "boolean"
+          },
+          "query": {
+            "type": "string"
+          },
           "cursor": {
             "type": "string"
           },
@@ -11093,6 +11188,11 @@
       },
       "outputSchema": {
         "type": "object",
+        "properties": {
+          "suggestions": {
+            "type": "object"
+          }
+        },
         "required": [
           "items",
           "nextCursor",

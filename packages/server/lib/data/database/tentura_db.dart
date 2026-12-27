@@ -99,6 +99,9 @@ import 'table/user_presence.dart';
 import 'table/user_saved_facts.dart';
 import 'table/users.dart';
 import 'table/forward_decision_attributions.dart';
+import 'table/forward_removals.dart';
+import 'table/quiet_forwards.dart';
+import 'table/contact_cant_help_answers.dart';
 import 'table/mr_publish_epochs.dart';
 import 'table/user_trust_edges.dart';
 import 'table/vote_users.dart';
@@ -158,6 +161,8 @@ part 'tentura_db.g.dart';
     BeaconImages,
     BeaconImageStages,
     ForwardDecisionAttributions,
+    ForwardRemovalContacts,
+    ForwardRemovals,
     BeaconParticipants,
     BeaconRoomMessageAttachments,
     BeaconRoomMessageReactions,
@@ -173,6 +178,7 @@ part 'tentura_db.g.dart';
     ConstellationAnchorCursors,
     ConstellationAnchors,
     Complaints,
+    ContactCantHelpAnswers,
     FcmTokens,
     FieldContentDocuments,
     Images,
@@ -192,6 +198,11 @@ part 'tentura_db.g.dart';
     Pollings,
     PollingActs,
     PollingVariants,
+    QuietForwardManualQuiets,
+    QuietForwardOffers,
+    QuietForwardRefusals,
+    QuietForwardResets,
+    QuietForwardTimedQuiets,
     SearchIndexGenerations,
     SearchIndexJobs,
     SearchIndexVectors,

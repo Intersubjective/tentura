@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 
+import 'package:tentura/features/capability/ui/widget/capability_requirement_tags.dart';
+import 'package:tentura/features/beacon_view/ui/widget/beacon_view_app_bar_title.dart';
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/capability/capability_tag.dart';
@@ -94,7 +96,7 @@ void main() {
     );
     expect(_previewIdentity(tester), 'symbol');
 
-    await tapAndSettle(tester, find.byIcon(Icons.close_rounded).first);
+    await tapAndSettle(tester, _closeSheet());
 
     // Removing the selected primary promotes the canonical next capability
     // instead of leaving a dangling selection.
@@ -106,7 +108,7 @@ void main() {
       find.textContaining(_label(tester, 'transport')),
     );
     expect(_previewIdentity(tester), 'symbol');
-    await tapAndSettle(tester, find.byIcon(Icons.close_rounded).first);
+    await tapAndSettle(tester, _closeSheet());
 
     // Publish to the recipient and verify the author's My Desk.
     // Next: Recipients runs async prepare/flush before swapping the step;
@@ -146,15 +148,23 @@ void main() {
     await pumpUntilVisible(tester, findRequestTitle(title));
 
     await openRequestFromInbox(tester, requestTitle: title);
-    await pumpUntilVisible(tester, find.byType(BeaconIdentityTile));
-    expect(
-      _identityOf(tester, find.byType(BeaconIdentityTile).first),
-      'symbol',
+    // The page has no tile by the title: the symbol is the capability tag.
+    await pumpUntilVisible(
+      tester,
+      find.descendant(
+        of: find.byType(BeaconDetailHeader),
+        matching: find.byType(CapabilityRequirementTags),
+      ),
     );
   });
 }
 
 Finder _sourceControl() => find.byKey(const Key('BeaconCover.SourceControl'));
+
+Finder _closeSheet() => find.descendant(
+  of: find.byType(TenturaSheetHeader),
+  matching: find.byType(TenturaDismissButton),
+);
 
 Finder _symbolOption(String slug) =>
     find.byKey(Key('BeaconCover.Symbol.$slug'));

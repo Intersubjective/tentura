@@ -10,6 +10,7 @@ import 'package:web/web.dart' as web;
 import 'package:tentura/features/beacon_create/ui/screen/post_create_screen.dart';
 
 import 'post_draft_server_autosave_wire_test.dart' as harness;
+import '../../support/post_lifetime_row.dart';
 
 void main() {
   testWidgets(
@@ -48,13 +49,8 @@ void main() {
               .calls('BeaconFetchById')
               .map((call) => call.variables)
               .toList();
-          final picker = find.byType(SegmentedButton<int>);
-          await Scrollable.ensureVisible(
-            tester.element(picker),
-            alignment: 0.5,
-          );
-          await tester.pump();
-          final lifetime = tester.widget<SegmentedButton<int>>(picker).selected;
+          await revealPostLifetime(tester);
+          final lifetime = {shownPostLifetime(tester)};
           final toggle = find.byType(SwitchListTile);
           if (toggle.evaluate().isEmpty) {
             await tester.scrollUntilVisible(

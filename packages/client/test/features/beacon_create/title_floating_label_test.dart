@@ -74,7 +74,7 @@ void main() {
       matching: find.text(labelText!),
     );
     expect(label, findsOneWidget);
-    final list = tester.getRect(find.byType(ListView).first);
+    final list = tester.getRect(find.byType(Scrollable).first);
     expect(tester.getRect(label).top, greaterThanOrEqualTo(list.top));
   });
 }

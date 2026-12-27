@@ -127,7 +127,7 @@ void main() {
     } finally {
       _restoreCalendarClock();
     }
-    await tapAndSettle(tester, find.widgetWithText(FilledButton, 'OK'));
+    await tapAndSettle(tester, find.widgetWithText(FilledButton, 'Save'));
     expect(tester.widget<FilledButton>(save).onPressed, isNotNull);
     await tapAndSettle(tester, save);
     await pumpUntil(
