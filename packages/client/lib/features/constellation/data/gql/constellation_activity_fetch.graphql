@@ -1,0 +1,12 @@
+# Who was active where on the viewer's Field, by coarse time slot. `replay`
+# picks the replay window instead of the live one.
+query ConstellationActivityFetch($beaconIds: [String!]!, $replay: Boolean!) {
+  constellationActivity(beaconIds: $beaconIds, replay: $replay) {
+    asOf
+    events {
+      personId
+      beaconId
+      slot
+    }
+  }
+}

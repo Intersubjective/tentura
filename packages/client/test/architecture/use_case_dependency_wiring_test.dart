@@ -62,6 +62,60 @@ class ExampleCase {
     ]);
   });
 
+  group('Field activity read under Environment.test', () {
+    // The whole test container cannot start in a plain `flutter test` (see
+    // test/app/di/constellation_infrastructure_ports_di_test.dart), so this
+    // reads the generated registrations that it would run.
+    List<String> registrations(String type) {
+      final config = File(
+        'lib/app/di/di_current.config.dart',
+      ).readAsStringSync();
+      return config
+          .split(RegExp(r'\n    (?:await )?(?=gh[.<])'))
+          .where(
+            (block) => RegExp(
+              r'^gh\.\w+<_i\d+\.' + type + r'>\(',
+            ).hasMatch(block),
+          )
+          .toList();
+    }
+
+    bool inTestEnv(String block) =>
+        !block.contains('registerFor') ||
+        RegExp(r'registerFor: \{[^}]*\b_test\b').hasMatch(block);
+
+    test('the activity port resolves to its mock', () {
+      expect(
+        registrations('ConstellationActivityPort').where(inTestEnv),
+        [contains('ConstellationActivityRepositoryMock(')],
+      );
+    });
+
+    test('the activity case and both its ports are registered', () {
+      final cases = registrations('ConstellationActivityCase');
+      expect(cases.where(inTestEnv), hasLength(1));
+      expect(cases.single, contains('.ConstellationActivityPort>()'));
+      expect(cases.single, contains('.ElapsedClockPort>()'));
+      expect(
+        registrations('ElapsedClockPort').where(inTestEnv),
+        hasLength(1),
+      );
+    });
+
+    test('dev and prod get the real repository and elapsed clock', () {
+      for (final (port, adapter) in [
+        ('ConstellationActivityPort', 'ConstellationActivityRepository('),
+        ('ElapsedClockPort', 'ElapsedClockService('),
+      ]) {
+        expect(
+          registrations(port).where((block) => block.contains(adapter)),
+          hasLength(1),
+          reason: adapter,
+        );
+      }
+    });
+  });
+
   _testWiring('Use case wiring only supplies feature dependencies', {
     for (final entry in _casePaths.entries)
       if (entry.key != 'ForwardCase') entry.key: entry.value,

@@ -123,6 +123,7 @@ const tenturaDirectOperationNames = {
   'ClosureToggleSupport',
   'ConfirmOfferedRequestForward',
   'ConstellationAcknowledgeNew',
+  'ConstellationActivityFetch',
   'ConstellationAnchorsApply',
   'ConstellationAnchorsFetch',
   'ConstellationAnchorsReset',
