@@ -85,6 +85,8 @@ void main() {
         final room = tester.getRect(_room);
         final details = tester.getRect(_details);
         expect(room.left, moreOrLessEquals(left, epsilon: 0.5));
+        // As high as the Post's (post_view_route_test.dart).
+        expect(room.top, 68);
         expect(details.right, moreOrLessEquals(left + width, epsilon: 0.5));
         expect(details.width, moreOrLessEquals(440, epsilon: 0.5));
         expect(room.width, greaterThan(details.width));

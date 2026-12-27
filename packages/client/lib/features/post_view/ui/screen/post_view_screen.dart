@@ -146,9 +146,11 @@ class _PostViewScreenState extends State<PostViewScreen> {
               final split = tenturaSupportingPanesFit(
                 context.tt,
                 constraints.maxWidth,
+                cardPanes: true,
               );
               if (split) {
                 return TenturaSupportingPaneScope.independent(
+                  cardPanes: true,
                   // Without the details the chat keeps its own column.
                   splitContentMaxWidth: _detailsVisible
                       ? null
@@ -224,6 +226,9 @@ class _PostViewScreenState extends State<PostViewScreen> {
           ),
         ),
         leading: BackButton(onPressed: _leave),
+        // The empty slot of the Request's loading line: the panes of both
+        // pages start at the same height.
+        progress: split ? TenturaTopBar.loadingBar(context, false) : null,
         actions: [
           if (state.beacon.viewerCanForwardAt(now))
             IconButton(

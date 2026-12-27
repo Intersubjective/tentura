@@ -81,7 +81,7 @@ const _detailMinWidth = 440.0;
 
 /// Below this body width the Discussion is a tab. Wider than both pane
 /// minimums, so at the threshold the Discussion is still the wider pane.
-const _splitMinWidth = 920.0 + TenturaSpacing.row;
+const _splitMinWidth = TenturaSpacing.cardPanesMinWidth;
 
 /// The leading Discussion pane's width: all but the handle and the trailing
 /// detail pane's minimum, unless the user chose less. Only called for widths

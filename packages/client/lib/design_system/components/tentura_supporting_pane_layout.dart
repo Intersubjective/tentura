@@ -49,7 +49,8 @@ class TenturaSupportingPaneLayout extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
-        if (_independent && tenturaSupportingPanesFit(tt, width)) {
+        if (_independent &&
+            tenturaSupportingPanesFit(tt, width, cardPanes: cardPanes)) {
           return _independentPanes(tt);
         }
         final split = !_independent && tenturaSharedPanesFit(context, width);
@@ -150,11 +151,18 @@ class TenturaSupportingPaneLayout extends StatelessWidget {
 
 /// Whether [width] holds a primary pane of at least
 /// [TenturaSpacing.supportingPrimaryMinWidth] beside the supporting pane.
-bool tenturaSupportingPanesFit(TenturaTokens tt, double width) =>
+/// [cardPanes] stand closer together, so they fit a little earlier.
+bool tenturaSupportingPanesFit(
+  TenturaTokens tt,
+  double width, {
+  bool cardPanes = false,
+}) =>
     width >=
-    TenturaSpacing.supportingPrimaryMinWidth +
-        TenturaSpacing.supportingPaneWidth +
-        tt.sectionGap * 2;
+    (cardPanes
+        ? TenturaSpacing.cardPanesMinWidth
+        : TenturaSpacing.supportingPrimaryMinWidth +
+              TenturaSpacing.supportingPaneWidth +
+              tt.sectionGap * 2);
 
 /// Whether the default [TenturaSupportingPaneLayout] splits at [width], for a
 /// page whose supporting content moves between the primary slivers.
@@ -174,18 +182,23 @@ class TenturaSupportingPaneScope extends StatefulWidget {
     required this.builder,
     this.splitContentMaxWidth = TenturaSpacing.otherProfileContentMaxWidth,
     super.key,
-  }) : _independent = false;
+  }) : _independent = false,
+       cardPanes = false;
 
   /// Without [splitContentMaxWidth] the supporting pane is added to the
   /// ordinary content column.
   const TenturaSupportingPaneScope.independent({
     required this.builder,
     this.splitContentMaxWidth,
+    this.cardPanes = false,
     super.key,
   }) : _independent = true;
 
   final WidgetBuilder builder;
   final double? splitContentMaxWidth;
+
+  /// As in the [TenturaSupportingPaneLayout] below.
+  final bool cardPanes;
   final bool _independent;
 
   @override
@@ -239,7 +252,11 @@ class _TenturaSupportingPaneScopeState
       final theme = _wideTheme;
       final width = constraints.maxWidth;
       final split = widget._independent
-          ? tenturaSupportingPanesFit(context.tt, width)
+          ? tenturaSupportingPanesFit(
+              context.tt,
+              width,
+              cardPanes: widget.cardPanes,
+            )
           : tenturaSharedPanesFit(context, width);
       if (theme == null || !split) return widget.builder(context);
       return Theme(

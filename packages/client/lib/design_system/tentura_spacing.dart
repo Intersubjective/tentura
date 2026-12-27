@@ -102,6 +102,11 @@ abstract final class TenturaSpacing {
   /// stack into one column.
   static const double supportingPrimaryMinWidth = 560;
 
+  /// From this body width an opened Request and an opened Post both show the
+  /// chat and its details as two card panes, [row] apart; below it one column.
+  static const double cardPanesMinWidth =
+      supportingPrimaryMinWidth + supportingPaneWidth + row;
+
   /// Width of the fade over a horizontally scrolled row's edge where more
   /// content is hidden (e.g. the Field visibility chips, #659).
   static const double scrollEdgeFade = 32;
