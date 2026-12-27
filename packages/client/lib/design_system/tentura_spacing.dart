@@ -58,6 +58,11 @@ abstract final class TenturaSpacing {
     minHeight: kMinInteractiveDimension,
   );
 
+  /// Width of an anchored menu: room round short labels, and the Material 3
+  /// limit for long ones.
+  static const double menuMinWidth = 200;
+  static const double menuMaxWidth = 280;
+
   /// Readable measure for an empty-state explanation (≈ 45 characters).
   static const double emptyStateMaxWidth = 360;
 
