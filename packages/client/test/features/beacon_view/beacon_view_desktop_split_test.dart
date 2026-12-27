@@ -71,9 +71,9 @@ void main() {
   tearDown(unregisterBeaconViewHarnessGetIt);
 
   for (final (window, bodyWidth, roomWidth) in [
-    (1280, 1191, 476.4),
-    (1440, 1351, 540.4),
-    (1920, 1831, 732.4),
+    (1280, 1191, 678.9),
+    (1440, 1351, 770.1),
+    (1920, 1831, 1043.7),
   ]) {
     testWidgets('Discussion and detail fill the $window px desktop split', (
       tester,
@@ -94,7 +94,8 @@ void main() {
       );
       expect(handle.width, closeTo(12, 0.01));
       expect(detail.width, closeTo(bodyWidth - roomWidth - 12, 0.5));
-      expect(detail.width, greaterThanOrEqualTo(560));
+      expect(detail.width, greaterThanOrEqualTo(440));
+      expect(room.width, greaterThan(detail.width));
       expect(room.left, closeTo(body.left, 0.01));
       expect(room.right, closeTo(handle.left, 0.01));
       expect(detail.left, closeTo(handle.right, 0.01));
@@ -129,7 +130,7 @@ void main() {
     expect(detailAfter, closeTo(detailBefore - 100, 1));
     expect(
       [roomBefore, roomAfter],
-      [closeTo(540.4, 0.5), closeTo(640.4, 1)],
+      [closeTo(770.1, 0.5), closeTo(870.1, 1)],
       reason: 'Discussion widths before and after the +100 px drag',
     );
     expect(tester.takeException(), isNull);
@@ -211,7 +212,7 @@ void main() {
     expect(inside(_detailPane, overflow.hitTestable()), findsOneWidget);
   });
 
-  testWidgets('a 932 px body fits both panes at their minimum widths', (
+  testWidgets('a 932 px body fits the details beside a wider Discussion', (
     tester,
   ) async {
     await _openAtBodyWidth(tester, _minimumSplitWidth);
@@ -219,8 +220,8 @@ void main() {
     expect(inside(_room, find.byType(ThreadDetail)), findsOneWidget);
     expect(inside(_room, find.byType(BeaconSurfaceTabs)), findsNothing);
     expect(find.byKey(TestIds.key(TestIds.beaconTabRoom)), findsNothing);
-    expect(tester.getSize(_room).width, closeTo(360, 0.01));
-    expect(tester.getSize(_detailPane).width, closeTo(560, 0.01));
+    expect(tester.getSize(_room).width, closeTo(480, 0.01));
+    expect(tester.getSize(_detailPane).width, closeTo(440, 0.01));
   });
 
   for (final body in [920.0, _minimumSplitWidth - 1]) {
@@ -230,7 +231,13 @@ void main() {
       await _openAtBodyWidth(tester, body);
       expect(_handle, findsNothing);
       expect(find.byType(ThreadDetail), findsNothing);
-      expect(requestDetailHeader.hitTestable(), findsOneWidget);
+      expect(
+        inside(
+          requestDetailHeader,
+          find.text(beaconViewHarnessAuthorState().beacon.title),
+        ).hitTestable(),
+        findsOneWidget,
+      );
       final tabs = find.byType(BeaconSurfaceTabs);
       final discussion = find.byKey(TestIds.key(TestIds.beaconTabRoom));
       expect(inside(tabs, discussion.hitTestable()), findsOneWidget);
@@ -320,7 +327,7 @@ void main() {
         inside(_room, find.byType(BeaconInvolvedPeopleFacePile)),
         findsNothing,
       );
-      expect(tester.getSize(_room).width, closeTo(540.4, 0.5));
+      expect(tester.getSize(_room).width, closeTo(770.1, 0.5));
     },
   );
 

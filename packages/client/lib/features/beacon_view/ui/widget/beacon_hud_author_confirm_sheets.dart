@@ -69,23 +69,12 @@ Future<bool> _showAuthorConfirmSheet({
       final tt = ctx.tt;
       final bodyStyle = TenturaText.body(Theme.of(ctx).colorScheme.onSurface);
       return SafeArea(
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            tt.screenHPadding,
-            tt.rowGap,
-            tt.screenHPadding,
-            tt.sectionGap + MediaQuery.paddingOf(ctx).bottom,
-          ),
-          child: Column(
+        child: TenturaSheetBody.form(
+          header: TenturaSheetHeader(title: title),
+          footer: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(title, style: Theme.of(ctx).textTheme.titleMedium),
-              for (final paragraph in body) ...[
-                SizedBox(height: tt.rowGap),
-                Text(paragraph, style: bodyStyle),
-              ],
-              SizedBox(height: tt.sectionGap),
               TenturaSheetActions(
                 cancelLabel: l10n.buttonCancel,
                 onCancel: () => Navigator.of(ctx).pop(),
@@ -107,6 +96,14 @@ Future<bool> _showAuthorConfirmSheet({
                   textAlign: TextAlign.center,
                 ),
               ],
+            ],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: tt.rowGap,
+            children: [
+              for (final paragraph in body) Text(paragraph, style: bodyStyle),
             ],
           ),
         ),

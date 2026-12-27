@@ -178,7 +178,7 @@ class _StepRow extends StatelessWidget {
               if (muted)
                 TextSpan(
                   text: '  ${l10n.beaconHudNextLabel}',
-                  style: TenturaText.eyebrow(tt.textMuted),
+                  style: TenturaText.labelLarge(tt.textMuted),
                 ),
             ],
           ),

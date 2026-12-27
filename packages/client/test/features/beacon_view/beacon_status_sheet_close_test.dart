@@ -7,7 +7,6 @@ import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura/domain/entity/beacon_coordination_phase.dart';
 import 'package:tentura/domain/entity/beacon_display_status_dto.dart';
 import 'package:tentura/domain/entity/commitment_stake_state.dart';
-import 'package:tentura/features/beacon_view/ui/widget/beacon_operational_header_card.dart';
 import 'package:tentura/features/closure/domain/entity/beacon_close_result.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
@@ -102,11 +101,8 @@ void main() {
           final title = find.textContaining(
             RegExp(r'^Close request(?:…|\.\.\.)$'),
           );
-          final authorCardEntry = find.descendant(
-            of: find.byType(BeaconOperationalHeaderCard),
-            matching: title,
-          );
-          final authorEntries = authorCardEntry.evaluate().length;
+          // Closing lives in ⋮ and the status sheet, never in the body.
+          final bodyEntries = title.evaluate().length;
           final overflow = find.byKey(TestIds.key(TestIds.beaconOverflowMenu));
           expect(overflow, findsOneWidget);
           await tester.tap(overflow);
@@ -114,10 +110,10 @@ void main() {
           final overflowEntry = title.hitTestable();
           expect(
             {
-              'author card': authorEntries,
+              'body': bodyEntries,
               'overflow': overflowEntry.evaluate().length,
             },
-            {'author card': 1, 'overflow': 1},
+            {'body': 0, 'overflow': 1},
           );
           Future<(String?, Type)> startFinalCheck(
             Finder entry,
@@ -157,8 +153,10 @@ void main() {
             return identity;
           }
 
-          final overflowSheet = await startFinalCheck(overflowEntry, 0);
-          expect(await startFinalCheck(authorCardEntry, 1), overflowSheet);
+          final first = await startFinalCheck(overflowEntry, 0);
+          await tester.tap(overflow);
+          await tester.pumpAndSettle();
+          expect(await startFinalCheck(overflowEntry, 1), first);
         } finally {
           await tester.pumpWidget(const SizedBox.shrink());
           await tester.runAsync(() async {

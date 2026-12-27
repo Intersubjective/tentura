@@ -26,6 +26,7 @@ class CoverSymbolSheet extends StatelessWidget {
     required VoidCallback onManageCapabilities,
   }) => showTenturaAdaptiveSheet<void>(
     context: context,
+    useBottomSafeArea: true,
     builder: (_) => BlocProvider.value(
       value: cubit,
       child: CoverSymbolSheet(onManageCapabilities: onManageCapabilities),
@@ -36,7 +37,6 @@ class CoverSymbolSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
     final tt = context.tt;
-    final theme = Theme.of(context);
     final cubit = context.read<BeaconCreateCubit>();
 
     return UnfocusSheetBody(
@@ -46,71 +46,53 @@ class CoverSymbolSheet extends StatelessWidget {
             p.needs != c.needs || p.primaryNeedSlug != c.primaryNeedSlug,
         builder: (context, state) {
           final tags = _orderedTags(state.needs);
-          return SafeArea(
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(
-                tt.screenHPadding,
-                tt.sectionGap,
-                tt.screenHPadding,
-                tt.sectionGap,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    l10n.beaconCoverSymbolSheetTitle,
-                    style: theme.textTheme.titleMedium,
-                  ),
-                  SizedBox(height: tt.tightGap * 2),
-                  Text(
-                    tags.isEmpty
-                        ? l10n.beaconCoverSymbolSheetEmpty
-                        : l10n.beaconCoverSymbolSheetHint,
-                    style: TenturaText.bodySmall(tt.textMuted),
-                  ),
-                  SizedBox(height: tt.rowGap),
-                  if (tags.isEmpty)
-                    Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: TextButton.icon(
-                        key: const Key('BeaconCover.ManageCapabilities'),
-                        onPressed: () {
-                          Navigator.of(context).pop();
-                          onManageCapabilities();
-                        },
-                        icon: Icon(Icons.tune_rounded, size: tt.iconSize),
-                        label: Text(l10n.beaconCoverSymbolSheetManage),
-                      ),
-                    )
-                  else
-                    Flexible(
-                      child: ListView.builder(
-                        shrinkWrap: true,
-                        itemCount: tags.length,
-                        itemBuilder: (context, index) {
-                          final tag = tags[index];
-                          return ListTile(
-                            key: Key('BeaconCover.Symbol.${tag.slug}'),
-                            leading: TenturaCapabilityGlyph(
-                              tag: tag,
-                              size: tt.avatarSize,
-                            ),
-                            title: Text(tag.labelOf(l10n)),
-                            trailing: tag.slug == state.primaryNeedSlug
-                                ? Icon(Icons.check_rounded, size: tt.iconSize)
-                                : null,
-                            selected: tag.slug == state.primaryNeedSlug,
-                            onTap: () {
-                              cubit.setPrimaryNeedSlug(tag.slug);
-                              Navigator.of(context).pop();
-                            },
-                          );
-                        },
-                      ),
+          return TenturaSheetBody(
+            header: TenturaSheetHeader(
+              title: l10n.beaconCoverSymbolSheetTitle,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  tags.isEmpty
+                      ? l10n.beaconCoverSymbolSheetEmpty
+                      : l10n.beaconCoverSymbolSheetHint,
+                  style: TenturaText.bodySmall(tt.textMuted),
+                ),
+                SizedBox(height: tt.rowGap),
+                if (tags.isEmpty)
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: TextButton.icon(
+                      key: const Key('BeaconCover.ManageCapabilities'),
+                      onPressed: () {
+                        Navigator.of(context).pop();
+                        onManageCapabilities();
+                      },
+                      icon: Icon(Icons.tune_rounded, size: tt.iconSize),
+                      label: Text(l10n.beaconCoverSymbolSheetManage),
                     ),
-                ],
-              ),
+                  )
+                else
+                  for (final tag in tags)
+                    ListTile(
+                      key: Key('BeaconCover.Symbol.${tag.slug}'),
+                      leading: TenturaCapabilityGlyph(
+                        tag: tag,
+                        size: tt.avatarSize,
+                      ),
+                      title: Text(tag.labelOf(l10n)),
+                      trailing: tag.slug == state.primaryNeedSlug
+                          ? Icon(Icons.check_rounded, size: tt.iconSize)
+                          : null,
+                      selected: tag.slug == state.primaryNeedSlug,
+                      onTap: () {
+                        cubit.setPrimaryNeedSlug(tag.slug);
+                        Navigator.of(context).pop();
+                      },
+                    ),
+              ],
             ),
           );
         },

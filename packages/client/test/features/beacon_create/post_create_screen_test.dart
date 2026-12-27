@@ -421,7 +421,7 @@ void main() {
           size: const Size(375, 667),
         );
         final action = find.ancestor(
-          of: find.text(copy.beaconRoomAttachPasteImage),
+          of: find.text(copy.postCreatePasteShort),
           matching: find.byWidgetPredicate((widget) => widget is TextButton),
         );
         expect(action, findsOneWidget);
@@ -525,6 +525,8 @@ void main() {
       final semantics = tester.ensureSemantics();
       try {
         await _pumpPostCreate(tester);
+        await tester.ensureVisible(find.byType(Switch, skipOffstage: false));
+        await _settle(tester);
         final name = lookupL10n(const Locale('ru')).postCreateAllowForwarding;
         final node = expectSinglePostForwardControl(
           tester,

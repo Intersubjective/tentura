@@ -47,8 +47,7 @@ class _NoteSections extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (sections == null && state.busy)
-            const Center(child: TenturaCircularProgress()),
+          if (sections == null && state.busy) const _NoteLoading(),
           if (sections != null)
             for (final section in sections)
               _NoteEditor(
@@ -71,6 +70,54 @@ class _NoteSections extends StatelessWidget {
     );
   }
 }
+
+/// The room of an empty [_NoteEditor], so the page below does not move when the
+/// note arrives.
+class _NoteLoading extends StatelessWidget {
+  const _NoteLoading();
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    alignment: Alignment.center,
+    children: [
+      Visibility(
+        visible: false,
+        maintainSize: true,
+        maintainAnimation: true,
+        maintainState: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            InputDecorator(
+              decoration: _noteDecoration(L10n.of(context)!),
+              child: Text(
+                '\n',
+                style: Theme.of(context).textTheme.bodyLarge,
+              ),
+            ),
+            TenturaTextAction(
+              label: L10n.of(context)!.buttonSave,
+              onPressed: null,
+            ),
+          ],
+        ),
+      ),
+      const TenturaCircularProgress(),
+    ],
+  );
+}
+
+/// The look shared by the note field and [_NoteLoading].
+InputDecoration _noteDecoration(L10n l10n, {bool tooLong = false}) =>
+    InputDecoration(
+      isDense: true,
+      labelText: l10n.personNoteLabel,
+      hintText: l10n.personNoteAddHint,
+      floatingLabelBehavior: FloatingLabelBehavior.always,
+      errorText: tooLong ? l10n.personNoteTooLong : null,
+      errorMaxLines: 3,
+    );
 
 class _NoteEditor extends StatefulWidget {
   const _NoteEditor({
@@ -155,33 +202,35 @@ class _NoteEditorState extends State<_NoteEditor> {
           Text('— «$name»', style: Theme.of(context).textTheme.titleSmall),
           SizedBox(height: tt.tightGap),
         ],
+        TextField(
+          controller: _controller,
+          focusNode: _focus,
+          readOnly: widget.busy,
+          minLines: 2,
+          maxLines: 4,
+          maxLength: kPersonNoteMaxLength,
+          maxLengthEnforcement: MaxLengthEnforcement.none,
+          // The counter shares the Save row below.
+          buildCounter:
+              (
+                _, {
+                required currentLength,
+                required isFocused,
+                required maxLength,
+              }) => null,
+          decoration: _noteDecoration(l10n, tooLong: tooLong),
+          onChanged: (_) {
+            setState(() {});
+            _revealWithKeyboard();
+          },
+        ),
         Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
           children: [
             Expanded(
-              child: TextField(
-                controller: _controller,
-                focusNode: _focus,
-                readOnly: widget.busy,
-                minLines: 2,
-                maxLines: 4,
-                maxLength: kPersonNoteMaxLength,
-                maxLengthEnforcement: MaxLengthEnforcement.none,
-                decoration: InputDecoration(
-                  isDense: true,
-                  labelText: l10n.personNoteLabel,
-                  hintText: l10n.personNoteAddHint,
-                  floatingLabelBehavior: FloatingLabelBehavior.always,
-                  errorText: tooLong ? l10n.personNoteTooLong : null,
-                  errorMaxLines: 3,
-                ),
-                onChanged: (_) {
-                  setState(() {});
-                  _revealWithKeyboard();
-                },
+              child: TenturaMetaText(
+                '${draft.characters.length}/$kPersonNoteMaxLength',
               ),
             ),
-            SizedBox(width: tt.rowGap),
             TenturaTextAction(
               label: l10n.buttonSave,
               onPressed: widget.busy || tooLong || draft == widget.section.body

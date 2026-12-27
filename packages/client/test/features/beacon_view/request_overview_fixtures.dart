@@ -8,7 +8,6 @@ import 'package:tentura_root/domain/entity/beacon_hierarchy_capabilities.dart';
 import 'package:tentura_root/domain/entity/beacon_hierarchy_summary.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
-import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/image_entity.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_cubit.dart';
@@ -21,6 +20,7 @@ import 'package:tentura/features/beacon_view/ui/widget/help_offer_tile.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/widget/beacon_image_gallery.dart';
 
+import 'beacon_detail_header_finders.dart';
 import 'beacon_view_screen_harness.dart';
 
 const kOverviewHelper = Profile(
@@ -147,10 +147,8 @@ Finder overviewTitle(String title) => inOverviewBody(find.text(title));
 
 Finder get overviewHeader => inOverviewBody(find.byType(BeaconDetailHeader));
 
-Finder get overviewStatusPill => find.descendant(
-  of: overviewHeader,
-  matching: find.byType(TenturaStatusPill),
-);
+/// On a phone it stands in the toolbar right above Overview.
+Finder get overviewStatusPill => requestStatusPill;
 
 Finder get overviewReviewPanel => inOverviewBody(find.byType(HelpOfferTile));
 

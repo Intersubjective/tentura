@@ -67,7 +67,11 @@ class HomeOrientationPanel extends StatelessWidget {
         child: TenturaTechCard(
           key: TestIds.key(TestIds.orientationPanel),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            // Buttons fill a phone card; on a wide card they are as wide as their
+            // label and stand on the text edge.
+            crossAxisAlignment: context.windowClass == WindowClass.compact
+                ? CrossAxisAlignment.stretch
+                : CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
               if (inviter != null && inviterName != null)

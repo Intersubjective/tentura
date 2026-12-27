@@ -463,7 +463,7 @@ void main() {
           'You trust them',
           'Send a request',
           'Invite tree',
-          "Requests I'm involved in",
+          "Requests from this person",
         ]) {
           expect(findWords(kept), findsOneWidget, reason: kept);
         }
@@ -1051,6 +1051,13 @@ void main() {
 
     /// Scrolls [target] into view and checks that it is drawn whole.
     Future<void> expectWhole(WidgetTester tester, Finder target) async {
+      if (target.evaluate().isEmpty) {
+        await tester.scrollUntilVisible(
+          target,
+          100,
+          scrollable: find.byType(Scrollable).first,
+        );
+      }
       expect(target, findsWidgets);
       await tester.ensureVisible(target.first);
       await tester.pump();

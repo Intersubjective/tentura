@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
+import '../tentura_spacing.dart';
 import '../tentura_tokens.dart';
 import '../tentura_window_class.dart';
 import 'tentura_modal_bottom_sheet_route.dart';
@@ -12,7 +13,9 @@ import 'tentura_sheet_snack_bar_host.dart';
 
 /// Shows app-owned modal content as a bottom sheet on compact windows and as a
 /// centered constrained dialog on regular/expanded windows (or an end-edge
-/// pane when [wideEndSheet] is set). [surfaceKey] identifies the visible
+/// pane when [wideEndSheet] is set). The dialog is at most
+/// [TenturaSpacing.dialogMaxWidth] wide; pass [maxWidth] only for content that
+/// needs another width (a table, two panes, a graph). [surfaceKey] identifies the visible
 /// sheet bounds, not the modal barrier.
 ///
 /// Compact sheets use [TenturaModalBottomSheetRoute] so drag-to-dismiss goes
@@ -28,6 +31,11 @@ import 'tentura_sheet_snack_bar_host.dart';
 /// [isDismissible] is false. On close, keyboard focus returns to
 /// the control that opened the sheet; a text field that held focus is not
 /// refocused (#403).
+///
+/// A sheet opened from a home-tab root must pass `useRootNavigator: true`:
+/// the compact bottom bar sits outside the tab's navigator, so a sheet on that
+/// navigator opens under the bar and can hide its actions. The root navigator
+/// does not see providers below the app root, so pass the sheet its cubits.
 ///
 /// [focusDialogOnOpen] moves focus to the first control in the wide dialog
 /// when its content does not already own focus. Leave it off for sheets that
@@ -108,11 +116,11 @@ Future<T?> showTenturaAdaptiveSheet<T>({
         final size = MediaQuery.sizeOf(dialogContext);
         final resolvedMaxWidth =
             maxWidth ??
-            tt.contentMaxWidth ??
             (wideEndSheet
-                ? tt.applyWindowClass(windowClass).contentMaxWidth
-                : null) ??
-            size.width;
+                ? tt.contentMaxWidth ??
+                      tt.applyWindowClass(windowClass).contentMaxWidth ??
+                      size.width
+                : TenturaSpacing.dialogMaxWidth);
         final maxHeight = size.height * maxHeightFraction;
         final child = builder(dialogContext);
 

@@ -332,7 +332,9 @@ String _titleFor(ScreenLoadErrorKind kind, L10n l10n) => switch (kind) {
 };
 
 String _messageFor(ScreenLoadErrorKind kind, Object error, L10n l10n) {
+  // Its own sentence («Нет соединения с интернетом») only repeats the title.
   if (error is Localizable &&
+      error is! ConnectionUplinkException &&
       (error is! RemoteApiException || error.hasPlainCopy)) {
     return error.toL10n(l10n.localeName);
   }
@@ -347,7 +349,45 @@ String _messageFor(ScreenLoadErrorKind kind, Object error, L10n l10n) {
   };
 }
 
-class ScreenLoadErrorPanel extends StatelessWidget {
+/// One lost connection, one message: while a [ScreenLoadErrorPanel] that
+/// says it is on screen, the error SnackBar saying the same is not shown (it
+/// also covered the panel's retry button on a phone). The app-wide offline
+/// banner stays; it is the status, the panel is the recovery.
+abstract final class NetworkErrorPresence {
+  static final _panels = <_ScreenLoadErrorPanelState>{};
+
+  static ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? _bar;
+
+  /// Whether [error] is already explained by a panel the viewer can see.
+  static bool covers(Object error) =>
+      _isNetworkFailure(error) && _panels.any((panel) => panel._onScreen);
+
+  /// Remembers a shown bar for [error], so a panel that appears after it
+  /// (the usual order: effect first, rebuild next) takes it down.
+  static void track(
+    Object error,
+    ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? bar,
+  ) {
+    if (bar == null || !_isNetworkFailure(error)) return;
+    _bar = bar;
+    unawaited(
+      bar.closed.then((_) {
+        if (identical(_bar, bar)) _bar = null;
+      }),
+    );
+  }
+
+  static bool _isNetworkFailure(Object error) =>
+      _classifyFlat(_unwrapLoadError(error)) == ScreenLoadErrorKind.network;
+
+  static void _dismissBar() {
+    final bar = _bar;
+    _bar = null;
+    bar?.close();
+  }
+}
+
+class ScreenLoadErrorPanel extends StatefulWidget {
   const ScreenLoadErrorPanel({
     required this.details,
     required this.onRetry,
@@ -358,6 +398,37 @@ class ScreenLoadErrorPanel extends StatelessWidget {
   final ScreenLoadErrorDetails details;
   final VoidCallback onRetry;
   final VoidCallback? onSignInAgain;
+
+  @override
+  State<ScreenLoadErrorPanel> createState() => _ScreenLoadErrorPanelState();
+}
+
+class _ScreenLoadErrorPanelState extends State<ScreenLoadErrorPanel> {
+  ScreenLoadErrorDetails get details => widget.details;
+  VoidCallback get onRetry => widget.onRetry;
+  VoidCallback? get onSignInAgain => widget.onSignInAgain;
+
+  /// A lost-connection panel on the current route of the visible tab.
+  bool get _onScreen =>
+      mounted &&
+      details.kind == ScreenLoadErrorKind.network &&
+      (ModalRoute.of(context)?.isCurrent ?? true) &&
+      TickerMode.valuesOf(context).enabled;
+
+  @override
+  void initState() {
+    super.initState();
+    NetworkErrorPresence._panels.add(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_onScreen) NetworkErrorPresence._dismissBar();
+    });
+  }
+
+  @override
+  void dispose() {
+    NetworkErrorPresence._panels.remove(this);
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {

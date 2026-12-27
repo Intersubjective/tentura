@@ -99,6 +99,8 @@ void main() {
       final semantics = tester.getSemantics(row).getSemanticsData();
       expect(semantics.flagsCollection.isButton, isFalse);
       expect(semantics.hasAction(SemanticsAction.tap), isFalse);
+      await tester.ensureVisible(row);
+      await tester.pumpAndSettle();
       await tester.tap(row, warnIfMissed: false);
       await tester.pumpAndSettle();
       expect(find.byType(HowTenturaWorksContent), findsOneWidget);

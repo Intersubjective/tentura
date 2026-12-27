@@ -16,6 +16,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/beacon_participant.dart';
 import 'package:tentura/domain/entity/beacon_room_consts.dart';
@@ -138,11 +139,11 @@ Future<({OriginWire wire, Uri before, Uri after})> _tapOriginOnCopy(
   return (wire: wire, before: before, after: routerLocation(router));
 }
 
-/// The open fact actions sheet (the scroll view holding its title).
+/// The open fact actions sheet, with its pinned title.
 Finder _actionsSheet(L10n l10n) => find
     .ancestor(
       of: find.text(l10n.beaconRoomFactManageSheetTitle),
-      matching: find.byType(SingleChildScrollView),
+      matching: find.byType(TenturaSheetBody),
     )
     .first;
 

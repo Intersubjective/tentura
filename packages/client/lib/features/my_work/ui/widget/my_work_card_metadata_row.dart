@@ -23,6 +23,7 @@ class MyWorkCardMetadataRow extends StatelessWidget {
     this.preview,
     this.hidePeople = false,
     this.hideYou = false,
+    this.oneLineStep = false,
     super.key,
   });
 
@@ -40,6 +41,9 @@ class MyWorkCardMetadataRow extends StatelessWidget {
   /// as rows with their own CTAs right below.
   final bool hideYou;
 
+  /// Keeps the next step on one line; the Request has it in full.
+  final bool oneLineStep;
+
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
@@ -48,7 +52,7 @@ class MyWorkCardMetadataRow extends StatelessWidget {
         BeaconCompactMetadataStrip.inlineSchedule(beacon),
       if (BeaconCompactMetadataStrip.hasInlineLocation(beacon))
         BeaconCompactMetadataStrip.inlineLocation(beacon),
-      if (beacon.tags.firstOrNull case final tag?) TenturaMetaText(tag),
+      if (beacon.tags.firstOrNull case final tag?) TenturaMetaText('#$tag'),
     ];
     final now = myWorkDeskNowDisplay(
       L10n.of(context)!,
@@ -94,6 +98,7 @@ class MyWorkCardMetadataRow extends StatelessWidget {
             hideLastEventMetadata: true,
             hidePeople: hidePeople,
             hideYou: hideYou,
+            nowMaxLines: oneLineStep ? 1 : null,
           ),
         ),
         if (!inFlag) ?event,

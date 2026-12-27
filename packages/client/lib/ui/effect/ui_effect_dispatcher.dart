@@ -7,6 +7,7 @@ import 'package:tentura/features/auth/domain/exception.dart';
 import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
 import 'package:tentura/ui/navigation/app_navigator.dart';
 import 'package:tentura/ui/navigation/home_tab.dart';
+import 'package:tentura/ui/widget/screen_load_error_panel.dart';
 import 'package:tentura/ui/widget/undo_snack_bar.dart';
 
 import '../l10n/l10n.dart';
@@ -87,6 +88,7 @@ void dispatchUiEffect(
         });
       });
     case ShowError(:final error, :final onRetry):
+      if (NetworkErrorPresence.covers(error)) return;
       final l10n = L10n.of(context);
       final action = onRetry == null || l10n == null
           ? null
@@ -99,7 +101,7 @@ void dispatchUiEffect(
         case AuthSessionLostException():
           GetIt.I<AuthCubit>().noteAuthSessionLoss(error);
         case final Localizable e:
-          showSnackBar(
+          final bar = showSnackBar(
             context,
             isError: true,
             action: action,
@@ -111,11 +113,12 @@ void dispatchUiEffect(
                 : null,
             error: error is AuthSessionLostException ? null : error,
           );
+          NetworkErrorPresence.track(error, bar);
         default:
           // Unmapped errors are usually transport / GraphQL text
           // ("field 'x' not found in type 'query_root'"): say something a
           // person can act on, keep the raw text for "Copy details".
-          showSnackBar(
+          final bar = showSnackBar(
             context,
             isError: true,
             action: action,
@@ -123,6 +126,7 @@ void dispatchUiEffect(
             detail: error.toString(),
             error: error is AuthSessionLostException ? null : error,
           );
+          NetworkErrorPresence.track(error, bar);
       }
   }
 }

@@ -30,31 +30,19 @@ Future<void> showRoomReadersSheet(
     context: context,
     useRootNavigator: true,
     builder: (sheetContext) {
-      final theme = Theme.of(sheetContext);
       final l10n = L10n.of(sheetContext)!;
-      final tt = sheetContext.tt;
       final now = DateTime.now();
 
       return SafeArea(
-        child: SingleChildScrollView(
+        child: TenturaSheetBody(
+          padding: EdgeInsets.zero,
+          header: TenturaSheetHeader(
+            title: title ?? l10n.beaconRoomReadByTitle,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Padding(
-                padding: EdgeInsets.only(
-                  left: tt.screenHPadding,
-                  right: tt.screenHPadding,
-                  top: tt.rowGap,
-                  bottom: tt.rowGap,
-                ),
-                child: Text(
-                  title ?? l10n.beaconRoomReadByTitle,
-                  style: theme.textTheme.titleMedium,
-                  textAlign: TextAlign.center,
-                ),
-              ),
-              const Divider(height: 1),
               for (var i = 0; i < readers.length; i++) ...[
                 if (i > 0) const Divider(height: 1),
                 _ReaderRow(

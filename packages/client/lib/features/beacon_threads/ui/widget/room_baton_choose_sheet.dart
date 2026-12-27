@@ -53,50 +53,55 @@ class _ChooseSheet extends StatelessWidget {
     }
     final tiers = byTier.keys.toList()..sort();
 
-    return ListView(
-      shrinkWrap: true,
-      children: [
-        ListTile(
-          leading: const Icon(Icons.casino_outlined),
-          title: Text(l10n.batonPickForMe),
-          subtitle: Text(l10n.batonPickForMeHint),
-          onTap: () => onSelect(null),
-        ),
-        for (final tier in tiers) ...[
-          if (showTiers)
-            Padding(
-              padding: EdgeInsets.only(
-                left: tt.screenHPadding,
-                top: tt.rowGap,
-                right: tt.screenHPadding,
+    return TenturaSheetBody(
+      padding: EdgeInsets.zero,
+      header: TenturaSheetHeader(title: l10n.batonChooseNow),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ListTile(
+            leading: const Icon(Icons.casino_outlined),
+            title: Text(l10n.batonPickForMe),
+            subtitle: Text(l10n.batonPickForMeHint),
+            onTap: () => onSelect(null),
+          ),
+          for (final tier in tiers) ...[
+            if (showTiers)
+              Padding(
+                padding: EdgeInsets.only(
+                  left: tt.screenHPadding,
+                  top: tt.rowGap,
+                  right: tt.screenHPadding,
+                ),
+                child: Text(
+                  l10n.batonTierLabel(tier),
+                  style: TenturaText.bodySmall(tt.textMuted),
+                ),
               ),
-              child: Text(
-                l10n.batonTierLabel(tier),
-                style: TenturaText.bodySmall(tt.textMuted),
+            for (final r in byTier[tier]!)
+              ListTile(
+                leading: batonPersonAvatar(
+                  userId: r.candidate.userId,
+                  title: r.candidate.title,
+                  participants: participants,
+                ),
+                title: Text(
+                  r.partner == null
+                      ? r.candidate.title
+                      : l10n.batonPairNames(
+                          r.candidate.title,
+                          r.partner!.title,
+                        ),
+                ),
+                subtitle: r.partner == null
+                    ? null
+                    : Text(l10n.batonChoosePairHint),
+                onTap: () => onSelect(r.candidate.userId),
               ),
-            ),
-          for (final r in byTier[tier]!)
-            ListTile(
-              leading: batonPersonAvatar(
-                userId: r.candidate.userId,
-                title: r.candidate.title,
-                participants: participants,
-              ),
-              title: Text(
-                r.partner == null
-                    ? r.candidate.title
-                    : l10n.batonPairNames(
-                        r.candidate.title,
-                        r.partner!.title,
-                      ),
-              ),
-              subtitle: r.partner == null
-                  ? null
-                  : Text(l10n.batonChoosePairHint),
-              onTap: () => onSelect(r.candidate.userId),
-            ),
+          ],
         ],
-      ],
+      ),
     );
   }
 }

@@ -43,6 +43,7 @@ import '../gql/_g/post_update_draft.req.gql.dart';
 import '../gql/_g/post_draft_attachment_add.req.gql.dart';
 import '../gql/_g/post_draft_attachment_remove.req.gql.dart';
 import '../gql/_g/beacons_fetch_by_user_id.req.gql.dart';
+import '../gql/_g/beacons_forwardable_by_viewer.req.gql.dart';
 import '../gql/_g/beacons_involved_with_author.req.gql.dart';
 
 /// GraphQL `startAt`/`endAt` inputs must always carry an explicit UTC offset.
@@ -111,6 +112,23 @@ class BeaconRepository implements BeaconWritePort {
         .then((r) => r.dataOrThrow(label: _label).beacon)
         .then((v) => v.map((e) => (e as BeaconModel).toEntity()));
   }
+
+  /// Other people's Requests that [viewerId] may forward, by the server's
+  /// `viewer_can_forward`, most recently changed first.
+  Future<Iterable<Beacon>> fetchForwardableBeacons({
+    required String viewerId,
+    required int limit,
+  }) => _remoteApiService
+      .request(
+        GBeaconsForwardableByViewerReq(
+          (b) => b.vars
+            ..viewer_id = viewerId
+            ..limit = limit,
+        ),
+      )
+      .firstLinkResponse(label: _label)
+      .then((r) => r.dataOrThrow(label: _label).beacon)
+      .then((v) => v.map((e) => (e as BeaconModel).toEntity()));
 
   /// Beacons authored by [authorId] that were ever forwarded to [viewerId]
   /// (profile "beacons I'm involved in" entry point).

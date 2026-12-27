@@ -1,0 +1,22 @@
+# import '/data/gql/beacon_model.graphql'
+
+# Requests of other people that the viewer may forward. The server's own rule
+# (viewer_can_forward) picks them, so the client never guesses.
+query BeaconsForwardableByViewer(
+  $viewer_id: String!,
+  $limit: Int = 50
+) {
+  beacon(
+    where: {
+      _and: [
+        { user_id: { _neq: $viewer_id } },
+        { kind: { _eq: 0 } },
+        { viewer_can_forward: { _eq: true } }
+      ]
+    },
+    order_by: {updated_at: desc},
+    limit: $limit
+  ) {
+    ...BeaconModel
+  }
+}

@@ -29,6 +29,7 @@ List<BeaconHudMetadataEntry> buildMyWorkHudMetadataEntries(
   bool hideLastEventMetadata = false,
   bool hidePeople = false,
   bool hideYou = false,
+  int? nowMaxLines,
 }) {
   final l10n = L10n.of(context)!;
   final tt = context.tt;
@@ -80,11 +81,15 @@ List<BeaconHudMetadataEntry> buildMyWorkHudMetadataEntries(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             HudMultilineBody(
-              text: nowDisplay.primaryText,
+              text: nowDisplay.isPlaceholder
+                  ? nowDisplay.primaryText
+                  : l10n.myWorkNextStep(nowDisplay.primaryText),
               subline: nowDisplay.blockerText,
               mutedColor: tt.textMuted,
               isPlaceholder: nowDisplay.isPlaceholder,
-              primaryMaxLines: null,
+              primaryMaxLines: nowMaxLines,
+              // The hint would take the line that the limit saves.
+              showTruncationHint: false,
             ),
             ?nowAttribution,
           ],

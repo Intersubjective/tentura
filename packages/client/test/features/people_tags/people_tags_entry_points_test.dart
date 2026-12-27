@@ -4,8 +4,6 @@ import 'package:logging/logging.dart';
 
 import 'package:tentura/app/router/root_router.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
-import 'package:tentura/domain/attention/port/attention_reconcile_port.dart';
-import 'package:tentura/domain/port/trust_preference_repository_port.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
 import 'package:tentura/features/home/ui/bloc/post_join_navigation_cubit.dart';
@@ -22,39 +20,25 @@ import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/test_realtime_sync.dart';
 import '../../support/optional_gate_call.dart';
+import '../../support/settings_list_fakes.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 
-class _FakeAuthCubit extends Fake implements AuthCubit {
+class _SettingsRouteData extends Fake implements RouteData<dynamic> {
   @override
-  AuthState get state =>
-      AuthState(updatedAt: DateTime(2026), currentAccountId: 'U1');
-
-  @override
-  Stream<AuthState> get stream => const Stream.empty();
+  String get name => SettingsRoute.name;
 }
-
-class _FakeSettingsCubit extends Fake implements SettingsCubit {
-  @override
-  SettingsState get state =>
-      const SettingsState(visibleVersion: 'test', introEnabled: false);
-
-  @override
-  Stream<SettingsState> get stream => const Stream.empty();
-
-  @override
-  Future<String?> tryGetCurrentAccountSeed() async => null;
-}
-
-class _FakeTrustPreferences extends Fake
-    implements TrustPreferenceRepositoryPort {
-  @override
-  Future<bool> fetchNoisyWallEnabled() async => false;
-}
-
-class _FakeAttentionReconcile extends Fake implements AttentionReconcilePort {}
 
 class _RecordingRouter extends Fake implements StackRouter {
   final pushed = <PageRouteInfo>[];
+
+  @override
+  RouteData<dynamic> get current => _SettingsRouteData();
+
+  @override
+  List<RouteData<dynamic>> get stackData => [current];
+
+  @override
+  void popUntil(RoutePredicate predicate, {bool scoped = true}) {}
 
   @override
   PagelessRoutesObserver get pagelessRoutesObserver => PagelessRoutesObserver();
@@ -127,15 +111,11 @@ void main() {
     String path, {
     Size size = const Size(900, 1400),
   }) async {
-    final authCubit = _FakeAuthCubit();
-    final settingsCubit = _FakeSettingsCubit();
-    GetIt.I
-      ..registerSingleton<AuthCubit>(authCubit)
-      ..registerSingleton<SettingsCubit>(settingsCubit);
+    registerSettingsListFakes();
     final router = RootRouter(
       Logger('test'),
-      authCubit,
-      settingsCubit,
+      GetIt.I<AuthCubit>(),
+      GetIt.I<SettingsCubit>(),
       PostJoinNavigationCubit(),
     );
     addTearDown(router.dispose);
@@ -202,17 +182,7 @@ void main() {
       WidgetTester tester, {
       required bool gate,
     }) async {
-      final authCubit = _FakeAuthCubit();
-      final settingsCubit = _FakeSettingsCubit();
-      GetIt.I
-        ..registerSingleton<AuthCubit>(authCubit)
-        ..registerSingleton<SettingsCubit>(settingsCubit)
-        ..registerSingleton<TrustPreferenceRepositoryPort>(
-          _FakeTrustPreferences(),
-        )
-        ..registerSingleton<AttentionReconcilePort>(
-          _FakeAttentionReconcile(),
-        );
+      registerSettingsListFakes();
       final router = _RecordingRouter();
       await tester.binding.setSurfaceSize(const Size(900, 1400));
       addTearDown(() => tester.binding.setSurfaceSize(null));

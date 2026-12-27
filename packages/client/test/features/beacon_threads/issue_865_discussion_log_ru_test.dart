@@ -155,7 +155,7 @@ void main() {
 
     expect(
       find.textContaining(
-        'Вы допустили Bob GQ2 в обсуждение',
+        'Вы допустили в обсуждение: Bob GQ2',
         findRichText: true,
       ),
       findsOneWidget,

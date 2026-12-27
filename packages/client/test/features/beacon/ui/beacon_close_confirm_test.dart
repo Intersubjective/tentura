@@ -134,7 +134,7 @@ void main() {
         tester,
         find.byKey(TestIds.key(TestIds.beaconOverflowMenu)),
       );
-      await tapAndSettle(tester, find.text(l10n.closeBeacon));
+      await tapAndSettle(tester, find.text(l10n.requestCloseAction));
     }
 
     await open();

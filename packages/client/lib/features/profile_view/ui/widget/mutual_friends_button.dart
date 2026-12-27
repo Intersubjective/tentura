@@ -72,7 +72,10 @@ class _MutualFriendsButtonState extends State<MutualFriendsButton> {
   }
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<List<Profile>?>(
+  Widget build(BuildContext context) =>
+      widget._onDemand ? _loaded() : TenturaAnimatedHeight(child: _loaded());
+
+  Widget _loaded() => FutureBuilder<List<Profile>?>(
     future: _profiles,
     builder: (context, snapshot) {
       final l10n = L10n.of(context)!;
@@ -105,19 +108,25 @@ class _MutualFriendsButtonState extends State<MutualFriendsButton> {
       }
       if (loading) {
         return TenturaTechCard(
-          child: Row(
+          child: Column(
             children: [
-              Expanded(
-                child: Text(
-                  l10n.mutualFriendsTitle,
-                  style: TenturaText.titleSmall(tt.text),
-                ),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      l10n.mutualFriendsTitle,
+                      style: TenturaText.titleSmall(tt.text),
+                    ),
+                  ),
+                  SizedBox(width: tt.iconTextGap),
+                  SizedBox.square(
+                    dimension: tt.iconSize,
+                    child: const TenturaCircularProgress(),
+                  ),
+                ],
               ),
-              SizedBox(width: tt.iconTextGap),
-              SizedBox.square(
-                dimension: tt.iconSize,
-                child: const TenturaCircularProgress(),
-              ),
+              // The room for the avatars.
+              SizedBox(height: tt.rowGap + tt.avatarTinySize),
             ],
           ),
         );

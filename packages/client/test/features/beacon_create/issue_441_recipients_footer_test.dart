@@ -49,8 +49,8 @@ import '../../ui/effect/fake_ui_effect_port.dart';
 //
 // The fix this file pins: a hairline between the list's viewport and the send
 // button (the top border of the footer), the list never running under the footer, and the
-// disabled send button keeping a visible outline and its label «Send to 0»
-// (ru «Отправить (0)»). Since #720 Forward and new-Post keep their count
+// disabled send button keeping a visible outline and its label «Next · 0
+// recipients» (ru «Далее · 0 получателей»). Since #720 Forward and new-Post keep their count
 // label too, with a helper line beside the button
 // (issue_720_723_forward_send_button_test.dart).
 
@@ -350,25 +350,25 @@ void main() {
     },
   );
 
-  testWidgets('nothing picked: the send button keeps its label Send to 0', (
+  testWidgets('nothing picked: the send button keeps its label with 0 recipients', (
     tester,
   ) async {
     await pumpAuthorRecipients(tester);
 
     expect(
-      find.descendant(of: _sendButton, matching: find.text('Send to 0')),
+      find.descendant(of: _sendButton, matching: find.text('Next · 0 recipients')),
       findsOneWidget,
     );
     expect(find.text('Select recipients'), findsNothing);
   });
 
-  testWidgets('ru: nothing picked: the send button reads Otpravit (0)', (
+  testWidgets('ru: nothing picked: the send button reads Dalee with 0', (
     tester,
   ) async {
     await pumpAuthorRecipients(tester, locale: const Locale('ru'));
 
     expect(
-      find.descendant(of: _sendButton, matching: find.text('Отправить (0)')),
+      find.descendant(of: _sendButton, matching: find.text('Далее · 0 получателей')),
       findsOneWidget,
     );
     expect(find.text('Выберите получателей'), findsNothing);

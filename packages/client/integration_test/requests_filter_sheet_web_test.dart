@@ -89,6 +89,6 @@ Future<void> _openRussianRequests(WidgetTester tester, Size phone) async {
     label: 'registration completes through the local API',
   );
   await goToPath(tester, kPathMyWork);
-  await pumpUntilVisible(tester, networkOffer.hitTestable());
-  expectRequestsWithNetworkOffer(tester, phone);
+  await pumpUntilVisible(tester, networkOffer);
+  expectRequestsHome(tester, phone, offered: true);
 }

@@ -11,6 +11,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import '../beacon/copy_source_picker_test_support.dart' show waitForPicker;
 import '../../ui/effect/fake_ui_effect_port.dart';
 import 'copy_existing_action_test_support.dart';
+import '../../support/post_lifetime_row.dart';
 
 void main() {
   final en = lookupL10n(const Locale('en'));
@@ -53,7 +54,7 @@ void main() {
           expectEmptyEditor(tester, kind);
           expect(tester.state(editorFor(kind)), same(editor));
           expect(router.stack.map((page) => page.routeData.name), stack);
-          expectCopyActionOffered(tester);
+          await expectCopyActionOffered(tester);
           expect(wire.mutations, isEmpty);
         });
       },
@@ -111,7 +112,7 @@ void main() {
         expect(router.stack, hasLength(pageCount));
         expect(tester.state(editorFor(BeaconKind.request)), same(editor));
         expectEmptyEditor(tester, BeaconKind.request);
-        expectCopyActionOffered(tester);
+        await expectCopyActionOffered(tester);
         expect(wire.mutations, isEmpty);
       });
     },
@@ -132,11 +133,7 @@ void main() {
           final forwarding = find.byType(SwitchListTile);
           await revealEditorControl(tester, forwarding);
           expect(tester.widget<SwitchListTile>(forwarding).value, isFalse);
-          final lifetime = find.byType(SegmentedButton<int>);
-          await revealEditorControl(tester, lifetime);
-          expect(tester.widget<SegmentedButton<int>>(lifetime).selected, {
-            hours,
-          });
+          expect(shownPostLifetime(tester), hours);
           final next = tester.widget<FilledButton>(postNextButton);
           expect(
             find.descendant(

@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
@@ -114,12 +112,12 @@ void main() {
     final expanded = TenturaTokens.light.applyWindowClass(WindowClass.expanded);
 
     for (final (body, discussion) in [
-      (932.0, 360.0),
-      (1000.0, 400.0),
-      (1200.0, 480.0),
-      (1500.0, 600.0),
-      (1831.0, 732.4),
-      (2000.0, 800.0),
+      (932.0, 480.0),
+      (1000.0, 548.0),
+      (1200.0, 684.0),
+      (1500.0, 855.0),
+      (1831.0, 1043.67),
+      (2000.0, 1140.0),
     ]) {
       test('a $body px body opens Discussion at $discussion px', () {
         final width = beaconViewDiscussionSplitPaneWidth(
@@ -127,7 +125,7 @@ void main() {
           bodyWidth: body,
         );
         expect(width, closeTo(discussion, 0.001));
-        if (body == 932) expect(body - 12 - width, 560);
+        if (body == 932) expect(body - 12 - width, 440);
       });
     }
 
@@ -139,25 +137,25 @@ void main() {
         );
         expect(
           width,
-          greaterThanOrEqualTo(math.min(400, body - 572)),
-          reason: 'Discussion in a $body px body',
+          greaterThan(body - 12 - width),
+          reason: 'Discussion is the wider pane in a $body px body',
         );
         expect(
           body - 12 - width,
-          greaterThanOrEqualTo(560),
+          greaterThanOrEqualTo(440),
           reason: 'Detail in a $body px body',
         );
       }
     });
 
-    test('a preferred Discussion width leaves at least 560 px for detail', () {
+    test('a preferred Discussion width leaves at least 440 px for detail', () {
       double width(double preferred) => beaconViewDiscussionSplitPaneWidth(
         expanded,
         bodyWidth: 1200,
         preferredWidth: preferred,
       );
       expect(width(600), 600);
-      expect(width(1000), 628);
+      expect(width(1000), 748);
       expect(width(100), 360);
     });
   });

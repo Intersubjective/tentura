@@ -1056,14 +1056,7 @@ class RoomMessageTile extends StatelessWidget {
                           overflow: expanded
                               ? TextOverflow.visible
                               : TextOverflow.ellipsis,
-                          style:
-                              TenturaText.roomSystemLabel(
-                                scheme.onSurfaceVariant,
-                              ).copyWith(
-                                fontWeight:
-                                    theme.textTheme.labelSmall?.fontWeight,
-                                fontStyle: FontStyle.italic,
-                              ),
+                          style: TenturaText.bodySmall(tt.textMuted),
                         ),
                       ),
                     ),
@@ -1390,7 +1383,9 @@ class RoomMessageTile extends StatelessWidget {
         break;
       }
     }
-    final authorRoleLabel = authorParticipant?.roleLabel;
+    // No label when there is no role: a placeholder does not fit the avatar
+    // gutter and repeated under every author it reads as broken.
+    final authorRoleLabel = authorParticipant?.roleLabel?.trim() ?? '';
 
     final imageAttachments = message.attachments
         .where((a) => a.isImage && a.imageId.isNotEmpty)
@@ -1852,7 +1847,12 @@ class RoomMessageTile extends StatelessWidget {
       pickReactionCb = (emoji) => unawaited(toggleReaction(message.id, emoji));
     }
 
-    final bubbleBg = isMine ? scheme.primaryContainer : tt.card;
+    // One tonal step off whatever the chat is painted on.
+    final bubbleBg = isMine
+        ? scheme.primaryContainer
+        : TenturaChatOnCard.of(context)
+        ? tt.bg
+        : tt.card;
 
     final replyQuoteFields = message.isReply
         ? roomReplyQuoteFields(
@@ -1938,14 +1938,14 @@ class RoomMessageTile extends StatelessWidget {
         final compact =
             windowClassForWidth(MediaQuery.sizeOf(context).width) ==
             WindowClass.compact;
-        final readableCap = compact
-            ? available * kRoomMessageBubbleMaxWidthFraction
-            : math.min(available, TenturaSpacing.chatBubbleMaxWidth);
-        final outerCap = needsFullWidthCard || !shouldHug
-            ? available
-            : hasMediaOrPoll
-            ? math.min(available, tt.mediaMaxWidth)
-            : readableCap;
+        // One cap for every kind of bubble (text, photos, files, polls,
+        // facts, batons): a wide pane gives margins, not longer lines.
+        final outerCap = math.min<double>(
+          compact && shouldHug && !hasMediaOrPoll
+              ? available * kRoomMessageBubbleMaxWidthFraction
+              : available,
+          TenturaSpacing.chatBubbleMaxWidth,
+        );
         final contentCap = math.max<double>(0, outerCap - cardPaddingH);
 
         double? tightTextWidth;
@@ -2283,7 +2283,7 @@ class RoomMessageTile extends StatelessWidget {
                       ),
                       if (capabilities.commitmentSheet &&
                           authorParticipant != null &&
-                          authorRoleLabel != null) ...[
+                          authorRoleLabel.isNotEmpty) ...[
                         SizedBox(height: tt.tightGap),
                         _AuthorRoleLabel(
                           roleLabel: authorRoleLabel,
@@ -3122,15 +3122,14 @@ class _MessageBubbleInteractionState extends State<_MessageBubbleInteraction>
     ).chain(CurveTween(curve: Curves.easeOutCubic)),
   );
 
-  /// How far the hover toolbar dips into the bubble's top padding (or its
-  /// bottom padding, when flipped below), so the pointer crosses straight
+  /// How far the hover toolbar, when above, dips into the bubble's top padding
+  /// (or its bottom padding, when flipped below), so the pointer crosses straight
   /// from the bubble onto it. Must stay below the bubble's padding (12) so
   /// the toolbar never covers text (#478).
   static const _toolbarOverlap = 4.0;
 
-  /// The toolbar floats above the bubble's top edge in the overlay (below its
-  /// bottom edge when there is no room above): drawn inside the bubble it hid
-  /// the first line of the text / caption (#478).
+  /// The toolbar floats in the overlay, see [HoverToolbarLayout]: drawn inside
+  /// the bubble it hid the first line of the text / caption (#478).
   final _toolbarController = OverlayPortalController();
 
   Timer? _growTimer;
@@ -3484,10 +3483,12 @@ class _MessageBubbleInteractionState extends State<_MessageBubbleInteraction>
   }
 }
 
-/// Places the hover toolbar over the bubble's top edge, pinned to its near
-/// side, or flips it under the bubble when there is no room above inside
-/// [bounds] (the bubble is at the top of the chat) (#478). It never leaves
-/// [bounds] sideways either: on a narrow window a short bubble would
+/// Places the hover toolbar beside the bubble, in the free part of its row,
+/// where it covers nothing. A bubble as wide as the chat has it over its top
+/// edge, pinned to its near side; one whose top is scrolled away has it at its
+/// own visible top; one at the top of the chat has it below, when there is no
+/// room above inside [bounds] (#478). It never leaves [bounds] sideways
+/// either: on a narrow window a short bubble would
 /// otherwise push the strip past the edge.
 @visibleForTesting
 class HoverToolbarLayout extends SingleChildLayoutDelegate {
@@ -3521,6 +3522,19 @@ class HoverToolbarLayout extends SingleChildLayoutDelegate {
 
   @override
   Offset getPositionForChild(Size size, Size childSize) {
+    // Edge to edge: over the bubble it would take the hover from a pointer
+    // resting there and flicker.
+    final beside = alignLeft ? bubble.left - childSize.width : bubble.right;
+    if (beside >= bounds.left && beside + childSize.width <= bounds.right) {
+      final top = math.max(bubble.top, bounds.top);
+      return Offset(
+        beside,
+        top.clamp(
+          bounds.top,
+          math.max(bounds.top, bounds.bottom - childSize.height),
+        ),
+      );
+    }
     final pinned = alignLeft
         ? bubble.left + 4
         : bubble.right - 4 - childSize.width;
@@ -3538,10 +3552,13 @@ class HoverToolbarLayout extends SingleChildLayoutDelegate {
     final double y;
     if (above >= bounds.top) {
       y = above;
+    } else if (bubble.top < bounds.top &&
+        bubble.bottom >= bounds.top + childSize.height) {
+      y = bounds.top;
     } else if (belowStart + childSize.height <= bounds.bottom) {
       y = belowStart;
     } else {
-      // Neither side fits (a bubble taller than the view): keep it in view.
+      // Neither side fits: keep it in view.
       y = bounds.top;
     }
     return Offset(x, y);
@@ -3671,13 +3688,10 @@ class _AuthorRoleLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
     final scheme = Theme.of(context).colorScheme;
-    final display = roleLabel.trim().isEmpty
-        ? l10n.helpOfferRoleLabelPlaceholder
-        : roleLabel.trim();
     final name = author.shownNameOr(
       participant.displayLabel(l10n.unknownPerson),
     );
-    final semanticLabel = l10n.roomAuthorRoleLabelSemantic(name, display);
+    final semanticLabel = l10n.roomAuthorRoleLabelSemantic(name, roleLabel);
 
     return Tooltip(
       message: semanticLabel,
@@ -3702,7 +3716,7 @@ class _AuthorRoleLabel extends StatelessWidget {
               child: Align(
                 alignment: Alignment.topCenter,
                 child: Text(
-                  display,
+                  roleLabel,
                   textAlign: TextAlign.center,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,

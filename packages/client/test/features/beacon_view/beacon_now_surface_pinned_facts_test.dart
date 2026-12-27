@@ -199,7 +199,8 @@ void main() {
     expect(
       tester
           .widget<BeaconOperationalHeaderCard>(
-            find.byType(BeaconOperationalHeaderCard),
+            // Built but empty while the viewer has no action.
+            find.byType(BeaconOperationalHeaderCard, skipOffstage: false),
           )
           .state
           .pinnedFactsSeenAt,

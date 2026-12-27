@@ -43,9 +43,8 @@ void main() {
         theme: TenturaTheme.light(),
         home: Scaffold(
           body: Builder(
-            builder: (context) => buildLineageForwardSection(
+            builder: (context) => buildLineageForwardSectionActions(
               context,
-              count: 2,
               onClear: () => cleared++,
             ),
           ),

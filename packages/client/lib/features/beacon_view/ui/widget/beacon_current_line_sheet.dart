@@ -170,6 +170,14 @@ class _BeaconCurrentLineSheetBodyState
     }
   }
 
+  void _requestClose() => unawaited(
+    TenturaSheetDismissGuard.requestClose(
+      context,
+      isDirty: _isDirty,
+      useRootNavigator: true,
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final l10n = widget.l10n;
@@ -181,13 +189,7 @@ class _BeaconCurrentLineSheetBodyState
       child: TenturaSheetBody.form(
         header: TenturaSheetHeader(
           title: l10n.beaconHudEditCurrentLineTitle,
-          onClose: () => unawaited(
-            TenturaSheetDismissGuard.requestClose(
-              context,
-              isDirty: _isDirty,
-              useRootNavigator: true,
-            ),
-          ),
+          onClose: _requestClose,
         ),
         footer: Column(
           mainAxisSize: MainAxisSize.min,
@@ -204,15 +206,11 @@ class _BeaconCurrentLineSheetBodyState
               ),
               SizedBox(height: tt.rowGap),
             ],
-            FilledButton(
-              onPressed: !_canSubmit ? null : _save,
-              child: _submitting
-                  ? const SizedBox(
-                      height: 22,
-                      width: 22,
-                      child: TenturaCircularProgress(strokeWidth: 2),
-                    )
-                  : Text(MaterialLocalizations.of(context).saveButtonLabel),
+            TenturaSheetActions(
+              cancelLabel: l10n.buttonCancel,
+              onCancel: _submitting ? null : _requestClose,
+              primaryLabel: MaterialLocalizations.of(context).saveButtonLabel,
+              onPrimary: _canSubmit ? () => unawaited(_save()) : null,
             ),
           ],
         ),

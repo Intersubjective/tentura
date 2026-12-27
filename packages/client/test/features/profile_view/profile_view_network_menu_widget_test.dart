@@ -66,7 +66,7 @@ void main() {
       expect(
         find.descendant(
           of: tiles,
-          matching: find.text("Requests I'm involved in"),
+          matching: find.text("Requests from this person"),
         ),
         findsOneWidget,
       );

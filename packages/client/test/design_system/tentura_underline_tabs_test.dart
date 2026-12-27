@@ -1007,4 +1007,48 @@ void main() {
       expect(find.byIcon(Icons.bolt_outlined), findsOneWidget);
     });
   });
+
+  testWidgets('counts stand in line after their labels and never move the '
+      'tabs', (tester) async {
+    const tabs = ['Обзор', 'План', 'Обсуждение', 'Люди'];
+    Future<List<Rect>> pump(List<int?> badges) async {
+      await tester.pumpWidget(
+        _tabsHarness(
+          width: 500,
+          child: SizedBox(
+            width: 500,
+            child: TenturaUnderlineTabs(
+              tabs: tabs,
+              badges: badges,
+              selectedIndex: 2,
+              onChanged: (_) {},
+            ),
+          ),
+        ),
+      );
+      return [
+        for (final tab in tabs) tester.getRect(_tabCell(find.text(tab))),
+      ];
+    }
+
+    final before = await pump(const [null, null, null, null]);
+    final after = await pump(const [null, null, 4, 1]);
+    expect(after, before);
+    for (final (count, label, next) in const [
+      ('4', 'Обсуждение', 'Люди'),
+      ('1', 'Люди', null),
+    ]) {
+      final badge = tester.getRect(countBadgePill(countBadgeWithLabel(count)));
+      final text = tester.getRect(find.text(label));
+      expect(badge.left, greaterThan(text.right));
+      expect(badge.center.dy, closeTo(text.center.dy, 1));
+      if (next != null) {
+        expect(
+          badge.right,
+          lessThan(tester.getRect(find.text(next)).left - 4),
+        );
+      }
+    }
+    expect(tester.takeException(), isNull);
+  });
 }

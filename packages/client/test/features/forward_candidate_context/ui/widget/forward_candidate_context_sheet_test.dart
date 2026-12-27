@@ -231,7 +231,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final heading = find.text('Как вы их знаете');
+    final heading = find.text('Откуда вы знакомы');
     final relevance = find.text('Почему для этого запроса');
     expect(heading, findsOneWidget);
     expect(relevance, findsOneWidget);
@@ -440,7 +440,7 @@ void main() {
       locale: const Locale('ru'),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Как вы их знаете'), findsOneWidget);
+    expect(find.text('Откуда вы знакомы'), findsOneWidget);
     expect(find.text('Почему для этого запроса'), findsNothing);
   });
 
@@ -587,7 +587,7 @@ void main() {
       expect(find.text('Отменить пересылку'), findsOneWidget);
       expect(find.widgetWithText(FilledButton, 'Выбрать'), findsNothing);
       expect(
-        find.text('Как вы их знаете'),
+        find.text('Откуда вы знакомы'),
         findsNothing,
         reason: 'nothing is known about the connection: no empty block',
       );

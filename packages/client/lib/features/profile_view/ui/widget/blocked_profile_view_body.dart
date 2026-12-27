@@ -42,10 +42,15 @@ class BlockedProfileViewBody extends StatelessWidget {
           ),
           Padding(
             padding: EdgeInsets.only(top: tt.sectionGap),
-            child: FilledButton(
-              onPressed: () =>
-                  context.read<ProfileViewCubit>().unblockBlockedProfile(),
-              child: Text(l10n.unblockUserMenuItem),
+            child: TenturaActionGroup(
+              alignment: WrapAlignment.center,
+              children: [
+                FilledButton(
+                  onPressed: () =>
+                      context.read<ProfileViewCubit>().unblockBlockedProfile(),
+                  child: Text(l10n.unblockUserMenuItem),
+                ),
+              ],
             ),
           ),
         ],

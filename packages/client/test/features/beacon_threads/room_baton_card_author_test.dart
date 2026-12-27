@@ -760,7 +760,7 @@ void main() {
     );
 
     testWidgets(
-      'a full-width card message spans the whole row on desktop',
+      'a card message stops at the bubble cap on the own side on desktop',
       (tester) async {
         await tester.binding.setSurfaceSize(const Size(1440, 900));
         addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -780,13 +780,7 @@ void main() {
           ),
         );
         final tt = tester.element(find.byType(RoomMessageTile)).tt;
-        expect(
-          bubble.width,
-          closeTo(
-            tile.width - tt.bubbleFarGutter - tt.screenHPadding,
-            1,
-          ),
-        );
+        expect(bubble.width, closeTo(TenturaSpacing.chatBubbleMaxWidth, 1));
         expect(bubble.right, closeTo(tile.right - tt.screenHPadding, 1));
       },
       variant: const TargetPlatformVariant({TargetPlatform.macOS}),

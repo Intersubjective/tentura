@@ -248,7 +248,7 @@ void main() {
     expect(calls.cantMake, ['PS000000000002']);
 
     // Counter: 1 of 4 done; tap opens the Plan tab.
-    expect(find.text('plan 1/4'), findsOneWidget);
+    expect(find.text('Plan · 1/4'), findsOneWidget);
     await tester.tap(find.byKey(BeaconHudPlanKeys.counter));
     expect(calls.openPlan, 1);
     expect(find.byKey(BeaconHudPlanKeys.overdue), findsNothing);
@@ -300,7 +300,7 @@ void main() {
     final now = find.byKey(beaconHudPlanNowKey);
     expect(now, findsOneWidget);
     expect(
-      find.descendant(of: now, matching: find.textContaining('NOW')),
+      find.descendant(of: now, matching: find.text('Now')),
       findsOneWidget,
     );
     expect(
@@ -334,8 +334,10 @@ void main() {
     );
     expect(find.byKey(beaconHudPlanNowKey), findsNothing);
     expect(find.textContaining('Stuck in traffic'), findsOneWidget);
-    // With a plan the row is labelled NOW, not NEXT STEP.
-    expect(find.textContaining('NOW'), findsOneWidget);
+    // The line people write has one name everywhere, plan or not; Now is the
+    // step the plan itself runs.
+    expect(find.text('Next step'), findsOneWidget);
+    expect(find.text('Now'), findsNothing);
     expect(find.text('by plan · step 2/4'), findsNothing);
   });
 
@@ -383,7 +385,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      _inRow(BeaconHudPlanKeys.byPlan, find.textContaining('BY PLAN')),
+      _inRow(BeaconHudPlanKeys.byPlan, find.textContaining('By plan')),
       findsOneWidget,
     );
     await tester.tap(find.byKey(BeaconHudPlanKeys.ack));
@@ -462,7 +464,7 @@ void main() {
       _inRow(BeaconHudPlanKeys.next, find.textContaining('Build frame')),
       findsOneWidget,
     );
-    expect(find.text('plan 2/4'), findsOneWidget);
+    expect(find.text('Plan · 2/4'), findsOneWidget);
   });
 
   testWidgets('ru: nothing scheduled before the next step, no «свободны»', (

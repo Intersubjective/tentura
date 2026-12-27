@@ -56,23 +56,27 @@ class SharedPhantomContextPanel extends StatelessWidget {
             ),
             ?ties,
             SizedBox(height: tt.sectionGap),
-            OutlinedButton(
-              onPressed: () => context.read<ScreenCubit>().showComplaint(
-                person.id,
-              ),
-              child: Text(l10n.sharedPlaceholderReport),
-            ),
-            OutlinedButton(
-              onPressed: () async {
-                await hideSharedPhantomFromField(
-                  context,
-                  cubit: cubit,
-                  person: person,
-                  onChanged: onChanged,
-                  onClose: onClose,
-                );
-              },
-              child: Text(l10n.constellationHideFromField),
+            TenturaActionGroup(
+              children: [
+                OutlinedButton(
+                  onPressed: () => context.read<ScreenCubit>().showComplaint(
+                    person.id,
+                  ),
+                  child: Text(l10n.sharedPlaceholderReport),
+                ),
+                OutlinedButton(
+                  onPressed: () async {
+                    await hideSharedPhantomFromField(
+                      context,
+                      cubit: cubit,
+                      person: person,
+                      onChanged: onChanged,
+                      onClose: onClose,
+                    );
+                  },
+                  child: Text(l10n.constellationHideFromField),
+                ),
+              ],
             ),
           ],
         ),

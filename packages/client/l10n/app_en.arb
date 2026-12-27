@@ -608,7 +608,7 @@
   "@noBeaconsMessage": {
     "context": "BeaconScreen"
   },
-  "beaconsInvolvedInTitle": "Requests I'm involved in",
+  "beaconsInvolvedInTitle": "Requests from this person",
   "@beaconsInvolvedInTitle": {
     "context": "InvolvedBeaconScreen"
   },
@@ -849,10 +849,6 @@
   },
   "beaconCreateNextNeedsDescription": "Describe what you need to continue",
   "@beaconCreateNextNeedsDescription": {
-    "context": "BeaconCreateScreen"
-  },
-  "beaconCreateDraftAction": "Draft",
-  "@beaconCreateDraftAction": {
     "context": "BeaconCreateScreen"
   },
   "beaconCopyOfTitle": "Copy of {title}",
@@ -1532,6 +1528,14 @@
   "@constellationPreviewCoverageTitle": {
     "context": "ConstellationRequestPreviewSheet"
   },
+  "requestCardAuthorLine": "By {name}",
+  "@requestCardAuthorLine": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "constellationPreviewAuthorLine": "By {name}",
   "@constellationPreviewAuthorLine": {
     "placeholders": {
@@ -1548,6 +1552,10 @@
         "type": "String"
       }
     }
+  },
+  "beaconViewAuthorLineYou": "Author: you",
+  "@beaconViewAuthorLineYou": {
+    "description": "Author line where the viewer is the author; beaconViewAuthorLine is used for others."
   },
   "constellationLocationPinned": "Pinned location",
   "@constellationLocationPinned": {
@@ -2027,7 +2035,7 @@
   "@showBeacons": {
     "context": "Profile"
   },
-  "showBeaconsInvolvedIn": "Requests I'm involved in",
+  "showBeaconsInvolvedIn": "Requests from this person",
   "@showBeaconsInvolvedIn": {
     "context": "Profile"
   },
@@ -3005,15 +3013,6 @@
       }
     }
   },
-  "beaconForwardPersonNewRequest": "Create a new request for {name}",
-  "@beaconForwardPersonNewRequest": {
-    "context": "PersonForwardScreen button to create a new request",
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
   "beaconForwardPersonReasonNotOpen": "Not open",
   "@beaconForwardPersonReasonNotOpen": {
     "context": "PersonForwardScreen row disabled reason"
@@ -3060,6 +3059,15 @@
   "forwardToCount": "Forward ({count})",
   "@forwardToCount": {
     "context": "ForwardBeaconScreen",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "forwardNextToCount": "Next · {count, plural, one{{count} recipient} other{{count} recipients}}",
+  "@forwardNextToCount": {
+    "description": "First-step button of the recipient picker: it opens the send form, where the notes are, and sends nothing yet.",
     "placeholders": {
       "count": {
         "type": "int"
@@ -3371,6 +3379,16 @@
   "myWorkSortSectionLabel": "Sort",
   "myWorkShowSectionLabel": "Show",
   "myWorkScopeNone": "No extra filter",
+  "myWorkScopeNoneHint": "Drafts stay in their own tab",
+  "myWorkFilterAllHint": "Including drafts",
+  "myWorkNextStep": "Next: {text}",
+  "@myWorkNextStep": {
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  },
   "myWorkFilterArchived": "Archived",
   "@myWorkFilterArchived": {
     "context": "MyWorkScreen"
@@ -3634,7 +3652,7 @@
       }
     }
   },
-  "firstLoadStageMyWorkDesk": "Loading your desk…",
+  "firstLoadStageMyWorkDesk": "Loading your requests…",
   "@firstLoadStageMyWorkDesk": {
     "context": "TenturaFirstLoadGate"
   },
@@ -4635,8 +4653,8 @@
   },
   "beaconChildFooterUnavailable": "Request unavailable",
   "beaconItemsEmptyPlaceholder": "No coordination items yet",
-  "beaconHudNowLabel": "NOW",
-  "beaconHudYouLabel": "YOU",
+  "beaconHudNowLabel": "Now",
+  "beaconHudYouLabel": "You",
   "beaconHudPeopleRowSemantics": "People involved",
   "beaconHudLastEventRowSemantics": "Latest activity",
   "paneResizeHandleSemantics": "Resize panes",
@@ -5641,6 +5659,7 @@
   "beaconPeopleStatusAdmitted": "Admitted",
   "beaconPeopleStatusChecking": "Checking in",
   "beaconPeopleStatusHelpOffered": "Help offered",
+  "beaconPeopleStatusHelping": "Helping",
   "beaconPeopleStatusHelpOfferedUseful": "Help offered · marked useful",
   "beaconPeopleStatusHelpOfferedNeedCoordination": "Help offered · needs coordination",
   "beaconPeopleStatusRemovedFromChat": "Removed from the discussion",
@@ -5773,7 +5792,8 @@
   "profileReachViewerOnly": "This person can’t see you yet, so you can’t send them a Request",
   "profileReachSharedContext": "You can see each other while you’re both taking part in a shared Request",
   "profilePrivateTagsTitle": "Your private tags",
-  "profilePrivateTagsHint": "Only you see these",
+  "profileOnlyForYouTitle": "Only for you",
+  "@profileOnlyForYouTitle": {"description": "Another person's profile: card with the viewer's private tags and note"},
   "profileTagSuggestionHint": "Select tags to add",
   "profilePrivateTagsAdd": "+ Add tag",
   "capabilityEditorTitle": "Your tags for {name}",
@@ -5894,6 +5914,7 @@
   "@helpOfferRoleLabelPlaceholder": {
     "description": "Shown under chat avatar / on People card when role_label is empty"
   },
+  "helpOfferRoleLabelSetAction": "Set a role",
   "helpOfferRoleLabelEditAction": "Edit role",
   "helpOfferRoleLabelTooLong": "Role must be at most 32 characters on one line.",
   "roomAuthorRoleLabelSemantic": "Role for {name}: {role}",
@@ -7678,6 +7699,10 @@
       }
     }
   },
+  "postParticipantInvitedByYou": "invited by you",
+  "@postParticipantInvitedByYou": {
+    "description": "Post participant row note when the viewer invited them."
+  },
   "postParticipantVia": "via {name}",
   "@postParticipantVia": {
     "description": "Post participant row note when the Post reached them through someone.",
@@ -7686,6 +7711,10 @@
         "type": "String"
       }
     }
+  },
+  "postParticipantViaYou": "via you",
+  "@postParticipantViaYou": {
+    "description": "Post participant row note when the viewer forwarded the Post to them."
   },
   "postParticipantsInvite": "Invite",
   "@postParticipantsInvite": {
@@ -7731,6 +7760,10 @@
   "postCreateLifetimeHint": "Then the post moves to the archive. It can't be extended, but it can be shortened.",
   "@postCreateLifetimeHint": {
     "description": "Hint under the lifetime picker on the new-Post screen."
+  },
+  "postCreatePasteShort": "Paste",
+  "@postCreatePasteShort": {
+    "description": "Short label of «Paste image» in the attachment row of the new-Post form on a phone; the full label is its tooltip."
   },
   "postCreateTextHint": "What's your post about?",
   "@postCreateTextHint": {
@@ -8791,11 +8824,11 @@
   "@postBudInviteExplanation": {
     "description": "Explanation above the invite list of the bud form."
   },
-  "postBudInvitePrivacyHint": "People you don’t tick won’t know about this Request. The Post stays as it is: open.",
+  "postBudInvitePrivacyHint": "Only the people you pick will get an invitation. The Post stays as it is: open.",
   "@postBudInvitePrivacyHint": {
     "description": "Privacy hint in the bud invite step, above the recipient list."
   },
-  "postBudInvitePrivacyHintClosingPost": "People you don’t tick won’t know about this Request. The Post will close once the Request is created.",
+  "postBudInvitePrivacyHintClosingPost": "Only the people you pick will get an invitation. The Post will close once the Request is created.",
   "@postBudInvitePrivacyHintClosingPost": {
     "description": "Privacy and source Post consequence in the bud invite step when the close-Post checkbox is checked."
   },
@@ -9481,25 +9514,7 @@
   "@planHistoryEmpty": {
     "description": "Plan history is empty."
   },
-  "planOpAdded": "+ {step}",
-  "@planOpAdded": {
-    "description": "History change: step added.",
-    "placeholders": {
-      "step": {
-        "type": "String"
-      }
-    }
-  },
-  "planOpRemoved": "– {step}",
-  "@planOpRemoved": {
-    "description": "History change: step removed.",
-    "placeholders": {
-      "step": {
-        "type": "String"
-      }
-    }
-  },
-  "planOpRetitled": "~ {from} → {to}",
+  "planOpRetitled": "{from} → {to}",
   "@planOpRetitled": {
     "description": "History change: step renamed.",
     "placeholders": {
@@ -9640,11 +9655,11 @@
   "@planDeletedUser": {
     "description": "Name of a person the plan mentions who is gone."
   },
-  "beaconHudNextLabel": "NEXT",
+  "beaconHudNextLabel": "Next",
   "@beaconHudNextLabel": {
     "description": "HUD row label: the viewer's next plan step (like the next Tetris piece)."
   },
-  "beaconHudByPlanLabel": "BY PLAN",
+  "beaconHudByPlanLabel": "By plan",
   "@beaconHudByPlanLabel": {
     "description": "HUD row label: the viewer's plan step while a system situation holds the YOU row."
   },
@@ -9727,7 +9742,7 @@
       }
     }
   },
-  "beaconHudPlanCounter": "plan {done}/{total}",
+  "beaconHudPlanCounter": "Plan · {done}/{total}",
   "@beaconHudPlanCounter": {
     "description": "HUD counter: done/total plan steps; opens the Plan tab.",
     "placeholders": {
@@ -10375,6 +10390,19 @@
   "@forwardSectionNewMutualSelectAll": {
     "description": "Select every eligible person in the «New» forward picker section (#894)."
   },
+  "forwardSelectSection": "Select all: {section}",
+  "@forwardSelectSection": {
+    "description": "Spoken name of the checkbox that selects everyone in one section of the forward picker.",
+    "placeholders": {
+      "section": {
+        "type": "String"
+      }
+    }
+  },
+  "forwardSectionOfferedHelp": "Already offered help",
+  "@forwardSectionOfferedHelp": {
+    "description": "Forward picker section, last in the list: people who offered help on this Request, so there is nothing to forward to them."
+  },
   "forwardSectionThroughConnections": "Through your connections",
   "@forwardSectionThroughConnections": {
     "description": "Forward picker section: people reachable via a connection or shared request (#440)."
@@ -10450,9 +10478,13 @@
     "context": "ForwardBeaconScreen",
     "description": "Recipient row: known only through a Request both take part in."
   },
-  "forwardPickerCandidateDetailsTooltip": "Details",
+  "forwardPickerCandidateDetailsTooltip": "Open profile",
   "@forwardPickerCandidateDetailsTooltip": {
     "description": "Tooltip on the ⓘ control that opens forward candidate details (#440 mn5y.5)."
+  },
+  "forwardAvatarHint": "Tap a photo to open the profile",
+  "@forwardAvatarHint": {
+    "description": "One-time hint above the people in the forward picker on a phone."
   },
   "beaconPublishWithoutSendingDiscoverableHint": "People who can see you may find it in the Field. Nobody gets it directly until you send it.",
   "@beaconPublishWithoutSendingDiscoverableHint": {
@@ -12254,10 +12286,6 @@
       }
     }
   },
-  "peopleTagsFilterReset": "Reset",
-  "@peopleTagsFilterReset": {
-    "context": "PeopleTagFilterMenu"
-  },
   "peopleTagsFilterDone": "Done",
   "@peopleTagsFilterDone": {
     "context": "PeopleTagFilterMenu"
@@ -12305,6 +12333,11 @@
   "@peopleTagsAddPeople": {
     "description": "Button on a tag screen: pick people from the Field to put into the tag"
   },
+  "peopleTagsAddPeopleTitle": "Add people",
+  "peopleTagEmptyTitle": "No people with this tag yet",
+  "peopleTagEmptyBody": "Add people to find them by this tag. Only you see your tags.",
+  "peopleTagNotFoundTitle": "Tag not found",
+  "peopleTagNotFoundBody": "It may have been deleted.",
   "peopleTagsSearchPeople": "Search people",
   "@peopleTagsSearchPeople": {
     "description": "Search field label of the Add people sheet"

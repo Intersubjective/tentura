@@ -9,6 +9,7 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon_schedule.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/beacon_create/ui/bloc/beacon_create_cubit.dart';
+import 'package:tentura/features/beacon_create/ui/widget/image_tab.dart';
 import 'package:tentura/features/beacon_create/ui/widget/info_tab.dart';
 import 'package:tentura/features/geo/data/repository/geo_repository.dart';
 import 'package:tentura/features/geo/data/service/google_geocoding_service.dart';
@@ -49,7 +50,7 @@ final _sheetRows = <_SheetRow>[
   _SheetRow(
     name: 'cover',
     rowKey: const Key('BeaconCreate.CoverRow'),
-    openOverlays: () => find.byType(DraggableScrollableSheet),
+    openOverlays: () => find.byType(ImageTab),
   ),
   _SheetRow(
     name: 'timing',

@@ -13,13 +13,11 @@ void main() {
   const expectedByLanguage = {
     'en': {
       'profilePrivateTagsTitle': 'Your private tags',
-      'profilePrivateTagsHint': 'Only you see these',
       'profileTagSuggestionHint': 'Select tags to add',
     },
     'ru': {
-      'profilePrivateTagsTitle': 'Ваши личные метки',
-      'profilePrivateTagsHint': 'Видите только вы',
-      'profileTagSuggestionHint': 'Выберите метки, чтобы добавить',
+      'profilePrivateTagsTitle': 'Ваши личные теги',
+      'profileTagSuggestionHint': 'Выберите теги, чтобы добавить',
     },
   };
   for (final MapEntry(key: language, value: expected)
@@ -42,7 +40,6 @@ void main() {
           'profilePrivateTagsTitle': () => l10n.profilePrivateTagsTitle,
           // The generated member may not exist yet.
           // ignore: avoid_dynamic_calls
-          'profilePrivateTagsHint': () => l10n.profilePrivateTagsHint,
           // The generated member may not exist yet.
           // ignore: avoid_dynamic_calls
           'profileTagSuggestionHint': () => l10n.profileTagSuggestionHint,

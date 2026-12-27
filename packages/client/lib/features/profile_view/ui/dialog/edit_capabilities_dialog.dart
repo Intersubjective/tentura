@@ -120,52 +120,57 @@ class _EditCapabilitiesDialogState extends State<EditCapabilitiesDialog> {
         maxChildSize: 0.95,
         builder: (_, scrollController) {
           final tt = context.tt;
-          return ListView(
-            controller: scrollController,
-            padding: EdgeInsets.fromLTRB(
-              tt.screenHPadding,
-              tt.sectionGap,
-              tt.screenHPadding,
-              tt.sectionGap * 2,
+          return TenturaSheetBody.sliver(
+            header: TenturaSheetHeader(
+              title: l10n.capabilityEditorTitle(widget.subjectName),
+              closeEnabled: !_saving,
+              trailing: _saving
+                  ? SizedBox.square(
+                      dimension: tt.iconSize,
+                      child: const TenturaCircularProgress(strokeWidth: 2),
+                    )
+                  : null,
             ),
-            children: [
-              Text(
-                l10n.capabilityEditorTitle(widget.subjectName),
-                style: theme.textTheme.titleMedium,
+            footer: Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: tt.screenHPadding,
+                vertical: tt.rowGap,
               ),
-              SizedBox(height: tt.tightGap),
-              Text(
-                widget.disclosure,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
+              child: TenturaSheetActions(
+                cancelLabel: l10n.buttonCancel,
+                onCancel: _saving
+                    ? null
+                    : () => Navigator.of(context).maybePop(),
+                primaryLabel: l10n.buttonSave,
+                onPrimary: _saving ? null : _save,
+              ),
+            ),
+            scrollViewBuilder: (sliver) => CustomScrollView(
+              controller: scrollController,
+              slivers: [sliver],
+            ),
+            sliver: SliverList.list(
+              children: [
+                Text(
+                  widget.disclosure,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
                 ),
-              ),
-              SizedBox(height: tt.rowGap),
-              Align(
-                alignment: Alignment.centerRight,
-                child: FilledButton(
-                  onPressed: _saving ? null : _save,
-                  child: _saving
-                      ? SizedBox.square(
-                          dimension: tt.iconSize,
-                          child: const TenturaCircularProgress(strokeWidth: 2),
-                        )
-                      : Text(l10n.buttonSave),
+                SizedBox(height: tt.rowGap),
+                TenturaSearchField(
+                  hintText: l10n.capabilitySearchLabel,
+                  onChanged: (q) => setState(() => _query = q),
                 ),
-              ),
-              SizedBox(height: tt.sectionGap),
-              TenturaSearchField(
-                hintText: l10n.capabilitySearchLabel,
-                onChanged: (q) => setState(() => _query = q),
-              ),
-              SizedBox(height: tt.rowGap),
-              CapabilityChipSet(
-                selectedSlugs: _selected,
-                automaticSlugs: widget.automaticSlugs,
-                query: _query,
-                onChanged: (s) => setState(() => _selected = s),
-              ),
-            ],
+                SizedBox(height: tt.rowGap),
+                CapabilityChipSet(
+                  selectedSlugs: _selected,
+                  automaticSlugs: widget.automaticSlugs,
+                  query: _query,
+                  onChanged: (s) => setState(() => _selected = s),
+                ),
+              ],
+            ),
           );
         },
       ),

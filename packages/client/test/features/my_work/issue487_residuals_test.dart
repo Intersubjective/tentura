@@ -108,7 +108,10 @@ void main() {
           descendantOf(active, find.text('Deadline passed')),
           findsOneWidget,
         );
-        expect(descendantOf(active, find.text(step)), findsOneWidget);
+        expect(
+          descendantOf(active, find.text(L10nEn().myWorkNextStep(step))),
+          findsOneWidget,
+        );
         // Record the difference in one frame, before replacing the active card.
         final activeOffset =
             tester.getCenter(descendantOf(active, flag)).dx -
@@ -122,7 +125,7 @@ void main() {
         for (final hidden in [
           flag,
           timer,
-          find.text(step),
+          find.textContaining(step),
           find.text('—'),
           find.text('Deadline passed'),
         ]) {

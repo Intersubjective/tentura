@@ -6,13 +6,12 @@ import 'package:get_it/get_it.dart';
 import 'package:tentura/app/router/root_router.dart';
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
-import 'package:tentura/features/home/ui/widget/home_rail_frame.dart';
 import 'package:tentura/features/people_tags/domain/entity/people_tags_entities.dart';
 import 'package:tentura/features/people_tags/domain/use_case/people_tag_suggestion_case.dart';
 import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
+import 'package:tentura/features/settings/ui/screen/settings_screen.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
-import 'package:tentura/ui/widget/auto_leading_with_fallback.dart';
 import 'package:tentura/ui/widget/screen_load_error_panel.dart';
 import 'package:tentura/ui/widget/show_anchored_popup_menu.dart';
 import 'package:tentura/ui/widget/undo_snack_bar.dart';
@@ -123,121 +122,152 @@ class _PeopleTagsScreenState extends State<PeopleTagsScreen> {
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
     final tt = context.tt;
-    final page = Scaffold(
-      appBar: TenturaTopBar.of(
-        context,
-        leading: const AutoLeadingWithFallback(fallbackPath: kPathNetwork),
-        title: Text(l10n.peopleTagsScreenTitle),
-      ),
-      body: SafeArea(
-        child: TenturaContentColumn(
-          child: StreamBuilder<void>(
-            stream: _peopleTags.changes,
-            builder: (context, _) {
-              if (!_peopleTags.hasLoaded) {
-                final error = _loadError;
-                return error == null
-                    ? const Center(child: TenturaCircularProgress())
-                    : ScreenLoadErrorPanel(
-                        details: describeScreenLoadError(
-                          error: error,
-                          l10n: l10n,
-                        ),
-                        onRetry: _retry,
-                      );
-              }
-              final tags = _peopleTags.tags;
-              final auto = _peopleTags.autoTags;
-              return ListView(
-                padding: EdgeInsets.all(tt.screenHPadding),
-                children: [
-                  TenturaSectionHeader(label: l10n.peopleTagsYourTags),
-                  if (tags.isEmpty)
-                    TenturaEmptyState(
-                      icon: Icons.sell_outlined,
-                      title: l10n.peopleTagsEmpty,
-                      actionLabel: l10n.peopleTagsNewTag,
-                      onAction: _addTag,
-                      inline: true,
-                    ),
-                  for (var i = 0; i < tags.length; i++)
-                    _TagRow(
-                      tag: tags[i],
-                      canMoveUp: i > 0,
-                      canMoveDown: i < tags.length - 1,
-                      onMove: (ord) => unawaited(
-                        _run(
-                          () => _peopleTags.moveTag(id: tags[i].id, ord: ord),
-                        ),
-                      ),
-                      onDelete: () => unawaited(_delete(tags[i])),
-                      position: i + 1,
-                    ),
-                  if (auto.isNotEmpty) ...[
-                    SizedBox(height: tt.sectionGap),
-                    TenturaSectionHeader(label: l10n.peopleTagsAutomatic),
-                    for (final a in auto)
-                      ListTile(
-                        onTap: () => unawaited(
-                          context.router.push(
-                            PeopleAutoTagRoute(kind: a.kind),
+    return SettingsDetailFrame(
+      detail: SettingsDetail.peopleTags,
+      fallbackPath: kPathNetwork,
+      builder: (context, leading) => Scaffold(
+        appBar: TenturaTopBar.of(
+          context,
+          leading: leading,
+          title: Text(l10n.peopleTagsScreenTitle),
+        ),
+        body: SafeArea(
+          child: TenturaContentColumn(
+            child: StreamBuilder<void>(
+              stream: _peopleTags.changes,
+              builder: (context, _) {
+                if (!_peopleTags.hasLoaded) {
+                  final error = _loadError;
+                  return error == null
+                      ? const Center(child: TenturaCircularProgress())
+                      : ScreenLoadErrorPanel(
+                          details: describeScreenLoadError(
+                            error: error,
+                            l10n: l10n,
                           ),
-                        ),
-                        title: Text(personAutoTagName(l10n, a.kind)),
-                        subtitle: ExcludeSemantics(
-                          child: Text(l10n.peopleTagsShowInFilters),
-                        ),
-                        leading: Text('${a.count}'),
-                        trailing: Semantics(
-                          container: true,
-                          label:
-                              '${personAutoTagName(l10n, a.kind)}, '
-                              '${l10n.peopleTagsShowInFilters}',
-                          child: Switch(
-                            key: Key('people-tags-auto-switch-${a.kind}'),
-                            value: a.showInFilters,
-                            onChanged: (v) => unawaited(
-                              _run(
-                                () => _peopleTags.setAutoTagShownInFilters(
-                                  kind: a.kind,
-                                  show: v,
+                          onRetry: _retry,
+                        );
+                }
+                final tags = _peopleTags.tags;
+                final auto = _peopleTags.autoTags;
+                return ListView(
+                  padding: EdgeInsets.all(tt.screenHPadding),
+                  children: [
+                    TenturaSectionHeader(label: l10n.peopleTagsYourTags),
+                    if (tags.isEmpty)
+                      TenturaEmptyState(
+                        icon: Icons.sell_outlined,
+                        title: l10n.peopleTagsEmpty,
+                        actionLabel: l10n.peopleTagsNewTag,
+                        onAction: _addTag,
+                        inline: true,
+                      ),
+                    if (tags.isNotEmpty)
+                      TenturaMenuGroup(
+                        children: [
+                          for (var i = 0; i < tags.length; i++)
+                            _TagRow(
+                              tag: tags[i],
+                              canMoveUp: i > 0,
+                              canMoveDown: i < tags.length - 1,
+                              onMove: (ord) => unawaited(
+                                _run(
+                                  () => _peopleTags.moveTag(
+                                    id: tags[i].id,
+                                    ord: ord,
+                                  ),
                                 ),
                               ),
+                              onDelete: () => unawaited(_delete(tags[i])),
+                              position: i + 1,
                             ),
+                        ],
+                      ),
+                    if (auto.isNotEmpty) ...[
+                      TenturaMenuGroup(
+                        title: l10n.peopleTagsAutomatic,
+                        leadingIcons: false,
+                        children: [
+                          for (final a in auto)
+                            ListTile(
+                              onTap: () => unawaited(
+                                context.router.push(
+                                  PeopleAutoTagRoute(kind: a.kind),
+                                ),
+                              ),
+                              title: Text(personAutoTagName(l10n, a.kind)),
+                              subtitle: ExcludeSemantics(
+                                child: Text(l10n.peopleTagsShowInFilters),
+                              ),
+                              // The count sits on the same side as in the own tags.
+                              trailing: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                spacing: tt.iconTextGap,
+                                children: [
+                                  Text('${a.count}'),
+                                  Semantics(
+                                    container: true,
+                                    label:
+                                        '${personAutoTagName(l10n, a.kind)}, '
+                                        '${l10n.peopleTagsShowInFilters}',
+                                    child: Switch(
+                                      key: Key(
+                                        'people-tags-auto-switch-${a.kind}',
+                                      ),
+                                      value: a.showInFilters,
+                                      onChanged: (v) => unawaited(
+                                        _run(
+                                          () => _peopleTags
+                                              .setAutoTagShownInFilters(
+                                                kind: a.kind,
+                                                show: v,
+                                              ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                    SizedBox(height: tt.sectionGap),
+                    TenturaMenuGroup(
+                      children: [
+                        MergeSemantics(
+                          child: ListTile(
+                            title: Text(l10n.peopleTagsSuggestEnable),
+                            // Until the server state is known, a spinner instead of
+                            // a switch that would show a wrong OFF (#699).
+                            trailing: _peopleTags.suggestionsLoaded
+                                ? Switch(
+                                    key: const Key(
+                                      'people-tags-suggestions-switch',
+                                    ),
+                                    value: _peopleTags.suggestionsEnabled,
+                                    onChanged: (v) =>
+                                        unawaited(_setSuggestions(on: v)),
+                                  )
+                                : const SizedBox.square(
+                                    key: Key('people-tags-suggestions-loading'),
+                                    dimension: 18,
+                                    child: TenturaCircularProgress(
+                                      strokeWidth: 2,
+                                    ),
+                                  ),
                           ),
                         ),
-                      ),
-                  ],
-                  SizedBox(height: tt.sectionGap),
-                  MergeSemantics(
-                    child: ListTile(
-                      title: Text(l10n.peopleTagsSuggestEnable),
-                      // Until the server state is known, a spinner instead of
-                      // a switch that would show a wrong OFF (#699).
-                      trailing: _peopleTags.suggestionsLoaded
-                          ? Switch(
-                              key: const Key(
-                                'people-tags-suggestions-switch',
-                              ),
-                              value: _peopleTags.suggestionsEnabled,
-                              onChanged: (v) =>
-                                  unawaited(_setSuggestions(on: v)),
-                            )
-                          : const SizedBox.square(
-                              key: Key('people-tags-suggestions-loading'),
-                              dimension: 18,
-                              child: TenturaCircularProgress(strokeWidth: 2),
-                            ),
+                      ],
                     ),
-                  ),
-                ],
-              );
-            },
+                  ],
+                );
+              },
+            ),
           ),
         ),
       ),
     );
-    return HomeRailFrame(selectedTab: HomeTab.me, child: page);
   }
 }
 
@@ -289,18 +319,29 @@ class _TagRow extends StatelessWidget {
                       PopupMenuItem<void>(
                         key: Key('people-tags-move-up-${tag.id}'),
                         onTap: () => onMove(position - 1),
-                        child: Text(l10n.peopleTagsMoveUp),
+                        child: TenturaMenuItemLabel(
+                          icon: Icons.arrow_upward,
+                          label: l10n.peopleTagsMoveUp,
+                        ),
                       ),
                     if (canMoveDown)
                       PopupMenuItem<void>(
                         key: Key('people-tags-move-down-${tag.id}'),
                         onTap: () => onMove(position + 1),
-                        child: Text(l10n.peopleTagsMoveDown),
+                        child: TenturaMenuItemLabel(
+                          icon: Icons.arrow_downward,
+                          label: l10n.peopleTagsMoveDown,
+                        ),
                       ),
+                    if (canMoveUp || canMoveDown) const PopupMenuDivider(),
                     PopupMenuItem<void>(
                       key: Key('people-tags-delete-${tag.id}'),
                       onTap: onDelete,
-                      child: Text(l10n.peopleTagsDelete),
+                      child: TenturaMenuItemLabel(
+                        icon: Icons.delete_outline,
+                        label: l10n.peopleTagsDelete,
+                        destructive: true,
+                      ),
                     ),
                   ],
                 ),

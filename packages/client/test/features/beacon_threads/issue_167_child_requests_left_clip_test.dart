@@ -188,7 +188,10 @@ void main() {
 
       expect(titleFinder, findsOneWidget);
       expect(find.byType(BeaconChildRequestsSection), findsOneWidget);
-      expect(find.byType(BeaconOperationalHeaderCard), findsOneWidget);
+      expect(
+        find.byType(BeaconOperationalHeaderCard, skipOffstage: false),
+        findsOneWidget,
+      );
 
       final tt = tester.element(find.byType(BeaconChildRequestsSection)).tt;
       final minInset = tt.screenHPadding;

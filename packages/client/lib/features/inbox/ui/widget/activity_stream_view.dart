@@ -879,12 +879,15 @@ class _ActivityStreamScrollBody extends StatelessWidget {
                 : const SizedBox.shrink(),
           ),
       ],
-      if (streamState.hasRefreshError)
-        SliverToBoxAdapter(
-          child: UpdatesRefreshErrorRow(
-            onRetry: () => unawaited(streamCubit.refresh()),
-          ),
+      SliverToBoxAdapter(
+        child: TenturaAnimatedHeight(
+          child: streamState.hasRefreshError
+              ? UpdatesRefreshErrorRow(
+                  onRetry: () => unawaited(streamCubit.refresh()),
+                )
+              : const SizedBox.shrink(),
         ),
+      ),
       // U16c-1 / §4 — the empty stream, in one of three voices. It is **not**
       // rendered while the surface is still loading or has failed to refresh:
       // §4's _Avoid_ line forbids celebrating a clear surface while loading or

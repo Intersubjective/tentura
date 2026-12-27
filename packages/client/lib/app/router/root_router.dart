@@ -1,12 +1,15 @@
 import 'dart:async';
 
 import 'package:auto_route/auto_route.dart';
-import 'package:flutter/widgets.dart'
+import 'package:flutter/material.dart'
     show
         BuildContext,
+        DialogRoute,
+        Route,
         RouteInformation,
         RouteInformationReportingType,
-        UniqueKey;
+        UniqueKey,
+        Widget;
 import 'package:injectable/injectable.dart';
 import 'package:logging/logging.dart';
 
@@ -133,6 +136,18 @@ class RootRouter extends RootStackRouter implements AppNavigator {
   @override
   RouteType get defaultRouteType => const RouteType.adaptive();
 
+  /// The page draws the dialog itself, down to the edges of a phone.
+  static Route<T> _dialogRoute<T>(
+    BuildContext context,
+    Widget child,
+    AutoRoutePage<T> page,
+  ) => DialogRoute<T>(
+    context: context,
+    settings: page,
+    useSafeArea: false,
+    builder: (_) => child,
+  );
+
   @override
   List<AutoRoute> get routes => [
     // Home
@@ -232,6 +247,17 @@ class RootRouter extends RootStackRouter implements AppNavigator {
     AutoRoute(
       page: NotificationSettingsRoute.page,
       path: kPathNotificationSettings,
+      guards: [
+        AutoRouteGuard.redirect(
+          (_) => _introPending ? const IntroRoute() : null,
+        ),
+        AutoRouteGuard.redirect((_) => _redirectIfUnauthenticated()),
+      ],
+    ),
+
+    AutoRoute(
+      page: AssistantOnboardingRoute.page,
+      path: kPathAssistantOnboarding,
       guards: [
         AutoRouteGuard.redirect(
           (_) => _introPending ? const IntroRoute() : null,
@@ -568,11 +594,12 @@ class RootRouter extends RootStackRouter implements AppNavigator {
     ),
 
     // Forward existing request to a person (profile entry point)
-    AutoRoute(
-      keepHistory: false,
-      maintainState: false,
+    // over the page it was opened from.
+    CustomRoute<void>(
+      usesPathAsKey: true,
       page: PersonForwardRoute.page,
       path: '$kPathForwardPerson/:id',
+      customRouteBuilder: _dialogRoute,
     ),
 
     // All Requests authored by this person.
@@ -676,6 +703,7 @@ class RootRouter extends RootStackRouter implements AppNavigator {
         return DeepLink([
           browseStack.home,
           markBrowseStackDetailColdStart(browseStack.detail),
+          ?browseStack.dialog,
         ]);
       }
       // Browser back/forward within the detail on top (e.g. a Request's
@@ -684,6 +712,14 @@ class RootRouter extends RootStackRouter implements AppNavigator {
       // two URLs instead of leaving. Back to a detail lower on the stack
       // (Questions → its Request, #689) returns to that page, closing what
       // is above it, rather than pushing a second copy on top.
+      final dialog = browseStack.dialog;
+      if (dialog != null) {
+        final isOpen = _isOnStack(dialog);
+        return DeepLink([
+          if (!isOpen && !_isOnStack(browseStack.detail)) browseStack.detail,
+          dialog,
+        ], navigate: isOpen);
+      }
       return DeepLink(
         [browseStack.detail],
         navigate: _isOnStack(browseStack.detail),
@@ -816,7 +852,7 @@ class RootRouter extends RootStackRouter implements AppNavigator {
         preferHomeTab: preferHomeTab,
       );
       final home = preferredHome ?? browseStack.home;
-      await replaceAll([home, browseStack.detail]);
+      await replaceAll([home, browseStack.detail, ?browseStack.dialog]);
       return;
     }
     final branchTab =

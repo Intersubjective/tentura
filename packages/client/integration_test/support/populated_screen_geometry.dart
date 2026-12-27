@@ -99,28 +99,19 @@ Future<List<String>> populatedScreenGeometry(
     expect(bounds.shortestSide, greaterThanOrEqualTo(48));
     expect(bounds.left, closeTo(0, .5));
     if (w < 600) expect(bounds.width, closeTo(w, .5));
-    // A wide desk may leave the second cell empty. The outer gutters
-    // surround the whole list, not the first card in its two-column row.
     final scroll = parent(card, CustomScrollView);
-    final context = tester.element(card);
     gutters(
       'Requests',
       w,
       scroll,
       parent(card, Scaffold),
-      cap: context.windowClass == WindowClass.expanded
-          ? TenturaSpacing.requestsContentMaxWidth
-          : context.tt.contentMaxWidth,
+      cap: TenturaSpacing.requestsColumnMaxWidth,
     );
     final list = tester.getRect(scroll);
     final body = tester.getRect(card);
-    final gap = context.tt.cardGap;
     if ((body.left - list.left).abs() > .5 ||
-        ((body.width - list.width).abs() > .5 &&
-            (2 * body.width + gap - list.width).abs() > .5)) {
-      issues.add(
-        'Requests $w: $body not aligned to $list with $gap dp grid gap',
-      );
+        (body.width - list.width).abs() > .5) {
+      issues.add('Requests $w: $body not aligned to $list');
     }
   });
   // A single pane shows the full header only on Overview, and leaving the

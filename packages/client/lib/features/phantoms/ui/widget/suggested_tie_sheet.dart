@@ -27,6 +27,7 @@ Future<SuggestedTieTarget?> showSuggestedTieSheet(
   required Future<String> Function(String toId, PhantomTieKind kind) create,
 }) => showTenturaAdaptiveSheet<SuggestedTieTarget>(
   context: context,
+  useRootNavigator: true,
   builder: (_) => _SuggestedTieSheet(
     existing: existing,
     fromName: fromName,
@@ -90,6 +91,7 @@ class _SuggestedTieSheetState extends State<_SuggestedTieSheet> {
     SuggestedTieTarget target, {
     required VoidCallback? onTap,
   }) => ListTile(
+    contentPadding: EdgeInsets.zero,
     title: Text(target.name),
     subtitle: switch (widget.existing[target.id]) {
       final labels? when _target == null => TenturaStatusText(
@@ -116,99 +118,101 @@ class _SuggestedTieSheetState extends State<_SuggestedTieSheet> {
     return TenturaSheetDismissGuard(
       isDirty: false,
       canDismiss: !_saving,
-      child: Padding(
-        padding: tt.cardPadding,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              l10n.suggestedTieSheetTitle,
-              style: theme.textTheme.titleLarge,
-            ),
-            Text(widget.fromName, style: theme.textTheme.titleMedium),
-            SizedBox(height: tt.sectionGap),
-            if (target == null) ...[
-              Text(
-                l10n.suggestedTieChoosePerson,
-                style: theme.textTheme.titleSmall,
-              ),
-              if (widget.targets.isEmpty)
-                TenturaStatusText(l10n.suggestedTieNoTargets, maxLines: null)
-              else
-                Flexible(
-                  child: ListView.builder(
-                    shrinkWrap: true,
-                    itemCount: widget.targets.length,
-                    itemBuilder: (_, index) {
-                      final candidate = widget.targets[index];
-                      return _targetTile(
-                        l10n,
-                        candidate,
-                        onTap: () => _chooseTarget(candidate),
-                      );
-                    },
-                  ),
-                ),
-            ] else
-              Flexible(
-                child: SingleChildScrollView(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _targetTile(
-                        l10n,
-                        target,
-                        onTap: _saving ? null : () => _chooseTarget(null),
-                      ),
-                      RadioGroup<PhantomTieKind>(
-                        groupValue: _kind,
-                        onChanged: (kind) {
-                          if (_saving || kind == null) return;
-                          setState(() {
-                            _kind = kind;
-                            _failure = null;
-                          });
-                        },
-                        child: Column(
-                          children: [
-                            for (final kind in PhantomTieKind.values)
-                              RadioListTile<PhantomTieKind>(
-                                value: kind,
-                                enabled: !_saving,
-                                title: Text(
-                                  suggestedTieLabel(
-                                    l10n,
-                                    kind,
-                                    widget.fromName,
-                                    target.name,
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                      if (_failure != null)
-                        TenturaStatusText(
-                          _failure is PhantomTieDuplicateException
-                              ? l10n.suggestedTieDuplicate
-                              : l10n.suggestedTieCreateError,
-                          tone: TenturaTone.danger,
-                          maxLines: null,
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            SizedBox(height: tt.sectionGap),
-            TenturaSheetActions(
-              cancelLabel: l10n.buttonCancel,
-              onCancel: _saving ? null : () => Navigator.of(context).pop(),
-              primaryLabel: l10n.buttonSave,
-              onPrimary: target == null || _saving ? null : () => _save(target),
-            ),
-          ],
+      child: TenturaSheetBody.sliver(
+        header: TenturaSheetHeader(
+          title: l10n.suggestedTieSheetTitle,
+          subtitle: widget.fromName,
+          closeEnabled: !_saving,
         ),
+        footer: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: tt.screenHPadding,
+            vertical: tt.rowGap,
+          ),
+          child: TenturaSheetActions(
+            cancelLabel: l10n.buttonCancel,
+            onCancel: _saving ? null : () => Navigator.of(context).pop(),
+            primaryLabel: l10n.buttonSave,
+            onPrimary: target == null || _saving ? null : () => _save(target),
+          ),
+        ),
+        scrollViewBuilder: (sliver) =>
+            CustomScrollView(shrinkWrap: true, slivers: [sliver]),
+        sliver: target == null
+            ? SliverMainAxisGroup(
+                slivers: [
+                  SliverToBoxAdapter(
+                    child: Text(
+                      l10n.suggestedTieChoosePerson,
+                      style: theme.textTheme.titleSmall,
+                    ),
+                  ),
+                  if (widget.targets.isEmpty)
+                    SliverToBoxAdapter(
+                      child: TenturaStatusText(
+                        l10n.suggestedTieNoTargets,
+                        maxLines: null,
+                      ),
+                    )
+                  else
+                    SliverList.builder(
+                      itemCount: widget.targets.length,
+                      itemBuilder: (_, index) {
+                        final candidate = widget.targets[index];
+                        return _targetTile(
+                          l10n,
+                          candidate,
+                          onTap: () => _chooseTarget(candidate),
+                        );
+                      },
+                    ),
+                ],
+              )
+            : SliverList.list(
+                children: [
+                  _targetTile(
+                    l10n,
+                    target,
+                    onTap: _saving ? null : () => _chooseTarget(null),
+                  ),
+                  RadioGroup<PhantomTieKind>(
+                    groupValue: _kind,
+                    onChanged: (kind) {
+                      if (_saving || kind == null) return;
+                      setState(() {
+                        _kind = kind;
+                        _failure = null;
+                      });
+                    },
+                    child: Column(
+                      children: [
+                        for (final kind in PhantomTieKind.values)
+                          RadioListTile<PhantomTieKind>(
+                            contentPadding: EdgeInsets.zero,
+                            value: kind,
+                            enabled: !_saving,
+                            title: Text(
+                              suggestedTieLabel(
+                                l10n,
+                                kind,
+                                widget.fromName,
+                                target.name,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  if (_failure != null)
+                    TenturaStatusText(
+                      _failure is PhantomTieDuplicateException
+                          ? l10n.suggestedTieDuplicate
+                          : l10n.suggestedTieCreateError,
+                      tone: TenturaTone.danger,
+                      maxLines: null,
+                    ),
+                ],
+              ),
       ),
     );
   }

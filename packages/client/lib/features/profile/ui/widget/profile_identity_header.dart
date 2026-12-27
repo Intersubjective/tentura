@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
@@ -13,6 +15,8 @@ import 'profile_member_since_line.dart';
 
 /// The shared profile hero, evolved from ProfileViewBody's avatar section.
 /// Unlike TenturaPageTitle, it pairs a profile avatar with identity metadata.
+/// A name never breaks inside a word: it steps down to the section title size,
+/// then moves below the avatar.
 class ProfileIdentityHeader extends StatelessWidget {
   const ProfileIdentityHeader({
     required this.profile,
@@ -33,8 +37,23 @@ class ProfileIdentityHeader extends StatelessWidget {
   final Widget? actions;
   final DateTime? now;
 
+  /// Line breaks are allowed at spaces and after hyphens.
+  static double _longestWordWidth(
+    BuildContext context,
+    String name,
+    TextStyle style,
+  ) => name
+      .split(RegExp(r'\s+|(?<=-)'))
+      .fold(
+        0,
+        (width, word) =>
+            max(width, TenturaTopBarControl.textWidth(context, word, style)),
+      );
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(builder: _build);
+
+  Widget _build(BuildContext context, BoxConstraints constraints) {
     final l10n = L10n.of(context)!;
     final tt = context.tt;
     final presence = profilePresenceDisplayLine(
@@ -44,48 +63,74 @@ class ProfileIdentityHeader extends StatelessWidget {
       lastSeenAt: profile.presenceLastSeenAt,
       now: now,
     );
-    final name = profile.shownName;
+    final name = profile.shownName.isEmpty ? l10n.noName : profile.shownName;
+    final compact = context.windowClass == WindowClass.compact;
+    final avatarSize = compact ? tt.thumbnailSize : tt.avatarBigSize;
+    final gap = compact ? tt.avatarTextGap : tt.sectionGap;
+    final besideAvatar = constraints.maxWidth - avatarSize - gap;
+    final detailTitle = TenturaText.detailTitle(context);
+    final sectionTitle = TenturaText.sectionTitle(tt.text);
+    final nameStyle =
+        _longestWordWidth(context, name, detailTitle) <= besideAvatar
+        ? detailTitle
+        : sectionTitle;
+    final stacked =
+        nameStyle == sectionTitle &&
+        _longestWordWidth(context, name, sectionTitle) > besideAvatar;
+    final avatar = TenturaAvatar(
+      sizeBucket: TenturaAvatarSize.big,
+      size: avatarSize,
+      profile: profile,
+      isSelf: isSelf,
+      showSelfRing: showSelfRing,
+      onTap: profile.hasAvatar
+          ? () => openProfileAvatarFullscreen(context, profile)
+          : null,
+    );
+    final identity = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          name,
+          style: nameStyle,
+          maxLines: 3,
+          overflow: TextOverflow.ellipsis,
+        ),
+        ProfileMemberSinceLine(
+          profile: profile,
+          now: now,
+          presence: presence,
+        ),
+        ?availability,
+        if (actions case final actions?) ...[
+          SizedBox(height: tt.rowGap),
+          actions,
+        ],
+      ],
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          key: identityKey,
-          children: [
-            TenturaAvatar.big(
-              profile: profile,
-              isSelf: isSelf,
-              showSelfRing: showSelfRing,
-              onTap: profile.hasAvatar
-                  ? () => openProfileAvatarFullscreen(context, profile)
-                  : null,
-            ),
-            SizedBox(width: tt.sectionGap),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    name.isEmpty ? l10n.noName : name,
-                    style: TenturaText.detailTitle(context),
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  ProfileMemberSinceLine(
-                    profile: profile,
-                    now: now,
-                    presence: presence,
-                  ),
-                  ?availability,
-                  if (actions case final actions?) ...[
-                    SizedBox(height: tt.rowGap),
-                    actions,
-                  ],
-                ],
-              ),
-            ),
-          ],
-        ),
+        if (stacked)
+          Column(
+            key: identityKey,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              avatar,
+              SizedBox(height: tt.rowGap),
+              identity,
+            ],
+          )
+        else
+          Row(
+            key: identityKey,
+            children: [
+              avatar,
+              SizedBox(width: gap),
+              Expanded(child: identity),
+            ],
+          ),
         if (profile.description.isNotEmpty) ...[
           SizedBox(height: tt.rowGap),
           TenturaSelectionArea(

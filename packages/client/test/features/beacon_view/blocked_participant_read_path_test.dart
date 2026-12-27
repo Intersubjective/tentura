@@ -109,8 +109,8 @@ TimelineHelpOffer _acceptedOffer(BeaconParticipant helper) => TimelineHelpOffer(
 
 void main() {
   for (final (locale, blockedLine) in const [
-    (Locale('en'), 'Helper · Blocked'),
-    (Locale('ru'), 'Помощник · Заблокирован'),
+    (Locale('en'), 'Blocked'),
+    (Locale('ru'), 'Заблокирован'),
   ]) {
     testWidgets(
       'People shows the helper’s Blocked status (${locale.languageCode})',
