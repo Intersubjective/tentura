@@ -242,7 +242,7 @@ final class MutationBeacon extends GqlNodeBase {
             primaryNeedSlugProvided: args.containsKey('primaryNeedSlug'),
             addressLabel: _addressLabel.fromArgs(args),
             isDiscoverable: _isDiscoverable.fromArgs(args),
-            isDiscoverableProvided: args.containsKey('isDiscoverable'),
+            isDiscoverableProvided: _isDiscoverable.fromArgs(args) != null,
           )
           .then((v) => v.asJson);
     },
@@ -285,7 +285,7 @@ final class MutationBeacon extends GqlNodeBase {
             primaryNeedSlugProvided: args.containsKey('primaryNeedSlug'),
             addressLabel: _addressLabel.fromArgs(args),
             isDiscoverable: _isDiscoverable.fromArgs(args),
-            isDiscoverableProvided: args.containsKey('isDiscoverable'),
+            isDiscoverableProvided: _isDiscoverable.fromArgs(args) != null,
           )
           .then((v) => v.asJson);
     },
