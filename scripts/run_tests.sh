@@ -64,8 +64,9 @@
 # untracked files), without using the local green-run stamp. Unset or empty
 # uses the usual comparison against HEAD and its stamp. An invalid ref fails.
 #
-# Concurrency: -j = clamp(MemAvailable / per-suite budget, 1, profile cap),
-# read at profile start. Budgets and caps come from the measurements in
+# Concurrency: -j = clamp(memory headroom / per-suite budget, 1, profile cap),
+# using host MemAvailable bounded by cgroup v2 headroom at batch start.
+# Budgets and caps come from the measurements in
 # docs/testing-resource-profile.md (2026-12-13 cap measurement on an idle
 # 16-core / 61 GB machine, 3 runs per cap): a cap is raised only when the wall
 # time improves by at least 10 % with an identical failure set and the peak
@@ -128,8 +129,35 @@ mem_available_mib() {
   awk '/^MemAvailable:/ {print int($2 / 1024)}' /proc/meminfo
 }
 
+cgroup_headroom_mib() {
+  local available="$1" id controllers group dir current ceiling remaining file
+  if [[ -r /proc/self/cgroup ]]; then
+    while IFS=: read -r id controllers group; do
+      [[ "$id" == 0 && -z "$controllers" && "$group" == /* ]] || continue
+      dir="/sys/fs/cgroup${group%/}"
+      # An unlimited service can still share a capped slice with its peers.
+      # Count file cache too: reclaiming it can stall both lanes if it is in use.
+      while [[ "$dir" == /sys/fs/cgroup/* || "$dir" == /sys/fs/cgroup ]]; do
+        if [[ -r "$dir/memory.current" ]] && read -r current < "$dir/memory.current" &&
+           [[ "$current" =~ ^[0-9]+$ ]]; then
+          for file in memory.high memory.max; do
+            if [[ -r "$dir/$file" ]] && read -r ceiling < "$dir/$file" &&
+               [[ "$ceiling" =~ ^[0-9]+$ ]]; then
+              remaining=$(( (ceiling > current ? ceiling - current : 0) / 1048576 ))
+              (( remaining >= available )) || available="$remaining"
+            fi
+          done
+        fi
+        dir="${dir%/*}"
+      done
+      break
+    done < /proc/self/cgroup
+  fi
+  echo "$available"
+}
+
 concurrency() {
-  local key="$1" budget cap avail j
+  local key="$1" budget cap avail headroom j
   read -r budget cap <<<"${BUDGET[$key]}"
   avail="$(mem_available_mib)"
   if (( budget == 0 )); then
@@ -137,7 +165,11 @@ concurrency() {
   elif [[ -n "$force_j" ]]; then
     j="$force_j"
   else
-    j=$(( avail / budget ))
+    headroom="$(cgroup_headroom_mib "$avail")"
+    if (( headroom < avail )); then
+      log "$profile ${test_lane:-exclusive} cgroup memory headroom=$headroom MiB"
+    fi
+    j=$(( headroom / budget ))
     (( j > cap )) && j=$cap
     (( max_jobs > 0 && j > max_jobs )) && j=$max_jobs
     (( j < 1 )) && j=1
