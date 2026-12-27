@@ -228,11 +228,11 @@ void main() {
 }
 
 /// Below the fold of the details pane, and only there once its reads are in.
-final Finder _childRequests = _onOpenPage(
+final Finder _childRequests = _OnOpenPage(
   find.byType(BeaconChildRequestsSection, skipOffstage: false),
 );
 
-Finder _childCardIn(String group, String childId) => _onOpenPage(
+Finder _childCardIn(String group, String childId) => _OnOpenPage(
   find.descendant(
     of: find.byKey(TestIds.key(group), skipOffstage: false),
     matching: find.byKey(
@@ -244,19 +244,26 @@ Finder _childCardIn(String group, String childId) => _onOpenPage(
 );
 
 /// Pages under the open one keep their own copies of the section.
-Finder _onOpenPage(Finder matching) => find.byElementPredicate(
-  (element) => _isOnOpenPage(element) && matching.evaluate().contains(element),
-  skipOffstage: false,
-);
+class _OnOpenPage extends ChainedFinder {
+  _OnOpenPage(super.parent);
 
-bool _isOnOpenPage(BuildContext element) {
-  var route = ModalRoute.of(element);
-  while (route != null) {
-    if (!route.isCurrent) return false;
-    // A page inside a nested navigator is open only if that one is.
-    route = ModalRoute.of(route.navigator!.context);
+  @override
+  String get description =>
+      '${parent.describeMatch(Plurality.many)} on the open page';
+
+  @override
+  Iterable<Element> filter(Iterable<Element> parentCandidates) =>
+      parentCandidates.where(_isOnOpenPage);
+
+  static bool _isOnOpenPage(Element element) {
+    var route = ModalRoute.of(element);
+    while (route != null) {
+      if (!route.isCurrent) return false;
+      // A page inside a nested navigator is open only if that one is.
+      route = ModalRoute.of(route.navigator!.context);
+    }
+    return true;
   }
-  return true;
 }
 
 Future<void> _enterChatWhenReady(WidgetTester tester) async {
