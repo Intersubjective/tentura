@@ -1064,10 +1064,12 @@ List<Widget> _myWorkRedesignSlivers({
         ),
       );
     }
+    final positions = TenturaTreePosition.of([
+      for (final vm in group.cards) group.depthOf(vm.beaconId),
+    ]);
     slivers.add(
-      SliverList.separated(
+      SliverList.builder(
         itemCount: group.cards.length,
-        separatorBuilder: (_, _) => SizedBox(height: tt.cardGap),
         itemBuilder: (context, index) {
           final vm = group.cards[index];
           final card = KeyedSubtree(
@@ -1077,14 +1079,13 @@ List<Widget> _myWorkRedesignSlivers({
               child: _myWorkCardTile(context: context, vm: vm),
             ),
           );
-          // Child Requests stay indented under their parent; past two levels
-          // the "Part of" line carries the rest.
-          final depth = group.depthOf(vm.beaconId);
-          if (depth == 0) return card;
-          return Padding(
-            padding: EdgeInsetsDirectional.only(
-              start: tt.screenHPadding * (depth > 2 ? 2 : depth),
-            ),
+          // Child Requests hang on their parent; the "Part of" line says it
+          // in words, also past the deepest indent.
+          return TenturaTreeItem(
+            position: positions[index],
+            gapAbove: index == 0 ? 0 : tt.cardGap,
+            // The middle of the card's media slot.
+            elbow: tt.cardPadding.top + tt.compactMediaSlotSize / 2,
             child: card,
           );
         },
