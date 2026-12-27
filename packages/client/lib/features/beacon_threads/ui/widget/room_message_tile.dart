@@ -3122,8 +3122,8 @@ class _MessageBubbleInteractionState extends State<_MessageBubbleInteraction>
     ).chain(CurveTween(curve: Curves.easeOutCubic)),
   );
 
-  /// How far the hover toolbar dips into the bubble's top padding (or its
-  /// bottom padding, when flipped below), so the pointer crosses straight
+  /// How far the hover toolbar, when above, dips into the bubble's top padding
+  /// (or its bottom padding, when flipped below), so the pointer crosses straight
   /// from the bubble onto it. Must stay below the bubble's padding (12) so
   /// the toolbar never covers text (#478).
   static const _toolbarOverlap = 4.0;
@@ -3522,9 +3522,9 @@ class HoverToolbarLayout extends SingleChildLayoutDelegate {
 
   @override
   Offset getPositionForChild(Size size, Size childSize) {
-    final beside = alignLeft
-        ? bubble.left + overlap - childSize.width
-        : bubble.right - overlap;
+    // Edge to edge: over the bubble it would take the hover from a pointer
+    // resting there and flicker.
+    final beside = alignLeft ? bubble.left - childSize.width : bubble.right;
     if (beside >= bounds.left && beside + childSize.width <= bounds.right) {
       final top = math.max(bubble.top, bounds.top);
       return Offset(

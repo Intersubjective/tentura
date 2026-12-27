@@ -326,7 +326,8 @@ void _expectCheckedOption(WidgetTester tester, String label) {
       .map((node) => node.getSemanticsData())
       .where(
         (data) =>
-            data.label == label &&
+            // A choice with a hint reads it after its name.
+            data.label.split('\n').first == label &&
             data.flagsCollection.isInMutuallyExclusiveGroup,
       )
       .map((data) => data.flagsCollection.isChecked);

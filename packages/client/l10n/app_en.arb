@@ -12298,10 +12298,6 @@
       }
     }
   },
-  "peopleTagsFilterReset": "Reset",
-  "@peopleTagsFilterReset": {
-    "context": "PeopleTagFilterMenu"
-  },
   "peopleTagsFilterDone": "Done",
   "@peopleTagsFilterDone": {
     "context": "PeopleTagFilterMenu"

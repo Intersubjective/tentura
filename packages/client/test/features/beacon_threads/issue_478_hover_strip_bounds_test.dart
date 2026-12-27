@@ -21,12 +21,12 @@ void main() {
     const incoming = Rect.fromLTWH(12, 300, 60, 36);
     expect(
       place(incoming, alignLeft: false),
-      Offset(incoming.right - 6, incoming.top),
+      incoming.topRight,
     );
     const own = Rect.fromLTWH(260, 300, 50, 36);
     expect(
       place(own, alignLeft: true),
-      Offset(own.left + 6 - strip.width, own.top),
+      Offset(own.left - strip.width, own.top),
     );
   });
 

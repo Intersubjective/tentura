@@ -7336,10 +7336,6 @@
       }
     }
   },
-  "peopleTagsFilterReset": "Сбросить",
-  "@peopleTagsFilterReset": {
-    "context": "PeopleTagFilterMenu"
-  },
   "peopleTagsFilterDone": "Готово",
   "@peopleTagsFilterDone": {
     "context": "PeopleTagFilterMenu"

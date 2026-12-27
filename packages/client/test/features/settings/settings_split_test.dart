@@ -30,6 +30,7 @@ void main() {
   Future<void> useDesktop(WidgetTester tester) async {
     tester.view.physicalSize = const Size(1440, 900);
     await tester.binding.setSurfaceSize(const Size(1440, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
   }
 
   accessWidgetTest('a wide window opens each page beside the list', (
