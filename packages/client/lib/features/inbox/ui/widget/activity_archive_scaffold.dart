@@ -64,7 +64,10 @@ class ActivityArchiveScaffold extends StatelessWidget {
                   actions: actions,
                 ),
           body: SafeArea(
-            minimum: EdgeInsets.symmetric(horizontal: tt.screenHPadding),
+            minimum: TenturaFilterPaneLayout.screenPadding(
+              context,
+              besidePane: hasFilterPane,
+            ),
             child: TenturaFilterPaneLayout(
               pane: hasFilterPane
                   ? ActivityFilterPane(

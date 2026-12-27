@@ -84,7 +84,10 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
         account: homeTopBarAccount(context),
       ),
       body: SafeArea(
-        minimum: EdgeInsets.symmetric(horizontal: context.tt.screenHPadding),
+        minimum: TenturaFilterPaneLayout.screenPadding(
+          context,
+          besidePane: hasFilterPane,
+        ),
         child: TenturaFilterPaneLayout(
           pane: hasFilterPane ? const PostsFilterPane() : null,
           content: PostsTabView(

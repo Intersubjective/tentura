@@ -179,7 +179,6 @@ class _InboxScreenState extends State<InboxScreen> {
                   );
                   final scheme = Theme.of(context).colorScheme;
                   final l10n = L10n.of(context)!;
-                  final tt = context.tt;
 
                   return Scaffold(
                     backgroundColor: scheme.surface,
@@ -197,8 +196,9 @@ class _InboxScreenState extends State<InboxScreen> {
                       account: homeTopBarAccount(context),
                     ),
                     body: SafeArea(
-                      minimum: EdgeInsets.symmetric(
-                        horizontal: tt.screenHPadding,
+                      minimum: TenturaFilterPaneLayout.screenPadding(
+                        context,
+                        besidePane: hasFilterPane,
                       ),
                       child: TenturaFilterPaneLayout(
                         pane: hasFilterPane

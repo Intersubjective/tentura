@@ -16,10 +16,11 @@ import 'tentura_page_title.dart';
 /// A home list on a wide window: its filters in a column of their own, left of
 /// the content (Requests, Posts, Activity, People).
 ///
-/// The content stays in the middle of the available width, or as near to it as
-/// [pane] on its left lets it. [TenturaSupportingPaneLayout] keeps the wider
-/// column on the left and [TenturaListDetailLayout] fills the window; neither
-/// centres the content.
+/// The content stays in the middle of the available width and gives up some of
+/// its own width when the gutter is too narrow for [pane].
+/// It wants the whole width of the body, see [screenPadding].
+/// [TenturaSupportingPaneLayout] keeps the wider column on the left and
+/// [TenturaListDetailLayout] fills the window; neither centres the content.
 class TenturaFilterPaneLayout extends StatefulWidget {
   const TenturaFilterPaneLayout({
     required this.pane,
@@ -36,13 +37,27 @@ class TenturaFilterPaneLayout extends StatefulWidget {
 
   /// Whether a screen body of [width], screen padding included, has room for
   /// both columns. Without it the filters stay above the content.
-  static bool fits(BuildContext context, double width) {
+  static bool fits(BuildContext context, double width) =>
+      context.windowClass == WindowClass.expanded &&
+      _contentWidth(context, width) >= TenturaSpacing.filterPaneContentMinWidth;
+
+  /// The sides of a screen body around this layout: none [besidePane], whose
+  /// rows bring their own, so that the content can stay in the middle.
+  static EdgeInsets screenPadding(
+    BuildContext context, {
+    required bool besidePane,
+  }) => besidePane
+      ? EdgeInsets.zero
+      : EdgeInsets.symmetric(horizontal: context.tt.screenHPadding);
+
+  /// The content is centred, so the pane, its gap and the little that keeps it
+  /// off the edge cost the content the same on both sides.
+  static double _contentWidth(BuildContext context, double width) {
     final tt = context.tt;
-    return context.windowClass == WindowClass.expanded &&
-        width - tt.screenHPadding * 2 >=
-            _minPaneWidth(context) +
-                tt.sectionGap +
-                TenturaSpacing.requestsColumnMaxWidth;
+    return math.min(
+      TenturaSpacing.requestsColumnMaxWidth,
+      width - 2 * (tt.iconTextGap + _minPaneWidth(context) + tt.sectionGap),
+    );
   }
 
   /// Enlarged text needs a wider pane.
@@ -66,12 +81,15 @@ class _TenturaFilterPaneLayoutState extends State<TenturaFilterPaneLayout> {
     if (pane == null) return TenturaContentColumn(child: content);
     return LayoutBuilder(
       builder: (context, constraints) {
-        const contentWidth = TenturaSpacing.requestsColumnMaxWidth;
+        final contentWidth = TenturaFilterPaneLayout._contentWidth(
+          context,
+          constraints.maxWidth,
+        );
         final gap = context.tt.sectionGap;
         final gutter = (constraints.maxWidth - contentWidth) / 2;
         final minWidth = TenturaFilterPaneLayout._minPaneWidth(context);
         final paneWidth = clampDouble(
-          gutter - gap,
+          gutter - gap - context.tt.iconTextGap,
           minWidth,
           math.max(minWidth, TenturaSpacing.filterPaneWidth),
         );
@@ -107,6 +125,7 @@ class TenturaFilterPane<T extends Object> extends StatelessWidget {
     required this.onSelected,
     this.subtitle,
     this.reservedSubtitle,
+    this.otherSubtitles = const [],
     this.subtitleTrailing,
     this.titleFocusNode,
     this.header,
@@ -121,12 +140,14 @@ class TenturaFilterPane<T extends Object> extends StatelessWidget {
   /// [otherSubtitles] keeps the rows under it in place.
   final String? subtitle;
 
+  /// The texts [subtitle] may change to.
+  final List<String> otherSubtitles;
+
   /// Keeps the place of [subtitle] until it is known.
   final String? reservedSubtitle;
   final Widget? subtitleTrailing;
   final FocusNode? titleFocusNode;
 
-    this.otherSubtitles = const [],
   /// Between the title and the filters, e.g. a search field.
   final Widget? header;
 
@@ -140,9 +161,6 @@ class TenturaFilterPane<T extends Object> extends StatelessWidget {
   final T? selected;
   final ValueChanged<T> onSelected;
   final Key Function(T value)? itemKey;
-  /// The texts [subtitle] may change to.
-  final List<String> otherSubtitles;
-
 
   @override
   Widget build(BuildContext context) {
@@ -160,6 +178,7 @@ class TenturaFilterPane<T extends Object> extends StatelessWidget {
               titleFocusNode: titleFocusNode,
               subtitle: subtitle,
               reservedSubtitle: reservedSubtitle,
+              otherSubtitles: otherSubtitles,
               narrow: true,
               subtitleTrailing: subtitleTrailing,
             ),
@@ -178,7 +197,6 @@ class TenturaFilterPane<T extends Object> extends StatelessWidget {
             ),
           if (footer case final footer?) ...[
             SizedBox(height: tt.sectionGap),
-              otherSubtitles: otherSubtitles,
             footer,
           ],
           SizedBox(height: tt.rowGap),

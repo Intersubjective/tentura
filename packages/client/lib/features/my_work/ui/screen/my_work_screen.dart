@@ -128,7 +128,6 @@ class _MyWorkScreenState extends State<MyWorkScreen> {
     final scheme = Theme.of(context).colorScheme;
     final useExpandedPane = context.windowClass == WindowClass.expanded;
     final useCompactTopBar = context.windowClass == WindowClass.compact;
-    final tt = context.tt;
     final firstLoadDone = context.select<MyWorkCubit, bool>(
       (cubit) => cubit.state.firstLoadDone,
     );
@@ -181,7 +180,10 @@ class _MyWorkScreenState extends State<MyWorkScreen> {
             : null,
       ),
       body: SafeArea(
-        minimum: EdgeInsets.symmetric(horizontal: tt.screenHPadding),
+        minimum: TenturaFilterPaneLayout.screenPadding(
+          context,
+          besidePane: hasFilterPane,
+        ),
         child: TenturaPageTitle.watchScroll(
           context,
           titleKey: _pageTitleKey,

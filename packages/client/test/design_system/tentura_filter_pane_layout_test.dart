@@ -82,6 +82,32 @@ void main() {
     }
   });
 
+  testWidgets('the content stands in the middle however narrow the window', (
+    tester,
+  ) async {
+    await _pump(tester, 1440);
+    // 936 is the body of a 1024 px window, 1352 of a 1440 px one.
+    for (final (width, paneWidth, contentWidth) in [
+      (1352.0, 240.0, 560.0),
+      (936.0, 192.0, 488.0),
+      (928.0, 192.0, 480.0),
+    ]) {
+      tester.view.physicalSize = Size(width, 900);
+      await tester.pumpAndSettle();
+      final pane = tester.getRect(find.byKey(_pane));
+      final content = tester.getRect(find.byKey(_content));
+      expect(content.center.dx, closeTo(width / 2, 0.5), reason: '$width px');
+      expect(content.width, closeTo(contentWidth, 0.5));
+      expect(pane.width, closeTo(paneWidth, 0.5));
+      expect(pane.left, greaterThanOrEqualTo(8), reason: 'off the rail');
+      expect(content.left - pane.right, closeTo(24, 0.5));
+    }
+    // Narrower cards would be cramped: the filters go above them.
+    tester.view.physicalSize = const Size(927, 900);
+    await tester.pumpAndSettle();
+    expect(find.byKey(_pane), findsNothing);
+  });
+
   testWidgets('choosing a filter moves no row', (tester) async {
     await _pump(tester, 1440);
     List<Rect> rows() => [

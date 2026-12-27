@@ -336,7 +336,11 @@ class TenturaTopBar extends StatelessWidget implements PreferredSizeWidget {
       );
     }
     return Padding(
-      padding: EdgeInsetsDirectional.symmetric(horizontal: screenHPadding),
+      padding: EdgeInsetsDirectional.symmetric(
+        horizontal: alignment == TenturaTopBarAlignment.besideFilterPane
+            ? 0
+            : screenHPadding,
+      ),
       child: current,
     );
   }

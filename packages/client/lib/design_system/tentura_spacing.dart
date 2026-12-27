@@ -79,6 +79,9 @@ abstract final class TenturaSpacing {
   static const double filterPaneWidth = 240;
   static const double filterPaneMinWidth = 192;
 
+  /// The narrowest a list gets beside its filters; below it they go above.
+  static const double filterPaneContentMinWidth = 480;
+
   static const double sharedSupportingMinWidth = 320;
   static const double ownProfileContentMaxWidth = 960;
   static const double otherProfileContentMaxWidth = 1040;

@@ -502,7 +502,10 @@ class PeopleListPaneState extends State<PeopleListPane>
               ),
             ),
       body: SafeArea(
-        minimum: EdgeInsets.symmetric(horizontal: context.tt.screenHPadding),
+        minimum: TenturaFilterPaneLayout.screenPadding(
+          context,
+          besidePane: hasFilterPane,
+        ),
         child: TenturaFilterPaneLayout(
           pane: filterPane,
           content: PhantomFieldBuilder(
