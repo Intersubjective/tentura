@@ -145,6 +145,7 @@ Future<void> main() async {
           tester,
           find.textContaining(
             RegExp("available|(couldn|can)['’]t (show|open)"),
+            findRichText: true,
           ),
         );
         expect(browserRoute().path, kPathInbox);
