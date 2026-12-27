@@ -83,11 +83,11 @@ const _detailMinWidth = 440.0;
 /// minimums, so at the threshold the Discussion is still the wider pane.
 const _splitMinWidth = 920.0 + TenturaSpacing.row;
 
-/// The leading Discussion pane's width, after reserving the handle and the
-/// trailing detail pane's minimum. Only called for widths that can fit a split.
+/// The leading Discussion pane's width: all but the handle and the trailing
+/// detail pane's minimum, unless the user chose less. Only called for widths
+/// that can fit a split.
 @visibleForTesting
-double beaconViewDiscussionSplitPaneWidth(
-  TenturaTokens tt, {
+double beaconViewDiscussionSplitPaneWidth({
   required double bodyWidth,
   double? preferredWidth,
 }) {
@@ -95,16 +95,8 @@ double beaconViewDiscussionSplitPaneWidth(
     bodyWidth >= _splitMinWidth,
     'Both pane minimums and the handle must fit before sizing a split.',
   );
-  final targetWidth =
-      preferredWidth ??
-      math.max(
-        tt.discussionPaneWidth,
-        bodyWidth * tt.discussionPaneTargetShare,
-      );
-  return targetWidth.clamp(
-    _discussionMinWidth,
-    bodyWidth - TenturaSpacing.row - _detailMinWidth,
-  );
+  final widest = bodyWidth - TenturaSpacing.row - _detailMinWidth;
+  return (preferredWidth ?? widest).clamp(_discussionMinWidth, widest);
 }
 
 /// The Discussion width chosen by the user for the rest of the session.
@@ -929,18 +921,16 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
     required BeaconViewState beaconState,
     required bool isSplit,
     required BeaconRoomLease roomLease,
-    Widget? headerTrailing,
   }) {
     final singlePaneRequest = !isSplit && beaconState.beacon.isRequest;
     final header = beaconState.beaconContentLoaded
         ? BeaconDetailHeader(
             key: singlePaneRequest ? _overviewTitleKey : null,
             beacon: beaconState.beacon,
-            trailing: headerTrailing,
-            // Single pane: the toolbar title is the button instead.
-            onTitleTap: isSplit ? _showOverviewStart : null,
-            singlePaneOverview: singlePaneRequest,
-            showAuthor: singlePaneRequest && !beaconState.isBeaconMine,
+            titleInToolbar: isSplit,
+            singlePaneOverview: isSplit || singlePaneRequest,
+            showAuthor:
+                beaconState.beacon.isRequest && !beaconState.isBeaconMine,
             onAuthorTap: () =>
                 screenCubit.showProfile(beaconState.beacon.author.id),
             phaseStatus: beaconViewStatusSlots(
@@ -980,19 +970,16 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
               isSplit: isSplit,
               roomLease: roomLease,
               shownSurface: shownSurface,
-              // Single pane: the toolbar carries the title, the tabs stay
-              // pinned under it and only Overview scrolls the full header.
-              overviewHeader: isSplit ? null : header,
+              // The toolbar carries the title, the tabs stay pinned under it
+              // and only Overview scrolls the header.
+              overviewHeader: header,
             ),
           ),
         ],
       );
       return TenturaContentColumn(
         child: isSplit
-            ? NestedScrollView(
-                headerSliverBuilder: (_, _) => [?header?.asSliver(context)],
-                body: tabsAndBody,
-              )
+            ? tabsAndBody
             : TenturaPageTitle.watchScroll(
                 context,
                 titleKey: _overviewTitleKey,
@@ -1027,7 +1014,6 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
     required L10n l10n,
     required BeaconRoomLease roomLease,
     required double bodyWidth,
-    required Widget overflow,
   }) => _buildChatSplit(
     bodyWidth: bodyWidth,
     chat: BeaconRoomSurface(
@@ -1049,7 +1035,6 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
         screenCubit: screenCubit,
         beaconState: beaconState,
         isSplit: true,
-        headerTrailing: overflow,
         roomLease: roomLease,
       ),
     },
@@ -1063,7 +1048,6 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
     required ScreenCubit screenCubit,
     required L10n l10n,
     required double bodyWidth,
-    required Widget overflow,
   }) => _buildChatSplit(
     bodyWidth: bodyWidth,
     chat: BeaconLobbyScope(
@@ -1092,22 +1076,23 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
         beaconViewCubit: beaconViewCubit,
         screenCubit: screenCubit,
         showQuestionsEntry: false,
-        headerTrailing: overflow,
+        titleInToolbar: true,
       ),
     ),
   );
 
-  /// Keep the leading chat and trailing details in separate focus groups.
+  /// The leading chat and trailing details, in the centred frame a wide Post
+  /// has too, and in separate focus groups.
   Widget _buildChatSplit({
     required double bodyWidth,
     required Widget chat,
     required Widget details,
   }) {
     final tt = context.tt;
+    final panesWidth = math.min(bodyWidth, tt.chatPanesMaxWidth);
     double chatWidth({double? preferredWidth}) =>
         beaconViewDiscussionSplitPaneWidth(
-          tt,
-          bodyWidth: bodyWidth,
+          bodyWidth: panesWidth,
           preferredWidth: preferredWidth ?? _sessionDiscussionPaneWidth,
         );
     final width = chatWidth();
@@ -1115,50 +1100,54 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
 
     // Tab walks the chat pane (messages, then the composer) before the
     // Now pane, not row by row across both panes (#415).
-    return FocusTraversalGroup(
-      policy: OrderedTraversalPolicy(),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SizedBox(
-            width: width,
-            child: FocusTraversalOrder(
-              order: const NumericFocusOrder(1),
-              child: FocusTraversalGroup(child: chat),
+    return TenturaContentColumn(
+      maxWidth: panesWidth,
+      child: FocusTraversalGroup(
+        policy: OrderedTraversalPolicy(),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(
+              width: width,
+              child: FocusTraversalOrder(
+                order: const NumericFocusOrder(1),
+                child: FocusTraversalGroup(child: chat),
+              ),
             ),
-          ),
-          TenturaVerticalResizeHandle(
-            onDragDelta: (dx) {
-              // Each move starts from the latest override, even when
-              // several pointer updates land in the same frame.
-              setState(() {
-                _sessionDiscussionPaneWidth = chatWidth(
-                  preferredWidth:
-                      chatWidth() + (direction == TextDirection.ltr ? dx : -dx),
-                );
-              });
-            },
-          ),
-          Expanded(
-            // The pane's own messenger: its bars ("Plan saved" and the
-            // like) span this pane only and never cover the chat composer
-            // beside it (#448). It wraps the whole switch so a bar shown
-            // as a plan page closes outlives that page.
-            child: FocusTraversalOrder(
-              order: const NumericFocusOrder(2),
-              child: FocusTraversalGroup(
-                child: PaneScaffoldMessenger(
-                  child: Scaffold(
-                    primary: false,
-                    backgroundColor: tt.bg,
-                    resizeToAvoidBottomInset: false,
-                    body: details,
+            TenturaVerticalResizeHandle(
+              onDragDelta: (dx) {
+                // Each move starts from the latest override, even when
+                // several pointer updates land in the same frame.
+                setState(() {
+                  _sessionDiscussionPaneWidth = chatWidth(
+                    preferredWidth:
+                        chatWidth() +
+                        (direction == TextDirection.ltr ? dx : -dx),
+                  );
+                });
+              },
+            ),
+            Expanded(
+              // The pane's own messenger: its bars ("Plan saved" and the
+              // like) span this pane only and never cover the chat composer
+              // beside it (#448). It wraps the whole switch so a bar shown
+              // as a plan page closes outlives that page.
+              child: FocusTraversalOrder(
+                order: const NumericFocusOrder(2),
+                child: FocusTraversalGroup(
+                  child: PaneScaffoldMessenger(
+                    child: Scaffold(
+                      primary: false,
+                      backgroundColor: tt.bg,
+                      resizeToAvoidBottomInset: false,
+                      body: details,
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -1303,7 +1292,7 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
                           });
                         }
 
-                        // The split combines both menus in the detail header.
+                        // The split combines both menus in the toolbar.
                         Widget overflow() => beaconViewAppBarOverflow(
                           context: context,
                           state: state,
@@ -1369,7 +1358,6 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
                               screenCubit: screenCubit,
                               l10n: l10n,
                               bodyWidth: bodyWidth,
-                              overflow: overflow(),
                             );
                           } else if (showcase) {
                             // Outsiders get no tab row: nothing to switch to
@@ -1379,6 +1367,7 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
                                 beaconViewCubit: beaconViewCubit,
                                 screenCubit: screenCubit,
                                 isPreview: _previewAsOutsider,
+                                titleInToolbar: wideViewport,
                               ),
                             );
                           } else if (isSplit) {
@@ -1389,7 +1378,6 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
                               l10n: l10n,
                               roomLease: roomLease,
                               bodyWidth: bodyWidth,
-                              overflow: overflow(),
                             );
                           } else {
                             content = _buildTabbedContent(
@@ -1460,6 +1448,10 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
                           );
 
                           final browseDepth = _browseStackDepth(context.router);
+                          final twoPanes = isSplit || questionsSplit;
+                          // A wide toolbar has room for the title and status.
+                          final wideTitle =
+                              twoPanes || (showcase && wideViewport);
 
                           return BeaconRoomNavigationScope(
                             isRoomPresented:
@@ -1506,46 +1498,51 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
                                         onBack: () => unawaited(
                                           _leaveBeaconView(context),
                                         ),
+                                        singleColumn:
+                                            !wideViewport ||
+                                            (showBeaconContent &&
+                                                showcase &&
+                                                !questionsSplit &&
+                                                !questionsPending),
                                       )
                                     : TenturaTopBar.of(
                                         context,
-                                        alignment: isSplit || questionsSplit
-                                            ? TenturaTopBarAlignment.fullWidth
-                                            : TenturaTopBarAlignment.content,
+                                        contentMaxWidth: twoPanes
+                                            ? context.tt.chatPanesMaxWidth
+                                            : null,
                                         leading: AutoLeadingWithFallback(
                                           fallbackPath: kPathMyWork,
                                           onPressed: () => unawaited(
                                             _leaveBeaconView(context),
                                           ),
                                         ),
-                                        // The split keeps the title in its
-                                        // detail pane header.
                                         title:
-                                            !isSplit &&
-                                                !showcase &&
-                                                showBeaconContent
+                                            showBeaconContent &&
+                                                (wideTitle || !showcase)
                                             ? BeaconViewToolbarTitle(
                                                 beacon: state.beacon,
+                                                statusAfterTitle: wideTitle,
                                                 status:
-                                                    _selectedSurface ==
-                                                            BeaconSurface.now &&
-                                                        state
-                                                            .beacon
-                                                            .isRequest &&
-                                                        !_overviewTitleScrolledOff
+                                                    wideTitle ||
+                                                        _selectedSurface ==
+                                                                BeaconSurface
+                                                                    .now &&
+                                                            state
+                                                                .beacon
+                                                                .isRequest &&
+                                                            !_overviewTitleScrolledOff
                                                     ? beaconViewStatusSlots(
                                                         L10n.of(context)!,
                                                         state,
                                                       ).presentation
                                                     : null,
-                                                onTap: _showOverviewStart,
+                                                onTap: showcase
+                                                    ? null
+                                                    : _showOverviewStart,
                                               )
                                             : const SizedBox.shrink(),
                                         actions: [
-                                          if (!isSplit &&
-                                              !questionsSplit &&
-                                              showBeaconContent)
-                                            overflow(),
+                                          if (showBeaconContent) overflow(),
                                         ],
                                         progress: TenturaTopBar.loadingBar(
                                           context,

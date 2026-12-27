@@ -172,7 +172,7 @@ void requestDesktopSplitScrollScenario() {
           // the old two-scrollbar layout with a chat that occupied most of the body.
           expect(
             tester.getSize(find.byType(BeaconRoomSurface)).width,
-            closeTo(694.8, 0.5),
+            closeTo(556, 0.5),
           );
         },
         hierarchy: hierarchy,
@@ -186,7 +186,7 @@ void requestDesktopSplitScrollScenario() {
 
 void requestDesktopSplitFocusScenario() {
   testWidgets(
-    'Tab visits messages and composer, then the detail header before Overview',
+    'Tab visits the toolbar, messages and composer, then the header on Overview',
     (
       tester,
     ) async {
@@ -284,10 +284,10 @@ void requestDesktopSplitFocusScenario() {
           );
           expect(
             stops,
-            contains('detail menu'),
-            reason: 'The overflow is also a detail focus stop: $stops',
+            contains('toolbar menu'),
+            reason: 'The overflow is a focus stop too: $stops',
           );
-          expect(stops, isNot(contains('toolbar menu')));
+          expect(stops, isNot(contains('detail menu')));
           final headerAt = stops.indexOf('detail header');
           final overviewAt = stops.indexOf('detail Overview');
           expect(
@@ -303,9 +303,8 @@ void requestDesktopSplitFocusScenario() {
           );
           expect(
             stops[firstDetail],
-            anyOf('detail header', 'detail menu'),
-            reason:
-                'Detail starts with its heading controls, not Overview: $stops',
+            'detail other',
+            reason: 'Detail starts with its tabs: $stops',
           );
         },
         messages: ['The ladder is in the garage', 'I can bring it on Saturday'],

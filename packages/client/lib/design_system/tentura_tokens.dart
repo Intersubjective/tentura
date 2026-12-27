@@ -214,10 +214,13 @@ class TenturaTokens extends ThemeExtension<TenturaTokens> {
   double get roomSystemIconSize => 14;
   double get listRowHeight => 72;
   double get settingRowHeight => 56;
-  double get discussionPaneWidth => 400;
 
-  /// The Discussion leads a wide Request: it gets more than the details.
-  double get discussionPaneTargetShare => 0.57;
+  /// A wide opened Post or Request: the chat and its details side by side,
+  /// one centred frame shared with the top bar over it.
+  double get chatPanesMaxWidth =>
+      TenturaSpacing.readingMaxWidth +
+      TenturaSpacing.supportingPaneWidth +
+      sectionGap * 2;
 
   double get listPaneWidth => TenturaSpacing.listPaneWidth;
 
