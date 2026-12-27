@@ -71,6 +71,8 @@ void main() {
               onActivityLog: () => activityOpens++,
               onPreviewAsOthers: action,
               onCloseBeacon: asyncAction,
+              onSumUp: asyncAction,
+              onCloseNow: asyncAction,
               onCancelBeacon: asyncAction,
               onEdit: action,
               onCreateFrom: asyncAction,
@@ -98,6 +100,8 @@ void main() {
 
       for (final id in [
         TestIds.beaconOverflowClose,
+        TestIds.beaconOverflowSumUp,
+        TestIds.beaconOverflowCloseNow,
         TestIds.beaconOverflowRequestStatus,
         TestIds.beaconOverflowActivity,
         TestIds.beaconOverflowAddPlan,
@@ -106,20 +110,27 @@ void main() {
         expect(find.byKey(TestIds.key(id)), findsOneWidget, reason: id);
       }
       final destructiveLabels = {l10n.deleteBeacon, l10n.cancelBeacon};
+      final explanations = {
+        l10n.actionWatch: l10n.actionWatchExplanation,
+        l10n.closureAuthorTitle: l10n.beaconHudActEffectSumUp,
+        l10n.beaconReviewCloseNowAction: l10n.beaconHudActEffectCloseNow,
+      };
       final menuLabels = <(Widget child, String label, bool destructive)>[];
       for (final element in find.byType(TenturaMenuItemLabel).evaluate()) {
         final menuLabel = element.widget as TenturaMenuItemLabel;
         final row = find.byWidget(menuLabel);
         final labelText = menuLabel.label;
-        final subtitle = find.descendant(
-          of: row,
-          matching: find.text(l10n.actionWatchExplanation),
-        );
         expect(
-          subtitle,
-          labelText == l10n.actionWatch ? findsOneWidget : findsNothing,
-          reason: 'Only Follow has the explanation',
+          menuLabel.subtitle,
+          explanations[labelText],
+          reason: 'Only Follow and the wrap-up actions explain themselves',
         );
+        if (menuLabel.subtitle case final explanation?) {
+          expect(
+            find.descendant(of: row, matching: find.text(explanation)),
+            findsOneWidget,
+          );
+        }
         final destructive = destructiveLabels.contains(labelText);
         final scheme = Theme.of(tester.element(row)).colorScheme;
         final tinted = find.descendant(
@@ -136,7 +147,11 @@ void main() {
       }
       expect(
         menuLabels.map((item) => item.$2),
-        containsAll([...destructiveLabels, l10n.labelBeaconTabLog]),
+        containsAll([
+          ...destructiveLabels,
+          ...explanations.keys,
+          l10n.labelBeaconTabLog,
+        ]),
       );
 
       final activity = find.byKey(TestIds.key(TestIds.beaconOverflowActivity));

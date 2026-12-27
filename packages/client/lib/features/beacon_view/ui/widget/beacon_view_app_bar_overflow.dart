@@ -199,20 +199,42 @@ Future<void> beaconViewHandleAuthorHudAction({
         onOpenGeneralThread: onOpenGeneralThread,
       );
     case BeaconHudAuthorAction.sumUp:
-      await beaconViewOpenClosureReview(context.router, cubit);
+      await beaconViewRunAuthorSumUp(context, cubit);
     case BeaconHudAuthorAction.closeNow:
-      final confirmed = await showBeaconCloseNowConfirmSheet(
-        context: context,
-        canCloseNow: cubit.state.closureState?.canCloseNow == true,
-      );
-      if (!context.mounted) return;
-      if (!confirmed) return;
-      if (deriveBeaconHudAuthorAction(cubit.state) !=
-          BeaconHudAuthorAction.closeNow) {
-        return;
-      }
-      await cubit.closeBeaconNow();
+      await beaconViewRunAuthorCloseNow(context, cubit);
   }
+}
+
+/// «Close & sum up» while wrapping up: opens the review, unless the Request
+/// moved on since the menu opened.
+Future<void> beaconViewRunAuthorSumUp(
+  BuildContext context,
+  BeaconViewCubit cubit,
+) async {
+  if (!context.mounted ||
+      deriveBeaconHudAuthorAction(cubit.state) != BeaconHudAuthorAction.sumUp) {
+    return;
+  }
+  await beaconViewOpenClosureReview(context.router, cubit);
+}
+
+/// «Close now» while wrapping up: confirms, then closes, unless the Request
+/// moved on meanwhile.
+Future<void> beaconViewRunAuthorCloseNow(
+  BuildContext context,
+  BeaconViewCubit cubit,
+) async {
+  bool allowed() =>
+      context.mounted &&
+      deriveBeaconHudAuthorAction(cubit.state) ==
+          BeaconHudAuthorAction.closeNow;
+  if (!allowed()) return;
+  final confirmed = await showBeaconCloseNowConfirmSheet(
+    context: context,
+    canCloseNow: cubit.state.closureState?.canCloseNow == true,
+  );
+  if (!confirmed || !allowed()) return;
+  await cubit.closeBeaconNow();
 }
 
 /// Opens the wrap-up review for the viewer's closure role (author: «Close & sum up»;
@@ -409,6 +431,9 @@ Widget _beaconViewAppBarOverflowMenu({
       b,
       serverCanDelete: state.displayStatus?.canDelete,
     );
+    final authorAction = showBeaconManagementOverflow
+        ? deriveBeaconHudAuthorAction(state)
+        : null;
     return BeaconOverflowMenu(
       beacon: b,
       onRequestStatus:
@@ -427,6 +452,12 @@ Widget _beaconViewAppBarOverflowMenu({
               closeHardGate(state) &&
               closeReviewWindowExpectationKnown(state)
           ? () => beaconViewRunAuthorCloseSheet(context: context, cubit: cubit)
+          : null,
+      onSumUp: authorAction == BeaconHudAuthorAction.sumUp
+          ? () => beaconViewRunAuthorSumUp(context, cubit)
+          : null,
+      onCloseNow: authorAction == BeaconHudAuthorAction.closeNow
+          ? () => beaconViewRunAuthorCloseNow(context, cubit)
           : null,
       onActivityLog: onActivityLog,
       onPreviewAsOthers: showBeaconManagementOverflow
