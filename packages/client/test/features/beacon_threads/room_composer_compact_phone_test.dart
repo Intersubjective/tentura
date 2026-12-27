@@ -57,31 +57,29 @@ void main() {
           await pumpSendFrames(tester);
         }
 
-        void expectHint(String copy, {required bool enabled}) {
+        void expectHint(String copy) {
           expect(
             find.descendant(of: roomInput, matching: find.text(copy)),
             findsOneWidget,
           );
-          expect(inputField(tester).enabled, enabled);
+          expect(inputField(tester).enabled, isTrue);
         }
 
         await showRoom(BeaconStatus.open, post: true);
-        expectHint(ru ? 'Ответить…' : 'Reply…', enabled: true);
-        // Cancelled disables writes without replacing the input with the
+        expectHint(ru ? 'Ответить…' : 'Reply…');
+        // A line with the reason takes the input's place; it is not the
         // archive notice used by closed or expired Posts.
         await showRoom(BeaconStatus.cancelled, post: true);
-        expectHint(
+        expectReadOnlyComposer(
           ru
               ? 'Этот пост доступен только для чтения'
               : 'This post is read-only',
-          enabled: false,
         );
         await showRoom(BeaconStatus.closed, post: false);
-        expectHint(
+        expectReadOnlyComposer(
           ru
               ? 'Это обсуждение доступно только для чтения'
               : 'This discussion is read-only',
-          enabled: false,
         );
         await showRoom(BeaconStatus.enoughHelp, post: false);
         expectRequestHint(tester, locale);

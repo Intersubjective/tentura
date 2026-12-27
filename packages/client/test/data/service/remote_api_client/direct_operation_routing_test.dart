@@ -48,7 +48,6 @@ void main() {
         'TagExplanation',
         'SeedRoutingAttestation',
         'RevokeAcknowledgement',
-        'SetRoutingMute',
         'InviteSeedPromptState',
         'InviteSeedPromptAnswer',
         'InviteSeedPromptSkip',

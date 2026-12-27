@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 
@@ -6,6 +8,8 @@ import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/profile_view/ui/bloc/profile_statements_cubit.dart';
 import 'package:tentura/features/profile_view/ui/widget/profile_statements_sliver.dart';
 import 'package:tentura/features/profile_view/ui/widget/write_statement_action.dart';
+import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/navigation/app_navigator.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 
 import '../bloc/profile_cubit.dart';
@@ -83,7 +87,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     SliverPadding(
                       padding: context.tt.cardPadding,
                       sliver: SliverToBoxAdapter(
-                        child: ProfileNameNudge(profile: profile),
+                        child: TenturaAnimatedHeight(
+                          child: ProfileNameNudge(profile: profile),
+                        ),
                       ),
                     ),
                     SliverPadding(
@@ -115,6 +121,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       actions: [
                         ?widget.statementsAction,
                         const WriteStatementAction(),
+                        TenturaTextAction(
+                          label: L10n.of(context)!.statementsManage,
+                          flushStart: true,
+                          inActionRow: true,
+                          onPressed: () => unawaited(
+                            GetIt.I<AppNavigator>().openStatements(),
+                          ),
+                        ),
                       ],
                       detailAction: widget.statementDetailAction,
                     ),

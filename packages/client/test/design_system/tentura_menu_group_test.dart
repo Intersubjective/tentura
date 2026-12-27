@@ -247,4 +247,27 @@ void main() {
       );
     },
   );
+
+  testWidgets('dividers start where the titles do', (tester) async {
+    for (final leadingIcons in [true, false]) {
+      await _pump(
+        tester,
+        TenturaMenuGroup(
+          leadingIcons: leadingIcons,
+          children: [
+            for (final title in ['A', 'B'])
+              if (leadingIcons)
+                TenturaMenuTile(icon: Icons.info_outline, title: title)
+              else
+                ListTile(title: Text(title)),
+          ],
+        ),
+      );
+      final divider = tester.widget<Divider>(find.byType(Divider));
+      expect(
+        tester.getTopLeft(find.byType(Divider)).dx + divider.indent!,
+        tester.getTopLeft(find.text('B')).dx,
+      );
+    }
+  });
 }

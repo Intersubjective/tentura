@@ -1,9 +1,11 @@
 import 'package:injectable/injectable.dart';
+import 'package:rxdart/rxdart.dart';
 
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/profile/domain/port/profile_repository_port.dart';
 import 'package:tentura/features/statement/domain/entity/statement.dart';
 import 'package:tentura/features/statement/domain/port/statement_repository_port.dart';
+import 'package:tentura/features/statement/domain/statement_exception.dart';
 import 'package:tentura/features/statement/domain/use_case/statement_session_case.dart';
 
 import 'profile_view_case.dart';
@@ -26,13 +28,26 @@ final class ProfileStatementsCase {
   final StatementSessionCase _session;
 
   /// Whatever changes the profile can change who may see its statements.
-  Stream<void> projectionChanges(String subjectId) =>
-      _profileView.projectionChanges(subjectId);
+  Stream<void> projectionChanges(String subjectId) => MergeStream<void>([
+    _profileView.projectionChanges(subjectId),
+    _session.changes,
+  ]);
 
   Stream<String> get accountInvalidations => _session.accountInvalidations;
 
-  Future<ProfileStatement> detail(String revisionId) =>
-      _statements.profileDetail(revisionId: revisionId);
+  /// One statement as [load] for [subjectId] would list it now.
+  Future<ProfileStatement> detail(
+    String revisionId, {
+    required String subjectId,
+  }) async {
+    if (!_session.isAccount(subjectId)) {
+      return _statements.profileDetail(revisionId: revisionId);
+    }
+    return (await _aboutAccount()).firstWhere(
+      (statement) => statement.revisionId == revisionId,
+      orElse: () => throw const StatementGoneException(),
+    );
+  }
 
   Future<void> report(String revisionId) =>
       _statements.report(revisionId: revisionId);
@@ -40,7 +55,52 @@ final class ProfileStatementsCase {
   Future<List<AttributedStatement>> load(String subjectId) async {
     // The own profile before the account is known.
     if (subjectId.isEmpty) return const [];
-    final statements = await _statements.profileList(subjectId: subjectId);
+    return _attribute(
+      _session.isAccount(subjectId)
+          ? await _aboutAccount()
+          : await _statements.profileList(subjectId: subjectId),
+    );
+  }
+
+  /// What others wrote about the signed-in account and it approved.
+  Future<List<AttributedStatement>> loadApproved() async =>
+      _attribute(await _approved());
+
+  /// The server leaves the viewer out of every profile it lists, so what is
+  /// published about the account itself comes from the account's own lists.
+  Future<List<ProfileStatement>> _aboutAccount() async {
+    final (own, approved) = await (_statements.ownList(), _approved()).wait;
+    return [
+      for (final statement in own)
+        if (_session.isAccount(statement.subjectId))
+          ProfileStatement(
+            statementId: statement.statementId,
+            revisionId: statement.revisionId,
+            authorId: statement.subjectId,
+            subjectId: statement.subjectId,
+            text: statement.text,
+            request: statement.request,
+          ),
+      ...approved,
+    ];
+  }
+
+  Future<List<ProfileStatement>> _approved() async => [
+    for (final review in await _statements.reviewList())
+      if (review.decision == StatementDecision.approved)
+        ProfileStatement(
+          statementId: review.statementId,
+          revisionId: review.revisionId,
+          authorId: review.authorId,
+          subjectId: review.subjectId,
+          text: review.text,
+          request: review.request,
+        ),
+  ];
+
+  Future<List<AttributedStatement>> _attribute(
+    List<ProfileStatement> statements,
+  ) async {
     if (statements.isEmpty) return const [];
     final authors = {
       for (final author in await _profiles.fetchProfilesByIds({

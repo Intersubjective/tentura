@@ -1,0 +1,8 @@
+# The bundle directory is the context. Admit only what the image ships, so
+# that model files can never reach it.
+*
+!bin/tentura
+!bin/assets/agent_guide
+!lib/libsqlite3.so
+!lib/libstatement_encoder.so
+!lib/libonnxruntime.so.1

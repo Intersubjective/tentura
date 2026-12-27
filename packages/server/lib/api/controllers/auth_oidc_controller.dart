@@ -346,23 +346,12 @@ final class AuthOidcController extends BaseController {
       type: _provider.credentialType,
       inviteId: payload.inviteId,
     )) {
-      await emitAuthOutcome(
-        '${_slug}_callback_outcome',
-        authOutcome: 'confirmation_required',
-        authAttemptId: attemptId,
-        authMethod: _slug,
-        request: request,
-      );
-      return _confirmationPage(
-        OidcConfirmationPayload(
-          provider: _provider,
-          identity: identity,
-          formToken: _randomUrlSafe(16),
-          returnTo: payload.returnTo,
-          inviteId: payload.inviteId,
-          authAttemptId: attemptId,
-        ),
-        ru: prefersRussianAuthPage(request.headers['accept-language']),
+      return _askForConfirmation(
+        request,
+        identity: identity,
+        returnTo: payload.returnTo,
+        inviteId: payload.inviteId,
+        attemptId: attemptId,
       );
     }
 
@@ -373,6 +362,7 @@ final class AuthOidcController extends BaseController {
       inviteId: payload.inviteId,
       attemptId: attemptId,
       outcomeEvent: '${_slug}_callback_outcome',
+      newAccountConfirmed: false,
       onNewOAuthAccount: onNewOAuthAccount,
     );
   }
@@ -429,9 +419,37 @@ final class AuthOidcController extends BaseController {
           inviteId: payload.inviteId,
           attemptId: payload.authAttemptId,
           outcomeEvent: '${_slug}_confirm_outcome',
+          newAccountConfirmed: true,
           onNewOAuthAccount: onNewOAuthAccount,
         );
     }
+  }
+
+  Future<Response> _askForConfirmation(
+    Request request, {
+    required OidcIdentity identity,
+    required String returnTo,
+    required String? inviteId,
+    required String? attemptId,
+  }) async {
+    await emitAuthOutcome(
+      '${_slug}_callback_outcome',
+      authOutcome: 'confirmation_required',
+      authAttemptId: attemptId,
+      authMethod: _slug,
+      request: request,
+    );
+    return _confirmationPage(
+      OidcConfirmationPayload(
+        provider: _provider,
+        identity: identity,
+        formToken: _randomUrlSafe(16),
+        returnTo: returnTo,
+        inviteId: inviteId,
+        authAttemptId: attemptId,
+      ),
+      ru: prefersRussianAuthPage(request.headers['accept-language']),
+    );
   }
 
   /// Signs a verified [identity] in, creating its account when it has none.
@@ -442,6 +460,7 @@ final class AuthOidcController extends BaseController {
     required String? inviteId,
     required String? attemptId,
     required String outcomeEvent,
+    required bool newAccountConfirmed,
     required Future<void> Function(String tx, String accountId)?
     onNewOAuthAccount,
   }) async {
@@ -450,6 +469,7 @@ final class AuthOidcController extends BaseController {
         identity,
         type: _provider.credentialType,
         inviteId: inviteId,
+        newAccountConfirmed: newAccountConfirmed,
       );
       if (resolved.isNewAccount && onNewOAuthAccount != null) {
         final returnUri = Uri.parse(returnTo);
@@ -498,6 +518,14 @@ final class AuthOidcController extends BaseController {
         );
       }
       return Response.found(destination, headers: headers);
+    } on OidcConfirmationRequiredException {
+      return _askForConfirmation(
+        request,
+        identity: identity,
+        returnTo: returnTo,
+        inviteId: inviteId,
+        attemptId: attemptId,
+      );
     } on OidcInviteRequiredException {
       await emitAuthOutcome(
         outcomeEvent,

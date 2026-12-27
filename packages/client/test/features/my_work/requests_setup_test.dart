@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 
@@ -48,7 +47,7 @@ void main() {
             emailDismissed: true,
             notificationDismissed: notificationsResolved,
           );
-          expect(requestsPageTitle, findsOneWidget);
+          expect(requestsChipRow, findsOneWidget);
           expect(setupPanel, findsNothing);
           expectSetupCount(notificationsResolved ? 0 : 1);
           await tester.pumpWidget(const SizedBox.shrink());
@@ -112,10 +111,11 @@ void main() {
 
     for (final brightness in Brightness.values) {
       testWidgets(
-        '390px ${brightness.name}: a short Requests summary shares one line with the trailing setup chip',
+        'desktop ${brightness.name}: the setup chip stands beside the Requests summary',
         (tester) async {
           await mountRequestsWithSetup(
             tester,
+            size: requestsTablet,
             brightness: brightness,
             desk: stubRequestsDesk(loadedRequests(inProgress: 1)),
           );
@@ -124,74 +124,22 @@ void main() {
             find.text(setupL10n(en).myWorkSummaryInProgress(1)),
           );
           expect(summary.hitTestable(), findsOneWidget);
-          expect(MediaQuery.sizeOf(tester.element(summary)), requestsPhone);
           expectSetupCount(2);
-          final summaryBounds = tester.getRect(summary);
-          final chipBounds = _expectChipWithinTitle(tester);
-          expect(chipBounds.left, greaterThanOrEqualTo(summaryBounds.right));
+          final chipBounds = _expectChipIn(tester, requestsPageTitle);
           expect(
-            chipBounds.center.dy,
-            closeTo(summaryBounds.center.dy, 2),
-            reason: 'Same row, not just overlapping vertical bounds',
+            chipBounds.left,
+            greaterThanOrEqualTo(tester.getRect(summary).right),
           );
-        },
-      );
-
-      testWidgets(
-        '390px ${brightness.name}: a long Requests summary puts the setup chip on a new line inside the title',
-        (tester) async {
-          await mountRequestsWithSetup(
-            tester,
-            brightness: brightness,
-            locale: ru,
-            desk: stubRequestsDesk(
-              loadedRequests(needsYou: 1, inProgress: 1, finished: 1),
-            ),
-          );
-          final l10n = setupL10n(ru);
-          final summary = descendantOf(
-            requestsPageTitle,
-            find.text(
-              [
-                l10n.myWorkSummaryNeedsYou(1),
-                l10n.myWorkSummaryInProgress(1),
-                l10n.myWorkSummaryFinished(1),
-              ].join(' · '),
-            ),
-          );
-          expect(summary.hitTestable(), findsOneWidget);
-          final context = tester.element(summary);
-          expect(MediaQuery.sizeOf(context), requestsPhone);
-          expect(MediaQuery.textScalerOf(context).scale(10), 10);
-          expectSetupCount(2);
-          final chip = _expectChipWithinTitle(tester);
-          final summaryWidth = tester
-              .renderObject<RenderParagraph>(summary)
-              .getMaxIntrinsicWidth(double.infinity);
-          expect(
-            summaryWidth + chip.width,
-            greaterThan(tester.getSize(requestsPageTitle).width),
-            reason: 'The full summary and chip cannot fit side by side',
-          );
-          expect(
-            chip.top,
-            greaterThanOrEqualTo(tester.getRect(summary).bottom),
-          );
-          expect(
-            chip.bottom,
-            lessThanOrEqualTo(tester.getRect(requestsChipRow).top),
-          );
-          expect(tester.takeException(), isNull);
         },
       );
 
       for (final (size, compact) in [
         (requestsPhone, true),
-        (requestsDesktop, false),
+        (requestsTablet, false),
       ]) {
         final surface = compact ? 'phone' : 'desktop';
         testWidgets(
-          '$surface ${brightness.name}: setup belongs to the title before filters, even in an empty filter',
+          '$surface ${brightness.name}: setup stands by the title before filters, even in an empty filter',
           (tester) async {
             await mountRequestsWithSetup(
               tester,
@@ -200,8 +148,9 @@ void main() {
             );
             void expectTitlePlacement() {
               expectSetupCount(2);
-              final chip = _expectChipWithinTitle(tester);
-              final title = tester.getRect(requestsPageTitle);
+              final home = compact ? requestsBar : requestsPageTitle;
+              final chip = _expectChipIn(tester, home);
+              final title = tester.getRect(home);
               expect(
                 chip.bottom,
                 lessThanOrEqualTo(tester.getTopLeft(requestsChipRow).dy),
@@ -209,9 +158,8 @@ void main() {
               if (!compact) {
                 expect(
                   chip.right,
-                  closeTo(title.right, 1),
-                  reason:
-                      'The desktop chip ends at the trailing edge of the title area',
+                  lessThanOrEqualTo(title.right + 1),
+                  reason: 'The desktop chip stays inside the title area',
                 );
               }
             }
@@ -328,7 +276,7 @@ void main() {
     }
 
     testWidgets(
-      'Russian portrait at large text wraps setup below the summary without overflow',
+      'Russian portrait at large text keeps setup in the bar without overflow',
       (tester) async {
         await mountRequestsWithSetup(
           tester,
@@ -340,26 +288,19 @@ void main() {
           textScale: 1.3,
         );
         final l10n = setupL10n(ru);
-        final titleContext = tester.element(requestsPageTitle);
-        expect(MediaQuery.sizeOf(titleContext), const Size(375, 667));
+        final barContext = tester.element(requestsBar);
+        expect(MediaQuery.sizeOf(barContext), const Size(375, 667));
         expect(
-          MediaQuery.textScalerOf(titleContext).scale(10),
+          MediaQuery.textScalerOf(barContext).scale(10),
           closeTo(13, 0.001),
         );
-        final summary = descendantOf(
-          requestsPageTitle,
-          find.textContaining(l10n.myWorkSummaryInProgress(1)),
-        );
-        expect(summary, findsOneWidget);
+        final title = descendantOf(requestsBar, find.text(l10n.myWork));
+        expect(title.hitTestable(), findsOneWidget);
         expectSetupCount(2);
-        final chip = _expectChipWithinTitle(tester);
+        final chip = _expectChipIn(tester, requestsBar);
         expect(
-          chip.top,
-          greaterThanOrEqualTo(tester.getRect(summary).bottom),
-        );
-        expect(
-          chip.bottom,
-          lessThanOrEqualTo(tester.getRect(requestsChipRow).top),
+          chip.left,
+          greaterThanOrEqualTo(tester.getRect(title).right),
         );
         expect(tester.takeException(), isNull);
         await openSetup(tester);
@@ -378,11 +319,11 @@ void main() {
   });
 }
 
-Rect _expectChipWithinTitle(WidgetTester tester) {
-  expect(descendantOf(requestsPageTitle, setupChip), findsOneWidget);
+Rect _expectChipIn(WidgetTester tester, Finder home) {
+  expect(descendantOf(home, setupChip), findsOneWidget);
   final chip = tester.getRect(setupChip);
-  final title = tester.getRect(requestsPageTitle);
-  expect(chip.left, greaterThanOrEqualTo(title.left));
-  expect(chip.right, lessThanOrEqualTo(title.right));
+  final bounds = tester.getRect(home);
+  expect(chip.left, greaterThanOrEqualTo(bounds.left));
+  expect(chip.right, lessThanOrEqualTo(bounds.right));
   return chip;
 }

@@ -5,6 +5,20 @@ import '../tentura_text.dart';
 import '../tentura_tokens.dart';
 import 'tentura_dismiss_button.dart';
 
+/// Marks content laid out below a sheet's drag handle. The handle already
+/// takes 48 px, so [TenturaSheetHeader] adds no top gap of its own there.
+class TenturaSheetDragHandleScope extends InheritedWidget {
+  const TenturaSheetDragHandleScope({required super.child, super.key});
+
+  static bool of(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<TenturaSheetDragHandleScope>() !=
+      null;
+
+  @override
+  bool updateShouldNotify(TenturaSheetDragHandleScope oldWidget) => false;
+}
+
 /// Sheet title with optional supporting text and a leading widget.
 ///
 /// `TenturaSectionHeader` uses uppercase section typography. Sheet titles
@@ -81,7 +95,7 @@ class TenturaSheetHeader extends StatelessWidget {
           padding ??
           EdgeInsetsDirectional.fromSTEB(
             tt.screenHPadding,
-            tt.rowGap,
+            TenturaSheetDragHandleScope.of(context) ? 0 : tt.rowGap,
             tt.screenHPadding / 2,
             tt.rowGap / 2,
           ),

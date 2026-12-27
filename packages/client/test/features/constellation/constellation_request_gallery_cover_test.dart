@@ -18,7 +18,6 @@ import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/beacon_identity.dart';
 import 'package:tentura/domain/entity/image_entity.dart';
 import 'package:tentura/features/beacon/data/repository/beacon_repository.dart';
-import 'package:tentura/features/beacon_view/ui/widget/beacon_view_app_bar_title.dart';
 import 'package:tentura/features/constellation/data/gql/_g/constellation_anchors_fetch.req.gql.dart';
 import 'package:tentura/features/constellation/data/gql/_g/constellation_field_fetch.req.gql.dart';
 import 'package:tentura/features/constellation/data/gql/_g/constellation_field_requests_fetch.req.gql.dart';
@@ -31,7 +30,6 @@ import 'package:tentura/features/constellation/ui/widget/constellation_tag_lens_
 import 'package:tentura/features/graph/domain/entity/node_details.dart';
 import 'package:tentura/features/graph/ui/widget/graph_node_widget.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
-import 'package:tentura/ui/presenter/beacon_phase_presenter.dart';
 import 'package:tentura/ui/widget/beacon_identity_tile.dart';
 
 import '../../support/phone_surface.dart';
@@ -457,7 +455,7 @@ void main() {
   );
 
   testWidgets(
-    'Field Request identities match the rendered header for gallery, crop and symbol covers',
+    'Field Request identities match the rendered Request tile for gallery, crop and symbol covers',
     (tester) async {
       await usePhoneSurface(tester);
       final requests = [
@@ -484,20 +482,9 @@ void main() {
       final expected = <String, BeaconIdentity>{};
       for (final entry in headers.entries) {
         await tester.pumpWidget(
-          _host(
-            BeaconDetailHeader(
-              beacon: entry.value,
-              phaseStatus: const BeaconPhaseStatusPresentation(
-                slot1: 'Открыт',
-                slot1Tone: TenturaTone.neutral,
-              ),
-            ),
-          ),
+          _host(BeaconIdentityTile(beacon: entry.value)),
         );
-        final tile = find.descendant(
-          of: find.byType(BeaconDetailHeader),
-          matching: find.byType(BeaconIdentityTile),
-        );
+        final tile = find.byType(BeaconIdentityTile);
         final identity = tester
             .widget<BeaconIdentityTile>(tile)
             .beacon

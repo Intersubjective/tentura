@@ -70,6 +70,9 @@ class ProfileViewScreen extends StatefulWidget implements AutoRouteWrapper {
 
 class _ProfileViewScreenState extends State<ProfileViewScreen> {
   final _identityKey = GlobalKey();
+
+  /// Keeps a note draft when a resize moves the card between the columns.
+  final _onlyForYouKey = GlobalKey();
   bool _identityScrolledOff = false;
 
   @override
@@ -140,65 +143,82 @@ class _ProfileViewScreenState extends State<ProfileViewScreen> {
             horizontal: context.tt.screenHPadding,
             vertical: context.tt.sectionGap / 2,
           );
+          final onlyForYou = SliverPadding(
+            key: _onlyForYouKey,
+            padding: sectionPadding,
+            sliver: const ProfileViewBody(
+              part: ProfileViewBodyPart.onlyForYou,
+            ),
+          );
           // Material 3 supporting pane: who they are and what you can do
           // with them beside your shared network with them.
-          return TenturaSupportingPaneLayout(
-            onRefresh: () => Future.wait([
-              context.read<ProfileViewCubit>().fetch(),
-              context.read<ProfileSharedBeaconsCubit>().fetch(),
-              context.read<ProfileStatementsCubit>().fetch(),
-            ]),
-            wrapPrimaryScroll: (scroll) => TenturaPageTitle.watchScroll(
-              context,
-              titleKey: _identityKey,
-              onScrolledOff: (scrolled) {
-                if (scrolled != _identityScrolledOff) {
-                  setState(() => _identityScrolledOff = scrolled);
-                }
-              },
-              child: scroll,
-            ),
-            header: SliverPadding(
-              padding: sectionPadding,
-              sliver: ProfileViewBody(
-                part: ProfileViewBodyPart.hero,
-                identityKey: _identityKey,
-              ),
-            ),
-            primarySlivers: [
-              SliverPadding(
-                padding: sectionPadding,
-                sliver: const ProfileViewBody(
-                  part: ProfileViewBodyPart.relationship,
+          return LayoutBuilder(
+            builder: (context, constraints) {
+              final split = tenturaSharedPanesFit(
+                context,
+                constraints.maxWidth,
+              );
+              return TenturaSupportingPaneLayout(
+                onRefresh: () => Future.wait([
+                  context.read<ProfileViewCubit>().fetch(),
+                  context.read<ProfileSharedBeaconsCubit>().fetch(),
+                  context.read<ProfileStatementsCubit>().fetch(),
+                ]),
+                wrapPrimaryScroll: (scroll) => TenturaPageTitle.watchScroll(
+                  context,
+                  titleKey: _identityKey,
+                  onScrolledOff: (scrolled) {
+                    if (scrolled != _identityScrolledOff) {
+                      setState(() => _identityScrolledOff = scrolled);
+                    }
+                  },
+                  child: scroll,
                 ),
-              ),
-              ProfileStatementsSliver(
-                viewerId: context.read<ProfileCubit>().state.profile.id,
-                actions: [
-                  ?widget.statementsAction,
-                  BlocSelector<ProfileViewCubit, ProfileViewState, Profile>(
-                    selector: (state) => state.profile,
-                    builder: (context, profile) => WriteStatementAction(
-                      subject:
-                          profile.id ==
-                              context.read<ProfileCubit>().state.profile.id
-                          ? null
-                          : profile,
+                header: SliverPadding(
+                  padding: sectionPadding,
+                  sliver: ProfileViewBody(
+                    part: ProfileViewBodyPart.hero,
+                    identityKey: _identityKey,
+                  ),
+                ),
+                primarySlivers: [
+                  SliverPadding(
+                    padding: sectionPadding,
+                    sliver: const ProfileViewBody(
+                      part: ProfileViewBodyPart.relationship,
+                    ),
+                  ),
+                  if (!split) onlyForYou,
+                  ProfileStatementsSliver(
+                    viewerId: context.read<ProfileCubit>().state.profile.id,
+                    actions: [
+                      ?widget.statementsAction,
+                      BlocSelector<ProfileViewCubit, ProfileViewState, Profile>(
+                        selector: (state) => state.profile,
+                        builder: (context, profile) => WriteStatementAction(
+                          subject:
+                              profile.id ==
+                                  context.read<ProfileCubit>().state.profile.id
+                              ? null
+                              : profile,
+                        ),
+                      ),
+                    ],
+                    detailAction: widget.statementDetailAction,
+                  ),
+                  const ProfileSharedBeaconsSliver(),
+                ],
+                supportingSlivers: [
+                  if (split) onlyForYou,
+                  SliverPadding(
+                    padding: sectionPadding,
+                    sliver: const ProfileViewBody(
+                      part: ProfileViewBodyPart.supporting,
                     ),
                   ),
                 ],
-                detailAction: widget.statementDetailAction,
-              ),
-              const ProfileSharedBeaconsSliver(),
-            ],
-            supportingSlivers: [
-              SliverPadding(
-                padding: sectionPadding,
-                sliver: const ProfileViewBody(
-                  part: ProfileViewBodyPart.supporting,
-                ),
-              ),
-            ],
+              );
+            },
           );
         },
       ),

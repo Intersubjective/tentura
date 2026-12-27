@@ -111,17 +111,23 @@ class _CapabilityRequirementTagRow extends StatelessWidget {
           color: swatch.container,
           borderRadius: BorderRadius.circular(TenturaRadii.cardDense),
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              tag.icon,
-              size: CapabilityRequirementTags._iconSize,
-              color: swatch.onContainer,
-            ),
-            SizedBox(width: iconTextGap),
-            Text(label, style: labelStyle),
-          ],
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: iconTextGap,
+            vertical: TenturaSpacing.tight / 2,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                tag.icon,
+                size: CapabilityRequirementTags._iconSize,
+                color: swatch.onContainer,
+              ),
+              SizedBox(width: iconTextGap),
+              Flexible(child: Text(label, style: labelStyle)),
+            ],
+          ),
         ),
       ),
     );

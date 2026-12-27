@@ -20,6 +20,7 @@ import 'package:tentura/features/settings/domain/port/settings_repository_port.d
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 
+import '../../support/assistant_onboarding_copy.dart';
 import '../credentials/connected_assistants_test_support.dart';
 
 const _phone = Size(320, 568);
@@ -117,16 +118,16 @@ void main() {
           await tester.tap(_navDestination(l10n.myWork));
           await _settle(tester);
           expect(find.byType(MyWorkScreen).hitTestable(), findsOneWidget);
-          expect(
-            find
-                .text(l10n.assistantOnboardingTitle, findRichText: true)
-                .hitTestable(),
-            findsOneWidget,
-          );
-          expect(
-            find.text(l10n.assistantOnboardingLater).hitTestable(),
-            findsOneWidget,
-          );
+          // The offer follows the empty state's main action.
+          await scrollToHomeOffer(tester, l10n.assistantOnboardingTitle);
+          for (final part in [
+            find.text(l10n.assistantOnboardingTitle, findRichText: true),
+            find.text(l10n.assistantOnboardingLater),
+          ]) {
+            await tester.ensureVisible(part);
+            await _settle(tester);
+            expect(part.hitTestable(), findsOneWidget);
+          }
           expect(await _dismissed(tester), isFalse);
           await app.stop();
         },
@@ -155,6 +156,7 @@ Future<void> _openFieldAsNewAccount(
 
   final l10n = lookupL10n(locale);
   // The offer applies to this account before the Field is opened.
+  await scrollToHomeOffer(tester, l10n.assistantOnboardingTitle);
   expect(
     find.text(l10n.assistantOnboardingTitle, findRichText: true),
     findsOneWidget,

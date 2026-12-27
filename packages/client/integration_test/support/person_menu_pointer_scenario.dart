@@ -1,6 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/people_tags/ui/widget/person_menu.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
@@ -16,6 +17,7 @@ void testPersonMenuPointerGestures() {
       const rowKey = Key('person-row');
       await tester.pumpWidget(
         MaterialApp(
+          theme: TenturaTheme.light(),
           localizationsDelegates: L10n.localizationsDelegates,
           supportedLocales: L10n.supportedLocales,
           home: Scaffold(

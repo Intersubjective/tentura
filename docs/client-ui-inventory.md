@@ -49,7 +49,7 @@ Cross-checked `root_router.dart` against all `@RoutePage()` annotations. **Widge
 | **InboxWatchingScreen** | `/home/inbox/watching` | `lib/features/inbox/ui/screen/inbox_watching_screen.dart` | Full-screen watching list |
 | **UpdatesScreen** | `/home/inbox/history` | `lib/features/updates/ui/screen/updates_screen.dart` | Full notification history |
 | **NotificationSettingsScreen** | `/settings/notifications` | `lib/features/notification_settings/ui/screen/notification_settings_screen.dart` | Fullscreen notification preferences |
-| **RoutingMuteScreen** | `/settings/routing-mute` | `lib/features/capability/ui/screen/routing_mute_screen.dart` | Capability routing mutes |
+| **StatementsScreen** | `/settings/statements` | `lib/features/statement/ui/screen/statements_screen.dart` | Statements about me and written by me: edit, withdraw, remove, report. `/settings/routing-mute` redirects here |
 | **MyFactsScreen** | `/my-facts` | `lib/features/beacon_threads/ui/screen/my_facts_screen.dart` | The viewer's saved facts: open, copy, remove |
 | **PeopleTagsScreen** | `/settings/people-tags` | `lib/features/people_tags/ui/screen/people_tags_screen.dart` | Manage custom contact tags |
 | **PeopleAutoTagScreen** | `/settings/people-tags/auto/:kind` | `lib/features/people_tags/ui/screen/people_auto_tag_screen.dart` | Auto-tag rules configuration |
@@ -70,7 +70,7 @@ Cross-checked `root_router.dart` against all `@RoutePage()` annotations. **Widge
 | **BeaconViewOperationalScreen** | (initial child of `/beacon/view/:id`) | `lib/features/beacon_view/ui/screen/beacon_view_host_screen.dart` | Request operational view (NOW / Chat / People) |
 | **BeaconLobbyScreen** | `/beacon/lobby/:id` | `lib/features/beacon_lobby/ui/screen/beacon_lobby_screen.dart` | Request lobby Questions surface |
 | **ForwardBeaconScreen** | `/forward/:id` | `lib/features/forward/ui/screen/forward_beacon_screen.dart` | Fullscreen dialog; forward Request/Post |
-| **PersonForwardScreen** | `/forward-person/:id` | `lib/features/forward/ui/screen/person_forward_screen.dart` | Forward existing request to a specific person |
+| **PersonForwardScreen** | `/forward-person/:id` | `lib/features/forward/ui/screen/person_forward_screen.dart` | Dialog over the person's page: forward an own Request, or another's that the viewer may forward, to that person |
 | **BeaconScreen** ("view all") | `/beacon/all/:id` | `lib/features/beacon/ui/screen/beacon_screen.dart` | All requests authored by profile |
 | **InvolvedBeaconScreen** | `/beacon/involved/:id` | `lib/features/beacon/ui/screen/involved_beacon_screen.dart` | Requests authored by :id viewer was forwarded |
 | **RatingScreen** | `/rating` | `lib/features/rating/ui/screen/rating_screen.dart` | Merit scatter / rating view |
@@ -115,6 +115,8 @@ Cross-checked `root_router.dart` against all `@RoutePage()` annotations. **Widge
 | **showMutualFriendsSheet** | `lib/features/profile_view/ui/widget/mutual_friends_sheet.dart` | Mutual friends list |
 | **showProfileInfoSheet** | `lib/features/profile_view/ui/widget/profile_info_sheet.dart` | Profile metadata sheet |
 | **showLineageSuggestionsPreviewSheet** | `lib/features/forward/ui/widget/lineage_suggestions_sheet.dart` | Forward lineage suggestions preview |
+| **showStatementActivitySheet** | `lib/features/statement/ui/widget/statement_activity_sheet.dart` | A statement to approve or decline with an optional note, or a private response, over Activity |
+| **showFeedbackPicker** | `lib/features/statement/ui/widget/feedback_picker_sheet.dart` | Whom to write about after a completed Request, over Activity; opens the statement composer with that Request linked |
 | **showBeaconActivitySheet** | `lib/features/beacon_view/ui/widget/beacon_activity_sheet.dart` | Activity log overflow sheet |
 | **showBeaconCurrentLineSheet** | `lib/features/beacon_view/ui/widget/beacon_current_line_sheet.dart` | Edit current line text |
 | **showBeaconFactComposerSheet** | `lib/features/beacon_view/ui/widget/beacon_fact_composer_sheet.dart` | Compose pinned fact |
@@ -283,7 +285,7 @@ App (RootRouter — packages/client/lib/app/router/root_router.dart)
 │   └── Notification history list
 │
 ├── NotificationSettingsScreen (/settings/notifications) [full-screen]
-├── RoutingMuteScreen (/settings/routing-mute) [full-screen]
+├── StatementsScreen (/settings/statements) [full-screen]
 ├── PeopleTagsScreen (/settings/people-tags) [full-screen]
 │   ├── PeopleAutoTagScreen (/settings/people-tags/auto/:kind)
 │   └── PeopleTagScreen (/settings/people-tags/:tagId)

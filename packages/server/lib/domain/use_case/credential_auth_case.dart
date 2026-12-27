@@ -47,6 +47,8 @@ final class CredentialAuthCase extends UseCaseBase {
   /// [requireNew] never links or logs into an existing account.
   /// [issueInvite] lets fresh-account callers defer issuing the invite until
   /// after both identity checks, inside their encompassing transaction.
+  /// [confirmNewAccount] stops short of creating an account that is otherwise
+  /// allowed, so the person can be asked first.
   Future<({String accountId, bool isNewAccount})> resolveOrCreate({
     required CredentialType type,
     required String identifier,
@@ -56,6 +58,7 @@ final class CredentialAuthCase extends UseCaseBase {
     List<AssertedContact> assertedContacts = const [],
     bool bypassInviteForNewAccount = false,
     bool requireNew = false,
+    bool confirmNewAccount = false,
     Future<String> Function()? issueInvite,
     void Function()? onRequestLapsed,
   }) async {
@@ -110,6 +113,12 @@ final class CredentialAuthCase extends UseCaseBase {
       );
       await _acceptInviteIfPresent(inviteId: inviteId, userId: linkedAccountId);
       return (accountId: linkedAccountId, isNewAccount: false);
+    }
+
+    // Without the invite it needs, creation below refuses instead.
+    if (confirmNewAccount &&
+        (!env.isNeedInvite || (inviteId != null && inviteId.isNotEmpty))) {
+      throw const OidcConfirmationRequiredException();
     }
 
     try {

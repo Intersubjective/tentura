@@ -16,9 +16,8 @@ import 'support/e2e_test_helpers.dart';
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('People overflow stays in the list; row tap selects the person', (
-    tester,
-  ) async {
+  testWidgets('People overflow quiets and restores a person without leaving '
+      'the list; row tap selects the person', (tester) async {
     await launchApp(app.main);
     final fixture = await bootstrapFixture(runId: uniqueRunId('people-row'));
     await loginAs(tester, fixture.authorEmail);
@@ -40,6 +39,33 @@ void main() {
     await pumpUntilVisible(tester, addToTag);
     expect(find.byType(ProfileViewScreen), findsNothing);
     Navigator.of(tester.element(addToTag)).pop();
+    await pumpSettleBounded(tester);
+
+    // The quiet entry swaps with what was chosen, and is a button to
+    // assistive technology.
+    final ru = l10n.localeName.startsWith('ru');
+    final quiet = find.text(ru ? 'Приглушить пересылки' : 'Quiet forwards');
+    final usual = find.text(ru ? 'Показывать как обычно' : 'Show as usual');
+    Future<void> choose(Finder entry) async {
+      await tapAndSettle(tester, overflow);
+      await pumpUntilVisible(tester, entry);
+      final semantics = tester.getSemantics(entry);
+      expect(semantics.flagsCollection.isButton, isTrue);
+      expect(
+        web.document
+            .getElementById('flt-semantic-node-${semantics.id}')
+            ?.getAttribute('role'),
+        anyOf('button', 'menuitem'),
+      );
+      await tapAndSettle(tester, entry);
+    }
+
+    await choose(quiet);
+    await choose(usual);
+    await tapAndSettle(tester, overflow);
+    await pumpUntilVisible(tester, quiet);
+    expect(usual, findsNothing);
+    Navigator.of(tester.element(quiet)).pop();
     await pumpSettleBounded(tester);
 
     final person = tester.widget<NetworkPersonCard>(card).profile;

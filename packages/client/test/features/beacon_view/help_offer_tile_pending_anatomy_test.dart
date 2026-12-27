@@ -13,6 +13,7 @@ import 'package:tentura/ui/test_ids.dart';
 import 'help_offer_author_seen_test_support.dart'
     show AuthorSeenProfileCubitStub;
 import 'help_offer_tile_anatomy_test_support.dart';
+import 'people_section_finders.dart';
 
 const _author = Profile(id: 'author', displayName: 'Request Author');
 const _offerer = Profile(id: 'driver', displayName: 'Volunteer');
@@ -98,9 +99,9 @@ void main() {
     for (final role in [null, '', 'Driver']) {
       await _pumpTile(tester, roleLabel: role);
       seen[role] = (
-        _tileText('Role').evaluate().length,
+        inside(_tile, find.textContaining('Role')).evaluate().length,
         _tileText('No role yet').evaluate().length,
-        _tileText('Driver').evaluate().length,
+        _tileText('Role: Driver').evaluate().length,
       );
     }
     expect(seen, {null: (0, 0, 0), '': (0, 0, 0), 'Driver': (1, 0, 1)});
@@ -230,12 +231,26 @@ void main() {
         roleLabel: '',
         onEditRole: () => edits++,
       );
-      expect(inside(_editRole, find.text('Edit role')), findsOneWidget);
+      expect(_editRole, findsNothing);
+      await openPersonCardMenu(tester);
+      expect(inside(_editRole, find.text('Set a role')), findsOneWidget);
       await tester.tap(_editRole);
       await tester.pumpAndSettle();
       expect(edits, 1);
 
+      await _pumpTile(
+        tester,
+        admitted: true,
+        roleLabel: 'Driver',
+        onEditRole: () => edits++,
+      );
+      await openPersonCardMenu(tester);
+      expect(inside(_editRole, find.text('Edit role')), findsOneWidget);
+      await tester.tapAt(Offset.zero);
+      await tester.pumpAndSettle();
+
       await _pumpTile(tester, roleLabel: '', onEditRole: () => edits++);
+      await openPersonCardMenu(tester);
       expect(_editRole, findsNothing);
     },
   );

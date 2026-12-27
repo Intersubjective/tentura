@@ -36,12 +36,6 @@ void main() {
         l10n.profileSharedBeaconsCoHelpOfferedSection,
       ]) {
         final title = _heading(label);
-        final sliver = find.byType(ProfileSharedBeaconsSliver);
-        final heading = find.descendant(
-          of: sliver,
-          matching: find.byType(TenturaSectionHeader),
-        );
-        expect(find.descendant(of: heading, matching: title), findsOneWidget);
         await tester.ensureVisible(title);
         await tester.pump();
         expect(

@@ -26,6 +26,7 @@ class TenturaEmptyState extends StatelessWidget {
     this.onAction,
     this.secondaryActionLabel,
     this.onSecondaryAction,
+    this.footer,
     this.iconTone = TenturaTone.neutral,
     this.inline = false,
     this.slotHeight,
@@ -51,6 +52,10 @@ class TenturaEmptyState extends StatelessWidget {
   final VoidCallback? onAction;
   final String? secondaryActionLabel;
   final VoidCallback? onSecondaryAction;
+
+  /// Something else to offer, below the actions. It brings its own top gap, so
+  /// a widget that hides itself leaves none.
+  final Widget? footer;
   final TenturaTone iconTone;
   final bool inline;
 
@@ -170,6 +175,7 @@ class TenturaEmptyState extends StatelessWidget {
               onPressed: secondaryCallback,
             ),
           ],
+          ?footer,
         ],
       ),
     );

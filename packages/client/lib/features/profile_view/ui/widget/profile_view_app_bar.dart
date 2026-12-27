@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 
 import 'package:tentura/consts.dart';
 import 'package:tentura/domain/entity/profile.dart';
-import 'package:tentura/features/people_tags/ui/widget/add_to_tag_sheet.dart';
+import 'package:tentura/features/people_tags/ui/widget/person_menu.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
@@ -60,15 +60,13 @@ List<PopupMenuEntry<void>> profileViewPopupMenuEntries({
             }
           }),
         ),
-        child: Text(l10n.renameContactMenuItem),
+        child: TenturaMenuItemLabel(
+          icon: Icons.edit_outlined,
+          label: l10n.renameContactMenuItem,
+        ),
       ),
     if (peopleTagsEnabled && profile.id != viewerId)
-      PopupMenuItem<void>(
-        onTap: () => unawaited(
-          showAddToTagSheet(context, personId: profile.id),
-        ),
-        child: Text(l10n.peopleTagsAddToTag),
-      ),
+      addToTagMenuEntry(context, personId: profile.id),
     if (profile.isFriend)
       PopupMenuItem<void>(
         onTap: () => unawaited(
@@ -78,18 +76,31 @@ List<PopupMenuEntry<void>> profileViewPopupMenuEntries({
             profile.shownName,
           ),
         ),
-        child: Text(l10n.removeFromMyField),
+        child: TenturaMenuItemLabel(
+          icon: Icons.person_remove_outlined,
+          label: l10n.removeFromMyField,
+        ),
       ),
-    if (profile.id != viewerId)
+    if (profile.id != viewerId) ...[
+      const PopupMenuDivider(),
       PopupMenuItem<void>(
         onTap: () => unawaited(
           showBlockUserSheet(context, profile),
         ),
-        child: Text(l10n.blockUserMenuItem),
+        child: TenturaMenuItemLabel(
+          icon: Icons.block,
+          label: l10n.blockUserMenuItem,
+          destructive: true,
+        ),
       ),
+    ],
     PopupMenuItem<void>(
       onTap: () => screenCubit.showComplaint(profile.id),
-      child: Text(l10n.buttonComplaint),
+      child: TenturaMenuItemLabel(
+        icon: Icons.flag_outlined,
+        label: l10n.buttonComplaint,
+        destructive: true,
+      ),
     ),
   ];
 }

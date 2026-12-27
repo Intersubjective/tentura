@@ -263,7 +263,11 @@ void main() {
             reason:
                 'wire replies on both screens use the borderless incoming bubble',
           );
-          expect(material.color, context.tt.card);
+          expect(
+            material.color,
+            // Beside the split the chat itself is a card.
+            !post && size.width > 1000 ? context.tt.bg : context.tt.card,
+          );
           if (post) {
             final day = find.descendant(
               of: view,

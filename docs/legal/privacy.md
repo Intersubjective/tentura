@@ -1,6 +1,6 @@
 # Tentura Privacy Policy
 
-**Effective date: 2026-12-16**
+**Effective date: 2026-12-27**
 
 If a translation conflicts with this document, the English version prevails.
 
@@ -33,7 +33,7 @@ We receive information from you, other members, sign-in providers you choose, an
 | Category | Information |
 | --- | --- |
 | Account and profile | Account identifier, display name, optional handle, biography and profile photo, sign-in and linked email addresses, credentials and preferences. |
-| Authentication | Email sign-in links or codes, authentication transactions, sessions and device-key credentials. Google sign-in can provide an account identifier, email address, verification status, name and profile picture information. Sign-in protection can use hashed IP-address and browser user-agent values. Recovery and invitation flows process information needed to complete those steps. |
+| Authentication | Email sign-in links or codes, authentication transactions, sessions and device-key credentials. Google sign-in can provide an account identifier, email address, verification status, name and profile picture information. If you sign in with Telegram, we receive a sign-in identifier and, if supplied, your numeric Telegram user ID, name, username and profile picture URL. We store the sign-in identifier and any username with your sign-in method. We also store the numeric Telegram user ID, if supplied, as a permanent identifier of the linked account, so that you can later choose to match Telegram contacts or connect bots; neither happens without your choice. We use your name, when available, as your initial display name. We discard the picture URL. We do not request your phone number or permission to message you. Sign-in protection can use hashed IP-address and browser user-agent values. Recovery and invitation flows process information needed to complete those steps. |
 | Content and participation | Requests, Posts, drafts, Chat and discussion messages, Questions, images, files, mentions, reactions, polls, help offers, participation, forwards and read or seen status. Other people can include information about you in their content. |
 | Relationships and personal maps | Directional trust links, scores derived from relationships, shared participation, blocks, suggested connections, tags, map placement, and private names, notes and photos saved about people. Candidate assessments can include familiarity, supporting relationship information, help offers and flags. |
 | Imported contacts | Selected names and email addresses from a vCard or Google Contacts CSV file; optional retained phone numbers and plain-text email addresses; photos supplied by a vCard. Email matching uses keyed hashes, which remain personal data. Phone numbers are contact details rather than the matching field. |
@@ -172,7 +172,8 @@ You can decline optional features and revoke device or browser permissions. Mana
 Tentura uses cookies and browser storage for authentication, signup, drafts, preferences and local app operation.
 
 - `__Host-tentura_session` maintains the website session; its default lifetime is 30 days.
-- `__Host-tentura_oauth` temporarily secures Google sign-in; its default lifetime is 10 minutes.
+- `__Host-tentura_oauth` protects Google and Telegram sign-in and account linking for up to 10 minutes.
+- `__Host-tentura_oidc_confirm` stores verified Telegram identifiers, a display name and any username for up to 10 minutes, including after profile creation.
 - Session storage carries signup information and unsent discussion drafts.
 - Local storage and a browser database hold preferences and local account or app information.
 - A service worker caches app assets.
@@ -208,12 +209,13 @@ The following integrations can receive information when enabled. The completed t
 | Sentry and its asset delivery | Errors, diagnostic breadcrumbs, traces and connection information (session replay is not used) | Functional Software, Inc. (Sentry), processor | United States (Sentry US region) | Data processing agreement with Sentry; EU standard contractual clauses |
 | Resend | Recipient addresses and email content for sign-in links or codes, notifications, digests and deletion requests; deletion emails can include account identifiers and submitted free text | Resend, Inc., processor | Sending region Ireland (eu-west-1); access by Resend from the United States is possible | Data processing agreement with Resend; EU standard contractual clauses and, where applicable, the EU-US Data Privacy Framework |
 | Google sign-in | Information needed to authenticate or link a Google account | Google Ireland Limited (users in the EEA) or Google LLC, independent controller for its own account service | European Economic Area and United States | Google's own terms; Google LLC participates in the EU-US Data Privacy Framework |
+| Telegram sign-in | Only if you choose Telegram sign-in: Telegram receives connection information and authentication data, including a sign-in attempt identifier when available, to sign you in or link your Telegram account | Telegram Messenger Inc., an independent controller for its own account service, not our processor; [telegram.org/privacy](https://telegram.org/privacy) | Determined by Telegram; see Telegram's privacy policy | Telegram is outside the EEA. You sign in on Telegram's own page and give your details to Telegram directly. We redirect your browser there at your request and exchange a one-time code for the result; Telegram thereby learns that you are signing in to our service. We have no standard contractual clauses with Telegram and rely on no adequacy decision. Where this involves a transfer by us, we rely on Art. 49(1)(b) GDPR: it is necessary to provide the sign-in method you asked for. You can also sign in by email. |
 | Google Maps, Places and geocoding | Searches, identifiers, coordinates and connection information, only after your choice to use maps | Google Ireland Limited or Google LLC, as stated in Google's Maps terms | European Economic Area and United States | Google's terms; EU-US Data Privacy Framework and standard contractual clauses |
 | Firebase Cloud Messaging and associated delivery services | Registration tokens, notification payloads and delivery information, only after you allow notifications | Google LLC (Firebase), processor | United States and other Google locations | Google data processing terms; EU standard contractual clauses and, where applicable, the EU-US Data Privacy Framework |
 | Cloudflare network and resources loaded from third-party hosts (Cloudflare cdnjs, Google Fonts) | IP address and connection information. Cloudflare also proxies tentura.io web and landing traffic; it does not serve uploaded images | Cloudflare, Inc., processor for the proxy and independent provider for cdnjs; Google LLC or Google Ireland Limited for fonts | Worldwide edge network; United States | Cloudflare data processing agreement and EU-US Data Privacy Framework; Google's terms |
 | Connected AI assistants and their providers | Information available under the approved connection and scopes, only when you connect an assistant | The assistant provider you choose (for example Anthropic or xAI). Not a Tentura processor: it acts under its own terms toward you. Tentura does not control copies held by that provider | Determined by the provider you choose | Your instruction to connect the assistant; the provider's own terms |
 
-For each relevant transfer, the completed notice must identify the applicable adequacy decision or the actual safeguard used. Where there is no restricted transfer, the table must say so accurately.
+For each relevant transfer, the completed notice must identify the applicable adequacy decision, the actual safeguard used or, where there is neither, the derogation relied on. Where there is no restricted transfer, the table must say so accurately.
 
 You can request details or a copy of applicable safeguards at [privacy@tentura.io](mailto:privacy@tentura.io). Necessary redactions may protect confidential information while allowing you to understand the protection provided.
 
@@ -245,6 +247,8 @@ An assistant connection can involve an international transfer even though Tentur
 | Deleted media and controlled caches | The storage and cache cleanup interval stated under “Public image URLs and attachments.” |
 
 A retention period does not override an applicable right to earlier erasure. If a legal duty or identified legal claim requires limited retention, we restrict it to the relevant information and purpose. Records with a removed author identifier are not necessarily anonymous.
+
+We delete the linked Telegram identifiers, including the numeric user ID, and any username when you unlink Telegram or we erase your account. Unlinking does not remove your profile name.
 
 ### Requesting account or content erasure
 

@@ -520,7 +520,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text(_en.forwardToCount(1)), findsOneWidget);
+      expect(find.text(_en.forwardNextToCount(1)), findsOneWidget);
       await openForwardSendForm(tester);
       expect(sendPressed, isFalse, reason: 'the form is the last step');
       await sendFromForwardForm(tester);
@@ -577,8 +577,8 @@ void main() {
       await tester.pumpAndSettle();
 
       // The button keeps its label while disabled (#720).
-      expect(find.text(_en.forwardToCount(1)), findsOneWidget);
-      await tester.tap(find.text(_en.forwardToCount(1)));
+      expect(find.text(_en.forwardNextToCount(1)), findsOneWidget);
+      await tester.tap(find.text(_en.forwardNextToCount(1)));
       await tester.pumpAndSettle();
       expect(find.byType(ForwardSendForm), findsNothing);
       expect(sendPressed, isFalse);
@@ -679,6 +679,43 @@ void main() {
       await tester.pump();
     },
   );
+
+  for (final load in [
+    const ForwardCandidatesLoading(),
+    ForwardCandidatesError(Exception('network down')),
+  ]) {
+    testWidgets('the route keeps Close while it shows ${load.runtimeType}', (
+      tester,
+    ) async {
+      final cubit = ForwardCubit(
+        beaconId: 'draft-1',
+        debugSkipInitialLoad: true,
+        effects: FakeUiEffectPort(),
+      );
+      addTearDown(cubit.close);
+      cubit.emit(ForwardState(beaconId: 'draft-1', candidatesLoad: load));
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: L10n.localizationsDelegates,
+          supportedLocales: L10n.supportedLocales,
+          theme: TenturaTheme.light(),
+          home: BlocProvider<ForwardCubit>.value(
+            value: cubit,
+            child: const Scaffold(
+              body: ForwardRecipientPicker(beaconId: 'draft-1'),
+            ),
+          ),
+        ),
+      );
+      // The spinner never settles.
+      await tester.pump();
+
+      expect(find.byType(TenturaTopBar), findsOneWidget);
+      expect(find.byIcon(Icons.close).hitTestable(), findsOneWidget);
+      expect(find.text(_en.forwardBeaconTitle), findsOneWidget);
+    });
+  }
 
   testWidgets(
     'ForwardRecipientPicker shows the empty-contacts message only once '
@@ -1299,7 +1336,7 @@ void main() {
       await pumpPicker(tester, cubit: cubit);
 
       expect(find.byKey(TestIds.key(TestIds.forwardSubmit)), findsOneWidget);
-      expect(find.text(_en.forwardToCount(1)), findsOneWidget);
+      expect(find.text(_en.forwardNextToCount(1)), findsOneWidget);
       final button = tester.widget<OutlinedButton>(
         find.byKey(TestIds.key(TestIds.forwardSubmit)),
       );

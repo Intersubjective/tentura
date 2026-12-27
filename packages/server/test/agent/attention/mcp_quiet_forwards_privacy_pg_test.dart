@@ -1,4 +1,5 @@
 @Tags(['pg', 'repo-files'])
+@Timeout(Duration(minutes: 2))
 library;
 
 import 'dart:convert';

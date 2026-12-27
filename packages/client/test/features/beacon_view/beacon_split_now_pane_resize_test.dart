@@ -65,7 +65,7 @@ void main() {
 
       await tester.drag(handle, const Offset(800, 0));
       await tester.pumpAndSettle();
-      expect(tester.getSize(detail).width, closeTo(560, 0.01));
+      expect(tester.getSize(detail).width, closeTo(440, 0.01));
       expect(tester.takeException(), isNull);
     },
   );

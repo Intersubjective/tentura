@@ -50,6 +50,7 @@ import '../../support/test_forward_case.dart';
 import '../../support/fake_app_navigator.dart';
 import '../../support/test_realtime_sync.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
+import '../../support/post_lifetime_row.dart';
 
 const _postId = postDraftWireDraftId;
 const _person = 'Urecipient001';
@@ -760,11 +761,7 @@ void main() {
           FocusManager.instance.primaryFocus?.unfocus();
           await _frames(tester);
           await _scrollPostCreateBody(tester);
-          final lifetime = find.text(l10n.postCreateLifetime24h);
-          await tester.ensureVisible(lifetime);
-          await tester.pump();
-          await tester.tap(lifetime);
-          await _frames(tester);
+          await choosePostLifetime(tester, 24);
           // The chosen lifetime is shown before anything is published.
           expect(
             find.text(

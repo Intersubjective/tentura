@@ -117,7 +117,7 @@ Width drives layout density and the page and detail title sizes:
 
 `TenturaResponsiveScope` selects the `TenturaTokens` preset per class. Use `TenturaText.pageTitle` and `detailTitle` for the responsive title sizes. The remaining type roles use a fixed scale.
 
-On **regular** and **expanded**, tab and standalone route bodies use [`TenturaContentColumn`](../packages/client/lib/design_system/tentura_responsive_scope.dart) to center content at `contentMaxWidth` **720** logical px in both classes. **Compact** has no cap (`TenturaContentColumn` is a no-op). Room chat uses [`TenturaChatColumn`](../packages/client/lib/design_system/tentura_responsive_scope.dart): it stays full-panel below `chatWideWidth` **840** and centers list/composer content at `chatColumnMaxWidth` **720** once the chat panel is wide. [`TenturaResponsiveScope`](../packages/client/lib/design_system/tentura_responsive_scope.dart) at the app root applies token density only — it does **not** cap layout width globally (avoids clipping the nav rail or graph canvas).
+On **regular** and **expanded**, tab and standalone route bodies use [`TenturaContentColumn`](../packages/client/lib/design_system/tentura_responsive_scope.dart) to center content at `contentMaxWidth` **720** logical px in both classes. The Requests cards stand in one column of `TenturaSpacing.requestsColumnMaxWidth` (**560**): no card grid and no side pane inside a card, because wider cards are hard to read; a decision and its content-sized, end-aligned button stand under the card's text at every width. On **expanded**, where the content area has room for it, the header becomes a filter pane left of the cards (`requestsFilterPaneWidth` **240**, down to `requestsFilterPaneMinWidth` **184**, 24 px gap): title, summary and setup action, the filters as rows, sorting and scope as radios, nothing behind a menu. The cards stay centred in the content area right of the rail, the pane sits against them in the left gutter, the right gutter stays empty; the pane scrolls on its own. Narrower, the same header stands above the cards. **Compact** has no cap (`TenturaContentColumn` is a no-op). Room chat uses [`TenturaChatColumn`](../packages/client/lib/design_system/tentura_responsive_scope.dart): it stays full-panel below `chatWideWidth` **840** and centers list/composer content at `chatColumnMaxWidth` **720** once the chat panel is wide. [`TenturaResponsiveScope`](../packages/client/lib/design_system/tentura_responsive_scope.dart) at the app root applies token density only — it does **not** cap layout width globally (avoids clipping the nav rail or graph canvas).
 
 ### Full-bleed routes
 
@@ -163,7 +163,9 @@ These flows keep a **single-pane / bottom-sheet** UX on compact and add a wider 
 
 | Flow | Compact | Regular / expanded |
 |------|---------|-------------------|
-| Forward recipients | The search field and a «Tags» button that opens a checklist (`PeopleTagFilterMenu`); the send form is a sheet | The search field and the tags as chips (`ForwardTagCloud`); the send form is a side panel |
+| Forward recipients | The search field and a «Tags» button that opens all tags over the whole screen (`showForwardTagsDialog`), as on any low window; the send form is a sheet | A panel left of the people, like the filters of a shop: search, tags as chips (`ForwardTagCloud`), invite, «Already in the chain», then the send form in a card (`ForwardSendForm`, `ForwardSendFormLayout`). The columns are 360 + 32 + 560 px, centred together. The list's first header has a set height (`_headerHeight`): with a tag or the chain on, it names them in the same place, so the people below do not move. Under 840 px of height the chips become the «Tags» button, whose dialog is then not full-screen. From 600 px of panel height only the picked people scroll; on a lower window or with large text the panel scrolls and the send button stays pinned. The people's checkboxes come before the avatars, under a checkbox of the whole section (`ForwardRowCheckbox`) |
+| Forward to one person | `/forward-person/:id` is a dialog route over the person's page (`PersonForwardPage`): full screen, the send button across the width | A dialog 480 px wide, at most 80 % of the height; Cancel and Send at the bottom right. Only the Requests scroll |
+| Post and Request composers | One column: the text, then the settings; «Next» in the bottom bar. A Post's lifetime opens in a sheet | From 968 px two columns inside `composerContentMaxWidth` 1000 (`ComposerColumns`, `ComposerPanes`): the text and attachments on the left; the settings, their warnings and «Next» on the right, with the lifetime choice inline |
 | Connect | `showModalBottomSheet` | Centered `Dialog` ([`connect_bottom_sheet.dart`](../packages/client/lib/features/connect/ui/widget/connect_bottom_sheet.dart)) |
 | Beacon create images | Gallery on Info tab (`ImageTab` body in sheet on compact/regular, inline on expanded) | 2- / 3-column grid ([`image_tab.dart`](../packages/client/lib/features/beacon_create/ui/widget/image_tab.dart)); not a top-level TabBar tab |
 | Beacon definition media | Fixed-height band | Taller band + max-width centering ([`beacon_definition_body.dart`](../packages/client/lib/features/beacon_view/ui/widget/beacon_definition_body.dart)) |
@@ -202,6 +204,15 @@ Unit tests: [`test/app/orientation_policy_test.dart`](../packages/client/test/ap
 
 After changing `manifest.json` orientation, users may need to **re-install** the PWA to pick up the new manifest.
 
+### Nothing jumps
+
+Content the user is looking at must not move by itself. Nothing may suddenly appear above or before it: no filter, chip, banner, notice or late block.
+
+1. Load what decides the layout behind the first-load gate (`TenturaFirstLoadGate`), before the screen is shown.
+2. Otherwise reserve the slot. The typing line of a chat has its place in the padding under the last message; the Requests header keeps the same one-line summary for every filter, so the filters never shift; a card's counter has a fixed place.
+3. If the height is not known, keep the block's slot in the tree with [`TenturaAnimatedHeight`](../packages/client/lib/design_system/components/tentura_animated_height.dart) (empty child while there is nothing): the shift takes 180 ms, or none under reduced motion.
+4. An order that depends on the viewer's role is chosen when the screen opens and kept for the visit.
+
 ## Hard floors
 
 - **Metadata / secondary readable text:** minimum **14** logical px (`bodySmall`).
@@ -217,19 +228,20 @@ Do **not** scale the whole UI proportionally from screen width (no `fontSize: 14
 
 ## Beacon detail — type hierarchy
 
-On **Beacon view** (`features/beacon_view`), tabs are **Items**, **People**, **Log**. Keep a clear ladder:
+On **Beacon view** (`features/beacon_view`), tabs are **Overview**, **Plan**, **Discussion**, **People**. Keep a clear ladder:
 
 | Element | Role |
 |--------|------|
-| App bar title ([`BeaconViewScreen`](../packages/client/lib/features/beacon_view/ui/screen/beacon_view_screen.dart)) | `titleLarge` (20 / 700) |
-| Beacon title (header) | `titleMedium` (18 / 700) — pass `titleStyle` into [`BeaconCardHeaderRow`](../packages/client/lib/ui/widget/beacon_card_primitives.dart) from the detail screen only; **list cards** keep default `titleSmall`. |
+| App bar ([`BeaconViewScreen`](../packages/client/lib/features/beacon_view/ui/screen/beacon_view_screen.dart)) | While Overview shows its own title, the bar carries the lifecycle `TenturaStatusPill`. Once that title has scrolled off, and on the other tabs, the bar carries the Request title in `titleLarge` |
+| Beacon title (`BeaconDetailHeader`) | By the width of its column: `sectionTitle` (20 / 26) on compact and in a details pane under 480, `headlineSmall` 28 / 34 under 600, `detailTitle` above. It starts on the content edge, without a category tile: the symbol is the first capability tag, the photo is in the gallery |
+| Overview order ([`BeaconNowSurface`](../packages/client/lib/features/beacon_view/ui/widget/beacon_now_surface.dart)) | Header and offers awaiting a decision first. Then by role: a finished Request shows its result and the gist, a person who can still offer help the gist, a helper the next step and right after it the gist, the author the whole status card and the gist last. Reach always follows the gist, except for the author. Until the offers, membership, next step and reach are read, one progress card stands in their place and nothing below it. Closing the Request is only in ⋮ and the status sheet, never in the body. Blocks stand `cardGap` apart |
 | Operational header ([`BeaconOperationalHeaderCard`](../packages/client/lib/features/beacon_view/ui/widget/beacon_operational_header_card.dart)) — STATUS / NOW / YOU / ACT | STATUS & NOW: `TenturaText.status` (14); YOU segment: `bodySmall`; ACT buttons: `labelLarge` (14 / 600) |
 | Items tab foldable section titles | `titleSmall` (16 / 600) |
 | Items tab coordination **collapsed** summary (accent line under section title) | `TenturaText.status` (14 / 400) |
 | Items tab coordination **expanded** diagnosis title | `TenturaText.eyebrow` (12 / 650) |
 | Items tab prose (need excerpt, pinned facts, coordination copy) | `bodyMedium` (16 / 400) |
 | Metadata (counts, timestamps) | `bodySmall` / `TenturaText.status` (14) |
-| People tab display name | `titleSmall` — below beacon title, above body message |
+| People tab card ([`HelpOfferTile`](../packages/client/lib/features/beacon_view/ui/widget/help_offer_tile.dart)) | Avatar, name (`titleSmall`, two lines) and ⋮; one status line with the age; a chosen role as «Role: …». An unset role is not shown. Setting the role, access details, the forward path and «End participation» are in ⋮ |
 | Log tab section headers | `titleSmall` — same weight as other section titles |
 | Primary / secondary Material buttons (incl. [`CardTriageActionRow`](../packages/client/lib/ui/widget/card_triage_action_row.dart), beacon detail CTAs) | `labelLarge` (14 / 600) via `theme.textTheme.labelLarge` |
 
@@ -246,7 +258,7 @@ On **Forward Beacon** (`features/forward` — `ForwardBeaconPage`, `ForwardRecip
 | Notes, pre-approval, who will see | `ForwardSendForm`: a sheet on compact, a panel beside the list where two panes fit. Rows carry no note, except in the Post's «Whom to invite» step |
 | Per-recipient + shared note fields | Same tokenized `InputDecoration` (surface, border, `TenturaRadii.cardDense`, `TenturaText.body` for input) |
 | Primary Forward CTA | `TenturaText.command` / `OutlinedButton` with height ≥ `context.tt.buttonHeight` |
-| Row layout | `ForwardRecipientRow` on `TenturaListRow`, 56 dp minimum. The avatar opens the person card, the rest selects; both targets are 48 dp. A control that does not apply is absent and takes no width |
+| Row layout | `ForwardRecipientRow` on `TenturaListRow`, 56 dp minimum. The avatar opens the person card, the rest selects; both targets are 48 dp. A control that does not apply is absent and takes no width. Beside the tools of a wide window (`checkboxFirst`) the checkbox stands before the avatar and keeps its place when absent |
 
 ## No global text scaler override
 
@@ -258,7 +270,7 @@ Do **not** wrap the app in `MediaQuery.copyWith(textScaler: TextScaler.noScaling
 2. **Lifecycle status** uses `TenturaStatusPill` only in detail headers. Lists and operational rows use `TenturaStatusText` on the `bodySmall` scale or a plain eyebrow.
 3. **Borderless tonal cards** — use `card` on `bg` with a 24 px radius and 16 px padding. Use [`TenturaInsetBox`](../packages/client/lib/design_system/components/tentura_inset_box.dart) for nested content.
 4. **Hairlines** — use [`TenturaHairlineDivider`](../packages/client/lib/design_system/components/tentura_hairline_divider.dart) to separate rows within a surface.
-5. **Tabs** — use [`TenturaUnderlineTabs`](../packages/client/lib/design_system/components/tentura_underline_tabs.dart) on beacon detail. Tabs are **48 px** tall at standard text size and use **14 px** labels with 20 px line height. Selected labels use weight 600 and `primary`. Inactive labels use weight 500 and `onSurfaceVariant`. The **3 px** primary indicator has rounded top corners and is as wide as the label. The **1 px** divider spans the row and uses the `divider` token. Text-only tabs use ellipsis when width is tight. Scope tabs in fact sheets wrap their labels. When optional **icons** are passed (request detail), labels hide together if icon+text does not fit each equal slot. Badges do not affect that fit decision. Icon-only tabs keep the label via Tooltip / Semantics and underline the icon.
+5. **Tabs** — use [`TenturaUnderlineTabs`](../packages/client/lib/design_system/components/tentura_underline_tabs.dart) on beacon detail. Tabs are **48 px** tall at standard text size and use **14 px** labels with 20 px line height. Selected labels use weight 600 and `primary`. Inactive labels use weight 500 and `onSurfaceVariant`. The **3 px** primary indicator has rounded top corners and is as wide as the label. The **1 px** divider spans the row and uses the `divider` token. Text-only tabs use ellipsis when width is tight. Scope tabs in fact sheets wrap their labels. When optional **icons** are passed (request detail), labels hide together if icon+text does not fit each equal slot. Badges do not affect that fit decision, and they never change slot widths: a count that does not fit beside its label sits on the label's top corner. Icon-only tabs keep the label via Tooltip / Semantics and underline the icon.
    - **`compactIconTabs`** — `Set<int>` of tab indices rendered at fixed width (`context.tt.tabCompactWidth`: **56** dp compact, **64** dp regular/expanded) with icon-only cells; badges overlay the icon. Request detail no longer uses it: Now, Chat and People are equal labeled slots (labels fall back to icon-only when they do not fit).
    - **Counts** use `TenturaCountBadge`, neutral by default with opt-in attention for decisions. Use `TenturaTabCountStyle.plainText` for a collection size shown as a muted tabular number after the label ("Unread 7", "Not yet seen 3"). No parenthesised "(3)".
    - **Tab hit target** — every tab cell has a 48 px minimum interactive height, including icon-only compact cells. Cells can grow for wrapped or scaled text.
@@ -285,7 +297,7 @@ All overlays use `PositionedDirectional` or start/end geometry. Never anchor the
 
 ### Updates feed (home tab)
 
-Dense list rows, not cards. Scaffold uses `tt.bg`. Row padding is `tt.listRowPadding`. Headline is the Request title (`titleSmall`); event copy is line 2 (`bodySmall`); relative time sits on line 1 (`bodySmall` + tabular, `textFaint`). Unread leading glyph is `tt.surface` with a `tt.onNeutralCounter` dot (`unreadDotSize`); separators are `TenturaHairlineDivider`. Search uses `searchBarHeight` / `searchBarRadius`. Tab counts on this screen use `TenturaTabCountStyle.plainText`. Top bar stays `TenturaTopBarTone.surface` so the `--info` “Read all” action keeps contrast.
+Dense list rows, not cards. Scaffold uses `tt.bg`. Row padding is `tt.listRowPadding`. Headline is the event (`titleSmall`) and reads in full; the Request title and the event copy follow (`bodySmall`). Relative time (`bodySmall` + tabular, `textMuted`) never takes width from the headline on a phone: it is the last line there, and sits on line 1 at its own width from 600 up. Unread leading glyph is `tt.surface` with a `tt.onNeutralCounter` dot (`unreadDotSize`); separators are `TenturaHairlineDivider`. Search uses `searchBarHeight` / `searchBarRadius`. Tab counts on this screen use `TenturaTabCountStyle.plainText`. Top bar stays `TenturaTopBarTone.surface` so the `--info` “Read all” action keeps contrast.
 
 ## Shape, spacing and sizes
 
@@ -304,9 +316,9 @@ that grow with text scaling. Interactive controls keep a hit target of at least
 | Top bar | `appBarHeight` 56 compact, 64 regular and expanded. |
 | Avatars | `avatarSize` 40, `activityActorAvatarSize` 32, `metadataAvatarSize` 24, `avatarTinySize` 18 (20 expanded), `avatarBigSize` 104 compact and 120 wider. Stacks use a 2 px card-coloured ring and 6 px overlap. |
 | Media and category tiles | `thumbnailSize` 64, `categoryTileSize` 44. |
-| Requests media slot | `compactMediaSlotSize` 56: the leading slot of Requests list cards (`BeaconRequestPreviewIdentity` with `statusAsEyebrow`). A photo fills it, cropped; a category or neutral glyph sits centred at `categoryTileSize` 44. Text starts 12 px (`avatarTextGap`) after it, so every card kind shares one content edge. The overflow menu keeps a 48×48 dp target at the top end; the eyebrow clears it, the title’s second line may run underneath, and overdue or flag rows start on the title keyline. List-card footer actions (`TenturaTextAction`) sit on the card’s end edge. |
+| Requests media slot | `compactMediaSlotSize` 56: the leading slot of Requests list cards (`BeaconRequestPreviewIdentity` with `statusAsEyebrow`). A photo fills it, cropped; a category or neutral glyph sits centred at `categoryTileSize` 44. Text starts 12 px (`avatarTextGap`) after it, so every card kind shares one content edge. The overflow menu keeps a 48×48 dp target at the top end; the eyebrow clears it, the title’s second line may run underneath, and overdue or flag rows start on the title keyline. List-card footer actions (`TenturaTextAction`) sit on the card’s end edge. A card carries the same facts at every width: status, title, latest message, people, place and tag, next step, then the decision and its button. On compact, archiving a finished Request is in ⋮ only. The unread dot and «N new» stand in one place on every card: its top end, right before the menu. |
 | Icons and rows | `iconSize` 24, `controlIconSize` 20, `inlineMetaIconSize` 18, `listRowHeight` 72, `settingRowHeight` 56. |
-| Content and panes | `contentMaxWidth` 720 on regular and expanded, uncapped on compact. `discussionPaneWidth` 400 and `listPaneWidth` 360. Use available pane width to admit a split. |
+| Content and panes | `contentMaxWidth` 720 on regular and expanded, uncapped on compact. The Posts list (title, filters, cards, empty state) and an opened Post (text and replies) read as running text: `TenturaReadingScope` caps their column and app bar at `TenturaSpacing.readingMaxWidth` 600. `discussionPaneWidth` 400 and `listPaneWidth` 360. Use available pane width to admit a split. In a wide Request the Discussion is the wider pane: it takes `discussionPaneTargetShare` (57%), the details at least 440. A viewer who is not a participant yet gets the Request’s Questions in the same pane; the Questions card then leaves the details. Every chat bubble (text, photo, file, poll, fact, baton) is capped at `chatBubbleMaxWidth` 480, system lines stay centred. |
 
 ### Photo treatment
 
@@ -329,10 +341,11 @@ Find the role you need, then use or extend the listed widget: a parameter, a slo
 | Card / grouped surface | `TenturaTechCard`, `TenturaTechCardStatic` (DS) | |
 | Inset content inside a card | `TenturaInsetBox` (DS) | `.attention` for content inside an attention surface |
 | Request card in a list | `BeaconCardShell` + `BeaconCardHeaderRow` / `BeaconRequestPreviewIdentity` (ui) | The forward-to-person tile composes `BeaconCardShell` and `BeaconIdentityTile`. |
-| Navigation rows on one surface | `TenturaMenuGroup` + `TenturaMenuTile` (DS) | Settings, profile menus and create details. Replaces `CreateDetailsRow` and `_OrientNavRow`. |
+| Navigation rows on one surface | `TenturaMenuGroup` + `TenturaMenuTile` (DS) | Settings, profile menus and create details. `leadingIcons: false` for rows without an icon, so the dividers start at the titles. Replaces `CreateDetailsRow` and `_OrientNavRow`. A row with a current value and a menu of choices is `SettingsValueTile` (`features/settings/ui/widget/settings_value_tile.dart`). |
 | Parent reference | `BeaconParentLinkRow` (ui) | `BeaconLineageParentLink` and `BeaconHierarchyParentLink` supply data/navigation; replaces hierarchy’s `_AvailableRow` and `_UnavailableRow`. |
-| Person / plain list row | `TenturaListRow` (DS) | Optional avatar, secondary text, trailing controls, and selection. `ForwardRecipientRow` (forward) adapts it for recipients |
-| Narrow a list of people by tags | `PeopleTagFilterMenu` (people_tags) on compact, `ForwardTagCloud` (forward) on wider windows | Both draw the options of `PeopleTagFilterOptions`, which loads the viewer's own and automatic tags |
+| Person / plain list row | `TenturaListRow` (DS) | Optional avatar, secondary text, trailing controls, focus node, and selection. `ForwardRecipientRow` (forward) adapts it for recipients |
+| Narrow a list of people by tags | `ForwardTagCloud` (forward); behind `ForwardTagsButton` on compact and low windows | Draws the options of `PeopleTagFilterOptions`, which loads the viewer's own and automatic tags |
+| All tags at once | `AllTagsView` (people_tags) | Title, «Clear all» / «Select all», the caller's chips, «Manage tags». A sheet on the Field; with `onDone` it fills the screen and pins «Done» |
 | Closure person row and bookmark | `ClosurePersonRow`, `ClosureBookmarkToggle` (closure) | Replaces `_PersonRow` (closure helper) and `_MarkRow` (closure result); `ClosureMemberRow` also shares the bookmark toggle. |
 | Section header | `TenturaSectionHeader` (DS) | Optional count, subtitle, trailing action, and responsive gutter. Replaces `PlanDayHeader`, `LineageForwardSectionHeader` and the `_SectionHeader` copies in notification settings and shared Requests. |
 | Receipt feed day heading | `UpdatesFeedDayHeader` (Updates and Activity) | Localizes the calendar day and uses `TenturaSectionHeader` for layout and heading semantics. |
@@ -346,6 +359,7 @@ Find the role you need, then use or extend the listed widget: a parameter, a slo
 | Lifetime | `TenturaLifetimePill`, `TenturaLifetimeBar` (DS) | Both render the snapshot from `PostLifetimeTicker.state` |
 | Fact in a list | `FactTile` (`features/beacon_threads/ui/widget/fact_tile.dart`) | Shared by the fact picker scopes and «My facts»: thumbnail, ★, ⋮ menu, unavailable state |
 | Room file attachment chips | `RoomFileAttachmentChips` (`features/beacon_threads/ui/widget/room_attachment_widgets.dart`) | Shared by message bubbles and pinned attachments; the filename ellipsizes before the size. |
+| Home-tab banner | `ShellBannerSlot` (ui) | The empty state of a tab root shows it after its main action (`TenturaEmptyState.footer`). A tab with content has no banner; Settings keeps the permanent entry. |
 | Notification setup | `TenturaSetupChip` (DS) | The caller supplies the action |
 | Muted meta line / type label | `TenturaMetaText`, `TenturaTypeLabel` (DS) | |
 | Icon + text item, icon-lead info rows | `BeaconCardMetaItem` (ui); `BeaconHudIconRow`, `BeaconHudMetadataTable`, `HudLabeledMultiline` (ui) | |
@@ -358,14 +372,18 @@ Find the role you need, then use or extend the listed widget: a parameter, a slo
 | Request identity tile | `BeaconIdentityTile` (ui) on `TenturaIdentityTileFrame` (DS) | |
 | Images | `TenturaPhoto`, `TenturaPhotoCollage` (DS); `BeaconImage`, `BeaconImageGallery`, `BeaconGalleryViewer` (ui) | Use `TenturaPhoto` for fact thumbnails and the media adapters for Request loading and gallery navigation. |
 | Person tags / capabilities | `PersonTagChip`, `AutoTagChip`, `TagGlyph`, `TenturaCapabilityGlyph` (DS); `BeaconRequirementsBar` (ui) | `large` for a chip that is a control of the screen; `PersonTagChipAppearance.field` shows the tag's colour. Tag filters draw an option with `PeopleTagFilterChip`. |
-| Collapsible capability groups | `CapabilityGroupSection` (capability) | Replaces both `_GroupSection` copies (capability picker and routing mute). |
-| Buttons and actions | `TenturaTextAction`, `TenturaCommandButton` (DS); `CardTriageActionRow`, `TenturaInfoHintButton`, `OneNodeButton` (ui) | Inline text actions in rows and cards use `TenturaTextAction` (it aligns with body text); dialogs and sheet footers use the themed `TextButton` / `TenturaSheetActions` |
+| Collapsible capability groups | `CapabilityGroupSection` (capability) | Used by the capability picker; replaces its private `_GroupSection`. |
+| Statement with its actions | `ManagedStatementCard` (statement) | Used by both lists of the Statements page and by the review, response and feedback cards of Activity (the last with a `TenturaAvatarStack` of `people`), on `TenturaTechCardStatic`; the caller supplies the actions. |
+| Report action in a statement sheet | `StatementReportAction` (statement) | The action, its failure and its confirmation. Shared by the statement sheet of a profile and the review and response sheets of Activity. |
+| Linked Request in a statement sheet | `StatementRequestLink` (statement) | Heading and link. Shared by the statement sheet of a profile and the review in Activity. |
+| Review of a statement | `StatementReviewSteps` (statement) | The full wording with both decisions, the note editor and the confirmation, inside the Activity sheet. |
+| Buttons and actions | `TenturaTextAction`, `TenturaCommandButton`, `TenturaActionGroup` (DS); `CardTriageActionRow`, `TenturaInfoHintButton`, `OneNodeButton` (ui) | Inline text actions in rows and cards use `TenturaTextAction` (it aligns with body text); dialogs and sheet footers use the themed `TextButton` / `TenturaSheetActions`. On wide windows buttons are as wide as their label (`tenturaActionsFill`); they stretch only on a phone and in a pane of at most 360 px. `TenturaActionGroup` lays out the commands of a card or panel by this rule |
 | Menus that are not routes (`MenuAnchor`) | `TenturaMenuAnchor` (DS) | Never a bare `MenuAnchor`: browser and system Back must close the menu. Popup menus and sheets get this without extra code |
 | Row dismiss action | `TenturaDismissButton` (DS) | 48 dp target with a single spoken label and an optional focus node. Replaces `_DismissControl` (mini-card and tombstone) and `_ActivityDismissControl`. |
 | Unread activity marker | `TenturaUnreadDot` (DS) | Token-sized dot with an optional ring. Replaces `_ConstellationFieldListUnreadDot` and inline indicators. |
 | Last step before sending to several people | `ForwardSendForm` (forward) | Recipients with a note each, shared note, send button. Changes go to `ForwardCubit` at once, so it needs no `TenturaSheetDismissGuard` |
 | Links to pass on after sending | `showForwardHandoverLinks` (forward) | One row per person without an account: tap opens `ShareCodeDialog`, the button copies |
-| Bottom sheet / side sheet | `showTenturaAdaptiveSheet` + `TenturaSheetActions` footer, `TenturaSheetDismissGuard`, `TenturaSheetSnackBarHost`, `UnfocusSheetBody` | Not `showModalBottomSheet` |
+| Bottom sheet / side sheet | `showTenturaAdaptiveSheet` + `TenturaSheetActions` footer, `TenturaSheetDismissGuard`, `TenturaSheetSnackBarHost`, `UnfocusSheetBody` | Not `showModalBottomSheet`. A dialog on a wide window is at most `TenturaSpacing.dialogMaxWidth` (560) wide; pass `maxWidth` only for tables, two panes or graphs. `TenturaSheetActions` puts Cancel and the main button at its bottom end |
 | Sheet header | `TenturaSheetHeader` (DS) | Accessible title, optional subtitle and leading widget, and a close action |
 | Sheet body | `TenturaSheetBody` (DS) | Keyboard inset, scrolling content, and footer placement |
 | Modal keyboard behavior | `TenturaModalKeyboard` (DS) | Shared by adaptive sheets, confirmations and inline person panels; the surface still owns layout. |
@@ -373,7 +391,8 @@ Find the role you need, then use or extend the listed widget: a parameter, a slo
 | Search input | `TenturaSearchField` (DS) | Replaces `CapabilitySearchField` and `UpdatesFeedSearchField`. Includes Clear and filters on committed text; Field map/list keep their search geometry (D4). |
 | Text prompt | `TenturaTextPromptDialog.show<T>` (DS) | Owns validation, asynchronous actions and inline errors. Replaces the `RenameContactDialog`, `ContextAddDialog`, `InvitationAddresseeDialog` and `_InboxNoteDialog` widget classes; callers own the action. |
 | Popup / overflow menu | `showAnchoredPopupMenu` / `showPointerPopupMenu` (ui) and `TenturaMenuItemLabel` (DS) | Compact width opens the same entries in a bottom sheet (`TenturaSheetHeader` / `TenturaSheetBody`); wider layouts keep an anchored popup. Long-press on touch uses the sheet at compact width; mouse secondary tap keeps the pointer popup. Prefer `IconButton` + these helpers over raw `PopupMenuButton` on phones. |
-| Layouts | `TenturaContentColumn` (DS scope), `TenturaListDetailLayout`, `TenturaSupportingPaneLayout` (DS); `AccordionExpansionGroup` / `AccordionExpansionTile` (ui) | |
+| Layouts | `TenturaContentColumn` (DS scope), `TenturaListDetailLayout`, `TenturaSupportingPaneLayout` (DS); `AccordionExpansionGroup` / `AccordionExpansionTile` (ui). Settings pages use `SettingsDetailFrame` (`features/settings/ui/screen/settings_screen.dart`): beside the Settings list on a wide window, full screen on a narrow one |
+| Late content | `TenturaAnimatedHeight`, `TenturaMenuSwitch` (DS) | What the reader looks at never jumps. Reserve the slot of a block whose height is known (`TenturaMenuSwitch` keeps the room of a loading switch); otherwise wrap the block in `TenturaAnimatedHeight`, which changes at once under reduced motion. |
 | Chat surface | `BasicChatBody`, `BeaconRoomComposer` (ui) | Request Discussion and Post Replies share them |
 | Relative time, show more, highlight | `RelativeTimestampTicker`, `ShowMoreText`, `FocusFlashHighlight` (ui); `TenturaChangeHighlight` (DS) | |
 | Trust toggle / explanation | `TrustToggleLine`, `showTrustInfoSheet` (ui) | |
@@ -414,6 +433,14 @@ supplied to `scrollViewBuilder` into the caller's `CustomScrollView`.
 Use the default `pinned` footer mode for decision actions such as
 `TenturaSheetActions`. A `scrolling` footer follows the last content item
 inside the same viewport.
+
+On regular and expanded windows the sheet is a dialog at most
+`TenturaSpacing.dialogMaxWidth` 560 wide; pass `maxWidth` only when the content
+needs another width. `TenturaConfirmDialog` has the same limit.
+
+A sheet opened from a home-tab root passes `useRootNavigator: true`; otherwise
+the compact bottom bar covers its bottom edge. Under a drag handle
+`TenturaSheetHeader` adds no top gap of its own.
 
 ## Top app bar
 

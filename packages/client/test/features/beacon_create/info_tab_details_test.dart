@@ -10,6 +10,7 @@ import 'package:tentura/domain/entity/beacon_schedule.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/beacon/data/repository/beacon_repository.dart';
 import 'package:tentura/features/beacon_create/ui/bloc/beacon_create_cubit.dart';
+import 'package:tentura/features/beacon_create/ui/widget/image_tab.dart';
 import 'package:tentura/features/beacon_create/ui/widget/info_tab.dart';
 import 'package:tentura/features/geo/ui/dialog/choose_location_dialog.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
@@ -282,6 +283,12 @@ void main() {
             .widget<TenturaSheetHeader>(find.byType(TenturaSheetHeader))
             .title,
         l10n.beaconCreateCoverRow,
+      );
+      expect(
+        tester.getRect(find.byType(ImageTab)).bottom -
+            tester.getRect(find.byType(TenturaSheetHeader)).top,
+        lessThan(667 / 2),
+        reason: 'With no images the sheet is only as tall as its rows',
       );
       expect(sheets.opened, 3);
       for (final row in [timing, requirements, cover]) {

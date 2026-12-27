@@ -21,7 +21,7 @@ class BeaconHudActionButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
-    final labelStyle = Theme.of(context).textTheme.labelMedium;
+    final labelStyle = Theme.of(context).textTheme.labelLarge;
     const padding = EdgeInsets.symmetric(horizontal: TenturaSpacing.row);
     final chromeStyle = ButtonStyle(
       padding: const WidgetStatePropertyAll(padding),

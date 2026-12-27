@@ -2,6 +2,7 @@ import 'package:injectable/injectable.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'package:tentura/domain/contacts/contact_name_overlay.dart';
+import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/use_case/use_case_base.dart';
 import 'package:tentura/features/auth/domain/port/auth_local_repository_port.dart';
@@ -56,13 +57,15 @@ final class PersonForwardCase extends UseCaseBase {
     if (person == null) {
       throw ProfileFetchException(personId);
     }
-    final beacons = (await _beaconRepository.fetchBeacons(
+    final others = _forwardableOfOthers(myId);
+    final own = await _beaconRepository.fetchBeacons(
       profileId: myId,
       offset: 0,
       lifecycleStates: BeaconStatus.openFamilyValues.toList(),
       // TODO(pagination): add paging if authored open requests can exceed 50.
-      limit: 50,
-    )).toList();
+      limit: _maxRequests,
+    );
+    final beacons = [...own, ...await others];
     final rows = <PersonForwardRow>[];
     for (var offset = 0; offset < beacons.length; offset += 50) {
       final chunk = beacons.skip(offset).take(50).toList();
@@ -104,11 +107,24 @@ final class PersonForwardCase extends UseCaseBase {
         );
       }
     }
-    rows.sort(_compareRows);
+    rows.sort((a, b) => _compareRows(a, b, myId: myId));
     return (
       person: applyContactOverlay(person),
       rows: rows,
     );
+  }
+
+  /// Without them the viewer's own Requests are still worth listing.
+  Future<Iterable<Beacon>> _forwardableOfOthers(String myId) async {
+    try {
+      return await _beaconRepository.fetchForwardableBeacons(
+        viewerId: myId,
+        limit: _maxRequests,
+      );
+    } catch (e) {
+      logger.warning('PersonForward: Requests of others failed: $e');
+      return const [];
+    }
   }
 
   Future<ForwardDeliveryResult> send({
@@ -124,7 +140,17 @@ final class PersonForwardCase extends UseCaseBase {
   Future<bool> cancelForward(String edgeId) =>
       _forwardRepository.cancelForward(edgeId);
 
-  static int _compareRows(PersonForwardRow a, PersonForwardRow b) {
+  static const _maxRequests = 50;
+
+  /// The viewer's own first, then other people's; in each, what can be sent
+  /// comes before what cannot.
+  static int _compareRows(
+    PersonForwardRow a,
+    PersonForwardRow b, {
+    required String myId,
+  }) {
+    final aIsOwn = a.beacon.author.id == myId;
+    if (aIsOwn != (b.beacon.author.id == myId)) return aIsOwn ? -1 : 1;
     final byBlock = _blockRank(a.block).compareTo(_blockRank(b.block));
     if (byBlock != 0) return byBlock;
     return b.beacon.updatedAt.compareTo(a.beacon.updatedAt);

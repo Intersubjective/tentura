@@ -6,13 +6,11 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 class CapabilitySelectionCountBadge extends StatelessWidget {
   const CapabilitySelectionCountBadge({
     required this.count,
-    this.total,
     this.preExisting = false,
     super.key,
   });
 
   final int count;
-  final int? total;
   final bool preExisting;
 
   @override
@@ -22,8 +20,7 @@ class CapabilitySelectionCountBadge extends StatelessWidget {
     final cs = theme.colorScheme;
     final bg = preExisting ? cs.secondaryContainer : cs.primaryContainer;
     final fg = preExisting ? cs.onSecondaryContainer : cs.onPrimaryContainer;
-    final countText = total == null ? '$count' : '$count/$total';
-    final text = preExisting ? '★ $countText' : countText;
+    final text = preExisting ? '★ $count' : '$count';
     return Padding(
       padding: EdgeInsets.only(left: tt.tightGap),
       child: Material(
@@ -52,37 +49,28 @@ class CapabilityReservedCountSlot extends StatelessWidget {
   const CapabilityReservedCountSlot({
     required this.visible,
     required this.count,
-    this.total,
     this.preExisting = false,
     super.key,
   });
 
   final bool visible;
   final int count;
-  final int? total;
   final bool preExisting;
 
   @override
   Widget build(BuildContext context) {
-    // Placeholder matches the widest plausible text for this slot's own
-    // total (count can never have more digits than total) so the header
-    // never shifts once the real count renders.
-    final placeholderTotal = total;
     return Stack(
       alignment: Alignment.centerRight,
       children: [
-        Opacity(
+        // The widest plausible text, so the header never shifts once the real
+        // count renders.
+        const Opacity(
           opacity: 0,
-          child: CapabilitySelectionCountBadge(
-            count: placeholderTotal ?? 9,
-            total: placeholderTotal,
-            preExisting: true,
-          ),
+          child: CapabilitySelectionCountBadge(count: 9, preExisting: true),
         ),
         if (visible)
           CapabilitySelectionCountBadge(
             count: count,
-            total: total,
             preExisting: preExisting,
           ),
       ],

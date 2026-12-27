@@ -151,7 +151,9 @@ class HelpOfferTile extends StatelessWidget {
         (isPendingReview &&
             (onAccept != null || onDecline != null || showStandby));
     final roleLabel = helpOffer.roleLabel?.trim() ?? '';
-    final showRole =
+    final showRole = !showAuthorStar && roleLabel.isNotEmpty;
+    final canEditRole =
+        onEditRole != null &&
         !showAuthorStar &&
         helpOffer.roleLabel != null &&
         (!isPendingReview || roleLabel.isNotEmpty);
@@ -191,10 +193,22 @@ class HelpOfferTile extends StatelessWidget {
         ? null
         : '${dateFormatDay(participantUpdatedAt, locale: l10n.localeName)} · '
               '${timeFormatHm(participantUpdatedAt, locale: l10n.localeName)}';
-    final stakeParticipationLabel = helpOfferStakeParticipationLabel(
+    final statusLine = beaconPeopleCardStatusLine(
       l10n,
-      helpOffer.stakeState,
+      endKind: endKind,
+      stakeState: helpOffer.stakeState,
+      isAdmitted: isAdmitted,
+      isOffer: hasHelpOffer && !showAuthorStar && !isWithdrawn,
+      role:
+          participantMeta?.role ??
+          (showAuthorStar ? BeaconParticipantRoleBits.author : null),
+      status: participantMeta?.status,
+      coordinationResponse: helpOffer.coordinationResponse,
+      admissionAction: helpOffer.admissionAction,
     );
+    // The viewer's own card says what the author decided in its body; about
+    // others it is reference, and it stays one tap away.
+    final accessInMenu = isAdmitted && !isMine && !showAuthorStar;
 
     final avatarWidget = SelfAwareAvatar.medium(
       profile: helpOffer.user,
@@ -209,6 +223,64 @@ class HelpOfferTile extends StatelessWidget {
         peopleTagsEnabled &&
         !isMine &&
         helpOffer.user.id != context.read<ProfileCubit>().state.profile.id;
+
+    final menuEntries = <PopupMenuEntry<void>>[
+      if (accessInMenu)
+        PopupMenuItem<void>(
+          enabled: false,
+          child: TenturaMenuItemLabel(
+            icon: Icons.forum_outlined,
+            label: _accessLabel(l10n, helpOffer.admissionAction),
+            subtitle: [
+              _accessHint(l10n),
+              if (participantUpdated != null)
+                l10n.beaconPeopleParticipantUpdated(participantUpdated),
+            ].join('\n'),
+          ),
+        ),
+      if (showForwardPathButton)
+        PopupMenuItem<void>(
+          onTap: () =>
+              context.read<ScreenCubit>().showConstellationForwardTreeFor(
+                beaconId: beaconId,
+                helpOffererId: helpOffer.user.id,
+              ),
+          child: TenturaMenuItemLabel(
+            icon: TenturaIcons.graph,
+            label: l10n.helpOffererForwardPathTooltip,
+          ),
+        ),
+      if (canEditRole)
+        PopupMenuItem<void>(
+          key: TestIds.key(
+            TestIds.helpOfferRoleLabelEdit(helpOffer.user.id),
+          ),
+          onTap: onEditRole,
+          child: TenturaMenuItemLabel(
+            icon: Icons.badge_outlined,
+            label: roleLabel.isEmpty
+                ? l10n.helpOfferRoleLabelSetAction
+                : l10n.helpOfferRoleLabelEditAction,
+          ),
+        ),
+    ];
+    final releaseEntries = <PopupMenuEntry<void>>[
+      if (isAdmitted && isAuthorView && !isMine && onReleaseCommitment != null)
+        PopupMenuItem<void>(
+          key: TestIds.key(TestIds.helpOfferRelease(helpOffer.user.id)),
+          onTap: onReleaseCommitment,
+          child: Semantics(
+            identifier: TestIds.helpOfferRelease(helpOffer.user.id),
+            child: TenturaMenuItemLabel(
+              icon: Icons.person_remove_outlined,
+              label: l10n.helpOfferReleaseCommitment,
+              destructive: true,
+            ),
+          ),
+        ),
+    ];
+    final hasMenu =
+        hasPersonMenu || menuEntries.isNotEmpty || releaseEntries.isNotEmpty;
 
     final message = ShowMoreText(
       helpOffer.message,
@@ -245,201 +317,96 @@ class HelpOfferTile extends StatelessWidget {
               avatarWidget,
               const SizedBox(width: _contentGap),
               Expanded(
-                child: LayoutBuilder(
-                  builder: (context, innerConstraints) {
-                    Widget? trailingBadge({int? maxLines = 1}) {
-                      final endedOrDeclined =
-                          endKind == HelpOfferEndKind.participationEnded ||
-                          endKind == HelpOfferEndKind.declined;
-                      final label =
-                          endedOrDeclined ||
-                              endKind == HelpOfferEndKind.withdrew
-                          ? helpOfferEndLabel(
-                              l10n,
-                              endKind,
-                              HelpOfferEndLabelSurface.peopleBadge,
-                            )
-                          : stakeParticipationLabel;
-                      if (label == null || label.isEmpty) return null;
-                      return TenturaStatusText(
-                        label,
-                        tone: endKind == HelpOfferEndKind.declined
-                            ? TenturaTone.danger
-                            : TenturaTone.neutral,
-                        maxLines: maxLines,
-                      );
-                    }
-
-                    final hasTrailingBadge =
-                        endKind != HelpOfferEndKind.none ||
-                        stakeParticipationLabel != null;
-
-                    final textColumn = Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    BlocBuilder<ProfileCubit, ProfileState>(
+                      buildWhen: (p, c) => p.profile.id != c.profile.id,
+                      builder: (context, state) {
+                        final titleSmall = theme.textTheme.titleSmall!;
+                        final isSelf = SelfUserHighlight.profileIsSelf(
+                          helpOffer.user,
+                          state.profile.id,
+                        );
+                        final name = SelfUserHighlight.displayName(
+                          l10n,
+                          helpOffer.user,
+                          state.profile.id,
+                        );
+                        return Text(
+                          name,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          // The dot is colour only (#533).
+                          semanticsLabel: isOnline
+                              ? '$name, ${l10n.chatPresenceOnline}'
+                              : null,
+                          style: isSelf
+                              ? SelfUserHighlight.nameStyle(
+                                  theme,
+                                  titleSmall,
+                                  true,
+                                )
+                              : titleSmall.copyWith(
+                                  color: theme.colorScheme.onSurface,
+                                ),
+                        );
+                      },
+                    ),
+                    SizedBox(height: tt.tightGap / 2),
+                    Wrap(
+                      spacing: tt.rowGap,
                       children: [
-                        BlocBuilder<ProfileCubit, ProfileState>(
-                          buildWhen: (p, c) => p.profile.id != c.profile.id,
-                          builder: (context, state) {
-                            final titleSmall = theme.textTheme.titleSmall!;
-                            final isSelf = SelfUserHighlight.profileIsSelf(
-                              helpOffer.user,
-                              state.profile.id,
-                            );
-                            final name = SelfUserHighlight.displayName(
-                              l10n,
-                              helpOffer.user,
-                              state.profile.id,
-                            );
-                            return Text(
-                              name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              // The dot is colour only (#533).
-                              semanticsLabel: isOnline
-                                  ? '$name, ${l10n.chatPresenceOnline}'
-                                  : null,
-                              style: isSelf
-                                  ? SelfUserHighlight.nameStyle(
-                                      theme,
-                                      titleSmall,
-                                      true,
-                                    )
-                                  : titleSmall.copyWith(
-                                      color: theme.colorScheme.onSurface,
-                                    ),
-                            );
-                          },
-                        ),
-                        SizedBox(height: tt.tightGap / 2),
-                        if (participantMeta != null) ...[
-                          Text(
-                            '${beaconPeopleRoleLabel(l10n, participantMeta.role)} · ${beaconPeopleOfferStatusLine(
-                              l10n,
-                              status: participantMeta.status,
-                              endKind: endKind,
-                              coordinationResponse: helpOffer.coordinationResponse,
-                              admissionAction: helpOffer.admissionAction,
-                            )}',
-                            style: TenturaText.status(
-                              theme.colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                          SizedBox(height: tt.tightGap / 2),
-                        ] else if (showAuthorStar) ...[
-                          Text(
-                            beaconPeopleRoleLabel(
-                              l10n,
-                              BeaconParticipantRoleBits.author,
-                            ),
-                            style: TenturaText.status(
-                              theme.colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                          SizedBox(height: tt.tightGap / 2),
-                        ],
-                        if (isAuthorView &&
-                            viewerIsAuthor &&
-                            helpOffer.isDirectAuthorForward)
-                          TenturaMetaText(
-                            l10n.helpOfferDirectForwardChip,
-                            maxLines: 2,
+                        if (statusLine != null)
+                          TenturaStatusText(
+                            statusLine,
+                            tone: endKind == HelpOfferEndKind.declined
+                                ? TenturaTone.danger
+                                : TenturaTone.neutral,
+                            maxLines: null,
                           ),
                         // Relative like the My Work card that opens this
                         // tile; the exact stamp stays one hover away.
-                        Tooltip(
-                          message:
-                              '${dateFormatDay(dateShown.toLocal(), locale: l10n.localeName)} · '
-                              '${timeFormatHm(dateShown.toLocal(), locale: l10n.localeName)}',
-                          child: TenturaMetaText(
-                            '${formatTimestamp(dateShown, now: DateTime.now(), l10n: l10n)}'
-                            '${helpOffer.isEdited ? ' · ${l10n.labelEdited}' : ''}',
+                        if (!showAuthorStar)
+                          Tooltip(
+                            message:
+                                '${dateFormatDay(dateShown.toLocal(), locale: l10n.localeName)} · '
+                                '${timeFormatHm(dateShown.toLocal(), locale: l10n.localeName)}',
+                            child: TenturaMetaText(
+                              '${formatTimestamp(dateShown, now: DateTime.now(), l10n: l10n)}'
+                              '${helpOffer.isEdited ? ' · ${l10n.labelEdited}' : ''}',
+                            ),
                           ),
-                        ),
                       ],
-                    );
-
-                    if (!hasTrailingBadge) return textColumn;
-
-                    const minTextWidth = kMinInteractiveDimension * 3;
-                    final sideBySide =
-                        innerConstraints.maxWidth >=
-                        minTextWidth + tt.rowGap + kMinInteractiveDimension * 4;
-                    if (sideBySide) {
-                      return Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(child: textColumn),
-                          SizedBox(width: tt.rowGap),
-                          trailingBadge()!,
-                        ],
-                      );
-                    }
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        textColumn,
-                        SizedBox(height: tt.tightGap),
-                        trailingBadge(maxLines: null)!,
-                      ],
-                    );
-                  },
+                    ),
+                    if (!isAdmitted &&
+                        isAuthorView &&
+                        viewerIsAuthor &&
+                        helpOffer.isDirectAuthorForward)
+                      TenturaMetaText(
+                        l10n.helpOfferDirectForwardChip,
+                        maxLines: 2,
+                      ),
+                    if (showRole)
+                      Text(
+                        '${l10n.helpOfferRoleLabelField}: $roleLabel',
+                        style: TenturaText.bodySmall(tt.text),
+                      ),
+                  ],
                 ),
               ),
-              if (showForwardPathButton)
-                IconButton(
-                  icon: const Icon(TenturaIcons.graph),
-                  tooltip: l10n.helpOffererForwardPathTooltip,
-                  onPressed: () => context
-                      .read<ScreenCubit>()
-                      .showConstellationForwardTreeFor(
-                        beaconId: beaconId,
-                        helpOffererId: helpOffer.user.id,
-                      ),
+              if (hasMenu)
+                PersonMenuButton(
+                  personId: helpOffer.user.id,
+                  canTag: hasPersonMenu,
+                  leading: menuEntries,
+                  trailing: releaseEntries,
                 ),
-              if (hasPersonMenu) PersonMenuButton(personId: helpOffer.user.id),
             ],
           ),
           if (showHelpTypeChips) ...[
             const SizedBox(height: _rowGap),
             ForwardCapabilityChips(slugs: helpTypeSlugs),
-          ],
-          if (showRole) ...[
-            const SizedBox(height: _rowGap),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        l10n.helpOfferRoleLabelField,
-                        style: TenturaText.status(
-                          theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        roleLabel.isEmpty
-                            ? l10n.helpOfferRoleLabelPlaceholder
-                            : roleLabel,
-                        style: TenturaText.bodySmall(
-                          theme.colorScheme.onSurface,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                if (onEditRole != null)
-                  TenturaTextAction(
-                    key: TestIds.key(
-                      TestIds.helpOfferRoleLabelEdit(helpOffer.user.id),
-                    ),
-                    label: l10n.helpOfferRoleLabelEditAction,
-                    onPressed: onEditRole,
-                  ),
-              ],
-            ),
           ],
           if (preapproved) ...[
             SizedBox(height: tt.tightGap),
@@ -489,7 +456,7 @@ class HelpOfferTile extends StatelessWidget {
               style: TenturaText.bodySmall(theme.colorScheme.onSurface),
             ),
           ],
-          if (participantUpdated != null) ...[
+          if (participantUpdated != null && !accessInMenu) ...[
             const SizedBox(height: 6),
             Text(
               l10n.beaconPeopleParticipantUpdated(participantUpdated),
@@ -499,6 +466,7 @@ class HelpOfferTile extends StatelessWidget {
           if (attention ||
               ((!isWithdrawn || isDeclinedByAuthor) &&
                   !showAuthorStar &&
+                  !accessInMenu &&
                   !(helpOffer.isBackup &&
                       !isAdmitted &&
                       !(isMine && helpOffer.admissionAction != null)))) ...[
@@ -520,7 +488,6 @@ class HelpOfferTile extends StatelessWidget {
               isMine: isMine,
               onAccept: onAccept,
               onDecline: onDecline,
-              onReleaseCommitment: onReleaseCommitment,
               offerUserId: helpOffer.user.id,
               authorSeenAt: authorSeenAt,
               attention: attention,
@@ -595,11 +562,37 @@ class HelpOfferTile extends StatelessWidget {
       ),
     );
     return PersonMenuGestures(
-      enabled: hasPersonMenu,
+      enabled: hasMenu,
       personId: helpOffer.user.id,
+      canTag: hasPersonMenu,
+      leading: menuEntries,
+      trailing: releaseEntries,
       child: card,
     );
   }
+
+  /// Same trail as the Forwards block (#496): never claim a direct forward
+  /// the trail does not show, and say whose forward it was to a steward,
+  /// whose Forwards differ.
+  String _accessHint(L10n l10n) {
+    final action = helpOffer.admissionAction;
+    final automatic =
+        action == null || action == HelpOfferAdmissionAction.autoAdmit;
+    if (!isAuthorView || !automatic) return l10n.helpOfferCanReadChat;
+    return switch ((helpOffer.isDirectAuthorForward, viewerIsAuthor)) {
+      (true, true) => l10n.helpOfferAdmittedAutomaticallyHint,
+      (true, false) => l10n.helpOfferAuthorForwardedDirectlyHint,
+      (false, _) => l10n.helpOfferJoinedViaNetworkHint,
+    };
+  }
+
+  String _accessLabel(L10n l10n, HelpOfferAdmissionAction? action) =>
+      switch (action) {
+        HelpOfferAdmissionAction.autoAdmit =>
+          l10n.helpOfferAdmittedAutomaticallyLabel,
+        null when isAuthorView => l10n.helpOfferAdmittedAutomaticallyLabel,
+        _ => l10n.helpOfferAdmittedLabel,
+      };
 }
 
 String _backupHintText({
@@ -678,7 +671,6 @@ class _AdmissionFooter extends StatelessWidget {
     required this.showStandby,
     required this.onKeepStandby,
     this.authorSeenAt,
-    this.onReleaseCommitment,
   });
 
   final L10n l10n;
@@ -698,7 +690,6 @@ class _AdmissionFooter extends StatelessWidget {
   final bool isMine;
   final VoidCallback? onAccept;
   final VoidCallback? onDecline;
-  final VoidCallback? onReleaseCommitment;
   final String offerUserId;
   final String? offererName;
   final bool attention;
@@ -727,7 +718,6 @@ class _AdmissionFooter extends StatelessWidget {
         reason: reason,
         onAccept: onAccept,
         onDecline: onDecline,
-        onReleaseCommitment: onReleaseCommitment,
         offerUserId: offerUserId,
         offererName: offererName,
         attention: attention,
@@ -777,7 +767,6 @@ class _AuthorAdmissionFooter extends StatelessWidget {
     required this.showDisabledDecisions,
     required this.showStandby,
     required this.onKeepStandby,
-    this.onReleaseCommitment,
   });
 
   final L10n l10n;
@@ -789,7 +778,6 @@ class _AuthorAdmissionFooter extends StatelessWidget {
   final String? reason;
   final VoidCallback? onAccept;
   final VoidCallback? onDecline;
-  final VoidCallback? onReleaseCommitment;
   final String offerUserId;
   final String? offererName;
   final bool attention;
@@ -815,67 +803,6 @@ class _AuthorAdmissionFooter extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (isAdmitted) {
-      final isAutomatic =
-          admissionAction == null ||
-          admissionAction == HelpOfferAdmissionAction.autoAdmit;
-      return Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  isAutomatic
-                      ? l10n.helpOfferAdmittedAutomaticallyLabel
-                      : l10n.helpOfferAdmittedLabel,
-                  style: TenturaText.bodySmall(tt.textMuted),
-                ),
-                if (isAutomatic) ...[
-                  SizedBox(height: tt.tightGap),
-                  // Same trail as the Forwards block (#496): never claim a
-                  // direct forward the trail does not show, and say whose
-                  // forward it was to a steward, whose Forwards differ.
-                  Text(
-                    switch ((isDirectAuthorForward, viewerIsAuthor)) {
-                      (true, true) => l10n.helpOfferAdmittedAutomaticallyHint,
-                      (true, false) =>
-                        l10n.helpOfferAuthorForwardedDirectlyHint,
-                      (false, _) => l10n.helpOfferJoinedViaNetworkHint,
-                    },
-                    style: TenturaText.bodySmall(tt.textMuted),
-                  ),
-                ] else ...[
-                  SizedBox(height: tt.tightGap),
-                  Text(
-                    l10n.helpOfferCanReadChat,
-                    style: TenturaText.bodySmall(tt.textMuted),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          if (onReleaseCommitment != null) ...[
-            SizedBox(width: tt.rowGap),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                if (onReleaseCommitment != null)
-                  TenturaTextAction(
-                    key: TestIds.key(TestIds.helpOfferRelease(offerUserId)),
-                    semanticsIdentifier: TestIds.helpOfferRelease(offerUserId),
-                    label: l10n.helpOfferReleaseCommitment,
-                    onPressed: onReleaseCommitment,
-                    tone: TenturaTone.neutral,
-                  ),
-              ],
-            ),
-          ],
-        ],
-      );
-    }
-
     final contextText = switch (admissionAction) {
       HelpOfferAdmissionAction.decline
           when reason != null && reason!.isNotEmpty =>

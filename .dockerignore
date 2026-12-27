@@ -8,6 +8,10 @@
 !scripts/flutter_patches/flutter-195316-flush-semantics.patch
 !scripts/flutter_patches/flutter-web-semantics-detachment.patch
 !scripts/flutter_patches/rebuild-web-semantics.sh
+# The native encoder library, without any model file.
+!native/statement_encoder/
+!docs/plans/statement-search/model/manifest.json
+!scripts/statement_search/native_library.sh
 
 # Exclude local state and generated outputs from the workspace packages.
 **/.alloy
@@ -21,5 +25,12 @@
 packages/*/build
 packages/*/coverage
 packages/server/bin/cli-build
+native/statement_encoder/target
+
+# Model weights are mounted, never built in.
+**/*.onnx
+**/*.onnx_data
+**/*.safetensors
+**/tokenizer.json
 
 packages/server/models/encoder/

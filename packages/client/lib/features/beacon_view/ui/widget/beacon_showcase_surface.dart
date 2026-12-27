@@ -42,11 +42,19 @@ class BeaconShowcaseSurface extends StatelessWidget {
     required this.beaconViewCubit,
     required this.screenCubit,
     this.isPreview = false,
+    this.showQuestionsEntry = true,
+    this.headerTrailing,
     super.key,
   });
 
   final BeaconViewCubit beaconViewCubit;
   final ScreenCubit screenCubit;
+
+  /// False beside the Questions pane, which replaces the card.
+  final bool showQuestionsEntry;
+
+  /// At the end of the title row (the split keeps its menu there).
+  final Widget? headerTrailing;
 
   /// The author previewing their own showcase: actions are inert.
   final bool isPreview;
@@ -116,6 +124,7 @@ class BeaconShowcaseSurface extends StatelessWidget {
                   L10n.of(context)!,
                   state,
                 ).presentation,
+                trailing: headerTrailing,
                 showAuthor: true,
                 onAuthorTap: isPreview
                     ? null
@@ -159,22 +168,27 @@ class BeaconShowcaseSurface extends StatelessWidget {
               // Request Questions (#526, D1): ask the author before
               // offering help. Shown only when the server policy lets
               // this viewer read it (never to discovery-only readers).
-              if (beacon.isRequest && !isPreview)
+              if (beacon.isRequest && !isPreview && showQuestionsEntry)
                 BeaconLobbyEntryRow(
                   beaconId: beacon.id,
                   isAuthor: state.isBeaconMine,
                   standing: beaconLobbyStanding(state),
                   prominent: true,
                 ),
-              if (state.myDeclinedHelpOffer case final declined?) ...[
-                SizedBox(height: tt.cardGap),
-                DeclinedOfferNotice(
-                  reason: declined.lastDeclineReason,
-                  canOfferAgain:
-                      beacon.status.isOpenFamily &&
-                      beacon.allowsNewHelpOfferAsNonAuthor,
-                ),
-              ],
+              TenturaAnimatedHeight(
+                child: switch (state.myDeclinedHelpOffer) {
+                  final declined? => Padding(
+                    padding: EdgeInsets.only(top: tt.cardGap),
+                    child: DeclinedOfferNotice(
+                      reason: declined.lastDeclineReason,
+                      canOfferAgain:
+                          beacon.status.isOpenFamily &&
+                          beacon.allowsNewHelpOfferAsNonAuthor,
+                    ),
+                  ),
+                  null => const SizedBox.shrink(),
+                },
+              ),
               if (inlineActions) ...[
                 SizedBox(height: tt.sectionGap),
                 actions,
@@ -402,6 +416,7 @@ class _ShowcaseBottomPanel extends StatelessWidget {
         beacon.status == BeaconStatus.reviewOpen &&
         primary.isEmpty;
 
+    final wide = context.windowClass != WindowClass.compact;
     final ordinaryActions = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -409,11 +424,18 @@ class _ShowcaseBottomPanel extends StatelessWidget {
         if (primary.isNotEmpty) ...[
           SizedBox(height: tt.rowGap),
           for (final a in primary)
-            BeaconHudActionButton(
-              icon: a.icon,
-              label: a.label,
-              onPressed: a.onPressed,
-              filled: true,
+            Align(
+              // Full width on a phone only; wider, the label sizes it.
+              alignment: AlignmentDirectional.centerStart,
+              child: SizedBox(
+                width: wide ? null : double.infinity,
+                child: BeaconHudActionButton(
+                  icon: a.icon,
+                  label: a.label,
+                  onPressed: a.onPressed,
+                  filled: true,
+                ),
+              ),
             ),
         ],
         if (secondary.isNotEmpty) ...[
@@ -422,12 +444,14 @@ class _ShowcaseBottomPanel extends StatelessWidget {
             children: [
               for (var i = 0; i < secondary.length; i++) ...[
                 if (i > 0) SizedBox(width: tt.rowGap),
-                Expanded(
+                Flexible(
+                  fit: wide ? FlexFit.loose : FlexFit.tight,
                   child: TenturaTextAction(
                     icon: Icon(secondary[i].icon),
                     label: secondary[i].label,
                     onPressed: secondary[i].onPressed,
                     minInteractive: true,
+                    flushStart: wide && i == 0,
                   ),
                 ),
               ],
@@ -766,48 +790,47 @@ Future<void> showBeaconShowcaseTeamSheet(
     builder: (ctx) {
       final tt = ctx.tt;
       return SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          padding: EdgeInsets.symmetric(vertical: tt.rowGap),
-          children: [
-            Padding(
-              padding: EdgeInsets.symmetric(horizontal: tt.screenHPadding),
-              child: Text(
-                finished
-                    ? l10n.beaconShowcaseTeamSheetTitleClosed
-                    : l10n.beaconShowcaseTeamSheetTitle,
-                style: Theme.of(ctx).textTheme.titleSmall,
-              ),
-            ),
-            for (final p in team.visible)
-              ListTile(
-                leading: TenturaAvatar(
-                  profile: p,
-                  sizeBucket: TenturaAvatarSize.small,
+        child: TenturaSheetBody(
+          padding: EdgeInsets.only(bottom: tt.rowGap),
+          header: TenturaSheetHeader(
+            title: finished
+                ? l10n.beaconShowcaseTeamSheetTitleClosed
+                : l10n.beaconShowcaseTeamSheetTitle,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final p in team.visible)
+                ListTile(
+                  leading: TenturaAvatar(
+                    profile: p,
+                    sizeBucket: TenturaAvatarSize.small,
+                  ),
+                  title: Text(p.shownName),
+                  subtitle: known.contains(p.id)
+                      ? Text(l10n.beaconShowcaseAcquaintanceTag)
+                      : null,
+                  onTap: onOpenProfile == null
+                      ? null
+                      : () {
+                          Navigator.of(ctx).pop();
+                          onOpenProfile(p.id);
+                        },
                 ),
-                title: Text(p.shownName),
-                subtitle: known.contains(p.id)
-                    ? Text(l10n.beaconShowcaseAcquaintanceTag)
-                    : null,
-                onTap: onOpenProfile == null
-                    ? null
-                    : () {
-                        Navigator.of(ctx).pop();
-                        onOpenProfile(p.id);
-                      },
-              ),
-            if (team.hiddenCount > 0)
-              Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: tt.screenHPadding,
-                  vertical: tt.rowGap,
+              if (team.hiddenCount > 0)
+                Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: tt.screenHPadding,
+                    vertical: tt.rowGap,
+                  ),
+                  child: Text(
+                    l10n.beaconShowcaseTeamHidden(team.hiddenCount),
+                    style: TenturaText.bodySmall(tt.textMuted),
+                  ),
                 ),
-                child: Text(
-                  l10n.beaconShowcaseTeamHidden(team.hiddenCount),
-                  style: TenturaText.bodySmall(tt.textMuted),
-                ),
-              ),
-          ],
+            ],
+          ),
         ),
       );
     },

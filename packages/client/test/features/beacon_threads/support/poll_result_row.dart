@@ -189,6 +189,12 @@ Future<ResultBar?> readResultBar(WidgetTester tester, String option) async {
     hi++;
   }
   final xs = [for (var i = lo; i <= hi; i++) ...parts[i]];
+  // The rounded corner of the viewer's own (tinted) row can touch the end of
+  // the bar; those few pixels belong to the row.
+  for (var i = 0; i < 4; i++) {
+    if (_distance(pixel(xs.last, mid), pixel(xs.last - 4, mid)) <= 8) break;
+    xs.removeLast();
+  }
   final left = xs.first;
   final right = xs.last;
 

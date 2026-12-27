@@ -44,6 +44,7 @@ import 'package:tentura/features/inbox/ui/widget/inbox_card_actions.dart';
 import 'package:tentura/features/invitation/data/repository/invitation_repository.dart';
 import 'package:tentura/features/invitation/domain/port/invitation_accept_port.dart';
 import 'package:tentura/features/invitation/ui/bloc/accept_invite_cubit.dart';
+import 'package:tentura/features/notification/domain/entity/notification_offer_history.dart';
 import 'package:tentura/features/notification/domain/entity/notification_permission_status.dart';
 import 'package:tentura/features/notification/domain/use_case/fcm_case.dart';
 import 'package:tentura/features/notification/domain/use_case/notification_offer_case.dart';
@@ -72,6 +73,7 @@ import '../inbox/inbox_case_test.dart'
 import 'fcm_case_test.dart' show FakeFcmLocal, FakeFcmRemote;
 
 const _account = 'Utest0000001';
+const _otherAccount = 'Utest0000002';
 const _requestId = 'Brequest0001';
 const _helper = 'Uhelper000001';
 const _code = 'Iabcdef012345';
@@ -79,11 +81,20 @@ const _authorInvite = 'Ainvite000001';
 const _week = Duration(days: 7);
 
 class _SignedIn extends EmptyAuthLocal {
-  @override
-  Stream<String> currentAccountChanges() => Stream.value(_account);
+  var _current = _account;
+  final _changes = StreamController<String>.broadcast();
+
+  void switchTo(String accountId) => _changes.add(_current = accountId);
 
   @override
-  Future<String> getCurrentAccountId() async => _account;
+  Stream<String> currentAccountChanges() => Stream.multi((listener) {
+    listener.add(_current);
+    final changes = _changes.stream.listen(listener.add);
+    listener.onCancel = changes.cancel;
+  });
+
+  @override
+  Future<String> getCurrentAccountId() async => _current;
 }
 
 /// What the server answers; flip a flag to make a command fail.
@@ -284,6 +295,7 @@ class _App {
   _App(this.device);
 
   final _Device device;
+  final auth = _SignedIn();
   final effects = FakeUiEffectPort();
   final navigator = GlobalKey<NavigatorState>();
   late final RemoteApiService remote;
@@ -348,7 +360,7 @@ Future<void> _withApp(
     FcmCubit.debugAsksOnLoad = false;
     final sync = buildTestRealtimeSync();
     final settings = SettingsRepository(device.database);
-    final authLocal = _SignedIn();
+    final authLocal = app.auth;
     final authCase = buildTestAuthCase(authLocal, EmptyAuthRemote());
     app.remote = RemoteApiService(
       const Env(),
@@ -589,6 +601,27 @@ Future<ActivityOffersCubit> _inviteCard(WidgetTester tester, _App app) async {
   await _run(tester, cubit.loadFirst());
   expect(cubit.state.inviteIdByBeacon, {_requestId: _authorInvite});
   return cubit;
+}
+
+/// Reports a moment while a dialog is up, so its offer has to wait, then signs
+/// in as [_otherAccount] and closes the dialog.
+Future<void> _switchWhileOfferWaits(WidgetTester tester, _App app) async {
+  unawaited(
+    showDialog<void>(
+      context: app.pageContext,
+      builder: (_) => const AlertDialog(),
+    ),
+  );
+  await _settle(tester);
+  GetIt.I<NotificationOfferCase>().report(
+    NotificationOfferTrigger.values.first,
+  );
+  await _settle(tester);
+  app.auth.switchTo(_otherAccount);
+  await _settle(tester);
+  expect(app.offer, findsNothing);
+  app.navigator.currentState!.pop();
+  await _settle(tester);
 }
 
 Future<void> _closeWithoutAnswer(WidgetTester tester, _App app) async {
@@ -940,6 +973,52 @@ void main() {
           }
         },
       );
+    });
+  });
+
+  group('Switching accounts while an offer waits', () {
+    testWidgets("the previous account's offer is neither shown nor recorded", (
+      tester,
+    ) async {
+      await _withApp(tester, device, (app) async {
+        await _switchWhileOfferWaits(tester, app);
+
+        expect(app.offer, findsNothing);
+        final settings = GetIt.I<SettingsRepositoryPort>();
+        for (final id in [_account, _otherAccount]) {
+          final history = await _run(
+            tester,
+            settings.getNotificationOfferHistory(id),
+          );
+          expect(history.offers, 0, reason: id);
+          expect(history.usedTriggers, isEmpty, reason: id);
+        }
+      });
+    });
+
+    testWidgets('the next account still gets its own third-session offer', (
+      tester,
+    ) async {
+      await _withApp(tester, device, (app) async {
+        final settings = GetIt.I<SettingsRepositoryPort>();
+        await _run(
+          tester,
+          settings.setNotificationOfferHistory(
+            _otherAccount,
+            const NotificationOfferHistory(sessions: 2),
+          ),
+        );
+
+        await _switchWhileOfferWaits(tester, app);
+
+        expect(app.offer, findsOneWidget);
+        final history = await _run(
+          tester,
+          settings.getNotificationOfferHistory(_otherAccount),
+        );
+        expect(history.sessions, 3);
+        expect(history.offers, 1);
+      });
     });
   });
 

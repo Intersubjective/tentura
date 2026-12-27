@@ -136,3 +136,68 @@ String? helpOfferStakeParticipationLabel(
     _ => null,
   };
 }
+
+/// The one status line of a person's card in a Request: how the offer ended,
+/// else what the person does now. The author, stewards and forwarders are
+/// named first, since the status alone does not tell them apart. Null when
+/// there is nothing to say.
+String? beaconPeopleCardStatusLine(
+  L10n l10n, {
+  required HelpOfferEndKind endKind,
+  required CommitmentStakeState stakeState,
+  required bool isAdmitted,
+  required bool isOffer,
+  int? role,
+  int? status,
+  CoordinationResponseType? coordinationResponse,
+  HelpOfferAdmissionAction? admissionAction,
+}) {
+  final roleLabel = switch (role) {
+    BeaconParticipantRoleBits.author ||
+    BeaconParticipantRoleBits.steward ||
+    BeaconParticipantRoleBits.forwarder => beaconPeopleRoleLabel(l10n, role!),
+    _ => null,
+  };
+  final acknowledged = stakeState == CommitmentStakeState.acknowledged;
+  // The accept itself writes `useful`; without one it is the author's own mark.
+  final accepted =
+      acknowledged || admissionAction == HelpOfferAdmissionAction.accept;
+  final helps =
+      isAdmitted &&
+      switch (status) {
+        BeaconParticipantStatusBits.committed => true,
+        // These say more than «Helping» does.
+        BeaconParticipantStatusBits.needsInfo ||
+        BeaconParticipantStatusBits.blocked ||
+        BeaconParticipantStatusBits.done ||
+        BeaconParticipantStatusBits.withdrawn => false,
+        _ => acknowledged,
+      } &&
+      (coordinationResponse == null ||
+          (accepted &&
+              coordinationResponse == CoordinationResponseType.useful));
+  final stakeEnd = acknowledged
+      ? null
+      : helpOfferStakeParticipationLabel(l10n, stakeState);
+  final statusLabel = endKind != HelpOfferEndKind.none
+      ? helpOfferEndLabel(l10n, endKind, HelpOfferEndLabelSurface.peopleBadge)
+      : helps
+      ? l10n.beaconPeopleStatusHelping
+      : stakeEnd ??
+            (status != null
+                ? beaconPeopleOfferStatusLine(
+                    l10n,
+                    status: status,
+                    endKind: endKind,
+                    coordinationResponse: coordinationResponse,
+                    admissionAction: admissionAction,
+                  )
+                : acknowledged || isOffer
+                ? l10n.beaconPeopleStatusOfferedHelp
+                : null);
+  final parts = [
+    ?roleLabel,
+    if (statusLabel != null && statusLabel.isNotEmpty) statusLabel,
+  ];
+  return parts.isEmpty ? null : parts.join(' · ');
+}

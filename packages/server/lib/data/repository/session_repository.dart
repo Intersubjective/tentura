@@ -6,6 +6,7 @@ import 'package:injectable/injectable.dart';
 import 'package:drift_postgres/drift_postgres.dart';
 
 import 'package:tentura_server/domain/entity/account_session_entity.dart';
+import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/port/session_repository_port.dart';
 
 import '../database/tentura_db.dart';
@@ -47,6 +48,15 @@ class SessionRepository implements SessionRepositoryPort {
     final database = main != null && main.isInAmbientMutatingTransaction
         ? main
         : _database;
+    // The identity may have moved to another account since it was looked up.
+    // A credential never changes owner, only disappears, which the foreign key
+    // refuses.
+    if (credentialId != null) {
+      final owned = await database.managers.accountCredentials
+          .filter((e) => e.id(credentialId) & e.accountId.id(accountId))
+          .exists();
+      if (!owned) throw IdNotFoundException(id: credentialId);
+    }
     final row = await database.managers.accountSessions.createReturning(
       (o) => o(
         accountId: accountId,

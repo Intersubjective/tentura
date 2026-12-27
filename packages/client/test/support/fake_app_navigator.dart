@@ -162,6 +162,9 @@ class FakeAppNavigator implements AppNavigator {
       _record('openProfile', {'id': id});
 
   @override
+  Future<void> openStatements() async => _record('openStatements');
+
+  @override
   Future<void> openPeopleTags() async => _record('openPeopleTags');
 
   @override

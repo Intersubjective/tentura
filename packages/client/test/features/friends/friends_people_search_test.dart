@@ -13,6 +13,7 @@ import 'package:tentura/domain/entity/invitation_entity.dart';
 import 'package:tentura/domain/entity/likable.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/entity/repository_event.dart';
+import 'package:tentura/domain/exception/generic_exception.dart';
 import 'package:tentura/domain/port/capability_repository_port.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/auth/domain/use_case/auth_case.dart';
@@ -25,6 +26,9 @@ import 'package:tentura/features/friends/ui/bloc/friends_cubit.dart';
 import 'package:tentura/features/friends/ui/screen/friends_screen.dart';
 import 'package:tentura/features/invitation/data/repository/invitation_repository.dart';
 import 'package:tentura/features/like/data/repository/like_remote_repository.dart';
+import 'package:tentura/features/people_tags/domain/entity/people_tags_entities.dart';
+import 'package:tentura/features/people_tags/domain/port/people_tags_repository_port.dart';
+import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/presence_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
@@ -394,7 +398,58 @@ void _expectOnlyLena(L10n l10n) {
   expect(_noMatch, findsNothing);
 }
 
+class _UnreachablePeopleTags extends Fake implements PeopleTagsRepositoryPort {
+  @override
+  Future<List<PersonTag>> personTags() async =>
+      throw const ConnectionUplinkException();
+
+  @override
+  Future<List<PersonTagMembers>> personTagMemberships() async => const [];
+}
+
 void main() {
+  for (final (name, state, bars) in [
+    (
+      'a People list that did not load says so once, with no bar over Retry',
+      const FriendsState(friends: {}, loadError: ConnectionUplinkException()),
+      findsNothing,
+    ),
+    (
+      'tags that did not load are reported over a loaded People list',
+      _trustedFriends,
+      findsOneWidget,
+    ),
+  ]) {
+    testWidgets(name, (tester) async {
+      final realtime = buildTestRealtimeSync();
+      final tags = PeopleTagsCase(
+        _UnreachablePeopleTags(),
+        realtime.case_,
+        env: const Env(),
+        logger: Logger('friends_people_search_test'),
+      );
+      GetIt.I
+        ..registerSingleton<Logger>(Logger('friends_people_search_test'))
+        ..registerSingleton<PeopleTagsCase>(tags);
+      addTearDown(() async {
+        await tags.dispose();
+        await realtime.port.dispose();
+      });
+      await _withPlaceholderSearch(
+        tester,
+        (l10n) async {
+          expect(find.byType(SnackBar), bars);
+          expect(
+            find.text(l10n.screenLoadErrorNetworkTitle),
+            state.hasError ? findsOneWidget : findsNothing,
+          );
+        },
+        state: state,
+        openSearch: false,
+      );
+    });
+  }
+
   testWidgets(
     'a People list with only a wire-loaded placeholder is not empty',
     (

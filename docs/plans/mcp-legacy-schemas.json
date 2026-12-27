@@ -4321,6 +4321,8 @@
           "people",
           "requests",
           "posts",
+          "availability",
+          "emptyReason",
           "nextCursor"
         ]
       },
@@ -11165,6 +11167,12 @@
           "candidate_id": {
             "type": "string"
           },
+          "suggest": {
+            "type": "boolean"
+          },
+          "query": {
+            "type": "string"
+          },
           "cursor": {
             "type": "string"
           },
@@ -11180,6 +11188,11 @@
       },
       "outputSchema": {
         "type": "object",
+        "properties": {
+          "suggestions": {
+            "type": "object"
+          }
+        },
         "required": [
           "items",
           "nextCursor",

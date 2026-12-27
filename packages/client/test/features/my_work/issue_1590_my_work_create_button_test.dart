@@ -41,7 +41,7 @@ void main() {
     (tester) async {
       final desk = stubRequestsDesk(loadedRequests(inProgress: 1));
       await mountRequests(tester, desk);
-      final l10n = L10n.of(tester.element(requestsPageTitle))!;
+      final l10n = L10n.of(tester.element(requestsChipRow))!;
       expect(find.byTooltip(l10n.newBeacon), findsOneWidget);
       expect(rail, findsNothing);
       expect(tester.takeException(), isNull);

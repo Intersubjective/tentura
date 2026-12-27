@@ -49,7 +49,6 @@ ForwardCubit _cubit() {
           ),
       ],
       candidatesLoad: const ForwardCandidatesReady(),
-      status: const StateIsSuccess(),
     ),
   );
 }

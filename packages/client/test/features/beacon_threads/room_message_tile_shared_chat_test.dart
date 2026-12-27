@@ -1,11 +1,15 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart' show SynchronousFuture, setEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/design_system/components/room_message_bubble_shape.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/domain/entity/beacon_room_consts.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/entity/room_message.dart';
+import 'package:tentura/domain/entity/room_message_attachment.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/room_date_separator.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/room_message_receipt_glyph.dart';
 import 'package:tentura/features/people_tags/ui/widget/person_menu.dart';
@@ -388,6 +392,54 @@ void main() {
     await _pumpChat(tester, [message], size: const Size(1440, 900));
     expect(tester.getSize(messageBubble('long')).width, lessThanOrEqualTo(480));
   });
+
+  // One cap for every kind: a wide pane gives margins, not wider cards.
+  for (final (kind, message) in [
+    (
+      'a poll',
+      _message('m', body: 'Which day works?').copyWith(
+        linkedPollingId: 'poll-1',
+        pollDataJson: jsonEncode({
+          'id': 'poll-1',
+          'question': 'Which day works for all of us this month?',
+          'pollType': 'single',
+          'isAnonymous': true,
+          'allowRevote': true,
+          'myVariantIds': <String>[],
+          'totalVotes': 1,
+          'variants': [
+            {'id': 'v1', 'description': 'Sunday', 'votesCount': 1},
+            {'id': 'v2', 'description': 'Saturday', 'votesCount': 0},
+          ],
+        }),
+      ),
+    ),
+    (
+      'photos',
+      _message('m', body: 'The garden').copyWith(
+        attachments: [
+          for (var i = 0; i < 3; i++)
+            RoomMessageAttachment(
+              id: 'photo-$i',
+              kind: BeaconRoomMessageAttachmentKind.image,
+              position: i,
+              mime: 'image/jpeg',
+              sizeBytes: 1,
+              imageId: 'img-$i',
+              imageAuthorId: _ann.id,
+            ),
+        ],
+      ),
+    ),
+  ]) {
+    testWidgets('$kind stops at the bubble cap on desktop', (tester) async {
+      await _pumpChat(tester, [message], size: const Size(1440, 900));
+      expect(
+        tester.getSize(messageBubble('m')).width,
+        lessThanOrEqualTo(TenturaSpacing.chatBubbleMaxWidth),
+      );
+    });
+  }
 
   final longText = List.filled(28, 'Bring the ladder').join(' ');
 

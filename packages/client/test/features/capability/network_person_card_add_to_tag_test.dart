@@ -6,11 +6,14 @@ import 'package:logging/logging.dart';
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/domain/entity/quiet_forwards.dart';
+import 'package:tentura/domain/port/quiet_forwards_repository_port.dart';
 import 'package:tentura/features/capability/ui/widget/network_person_card.dart';
 import 'package:tentura/features/constellation/domain/port/constellation_field_hide_port.dart';
 import 'package:tentura/features/constellation/domain/use_case/constellation_field_hide_case.dart';
 import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
+import 'package:tentura/features/settings/domain/use_case/quiet_forwards_case.dart';
 import 'package:tentura/ui/bloc/presence_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect.dart';
@@ -71,7 +74,11 @@ void main() {
 
   setUp(() async {
     rig = await PeopleTagsTestRig.create(addToTagProbeRepository(_peer.id));
-    GetIt.I.registerSingleton<PeopleTagsCase>(rig.peopleTags);
+    GetIt.I
+      ..registerSingleton<PeopleTagsCase>(rig.peopleTags)
+      ..registerSingleton<QuietForwardsCase>(
+        QuietForwardsCase(_NobodyQuieted()),
+      );
   });
 
   tearDown(() async {
@@ -292,7 +299,7 @@ void main() {
       }
 
       for (final way in [_OpenWay.overflowTap, _OpenWay.touchLongPress]) {
-        testWidgets('${way.name} lists all three entries in a sheet', (
+        testWidgets('${way.name} lists all four entries in a sheet', (
           tester,
         ) async {
           await pumpRow(tester);
@@ -300,6 +307,7 @@ void main() {
           expect(find.byType(TenturaSheetBody), findsOneWidget);
           expect(openOverflowMenuLabels(tester), [
             l10n.peopleTagsAddToTag,
+            l10n.peopleQuietForwards,
             l10n.profileSendRequestTo,
             l10n.constellationHideFromField,
           ]);
@@ -346,6 +354,12 @@ void main() {
       });
     });
   });
+}
+
+final class _NobodyQuieted extends Fake implements QuietForwardsRepositoryPort {
+  @override
+  Future<QuietForwards> fetchQuietForwards() async =>
+      (offers: <QuietOffer>[], quiets: <ActiveQuiet>[]);
 }
 
 final class _MenuHidePort extends Fake implements ConstellationFieldHidePort {

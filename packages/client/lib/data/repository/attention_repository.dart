@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:injectable/injectable.dart';
 import 'package:logging/logging.dart';
 
+import 'package:tentura/data/model/feedback_collaborator_model.dart';
 import 'package:tentura/data/service/remote_api_client/remote_request_client.dart';
 import 'package:tentura/data/service/remote_api_service.dart';
 import 'package:tentura/domain/attention/entity/activity_beacon_attention.dart';
@@ -12,6 +13,7 @@ import 'package:tentura/domain/attention/entity/attention_clear.dart';
 import 'package:tentura/domain/attention/entity/attention_feed.dart';
 import 'package:tentura/domain/attention/entity/attention_receipt.dart';
 import 'package:tentura/domain/attention/entity/attention_summary.dart';
+import 'package:tentura/domain/attention/entity/feedback_prompt.dart';
 import 'package:tentura/domain/attention/entity/my_work_beacon_attention.dart';
 import 'package:tentura/domain/attention/port/attention_repository_port.dart';
 import 'package:tentura/domain/entity/beacon_kind.dart';
@@ -324,6 +326,14 @@ final class AttentionRepository implements AttentionRepositoryPort {
         targetEntityId,
         presentationPayloadJson,
       ),
+      statementNotice: _statementNotice(presentationKey, targetEntityId),
+      feedbackPrompt: presentationKey == AttentionReceipt.feedbackCardKey
+          ? _feedbackPrompt(
+              cardId: id,
+              requestTitle: relatedBeaconTitle,
+              payload: presentationPayloadJson,
+            )
+          : null,
       destinationKind: destinationKind,
       targetEntityId: targetEntityId,
       presentationKey: presentationKey,
@@ -395,6 +405,68 @@ final class AttentionRepository implements AttentionRepositoryPort {
         recipientId: recipientId is String && recipientId.isNotEmpty
             ? recipientId
             : null,
+      );
+    }
+    return null;
+  }
+
+  static StatementNotice? _statementNotice(
+    String? presentationKey,
+    String? revisionId,
+  ) {
+    if (revisionId == null || revisionId.isEmpty) return null;
+    return switch (presentationKey) {
+      'statement_review_requested' => (
+        kind: StatementNoticeKind.review,
+        revisionId: revisionId,
+      ),
+      'statement_response' => (
+        kind: StatementNoticeKind.response,
+        revisionId: revisionId,
+      ),
+      _ => null,
+    };
+  }
+
+  static FeedbackPrompt? _feedbackPrompt({
+    required String cardId,
+    required String? requestTitle,
+    required String payload,
+  }) {
+    if (requestTitle == null || requestTitle.isEmpty) return null;
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(payload);
+    } on FormatException {
+      return null;
+    }
+    if (decoded case {
+      'relatedBeaconId': final String requestId,
+      'collaborators': final List<Object?> rows,
+    }) {
+      final collaborators = [
+        for (final row in rows)
+          if (row case {
+            'userId': final String userId,
+            'displayName': final String displayName,
+            'submitted': final bool submitted,
+          })
+            feedbackCollaborator(
+              userId: userId,
+              displayName: displayName,
+              imageId: switch (row['imageId']) {
+                final String imageId => imageId,
+                _ => null,
+              },
+              submitted: submitted,
+            ),
+      ];
+      if (collaborators.isEmpty) return null;
+      return FeedbackPrompt(
+        cardId: cardId,
+        requestId: requestId,
+        requestTitle: requestTitle,
+        collaborators: collaborators,
       );
     }
     return null;

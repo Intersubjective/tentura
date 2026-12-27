@@ -1,6 +1,6 @@
 part of 'mcp_people_reads.dart';
 
-const _staleForwardCursor = McpPrivateWriteRefusal({'code': 'stale_cursor'});
+const _staleCursor = McpPrivateWriteRefusal({'code': 'stale_cursor'});
 const _nullableId = {
   'type': ['string', 'null'],
 };
@@ -87,7 +87,7 @@ extension _ForwardReads on McpPeopleReads {
           page,
           rows,
           (row) => row.id,
-          stale: _staleForwardCursor,
+          stale: _staleCursor,
         );
         return {
           'items': [
@@ -175,7 +175,7 @@ extension _ForwardReads on McpPeopleReads {
       page,
       edges,
       (e) => e.id,
-      stale: _staleForwardCursor,
+      stale: _staleCursor,
     );
     final reasons = await _reasons(viewer, id);
     return {
@@ -224,7 +224,7 @@ extension _ForwardReads on McpPeopleReads {
       page,
       inbound,
       (e) => e.id,
-      stale: _staleForwardCursor,
+      stale: _staleCursor,
     );
     final senders = items.map((e) => e.senderId).toSet();
     final hidden = await _blocks.hiddenPeerIds(

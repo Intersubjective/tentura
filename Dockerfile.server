@@ -34,6 +34,16 @@ WORKDIR /app/packages/server
 RUN dart run build_runner build -d
 RUN dart build cli -t bin/tentura.dart -o bin/cli-build
 
+# On the Debian release of the final stage: a newer libc would not load there.
+FROM rust:1.95-slim-bookworm AS encoder
+RUN apt-get update && apt-get install -y --no-install-recommends python3-pip \
+  && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+COPY scripts/statement_search/native_library.sh scripts/statement_search/
+COPY docs/plans/statement-search/model/manifest.json docs/plans/statement-search/model/
+COPY native/statement_encoder native/statement_encoder
+RUN mkdir /encoder && bash scripts/statement_search/native_library.sh --fetch-runtime /encoder
+
 FROM debian:bookworm-slim
 ARG GIT_SHA=unknown
 ARG SERVER_VERSION=0.0.0
@@ -42,6 +52,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 COPY --from=build /app/packages/server/bin/cli-build/bundle/bin/tentura /tentura
 COPY --from=build /app/packages/server/assets/agent_guide /assets/agent_guide
 COPY --from=build /app/packages/server/bin/cli-build/bundle/lib/libsqlite3.so /lib/libsqlite3.so
+COPY --from=encoder /encoder/libstatement_encoder.so /lib/libstatement_encoder.so
+COPY --from=encoder /encoder/libonnxruntime.so.1 /lib/libonnxruntime.so.1
+
+# Search by meaning stays off until the caller enables it and mounts a model.
+ENV TENTURA_ENCODER_LIBRARY=/lib/libstatement_encoder.so
+ENV ORT_DISABLE_TELEMETRY=1
 
 ENV SENTRY_RELEASE=tentura-server@${SERVER_VERSION}
 ENV SENTRY_DIST=${GIT_SHA}

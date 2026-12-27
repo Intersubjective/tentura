@@ -2,6 +2,7 @@ import 'package:injectable/injectable.dart';
 
 import 'package:tentura_server/domain/entity/account_credential_entity.dart';
 import 'package:tentura_server/domain/entity/oidc_identity.dart';
+import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/port/user_repository_port.dart';
 import 'package:tentura_server/domain/policy/contact_linking_policy.dart';
 import 'package:tentura_server/domain/use_case/credential_auth_case.dart';
@@ -42,10 +43,14 @@ final class OidcCase extends UseCaseBase {
   /// [type] names the provider that verified it.
   /// Returns the account id, the linked credential id (session attribution),
   /// and whether a brand-new account was created (drives post-signup UX).
+  ///
+  /// Pass `newAccountConfirmed: false` until the person has asked for a new
+  /// profile: a provider without contacts then creates none, even if the
+  /// account seen by [needsNewAccountConfirmation] is gone by now.
   Future<
     ({
       String accountId,
-      String? credentialId,
+      String credentialId,
       bool isNewAccount,
       bool? requestLapsed,
     })
@@ -54,6 +59,7 @@ final class OidcCase extends UseCaseBase {
     OidcIdentity identity, {
     required CredentialType type,
     String? inviteId,
+    bool newAccountConfirmed = true,
   }) async {
     final contacts = emailContactsForCredential(
       source: type,
@@ -68,12 +74,16 @@ final class OidcCase extends UseCaseBase {
       inviteId: inviteId,
       publicData: identity.publicData,
       assertedContacts: contacts,
+      confirmNewAccount: !newAccountConfirmed && !assertsContacts(type),
       onRequestLapsed: () => requestLapsed = true,
     );
-    final credentialId = await _userRepository.findCredentialId(
-      type: type,
-      identifier: identity.sub,
-    );
+    // Removed since the account was resolved: there is nothing to sign in with.
+    final credentialId =
+        await _userRepository.findCredentialId(
+          type: type,
+          identifier: identity.sub,
+        ) ??
+        (throw const IdNotFoundException());
     return (
       accountId: resolved.accountId,
       credentialId: credentialId,

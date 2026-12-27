@@ -26,6 +26,7 @@ class ConnectBottomSheet extends StatefulWidget {
   static Future<void> show(BuildContext context) {
     return showTenturaAdaptiveSheet<void>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       showDragHandle: true,
       useSafeArea: true,

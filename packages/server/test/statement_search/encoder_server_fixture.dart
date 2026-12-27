@@ -427,6 +427,10 @@ final class EncoderServer {
   void terminate() => expect(process.kill(), isTrue);
 
   /// Waits for an orderly end after [terminate].
+  ///
+  /// A stop line once missing here was lost by the server's shutdown, not by
+  /// this check: workers acknowledged the stop before they wrote the line, so
+  /// the process could exit first. They now write it before acknowledging.
   Future<void> expectCleanExit() async {
     final code = await process.exitCode.timeout(
       _patience,

@@ -17,9 +17,9 @@ import 'package:tentura/features/beacon_threads/ui/widget/room_system_line.dart'
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/presence_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
-import 'package:tentura/ui/test_ids.dart';
 
 import 'room_cubit_fakes.dart';
+import 'support/compact_composer.dart';
 import 'support/room_body_harness.dart';
 import 'support/room_hint_wire_harness.dart';
 
@@ -187,10 +187,9 @@ void main() {
         });
         await tester.pumpAndSettle();
 
-        final input = tester.widget<TextField>(
-          find.byKey(TestIds.key(TestIds.roomMessageInput)),
+        expectReadOnlyComposer(
+          lookupL10n(const Locale('en')).beaconRoomMessageReadOnlyHint,
         );
-        expect(input.enabled, isFalse);
         final beforeSend = _ids(cubit);
         expect(await cubit.sendMessage(body: 'hi'), isFalse);
         expect(repo.createMessageCalls, 0);

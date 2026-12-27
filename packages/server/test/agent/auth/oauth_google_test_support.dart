@@ -87,16 +87,14 @@ final class GoogleSignIn {
 
   static Future<GoogleSignIn> begin(
     OAuthAuthorizeFixture fixture, {
-    required String returnTo,
+    String? returnTo,
     String? invite,
   }) async {
     final browser = EmailBrowser(fixture);
+    final uri = browser.uri('/api/auth/google/start');
+    final query = {'returnTo': ?returnTo, 'invite': ?invite};
     final start = await browser.send(
-      browser
-          .uri('/api/auth/google/start')
-          .replace(
-            queryParameters: {'returnTo': returnTo, 'invite': ?invite},
-          ),
+      query.isEmpty ? uri : uri.replace(queryParameters: query),
     );
     return GoogleSignIn._(browser, start, await start.readAsString());
   }

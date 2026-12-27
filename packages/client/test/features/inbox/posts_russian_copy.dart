@@ -11,7 +11,7 @@ const ruEndedDecember4 = 'Завершён 4 дек.';
 const ruOpen = 'Открыть';
 const ruView = 'Посмотреть';
 const ruClosedMarker = 'закрыт';
-const ruForwardedViaJoris = 'через Joris';
+const ruForwardedViaJoris = 'переслано: Joris';
 
 const ruActiveEmptyTitle = 'Нет активных постов';
 const ruPostsEmpty = <PostsFilter, (String, String?)>{

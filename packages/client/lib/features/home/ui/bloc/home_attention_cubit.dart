@@ -7,6 +7,8 @@ import 'package:logging/logging.dart';
 
 import 'package:tentura/ui/navigation/home_tab.dart';
 import 'package:tentura/domain/attention/attention_case.dart';
+import 'package:tentura/domain/attention/attention_dismissible_membership.dart';
+import 'package:tentura/domain/attention/entity/attention_feed.dart';
 import 'package:tentura/domain/attention/entity/attention_summary.dart';
 import 'package:tentura/domain/attention/port/attention_account_port.dart';
 
@@ -28,6 +30,11 @@ final class HomeAttentionCubit extends Cubit<HomeAttentionState> {
     _accountSub = _account.currentAccountChanges.listen(_onAccountChanged);
     _attentionSub = _attention.feedPages.listen((_) => _invalidateMarkers());
     _surfaceSummarySub = _attention.surfaceSummary.listen(_onSurfaceSummary);
+    // Attached for good: the dot must be right before Activity is opened.
+    _attention.attachFeedSession(AttentionFeedDestinationId.activityStream);
+    _activitySub = _attention
+        .watchFeedSession(AttentionFeedDestinationId.activityStream)
+        .listen(_onActivity);
   }
 
   static const _maxIdsPerRequest = 500;
@@ -39,6 +46,7 @@ final class HomeAttentionCubit extends Cubit<HomeAttentionState> {
   late final StreamSubscription<String> _accountSub;
   late final StreamSubscription<Object?> _attentionSub;
   late final StreamSubscription<AttentionSurfaceSummary> _surfaceSummarySub;
+  late final StreamSubscription<AttentionFeedSession> _activitySub;
 
   String _accountId = '';
   int _accountGeneration = 0;
@@ -121,6 +129,20 @@ final class HomeAttentionCubit extends Cubit<HomeAttentionState> {
         surfaceMyDeskCount: summary.myDeskCount,
         surfaceForYouDot: summary.forYouDot,
         surfaceSummaryLoaded: true,
+      ),
+    );
+  }
+
+  void _onActivity(AttentionFeedSession session) {
+    final items = session.pages[session.activeView]?.items ?? const [];
+    emit(
+      state.copyWith(
+        hasUnseenOutsideRequests: items.any(
+          (receipt) =>
+              (receipt.beaconId ?? '').isEmpty &&
+              !receipt.isSeen &&
+              isInUnreadView(receipt),
+        ),
       ),
     );
   }
@@ -221,6 +243,8 @@ final class HomeAttentionCubit extends Cubit<HomeAttentionState> {
     await _accountSub.cancel();
     await _attentionSub.cancel();
     await _surfaceSummarySub.cancel();
+    await _activitySub.cancel();
+    _attention.detachFeedSession(AttentionFeedDestinationId.activityStream);
     return super.close();
   }
 }

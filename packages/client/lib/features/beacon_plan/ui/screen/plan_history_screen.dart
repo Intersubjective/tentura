@@ -9,6 +9,7 @@ import 'package:tentura/ui/util/ui_utils.dart';
 import '../../domain/use_case/beacon_plan_case.dart';
 import '../bloc/plan_history_cubit.dart';
 import '../util/plan_presenter.dart';
+import '../widget/plan_change_lines.dart';
 
 /// Revisions newest first: who, when, the l10n-rendered changes; tap one to
 /// preview it and «Вернуть эту версию».
@@ -147,12 +148,11 @@ class _PlanHistoryScreenState extends State<PlanHistoryScreen> {
                             '«${entry.comment.trim()}»',
                             style: TenturaText.bodySmall(tt.textMuted),
                           ),
-                        for (final line in planChangeLines(
+                        PlanChangeLines(
                           changes: entry.changes,
                           nameOf: nameOf,
-                          l10n: l10n,
-                        ))
-                          Text(line, style: TenturaText.bodySmall(tt.text)),
+                          color: tt.text,
+                        ),
                       ],
                     ),
                   ),
@@ -234,16 +234,7 @@ class _RevisionPreview extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: tt.screenHPadding,
-                  vertical: tt.rowGap,
-                ),
-                child: Text(
-                  l10n.planHistoryVersion(seq),
-                  style: TenturaText.titleSmall(tt.text),
-                ),
-              ),
+              TenturaSheetHeader(title: l10n.planHistoryVersion(seq)),
               if (preview == null || preview.seq != seq)
                 Padding(
                   padding: tt.cardPadding,
@@ -277,9 +268,10 @@ class _RevisionPreview extends StatelessWidget {
               if (!isCurrent)
                 Padding(
                   padding: EdgeInsets.all(tt.screenHPadding),
-                  child: FilledButton(
-                    key: PlanHistoryScreen.restoreKey,
-                    onPressed: preview == null || state.restoring
+                  child: TenturaSheetActions(
+                    primaryKey: PlanHistoryScreen.restoreKey,
+                    primaryLabel: l10n.planHistoryRestore,
+                    onPrimary: preview == null || state.restoring
                         ? null
                         : () {
                             Navigator.of(context).pop();
@@ -287,7 +279,6 @@ class _RevisionPreview extends StatelessWidget {
                               context.read<PlanHistoryCubit>().restore(seq),
                             );
                           },
-                    child: Text(l10n.planHistoryRestore),
                   ),
                 ),
             ],

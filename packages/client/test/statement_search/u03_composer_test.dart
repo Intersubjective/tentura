@@ -7,7 +7,6 @@
 
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 import 'dart:ui' show Tristate;
 
 import 'package:flutter/material.dart';
@@ -54,6 +53,10 @@ final _ownSelf = profileRow(
   text: 'I can lend a trailer and drive it.',
 );
 
+final _composerField = find.descendant(
+  of: find.byType(TenturaSheetBody),
+  matching: find.byType(EditableText),
+);
 final _related = RegExp(r'^Related Requests$');
 final _cancel = RegExp(r'^Cancel$');
 final _remove = RegExp(
@@ -78,44 +81,6 @@ enum _Kind {
   RegExp get send => RegExp(_send);
 }
 
-/// Text or an icon button's tooltip that reads as a catalog message whose
-/// English wording matches [english]. Placeholders match anything.
-Finder _copy(RegExp english, Locale locale) {
-  Map<String, dynamic> read(String code) =>
-      jsonDecode(File('l10n/app_$code.arb').readAsStringSync())
-          as Map<String, dynamic>;
-  final source = read('en');
-  final target = read(locale.languageCode);
-  final patterns = [
-    for (final MapEntry(:key, :value) in source.entries)
-      if (!key.startsWith('@') && value is String && english.hasMatch(value))
-        if (target[key] case final String message)
-          RegExp(
-            '^${RegExp.escape(copyOf(message.replaceAll(RegExp(r'\{\w+\}'), 'PLACEHOLDER'))).replaceAll('PLACEHOLDER', '.+')}\$',
-          ),
-  ];
-  return find.byWidgetPredicate((widget) {
-    final text = switch (widget) {
-      final RichText rich => rich.text.toPlainText(includePlaceholders: false),
-      IconButton(:final tooltip?) => tooltip,
-      _ => null,
-    };
-    return text != null &&
-        patterns.any((pattern) => pattern.hasMatch(copyOf(text)));
-  }, description: 'copy "${english.pattern}" in ${locale.languageCode}');
-}
-
-/// The part of [matching] that is on the topmost route.
-Finder _onTop(Finder matching) {
-  final wanted = matching.evaluate().toSet();
-  return find.byElementPredicate(
-    (element) =>
-        wanted.contains(element) &&
-        (ModalRoute.of(element)?.isCurrent ?? false),
-    description: '$matching on the topmost route',
-  );
-}
-
 /// One person writing on one profile.
 class _Writer {
   _Writer(this.tester, this.app, this.kind, {this.locale = _en});
@@ -130,10 +95,11 @@ class _Writer {
     List<({String id, String title})> requests = const [],
   }) async {
     final published = [...rows];
-    app.peer.answers['statementProfileList'] = (call) => [
-      for (final row in published)
-        if (row['subjectId'] == call.args['subjectId']) row,
-    ];
+    servePublished(
+      app.peer,
+      () => published,
+      notFound: const PeerRejection(1002),
+    );
     app.peer.answers['statementSharedRequests'] = (_) => [
       for (final request in requests)
         {
@@ -161,19 +127,14 @@ class _Writer {
   }
 
   /// The profile action, wherever it is; the composer's title may read alike.
-  Finder get entry => _copy(kind.entry, locale);
+  Finder get entry => findMessage(kind.entry, locale);
 
-  Finder label(RegExp english) => _onTop(_copy(english, locale));
+  Finder label(RegExp english) => onTopRoute(findMessage(english, locale));
 
   Finder get send => label(kind.send);
 
-  /// The composer's own field: the profile under it has inline fields too.
-  Finder get field => _onTop(
-    find.descendant(
-      of: find.byType(TenturaSheetBody),
-      matching: find.byType(EditableText),
-    ),
-  );
+  /// The composer's own field: the profile has a private note field, too.
+  Finder get field => onTopRoute(_composerField);
 
   String get draft => tester.widget<EditableText>(field).controller.text;
 
@@ -191,15 +152,7 @@ class _Writer {
     for (final call in writes) call.args[argument],
   ];
 
-  /// What the topmost route shows, without icons.
-  List<String> get texts => [
-    for (final element in _onTop(find.byType(RichText)).evaluate())
-      if ((element.widget as RichText).text.toPlainText(
-            includePlaceholders: false,
-          )
-          case final text when RegExp(r'\p{L}', unicode: true).hasMatch(text))
-        text,
-  ];
+  List<String> get texts => textsOnTopRoute();
 
   Future<void> press(Finder target) async {
     expect(target, findsOneWidget);
@@ -227,16 +180,16 @@ class _Writer {
     expect(row, findsOneWidget);
     await press(row);
     if (chosen != null && label(_noLink).evaluate().isEmpty) {
-      await press(_onTop(findWords(chosen)));
+      await press(onTopRoute(findWords(chosen)));
     }
     expect(label(_noLink), findsOneWidget, reason: 'The picker is open');
   }
 
   Future<void> choose(String title, {String? instead}) async {
     await openPicker(chosen: instead);
-    await press(_onTop(findWords(title)));
+    await press(onTopRoute(findWords(title)));
     expect(label(_noLink), findsNothing, reason: 'Back in the composer');
-    expect(_onTop(findWords(title)), findsOneWidget);
+    expect(onTopRoute(findWords(title)), findsOneWidget);
   }
 
   /// Presses send and returns the texts that were not on screen before.
@@ -247,10 +200,8 @@ class _Writer {
   }
 
   void expectClosed() {
-    expect(_copy(kind.send, locale), findsNothing);
-    // No sheet on any route: the composer, with its field, is gone.
-    // `openComposer` proves the field lives in one.
-    expect(find.byType(TenturaSheetBody), findsNothing);
+    expect(findMessage(kind.send, locale), findsNothing);
+    expect(_composerField, findsNothing);
   }
 
   void expectSendEnabled({required bool enabled, required String reason}) {
@@ -365,7 +316,7 @@ void main() {
 
         await writer.openComposer();
         expect(
-          _onTop(find.text('Write about Alex Stone')),
+          onTopRoute(find.text('Write about Alex Stone')),
           findsWidgets,
           reason: 'The title',
         );
@@ -374,7 +325,7 @@ void main() {
           'Send for approval',
           'Cancel',
         ]) {
-          expect(_onTop(findWords(part)), findsOneWidget, reason: part);
+          expect(onTopRoute(findWords(part)), findsOneWidget, reason: part);
         }
         expect(writer.writes, isEmpty);
       });
@@ -424,14 +375,14 @@ void main() {
           await writer.openComposer();
           expect(writer.writes, isEmpty, reason: 'Opening sends nothing');
           for (final part in ['How can you help?', 'Publish', 'Cancel']) {
-            expect(_onTop(findWords(part)), findsOneWidget, reason: part);
+            expect(onTopRoute(findWords(part)), findsOneWidget, reason: part);
           }
-          expect(_onTop(findWords('Send for approval')), findsNothing);
+          expect(onTopRoute(findWords('Send for approval')), findsNothing);
           void expectNoRequestLink() {
             expect(writer.label(_related), findsNothing);
             expect(writer.label(_noLink), findsNothing);
             for (final request in _requests) {
-              expect(_onTop(findWords(request.title)), findsNothing);
+              expect(onTopRoute(findWords(request.title)), findsNothing);
             }
           }
 
@@ -442,7 +393,7 @@ void main() {
           await app.settle();
           expect(writer.writes, isEmpty, reason: 'Nothing is sent unasked');
           expectNoRequestLink();
-          final reads = app.peer.callsTo('statementProfileList').length;
+          final reads = app.peer.callsTo('statementOwnList').length;
 
           await writer.press(writer.send);
 
@@ -462,7 +413,7 @@ void main() {
           writer.expectClosed();
           await app.until(
             'the statements are read again',
-            () => app.peer.callsTo('statementProfileList').length > reads,
+            () => app.peer.callsTo('statementOwnList').length > reads,
           );
           await app.settle();
           expect(findWords(words), findsOneWidget);
@@ -480,7 +431,7 @@ void main() {
     Future<String> explanation(WidgetTester tester, _Writer writer) async {
       await writer.openProfile();
       await writer.openComposer();
-      final audience = _onTop(
+      final audience = onTopRoute(
         find.textContaining(
           _disclosure,
           findRichText: true,
@@ -551,12 +502,12 @@ void main() {
         }
         final tops = [
           for (final request in _requests)
-            tester.getTopLeft(_onTop(findWords(request.title))).dy,
+            tester.getTopLeft(onTopRoute(findWords(request.title))).dy,
         ];
         expect(tops, [...tops]..sort());
         expect(tops.toSet(), hasLength(_requests.length));
         expect(
-          _onTop(find.byType(EditableText)),
+          onTopRoute(find.byType(EditableText)),
           findsNothing,
           reason: 'No URL or ID can be typed',
         );
@@ -590,7 +541,7 @@ void main() {
         expect(writer.draft, _draft);
         expect(writer.label(_remove), findsOneWidget);
         for (final other in [_requests[0], _requests[2]]) {
-          expect(_onTop(findWords(other.title)), findsNothing);
+          expect(onTopRoute(findWords(other.title)), findsNothing);
         }
         expect(
           textsBeyond(writer.texts, before).join('\n').toLowerCase(),
@@ -609,7 +560,7 @@ void main() {
         await writer.choose(_requests[0].title);
         await writer.choose(_requests[2].title, instead: _requests[0].title);
 
-        expect(_onTop(findWords(_requests[0].title)), findsNothing);
+        expect(onTopRoute(findWords(_requests[0].title)), findsNothing);
         expect(writer.draft, _draft);
         expect(writer.writes, isEmpty);
         await writer.press(writer.send);
@@ -628,7 +579,7 @@ void main() {
         await writer.choose(_requests[0].title);
         await writer.press(writer.label(_remove));
 
-        expect(_onTop(findWords(_requests[0].title)), findsNothing);
+        expect(onTopRoute(findWords(_requests[0].title)), findsNothing);
         expect(writer.label(_remove), findsNothing);
         expect(writer.draft, _draft);
         await writer.press(writer.send);
@@ -694,7 +645,7 @@ void main() {
 
       app.peer.answers['statementSharedRequests'] = answer;
       await writer.press(writer.label(RegExp(r'^Try again$')));
-      await writer.press(_onTop(findWords(_requests[0].title)));
+      await writer.press(onTopRoute(findWords(_requests[0].title)));
       expect(writer.draft, _draft);
       await writer.press(writer.send);
       expect(writer.written('requestId'), [_requests[0].id]);
@@ -712,7 +663,7 @@ void main() {
 
       await app.switchTo(accountB);
       writer.expectClosed();
-      expect(_copy(_noLink, _en), findsNothing);
+      expect(findMessage(_noLink, _en), findsNothing);
       expect(findWords('Alex restored our backups'), findsNothing);
       expect(writer.writes, isEmpty);
     },
@@ -742,7 +693,7 @@ void main() {
       );
       expect(findWords(message.first).hitTestable(), findsWidgets);
       expect(writer.draft, _draft);
-      expect(_onTop(findWords(_requests[0].title)), findsNothing);
+      expect(onTopRoute(findWords(_requests[0].title)), findsNothing);
       expect(writer.label(_remove), findsNothing);
 
       app.peer.answers['statementSubmit'] = (_) => receiptRow('9');
@@ -785,7 +736,7 @@ void main() {
       void expectKept(_Writer writer) {
         expect(writer.draft, _draft);
         if (writer.kind == _Kind.named) {
-          expect(_onTop(findWords(_requests[0].title)), findsOneWidget);
+          expect(onTopRoute(findWords(_requests[0].title)), findsOneWidget);
         }
       }
 
@@ -1020,8 +971,10 @@ void main() {
       serveContact(renamed);
       await writer.press(find.widgetWithIcon(IconButton, Icons.more_vert));
       await writer.press(writer.label(RegExp(r'^Rename$')));
-      // The rename prompt is a dialog, not the composer's sheet.
-      await tester.enterText(_onTop(find.byType(EditableText)), renamed);
+      await tester.enterText(
+        onTopRoute(find.byType(EditableText)),
+        renamed,
+      );
       await tester.pump();
       await writer.press(writer.label(RegExp(r'^Save$')));
       expect(mutations, hasLength(1));
@@ -1125,7 +1078,7 @@ void main() {
         await writer.tabTo(() => writer.label(_related));
         await writer.key(LogicalKeyboardKey.enter);
         expect(writer.label(_noLink), findsOneWidget);
-        await writer.tabTo(() => _onTop(findWords(_requests[1].title)));
+        await writer.tabTo(() => onTopRoute(findWords(_requests[1].title)));
         await writer.key(LogicalKeyboardKey.enter);
         expect(writer.draft, _draft);
         await writer.tabTo(() => writer.send);
@@ -1319,7 +1272,7 @@ void main() {
           for (final request in requests) {
             await expectReachable(
               tester,
-              _onTop(findWords(request.title)),
+              onTopRoute(findWords(request.title)),
             );
           }
           await expectReachable(tester, writer.label(_noLink));

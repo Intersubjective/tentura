@@ -21,3 +21,7 @@ jobs:
         run: bash scripts/statement_search/native_encoder.sh
       - name: Load and infer on the server runtime base
         run: bash scripts/statement_search/native_linkage.sh
+      - name: Generate server code
+        run: bash scripts/ci_codegen.sh server
+      - name: Compiled server and runtime image with the mounted model
+        run: bash scripts/statement_search/runtime_ci.sh

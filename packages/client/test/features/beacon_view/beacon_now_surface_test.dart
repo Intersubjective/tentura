@@ -181,7 +181,11 @@ void main() {
       await tester.pump(const Duration(milliseconds: 10));
     }
 
-    expect(find.byType(BeaconOperationalHeaderCard), findsOneWidget);
+    // Built but empty while the viewer has no action.
+    expect(
+      find.byType(BeaconOperationalHeaderCard, skipOffstage: false),
+      findsOneWidget,
+    );
   });
 
   testWidgets('child request cards render below header and navigate on tap', (

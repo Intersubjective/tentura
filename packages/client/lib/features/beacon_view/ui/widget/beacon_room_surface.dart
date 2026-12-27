@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'package:tentura/domain/entity/coordination_item.dart';
+import 'package:tentura/design_system/components/room_message_bubble_shape.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/beacon_threads/domain/entity/request_thread.dart';
 import 'package:tentura/features/beacon_threads/domain/room_host.dart';
@@ -258,19 +259,7 @@ class _BeaconRoomSurfaceState extends State<BeaconRoomSurface> {
   Widget build(BuildContext context) {
     final room = _buildRoom(context);
     final header = widget.paneHeader;
-    if (header == null) return room;
-    return TenturaTechCard(
-      borderOverride: context.tt.paneBorder,
-      radius: TenturaRadii.pane,
-      padding: const EdgeInsets.only(bottom: TenturaSpacing.chatActionGap),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          header,
-          Expanded(child: room),
-        ],
-      ),
-    );
+    return header == null ? room : BeaconChatPane(header: header, child: room);
   }
 
   Widget _buildRoom(BuildContext context) {
@@ -378,4 +367,27 @@ class _BeaconRoomSurfaceState extends State<BeaconRoomSurface> {
       },
     );
   }
+}
+
+/// The leading chat pane of a wide Request: its own header over [child] (the
+/// Discussion, or Questions for someone who is not inside yet).
+class BeaconChatPane extends StatelessWidget {
+  const BeaconChatPane({required this.header, required this.child, super.key});
+
+  final Widget header;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => TenturaTechCard(
+    borderOverride: context.tt.paneBorder,
+    radius: TenturaRadii.pane,
+    padding: const EdgeInsets.only(bottom: TenturaSpacing.chatActionGap),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        header,
+        Expanded(child: TenturaChatOnCard(child: child)),
+      ],
+    ),
+  );
 }

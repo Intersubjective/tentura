@@ -43,6 +43,7 @@ class InviteAcceptedSetupSheet extends StatefulWidget {
     required InviteAcceptedSetupPort setupCase,
   }) => showTenturaAdaptiveSheet<InviteAcceptedSetupResult>(
     context: context,
+    useRootNavigator: true,
     showDragHandle: false,
     enableDrag: false,
     builder: (_) => InviteAcceptedSetupSheet(

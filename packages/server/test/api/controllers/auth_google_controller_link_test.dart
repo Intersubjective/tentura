@@ -989,7 +989,7 @@ void main() {
             type: anyNamed('type'),
             identifier: anyNamed('identifier'),
           ),
-        ).thenAnswer((_) async => null);
+        ).thenAnswer((_) async => 'Ccredential');
         final fake = _FakeOidcProvider(id: provider);
         final response = await controllerFor(fake).callback(
           callbackRequest(

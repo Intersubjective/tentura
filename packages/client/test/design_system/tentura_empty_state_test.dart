@@ -236,6 +236,26 @@ void main() {
     expect(tester.getRect(action).bottom, lessThanOrEqualTo(90));
   });
 
+  testWidgets('the footer follows the main action', (tester) async {
+    await _pump(
+      tester,
+      TenturaEmptyState(
+        icon: Icons.people_outline,
+        title: 'No people yet',
+        actionLabel: 'Add person',
+        onAction: () {},
+        footer: const Text('Offer'),
+      ),
+    );
+
+    expect(
+      tester.getRect(find.text('Offer')).top,
+      greaterThanOrEqualTo(
+        tester.getRect(find.byKey(TenturaEmptyState.actionKey)).bottom,
+      ),
+    );
+  });
+
   testWidgets('keeps a readable measure on wide screens', (tester) async {
     tester.view.physicalSize = const Size(1440, 900);
     tester.view.devicePixelRatio = 1;

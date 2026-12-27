@@ -524,6 +524,7 @@ class _UpdatesFeedTileState extends State<UpdatesFeedTile> {
             (dismiss != null || pending ? kMinInteractiveDimension : 0),
       );
     } else {
+      final compact = context.windowClass == WindowClass.compact;
       row = Padding(
         padding: tt.listRowPadding,
         child: Row(
@@ -536,13 +537,20 @@ class _UpdatesFeedTileState extends State<UpdatesFeedTile> {
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        Expanded(flex: 2, child: headlineText),
-                        SizedBox(width: tt.iconTextGap),
-                        Flexible(child: age),
-                      ],
-                    ),
+                    // A phone gives the whole column to the event; the age
+                    // sits under the copy, as in Activity. Wider rows have
+                    // room for it on the first line at its own width.
+                    if (compact)
+                      headlineText
+                    else
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(child: headlineText),
+                          SizedBox(width: tt.avatarTextGap),
+                          age,
+                        ],
+                      ),
                     if (requestLine != null)
                       Text(
                         requestLine,
@@ -559,6 +567,7 @@ class _UpdatesFeedTileState extends State<UpdatesFeedTile> {
                         overflow: TextOverflow.ellipsis,
                         style: TenturaText.bodySmall(tt.textMuted),
                       ),
+                    if (compact) age,
                     ?rowAction,
                   ],
                 ),

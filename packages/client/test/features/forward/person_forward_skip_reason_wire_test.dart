@@ -33,8 +33,8 @@ import 'package:tentura/features/forward/data/repository/forward_repository.dart
 import 'package:tentura/features/forward/domain/use_case/person_forward_case.dart';
 import 'package:tentura/features/forward/ui/bloc/person_forward_cubit.dart';
 import 'package:tentura/features/forward/ui/message/person_forward_messages.dart';
-import 'package:tentura/features/forward/ui/screen/person_forward_screen.dart';
 import 'package:tentura/features/profile/domain/port/profile_repository_port.dart';
+import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect.dart';
 import 'package:tentura/ui/effect/ui_effect_bus.dart';
@@ -44,11 +44,13 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/navigation/app_navigator.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 
+import '../../support/profile_screen_harness.dart' show LoadedOwnProfile;
 import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import '../auth/auth_test_helpers.dart';
 import '../contacts/contacts_case_test.dart';
+import 'support/person_forward_dialog_host.dart';
 
 const _me = 'Uviewer000001';
 const _dave = 'Udave00000001';
@@ -375,14 +377,12 @@ void main() {
                       providers: [
                         BlocProvider<PersonForwardCubit>.value(value: cubit),
                         BlocProvider<ScreenCubit>.value(value: screen),
+                        BlocProvider<ProfileCubit>(
+                          create: (_) =>
+                              LoadedOwnProfile(const Profile(id: 'U-me')),
+                        ),
                       ],
-                      child: Scaffold(
-                        body:
-                            BlocBuilder<PersonForwardCubit, PersonForwardState>(
-                              builder: (context, state) =>
-                                  personForwardBodyForTest(state: state),
-                            ),
-                      ),
+                      child: const PersonForwardDialogHost(),
                     ),
                   ),
                 ),

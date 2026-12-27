@@ -1,4 +1,5 @@
-// #782: RU Settings language/theme segments must not break words mid-word at 375 px.
+// #782: RU Settings language/theme values must not break words mid-word at
+// 375 px. Each row states its current value and offers the rest in a sheet.
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -14,6 +15,17 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import '../../support/phone_surface.dart';
 
 class _FakeSettingsCubit extends Fake implements SettingsCubit {
+  ThemeMode? chosenTheme;
+  String? chosenLocale;
+
+  @override
+  Future<void> setThemeMode(ThemeMode themeMode) async =>
+      chosenTheme = themeMode;
+
+  @override
+  Future<void> setLocalePreference(String preference) async =>
+      chosenLocale = preference;
+
   @override
   SettingsState get state => const SettingsState(
     localePreference: kLocalePreferenceRu,
@@ -24,9 +36,8 @@ class _FakeSettingsCubit extends Fake implements SettingsCubit {
   Stream<SettingsState> get stream => Stream<SettingsState>.value(state);
 }
 
-void _expectOneWholeLine(WidgetTester tester, String label) {
-  final finder = find.text(label);
-  expect(finder, findsOneWidget, reason: label);
+void _expectOneWholeLine(WidgetTester tester, Finder finder) {
+  expect(finder, findsOneWidget);
   final paragraph = tester.renderObject<RenderParagraph>(finder);
   final painter = TextPainter(
     text: paragraph.text,
@@ -37,17 +48,18 @@ void _expectOneWholeLine(WidgetTester tester, String label) {
   expect(
     painter.computeLineMetrics().length,
     1,
-    reason: '$label should stay on one line at 375 px',
+    reason: '$finder should stay on one line at 375 px',
   );
   expect(paragraph.didExceedMaxLines, isFalse);
 }
 
 void main() {
-  testWidgets('RU 375×667: settings segment labels stay on one line', (
+  testWidgets('RU 375×667: language and theme rows open their choices', (
     tester,
   ) async {
     await usePhoneSurface(tester);
-    GetIt.I.registerSingleton<SettingsCubit>(_FakeSettingsCubit());
+    final settings = _FakeSettingsCubit();
+    GetIt.I.registerSingleton<SettingsCubit>(settings);
     addTearDown(() => GetIt.I.unregister<SettingsCubit>());
 
     final ru = lookupL10n(const Locale('ru'));
@@ -83,14 +95,36 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    for (final label in [
-      ru.languageSystem,
-      ru.system,
-      ru.light,
-      ru.dark,
-    ]) {
-      _expectOneWholeLine(tester, label);
+    Future<void> choose(String title, List<String> choices, String pick) async {
+      await tester.tap(find.text(title));
+      await tester.pumpAndSettle();
+      final sheet = find.byType(BottomSheet);
+      for (final label in choices) {
+        _expectOneWholeLine(
+          tester,
+          find.descendant(of: sheet, matching: find.text(label)),
+        );
+      }
+      expect(
+        find.descendant(of: sheet, matching: find.byIcon(Icons.check)),
+        findsOneWidget,
+      );
+      await tester.tap(find.descendant(of: sheet, matching: find.text(pick)));
+      await tester.pumpAndSettle();
+      expect(sheet, findsNothing);
     }
+
+    _expectOneWholeLine(tester, find.text(ru.russian));
+    await choose(ru.labelLanguage, [
+      ru.languageSystem,
+      ru.english,
+      ru.russian,
+    ], ru.english);
+    expect(settings.chosenLocale, kLocalePreferenceEn);
+
+    _expectOneWholeLine(tester, find.text(ru.system));
+    await choose(ru.labelTheme, [ru.system, ru.light, ru.dark], ru.dark);
+    expect(settings.chosenTheme, ThemeMode.dark);
     expect(tester.takeException(), isNull);
   });
 }

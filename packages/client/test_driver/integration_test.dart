@@ -13,6 +13,8 @@ Future<void> main() => integrationDriver(
       return dispatchSheetTouch(step, bytes, args);
     }
     if (!const {
+      'set-composer-viewport',
+      'type-composer-text',
       'type-field-query',
       'type-discussion-draft',
       'request-phone-viewport',
@@ -30,6 +32,27 @@ Future<void> main() => integrationDriver(
       WebDriverSpec.W3c,
       uri: Uri.parse(Platform.environment['DRIVER_SESSION_URI']!),
     );
+    if (step == 'set-composer-viewport') {
+      await browser.postRequest('goog/cdp/execute', {
+        'cmd': 'Emulation.setDeviceMetricsOverride',
+        'params': {
+          'width': args!['width'],
+          'height': args['height'],
+          'deviceScaleFactor': 1,
+          'mobile': false,
+        },
+      });
+      return true;
+    }
+    if (step == 'type-composer-text') {
+      // One trusted key at a time, at a person's pace: the app renders frames
+      // between keys, as it does for a real typist.
+      for (final rune in (args!['text']! as String).runes) {
+        await browser.keyboard.sendKeys(String.fromCharCode(rune));
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+      return true;
+    }
     if (step == 'request-phone-viewport') {
       // flutter drive does not always forward the app's debugPrint output.
       stdout.writeln(

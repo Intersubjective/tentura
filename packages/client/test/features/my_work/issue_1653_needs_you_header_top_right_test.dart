@@ -121,7 +121,7 @@ void main() {
         final tt = tester.element(cardFinder).tt;
         expect(menu.top, closeTo(card.top + tt.cardPadding.top, _tol));
         expect(menu.right, closeTo(card.right - tt.cardPadding.right, _tol));
-        // The header outside the body column still opens the card.
+        // The header opens the card too.
         expect(
           find.ancestor(of: find.text(_title), matching: find.byType(InkWell)),
           findsWidgets,

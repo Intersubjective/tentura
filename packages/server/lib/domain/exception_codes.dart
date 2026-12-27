@@ -43,6 +43,7 @@ enum AuthExceptionCode {
   oidcProviderDisabled,
   oidcInviteRequired,
   authAmbiguousIdentity,
+  oidcConfirmationRequired,
 }
 
 class AuthExceptionCodes extends ExceptionCodes {

@@ -34,6 +34,7 @@ import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
 import 'package:tentura/ui/widget/first_load_gate.dart';
+import 'package:tentura/ui/widget/shell_banner_slot.dart';
 import 'package:tentura/ui/widget/show_anchored_popup_menu.dart';
 
 import '../bloc/friends_cubit.dart';
@@ -180,6 +181,16 @@ class PeopleListPaneState extends State<PeopleListPane>
       await GetIt.I<PeopleTagsCase>().ensureLoaded();
     } on Exception catch (error, stackTrace) {
       if (!mounted) return;
+      final friendsCubit = GetIt.I<FriendsCubit>();
+      if (!friendsCubit.state.firstLoadDone) {
+        // The list is not there either: its panel says so and has the retry,
+        // which a bar would cover. The tags load again once the list does.
+        final listLoaded = await friendsCubit.stream.any(
+          (state) => state.firstLoadDone,
+        );
+        if (listLoaded && mounted) await _loadPeopleTags();
+        return;
+      }
       showSnackBar(
         context,
         text: L10n.of(context)!.errorGenericAction,
@@ -423,9 +434,10 @@ class PeopleListPaneState extends State<PeopleListPane>
                         actions,
                       ],
                     ),
-                  if (split || replaceTitle) ?searchField,
+                  // Below the tabs, which stay put when a tab has no search.
+                  if (replaceTitle) ?searchField,
                   tabBar,
-                  if (!split && !replaceTitle) ?searchField,
+                  if (!replaceTitle) ?searchField,
                   Expanded(
                     child: TabBarView(
                       controller: _tabController,
@@ -652,6 +664,7 @@ class FriendsListBody extends StatelessWidget {
                             body: l10n.friendsEmptyBody,
                             actionLabel: l10n.personCreateEntry,
                             onAction: onCreateInvitation,
+                            footer: const ShellBannerSlot(),
                           ),
                         ),
                       ],
@@ -1151,11 +1164,19 @@ class _InviteListTile extends StatelessWidget {
                             if (onEdit case final edit?)
                               PopupMenuItem(
                                 value: edit,
-                                child: Text(l10n.inviteEditName),
+                                child: TenturaMenuItemLabel(
+                                  icon: Icons.edit_outlined,
+                                  label: l10n.inviteEditName,
+                                ),
                               ),
+                            if (onEdit != null) const PopupMenuDivider(),
                             PopupMenuItem(
                               value: onDelete,
-                              child: Text(l10n.buttonDelete),
+                              child: TenturaMenuItemLabel(
+                                icon: Icons.delete_outline,
+                                label: l10n.buttonDelete,
+                                destructive: true,
+                              ),
                             ),
                           ],
                         );

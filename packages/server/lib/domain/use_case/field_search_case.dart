@@ -4,6 +4,7 @@ import 'package:crypto/crypto.dart';
 import 'package:injectable/injectable.dart';
 import 'package:logging/logging.dart';
 
+import 'package:tentura_server/consts/semantic_index_consts.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/port/field_search_repository_port.dart';
 import 'package:tentura_server/domain/port/query_encoder_port.dart';
@@ -48,11 +49,13 @@ final class FieldSearchCase {
   final SemanticSearchStatusPort _status;
   final Env _env;
 
+  /// The best [limit] matches of each group, or those that follow [cursor].
   Future<FieldSearchPage> search({
     required String viewerId,
     required String query,
     required String context,
     String? cursor,
+    int limit = kFieldSearchPageSize,
   }) async {
     final scope = _digest([viewerId, context, query]);
     final position = cursor == null ? null : _parse(cursor, scope);
@@ -68,7 +71,7 @@ final class FieldSearchCase {
             query: query,
             words: words,
             offset: offset,
-            limit: kFieldSearchPageSize,
+            limit: limit,
             queryVector: meaning.vector,
           );
     // Covers the viewer's own matches on all pages and nothing else, so a
@@ -83,9 +86,7 @@ final class FieldSearchCase {
       emptyReason: matches.order.isEmpty
           ? await _repository.emptyReason(viewerId: viewerId, context: context)
           : null,
-      nextCursor: matches.hasMore
-          ? '${offset + kFieldSearchPageSize}.$scope.$revision'
-          : null,
+      nextCursor: matches.hasMore ? '${offset + limit}.$scope.$revision' : null,
     );
   }
 
@@ -123,8 +124,12 @@ final class FieldSearchCase {
         return (availability: state, vector: null);
       }
       return switch (await _encoder.encode(query)) {
-        QueryEncoded(:final vector) => (availability: state, vector: vector),
-        QueryEncodingUnavailable() => _degraded,
+        QueryEncoded(:final vector) when vector.length == kEncoderDimension => (
+          availability: state,
+          vector: vector,
+        ),
+        // A vector of another length cannot be compared with the stored ones.
+        QueryEncoded() || QueryEncodingUnavailable() => _degraded,
       };
     }
 

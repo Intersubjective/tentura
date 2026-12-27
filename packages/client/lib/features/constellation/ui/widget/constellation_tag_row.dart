@@ -1,15 +1,12 @@
-import 'dart:async';
-
 import 'package:flutter/gestures.dart' show HitTestResult;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderMetaData;
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:get_it/get_it.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/people_tags/domain/entity/people_tags_entities.dart';
+import 'package:tentura/features/people_tags/ui/widget/all_tags_view.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
-import 'package:tentura/ui/navigation/app_navigator.dart';
 
 import '../../domain/entity/constellation_field.dart';
 import '../bloc/constellation_tag_lens_cubit.dart';
@@ -344,11 +341,9 @@ Future<void> showConstellationAllTagsSheet({
   required List<ConstellationAutoTagKind> autoTags,
   required VoidCallback onAddTag,
 }) {
-  final l10n = L10n.of(context)!;
   return showTenturaAdaptiveSheet<void>(
     context: context,
-    builder: (sheetContext) {
-      final tt = sheetContext.tt;
+    builder: (_) {
       return BlocBuilder<ConstellationTagLensCubit, ConstellationTagFilter>(
         bloc: lensCubit,
         builder: (context, filter) {
@@ -357,69 +352,26 @@ Future<void> showConstellationAllTagsSheet({
           final allSelected =
               (ownIds.isEmpty || filter.selectedOwn.containsAll(ownIds)) &&
               (autoSet.isEmpty || filter.selectedAuto.containsAll(autoSet));
-          return SingleChildScrollView(
-            key: const Key('constellation-all-tags-sheet-scroll'),
-            child: Padding(
-              padding: EdgeInsets.all(tt.screenHPadding),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    l10n.constellationTagsSheetTitle,
-                    style: Theme.of(sheetContext).textTheme.titleMedium,
+          return AllTagsView(
+            scrollKey: const Key('constellation-all-tags-sheet-scroll'),
+            clearAllKey: ConstellationTagRow.clearAllKey,
+            selectAllKey: ConstellationTagRow.selectAllKey,
+            onClearAll: filter.isEmpty ? null : () => lensCubit.clearAll(),
+            onSelectAll: allSelected
+                ? null
+                : () => lensCubit.selectAll(
+                    ownTagIds: ownIds,
+                    autoKinds: autoTags,
                   ),
-                  SizedBox(height: tt.sectionGap),
-                  Wrap(
-                    spacing: tt.iconTextGap * 2,
-                    runSpacing: tt.tightGap,
-                    children: [
-                      TextButton(
-                        key: ConstellationTagRow.clearAllKey,
-                        onPressed: filter.isEmpty
-                            ? null
-                            : () => lensCubit.clearAll(),
-                        child: Text(l10n.constellationTagsClearAll),
-                      ),
-                      TextButton(
-                        key: ConstellationTagRow.selectAllKey,
-                        onPressed: allSelected
-                            ? null
-                            : () => lensCubit.selectAll(
-                                ownTagIds: ownIds,
-                                autoKinds: autoTags,
-                              ),
-                        child: Text(l10n.constellationTagsSelectAll),
-                      ),
-                    ],
-                  ),
-                  SizedBox(height: tt.rowGap),
-                  ConstellationTagRow(
-                    layout: ConstellationTagRowLayout.wrap,
-                    ownTags: ownTags,
-                    autoTags: autoTags,
-                    filter: filter,
-                    onToggleOwn: lensCubit.toggleOwn,
-                    onToggleAuto: lensCubit.toggleAuto,
-                    onModeChanged: lensCubit.setMode,
-                    onAddTag: onAddTag,
-                  ),
-                  SizedBox(height: tt.sectionGap),
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: TextButton(
-                      key: const Key('constellation-tags-manage'),
-                      onPressed: () {
-                        Navigator.of(sheetContext).pop();
-                        unawaited(
-                          GetIt.I<AppNavigator>().openPeopleTags(),
-                        );
-                      },
-                      child: Text(l10n.constellationTagsManage),
-                    ),
-                  ),
-                ],
-              ),
+            chips: ConstellationTagRow(
+              layout: ConstellationTagRowLayout.wrap,
+              ownTags: ownTags,
+              autoTags: autoTags,
+              filter: filter,
+              onToggleOwn: lensCubit.toggleOwn,
+              onToggleAuto: lensCubit.toggleAuto,
+              onModeChanged: lensCubit.setMode,
+              onAddTag: onAddTag,
             ),
           );
         },

@@ -29,18 +29,18 @@ abstract class ProfileStatementsState extends StateBase
 
 class ProfileStatementsCubit extends Cubit<ProfileStatementsState> {
   ProfileStatementsCubit({
-    required this._subjectId,
+    required this.subjectId,
     ProfileStatementsCase? profileStatementsCase,
   }) : _case = profileStatementsCase ?? GetIt.I<ProfileStatementsCase>(),
        super(const ProfileStatementsState()) {
     _projectionSub = _case
-        .projectionChanges(_subjectId)
+        .projectionChanges(subjectId)
         .listen((_) => _scheduleSilentFetch(), cancelOnError: false);
     _accountSub = _case.accountInvalidations.listen(_onAccountInvalidated);
     unawaited(fetch());
   }
 
-  final String _subjectId;
+  final String subjectId;
   final ProfileStatementsCase _case;
 
   late final StreamSubscription<void> _projectionSub;
@@ -65,7 +65,7 @@ class ProfileStatementsCubit extends Cubit<ProfileStatementsState> {
       emit(state.copyWith(status: StateStatus.isLoading, loadError: null));
     }
     try {
-      final statements = await _case.load(_subjectId);
+      final statements = await _case.load(subjectId);
       if (isClosed || sequence != _fetchSequence) return;
       emit(ProfileStatementsState(statements: statements));
     } catch (e) {

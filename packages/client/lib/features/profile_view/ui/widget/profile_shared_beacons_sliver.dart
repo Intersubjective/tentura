@@ -28,74 +28,73 @@ class _ProfileSharedBeaconsSliverState
   final _expanded = <_SharedSection>{};
 
   @override
-  Widget build(BuildContext context) =>
-      BlocBuilder<ProfileSharedBeaconsCubit, ProfileSharedBeaconsState>(
+  Widget build(BuildContext context) => SliverToBoxAdapter(
+    child: TenturaAnimatedHeight(
+      child: BlocBuilder<ProfileSharedBeaconsCubit, ProfileSharedBeaconsState>(
         builder: (context, state) {
           final data = state.data;
           final tt = context.tt;
           if (state.isLoading && data == null) {
-            return SliverToBoxAdapter(
-              child: Padding(
-                padding: EdgeInsets.only(top: tt.cardGap),
-                child: const LinearPiActive(),
-              ),
+            return Padding(
+              padding: EdgeInsets.only(top: tt.cardGap),
+              child: const LinearPiActive(),
             );
           }
           if (state.hasError ||
               data == null ||
               (data.coHelpOffered.isEmpty && data.forwarded.isEmpty)) {
-            return const SliverToBoxAdapter(child: SizedBox.shrink());
+            return const SizedBox.shrink();
           }
 
           final l10n = L10n.of(context)!;
           final together = data.coHelpOffered;
           final forwarded = data.forwarded;
-          return SliverToBoxAdapter(
-            child: Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: tt.screenHPadding,
-                vertical: tt.sectionGap / 2,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (together.isNotEmpty)
-                    _section(
-                      context,
-                      _SharedSection.together,
-                      l10n.profileSharedBeaconsCoHelpOfferedSection,
-                      together.length,
-                      _activeFirst(together, (entry) => entry.beacon).map(
-                        (entry) => _ForwardedBeaconCard(
-                          beacon: entry.beacon,
-                          reaction: TargetBeaconReaction.helpOffered,
-                          note: entry.targetOfferHelpMessage,
-                        ),
+          return Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: tt.screenHPadding,
+              vertical: tt.sectionGap / 2,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (together.isNotEmpty)
+                  _section(
+                    context,
+                    _SharedSection.together,
+                    l10n.profileSharedBeaconsCoHelpOfferedSection,
+                    together.length,
+                    _activeFirst(together, (entry) => entry.beacon).map(
+                      (entry) => _ForwardedBeaconCard(
+                        beacon: entry.beacon,
+                        reaction: TargetBeaconReaction.helpOffered,
+                        note: entry.targetOfferHelpMessage,
                       ),
                     ),
-                  if (together.isNotEmpty && forwarded.isNotEmpty)
-                    SizedBox(height: tt.sectionGap),
-                  if (forwarded.isNotEmpty)
-                    _section(
-                      context,
-                      _SharedSection.forwarded,
-                      l10n.profileSharedBeaconsForwardedSection,
-                      forwarded.length,
-                      _activeFirst(forwarded, (entry) => entry.beacon).map(
-                        (entry) => _ForwardedBeaconCard(
-                          beacon: entry.beacon,
-                          reaction: entry.reaction,
-                          note: entry.note,
-                          rejectionMessage: entry.recipientRejectionMessage,
-                        ),
+                  ),
+                if (together.isNotEmpty && forwarded.isNotEmpty)
+                  SizedBox(height: tt.sectionGap),
+                if (forwarded.isNotEmpty)
+                  _section(
+                    context,
+                    _SharedSection.forwarded,
+                    l10n.profileSharedBeaconsForwardedSection,
+                    forwarded.length,
+                    _activeFirst(forwarded, (entry) => entry.beacon).map(
+                      (entry) => _ForwardedBeaconCard(
+                        beacon: entry.beacon,
+                        reaction: entry.reaction,
+                        note: entry.note,
+                        rejectionMessage: entry.recipientRejectionMessage,
                       ),
                     ),
-                ],
-              ),
+                  ),
+              ],
             ),
           );
         },
-      );
+      ),
+    ),
+  );
 
   static Iterable<T> _activeFirst<T>(
     List<T> entries,
@@ -112,26 +111,42 @@ class _ProfileSharedBeaconsSliverState
     int count,
     Iterable<Widget> cards,
   ) {
+    final tt = context.tt;
     final isExpanded = _expanded.contains(section);
+    // The Request rows bring the card's side and bottom inset themselves.
     return TenturaTechCardStatic(
+      padding: EdgeInsets.only(top: tt.cardPadding.top),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          TenturaSectionHeader(
-            label: label,
-            count: count,
-            trailing: count > _previewCount && !isExpanded
-                ? TenturaTextAction(
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: tt.cardPadding.left),
+            child: Row(
+              spacing: tt.iconTextGap,
+              children: [
+                Flexible(
+                  child: Semantics(
+                    container: true,
+                    header: true,
+                    child: Text(
+                      label,
+                      style: TenturaText.titleSmall(tt.text),
+                    ),
+                  ),
+                ),
+                TenturaCountBadge.neutral(count: count),
+                if (count > _previewCount && !isExpanded) ...[
+                  const Spacer(),
+                  TenturaTextAction(
                     label: L10n.of(context)!.profileSharedSeeAll,
                     onPressed: () => setState(() => _expanded.add(section)),
-                  )
-                : null,
+                  ),
+                ],
+              ],
+            ),
           ),
-          for (final (index, card)
-              in (isExpanded ? cards : cards.take(_previewCount)).indexed) ...[
-            if (index > 0) SizedBox(height: context.tt.cardGap),
+          for (final card in isExpanded ? cards : cards.take(_previewCount))
             card,
-          ],
         ],
       ),
     );

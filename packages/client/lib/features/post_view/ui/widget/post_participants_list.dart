@@ -95,6 +95,12 @@ class PostParticipantsList extends StatelessWidget {
       participant: p,
       profile: profileForParticipant(participants, p.userId),
       isViewer: isViewer,
+      broughtByViewer: p.broughtById == viewerId,
+      broughtByAuthor: participants.any(
+        (other) =>
+            other.userId == p.broughtById &&
+            other.role == BeaconParticipantRoleBits.author,
+      ),
       hasPersonMenu: peopleTagsEnabled && !isViewer,
     );
   }
@@ -125,12 +131,19 @@ class _PersonRow extends StatelessWidget {
     required this.participant,
     required this.profile,
     required this.isViewer,
+    required this.broughtByViewer,
+    required this.broughtByAuthor,
     required this.hasPersonMenu,
   });
 
   final BeaconParticipant participant;
   final Profile profile;
   final bool isViewer;
+  final bool broughtByViewer;
+
+  /// The author sending their own Post is the ordinary way in: only someone
+  /// else passing it on is worth a line.
+  final bool broughtByAuthor;
 
   /// Offers the person menu ("Add to tag…"): not for the viewer, not with
   /// the feature off.
@@ -139,6 +152,14 @@ class _PersonRow extends StatelessWidget {
   String? _arrivalNote(L10n l10n) {
     if (isViewer || participant.role == BeaconParticipantRoleBits.author) {
       return null;
+    }
+    final forwarded =
+        participant.broughtHow == BeaconParticipantBroughtHow.forward;
+    if (forwarded && broughtByAuthor) return null;
+    if (broughtByViewer) {
+      return forwarded
+          ? l10n.postParticipantViaYou
+          : l10n.postParticipantInvitedByYou;
     }
     final name = participant.broughtByName?.trim();
     if (name == null || name.isEmpty) return null;
@@ -170,7 +191,7 @@ class _PersonRow extends StatelessWidget {
           isViewer
               ? l10n.labelYou
               : participant.displayLabel(l10n.unknownPerson),
-          maxLines: 1,
+          maxLines: 2,
           overflow: TextOverflow.ellipsis,
         ),
         subtitle: note.isEmpty ? null : Text(note, style: muted),

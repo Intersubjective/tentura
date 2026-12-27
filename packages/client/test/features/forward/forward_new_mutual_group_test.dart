@@ -69,8 +69,10 @@ Future<void> _pumpEmbedded(
   WidgetTester tester, {
   required ForwardCubit cubit,
   Locale locale = const Locale('en'),
+  Size size = kPhoneSurface,
 }) async {
-  await usePhoneSurface(tester);
+  await tester.binding.setSurfaceSize(size);
+  addTearDown(() => tester.binding.setSurfaceSize(null));
   await tester.pumpWidget(
     MaterialApp(
       locale: locale,
@@ -221,7 +223,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.text('Взаимное доверие за последнюю неделю'),
+      find.text('Взаимное доверие за неделю'),
       findsOneWidget,
     );
     expect(
@@ -262,6 +264,70 @@ void main() {
     expect(
       find.byKey(TestIds.key(TestIds.forwardRecipientCheckbox('n1'))),
       findsOneWidget,
+    );
+  });
+
+  testWidgets(
+    'people who can be picked come first, those who offered help last',
+    (tester) async {
+      final since = _fixedNow.subtract(const Duration(days: 1));
+      final cubit = _cubit(
+        candidates: [
+          _candidate(
+            id: 'offered',
+            name: 'Offered',
+            mutualSince: since,
+            involvement: CandidateInvolvement.helpOffered,
+          ),
+          _candidate(id: 'new', name: 'New', mutualSince: since),
+          _candidate(
+            id: 'sent',
+            name: 'Sent',
+            myVote: 1,
+            score: 90,
+            involvement: CandidateInvolvement.forwardedByMe,
+          ),
+          _candidate(id: 'friend', name: 'Friend', myVote: 1),
+        ],
+      );
+      addTearDown(cubit.close);
+      await _pumpEmbedded(tester, cubit: cubit, size: const Size(375, 1200));
+
+      final ys = [
+        for (final finder in [
+          find.byKey(ForwardRecipientPicker.newSectionKey),
+          find.text('New').last,
+          find.text('Friend'),
+          find.text('Sent'),
+          find.byKey(ForwardRecipientPicker.offeredSectionKey),
+          find.text('Offered'),
+        ])
+          tester.getTopLeft(finder).dy,
+      ];
+      expect(ys, [...ys]..sort());
+    },
+  );
+
+  testWidgets('«Select all» is not offered when it would pick no one', (
+    tester,
+  ) async {
+    final cubit = _cubit(
+      candidates: [
+        _candidate(
+          id: 'sent',
+          name: 'Sent',
+          mutualSince: _fixedNow.subtract(const Duration(days: 1)),
+          involvement: CandidateInvolvement.forwardedByMe,
+        ),
+      ],
+    );
+    addTearDown(cubit.close);
+    await _pumpEmbedded(tester, cubit: cubit);
+
+    expect(find.byKey(ForwardRecipientPicker.newSectionKey), findsOneWidget);
+    expect(
+      find.byKey(const Key('ForwardRecipientPicker.newSelectAll')),
+      findsNothing,
     );
   });
 }

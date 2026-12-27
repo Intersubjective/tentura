@@ -22,6 +22,7 @@ void main() {
   personalKnowledgeGuideTests();
   invitationLifecycleGuideTests();
   statementGuideTests();
+  statementSearchGuideTests();
   final repoRoot = Directory.current.parent.parent;
   final languages = ['en', 'ru'];
 
@@ -1427,6 +1428,107 @@ void statementGuideTests() {
           );
         },
       );
+    });
+  }
+}
+
+void statementSearchGuideTests() {
+  for (final (lang, author, meaning, reading, sharing, approval, people) in [
+    (
+      'en',
+      r'\bauthor|\bwrote\b|written by|whose words|attribut',
+      r'\bmeaning\b|semantic',
+      r'\bsearch|\bsuggest|\bfind',
+      r'\bshar|\bforward|\bsend',
+      r'\bapprov|\bconfirm|\bagree',
+      r'\bpeople\b|\bperson|\brecipient|\bwho(m)?\b',
+    ),
+    (
+      'ru',
+      'автор|написал|чьи слова|кому принадлеж',
+      'смысл|значени',
+      'поиск|ищ|искать|подсказ|предлож|найти',
+      'отправ|перес|подел',
+      'одобр|подтвер|согла',
+      'люд|человек|получател|кому',
+    ),
+  ]) {
+    group('Guidance on searching statements in $lang', () {
+      const search = 'tentura_field_search';
+      const candidates = 'tentura_request_forward_candidates';
+
+      /// The sections, with their subsections, that name one of [tools].
+      List<String> sections(List<String> tools) => [
+        for (final file in _guideFiles(lang))
+          for (final section in file.readAsStringSync().split(
+            RegExp(r'\n(?=##? )'),
+          ))
+            if (tools.any(section.contains)) section,
+      ];
+
+      /// The explanations in those sections.
+      List<String> blocks(List<String> tools) => [
+        for (final section in sections(tools))
+          for (final block in _guideBlocks(section))
+            if (_hasProse(block, lang)) block,
+      ];
+
+      Matcher says(String pattern) =>
+          matches(RegExp(pattern, caseSensitive: false));
+      Matcher code(String value) => says('`[^`]*\\b$value\\b[^`]*`');
+
+      test('explains why a row matched', () {
+        expect(
+          sections([search]),
+          contains(
+            allOf([
+              for (final reason in [
+                'direct',
+                'wholeQuery',
+                'keyword',
+                'semantic',
+              ])
+                code(reason),
+            ]),
+          ),
+        );
+      });
+
+      test('says that a quote has an author', () {
+        expect(
+          blocks([search, candidates]),
+          contains(allOf(code('quote'), says(author))),
+        );
+      });
+
+      test('says that search by meaning may be disabled', () {
+        expect(
+          blocks([search, candidates]),
+          contains(allOf(code('disabled'), says(meaning))),
+        );
+      });
+
+      test('asks for suggestions with the read scope, and shares with the '
+          'write scope and only with approved people', () {
+        expect(
+          blocks([candidates]),
+          contains(allOf(code('suggest'), says(people))),
+        );
+        expect(
+          blocks([search]),
+          contains(allOf(contains('`tentura.read`'), says(reading))),
+        );
+        expect(
+          blocks([candidates, 'tentura_request_share']),
+          contains(
+            allOf(
+              contains('`requests.write`'),
+              says(sharing),
+              says(approval),
+            ),
+          ),
+        );
+      });
     });
   }
 }

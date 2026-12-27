@@ -55,17 +55,17 @@ Negative fixture: `packages/server/tool/mcp_coverage/negative_manifest.json` (`n
 | Status | Rows |
 |---|---|
 | full | 330 |
-| partial | 57 |
+| partial | 59 |
 | missing | 0 |
-| excluded | 145 |
+| excluded | 146 |
 
-Total rows: 532.
+Total rows: 535.
 
 By surface:
 
-- GraphQL: full 297, partial 39, missing 0, excluded 32
+- GraphQL: full 298, partial 40, missing 0, excluded 32
 - REST/media: full 10, partial 0, missing 0, excluded 52
-- non-GQL: full 18, partial 18, missing 0, excluded 51
+- non-GQL: full 17, partial 19, missing 0, excluded 52
 - MCP-only: full 5, partial 0, missing 0, excluded 10
 
 ## Row contract
@@ -95,7 +95,7 @@ Non-GQL rows list each routed screen once and each device call site (clipboard, 
 - credentials: 28 rows
 - device-only: 45 rows
 - dormant feature: 10 rows
-- grant management: 13 rows
+- grant management: 14 rows
 - internal/dev: 34 rows
 - sessions: 12 rows
 
@@ -432,6 +432,7 @@ Evidence: `scripts/run_tests.sh server-files test/agent/parity/n05_pg_test.dart`
 - `gql.StatementResponseDetail` full: `tentura_statement_response` (`tentura.read`).
 - `gql.StatementProfileList` full: `tentura_person_statements` (`tentura.read`).
 - `gql.StatementProfileDetail` full: `tentura_person_statements` (`tentura.read`). The list carries every field of the detail.
+- `gql.ForwardSuggestions` full: `tentura_request_forward_candidates` (`tentura.read`). With `suggest: true` and an optional `query`.
 - `gql.StatementSubmit` full: `tentura_statement_submit` (`people.write`).
 - `gql.StatementEdit` full: `tentura_statement_edit` (`people.write`). Statements about other people only.
 - `gql.StatementWithdraw` full: `tentura_statement_withdraw` (`people.write`).
@@ -450,6 +451,10 @@ Evidence: `scripts/run_tests.sh server-files test/agent/parity/n05_pg_test.dart`
 The tools call the same domain cases as the GraphQL fields. A hidden, foreign or unknown ID is `not_found`. Submissions from the app and from assistants share the author's limits, on top of the grant's outward budget. The operation log keeps IDs, the receipt and its times, never the text or the note.
 
 Evidence: `scripts/run_tests.sh server-files test/statement_search/m01_consent_tools_pg_test.dart` (HTTP MCP, app GraphQL comparison and PostgreSQL: grants, consent, identity, replay, limits, visibility, notes, reports and the feedback card).
+
+`tentura_field_search` and `tentura_request_forward_candidates` with `suggest: true` call the same `FieldSearchCase` and `ForwardSuggestionsCase` as `fieldSearch` and `forwardSuggestions`, with the same order, reasons, quotes and `availability`. A quote also names its linked Request, if the caller may read it. Search pages hold 1–20 rows per group; a cursor belongs to one grant, query and context, and is refused with `stale_cursor` once the caller's results change. Suggestions use the Request's visibility context and come beside the unchanged `items`. Neither read stores or sends anything: `tentura_request_share` (`requests.write`) checks the approved recipients again.
+
+Evidence: `scripts/run_tests.sh server-files test/statement_search/m02_search_tools_pg_test.dart` (HTTP MCP, app GraphQL comparison and PostgreSQL: ranking, attribution, Request links, status, paging, hidden people, suggestions, sharing, grants and privacy).
 
 ## H02 Fork work and grow Requests from Posts
 
@@ -543,7 +548,7 @@ Every missing or partial row, grouped by its owning delivery ID. Z01 left no row
 | G03 | Post forward changes, per-recipient notes and recipient suggestions |
 | G04 | the remaining draft fields and Post mentions |
 
-The other partial rows leave only app layout or device UI.
+The other partial rows leave only app layout, device UI or an action that its own row excludes.
 
 ### B01 Read actionable Request state
 
@@ -555,6 +560,7 @@ The other partial rows leave only app layout or device UI.
 ### B02 Find existing work before drafting
 
 - `gql.BeaconsFetchByUserId` partial: `tentura_requests_list`, `tentura_request_search` (`tentura.read`). MCP cannot list one other person's Requests: neither Request read filters by author. Follow-up: G01.
+- `gql.BeaconsForwardableByViewer` partial: `tentura_requests_list`, `tentura_request_search` (`tentura.read`). MCP cannot list other people's Requests by the viewer's right to forward them: neither Request read filters by it.
 - `screen.BeaconScreen` partial: `tentura_requests_list`, `tentura_request_search` (`tentura.read`). MCP lists my own Requests but not the Requests on another person's profile. Follow-up: G01.
 - `screen.InvolvedBeaconScreen` partial: `tentura_requests_list`, `tentura_request_search` (`tentura.read`). MCP cannot narrow the Requests forwarded to me to one author. Follow-up: G01.
 
@@ -741,8 +747,6 @@ Evidence: `packages/server/test/agent/parity/r03_pg_test.dart` (HTTP MCP and Pos
 
 `gql.SetRoutingMute` full: `tentura_routing_mute_set` (`requests.write`). Only one capability for the caller.
 
-`screen.RoutingMuteScreen` full: `tentura_routing_mutes` (`tentura.read`). Change one preference with `tentura_routing_mute_set` (`requests.write`), as recorded under `gql.SetRoutingMute`.
-
 `tentura_request_pending_forwards` (`tentura.read`, `gql.ForwardReasonsFetch`) returns the caller’s private delivery rows. Unlike `tentura_invitation_delete`, dismissing an offer does not revoke a link. A new delivery requires explicit confirmation of the selected offer; there is no broadcast action.
 
 Evidence: `packages/server/test/agent/parity/r04_pg_test.dart` (HTTP MCP, app GraphQL and PostgreSQL, including concurrent invitation revocation and signup, blocked recipients, grants and operation replay).
@@ -773,6 +777,7 @@ Evidence: `packages/server/test/agent/parity/r04_pg_test.dart` (HTTP MCP, app Gr
 - `screen.ProfileEditScreen` partial: `tentura_profile_update` (`profile.write`). MCP edits the same text fields; choosing, cropping or removing the public profile picture stays in the app.
 - `screen.ProfileScreen` partial: `tentura_overview`, `tentura_personal_settings` (`tentura.read`). MCP reads the profile and availability this screen shows; the public profile picture, the joiner review entry and the menu links stay in the app.
 - `screen.SettingsScreen` partial: `tentura_personal_settings` (`tentura.read`). MCP covers discoverability and the noisy wall; language, theme, the map choice, intro replays, legal pages, the seed, sign-ins, assistant access, local reset and account deletion stay in the app.
+- `screen.StatementsScreen` partial: `tentura_statements_own` and `tentura_statement_reviews` (`tentura.read`). MCP lists the statements I wrote and those I approved, and edits, withdraws, removes or reports them; publishing or rewording my own self-description stays in the app, as recorded under `gql.StatementPublish`.
 
 ## Evidence
 

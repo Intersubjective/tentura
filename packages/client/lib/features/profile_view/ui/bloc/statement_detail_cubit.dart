@@ -32,6 +32,7 @@ abstract class StatementDetailState extends StateBase
 class StatementDetailCubit extends Cubit<StatementDetailState> {
   StatementDetailCubit({
     required this._revisionId,
+    required this._subjectId,
     required this._onRefused,
     ProfileStatementsCase? profileStatementsCase,
   }) : _case = profileStatementsCase ?? GetIt.I<ProfileStatementsCase>(),
@@ -40,6 +41,7 @@ class StatementDetailCubit extends Cubit<StatementDetailState> {
   }
 
   final String _revisionId;
+  final String _subjectId;
 
   /// The statement could not be read, so the list behind may be out of date.
   final void Function() _onRefused;
@@ -47,7 +49,10 @@ class StatementDetailCubit extends Cubit<StatementDetailState> {
 
   Future<void> _fetch() async {
     try {
-      final statement = await _case.detail(_revisionId);
+      final statement = await _case.detail(
+        _revisionId,
+        subjectId: _subjectId,
+      );
       if (isClosed) return;
       emit(
         StatementDetailState(

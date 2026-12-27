@@ -1,8 +1,8 @@
 // The Post composer lets the author pick how long the Post stays open:
 // «6 часов» … «3 дня» (default «3 дня»). The choice is sent to
-// `postPublish` as `lifetime`. A hint — «Потом пост уйдёт в архив. Продлить
-// нельзя, сократить можно.» — sits directly above the «Можно пересылать»
-// switch.
+// `postPublish` as `lifetime`. A row shows the current choice and the hint
+// «Потом пост уйдёт в архив. Продлить нельзя, сократить можно.» directly above
+// the «Можно пересылать» switch; tapping it opens the choice in a sheet.
 // UI copy is asserted verbatim in Russian.
 
 import 'package:flutter/material.dart';
@@ -29,6 +29,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/beacon_create_case_factory.dart';
 import '../../support/phone_surface.dart';
+import '../../support/post_lifetime_row.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 
 const _viewer = Profile(id: 'Uviewer', displayName: 'Олег');
@@ -100,8 +101,11 @@ Future<void> _settle(WidgetTester tester) async {
   }
 }
 
-Future<_LifetimeRecordingPort> _pumpPostCreate(WidgetTester tester) async {
-  tester.view.physicalSize = const Size(800, 1200);
+Future<_LifetimeRecordingPort> _pumpPostCreate(
+  WidgetTester tester, {
+  Size size = const Size(800, 1200),
+}) async {
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
@@ -204,8 +208,7 @@ void main() {
     ) async {
       final port = await _pumpPostCreate(tester);
 
-      await tester.tap(find.text('6 часов'));
-      await _settle(tester);
+      await choosePostLifetime(tester, 6);
       await _writeAndSend(tester);
 
       expect(port.lifetimes, [const Duration(hours: 6)]);
@@ -219,22 +222,119 @@ void main() {
       expect(find.text(_hint), findsOneWidget);
     });
 
-    testWidgets('the picker is a segmented button above its hint', (
+    testWidgets('the sheet offers the three lifetimes above the hint', (
       tester,
     ) async {
       await _pumpPostCreate(tester);
 
-      final picker = find.byWidgetPredicate((w) => w is SegmentedButton);
-      expect(picker, findsOneWidget);
-      expect(
-        find.descendant(of: picker, matching: find.text('6 часов')),
-        findsOneWidget,
+      expect(find.byType(SegmentedButton<int>), findsNothing);
+      final picker = await openPostLifetimeSheet(tester);
+      for (final label in ['6 часов', '24 часа', '3 дня']) {
+        expect(
+          find.descendant(of: picker, matching: find.text(label)),
+          findsOneWidget,
+        );
+      }
+      expect(tester.widget<SegmentedButton<int>>(picker).selected, {72});
+      final hint = find.descendant(
+        of: find.byType(TenturaSheetBody),
+        matching: find.text(_hint),
       );
-      expect(find.text(_hint), findsOneWidget);
       expect(
         tester.getBottomLeft(picker).dy,
-        lessThanOrEqualTo(tester.getTopLeft(find.text(_hint)).dy),
+        lessThanOrEqualTo(tester.getTopLeft(hint).dy),
       );
+    });
+
+    testWidgets('closing the sheet without a choice keeps the lifetime', (
+      tester,
+    ) async {
+      final port = await _pumpPostCreate(tester);
+
+      await openPostLifetimeSheet(tester);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(TenturaSheetHeader),
+          matching: find.byType(IconButton),
+        ),
+      );
+      await _settle(tester);
+      expect(find.byType(SegmentedButton<int>), findsNothing);
+      expect(shownPostLifetime(tester), 72);
+      await _writeAndSend(tester);
+      expect(port.lifetimes, [const Duration(hours: 72)]);
+    });
+
+    for (final scale in [1.0, 1.3, 2.0]) {
+      testWidgets('375×667 RU: both conditions fit at $scale× text', (
+        tester,
+      ) async {
+        await usePhoneSurface(tester);
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await _pumpPostCreate(tester);
+
+        await revealPostLifetime(tester);
+        expect(find.text(_hint), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await openPostLifetimeSheet(tester);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('a wide window has the settings beside the text', (
+      tester,
+    ) async {
+      final port = await _pumpPostCreate(tester, size: const Size(1440, 900));
+
+      // The choice is right there: no row, no sheet.
+      expect(find.byKey(PostCreateScreen.lifetimeRowKey), findsNothing);
+      final picker = find.byType(SegmentedButton<int>);
+      final editor = tester.getRect(find.byKey(PostCreateScreen.textFieldKey));
+      final next = tester.getRect(find.byKey(PostCreateScreen.nextButtonKey));
+      expect(tester.getRect(picker).left, greaterThan(editor.right));
+      expect(next.left, greaterThan(editor.right));
+      expect(
+        next.top,
+        greaterThan(tester.getRect(find.byType(SwitchListTile)).bottom),
+      );
+      expect(next.right - editor.left, lessThanOrEqualTo(1000));
+      expect((next.right + editor.left) / 2, closeTo(720, 24));
+
+      await tester.tap(
+        find.descendant(of: picker, matching: find.text('6 часов')),
+      );
+      await _settle(tester);
+      expect(tester.widget<SegmentedButton<int>>(picker).selected, {6});
+      await _writeAndSend(tester);
+      expect(port.lifetimes, [const Duration(hours: 6)]);
+    });
+
+    testWidgets('a resize between the layouts keeps the text and its focus', (
+      tester,
+    ) async {
+      await _pumpPostCreate(tester, size: const Size(1440, 900));
+      await tester.enterText(
+        find.byKey(PostCreateScreen.textFieldKey),
+        'Кто в субботу?',
+      );
+      await _settle(tester);
+
+      tester.view.physicalSize = const Size(800, 900);
+      await _settle(tester);
+
+      expect(find.byKey(PostCreateScreen.lifetimeRowKey), findsOneWidget);
+      expect(find.text('Кто в субботу?'), findsWidgets);
+      expect(
+        tester
+            .state<EditableTextState>(find.byType(EditableText))
+            .widget
+            .focusNode
+            .hasFocus,
+        isTrue,
+      );
+      // The draft saves itself.
+      await tester.pump(const Duration(seconds: 2));
     });
 
     testWidgets('the hint sits directly above the «Можно пересылать» switch', (
@@ -272,23 +372,7 @@ void main() {
         expect(find.textContaining('⏳', findRichText: true), findsOneWidget);
         expect(defaultHint, isNot(contains('⏳')));
 
-        final lifetime = find.text('24 часа');
-        if (lifetime.evaluate().isEmpty) {
-          await tester.scrollUntilVisible(
-            lifetime,
-            120,
-            scrollable: find
-                .descendant(
-                  of: find.byType(ListView),
-                  matching: find.byType(Scrollable),
-                )
-                .first,
-          );
-        }
-        await tester.ensureVisible(lifetime);
-        await tester.pump();
-        await tester.tap(lifetime);
-        await _settle(tester);
+        await choosePostLifetime(tester, 24);
         expect(
           find.text(
             'Все, кому вы отправите, смогут ответить под постом. '
