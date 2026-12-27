@@ -162,6 +162,21 @@ final class ConstellationActivityRoute {
 
   double get length => cumulativeLengths.last;
 
+  /// The point [distance] along the path from [departure].
+  Offset pointAt(double distance) {
+    for (var i = 1; i < samples.length; i++) {
+      final end = cumulativeLengths[i];
+      if (distance > end) continue;
+      final begin = cumulativeLengths[i - 1];
+      return Offset.lerp(
+        samples[i - 1],
+        samples[i],
+        (distance - begin) / (end - begin),
+      )!;
+    }
+    return arrival;
+  }
+
   /// The same route moved by [offset]; it is not chosen again.
   ConstellationActivityRoute translate(Offset offset) =>
       ConstellationActivityRoute._(

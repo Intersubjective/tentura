@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
 
+import '../util/constellation_activity_timeline.dart';
+
 /// Drawing numbers and colours of the Field activity impulses, per theme
 /// (Appendix A of docs/plans/activity-edges-plan.md).
 ///
@@ -51,8 +53,8 @@ sealed class ConstellationActivityLook {
   double? get outlineShoulderStrength => null;
 
   /// Radians.
-  double get outlineMinSpread => 0.7;
-  double get outlineMaxSpread => 1.8;
+  double get outlineMinSpread => kConstellationActivityOutlineMinSpread;
+  double get outlineMaxSpread => kConstellationActivityOutlineMaxSpread;
 
   double get flashStrength;
   double? get flashHalfWidth => null;
