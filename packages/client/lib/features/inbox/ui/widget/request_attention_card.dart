@@ -354,57 +354,31 @@ class RequestAttentionCard extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: tt.iconTextGap,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: forwarder == null
+        if (forwarder == null)
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: _overflowMenu(),
+          )
+        else
+          Semantics(
+            container: true,
+            label: l10n.constellationHeldForwarded,
+            child: ActivityRow(
+              padded: false,
+              leading: TenturaAvatar(profile: forwarder, size: tt.avatarSize),
+              title: Text(
+                forwarder.shownName,
+                style: TenturaText.bodyMedium(
+                  tt.text,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              meta: at == null
                   ? const SizedBox.shrink()
-                  : Semantics(
-                      container: true,
-                      label: l10n.constellationHeldForwarded,
-                      child: Row(
-                        spacing: tt.iconTextGap,
-                        children: [
-                          TenturaAvatar(
-                            profile: forwarder,
-                            size: tt.metadataAvatarSize,
-                          ),
-                          Expanded(
-                            child: RelativeTimestampTicker(
-                              builder: (context) {
-                                final age = at == null
-                                    ? null
-                                    : relativeOrDate(
-                                        when: at,
-                                        now: RelativeTimestampTicker.now(),
-                                        l10n: l10n,
-                                      );
-                                return Text.rich(
-                                  TextSpan(
-                                    children: [
-                                      TextSpan(
-                                        text: forwarder.shownName,
-                                        style: TenturaText.bodyMedium(
-                                          tt.text,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                      if (age != null)
-                                        TextSpan(text: ' · $age'),
-                                    ],
-                                  ),
-                                  style: TenturaText.bodyMedium(tt.textMuted),
-                                );
-                              },
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+                  : ActivityRowMeta(when: at),
+              end: _overflowMenu(),
             ),
-            _overflowMenu(),
-          ],
-        ),
+          ),
         if (note != null)
           TenturaInsetBox(
             padding: insetPadding,

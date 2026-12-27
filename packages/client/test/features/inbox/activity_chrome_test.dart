@@ -956,9 +956,14 @@ void _forwardedRequestScreenTests() {
                   tester.getTopLeft(forwarder).dy,
                   lessThan(tester.getTopLeft(title).dy),
                 );
+                // Under the name, at the start of its column.
                 expect(
-                  tester.getCenter(age).dy,
-                  closeTo(tester.getCenter(forwarder).dy, 1),
+                  tester.getTopLeft(age).dy,
+                  greaterThanOrEqualTo(tester.getBottomLeft(forwarder).dy),
+                );
+                expect(
+                  tester.getTopLeft(age).dx,
+                  closeTo(tester.getTopLeft(forwarder).dx, 0.5),
                 );
                 if (!withNote) {
                   expect(inside(find.text(_forwardNote)), findsNothing);
@@ -1605,11 +1610,6 @@ void _activityChromeTests() {
       },
     );
 
-    for (final (locale, size, label) in [
-      (const Locale('ru'), kPhoneSurface, 'RU 375×667'),
-      (const Locale('en'), kPhoneSurface, 'EN 375×667'),
-      (const Locale('ru'), const Size(1280, 800), 'RU desktop'),
-      (const Locale('en'), const Size(1280, 800), 'EN desktop'),
     for (final size in [const Size(1024, 768), const Size(1440, 900)]) {
       testWidgets('the counts stand under the title of the filters at '
           '${size.width}', (tester) async {
@@ -1639,6 +1639,11 @@ void _activityChromeTests() {
       });
     }
 
+    for (final (locale, size, label) in [
+      (const Locale('ru'), kPhoneSurface, 'RU 375×667'),
+      (const Locale('en'), kPhoneSurface, 'EN 375×667'),
+      (const Locale('ru'), const Size(1280, 800), 'RU desktop'),
+      (const Locale('en'), const Size(1280, 800), 'EN desktop'),
     ]) {
       for (final eligible in [true, false]) {
         testWidgets(

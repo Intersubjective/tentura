@@ -24,6 +24,7 @@ class ActivityRow extends StatelessWidget {
     this.photo,
     this.end = const SizedBox.square(dimension: kMinInteractiveDimension),
     this.onTap,
+    this.padded = true,
     super.key,
   });
 
@@ -45,6 +46,9 @@ class ActivityRow extends StatelessWidget {
   final Widget? end;
   final VoidCallback? onTap;
 
+  /// False for the head of a card, which has the padding already.
+  final bool padded;
+
   /// Where the [end] column starts, from the end edge of the row, for what
   /// lies over the text.
   static double endInset(BuildContext context, {required bool hasPhoto}) {
@@ -64,8 +68,8 @@ class ActivityRow extends StatelessWidget {
     final overhang = (kMinInteractiveDimension - tt.avatarSize) / 2;
     return TenturaListRow(
       onTap: onTap,
-      inset: TenturaListRowInset.card,
-      verticalPadding: tt.iconTextGap,
+      inset: padded ? TenturaListRowInset.card : TenturaListRowInset.none,
+      verticalPadding: padded ? tt.iconTextGap : 0,
       crossAxisAlignment: CrossAxisAlignment.start,
       leading: Padding(
         padding: EdgeInsets.symmetric(vertical: overhang),

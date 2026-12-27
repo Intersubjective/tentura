@@ -120,7 +120,21 @@ void main() {
           activityInviteReceipt(ago(8)),
         ],
       );
-      wireActivityOffersV2(inbox: inbox, attention: repo, items: const []);
+      wireActivityOffersV2(
+        inbox: inbox,
+        attention: repo,
+        items: [
+          for (final (minutes, sender) in [(9, 'Li'), (10, 'Aleksandra Long')])
+            activityTestOffer(
+              'Boffer$minutes',
+              provenanceJson: jsonEncode({
+                'senders': [
+                  {'id': 'S$minutes', 'displayName': sender},
+                ],
+              }),
+            ).copyWith(latestForwardAt: ago(minutes)),
+        ],
+      );
       final setup = _Setup();
       final boot = await bootActivityStream(
         inboxRepo: inbox,
@@ -143,7 +157,7 @@ void main() {
       expect(prompts, findsNWidgets(2));
       expect(find.byType(TombstoneRow), findsOneWidget);
       expect(find.byType(PostAttentionRow), findsOneWidget);
-      expect(find.byType(RequestAttentionCard), findsOneWidget);
+      expect(find.byType(RequestAttentionCard), findsNWidgets(3));
       expect(find.byType(UpdatesFeedTile), findsNWidgets(2));
 
       final tt = tester.element(prompts.first).tt;
@@ -151,7 +165,7 @@ void main() {
       final keyline =
           card.left + tt.cardPadding.left + tt.avatarSize + tt.avatarTextGap;
 
-      for (final minutes in [2, 3, 4, 5, 6, 7, 8]) {
+      for (final minutes in [2, 3, 4, 5, 6, 7, 8, 9, 10]) {
         final age = _age(minutes);
         expect(age, findsOneWidget, reason: '$minutes min');
         final rect = tester.getRect(age);
@@ -176,6 +190,20 @@ void main() {
           tester.getRect(dismiss.at(i)).right,
           closeTo(card.right - tt.cardPadding.right, _tolerance),
           reason: 'dismiss button $i',
+        );
+      }
+
+      // A forwarded Request is headed by its sender, at full size.
+      for (final minutes in [9, 10]) {
+        final face = find.byWidgetPredicate(
+          (widget) =>
+              widget is TenturaAvatar && widget.profile.id == 'S$minutes',
+        );
+        final rect = tester.getRect(face);
+        expect(rect.size, Size.square(tt.avatarSize));
+        expect(
+          rect.left,
+          closeTo(card.left + tt.cardPadding.left, _tolerance),
         );
       }
 
