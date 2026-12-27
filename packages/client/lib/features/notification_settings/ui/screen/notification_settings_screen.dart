@@ -159,6 +159,22 @@ class NotificationSettingsScreen extends StatelessWidget
                         ],
                       ),
                     ),
+                    // Shown off while the digest is off, so it never promises
+                    // mail; the stored opt-in is kept.
+                    SwitchListTile(
+                      title: Text(l10n.notificationStatementReviews),
+                      subtitle: Text(
+                        s.emailDigest == NotificationDigestCadence.off
+                            ? l10n.notificationStatementReviewsDigestOff
+                            : l10n.notificationStatementReviewsDesc,
+                      ),
+                      value:
+                          s.emailDigest != NotificationDigestCadence.off &&
+                          s.statementReviewDigest,
+                      onChanged: s.emailDigest == NotificationDigestCadence.off
+                          ? null
+                          : cubit.setStatementReviewDigest,
+                    ),
                     const TenturaHairlineDivider(),
                     TenturaSectionHeader(
                       label: l10n.notificationQuietHours,

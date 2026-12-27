@@ -27,6 +27,7 @@ class NotificationSettingsRepository {
       quietHoursEnd: data.notificationPreferences.quietHoursEnd,
       tzOffsetMinutes: data.notificationPreferences.tzOffsetMinutes,
       emailDigest: data.notificationPreferences.emailDigest,
+      statementReviewDigest: data.notificationPreferences.statementReviewDigest,
       snoozeUntil: data.notificationPreferences.snoozeUntil,
       lockScreenSafe: data.notificationPreferences.lockScreenSafe,
       mutedInAppEventClasses:
@@ -54,6 +55,7 @@ class NotificationSettingsRepository {
               ..vars.clearQuietHours = clearQuietHours
               ..vars.tzOffsetMinutes = settings.tzOffsetMinutes
               ..vars.emailDigest = settings.emailDigest.name
+              ..vars.statementReviewDigest = settings.statementReviewDigest
               ..vars.snoozeUntil = settings.snoozeUntil
                   ?.toUtc()
                   .toIso8601String()
@@ -74,6 +76,7 @@ class NotificationSettingsRepository {
       quietHoursEnd: p.quietHoursEnd,
       tzOffsetMinutes: p.tzOffsetMinutes,
       emailDigest: p.emailDigest,
+      statementReviewDigest: p.statementReviewDigest,
       snoozeUntil: p.snoozeUntil,
       lockScreenSafe: p.lockScreenSafe,
       mutedInAppEventClasses: p.mutedInAppEventClasses,
@@ -87,6 +90,7 @@ class NotificationSettingsRepository {
     required int? quietHoursEnd,
     required int tzOffsetMinutes,
     required String emailDigest,
+    required bool statementReviewDigest,
     required String? snoozeUntil,
     required bool lockScreenSafe,
     required Iterable<String> mutedInAppEventClasses,
@@ -97,6 +101,7 @@ class NotificationSettingsRepository {
     quietHoursEnd: quietHoursEnd,
     tzOffsetMinutes: tzOffsetMinutes,
     emailDigest: digestFromName(emailDigest),
+    statementReviewDigest: statementReviewDigest,
     lockScreenSafe: lockScreenSafe,
     mutedInAppEventClasses: {
       for (final value in mutedInAppEventClasses)

@@ -32,6 +32,7 @@ class NotificationSettings {
     required this.tzOffsetMinutes,
     required this.emailDigest,
     required this.lockScreenSafe,
+    this.statementReviewDigest = false,
     this.mutedInAppEventClasses = const {},
     this.quietHoursStart,
     this.quietHoursEnd,
@@ -52,6 +53,10 @@ class NotificationSettings {
   final int? quietHoursEnd;
   final int tzOffsetMinutes;
   final NotificationDigestCadence emailDigest;
+
+  /// Opt-in to statement reviews in the email digest; kept while [emailDigest]
+  /// is off.
+  final bool statementReviewDigest;
   final bool lockScreenSafe;
   final Set<InAppNotificationClass> mutedInAppEventClasses;
   final DateTime? snoozeUntil;
@@ -69,6 +74,7 @@ class NotificationSettings {
     bool clearQuietHours = false,
     int? tzOffsetMinutes,
     NotificationDigestCadence? emailDigest,
+    bool? statementReviewDigest,
     bool? lockScreenSafe,
     Set<InAppNotificationClass>? mutedInAppEventClasses,
     DateTime? snoozeUntil,
@@ -84,6 +90,7 @@ class NotificationSettings {
         : (quietHoursEnd ?? this.quietHoursEnd),
     tzOffsetMinutes: tzOffsetMinutes ?? this.tzOffsetMinutes,
     emailDigest: emailDigest ?? this.emailDigest,
+    statementReviewDigest: statementReviewDigest ?? this.statementReviewDigest,
     lockScreenSafe: lockScreenSafe ?? this.lockScreenSafe,
     mutedInAppEventClasses:
         mutedInAppEventClasses ?? this.mutedInAppEventClasses,

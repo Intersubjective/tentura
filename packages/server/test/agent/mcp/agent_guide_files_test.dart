@@ -23,6 +23,7 @@ void main() {
   invitationLifecycleGuideTests();
   statementGuideTests();
   statementSearchGuideTests();
+  statementDigestSettingGuideTests();
   final repoRoot = Directory.current.parent.parent;
   final languages = ['en', 'ru'];
 
@@ -1429,6 +1430,53 @@ void statementGuideTests() {
         },
       );
     });
+  }
+}
+
+void statementDigestSettingGuideTests() {
+  for (final (lang, screen, section, keeps) in [
+    (
+      'en',
+      'Notification settings',
+      'Email digest',
+      [
+        'defaults to false|off by default',
+        'at most once a week',
+        'email_digest: "off"',
+      ],
+    ),
+    (
+      'ru',
+      'Настройки уведомлений',
+      'Сводка по эл. почте',
+      [
+        'По умолчанию оно отключено|по умолчанию выключен',
+        'не чаще раза в неделю',
+        'email_digest: "off"',
+      ],
+    ),
+  ]) {
+    test(
+      '$lang agent guide says where in the app to change the statement review '
+      'digest',
+      () {
+        final entry =
+            [
+              for (final file in _guideFiles(lang))
+                ..._guideBlocks(file.readAsStringSync()),
+            ].singleWhere(
+              (block) => block.trimLeft().startsWith(
+                '- `tentura_notification_preferences_set`',
+              ),
+            );
+        expect(entry, contains('statement_review_digest'));
+        expect(entry, contains(screen));
+        expect(entry, contains(section));
+        for (final kept in keeps) {
+          expect(entry, contains(RegExp(kept)));
+        }
+      },
+    );
   }
 }
 
