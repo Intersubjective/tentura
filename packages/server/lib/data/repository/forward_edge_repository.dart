@@ -14,6 +14,7 @@ import 'package:tentura_server/domain/port/forward_edge_repository_port.dart';
 
 import '../database/tentura_db.dart';
 import 'closure_repository.dart';
+import 'forward_full_chain_sql.dart';
 import 'quiet_forward_sql.dart';
 
 @Injectable(
@@ -220,6 +221,28 @@ WHERE id = $1 AND sender_id = $2 AND cancelled_at IS NULL AND recipient_read_at 
       .orderBy((e) => e.createdAt.desc() & e.id.desc())
       .get()
       .then((rows) => rows.map(_toEntity).toList());
+
+  @override
+  Future<Set<String>> fetchFullChainBeaconIds({
+    required String viewerId,
+    required Iterable<String> beaconIds,
+  }) async {
+    final ids = beaconIds.toSet().toList();
+    if (ids.isEmpty) return {};
+    final rows = await _database
+        .customSelect(
+          '''
+SELECT b.id FROM public.beacon b
+WHERE b.id = ANY(\$2::text[]) AND $viewerSeesFullChainSql
+''',
+          variables: [
+            Variable<String>(viewerId),
+            Variable<List<String>>(ids, PgTypes.textArray),
+          ],
+        )
+        .get();
+    return {for (final row in rows) row.read<String>('id')};
+  }
 
   @override
   Future<List<ForwardTreeEdge>> fetchForwardTree({

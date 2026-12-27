@@ -52,6 +52,13 @@ abstract class ForwardEdgeRepositoryPort {
     required String viewerId,
   });
 
+  /// Those of [beaconIds] whose every live edge [viewerId] may see, read in
+  /// one statement. Unknown ids are left out.
+  Future<Set<String>> fetchFullChainBeaconIds({
+    required String viewerId,
+    required Iterable<String> beaconIds,
+  });
+
   /// Recursive ancestor closure for `BeaconHelpOffererForwardPathCase`.
   ///
   /// Seeds the chain on three predicate disjuncts and walks `parent_edge_id`

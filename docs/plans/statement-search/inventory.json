@@ -1530,6 +1530,7 @@
     {"category": "tests", "path": "packages/server/test/data/repository/capability_cell_repository_pg_test.dart", "symbol": "TENTURA_CAPABILITY_CELL_REPO_TEST_DB", "owner": "X06", "decision": "remove", "hits": 58},
     {"category": "tests", "path": "packages/server/test/data/repository/capability_evidence_repository_pg_test.dart", "symbol": "CapabilityEvidenceRepository", "owner": "X06", "decision": "remove", "hits": 67},
     {"category": "tests", "path": "packages/server/test/data/repository/capability_read_ports_pg_test.dart", "symbol": "TENTURA_CAPABILITY_READ_PORTS_TEST_DB", "owner": "X06", "decision": "remove", "hits": 119},
+    {"category": "tests", "path": "packages/server/test/data/repository/constellation_activity_offers_forwards_pg_test.dart", "symbol": "PersonCapabilityEventRepository", "owner": "X02", "decision": "remove", "hits": 8},
     {"category": "tests", "path": "packages/server/test/data/repository/constellation_field_pending_offers_pg_test.dart", "symbol": "PersonCapabilityEventRepository", "owner": "X02", "decision": "remove", "hits": 6},
     {"category": "tests", "path": "packages/server/test/data/repository/constellation_pin_blocks_and_access_placeholders_pg_test.dart", "symbol": ".needs", "owner": "X06", "decision": "remove", "hits": 1},
     {"category": "tests", "path": "packages/server/test/data/repository/constellation_pinned_readability_reuse_pg_test.dart", "symbol": ".needs", "owner": "X06", "decision": "remove", "hits": 1},

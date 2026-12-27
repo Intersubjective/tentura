@@ -20,6 +20,20 @@ import 'package:tentura_server/domain/use_case/beacon_forward_graph_case.dart';
 import '../../support/fake_beacon_access_guard.dart';
 import 'forward_case_mocks.mocks.dart';
 
+/// Forward edges whose full-chain decision each test sets by viewer.
+class _ForwardEdges extends MockForwardEdgeRepositoryPort {
+  /// Viewers who may see every live edge; null lets everyone.
+  Set<String>? fullChainViewerIds;
+
+  @override
+  Future<Set<String>> fetchFullChainBeaconIds({
+    required String? viewerId,
+    required Iterable<String>? beaconIds,
+  }) async => fullChainViewerIds?.contains(viewerId) ?? true
+      ? {...?beaconIds}
+      : const {};
+}
+
 /// Room participants of the beacon, by user id and room access.
 class _FakeRoom extends Fake implements BeaconRoomRepositoryPort {
   Map<String, int> accessByUserId = const {};
@@ -67,7 +81,7 @@ List<ForwardTreeEdge> _tree(List<ForwardEdgeEntity> edges) => [
 ];
 
 void main() {
-  late MockForwardEdgeRepositoryPort forwardEdgeRepo;
+  late _ForwardEdges forwardEdgeRepo;
   late MockHelpOfferRepositoryPort helpOfferRepo;
   late MockBeaconRepositoryPort beaconRepo;
   late FakeBeaconAccessGuard guard;
@@ -131,7 +145,7 @@ void main() {
   );
 
   setUp(() {
-    forwardEdgeRepo = MockForwardEdgeRepositoryPort();
+    forwardEdgeRepo = _ForwardEdges();
     helpOfferRepo = MockHelpOfferRepositoryPort();
     beaconRepo = MockBeaconRepositoryPort();
     guard = FakeBeaconAccessGuard();
@@ -268,6 +282,70 @@ void main() {
 
       expect(res.edges.map((e) => e.id), allEdges.map((e) => e.id));
       expect(res.helpOffererIds, isEmpty);
+    });
+  });
+
+  group('the full-chain decision belongs to the forward edge repository', () {
+    test('a viewer it names is given every live edge without any relation to '
+        'the beacon', () async {
+      forwardEdgeRepo.fullChainViewerIds = {viewerStrangerId};
+
+      final res = await case_.asMap(
+        beaconId: beaconId,
+        currentUserId: viewerStrangerId,
+      );
+
+      expect(res.edges.map((e) => e.id), allEdges.map((e) => e.id));
+    });
+
+    for (final (relation, viewerId) in [
+      ('holds a help offer', helpOffererId),
+      ('is the author', authorId),
+      ('sent a live edge', hopId),
+      ('received a live edge', branchRecipientId),
+    ]) {
+      test('a viewer it leaves out is given only the chains to active '
+          'offerers, even one who $relation', () async {
+        forwardEdgeRepo.fullChainViewerIds = const {};
+
+        final res = await case_.asMap(
+          beaconId: beaconId,
+          currentUserId: viewerId,
+        );
+
+        expect(res.edges.map((e) => e.id), [
+          edgeAuthorToHop.id,
+          edgeHopToHelpOfferer.id,
+          edgeAuthorDirectToHelpOfferer.id,
+        ]);
+      });
+    }
+
+    test('an admitted Post member it leaves out is not given the full tree', () async {
+      when(
+        beaconRepo.getBeaconById(beaconId: anyNamed('beaconId')),
+      ).thenAnswer(
+        (_) async => BeaconEntity(
+          id: beaconId,
+          title: 'Test post',
+          author: const UserEntity(id: authorId),
+          kind: BeaconKind.post,
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+      when(helpOfferRepo.fetchAllByBeaconId(beaconId)).thenAnswer(
+        (_) async => [],
+      );
+      room.accessByUserId = {viewerStrangerId: RoomAccessBits.admitted};
+      forwardEdgeRepo.fullChainViewerIds = const {};
+
+      final res = await case_.asMap(
+        beaconId: beaconId,
+        currentUserId: viewerStrangerId,
+      );
+
+      expect(res.edges, isEmpty);
     });
   });
 

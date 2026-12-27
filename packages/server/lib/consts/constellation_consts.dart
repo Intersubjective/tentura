@@ -20,3 +20,14 @@ const kConstellationPostExcerptLength = 140;
 
 /// MeritRank context pinned for the constellation field (D14 / A2).
 const kConstellationContext = '';
+
+/// Live activity on the Field: slots that began in the last minute.
+const kConstellationActivityLiveSlot = Duration(seconds: 10);
+const kConstellationActivityLiveSpan = Duration(seconds: 60);
+
+/// Replayed activity on the Field: slots that began in the last day.
+const kConstellationActivityReplaySlot = Duration(minutes: 15);
+const kConstellationActivityReplaySpan = Duration(hours: 24);
+
+/// Most rows one activity read returns, the newest ones.
+const kConstellationActivityEventCap = 1000;

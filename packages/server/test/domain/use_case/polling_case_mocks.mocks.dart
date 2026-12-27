@@ -246,6 +246,20 @@ class MockBeaconRoomRepositoryPort extends _i1.Mock
           as _i2.Future<Map<String, _i8.RoomLatestActivity>>);
 
   @override
+  _i2.Future<Set<String>> fetchUsableRoomBeaconIds({
+    required String? viewerId,
+    required Iterable<String>? beaconIds,
+  }) =>
+      (super.noSuchMethod(
+            Invocation.method(#fetchUsableRoomBeaconIds, [], {
+              #viewerId: viewerId,
+              #beaconIds: beaconIds,
+            }),
+            returnValue: _i2.Future<Set<String>>.value(<String>{}),
+          )
+          as _i2.Future<Set<String>>);
+
+  @override
   _i2.Future<Map<String, _i5.RoomViewerFacts>> roomViewerFacts(
     Iterable<String>? beaconIds, {
     required String? viewerUserId,
