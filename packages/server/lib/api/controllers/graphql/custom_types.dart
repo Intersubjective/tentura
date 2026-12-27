@@ -1378,6 +1378,11 @@ final gqlTypeConstellationRequest =
         field('forwardedById', graphQLString),
         field('forwardedByName', graphQLString),
         field('helpOfferCount', graphQLInt),
+        field(
+          'pendingHelpOfferUserIds',
+          GraphQLListType(graphQLString.nonNullable()).nonNullable(),
+        ),
+        field('viewerMuted', graphQLBoolean.nonNullable()),
         field('kind', graphQLInt),
         field('coverSource', graphQLInt),
         field('coverThumb', gqlTypeImagePublic),

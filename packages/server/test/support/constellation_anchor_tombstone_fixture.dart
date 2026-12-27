@@ -32,6 +32,8 @@ void expectContentFreeConstellationRequestWire(Map<String, dynamic> record) {
     'viewerIsRoomParticipant': false,
     'viewerHasForwardEdge': false,
     'helpOfferCount': 0,
+    'pendingHelpOfferUserIds': <String>[],
+    'viewerMuted': false,
     'coverSource': 0,
     'kind': 0,
   };

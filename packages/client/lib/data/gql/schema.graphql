@@ -8745,6 +8745,7 @@ type v2_ConstellationRequest {
   pinState: String
   isMine: Boolean!
   needs: [String!]!
+  pendingHelpOfferUserIds: [String!]!
   primaryNeedSlug: String
   startAt: String
   status: Int!
@@ -8752,6 +8753,7 @@ type v2_ConstellationRequest {
   viewerHasActiveHelpOffer: Boolean!
   viewerHasForwardEdge: Boolean!
   viewerIsRoomParticipant: Boolean!
+  viewerMuted: Boolean!
   parentBeaconId: String
 }
 

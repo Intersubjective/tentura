@@ -4,7 +4,6 @@ import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'package:tentura_server/consts/beacon_activity_event_consts.dart';
 import 'package:tentura_server/consts/beacon_room_consts.dart';
-import 'package:tentura_server/domain/attention/attention_models.dart';
 import 'package:tentura_server/domain/entity/help_offer_entity.dart';
 import 'package:tentura_server/domain/coordination/coordination_response_type.dart';
 import 'package:tentura_server/domain/entity/beacon_activity_event_entity.dart';
@@ -16,6 +15,7 @@ import 'package:tentura_server/domain/port/beacon_room_repository_port.dart';
 import 'package:tentura_server/domain/port/coordination_repository_port.dart';
 import 'package:tentura_server/domain/port/user_profile_batch_lookup_port.dart';
 
+import '../database/sql/help_offer_settlement_sql.dart';
 import '../database/tentura_db.dart';
 import 'help_offer_admission_repository.dart';
 import 'offer_accepted_dismissal_repository.dart';
@@ -49,22 +49,19 @@ class CoordinationRepository implements CoordinationRepositoryPort {
     String beaconId,
     String authorId,
   ) async {
-    // Keep-as-standby resolves this obligation without changing the offer.
     // Return only the decision bit to the steward, never the author's receipt.
     final rows = await _database
         .customSelect(
-          r'''
+          '''
 SELECT DISTINCT outbox.target_entity_id
 FROM public.notification_outbox AS outbox
 JOIN public.attention_occurrence AS occ ON outbox.occurrence_id = occ.id
-WHERE outbox.beacon_id = $1 AND outbox.account_id = $2
-  AND occ.event_type = $3 AND outbox.requires_action
-  AND outbox.settlement_kind IS NULL AND outbox.target_entity_id IS NOT NULL
+WHERE outbox.beacon_id = \$1 AND outbox.account_id = \$2
+  AND ${HelpOfferSettlementSql.unsettledOfferObligation}
 ''',
           variables: [
             Variable<String>(beaconId),
             Variable<String>(authorId),
-            Variable<String>(AttentionEventType.helpOfferSubmitted.name),
           ],
         )
         .get();
