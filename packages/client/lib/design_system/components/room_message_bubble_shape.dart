@@ -132,8 +132,9 @@ class RoomMessageBubbleShape extends ShapeBorder {
       Object.hash(topLeft, topRight, bottomLeft, bottomRight, side);
 }
 
-/// Marks a chat painted on a card surface (the desktop Discussion pane), where
-/// a card-coloured incoming bubble would not be seen.
+/// Marks a chat standing in a card (the chat pane of a wide Request or Post),
+/// where the Post's own text above the messages lies on the card itself. The
+/// bubbles lie on the chat background instead, the same in and out of a card.
 class TenturaChatOnCard extends InheritedWidget {
   const TenturaChatOnCard({required super.child, super.key});
 
