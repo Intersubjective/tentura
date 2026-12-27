@@ -13,6 +13,13 @@ import 'constellation_activity_geometry.dart';
 
 const _flashLength = Duration(milliseconds: 460);
 
+/// The sender flash gathers: its distance from the body in logical pixels, and
+/// its reach to each side of the departure point in radians.
+const _flashFar = 4.5;
+const _flashNear = 3.0;
+const _flashMaxReach = 1.6;
+const _flashMinReach = 0.4;
+
 const _travelBegin = Duration(milliseconds: 160);
 const _travelBaseSeconds = 0.55;
 const _travelSpeed = 520.0;
@@ -232,8 +239,17 @@ final class ConstellationActivityImpulse {
       (1 - _progress(_landing, _pointAbsorbed));
 
   /// Swells and fades.
-  double get flashStrength =>
-      _presence * math.sin(math.pi * _progress(_at, _flashLength));
+  double get flashStrength => _presence * math.sin(math.pi * _flashProgress);
+
+  /// How far outside the departure body the flash is, in logical pixels.
+  double get flashDistance =>
+      lerpDouble(_flashFar, _flashNear, _flashProgress)!;
+
+  /// How far, in radians, the flash reaches to each side of the departure.
+  double get flashReach =>
+      lerpDouble(_flashMaxReach, _flashMinReach, _flashProgress)!;
+
+  double get _flashProgress => _progress(_at, _flashLength);
 
   double get fibreStrength =>
       _presence * (1 - _progress(_landing, _fibreAfterLanding));
@@ -261,7 +277,11 @@ final class ConstellationActivityImpulse {
         (1 - _progress(_landing, _outlineLength - _outlineLead));
   }
 
-  double _outlineStrengthAt(double angle) {
+  double _outlineStrengthAt(double angle) =>
+      _outlineStrength * (1 + math.cos(math.pi * _outlineFarnessAt(angle))) / 2;
+
+  /// 0 at the contact, 1 where the outline ends.
+  double _outlineFarnessAt(double angle) {
     final spread = lerpDouble(
       kConstellationActivityOutlineMinSpread,
       kConstellationActivityOutlineMaxSpread,
@@ -269,8 +289,7 @@ final class ConstellationActivityImpulse {
     )!;
     final turn = (angle - route.litAngle) % (2 * math.pi);
     final offContact = math.min(turn, 2 * math.pi - turn);
-    if (offContact >= spread) return 0;
-    return _outlineStrength * (1 + math.cos(math.pi * offContact / spread)) / 2;
+    return math.min(offContact / spread, 1);
   }
 
   /// Share of [length] that has passed since [begin], 0 to 1.
@@ -303,6 +322,8 @@ final class ConstellationActivityOutline {
 
   ConstellationActivityShape get shape => _arrivals.last.route.outline;
 
+  bool get isSelected => _arrivals.last.route.isTargetSelected;
+
   /// How far outside the [shape] the outline is, in logical pixels. Several
   /// arrivals share a mean by strength, so none makes it jump as it comes or
   /// goes.
@@ -318,7 +339,15 @@ final class ConstellationActivityOutline {
 
   /// The strongest of the arrivals at [angle] (radians, from the centre of
   /// the [shape]).
-  double strengthAt(double angle) => _arrivals
-      .map((arrival) => arrival._outlineStrengthAt(angle))
-      .reduce(math.max);
+  double strengthAt(double angle) =>
+      _strongestAt(angle)._outlineStrengthAt(angle);
+
+  /// How far [angle] is from the contact of the strongest arrival there: 0 at
+  /// the contact, 1 where its outline ends.
+  double farnessAt(double angle) =>
+      _strongestAt(angle)._outlineFarnessAt(angle);
+
+  ConstellationActivityImpulse _strongestAt(double angle) => _arrivals.reduce(
+    (a, b) => b._outlineStrengthAt(angle) > a._outlineStrengthAt(angle) ? b : a,
+  );
 }

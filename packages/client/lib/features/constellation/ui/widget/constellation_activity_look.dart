@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/material.dart';
 
@@ -23,6 +24,9 @@ sealed class ConstellationActivityLook {
         Brightness.light => _LightActivityLook(theme),
         Brightness.dark => _DarkActivityLook(theme),
       };
+
+  /// How everything but the rim is blended with what is below.
+  BlendMode get lightBlendMode;
 
   final Color rimColor;
   final Color glowColor;
@@ -52,13 +56,23 @@ sealed class ConstellationActivityLook {
   /// Fraction of [outlineStrength].
   double? get outlineShoulderStrength => null;
 
+  /// Fraction of [outlineStrength] for a selected object.
+  double get outlineSelectedStrength => 0.6;
+
+  /// Across the outline, [farness] of the way from its contact (0) to where it
+  /// ends (1): at `shoulder` its strength is the fraction `shoulderStrength`
+  /// of the centre's, at `clear` it is zero.
+  ({double shoulder, double shoulderStrength, double clear}) outlineSection(
+    double farness,
+  );
+
   /// Radians.
   double get outlineMinSpread => kConstellationActivityOutlineMinSpread;
   double get outlineMaxSpread => kConstellationActivityOutlineMaxSpread;
 
   double get flashStrength;
-  double? get flashHalfWidth => null;
-  double? get flashClear => null;
+  double get flashHalfWidth => 0.6;
+  double get flashClear => 1.5;
 
   /// `g`, centred 6 px behind the point. A negative [behindPoint] is ahead.
   double wakeThickness({required double behindPoint}) {
@@ -90,6 +104,9 @@ final class _LightActivityLook extends ConstellationActivityLook {
       super._();
 
   @override
+  BlendMode get lightBlendMode => BlendMode.srcOver;
+
+  @override
   final Color pointColor;
   @override
   final Color fibreColor;
@@ -111,11 +128,20 @@ final class _LightActivityLook extends ConstellationActivityLook {
   double get outlineFarClear => 1.6;
 
   @override
+  ({double shoulder, double shoulderStrength, double clear}) outlineSection(
+    double farness,
+  ) => (
+    shoulder: lerpDouble(
+      outlineContactHalfWidth,
+      outlineFarHalfWidth,
+      farness,
+    )!,
+    shoulderStrength: 1,
+    clear: lerpDouble(outlineContactClear, outlineFarClear, farness)!,
+  );
+
+  @override
   double get flashStrength => 0.3;
-  @override
-  double get flashHalfWidth => 0.6;
-  @override
-  double get flashClear => 1.5;
 
   @override
   double fibreStrength({required double d, required double g}) =>
@@ -133,6 +159,9 @@ final class _LightActivityLook extends ConstellationActivityLook {
 
 final class _DarkActivityLook extends ConstellationActivityLook {
   _DarkActivityLook(super.theme) : super._();
+
+  @override
+  BlendMode get lightBlendMode => BlendMode.plus;
 
   /// The dark ink is the dark activity glow.
   @override
@@ -153,6 +182,15 @@ final class _DarkActivityLook extends ConstellationActivityLook {
   double get outlineShoulder => 1.2;
   @override
   double get outlineShoulderStrength => 0.28;
+
+  @override
+  ({double shoulder, double shoulderStrength, double clear}) outlineSection(
+    double farness,
+  ) => (
+    shoulder: outlineShoulder,
+    shoulderStrength: outlineShoulderStrength,
+    clear: outlineContactClear,
+  );
 
   @override
   double get flashStrength => 0.5;

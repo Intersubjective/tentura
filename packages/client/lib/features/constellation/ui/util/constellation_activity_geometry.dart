@@ -47,6 +47,9 @@ abstract interface class ConstellationActivityShape {
   /// The outline point on the ray from [centre] at [angle].
   Offset outlineAt(double angle);
 
+  /// The unit normal of the outline at [outlineAt], pointing outward.
+  Offset outwardAt(double angle);
+
   /// Distance of [point] from the outline, negative inside the shape.
   double distanceTo(Offset point);
 
@@ -70,6 +73,9 @@ final class ConstellationActivityCircle implements ConstellationActivityShape {
       centre + Offset.fromDirection(angle, radius);
 
   @override
+  Offset outwardAt(double angle) => Offset.fromDirection(angle);
+
+  @override
   double distanceTo(Offset point) => (point - centre).distance - radius;
 
   @override
@@ -77,7 +83,7 @@ final class ConstellationActivityCircle implements ConstellationActivityShape {
       ConstellationActivityCircle(centre: centre + offset, radius: radius);
 }
 
-/// [cornerRadius] is at most half the shortest side of [rect].
+/// [cornerRadius] is above zero and at most half the shortest side of [rect].
 @immutable
 final class ConstellationActivityRoundedRect
     implements ConstellationActivityShape {
@@ -119,6 +125,19 @@ final class ConstellationActivityRoundedRect
   }
 
   @override
+  Offset outwardAt(double angle) {
+    final point = outlineAt(angle);
+    final inner = rect.deflate(cornerRadius);
+    final outward =
+        point -
+        Offset(
+          point.dx.clamp(inner.left, inner.right),
+          point.dy.clamp(inner.top, inner.bottom),
+        );
+    return outward / outward.distance;
+  }
+
+  @override
   double distanceTo(Offset point) =>
       _distanceToRect(point, rect.deflate(cornerRadius)) - cornerRadius;
 
@@ -137,8 +156,13 @@ final class ConstellationActivityRoute {
     required this.samples,
     required this.cumulativeLengths,
     required this.strengths,
+    required this.departureBody,
     required this.outline,
     required this.litAngle,
+    required this.isOnEdge,
+    required this.isTargetSelected,
+    required this._otherBodies,
+    required this._plates,
   });
 
   final List<Offset> samples;
@@ -150,11 +174,22 @@ final class ConstellationActivityRoute {
   /// out near other bodies and name plates.
   final List<double> strengths;
 
+  /// What the path leaves: the source, or its online halo.
+  final ConstellationActivityCircle departureBody;
+
   /// What lights up on arrival: the target, or its selection ring.
   final ConstellationActivityShape outline;
 
   /// Angle of the lit centre of the [outline].
   final double litAngle;
+
+  /// Whether the path follows an edge that is drawn.
+  final bool isOnEdge;
+
+  final bool isTargetSelected;
+
+  final List<ConstellationActivityCircle> _otherBodies;
+  final List<Rect> _plates;
 
   Offset get departure => samples.first;
 
@@ -163,18 +198,24 @@ final class ConstellationActivityRoute {
   double get length => cumulativeLengths.last;
 
   /// The point [distance] along the path from [departure].
-  Offset pointAt(double distance) {
-    for (var i = 1; i < samples.length; i++) {
-      final end = cumulativeLengths[i];
-      if (distance > end) continue;
-      final begin = cumulativeLengths[i - 1];
-      return Offset.lerp(
-        samples[i - 1],
-        samples[i],
-        (distance - begin) / (end - begin),
-      )!;
+  Offset pointAt(double distance) => placeAt(distance).point;
+
+  /// The point [distance] along the path from [departure], the unit normal of
+  /// the path there and how strongly the path shows.
+  ({Offset point, Offset normal, double strength}) placeAt(double distance) {
+    var i = 1;
+    while (i < samples.length - 1 && distance > cumulativeLengths[i]) {
+      i++;
     }
-    return arrival;
+    final begin = cumulativeLengths[i - 1];
+    final way = samples[i] - samples[i - 1];
+    final part = (distance - begin) / (cumulativeLengths[i] - begin);
+    final point = part < 1 ? samples[i - 1] + way * part : samples[i];
+    return (
+      point: point,
+      normal: Offset(-way.dy, way.dx) / way.distance,
+      strength: _strengthAt(point, _otherBodies, _plates),
+    );
   }
 
   /// The same route moved by [offset]; it is not chosen again.
@@ -183,8 +224,13 @@ final class ConstellationActivityRoute {
         samples: [for (final sample in samples) sample + offset],
         cumulativeLengths: cumulativeLengths,
         strengths: strengths,
+        departureBody: departureBody.translate(offset),
         outline: outline.translate(offset),
         litAngle: litAngle,
+        isOnEdge: isOnEdge,
+        isTargetSelected: isTargetSelected,
+        otherBodies: [for (final body in _otherBodies) body.translate(offset)],
+        plates: [for (final plate in _plates) plate.shift(offset)],
       );
 }
 
@@ -246,12 +292,17 @@ ConstellationActivityRoute? constellationActivityRoute({
     strengths: [
       for (final sample in samples) _strengthAt(sample, otherBodies, plates),
     ],
+    departureBody: departureBody,
     outline: outline,
     litAngle: _litAngle(
       outline,
       arrivalAngle: (samples.last - outline.centre).direction,
       plates: plates,
     ),
+    isOnEdge: edgeDrawn,
+    isTargetSelected: selectionRingRadius != null,
+    otherBodies: otherBodies,
+    plates: plates,
   );
 }
 
