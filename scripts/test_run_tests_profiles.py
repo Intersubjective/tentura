@@ -272,7 +272,8 @@ class FastProfileTest(unittest.TestCase):
         model_suites = ["test/statement_search/n02_native_encoder_test.dart",
                         "test/statement_search/n03_ffi_queue_test.dart",
                         "test/statement_search/v06_reference_scorecard_test.dart",
-                        "test/statement_search/i01_runtime_image_test.dart"]
+                        "test/statement_search/i01_runtime_image_test.dart",
+                        "test/statement_search/i03_runtime_ci_test.dart"]
         canary = "test/statement_search/a01_toolchain_canary_test.dart"
         for suite in model_suites:
             self.write_test("server", suite, "@Tags(['toolchain', 'repo-files'])\n")

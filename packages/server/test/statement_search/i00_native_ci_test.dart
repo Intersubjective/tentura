@@ -2,16 +2,16 @@
 @Timeout(Duration(minutes: 20))
 library;
 
-// Same workflow and selector parsers as the CI architecture suites.
+// Same workflow parser as the CI architecture suites.
 // ignore_for_file: depend_on_referenced_packages
 
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:boolean_selector/boolean_selector.dart';
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 
+import 'ci_workflow_fixture.dart';
 import 'statement_contract_fixture.dart';
 
 const _crate = 'native/statement_encoder';
@@ -19,7 +19,6 @@ const _cargo = 'cargo test --locked --manifest-path $_crate/Cargo.toml';
 const _fixtures = 'scripts/statement_search/native_encoder.sh';
 const _linkage = 'scripts/statement_search/native_linkage.sh';
 const _mount = 'TENTURA_ENCODER_DIR';
-const _owner = 'intersubjective/tentura';
 Directory _scratch() {
   final dir = Directory.systemTemp.createTempSync('native-ci-');
   addTearDown(() => dir.deleteSync(recursive: true));
@@ -47,185 +46,23 @@ String _output(ProcessResult result, {int exit = 0}) {
   return output;
 }
 
-final _workflows = {
-  for (final file in Directory(
-    '${repo.path}/.github/workflows',
-  ).listSync().whereType<File>())
-    if (RegExp(r'\.ya?ml$').hasMatch(file.path))
-      file.uri.pathSegments.last: loadYaml(file.readAsStringSync()) as YamlMap,
-};
-
-class _Job {
-  _Job(this.workflow, this.id);
-  final String workflow;
-  final String id;
-  YamlMap get flow => _workflows[workflow]!;
-  YamlMap get job => (flow['jobs'] as YamlMap)[id] as YamlMap;
-  Iterable<YamlMap> get steps =>
-      (job['steps'] as YamlList? ?? []).cast<YamlMap>();
-  Iterable<String> get needs => switch (job['needs']) {
-    final String name => [name],
-    final YamlList list => list.cast<String>(),
-    _ => const [],
-  };
-  String get commands => steps.map((step) => step['run'] ?? '').join('\n');
+extension on CiJob {
   bool get assets =>
       commands.contains(_fixtures) ||
       commands.contains(_linkage) ||
       '$job ${flow['env']}'.contains(_mount);
-  bool get planning =>
-      id == 'changes' ||
-      (job['outputs'] as YamlMap?)?.containsKey('native') == true;
   // The release job and the planner that keys its artifacts name the crate
   // too, but they validate nothing. The runtime image suite covers them.
   bool get native =>
       assets ||
       (id != 'build-server' && !planning && commands.contains(_crate));
-  bool on(String event) => switch (flow['on']) {
-    final YamlMap events => events.containsKey(event),
-    final YamlList events => events.contains(event),
-    final String name => name == event,
-    _ => false,
-  };
-
-  @override
-  String toString() => '$workflow: $id';
 }
 
-final _jobs = [
-  for (final file in _workflows.keys)
-    for (final id in (_workflows[file]!['jobs'] as YamlMap).keys.cast<String>())
-      _Job(file, id),
-];
-final _pipelineCargo = _jobs.where(
+final _pipelineCargo = ciJobs.where(
   (j) =>
       j.workflow == 'pipeline.yml' && j.native && j.commands.contains(_crate),
 );
-final _trusted = _jobs.where((j) => j.assets);
-
-// Evaluate simple Actions gates for actual event combinations, rather than
-// accepting a repository check that can be bypassed via an OR. Unknown terms
-// must not silently count as a safe condition.
-bool _starts(
-  _Job job,
-  String event, {
-  bool selected = true,
-  bool enabled = true,
-  String repository = _owner,
-  String branch = 'main',
-  bool fork = false,
-  bool cancelled = false,
-  Map<String, String> context = const {},
-}) {
-  if (!job.on(event)) return false;
-  if (job.flow['on'] case final YamlMap events) {
-    if (events[event] case final YamlMap trigger) {
-      final branches = trigger['branches'] as YamlList?;
-      if (branches != null && !branches.contains(branch)) return false;
-    }
-  }
-  final values = {
-    'github.repository': repository,
-    'github.event_name': event,
-    'github.ref': 'refs/heads/$branch',
-    'github.ref_name': branch,
-    'github.event.pull_request.head.repo.fork': '$fork',
-    'github.event.pull_request.head.repo.full_name': fork
-        ? 'fork/tentura'
-        : repository,
-    'needs.changes.outputs.native': '$selected',
-    'needs.changes.result': 'success',
-    'needs.test-shards.result': 'success',
-    'needs.build-web.result': 'success',
-    'needs.build-server.result': 'success',
-    for (final output in ['web', 'server_image', 'deploy'])
-      'needs.changes.outputs.$output': 'false',
-    'github.event.inputs.collect_coverage': 'false',
-    'github.event.inputs.run_realtime_multiclient': 'false',
-    ...context,
-  };
-  final gate = (job.job['if'] ?? 'true')
-      .toString()
-      .replaceAll(r'${{', '')
-      .replaceAll('}}', '')
-      .trim()
-      .replaceAll('always()', 'true')
-      .replaceAll('cancelled()', '$cancelled')
-      .replaceAllMapped(
-        RegExp(r"contains\(\s*fromJSON\('([^']+)'\)\s*,\s*([\w.-]+)\s*\)"),
-        (match) {
-          final allowed = jsonDecode(match[1]!) as List<Object?>;
-          final result =
-              values[match[2]] ?? fail('Unknown result in $job: ${match[2]}');
-          return '${allowed.contains(result)}';
-        },
-      )
-      .replaceAllMapped(
-        RegExp(r"([\w.-]+\.[\w.-]+)(?:\s*(==|!=)\s*'?(\w[\w./-]*)'?)?"),
-        (match) {
-          final key = match[1]!;
-          final value =
-              values[key] ??
-              (RegExp(r'^(vars|inputs|github\.event\.inputs)\.').hasMatch(key)
-                  ? '$enabled'
-                  : fail('Unhandled gate input $key in $job'));
-          final equals =
-              value.toLowerCase() == (match[3] ?? 'true').toLowerCase();
-          return '${match[2] == '!=' ? !equals : equals}';
-        },
-      );
-  final expression = BooleanSelector.parse(gate)
-    ..validate((name) => name == 'true' || name == 'false');
-  return expression.evaluate((name) => name == 'true');
-}
-
-void _readOnly(_Job job, {bool checkout = false}) {
-  final permissions = job.job['permissions'] ?? job.flow['permissions'];
-  if (permissions == 'read-all') return;
-  expect(
-    permissions,
-    isA<YamlMap>(),
-    reason: '$job must declare read-only permissions',
-  );
-  if (checkout) {
-    expect((permissions as YamlMap)['contents'], 'read', reason: '$job');
-  }
-  expect(
-    (permissions as YamlMap).values,
-    everyElement(isIn(['read', 'none'])),
-    reason: '$job',
-  );
-}
-
-void _noPublish(_Job job, {bool planning = false}) {
-  _readOnly(job);
-  final environment = job.job['environment'];
-  expect(
-    environment is YamlMap ? environment['name'] : environment,
-    isNot(isIn(['dev', 'prod', 'production'])),
-    reason: '$job',
-  );
-  for (final step in [job.job, ...job.steps]) {
-    final action = '${step['uses']} ${step['run']}';
-    expect(
-      action,
-      isNot(
-        matches(
-          RegExp(
-            r'docker\s+push|imagetools\s+create|--push\b|deploy[-./]|build-push-action|gh\s+release',
-            caseSensitive: false,
-          ),
-        ),
-      ),
-      reason: '$job',
-    );
-    if (action.contains('docker login') || action.contains('login-action')) {
-      // The existing planner may look up a cached image only for deploys.
-      expect(planning, isTrue, reason: '$job must not log in');
-      expect(step['if'], startsWith("steps.diff.outputs.deploy == 'true' &&"));
-    }
-  }
-}
+final _trusted = ciJobs.where((j) => j.assets);
 
 void _lockedCargo() {
   final output = _output(_run(_cargo.split(' ')));
@@ -261,7 +98,7 @@ void _lockedCargo() {
   );
   expect(lock.readAsBytesSync(), original);
 
-  final changes = _Job('pipeline.yml', 'changes');
+  final changes = CiJob('pipeline.yml', 'changes');
   expect(
     changes.job['outputs'],
     contains('native'),
@@ -281,7 +118,7 @@ void _lockedCargo() {
     for (final fork in [false, if (event == 'pull_request') true]) {
       for (final selected in [true, false]) {
         expect(
-          _starts(job, event, selected: selected, fork: fork),
+          jobStarts(job, event, selected: selected, fork: fork),
           selected,
           reason: '$event fork=$fork native=$selected',
         );
@@ -291,7 +128,7 @@ void _lockedCargo() {
 }
 
 void _verdict() {
-  final check = _Job('pipeline.yml', 'pr-checks');
+  final check = CiJob('pipeline.yml', 'pr-checks');
   expect(check.job['name'], 'PR checks');
   expect(
     check.job['if'],
@@ -329,8 +166,8 @@ void _verdict() {
   expect(check.needs, contains(_pipelineCargo.single.id));
 }
 
-void _safeCheckout(_Job job) {
-  _readOnly(job, checkout: true);
+void _safeCheckout(CiJob job) {
+  expectReadOnly(job, checkout: true);
   final checkout = job.steps.where(
     (s) => '${s['uses']}'.startsWith('actions/checkout@'),
   );
@@ -346,7 +183,7 @@ void _forkChecks() {
     isNotEmpty,
     reason: 'No unprivileged native check for fork PRs',
   );
-  for (final job in _jobs.where((j) => j.native)) {
+  for (final job in ciJobs.where((j) => j.native)) {
     final material = '${job.flow['env']} ${job.job}';
     expect(
       material,
@@ -361,7 +198,7 @@ void _forkChecks() {
     );
     if (job.assets) continue;
     _safeCheckout(job);
-    if (job.on('pull_request') && _starts(job, 'pull_request', fork: true)) {
+    if (job.on('pull_request') && jobStarts(job, 'pull_request', fork: true)) {
       for (final trusted in _trusted) {
         expect(
           job.job['runs-on'],
@@ -397,19 +234,19 @@ void _trustBoundary() {
     };
     for (final event in triggers) {
       expect(
-        _starts(job, event, repository: 'fork/tentura'),
+        jobStarts(job, event, repository: 'fork/tentura'),
         isFalse,
         reason: '$job on outside $event',
       );
       expect(
-        _starts(job, event, enabled: false),
+        jobStarts(job, event, enabled: false),
         isFalse,
         reason: '$job must skip when disabled',
       );
       if (event.startsWith('pull_request')) {
         for (final fork in [true, false]) {
           expect(
-            _starts(job, event, fork: fork),
+            jobStarts(job, event, fork: fork),
             isFalse,
             reason: '$job on $event fork=$fork',
           );
@@ -417,7 +254,7 @@ void _trustBoundary() {
       }
     }
     expect(
-      ['push', 'workflow_dispatch'].any((event) => _starts(job, event)),
+      ['push', 'workflow_dispatch'].any((event) => jobStarts(job, event)),
       isTrue,
       reason: 'The trusted job must be reachable when enabled',
     );
@@ -445,8 +282,8 @@ void _nativeOnly() {
   for (final id in ['build-server', 'deploy-dev']) {
     for (final fork in [true, false]) {
       expect(
-        _starts(
-          _Job('pipeline.yml', id),
+        jobStarts(
+          CiJob('pipeline.yml', id),
           'pull_request',
           fork: fork,
           context: {
@@ -459,34 +296,13 @@ void _nativeOnly() {
       );
     }
   }
-  final validation = _closure(_jobs.where((job) => job.native));
+  final validation = withPrerequisites(ciJobs.where((job) => job.native));
   expect(validation, isNotEmpty);
   for (final job in validation) {
-    _noPublish(
+    expectNoPublish(
       job,
       planning: job.planning,
     );
-  }
-}
-
-// Follow the needs edges, not file membership. A locally reusable workflow
-// is another set of jobs to review, not itself a publishing operation.
-Iterable<_Job> _closure(Iterable<_Job> roots) sync* {
-  final pending = roots.toList();
-  final visited = <String>{};
-  while (pending.isNotEmpty) {
-    final job = pending.removeLast();
-    if (!visited.add('$job')) continue;
-    yield job;
-    for (final id in job.needs) {
-      pending.add(_Job(job.workflow, id));
-    }
-    final call = job.job['uses'];
-    if (call is String && call.startsWith('./.github/workflows/')) {
-      final file = call.split('/').last;
-      expect(_workflows, contains(file));
-      pending.addAll(_jobs.where((j) => j.workflow == file));
-    }
   }
 }
 
@@ -499,9 +315,9 @@ void _releaseDecisions() {
         ('build-web', 'web'),
         ('build-server', 'server_image'),
       ]) {
-        final job = _Job('pipeline.yml', id);
+        final job = CiJob('pipeline.yml', id);
         expect(
-          _starts(
+          jobStarts(
             job,
             event,
             enabled: false,
@@ -513,7 +329,7 @@ void _releaseDecisions() {
           reason: '$job $event $output=$enabled',
         );
       }
-      final deploy = _Job('pipeline.yml', 'deploy-dev');
+      final deploy = CiJob('pipeline.yml', 'deploy-dev');
       for (final dependency in deploy.needs) {
         for (final result in ['success', 'failure', 'cancelled', 'skipped']) {
           final allowed =
@@ -521,7 +337,7 @@ void _releaseDecisions() {
               (result == 'skipped' &&
                   ['build-web', 'build-server'].contains(dependency));
           expect(
-            _starts(
+            jobStarts(
               deploy,
               event,
               enabled: false,
@@ -536,7 +352,7 @@ void _releaseDecisions() {
         }
       }
       expect(
-        _starts(
+        jobStarts(
           deploy,
           event,
           enabled: false,
@@ -551,30 +367,32 @@ void _releaseDecisions() {
 
 void _manual() {
   _releaseDecisions();
-  bool dispatched(_Job job) {
-    if (!_starts(job, 'workflow_dispatch', branch: 'integration')) return false;
+  bool dispatched(CiJob job) {
+    if (!jobStarts(job, 'workflow_dispatch', branch: 'integration')) {
+      return false;
+    }
     // Actions implicitly skips dependants of a skipped job unless their
     // guard explicitly requests evaluation regardless of upstream status.
     return '${job.job['if']}'.contains('always()') ||
-        job.needs.every((id) => dispatched(_Job(job.workflow, id)));
+        job.needs.every((id) => dispatched(CiJob(job.workflow, id)));
   }
 
   // The ordinary all-jobs dispatch may include Cargo too. Find a run whose
   // active roots are confined to native validation and its prerequisites.
   // In particular a read-only planner need not invoke either native CLI.
-  final workflows = _jobs
+  final workflows = ciJobs
       .where((j) => j.native && dispatched(j))
       .map((j) => j.workflow)
       .toSet();
-  final validation = <_Job>[];
+  final validation = <CiJob>[];
   for (final workflow in workflows) {
-    final active = _jobs
+    final active = ciJobs
         .where((j) => j.workflow == workflow && dispatched(j))
         .toList();
-    final path = _closure(active.where((j) => j.native)).toList();
+    final path = withPrerequisites(active.where((j) => j.native)).toList();
     final included = path.map((j) => j.id).toSet();
     if (active.every((j) => included.contains(j.id) || j.planning)) {
-      validation.addAll(_closure(active));
+      validation.addAll(withPrerequisites(active));
     }
   }
   expect(
@@ -583,7 +401,7 @@ void _manual() {
     reason: 'No isolated manual native validation on an integration ref',
   );
   for (final job in validation) {
-    _noPublish(job, planning: job.planning);
+    expectNoPublish(job, planning: job.planning);
     for (final step in job.steps.where(
       (s) => '${s['uses']}'.startsWith('actions/checkout@'),
     )) {

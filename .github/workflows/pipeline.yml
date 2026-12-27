@@ -641,7 +641,8 @@ jobs:
           token: ${{ github.token }}
 
       # Same images and wiring as the pg shards in test-shards.
-      - name: Start Postgres and MeritRank
+      - &start-postgres
+        name: Start Postgres and MeritRank
         run: |
           set -euo pipefail
           docker network create tentura-ci
@@ -671,7 +672,8 @@ jobs:
           docker logs tentura-pg >&2 || true
           exit 1
 
-      - name: Cache pub dependencies
+      - &cache-pub
+        name: Cache pub dependencies
         uses: actions/cache@v5
         with:
           path: .pub-cache
@@ -679,7 +681,8 @@ jobs:
           restore-keys: pub-
 
       # Reads the server codegen cache test-shards saves; never writes it.
-      - name: Restore codegen cache
+      - &restore-server-codegen
+        name: Restore codegen cache
         uses: actions/cache/restore@v5
         with:
           path: |
@@ -688,10 +691,12 @@ jobs:
           key: codegen-v2-server-${{ hashFiles('pubspec.lock') }}-${{ hashFiles('packages/server/pubspec.yaml', 'packages/server/build.yaml', 'packages/server/lib/**', 'packages/server/test/**') }}
           restore-keys: codegen-v2-server-${{ hashFiles('pubspec.lock') }}-
 
-      - name: Pull the builder image
+      - &pull-builder
+        name: Pull the builder image
         run: docker pull -q "${{ env.BUILDER_IMAGE }}:latest"
 
-      - name: Generate server code in builder container
+      - &generate-server-code
+        name: Generate server code in builder container
         run: |
           set -euo pipefail
           docker run --rm \
@@ -718,9 +723,35 @@ jobs:
               ! dart tool/check_mcp_coverage.dart --manifest=tool/mcp_coverage/negative_manifest.json || exit 1
             '
 
+  # The compiled server with search by meaning off, and with a small C library
+  # as its encoder, which can crash. The mounted model is only checked by
+  # native-validation.yml.
+  native-runtime:
+    needs: changes
+    if: needs.changes.outputs.native == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - *start-postgres
+      - *cache-pub
+      - *restore-server-codegen
+      - *pull-builder
+      - *generate-server-code
+      - name: Check the compiled server without a model
+        run: |
+          docker run --rm --network host \
+            -v "${{ github.workspace }}":/app -w /app \
+            -v "${{ github.workspace }}/.pub-cache":/root/.pub-cache \
+            ${{ env.BUILDER_IMAGE }}:latest \
+            bash scripts/statement_search/runtime_ci.sh --model-free
+
   pr-checks:
     name: PR checks
-    needs: [changes, test-shards, mcp-parity, native-cargo]
+    needs: [changes, test-shards, mcp-parity, native-cargo, native-runtime]
     if: always() && github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
@@ -732,14 +763,16 @@ jobs:
           SHARDS: ${{ needs.test-shards.result }}
           PARITY: ${{ needs.mcp-parity.result }}
           NATIVE: ${{ needs.native-cargo.result }}
+          RUNTIME: ${{ needs.native-runtime.result }}
           SELECTED: ${{ needs.changes.outputs.native }}
         run: |
-          echo "changes: $CHANGES, test shards: $SHARDS, MCP parity: $PARITY, native: $NATIVE"
-          if [[ "$CHANGES" == success && "$SHARDS" == success && "$PARITY" == success &&
-                ( "$NATIVE" == success || ( "$SELECTED" == false && "$NATIVE" == skipped ) ) ]]; then
+          echo "changes: $CHANGES, test shards: $SHARDS, MCP parity: $PARITY, native: $NATIVE, native runtime: $RUNTIME"
+          selected_native() { [[ "$1" == success || ( "$SELECTED" == false && "$1" == skipped ) ]]; }
+          if [[ "$CHANGES" == success && "$SHARDS" == success && "$PARITY" == success ]] &&
+             selected_native "$NATIVE" && selected_native "$RUNTIME"; then
             exit 0
           fi
-          echo "::error::PR checks failed (changes: $CHANGES, test shards: $SHARDS, MCP parity: $PARITY, native: $NATIVE)"
+          echo "::error::PR checks failed (changes: $CHANGES, test shards: $SHARDS, MCP parity: $PARITY, native: $NATIVE, native runtime: $RUNTIME)"
           exit 1
 
   coverage:

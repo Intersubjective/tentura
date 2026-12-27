@@ -1,4 +1,6 @@
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+import re
 import subprocess
 import sys
 import unittest
@@ -77,6 +79,37 @@ class NativeSelectionTest(unittest.TestCase):
         ):
             with self.subTest(path=path):
                 self.assert_plan([path], self.CHECKS_ONLY)
+
+    def test_the_runtime_gate_and_every_script_it_runs_select_native_checks(self):
+        directory = Path(__file__).with_name("statement_search")
+        released = subprocess.run(
+            [sys.executable, str(Path(__file__).with_name("ci_changes.py")),
+             "--native-library-inputs"],
+            text=True, capture_output=True, check=True, timeout=15,
+        ).stdout.splitlines()
+        # Every script reached from the gate by name, however the path is spelled.
+        names = {file.name for file in directory.iterdir() if file.is_file()}
+        reached, pending = set(), ["runtime_ci.sh"]
+        while pending:
+            name = pending.pop()
+            if name in reached:
+                continue
+            reached.add(name)
+            if not (directory / name).is_file():
+                continue  # Its plan is checked all the same.
+            source = (directory / name).read_text(encoding="utf-8")
+            pending += [other for other in names
+                        if re.search(rf"(?<![\w.-]){re.escape(other)}(?![\w.-])", source)]
+        paths = [f"scripts/statement_search/{name}" for name in sorted(reached)]
+        # The script that builds the shipped library also releases it.
+        plans = [self.RELEASE if path in released else self.CHECKS_ONLY for path in paths]
+        # Each plan takes seconds, so ask for them side by side.
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            checks = [pool.submit(self.assert_plan, [path], plan)
+                      for path, plan in zip(paths, plans)]
+        for path, check in zip(paths, checks):
+            with self.subTest(path=path):
+                check.result()
 
     def test_unrelated_changes_leave_native_off(self):
         both = {**NOTHING, "server": "repo-files", "client": "repo-files"}

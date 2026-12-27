@@ -684,6 +684,30 @@ FOR EACH ROW EXECUTE FUNCTION pristine.pause_after_claim()
     '{ people { id } requests { id title } posts { id rootExcerpt } } }',
   ))['fieldSearch'];
 
+  /// The Requests that [owner] finds, and what the answer says about search by
+  /// meaning.
+  Future<Map<String, Object?>> findRequests(
+    EncoderServer server,
+    String worker,
+    String word,
+  ) async {
+    final answer =
+        (await query(
+              server,
+              worker,
+              '{ fieldSearch(query: "$word", context: "") '
+              '{ availability requests { id } } }',
+            ))['fieldSearch']!
+            as Map<String, Object?>;
+    return {
+      'ids': [
+        for (final hit in answer['requests']! as List<Object?>)
+          (hit! as Map<String, Object?>)['id'],
+      ],
+      'availability': answer['availability'],
+    };
+  }
+
   /// Statements that C finds by keyword.
   Future<List<String>> searchStatements(String word) =>
       people.db.withConnectionScope(

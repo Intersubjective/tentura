@@ -88,6 +88,10 @@ NATIVE_INPUTS = (
     "packages/server/lib/data/service/native_query_encoder.dart",
     "scripts/statement_search/native_",
     "scripts/statement_search/runtime_image.sh",
+    "scripts/statement_search/runtime_ci.sh",
+    "scripts/statement_search/server_smoke.sh",
+    "scripts/statement_search/isolate.sh",
+    "scripts/statement_search/crash_recovery.sh",
     "scripts/statement_search/model_manifest.",
     "docs/plans/statement-search/model/",
 )

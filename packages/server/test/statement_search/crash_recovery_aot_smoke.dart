@@ -1,11 +1,12 @@
 /// The compiled server and its operator command after native crashes.
 ///
-/// `scripts/statement_search/crash_recovery.sh` compiles both and runs this
-/// file. The name keeps it out of every ordinary test selection.
+/// `scripts/statement_search/runtime_ci.sh` compiles both and runs this
+/// file, `crash_recovery.sh` there runs it alone. The name keeps it out of every ordinary test selection.
 @Tags(['pg', 'multi-connection', 'toolchain'])
 @Timeout(Duration(minutes: 5))
 library;
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:test/test.dart';
@@ -96,5 +97,49 @@ void main() {
     await f.stop(recovered);
     expect(f.opens, 3);
     servers.forEach(expectPrivate);
+  });
+
+  test('AOT server answers by keyword after a search ended it, and after the '
+      'second time as if search by meaning were off', () async {
+    const word = 'lighthouse';
+    final request = await f.request('', title: 'Paint the $word');
+    Matcher finds(String availability) => equals({
+      'ids': [request.id],
+      'availability': availability,
+    });
+
+    /// A person's search reaches the crashing call. It gets no answer.
+    Future<void> crashBySearch(EncoderServer server) async {
+      unawaited(
+        f
+            .findRequests(server, 'Worker #0', aborts)
+            .then<void>((_) {}, onError: (Object _) {}),
+      );
+      await f.expectCrash(server);
+    }
+
+    await crashBySearch(await f.startReady(coreFiles: true));
+
+    final restarted = await f.startReady(coreFiles: true);
+    expect(
+      await f.findRequests(restarted, 'Worker #0', word),
+      finds('ready'),
+    );
+    await crashBySearch(restarted);
+    expect(f.opens, 2);
+
+    final safe = await f.start(coreFiles: true);
+    await safe.awaitState('degraded');
+    final disabled = await f.start(enabled: false);
+    for (final worker in webWorkers) {
+      expect(await f.findRequests(safe, worker, word), finds('degraded'));
+      expect(await f.findRequests(disabled, worker, word), finds('disabled'));
+      expect(
+        await f.searchField(safe, worker, word),
+        await f.searchField(disabled, worker, word),
+      );
+    }
+    expect(f.opens, 2);
+    expect(safe.mappedFiles, isNot(contains('crashing_encoder')));
   });
 }

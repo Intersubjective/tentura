@@ -38,7 +38,8 @@ scripts/run_with_test_cleanup.sh -- bwrap --unshare-net --ro-bind / / \
   -- bash scripts/statement_search/model_manifest.sh
 ```
 
-Append `--verify` to stop after verification. `--bundle DIR` overrides the
+Append `--verify` to stop after verification, or `--verify-bundle` to do so
+without the Python runtime. `--bundle DIR` overrides the
 environment and `--manifest FILE` selects a different manifest. Exit codes:
 0 passed, 1 mismatch or bad data, 3 unavailable prerequisite (not a pass).
 
