@@ -193,6 +193,7 @@ Future<PostSummary> _loadFooterPost({
   required int replies,
   required int unread,
   required int previews,
+  int notOpened = 0,
   bool muted = false,
   bool isAuthor = false,
 }) async {
@@ -204,7 +205,7 @@ Future<PostSummary> _loadFooterPost({
         'myPosts': [
           _wireRow(
               participantCount: otherPeople,
-              notOpenedCount: 0,
+              notOpenedCount: notOpened,
               myDeclinedForwardCount: 0,
               isAuthor: isAuthor,
             )
@@ -407,35 +408,46 @@ void main() {
   });
 
   group('Post feed card localized footer', () {
-    testWidgets(
-      'keeps the Russian people and replies on one line, without tiny faces',
-      (tester) async {
-        final post = await tester.runAsync(
-          () => _loadFooterPost(
-            otherPeople: 5,
-            replies: 3,
-            unread: 0,
-            previews: 4,
-            isAuthor: true,
-          ),
-        );
-        // The window too: the faces depend on it, not on the surface.
-        tester.view
-          ..physicalSize = kPhoneSurface
-          ..devicePixelRatio = 1;
-        addTearDown(tester.view.reset);
-        await _pumpRow(tester, post: post!, locale: const Locale('ru'));
-        expect(find.byType(TenturaAvatarStack), findsNothing);
-        final counts = find.text('6 человек · 3 ответа', findRichText: true);
-        expect(counts, findsOneWidget);
-        expect(tester.getSize(counts).height, lessThan(24));
-        expect(
-          tester.takeException(),
-          isNull,
-          reason: 'the footer must not overflow at 375×667',
-        );
-      },
-    );
+    for (final (notOpened, line) in [
+      (0, '6 человек · 3 ответа'),
+      (3, '6 человек · 3 ответа · 3 не открыли'),
+    ]) {
+      testWidgets(
+        'on a phone the faces stand before «$line» and add no height',
+        (tester) async {
+          await tester.runAsync(loadBundledBodyFont);
+          tester.view
+            ..physicalSize = kPhoneSurface
+            ..devicePixelRatio = 1;
+          addTearDown(tester.view.reset);
+          Future<double> cardHeight({required int previews}) async {
+            final post = await tester.runAsync(
+              () => _loadFooterPost(
+                otherPeople: 5,
+                replies: 3,
+                unread: 0,
+                notOpened: notOpened,
+                previews: previews,
+                isAuthor: true,
+              ),
+            );
+            await _pumpRow(tester, post: post!, locale: const Locale('ru'));
+            return tester.getSize(find.byType(TenturaTechCard)).height;
+          }
+
+          final without = await cardHeight(previews: 0);
+          expect(find.byType(TenturaAvatarStack), findsNothing);
+          final withFaces = await cardHeight(previews: 4);
+          final counts = find.text(line, findRichText: true);
+          expect(
+            tester.getRect(find.byType(TenturaAvatarStack)).right,
+            lessThanOrEqualTo(tester.getRect(counts).left),
+          );
+          expect(withFaces, without);
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
 
     testWidgets('omits empty follow-up segments without losing the totals', (
       tester,

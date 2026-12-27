@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart' show clampDouble;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 
 import '../tentura_text.dart';
@@ -16,7 +18,16 @@ class TenturaPageTitle extends StatelessWidget {
     this.subtitleTrailing,
     this.reservedSubtitle,
     super.key,
-  });
+  }) : _inSliver = false;
+
+  const TenturaPageTitle._sliver({
+    required this.title,
+    this.subtitle,
+    this.trailing,
+    this.subtitleTrailing,
+    this.reservedSubtitle,
+    super.key,
+  }) : _inSliver = true;
 
   static Widget sliver({
     required String title,
@@ -26,7 +37,7 @@ class TenturaPageTitle extends StatelessWidget {
     String? reservedSubtitle,
     Key? key,
   }) => SliverToBoxAdapter(
-    child: TenturaPageTitle(
+    child: TenturaPageTitle._sliver(
       key: key,
       title: title,
       subtitle: subtitle,
@@ -47,6 +58,9 @@ class TenturaPageTitle extends StatelessWidget {
 
   /// A control sharing the summary line when it fits, otherwise below it.
   final Widget? subtitleTrailing;
+
+  /// Directly in a viewport, which repaints it on every scroll.
+  final bool _inSliver;
 
   /// Reports when the initial heading leaves its vertical scroll viewport.
   /// The key measures the rendered height, including wrapping and text scale.
@@ -129,6 +143,9 @@ class TenturaPageTitle extends StatelessWidget {
         child: summary,
       );
     }
+    if (_inSliver && summary != null) {
+      summary = _FadeAtViewportTop(child: summary);
+    }
     final heading = Semantics(
       header: true,
       child: Text(title, style: TenturaText.pageTitle(context)),
@@ -176,5 +193,45 @@ class TenturaPageTitle extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+/// Fades its child out as the top edge of the scroll view cuts into it, so a
+/// page that comes to rest there shows no slivers of a text line.
+class _FadeAtViewportTop extends SingleChildRenderObjectWidget {
+  const _FadeAtViewportTop({required Widget super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderFadeAtViewportTop();
+}
+
+class _RenderFadeAtViewportTop extends RenderProxyBox {
+  /// Gone once half the height is cut off.
+  static const _goneAt = 0.5;
+
+  @override
+  bool get alwaysNeedsCompositing => child != null;
+
+  double get _opacity {
+    final viewport = RenderAbstractViewport.maybeOf(this);
+    if (viewport == null || size.isEmpty) return 1;
+    final cut = -localToGlobal(Offset.zero, ancestor: viewport).dy;
+    return clampDouble(1 - cut / (size.height * _goneAt), 0, 1);
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final opacity = _opacity;
+    if (opacity == 0) {
+      layer = null;
+    } else {
+      layer = context.pushOpacity(
+        offset,
+        Color.getAlphaFromOpacity(opacity),
+        super.paint,
+        oldLayer: layer as OpacityLayer?,
+      );
+    }
   }
 }

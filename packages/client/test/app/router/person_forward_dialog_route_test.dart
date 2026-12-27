@@ -178,17 +178,21 @@ void main() {
         );
         if (phone) {
           expect(surface, Offset.zero & size);
-          expect(find.text(l10n.buttonCancel), findsNothing);
         } else {
           expect(surface.width, 480);
           expect(surface.height, lessThanOrEqualTo(size.height * 0.8));
           expect(find.text(_profileText), findsOneWidget);
-          expect(find.text(l10n.buttonCancel), findsOneWidget);
         }
         final send = tester.getRect(
           find.widgetWithText(FilledButton, l10n.beaconForwardPersonSend),
         );
-        expect(send.width, phone ? greaterThan(300) : lessThan(200));
+        final cancel = tester.getRect(
+          find.widgetWithText(TextButton, l10n.buttonCancel),
+        );
+        expect(cancel.center.dy, send.center.dy);
+        expect(cancel.right, lessThanOrEqualTo(send.left));
+        // The phone's button takes the rest of the row, the dialog's does not.
+        expect(send.width, phone ? greaterThan(200) : lessThan(200));
 
         await tester.tap(find.byTooltip(l10n.buttonClose));
         await tester.pumpAndSettle();
