@@ -312,6 +312,18 @@ final class OidcInviteRequiredException extends ExceptionBase {
       );
 }
 
+/// The identity has no account, and its owner has not yet confirmed that one
+/// should be created.
+final class OidcConfirmationRequiredException extends ExceptionBase {
+  const OidcConfirmationRequiredException({String? description})
+    : super(
+        code: const AuthExceptionCodes(
+          AuthExceptionCode.oidcConfirmationRequired,
+        ),
+        description: description ?? 'Confirm before creating a new account',
+      );
+}
+
 /// Multiple distinct accounts matched the same authoritative contact(s).
 final class AmbiguousIdentityException extends ExceptionBase {
   const AmbiguousIdentityException({String? description})
