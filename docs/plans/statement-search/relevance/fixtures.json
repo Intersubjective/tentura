@@ -1,0 +1,328 @@
+{
+  "version": 1,
+  "source": "synthetic",
+  "people": [
+    {"id":"person-author","name":"Synthetic author"},
+    {"id":"person-bicycle","name":"Synthetic bicycle"},
+    {"id":"person-bread","name":"Synthetic bread"},
+    {"id":"person-c","name":"Synthetic c"},
+    {"id":"person-contract","name":"Synthetic contract"},
+    {"id":"person-cpp","name":"Synthetic cpp"},
+    {"id":"person-csharp","name":"Synthetic csharp"},
+    {"id":"person-database","name":"Synthetic database"},
+    {"id":"person-dotnet","name":"Synthetic dotnet"},
+    {"id":"person-net","name":"Synthetic net"},
+    {"id":"person-orchid","name":"Synthetic orchid"},
+    {"id":"person-origami-1","name":"Synthetic origami-1"},
+    {"id":"person-origami-2","name":"Synthetic origami-2"},
+    {"id":"person-origami-3","name":"Synthetic origami-3"},
+    {"id":"person-pastry","name":"Synthetic pastry"},
+    {"id":"person-piano","name":"Synthetic piano"},
+    {"id":"person-tax","name":"Synthetic tax"}
+  ],
+  "statements": [
+    {"id":"statement-postgres","revisionId":"statement-postgres-r1","authorId":"person-author","subjectId":"person-database","language":"EN","text":"Alex helped me set up PostgreSQL backups."},
+    {"id":"statement-bicycle","revisionId":"statement-bicycle-r1","authorId":"person-author","subjectId":"person-bicycle","language":"NL","text":"Bram kan elke fiets repareren."},
+    {"id":"statement-piano","revisionId":"statement-piano-r1","authorId":"person-author","subjectId":"person-piano","language":"EN","text":"Taught my daughter to play the piano with great patience."},
+    {"id":"statement-orchid","revisionId":"statement-orchid-r1","authorId":"person-author","subjectId":"person-orchid","language":"RU","text":"Помогла мне пересадить орхидеи и спасти фикус."},
+    {"id":"statement-contract","revisionId":"statement-contract-r1","authorId":"person-author","subjectId":"person-contract","language":"RU","text":"Перевёл для меня договор аренды квартиры."},
+    {"id":"statement-tax","revisionId":"statement-tax-r1","authorId":"person-author","subjectId":"person-tax","language":"NL","text":"Hielp mij met mijn belastingaangifte."},
+    {"id":"statement-cpp","revisionId":"statement-cpp-r1","authorId":"person-author","subjectId":"person-cpp","language":"EN","text":"Fixed a crash in our C++ game engine."},
+    {"id":"statement-c","revisionId":"statement-c-r1","authorId":"person-author","subjectId":"person-c","language":"EN","text":"Writes firmware in C for small sensors."},
+    {"id":"statement-csharp","revisionId":"statement-csharp-r1","authorId":"person-author","subjectId":"person-csharp","language":"EN","text":"Built our booking tool in C#."},
+    {"id":"statement-dotnet","revisionId":"statement-dotnet-r1","authorId":"person-author","subjectId":"person-dotnet","language":"EN","text":"Moved our old services to .NET without downtime."},
+    {"id":"statement-net","revisionId":"statement-net-r1","authorId":"person-author","subjectId":"person-net","language":"EN","text":"Mended the net on our volleyball court."},
+    {"id":"statement-origami-1","revisionId":"statement-origami-1-r1","authorId":"person-author","subjectId":"person-origami-1","language":"EN","text":"Showed the class how to fold origami cranes."},
+    {"id":"statement-origami-2","revisionId":"statement-origami-2-r1","authorId":"person-author","subjectId":"person-origami-2","language":"EN","text":"origami origami origami origami origami origami origami origami origami origami origami origami origami origami origami origami origami origami origami origami"},
+    {"id":"statement-origami-3","revisionId":"statement-origami-3-r1","authorId":"person-author","subjectId":"person-origami-3","language":"EN","text":"Folds origami animals for birthday parties."},
+    {"id":"statement-bread-1","revisionId":"statement-bread-1-r1","authorId":"person-author","subjectId":"person-bread","language":"EN","text":"Baked sourdough bread for our street party."},
+    {"id":"statement-bread-2","revisionId":"statement-bread-2-r1","authorId":"person-author","subjectId":"person-bread","language":"EN","text":"Baked sourdough bread for our street party."},
+    {"id":"statement-bread-3","revisionId":"statement-bread-3-r1","authorId":"person-author","subjectId":"person-bread","language":"EN","text":"Baked sourdough bread for our street party."},
+    {"id":"statement-pastry","revisionId":"statement-pastry-r1","authorId":"person-author","subjectId":"person-pastry","language":"EN","text":"Sells fresh bread and pastries at the market."}
+  ],
+  "requests": [
+    {"id":"request-fence","authorId":"person-author","language":"EN","title":"Garden fence","description":"The storm blew down three panels and we need help to put them back up."},
+    {"id":"request-moving","authorId":"person-author","language":"NL","title":"Hulp bij verhuizen","description":"Zaterdag dragen we dozen en een zware kast naar de derde verdieping."},
+    {"id":"request-reading","authorId":"person-author","language":"RU","title":"Почитать вслух","description":"Ищем человека, который раз в неделю почитает книги пожилой соседке."},
+    {"id":"request-cat","authorId":"person-author","language":"EN","title":"Feed the cat","description":"We are away for ten days in May and our cat needs food and company."}
+  ],
+  "posts": [
+    {"id":"post-swap","authorId":"person-author","language":"EN","title":"","text":"The seed swap table is open again, bring spare tomato seedlings."},
+    {"id":"post-choir","authorId":"person-author","language":"NL","title":"Koor zoekt een zaal","text":"Ons koor repeteert voortaan op dinsdag in de bibliotheek."},
+    {"id":"post-river","authorId":"person-author","language":"RU","title":"Уборка у реки","text":"В воскресенье собрали двадцать мешков мусора на берегу."},
+    {"id":"post-lost","authorId":"person-author","language":"EN","title":"Lost gloves","text":"Found a pair of red children's gloves near the playground."}
+  ],
+  "queries": [
+    {
+      "id": "query-dutch",
+      "language": "NL",
+      "group": "people",
+      "classes": ["dutch"],
+      "text": "belastingaangifte invullen",
+      "useful": ["person-tax"],
+      "evidence": {"matches":[{"id":"statement-tax","matchedTerms":1,"totalTerms":2,"exactPhrase":false,"highlights":[{"start":19,"end":36,"kind":"exact"}]}],"forms":{"belastingaangifte":[{"term":"belastingaangifte","exact":true}]}},
+      "expected": {"keyword":["person-tax"],"semantic":["person-tax","person-dotnet","person-csharp"],"fused":["person-tax","person-dotnet","person-csharp"]}
+    },
+    {
+      "id": "query-english",
+      "language": "EN",
+      "group": "people",
+      "classes": ["english"],
+      "text": "play the piano",
+      "useful": ["person-piano"],
+      "evidence": {"matches":[{"id":"statement-piano","matchedTerms":3,"totalTerms":3,"exactPhrase":true,"highlights":[{"start":22,"end":26,"kind":"exact"},{"start":27,"end":30,"kind":"exact"},{"start":31,"end":36,"kind":"exact"}]},{"id":"statement-net","matchedTerms":1,"totalTerms":3,"exactPhrase":false,"highlights":[{"start":7,"end":10,"kind":"exact"}]},{"id":"statement-origami-1","matchedTerms":1,"totalTerms":3,"exactPhrase":false,"highlights":[{"start":7,"end":10,"kind":"exact"}]},{"id":"statement-pastry","matchedTerms":1,"totalTerms":3,"exactPhrase":false,"highlights":[{"start":34,"end":37,"kind":"exact"}]}],"forms":{"piano":[{"term":"piano","exact":true}],"play":[{"term":"play","exact":true}],"the":[{"term":"the","exact":true}]}},
+      "expected": {"keyword":["person-piano","person-net","person-origami-1"],"semantic":["person-piano","person-origami-2","person-cpp"],"fused":["person-piano","person-origami-1","person-net"]}
+    },
+    {
+      "id": "query-russian",
+      "language": "RU",
+      "group": "people",
+      "classes": ["russian"],
+      "text": "пересадить орхидею",
+      "useful": ["person-orchid"],
+      "evidence": {"matches":[{"id":"statement-orchid","matchedTerms":2,"totalTerms":2,"exactPhrase":false,"highlights":[{"start":12,"end":22,"kind":"exact"},{"start":23,"end":30,"kind":"inflected"}]}],"forms":{"орхидеи":[{"term":"орхидею","exact":false}],"пересадить":[{"term":"пересадить","exact":true}]}},
+      "expected": {"keyword":["person-orchid"],"semantic":["person-orchid","person-contract","person-dotnet"],"fused":["person-orchid","person-contract","person-dotnet"]}
+    },
+    {
+      "id": "query-mixed-dutch",
+      "language": "NL",
+      "group": "people",
+      "classes": ["mixed-language"],
+      "text": "hulp met PostgreSQL",
+      "useful": ["person-database"],
+      "evidence": {"matches":[{"id":"statement-postgres","matchedTerms":1,"totalTerms":3,"exactPhrase":false,"highlights":[{"start":22,"end":32,"kind":"exact"}]},{"id":"statement-tax","matchedTerms":1,"totalTerms":3,"exactPhrase":false,"highlights":[{"start":10,"end":13,"kind":"exact"}]}],"forms":{"met":[{"term":"met","exact":true}],"postgresql":[{"term":"postgresql","exact":true}]}},
+      "expected": {"keyword":["person-database","person-tax"],"semantic":["person-database","person-tax","person-dotnet"],"fused":["person-database","person-tax","person-dotnet"]}
+    },
+    {
+      "id": "query-mixed-russian",
+      "language": "RU",
+      "group": "people",
+      "classes": ["mixed-language"],
+      "text": "настройка PostgreSQL",
+      "useful": ["person-database"],
+      "evidence": {"matches":[{"id":"statement-postgres","matchedTerms":1,"totalTerms":2,"exactPhrase":false,"highlights":[{"start":22,"end":32,"kind":"exact"}]}],"forms":{"postgresql":[{"term":"postgresql","exact":true}]}},
+      "expected": {"keyword":["person-database"],"semantic":["person-database","person-dotnet","person-cpp"],"fused":["person-database","person-dotnet","person-cpp"]}
+    },
+    {
+      "id": "query-nl-en",
+      "language": "NL",
+      "group": "people",
+      "classes": ["nl-en"],
+      "text": "Wie geeft pianoles aan kinderen?",
+      "useful": ["person-piano"],
+      "evidence": {"matches":[],"forms":{}},
+      "expected": {"keyword":[],"semantic":["person-piano","person-origami-3","person-csharp"],"fused":["person-piano","person-origami-3","person-csharp"]}
+    },
+    {
+      "id": "query-nl-ru",
+      "language": "NL",
+      "group": "people",
+      "classes": ["nl-ru"],
+      "text": "orchideeën verpotten",
+      "useful": ["person-orchid"],
+      "evidence": {"matches":[],"forms":{}},
+      "expected": {"keyword":[],"semantic":["person-orchid","person-dotnet","person-origami-2"],"fused":["person-orchid","person-dotnet","person-origami-2"]}
+    },
+    {
+      "id": "query-en-nl",
+      "language": "EN",
+      "group": "people",
+      "classes": ["en-nl"],
+      "text": "Who can fix my broken bicycle?",
+      "useful": ["person-bicycle"],
+      "evidence": {"matches":[{"id":"statement-piano","matchedTerms":1,"totalTerms":6,"exactPhrase":false,"highlights":[{"start":7,"end":9,"kind":"exact"}]},{"id":"statement-cpp","matchedTerms":1,"totalTerms":6,"exactPhrase":false,"highlights":[{"start":0,"end":5,"kind":"inflected"}]}],"forms":{"fixed":[{"term":"fix","exact":false}],"my":[{"term":"my","exact":true}]}},
+      "expected": {"keyword":["person-piano","person-cpp"],"semantic":["person-bicycle","person-net","person-cpp"],"fused":["person-cpp","person-piano","person-bicycle"]}
+    },
+    {
+      "id": "query-en-ru",
+      "language": "EN",
+      "group": "people",
+      "classes": ["en-ru"],
+      "text": "translate a rental agreement",
+      "useful": ["person-contract"],
+      "evidence": {"matches":[{"id":"statement-cpp","matchedTerms":1,"totalTerms":4,"exactPhrase":false,"highlights":[{"start":6,"end":7,"kind":"exact"}]}],"forms":{"a":[{"term":"a","exact":true}]}},
+      "expected": {"keyword":["person-cpp"],"semantic":["person-contract","person-dotnet","person-cpp"],"fused":["person-cpp","person-contract","person-dotnet"]}
+    },
+    {
+      "id": "query-ru-nl",
+      "language": "RU",
+      "group": "people",
+      "classes": ["ru-nl"],
+      "text": "Кто поможет заполнить налоговую декларацию?",
+      "useful": ["person-tax"],
+      "evidence": {"matches":[],"forms":{}},
+      "expected": {"keyword":[],"semantic":["person-tax","person-contract","person-dotnet"],"fused":["person-tax","person-contract","person-dotnet"]}
+    },
+    {
+      "id": "query-ru-en",
+      "language": "RU",
+      "group": "people",
+      "classes": ["ru-en"],
+      "text": "Научите ребёнка играть на пианино",
+      "useful": ["person-piano"],
+      "evidence": {"matches":[],"forms":{}},
+      "expected": {"keyword":[],"semantic":["person-piano","person-contract","person-origami-3"],"fused":["person-piano","person-contract","person-origami-3"]}
+    },
+    {
+      "id": "query-compound",
+      "language": "NL",
+      "group": "people",
+      "classes": ["dutch-compound"],
+      "text": "fietsreparatie",
+      "useful": ["person-bicycle"],
+      "expectedKeywordMisses": ["person-bicycle"],
+      "evidence": {"matches":[],"forms":{}},
+      "expected": {"keyword":[],"semantic":["person-bicycle","person-net","person-cpp"],"fused":["person-bicycle","person-net","person-cpp"]}
+    },
+    {
+      "id": "query-cpp",
+      "language": "EN",
+      "group": "people",
+      "classes": ["rare-identifier"],
+      "text": "C++",
+      "useful": ["person-cpp"],
+      "evidence": {"matches":[{"id":"statement-cpp","matchedTerms":1,"totalTerms":1,"exactPhrase":true,"highlights":[{"start":21,"end":24,"kind":"exact"}]}],"forms":{"c++":[{"term":"c++","exact":true}]}},
+      "expected": {"keyword":["person-cpp"],"semantic":["person-cpp","person-csharp","person-c"],"fused":["person-cpp","person-csharp","person-c"]}
+    },
+    {
+      "id": "query-dotnet",
+      "language": "EN",
+      "group": "people",
+      "classes": ["rare-identifier"],
+      "text": ".NET",
+      "useful": ["person-dotnet"],
+      "evidence": {"matches":[{"id":"statement-dotnet","matchedTerms":1,"totalTerms":1,"exactPhrase":true,"highlights":[{"start":26,"end":30,"kind":"exact"}]}],"forms":{".net":[{"term":".net","exact":true}]}},
+      "expected": {"keyword":["person-dotnet"],"semantic":["person-dotnet","person-csharp","person-cpp"],"fused":["person-dotnet","person-csharp","person-cpp"]}
+    },
+    {
+      "id": "query-no-evidence",
+      "language": "EN",
+      "group": "people",
+      "classes": ["no-evidence"],
+      "text": "scuba diving lessons",
+      "useful": [],
+      "evidence": {"matches":[],"forms":{}},
+      "expected": {"keyword":[],"semantic":["person-csharp","person-origami-1","person-piano"],"fused":["person-csharp","person-origami-1","person-piano"]}
+    },
+    {
+      "id": "query-spam",
+      "language": "EN",
+      "group": "people",
+      "classes": ["spam"],
+      "text": "origami",
+      "useful": ["person-origami-1","person-origami-3"],
+      "evidence": {"matches":[{"id":"statement-origami-1","matchedTerms":1,"totalTerms":1,"exactPhrase":true,"highlights":[{"start":29,"end":36,"kind":"exact"}]},{"id":"statement-origami-2","matchedTerms":1,"totalTerms":1,"exactPhrase":true,"highlights":[{"start":0,"end":7,"kind":"exact"},{"start":8,"end":15,"kind":"exact"},{"start":16,"end":23,"kind":"exact"},{"start":24,"end":31,"kind":"exact"},{"start":32,"end":39,"kind":"exact"},{"start":40,"end":47,"kind":"exact"},{"start":48,"end":55,"kind":"exact"},{"start":56,"end":63,"kind":"exact"},{"start":64,"end":71,"kind":"exact"},{"start":72,"end":79,"kind":"exact"},{"start":80,"end":87,"kind":"exact"},{"start":88,"end":95,"kind":"exact"},{"start":96,"end":103,"kind":"exact"},{"start":104,"end":111,"kind":"exact"},{"start":112,"end":119,"kind":"exact"},{"start":120,"end":127,"kind":"exact"},{"start":128,"end":135,"kind":"exact"},{"start":136,"end":143,"kind":"exact"},{"start":144,"end":151,"kind":"exact"},{"start":152,"end":159,"kind":"exact"}]},{"id":"statement-origami-3","matchedTerms":1,"totalTerms":1,"exactPhrase":true,"highlights":[{"start":6,"end":13,"kind":"exact"}]}],"forms":{"origami":[{"term":"origami","exact":true}]}},
+      "expected": {"keyword":["person-origami-1","person-origami-2","person-origami-3"],"semantic":["person-origami-2","person-origami-3","person-origami-1"],"fused":["person-origami-2","person-origami-1","person-origami-3"]}
+    },
+    {
+      "id": "query-duplicate",
+      "language": "EN",
+      "group": "people",
+      "classes": ["duplicate"],
+      "text": "sourdough bread",
+      "useful": ["person-bread"],
+      "evidence": {"matches":[{"id":"statement-bread-1","matchedTerms":2,"totalTerms":2,"exactPhrase":true,"highlights":[{"start":6,"end":15,"kind":"exact"},{"start":16,"end":21,"kind":"exact"}]},{"id":"statement-bread-2","matchedTerms":2,"totalTerms":2,"exactPhrase":true,"highlights":[{"start":6,"end":15,"kind":"exact"},{"start":16,"end":21,"kind":"exact"}]},{"id":"statement-bread-3","matchedTerms":2,"totalTerms":2,"exactPhrase":true,"highlights":[{"start":6,"end":15,"kind":"exact"},{"start":16,"end":21,"kind":"exact"}]},{"id":"statement-pastry","matchedTerms":1,"totalTerms":2,"exactPhrase":false,"highlights":[{"start":12,"end":17,"kind":"exact"}]}],"forms":{"bread":[{"term":"bread","exact":true}],"sourdough":[{"term":"sourdough","exact":true}]}},
+      "expected": {"keyword":["person-bread","person-pastry"],"semantic":["person-bread","person-pastry","person-origami-2"],"fused":["person-bread","person-pastry","person-origami-2"]}
+    },
+    {
+      "id": "query-long-request",
+      "language": "EN",
+      "group": "people",
+      "classes": ["long-request"],
+      "request": {"title":"Set up PostgreSQL backups","description":"Our neighbourhood association keeps its member list, the tool library and the calendar of the community garden in one small database on a donated computer. Last month the disk nearly failed and we noticed that nobody had ever made a copy. We would like to sit down with somebody patient who can show two volunteers how to make a safe nightly copy, how to check that the copy can be restored, and how to notice when it has stopped working. We already have an external disk, a spare laptop and coffee. We can meet on weekday evenings or on Saturday morning in the community room beside the playground. The volunteers know how to use a terminal but they have never looked after a database before, so please explain things slowly and write down the steps with us. It would be lovely if the same person could come back once after a month to see whether everything still works, although this is not required. Afterwards we will share the written steps with the two other associations in our district, because they use the same kind of setup and have the same problem. If you only have time for a short telephone call, that would already help us to plan the work and to avoid the worst mistakes before the summer holidays begin."},
+      "useful": ["person-database"],
+      "evidence": {"matches":[{"id":"statement-postgres","matchedTerms":4,"totalTerms":37,"exactPhrase":false,"highlights":[{"start":15,"end":18,"kind":"exact"},{"start":19,"end":21,"kind":"exact"},{"start":22,"end":32,"kind":"exact"},{"start":33,"end":40,"kind":"exact"}]},{"id":"statement-piano","matchedTerms":1,"totalTerms":37,"exactPhrase":false,"highlights":[{"start":27,"end":30,"kind":"exact"}]},{"id":"statement-cpp","matchedTerms":3,"totalTerms":37,"exactPhrase":false,"highlights":[{"start":6,"end":7,"kind":"exact"},{"start":14,"end":16,"kind":"exact"},{"start":17,"end":20,"kind":"exact"}]},{"id":"statement-c","matchedTerms":2,"totalTerms":37,"exactPhrase":false,"highlights":[{"start":16,"end":18,"kind":"exact"},{"start":25,"end":30,"kind":"exact"}]},{"id":"statement-csharp","matchedTerms":3,"totalTerms":37,"exactPhrase":false,"highlights":[{"start":6,"end":9,"kind":"exact"},{"start":18,"end":22,"kind":"exact"},{"start":23,"end":25,"kind":"exact"}]},{"id":"statement-dotnet","matchedTerms":1,"totalTerms":37,"exactPhrase":false,"highlights":[{"start":6,"end":9,"kind":"exact"}]},{"id":"statement-net","matchedTerms":3,"totalTerms":37,"exactPhrase":false,"highlights":[{"start":7,"end":10,"kind":"exact"},{"start":15,"end":17,"kind":"exact"},{"start":18,"end":21,"kind":"exact"}]},{"id":"statement-origami-1","matchedTerms":1,"totalTerms":37,"exactPhrase":false,"highlights":[{"start":7,"end":10,"kind":"exact"}]},{"id":"statement-bread-1","matchedTerms":1,"totalTerms":37,"exactPhrase":false,"highlights":[{"start":26,"end":29,"kind":"exact"}]},{"id":"statement-bread-2","matchedTerms":1,"totalTerms":37,"exactPhrase":false,"highlights":[{"start":26,"end":29,"kind":"exact"}]},{"id":"statement-bread-3","matchedTerms":1,"totalTerms":37,"exactPhrase":false,"highlights":[{"start":26,"end":29,"kind":"exact"}]},{"id":"statement-pastry","matchedTerms":2,"totalTerms":37,"exactPhrase":false,"highlights":[{"start":18,"end":21,"kind":"exact"},{"start":34,"end":37,"kind":"exact"}]}],"forms":{"a":[{"term":"a","exact":true}],"and":[{"term":"and","exact":true}],"backups":[{"term":"backups","exact":true}],"in":[{"term":"in","exact":true}],"on":[{"term":"on","exact":true}],"our":[{"term":"our","exact":true}],"postgresql":[{"term":"postgresql","exact":true}],"set":[{"term":"set","exact":true}],"small":[{"term":"small","exact":true}],"the":[{"term":"the","exact":true}],"tool":[{"term":"tool","exact":true}],"up":[{"term":"up","exact":true}]}},
+      "expected": {"keyword":["person-database","person-csharp","person-cpp"],"semantic":["person-database","person-dotnet","person-net"],"fused":["person-database","person-csharp","person-net"]}
+    },
+    {
+      "id": "query-multi-skill-request",
+      "language": "EN",
+      "group": "people",
+      "classes": ["multi-skill-request"],
+      "request": {"title":"Community centre evening","description":"We need someone to play the piano and someone to set up PostgreSQL backups."},
+      "useful": ["person-piano","person-database"],
+      "evidence": {"matches":[{"id":"statement-postgres","matchedTerms":4,"totalTerms":15,"exactPhrase":false,"highlights":[{"start":15,"end":18,"kind":"exact"},{"start":19,"end":21,"kind":"exact"},{"start":22,"end":32,"kind":"exact"},{"start":33,"end":40,"kind":"exact"}]},{"id":"statement-piano","matchedTerms":4,"totalTerms":15,"exactPhrase":false,"highlights":[{"start":19,"end":21,"kind":"exact"},{"start":22,"end":26,"kind":"exact"},{"start":27,"end":30,"kind":"exact"},{"start":31,"end":36,"kind":"exact"}]},{"id":"statement-dotnet","matchedTerms":1,"totalTerms":15,"exactPhrase":false,"highlights":[{"start":23,"end":25,"kind":"exact"}]},{"id":"statement-net","matchedTerms":1,"totalTerms":15,"exactPhrase":false,"highlights":[{"start":7,"end":10,"kind":"exact"}]},{"id":"statement-origami-1","matchedTerms":2,"totalTerms":15,"exactPhrase":false,"highlights":[{"start":7,"end":10,"kind":"exact"},{"start":21,"end":23,"kind":"exact"}]},{"id":"statement-pastry","matchedTerms":2,"totalTerms":15,"exactPhrase":false,"highlights":[{"start":18,"end":21,"kind":"exact"},{"start":34,"end":37,"kind":"exact"}]}],"forms":{"and":[{"term":"and","exact":true}],"backups":[{"term":"backups","exact":true}],"piano":[{"term":"piano","exact":true}],"play":[{"term":"play","exact":true}],"postgresql":[{"term":"postgresql","exact":true}],"set":[{"term":"set","exact":true}],"the":[{"term":"the","exact":true}],"to":[{"term":"to","exact":true}],"up":[{"term":"up","exact":true}]}},
+      "expected": {"keyword":["person-database","person-piano","person-origami-1"],"semantic":["person-database","person-csharp","person-dotnet"],"fused":["person-database","person-piano","person-dotnet"]}
+    },
+    {
+      "id": "query-request-fence",
+      "language": "EN",
+      "group": "requests",
+      "classes": ["english"],
+      "text": "repair a garden fence",
+      "useful": ["request-fence"],
+      "evidence": {"matches":[{"id":"request-fence","matchedTerms":2,"totalTerms":4,"exactPhrase":false,"highlights":[{"start":0,"end":6,"kind":"exact"},{"start":7,"end":12,"kind":"exact"}]}],"forms":{"fence":[{"term":"fence","exact":true}],"garden":[{"term":"garden","exact":true}]}},
+      "expected": {"keyword":["request-fence"],"semantic":["request-fence","request-cat","request-moving"],"fused":["request-fence","request-cat","request-moving"]}
+    },
+    {
+      "id": "query-request-moving",
+      "language": "NL",
+      "group": "requests",
+      "classes": ["dutch"],
+      "text": "dozen dragen",
+      "useful": ["request-moving"],
+      "evidence": {"matches":[{"id":"request-moving","matchedTerms":2,"totalTerms":2,"exactPhrase":false,"highlights":[{"start":28,"end":34,"kind":"exact"},{"start":38,"end":43,"kind":"exact"}]}],"forms":{"dozen":[{"term":"dozen","exact":true}],"dragen":[{"term":"dragen","exact":true}]}},
+      "expected": {"keyword":["request-moving"],"semantic":["request-moving","request-cat","request-fence"],"fused":["request-moving","request-cat","request-fence"]}
+    },
+    {
+      "id": "query-request-reading",
+      "language": "RU",
+      "group": "requests",
+      "classes": ["russian"],
+      "text": "почитать соседке",
+      "useful": ["request-reading"],
+      "evidence": {"matches":[{"id":"request-reading","matchedTerms":2,"totalTerms":2,"exactPhrase":false,"highlights":[{"start":0,"end":8,"kind":"exact"},{"start":51,"end":59,"kind":"inflected"},{"start":74,"end":81,"kind":"exact"}]}],"forms":{"почитает":[{"term":"почитать","exact":false}],"почитать":[{"term":"почитать","exact":true}],"соседке":[{"term":"соседке","exact":true}]}},
+      "expected": {"keyword":["request-reading"],"semantic":["request-reading","request-cat","request-moving"],"fused":["request-reading","request-cat","request-moving"]}
+    },
+    {
+      "id": "query-request-cat",
+      "language": "NL",
+      "group": "requests",
+      "classes": ["nl-en"],
+      "text": "oppas voor een huisdier",
+      "useful": ["request-cat"],
+      "evidence": {"matches":[{"id":"request-moving","matchedTerms":1,"totalTerms":4,"exactPhrase":false,"highlights":[{"start":47,"end":50,"kind":"exact"}]}],"forms":{"een":[{"term":"een","exact":true}]}},
+      "expected": {"keyword":["request-moving"],"semantic":["request-cat","request-moving","request-reading"],"fused":["request-moving","request-cat","request-reading"]}
+    },
+    {
+      "id": "query-post-swap",
+      "language": "EN",
+      "group": "posts",
+      "classes": ["english"],
+      "text": "tomato seedlings",
+      "useful": ["post-swap"],
+      "evidence": {"matches":[{"id":"post-swap","matchedTerms":2,"totalTerms":2,"exactPhrase":true,"highlights":[{"start":47,"end":53,"kind":"exact"},{"start":54,"end":63,"kind":"exact"}]}],"forms":{"seedlings":[{"term":"seedlings","exact":true}],"tomato":[{"term":"tomato","exact":true}]}},
+      "expected": {"keyword":["post-swap"],"semantic":["post-swap","post-lost","post-river"],"fused":["post-swap","post-lost","post-river"]}
+    },
+    {
+      "id": "query-post-choir",
+      "language": "NL",
+      "group": "posts",
+      "classes": ["dutch"],
+      "text": "koor in de bibliotheek",
+      "useful": ["post-choir"],
+      "evidence": {"matches":[{"id":"post-choir","matchedTerms":4,"totalTerms":4,"exactPhrase":false,"highlights":[{"start":0,"end":4,"kind":"exact"},{"start":24,"end":28,"kind":"exact"},{"start":59,"end":61,"kind":"exact"},{"start":62,"end":64,"kind":"exact"},{"start":65,"end":76,"kind":"exact"}]}],"forms":{"bibliotheek":[{"term":"bibliotheek","exact":true}],"de":[{"term":"de","exact":true}],"in":[{"term":"in","exact":true}],"koor":[{"term":"koor","exact":true}]}},
+      "expected": {"keyword":["post-choir"],"semantic":["post-choir","post-swap","post-lost"],"fused":["post-choir","post-swap","post-lost"]}
+    },
+    {
+      "id": "query-post-river",
+      "language": "RU",
+      "group": "posts",
+      "classes": ["russian"],
+      "text": "уборка мусора",
+      "useful": ["post-river"],
+      "evidence": {"matches":[{"id":"post-river","matchedTerms":2,"totalTerms":2,"exactPhrase":false,"highlights":[{"start":0,"end":6,"kind":"exact"},{"start":52,"end":58,"kind":"exact"}]}],"forms":{"мусора":[{"term":"мусора","exact":true}],"уборка":[{"term":"уборка","exact":true}]}},
+      "expected": {"keyword":["post-river"],"semantic":["post-river","post-lost","post-swap"],"fused":["post-river","post-lost","post-swap"]}
+    },
+    {
+      "id": "query-post-gloves",
+      "language": "RU",
+      "group": "posts",
+      "classes": ["ru-en"],
+      "text": "потерянные детские перчатки",
+      "useful": ["post-lost"],
+      "evidence": {"matches":[],"forms":{}},
+      "expected": {"keyword":[],"semantic":["post-lost","post-swap","post-river"],"fused":["post-lost","post-swap","post-river"]}
+    }
+  ]
+}

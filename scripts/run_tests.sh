@@ -549,7 +549,8 @@ affected_tests() {
     case "$file" in
       test/statement_search/n02_native_encoder_test.dart|test/statement_search/n03_ffi_queue_test.dart|\
       test/statement_search/i00_native_ci_test.dart|test/statement_search/i01_runtime_image_test.dart|\
-      test/statement_search/i03_runtime_ci_test.dart|test/statement_search/v06_reference_scorecard_test.dart)
+      test/statement_search/i03_runtime_ci_test.dart|test/statement_search/v06_reference_scorecard_test.dart|\
+      test/statement_search/v03_relevance_test.dart)
         if (( ! model_enabled )); then
           log "skipping $file: TENTURA_ENCODER_DIR is unavailable"
           continue
