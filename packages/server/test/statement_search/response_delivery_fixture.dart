@@ -330,6 +330,13 @@ WHERE account_id = '$account' AND status IN ('pending', 'leased')
       if ({'relationship', 'constellation_field'}.contains(event['entity'])) {
         continue;
       }
+      // A published statement refreshes its subject's profile, not Activity.
+      // The author gets no such hint: it would reveal the decision.
+      if (event['entity'] == 'profile') {
+        expect(event['id'], r.subjectId);
+        expect(event['user_ids'], isNot(contains(a)));
+        continue;
+      }
       expect(event['entity'], 'notification');
       expect(event['user_ids'], [event['id']]);
       told.add(event['id']);
