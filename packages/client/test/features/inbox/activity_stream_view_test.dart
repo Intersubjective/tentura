@@ -34,6 +34,7 @@ import 'package:tentura/ui/util/schedule_date_format.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 
+import '../../support/activity_row_finders.dart';
 import '../../support/count_badge_expectations.dart';
 import '../../support/phone_surface.dart';
 import '../../support/popup_menu_geometry.dart';
@@ -1069,7 +1070,7 @@ void main() {
 
       // Precondition: the tombstone already reads the card age.
       expect(
-        find.descendant(of: tombstone, matching: find.text('6m')),
+        find.descendant(of: tombstone, matching: activityRowAge('6m')),
         findsOneWidget,
       );
       // The tile beside it must read the same way, not «7m ago».
@@ -1184,7 +1185,7 @@ void main() {
 
       // Precondition: the tombstone already reads the card age.
       expect(
-        find.descendant(of: tombstone, matching: find.text('6m')),
+        find.descendant(of: tombstone, matching: activityRowAge('6m')),
         findsOneWidget,
       );
       // The Post row beside it must read the same way, not «7m ago».

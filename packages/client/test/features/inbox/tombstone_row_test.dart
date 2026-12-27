@@ -9,6 +9,7 @@ import 'package:tentura/features/inbox/ui/widget/attention_mini_card.dart';
 import 'package:tentura/features/inbox/ui/widget/tombstone_row.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../support/activity_row_finders.dart';
 import '../../support/shared_activity_controls.dart';
 
 const _bai = Profile(id: 'u1', displayName: 'Bai Yue');
@@ -184,7 +185,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text(sentence), findsOneWidget, reason: '$outcome');
+      expect(activityRowDetail(sentence), findsOneWidget, reason: '$outcome');
     }
   });
 
@@ -220,7 +221,13 @@ void main() {
     await tester.pumpWidget(
       _host(
         TombstoneRow(
-          receipt: _tombstone(seen: false, events: [_event(), _event(id: 'e2')]),
+          receipt: _tombstone(
+            seen: false,
+            events: [
+              _event(),
+              _event(id: 'e2'),
+            ],
+          ),
           forwarder: _bai,
           onOpenBeacon: () {},
           onDismiss: () {},
@@ -230,7 +237,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // Positive first: the row itself did render.
-    expect(find.text('Вы предложили помощь'), findsOneWidget);
+    expect(activityRowDetail('Вы предложили помощь'), findsOneWidget);
     expect(find.byType(TenturaPresenceDot), findsNothing);
     expect(find.byType(AttentionMiniCard), findsNothing);
   });
@@ -271,39 +278,42 @@ void main() {
     expect(find.byKey(TombstoneRow.restoreKey), findsNothing);
   });
 
-  testWidgets('in a list at 360 dp and 2x text, the row below it still builds', (
-    tester,
-  ) async {
-    await tester.binding.setSurfaceSize(const Size(360, 640));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+  testWidgets(
+    'in a list at 360 dp and 2x text, the row below it still builds',
+    (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(360, 640));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
 
-    await tester.pumpWidget(
-      _host(
-        SizedBox(
-          height: 640,
-          child: ListView(
-            children: [
-              TombstoneRow(
-                receipt: _tombstone(),
-                forwarder: _bai,
-                onOpenBeacon: () {},
-                onDismiss: () {},
-              ),
-              const Text('следующая строка', key: ValueKey('next')),
-            ],
+      await tester.pumpWidget(
+        _host(
+          SizedBox(
+            height: 640,
+            child: ListView(
+              children: [
+                TombstoneRow(
+                  receipt: _tombstone(),
+                  forwarder: _bai,
+                  onOpenBeacon: () {},
+                  onDismiss: () {},
+                ),
+                const Text('следующая строка', key: ValueKey('next')),
+              ],
+            ),
           ),
+          textScaler: 2,
         ),
-        textScaler: 2,
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    expect(find.byType(TombstoneRow), findsOneWidget);
-    expect(find.text('Вы предложили помощь'), findsOneWidget);
-    // A long header at 2x has silently unbuilt the items under it before.
-    expect(find.byKey(const ValueKey('next')), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
+      expect(find.byType(TombstoneRow), findsOneWidget);
+      expect(activityRowDetail('Вы предложили помощь'), findsOneWidget);
+      // A long header at 2x has silently unbuilt the items under it before.
+      expect(find.byKey(const ValueKey('next')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   group('the forwarder is not presented as the author (B076)', () {
     const nina = Profile(id: 'u-nina', displayName: 'Nina Mover');

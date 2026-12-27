@@ -11,11 +11,10 @@ import 'package:tentura/features/updates/updates_receipt_display_copy.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/navigation/app_navigator.dart';
 import 'package:tentura/ui/util/plain_text_preview.dart';
-import 'package:tentura/ui/util/relative_time.dart';
 import 'package:tentura/ui/widget/beacon_image.dart';
-import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
 
 import '../../domain/entity/inbox_provenance.dart';
+import 'activity_row.dart';
 
 /// The `beacon.kind` of a Post; a Request is 0.
 const kBeaconKindPost = 1;
@@ -145,41 +144,27 @@ class PostAttentionRow extends StatelessWidget {
       PostAttentionVariant.expiringSoon => null,
     };
 
-    // #476: the card's short age («7m»), as the tombstones and Request cards
-    // beside it read; all follow the shared clock (#532).
-    String age() => relativeOrDate(
-      when: latest?.createdAt ?? receipt.createdAt,
-      now: RelativeTimestampTicker.now(),
-      l10n: l10n,
-    );
-
-    final ageLine = RelativeTimestampTicker(
-      builder: (_) {
-        final shortAge = age();
-        return Text(
-          ownReplies && footer != null ? '$shortAge · $footer' : shortAge,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TenturaText.withTabular(TenturaText.bodySmall(tt.textMuted)),
-          semanticsLabel: '',
-        );
-      },
-    );
     final leading = switch (repliers) {
       _ when !ownReplies => TenturaAvatar.medium(profile: author),
       [] => SizedBox.square(
-        dimension: tt.activityActorAvatarSize,
+        dimension: tt.avatarSize,
         child: Icon(
           Icons.chat_bubble_outline,
           size: tt.iconSize,
           color: tt.icon,
         ),
       ),
-      [final replier] => TenturaAvatar.medium(
-        profile: replier,
-        size: tt.activityActorAvatarSize,
+      [final replier] => TenturaAvatar.medium(profile: replier),
+      _ => SizedBox.square(
+        dimension: tt.avatarSize,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: TenturaAvatarStack(
+            profiles: repliers,
+            size: tt.avatarSizeSmall,
+          ),
+        ),
       ),
-      _ => TenturaAvatarStack(profiles: repliers, size: tt.avatarSizeSmall),
     };
 
     return Semantics(
@@ -190,9 +175,8 @@ class PostAttentionRow extends StatelessWidget {
       ].nonNulls.where((part) => part.isNotEmpty).join(', '),
       child: Material(
         type: MaterialType.transparency,
-        child: TenturaListRow(
+        child: ActivityRow(
           onTap: onOpen,
-          crossAxisAlignment: CrossAxisAlignment.start,
           leading: leading,
           title: Text(
             headline,
@@ -208,68 +192,41 @@ class PostAttentionRow extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TenturaText.titleSmall(tt.text),
                 ),
-          supporting: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (ownReplies)
-                ageLine
-              else
-                Row(
-                  children: [
-                    if (footer != null && footer.isNotEmpty)
-                      Expanded(
-                        child: Text(
-                          footer,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TenturaText.bodySmall(tt.textMuted),
-                        ),
-                      )
-                    else
-                      const Spacer(),
-                    SizedBox(width: tt.iconTextGap),
-                    ageLine,
-                  ],
-                ),
-              if (variant == PostAttentionVariant.expiringSoon)
-                TextButton(
+          meta: ActivityRowMeta(
+            when: latest?.createdAt ?? receipt.createdAt,
+            detail: footer ?? '',
+            spoken: false,
+          ),
+          action: variant == PostAttentionVariant.expiringSoon
+              ? TenturaTextAction(
+                  label: l10n.postBudAction,
+                  flushStart: true,
                   onPressed: () => GetIt.I<AppNavigator>().createBeacon(
                     parentBeaconId: receipt.beaconId ?? '',
                   ),
-                  child: Text(l10n.postBudAction),
-                ),
-            ],
-          ),
-          trailing: Padding(
-            padding: EdgeInsetsDirectional.only(start: tt.tightGap),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (photo != null)
-                  ExcludeSemantics(
-                    child: SizedBox.square(
-                      dimension: tt.activityRowThumbnailSize,
-                      child: TenturaPhoto.network(
-                        url: serverImageUrl(
-                          authorId: photo.authorId,
-                          imageId: photo.id,
-                        ),
-                        radius: tt.buttonRadius,
-                        background: const BeaconImagePlaceholder(),
-                        frameBuilder: beaconImageFadeInOverPlaceholder,
-                        errorBuilder: (_, _, _) =>
-                            const BeaconImagePlaceholder(),
+                )
+              : null,
+          photo: photo == null
+              ? null
+              : ExcludeSemantics(
+                  child: SizedBox.square(
+                    dimension: tt.activityRowThumbnailSize,
+                    child: TenturaPhoto.network(
+                      url: serverImageUrl(
+                        authorId: photo.authorId,
+                        imageId: photo.id,
                       ),
+                      radius: tt.buttonRadius,
+                      background: const BeaconImagePlaceholder(),
+                      frameBuilder: beaconImageFadeInOverPlaceholder,
+                      errorBuilder: (_, _, _) => const BeaconImagePlaceholder(),
                     ),
                   ),
-                TenturaDismissButton(
-                  key: dismissKey,
-                  label: l10n.attentionEventDismiss,
-                  onPressed: onDismiss,
                 ),
-              ],
-            ),
+          end: TenturaDismissButton(
+            key: dismissKey,
+            label: l10n.attentionEventDismiss,
+            onPressed: onDismiss,
           ),
         ),
       ),

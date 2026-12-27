@@ -6,6 +6,7 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/attention/entity/attention_feed.dart';
 import 'package:tentura/domain/attention/entity/attention_receipt.dart';
 import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/features/inbox/ui/widget/activity_row.dart';
 import 'package:tentura/features/updates/ui/widget/updates_feed_tile.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
@@ -150,9 +151,9 @@ void main() {
         tester.getTopLeft(headline).dy,
         lessThan(tester.getTopLeft(title).dy),
       );
-      final meta = find.byType(TenturaMetaText);
+      final meta = find.byKey(ActivityRowMeta.ageKey);
       expect(
-        find.descendant(of: meta, matching: age),
+        find.descendant(of: meta, matching: age, matchRoot: true),
         findsOneWidget,
         reason: 'The age is part of the metadata line, not standalone text',
       );
@@ -164,7 +165,10 @@ void main() {
       );
       final avatar = find.byType(TenturaAvatar);
       expect(avatar, findsOneWidget);
-      expect(tester.getSize(avatar).width, 32);
+      expect(
+        tester.getSize(avatar).width,
+        tester.element(avatar).tt.avatarSize,
+      );
       expect(
         tester.getRect(avatar).right,
         lessThan(tester.getTopLeft(headline).dx),

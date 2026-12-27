@@ -14,6 +14,7 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/attention/attention_dismissible_membership.dart';
 import 'package:tentura/domain/attention/entity/attention_feed.dart';
 import 'package:tentura/env.dart';
+import 'package:tentura/features/inbox/ui/widget/activity_row.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
 
@@ -176,9 +177,10 @@ void main() {
             tester,
             headline: _in(row, find.text(headline)),
             subject: _in(row, find.text('Weekend repair group')),
-            meta: _in(
-              _in(row, find.byType(TenturaMetaText)),
-              find.textContaining(RegExp(r'^7(?:\s|m|$)')),
+            meta: find.descendant(
+              of: _in(row, find.byKey(ActivityRowMeta.ageKey)),
+              matching: find.textContaining(RegExp(r'^7(?:\s|m|$)')),
+              matchRoot: true,
             ),
           );
         },
@@ -211,9 +213,10 @@ void main() {
             tester,
             headline: _in(row, find.text(headline)),
             subject: _in(row, find.text(activityOfferTitle)),
-            meta: _in(
-              _in(row, find.byType(TenturaMetaText)),
-              find.textContaining(RegExp(r'^7(?:\s|m|$)')),
+            meta: find.descendant(
+              of: _in(row, find.byKey(ActivityRowMeta.ageKey)),
+              matching: find.textContaining(RegExp(r'^7(?:\s|m|$)')),
+              matchRoot: true,
             ),
           );
         },

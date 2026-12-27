@@ -43,7 +43,8 @@ import 'inbox_case_test.dart' show FakeInboxRepository;
 /// The number is the floor of the guarantee, not the guarantee itself — what
 /// §9 actually promises is that the height does not depend on how many events
 /// the Request has, which the D-171-5b test asserts directly.
-const double kCardCeiling360Scale13 = 528;
+// 3 dp over the measured 528: the age has a line of its own under the event.
+const double kCardCeiling360Scale13 = 531;
 
 final _bai = Profile(id: 'u1', displayName: 'Bai Yue');
 final _gleb = Profile(id: 'u2', displayName: 'Глеб');

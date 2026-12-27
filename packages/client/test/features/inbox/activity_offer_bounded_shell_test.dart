@@ -6,6 +6,7 @@ import 'package:tentura/features/inbox/ui/widget/activity_offer_bounded_shell.da
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 
+import '../../support/activity_row_finders.dart';
 import '../../support/phone_surface.dart';
 import '../../support/shared_activity_controls.dart';
 
@@ -50,7 +51,7 @@ void main() {
       await _pumpOffer(tester, onDismiss: () => dismissals++);
 
       expect(find.text('Анна предложила помощь'), findsOneWidget);
-      expect(find.text('Могу помочь завтра'), findsOneWidget);
+      expect(activityRowDetail('Могу помочь завтра'), findsOneWidget);
       expect(tester.takeException(), isNull);
       final target = find.byKey(TestIds.key(TestIds.inboxDismiss));
       expectDismissTarget(tester, target);
@@ -80,15 +81,10 @@ void main() {
     }
   });
 
-  testWidgets('an unread offer uses a shared unread dot with a surface ring', (
+  testWidgets('an unread offer uses a shared unread dot', (
     tester,
   ) async {
     await _pumpOffer(tester, onDismiss: () {});
-    final context = tester.element(find.byType(ActivityOfferBoundedShell));
-    expectUnreadDot(
-      tester,
-      sharedUnreadDot,
-      ring: Theme.of(context).colorScheme.surfaceContainerLow,
-    );
+    expectUnreadDot(tester, sharedUnreadDot);
   });
 }
