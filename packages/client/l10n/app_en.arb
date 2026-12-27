@@ -467,7 +467,7 @@
   "@friendsScanInviteCode": {
     "context": "FriendsScreen"
   },
-  "friendsPeopleSearch": "Search trusted people",
+  "friendsPeopleSearch": "Search people",
   "@friendsPeopleSearch": {
     "context": "FriendsScreen",
     "description": "People tab: search icon tooltip and inline field hint"

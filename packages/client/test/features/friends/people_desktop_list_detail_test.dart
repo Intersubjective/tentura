@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
 import 'package:mockito/mockito.dart';
@@ -46,6 +47,7 @@ import '../../support/people_tags_widget_harness.dart';
 import '../../support/remote_wire_harness.dart';
 import '../../support/root_title_expectations.dart';
 import '../../support/test_realtime_sync.dart';
+import '../../support/typography_expectations.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import '../auth/auth_test_helpers.dart';
 import '../contacts/contacts_case_test.dart' show FakeContactsRepository;
@@ -100,6 +102,30 @@ void main() {
         });
       },
     );
+  }
+
+  for (final locale in [const Locale('ru'), const Locale('en')]) {
+    for (final size in [const Size(1024, 768), const Size(1440, 900)]) {
+      testWidgets('the search hint is whole at ${size.width} $locale', (
+        tester,
+      ) async {
+        await tester.runAsync(loadBundledBodyFont);
+        await _withDesktop(tester, locale: locale, size: size, (_) async {
+          final hint = _in(
+            _filters,
+            find.text(lookupL10n(locale).friendsPeopleSearch),
+          );
+          final paragraph = tester.renderObject<RenderParagraph>(
+            find.descendant(of: hint, matching: find.byType(RichText)),
+          );
+          expect(paragraph.didExceedMaxLines, isFalse);
+          expect(
+            paragraph.getMaxIntrinsicWidth(double.infinity),
+            lessThanOrEqualTo(paragraph.size.width + 0.5),
+          );
+        });
+      });
+    }
   }
 
   testWidgets('title, search and filters stand in one column, actions above', (
@@ -488,8 +514,9 @@ Future<void> _withDesktop(
   Locale locale = const Locale('en'),
   bool dark = false,
   int extraFriends = 0,
+  Size size = const Size(1440, 900),
 }) async {
-  useTitleTestViewport(tester, const Size(1440, 900), 1);
+  useTitleTestViewport(tester, size, 1);
   final sent = <WireSent>[];
   final logger = Logger.detached('DesktopPeople');
   await withRemoteWire(
