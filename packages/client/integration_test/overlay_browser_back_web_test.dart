@@ -106,13 +106,14 @@ Future<Finder> _personRow(WidgetTester tester, String id) async {
 
 Finder _personItem(L10n l10n) => find.text(l10n.peopleTagsAddToTag);
 
+/// On a wide window the filters are a pane of the page, not an overlay.
 Future<Finder> _openFilter(WidgetTester tester) async {
   final context = tester.element(_work);
-  expect(MediaQuery.sizeOf(context), _wide);
+  expect(MediaQuery.sizeOf(context), _compact);
   final l10n = L10n.of(context)!;
   final trigger = find.descendant(
     of: _work,
-    matching: find.widgetWithIcon(TextButton, Icons.arrow_drop_down),
+    matching: find.byTooltip(l10n.myWorkFilterSortTitle),
   );
   await tapAndSettle(tester, trigger);
   final item = find.text(l10n.myWorkScopeNone);
@@ -154,6 +155,7 @@ void main() {
       await _forwardToWork(tester, address);
       expect(menuItem, findsNothing);
     },
+    window: _compact,
   );
 
   for (final method in ['right click', 'touch long press', 'overflow button']) {
@@ -401,63 +403,67 @@ void main() {
     'Escape',
     'the sheet close button',
   ]) {
-    _browserTest('dismissing by $method leaves no extra Back or Forward stop', (
-      tester,
-      _,
-    ) async {
-      final previous = await _visit(tester, kPathNetwork, _people);
-      final address = await _visit(tester, kPathMyWork, _work);
-      Finder overlay;
-      if (method == 'a non-navigating item') {
-        overlay = await _openFilter(tester);
-        for (var i = 0; i < 3; i++) {
-          if (i > 0) overlay = await _openFilter(tester);
-          _expectOn(address, _work);
-          await tapAndSettle(tester, overlay);
-          expect(overlay, findsNothing);
-          _expectOn(address, _work);
-        }
-      } else {
-        overlay = sheetHeading(overlaySheetTitle);
-        for (var i = 0; i < 3; i++) {
-          unawaited(openBackTestSheet(tester.element(_work)));
-          await pumpSettleBounded(tester);
-          expect(overlay.hitTestable(), findsOneWidget);
-          _expectOn(address, _work);
-          if (method == 'an outside tap') {
-            const outside = Alignment(0, 0.8);
-            final barrier = find
-                .byWidgetPredicate(
-                  (widget) => widget is ModalBarrier && widget.dismissible,
-                )
-                .hitTestable(at: outside);
-            expect(barrier, findsOneWidget);
-            await tester.tapAt(outside.withinRect(tester.getRect(barrier)));
-          } else if (method == 'Escape') {
-            await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-          } else {
-            await tester.tap(find.byKey(overlaySheetCloseKey).hitTestable());
+    _browserTest(
+      'dismissing by $method leaves no extra Back or Forward stop',
+      window: method == 'a non-navigating item' ? _compact : _wide,
+      (
+        tester,
+        _,
+      ) async {
+        final previous = await _visit(tester, kPathNetwork, _people);
+        final address = await _visit(tester, kPathMyWork, _work);
+        Finder overlay;
+        if (method == 'a non-navigating item') {
+          overlay = await _openFilter(tester);
+          for (var i = 0; i < 3; i++) {
+            if (i > 0) overlay = await _openFilter(tester);
+            _expectOn(address, _work);
+            await tapAndSettle(tester, overlay);
+            expect(overlay, findsNothing);
+            _expectOn(address, _work);
           }
-          await pumpSettleBounded(tester);
-          expect(overlay, findsNothing);
-          _expectOn(address, _work);
+        } else {
+          overlay = sheetHeading(overlaySheetTitle);
+          for (var i = 0; i < 3; i++) {
+            unawaited(openBackTestSheet(tester.element(_work)));
+            await pumpSettleBounded(tester);
+            expect(overlay.hitTestable(), findsOneWidget);
+            _expectOn(address, _work);
+            if (method == 'an outside tap') {
+              const outside = Alignment(0, 0.8);
+              final barrier = find
+                  .byWidgetPredicate(
+                    (widget) => widget is ModalBarrier && widget.dismissible,
+                  )
+                  .hitTestable(at: outside);
+              expect(barrier, findsOneWidget);
+              await tester.tapAt(outside.withinRect(tester.getRect(barrier)));
+            } else if (method == 'Escape') {
+              await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+            } else {
+              await tester.tap(find.byKey(overlaySheetCloseKey).hitTestable());
+            }
+            await pumpSettleBounded(tester);
+            expect(overlay, findsNothing);
+            _expectOn(address, _work);
+          }
         }
-      }
-      expect(overlay, findsNothing);
-      _expectOn(address, _work);
-      await _back(tester);
-      _expectOn(previous, _people);
+        expect(overlay, findsNothing);
+        _expectOn(address, _work);
+        await _back(tester);
+        _expectOn(previous, _people);
 
-      await _forwardToWork(tester, address);
-      expect(overlay, findsNothing);
-    });
+        await _forwardToWork(tester, address);
+        expect(overlay, findsNothing);
+      },
+    );
   }
 
   _browserTest(
     'a Chat author menu opens Profile and Back skips the closed menu',
     (tester, _) async {
       // People rows open Profile on the row tap; their menus do not offer
-      // Profile. The Chat author row uses the same production PersonMenuButton
+      // Profile. The Chat author's picture opens the same menu on a long press
       // and supplies a real Profile action.
       final fixture = await bootstrapClosureFixture(
         runId: uniqueRunId('author-menu-profile'),
@@ -494,20 +500,25 @@ void main() {
       final message = find.byWidgetPredicate(
         (widget) => widget is RoomMessageTile && widget.message.id == messageId,
       );
-      final button = find.descendant(
+      final picture = find.descendant(
         of: message,
-        matching: _personButton(fixture.authorUserId),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is PersonMenuGestures &&
+              widget.personId == fixture.authorUserId,
+        ),
       );
-      await pumpUntilVisible(tester, button.hitTestable());
+      await pumpUntilVisible(tester, picture.hitTestable());
       await pumpSettleBounded(tester);
       final address = browserRoute();
-      final l10n = L10n.of(tester.element(button))!;
+      final l10n = L10n.of(tester.element(picture))!;
       final profileItem = find.widgetWithText(
         PopupMenuItem<void>,
         l10n.profile,
       );
       final tagItem = _personItem(l10n);
-      await tapAndSettle(tester, button);
+      await tester.longPress(picture);
+      await pumpSettleBounded(tester);
       expect(tagItem.hitTestable(), findsOneWidget);
       _expectOn(address, message);
       await tapAndSettle(tester, profileItem);
