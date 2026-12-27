@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:tentura/domain/attention/entity/attention_feed.dart';
+import 'package:tentura/domain/attention/entity/attention_summary.dart';
 import 'package:tentura/domain/attention/entity/my_work_beacon_attention.dart';
 
 import 'my_work_test_support.dart';
@@ -23,6 +25,19 @@ final class SlowDeskReadAttentionRepository extends StubAttentionRepository {
   void holdNextRead() => _armed = Completer<void>();
 
   void releaseHeldRead() => _parked?.complete();
+
+  /// Nothing in Activity: the navigation reads it for its own dot.
+  @override
+  Future<AttentionFeed> fetch({
+    required AttentionView view,
+    String? cursor,
+    String? search,
+    int limit = 50,
+    AttentionSurface? surface,
+  }) async => const AttentionFeed(
+    summary: AttentionSummary(),
+    page: AttentionFeedPage(),
+  );
 
   @override
   Future<List<MyWorkBeaconAttention>> myWorkAttention(

@@ -49,6 +49,7 @@ import 'package:tentura/features/profile_view/data/repository/mutual_friends_rep
 import 'package:tentura/features/rating/data/repository/rating_repository.dart';
 import 'package:tentura/features/settings/domain/port/email_test_remote_repository_port.dart';
 import 'package:tentura/features/settings/domain/port/settings_repository_port.dart';
+import 'package:tentura/features/statement/domain/port/feedback_prompt_repository_port.dart';
 import 'package:tentura/features/statement/domain/port/statement_repository_port.dart';
 
 @Injectable(as: ComplaintRepository, env: [Environment.test], order: 1)
@@ -178,6 +179,14 @@ class MutualFriendsRepositoryMock extends Mock
 
 @Injectable(as: StatementRepositoryPort, env: [Environment.test], order: 1)
 class StatementRepositoryMock extends Mock implements StatementRepositoryPort {}
+
+@Injectable(
+  as: FeedbackPromptRepositoryPort,
+  env: [Environment.test],
+  order: 1,
+)
+class FeedbackPromptRepositoryMock extends Mock
+    implements FeedbackPromptRepositoryPort {}
 
 @Injectable(as: FcmRemoteRepositoryPort, env: [Environment.test], order: 1)
 class FcmRemoteRepositoryMock extends Mock implements FcmRemoteRepositoryPort {}

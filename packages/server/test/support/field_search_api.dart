@@ -99,6 +99,42 @@ LANGUAGE sql STABLE AS
   }
 }
 
+extension SearchVectors on SearchIndexMaintenance {
+  /// Empties the index and makes it ready for the vectors of [embed].
+  Future<void> restart([IndexGeneration active = currentGeneration]) async {
+    await clear();
+    await stage(active);
+    expect(await activate(active), isTrue);
+  }
+
+  /// Stores the vector of a statement, Request or Post as the indexer does.
+  Future<void> embed(
+    String sourceId,
+    double similarity, {
+    double mean = 0,
+  }) async {
+    final (generation, source) = (await jobs()).keys.singleWhere(
+      (key) => key.$2.id == sourceId,
+    );
+    expect(
+      await complete(
+        generation,
+        source,
+        Embedding(
+          float32Bytes(_unitVector(similarity)),
+          mean: source.type == 'statement' ? mean : null,
+        ),
+      ),
+      isTrue,
+    );
+  }
+}
+
+/// Selects all that the V2 query [name] declares.
+String selectEveryFieldOf(String name) => selectEveryField(
+  queriesAll.singleWhere((field) => field.name == name).type,
+);
+
 /// Selects all that [type] declares, down to its scalars.
 String selectEveryField(GraphQLType<dynamic, dynamic> type) => switch (type) {
   GraphQLNonNullableType(:final ofType) => selectEveryField(ofType),
@@ -140,9 +176,7 @@ final class FieldSearchApi {
   /// Four accounts that cannot see each other, and an empty active index.
   Future<void> reset({IndexGeneration active = currentGeneration}) async {
     await f.reset();
-    await index.clear();
-    await index.stage(active);
-    expect(await index.activate(active), isTrue);
+    await index.restart(active);
   }
 
   /// The whole response body, whether the search succeeded or was refused.
@@ -240,27 +274,9 @@ final class FieldSearchApi {
     isTrue,
   );
 
-  /// Stores the vector of a statement, Request or Post as the indexer does.
-  Future<void> embed(
-    String sourceId,
-    double similarity, {
-    double mean = 0,
-  }) async {
-    final (generation, source) = (await index.jobs()).keys.singleWhere(
-      (key) => key.$2.id == sourceId,
-    );
-    expect(
-      await index.complete(
-        generation,
-        source,
-        Embedding(
-          float32Bytes(_unitVector(similarity)),
-          mean: source.type == 'statement' ? mean : null,
-        ),
-      ),
-      isTrue,
-    );
-  }
+  /// See [SearchVectors.embed].
+  Future<void> embed(String sourceId, double similarity, {double mean = 0}) =>
+      index.embed(sourceId, similarity, mean: mean);
 
   /// Finishes all other indexing work, with vectors far from every query.
   Future<void> embedRemaining() async {

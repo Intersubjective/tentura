@@ -394,8 +394,11 @@ VALUES ('$request', '$b', 1), ('$request', '$c', 1)
 
   Future<void> sweep() async => (await worker()).tick();
 
+  final cardsByDefault =
+      StatementReviewDeliveryRepository.feedbackPromptCardsEnabled;
   tearDownAll(
-    () => StatementReviewDeliveryRepository.feedbackPromptCardsEnabled = false,
+    () => StatementReviewDeliveryRepository.feedbackPromptCardsEnabled =
+        cardsByDefault,
   );
   setUpAll(() async {
     StatementReviewDeliveryRepository.feedbackPromptCardsEnabled = true;

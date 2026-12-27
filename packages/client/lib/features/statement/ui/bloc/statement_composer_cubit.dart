@@ -22,6 +22,10 @@ enum StatementComposerStage {
 
   /// Not sent, because of the link, which has been cleared.
   linkRefused,
+
+  /// Not sent, because the wording it was to replace is no longer current.
+  /// Sending cannot help any more; the text stays to be copied.
+  stale,
   sent,
 
   /// The account the text was written for is no longer signed in.
@@ -49,6 +53,7 @@ abstract class StatementComposerState extends StateBase
         StatementComposerStage.failed ||
         StatementComposerStage.linkRefused => true,
         StatementComposerStage.sending ||
+        StatementComposerStage.stale ||
         StatementComposerStage.sent ||
         StatementComposerStage.abandoned => false,
       } &&
@@ -56,13 +61,21 @@ abstract class StatementComposerState extends StateBase
       text.runes.length <= kDescriptionMaxLength;
 }
 
-/// One new statement, about [subjectId] or, without it, about its author.
+/// One statement about [subjectId] or, without it, about its author: a new one
+/// or, with a [base], new wording for that one. A new one may start with a
+/// linked Request.
 class StatementComposerCubit extends Cubit<StatementComposerState> {
   StatementComposerCubit({
     required this.subjectId,
+    this.base,
+    StatementRequest? request,
     StatementSessionCase? session,
   }) : _session = session ?? GetIt.I<StatementSessionCase>(),
-       super(const StatementComposerState()) {
+       super(
+         base == null
+             ? StatementComposerState(request: request)
+             : StatementComposerState(text: base.text, request: base.request),
+       ) {
     _accountSub = _session.accountInvalidations.listen(
       (_) => emit(
         const StatementComposerState(stage: StatementComposerStage.abandoned),
@@ -71,6 +84,7 @@ class StatementComposerCubit extends Cubit<StatementComposerState> {
   }
 
   final String? subjectId;
+  final OwnStatement? base;
   final StatementSessionCase _session;
   late final StreamSubscription<String> _accountSub;
 
@@ -83,16 +97,26 @@ class StatementComposerCubit extends Cubit<StatementComposerState> {
     return super.close();
   }
 
+  /// Whether closing would lose something. A chosen link alone is no loss in
+  /// a new statement, but it is a change to an existing one.
+  bool get isDirty => switch (base) {
+    null => state.text.isNotEmpty,
+    final base => state.text != base.text || state.request != base.request,
+  };
+
+  StatementComposerStage get _stageAfterEdit =>
+      state.stage == StatementComposerStage.stale
+      ? StatementComposerStage.stale
+      : StatementComposerStage.editing;
+
   void setText(String text) {
     if (text == state.text) return;
-    emit(state.copyWith(text: text, stage: StatementComposerStage.editing));
+    emit(state.copyWith(text: text, stage: _stageAfterEdit));
   }
 
   void setRequest(StatementRequest? request) {
     if (request == state.request) return;
-    emit(
-      state.copyWith(request: request, stage: StatementComposerStage.editing),
-    );
+    emit(state.copyWith(request: request, stage: _stageAfterEdit));
   }
 
   /// Sends once; only another call sends again.
@@ -109,6 +133,7 @@ class StatementComposerCubit extends Cubit<StatementComposerState> {
             subjectId: subjectId,
             text: text,
             requestId: requestId,
+            base: base,
           );
     _submission = submission;
     emit(state.copyWith(stage: StatementComposerStage.sending));
@@ -122,6 +147,8 @@ class StatementComposerCubit extends Cubit<StatementComposerState> {
           stage: StatementComposerStage.linkRefused,
         ),
       );
+    } on StatementRevisionStaleException {
+      _finish(state.copyWith(stage: StatementComposerStage.stale));
     } on Object catch (error, stackTrace) {
       if (!isClosed) addError(error, stackTrace);
       _finish(state.copyWith(stage: StatementComposerStage.failed));

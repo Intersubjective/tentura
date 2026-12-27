@@ -26,11 +26,9 @@ import 'statement_revision_projection.dart';
 class StatementReviewDeliveryRepository implements StatementReviewDeliveryPort {
   const StatementReviewDeliveryRepository(this._db);
 
-  /// Off until a client can answer, defer or dismiss a feedback card: no other
-  /// action clears a pending one, so it would leave its card and dot stuck.
-  /// Prompts are still recorded and get their cards once this is on.
-  /// tentura-g1sp1.39 turns it on.
-  static bool feedbackPromptCardsEnabled = false;
+  /// Off, prompts are still recorded and get their cards once this is on. No
+  /// other action than those of the card clears a pending one.
+  static bool feedbackPromptCardsEnabled = true;
 
   final TenturaDb _db;
 

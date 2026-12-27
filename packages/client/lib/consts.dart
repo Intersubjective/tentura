@@ -60,6 +60,9 @@ const kQueryInboxWatchingHighlight = 'highlightBeaconId';
 const kPathUpdates = '/home/updates';
 const kPathNotifications = '/notifications';
 const kPathNotificationSettings = '/settings/notifications';
+const kPathStatements = '/settings/statements';
+
+/// Retired; leads to [kPathStatements].
 const kPathRoutingMute = '/settings/routing-mute';
 const kPathPeopleTags = '/settings/people-tags';
 const kPathPeopleAutoTag = '/settings/people-tags/auto/:kind';
@@ -84,6 +87,11 @@ const kHomeTabPeopleWithoutAccounts = 'people-without-accounts';
 
 /// Inbox primary tab query value for the folded Updates / receipts feed.
 const kInboxTabReceipts = 'receipts';
+
+/// Activity opens the statement revision named by one of these, as the
+/// server's notifications link to it.
+const kQueryStatementReview = 'statementReview';
+const kQueryStatementResponse = 'statementResponse';
 
 const kQueryIsDeepLink = 'is_deep_link';
 

@@ -28,7 +28,7 @@ InventoryJson beforeBatonActions(String name, Object? tool) {
   }
   final current = _beforePersonalControls(
     name,
-    _beforeActivityTargets(name, tool),
+    _beforeActivityTargets(name, beforeStatementSearch(name, tool)),
   );
   if (name != 'tentura_discussion_act') return current;
   if (current case {
@@ -74,6 +74,59 @@ InventoryJson beforeBatonActions(String name, Object? tool) {
     }
   }
   fail('Expected the discussion action schemas');
+}
+
+/// The optional inputs and the outputs that search in statements added to the
+/// Field search and to the list of possible recipients.
+const _statementSearchFields = {
+  'tentura_field_search': (
+    inputs: <String>{},
+    outputs: {'availability', 'emptyReason'},
+  ),
+  'tentura_request_forward_candidates': (
+    inputs: {'suggest', 'query'},
+    outputs: {'suggestions'},
+  ),
+};
+
+/// Take those fields away again, after checking that no input among them is
+/// required. A snapshot without them passes through unchanged.
+InventoryJson beforeStatementSearch(String name, InventoryJson tool) {
+  final added = _statementSearchFields[name];
+  if (added == null) return tool;
+  if (tool case {
+    'inputSchema': final InventoryJson input,
+    'outputSchema': final InventoryJson output,
+  }) {
+    final required = names(input, 'required');
+    expect(required.toSet().intersection(added.inputs), isEmpty, reason: name);
+    InventoryJson without(InventoryJson schema, Set<String> fields) {
+      final properties = schema['properties'];
+      if (properties is! InventoryJson) return schema;
+      final kept = {...properties}
+        ..removeWhere((field, _) => fields.contains(field));
+      return {
+        for (final MapEntry(:key, :value) in schema.entries)
+          if (key != 'properties')
+            key: value
+          else if (kept.isNotEmpty)
+            key: kept,
+      };
+    }
+
+    return {
+      ...tool,
+      'inputSchema': without(input, added.inputs),
+      'outputSchema': {
+        ...without(output, added.outputs),
+        'required': [
+          for (final field in names(output, 'required'))
+            if (!added.outputs.contains(field)) field,
+        ],
+      },
+    };
+  }
+  fail('Expected the $name schemas');
 }
 
 /// Require slugs again on the two seed tools, after checking their exact

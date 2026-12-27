@@ -146,12 +146,15 @@ class TenturaConfirmDialog extends StatelessWidget {
     return _useAdaptive
         ? AlertDialog.adaptive(
             constraints: constraints,
+            // A long content, like a quoted text, can be read to its end.
+            scrollable: true,
             title: titleWidget,
             content: contentWidget,
             actions: actions,
           )
         : AlertDialog(
             constraints: constraints,
+            scrollable: true,
             title: titleWidget,
             content: contentWidget,
             semanticLabel: semanticLabel,

@@ -16,7 +16,9 @@ real=""
 IFS=: read -r -a path_dirs <<< "${PATH:-}"
 for dir in "${path_dirs[@]}"; do
   [[ -n "$dir" && -x "$dir/$name" && ! -d "$dir/$name" ]] || continue
-  [[ "$(cd "$dir" 2>/dev/null && pwd -P)" != "$shim_dir" ]] || continue
+  # Any checkout's shims, not only these: under a wrapper from another checkout
+  # both are on PATH, and each would run the other forever.
+  [[ "$(cd "$dir" 2>/dev/null && pwd -P)" != */test_runner_shims ]] || continue
   real="$dir/$name"
   break
 done

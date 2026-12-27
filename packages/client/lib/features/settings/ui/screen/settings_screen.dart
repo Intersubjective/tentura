@@ -264,10 +264,10 @@ class _SettingsCommandList extends StatelessWidget {
                           ),
                         ),
                         TenturaMenuTile(
-                          icon: Icons.alt_route_outlined,
-                          title: l10n.settingsRoutingMute,
+                          icon: Icons.format_quote_outlined,
+                          title: l10n.statementsManage,
                           onTap: () =>
-                              context.router.push(const RoutingMuteRoute()),
+                              context.router.push(const StatementsRoute()),
                         ),
                         if (peopleTagsEnabled)
                           TenturaMenuTile(

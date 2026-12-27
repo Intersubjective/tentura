@@ -143,6 +143,23 @@ class _ClosureDeskServer extends DeskOfferWireServer {
             'forYouReceiptSweepEligible': false,
           },
         };
+      // Nothing in Activity: the navigation reads it for its own dot.
+      case 'AttentionFeed':
+        return {
+          'attentionFeed': {
+            '__typename': 'v2_AttentionFeed',
+            'summary': {
+              '__typename': 'v2_AttentionSummary',
+              'unreadTotal': 0,
+              'needsYouTotal': 0,
+            },
+            'page': {
+              '__typename': 'v2_AttentionPage',
+              'nextCursor': null,
+              'items': <Object>[],
+            },
+          },
+        };
       case 'AttentionMarkers':
         return {
           'attentionMarkers': {

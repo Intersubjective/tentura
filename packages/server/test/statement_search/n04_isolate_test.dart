@@ -99,6 +99,15 @@ String _nativeLibrary(List<String> target, String name) {
       .singleWhere((path) => path.endsWith('.so'));
 }
 
+/// Why the native library cannot be built here. CI must have what it selects.
+String? _nativeBuildSkipReason() {
+  if (Platform.environment['CI'] == 'true') return null;
+  final cargo = Process.runSync('sh', ['-c', 'command -v cargo']);
+  return cargo.exitCode == 0
+      ? null
+      : 'cargo is unavailable: the native encoder library is not verified here';
+}
+
 Future<void> _expectUnavailableEverywhere(EncoderServer server) async {
   for (final worker in probedWorkers) {
     expect(
@@ -442,248 +451,259 @@ Future<void> main() async {
         );
       });
 
-      group('with the native encoder library', () {
-        late String testRuntime;
-        late String shipped;
+      group(
+        'with the native encoder library',
+        () {
+          late String testRuntime;
+          late String shipped;
 
-        setUpAll(() {
-          final parts = [
-            for (final name in ['runtime', 'shipped'])
-              Directory('${build.path}/$name')..createSync(),
-          ];
-          testRuntime = buildEncoderStub(
-            _nativeLibrary([
-              '--example',
-              'ffi_test_runtime',
-            ], 'ffi_test_runtime'),
-            parts[0],
-          );
-          shipped = buildEncoderStub(
-            _nativeLibrary(['--lib'], 'statement_encoder'),
-            parts[1],
-          );
-        });
+          setUpAll(() {
+            final parts = [
+              for (final name in ['runtime', 'shipped'])
+                Directory('${build.path}/$name')..createSync(),
+            ];
+            testRuntime = buildEncoderStub(
+              _nativeLibrary([
+                '--example',
+                'ffi_test_runtime',
+              ], 'ffi_test_runtime'),
+              parts[0],
+            );
+            shipped = buildEncoderStub(
+              _nativeLibrary(['--lib'], 'statement_encoder'),
+              parts[1],
+            );
+          });
 
-        // The test runtime needs a bundle setting, but does not read it.
-        Future<EncoderServer> startRuntime({
-          Map<String, String> settings = noDeadline,
-          List<String> switches = const [],
-        }) => start(
-          settings: {
-            ..._enabled,
-            'TENTURA_ENCODER_DIR': build.path,
-            ...settings,
-          },
-          library: testRuntime,
-          switches: switches,
-        );
-
-        test('an installed library is not opened when search is off', () async {
-          final running = await start(
+          // The test runtime needs a bundle setting, but does not read it.
+          Future<EncoderServer> startRuntime({
+            Map<String, String> settings = noDeadline,
+            List<String> switches = const [],
+          }) => start(
             settings: {
-              ...noDeadline,
-              'SEMANTIC_SEARCH_ENABLED': 'false',
+              ..._enabled,
               'TENTURA_ENCODER_DIR': build.path,
+              ...settings,
             },
             library: testRuntime,
+            switches: switches,
           );
-          expect(await running.semanticState('Worker #0'), 'disabled');
-          await _expectUnavailableEverywhere(running);
-          expect(running.events, isEmpty);
-          expect(running.mappedFiles, isNot(contains('libencoder_stub')));
-        });
 
-        test(
-          'all workers get their own vectors from one native session',
-          () async {
-            final running = await startRuntime();
-            await running.awaitState('ready');
-            // As many at once as a small native queue has to take.
-            final questions = {
-              for (final worker in probedWorkers)
-                worker: ['$worker asks A', '$worker asks Б'],
-            };
-            final asked = {
-              for (final MapEntry(:key, :value) in questions.entries)
-                key: running.ask(key, value),
-            };
-            for (final worker in probedWorkers) {
-              final answers = await asked[worker]!.answers;
-              for (final (index, text) in questions[worker]!.indexed) {
-                expect(
-                  answers[index],
-                  isVector(await running.fixtureVector(text)),
-                  reason: text,
-                );
-              }
-            }
-            expect(await running.native('fixture_sessions'), 1);
-            expect(await running.encoderIsolates(), hasLength(1));
-            expect(running.count('open'), 1);
-          },
-        );
-
-        test('a library with another ABI version is never opened', () async {
-          final running = await startRuntime(
-            settings: {...noDeadline, 'STUB_ABI_VERSION': '999'},
-          );
-          await _expectStaysDegraded(running);
-          expect(running.events, isEmpty);
-          expect(await running.native('fixture_sessions'), 0);
-        });
-
-        test(
-          'a query past its deadline leaves no native result behind',
-          () async {
-            final running = await startRuntime(settings: shortDeadline);
-            await running.awaitState('ready');
-            await running.native('fixture_hold');
-            // More than the runtime can take: some wait, others are refused.
-            final late = running.ask('Worker #0', [
-              for (var i = 0; i < 100; i++) 'late $i',
-            ]);
-            expect(await late.answers, everyElement(isUnavailable));
-            await running.awaitState('ready');
-            await running.native('fixture_release');
-            for (final worker in probedWorkers) {
-              final text = 'next from $worker';
-              expect(
-                await running.encode(worker, text),
-                isVector(await running.fixtureVector(text)),
-              );
-            }
-            await eventually(
-              () async =>
-                  await running.native('statement_encoder_live_results') == 0
-                  ? true
-                  : null,
-              () => 'A native result was never released.',
-            );
-            expect(await running.native('fixture_sessions'), 1);
-          },
-        );
-
-        test('native work does not block the asking web worker', () async {
-          final running = await startRuntime();
-          await running.awaitState('ready');
-          const route = '/firebase-messaging-sw.js';
-          final usual = await running.get('Worker #0', route);
-          await running.native('fixture_hold');
-          final question = running.ask('Worker #0', ['slow']);
-          await eventually(
-            () async =>
-                await running.native('fixture_received') == 1 ? true : null,
-            () => 'The query never arrived.\n${running.output}',
-          );
-          expect(await running.semanticState('Worker #0'), 'ready');
-          expect(await running.get('Worker #0', route), usual);
-          expect(question.isPending, isTrue);
-          await running.native('fixture_release');
-          expect(
-            (await question.answers).single,
-            isVector(await running.fixtureVector('slow')),
-          );
-        });
-
-        for (final (name, bundle, opened) in [
-          ('a missing bundle', 'absent-bundle', lessThanOrEqualTo(1)),
-          ('a damaged bundle', 'damaged-bundle', 1),
-          ('no configured bundle', null, lessThanOrEqualTo(1)),
-        ]) {
           test(
-            '$name is tried at most once and leaves the server serving',
+            'an installed library is not opened when search is off',
             () async {
-              final damaged = Directory('${build.path}/damaged-bundle/onnx')
-                ..createSync(recursive: true);
-              for (final file in [
-                '../bundle.json',
-                '../tokenizer.json',
-                'model_quantized_acc4.onnx',
-                'model_quantized.onnx_data',
-              ]) {
-                File('${damaged.path}/$file').writeAsStringSync('damaged');
-              }
               final running = await start(
                 settings: {
-                  ..._enabled,
                   ...noDeadline,
-                  if (bundle != null)
-                    'TENTURA_ENCODER_DIR': '${build.path}/$bundle',
+                  'SEMANTIC_SEARCH_ENABLED': 'false',
+                  'TENTURA_ENCODER_DIR': build.path,
                 },
-                library: shipped,
+                library: testRuntime,
               );
-              await _expectStaysDegraded(running);
-              // Only the library can tell that a bundle is damaged. The other
-              // faults may be found before it is asked.
-              expect(running.count('open'), opened);
-              running.terminate();
-              await running.expectCleanExit();
+              expect(await running.semanticState('Worker #0'), 'disabled');
+              await _expectUnavailableEverywhere(running);
+              expect(running.events, isEmpty);
+              expect(running.mappedFiles, isNot(contains('libencoder_stub')));
             },
           );
-        }
 
-        test(
-          'a library that appears after a failed start is ignored',
-          () async {
-            final late = '${build.path}/libinstalled_later.so';
-            final running = await start(
-              settings: {
-                ..._enabled,
-                ...noDeadline,
-                'TENTURA_ENCODER_DIR': build.path,
-              },
-              library: late,
+          test(
+            'all workers get their own vectors from one native session',
+            () async {
+              final running = await startRuntime();
+              await running.awaitState('ready');
+              // As many at once as a small native queue has to take.
+              final questions = {
+                for (final worker in probedWorkers)
+                  worker: ['$worker asks A', '$worker asks Б'],
+              };
+              final asked = {
+                for (final MapEntry(:key, :value) in questions.entries)
+                  key: running.ask(key, value),
+              };
+              for (final worker in probedWorkers) {
+                final answers = await asked[worker]!.answers;
+                for (final (index, text) in questions[worker]!.indexed) {
+                  expect(
+                    answers[index],
+                    isVector(await running.fixtureVector(text)),
+                    reason: text,
+                  );
+                }
+              }
+              expect(await running.native('fixture_sessions'), 1);
+              expect(await running.encoderIsolates(), hasLength(1));
+              expect(running.count('open'), 1);
+            },
+          );
+
+          test('a library with another ABI version is never opened', () async {
+            final running = await startRuntime(
+              settings: {...noDeadline, 'STUB_ABI_VERSION': '999'},
             );
-            await running.awaitState('degraded');
-            File(testRuntime).copySync(late);
             await _expectStaysDegraded(running);
             expect(running.events, isEmpty);
-          },
-        );
+            expect(await running.native('fixture_sessions'), 0);
+          });
 
-        test(
-          'SIGTERM answers a running query and closes the native session',
-          () async {
+          test(
+            'a query past its deadline leaves no native result behind',
+            () async {
+              final running = await startRuntime(settings: shortDeadline);
+              await running.awaitState('ready');
+              await running.native('fixture_hold');
+              // More than the runtime can take: some wait, others are refused.
+              final late = running.ask('Worker #0', [
+                for (var i = 0; i < 100; i++) 'late $i',
+              ]);
+              expect(await late.answers, everyElement(isUnavailable));
+              await running.awaitState('ready');
+              await running.native('fixture_release');
+              for (final worker in probedWorkers) {
+                final text = 'next from $worker';
+                expect(
+                  await running.encode(worker, text),
+                  isVector(await running.fixtureVector(text)),
+                );
+              }
+              await eventually(
+                () async =>
+                    await running.native('statement_encoder_live_results') == 0
+                    ? true
+                    : null,
+                () => 'A native result was never released.',
+              );
+              expect(await running.native('fixture_sessions'), 1);
+            },
+          );
+
+          test('native work does not block the asking web worker', () async {
             final running = await startRuntime();
             await running.awaitState('ready');
+            const route = '/firebase-messaging-sw.js';
+            final usual = await running.get('Worker #0', route);
             await running.native('fixture_hold');
-            final question = running.ask('Worker #1', ['interrupted']);
+            final question = running.ask('Worker #0', ['slow']);
             await eventually(
               () async =>
                   await running.native('fixture_received') == 1 ? true : null,
               () => 'The query never arrived.\n${running.output}',
             );
-            running.terminate();
-            expect((await question.answers).single, isUnavailable);
+            expect(await running.semanticState('Worker #0'), 'ready');
+            expect(await running.get('Worker #0', route), usual);
+            expect(question.isPending, isTrue);
+            await running.native('fixture_release');
+            expect(
+              (await question.answers).single,
+              isVector(await running.fixtureVector('slow')),
+            );
+          });
+
+          for (final (name, bundle, opened) in [
+            ('a missing bundle', 'absent-bundle', lessThanOrEqualTo(1)),
+            ('a damaged bundle', 'damaged-bundle', 1),
+            ('no configured bundle', null, lessThanOrEqualTo(1)),
+          ]) {
+            test(
+              '$name is tried at most once and leaves the server serving',
+              () async {
+                final damaged = Directory('${build.path}/damaged-bundle/onnx')
+                  ..createSync(recursive: true);
+                for (final file in [
+                  '../bundle.json',
+                  '../tokenizer.json',
+                  'model_quantized_acc4.onnx',
+                  'model_quantized.onnx_data',
+                ]) {
+                  File('${damaged.path}/$file').writeAsStringSync('damaged');
+                }
+                final running = await start(
+                  settings: {
+                    ..._enabled,
+                    ...noDeadline,
+                    if (bundle != null)
+                      'TENTURA_ENCODER_DIR': '${build.path}/$bundle',
+                  },
+                  library: shipped,
+                );
+                await _expectStaysDegraded(running);
+                // Only the library can tell that a bundle is damaged. The other
+                // faults may be found before it is asked.
+                expect(running.count('open'), opened);
+                running.terminate();
+                await running.expectCleanExit();
+              },
+            );
+          }
+
+          test(
+            'a library that appears after a failed start is ignored',
+            () async {
+              final late = '${build.path}/libinstalled_later.so';
+              final running = await start(
+                settings: {
+                  ..._enabled,
+                  ...noDeadline,
+                  'TENTURA_ENCODER_DIR': build.path,
+                },
+                library: late,
+              );
+              await running.awaitState('degraded');
+              File(testRuntime).copySync(late);
+              await _expectStaysDegraded(running);
+              expect(running.events, isEmpty);
+            },
+          );
+
+          test(
+            'SIGTERM answers a running query and closes the native session',
+            () async {
+              final running = await startRuntime();
+              await running.awaitState('ready');
+              await running.native('fixture_hold');
+              final question = running.ask('Worker #1', ['interrupted']);
+              await eventually(
+                () async =>
+                    await running.native('fixture_received') == 1 ? true : null,
+                () => 'The query never arrived.\n${running.output}',
+              );
+              running.terminate();
+              expect((await question.answers).single, isUnavailable);
+              await running.expectCleanExit();
+              // Written after the native call that joins the session's thread.
+              expect(running.events, ['open', 'closed']);
+            },
+          );
+
+          test('SIGTERM while the library is loading ends cleanly', () async {
+            final running = await startRuntime(switches: ['hold-open']);
+            await running.awaitEvent('open');
+            expect(await running.semanticState('Worker #0'), 'unavailable');
+            running
+              ..terminate()
+              ..switchOff('hold-open');
             await running.expectCleanExit();
-            // Written after the native call that joins the session's thread.
-            expect(running.events, ['open', 'closed']);
-          },
-        );
+          });
 
-        test('SIGTERM while the library is loading ends cleanly', () async {
-          final running = await startRuntime(switches: ['hold-open']);
-          await running.awaitEvent('open');
-          expect(await running.semanticState('Worker #0'), 'unavailable');
-          running
-            ..terminate()
-            ..switchOff('hold-open');
-          await running.expectCleanExit();
-        });
-
-        test('the native path prints neither queries nor vectors', () async {
-          final running = await startRuntime(settings: shortDeadline);
-          await running.awaitState('ready');
-          final vector = await running.fixtureVector(_marker);
-          expect(await running.encode('Worker #0', _marker), isVector(vector));
-          await running.native('fixture_hold');
-          expect(await running.encode('Worker #1', _marker), isUnavailable);
-          await running.native('fixture_release');
-          running.terminate();
-          await running.expectCleanExit();
-          _expectNoContent(running.output, [vector]);
-        });
-      }, tags: ['toolchain']);
+          test('the native path prints neither queries nor vectors', () async {
+            final running = await startRuntime(settings: shortDeadline);
+            await running.awaitState('ready');
+            final vector = await running.fixtureVector(_marker);
+            expect(
+              await running.encode('Worker #0', _marker),
+              isVector(vector),
+            );
+            await running.native('fixture_hold');
+            expect(await running.encode('Worker #1', _marker), isUnavailable);
+            await running.native('fixture_release');
+            running.terminate();
+            await running.expectCleanExit();
+            _expectNoContent(running.output, [vector]);
+          });
+        },
+        tags: ['toolchain'],
+        skip: _nativeBuildSkipReason(),
+      );
 
       test(
         'without a mounted model the AOT probe checks the disabled server and '

@@ -38,7 +38,6 @@ import '../gql/_g/phantom_capability_labels.req.gql.dart';
 import '../gql/_g/phantom_capability_labels_set.req.gql.dart';
 import '../gql/_g/revoke_acknowledgement.req.gql.dart';
 import '../gql/_g/seed_routing_attestation.req.gql.dart';
-import '../gql/_g/set_routing_mute.req.gql.dart';
 import '../gql/_g/subjective_tags_fetch.data.gql.dart';
 import '../gql/_g/subjective_tags_fetch.req.gql.dart';
 import '../gql/_g/tag_explanation_fetch.req.gql.dart';
@@ -381,21 +380,6 @@ class CapabilityRepository implements CapabilityRepositoryPort {
             ..vars.beaconId = beaconId
             ..vars.subjectId = subjectId
             ..vars.slug = slug,
-        ),
-      )
-      .firstLinkResponse(label: _label)
-      .then((r) => r.dataOrThrow(label: _label));
-
-  @override
-  Future<void> setRoutingMute({
-    required String slug,
-    required bool muted,
-  }) => _remoteApiService
-      .request(
-        GSetRoutingMuteReq(
-          (r) => r
-            ..vars.slug = slug
-            ..vars.muted = muted,
         ),
       )
       .firstLinkResponse(label: _label)

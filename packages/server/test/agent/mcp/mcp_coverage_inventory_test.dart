@@ -1715,6 +1715,58 @@ void main({bool auditLiveCoverage = false}) {
     });
   });
 
+  group('Recipient suggestions from statements', () {
+    const tool = 'tentura_request_forward_candidates';
+
+    test('forwardSuggestions lists its tool, grants and evidence', () {
+      final named = RegExp(r'\bforwardSuggestions\b', caseSensitive: false);
+      final rows = [
+        for (final row in inventoryRows(readInventory()))
+          if ([
+            'id',
+            'action',
+            'operation',
+            'inputSchema',
+            'outputSchema',
+          ].any((field) => named.hasMatch('${row[field]}')))
+            row,
+      ];
+      expect(rows, isNotEmpty, reason: 'No row covers forwardSuggestions');
+      for (final row in rows) {
+        expect(names(row, 'tools'), contains(tool));
+        expect(row['status'], isIn(['full', 'partial']));
+        expect(
+          names(row, 'visibleUnder'),
+          containsAll(['full', 'tentura.read']),
+        );
+        expect(
+          row['testPath'],
+          contains(
+            'packages/server/test/statement_search/m02_search_tools_pg_test.dart',
+          ),
+        );
+      }
+    });
+
+    test('the frozen schema offers them as an option of the existing '
+        'tool', () {
+      final snapshot =
+          jsonDecode(File('$plans/mcp-legacy-schemas.json').readAsStringSync())
+              as InventoryJson;
+      final frozen =
+          (snapshot['tools']! as InventoryJson)[tool]! as InventoryJson;
+      final input = frozen['inputSchema']! as InventoryJson;
+      expect(input['required'], ['request_id']);
+      final properties = input['properties']! as InventoryJson;
+      expect(
+        properties.keys,
+        containsAll(['request_id', 'candidate_id', 'cursor', 'limit']),
+      );
+      expect(properties['suggest'], containsPair('type', 'boolean'));
+      expect(properties['query'], containsPair('type', 'string'));
+    });
+  });
+
   group('Selected circle evidence', () {
     for (final operation in [
       'PhantomCreate',
