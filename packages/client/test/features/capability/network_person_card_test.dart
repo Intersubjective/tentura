@@ -105,6 +105,22 @@ Widget _wrap({
   );
 }
 
+/// The capability cues a person row once showed.
+const _retiredCues = {
+  'en': [
+    'Helped with: a',
+    'Offered help: b',
+    'Often forwarded for: c',
+    'My tags: neighbors',
+  ],
+  'ru': [
+    'Помог с: a',
+    'Предлагает помощь: b',
+    'Часто пересылаю для: c',
+    'Мои теги: neighbors',
+  ],
+};
+
 void main() {
   testWidgets('the selected person uses the shared row selection fill', (
     tester,
@@ -300,47 +316,39 @@ void main() {
       },
     );
 
-    for (final (contextKind, acknowledgments) in [
-      ('an acknowledgment', const ['a']),
-      ('a private tag', const <String>[]),
-    ]) {
-      testWidgets(
-        'the self row keeps You and the handle but hides $contextKind and other context',
-        (tester) async {
-          const me = Profile(id: 'me', displayName: 'Ada', handle: 'ada');
-          final l10n = lookupL10n(const Locale('en'));
-          const inviteReason = 'Joined via your invite · 1d ago';
-          await tester.pumpWidget(
-            _wrap(
+    testWidgets(
+      'the self row keeps You and the handle but hides every other context',
+      (tester) async {
+        const me = Profile(id: 'me', displayName: 'Ada', handle: 'ada');
+        final l10n = lookupL10n(const Locale('en'));
+        const inviteReason = 'Joined via your invite · 1d ago';
+        await tester.pumpWidget(
+          _wrap(
+            profile: me,
+            viewer: me,
+            personCard: NetworkPersonCard(
               profile: me,
-              viewer: me,
-              personCard: NetworkPersonCard(
-                profile: me,
-                trustLineOverride: inviteReason,
-                closeAckSlugs: acknowledgments,
-                privateLabels: const ['neighbors'],
-                friendContext: const FriendContext(activeForwardsToCount: 2),
-              ),
+              trustLineOverride: inviteReason,
+              friendContext: const FriendContext(activeForwardsToCount: 2),
             ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        for (final forbidden in [
+          inviteReason,
+          l10n.trustSentenceNone,
+          ..._retiredCues['en']!,
+          l10n.friendContextInboxShort(2),
+        ]) {
+          expect(
+            _personText(forbidden),
+            findsNothing,
+            reason: 'Self rows hide "$forbidden"',
           );
-          await tester.pumpAndSettle();
-          for (final forbidden in [
-            inviteReason,
-            l10n.trustSentenceNone,
-            l10n.capabilityCueAcknowledged('a'),
-            l10n.capabilityCueMyLabels('neighbors'),
-            l10n.friendContextInboxShort(2),
-          ]) {
-            expect(
-              _personText(forbidden),
-              findsNothing,
-              reason: 'Self rows hide "$forbidden"',
-            );
-          }
-          expect(_rowCopy(), [matches(r'^You.*@ada$')]);
-        },
-      );
-    }
+        }
+        expect(_rowCopy(), [matches(r'^You.*@ada$')]);
+      },
+    );
 
     for (final (language, size, scale) in [
       ('en', const Size(390, 844), 1.0),
@@ -359,7 +367,6 @@ void main() {
         isMutualFriend: false,
         subjectExplicitlyTrustsViewer: false,
       );
-      const tags = ['neighbors'];
       const counts = FriendContext(
         activeForwardsToCount: 2,
         coInvolvedBeaconsCount: 3,
@@ -372,10 +379,7 @@ void main() {
       final contextCandidates = [
         l10n.personReachViewerOnly,
         reason,
-        l10n.capabilityCueAcknowledged('a'),
-        l10n.capabilityCueHelpOffered('b'),
-        l10n.capabilityCueForwardedFor('c'),
-        l10n.capabilityCueMyLabels('neighbors'),
+        ..._retiredCues[language]!,
         l10n.friendContextInboxShort(2),
         l10n.friendContextSharedShort(3),
         ' · $suffix',
@@ -390,66 +394,32 @@ void main() {
           NetworkPersonCard(
             profile: viewerOnly,
             trustLineOverride: reason,
-            closeAckSlugs: const ['a'],
-            privateLabels: tags,
             friendContext: counts,
             interactionTimeSuffix: suffix,
           ),
           [l10n.personReachViewerOnly],
         ),
         (
-          'New reason wins over cues, tags, and counts',
+          'New reason wins over counts',
           NetworkPersonCard(
             profile: peer,
             trustLineOverride: reason,
-            closeAckSlugs: const ['a'],
-            privateLabels: tags,
             friendContext: counts,
             interactionTimeSuffix: suffix,
           ),
           [reason],
         ),
         (
-          'acknowledgment is the only cue when all cues are present',
+          'counts are the only context, with no capability cue',
           const NetworkPersonCard(
             profile: peer,
-            closeAckSlugs: ['a'],
-            commitRoleSlugs: ['b'],
-            forwardedForSlugs: ['c'],
-            privateLabels: tags,
             friendContext: counts,
+            peopleTagsEnabled: false,
           ),
-          [l10n.capabilityCueAcknowledged('a')],
-        ),
-        (
-          'help offered is the only context without an acknowledgment',
-          const NetworkPersonCard(
-            profile: peer,
-            commitRoleSlugs: ['b'],
-            forwardedForSlugs: ['c'],
-            privateLabels: tags,
-            friendContext: counts,
-          ),
-          [l10n.capabilityCueHelpOffered('b')],
-        ),
-        (
-          'forwarding is the only context without stronger cues',
-          const NetworkPersonCard(
-            profile: peer,
-            forwardedForSlugs: ['c'],
-            privateLabels: tags,
-            friendContext: counts,
-          ),
-          [l10n.capabilityCueForwardedFor('c')],
-        ),
-        (
-          'private tags win over counts and trust',
-          const NetworkPersonCard(
-            profile: peer,
-            privateLabels: tags,
-            friendContext: counts,
-          ),
-          [l10n.capabilityCueMyLabels('neighbors')],
+          [
+            l10n.friendContextInboxShort(2),
+            l10n.friendContextSharedShort(3),
+          ],
         ),
         (
           'counts and interaction share one line instead of trust',

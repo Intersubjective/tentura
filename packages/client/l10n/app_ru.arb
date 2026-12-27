@@ -1498,7 +1498,7 @@
       }
     }
   },
-  "constellationIncludeUnspecified": "Включать запросы без навыка или даты",
+  "constellationIncludeUnspecified": "Включать запросы без даты",
   "@constellationIncludeUnspecified": {
     "context": "ConstellationFilterBar"
   },
@@ -1509,14 +1509,6 @@
   "constellationFiltersOpen": "Фильтры",
   "@constellationFiltersOpen": {
     "context": "ConstellationAppBar"
-  },
-  "constellationFilterCapability": "Навык",
-  "@constellationFilterCapability": {
-    "context": "ConstellationFilterBar"
-  },
-  "constellationFilterCapabilityAny": "Любой",
-  "@constellationFilterCapabilityAny": {
-    "context": "ConstellationFilterBar"
   },
   "constellationFilterLocation": "Место",
   "@constellationFilterLocation": {
@@ -5038,14 +5030,6 @@
   "@capabilitySearchEmpty": {
     "description": "Показывается в окне выбора, когда поиск ничего не нашёл."
   },
-  "capabilityCueMyLabels": "Мои теги: {tags}",
-  "@capabilityCueMyLabels": {
-    "placeholders": {
-      "tags": {
-        "type": "String"
-      }
-    }
-  },
   "capabilityGroupLogistics": "Логистика",
   "capabilityGroupCommunication": "Коммуникация",
   "capabilityGroupKnowledge": "Знания",
@@ -5109,14 +5093,6 @@
   "capabilityTagTime": "Время",
   "capabilityTagContact": "Контакт",
   "capabilityTagOther": "Другое",
-  "capabilityCueForwardedFor": "Часто пересылаю для: {tags}",
-  "@capabilityCueForwardedFor": {
-    "placeholders": {
-      "tags": {
-        "type": "String"
-      }
-    }
-  },
   "helpOfferRoleLabelField": "Роль",
   "@helpOfferRoleLabelField": {
     "description": "Editable short role label on People help-offer card and chat peek sheet"
@@ -5149,22 +5125,6 @@
   "forwardViewInvitations": "Открыть приглашения",
   "logoutConfirmTitle": "Выйти?",
   "logoutConfirmBody": "Чтобы снова пользоваться Тентурой на этом устройстве, потребуется войти в аккаунт.",
-  "capabilityCueHelpOffered": "Предлагает помощь: {tags}",
-  "@capabilityCueHelpOffered": {
-    "placeholders": {
-      "tags": {
-        "type": "String"
-      }
-    }
-  },
-  "capabilityCueAcknowledged": "Помог с: {tags}",
-  "@capabilityCueAcknowledged": {
-    "placeholders": {
-      "tags": {
-        "type": "String"
-      }
-    }
-  },
   "beaconRoomCreatePoll": "Создать опрос",
   "beaconRoomSendPollButton": "Отправить опрос",
   "beaconRoomPollSendHint": "Добавьте вопрос и два варианта ответа",
@@ -6858,6 +6818,10 @@
   "helpOfferSheetClose": "Закрыть",
   "helpOfferAcceptSharedChatHint": "Принятые помощники попадают в общее обсуждение запроса. Личных чатов нет.",
   "constellationViewModeList": "Список",
+  "constellationSearchBackToResults": "Назад к результатам",
+  "@constellationSearchBackToResults": {
+    "context": "Field preview opened from a search result: returns to the results"
+  },
   "constellationSearchPeople": "Найти человека на поле",
   "constellationSearchClear": "Очистить поиск",
   "constellationSearchNoMatch": "На поле нет никого с таким именем.",

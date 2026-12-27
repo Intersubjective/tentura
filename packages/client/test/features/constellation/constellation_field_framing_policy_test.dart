@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/constellation/data/repository/constellation_repository.dart';
+import 'package:tentura/features/constellation/domain/constellation_filters.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_field.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
 import 'package:tentura/features/constellation/ui/util/constellation_presentation_frame.dart';
@@ -297,7 +298,7 @@ void main() {
       await pumpConstellationBody(tester, cubit);
       await tester.pumpAndSettle();
 
-      cubit.setFilterCapabilitySlugs({'tools'});
+      cubit.setFilterLocation(LocationFilter.hasLocation);
       await tester.pump();
       final context = tester.element(find.byType(ConstellationBody));
       final insets = cubit.fieldCameraViewportInsets(

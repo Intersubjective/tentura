@@ -24,6 +24,8 @@ import '../bloc/constellation_cubit.dart';
 import '../bloc/constellation_tag_lens_cubit.dart';
 import '../util/field_search_edit_shortcuts.dart';
 import 'constellation_field_item_actions.dart';
+import 'constellation_field_search_layout.dart';
+import 'constellation_field_search_results.dart';
 import 'constellation_anchor_controls.dart';
 import '../../domain/entity/constellation_field_target_kind.dart';
 import 'constellation_no_contacts.dart';
@@ -58,6 +60,10 @@ class _ConstellationTextViewState extends State<ConstellationTextView> {
       : null;
   String _query = '';
   bool _groupByTags = false;
+  bool _searching = false;
+
+  late final _cubit = context.read<ConstellationCubit>();
+  late final _fieldSearch = _cubit.fieldSearch;
 
   // The List unmounts while Map is visible. Its controls are independent of
   // the offset saved by the ListView's PageStorageKey.
@@ -76,14 +82,43 @@ class _ConstellationTextViewState extends State<ConstellationTextView> {
     if (saved case (final String query, final bool grouped)) {
       _query = _search.text = query;
       _groupByTags = grouped;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _searchField();
+      });
     }
     _search.addListener(() {
       final query = _search.value.committedSearchText;
       if (query != null && query != _query) {
         _updateControls(query: query);
+        _searchField();
       }
     });
+    _fieldSearch.addListener(_onFieldSearch);
     FocusManager.instance.addEarlyKeyEventHandler(_searchShortcut);
+  }
+
+  /// Asks the server like the map does. The names in the list are matched
+  /// until the query is long enough for that.
+  void _searchField() {
+    if (_cubit.fieldSearchCase == null) return;
+    if (_query.trim().length < kFieldSearchMinLength) {
+      _fieldSearch.close();
+      return;
+    }
+    if (!_fieldSearch.isOpen) _fieldSearch.open();
+    _fieldSearch.search(_query);
+  }
+
+  /// Leaving the results empties the query; leaving the list keeps it.
+  void _onFieldSearch() {
+    final searching = _fieldSearch.isOpen;
+    if (_searching == searching) return;
+    _searching = searching;
+    if (!searching &&
+        _cubit.state.viewMode == ConstellationViewMode.text &&
+        _query.trim().length >= kFieldSearchMinLength) {
+      _search.clear();
+    }
   }
 
   void _updateControls({String? query, bool? grouped}) {
@@ -104,6 +139,7 @@ class _ConstellationTextViewState extends State<ConstellationTextView> {
   @override
   void dispose() {
     FocusManager.instance.removeEarlyKeyEventHandler(_searchShortcut);
+    _fieldSearch.removeListener(_onFieldSearch);
     _searchFocus.dispose();
     _search.dispose();
     super.dispose();
@@ -141,7 +177,6 @@ class _ConstellationTextViewState extends State<ConstellationTextView> {
     return BlocConsumer<ConstellationCubit, ConstellationState>(
       listenWhen: (previous, current) =>
           previous.graphRevision != current.graphRevision ||
-          previous.filterCapabilitySlugs != current.filterCapabilitySlugs ||
           previous.filterLocation != current.filterLocation ||
           previous.filterTiming != current.filterTiming ||
           previous.filterIncludeUnspecified != current.filterIncludeUnspecified,
@@ -177,7 +212,6 @@ class _ConstellationTextViewState extends State<ConstellationTextView> {
             previous.selectedRequestId != current.selectedRequestId ||
             previous.selectedPersonId != current.selectedPersonId ||
             previous.selectedPhantomId != current.selectedPhantomId ||
-            previous.filterCapabilitySlugs != current.filterCapabilitySlugs ||
             previous.filterLocation != current.filterLocation ||
             previous.filterTiming != current.filterTiming ||
             previous.filterIncludeUnspecified !=
@@ -265,13 +299,16 @@ class _ConstellationTextViewState extends State<ConstellationTextView> {
         final taggedPhantoms = phantoms.where(filter.matchesPhantom);
         final tagNoMatch =
             lens.isActive && taggedPeople.isEmpty && taggedPhantoms.isEmpty;
+        // A search is answered by the results, not by the names in the list.
+        final nameQuery = _fieldSearch.isOpen ? '' : _query;
         final matching = [
           for (final person in taggedPeople)
-            if (constellationPersonMatches(person, _query)) person,
+            if (constellationPersonMatches(person, nameQuery)) person,
         ];
         final matchingPhantoms = [
           for (final phantom in taggedPhantoms)
-            if (constellationNameMatches(phantom.displayName, _query)) phantom,
+            if (constellationNameMatches(phantom.displayName, nameQuery))
+              phantom,
         ];
         final store = _peopleTags;
         final ownTags = {
@@ -347,7 +384,7 @@ class _ConstellationTextViewState extends State<ConstellationTextView> {
             Semantics(
               liveRegion: true,
               child: Text(
-                _query.trim().isEmpty
+                nameQuery.trim().isEmpty
                     ? l10n.constellationFieldSearchPrompt
                     : l10n.constellationSearchNoMatch,
                 key: const Key('constellation.text.search.no_match'),
@@ -437,16 +474,22 @@ class _ConstellationTextViewState extends State<ConstellationTextView> {
               ),
             ),
             Expanded(
-              child: Semantics(
-                label: l10n.constellationListSemantics,
-                child: ListView.builder(
-                  key: const PageStorageKey<String>('constellation.text.list'),
-                  padding: EdgeInsets.symmetric(
-                    horizontal: tt.screenHPadding,
-                    vertical: tt.rowGap,
+              child: _ResultsOr(
+                input: _searchFocus,
+                previewing: state.hasContextPanel,
+                child: Semantics(
+                  label: l10n.constellationListSemantics,
+                  child: ListView.builder(
+                    key: const PageStorageKey<String>(
+                      'constellation.text.list',
+                    ),
+                    padding: EdgeInsets.symmetric(
+                      horizontal: tt.screenHPadding,
+                      vertical: tt.rowGap,
+                    ),
+                    itemCount: items.length,
+                    itemBuilder: (context, index) => items[index],
                   ),
-                  itemCount: items.length,
-                  itemBuilder: (context, index) => items[index],
                 ),
               ),
             ),
@@ -497,6 +540,40 @@ class _ConstellationTextViewState extends State<ConstellationTextView> {
   bool _hasRows(ConstellationCubit cubit, String personId) =>
       cubit.discoverableRequestsForPerson(personId).isNotEmpty ||
       cubit.postsForPerson(personId).isNotEmpty;
+}
+
+/// The results of the Field search in place of the list, while there is a
+/// search and no preview needs the room.
+class _ResultsOr extends StatelessWidget {
+  const _ResultsOr({
+    required this.input,
+    required this.previewing,
+    required this.child,
+  });
+
+  final FocusNode input;
+  final bool previewing;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final tt = context.tt;
+    final wide = ConstellationFieldSearchLayout.isWideOf(context);
+    final search = context.read<ConstellationCubit>().fieldSearch;
+    return ListenableBuilder(
+      listenable: search,
+      builder: (context, _) => search.isOpen && (wide || !previewing)
+          ? ConstellationFieldSearchResults(
+              input: input,
+              padding: EdgeInsets.only(
+                right: previewing
+                    ? tt.graphPersonContextWidth + tt.screenHPadding
+                    : 0,
+              ),
+            )
+          : child,
+    );
+  }
 }
 
 class _PersonRequestGroup extends StatelessWidget {

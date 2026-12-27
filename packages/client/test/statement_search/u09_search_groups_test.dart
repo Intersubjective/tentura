@@ -26,6 +26,7 @@ import 'package:tentura/ui/navigation/app_navigator.dart';
 
 import '../support/a11y_spoken.dart';
 import '../support/fake_app_navigator.dart';
+import '../support/field_search_view.dart';
 import '../support/field_search_wire.dart';
 import '../support/statement_app_harness.dart';
 import '../support/statement_copy.dart';
@@ -41,7 +42,7 @@ const _marias = 'Alex helped me set up PostgreSQL.';
 const _alexs = 'I run PostgreSQL backups every week.';
 const _noticeEn = 'Searching by keyword only';
 const _weakHint = 'Try a different phrase or search by name.';
-const _rowPrefix = 'constellation.field_search.';
+const _rowPrefix = fieldSearchRowPrefix;
 
 final _openButton = find.byKey(const Key('constellation.app_bar.search'));
 final _input = find.byType(EditableText);
@@ -191,87 +192,17 @@ class _Search {
     await app.settle();
   }
 
-  /// Group headers and row IDs of the search view, from top to bottom.
-  List<String> get outline {
-    const headers = {'People', 'Closest statements', 'Requests', 'Posts'};
-    final row = RegExp(
-      '^${RegExp.escape(_rowPrefix)}(?:person|request|post)\\.(.+)\$',
-    );
-    String? entryOf(Widget widget) => switch (widget) {
-      Widget(key: ValueKey<String>(:final value)) =>
-        row.firstMatch(value)?.group(1),
-      RichText(:final text) when headers.contains(text.toPlainText()) =>
-        text.toPlainText(),
-      _ => null,
-    };
-
-    // Asking an element for its route makes it depend on that route, so only
-    // the entries are asked.
-    final entries = find.byWidgetPredicate((widget) => entryOf(widget) != null);
-    final found = [
-      for (final element in onTopRoute(entries).evaluate())
-        (
-          (element.renderObject! as RenderBox).localToGlobal(Offset.zero).dy,
-          entryOf(element.widget)!,
-        ),
-    ]..sort((a, b) => a.$1.compareTo(b.$1));
-    return [for (final (_, entry) in found) entry];
-  }
+  List<String> get outline => searchOutline();
 
   /// What a person reads or hears in the search view.
   String get read => [...textsOnTopRoute(), ...spokenNodes()].join('\n');
 
-  List<String> textsIn(Finder row) => [
-    for (final element
-        in find.descendant(of: row, matching: find.byType(RichText)).evaluate())
-      if ((element.widget as RichText).text.toPlainText(
-            includePlaceholders: false,
-          )
-          case final text when RegExp(r'\p{L}', unicode: true).hasMatch(text))
-        text,
-  ];
+  List<String> textsIn(Finder row) => textsWithin(row);
 
   String textOf(Finder row) => textsIn(row).join('\n');
 
-  /// The parts of [quote] in [row] that are drawn unlike its first letter.
-  List<String> emphasized(Finder row, String quote) {
-    final paragraph = find.descendant(
-      of: row,
-      matching: find.byWidgetPredicate(
-        (widget) =>
-            widget is RichText && widget.text.toPlainText().contains(quote),
-        description: 'the original words "$quote"',
-      ),
-    );
-    expect(paragraph, findsOneWidget);
-    final styles = <TextStyle>[];
-    void collect(InlineSpan span, TextStyle inherited) {
-      final style = inherited.merge(span.style);
-      if (span is TextSpan) {
-        styles.addAll(List.filled(span.text?.length ?? 0, style));
-        for (final child in span.children ?? const <InlineSpan>[]) {
-          collect(child, style);
-        }
-      } else {
-        styles.add(style);
-      }
-    }
-
-    final text = tester.widget<RichText>(paragraph).text;
-    collect(text, const TextStyle());
-    final start = text.toPlainText().indexOf(quote);
-    final parts = <String>[];
-    var from = -1;
-    for (var i = 0; i <= quote.length; i++) {
-      final marked = i < quote.length && styles[start + i] != styles[start];
-      if (marked && from < 0) from = i;
-      if (!marked && from >= 0) {
-        parts.add(quote.substring(from, i));
-        from = -1;
-      }
-    }
-    return parts;
-  }
+  List<String> emphasized(Finder row, String quote) =>
+      emphasizedParts(tester, row, quote);
 }
 
 void main() {

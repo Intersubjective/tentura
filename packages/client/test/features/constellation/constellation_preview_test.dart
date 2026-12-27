@@ -932,8 +932,7 @@ void main() {
     });
   });
 
-  // #355: the header showed the capability and "Help needed" only the status.
-  testWidgets('header is the title; Help needed lists the needs', (
+  testWidgets('header is the title and no capability is named', (
     tester,
   ) async {
     await _pumpPreview(
@@ -946,12 +945,12 @@ void main() {
     );
 
     expect(find.text('Move a couch'), findsOneWidget);
-    expect(
-      find.textContaining(
-        '${l10n.capabilityTagTransport}, ${l10n.capabilityTagPhysicalHelp}',
-      ),
-      findsOneWidget,
-    );
+    for (final need in [
+      l10n.capabilityTagTransport,
+      l10n.capabilityTagPhysicalHelp,
+    ]) {
+      expect(find.textContaining(need), findsNothing);
+    }
   });
 
   testWidgets('Field preview uses the Open lifecycle label', (tester) async {

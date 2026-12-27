@@ -135,7 +135,7 @@ Tier-2 edges are visually distinct and carry **no label** about what evidence pr
 
 - Tap a **request** → preview sheet (need, timing, coverage, connection copy, held-state actions).
 - Tap a **person** → person panel with their discoverable requests (expand/collapse per person).
-- **Filter bar** above the map: capability, location presence, timing, include-unspecified toggle.
+- **Filter bar** above the map: location presence, timing, include-unspecified toggle.
 - **Overflow groups** per author when label budget hides satellites (`+N more`); an expanded author's group becomes a **"Show fewer"** control so expansion is reversible from the map itself.
 - **Snapshot bar:** load timestamp, Map/Text switch, refresh control.
 - **Camera recovery:** "Show whole field" fits every currently placed node into view (never above scale 1.0); "Center view" recentres on the viewer at scale 1.0. Neither moves pins, filters, selection, or expansion state. Opening the Field, changing filters, expanding/collapsing an author, and switching Map/Text never move the camera on their own.
@@ -178,11 +178,10 @@ Request state is visible in both Map and Text views. The legend pairs each state
 
 ### Filters (UX4)
 
-- **Capability** — multi-select from slugs present in the loaded field.
 - **Location** — filters on requests that **establish presence** via location fields (lat/long or address label). A request **without** location data is *unspecified*, never treated as "remote."
 - **Happening** — event (start set), deadline (end only), undated, or within-N-days variants where schedule data exists.
 - **Active in the last** — client-side filter on last activity (Any, 7, 30, or 90 days). Pinned requests stay visible when filtered out.
-- **Include requests without a capability or date** — whether requests with no capability pass a capability filter, and undated requests pass a "within N days" timing filter. Location has its own *Unspecified* chip.
+- **Include requests without a date** — whether undated requests pass a "within N days" timing filter. Location has its own *Unspecified* chip.
 - **Show closed** — includes readable wrapping-up and closed requests; it does not include cancelled requests.
 - **Only Requests I participated in** — includes requests the viewer authored, currently or historically participated in, or has a valid pending help offer for. A forward by itself does not count; a declined offer without participation does not count.
 

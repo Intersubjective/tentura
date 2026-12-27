@@ -11,6 +11,7 @@ import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart'
 import 'package:tentura/features/constellation/ui/widget/constellation_app_bar.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_body.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_text_view.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_field_search_layout.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_person_search.dart';
 import 'package:tentura/features/graph/domain/use_case/graph_trust_write_case.dart';
 import 'package:tentura/features/graph/ui/bloc/graph_person_context_cubit.dart';
@@ -176,18 +177,20 @@ Future<void> _pumpMap(WidgetTester tester, ConstellationCubit cubit) async {
           ),
         ],
         child: Builder(
-          builder: (context) => Scaffold(
-            appBar: TenturaTopBar.of(
-              context,
-              title: const SizedBox.shrink(),
-              row: ConstellationAppBarRow(
+          builder: (context) => ConstellationFieldSearchLayout(
+            child: Scaffold(
+              appBar: TenturaTopBar.of(
+                context,
+                title: const SizedBox.shrink(),
+                row: ConstellationAppBarRow(
+                  legendExpanded: false,
+                  onToggleLegend: () {},
+                ),
+              ),
+              body: ConstellationBody(
                 legendExpanded: false,
                 onToggleLegend: () {},
               ),
-            ),
-            body: ConstellationBody(
-              legendExpanded: false,
-              onToggleLegend: () {},
             ),
           ),
         ),
@@ -450,43 +453,43 @@ void main() {
         _app(
           BlocProvider<ConstellationCubit>.value(
             value: cubit,
-            child: const Scaffold(body: ConstellationPersonSearchButton()),
+            child: const ConstellationFieldSearchLayout(
+              child: Scaffold(body: ConstellationPersonSearchButton()),
+            ),
           ),
         ),
       );
-      final anchor = tester.widget<SearchAnchor>(find.byType(SearchAnchor));
-      final context = tester.element(find.byType(SearchAnchor));
-      final controller = SearchController();
-      addTearDown(controller.dispose);
-      controller.text = '';
-      final suggestions = (await anchor.suggestionsBuilder(
-        context,
-        controller,
-      )).toList();
-      expect(suggestions, hasLength(200));
-      controller.text = 'Person 204';
-      final narrowed = (await anchor.suggestionsBuilder(
-        context,
-        controller,
-      )).toList();
-      expect(narrowed, hasLength(1));
-      await tester.pumpPeopleTagsWidget(
-        _app(Scaffold(body: ListView(children: suggestions))),
+      await tester.tap(find.byKey(const Key('constellation.app_bar.search')));
+      await tester.pumpAndSettle();
+      final people = find.byWidgetPredicate(
+        (widget) => switch (widget.key) {
+          ValueKey<String>(:final value) => value.startsWith(
+            'constellation.search.person.',
+          ),
+          _ => false,
+        },
       );
+      final list = tester.widget<ListView>(
+        find.ancestor(of: people.first, matching: find.byType(ListView)),
+      );
+      expect(list.childrenDelegate.estimatedChildCount, 200);
+      expect(find.text('Person 0'), findsOneWidget);
       expect(
         find.byKey(const Key('constellation.search.person.ego')),
         findsNothing,
       );
-      expect(find.text('Person 0'), findsOneWidget);
 
-      await tester.pumpPeopleTagsWidget(
-        _app(Scaffold(body: Column(children: narrowed))),
+      await tester.enterText(find.byType(TextField), 'Person 204');
+      await tester.pumpAndSettle();
+      expect(people, findsOneWidget);
+      expect(
+        find.descendant(of: people, matching: find.text('Person 204')),
+        findsOneWidget,
       );
-      expect(find.text('Person 204'), findsOneWidget);
     });
 
     testWidgets(
-      'focus centres the camera and clears the highlight after 2 seconds',
+      'focus centres the camera and keeps the person selected',
       (tester) async {
         final cubit = await _loadCubit();
         addTearDown(cubit.close);
@@ -500,14 +503,12 @@ void main() {
         expect(cubit.state.selectedPersonId, 'quiet');
         expect(controller.viewportLocalToScene(Offset.zero), isNot(before));
         expect(controller.cameraScale, scale);
-        await tester.pump(const Duration(milliseconds: 1999));
+        await tester.pump(const Duration(seconds: 3));
         expect(cubit.state.selectedPersonId, 'quiet');
-        await tester.pump(const Duration(milliseconds: 1));
-        expect(cubit.state.selectedPersonId, isNull);
       },
     );
 
-    testWidgets('a second focus restarts the highlight deadline', (
+    testWidgets('a second focus moves the highlight to that person', (
       tester,
     ) async {
       final cubit = await _loadCubit();
@@ -517,8 +518,8 @@ void main() {
       cubit.focusPerson('ann', insets: EdgeInsets.zero);
       await tester.pump(const Duration(seconds: 1));
       expect(cubit.state.selectedPersonId, 'ann');
-      await tester.pump(const Duration(seconds: 1));
-      expect(cubit.state.selectedPersonId, isNull);
+      await tester.pump(const Duration(seconds: 2));
+      expect(cubit.state.selectedPersonId, 'ann');
     });
 
     testWidgets('manual selection survives the old focus deadline', (
@@ -577,8 +578,12 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(cubit.state.selectedPersonId, 'quiet');
-      await tester.pump(const Duration(seconds: 2));
-      expect(cubit.state.selectedPersonId, isNull);
+      await tester.pump(const Duration(seconds: 3));
+      expect(
+        cubit.state.selectedPersonId,
+        'quiet',
+        reason: 'A person opened from a result stays until they are left',
+      );
     });
 
     testWidgets('the search button is on the map only', (tester) async {

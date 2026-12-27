@@ -383,7 +383,6 @@ void main() {
             viewerId: 'ego',
             field: field,
             localFilters: (
-              capabilitySlugs: {'transport'},
               location: LocationFilter.hasLocation,
               timing: timingFilterWithinDays(1),
               activityRecency: activityRecencyFilterAny,

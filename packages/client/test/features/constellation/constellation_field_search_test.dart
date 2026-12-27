@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/features/constellation/domain/constellation_filters.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_anchor_projection.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_field.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_field_search_result.dart';
@@ -20,6 +21,7 @@ import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart'
 import 'package:tentura/features/constellation/ui/screen/constellation_screen.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_body.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_temporary_outline.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_field_search_layout.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_person_search.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_visibility_bar.dart';
 import 'package:tentura/features/graph/ui/bloc/graph_person_context_cubit.dart';
@@ -239,9 +241,8 @@ Widget _app(
   home: TenturaResponsiveScope(child: child),
 );
 
-/// Drives search through the real [SearchAnchor] overlay (not a manual second
-/// [SearchAnchor.suggestionsBuilder] call). Prior tests used a helper that
-/// re-invoked `suggestionsBuilder` after completion, which masked #1046.
+/// Drives search the way a person does: a helper that built the rows itself
+/// after the answer had masked #1046.
 Future<void> _openFieldSearchOverlay(WidgetTester tester) async {
   await tester.tap(find.byKey(const Key('constellation.app_bar.search')));
   await tester.pump();
@@ -564,7 +565,8 @@ void _hiddenItemsOnTheFieldTests() {
         );
         expect(
           find.byKey(const Key('constellation.field_search.request.req-h')),
-          findsNothing,
+          findsOneWidget,
+          reason: 'The results stay beside the map in a wide window',
         );
         expect(cubit.state.selectedRequestId, _hiddenRequestId);
         for (final failure in fieldSearchCameraMismatches(
@@ -575,6 +577,7 @@ void _hiddenItemsOnTheFieldTests() {
         )) {
           errors.add('Picking the Request result from $corner: $failure');
         }
+        await leaveFieldSearch(tester);
       }
       expect(errors, isEmpty);
     });
@@ -648,6 +651,7 @@ void _hiddenItemsOnTheFieldTests() {
               postAuthorId: kind == 'post' ? 'am' : null,
             ),
           );
+          await leaveFieldSearch(tester);
         }
         expect(errors, isEmpty);
       });
@@ -674,7 +678,8 @@ void _hiddenItemsOnTheFieldTests() {
           await tags.dispose();
         });
 
-        const window = Size(1280, 800);
+        // Narrower than the results beside the map: they cover it.
+        const window = Size(1000, 800);
         tester.view.physicalSize = window * tester.view.devicePixelRatio;
         addTearDown(tester.view.resetPhysicalSize);
         final cubit = await _loadCubit(
@@ -715,6 +720,11 @@ void _hiddenItemsOnTheFieldTests() {
           final hit = find.byKey(Key('constellation.field_search.$kind.$id'));
           expect(hit.hitTestable(), findsOneWidget);
           final insets = fieldSearchPickInsets(cubit, tester.element(hit));
+          // Start each pick away from where the previous one left the camera.
+          graph.jumpToPosition(
+            graph.viewportLocalToScene(viewport.center) + const Offset(300, 0),
+          );
+          await tester.pump();
           final point = await positionMagnetBehindSearchResult(
             tester,
             cubit,
@@ -740,6 +750,7 @@ void _hiddenItemsOnTheFieldTests() {
               postAuthorId: kind == 'post' ? 'am' : null,
             ),
           );
+          await leaveFieldSearch(tester);
         }
         expect(errors, isEmpty);
       },
@@ -764,7 +775,10 @@ void _hiddenItemsOnTheFieldTests() {
       expect(cubit.isSearchRevealedHiddenBeacon(_hiddenPostId), isTrue);
       expect(cubit.postById(_hiddenPostId), isNotNull);
       expect(_hiddenNode(_hiddenPostId), findsOneWidget);
-      await _searchInOpenOverlay(tester, 'ladder');
+      await tester.tap(
+        find.byKey(const Key('constellation.field_search.back_to_results')),
+      );
+      await tester.pumpAndSettle();
       final clear = find.byTooltip(
         MaterialLocalizations.of(
           tester.element(find.byType(TextField).last),
@@ -779,9 +793,8 @@ void _hiddenItemsOnTheFieldTests() {
       );
       if (input.evaluate().isNotEmpty) {
         expect(tester.widget<TextField>(input).controller!.text, isEmpty);
-        // Close the suggestions so the following assertion sees the map.
-        await tester.tap(find.byType(BackButton));
-        await tester.pumpAndSettle();
+        // Close the search so the following assertion sees the map.
+        await leaveFieldSearch(tester);
       }
       final remainingPick = (
         selected: cubit.state.selectedRequestId,
@@ -1006,7 +1019,7 @@ void main() {
         if (pick) {
           await tester.tap(hit);
         } else {
-          await tester.binding.handlePopRoute();
+          await leaveFieldSearch(tester);
         }
         await tester.pumpAndSettle();
         expect(find.byType(EditableText), findsNothing);
@@ -1021,10 +1034,17 @@ void main() {
             isTrue,
           );
           expect(graph.viewportLocalToScene(Offset.zero), isNot(before.$1));
+          await tester.pump(const Duration(seconds: 3));
+          expect(
+            cubit.state.selectedPersonId,
+            'boris',
+            reason: 'A person opened from a result stays until they are left',
+          );
         } else {
           expect(cubit.state.selectedPersonId, isNull);
           expect(cubit.state.selectedRequestId, isNull);
         }
+        if (pick) await leaveFieldSearch(tester);
         await _openFieldSearchOverlay(tester);
         expect(
           tester
@@ -1039,10 +1059,6 @@ void main() {
         );
         expect(hit, findsNothing);
         expect(find.text('Stale hit'), findsNothing);
-        if (pick) {
-          await tester.pump(const Duration(seconds: 2));
-          expect(cubit.state.selectedPersonId, isNull);
-        }
       },
     );
   }
@@ -1114,7 +1130,9 @@ void main() {
         _app(
           BlocProvider.value(
             value: cubit,
-            child: const Scaffold(body: ConstellationPersonSearchButton()),
+            child: const ConstellationFieldSearchLayout(
+              child: Scaffold(body: ConstellationPersonSearchButton()),
+            ),
           ),
         ),
       );
@@ -1148,7 +1166,9 @@ void main() {
         _app(
           BlocProvider.value(
             value: cubit,
-            child: const Scaffold(body: ConstellationPersonSearchButton()),
+            child: const ConstellationFieldSearchLayout(
+              child: Scaffold(body: ConstellationPersonSearchButton()),
+            ),
           ),
         ),
       );
@@ -1225,7 +1245,7 @@ void main() {
       final cubit = await _loadCubit(field: _fieldWithFilteredRequest());
       addTearDown(cubit.close);
       cubit
-        ..setFilterCapabilitySlugs({'nonexistent-capability'})
+        ..setFilterLocation(LocationFilter.hasLocation)
         ..pickFieldSearchBeacon(
           hit: ConstellationFieldSearchRequestHit(
             id: 'req-hidden-filter',
@@ -1500,23 +1520,14 @@ void main() {
         _app(
           BlocProvider.value(
             value: cubit,
-            child: const Scaffold(body: ConstellationPersonSearchButton()),
+            child: const ConstellationFieldSearchLayout(
+              child: Scaffold(body: ConstellationPersonSearchButton()),
+            ),
           ),
         ),
       );
 
-      final anchor = tester.widget<SearchAnchor>(find.byType(SearchAnchor));
-      final anchorContext = tester.element(find.byType(SearchAnchor));
-      final controller = SearchController();
-      addTearDown(controller.dispose);
-      controller.text = '';
-      final widgets = await anchor.suggestionsBuilder(
-        anchorContext,
-        controller,
-      );
-      await tester.pumpPeopleTagsWidget(
-        _app(Scaffold(body: ListView(children: widgets.toList()))),
-      );
+      await _openFieldSearchOverlay(tester);
 
       expect(
         find.byKey(const Key('constellation.field_search.prompt')),
@@ -1541,27 +1552,17 @@ void main() {
           _app(
             BlocProvider.value(
               value: cubit,
-              child: const Scaffold(body: ConstellationPersonSearchButton()),
+              child: const ConstellationFieldSearchLayout(
+                child: Scaffold(body: ConstellationPersonSearchButton()),
+              ),
             ),
             locale: const Locale('ru'),
           ),
         );
 
-        final anchor = tester.widget<SearchAnchor>(find.byType(SearchAnchor));
-        final anchorContext = tester.element(find.byType(SearchAnchor));
-        final controller = SearchController();
-        addTearDown(controller.dispose);
-        controller.text = '   ';
-        final widgets = await anchor.suggestionsBuilder(
-          anchorContext,
-          controller,
-        );
-        await tester.pumpPeopleTagsWidget(
-          _app(
-            Scaffold(body: ListView(children: widgets.toList())),
-            locale: const Locale('ru'),
-          ),
-        );
+        await _openFieldSearchOverlay(tester);
+        await tester.enterText(find.byType(TextField).last, '   ');
+        await tester.pumpAndSettle();
         await tester.pumpAndSettle();
 
         expect(tester.takeException(), isNull);
@@ -1593,7 +1594,9 @@ void main() {
           _app(
             BlocProvider.value(
               value: cubit,
-              child: const Scaffold(body: ConstellationPersonSearchButton()),
+              child: const ConstellationFieldSearchLayout(
+                child: Scaffold(body: ConstellationPersonSearchButton()),
+              ),
             ),
             locale: const Locale('ru'),
           ),
@@ -1630,23 +1633,16 @@ void main() {
           _app(
             BlocProvider.value(
               value: cubit,
-              child: const Scaffold(body: ConstellationPersonSearchButton()),
+              child: const ConstellationFieldSearchLayout(
+                child: Scaffold(body: ConstellationPersonSearchButton()),
+              ),
             ),
           ),
         );
 
-        final anchor = tester.widget<SearchAnchor>(find.byType(SearchAnchor));
-        final anchorContext = tester.element(find.byType(SearchAnchor));
-        final controller = SearchController();
-        addTearDown(controller.dispose);
-        controller.text = 'a';
-        final widgets = await anchor.suggestionsBuilder(
-          anchorContext,
-          controller,
-        );
-        await tester.pumpPeopleTagsWidget(
-          _app(Scaffold(body: ListView(children: widgets.toList()))),
-        );
+        await _openFieldSearchOverlay(tester);
+        await tester.enterText(find.byType(TextField).last, 'a');
+        await tester.pumpAndSettle();
 
         expect(
           find.byKey(const Key('constellation.field_search.short_query')),
@@ -1679,7 +1675,9 @@ void main() {
           _app(
             BlocProvider.value(
               value: cubit,
-              child: const Scaffold(body: ConstellationPersonSearchButton()),
+              child: const ConstellationFieldSearchLayout(
+                child: Scaffold(body: ConstellationPersonSearchButton()),
+              ),
             ),
           ),
         );
@@ -1724,7 +1722,9 @@ void main() {
         _app(
           BlocProvider.value(
             value: cubit,
-            child: const Scaffold(body: ConstellationPersonSearchButton()),
+            child: const ConstellationFieldSearchLayout(
+              child: Scaffold(body: ConstellationPersonSearchButton()),
+            ),
           ),
           locale: const Locale('ru'),
         ),
@@ -1762,7 +1762,9 @@ void main() {
             _app(
               BlocProvider.value(
                 value: cubit,
-                child: const Scaffold(body: ConstellationPersonSearchButton()),
+                child: const ConstellationFieldSearchLayout(
+                  child: Scaffold(body: ConstellationPersonSearchButton()),
+                ),
               ),
               locale: const Locale('ru'),
             ),
@@ -1802,7 +1804,9 @@ void main() {
             _app(
               BlocProvider.value(
                 value: cubit,
-                child: const Scaffold(body: ConstellationPersonSearchButton()),
+                child: const ConstellationFieldSearchLayout(
+                  child: Scaffold(body: ConstellationPersonSearchButton()),
+                ),
               ),
             ),
           );
@@ -1841,7 +1845,9 @@ void main() {
             _app(
               BlocProvider.value(
                 value: cubit,
-                child: const Scaffold(body: ConstellationPersonSearchButton()),
+                child: const ConstellationFieldSearchLayout(
+                  child: Scaffold(body: ConstellationPersonSearchButton()),
+                ),
               ),
               locale: const Locale('ru'),
             ),
@@ -1896,7 +1902,9 @@ void main() {
           _app(
             BlocProvider.value(
               value: cubit,
-              child: const Scaffold(body: ConstellationPersonSearchButton()),
+              child: const ConstellationFieldSearchLayout(
+                child: Scaffold(body: ConstellationPersonSearchButton()),
+              ),
             ),
             locale: const Locale('ru'),
           ),
@@ -1944,13 +1952,15 @@ void main() {
           _app(
             BlocProvider.value(
               value: cubit,
-              child: const Scaffold(
-                body: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    ConstellationVisibilityBar(),
-                    Expanded(child: ConstellationPersonSearchButton()),
-                  ],
+              child: const ConstellationFieldSearchLayout(
+                child: Scaffold(
+                  body: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      ConstellationVisibilityBar(),
+                      Expanded(child: ConstellationPersonSearchButton()),
+                    ],
+                  ),
                 ),
               ),
             ),

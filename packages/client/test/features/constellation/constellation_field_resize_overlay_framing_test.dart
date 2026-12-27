@@ -10,6 +10,7 @@ import 'package:tentura/design_system/tentura_responsive_scope.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/constellation/data/repository/constellation_repository.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_field_search_layout.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_person_search.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_viewport_overlay.dart';
 import 'package:tentura/ui/test_ids.dart';
@@ -128,11 +129,13 @@ Future<void> _field(
           wrapBody: (body) => MediaQuery.fromView(
             view: tester.view,
             child: TenturaResponsiveScope(
-              child: Scaffold(
-                appBar: AppBar(
-                  actions: const [ConstellationPersonSearchButton()],
+              child: ConstellationFieldSearchLayout(
+                child: Scaffold(
+                  appBar: AppBar(
+                    actions: const [ConstellationPersonSearchButton()],
+                  ),
+                  body: body,
                 ),
-                body: body,
               ),
             ),
           ),

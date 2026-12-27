@@ -62,13 +62,22 @@ final fieldSearchMagnetMenuButton = find.descendant(
     matching: find.byType(ConstellationTagMagnetControl, skipOffstage: false),
     skipOffstage: false,
   ),
-  matching: find.widgetWithIcon(
-    IconButton,
-    Icons.more_vert,
-    skipOffstage: false,
+  matching: find.ancestor(
+    of: find.byIcon(Icons.more_vert, skipOffstage: false),
+    matching: find.byType(IconButton, skipOffstage: false),
   ),
   skipOffstage: false,
 );
+
+final _fieldMap = find.descendant(
+  of: find.byType(ConstellationBody, skipOffstage: false),
+  matching: find.byType(InteractiveViewer, skipOffstage: false),
+  skipOffstage: false,
+);
+
+/// A wide window shows the results beside the map, never over it.
+bool searchResultCoversMap(WidgetTester tester, Finder result) =>
+    tester.getRect(result).overlaps(tester.getRect(_fieldMap));
 
 Future<Offset> positionMagnetBehindSearchResult(
   WidgetTester tester,
@@ -76,12 +85,9 @@ Future<Offset> positionMagnetBehindSearchResult(
   Finder result,
 ) async {
   expect(fieldSearchMagnetMenuButton, findsOneWidget);
-  final map = find.descendant(
-    of: find.byType(ConstellationBody, skipOffstage: false),
-    matching: find.byType(InteractiveViewer, skipOffstage: false),
-    skipOffstage: false,
-  );
-  final resultOverMap = tester.getRect(result).intersect(tester.getRect(map));
+  final resultOverMap = tester
+      .getRect(result)
+      .intersect(tester.getRect(_fieldMap));
   expect(resultOverMap.isEmpty, isFalse);
   Rect overlap() =>
       resultOverMap.intersect(tester.getRect(fieldSearchMagnetMenuButton));
@@ -106,4 +112,23 @@ Future<Offset> positionMagnetBehindSearchResult(
         '${tester.getRect(fieldSearchMagnetMenuButton)}',
   );
   return overlap().center;
+}
+
+/// Leaves the search for the Field, through the results if one is previewed.
+Future<void> leaveFieldSearch(WidgetTester tester) async {
+  final toResults = find.byKey(
+    const Key('constellation.field_search.back_to_results'),
+  );
+  if (toResults.evaluate().isNotEmpty) {
+    await tester.ensureVisible(toResults);
+    await tester.tap(toResults);
+    await tester.pumpAndSettle();
+  }
+  await tester.tap(
+    find.descendant(
+      of: find.byType(SearchBar),
+      matching: find.widgetWithIcon(IconButton, Icons.arrow_back),
+    ),
+  );
+  await tester.pumpAndSettle();
 }

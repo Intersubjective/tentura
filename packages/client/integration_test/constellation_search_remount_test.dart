@@ -231,14 +231,6 @@ void main() {
           expect(input.controller.text, oneLetter);
           expect(_person(carol.id), findsOneWidget);
 
-          // Commit a full name for the remount, separately from the one-letter
-          // threshold and blank-tap check above.
-          final committedQuery = contact.name;
-          await _replaceListQuery(tester, committedQuery);
-          await pumpSettleBounded(tester);
-          expect(_person(carol.id), findsOneWidget);
-          expect(_person(bob.id), findsNothing);
-
           // A filtered person can belong to multiple headings. Seed enough own
           // tags to make the *filtered* result scroll even in the wide viewport.
           final tags = GetIt.I<PeopleTagsCase>();
@@ -273,7 +265,7 @@ void main() {
 
           expect(
             tester.widget<EditableText>(_editor).controller.text,
-            committedQuery,
+            oneLetter,
           );
           await _switchView(tester, ConstellationViewMode.map);
           expect(_search, findsNothing);
@@ -286,7 +278,7 @@ void main() {
               'nonmatching row': _person(bob.id).evaluate().isNotEmpty,
             },
             {
-              'query': committedQuery,
+              'query': oneLetter,
               'grouped': true,
               'offset': closeTo(before, 1),
               'nonmatching row': false,

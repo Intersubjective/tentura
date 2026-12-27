@@ -57,6 +57,7 @@ import '../widget/constellation_arranging_toolbar.dart';
 import '../widget/constellation_body.dart';
 import '../widget/constellation_create_entry.dart';
 import '../widget/constellation_no_contacts.dart';
+import '../widget/constellation_field_search_layout.dart';
 import '../widget/constellation_selection_layers.dart';
 import '../widget/field_collapsing_app_bar.dart';
 
@@ -279,6 +280,15 @@ class _ConstellationScreenState extends State<ConstellationScreen> {
 
   late final GraphController<NodeDetails, EdgeDetails> _graphController;
 
+  late final ConstellationFieldSearchSession _fieldSearch;
+  bool _searching = false;
+
+  void _onFieldSearch() {
+    if (_searching == _fieldSearch.isOpen) return;
+    _searching = _fieldSearch.isOpen;
+    _syncArrangingBrowserBackSentinel();
+  }
+
   // The one zoom-level owner the map body and its overlay both read.
   final _zoomLevel = ConstellationZoomLevelController();
 
@@ -295,6 +305,7 @@ class _ConstellationScreenState extends State<ConstellationScreen> {
     }
     // People positions reach the composer from the interaction layer, so a
     // drag or a layout move never recomposes the field.
+    _fieldSearch = field.fieldSearch..addListener(_onFieldSearch);
     _graphController = field.graphController
       ..addListener(_syncComposerPersonPositions);
     FocusManager.instance.addLateKeyEventHandler(_onUnclaimedKey);
@@ -341,6 +352,7 @@ class _ConstellationScreenState extends State<ConstellationScreen> {
       field.exitForwardTreeMode();
       return true;
     }
+    if (_fieldSearch.back()) return true;
     final selection = maybeConstellationSelection(context);
     return selection != null &&
         selection.state.handlesBack &&
@@ -369,6 +381,13 @@ class _ConstellationScreenState extends State<ConstellationScreen> {
   // Tab would otherwise do nothing.
   KeyEventResult _onUnclaimedKey(KeyEvent event) {
     final focus = FocusManager.instance;
+    // The preview of a result leaves the focus wherever the result had been.
+    if (event is KeyDownEvent &&
+        event.logicalKey == LogicalKeyboardKey.escape &&
+        _fieldSearch.isOpen &&
+        _dismissFieldMode()) {
+      return KeyEventResult.handled;
+    }
     if (event is! KeyDownEvent || focus.primaryFocus != focus.rootScope) {
       return KeyEventResult.ignored;
     }
@@ -401,12 +420,14 @@ class _ConstellationScreenState extends State<ConstellationScreen> {
   void _syncArrangingBrowserBackSentinel() {
     if (!mounted) return;
     final selection = maybeConstellationSelection(context);
-    final treeOpen =
-        context.read<ConstellationCubit>().state.forwardTreeOverlay != null;
+    final field = context.read<ConstellationCubit>();
+    final treeOpen = field.state.forwardTreeOverlay != null;
     syncFieldArrangingBrowserBackSentinel(
       arranging:
           _fieldVisible &&
-          (treeOpen || (selection?.state.handlesBack ?? false)),
+          (treeOpen ||
+              _fieldSearch.isOpen ||
+              (selection?.state.handlesBack ?? false)),
       onPopWhileArranging: ModalRoute.isCurrentOf(context) == false
           ? null
           : _onBrowserBack,
@@ -427,6 +448,7 @@ class _ConstellationScreenState extends State<ConstellationScreen> {
       onPopWhileArranging: () {},
     );
     FocusManager.instance.removeLateKeyEventHandler(_onUnclaimedKey);
+    _fieldSearch.removeListener(_onFieldSearch);
     _graphController.removeListener(_syncComposerPersonPositions);
     _rootRouter?.removeListener(_syncVisibility);
     _homeTabs?.removeListener(_syncVisibility);
@@ -458,6 +480,11 @@ class _ConstellationScreenState extends State<ConstellationScreen> {
       } else {
         _leaveForwardTree();
         maybeConstellationSelection(context)?.exitArrangingForNavigation();
+        // The search waits for the way back; its Back entry must not undo the
+        // navigation.
+        if (_fieldSearch.isOpen) {
+          onFieldArrangingExitForNavigation();
+        }
       }
       _syncArrangingBrowserBackSentinel();
     }
@@ -700,31 +727,35 @@ class _ConstellationScreenState extends State<ConstellationScreen> {
       ),
       account: homeTopBarAccount(context),
     );
-    final scaffold = Scaffold(
-      // Keep the keyboard inset visible to the compact sheet while sizing the
-      // map body above it.
-      resizeToAvoidBottomInset: !compact,
-      appBar: FieldCollapsingAppBar(
-        key: const Key('field.context_sheet.app_bar'),
-        collapsed: compact && _fieldContextSheetExpanded,
-        bar: topBar,
-      ),
-      body: GraphTrustWriteNotices(
-        child: LazyWriteTimeoutNotice(
-          notices: context.read<ConstellationCubit>().lazyWriteNotices,
-          child: RepositoryProvider<ConstellationZoomLevelController>.value(
-            value: _zoomLevel,
-            child: TenturaFullBleed(
-              child: Padding(
-                padding: EdgeInsets.only(
-                  bottom: compact ? MediaQuery.viewInsetsOf(context).bottom : 0,
-                ),
-                child: ConstellationBody(
-                  legendExpanded: _legendExpanded,
-                  onToggleLegend: _toggleLegend,
-                  onFieldContextSheetExpandedChanged: compact
-                      ? _onFieldContextSheetExpanded
-                      : null,
+    final scaffold = ConstellationFieldSearchLayout(
+      child: Scaffold(
+        // Keep the keyboard inset visible to the compact sheet while sizing the
+        // map body above it.
+        resizeToAvoidBottomInset: !compact,
+        appBar: FieldCollapsingAppBar(
+          key: const Key('field.context_sheet.app_bar'),
+          collapsed: compact && _fieldContextSheetExpanded,
+          bar: topBar,
+        ),
+        body: GraphTrustWriteNotices(
+          child: LazyWriteTimeoutNotice(
+            notices: context.read<ConstellationCubit>().lazyWriteNotices,
+            child: RepositoryProvider<ConstellationZoomLevelController>.value(
+              value: _zoomLevel,
+              child: TenturaFullBleed(
+                child: Padding(
+                  padding: EdgeInsets.only(
+                    bottom: compact
+                        ? MediaQuery.viewInsetsOf(context).bottom
+                        : 0,
+                  ),
+                  child: ConstellationBody(
+                    legendExpanded: _legendExpanded,
+                    onToggleLegend: _toggleLegend,
+                    onFieldContextSheetExpandedChanged: compact
+                        ? _onFieldContextSheetExpanded
+                        : null,
+                  ),
                 ),
               ),
             ),
@@ -748,12 +779,18 @@ class _ConstellationScreenState extends State<ConstellationScreen> {
         _syncArrangingBrowserBackSentinel();
       },
       builder: (context, selectionState) {
-        Widget child = PopScope(
-          canPop: !treeOpen && !selectionState.handlesBack,
-          onPopInvokedWithResult: (didPop, result) {
-            if (!didPop) _dismissFieldMode();
-          },
-          child: scaffold,
+        Widget child = ListenableBuilder(
+          listenable: _fieldSearch,
+          builder: (context, _) => PopScope(
+            canPop:
+                !treeOpen &&
+                !_fieldSearch.isOpen &&
+                !selectionState.handlesBack,
+            onPopInvokedWithResult: (didPop, result) {
+              if (!didPop) _dismissFieldMode();
+            },
+            child: scaffold,
+          ),
         );
         if (Router.maybeOf(context) != null) {
           child = BackButtonListener(

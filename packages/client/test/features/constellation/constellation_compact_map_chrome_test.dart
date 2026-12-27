@@ -3,6 +3,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/features/beacon/data/repository/beacon_repository.dart';
+import 'package:tentura/features/constellation/domain/constellation_filters.dart';
 import 'package:tentura/features/constellation/ui/screen/constellation_screen.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_forward_tree_overlay_bar.dart';
 import 'package:tentura/features/forward/data/repository/forward_repository.dart';
@@ -96,7 +97,7 @@ void main() {
             expect(hint, findsNothing);
 
             cubit
-              ..setFilterCapabilitySlugs({'ride'})
+              ..setFilterLocation(LocationFilter.hasLocation)
               ..setFilterIncludeUnspecified(false);
             await tester.pumpAndSettle();
             final emptyCopy = find.text(l10n.constellationEmptyFiltered);

@@ -12,22 +12,16 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/presence_avatar.dart';
 import 'package:tentura/ui/widget/self_user_highlight.dart';
 
-import 'capability_cue_strip.dart';
 import 'network_person_row_menu_entries.dart';
 
 /// Network/Friends surface card for a peer.
 ///
 /// Tapping the row opens the peer's profile; trailing controls act separately.
-/// Signal-strength order: closeAck > commitRole > forwardReason > privateLabel.
 class NetworkPersonCard extends StatelessWidget {
   const NetworkPersonCard({
     required this.profile,
     this.friendContext = FriendContext.empty,
     this.trailing,
-    this.privateLabels = const [],
-    this.forwardedForSlugs = const [],
-    this.commitRoleSlugs = const [],
-    this.closeAckSlugs = const [],
     this.trustLineOverride,
     this.interactionTimeSuffix,
     this.peopleTagsEnabled = kPeopleTagsEnabled,
@@ -40,18 +34,6 @@ class NetworkPersonCard extends StatelessWidget {
 
   /// Optional trailing widget (e.g. a Forward button).
   final Widget? trailing;
-
-  /// Private-label slugs this viewer has set for [profile] (Phase 1+).
-  final List<String> privateLabels;
-
-  /// Forward-reason slugs (aggregated by count) — "Often forwarded for" (Phase 2+).
-  final List<String> forwardedForSlugs;
-
-  /// Commit-role slugs — "Committed" (Phase 3+).
-  final List<String> commitRoleSlugs;
-
-  /// Close-acknowledgement slugs — strongest signal (Phase 4+).
-  final List<String> closeAckSlugs;
 
   /// When set, replaces the default trust reciprocity line (People «New» rows).
   final String? trustLineOverride;
@@ -90,18 +72,6 @@ class NetworkPersonCard extends StatelessWidget {
         friendContext.coInvolvedBeaconsCount > 0;
     final suffix = interactionTimeSuffix;
     final secondary = profile.canonicalSecondaryLabel;
-    final signal = switch (true) {
-      true when closeAckSlugs.isNotEmpty => l10n.capabilityCueAcknowledged(
-        closeAckSlugs.join(' · '),
-      ),
-      true when commitRoleSlugs.isNotEmpty => l10n.capabilityCueHelpOffered(
-        commitRoleSlugs.join(' · '),
-      ),
-      true when forwardedForSlugs.isNotEmpty => l10n.capabilityCueForwardedFor(
-        forwardedForSlugs.join(' · '),
-      ),
-      _ => null,
-    };
 
     Widget contextLine() {
       if (profile.viewerExplicitlyTrustsSubject &&
@@ -111,10 +81,6 @@ class NetworkPersonCard extends StatelessWidget {
       }
       if (trustLineOverride case final reason?) {
         return TenturaStatusText(reason, maxLines: null);
-      }
-      if (signal case final cue?) return meta(cue);
-      if (privateLabels.isNotEmpty) {
-        return CapabilityCueStrip(slugs: privateLabels);
       }
       if (hasCounts) {
         return _FriendContextCountsRow(

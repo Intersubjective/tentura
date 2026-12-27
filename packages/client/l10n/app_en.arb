@@ -1737,7 +1737,7 @@
       }
     }
   },
-  "constellationIncludeUnspecified": "Include requests without a capability or date",
+  "constellationIncludeUnspecified": "Include requests without a date",
   "@constellationIncludeUnspecified": {
     "context": "ConstellationFilterBar"
   },
@@ -1748,15 +1748,6 @@
   "constellationFiltersOpen": "Filters",
   "@constellationFiltersOpen": {
     "context": "ConstellationAppBar"
-  },
-  "constellationFilterCapability": "Capability",
-  "@constellationFilterCapability": {
-    "context": "ConstellationFilterBar"
-  },
-  "constellationFilterCapabilityAny": "Any",
-  "@constellationFilterCapabilityAny": {
-    "context": "ConstellationFilterBar",
-    "description": "Capability filter chip that clears the capability filter (every capability)"
   },
   "constellationFilterLocation": "Location",
   "@constellationFilterLocation": {
@@ -5812,14 +5803,6 @@
   "@capabilitySearchEmpty": {
     "description": "Shown in a picker when the search has no matches."
   },
-  "capabilityCueMyLabels": "My tags: {tags}",
-  "@capabilityCueMyLabels": {
-    "placeholders": {
-      "tags": {
-        "type": "String"
-      }
-    }
-  },
   "capabilityGroupLogistics": "Logistics",
   "capabilityGroupCommunication": "Communication",
   "capabilityGroupKnowledge": "Knowledge",
@@ -5883,14 +5866,6 @@
   "capabilityTagTime": "Time",
   "capabilityTagContact": "Contact",
   "capabilityTagOther": "Other",
-  "capabilityCueForwardedFor": "Often forwarded for: {tags}",
-  "@capabilityCueForwardedFor": {
-    "placeholders": {
-      "tags": {
-        "type": "String"
-      }
-    }
-  },
   "helpOfferRoleLabelField": "Role",
   "@helpOfferRoleLabelField": {
     "description": "Editable short role label on People help-offer card and chat peek sheet"
@@ -5923,22 +5898,6 @@
   "forwardViewInvitations": "View invitations",
   "logoutConfirmTitle": "Log out?",
   "logoutConfirmBody": "You’ll need to sign in again to use Tentura on this device.",
-  "capabilityCueHelpOffered": "Offered help: {tags}",
-  "@capabilityCueHelpOffered": {
-    "placeholders": {
-      "tags": {
-        "type": "String"
-      }
-    }
-  },
-  "capabilityCueAcknowledged": "Helped with: {tags}",
-  "@capabilityCueAcknowledged": {
-    "placeholders": {
-      "tags": {
-        "type": "String"
-      }
-    }
-  },
   "beaconRoomCreatePoll": "Create poll",
   "beaconRoomSendPollButton": "Send poll",
   "beaconRoomPollSendHint": "Add a question and two options",
@@ -10695,6 +10654,10 @@
   "constellationViewModeList": "List",
   "@constellationViewModeList": {
     "context": "Field view switch: the list of people on the field (#253)"
+  },
+  "constellationSearchBackToResults": "Back to results",
+  "@constellationSearchBackToResults": {
+    "context": "Field preview opened from a search result: returns to the results"
   },
   "constellationSearchPeople": "Find a person on the field",
   "@constellationSearchPeople": {

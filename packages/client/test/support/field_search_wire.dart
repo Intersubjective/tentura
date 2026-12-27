@@ -47,6 +47,10 @@ class FieldSearchServer {
         'constellationTagMagnets': const <Object?>[],
         'fieldHiddenItems': const <Object?>[],
         'personNoteSearch': const <Object?>[],
+        'personFieldItems': personFieldItems(),
+        'personSharedContexts': const <Object?>[],
+        'fieldHide': true,
+        'fieldUnhide': true,
       });
   }
 
@@ -54,6 +58,15 @@ class FieldSearchServer {
 
   /// People on the map of every account.
   Map<String, String> contacts = {};
+
+  /// Parts of the Field, such as `requests`, that replace the empty ones.
+  Map<String, Object?> parts = {};
+
+  /// What each read of the Field asked for, in order.
+  final fieldVariables = <Map<String, dynamic>>[];
+
+  /// Every root field of every mutation the client sent, in order.
+  final mutations = <String>[];
 
   final calls = <FieldSearchCall>[];
   int fieldReads = 0;
@@ -99,7 +112,7 @@ class FieldSearchServer {
               contacts: contacts,
             )['constellationField']!
             as Map<String, dynamic>;
-    return {...wire, 'context': context};
+    return {...wire, 'context': context, ...parts};
   }
 
   Future<http.Response?> _respond(http.Request request) async {
@@ -109,8 +122,22 @@ class FieldSearchServer {
     final payload = jsonDecode(request.body) as Map<String, dynamic>;
     final variables =
         (payload['variables'] as Map<String, dynamic>?) ?? const {};
-    final field = parseString(payload['query'] as String).definitions
-        .whereType<OperationDefinitionNode>()
+    final operations = parseString(
+      payload['query'] as String,
+    ).definitions.whereType<OperationDefinitionNode>();
+    mutations.addAll([
+      for (final operation in operations)
+        // One document may define several and names the one to run.
+        if (operation.type == OperationType.mutation &&
+            operation.name?.value == payload['operationName'])
+          for (final node
+              in operation.selectionSet.selections.whereType<FieldNode>())
+            if (node.name.value != '__typename') node.name.value,
+    ]);
+    if (payload['operationName'] == 'ConstellationFieldFetch') {
+      fieldVariables.add(variables);
+    }
+    final field = operations
         .expand((op) => op.selectionSet.selections)
         .whereType<FieldNode>()
         .where((node) => node.name.value == 'fieldSearch')
@@ -162,6 +189,21 @@ class FieldSearchServer {
     );
   }
 }
+
+/// The Requests and Posts of one person, all of them active.
+Map<String, Object?> personFieldItems([
+  List<Map<String, Object?>> items = const [],
+]) => {
+  '__typename': 'v2_PersonFieldItemsPage',
+  'items': items,
+  'nextCursor': null,
+  'counts': {
+    '__typename': 'v2_PersonFieldCounts',
+    'active': items.length,
+    'closed': 0,
+    'hidden': 0,
+  },
+};
 
 Map<String, Object?> searchAnswer({
   List<Map<String, Object?>> people = const [],
@@ -220,13 +262,14 @@ Map<String, Object?> searchRequest(
   String title, {
   String reason = 'direct',
   Profile author = alex,
+  bool hidden = false,
 }) => {
   '__typename': 'v2_FieldSearchRequest',
   'id': id,
   'authorId': author.id,
   'title': title,
   'status': 0,
-  'hidden': false,
+  'hidden': hidden,
   'lastActivityAt': '2026-12-19T10:00:00.000Z',
   'reason': reason,
 };
@@ -236,14 +279,65 @@ Map<String, Object?> searchPost(
   String excerpt, {
   String reason = 'direct',
   Profile author = alex,
+  bool hidden = false,
 }) => {
   '__typename': 'v2_FieldSearchPost',
   'id': id,
   'authorId': author.id,
   'rootExcerpt': excerpt,
   'status': 0,
-  'hidden': false,
+  'hidden': hidden,
   'lastActivityAt': '2026-12-19T10:00:00.000Z',
   'expiresAt': null,
   'reason': reason,
+};
+
+/// A Request on the Field itself.
+Map<String, Object?> fieldRequest(
+  String id,
+  String title, {
+  Profile author = alex,
+  List<String> needs = const [],
+  String? primaryNeed,
+  int status = 0,
+  String? address,
+  String? endAt,
+  String lastActivityAt = '2026-12-19T10:00:00.000Z',
+}) => {
+  '__typename': 'v2_ConstellationRequest',
+  'id': id,
+  'authorId': author.id,
+  'title': title,
+  'status': status,
+  'needs': needs,
+  'primaryNeedSlug': primaryNeed,
+  'endAt': endAt,
+  'addressLabel': address,
+  'lastActivityAt': lastActivityAt,
+  'hasCoordinates': false,
+  'isMine': false,
+  'viewerHasActiveHelpOffer': false,
+  'viewerIsRoomParticipant': false,
+  'viewerHasForwardEdge': false,
+  'helpOfferCount': 0,
+  'coverSource': 0,
+  'has_unread': false,
+};
+
+/// A Post on the Field itself.
+Map<String, Object?> fieldPost(
+  String id,
+  String excerpt, {
+  Profile author = alex,
+}) => {
+  '__typename': 'v2_ConstellationPost',
+  'id': id,
+  'authorId': author.id,
+  'lastActivityAt': '2026-12-19T10:00:00.000Z',
+  'expiresAt': null,
+  'status': 0,
+  'rootExcerpt': excerpt,
+  'isPinned': false,
+  'hiddenReachCount': 0,
+  'has_unread': false,
 };

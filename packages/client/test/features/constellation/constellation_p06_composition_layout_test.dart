@@ -127,7 +127,6 @@ void main() {
         viewerId: _ego,
         field: field,
         localFilters: const (
-          capabilitySlugs: {},
           location: LocationFilter.any,
           timing: TimingFilterAny(),
           activityRecency: ActivityRecencyFilterAny(),
@@ -190,7 +189,6 @@ void main() {
           projection: projection,
         ),
         localFilters: const (
-          capabilitySlugs: {},
           location: LocationFilter.any,
           timing: TimingFilterAny(),
           activityRecency: ActivityRecencyFilterAny(),
@@ -223,7 +221,6 @@ void main() {
         ),
       ];
       const filters = (
-        capabilitySlugs: <String>{},
         location: LocationFilter.any,
         timing: TimingFilterAny(),
         activityRecency: ActivityRecencyFilterAny(),
@@ -315,7 +312,6 @@ void main() {
         viewerId: _ego,
         field: field,
         localFilters: const (
-          capabilitySlugs: {},
           location: LocationFilter.any,
           timing: TimingFilterAny(),
           activityRecency: ActivityRecencyFilterAny(),
@@ -368,7 +364,6 @@ void main() {
           projection: projection,
         ),
         localFilters: const (
-          capabilitySlugs: {},
           location: LocationFilter.any,
           timing: TimingFilterAny(),
           activityRecency: ActivityRecencyFilterAny(),
@@ -397,13 +392,13 @@ void main() {
               authorId: 'author-hidden',
               title: 'Hidden',
               status: 0,
-              needs: ['alpha'],
             ),
             ConstellationRequest(
               id: 'B-visible',
               authorId: 'author-visible',
               title: 'Visible',
               status: 0,
+              addressLabel: 'Utrecht',
             ),
           ],
           supportPeers: const [
@@ -436,8 +431,7 @@ void main() {
             projection: projection,
           ),
           localFilters: (
-            capabilitySlugs: {'beta'},
-            location: LocationFilter.any,
+            location: LocationFilter.hasLocation,
             timing: const TimingFilterAny(),
             activityRecency: ActivityRecencyFilterAny(),
             includeUnspecified: true,
@@ -498,7 +492,6 @@ void main() {
             projection: projection,
           ),
           localFilters: const (
-            capabilitySlugs: {},
             location: LocationFilter.any,
             timing: TimingFilterAny(),
             activityRecency: ActivityRecencyFilterAny(),
@@ -754,8 +747,8 @@ void main() {
         maxHops: 3,
         viewportClass: ConstellationViewportClass.expanded,
         footprints: const <String, ConstellationFootprint>{},
-          rearrangeOwnTagPeopleByTagId: const <String, Set<String>>{},
-          rearrangeTagMagnetsByTagId: const <String, ConstellationPoint>{},
+        rearrangeOwnTagPeopleByTagId: const <String, Set<String>>{},
+        rearrangeTagMagnetsByTagId: const <String, ConstellationPoint>{},
       );
 
       final before = computeConstellationPlacedLayout(
@@ -787,8 +780,8 @@ void main() {
         maxHops: 3,
         viewportClass: ConstellationViewportClass.expanded,
         footprints: const <String, ConstellationFootprint>{},
-          rearrangeOwnTagPeopleByTagId: const <String, Set<String>>{},
-          rearrangeTagMagnetsByTagId: const <String, ConstellationPoint>{},
+        rearrangeOwnTagPeopleByTagId: const <String, Set<String>>{},
+        rearrangeTagMagnetsByTagId: const <String, ConstellationPoint>{},
       );
       final first = computeConstellationPlacedLayout(input: input);
       final second = computeConstellationPlacedLayout(input: input);
@@ -981,8 +974,8 @@ void main() {
             maxHops: 3,
             viewportClass: ConstellationViewportClass.expanded,
             footprints: const <String, ConstellationFootprint>{},
-          rearrangeOwnTagPeopleByTagId: const <String, Set<String>>{},
-          rearrangeTagMagnetsByTagId: const <String, ConstellationPoint>{},
+            rearrangeOwnTagPeopleByTagId: const <String, Set<String>>{},
+            rearrangeTagMagnetsByTagId: const <String, ConstellationPoint>{},
           ),
         );
 
@@ -1124,8 +1117,8 @@ void main() {
             maxHops: 3,
             viewportClass: ConstellationViewportClass.expanded,
             footprints: const <String, ConstellationFootprint>{},
-          rearrangeOwnTagPeopleByTagId: const <String, Set<String>>{},
-          rearrangeTagMagnetsByTagId: const <String, ConstellationPoint>{},
+            rearrangeOwnTagPeopleByTagId: const <String, Set<String>>{},
+            rearrangeTagMagnetsByTagId: const <String, ConstellationPoint>{},
           ),
         );
 
@@ -1195,8 +1188,8 @@ void main() {
             maxHops: 3,
             viewportClass: ConstellationViewportClass.expanded,
             footprints: const <String, ConstellationFootprint>{},
-          rearrangeOwnTagPeopleByTagId: const <String, Set<String>>{},
-          rearrangeTagMagnetsByTagId: const <String, ConstellationPoint>{},
+            rearrangeOwnTagPeopleByTagId: const <String, Set<String>>{},
+            rearrangeTagMagnetsByTagId: const <String, ConstellationPoint>{},
           ),
         );
 
@@ -1224,7 +1217,6 @@ void main() {
           ),
         ),
         localFilters: const (
-          capabilitySlugs: {},
           location: LocationFilter.any,
           timing: TimingFilterAny(),
           activityRecency: ActivityRecencyFilterAny(),
@@ -1279,7 +1271,6 @@ void main() {
           viewerId: _ego,
           field: field,
           localFilters: const (
-            capabilitySlugs: {},
             location: LocationFilter.any,
             timing: TimingFilterAny(),
             activityRecency: ActivityRecencyFilterAny(),

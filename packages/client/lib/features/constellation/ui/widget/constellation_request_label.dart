@@ -2,29 +2,16 @@ import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'package:tentura/domain/contacts/contact_name_overlay.dart';
 import 'package:tentura/domain/entity/profile.dart';
-import 'package:tentura/domain/capability/capability_tag.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_field.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/beacon_schedule_presenter.dart';
-import 'package:tentura/ui/util/capability_tag_presenter.dart';
 
 /// Two title lines plus two provenance lines, also reserved by scene layout.
 const kConstellationRequestMapLabelMaxLines = 4;
 
-/// The request's primary capability label, when it has a known one.
-String? constellationCapabilityText(L10n l10n, ConstellationRequest request) {
-  final slug = request.primaryNeedSlug?.trim();
-  if (slug == null || slug.isEmpty) return null;
-  return CapabilityTag.fromSlug(slug)?.labelOf(l10n);
-}
-
-/// Short contribution text for a constellation request label or preview header.
-String constellationNeedText(L10n l10n, ConstellationRequest request) {
-  final capability = constellationCapabilityText(l10n, request);
-  if (capability != null) {
-    return capability;
-  }
+/// The title of a Request on the Field, or neutral text when it has none.
+String constellationTitleText(L10n l10n, ConstellationRequest request) {
   final title = request.title.trim();
   if (title.isNotEmpty) {
     return title;
@@ -58,33 +45,31 @@ String? constellationCoverageSnippet(L10n l10n, ConstellationRequest request) {
   };
 }
 
-/// Text view card (#352): the title as the primary line, then capability ·
-/// timing · coverage. Without a title the need text leads, as on the map.
+/// Text view card (#352): the title as the primary line, then timing ·
+/// coverage.
 ({String title, String? meta}) constellationRequestCardText(
   L10n l10n,
   ConstellationRequest request, {
   DateTime? now,
 }) {
-  final title = request.title.trim();
   final meta = <String>[
-    if (title.isNotEmpty) ?constellationCapabilityText(l10n, request),
     ?constellationTimingSnippet(l10n, request, now: now),
     ?constellationCoverageSnippet(l10n, request),
   ];
   return (
-    title: title.isNotEmpty ? title : constellationNeedText(l10n, request),
+    title: constellationTitleText(l10n, request),
     meta: meta.isEmpty ? null : meta.join(' · '),
   );
 }
 
-/// UX1 satellite label: need · timing · coverage (unknown parts omitted).
+/// UX1 satellite label: title · timing · coverage (unknown parts omitted).
 String constellationRequestLabelText(
   L10n l10n,
   ConstellationRequest request, {
   DateTime? now,
 }) {
   final parts = <String>[
-    constellationNeedText(l10n, request),
+    constellationTitleText(l10n, request),
     ?constellationTimingSnippet(l10n, request, now: now),
     ?constellationCoverageSnippet(l10n, request),
   ];

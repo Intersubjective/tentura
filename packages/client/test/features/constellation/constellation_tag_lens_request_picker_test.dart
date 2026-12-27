@@ -155,13 +155,11 @@ void main() {
         expect(image, request.id == 'r-cover' ? findsOneWidget : findsNothing);
         expect(
           neutral,
-          request.id == 'r-neutral' ? findsOneWidget : findsNothing,
+          request.id == 'r-cover' ? findsNothing : findsOneWidget,
         );
-        expect(
-          symbol,
-          request.id == 'r-symbol' ? findsOneWidget : findsNothing,
-        );
-        if (request.id == 'r-neutral') {
+        // What a Request needs gives it no marker of its own on the Field.
+        expect(symbol, findsNothing);
+        if (request.id != 'r-cover') {
           expect(
             find.descendant(
               of: neutral,

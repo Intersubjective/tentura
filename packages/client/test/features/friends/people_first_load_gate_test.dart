@@ -209,8 +209,8 @@ void main() {
         };
 
         // The root's FriendsCubit supplies profiles, counts and New metadata,
-        // but does not supply cue or tag slugs. Exercise those two actual row
-        // variants through the same list body's additional-people slot, with
+        // but no person with forwards or without any relation. Exercise those
+        // two row variants through the same list body's additional-people slot, with
         // the same loaded friends, viewport and text scale.
         await tester.pumpWidget(const SizedBox.shrink());
         await _pumpTrustedSections(
@@ -221,12 +221,11 @@ void main() {
             child: Column(
               children: [
                 NetworkPersonCard(
-                  profile: Profile(id: 'cue-peer', displayName: 'Елена'),
-                  closeAckSlugs: ['Ремонт велосипеда'],
+                  profile: Profile(id: 'forwarded-peer', displayName: 'Елена'),
+                  friendContext: FriendContext(activeForwardsToCount: 3),
                 ),
                 NetworkPersonCard(
-                  profile: Profile(id: 'tag-peer', displayName: 'Жанна'),
-                  privateLabels: ['Соседи по району'],
+                  profile: Profile(id: 'unrelated-peer', displayName: 'Жанна'),
                 ),
               ],
             ),
@@ -258,11 +257,11 @@ void main() {
               ...repositoryCopy,
               'Елена': [
                 'Елена',
-                l10n.capabilityCueAcknowledged('Ремонт велосипеда'),
+                l10n.friendContextInboxShort(3),
               ],
               'Жанна': [
                 'Жанна',
-                l10n.capabilityCueMyLabels('Соседи по району'),
+                l10n.trustSentenceNone,
               ],
             },
           },

@@ -96,7 +96,6 @@ void main() {
         viewerId: 'ego',
         field: _fieldWithAuthorRequests(requests),
         localFilters: const (
-          capabilitySlugs: {},
           location: LocationFilter.any,
           timing: TimingFilterAny(),
           activityRecency: ActivityRecencyFilterAny(),
@@ -163,7 +162,6 @@ void main() {
         viewerId: 'ego',
         field: field,
         localFilters: (
-          capabilitySlugs: const {},
           location: LocationFilter.any,
           timing: const TimingFilterAny(),
           activityRecency: activityRecencyFilterWithinDays(7),

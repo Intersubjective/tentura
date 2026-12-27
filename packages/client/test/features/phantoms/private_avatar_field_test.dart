@@ -25,6 +25,7 @@ import 'package:tentura/features/constellation/domain/use_case/constellation_fie
 import 'package:tentura/features/constellation/ui/bloc/constellation_composer_cubit.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_app_bar.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_field_search_layout.dart';
 import 'package:tentura/features/graph/ui/widget/graph_person_context_panel.dart';
 import 'package:tentura/features/phantoms/data/repository/person_note_repository.dart';
 import 'package:tentura/features/phantoms/data/repository/phantom_repository.dart';
@@ -1345,15 +1346,17 @@ Future<void> _withField(
     disableAnimations: true,
     wrapBody: (body) => BlocProvider<ConstellationComposerCubit>.value(
       value: composer,
-      child: Scaffold(
-        body: Column(
-          children: [
-            ConstellationAppBarRow(
-              legendExpanded: false,
-              onToggleLegend: () {},
-            ),
-            Expanded(child: body),
-          ],
+      child: ConstellationFieldSearchLayout(
+        child: Scaffold(
+          body: Column(
+            children: [
+              ConstellationAppBarRow(
+                legendExpanded: false,
+                onToggleLegend: () {},
+              ),
+              Expanded(child: body),
+            ],
+          ),
         ),
       ),
     ),
