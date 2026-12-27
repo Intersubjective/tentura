@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
+import 'package:tentura/domain/util/burst_coalescer.dart';
 import 'package:tentura/features/beacon/ui/widget/beacon_overflow_menu.dart';
 import 'package:tentura/features/my_work/domain/entity/my_work_card_view_model.dart';
 import 'package:tentura/features/my_work/ui/bloc/my_work_cubit.dart';
@@ -306,6 +309,35 @@ void main() {
       );
     },
   );
+
+  testWidgets('a slow reply to a coalesced closure still reaches the desk', (
+    tester,
+  ) async {
+    final server = DeskOfferWireServer()..status = BeaconStatus.reviewOpen;
+    final finished = find.text(
+      lookupL10n(const Locale('en')).myWorkSectionFinished,
+    );
+    await withOfferDesk(tester, server, (desk, _, _, _) async {
+      expect(finished, findsNothing);
+      // A loaded test host answers late, on top of the coalescer window.
+      final reply = Completer<void>();
+      server
+        ..holds['MyWorkInit'] = reply
+        ..status = BeaconStatus.closed
+        ..invalidate(RealtimeEntityKind.beacon);
+      final late = Timer(
+        BurstCoalescer.window + const Duration(seconds: 2),
+        reply.complete,
+      );
+      addTearDown(late.cancel);
+      await waitForOfferDesk(
+        tester,
+        () => finished.evaluate().isNotEmpty,
+        reason: 'A late reply is slow, not lost',
+      );
+      expect(server.releasedGates, [reply]);
+    });
+  });
 
   for (final helping in [false, true]) {
     testWidgets(
