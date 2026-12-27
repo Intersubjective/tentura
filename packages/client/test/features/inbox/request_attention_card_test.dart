@@ -21,6 +21,7 @@ import 'package:tentura/features/inbox/ui/widget/request_attention_indicators.da
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
 
+import '../../support/unread_title_expectations.dart';
 import '../../support/attachment_photo_fixture.dart';
 import '../../support/filled_button_emphasis.dart';
 import '../../support/request_schedule_cases.dart';
@@ -1485,7 +1486,10 @@ void main() {
 
       expect(find.byKey(RequestAttentionCard.forYouZoneKey), findsNothing);
       expect(find.byKey(RequestAttentionCard.forYouIndicatorKey), findsNothing);
-      expect(find.byKey(RequestAttentionIndicators.dotKey), findsOneWidget);
+      expectDotAfterTitle(
+        tester,
+        find.byKey(RequestAttentionIndicators.dotKey),
+      );
       expect(find.text('Хронология ›'), findsOneWidget);
     });
 

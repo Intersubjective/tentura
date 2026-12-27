@@ -49,7 +49,11 @@ void main() {
     testWidgets(
       '$state update shows and announces its mark action on a Russian phone at 1.3× text scale',
       (tester) async {
-        await usePhoneSurface(tester);
+        // The window too: the row has another layout from 600 px up.
+        tester.view
+          ..physicalSize = kPhoneSurface
+          ..devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
         final screen = ScreenCubit.local(FakeUiEffectPort());
         addTearDown(screen.close);
         final actions = <String>[];

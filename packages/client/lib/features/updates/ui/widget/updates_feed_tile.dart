@@ -326,40 +326,47 @@ class _UpdatesFeedTileState extends State<UpdatesFeedTile> {
         seen: widget.receipt.isSeen,
       ),
       child: profile != null
-          ? _LeadingAvatar(
-              profile: profile,
-              showDot: _showDot,
-              size: tt.avatarSize,
+          ? SizedBox.square(
+              dimension: tt.avatarSize,
+              child: TenturaAvatar.medium(
+                profile: profile,
+                size: tt.avatarSize,
+                onTap: () =>
+                    context.read<ScreenCubit>().showProfile(profile.id),
+              ),
             )
           : _LeadingGlyph(
               glyph: glyph,
               unread: isUnread,
-              showDot: _showDot,
               size: tt.avatarSize,
             ),
     );
-    final headlineText = Text.rich(
-      TextSpan(
-        style:
-            (widget.activityRow
-                    ? TenturaText.bodyMedium(tt.text)
-                    : TenturaText.titleSmall(tt.text))
-                .copyWith(
-                  fontWeight: isUnread ? FontWeight.w600 : FontWeight.w500,
-                ),
-        children: [
-          if (showActorNamePrefix) ...[
-            TextSpan(text: shownName),
-            TextSpan(
-              text: ' · ',
-              style: TenturaText.bodySmall(tt.textFaint),
-            ),
+    final headlineText = TenturaUnreadTitle(
+      unread: _showDot,
+      dotKey: UpdatesFeedTile.unreadDotKey,
+      title: Text.rich(
+        TextSpan(
+          style:
+              (widget.activityRow
+                      ? TenturaText.bodyMedium(tt.text)
+                      : TenturaText.titleSmall(tt.text))
+                  .copyWith(
+                    fontWeight: isUnread ? FontWeight.w600 : FontWeight.w500,
+                  ),
+          children: [
+            if (showActorNamePrefix) ...[
+              TextSpan(text: shownName),
+              TextSpan(
+                text: ' · ',
+                style: TenturaText.bodySmall(tt.textFaint),
+              ),
+            ],
+            TextSpan(text: headline),
           ],
-          TextSpan(text: headline),
-        ],
+        ),
+        // A long name and a localized event must still read in full (#700).
+        softWrap: true,
       ),
-      // A long name and a localized event must still read in full (#700).
-      softWrap: true,
     );
     final age = Tooltip(
       message: absoluteTime,
@@ -748,81 +755,26 @@ class _LeadingGlyph extends StatelessWidget {
   const _LeadingGlyph({
     required this.glyph,
     required this.unread,
-    required this.showDot,
     required this.size,
   });
 
   final UpdatesFeedGlyph glyph;
   final double size;
   final bool unread;
-  final bool showDot;
 
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
     return SizedBox.square(
       dimension: size,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: unread ? tt.surface : Colors.transparent,
-              shape: BoxShape.circle,
-            ),
-            child: Center(
-              child: Icon(glyph.icon, size: tt.iconSize, color: glyph.color),
-            ),
-          ),
-          if (showDot)
-            PositionedDirectional(
-              end: 0,
-              top: 0,
-              child: TenturaUnreadDot(
-                key: UpdatesFeedTile.unreadDotKey,
-                ringColor: tt.bg,
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _LeadingAvatar extends StatelessWidget {
-  const _LeadingAvatar({
-    required this.profile,
-    required this.showDot,
-    required this.size,
-  });
-
-  final Profile profile;
-  final double size;
-  final bool showDot;
-
-  @override
-  Widget build(BuildContext context) {
-    final tt = context.tt;
-    return SizedBox.square(
-      dimension: size,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          TenturaAvatar.medium(
-            profile: profile,
-            size: size,
-            onTap: () => context.read<ScreenCubit>().showProfile(profile.id),
-          ),
-          if (showDot)
-            PositionedDirectional(
-              end: 0,
-              top: 0,
-              child: TenturaUnreadDot(
-                key: UpdatesFeedTile.unreadDotKey,
-                ringColor: tt.bg,
-              ),
-            ),
-        ],
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: unread ? tt.surface : Colors.transparent,
+          shape: BoxShape.circle,
+        ),
+        child: Center(
+          child: Icon(glyph.icon, size: tt.iconSize, color: glyph.color),
+        ),
       ),
     );
   }

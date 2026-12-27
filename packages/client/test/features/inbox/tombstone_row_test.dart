@@ -9,6 +9,7 @@ import 'package:tentura/features/inbox/ui/widget/attention_mini_card.dart';
 import 'package:tentura/features/inbox/ui/widget/tombstone_row.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../support/unread_title_expectations.dart';
 import '../../support/activity_row_finders.dart';
 import '../../support/shared_activity_controls.dart';
 
@@ -131,6 +132,7 @@ void main() {
         ),
       );
       final dot = find.byKey(TombstoneRow.unreadDotKey);
+      expectDotAfterTitle(tester, dot);
       expectUnreadDot(tester, dot);
       expect(
         find.descendant(of: dot, matching: sharedUnreadDot, matchRoot: true),

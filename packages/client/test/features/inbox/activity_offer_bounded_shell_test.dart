@@ -6,6 +6,7 @@ import 'package:tentura/features/inbox/ui/widget/activity_offer_bounded_shell.da
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 
+import '../../support/unread_title_expectations.dart';
 import '../../support/activity_row_finders.dart';
 import '../../support/phone_surface.dart';
 import '../../support/shared_activity_controls.dart';
@@ -86,5 +87,6 @@ void main() {
   ) async {
     await _pumpOffer(tester, onDismiss: () {});
     expectUnreadDot(tester, sharedUnreadDot);
+    expectDotAfterTitle(tester, sharedUnreadDot);
   });
 }

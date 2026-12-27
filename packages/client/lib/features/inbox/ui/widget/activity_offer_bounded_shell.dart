@@ -41,24 +41,16 @@ class ActivityOfferBoundedShell extends StatelessWidget {
       child: ActivityRow(
         onTap: onBodyTap,
         leading: leading,
-        title: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: Text(
-                headline,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TenturaText.titleSmall(tt.text).copyWith(
-                  fontWeight: showUnseenDot ? FontWeight.w600 : FontWeight.w500,
-                ),
-              ),
+        title: TenturaUnreadTitle(
+          title: Text(
+            headline,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TenturaText.titleSmall(tt.text).copyWith(
+              fontWeight: showUnseenDot ? FontWeight.w600 : FontWeight.w500,
             ),
-            if (showUnseenDot) ...[
-              SizedBox(width: tt.iconTextGap),
-              const TenturaUnreadDot(),
-            ],
-          ],
+          ),
+          unread: showUnseenDot,
         ),
         // #476: the short age («1d»), as every other Activity row reads.
         meta: ActivityRowMeta(when: createdAt, detail: whyLine),

@@ -11,6 +11,7 @@ import 'package:tentura/features/updates/ui/widget/updates_feed_tile.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
 
+import '../../support/unread_title_expectations.dart';
 import '../../support/activity_stream_row_fixtures.dart';
 import '../../support/phone_surface.dart';
 import '../../support/popup_menu_geometry.dart';
@@ -447,7 +448,7 @@ void main() {
 
   for (final (leading, actor) in [('glyph', null), ('avatar', _actor)]) {
     testWidgets(
-      'an unread $leading uses a shared unread dot with a background ring',
+      'an unread $leading row has the shared unread dot after its headline',
       (
         tester,
       ) async {
@@ -458,7 +459,8 @@ void main() {
         );
         final dot = find.byKey(UpdatesFeedTile.unreadDotKey);
         expect(dot, findsOneWidget);
-        expectUnreadDot(tester, dot, ring: tester.element(dot).tt.bg);
+        expectUnreadDot(tester, dot);
+        expectDotAfterTitle(tester, dot);
         expect(
           find.descendant(of: dot, matching: sharedUnreadDot, matchRoot: true),
           findsOneWidget,

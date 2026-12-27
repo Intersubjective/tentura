@@ -59,6 +59,7 @@ export 'components/tentura_primary_tab_bar.dart';
 export 'components/tentura_type_label.dart';
 export 'components/tentura_underline_tabs.dart';
 export 'components/tentura_unread_dot.dart';
+export 'components/tentura_unread_title.dart';
 export 'tentura_capability_colors.dart';
 export 'tentura_colors.dart';
 export 'tentura_field_colors.dart';

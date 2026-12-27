@@ -12,6 +12,8 @@ import 'package:tentura/features/inbox/ui/widget/request_attention_indicators.da
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/widget/beacon_card_primitives.dart';
 
+import '../../support/shared_activity_controls.dart';
+import '../../support/unread_title_expectations.dart';
 import '../../support/phone_surface.dart';
 import 'requests_title_test_support.dart';
 
@@ -47,7 +49,7 @@ void main() {
 
   for (final size in [kPhoneSurface, const Size(1440, 900)]) {
     testWidgets(
-      'Refs #1652: unread dot stands right before the menu at ${size.width} ru',
+      'the unread dot stands right after the title at ${size.width} ru',
       (tester) async {
         final loaded = loadedRequests(helping: 1);
         final vm = loaded.nonArchivedCards.single;
@@ -99,15 +101,12 @@ void main() {
         expect(dot, findsOneWidget);
         final end = _contentEnd(tester, card);
         final menuRect = tester.getRect(menu);
-        final dotRect = tester.getRect(dot);
         expect(menuRect.right, closeTo(end, _tol));
-        // One place on every card: the top end, right before the menu.
-        expect(
-          dotRect.right,
-          inInclusiveRange(menuRect.left - 8, menuRect.left),
-        );
-        expect(dotRect.top, greaterThanOrEqualTo(menuRect.top - _tol));
-        expect(dotRect.bottom, lessThanOrEqualTo(menuRect.bottom));
+        // One place on every card: what is new is the Request, so the dot
+        // follows its title (owner 2026-12-27; #1652 had it before the menu).
+        expectDotAfterTitle(tester, dot);
+        expectUnreadDot(tester, dot);
+        expect(tester.getRect(dot).right, lessThan(menuRect.left));
         expect(tester.takeException(), isNull);
       },
     );

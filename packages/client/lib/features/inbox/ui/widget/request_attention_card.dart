@@ -508,6 +508,7 @@ class RequestAttentionCard extends StatelessWidget {
     TenturaTokens tt,
     RequestCardZones zones,
   ) {
+    final hasPersonal = _hasPersonal(zones);
     final deadline = _deadline(l10n);
     final author = beacon.author.shownName.trim();
     final authorIsForwarder =
@@ -538,11 +539,18 @@ class RequestAttentionCard extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                _headline(l10n),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TenturaText.titleSmall(tt.text),
+              TenturaUnreadTitle(
+                title: Text(
+                  _headline(l10n),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TenturaText.titleSmall(tt.text),
+                ),
+                // E19: a personal-event marker or the dot for general
+                // updates, never both. Pinned cards name the sender.
+                unread: !hasPersonal && requestHasDot(facts),
+                dotKey: RequestAttentionIndicators.dotKey,
+                dotLabel: l10n.activityNavBadgeNewActivity,
               ),
               if (parts.isNotEmpty)
                 Text.rich(
@@ -563,9 +571,7 @@ class RequestAttentionCard extends StatelessWidget {
           ),
         ),
         SizedBox(width: tt.tightGap),
-        // E19: the grouped slot holds a personal-event marker or the dot
-        // for general updates, never both. Pinned cards name the sender.
-        if (_hasPersonal(zones))
+        if (hasPersonal)
           const _ForYouIndicator()
         else
           RequestAttentionIndicators(facts: facts),

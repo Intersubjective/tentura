@@ -113,29 +113,17 @@ class TombstoneRow extends StatelessWidget {
           leading: profile == null
               ? _NoForwarderGlyph(size: tt.avatarSize)
               : TenturaAvatar.medium(profile: profile),
-          title: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Text(
-                  headline,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TenturaText.titleSmall(
-                    tt.text,
-                  ).copyWith(fontWeight: FontWeight.w500),
-                ),
-              ),
-              if (ticked) ...[
-                SizedBox(width: tt.iconTextGap),
-                Padding(
-                  padding: EdgeInsets.only(top: tt.tightGap),
-                  child: const TenturaUnreadDot(
-                    key: TombstoneRow.unreadDotKey,
-                  ),
-                ),
-              ],
-            ],
+          title: TenturaUnreadTitle(
+            title: Text(
+              headline,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TenturaText.titleSmall(
+                tt.text,
+              ).copyWith(fontWeight: FontWeight.w500),
+            ),
+            unread: ticked,
+            dotKey: unreadDotKey,
           ),
           subtitle: from == null
               ? null
