@@ -115,20 +115,20 @@ Future<void> showAssistantOnboardingSheet(BuildContext context) =>
         final l10n = L10n.of(sheetContext)!;
         return TenturaSheetBody.form(
           header: TenturaSheetHeader(title: l10n.assistantOnboardingTitle),
-          footer: const AssistantOnboardingActions(),
-          child: AssistantOnboardingSteps(
+          footer: const _AssistantOnboardingActions(),
+          child: _AssistantOnboardingSteps(
             onAddPerson: () {
               Navigator.of(sheetContext).pop();
-              unawaited(showAddPersonFromSettings(context));
+              unawaited(_showAddPerson(context));
             },
           ),
         );
       },
     );
 
-/// Pinned action of the onboarding sheet and page.
-class AssistantOnboardingActions extends StatelessWidget {
-  const AssistantOnboardingActions({super.key});
+/// Pinned action of the onboarding sheet.
+class _AssistantOnboardingActions extends StatelessWidget {
+  const _AssistantOnboardingActions();
 
   @override
   Widget build(BuildContext context) {
@@ -140,18 +140,18 @@ class AssistantOnboardingActions extends StatelessWidget {
   }
 }
 
-/// Content of the onboarding sheet and page.
-class AssistantOnboardingSteps extends StatefulWidget {
-  const AssistantOnboardingSteps({required this.onAddPerson, super.key});
+/// Content of the onboarding sheet.
+class _AssistantOnboardingSteps extends StatefulWidget {
+  const _AssistantOnboardingSteps({required this.onAddPerson});
 
   final VoidCallback onAddPerson;
 
   @override
-  State<AssistantOnboardingSteps> createState() =>
+  State<_AssistantOnboardingSteps> createState() =>
       _AssistantOnboardingStepsState();
 }
 
-class _AssistantOnboardingStepsState extends State<AssistantOnboardingSteps> {
+class _AssistantOnboardingStepsState extends State<_AssistantOnboardingSteps> {
   final _grants = GetIt.I.maybeGet<CredentialsCase>()?.fetchAgentGrants();
   _Assistant? _selected;
 
@@ -291,7 +291,7 @@ Future<DateTime?> _lineageCreatedAt() async {
 }
 
 /// The People screen's add-a-person form, without an assistant.
-Future<void> showAddPersonFromSettings(BuildContext context) {
+Future<void> _showAddPerson(BuildContext context) {
   final friendsCubit = GetIt.I<FriendsCubit>();
   final accountId = GetIt.I<ProfileCubit>().state.profile.id;
   final fieldAccess = PhantomFieldAccess.enabled;

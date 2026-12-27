@@ -155,11 +155,15 @@ class _TagEditorDialogState extends State<_TagEditorDialog> {
             Wrap(
               children: [
                 for (var i = 0; i < TenturaTagColors.swatchCount; i++)
-                  _ColorSwatchButton(
-                    colorIndex: i,
-                    name: _colorName(l10n, i),
+                  TenturaSwatchButton(
+                    label: _colorName(l10n, i),
                     selected: i == _color,
                     onTap: () => setState(() => _color = i),
+                    child: TagGlyph(
+                      glyph: i == _color ? '✓' : '',
+                      colorIndex: i,
+                      size: tt.avatarSizeSmall,
+                    ),
                   ),
               ],
             ),
@@ -250,43 +254,3 @@ String _colorName(L10n l10n, int index) => switch (index) {
   6 => l10n.peopleTagsColorViolet,
   _ => l10n.peopleTagsColorPink,
 };
-
-class _ColorSwatchButton extends StatelessWidget {
-  const _ColorSwatchButton({
-    required this.colorIndex,
-    required this.name,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final int colorIndex;
-  final String name;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final tt = context.tt;
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: name,
-      excludeSemantics: true,
-      onTap: onTap,
-      child: InkResponse(
-        onTap: onTap,
-        radius: tt.buttonHeight / 2,
-        child: SizedBox.square(
-          dimension: kMinInteractiveDimension,
-          child: Center(
-            child: TagGlyph(
-              glyph: selected ? '✓' : '',
-              colorIndex: colorIndex,
-              size: tt.avatarSizeSmall,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}

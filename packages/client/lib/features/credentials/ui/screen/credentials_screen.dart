@@ -18,7 +18,8 @@ import '../../domain/entity/web_link_provider.dart';
 import '../bloc/credentials_cubit.dart';
 import '../widget/agent_grant_detail_sheet.dart';
 import 'package:tentura/app/router/root_router.dart';
-import 'package:tentura/features/settings/ui/screen/settings_screen.dart';
+import 'package:tentura/features/home/ui/widget/home_rail_frame.dart';
+import 'package:tentura/ui/widget/auto_leading_with_fallback.dart';
 
 @RoutePage()
 class CredentialsScreen extends StatefulWidget implements AutoRouteWrapper {
@@ -97,12 +98,12 @@ class _CredentialsScreenState extends State<CredentialsScreen>
     final l10n = L10n.of(context)!;
     final theme = Theme.of(context);
     final tt = context.tt;
-    return SettingsDetailFrame(
-      detail: SettingsDetail.signIns,
-      builder: (context, leading) => Scaffold(
+    return HomeRailFrame(
+      selectedTab: HomeTab.me,
+      child: Scaffold(
         appBar: TenturaTopBar.of(
           context,
-          leading: leading,
+          leading: const AutoLeadingWithFallback(fallbackPath: kPathSettings),
           title: Text(l10n.signInsAndAccess),
           progress: BlocSelector<CredentialsCubit, CredentialsState, bool>(
             selector: (state) => state.isLoading,

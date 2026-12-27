@@ -2282,6 +2282,66 @@
   "@labelTheme": {
     "context": "ThemeSwitchButton"
   },
+  "chatBackgroundTitle": "Фон чата",
+  "@chatBackgroundTitle": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundTintHeading": "Цвет",
+  "@chatBackgroundTintHeading": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundPatternHeading": "Узор",
+  "@chatBackgroundPatternHeading": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundTintNeutral": "Серый",
+  "@chatBackgroundTintNeutral": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundTintSand": "Песочный",
+  "@chatBackgroundTintSand": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundTintSage": "Зелёный",
+  "@chatBackgroundTintSage": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundTintRose": "Розовый",
+  "@chatBackgroundTintRose": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundTintLilac": "Сиреневый",
+  "@chatBackgroundTintLilac": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundPatternNone": "Без узора",
+  "@chatBackgroundPatternNone": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundPatternDoodles": "Рисунки",
+  "@chatBackgroundPatternDoodles": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundPatternDots": "Точки",
+  "@chatBackgroundPatternDots": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundPatternWaves": "Волны",
+  "@chatBackgroundPatternWaves": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundPreviewName": "Сосед",
+  "@chatBackgroundPreviewName": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundPreviewIncoming": "Привет! Когда можно забрать ключи?",
+  "@chatBackgroundPreviewIncoming": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundPreviewOutgoing": "В любое время после шести.",
+  "@chatBackgroundPreviewOutgoing": {
+    "context": "ChatBackgroundScreen"
+  },
   "labelLanguage": "Язык",
   "@labelLanguage": {
     "context": "LanguageSwitchButton"

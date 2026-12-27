@@ -1847,12 +1847,8 @@ class RoomMessageTile extends StatelessWidget {
       pickReactionCb = (emoji) => unawaited(toggleReaction(message.id, emoji));
     }
 
-    // One tonal step off whatever the chat is painted on.
-    final bubbleBg = isMine
-        ? scheme.primaryContainer
-        : TenturaChatOnCard.of(context)
-        ? tt.bg
-        : tt.card;
+    // One tonal step off the chat background.
+    final bubbleBg = isMine ? scheme.primaryContainer : tt.card;
 
     final replyQuoteFields = message.isReply
         ? roomReplyQuoteFields(

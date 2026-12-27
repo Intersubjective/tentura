@@ -61,6 +61,7 @@ const kPathUpdates = '/home/updates';
 const kPathNotifications = '/notifications';
 const kPathNotificationSettings = '/settings/notifications';
 const kPathStatements = '/settings/statements';
+const kPathChatBackground = '/settings/chat-background';
 
 /// Retired; leads to [kPathStatements].
 const kPathRoutingMute = '/settings/routing-mute';
@@ -68,7 +69,6 @@ const kPathPeopleTags = '/settings/people-tags';
 const kPathPeopleAutoTag = '/settings/people-tags/auto/:kind';
 const kPathPeopleTag = '/settings/people-tags/:tagId';
 const kPathDebugSettings = '/settings/debug';
-const kPathAssistantOnboarding = '/settings/invite-network';
 const kPathMyWork = '/home/work';
 const kPathConstellation = '/home/constellation';
 const kPathNetwork = '/home/network';
