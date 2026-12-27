@@ -32,6 +32,9 @@ import 'support/e2e_test_helpers.dart';
 
 const _wide = Size(1280, 1100);
 const _compact = Size(390, 844);
+
+/// Wider windows show the Requests filters as a pane, not as a menu.
+const _filterMenu = Size(800, 1100);
 Finder get _people => find.byType(FriendsScreen);
 Finder get _work => find.byType(MyWorkScreen);
 
@@ -106,14 +109,13 @@ Future<Finder> _personRow(WidgetTester tester, String id) async {
 
 Finder _personItem(L10n l10n) => find.text(l10n.peopleTagsAddToTag);
 
-/// On a wide window the filters are a pane of the page, not an overlay.
 Future<Finder> _openFilter(WidgetTester tester) async {
   final context = tester.element(_work);
-  expect(MediaQuery.sizeOf(context), _compact);
+  expect(MediaQuery.sizeOf(context), _filterMenu);
   final l10n = L10n.of(context)!;
   final trigger = find.descendant(
     of: _work,
-    matching: find.byTooltip(l10n.myWorkFilterSortTitle),
+    matching: find.widgetWithIcon(TextButton, Icons.arrow_drop_down),
   );
   await tapAndSettle(tester, trigger);
   final item = find.text(l10n.myWorkScopeNone);
@@ -155,7 +157,7 @@ void main() {
       await _forwardToWork(tester, address);
       expect(menuItem, findsNothing);
     },
-    window: _compact,
+    window: _filterMenu,
   );
 
   for (final method in ['right click', 'touch long press', 'overflow button']) {
@@ -405,7 +407,7 @@ void main() {
   ]) {
     _browserTest(
       'dismissing by $method leaves no extra Back or Forward stop',
-      window: method == 'a non-navigating item' ? _compact : _wide,
+      window: method == 'a non-navigating item' ? _filterMenu : _wide,
       (
         tester,
         _,
@@ -512,9 +514,10 @@ void main() {
       await pumpSettleBounded(tester);
       final address = browserRoute();
       final l10n = L10n.of(tester.element(picture))!;
-      final profileItem = find.widgetWithText(
-        PopupMenuItem<void>,
-        l10n.profile,
+      // A long press opens the menu as a sheet.
+      final profileItem = find.descendant(
+        of: find.byType(TenturaSheetBody),
+        matching: find.text(l10n.profile),
       );
       final tagItem = _personItem(l10n);
       await tester.longPress(picture);
