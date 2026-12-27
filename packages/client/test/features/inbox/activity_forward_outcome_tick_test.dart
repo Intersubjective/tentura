@@ -40,6 +40,7 @@ import 'package:tentura/ui/l10n/l10n_ru.dart';
 import 'package:tentura/ui/navigation/app_navigator.dart';
 import 'package:tentura/ui/test_ids.dart';
 
+import '../../support/activity_row_finders.dart';
 import '../../support/attention_case_factory.dart';
 import '../../support/fake_app_navigator.dart';
 import '../../support/forward_outcome_wire.dart';
@@ -685,7 +686,7 @@ void main() {
       expect(
         find.descendant(
           of: _forwardRow(_ticked),
-          matching: find.text(L10nRu().activityForwardOutcomeWatching),
+          matching: activityRowDetail(L10nRu().activityForwardOutcomeWatching),
         ),
         findsOneWidget,
       );

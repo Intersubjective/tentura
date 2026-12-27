@@ -18,12 +18,60 @@ import '../../domain/entity/post_summary.dart';
 import '../bloc/posts_cubit.dart';
 import 'post_feed_card.dart';
 
+List<TenturaFilterChipItem<PostsFilter>> _postsFilterItems(
+  L10n l10n,
+  PostsState state,
+) => [
+  for (final filter in PostsFilter.values)
+    (
+      value: filter,
+      label: postsFilterLabel(l10n, filter),
+      count: filter == PostsFilter.drafts ? state.drafts.length : 0,
+    ),
+];
+
+/// The heading and filters of Posts beside the feed on a wide window.
+class PostsFilterPane extends StatelessWidget {
+  const PostsFilterPane({super.key});
+
+  static const paneKey = Key('posts-filter-pane');
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = L10n.of(context)!;
+    return BlocBuilder<PostsCubit, PostsState>(
+      builder: (context, state) => TenturaFilterPane<PostsFilter>(
+        key: paneKey,
+        title: l10n.activityTabConversations,
+        subtitle: state.loaded
+            ? _postsSummary(l10n, state.filter, state.visiblePosts.length)
+            : null,
+        otherSubtitles: [
+          for (final filter in PostsFilter.values)
+            _postsSummary(l10n, filter, 99),
+        ],
+        groups: [(label: null, items: _postsFilterItems(l10n, state))],
+        selected: state.filter,
+        onSelected: context.read<PostsCubit>().setFilter,
+      ),
+    );
+  }
+}
+
 String postsFilterLabel(L10n l10n, PostsFilter filter) => switch (filter) {
   PostsFilter.active => l10n.postsFilterActive,
   PostsFilter.authored => l10n.postsFilterAuthored,
   PostsFilter.drafts => l10n.postsFilterDrafts,
   PostsFilter.archived => l10n.postsTabArchive,
 };
+
+String _postsSummary(L10n l10n, PostsFilter filter, int count) =>
+    switch (filter) {
+      PostsFilter.active => l10n.postsSummaryActive(count),
+      PostsFilter.authored => l10n.postsSummaryMine(count),
+      PostsFilter.drafts => l10n.postsSummaryDrafts(count),
+      PostsFilter.archived => l10n.postsSummaryArchived,
+    };
 
 /// The scrollable Posts heading, filters, and feed.
 class PostsTabView extends StatefulWidget {
@@ -32,8 +80,12 @@ class PostsTabView extends StatefulWidget {
     this.onCreatePost,
     this.onOpenPost,
     this.scrollController,
+    this.showHeader = true,
     super.key,
   });
+
+  /// False beside [PostsFilterPane], which has the title and the filters.
+  final bool showHeader;
 
   /// Whether the empty state offers «Новый пост» (a new Post).
   final bool canCreatePost;
@@ -128,12 +180,6 @@ class _PostsTabViewState extends State<PostsTabView> {
           return const Center(child: TenturaCircularProgress());
         }
         final posts = state.visiblePosts;
-        final summary = switch (state.filter) {
-          PostsFilter.active => l10n.postsSummaryActive(posts.length),
-          PostsFilter.authored => l10n.postsSummaryMine(posts.length),
-          PostsFilter.drafts => l10n.postsSummaryDrafts(posts.length),
-          PostsFilter.archived => l10n.postsSummaryArchived,
-        };
         final cubit = context.read<PostsCubit>();
         final now = state.now ?? DateTime.now();
         final onOpenPost = widget.onOpenPost;
@@ -157,31 +203,29 @@ class _PostsTabViewState extends State<PostsTabView> {
         return CustomScrollView(
           controller: widget.scrollController,
           slivers: [
-            TenturaPageTitle.sliver(
-              title: l10n.activityTabConversations,
-              subtitle: summary,
-            ),
-            SliverPadding(
-              padding: EdgeInsetsDirectional.only(bottom: context.tt.tightGap),
-              sliver: SliverToBoxAdapter(
-                child: _filters.build(
-                  context,
-                  fadeKeyPrefix: 'posts.filters',
-                  items: [
-                    for (final filter in PostsFilter.values)
-                      (
-                        value: filter,
-                        label: postsFilterLabel(l10n, filter),
-                        count: filter == PostsFilter.drafts
-                            ? state.drafts.length
-                            : 0,
-                      ),
-                  ],
-                  selected: state.filter,
-                  onSelected: cubit.setFilter,
+            if (widget.showHeader) ...[
+              TenturaPageTitle.sliver(
+                title: l10n.activityTabConversations,
+                subtitle: _postsSummary(l10n, state.filter, posts.length),
+              ),
+              SliverPadding(
+                padding: EdgeInsetsDirectional.only(
+                  bottom: context.tt.tightGap,
+                ),
+                sliver: SliverToBoxAdapter(
+                  child: _filters.build(
+                    context,
+                    fadeKeyPrefix: 'posts.filters',
+                    items: _postsFilterItems(l10n, state),
+                    selected: state.filter,
+                    onSelected: cubit.setFilter,
+                  ),
                 ),
               ),
-            ),
+            ] else
+              const SliverToBoxAdapter(
+                child: SizedBox(height: TenturaSpacing.topBarToTitle),
+              ),
             if (posts.isEmpty)
               SliverFillRemaining(
                 hasScrollBody: false,

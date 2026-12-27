@@ -236,7 +236,7 @@ void main() {
           );
           expect(tester.takeException(), isNull);
           for (final (id, tooltip) in [
-            (TestIds.friendsPeopleSearch, 'Search trusted people'),
+            (TestIds.friendsPeopleSearch, 'Search people'),
             (TestIds.friendsAddPerson, 'Add person'),
           ]) {
             final button = find.byKey(TestIds.key(id));

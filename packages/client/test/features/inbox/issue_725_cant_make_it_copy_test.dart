@@ -23,6 +23,8 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/l10n/l10n_en.dart';
 import 'package:tentura/ui/l10n/l10n_ru.dart';
 
+import '../../support/activity_row_finders.dart';
+
 AttentionReceipt _notInterested(String payload) => AttentionReceipt(
   id: 'inbox:b1',
   category: 'coordination',
@@ -113,8 +115,8 @@ void main() {
     ) async {
       await _pumpRow(tester, _notInterested(_declinedInvite));
 
-      expect(find.text("You said you can't make it"), findsOneWidget);
-      expect(find.text('You dismissed it'), findsNothing);
+      expect(activityRowDetail("You said you can't make it"), findsOneWidget);
+      expect(activityRowDetail('You dismissed it'), findsNothing);
       expect(find.byKey(TombstoneRow.restoreKey), findsNothing);
       expect(find.text('Undo'), findsNothing);
       expect(find.text('Restore'), findsNothing);
@@ -129,10 +131,10 @@ void main() {
         locale: const Locale('ru'),
       );
 
-      expect(find.text('Вы ответили «Не смогу»'), findsOneWidget);
+      expect(activityRowDetail('Вы ответили «Не смогу»'), findsOneWidget);
       expect(find.text('Отменить'), findsNothing);
       expect(find.text('Вернуть'), findsNothing);
-      expect(find.text('Вы убрали'), findsNothing);
+      expect(activityRowDetail('Вы убрали'), findsNothing);
     });
 
     // Guard: a dismissed forward keeps its #485 words.
@@ -142,7 +144,7 @@ void main() {
       ) async {
         await _pumpRow(tester, _notInterested(payload));
 
-        expect(find.text('You dismissed it'), findsOneWidget);
+        expect(activityRowDetail('You dismissed it'), findsOneWidget);
         expect(
           find.descendant(
             of: find.byKey(TombstoneRow.restoreKey),
@@ -150,7 +152,7 @@ void main() {
           ),
           findsOneWidget,
         );
-        expect(find.text("You said you can't make it"), findsNothing);
+        expect(activityRowDetail("You said you can't make it"), findsNothing);
       });
     }
   });

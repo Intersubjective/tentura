@@ -49,8 +49,8 @@ void main() {
     final en = L10nEn();
     final ru = L10nRu();
 
-    expect(en.friendsPeopleSearch, 'Search trusted people');
-    expect(ru.friendsPeopleSearch, 'Поиск среди доверенных');
+    expect(en.friendsPeopleSearch, 'Search people');
+    expect(ru.friendsPeopleSearch, 'Поиск людей');
     expect(en.friendsPeopleMore, 'More');
     expect(ru.friendsPeopleMore, 'Ещё');
     expect(en.friendsBlockedPeople, 'Blocked people');

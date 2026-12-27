@@ -407,8 +407,6 @@
   "@invitationsSectionSubtitle": {
     "context": "FriendsScreen"
   },
-  "peopleDetailHintTitle": "Select a person",
-  "peopleDetailHintBody": "Their profile and actions will appear here",
   "peopleRootSubtitle": "{trusted} trusted · {newCount} new",
   "@peopleRootSubtitle": {
     "description": "Counts of trusted and new people on the People screen",
@@ -469,7 +467,7 @@
   "@friendsScanInviteCode": {
     "context": "FriendsScreen"
   },
-  "friendsPeopleSearch": "Search trusted people",
+  "friendsPeopleSearch": "Search people",
   "@friendsPeopleSearch": {
     "context": "FriendsScreen",
     "description": "People tab: search icon tooltip and inline field hint"
@@ -2743,6 +2741,10 @@
   "attentionRelationHelping": "Helping",
   "@attentionRelationHelping": {
     "description": "First-person relation chip on a Request card when the viewer offered help (issue #171 spec 6.1). The following counterpart is inboxWatching."
+  },
+  "activityFilterCurrent": "Current",
+  "@activityFilterCurrent": {
+    "description": "First filter beside Activity on a wide window: the live feed, as opposed to Following, Dismissed and the history."
   },
   "inboxWatching": "Following",
   "@inboxWatching": {

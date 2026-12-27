@@ -53,10 +53,14 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
         listenWhen: (prev, curr) =>
             prev.conversationsReselectCount != curr.conversationsReselectCount,
         listener: (_, _) => _scrollToTop(),
-        child: TenturaReadingScope(child: Builder(builder: _buildList)),
+        child: TenturaReadingScope(child: LayoutBuilder(builder: _buildList)),
       );
 
-  Widget _buildList(BuildContext context) {
+  Widget _buildList(BuildContext context, BoxConstraints constraints) {
+    final hasFilterPane = TenturaFilterPaneLayout.fits(
+      context,
+      constraints.maxWidth,
+    );
     final scheme = Theme.of(context).colorScheme;
     final l10n = L10n.of(context)!;
     final canCreatePost = widget.canCreatePost ?? kPostsEnabled;
@@ -66,6 +70,9 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
         context,
         title: const SizedBox.shrink(),
         tone: TenturaTopBarTone.primary,
+        alignment: hasFilterPane
+            ? TenturaTopBarAlignment.besideFilterPane
+            : TenturaTopBarAlignment.content,
         actions: [
           if (canCreatePost)
             IconButton(
@@ -77,9 +84,14 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
         account: homeTopBarAccount(context),
       ),
       body: SafeArea(
-        minimum: EdgeInsets.symmetric(horizontal: context.tt.screenHPadding),
-        child: TenturaContentColumn(
-          child: PostsTabView(
+        minimum: TenturaFilterPaneLayout.screenPadding(
+          context,
+          besidePane: hasFilterPane,
+        ),
+        child: TenturaFilterPaneLayout(
+          pane: hasFilterPane ? const PostsFilterPane() : null,
+          content: PostsTabView(
+            showHeader: !hasFilterPane,
             canCreatePost: canCreatePost,
             onCreatePost: () => context.read<ScreenCubit>().showPostCreate(),
             onOpenPost: (id) => context.router.push(PostViewRoute(id: id)),

@@ -65,7 +65,10 @@ void expectUnreadDot(WidgetTester tester, Finder dot, {Color? ring}) {
   expect(circle, findsOneWidget);
   final decoration =
       tester.widget<DecoratedBox>(circle).decoration as BoxDecoration;
-  expect(decoration.color, tt.onNeutralCounter);
+  expect(
+    decoration.color,
+    Theme.of(tester.element(dot)).colorScheme.primary,
+  );
   expect(
     decoration.border,
     ring == null ? isNull : Border.all(color: ring, width: tt.tightGap),

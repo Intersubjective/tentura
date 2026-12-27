@@ -34,6 +34,7 @@ import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
 import 'package:tentura/domain/attention/entity/attention_feed.dart';
 
 import '../../domain/entity/inbox_provenance.dart';
+import 'activity_row.dart';
 import 'attention_mini_card.dart';
 import 'request_attention_indicators.dart';
 
@@ -231,8 +232,8 @@ class RequestAttentionCard extends StatelessWidget {
       container: true,
       label: _semanticsLabel(l10n, zones),
       child: TenturaTechCard(
-        surfaceOverride: _isPinned ? null : tt.surface,
-        borderOverride: _isPinned ? null : tt.borderSubtle,
+        // In the stream the day card around it is the surface.
+        surfaceOverride: _isPinned ? null : Colors.transparent,
         onTap: onOpenBeacon,
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -353,57 +354,31 @@ class RequestAttentionCard extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: tt.iconTextGap,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: forwarder == null
+        if (forwarder == null)
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: _overflowMenu(),
+          )
+        else
+          Semantics(
+            container: true,
+            label: l10n.constellationHeldForwarded,
+            child: ActivityRow(
+              padded: false,
+              leading: TenturaAvatar(profile: forwarder, size: tt.avatarSize),
+              title: Text(
+                forwarder.shownName,
+                style: TenturaText.bodyMedium(
+                  tt.text,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              meta: at == null
                   ? const SizedBox.shrink()
-                  : Semantics(
-                      container: true,
-                      label: l10n.constellationHeldForwarded,
-                      child: Row(
-                        spacing: tt.iconTextGap,
-                        children: [
-                          TenturaAvatar(
-                            profile: forwarder,
-                            size: tt.metadataAvatarSize,
-                          ),
-                          Expanded(
-                            child: RelativeTimestampTicker(
-                              builder: (context) {
-                                final age = at == null
-                                    ? null
-                                    : relativeOrDate(
-                                        when: at,
-                                        now: RelativeTimestampTicker.now(),
-                                        l10n: l10n,
-                                      );
-                                return Text.rich(
-                                  TextSpan(
-                                    children: [
-                                      TextSpan(
-                                        text: forwarder.shownName,
-                                        style: TenturaText.bodyMedium(
-                                          tt.text,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                      if (age != null)
-                                        TextSpan(text: ' · $age'),
-                                    ],
-                                  ),
-                                  style: TenturaText.bodyMedium(tt.textMuted),
-                                );
-                              },
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+                  : ActivityRowMeta(when: at),
+              end: _overflowMenu(),
             ),
-            _overflowMenu(),
-          ],
-        ),
+          ),
         if (note != null)
           TenturaInsetBox(
             padding: insetPadding,
@@ -507,6 +482,7 @@ class RequestAttentionCard extends StatelessWidget {
     TenturaTokens tt,
     RequestCardZones zones,
   ) {
+    final hasPersonal = _hasPersonal(zones);
     final deadline = _deadline(l10n);
     final author = beacon.author.shownName.trim();
     final authorIsForwarder =
@@ -537,11 +513,18 @@ class RequestAttentionCard extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                _headline(l10n),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TenturaText.titleSmall(tt.text),
+              TenturaUnreadTitle(
+                title: Text(
+                  _headline(l10n),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TenturaText.titleSmall(tt.text),
+                ),
+                // E19: a personal-event marker or the dot for general
+                // updates, never both. Pinned cards name the sender.
+                unread: !hasPersonal && requestHasDot(facts),
+                dotKey: RequestAttentionIndicators.dotKey,
+                dotLabel: l10n.activityNavBadgeNewActivity,
               ),
               if (parts.isNotEmpty)
                 Text.rich(
@@ -562,9 +545,7 @@ class RequestAttentionCard extends StatelessWidget {
           ),
         ),
         SizedBox(width: tt.tightGap),
-        // E19: the grouped slot holds a personal-event marker or the dot
-        // for general updates, never both. Pinned cards name the sender.
-        if (_hasPersonal(zones))
+        if (hasPersonal)
           const _ForYouIndicator()
         else
           RequestAttentionIndicators(facts: facts),
@@ -1240,21 +1221,23 @@ class _ForYouZone extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
-    return Container(
-      decoration: BoxDecoration(
-        border: Border(
-          left: BorderSide(
-            color: tt.attentionHighlight,
-            width: TenturaSpacing.tight,
-          ),
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: children,
         ),
-      ),
-      padding: EdgeInsets.only(left: tt.iconTextGap),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: children,
-      ),
+        // In the card's own padding: the rows keep the card's columns.
+        PositionedDirectional(
+          start: -tt.iconTextGap - TenturaSpacing.tight,
+          top: 0,
+          bottom: 0,
+          width: TenturaSpacing.tight,
+          child: ColoredBox(color: tt.attentionHighlight),
+        ),
+      ],
     );
   }
 }
@@ -1333,43 +1316,39 @@ class _ChangeLine extends StatelessWidget {
           constraints: const BoxConstraints(
             minHeight: kMinInteractiveDimension,
           ),
-          child: LayoutBuilder(
-            builder: (context, rowConstraints) => Row(
-              children: [
-                SizedBox(
-                  width: tt.avatarSize,
-                  child: Icon(
-                    updatesFeedGlyphFor(receipt, tt).icon,
-                    size: tt.iconSize,
-                    color: tt.textMuted,
-                  ),
+          child: Row(
+            children: [
+              SizedBox(
+                width: tt.avatarSize,
+                child: Icon(
+                  updatesFeedGlyphFor(receipt, tt).icon,
+                  size: tt.iconSize,
+                  color: tt.textMuted,
                 ),
-                SizedBox(width: tt.avatarTextGap),
-                Expanded(
-                  child: Text(
-                    text,
-                    maxLines: wrapHeadline ? kChangeLineReasonMaxLines : 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: style,
-                  ),
+              ),
+              SizedBox(width: tt.avatarTextGap),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      text,
+                      maxLines: wrapHeadline ? kChangeLineReasonMaxLines : 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: style,
+                    ),
+                    // Under the text, as in every Activity row, and in
+                    // full: a year must not be cut (#609).
+                    Text(
+                      age,
+                      key: ActivityRowMeta.ageKey,
+                      style: TenturaText.withTabular(style),
+                    ),
+                  ],
                 ),
-                SizedBox(width: tt.iconTextGap),
-                // #609: a dated age ("Sat, Oct 31, 2025") at 2x text is wider
-                // than a 360 dp line; capped like the mini card's age;
-                // past the cap it wraps rather than losing the year.
-                ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: rowConstraints.maxWidth * kMiniCardAgeWidthShare,
-                  ),
-                  child: Text(
-                    age,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TenturaText.withTabular(style),
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),

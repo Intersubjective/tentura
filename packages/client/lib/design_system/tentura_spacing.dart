@@ -76,12 +76,16 @@ abstract final class TenturaSpacing {
   /// A composer in two columns: what is written, and its settings beside it.
   static const double composerContentMaxWidth = 1000;
 
-  /// The Requests cards column; wider cards are hard to read.
+  /// The Requests cards column, and the content of every other list beside a
+  /// filter pane; wider cards are hard to read.
   static const double requestsColumnMaxWidth = 560;
 
-  /// Filters and sorting of Requests, left of the cards on a wide window.
-  static const double requestsFilterPaneWidth = 240;
-  static const double requestsFilterPaneMinWidth = 184;
+  /// The filters left of a list on a wide window (`TenturaFilterPaneLayout`).
+  static const double filterPaneWidth = 240;
+  static const double filterPaneMinWidth = 192;
+
+  /// The narrowest a list gets beside its filters; below it they go above.
+  static const double filterPaneContentMinWidth = 480;
 
   static const double sharedSupportingMinWidth = 320;
   static const double ownProfileContentMaxWidth = 960;

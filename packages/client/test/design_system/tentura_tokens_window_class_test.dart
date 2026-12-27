@@ -140,9 +140,6 @@ void main() {
           expect(
             {
               'avatarSize': tokens.avatarSize,
-              'activityActorAvatarSize': readToken(
-                () => proposedTokens.activityActorAvatarSize,
-              ),
               'metadataAvatarSize': tokens.metadataAvatarSize,
               'thumbnailSize': readToken(() => proposedTokens.thumbnailSize),
               'categoryTileSize': readToken(
@@ -168,7 +165,6 @@ void main() {
             },
             {
               'avatarSize': 40,
-              'activityActorAvatarSize': 32,
               'metadataAvatarSize': 24,
               'thumbnailSize': 64,
               'categoryTileSize': 44,

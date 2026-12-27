@@ -294,12 +294,7 @@ class _InviteAcceptedReceiptCardState extends State<InviteAcceptedReceiptCard> {
         createdAt: receipt.createdAt,
         showUnseenDot: !receipt.isSeen,
         onBodyTap: widget.onTap,
-        footer: action != null
-            ? Padding(
-                padding: EdgeInsetsDirectional.only(start: tt.tightGap),
-                child: action,
-              )
-            : null,
+        footer: action,
       );
     }
 

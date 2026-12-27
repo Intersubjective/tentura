@@ -485,7 +485,10 @@ Future<void> _pumpCard(
         ),
         child: BlocProvider<ScreenCubit>.value(
           value: ScreenCubit(FakeUiEffectPort()),
-          child: TenturaResponsiveScope(child: Scaffold(body: child)),
+          child: TenturaResponsiveScope(
+            // Activity scrolls: at 2x text a card may be taller than a phone.
+            child: Scaffold(body: SingleChildScrollView(child: child)),
+          ),
         ),
       ),
     ),

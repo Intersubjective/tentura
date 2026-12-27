@@ -54,6 +54,7 @@ import 'post_attention_row.dart';
 import 'request_attention_card.dart';
 import 'request_attention_card_mapper.dart';
 import 'tombstone_row.dart';
+import 'activity_filter_pane.dart';
 import 'activity_for_you_header_count.dart';
 import 'for_you_empty_state.dart';
 
@@ -62,6 +63,7 @@ class ActivityStreamView extends StatefulWidget {
   const ActivityStreamView({
     this.scrollController,
     this.pageTitleKey,
+    this.summary,
     this.statements,
     this.feedback,
     super.key,
@@ -69,6 +71,9 @@ class ActivityStreamView extends StatefulWidget {
 
   final ScrollController? scrollController;
   final GlobalKey? pageTitleKey;
+
+  /// Told [activitySummary], for the filters beside the stream.
+  final ValueNotifier<String?>? summary;
 
   /// Gives receipts about statements their content. Without it they are left
   /// out, like any whose content the server refuses.
@@ -116,6 +121,15 @@ class _ActivityStreamViewState extends State<ActivityStreamView>
 
   var _lastScrolledAway = false;
   StreamSubscription<String>? _demotedSub;
+
+  /// The stream knows its counts as it is built, too late for what stands
+  /// beside it in the same frame.
+  void _tellSummary(String? summary) {
+    if (widget.summary == null || widget.summary!.value == summary) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.summary?.value = summary;
+    });
+  }
 
   @override
   void initState() {
@@ -592,6 +606,7 @@ class _ActivityStreamViewState extends State<ActivityStreamView>
                       headingFocusNode: _headingFocus,
                       rowFocusNodeFor: _rowFocusNode,
                       onShown: (receipts) => _shownReceipts = receipts,
+                      onSummary: _tellSummary,
                     ),
                     if (offersState.heldBackIds.isNotEmpty)
                       _ActivityNewItemsPill(
@@ -668,6 +683,7 @@ class _ActivityStreamScrollBody extends StatelessWidget {
     required this.headingFocusNode,
     required this.rowFocusNodeFor,
     required this.onShown,
+    required this.onSummary,
   });
 
   final ScrollController scrollController;
@@ -689,6 +705,7 @@ class _ActivityStreamScrollBody extends StatelessWidget {
 
   /// Told the rows of the stream, from the top, each time they are built.
   final void Function(List<AttentionReceipt> receipts) onShown;
+  final ValueChanged<String?> onSummary;
 
   @override
   Widget build(BuildContext context) {
@@ -752,6 +769,12 @@ class _ActivityStreamScrollBody extends StatelessWidget {
           : placement.pinnedReceipts.length,
       collapsedInvitePrompt: !offersState.pageLoadFailed && hasCollapsedPrompt,
     );
+    final summary = activitySummary(
+      l10n,
+      forYou: forYouCount,
+      updates: entries.length,
+    );
+    onSummary(summary);
     // InboxScreen already insets the entire content column.
     final slivers = <Widget>[
       if (pageTitleKey case final key?)
@@ -759,14 +782,17 @@ class _ActivityStreamScrollBody extends StatelessWidget {
           key: key,
           title: l10n.inbox,
           titleFocusNode: headingFocusNode,
-          subtitle: switch ([
-            if (forYouCount != null) l10n.activitySubtitleForYou(forYouCount),
-            if (entries.isNotEmpty)
-              l10n.activitySubtitleUpdates(entries.length),
-          ]) {
-            [] => null,
-            final parts => parts.join(' · '),
-          },
+          subtitle: summary,
+        )
+      else
+        // Beside the filter pane, which has the heading: only what is focused
+        // when the row in focus goes.
+        SliverToBoxAdapter(
+          child: Focus(
+            focusNode: headingFocusNode,
+            skipTraversal: true,
+            child: const SizedBox(height: TenturaSpacing.topBarToTitle),
+          ),
         ),
       if (pinnedZoneHasRows)
         SliverToBoxAdapter(
@@ -786,15 +812,16 @@ class _ActivityStreamScrollBody extends StatelessWidget {
         )
       else ...[
         if (placement.pinnedReceipts.isNotEmpty)
+          // Each card brings the gap under it, also before the next kind.
           SliverList.builder(
             itemCount: placement.pinnedReceipts.length,
-            itemBuilder: (context, index) {
-              final receipt = placement.pinnedReceipts[index];
-              return _ActivityStreamPromptPin(
-                receipt: receipt,
+            itemBuilder: (context, index) => Padding(
+              padding: EdgeInsets.only(bottom: tt.cardGap),
+              child: _ActivityStreamPromptPin(
+                receipt: placement.pinnedReceipts[index],
                 streamCubit: streamCubit,
-              );
-            },
+              ),
+            ),
           ),
         if (hasCollapsedPrompt)
           SliverToBoxAdapter(
@@ -1493,61 +1520,56 @@ class _ActivityStreamCell extends StatelessWidget {
           relation: entry?.relation ?? ForYouStreamRelation.none,
         );
         if (model == null) return _feedTile(context, receipt, onOpenParent);
-        final card = Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: context.tt.listRowPadding.left,
-            vertical: context.tt.tightGap,
+        // A section of the day card like the rows around it, in their columns.
+        final card = RequestAttentionCard(
+          key: ValueKey(receipt.id),
+          beacon: model.beacon,
+          facts: model.facts,
+          variant: model.variant,
+          relation: model.relation,
+          provenance: model.provenance,
+          representative: model.representative,
+          eventTotal: model.eventTotal,
+          eventsPreview: model.eventsPreview,
+          actors: streamCubit.state.actors,
+          viewerUserId: viewerUserId,
+          onOpenBeacon: () => unawaited(
+            openRequestCardByUnreadRoom(
+              beaconId: beaconId,
+              entry: kBeaconEntryInbox,
+            ),
           ),
-          child: RequestAttentionCard(
-            key: ValueKey(receipt.id),
-            beacon: model.beacon,
-            facts: model.facts,
-            variant: model.variant,
-            relation: model.relation,
-            provenance: model.provenance,
-            representative: model.representative,
-            eventTotal: model.eventTotal,
-            eventsPreview: model.eventsPreview,
-            actors: streamCubit.state.actors,
-            viewerUserId: viewerUserId,
-            onOpenBeacon: () => unawaited(
-              openRequestCardByUnreadRoom(
-                beaconId: beaconId,
-                entry: kBeaconEntryInbox,
-              ),
-            ),
-            onEventTap: (event) {
-              final isBaton =
-                  batonReceiptDisplayCopy(
-                    title: event.title,
-                    presentationKey: event.presentationKey,
-                    presentationPayloadJson: event.presentationPayloadJson,
-                    l10n: L10n.of(context)!,
-                  ) !=
-                  null;
-              // A plan event opens the Plan tab on its step (#220).
-              final isPlan =
-                  planReceiptEventType(
-                    presentationKey: event.presentationKey,
-                    presentationPayloadJson: event.presentationPayloadJson,
-                  ) !=
-                  null;
-              unawaited(
-                isBaton || isPlan ? onOpenReceipt(event) : onOpenParent(),
-              );
-            },
-            onOpenTimeline: () => unawaited(
-              showRequestAttentionTimelineSheet(context, beaconId: beaconId),
-            ),
-            onClearEvent: (id) => unawaited(
-              GetIt.I<AttentionCase>().clearReceipt(receiptId: id),
-            ),
-            onClearAll: beaconId.isEmpty
-                ? null
-                : () => unawaited(
-                    GetIt.I<AttentionCase>().clearBeacon(beaconId: beaconId),
-                  ),
+          onEventTap: (event) {
+            final isBaton =
+                batonReceiptDisplayCopy(
+                  title: event.title,
+                  presentationKey: event.presentationKey,
+                  presentationPayloadJson: event.presentationPayloadJson,
+                  l10n: L10n.of(context)!,
+                ) !=
+                null;
+            // A plan event opens the Plan tab on its step (#220).
+            final isPlan =
+                planReceiptEventType(
+                  presentationKey: event.presentationKey,
+                  presentationPayloadJson: event.presentationPayloadJson,
+                ) !=
+                null;
+            unawaited(
+              isBaton || isPlan ? onOpenReceipt(event) : onOpenParent(),
+            );
+          },
+          onOpenTimeline: () => unawaited(
+            showRequestAttentionTimelineSheet(context, beaconId: beaconId),
           ),
+          onClearEvent: (id) => unawaited(
+            GetIt.I<AttentionCase>().clearReceipt(receiptId: id),
+          ),
+          onClearAll: beaconId.isEmpty
+              ? null
+              : () => unawaited(
+                  GetIt.I<AttentionCase>().clearBeacon(beaconId: beaconId),
+                ),
         );
         return KeyedSubtree(key: forwardRowKeyFor(beaconId), child: card);
 
@@ -1576,7 +1598,7 @@ class _ActivityStreamCell extends StatelessWidget {
     };
     return Padding(
       key: ValueKey(receipt.id),
-      padding: context.tt.listRowPadding,
+      padding: context.tt.cardPadding,
       child: ManagedStatementCard(
         label: label,
         person: statementPersonName(l10n, card.person),
@@ -1598,7 +1620,7 @@ class _ActivityStreamCell extends StatelessWidget {
     final l10n = L10n.of(context)!;
     return Padding(
       key: ValueKey(receipt.id),
-      padding: context.tt.listRowPadding,
+      padding: context.tt.cardPadding,
       child: ManagedStatementCard(
         label: l10n.feedbackLabel(prompt.requestTitle),
         people: [

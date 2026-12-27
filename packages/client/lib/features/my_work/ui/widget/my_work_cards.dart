@@ -12,6 +12,7 @@ import 'package:tentura/ui/navigation/app_navigator.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 import 'package:tentura/ui/util/relative_time.dart';
 import 'package:tentura/features/beacon_view/ui/dialog/help_offer_message_dialog.dart';
+import 'package:tentura/features/inbox/ui/widget/request_attention_indicators.dart';
 import 'package:tentura/features/my_work/ui/widget/my_work_card_metadata_row.dart';
 import 'package:tentura/features/my_work/ui/widget/my_work_status_line.dart';
 import 'package:tentura/ui/widget/beacon_card_primitives.dart';
@@ -652,9 +653,9 @@ Widget _myWorkSharedPreviewHeader(
     currentUserId: currentUserId,
     statusAsEyebrow: true,
     trailing: menu,
-    counter: MyWorkCardAttentionIndicators.isVisible(context, vm)
-        ? MyWorkCardAttentionIndicators(vm: vm)
-        : null,
+    counter: vm.roomUnreadCount > 0 ? MyWorkCardUnreadCount(vm: vm) : null,
+    unread: myWorkCardHasDot(context, vm),
+    unreadDotKey: RequestAttentionIndicators.dotKey,
     showPeople: showPeople,
     showAuthorName: showAuthorName,
     titleFooter: titleFooter,

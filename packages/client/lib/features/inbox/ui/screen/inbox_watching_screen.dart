@@ -7,10 +7,12 @@ import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
-import 'package:tentura/features/home/ui/widget/home_rail_frame.dart';
 
 import '../../domain/entity/inbox_item.dart';
 import '../bloc/inbox_cubit.dart';
+import 'inbox_screen.dart';
+import '../widget/activity_archive_scaffold.dart';
+import '../widget/activity_filter_pane.dart';
 import '../widget/inbox_watchlist_row.dart';
 import '../widget/inbox_card_actions.dart';
 import '../widget/rejection_dialog.dart';
@@ -91,97 +93,88 @@ class _InboxWatchingScreenState extends State<InboxWatchingScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
     final tt = context.tt;
     final inboxCubit = context.read<InboxCubit>();
     final highlightId = _highlightConsumed ? null : _highlightBeaconId;
 
-    return HomeRailFrame(
-      selectedTab: HomeTab.inbox,
-      child: Scaffold(
-        backgroundColor: scheme.surface,
-        appBar: TenturaTopBar.of(
-          context,
-          leading: const AutoLeadingButton(),
-          title: Text(l10n.inboxWatching),
-        ),
-        body: SafeArea(
-          minimum: EdgeInsets.symmetric(horizontal: tt.screenHPadding),
-          child: TenturaContentColumn(
-            child: BlocBuilder<InboxCubit, InboxState>(
-              buildWhen: (_, c) => c.isSuccess || c.isLoading,
-              builder: (_, state) {
-                if (state.isLoading && !state.projectionLoaded) {
-                  return const Center(
-                    child: TenturaCircularProgress(adaptive: true),
-                  );
-                }
-                final items = state.watching;
-                _scrollToHighlightIfNeeded(items);
-                if (items.isEmpty) {
-                  return TenturaEmptyState(
-                    icon: Icons.visibility_outlined,
-                    title: l10n.inboxWatchingEmptyCalm,
-                    body: l10n.inboxWatchingEmptyHint,
-                  );
-                }
-                return RefreshIndicator.adaptive(
-                  onRefresh: inboxCubit.fetch,
-                  child: ListView.separated(
-                    controller: _scrollController,
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    padding: EdgeInsets.symmetric(vertical: tt.rowGap),
-                    itemCount: items.length,
-                    separatorBuilder: (_, _) => SizedBox(height: tt.rowGap),
-                    itemBuilder: (_, i) {
-                      final item = items[i];
-                      return InboxWatchlistRow(
-                        key: _keyFor(item.beaconId),
-                        item: item,
-                        isSelected: highlightId == item.beaconId,
-                        onOpenBeacon: () => context.router.push(
-                          BeaconViewRoute(
-                            id: item.beaconId,
-                            entry: kBeaconEntryInbox,
-                          ),
-                        ),
-                        onTap: item.beacon?.viewerCanForward == true
-                            ? () => unawaited(inboxForwardItem(context, item))
-                            : null,
-                        onStopWatching: () =>
-                            unawaited(inboxCubit.stopWatching(item.beaconId)),
-                        onDismissFromInbox: () async {
-                          final msg = await showInboxDismissDialog(context);
-                          if (!context.mounted) return;
-                          if (msg != null) {
-                            await inboxCubit.dismiss(
-                              item.beaconId,
-                              note: msg,
-                            );
-                          }
-                        },
-                        onCantHelp: () async {
-                          final msg = await showRejectionDialog(context);
-                          if (!context.mounted) return;
-                          if (msg != null) {
-                            await inboxCubit.reject(
-                              item.beaconId,
-                              message: msg,
-                            );
-                          }
-                        },
-                        onOfferHelp: inboxCardAllowsOfferHelp(item)
-                            ? () => inboxOfferHelp(context, item.beacon!)
-                            : null,
-                      );
-                    },
-                  ),
+    return ActivityArchiveScaffold(
+      section: ActivitySection.watching,
+      title: l10n.inboxWatching,
+      leading: const AutoLeadingButton(),
+      onSection: (section) =>
+          unawaited(switchActivitySection(context, section)),
+      body: (context, {required hasFilterPane}) =>
+          BlocBuilder<InboxCubit, InboxState>(
+            buildWhen: (_, c) => c.isSuccess || c.isLoading,
+            builder: (_, state) {
+              if (state.isLoading && !state.projectionLoaded) {
+                return const Center(
+                  child: TenturaCircularProgress(adaptive: true),
                 );
-              },
-            ),
+              }
+              final items = state.watching;
+              _scrollToHighlightIfNeeded(items);
+              if (items.isEmpty) {
+                return TenturaEmptyState(
+                  icon: Icons.visibility_outlined,
+                  title: l10n.inboxWatchingEmptyCalm,
+                  body: l10n.inboxWatchingEmptyHint,
+                );
+              }
+              return RefreshIndicator.adaptive(
+                onRefresh: inboxCubit.fetch,
+                child: ListView.separated(
+                  controller: _scrollController,
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: EdgeInsets.symmetric(vertical: tt.rowGap),
+                  itemCount: items.length,
+                  separatorBuilder: (_, _) => SizedBox(height: tt.rowGap),
+                  itemBuilder: (_, i) {
+                    final item = items[i];
+                    return InboxWatchlistRow(
+                      key: _keyFor(item.beaconId),
+                      item: item,
+                      isSelected: highlightId == item.beaconId,
+                      onOpenBeacon: () => context.router.push(
+                        BeaconViewRoute(
+                          id: item.beaconId,
+                          entry: kBeaconEntryInbox,
+                        ),
+                      ),
+                      onTap: item.beacon?.viewerCanForward == true
+                          ? () => unawaited(inboxForwardItem(context, item))
+                          : null,
+                      onStopWatching: () =>
+                          unawaited(inboxCubit.stopWatching(item.beaconId)),
+                      onDismissFromInbox: () async {
+                        final msg = await showInboxDismissDialog(context);
+                        if (!context.mounted) return;
+                        if (msg != null) {
+                          await inboxCubit.dismiss(
+                            item.beaconId,
+                            note: msg,
+                          );
+                        }
+                      },
+                      onCantHelp: () async {
+                        final msg = await showRejectionDialog(context);
+                        if (!context.mounted) return;
+                        if (msg != null) {
+                          await inboxCubit.reject(
+                            item.beaconId,
+                            message: msg,
+                          );
+                        }
+                      },
+                      onOfferHelp: inboxCardAllowsOfferHelp(item)
+                          ? () => inboxOfferHelp(context, item.beacon!)
+                          : null,
+                    );
+                  },
+                ),
+              );
+            },
           ),
-        ),
-      ),
     );
   }
 }

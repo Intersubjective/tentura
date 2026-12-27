@@ -18,6 +18,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
 
 import '../../support/phone_surface.dart';
+import '../../support/typography_expectations.dart';
 
 /// #609 (QA round 5) — on iPhone SE (375×667, 1.0x text) an earlier-year
 /// card age was cut before the year («Sun, Nov 1, 20…» /
@@ -114,6 +115,9 @@ final _cards = <String, Widget Function()>{
 };
 
 void main() {
+  // The test font is twice as wide as the real one: the detail after the date
+  // would not fit its lines.
+  setUpAll(loadBundledBodyFont);
   setUp(
     () =>
         RelativeTimestampTicker.debugClock = () => DateTime.utc(2027, 1, 20, 9),
@@ -131,7 +135,8 @@ void main() {
         await tester.pumpWidget(_host(card(), locale));
         await tester.pump();
 
-        final age = find.text(fullDate);
+        // Rows go on with their detail: «date · detail».
+        final age = find.textContaining(fullDate);
         expect(age, findsWidgets);
         for (final paragraph in tester.renderObjectList<RenderParagraph>(
           find.descendant(of: age, matching: find.byType(RichText)),

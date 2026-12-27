@@ -35,6 +35,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/navigation/app_navigator.dart';
 import 'package:tentura/ui/test_ids.dart';
 
+import '../../support/activity_row_finders.dart';
 import '../../support/attention_case_factory.dart';
 import '../../domain/attention/attention_case_test_support.dart';
 import '../../support/fake_app_navigator.dart';
@@ -452,7 +453,7 @@ void main() {
           );
           final outcome = find.descendant(
             of: closedRow,
-            matching: find.text(closedLabel),
+            matching: activityRowDetail(closedLabel),
           );
           await _pumpActivity(tester, app, locale);
           expect(outcome, findsOneWidget);

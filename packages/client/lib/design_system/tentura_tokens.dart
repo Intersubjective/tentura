@@ -200,7 +200,6 @@ class TenturaTokens extends ThemeExtension<TenturaTokens> {
   double get extendedRailWidth => 220;
   Size get navIndicatorSize => const Size(56, 32);
   double get railFabSize => 56;
-  double get activityActorAvatarSize => 32;
   double get activityRowThumbnailSize => 48;
   double get activityAuthorAvatarSize => 20;
   double get thumbnailSize => 64;
