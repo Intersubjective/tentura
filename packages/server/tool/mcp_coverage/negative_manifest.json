@@ -3367,23 +3367,6 @@
       "testPath": "packages/server/test/agent/requests/mcp_cant_help_pg_test.dart"
     },
     {
-      "id": "gql.InboxDismiss",
-      "action": "Inbox Dismiss (mutation, inbox)",
-      "surface": "GraphQL",
-      "operation": "InboxDismiss",
-      "uiEntry": "packages/client/lib/features/inbox/data/repository/inbox_repository.dart",
-      "transport": "GraphQL POST /api/v1/graphql (Hasura)",
-      "liveHandler": "Hasura `update_inbox_item` over packages/server/lib/data/database/table/inbox_items.dart#InboxItems",
-      "authorization": "user session JWT; Hasura role user row permissions",
-      "inputSchema": "variables of mutation InboxDismiss in packages/client/lib/features/inbox/data/gql/inbox_dismiss.graphql",
-      "outputSchema": "selection set of InboxDismiss (update_inbox_item) in packages/client/lib/features/inbox/data/gql/inbox_dismiss.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "T02",
-      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
-    },
-    {
       "id": "gql.InboxFetch",
       "action": "Inbox Fetch (query, inbox)",
       "surface": "GraphQL",

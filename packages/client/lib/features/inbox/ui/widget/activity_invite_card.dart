@@ -17,6 +17,7 @@ class ActivityInviteCard extends StatelessWidget {
     required this.onAccept,
     required this.onDecline,
     this.onOpen,
+    this.onDismiss,
     this.requestTitle,
     this.inviter,
     this.note = '',
@@ -36,6 +37,10 @@ class ActivityInviteCard extends StatelessWidget {
   final VoidCallback onAccept;
   final VoidCallback onDecline;
   final VoidCallback? onOpen;
+
+  /// The × of the framed card: declines at once, without the note [onDecline]
+  /// asks for.
+  final VoidCallback? onDismiss;
   final bool framed;
   final bool busy;
   final Key acceptKey;
@@ -92,6 +97,11 @@ class ActivityInviteCard extends StatelessWidget {
                 style: TenturaText.titleSmall(tt.text),
               ),
             ),
+            if (onDismiss case final onDismiss? when framed)
+              TenturaDismissButton(
+                label: l10n.inviteDecline,
+                onPressed: busy ? null : onDismiss,
+              ),
           ],
         ),
         if (trimmedNote.isNotEmpty) ...[

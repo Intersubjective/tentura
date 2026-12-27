@@ -9136,31 +9136,6 @@
       "testPath": "packages/server/test/agent/requests/mcp_cant_help_pg_test.dart"
     },
     {
-      "id": "gql.InboxDismiss",
-      "action": "Inbox Dismiss (mutation, inbox)",
-      "surface": "GraphQL",
-      "operation": "InboxDismiss",
-      "uiEntry": "packages/client/lib/features/inbox/data/repository/inbox_repository.dart",
-      "transport": "GraphQL POST /api/v1/graphql (Hasura)",
-      "liveHandler": "Hasura `update_inbox_item` over packages/server/lib/data/database/table/inbox_items.dart#InboxItems; MCP tentura_inbox_set_status (packages/server/lib/api/controllers/mcp/mcp_attention_writes.dart#mcpAttentionWrites)",
-      "authorization": "user session JWT; Hasura role user row permissions; MCP OAuth scope requests.write",
-      "inputSchema": "variables of mutation InboxDismiss in packages/client/lib/features/inbox/data/gql/inbox_dismiss.graphql; tools/list inputSchema of tentura_inbox_set_status",
-      "outputSchema": "selection set of InboxDismiss (update_inbox_item) in packages/client/lib/features/inbox/data/gql/inbox_dismiss.graphql; tools/list outputSchema of tentura_inbox_set_status",
-      "tools": [
-        "tentura_inbox_set_status"
-      ],
-      "visibleUnder": [
-        "full",
-        "requests.write"
-      ],
-      "status": "full",
-      "owner": "T02",
-      "testPath": "packages/server/test/agent/requests/mcp_inbox_status_pg_test.dart",
-      "flags": {
-        "AGENT_API_ENABLED": true
-      }
-    },
-    {
       "id": "gql.InboxFetch",
       "action": "Inbox Fetch (query, inbox)",
       "surface": "GraphQL",

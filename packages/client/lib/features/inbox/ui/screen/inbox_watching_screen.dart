@@ -10,6 +10,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/features/home/ui/widget/home_rail_frame.dart';
 
 import '../../domain/entity/inbox_item.dart';
+import '../bloc/activity_feedback_host.dart';
 import '../bloc/inbox_cubit.dart';
 import '../widget/inbox_watchlist_row.dart';
 import '../widget/inbox_card_actions.dart';
@@ -88,6 +89,21 @@ class _InboxWatchingScreenState extends State<InboxWatchingScreen> {
   GlobalKey _keyFor(String beaconId) =>
       _itemKeys.putIfAbsent(beaconId, GlobalKey.new);
 
+  Future<void> _removeForward(
+    InboxCubit cubit,
+    String beaconId, {
+    String note = '',
+  }) => GetIt.I<ActivityFeedbackHost>().removeForward(
+    beaconId: beaconId,
+    privateNote: note.isEmpty ? null : note,
+    takeOut: () => cubit.takeOut(beaconId),
+    reload: () async {
+      if (!cubit.isClosed) {
+        await cubit.fetch(showLoading: false, showError: false);
+      }
+    },
+  );
+
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
@@ -150,15 +166,16 @@ class _InboxWatchingScreenState extends State<InboxWatchingScreen> {
                             : null,
                         onStopWatching: () =>
                             unawaited(inboxCubit.stopWatching(item.beaconId)),
-                        onDismissFromInbox: () async {
-                          final msg = await showInboxDismissDialog(context);
-                          if (!context.mounted) return;
-                          if (msg != null) {
-                            await inboxCubit.dismiss(
-                              item.beaconId,
-                              note: msg,
-                            );
-                          }
+                        onDismissFromInbox: () =>
+                            _removeForward(inboxCubit, item.beaconId),
+                        onDismissWithNote: () async {
+                          final note = await showInboxDismissDialog(context);
+                          if (!context.mounted || note == null) return;
+                          await _removeForward(
+                            inboxCubit,
+                            item.beaconId,
+                            note: note,
+                          );
                         },
                         onCantHelp: () async {
                           final msg = await showRejectionDialog(context);

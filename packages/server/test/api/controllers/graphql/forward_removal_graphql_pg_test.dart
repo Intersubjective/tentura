@@ -208,6 +208,71 @@ Future<void> main() async {
     });
   });
 
+  group('A private note given with the removal', () {
+    const earlier = 'Ask me in spring';
+    const written = 'Too far away';
+
+    for (final watching in [false, true]) {
+      final placed = watching ? 'a watched Request' : 'an unanswered Request';
+
+      test('of $placed is stored for the viewer alone, and Undo restores the '
+          'note stored before it', () async {
+        if (watching) await app.setStatus(1);
+        await app.setNote(earlier);
+        final before = await app.restorable();
+
+        final answer = await app.remove(note: written);
+
+        expect(answer.applied, isTrue, reason: '$answer');
+        expect((await app.inbox())['private_note'], written);
+        expect((await app.inbox())['status'], 2);
+        // Nothing that belongs to the forward or its people carries it.
+        expect((await app.inbox())['rejection_message'], isEmpty);
+        expect('${await app.edges()}', isNot(contains(written)));
+        expect(await app.receipts(), isEmpty);
+
+        expect((await app.undo(answer.decisionId)).applied, isTrue);
+        expect(await app.restorable(), before);
+      });
+
+      test('of $placed also goes back after «Not for me»', () async {
+        if (watching) await app.setStatus(1);
+        await app.setNote(earlier);
+        final before = await app.restorable();
+        final id = (await app.remove(note: written)).decisionId;
+
+        expect((await app.upgrade(id)).applied, isTrue);
+        expect((await app.inbox())['private_note'], written);
+
+        expect((await app.undo(id)).applied, isTrue);
+        expect(await app.restorable(), before);
+      });
+    }
+
+    test('is absent from a plain removal, which keeps the stored '
+        'one', () async {
+      expect(
+        (await app.mutationArguments())[RemovalWire.remove.operation]!.keys,
+        contains(RemovalWire.note),
+        reason: 'the removal takes no private note yet',
+      );
+      await app.setNote(earlier);
+
+      expect((await app.remove()).applied, isTrue);
+
+      expect((await app.inbox())['private_note'], earlier);
+    });
+
+    test('changes nothing for somebody who cannot remove the '
+        'Request', () async {
+      final before = await app.everything();
+      for (final other in [removalSender, removalAuthor, removalStranger]) {
+        expect((await app.remove(as: other, note: written)).applied, isFalse);
+        expect(await app.everything(), before);
+      }
+    });
+  });
+
   test('the operations take only the item or the decision, never who is '
       'asking or what to restore', () async {
     final arguments = await app.mutationArguments();
@@ -215,8 +280,13 @@ Future<void> main() async {
       expect(arguments, contains(name));
       final own = arguments[name]!;
       expect(own.keys, contains(argument), reason: name);
+      // The viewer may write their own note with a removal, and only there;
+      // no operation takes the note that an Undo restores.
+      final others = name == RemovalWire.remove.operation
+          ? own.keys.where((key) => key != RemovalWire.note)
+          : own.keys;
       expect(
-        own.keys.where(
+        others.where(
           RegExp(
             'user|account|viewer|recipient|status|outcome|contact|note|prior',
             caseSensitive: false,

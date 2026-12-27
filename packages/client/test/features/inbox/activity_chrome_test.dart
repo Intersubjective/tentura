@@ -91,7 +91,7 @@ class _TestInboxCubit extends Cubit<InboxState> implements InboxCubit {
   Future<void> stopWatching(String beaconId) async {}
 
   @override
-  Future<void> dismiss(String beaconId, {String note = ''}) async {}
+  void Function() takeOut(String beaconId) => () {};
 
   @override
   Future<void> reject(String beaconId, {String message = ''}) async {}

@@ -127,8 +127,6 @@ class RemovalServer {
       // The unguarded writes do on the real server what they do here.
       case 'InboxSetStatus':
         inboxStatus = variables['status'] as int;
-      case 'InboxDismiss':
-        inboxStatus = 2;
     }
     return {
       '__typename': 'mutation_root',

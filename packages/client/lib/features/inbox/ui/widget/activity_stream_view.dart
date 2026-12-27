@@ -43,6 +43,7 @@ import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 
 import '../../domain/entity/inbox_item.dart';
+import '../bloc/activity_feedback_host.dart';
 import '../bloc/activity_offers_cubit.dart';
 import '../../domain/entity/inbox_provenance.dart';
 import 'inbox_card_actions.dart';
@@ -93,6 +94,10 @@ class _ActivityStreamViewState extends State<ActivityStreamView>
   final _offerSnapshot = <String, InboxItem>{};
   final _exitingOffers = <String, InboxItem>{};
   final _enteringForwardBeacons = <String>{};
+
+  /// Post arrivals the viewer has removed, by Post, while the feed may still
+  /// hold them.
+  final _removedArrivals = <String, AttentionReceipt>{};
   final _forwardRowKeys = <String, GlobalKey>{};
 
   /// Where the keyboard focus goes when a statement disappears under it.
@@ -309,6 +314,29 @@ class _ActivityStreamViewState extends State<ActivityStreamView>
     for (final item in offersState.items) {
       _offerSnapshot[item.beaconId] = item;
     }
+  }
+
+  VoidCallback _takeOutArrival(AttentionReceipt receipt) {
+    final beaconId = receipt.beaconId ?? '';
+    setState(() => _removedArrivals[beaconId] = receipt);
+    return () {
+      if (mounted) setState(() => _removedArrivals.remove(beaconId));
+    };
+  }
+
+  /// Whether [receipt] still tells of the arrival the viewer removed, and not
+  /// of something newer about that Post.
+  bool _isRemovedArrival(AttentionReceipt receipt) {
+    final removed = _removedArrivals[receipt.beaconId]?.latestPreviewEvent;
+    return removed != null && removed.id == receipt.latestPreviewEvent?.id;
+  }
+
+  /// Once the feed no longer holds an arrival, it may bring it back.
+  void _forgetGoneArrivals(UpdatesFeedState streamState) {
+    if (_removedArrivals.isEmpty) return;
+    final held = streamState.items.where(_isRemovedArrival);
+    final heldIds = {for (final receipt in held) receipt.beaconId};
+    _removedArrivals.removeWhere((beaconId, _) => !heldIds.contains(beaconId));
   }
 
   void _onDemotedBeacon(String beaconId) {
@@ -564,6 +592,7 @@ class _ActivityStreamViewState extends State<ActivityStreamView>
           _rememberOffers(offersState);
           return BlocBuilder<UpdatesFeedCubit, UpdatesFeedState>(
             builder: (context, streamState) {
+              _forgetGoneArrivals(streamState);
               return TenturaFirstLoadGate(
                 ready: offersState.firstLoadDone && streamState.firstLoadDone,
                 // Either first read failing ends the wait in the shared
@@ -583,6 +612,8 @@ class _ActivityStreamViewState extends State<ActivityStreamView>
                       onPinnedExitComplete: _finishPinnedExit,
                       enteringForwardBeacons: _enteringForwardBeacons,
                       onForwardRevealComplete: _finishForwardReveal,
+                      isRemovedArrival: _isRemovedArrival,
+                      onTakeOutArrival: _takeOutArrival,
                       forwardRowKeyFor: _forwardRowKey,
                       statementCards: _statementState.cards,
                       onOpenStatement: (notice) =>
@@ -660,6 +691,8 @@ class _ActivityStreamScrollBody extends StatelessWidget {
     required this.onPinnedExitComplete,
     required this.enteringForwardBeacons,
     required this.onForwardRevealComplete,
+    required this.isRemovedArrival,
+    required this.onTakeOutArrival,
     required this.forwardRowKeyFor,
     required this.statementCards,
     required this.onOpenStatement,
@@ -680,6 +713,8 @@ class _ActivityStreamScrollBody extends StatelessWidget {
   final Set<String> enteringForwardBeacons;
   final void Function(String beaconId) onForwardRevealComplete;
   final GlobalKey Function(String beaconId) forwardRowKeyFor;
+  final bool Function(AttentionReceipt receipt) isRemovedArrival;
+  final VoidCallback Function(AttentionReceipt receipt) onTakeOutArrival;
   final Map<StatementNotice, StatementNoticeCard> statementCards;
   final void Function(StatementNotice notice) onOpenStatement;
   final FeedbackPromptCubit? feedback;
@@ -706,6 +741,7 @@ class _ActivityStreamScrollBody extends StatelessWidget {
     );
     final chronologicalItems = streamState.items
         .where((r) => !placement.liftedReceiptIds.contains(r.id))
+        .where((r) => !isRemovedArrival(r))
         // Not counted either: there is nothing to show for it.
         .where(
           (r) =>
@@ -944,6 +980,7 @@ class _ActivityStreamScrollBody extends StatelessWidget {
                     inboxCubit: inboxCubit,
                     enteringForwardBeacons: enteringForwardBeacons,
                     onForwardRevealComplete: onForwardRevealComplete,
+                    onTakeOutArrival: onTakeOutArrival,
                     forwardRowKeyFor: forwardRowKeyFor,
                     statementCard: statementCards[receipt.statementNotice],
                     onOpenStatement: onOpenStatement,
@@ -1024,6 +1061,7 @@ class _PinnedInviteCard extends StatelessWidget {
       ),
       onAccept: () => unawaited(offers.acceptInvite(beaconId)),
       onDecline: () => unawaited(decline()),
+      onDismiss: () => unawaited(offers.declineInvite(beaconId)),
     );
   }
 }
@@ -1031,9 +1069,9 @@ class _PinnedInviteCard extends StatelessWidget {
 /// The pinned zone's Request, as the card's `pinned` variant (§9).
 ///
 /// Its action row is the whole point — «Предложить помощь», «Переслать»,
-/// «Следить» — and it deliberately carries **no** × (E17): «Не могу помочь»
-/// is a social act, lives in the overflow menu and opens the rejection
-/// dialog, so it is never worn as the quiet private gesture.
+/// «Следить». Its × removes the forward privately; «Не могу помочь» is a
+/// social act, lives in the overflow menu and opens the rejection dialog, so
+/// it is never worn as the quiet private gesture.
 ///
 /// #725: when the viewer already answered an author invitation to this
 /// Request «Can't make it» ([declinedInvite]) and the Request is back here,
@@ -1080,6 +1118,21 @@ class _PinnedRequestCard extends StatelessWidget {
       await inboxCubit.reject(beaconId, message: message);
     }
 
+    Future<void> remove({String note = ''}) {
+      final offers = context.read<ActivityOffersCubit>();
+      final stream = context.read<UpdatesFeedCubit>();
+      return GetIt.I<ActivityFeedbackHost>().removeForward(
+        beaconId: beaconId,
+        privateNote: note.isEmpty ? null : note,
+        takeOut: () => offers.takeOut(beaconId),
+        // Its other events move between the card and the stream.
+        reload: () => Future.wait([
+          offers.refreshBeacon(beaconId),
+          if (!stream.isClosed) stream.refresh(),
+        ]),
+      );
+    }
+
     return Semantics(
       identifier: TestIds.activityOffer(beaconId),
       child: RequestAttentionCard(
@@ -1110,6 +1163,12 @@ class _PinnedRequestCard extends StatelessWidget {
             : null,
         onCantHelp: cantHelp,
         cantHelpLabel: declinedInvite ? L10n.of(context)!.inviteDecline : null,
+        onRemove: () => unawaited(remove()),
+        onRemoveWithNote: () async {
+          final note = await showInboxDismissDialog(context);
+          if (!context.mounted || note == null) return;
+          await remove(note: note);
+        },
       ),
     );
   }
@@ -1315,6 +1374,7 @@ class _ActivityStreamCell extends StatelessWidget {
     required this.inboxCubit,
     required this.enteringForwardBeacons,
     required this.onForwardRevealComplete,
+    required this.onTakeOutArrival,
     required this.forwardRowKeyFor,
     required this.statementCard,
     required this.onOpenStatement,
@@ -1332,6 +1392,7 @@ class _ActivityStreamCell extends StatelessWidget {
   final Set<String> enteringForwardBeacons;
   final void Function(String beaconId) onForwardRevealComplete;
   final GlobalKey Function(String beaconId) forwardRowKeyFor;
+  final VoidCallback Function(AttentionReceipt receipt) onTakeOutArrival;
   final StatementNoticeCard? statementCard;
   final void Function(StatementNotice notice) onOpenStatement;
   final FeedbackPromptCubit? feedback;
@@ -1482,8 +1543,19 @@ class _ActivityStreamCell extends StatelessWidget {
               viewerUserId: viewerUserId,
               actors: streamCubit.state.actors,
               onOpen: () => unawaited(onOpenParent()),
+              // The arrival of a forward goes with the forward. Any other
+              // event, or a Post nobody can answer now, is only cleared.
               onDismiss: () => unawaited(
-                GetIt.I<AttentionCase>().clearBeacon(beaconId: beaconId),
+                isRemovablePostArrival(receipt)
+                    ? GetIt.I<ActivityFeedbackHost>().removeForward(
+                        beaconId: beaconId,
+                        takeOut: () => onTakeOutArrival(receipt),
+                        reload: () async {
+                          if (!streamCubit.isClosed)
+                            await streamCubit.refresh();
+                        },
+                      )
+                    : GetIt.I<AttentionCase>().clearBeacon(beaconId: beaconId),
               ),
             ),
           );

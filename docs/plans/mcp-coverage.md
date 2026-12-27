@@ -54,16 +54,16 @@ Negative fixture: `packages/server/tool/mcp_coverage/negative_manifest.json` (`n
 
 | Status | Rows |
 |---|---|
-| full | 330 |
+| full | 329 |
 | partial | 59 |
 | missing | 0 |
 | excluded | 145 |
 
-Total rows: 534.
+Total rows: 533.
 
 By surface:
 
-- GraphQL: full 298, partial 40, missing 0, excluded 31
+- GraphQL: full 297, partial 40, missing 0, excluded 31
 - REST/media: full 10, partial 0, missing 0, excluded 52
 - non-GQL: full 17, partial 19, missing 0, excluded 52
 - MCP-only: full 5, partial 0, missing 0, excluded 10
@@ -368,8 +368,7 @@ Evidence: `scripts/run_tests.sh server-files test/agent/parity/t01_pg_test.dart`
 - `gql.ForwardNotForMe` full: `tentura_inbox_not_for_me` (`requests.write`). By `request_id`, or by the `decision_id` of a removal.
 - `gql.ForwardRemovalReturn` full: `tentura_inbox_set_status` (`requests.write`). `status: needsMe`.
 - `gql.ForwardRemovalUndo` full: `tentura_inbox_removal_undo` (`requests.write`). By the removal's `decision_id`.
-- `gql.ForwardRemove` full: `tentura_inbox_set_status` (`requests.write`). `status: rejected`; answers the removal's `decisionId`.
-- `gql.InboxDismiss` full: `tentura_inbox_set_status` (`requests.write`). `status: rejected` with an optional `private_note`.
+- `gql.ForwardRemove` full: `tentura_inbox_set_status` (`requests.write`). `status: rejected` with an optional `private_note`; answers the removal's `decisionId`.
 - `gql.InboxItemStatusForBeacon` full: `tentura_inbox` (`tentura.read`). With `request_id`.
 - `gql.InboxSetStatus` full: `tentura_inbox_set_status` (`requests.write`).
 - `gql.InboxTombstoneDismiss` full: `tentura_inbox_tombstone_dismiss` (`tentura.read`).

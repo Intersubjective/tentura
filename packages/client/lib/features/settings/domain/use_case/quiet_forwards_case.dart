@@ -14,8 +14,14 @@ final class QuietForwardsCase {
     return state.quiets.any((quiet) => quiet.senderId == senderId);
   }
 
-  Future<void> quietSender({required String senderId}) =>
+  /// The change to give to [undoQuietSender]; null when the sender was already
+  /// quiet by hand.
+  Future<String?> quietSender({required String senderId}) =>
       _repository.quietSender(senderId: senderId);
+
+  /// Takes back that one change. False when there was nothing to undo.
+  Future<bool> undoQuietSender({required String changeId}) =>
+      _repository.undoQuietSender(changeId: changeId);
 
   Future<void> showAsUsual({required String senderId}) =>
       _repository.showAsUsual(senderId: senderId);

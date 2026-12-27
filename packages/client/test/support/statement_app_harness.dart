@@ -107,6 +107,13 @@ typedef StatementCall = ({
 
 typedef Outcome = ({Object? value, Object? error});
 
+/// One root field of a request, for answers that depend on its variables.
+typedef PeerRequest = ({
+  String account,
+  FieldNode field,
+  Map<String, dynamic> variables,
+});
+
 /// A GraphQL error with the server's numeric exception [code].
 final class PeerRejection implements Exception {
   const PeerRejection(this.code);
@@ -139,7 +146,8 @@ class StatementPeer {
   final answers = <String, FutureOr<Object?> Function(StatementCall)>{};
 
   /// Answers, by root field, that replace what the rest of the client reads.
-  /// A function is asked with the ID of the calling account.
+  /// A function is asked with the ID of the calling account, or with the
+  /// whole [PeerRequest]; the latter may take its time or reject the request.
   final surroundings = <String, Object?>{};
 
   List<StatementCall> callsTo(String field) => [
@@ -202,6 +210,12 @@ class StatementPeer {
             final Object? Function(String accountId) of => of(
               _accountOf(request),
             ),
+            final FutureOr<Object?> Function(PeerRequest request) of =>
+              await of((
+                account: _accountOf(request),
+                field: field,
+                variables: variables,
+              )),
             null when !surroundings.containsKey(name) => _surroundings(
               name,
               variables,

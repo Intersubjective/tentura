@@ -7632,5 +7632,17 @@
   "feedbackDismissed": "Карточка убрана",
   "feedbackWrite": "Написать",
   "feedbackDone": "Готово",
-  "feedbackUnavailable": "Не удалось открыть. Возможно, это больше недоступно."
+  "feedbackUnavailable": "Не удалось открыть. Возможно, это больше недоступно.",
+  "forwardRemovedMessage": "Убрано из активности",
+  "@forwardRemovedMessage": {"description": "After a forwarded Request or Post was removed from Activity; next to Not for me, Less from and Undo"},
+  "forwardNotForMe": "Не для меня",
+  "@forwardNotForMe": {"description": "After a removal from Activity: says that this item is not for the viewer. Private"},
+  "forwardNotForMeMessage": "Убрано: не для меня",
+  "@forwardNotForMeMessage": {"description": "After Not for me; next to Undo"},
+  "forwardLessFrom": "Реже от {name}",
+  "@forwardLessFrom": {"description": "After a removal from Activity: makes the forwards of this one person quiet. Private", "placeholders": {"name": {"type": "String"}}},
+  "forwardLessFromMessage": "Пересылки от {name} теперь приглушены",
+  "@forwardLessFromMessage": {"description": "After Less from; next to an Undo of that alone", "placeholders": {"name": {"type": "String"}}},
+  "forwardRemoveWithNote": "Убрать с личной заметкой",
+  "@forwardRemoveWithNote": {"description": "Request card menu: removes the Request from Activity and keeps a note only the viewer sees"}
 }
