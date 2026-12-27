@@ -1,16 +1,21 @@
 @TestOn('vm')
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
 import 'package:tentura/features/credentials/ui/screen/credentials_screen.dart';
 import 'package:tentura/features/notification_settings/ui/screen/notification_settings_screen.dart';
 import 'package:tentura/features/settings/ui/screen/assistant_onboarding_screen.dart';
 import 'package:tentura/features/settings/ui/screen/settings_screen.dart';
 import 'package:tentura/features/statement/ui/screen/statements_screen.dart';
+import 'package:tentura/ui/dialog/show_seed_dialog.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../credentials/connected_assistants_test_support.dart';
@@ -83,6 +88,30 @@ void main() {
 
     expect(find.byType(StatementsScreen), findsOneWidget);
     expect(selected(tester, l10n.statementsManage), isTrue);
+  });
+
+  accessWidgetTest('the seed is read again when it is asked for', (
+    tester,
+    app,
+  ) async {
+    await app.signInExisting();
+    unawaited(app.router.navigatePath(kPathSettings));
+    await settleAccessScreen(tester);
+    final accountId = GetIt.I<AuthCubit>().state.currentAccountId;
+    await const FlutterSecureStorage().write(
+      key: 'Auth:Id:$accountId',
+      value: 'seed-of-now',
+    );
+
+    await tapAccessControl(
+      tester,
+      row(lookupL10n(const Locale('en')).showSeed),
+    );
+
+    expect(
+      tester.widget<ShowSeedDialog>(find.byType(ShowSeedDialog)).seed,
+      'seed-of-now',
+    );
   });
 
   accessWidgetTest('a phone opens a page over the whole screen', (

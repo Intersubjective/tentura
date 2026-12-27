@@ -184,13 +184,25 @@ class _Loaded<T> {
 /// a route with its own [SettingsListPane]; sharing this keeps the rows, the
 /// switches and the scroll position still while the person switches pages.
 class _SettingsVisit {
+  _SettingsVisit._(this._accountId);
+
+  /// Nothing loaded for one account is shown to the next.
+  factory _SettingsVisit.enter() {
+    final accountId = GetIt.I<AuthCubit>().state.currentAccountId;
+    final current = _current;
+    final visit = current != null && current._accountId == accountId
+        ? current
+        : _current = _SettingsVisit._(accountId);
+    return visit.._panes += 1;
+  }
+
   static _SettingsVisit? _current;
 
-  static _SettingsVisit enter() => (_current ??= _SettingsVisit()).._panes += 1;
+  final String _accountId;
 
   void leave() {
     if (--_panes > 0) return;
-    _current = null;
+    if (identical(_current, this)) _current = null;
     unawaited(noisyWall.close());
   }
 
@@ -391,9 +403,12 @@ class _SettingsListPaneState extends State<SettingsListPane> {
                           icon: Icons.remove_red_eye_outlined,
                           title: l10n.showSeed,
                           onTap: () async {
-                            if (context.mounted) {
-                              await ShowSeedDialog.show(context, seed: seed);
-                            }
+                            // Read again: the account may have changed since
+                            // the list was loaded.
+                            final current = await settingsCubit
+                                .tryGetCurrentAccountSeed();
+                            if (current == null || !context.mounted) return;
+                            await ShowSeedDialog.show(context, seed: current);
                           },
                         ),
                 ),

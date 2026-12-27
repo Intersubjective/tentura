@@ -7256,6 +7256,33 @@
       "gap": "MCP cannot list one other person's Requests: neither Request read filters by author. Follow-up: G01."
     },
     {
+      "id": "gql.BeaconsForwardableByViewer",
+      "action": "Beacons Forwardable By Viewer (query, beacon)",
+      "surface": "GraphQL",
+      "operation": "BeaconsForwardableByViewer",
+      "uiEntry": "packages/client/lib/features/beacon/data/repository/beacon_repository.dart",
+      "transport": "GraphQL POST /api/v1/graphql (Hasura)",
+      "liveHandler": "Hasura `beacon` over packages/server/lib/data/database/table/beacons.dart#Beacons; MCP tentura_requests_list and tentura_request_search (packages/server/lib/api/controllers/mcp/mcp_people_reads.dart#McpPeopleReads.tools)",
+      "authorization": "user session JWT; Hasura role user row permissions; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of query BeaconsForwardableByViewer in packages/client/lib/features/beacon/data/gql/beacons_forwardable_by_viewer.graphql; tools/list inputSchema of tentura_requests_list and tentura_request_search",
+      "outputSchema": "selection set of BeaconsForwardableByViewer (beacon) in packages/client/lib/features/beacon/data/gql/beacons_forwardable_by_viewer.graphql; tools/list outputSchema of tentura_requests_list and tentura_request_search",
+      "tools": [
+        "tentura_requests_list",
+        "tentura_request_search"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "flags": {
+        "AGENT_API_ENABLED": true
+      },
+      "status": "partial",
+      "owner": "B02",
+      "testPath": "packages/server/test/agent/parity/b02_pg_test.dart",
+      "gap": "MCP cannot list other people's Requests by the viewer's right to forward them: neither Request read filters by it."
+    },
+    {
       "id": "gql.BeaconsInvolvedWithAuthor",
       "action": "Beacons Involved With Author (query, beacon)",
       "surface": "GraphQL",
@@ -14610,6 +14637,24 @@
       }
     },
     {
+      "id": "screen.AssistantOnboardingScreen",
+      "action": "Open Assistant Onboarding Screen (navigation)",
+      "surface": "non-GQL",
+      "screen": "AssistantOnboardingScreen",
+      "uiEntry": "packages/client/lib/features/settings/ui/screen/assistant_onboarding_screen.dart#AssistantOnboardingScreen",
+      "transport": "in-app navigation (auto_route); data via the GraphQL rows of its feature",
+      "liveHandler": "packages/client/lib/features/settings/ui/screen/assistant_onboarding_screen.dart#AssistantOnboardingScreen",
+      "authorization": "signed-in client session",
+      "inputSchema": "route parameters of the screen",
+      "outputSchema": "rendered screen",
+      "tools": [],
+      "visibleUnder": [],
+      "status": "excluded",
+      "exclusion": "device-only",
+      "exclusionReason": "The page shows the prompt a person copies into their assistant and a link to its guide. It reads no server data; the assistant that receives the prompt is already past it.",
+      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
+    },
+    {
       "id": "screen.AcceptInviteScreen",
       "action": "Open Accept Invite Screen (navigation)",
       "surface": "non-GQL",
@@ -15774,12 +15819,12 @@
     },
     {
       "id": "device.settings_screen.launchUserLink.1",
-      "action": "Open a user link outside the app in _SettingsCommandList (call 1 of 2)",
+      "action": "Open a user link outside the app in _SettingsListPaneState (call 1 of 2)",
       "surface": "non-GQL",
       "deviceCall": "launchUserLink",
       "uiEntry": "packages/client/lib/features/settings/ui/screen/settings_screen.dart",
       "transport": "device platform API, no server call",
-      "liveHandler": "packages/client/lib/features/settings/ui/screen/settings_screen.dart#_SettingsCommandList",
+      "liveHandler": "packages/client/lib/features/settings/ui/screen/settings_screen.dart#_SettingsListPaneState",
       "authorization": "local device user",
       "inputSchema": "arguments of launchUserLink",
       "outputSchema": "device side effect only",
@@ -15792,12 +15837,12 @@
     },
     {
       "id": "device.settings_screen.launchUserLink.2",
-      "action": "Open a user link outside the app in _SettingsCommandList (call 2 of 2)",
+      "action": "Open a user link outside the app in _SettingsListPaneState (call 2 of 2)",
       "surface": "non-GQL",
       "deviceCall": "launchUserLink",
       "uiEntry": "packages/client/lib/features/settings/ui/screen/settings_screen.dart",
       "transport": "device platform API, no server call",
-      "liveHandler": "packages/client/lib/features/settings/ui/screen/settings_screen.dart#_SettingsCommandList",
+      "liveHandler": "packages/client/lib/features/settings/ui/screen/settings_screen.dart#_SettingsListPaneState",
       "authorization": "local device user",
       "inputSchema": "arguments of launchUserLink",
       "outputSchema": "device side effect only",

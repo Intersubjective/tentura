@@ -1,4 +1,5 @@
-import 'package:flutter/material.dart' show Icons, Locale, Navigator, Text;
+import 'package:flutter/material.dart'
+    show AppBar, Icons, Locale, Navigator, Text;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:tentura/consts.dart';
@@ -99,8 +100,9 @@ void main() {
           Future<void> openDetails() async {
             await tapAndSettle(
               tester,
+              // The people in the details pane have menus of their own.
               find.descendant(
-                of: screen,
+                of: find.descendant(of: screen, matching: find.byType(AppBar)),
                 matching: find.byIcon(Icons.more_vert),
               ),
             );

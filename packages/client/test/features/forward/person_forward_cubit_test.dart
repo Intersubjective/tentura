@@ -436,6 +436,37 @@ void main() {
       expect(harness.beaconRepo.fetchCalls, 2);
     });
 
+    test('a note is not carried over to another Request when the chosen one '
+        'becomes unavailable', () async {
+      final harness = await _buildHarness(
+        beacons: [_beacon('B-first'), _beacon('B-second')],
+      );
+      addTearDown(() async {
+        await harness.forwardRepo.dispose();
+        await harness.contactsCase.dispose();
+        await harness.store.dispose();
+      });
+      final cubit = PersonForwardCubit(
+        personId: 'U-target',
+        personForwardCase: harness.case_,
+        effects: FakeUiEffectPort(),
+      );
+      addTearDown(cubit.close);
+      await cubit.stream.firstWhere((s) => s.rows.isNotEmpty);
+      cubit
+        ..selectBeacon('B-first')
+        ..setNote('About the first one');
+
+      harness.beaconRepo.beacons = [_beacon('B-second')];
+      harness.forwardRepo.emitForwardCompleted('B-first');
+      await cubit.stream.firstWhere((s) => s.rows.length == 1);
+
+      expect(cubit.state.selectedBeaconId, isNull);
+      expect(cubit.state.note, 'About the first one');
+      await cubit.send();
+      expect(harness.forwardRepo.sent, isEmpty);
+    });
+
     test(
       'paused person disables canSend without changing row blocks',
       () async {

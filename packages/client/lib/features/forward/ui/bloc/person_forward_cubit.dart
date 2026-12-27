@@ -97,8 +97,11 @@ class PersonForwardCubit extends Cubit<PersonForwardState> {
       ];
       final selectedId = eligible.contains(state.selectedBeaconId)
           ? state.selectedBeaconId
-          // The only one there is needs no choice.
-          : eligible.singleOrNull;
+          // The only one there is needs no choice, unless the note is already
+          // written for another.
+          : !state.hasNote
+          ? eligible.singleOrNull
+          : null;
       emit(
         state.copyWith(
           person: load.person,
