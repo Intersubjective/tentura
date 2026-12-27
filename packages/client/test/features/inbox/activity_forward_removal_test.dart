@@ -12,8 +12,10 @@ import 'package:tentura/features/inbox/ui/widget/tombstone_row.dart';
 import 'package:tentura/ui/test_ids.dart';
 
 import '../../support/forward_removal_contract.dart';
+import '../../support/quiet_forwards_contract.dart';
 import '../../support/statement_app_harness.dart';
 import 'activity_forward_removal_support.dart';
+import 'activity_quiet_offer_support.dart';
 
 const _russian = Locale('ru');
 
@@ -486,6 +488,105 @@ void main() {
         expect(find.text(question).hitTestable(), findsOneWidget);
         await viewer.press(find.text('Quieter'));
         expect(pressed, 1);
+      },
+    );
+
+    /// Watches Activity until every message has had its time: how often the
+    /// question came up, which is never beside what follows a removal.
+    Future<int> timesAsked(Viewer viewer) async {
+      var asked = 0;
+      var visible = false;
+      await viewer.watch(const Duration(seconds: 14), () {
+        final now = viewer.asks;
+        if (now) {
+          viewer.expectNoRemovalActions();
+          expect(find.text('Undo'), findsNothing);
+        }
+        if (now && !visible) asked++;
+        visible = now;
+      });
+      return asked;
+    }
+
+    /// Three Requests of Alex; removing the third makes the server list an
+    /// offer, and no hint says so.
+    void thirdRemovalTest(
+      String description,
+      Future<void> Function(Viewer viewer) body,
+    ) => quietOfferTest(
+      description,
+      offersFrom: const [],
+      items: () => [
+        for (var n = 1; n <= 3; n++)
+          ForwardedItem('Bignored0000$n', 'Ignored errand $n'),
+      ],
+      arrange: (server) => server
+        ..removalsUntilOffer = 3
+        ..hintsAreLost = true,
+      body: (viewer) async {
+        for (var removal = 1; removal <= 3; removal++) {
+          viewer.expectNoOffer(reason: 'before removal $removal');
+          await viewer.press(viewer.remove.first);
+        }
+        expect(viewer.server.offers, hasLength(1));
+        viewer.expectNoOffer(reason: 'the removal message comes first');
+        for (final action in ['Not for me', 'Less from Alex', 'Undo']) {
+          expect(viewer.inBar(action), findsOneWidget, reason: action);
+        }
+        await body(viewer);
+      },
+    );
+
+    thirdRemovalTest(
+      'let the third removal have its time before asking about the sender',
+      (viewer) async {
+        expect(await timesAsked(viewer), 1);
+        viewer.expectOffer('Alex');
+        expect(viewer.server.quietWrites, isEmpty);
+      },
+    );
+
+    thirdRemovalTest(
+      'ask nothing when Undo withdraws the offer',
+      (viewer) async {
+        await viewer.press(viewer.inBar('Undo'));
+
+        expect(viewer.server.asked(RemovalWire.undo), hasLength(1));
+        expect(await timesAsked(viewer), 0);
+        viewer.server.addOffer(alexForwards);
+        await viewer.reload();
+        viewer.expectOffer('Alex', reason: 'a later offer is asked about');
+      },
+    );
+
+    thirdRemovalTest(
+      'ask nothing when «Less from» withdraws the offer',
+      (viewer) async {
+        await viewer.press(viewer.inBar('Less from Alex'));
+
+        expect(viewer.server.askedQuiet(QuietWire.quietManually), hasLength(1));
+        expect(await timesAsked(viewer), 0);
+        viewer.server.addOffer(sofiaForwards);
+        await viewer.reload();
+        viewer.expectOffer('Sofia', reason: 'a later offer is asked about');
+      },
+    );
+
+    quietOfferTest(
+      'replace an open question and bring it back unanswered',
+      offersFrom: const [sofiaForwards],
+      body: (viewer) async {
+        viewer.expectOffer('Sofia');
+
+        await viewer.removeOnly();
+
+        viewer.expectNoOffer(reason: 'the removal message is up');
+        for (final action in ['Not for me', 'Less from Alex', 'Undo']) {
+          expect(viewer.inBar(action), findsOneWidget, reason: action);
+        }
+        expect(await timesAsked(viewer), 1);
+        viewer.expectOffer('Sofia');
+        expect(viewer.server.quietWrites, isEmpty);
       },
     );
 

@@ -22,7 +22,9 @@ import 'package:tentura/ui/widget/show_anchored_popup_menu.dart';
 import '../bloc/activity_offers_cubit.dart';
 import '../bloc/activity_quiet_cubit.dart';
 import '../bloc/inbox_cubit.dart';
+import '../bloc/quiet_offer_cubit.dart';
 import '../widget/activity_stream_view.dart';
+import '../widget/quiet_offer_notice.dart';
 
 @RoutePage()
 class InboxScreen extends StatefulWidget implements AutoRouteWrapper {
@@ -59,18 +61,22 @@ class InboxScreen extends StatefulWidget implements AutoRouteWrapper {
     providers: [
       BlocProvider(create: (_) => StatementActivityCubit()),
       BlocProvider(create: (_) => FeedbackPromptCubit()),
+      BlocProvider(create: (_) => QuietOfferCubit()),
       BlocProvider(
         create: (context) => ActivityQuietCubit(
           userId: context.read<ProfileCubit>().state.profile.id,
         ),
       ),
     ],
-    // The group of quiet forwards is closed whenever Activity is opened.
+    // The group of quiet forwards is closed whenever Activity is opened, and
+    // the setting that answers a quiet offer may have changed elsewhere.
     child: BlocListener<HomeAttentionCubit, HomeAttentionState>(
       listenWhen: (prev, curr) =>
-          prev.activeHomeTab == HomeTab.inbox &&
-          curr.activeHomeTab != HomeTab.inbox,
-      listener: (context, _) => context.read<ActivityQuietCubit>().collapse(),
+          (prev.activeHomeTab == HomeTab.inbox) !=
+          (curr.activeHomeTab == HomeTab.inbox),
+      listener: (context, state) => state.activeHomeTab == HomeTab.inbox
+          ? context.read<QuietOfferCubit>().reask()
+          : context.read<ActivityQuietCubit>().collapse(),
       child: this,
     ),
   );
@@ -209,10 +215,19 @@ class _InboxScreenState extends State<InboxScreen> {
                               setState(() => _titleScrolledOff = scrolled);
                             }
                           },
-                          child: _inboxActivityFeedBody(
-                            context,
-                            scrollController: _activityScrollController,
-                            pageTitleKey: _pageTitleKey,
+                          child: Column(
+                            children: [
+                              Expanded(
+                                child: _inboxActivityFeedBody(
+                                  context,
+                                  scrollController: _activityScrollController,
+                                  pageTitleKey: _pageTitleKey,
+                                ),
+                              ),
+                              // Only the route provides it.
+                              if (context.read<QuietOfferCubit?>() != null)
+                                const QuietOfferNotice(),
+                            ],
                           ),
                         ),
                       ),

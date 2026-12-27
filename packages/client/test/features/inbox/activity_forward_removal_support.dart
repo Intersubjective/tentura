@@ -17,6 +17,7 @@ import 'package:get_it/get_it.dart';
 import 'package:gql/ast.dart';
 import 'package:gql/language.dart';
 
+import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/entity/realtime/realtime_catch_up.dart';
 import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
 import 'package:tentura/features/inbox/ui/widget/post_attention_row.dart';
@@ -113,6 +114,9 @@ const _arrival = (
   text: '',
 );
 
+/// The server's question whether to quiet somebody, put to one account.
+typedef PendingOffer = ({String id, Forwarder from, int kind, String account});
+
 /// Answers the operations of Activity, Watching and Dismissed.
 class ForwardsServer {
   ForwardsServer(this._app, this.items) {
@@ -201,17 +205,58 @@ class ForwardsServer {
       RemovalWire.remove.operation: _write(_remove),
       RemovalWire.notForMe.operation: _write(_notForMe),
       RemovalWire.undo.operation: _write(_undo),
-      QuietWire.read.operation: (PeerRequest _) => {
+      'noisyWallEnabled': (PeerRequest _) async {
+        await noisyWallGate?.future;
+        return noisyWall;
+      },
+      'setNoisyWallEnabled': _write((arguments) {
+        noisyWall = arguments['enabled'] == true;
+        // Switching it on says yes to everything that was still open.
+        if (noisyWall && !keepsStaleOffers) _allOffers.clear();
+        return noisyWall;
+      }),
+      QuietWire.read.operation: (PeerRequest request) => {
         '__typename': 'v2_QuietForwards',
-        QuietWire.offers: const <Object?>[],
+        QuietWire.offers: [
+          for (final offer in _allOffers)
+            if (offer.account == request.account)
+              QuietPeer.offerRow(offer.id, offer.from.id, offer.kind),
+        ],
         QuietWire.quiets: quiets,
       },
-      QuietWire.quietManually.operation: _write(
-        (_) => {
+      QuietWire.accept.operation: _write((arguments) {
+        final offer = _offerOf(arguments[QuietWire.accept.argument]);
+        if (offer == null) return _notOpen;
+        _allOffers.remove(offer);
+        _hintAbout(offer.from);
+        return {
+          '__typename': 'v2_QuietForwards',
+          QuietWire.applied: true,
+          QuietWire.quiet: QuietPeer.quietRow(
+            offer.from.id,
+            offer.kind,
+            QuietWire.accepted,
+            '2099-01-01T00:00:00.000Z',
+          ),
+        };
+      }),
+      QuietWire.decline.operation: _write((arguments) {
+        final offer = _offerOf(arguments[QuietWire.decline.argument]);
+        if (offer == null) return _notOpen;
+        withdrawOffers(offer.from);
+        _hintAbout(offer.from);
+        return {'__typename': 'v2_QuietForwards', QuietWire.applied: true};
+      }),
+      QuietWire.quietManually.operation: _write((arguments) {
+        _allOffers.removeWhere(
+          (offer) =>
+              offer.from.id == arguments[QuietWire.quietManually.argument],
+        );
+        return {
           '__typename': 'v2_QuietForwards',
           QuietWire.changeId: quietChange,
-        },
-      ),
+        };
+      }),
       QuietWire.undoManual.operation: _write(
         (_) => {'__typename': 'v2_QuietForwards', QuietWire.applied: true},
       ),
@@ -243,6 +288,29 @@ class ForwardsServer {
   /// The viewer's active quiets, as rows of [QuietPeer.quietRow].
   List<Map<String, Object?>> quiets = const [];
 
+  final _allOffers = <PendingOffer>[];
+
+  /// The offers the server lists for the first account, in their order.
+  List<PendingOffer> get offers => [
+    for (final offer in _allOffers)
+      if (offer.account == accountA.id) offer,
+  ];
+
+  /// Whether the viewer has their ignored forwards quieted without a question.
+  bool noisyWall = false;
+
+  /// While set, that setting is asked for but not answered.
+  Completer<void>? noisyWallGate;
+
+  /// Set when offers are still listed although the setting is on.
+  bool keepsStaleOffers = false;
+
+  /// How many removals of one person's forwards lead to an offer about them.
+  int? removalsUntilOffer;
+
+  /// Set when no hint of the server reaches the app.
+  bool hintsAreLost = false;
+
   /// The cursor of every page of the Quiet list the app asked for.
   final quietCursors = <String?>[];
 
@@ -256,6 +324,9 @@ class ForwardsServer {
 
   /// Writes the server refuses.
   final refused = <String>{};
+
+  /// The error code [refused] writes are answered with.
+  int refusalCode = 1002;
 
   /// Set when something newer has overtaken every removal.
   bool overtaken = false;
@@ -282,6 +353,46 @@ class ForwardsServer {
     for (final write in writes)
       if (write.operation == call.operation) write.arguments,
   ];
+
+  /// Every write about offers and quiets, by operation.
+  List<String> get quietWrites => [
+    for (final write in writes)
+      if (QuietWire.mutations.any((call) => call.operation == write.operation))
+        write.operation,
+  ];
+
+  /// Lists an offer to quiet [from]; no session is told.
+  PendingOffer addOffer(
+    Forwarder from, {
+    Profile to = accountA,
+    int kind = QuietWire.request,
+  }) {
+    final offer = (
+      id: 'Qoffer-${from.name}-${to.id}-$kind',
+      from: from,
+      kind: kind,
+      account: to.id,
+    );
+    _allOffers.add(offer);
+    return offer;
+  }
+
+  /// Stops listing the offers about [from]; no session is told.
+  void withdrawOffers(Forwarder from) =>
+      _allOffers.removeWhere((offer) => offer.from == from);
+
+  PendingOffer? _offerOf(Object? id) =>
+      _allOffers.where((offer) => offer.id == id).firstOrNull;
+
+  static const _notOpen = <String, Object?>{
+    '__typename': 'v2_QuietForwards',
+    QuietWire.applied: false,
+    QuietWire.quiet: null,
+  };
+
+  void _hintAbout(Forwarder person) => scheduleMicrotask(
+    () => hint(RealtimeEntityKind.contact, person.id),
+  );
 
   ForwardedItem _item(String id) => items.firstWhere(
     (item) => item.id == id,
@@ -323,7 +434,7 @@ class ForwardsServer {
     };
     writes.add((operation: operation, arguments: arguments));
     await gate?.future;
-    if (refused.contains(operation)) throw const PeerRejection(1002);
+    if (refused.contains(operation)) throw PeerRejection(refusalCode);
     return act(arguments);
   };
 
@@ -342,6 +453,7 @@ class ForwardsServer {
     if (arguments[RemovalWire.note] case final String note) {
       item.privateNote = note;
     }
+    if (_decisions.length == removalsUntilOffer) addOffer(item.preview.single);
     _hint(item);
     return _removal(id, item);
   }
@@ -362,6 +474,9 @@ class ForwardsServer {
       ..status = decision.status
       ..privateNote = decision.note
       ..arrived = decision.arrived;
+    if (removalsUntilOffer != null) {
+      withdrawOffers(decision.item.preview.single);
+    }
     _hint(decision.item);
     return {..._tooLate, RemovalWire.applied: true, RemovalWire.decision: id};
   }
@@ -426,14 +541,17 @@ class ForwardsServer {
   });
 
   /// One hint of the server that something has changed.
-  void hint(RealtimeEntityKind kind, String id) => _app.realtime.emitChange(
-    RealtimeEntityChange(
-      kind: kind,
-      aggregateId: id,
-      operation: RealtimeOperation.update,
-      source: RealtimeChangeSource.serverInvalidation,
-    ),
-  );
+  void hint(RealtimeEntityKind kind, String id) {
+    if (hintsAreLost) return;
+    _app.realtime.emitChange(
+      RealtimeEntityChange(
+        kind: kind,
+        aggregateId: id,
+        operation: RealtimeOperation.update,
+        source: RealtimeChangeSource.serverInvalidation,
+      ),
+    );
+  }
 
   /// Replaces the active quiets and tells the viewer's sessions so.
   void setQuiets(List<Map<String, Object?>> rows, {required String about}) {
@@ -661,6 +779,7 @@ class ForwardsServer {
 }
 
 /// Runs [body] with the app open on [path], where the viewer has [items].
+/// The callback `arrange` prepares the server and the signed-in app before that.
 void forwardsTest(
   String description, {
   required List<ForwardedItem> Function() items,
@@ -670,6 +789,7 @@ void forwardsTest(
   Size size = tallPhone,
   double textScale = 1,
   List<Map<String, Object?>> quiets = const [],
+  Future<void> Function(StatementApp app, ForwardsServer server)? arrange,
 }) => statementTest(description, (tester, app) async {
   tester.view.physicalSize = size;
   tester.platformDispatcher.textScaleFactorTestValue = textScale;
@@ -677,6 +797,7 @@ void forwardsTest(
   final semantics = tester.ensureSemantics();
   try {
     final server = ForwardsServer(app, items())..quiets = quiets;
+    await arrange?.call(app, server);
     final viewer = Viewer._(tester, app, server, locale);
     await app.openAt(path, locale: locale);
     await body(viewer);

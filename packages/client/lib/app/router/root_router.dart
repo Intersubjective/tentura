@@ -1130,6 +1130,10 @@ class RootRouter extends RootStackRouter implements AppNavigator {
   Future<void> openStatements() => push(const StatementsRoute());
 
   @override
+  Future<void> openIgnoredForwardsSetting() =>
+      push(SettingsRoute(showIgnoredForwards: true));
+
+  @override
   Future<void> openPeopleTags() => push(const PeopleTagsRoute());
 
   @override

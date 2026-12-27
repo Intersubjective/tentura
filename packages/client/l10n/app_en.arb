@@ -2691,7 +2691,7 @@
   "@settingsNoisyWall": {
     "description": "Settings switch: noisy-contact walls in the user's own frame (m0209)."
   },
-  "settingsNoisyWallHint": "If you leave several requests forwarded by the same person unanswered, Tentura lowers that person in your own view of the network for a while, and they may be unable to forward requests to you. Only your view changes; nobody is notified.",
+  "settingsNoisyWallHint": "After several unanswered forwards from one person, Tentura shows that person's forwards quietly for two weeks. This is only for you: the person is not told.",
   "@settingsNoisyWallHint": {
     "description": "Supporting line under the noisy-wall settings switch."
   },
@@ -13265,5 +13265,13 @@
   "activityQuietGroup": "Quiet: {names} · {count}",
   "@activityQuietGroup": {"description": "Header of the collapsed group of quiet forwards at the end of Activity: who forwarded, then how many Requests and Posts", "placeholders": {"names": {"type": "String"}, "count": {"type": "int"}}},
   "forwardRemoveWithNote": "Remove with a private note",
-  "@forwardRemoveWithNote": {"description": "Request card menu: removes the Request from Activity and keeps a note only the viewer sees"}
+  "@forwardRemoveWithNote": {"description": "Request card menu: removes the Request from Activity and keeps a note only the viewer sees"},
+  "quietOfferQuestion": "You don't respond to forwards from {name}. Show them more quietly?",
+  "@quietOfferQuestion": {"description": "Asked in Activity about a person whose forwards the viewer keeps ignoring. Private", "placeholders": {"name": {"type": "String"}}},
+  "quietOfferAccept": "Quieter",
+  "@quietOfferAccept": {"description": "Yes to quietOfferQuestion"},
+  "quietOfferDecline": "No",
+  "@quietOfferDecline": {"description": "No to quietOfferQuestion"},
+  "quietOfferSettingsLink": "Do this automatically — in Settings",
+  "@quietOfferSettingsLink": {"description": "Link under quietOfferQuestion to the setting settingsNoisyWall"}
 }

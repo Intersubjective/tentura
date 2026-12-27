@@ -67,11 +67,15 @@ class SettingsScreen extends StatelessWidget implements AutoRouteWrapper {
   const SettingsScreen({
     super.key,
     this.peopleTagsEnabled,
+    this.showIgnoredForwards = false,
   });
 
   /// Defaults to [kPeopleTagsEnabled]; null because the generated route
   /// cannot reference that constant.
   final bool? peopleTagsEnabled;
+
+  /// Starts at the setting about ignored forwards instead of the top.
+  final bool showIgnoredForwards;
 
   @override
   Widget wrappedRoute(BuildContext context) => this;
@@ -81,7 +85,10 @@ class SettingsScreen extends StatelessWidget implements AutoRouteWrapper {
     selectedTab: HomeTab.me,
     child: LayoutBuilder(
       builder: (context, constraints) {
-        final list = SettingsListPane(peopleTagsEnabled: peopleTagsEnabled);
+        final list = SettingsListPane(
+          peopleTagsEnabled: peopleTagsEnabled,
+          showIgnoredForwards: showIgnoredForwards,
+        );
         if (!TenturaListDetailLayout.fits(constraints)) return list;
         return TenturaListDetailLayout(
           roomyListPaneWidth: TenturaSpacing.peopleListPaneWidth,
@@ -244,9 +251,14 @@ class _SettingsVisit {
 /// The Settings list with its app bar: the whole page on a narrow window, the
 /// left pane beside an open page on a wide one.
 class SettingsListPane extends StatefulWidget {
-  const SettingsListPane({this.peopleTagsEnabled, super.key});
+  const SettingsListPane({
+    this.peopleTagsEnabled,
+    this.showIgnoredForwards = false,
+    super.key,
+  });
 
   final bool? peopleTagsEnabled;
+  final bool showIgnoredForwards;
 
   @override
   State<SettingsListPane> createState() => _SettingsListPaneState();
@@ -254,6 +266,53 @@ class SettingsListPane extends StatefulWidget {
 
 class _SettingsListPaneState extends State<SettingsListPane> {
   final _session = _SettingsVisit.enter();
+  final _ignoredForwardsKey = GlobalKey();
+
+  /// Whether the person has begun to scroll, so nothing may move the list.
+  var _scrolled = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!widget.showIgnoredForwards) return;
+    // The setting and the rows above it load late, in any order, and each of
+    // them can move it.
+    for (final loading in <Future<void>?>[
+      _noisyWallLoaded(),
+      _session.seed.future,
+      _session.grants?.future,
+    ]) {
+      if (loading == null) continue;
+      unawaited(
+        loading.then<void>(
+          (_) => _showIgnoredForwards(),
+          onError: (Object _) => _showIgnoredForwards(),
+        ),
+      );
+    }
+  }
+
+  Future<void> _noisyWallLoaded() async {
+    final setting = _session.noisyWall;
+    if (!setting.state.isLoading) return;
+    await setting.stream.firstWhere(
+      (state) => !state.isLoading,
+      orElse: () => setting.state,
+    );
+  }
+
+  Future<void> _showIgnoredForwards() async {
+    await _noisyWallLoaded();
+    // The rows ease into place from the frame that shows what has loaded.
+    await WidgetsBinding.instance.endOfFrame;
+    await Future<void>.delayed(TenturaAnimatedHeight.duration);
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted || _scrolled) return;
+    if (_ignoredForwardsKey.currentContext case final setting?
+        when setting.mounted) {
+      await Scrollable.ensureVisible(setting, alignment: 0.5);
+    }
+  }
 
   @override
   void dispose() {
@@ -323,18 +382,24 @@ class _SettingsListPaneState extends State<SettingsListPane> {
         ),
         body: SafeArea(
           child: TenturaContentColumn(
-            child: SingleChildScrollView(
-              key: const PageStorageKey('settings-list'),
-              padding: EdgeInsets.all(context.tt.screenHPadding),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _general(context),
-                  _account(context),
-                  _app(context),
-                  _danger(context),
-                  _version(context),
-                ],
+            child: NotificationListener<UserScrollNotification>(
+              onNotification: (_) {
+                _scrolled = true;
+                return false;
+              },
+              child: SingleChildScrollView(
+                key: const PageStorageKey('settings-list'),
+                padding: EdgeInsets.all(context.tt.screenHPadding),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _general(context),
+                    _account(context),
+                    _app(context),
+                    _danger(context),
+                    _version(context),
+                  ],
+                ),
               ),
             ),
           ),
@@ -465,7 +530,10 @@ class _SettingsListPaneState extends State<SettingsListPane> {
                     onTap: () =>
                         openSettingsDetail(context, const PeopleTagsRoute()),
                   ),
-                NoisyWallTile(cubit: _session.noisyWall),
+                NoisyWallTile(
+                  key: _ignoredForwardsKey,
+                  cubit: _session.noisyWall,
+                ),
                 EmailDiscoverabilityControl(l10n: l10n),
               ],
             ),

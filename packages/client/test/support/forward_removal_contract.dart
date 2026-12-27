@@ -85,6 +85,10 @@ abstract final class RemovalWire {
       '${call.operation}(${call.argument}: "$id"'
       '${note == null ? '' : ', ${RemovalWire.note}: "$note"'}) '
       '{ ${selection(call)} }';
+
+  /// [call] about [id], as a complete GraphQL document.
+  static String text(RemovalCall call, String id) =>
+      'mutation { ${field(call, id)} }';
 }
 
 /// The removal through MCP itself is `tentura_inbox_set_status`.

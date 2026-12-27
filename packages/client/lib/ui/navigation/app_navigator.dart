@@ -92,6 +92,10 @@ abstract interface class AppNavigator {
   /// Pushes the management of statements by and about the account.
   Future<void> openStatements();
 
+  /// Pushes Settings, scrolled to the switch that quiets ignored forwards
+  /// without a question. Completes when the page is left.
+  Future<void> openIgnoredForwardsSetting();
+
   /// Pushes the people tags list.
   Future<void> openPeopleTags();
 

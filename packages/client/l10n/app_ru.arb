@@ -2374,7 +2374,7 @@
   "attentionResetCountersDone": "Счётчики обновлены",
   "attentionResetCountersFailed": "Не удалось обновить счётчики. Попробуйте ещё раз.",
   "settingsNoisyWall": "Глушить тех, чьи пересылки я игнорирую",
-  "settingsNoisyWallHint": "Если вы несколько раз оставили без ответа запросы, пересланные одним и тем же человеком, Тентура на время понизит его в вашем личном взгляде на сеть, и он может временно потерять возможность пересылать вам запросы. Меняется только ваш взгляд; никто не получает уведомлений.",
+  "settingsNoisyWallHint": "Если вы несколько раз не ответили на пересылки от одного человека, Тентура две недели показывает его пересылки тихо. Это только для вас: человеку об этом не сообщается.",
   "settingsEmailDiscoverability": "Люди, у которых есть мой адрес электронной почты, могут узнать, что я в Тентуре",
   "signupChooseEmailDiscoverability": "Выберите «Да» или «Нет», чтобы продолжить.",
   "emailDiscoverabilityExplainerTitle": "Поиск по электронной почте",
@@ -7645,5 +7645,13 @@
   "@forwardLessFromMessage": {"description": "After Less from; next to an Undo of that alone", "placeholders": {"name": {"type": "String"}}},
   "activityQuietGroup": "Тихо: {names} · {count}",
   "forwardRemoveWithNote": "Убрать с личной заметкой",
-  "@forwardRemoveWithNote": {"description": "Request card menu: removes the Request from Activity and keeps a note only the viewer sees"}
+  "@forwardRemoveWithNote": {"description": "Request card menu: removes the Request from Activity and keeps a note only the viewer sees"},
+  "quietOfferQuestion": "Вы не отвечаете на пересылки от {name}. Показывать их тише?",
+  "@quietOfferQuestion": {"description": "Asked in Activity about a person whose forwards the viewer keeps ignoring. Private", "placeholders": {"name": {"type": "String"}}},
+  "quietOfferAccept": "Тише",
+  "@quietOfferAccept": {"description": "Yes to quietOfferQuestion"},
+  "quietOfferDecline": "Нет",
+  "@quietOfferDecline": {"description": "No to quietOfferQuestion"},
+  "quietOfferSettingsLink": "Делать это автоматически — в настройках",
+  "@quietOfferSettingsLink": {"description": "Link under quietOfferQuestion to the setting settingsNoisyWall"}
 }
