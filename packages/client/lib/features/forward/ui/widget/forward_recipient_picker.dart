@@ -364,13 +364,16 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
     required ForwardState state,
     required List<PeopleTagFilterOption> tags,
     required int count,
+    required String query,
   }) {
     final selectable = state.selectableFromTagFilter(
       availabilityTodayUtc(() => cubit.now),
+      query: query,
     );
-    final leavesOutChain = state.tagFilteredRecipients.any(
-      (c) => c.canForwardTo && !c.isUnseen,
-    );
+    final leavesOutChain = _filterInPlace(
+      state.tagFilteredRecipients,
+      query,
+    ).any((c) => c.canForwardTo && !c.isUnseen);
     final tt = context.tt;
     // Not a section header: its label cannot give way to the actions.
     return TenturaListRow(
@@ -429,7 +432,7 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
             Flexible(
               child: TextButton(
                 key: ForwardRecipientPicker.selectAllKey,
-                onPressed: cubit.selectAllFromTagFilter,
+                onPressed: () => cubit.selectAllFromTagFilter(query: query),
                 child: Text(
                   leavesOutChain
                       ? l10n.forwardSelectNewCount(selectable.length)
@@ -954,6 +957,7 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
                                                     cubit: cubit,
                                                     state: state,
                                                     tags: tags,
+                                                    query: query,
                                                     count: slots
                                                         .whereType<
                                                           _RecipientListRow

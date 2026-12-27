@@ -818,11 +818,15 @@ class ForwardCubit extends Cubit<ForwardState> {
     if (state.hasTagFilter) emit(state.copyWith(tagFilter: const {}));
   }
 
-  void selectAllFromTagFilter() => emit(
+  void selectAllFromTagFilter({required String query}) => emit(
     state.copyWith(
       selectedIds: {
         ...state.selectedIds,
-        for (final c in state.selectableFromTagFilter(_todayUtc())) c.id,
+        for (final c in state.selectableFromTagFilter(
+          _todayUtc(),
+          query: query,
+        ))
+          c.id,
       },
     ),
   );

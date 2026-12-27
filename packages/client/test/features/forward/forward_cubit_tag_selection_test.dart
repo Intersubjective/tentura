@@ -84,7 +84,7 @@ void main() {
       cubit
         ..toggleSelection('picked')
         ..toggleTagFilter('t1', ['a', 'hidden', 'mine', 'theirs'])
-        ..selectAllFromTagFilter();
+        ..selectAllFromTagFilter(query: '');
 
       expect(cubit.state.selectedIds, {'a', 'picked'});
     });
@@ -95,7 +95,7 @@ void main() {
       cubit
         ..toggleTagFilter('t1', ['a'])
         ..toggleTagFilter('t2', ['b'])
-        ..selectAllFromTagFilter()
+        ..selectAllFromTagFilter(query: '')
         ..toggleTagFilter('t1', const []);
       expect(cubit.state.tagFilter.keys, ['t2']);
       expect(cubit.state.selectedIds, {'a', 'b'});
@@ -110,7 +110,7 @@ void main() {
 
       cubit
         ..toggleTagFilter('t1', ['a'])
-        ..selectAllFromTagFilter()
+        ..selectAllFromTagFilter(query: '')
         ..clearSelection();
 
       expect(cubit.state.selectedIds, isEmpty);
