@@ -51,6 +51,7 @@ The photo stroke uses eight-digit ARGB.
 | `border` / `borderSubtle` / `borderStrong` | Aliases | Aliases | Compatibility accessors for `divider`, `divider` and `outline` |
 | `info` | `brand` | `brand` | Informational tone |
 | `graphEdgePath` / `graphPhantomAccent` | `#52637A` / `#6D28D9` | `#94A3B8` / `#C4B5FD` | Field person-path ink and private-entry outline |
+| `activityGlow` | `#2A9BE0` | Midpoint of `graphEdgePath` and `brand` | Glow of recent activity on the Field (`TenturaFieldColors.activityGlow`) |
 | `avatarHues` / `capabilities` | Paired swatches | Paired swatches | Initials avatars and capability-group tints |
 | `brightness` | Light | Dark | Selects the palette and brightness-dependent colours |
 

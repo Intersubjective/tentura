@@ -40,6 +40,7 @@ Map<String, Color> _roleColors(TenturaFieldColors field) => {
   'labelPlateHairline': field.labelPlateHairline,
   'minimapViewport': field.minimapViewport,
   'minimapDot': field.minimapDot,
+  'activityGlow': field.activityGlow,
 };
 
 /// Keeps palette inputs fixed while replacing only the legacy scheme roles.
@@ -215,6 +216,9 @@ void main() {
           'labelPlateHairline': tt.photoHairline,
           'minimapViewport': scheme.primary,
           'minimapDot': scheme.primary,
+          'activityGlow': theme.brightness == Brightness.light
+              ? const Color(0xFF2A9BE0)
+              : Color.lerp(tt.graphEdgePath, palette.brand, 0.5),
         };
         expect(_roleColors(field), expected);
         final sentinelScheme = overriddenTheme.colorScheme;
@@ -233,5 +237,67 @@ void main() {
         expect(field.labelPlate.a, 1.0);
       });
     }
+  });
+
+  group('Field activity glow', () {
+    final light = _fieldExtension(TenturaTheme.light());
+    final dark = _fieldExtension(TenturaTheme.dark());
+
+    test('light theme glow is the accepted sky blue', () {
+      expect(light.activityGlow, const Color(0xFF2A9BE0));
+      expect(
+        TenturaColorPalette.light.activityGlow,
+        const Color(0xFF2A9BE0),
+      );
+    });
+
+    test('dark theme glow is the midpoint of path ink and brand', () {
+      const palette = TenturaColorPalette.dark;
+      final expected = Color.lerp(palette.graphEdgePath, palette.brand, 0.5)!;
+      final glow = dark.activityGlow;
+      for (final (channel, actual, wanted) in [
+        ('alpha', glow.a, expected.a),
+        ('red', glow.r, expected.r),
+        ('green', glow.g, expected.g),
+        ('blue', glow.b, expected.b),
+      ]) {
+        expect(actual, closeTo(wanted, 1.001 / 255), reason: channel);
+      }
+    });
+
+    test('copyWith replaces only the glow and keeps it when omitted', () {
+      const replaced = Color(0xFFFF00FF);
+      final changed = light.copyWith(activityGlow: replaced);
+      expect(changed.activityGlow, replaced);
+      expect(_roleColors(changed), {
+        ..._roleColors(light),
+        'activityGlow': replaced,
+      });
+      expect(changed.copyWith().activityGlow, replaced);
+      expect(
+        changed.copyWith(line: light.line).activityGlow,
+        replaced,
+      );
+    });
+
+    test('colours differing only in the glow are not equal', () {
+      expect(
+        light.copyWith(activityGlow: const Color(0xFFFF00FF)),
+        isNot(light),
+      );
+      expect(light.copyWith(activityGlow: light.activityGlow), light);
+    });
+
+    test('lerp blends the glow and keeps both endpoints', () {
+      final from = light.activityGlow;
+      final to = dark.activityGlow;
+      expect(from, isNot(to));
+      expect(light.lerp(dark, 0).activityGlow, from);
+      expect(light.lerp(dark, 1).activityGlow, to);
+      expect(
+        light.lerp(dark, 0.5).activityGlow,
+        Color.lerp(from, to, 0.5),
+      );
+    });
   });
 }

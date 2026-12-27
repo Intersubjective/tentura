@@ -22,6 +22,7 @@ abstract final class TenturaTheme {
     colorScheme: palette.toColorScheme(),
     tokens: TenturaTokens.fromPalette(palette),
     capabilityColors: palette.capabilities,
+    activityGlow: palette.activityGlow,
     tagColors: palette.brightness == Brightness.dark
         ? TenturaTagColors.dark
         : TenturaTagColors.light,
@@ -32,6 +33,7 @@ abstract final class TenturaTheme {
     required TenturaTokens tokens,
     required TenturaCapabilityColors capabilityColors,
     required TenturaTagColors tagColors,
+    required Color activityGlow,
   }) {
     final buttonText = TenturaText.labelLarge(colorScheme.primary);
     final buttonStyle = ButtonStyle(
@@ -79,6 +81,7 @@ abstract final class TenturaTheme {
           good: tokens.good,
           card: tokens.card,
           photoHairline: tokens.photoHairline,
+          activityGlow: activityGlow,
         ),
       ],
       dialogTheme: DialogThemeData(
