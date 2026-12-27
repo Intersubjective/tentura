@@ -91,6 +91,7 @@ import 'test_di.config.dart';
 
 Future<void> expectRepositoryImplementationsByEnvironment(Env database) async {
   final activityPort = await constellationActivityPortType();
+  final activityCase = await constellationActivityCaseType();
   final repositories = {
     activityPort: 'ConstellationActivityRepository',
     InviteSeedPromptPort: 'InviteSeedPromptRepository',
@@ -133,6 +134,11 @@ Future<void> expectRepositoryImplementationsByEnvironment(Env database) async {
       repositories,
       reason: '$environment must resolve the real repositories.',
     );
+    expect(
+      getIt.maybeGet<Object>(type: activityCase),
+      isNotNull,
+      reason: '$environment must resolve the Field activity use case.',
+    );
     await getIt.reset();
   }
 
@@ -142,6 +148,11 @@ Future<void> expectRepositoryImplementationsByEnvironment(Env database) async {
     liveTypes.map((port, type) => MapEntry(port, type?.toString())),
     repositories.map((port, name) => MapEntry(port, '${name}Mock')),
     reason: 'The live test graph must resolve every repository mock.',
+  );
+  expect(
+    getIt.maybeGet<Object>(type: activityCase),
+    isNotNull,
+    reason: 'The test graph must resolve the Field activity use case.',
   );
   final readActivity = await bindActivityRead(
     getIt.get<Object>(type: activityPort),

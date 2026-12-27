@@ -1,14 +1,22 @@
+// The limiter is read dynamically, see [_newLimiter].
+// ignore_for_file: avoid_dynamic_calls
+
+// The server VM supports mirrors; the Flutter workspace analyzer hides them.
+// ignore: uri_does_not_exist
+import 'dart:mirrors' as vm;
+
 import 'package:injectable/injectable.dart' show Environment;
 import 'package:logging/logging.dart';
 import 'package:mockito/mockito.dart' show Fake;
 import 'package:test/test.dart';
 
 import 'package:tentura_server/domain/exception.dart';
-import 'package:tentura_server/domain/policy/fact_search_rate_limiter.dart';
 import 'package:tentura_server/domain/port/beacon_fact_card_repository_port.dart';
 import 'package:tentura_server/domain/port/saved_fact_repository_port.dart';
 import 'package:tentura_server/domain/use_case/saved_fact_case.dart';
 import 'package:tentura_server/env.dart';
+
+import '../../support/held_policy_objects.dart';
 
 final class _FakeFacts extends Fake implements BeaconFactCardRepositoryPort {}
 
@@ -27,17 +35,31 @@ final class _FakeSaved extends Fake implements SavedFactRepositoryPort {
   }
 }
 
+/// A new sliding-window limiter of the class the saved-fact search uses. It is
+/// taken from a `SavedFactCase`, so that this suite does not depend on the name
+/// of the class or of its file.
+dynamic _newLimiter({required int max, required Duration window}) {
+  final useCase = SavedFactCase(
+    _FakeFacts(),
+    _FakeSaved(),
+    env: Env(environment: Environment.test),
+    logger: Logger('SavedFactSearchQueryCapTest'),
+  );
+  return vm.reflect(heldPolicyObjects(useCase).single).type.newInstance(
+    Symbol.empty,
+    const <Object?>[],
+    {
+      #max: max,
+      #window: window,
+    },
+  ).reflectee;
+}
+
 /// How many users the limiter still tracks, read through the test-visible
 /// `trackedUsers` count (the map itself is private).
-int _tracked(FactSearchRateLimiter limiter) {
-  try {
-    return (limiter as dynamic).trackedUsers as int;
-    // A limiter without the count is the missing behaviour, reported as such.
-    // ignore: avoid_catching_errors
-  } on NoSuchMethodError catch (e) {
-    fail('FactSearchRateLimiter exposes no trackedUsers count: $e');
-  }
-}
+int _tracked(dynamic limiter) => limiter.trackedUsers as int;
+
+bool _acquire(dynamic limiter, String user) => limiter.tryAcquire(user) as bool;
 
 void main() {
   late _FakeSaved saved;
@@ -88,36 +110,36 @@ void main() {
     );
   });
 
-  group('FactSearchRateLimiter prunes stale users', () {
+  group('the search rate limiter prunes stale users', () {
     test('after the window, one acquire drops every other idle user from '
         'the tracked map', () async {
-      final limiter = FactSearchRateLimiter(
+      final limiter = _newLimiter(
         max: 2,
         window: const Duration(milliseconds: 200),
       );
       for (var i = 0; i < 50; i++) {
-        expect(limiter.tryAcquire('U$i'), isTrue);
+        expect(_acquire(limiter, 'U$i'), isTrue);
       }
       expect(_tracked(limiter), 50);
       await Future<void>.delayed(const Duration(milliseconds: 350));
-      expect(limiter.tryAcquire('Z'), isTrue);
+      expect(_acquire(limiter, 'Z'), isTrue);
       expect(_tracked(limiter), 1);
     });
 
     test('a prune triggered by another user does not reset a user still '
         'inside the window', () async {
-      final limiter = FactSearchRateLimiter(
+      final limiter = _newLimiter(
         max: 2,
         window: const Duration(milliseconds: 300),
       );
-      expect(limiter.tryAcquire('U2'), isTrue);
+      expect(_acquire(limiter, 'U2'), isTrue);
       await Future<void>.delayed(const Duration(milliseconds: 200));
-      expect(limiter.tryAcquire('U1'), isTrue);
-      expect(limiter.tryAcquire('U1'), isTrue);
+      expect(_acquire(limiter, 'U1'), isTrue);
+      expect(_acquire(limiter, 'U1'), isTrue);
       await Future<void>.delayed(const Duration(milliseconds: 150));
       // U2's hit is stale now, U1's are not.
-      expect(limiter.tryAcquire('U2'), isTrue);
-      expect(limiter.tryAcquire('U1'), isFalse);
+      expect(_acquire(limiter, 'U2'), isTrue);
+      expect(_acquire(limiter, 'U1'), isFalse);
     }, tags: ['timing']);
   });
 

@@ -1,7 +1,8 @@
-/// Per-user sliding-window throttle for fact searches (in-memory, per
-/// process).
-final class FactSearchRateLimiter {
-  FactSearchRateLimiter({required this.max, required this.window});
+import 'package:clock/clock.dart';
+
+/// Per-user sliding-window throttle (in-memory, per process).
+final class SlidingWindowRateLimiter {
+  SlidingWindowRateLimiter({required this.max, required this.window});
 
   final int max;
 
@@ -9,13 +10,13 @@ final class FactSearchRateLimiter {
 
   final _hits = <String, List<DateTime>>{};
 
-  /// How many users still have a search inside the window.
+  /// How many users still have a hit inside the window.
   int get trackedUsers => _hits.length;
 
-  /// Records a search of [userId]; false when [max] searches already fall
-  /// inside [window].
+  /// Records a hit of [userId]; false when [max] hits already fall inside
+  /// [window].
   bool tryAcquire(String userId) {
-    final now = DateTime.timestamp();
+    final now = clock.now();
     _hits.removeWhere(
       (_, times) => times.every((t) => now.difference(t) >= window),
     );

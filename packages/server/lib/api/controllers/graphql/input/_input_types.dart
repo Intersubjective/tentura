@@ -86,11 +86,21 @@ class InputFieldStringList {
         fieldName,
         GraphQLListType(graphQLString.nonNullable()),
         defaultsToNull: true,
+      ),
+      fieldNonNullable = GraphQLFieldInput(
+        fieldName,
+        // Decoded variables arrive as `List<dynamic>`, which a non-null
+        // wrapper around a `List<String>` wire type rejects.
+        GraphQLListType<String, dynamic>(
+          graphQLString.nonNullable(),
+        ).nonNullable(),
       );
 
   final GraphQLFieldInput<List<String>, List<String>> field;
 
   final GraphQLFieldInput<List<String>?, List<String>?> fieldNullable;
+
+  final GraphQLFieldInput<List<String>, List<dynamic>> fieldNonNullable;
 
   List<String>? fromArgs(Map<String, dynamic> args) {
     final raw = args[field.name];
