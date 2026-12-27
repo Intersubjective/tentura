@@ -57,13 +57,13 @@ Negative fixture: `packages/server/tool/mcp_coverage/negative_manifest.json` (`n
 | full | 330 |
 | partial | 59 |
 | missing | 0 |
-| excluded | 145 |
+| excluded | 146 |
 
-Total rows: 534.
+Total rows: 535.
 
 By surface:
 
-- GraphQL: full 298, partial 40, missing 0, excluded 31
+- GraphQL: full 298, partial 40, missing 0, excluded 32
 - REST/media: full 10, partial 0, missing 0, excluded 52
 - non-GQL: full 17, partial 19, missing 0, excluded 52
 - MCP-only: full 5, partial 0, missing 0, excluded 10
@@ -93,10 +93,10 @@ Non-GQL rows list each routed screen once and each device call site (clipboard, 
 - account deletion: 1 rows
 - complaints: 2 rows
 - credentials: 28 rows
-- device-only: 44 rows
-- dormant feature: 3 rows
-- grant management: 13 rows
-- internal/dev: 33 rows
+- device-only: 45 rows
+- dormant feature: 10 rows
+- grant management: 14 rows
+- internal/dev: 34 rows
 - sessions: 12 rows
 
 ## N01 Manage personal knowledge
@@ -278,6 +278,7 @@ Evidence: `scripts/run_tests.sh server-files test/agent/parity/n03_pg_test.dart`
 Evidence: `scripts/run_tests.sh server-files test/agent/parity/n04_pg_test.dart` compares HTTP MCP with the same viewer’s GraphQL queries and trust withdrawal. All seven reads require `tentura.read`. Lists take `limit` (1–100) and a grant- and selection-bound `cursor`. The two relationship lists advance together. Request involvement governs forwarded rows. Genealogy omits hidden children before counting and masks unavailable ancestors without dates. No raw graph weights or rankings are returned.
 
 - `gql.BeaconMemberWebs` full: Beacon Member Webs (query, constellation) — `tentura_request_member_webs`
+- `gql.ConstellationActivityFetch` excluded: Timing feed for a decorative Field animation. Polled by an agent it becomes a per-person activity log; the underlying facts stay available through the per-Request tools.
 - `gql.ConstellationMutualTrustFetch` full: Constellation Mutual Trust Fetch (query, constellation) — `tentura_person_mutual_trust`
 - `gql.ConstellationTrustChainFetch` full: Constellation Trust Chain Fetch (query, constellation) — `tentura_person_relationships`
 - `gql.ConstellationViewerRelations` full: Constellation Viewer Relations (query, constellation) — `tentura_person_relationships`

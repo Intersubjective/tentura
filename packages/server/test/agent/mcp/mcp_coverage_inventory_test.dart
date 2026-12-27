@@ -80,6 +80,27 @@ Object? _historicalOutput(String name, InventoryJson tool) {
 }
 
 void main({bool auditLiveCoverage = false}) {
+  test('the report counts each exclusion category as the inventory does', () {
+    final counted = <String, int>{};
+    for (final row in inventoryRows(readInventory())) {
+      if (row['exclusion'] case final String category) {
+        counted[category] = (counted[category] ?? 0) + 1;
+      }
+    }
+    final section = RegExp(
+      r'^## Exclusions\n([\s\S]*?)(?=^## |(?![\s\S]))',
+      multiLine: true,
+    ).firstMatch(coverageArtifact('md'));
+    final published = {
+      for (final line in RegExp(
+        r'^- (.+): (\d+) rows$',
+        multiLine: true,
+      ).allMatches(section![1]!))
+        line[1]!: int.parse(line[2]!),
+    };
+    expect(published, counted);
+  });
+
   test(
     'Community onboarding inventory records reproducible evidence and accounts for Intro navigation',
     () async {
@@ -2066,6 +2087,92 @@ void main({bool auditLiveCoverage = false}) {
         isEmpty,
         reason: 'Developer tools registered in code but not inventoried',
       );
+    },
+  );
+
+  test(
+    'the Field activity read is excluded from MCP with its reason and counted',
+    () {
+      const id = 'gql.ConstellationActivityFetch';
+      const operation = 'ConstellationActivityFetch';
+      const reason =
+          'Timing feed for a decorative Field animation. Polled by an agent '
+          'it becomes a per-person activity log; the underlying facts stay '
+          'available through the per-Request tools.';
+      const document =
+          '$_client/features/constellation/data/gql/'
+          'constellation_activity_fetch.graphql';
+      const repository =
+          '$_client/features/constellation/data/repository/'
+          'constellation_activity_repository.dart';
+      final rows = inventoryRows(readInventory());
+      final matching = rows.where((r) => r['id'] == id).toList();
+      expect(matching, hasLength(1), reason: 'Missing $id in the inventory');
+      final row = matching.single;
+      final sibling = rows.singleWhere(
+        (r) => r['id'] == 'gql.ConstellationMutualTrustFetch',
+      );
+
+      expect(row['operation'], operation);
+      expect(row['surface'], sibling['surface']);
+      expect(row['transport'], sibling['transport']);
+      expect(
+        row['authorization'],
+        'user session JWT; V2 resolver checks credentials',
+      );
+      expect(row['uiEntry'], repository);
+      expect(
+        row['liveHandler'],
+        'packages/server/lib/api/controllers/graphql/query/'
+        'query_constellation_activity.dart'
+        '#QueryConstellationActivity.constellationActivity',
+      );
+      expect(
+        row['inputSchema'],
+        allOf(contains('variables'), contains(operation), contains(document)),
+      );
+      expect(
+        row['outputSchema'],
+        allOf(
+          contains('selection set'),
+          contains(operation),
+          contains(document),
+        ),
+      );
+      expect(row['inputSchema'], isNot(contains('tools/list')));
+      expect(row['outputSchema'], isNot(contains('tools/list')));
+      expect(row['tools'], isEmpty);
+      expect(row['visibleUnder'], isEmpty);
+      expect(row['status'], 'excluded');
+      expect(row['exclusion'], 'internal/dev');
+      expect(row['exclusionReason'], reason);
+      expect(
+        row['testPath'],
+        'packages/server/test/api/controllers/graphql/'
+        'constellation_activity_graphql_pg_test.dart',
+      );
+      for (final path in [document, repository]) {
+        expect(File('$repoRoot/$path').existsSync(), isTrue, reason: path);
+      }
+
+      final report = coverageArtifact('md');
+      expect(report, contains('- `$id` excluded: $reason'));
+      expect(report, contains('Total rows: ${rows.length}.'));
+      expect(
+        report,
+        contains('| excluded | ${statusCounts(rows)['excluded']} |'),
+      );
+      final graphQl = rows.where(
+        (r) => r['surface'] == 'GraphQL' && r['status'] == 'excluded',
+      );
+      expect(
+        report,
+        matches(
+          RegExp('- GraphQL: [^\\n]*excluded ${graphQl.length}(?!\\d)'),
+        ),
+      );
+      final internal = rows.where((r) => r['exclusion'] == 'internal/dev');
+      expect(report, contains('- internal/dev: ${internal.length} rows'));
     },
   );
 

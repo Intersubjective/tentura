@@ -4,9 +4,12 @@ import 'dart:isolate';
 // ignore: uri_does_not_exist
 import 'dart:mirrors' as vm;
 
+import 'package:graphql_schema2/graphql_schema2.dart' show GraphQLObjectField;
+import 'package:logging/logging.dart';
 import 'package:test/test.dart';
 
 import 'package:tentura_server/consts/constellation_consts.dart';
+import 'package:tentura_server/env.dart';
 import 'package:tentura_server/data/database/tentura_db.dart' show TenturaDb;
 
 // Test driver for the Field activity read. The brief fixes the name of the port
@@ -36,6 +39,92 @@ typedef ReadActivity =
 /// The type under which dependency injection knows the activity read.
 Future<Type> constellationActivityPortType() async =>
     (await _portMirror()).reflectedType;
+
+/// The type under which dependency injection knows the activity use case.
+/// The caller's imports must reach its file (the DI configuration does).
+Future<Type> constellationActivityCaseType() async =>
+    (await _caseMirror()).reflectedType;
+
+/// The real use case on top of [port]. The caller's imports must reach its
+/// file (`_queries_all.dart` does).
+Future<Object> bindActivityCase({
+  required Object port,
+  required Env env,
+  required Logger logger,
+}) async => _construct(await _caseMirror(), [port, env, logger]);
+
+/// The `constellationActivity` root field as served by its query class on top
+/// of [activityCase]. The caller's imports must reach its file
+/// (`_queries_all.dart` does).
+Future<GraphQLObjectField<dynamic, dynamic>> bindActivityQueryField(
+  Object activityCase,
+) async {
+  final query = _construct(
+    await _classIn(
+      'api/controllers/graphql/query',
+      RegExp(r'class QueryConstellationActivity\b'),
+      _isNamed('QueryConstellationActivity'),
+      'QueryConstellationActivity',
+    ),
+    [activityCase],
+  );
+  final fields =
+      vm.reflect(query).getField(#all).reflectee
+          as List<GraphQLObjectField<dynamic, dynamic>>;
+  return fields.singleWhere((field) => field.name == 'constellationActivity');
+}
+
+Future<vm.ClassMirror> _caseMirror() => _classIn(
+  'domain/use_case',
+  RegExp(r'class ConstellationActivityCase\b'),
+  _isNamed('ConstellationActivityCase'),
+  'ConstellationActivityCase',
+);
+
+bool Function(vm.ClassMirror) _isNamed(String name) {
+  bool accept(vm.ClassMirror type) =>
+      vm.MirrorSystem.getName(type.simpleName) == name;
+  return accept;
+}
+
+/// A new [type], every constructor parameter filled by the value of its type.
+Object _construct(vm.ClassMirror type, List<Object> values) {
+  final positional = <Object?>[];
+  final named = <Symbol, Object?>{};
+  vm.MethodMirror? constructor;
+  for (final declaration
+      in type.declarations.values.whereType<vm.MethodMirror>()) {
+    if (declaration.isConstructor && !declaration.isPrivate) {
+      constructor = declaration;
+      break;
+    }
+  }
+  for (final vm.ParameterMirror parameter in constructor!.parameters) {
+    Object? match;
+    for (final value in values) {
+      if (vm.reflect(value).type.isSubtypeOf(parameter.type)) {
+        match = value;
+        break;
+      }
+    }
+    if (match == null) {
+      if (parameter.isOptional) continue;
+      fail(
+        'The driver has no value for a required constructor parameter: '
+        '${parameter.simpleName}.',
+      );
+    }
+    if (parameter.isNamed) {
+      named[parameter.simpleName as Symbol] = match;
+    } else {
+      positional.add(match);
+    }
+  }
+  return type
+          .newInstance(constructor.constructorName, positional, named)
+          .reflectee
+      as Object;
+}
 
 /// The Postgres repository behind the port, on [db].
 Future<ReadActivity> bindActivityRepository(TenturaDb db) async {

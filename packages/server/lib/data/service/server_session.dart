@@ -28,7 +28,15 @@ final class ServerSession {
         settings: _env.pgEndpointSettings,
       );
       connection.closed.whenComplete(() => _connection = null).ignore();
-      if (_opened) await _onReopen?.call(connection);
+      if (_opened) {
+        try {
+          await _onReopen?.call(connection);
+        } on Object {
+          // What it took must not outlive it, such as an advisory lock.
+          await connection.close();
+          rethrow;
+        }
+      }
       _opened = true;
       return connection;
     } on Object {

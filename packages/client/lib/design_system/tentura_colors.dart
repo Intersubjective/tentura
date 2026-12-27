@@ -192,6 +192,11 @@ class TenturaColorPalette {
       ? const Color(0xFF94A3B8)
       : const Color(0xFF52637A);
 
+  /// Glow of recent activity on the Field canvas.
+  Color get activityGlow => brightness == Brightness.dark
+      ? Color.lerp(graphEdgePath, brand, 0.5)!
+      : const Color(0xFF2A9BE0);
+
   /// Outline for private Field entries without a Tentura account.
   Color get graphPhantomAccent => brightness == Brightness.dark
       ? const Color(0xFFC4B5FD)

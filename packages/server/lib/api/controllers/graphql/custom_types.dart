@@ -84,6 +84,8 @@ List<GraphQLType<dynamic, dynamic>> get customTypes => [
   gqlTypeConstellationTrustChainPerson,
   gqlTypeConstellationEdge,
   gqlTypeConstellationRequest,
+  gqlTypeConstellationActivity,
+  gqlTypeConstellationActivityEvent,
   gqlEnumConstellationMemberWebState,
   gqlTypeConstellationPost,
   gqlTypeConstellationMemberWeb,
@@ -1195,9 +1197,10 @@ final gqlTypeQuietOfferAcceptance =
 
 /// `applied` is false when the offer is no longer open or there was nothing to
 /// undo; then nothing changed.
-final gqlTypeQuietForwardsChange =
-    GraphQLObjectType('QuietForwardsChange', null)
-      ..fields.add(field('applied', graphQLBoolean.nonNullable()));
+final gqlTypeQuietForwardsChange = GraphQLObjectType(
+  'QuietForwardsChange',
+  null,
+)..fields.add(field('applied', graphQLBoolean.nonNullable()));
 
 /// `changeId` is what an Undo takes back; null when the sender was already
 /// quiet by hand.
@@ -1346,6 +1349,33 @@ final gqlTypeConstellationEdge =
         field('src', graphQLString.nonNullable()),
         field('dst', graphQLString.nonNullable()),
         field('tier', graphQLInt.nonNullable()),
+      ]);
+
+/// Who was active where, and the start of the time slot (ISO 8601 UTC).
+final gqlTypeConstellationActivityEvent =
+    GraphQLObjectType(
+        'ConstellationActivityEvent',
+        null,
+      )
+      ..fields.addAll([
+        field('personId', graphQLString.nonNullable()),
+        field('beaconId', graphQLString.nonNullable()),
+        field('slot', graphQLString.nonNullable()),
+      ]);
+
+final gqlTypeConstellationActivity =
+    GraphQLObjectType(
+        'ConstellationActivity',
+        null,
+      )
+      ..fields.addAll([
+        field('asOf', graphQLString.nonNullable()),
+        field(
+          'events',
+          GraphQLListType(
+            gqlTypeConstellationActivityEvent.nonNullable(),
+          ).nonNullable(),
+        ),
       ]);
 
 /// Authorized request row in the constellation field.

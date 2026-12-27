@@ -10,9 +10,11 @@ import 'package:tentura_server/domain/entity/constellation_activity.dart';
 import 'package:tentura_server/domain/entity/help_offer_admission_event.dart';
 import 'package:tentura_server/domain/port/constellation_activity_port.dart';
 
+import '../database/sql/request_unread_sql.dart' show personWrittenMessageSql;
 import '../database/tentura_db.dart';
 import 'field_activity_eligibility_sql.dart';
 import 'forward_full_chain_sql.dart';
+import 'room_access_sql.dart';
 
 // The sources of activity, joined in `facts`. Each one selects `access,
 // beacon_id, person_id, created_at` for the ids in `eligible`, since
@@ -91,6 +93,37 @@ WHERE fe.beacon_id = ANY(ARRAY(SELECT id FROM eligible))
   AND fe.cancelled_at IS NULL
 ''';
 
+/// Whether message `m` is an authored one of the General discussion.
+final _generalMessageSql =
+    '''
+m.thread_item_id IS NULL
+AND m.author_id IS NOT NULL
+AND $personWrittenMessageSql
+''';
+
+final _messagesSql =
+    '''
+SELECT 'room', m.beacon_id, m.author_id, m.created_at
+FROM public.beacon_room_message m
+WHERE m.beacon_id = ANY(ARRAY(SELECT id FROM eligible))
+  AND m.created_at >= (SELECT started FROM bounds)
+  AND $_generalMessageSql
+''';
+
+/// A reaction counts by its own time, however old its message is. The author of
+/// the message needs no visibility, but a block between them and the viewer
+/// hides the message and so the reaction.
+final _reactionsSql =
+    '''
+SELECT 'room', m.beacon_id, r.user_id, r.created_at
+FROM public.beacon_room_message_reaction r
+JOIN public.beacon_room_message m ON m.id = r.message_id
+WHERE m.beacon_id = ANY(ARRAY(SELECT id FROM eligible))
+  AND r.created_at >= (SELECT started FROM bounds)
+  AND $_generalMessageSql
+  AND NOT EXISTS (SELECT 1 FROM blocked WHERE blocked.id = m.author_id)
+''';
+
 /// The read for viewer `$1`, ids `$2` and trust context `$3`, in slots of `$4`
 /// seconds that began in the last `$5` seconds.
 ///
@@ -112,6 +145,12 @@ eligible AS MATERIALIZED (
   SELECT b.id FROM public.beacon b
   WHERE b.id = ANY(\$2::text[]) AND $fieldActivityEligibleSql
 ),
+blocked AS MATERIALIZED (
+  SELECT ub.blocked_id AS id FROM public.user_block ub
+  WHERE ub.blocker_id = \$1
+  UNION
+  SELECT ub.blocker_id FROM public.user_block ub WHERE ub.blocked_id = \$1
+),
 facts AS MATERIALIZED (
   SELECT DISTINCT access, beacon_id, person_id,
          date_bin(
@@ -125,6 +164,10 @@ UNION ALL
 $_helpOffersSql
 UNION ALL
 $_forwardsSql
+UNION ALL
+$_messagesSql
+UNION ALL
+$_reactionsSql
   ) events
 ),
 readable AS MATERIALIZED (
@@ -153,6 +196,16 @@ full_chain AS MATERIALIZED (
   FROM full_chain_asked a JOIN public.beacon b ON b.id = a.beacon_id
   WHERE $viewerSeesFullChainSql
 ),
+room_asked AS MATERIALIZED (
+  SELECT DISTINCT f.beacon_id
+  FROM facts f JOIN readable r ON r.id = f.beacon_id
+  WHERE f.access = 'room'
+),
+in_room AS MATERIALIZED (
+  SELECT b.id AS beacon_id
+  FROM room_asked a JOIN public.beacon b ON b.id = a.beacon_id
+  WHERE $viewerCanUseRoomSql
+),
 allowed AS MATERIALIZED (
   SELECT f.person_id, f.beacon_id, f.slot
   FROM facts f JOIN readable r ON r.id = f.beacon_id
@@ -160,6 +213,7 @@ allowed AS MATERIALIZED (
     WHEN 'content' THEN true
     WHEN 'involvement' THEN f.beacon_id IN (SELECT beacon_id FROM involved)
     WHEN 'full_chain' THEN f.beacon_id IN (SELECT beacon_id FROM full_chain)
+    WHEN 'room' THEN f.beacon_id IN (SELECT beacon_id FROM in_room)
     ELSE false
   END
 ),
@@ -171,11 +225,7 @@ visible AS MATERIALIZED (
 ),
 actors AS MATERIALIZED (
   SELECT v.id FROM visible v
-  WHERE NOT EXISTS (
-    SELECT 1 FROM public.user_block ub
-    WHERE (ub.blocker_id = \$1 AND ub.blocked_id = v.id)
-       OR (ub.blocker_id = v.id AND ub.blocked_id = \$1)
-  )
+  WHERE NOT EXISTS (SELECT 1 FROM blocked WHERE blocked.id = v.id)
 )
 SELECT DISTINCT a.person_id, a.beacon_id,
        extract(epoch FROM a.slot)::bigint AS slot_seconds

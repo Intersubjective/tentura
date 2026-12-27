@@ -108,6 +108,7 @@ Future<void> main() async {
       'candidatesFor mirrors Forward screen involvement precedence',
       () async {
         await _seedVisibility(meritRank, database);
+        await _syncMeritRank(database);
         await writer.execute(
           Sql.named(r'''
 INSERT INTO public.user_block (blocker_id, blocked_id, origin_id)
@@ -215,6 +216,7 @@ ON CONFLICT (user_id, beacon_id) DO UPDATE SET status = EXCLUDED.status
         await _trustBothWays(database, _ego, _unseen);
         await _mrEdge(meritRank, _ego, _blocked, 0.9);
         await _trustBothWays(database, _ego, _blocked);
+        await _syncMeritRank(database);
         await writer.execute(
           Sql.named(r'''
 INSERT INTO public.user_block (blocker_id, blocked_id, origin_id)
@@ -357,6 +359,11 @@ Future<void> _mrEdge(
   String object,
   double weight,
 ) => meritRank.putEdge(nodeA: subject, nodeB: object, weight: weight);
+
+/// MeritRank applies `mr_put_edge` asynchronously: without this barrier the
+/// visibility read can run before the seeded edges have scores.
+Future<void> _syncMeritRank(TenturaDb db) =>
+    db.customStatement('SELECT mr_sync(5000)');
 
 Future<void> _clearMrEdge(TenturaDb db, String subject, String object) =>
     db.customStatement(

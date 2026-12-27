@@ -37,13 +37,14 @@ final class EncoderRunRepository {
   var _calls = 0;
   Future<void>? _marked;
 
-  /// Without this session the run looked dead, so its row may be gone.
+  /// Without this session the run looked dead, so its row may be gone, or be
+  /// going: only under the lock can no other server delete the restored one.
   Future<void> _resume(Connection connection) async {
+    await connection.execute('SELECT pg_advisory_lock(425, $id)');
     await connection.execute(
       'INSERT INTO public.semantic_encoder_run (id) '
       'OVERRIDING SYSTEM VALUE VALUES ($id) ON CONFLICT DO NOTHING',
     );
-    await connection.execute('SELECT pg_advisory_lock(425, $id)');
   }
 
   void loaded() => _unmark();

@@ -335,5 +335,41 @@ WHERE datname = current_database()
         ]);
       },
     );
+
+    // `isDiscoverable` is optional: leaving it out, or sending null, keeps
+    // the stored value instead of failing with a generic server error.
+    for (final (mutation, draft) in [
+      ('beaconUpdateDraft', true),
+      ('beaconUpdate', false),
+    ]) {
+      test('$mutation keeps isDiscoverable when omitted or null', () async {
+        final id = ((await create({
+          ...variables(clientOpId: '44444444-4444-4444-8444-444444444444'),
+          'draft': draft,
+          'isDiscoverable': false,
+        }))['beaconCreate'] as Map<String, dynamic>)['id'] as String;
+
+        Future<void> update(String title, String extraArgument) async {
+          await schema.parseAndExecute(
+            'mutation { $mutation(id: "$id", title: "$title", '
+            'description: "FindSupplies"$extraArgument) { id } }',
+            globalVariables: {
+              kGlobalInputQueryJwt: const JwtEntity(sub: _author),
+            },
+          );
+          final rows = await writer.execute(
+            Sql.named(
+              'SELECT title, is_discoverable FROM public.beacon '
+              'WHERE id = @id',
+            ),
+            parameters: {'id': id},
+          );
+          expect(rows.single.toList(), [title, false]);
+        }
+
+        await update('OmittedValue', '');
+        await update('ExplicitNull', ', isDiscoverable: null');
+      });
+    }
   });
 }

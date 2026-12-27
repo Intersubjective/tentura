@@ -1211,6 +1211,7 @@
     {"category": "tests", "path": "packages/client/test/features/notification/notification_offer_triggers_test.dart", "symbol": "primaryNeedSlug", "owner": "X01", "decision": "remove", "hits": 2},
     {"category": "tests", "path": "packages/client/test/features/people_tags/person_menu_quiet_forwards_wire_test.dart", "symbol": "capability", "owner": "X01", "decision": "remove", "hits": 1},
     {"category": "tests", "path": "packages/client/test/features/people_tags/person_tag_colour_reload_wire_test.dart", "symbol": "'needs'", "owner": "X01", "decision": "remove", "hits": 1},
+    {"category": "tests", "path": "packages/client/test/features/people_tags/person_menu_quiet_forwards_wire_test.dart", "symbol": "capability", "owner": "X01", "decision": "remove", "hits": 1},
     {"category": "tests", "path": "packages/client/test/features/phantoms/phantom_capability_picker_test.dart", "symbol": "PhantomCapabilityLabelsSet", "owner": "R05", "decision": "remove", "hits": 27},
     {"category": "tests", "path": "packages/client/test/features/phantoms/placeholder_request_invite_test.dart", "symbol": "'needs'", "owner": "R05", "decision": "remove", "hits": 1},
     {"category": "tests", "path": "packages/client/test/features/post_view/issue_1239_archived_post_forward_gating_test.dart", "symbol": "'needs'", "owner": "U11", "decision": "remove", "hits": 1},
