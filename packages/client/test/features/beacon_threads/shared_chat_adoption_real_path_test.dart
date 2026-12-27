@@ -263,10 +263,22 @@ void main() {
             reason:
                 'wire replies on both screens use the borderless incoming bubble',
           );
+          // The bubble lies on the chat background, also where a wide window
+          // puts the chat in a card.
+          expect(material.color, context.tt.card);
           expect(
-            material.color,
-            // On a wide window the chat itself is a card.
-            size.width > 1000 ? context.tt.bg : context.tt.card,
+            find.ancestor(
+              of: bubble,
+              matching: find.byType(TenturaChatBackground),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.ancestor(
+              of: bubble,
+              matching: find.byType(TenturaChatOnCard),
+            ),
+            size.width > 1000 ? findsOneWidget : findsNothing,
           );
           if (post) {
             final day = find.descendant(

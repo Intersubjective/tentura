@@ -172,14 +172,17 @@ void main() {
           expect(reply, findsOneWidget);
           expect(photoCollageTiles(_collage), findsNWidgets(3));
           expect(photoCollageTiles(reply), findsNWidgets(2));
-          final chatColumn = find.descendant(
-            of: find.byType(BasicChatBody),
-            matching: find.byType(TenturaChatColumn),
-          );
-          final column = tester.widget<TenturaChatColumn>(chatColumn);
-          final content = tester.getRect(find.byWidget(column.child));
           expect(Theme.of(tester.element(_root)).brightness, brightness);
           for (final collage in [_collage, reply]) {
+            // The Post and the messages each stand in a column of their own.
+            final chatColumn = find
+                .ancestor(
+                  of: collage,
+                  matching: find.byType(TenturaChatColumn),
+                )
+                .first;
+            final column = tester.widget<TenturaChatColumn>(chatColumn);
+            final content = tester.getRect(find.byWidget(column.child));
             final rect = tester.getRect(collage);
             expect(rect.left, greaterThanOrEqualTo(content.left - 1));
             expect(rect.right, lessThanOrEqualTo(content.right + 1));
