@@ -32,6 +32,17 @@ final _forFieldItem = RegExp(
   r'beacon_id\s*=\s*(b\.id|\$)|(\bb\.id|\$\{?\w+\}?(\.id)?)\s*=\s*(\w+\.)?beacon_id',
 );
 
+/// "This Post is on the viewer's map": the addressee membership and the check
+/// that the Post has not expired, close to each other in either order.
+final _postOnMap = () {
+  const addressee = r'\brole\s*=\s*(?:6\b|\\?\$\{?[\w.]*addressee)';
+  const unexpired = r'expires_at\s*>\s*now\(\)';
+  const between = r'[\s\S]{0,1500}?';
+  return RegExp(
+    '$addressee$between$unexpired|$unexpired$between$addressee',
+  );
+}();
+
 /// Every place in the server's hand-written code that spells out a rule.
 /// Migrations are frozen history, so they are left out.
 List<String> _definitions(RegExp rule, {RegExp? about}) => [
@@ -75,6 +86,35 @@ void main() {
       expect(
         _definitions(_activeMute, about: _forFieldItem),
         hasLength(1),
+        reason: 'the rule must exist, and be written once',
+      );
+    },
+  );
+
+  test(
+    'the Field snapshot takes the Post membership, expiry and pin rule from its only copy',
+    () {
+      const reader =
+          'lib/data/repository/constellation_field_snapshot_reader.dart';
+      final source = File(reader).readAsStringSync();
+      expect(
+        RegExp(r'\brole\s*=\s*6\b').hasMatch(source),
+        isFalse,
+        reason: 'the snapshot must use the shared membership rule',
+      );
+      expect(
+        RegExp(r'expires_at\s*>\s*now\(\)').hasMatch(source),
+        isFalse,
+        reason: 'the snapshot must use the shared expiry rule',
+      );
+      expect(
+        'beacon_pinned'.allMatches(source).length,
+        lessThanOrEqualTo(1),
+        reason: 'only the isPinned column may still look up a pin here',
+      );
+      expect(
+        _definitions(_postOnMap),
+        [isNot(reader)],
         reason: 'the rule must exist, and be written once',
       );
     },
