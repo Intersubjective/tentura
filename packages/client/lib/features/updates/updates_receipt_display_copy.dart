@@ -357,6 +357,9 @@ String _fallbackTitle(
   'trust_received_changed_down' ||
   'trust_received_changed_neutral' =>
     l10n.updatesFallbackTitleTrustReceivedChanged,
+  'feedback_prompt' => l10n.feedbackGive,
+  'statement_review_requested' => l10n.updatesFallbackTitleStatementReview,
+  'statement_response' => l10n.updatesFallbackTitleStatementResponse,
   _ => l10n.updatesFallbackTitleGeneric,
 };
 
@@ -397,6 +400,9 @@ String _fallbackBody(
   'trust_received_changed_down' ||
   'trust_received_changed_neutral' =>
     l10n.updatesFallbackBodyTrustReceivedChanged,
+  'feedback_prompt' => l10n.updatesFallbackBodyFeedbackPrompt,
+  'statement_review_requested' => l10n.updatesFallbackBodyStatementReview,
+  'statement_response' => l10n.updatesFallbackBodyStatementResponse,
   _ => l10n.updatesFallbackBodyGeneric,
 };
 
@@ -835,6 +841,12 @@ String _requestStaleBody(String presentationPayloadJson, L10n l10n) {
   };
 }
 
+const _typeWordedNoticeKeys = {
+  'feedback_prompt',
+  'statement_review_requested',
+  'statement_response',
+};
+
 /// Maps server title/body + payload into a non-duplicating two-line row.
 UpdatesFeedRowCopy resolveUpdatesFeedRowCopy({
   required String title,
@@ -852,6 +864,14 @@ UpdatesFeedRowCopy resolveUpdatesFeedRowCopy({
   String? postAuthorName,
   String? partnerName,
 }) {
+  // These notices name nobody and no Request, and the server stores them with
+  // fixed English text: both lines come from the type.
+  if (_typeWordedNoticeKeys.contains(presentationKey)) {
+    return UpdatesFeedRowCopy(
+      headline: _fallbackTitle(presentationKey, l10n),
+      body: _fallbackBody(presentationKey, l10n),
+    );
+  }
   if (presentationKey == 'request_forward_lapsed') {
     final name =
         _nonBlank(actorName) ??
