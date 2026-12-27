@@ -117,7 +117,8 @@ class TenturaFilterPane<T extends Object> extends StatelessWidget {
 
   final String title;
 
-  /// The same one for every filter, so that choosing one moves no row.
+  /// What the chosen filter shows. When it differs from filter to filter,
+  /// [otherSubtitles] keeps the rows under it in place.
   final String? subtitle;
 
   /// Keeps the place of [subtitle] until it is known.
@@ -125,6 +126,7 @@ class TenturaFilterPane<T extends Object> extends StatelessWidget {
   final Widget? subtitleTrailing;
   final FocusNode? titleFocusNode;
 
+    this.otherSubtitles = const [],
   /// Between the title and the filters, e.g. a search field.
   final Widget? header;
 
@@ -138,6 +140,9 @@ class TenturaFilterPane<T extends Object> extends StatelessWidget {
   final T? selected;
   final ValueChanged<T> onSelected;
   final Key Function(T value)? itemKey;
+  /// The texts [subtitle] may change to.
+  final List<String> otherSubtitles;
+
 
   @override
   Widget build(BuildContext context) {
@@ -173,6 +178,7 @@ class TenturaFilterPane<T extends Object> extends StatelessWidget {
             ),
           if (footer case final footer?) ...[
             SizedBox(height: tt.sectionGap),
+              otherSubtitles: otherSubtitles,
             footer,
           ],
           SizedBox(height: tt.rowGap),

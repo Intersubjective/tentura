@@ -44,9 +44,12 @@ class PostsFilterPane extends StatelessWidget {
         key: paneKey,
         title: l10n.activityTabConversations,
         subtitle: state.loaded
-            ? l10n.postsSummaryActive(state.pinned.length + state.active.length)
+            ? _postsSummary(l10n, state.filter, state.visiblePosts.length)
             : null,
-        reservedSubtitle: l10n.postsSummaryActive(0),
+        otherSubtitles: [
+          for (final filter in PostsFilter.values)
+            _postsSummary(l10n, filter, 99),
+        ],
         groups: [(label: null, items: _postsFilterItems(l10n, state))],
         selected: state.filter,
         onSelected: context.read<PostsCubit>().setFilter,
@@ -61,6 +64,14 @@ String postsFilterLabel(L10n l10n, PostsFilter filter) => switch (filter) {
   PostsFilter.drafts => l10n.postsFilterDrafts,
   PostsFilter.archived => l10n.postsTabArchive,
 };
+
+String _postsSummary(L10n l10n, PostsFilter filter, int count) =>
+    switch (filter) {
+      PostsFilter.active => l10n.postsSummaryActive(count),
+      PostsFilter.authored => l10n.postsSummaryMine(count),
+      PostsFilter.drafts => l10n.postsSummaryDrafts(count),
+      PostsFilter.archived => l10n.postsSummaryArchived,
+    };
 
 /// The scrollable Posts heading, filters, and feed.
 class PostsTabView extends StatefulWidget {
@@ -169,12 +180,6 @@ class _PostsTabViewState extends State<PostsTabView> {
           return const Center(child: TenturaCircularProgress());
         }
         final posts = state.visiblePosts;
-        final summary = switch (state.filter) {
-          PostsFilter.active => l10n.postsSummaryActive(posts.length),
-          PostsFilter.authored => l10n.postsSummaryMine(posts.length),
-          PostsFilter.drafts => l10n.postsSummaryDrafts(posts.length),
-          PostsFilter.archived => l10n.postsSummaryArchived,
-        };
         final cubit = context.read<PostsCubit>();
         final now = state.now ?? DateTime.now();
         final onOpenPost = widget.onOpenPost;
@@ -201,7 +206,7 @@ class _PostsTabViewState extends State<PostsTabView> {
             if (widget.showHeader) ...[
               TenturaPageTitle.sliver(
                 title: l10n.activityTabConversations,
-                subtitle: summary,
+                subtitle: _postsSummary(l10n, state.filter, posts.length),
               ),
               SliverPadding(
                 padding: EdgeInsetsDirectional.only(

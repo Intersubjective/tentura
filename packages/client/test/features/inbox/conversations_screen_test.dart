@@ -698,6 +698,38 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    for (final size in [wide, const Size(1024, 768)]) {
+      testWidgets('each filter has its own summary at ${size.width}', (
+        tester,
+      ) async {
+        await _pumpInbox(
+          tester,
+          posts: [_unreadPost('Pa'), _unreadPost('Pb')],
+          logicalSize: size,
+        );
+        final pane = find.byKey(PostsFilterPane.paneKey);
+        Finder row(String label) =>
+            find.descendant(of: pane, matching: find.text(label));
+        final l10n = lookupL10n(const Locale('ru'));
+        final filters = [
+          (l10n.postsFilterActive, l10n.postsSummaryActive(2)),
+          (l10n.postsFilterAuthored, l10n.postsSummaryMine(0)),
+          (l10n.postsFilterDrafts, l10n.postsSummaryDrafts(0)),
+          (l10n.postsTabArchive, l10n.postsSummaryArchived),
+        ];
+        List<Rect> rows() => [
+          for (final (label, _) in filters) tester.getRect(row(label)),
+        ];
+        final before = rows();
+        for (final (label, summary) in filters) {
+          await tester.tap(row(label));
+          await _settle(tester);
+          expect(row(summary), findsOneWidget, reason: label);
+          expect(rows(), before, reason: label);
+        }
+      });
+    }
+
     testWidgets('Activity lists its archives as filters, with no menu', (
       tester,
     ) async {
