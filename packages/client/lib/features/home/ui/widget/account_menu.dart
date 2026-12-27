@@ -66,7 +66,7 @@ List<Widget> buildAccountMenuChildren(BuildContext context) {
               children: [
                 Text(
                   profile.shownNameOr(l10n.profile),
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.titleSmall,
                 ),

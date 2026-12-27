@@ -191,8 +191,9 @@ void main() {
         final below = panel.bottom - texts.last.bottom;
         expect(above, greaterThanOrEqualTo(16));
         expect(below, greaterThanOrEqualTo(16));
-        // As wide as the rail it opens over, long names are cut.
+        // Never wider than an M3 menu; a long name takes a second line.
         expect(panel.width, inInclusiveRange(200, 280));
+        expect(texts.first.height, name.length > 30 ? 44 : 22);
         expect(tester.takeException(), isNull);
       },
     );
