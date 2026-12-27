@@ -41,12 +41,7 @@ Future<void> main() async {
   final target = CrashRecoveryFixture.newTarget('crash_recovery');
   final skipReason = await pgSkipReason(target);
 
-  // tentura-pyi22: on CI the server's clean shutdown races and the shard never exits.
-  final quarantine = Platform.environment['CI'] == 'true'
-      ? 'quarantined on CI: tentura-pyi22'
-      : null;
-
-  group('Server with a crashing encoder', skip: skipReason ?? quarantine, () {
+  group('Server with a crashing encoder', skip: skipReason, () {
     late CrashRecoveryFixture f;
 
     setUpAll(() async {

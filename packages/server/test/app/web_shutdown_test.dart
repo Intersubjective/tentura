@@ -155,6 +155,124 @@ void main() {
         ? false
         : 'Requires Linux signal masks and ECONNREFUSED.',
   );
+
+  group(
+    'A stopping server worker',
+    () {
+      late String childKernel;
+      setUpAll(() async {
+        final directory = await Directory.systemTemp.createTemp(
+          'tentura_stop_order_',
+        );
+        addTearDown(() => directory.delete(recursive: true));
+        childKernel = '${directory.path}/stop_order.dill';
+        final compilation = await Process.run(Platform.resolvedExecutable, [
+          'compile',
+          'kernel',
+          'test/support/stop_order_child.dart',
+          '-o',
+          childKernel,
+        ]);
+        expect(
+          compilation.exitCode,
+          0,
+          reason: '${compilation.stdout}\n${compilation.stderr}',
+        );
+      });
+
+      for (final (worker, name) in [
+        ('web', 'Worker #0'),
+        ('task', 'Task worker'),
+      ]) {
+        final stopLine = matches('^$name stoped at \\d{4}-\\d{2}-\\d{2}[ T]');
+
+        test(
+          'writes the stop line of the $worker worker before it acknowledges, '
+          'so an owner that then exits cannot lose it',
+          () async {
+            final child = await _startStopOrderChild(
+              childKernel,
+              worker,
+              'slow-log',
+            );
+            final code = await child.process.exitCode.timeout(_shutdownBudget);
+            await child.drained.timeout(_shutdownBudget);
+            expect(code, 0, reason: child.output);
+            expect(child.lines, contains(stopLine), reason: child.output);
+          },
+        );
+
+        test(
+          'neither reports nor acknowledges the stop of the $worker worker '
+          'before its cleanup has finished',
+          () async {
+            final child = await _startStopOrderChild(
+              childKernel,
+              worker,
+              'hold-disposal',
+            );
+            await Future.any([
+              child.disposing.future,
+              child.process.exitCode,
+            ]).timeout(_shutdownBudget);
+            expect(child.disposing.isCompleted, isTrue, reason: child.output);
+            child.process.stdin.writeln('release');
+            final code = await child.process.exitCode.timeout(_shutdownBudget);
+            await child.drained.timeout(_shutdownBudget);
+            expect(code, 0, reason: child.output);
+
+            final finished = child.lines.indexOf('DISPOSAL_FINISHED');
+            expect(finished, isNonNegative, reason: child.output);
+            final before = child.lines.sublist(0, finished);
+            final after = child.lines.sublist(finished + 1);
+            expect(before, isNot(contains(stopLine)), reason: child.output);
+            expect(
+              before,
+              isNot(contains('STOP_ACKNOWLEDGED')),
+              reason: child.output,
+            );
+            expect(after, contains(stopLine), reason: child.output);
+            expect(
+              after,
+              contains('STOP_ACKNOWLEDGED'),
+              reason: child.output,
+            );
+            if (worker == 'web') {
+              expect(after, contains('PORT_CLOSED'), reason: child.output);
+            }
+          },
+        );
+      }
+    },
+    skip: Platform.isLinux ? false : 'Requires ECONNREFUSED.',
+  );
+}
+
+Future<_Child> _startStopOrderChild(
+  String kernel,
+  String worker,
+  String mode,
+) async {
+  final process = await Process.start(
+    Platform.resolvedExecutable,
+    [kernel, worker, mode],
+    includeParentEnvironment: false,
+    environment: {
+      'PATH': Platform.environment['PATH']!,
+      'HOME': Platform.environment['HOME']!,
+      'HOST': '127.0.0.1',
+      'PORT': '0',
+      'SERVER_NAME': 'http://127.0.0.1',
+      'IMAGE_SERVER': 'http://127.0.0.1',
+    },
+  );
+  final child = _Child(process);
+  addTearDown(() async {
+    process.kill(ProcessSignal.sigkill);
+    await process.exitCode.timeout(_shutdownBudget);
+    await child.drained.timeout(_shutdownBudget);
+  });
+  return child;
 }
 
 Future<void> _expectClosed(String address, int port) async {
