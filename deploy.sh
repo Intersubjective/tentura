@@ -13,6 +13,11 @@
 #                     picking a stale /tmp/landing-*.tar.gz from manual uploads)
 #   STORAGE_CUTOVER_BUCKET_URL, STORAGE_CUTOVER_CDN_URL
 #                   - unsigned URLs for the same private object (env or .env)
+#   ENCODER_MANIFEST - manifest of the search model (env or .env; default:
+#                      $DEPLOY_DIR/encoder-manifest.json)
+#   ENCODER_SOURCE_URL - base URL of the files it lists (env or .env)
+#                      Both are used only if Compose resolves
+#                      SEMANTIC_SEARCH_ENABLED=true for the tentura service.
 #   HASURA_APPLY_IMAGE - image with bash+curl+jq for metadata apply
 #                        (default: badouralix/curl-jq:ubuntu)
 #
@@ -77,18 +82,25 @@ read_hasura_admin_secret() {
   HASURA_GRAPHQL_ADMIN_SECRET="${HASURA_GRAPHQL_ADMIN_SECRET%\'}"
 }
 
-probe_storage_cutover() {
-  local endpoint="$1" setting="STORAGE_CUTOVER_${1^^}_URL" url code expected='403'
+# A setting of this script, from the environment or else from .env.
+read_setting() {
+  local setting="$1" value
   if [[ -v "$setting" ]]; then
-    url="${!setting}"
+    value="${!setting}"
   else
     # Read just this setting; do not execute the host's Compose .env file.
-    url="$(grep -m1 "^$setting=" .env 2>/dev/null || true)"
-    url="${url#*=}"
-    case "$url" in
-      \"*\"|\'*\') url="${url:1:-1}" ;;
+    value="$(grep -m1 "^$setting=" .env 2>/dev/null || true)"
+    value="${value#*=}"
+    case "$value" in
+      \"*\"|\'*\') value="${value:1:-1}" ;;
     esac
   fi
+  printf '%s\n' "$value"
+}
+
+probe_storage_cutover() {
+  local endpoint="$1" setting="STORAGE_CUTOVER_${1^^}_URL" url code expected='403'
+  url="$(read_setting "$setting")"
   local warning="Warning: withholding privacy.html: storage cutover not verified ($endpoint check)"
   if [[ -z "$url" ]]; then
     echo "$warning: $setting is unset" >&2
@@ -378,6 +390,7 @@ if [[ -n "$LANDING_ARCHIVE" && -f "$LANDING_ARCHIVE" ]]; then
 fi
 
 FRONTEND_NETWORK="${CANDIDATE}_frontend"
+MODEL_DIGEST=
 
 # The final overlay wins over local tags and container names. The database
 # network adds only DB access; the app uses slot-specific names for its peers.
@@ -385,6 +398,18 @@ write_slot() {
   local api_environment=
   if [[ -n "${2:-}" ]]; then
     api_environment=$'    environment:\n'"      TRUSTED_PROXY_CIDRS: $2"
+    if [[ -n "$MODEL_DIGEST" ]]; then
+      api_environment+="
+      SEMANTIC_SEARCH_ENABLED: 'true'
+      TENTURA_ENCODER_DIR: /models/encoder
+    volumes:
+      - type: bind
+        source: $DEPLOY_DIR/models/$MODEL_DIGEST
+        target: /models/encoder
+        read_only: true
+        bind:
+          create_host_path: false"
+    fi
   fi
   cat > "$SLOTS/$CANDIDATE.yaml.tmp" <<EOF
 services:
@@ -436,7 +461,115 @@ EOF
   mv -f "$SLOTS/$CANDIDATE.yaml.tmp" "$SLOTS/$CANDIDATE.yaml"
 }
 
+# A variable of the API as Compose sees it, with .env and any overrides.
+api_variable() {
+  compose_project "$CANDIDATE" config --format json | python3 -c '
+import json, sys
+api = json.load(sys.stdin)["services"]["tentura"]
+print((api.get("environment", {}).get(sys.argv[1]) or "").strip())
+' "$1"
+}
+
+# read_model <manifest>: print "<size> <path>" of every file it lists.
+# read_model <manifest> <directory>: check the files in the directory instead.
+read_model() {
+  python3 - "$@" <<'PY'
+import hashlib, json, os, re, sys
+
+def fail(message):
+    sys.exit(f'Error: search model: {message}')
+
+try:
+    with open(sys.argv[1], 'rb') as file:
+        files = [(entry['path'], entry['size'], entry['sha256']) for entry in json.load(file)['files']]
+    valid = files and len({path for path, _, _ in files}) == len(files) and all(
+        # Relative, without . or .. segments, and usable in a URL as it is.
+        re.fullmatch(r'(?!\.)[\w.-]+(/(?!\.)[\w.-]+)*', path, re.ASCII)
+        and type(size) is int and size > 0 and re.fullmatch('[0-9a-f]{64}', digest)
+        for path, size, digest in files)
+except (ValueError, KeyError, TypeError):
+    valid = False
+if not valid:
+    fail('ENCODER_MANIFEST is not a valid manifest')
+for path, size, digest in files:
+    if len(sys.argv) == 2:
+        print(size, path)
+        continue
+    try:
+        with open(os.path.join(sys.argv[2], path), 'rb') as file:
+            actual_size = os.fstat(file.fileno()).st_size
+            if actual_size != size:
+                fail(f'{path} has {actual_size} bytes instead of {size}')
+            actual = hashlib.sha256()
+            while chunk := file.read(1 << 20):
+                actual.update(chunk)
+    except OSError as error:
+        fail(f'cannot read {path}: {error.strerror}')
+    if actual.hexdigest() != digest:
+        fail(f'{path} has another SHA-256 than the manifest')
+PY
+}
+
+# Put the bundle of the pinned manifest in models/<manifest digest>, unless an
+# intact copy is there, and set MODEL_DIGEST. The files are fetched and checked
+# below $TX, which recovery removes, and published by a rename.
+stage_model() {
+  local manifest source_url files digest size path stage="$TX/model"
+  manifest="$(read_setting ENCODER_MANIFEST)"
+  manifest="${manifest:-$DEPLOY_DIR/encoder-manifest.json}"
+  # Work on a copy: CI may replace the manifest during a deploy.
+  if ! cp -- "$manifest" "$TX/encoder-manifest.json"; then
+    echo "Error: search model: cannot read the manifest $manifest (ENCODER_MANIFEST)" >&2
+    return 1
+  fi
+  manifest="$TX/encoder-manifest.json"
+  files="$(read_model "$manifest")" || return
+  digest="$(sha256sum < "$manifest")"
+  digest="${digest%% *}"
+  if [[ ! -d "models/$digest" ]] || ! read_model "$manifest" "models/$digest"; then
+    source_url="$(read_setting ENCODER_SOURCE_URL)"
+    if [[ -z "$source_url" ]]; then
+      echo 'Error: search model: ENCODER_SOURCE_URL is unset and there is no intact copy' >&2
+      return 1
+    fi
+    echo "Fetching search model $digest..."
+    while read -r size path; do
+      mkdir -p "$(dirname "$stage/$path")" || return
+      if ! curl --disable --globoff --proto '=http,https' --location --fail --silent --show-error \
+        --connect-timeout 10 --speed-limit 1024 --speed-time 60 --retry 3 \
+        --max-filesize "$size" --output "$stage/$path" "${source_url%/}/$path"; then
+        echo "Error: search model: could not fetch $path from ENCODER_SOURCE_URL" >&2
+        return 1
+      fi
+    done <<< "$files"
+    read_model "$manifest" "$stage" || return
+    # The server reads the bundle as UID 33, whatever the umask here.
+    chmod -R u=rwX,go=rX "$stage" && mkdir -p models || return
+    if [[ -d "models/$digest" ]]; then
+      mv -T "models/$digest" "$TX/damaged-model" || return
+    fi
+    mv -T "$stage" "models/$digest" || return
+  fi
+  MODEL_DIGEST="$digest"
+}
+
+# Keep the bundles of the new release and of the one it replaced, which is the
+# one to roll back to. Their slot overlays name them.
+prune_models() {
+  local directory
+  for directory in models/*/; do
+    directory="${directory%/}"
+    grep -Fqs "$DEPLOY_DIR/$directory" "$SLOTS/$CANDIDATE.yaml" "$SLOTS/$PREVIOUS.yaml" ||
+      rm -rf -- "$directory" ||
+      echo "Warning: could not remove the unused search model $directory (non-fatal)" >&2
+  done
+}
+
 write_slot "$SERVER_IMAGE"
+semantic_search="$(api_variable SEMANTIC_SEARCH_ENABLED)"
+if [[ "$semantic_search" == true ]]; then
+  stage_model
+fi
 compose_project "$CANDIDATE" pull proxy hasura tentura
 docker pull "$CHECK_IMAGE"
 REPO_DIGEST="$(docker image inspect --format '{{index .RepoDigests 0}}' "$SERVER_IMAGE")"
@@ -498,13 +631,11 @@ else:
   exit 1
 fi
 
-# Resolve .env and any overrides as Compose sees them, then save the computed
-# value in the slot overlay so restarts use the same trust configuration.
-proxy_cidrs="$(compose_project "$CANDIDATE" config --format json | python3 -c '
+# Save the computed value in the slot overlay so restarts use the same trust
+# configuration.
+proxy_cidrs="$(api_variable TRUSTED_PROXY_CIDRS | python3 -c '
 import json, sys
-api = json.load(sys.stdin)["services"]["tentura"]
-configured = (api.get("environment", {}).get("TRUSTED_PROXY_CIDRS") or "").strip()
-print(json.dumps(",".join(filter(None, (sys.argv[1], configured)))))
+print(json.dumps(",".join(filter(None, (sys.argv[1], sys.stdin.read().strip())))))
 ' "$frontend_cidr")"
 write_slot "$REPO_DIGEST" "$proxy_cidrs"
 if ! compose_project "$CANDIDATE" up -d --wait --wait-timeout 300 --no-deps tentura hasura; then
@@ -596,7 +727,8 @@ mkdir -p "$WEB_DIR" "$LANDING_DIR" "$TX/web-before" "$TX/landing-before"
 cp -al "$WEB_DIR/." "$TX/web-before/"
 cp -al "$LANDING_DIR/." "$TX/landing-before/"
 if [[ -f deploy.log ]]; then cp deploy.log "$TX/deploy.log"; fi
-printf 'commit=%s image=%s web_sha256=%s\n' "$DEPLOY_SHA" "$SERVER_DIGEST" "$ARCHIVE_HASH" >> "$TX/deploy.log"
+printf 'commit=%s image=%s web_sha256=%s%s\n' "$DEPLOY_SHA" "$SERVER_DIGEST" "$ARCHIVE_HASH" \
+  "${MODEL_DIGEST:+ model_sha256=$MODEL_DIGEST}" >> "$TX/deploy.log"
 touch "$TX/switch"
 if [[ -n "$(compose_project "$PREVIOUS" ps -a -q proxy)" ]]; then
   compose_project "$PREVIOUS" stop proxy
@@ -618,6 +750,7 @@ printf '%s\n' "$CANDIDATE" > "$TX/active"
 mv -f "$TX/active" "$ACTIVE_FILE"
 recover_deploy
 prune_app_assets
+if [[ -n "$MODEL_DIGEST" ]]; then prune_models; fi
 cleanup_tmp_archive "$ARCHIVE_PATH"
 if [[ -n "$LANDING_ARCHIVE" && -f "$LANDING_ARCHIVE" ]]; then
   cleanup_tmp_archive "$LANDING_ARCHIVE"

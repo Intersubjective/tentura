@@ -421,8 +421,11 @@ jobs:
             bash scripts/test_resolve_deploy_web_config.sh
           fi
           pg_args=()
-          # The server tests run the landing page's node tests.
+          # The server tests run the landing page's node tests, and read
+          # Compose files with the Docker CLI (no daemon: no socket).
           if [ "$target" = "server" ]; then
+            pg_args+=(-v "$(command -v docker):/usr/local/bin/docker:ro")
+            pg_args+=(-v /usr/libexec/docker/cli-plugins:/usr/libexec/docker/cli-plugins:ro)
             node_root=$(dirname "$(dirname "$(command -v node)")")
             pg_args+=(-v "$node_root:/opt/consent-node:ro")
           fi
