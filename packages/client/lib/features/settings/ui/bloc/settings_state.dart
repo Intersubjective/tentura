@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/ui/bloc/state_base.dart';
 
 export 'package:tentura/ui/bloc/state_base.dart';
@@ -24,6 +25,8 @@ abstract class SettingsState extends StateBase with _$SettingsState {
     @Default(true) bool introEnabled,
     @Default(false) bool assistantConnectionHintDismissed,
     @Default(ThemeMode.system) ThemeMode themeMode,
+    @Default(kTenturaChatBackgroundDefault)
+    TenturaChatBackgroundStyle chatBackground,
     @Default(StateIsSuccess()) StateStatus status,
   }) = _SettingsState;
 

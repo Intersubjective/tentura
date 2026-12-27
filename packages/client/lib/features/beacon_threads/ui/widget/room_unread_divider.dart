@@ -18,6 +18,7 @@ class RoomUnreadDivider extends StatelessWidget {
 
     final chip = DecoratedBox(
       decoration: BoxDecoration(
+        color: context.tt.card,
         borderRadius: BorderRadius.circular(TenturaRadii.avatar),
         border: Border.all(
           color: scheme.primary.withValues(alpha: 0.45),

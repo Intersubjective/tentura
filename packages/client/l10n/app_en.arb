@@ -2563,6 +2563,66 @@
   "@labelTheme": {
     "context": "ThemeSwitchButton"
   },
+  "chatBackgroundTitle": "Chat background",
+  "@chatBackgroundTitle": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundTintHeading": "Colour",
+  "@chatBackgroundTintHeading": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundPatternHeading": "Pattern",
+  "@chatBackgroundPatternHeading": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundTintNeutral": "Grey",
+  "@chatBackgroundTintNeutral": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundTintSand": "Sand",
+  "@chatBackgroundTintSand": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundTintSage": "Green",
+  "@chatBackgroundTintSage": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundTintRose": "Pink",
+  "@chatBackgroundTintRose": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundTintLilac": "Lilac",
+  "@chatBackgroundTintLilac": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundPatternNone": "No pattern",
+  "@chatBackgroundPatternNone": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundPatternDoodles": "Drawings",
+  "@chatBackgroundPatternDoodles": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundPatternDots": "Dots",
+  "@chatBackgroundPatternDots": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundPatternWaves": "Waves",
+  "@chatBackgroundPatternWaves": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundPreviewName": "Neighbour",
+  "@chatBackgroundPreviewName": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundPreviewIncoming": "Hi! When can I pick up the keys?",
+  "@chatBackgroundPreviewIncoming": {
+    "context": "ChatBackgroundScreen"
+  },
+  "chatBackgroundPreviewOutgoing": "Any time after six.",
+  "@chatBackgroundPreviewOutgoing": {
+    "context": "ChatBackgroundScreen"
+  },
   "labelLanguage": "Language",
   "@labelLanguage": {
     "context": "LanguageSwitchButton"

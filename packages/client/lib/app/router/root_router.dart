@@ -482,6 +482,16 @@ class RootRouter extends RootStackRouter implements AppNavigator {
       ],
     ),
 
+    AutoRoute(
+      keepHistory: false,
+      maintainState: false,
+      page: ChatBackgroundRoute.page,
+      path: kPathChatBackground,
+      guards: [
+        AutoRouteGuard.redirect((_) => _redirectIfUnauthenticated()),
+      ],
+    ),
+
     // Settings > Sign-in methods (list / remove account credentials)
     AutoRoute(
       keepHistory: false,

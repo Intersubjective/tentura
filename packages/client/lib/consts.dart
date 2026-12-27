@@ -61,6 +61,7 @@ const kPathUpdates = '/home/updates';
 const kPathNotifications = '/notifications';
 const kPathNotificationSettings = '/settings/notifications';
 const kPathStatements = '/settings/statements';
+const kPathChatBackground = '/settings/chat-background';
 
 /// Retired; leads to [kPathStatements].
 const kPathRoutingMute = '/settings/routing-mute';

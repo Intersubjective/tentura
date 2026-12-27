@@ -12,6 +12,7 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
 import 'package:tentura/features/credentials/ui/screen/credentials_screen.dart';
 import 'package:tentura/features/notification_settings/ui/screen/notification_settings_screen.dart';
+import 'package:tentura/features/settings/ui/screen/chat_background_screen.dart';
 import 'package:tentura/features/settings/ui/screen/settings_screen.dart';
 import 'package:tentura/features/statement/ui/screen/statements_screen.dart';
 import 'package:tentura/ui/dialog/show_seed_dialog.dart';
@@ -92,6 +93,7 @@ void main() {
 
     for (final (title, screen) in [
       (l10n.signInsAndAccess, CredentialsScreen),
+      (l10n.chatBackgroundTitle, ChatBackgroundScreen),
       (l10n.notificationSettings, NotificationSettingsScreen),
       (l10n.statementsManage, StatementsScreen),
     ]) {

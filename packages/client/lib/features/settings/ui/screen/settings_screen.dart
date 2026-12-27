@@ -18,6 +18,7 @@ import 'package:tentura/ui/bloc/screen_cubit.dart';
 
 import '../bloc/settings_cubit.dart';
 import '../sheet/assistant_onboarding.dart';
+import '../widget/chat_background_tile.dart';
 import '../widget/email_discoverability_control.dart';
 import '../widget/language_switch_button.dart';
 import '../widget/noisy_wall_tile.dart';
@@ -134,6 +135,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       children: [
         const LanguageSwitchButton(),
         const ThemeSwitchButton(),
+        ChatBackgroundTile(onTap: () => _open(const ChatBackgroundRoute())),
         if (geo != null)
           FutureBuilder<bool>(
             future: _mapsChoice ??= geo.mapsAndLocationEnabled(),
