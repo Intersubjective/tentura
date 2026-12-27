@@ -371,12 +371,13 @@ class _StepBody extends StatelessWidget {
               text: state.title,
               style: TenturaText.hudBodySmall(color),
             ),
-            TextSpan(
-              text: '  $time',
-              style: TenturaText.withTabular(
-                TenturaText.bodySmall(muted ? tt.textMuted : tt.text),
+            if (time != null)
+              TextSpan(
+                text: '  $time',
+                style: TenturaText.withTabular(
+                  TenturaText.bodySmall(muted ? tt.textMuted : tt.text),
+                ),
               ),
-            ),
             if (overdue && !muted)
               TextSpan(
                 text:

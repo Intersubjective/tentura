@@ -253,7 +253,7 @@ class _RevisionPreview extends StatelessWidget {
                           title: Text(s.title),
                           subtitle: Text(
                             [
-                              planStepTimeLabel(
+                              ?planStepTimeLabel(
                                 startAt: s.startAt,
                                 endAt: s.endAt,
                                 l10n: l10n,

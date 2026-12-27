@@ -56,8 +56,9 @@ String planDayLabel(DateTime t, String localeName) =>
 String planDayTime(DateTime t, String localeName) =>
     '${planDayLabel(t, localeName)} ${planTime(t, localeName)}';
 
-/// The time slot of a step row: `10:00`, `10:00–11:30`, `до 11:30` or `—`.
-String planStepTimeLabel({
+/// The time of a step: `10:00`, `10:00–11:30` or `до 11:30`. Null for a step
+/// without a time: its row shows nothing there, not a dash.
+String? planStepTimeLabel({
   required DateTime? startAt,
   required DateTime? endAt,
   required L10n l10n,
@@ -68,7 +69,7 @@ String planStepTimeLabel({
   }
   if (startAt != null) return planTime(startAt, loc);
   if (endAt != null) return l10n.planEndOnly(planTime(endAt, loc));
-  return l10n.planUntimed;
+  return null;
 }
 
 /// Full time of a step for the sheet and history: «сб, 12 окт. 10:00 – 10:30».
