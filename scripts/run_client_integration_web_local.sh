@@ -428,6 +428,9 @@ for target in "${TARGETS[@]}"; do
       integration_test/constellation_person_panel_shared_work_web_test.dart | \
       integration_test/post_chat_message_link_test.dart)
         browser_dimension="375x667@1" ;;
+      # The short Requests journey also asserts the exact content viewport.
+      integration_test/requests_short_viewport_web_test.dart)
+        browser_dimension="667x375@1" ;;
       # These journeys need a 375x667 app viewport. Local headless Chrome
       # uses 143 px of the outer window for browser chrome.
       integration_test/constellation_add_person_gestures_test.dart | \
