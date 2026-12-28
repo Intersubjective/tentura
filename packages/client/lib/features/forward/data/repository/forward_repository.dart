@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert' show jsonEncode;
 
-import 'package:built_collection/built_collection.dart';
 import 'package:injectable/injectable.dart';
 import 'package:meta/meta.dart';
 
@@ -76,7 +75,6 @@ typedef BeaconInvolvementData = ({
 });
 
 typedef ForwardTrailDetails = ({
-  Map<String, List<String>> reasonsByEdge,
   List<PlaceholderForward> placeholders,
 });
 
@@ -459,7 +457,7 @@ class ForwardRepository {
     beaconId: beaconId,
   ).then((edges) => edges.where((e) => e.sender.id == myUserId).toList());
 
-  /// Reads edge reason tags and the placeholder rows visible on the Request.
+  /// Reads the placeholder rows visible on the Request.
   Future<ForwardTrailDetails> fetchTrailDetails({
     required String beaconId,
     required bool includePlaceholders,
@@ -475,11 +473,6 @@ class ForwardRepository {
         .firstLinkResponse(label: _label);
     final data = response.dataOrThrow(label: _label);
     return (
-      reasonsByEdge: {
-        for (final row in [...?data.forwardReasonsByBeacon])
-          '${row.senderId}__${row.recipientId}':
-              row.slugs?.toList() ?? const [],
-      },
       placeholders: [
         for (final row in [...?data.beaconPendingForwards])
           ?switch ((row.state, row.mergeId)) {
@@ -620,7 +613,6 @@ class ForwardRepository {
       ({
         Profile user,
         String message,
-        String? helpType,
         String? withdrawReason,
         DateTime createdAt,
         DateTime updatedAt,
@@ -641,7 +633,6 @@ class ForwardRepository {
               (e) => (
                 user: (e.user as UserModel).toEntity(),
                 message: e.message,
-                helpType: e.help_type,
                 withdrawReason: e.withdraw_reason,
                 createdAt: e.created_at,
                 updatedAt: e.updated_at,
@@ -686,7 +677,6 @@ class ForwardRepository {
   Future<bool> offerHelp({
     required String beaconId,
     String? message,
-    List<String>? helpTypes,
     int? expectedOfferKind,
     bool notifyHelpOfferListeners = true,
   }) async {
@@ -696,9 +686,6 @@ class ForwardRepository {
             (r) => r
               ..vars.beaconId = beaconId
               ..vars.message = message
-              ..vars.helpTypes = helpTypes != null
-                  ? BuiltList<String>(helpTypes).toBuilder()
-                  : null
               ..vars.expectedOfferKind = expectedOfferKind,
           ),
         )

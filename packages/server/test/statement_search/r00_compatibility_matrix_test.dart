@@ -114,8 +114,8 @@ Map<String, bool> _graphqlFlags() {
   return flags;
 }
 
-Future<void> _validateDocuments() async {
-  final docs = ClientDocuments.read(Directory('../client/lib'));
+Future<Set<String>> _validateDocuments(String path) async {
+  final docs = ClientDocuments.read(Directory(path));
   final received = <String>[];
   final schema = TenturaGraphQL(
     GraphQLSchema(
@@ -161,10 +161,7 @@ Future<void> _validateDocuments() async {
     expect(received, roots, reason: entry.key);
     seen.addAll(received);
   }
-  expect(
-    seen,
-    containsAll(_producer.keys.where((op) => !op.startsWith('tentura_'))),
-  );
+  return seen;
 }
 
 void main() {
@@ -179,7 +176,21 @@ void main() {
   test(
     'the compatibility matrix covers the served inputs and preserves shipped client operations and producer ownership',
     () async {
-      await _validateDocuments();
+      final current = await _validateDocuments('../client/lib');
+      // Replay shipped documents retired from the app against the same schema.
+      final retired = await _validateDocuments(
+        'test/statement_search/legacy_client',
+      );
+      expect(retired, {
+        'closureSaveAcknowledgements',
+        'phantomCapabilityLabelsSet',
+        'seedRoutingAttestation',
+      });
+      expect(current.intersection(retired), isEmpty);
+      expect(
+        {...current, ...retired},
+        containsAll(_producer.keys.where((op) => !op.startsWith('tentura_'))),
+      );
       final snapshot =
           jsonDecode(File('$plans/mcp-legacy-schemas.json').readAsStringSync())
               as Row;

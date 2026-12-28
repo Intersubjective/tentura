@@ -482,7 +482,6 @@ class OpenRequestObserverHarness {
             beacon: beacon,
             helpOfferRowUpdatedAt: DateTime.utc(2026),
             offerHelpMessage: 'I can bring tools',
-            helpType: null,
             authorResponseType: null,
             authorCoordinationUpdatedAt: null,
             coordinationAuthor: null,

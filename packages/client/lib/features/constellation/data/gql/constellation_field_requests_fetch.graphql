@@ -16,8 +16,6 @@ query ConstellationFieldRequestsFetch(
     authorId
     title
     status
-    needs
-    primaryNeedSlug
     startAt
     endAt
     deadlineDate

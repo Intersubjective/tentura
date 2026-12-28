@@ -7,7 +7,6 @@ query ClosureState($beaconId: String!) {
       id
       displayName
       avatarId
-      helpTypes
       offerText
       notInRequest
       departure

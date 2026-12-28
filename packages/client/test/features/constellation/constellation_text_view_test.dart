@@ -117,14 +117,12 @@ ConstellationField _multiAuthorField({
         authorId: 'a',
         title: 'Tools',
         status: 0,
-        needs: ['tools'],
       ),
       const ConstellationRequest(
         id: 'req-b1',
         authorId: 'b',
         title: 'Ride',
         status: 0,
-        needs: ['ride'],
       ),
       const ConstellationRequest(
         id: 'req-r1',
@@ -627,7 +625,9 @@ void main() {
       expect(
         find.descendant(
           of: card,
-          matching: find.textContaining(l10n.capabilityTagPhysicalHelp),
+          matching: find.textContaining(
+            l10n.localeName == 'ru' ? 'Физическая помощь' : 'Physical help',
+          ),
         ),
         findsNothing,
       );
@@ -793,8 +793,6 @@ void main() {
               title: 'Move a couch',
               status: 0,
               endAt: DateTime.utc(2100),
-              needs: const ['physical_help'],
-              primaryNeedSlug: 'physical_help',
             ),
           ],
         ),

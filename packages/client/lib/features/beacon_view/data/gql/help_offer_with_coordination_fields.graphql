@@ -6,7 +6,6 @@ fragment HelpOfferWithCoordinationFields on v2_HelpOfferWithCoordinationRow {
   beaconId
   userId
   message
-  helpType
   roleLabel
   status
   withdrawReason

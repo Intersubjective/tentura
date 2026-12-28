@@ -293,7 +293,6 @@ BeaconParticipant _committedHelper() => BeaconParticipant(
   createdAt: _createdAt,
   updatedAt: _createdAt,
   userTitle: 'Alex',
-  helpType: '["transport"]',
   roleLabel: 'Pickup lead',
 );
 

@@ -98,7 +98,6 @@ class _PaletteWithLegacyOverrides extends TenturaColorPalette {
         onDangerContainer: palette.onDangerContainer,
         scrim: palette.scrim,
         avatarHues: palette.avatarHues,
-        capabilities: palette.capabilities,
       );
 
   static const sentinel = Color(0xFFFF00FF);

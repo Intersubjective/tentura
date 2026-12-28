@@ -315,7 +315,6 @@ class _SharedRequests extends Cubit<ProfileSharedBeaconsState>
                   updatedAt: DateTime.utc(2026, 12, 17),
                 ),
                 targetOfferHelpMessage: '',
-                targetHelpType: null,
               ),
             ],
           ),

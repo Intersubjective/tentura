@@ -11,7 +11,6 @@ import 'package:logging/logging.dart';
 import 'package:tentura/app/router/root_router.dart';
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
-import 'package:tentura/domain/port/capability_repository_port.dart';
 import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
 import 'package:tentura/features/home/ui/bloc/post_join_navigation_cubit.dart';
 import 'package:tentura/features/settings/ui/bloc/settings_cubit.dart';
@@ -46,14 +45,6 @@ class _FakeSettingsCubit extends Fake implements SettingsCubit {
   Future<String?> tryGetCurrentAccountSeed() async => null;
 }
 
-class _FakeCapabilityRepository implements CapabilityRepositoryPort {
-  @override
-  Future<List<String>> fetchMyRoutingTags() async => const [];
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
 Iterable<String> _renderedTexts(WidgetTester tester) => tester
     .renderObjectList<RenderParagraph>(find.byType(RichText))
     .map((p) => p.text.toPlainText());
@@ -75,7 +66,6 @@ Future<void> _openSettings(WidgetTester tester, Locale locale) async {
 
   register<AuthCubit>(authCubit);
   register<SettingsCubit>(settingsCubit);
-  register<CapabilityRepositoryPort>(_FakeCapabilityRepository());
   register<UiEffectPort>(FakeUiEffectPort());
   addTearDown(registerReconcilePortForScreenTest());
   addTearDown(registerNoisyWallForScreenTest());

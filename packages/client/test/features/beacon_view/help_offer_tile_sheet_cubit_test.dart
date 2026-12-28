@@ -30,7 +30,6 @@ FakeHelpOfferCoordinationRow _row({
     userId: userId,
     user: user,
     message: message,
-    helpType: null,
     roleLabel: '',
     status: status,
     withdrawReason: null,

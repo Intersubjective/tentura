@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 
-import 'package:tentura/features/capability/ui/widget/capability_requirement_tags.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_view_app_bar_title.dart';
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
@@ -126,7 +125,9 @@ void main() {
     expect(
       find.descendant(
         of: find.byType(BeaconDetailHeader),
-        matching: find.byType(CapabilityRequirementTags),
+        matching: find.byWidgetPredicate(
+          (w) => w.runtimeType.toString() == 'CapabilityRequirementTags',
+        ),
       ),
       findsNothing,
     );

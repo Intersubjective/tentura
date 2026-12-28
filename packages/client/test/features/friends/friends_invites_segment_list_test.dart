@@ -14,7 +14,7 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/contacts/contact_name_store.dart';
 import 'package:tentura/domain/entity/invitation_entity.dart';
 import 'package:tentura/domain/entity/profile.dart';
-import 'package:tentura/domain/port/capability_repository_port.dart';
+import 'package:tentura/domain/port/people_context_repository_port.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/auth/domain/use_case/auth_case.dart';
 import 'package:tentura/features/contacts/domain/use_case/contacts_case.dart';
@@ -68,8 +68,8 @@ class _MockProfileCubit extends Mock implements ProfileCubit {
   Stream<ProfileState> get stream => Stream<ProfileState>.value(state);
 }
 
-class _FakeCapabilityRepository extends Fake
-    implements CapabilityRepositoryPort {}
+class _FakePeopleContextRepository extends Fake
+    implements PeopleContextRepositoryPort {}
 
 class _FakeLikeRemoteRepository extends Fake implements LikeRemoteRepository {}
 
@@ -170,7 +170,7 @@ Future<void> _registerFriendsHarness(InvitationRepository invitations) async {
     ..registerSingleton<InvitationRepository>(invitations)
     ..registerSingleton<FriendsCase>(
       FriendsCase(
-        _FakeCapabilityRepository(),
+        _FakePeopleContextRepository(),
         invitations,
         _FakeLikeRemoteRepository(),
         _FakeFriendsRemoteRepository(),

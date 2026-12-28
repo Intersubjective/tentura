@@ -155,7 +155,7 @@ class _DraftStore extends FakeBeaconWritePort {
       id: 'draft-$createAttempts',
       title: fields.title,
       description: fields.description,
-      needs: fields.needs,
+
       status: BeaconStatus.draft,
     );
     if (answersLost) throw Exception('response lost');

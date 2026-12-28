@@ -83,7 +83,6 @@ void main() {
                 slot1Tone: TenturaTone.neutral,
               ),
               coverSource: BeaconCoverSource.photo,
-              needs: {},
             ),
             currentUserId: 'viewer',
           ),

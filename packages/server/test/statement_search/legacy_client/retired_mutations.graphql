@@ -15,3 +15,11 @@ mutation ClosureSaveAcknowledgements(
     fitTagLimit: $fitTagLimit
   )
 }
+
+mutation PhantomCapabilityLabelsSet($phantomId: String!, $slugs: [String!]!) {
+  phantomCapabilityLabelsSet(phantomId: $phantomId, slugs: $slugs)
+}
+
+mutation SeedRoutingAttestation($subjectId: String!, $slugs: [String!]) {
+  seedRoutingAttestation(subjectId: $subjectId, slugs: $slugs)
+}

@@ -119,8 +119,6 @@ ConstellationRequest _request({
     id: id,
     authorId: 'author',
     title: title,
-    needs: needs,
-    primaryNeedSlug: needs.firstOrNull,
     status: status,
     startAt: startAt,
     isMine: held == ConstellationHeldState.mine,
@@ -946,8 +944,8 @@ void main() {
 
     expect(find.text('Move a couch'), findsOneWidget);
     for (final need in [
-      l10n.capabilityTagTransport,
-      l10n.capabilityTagPhysicalHelp,
+      if (l10n.localeName == 'ru') 'Транспорт' else 'Transport',
+      if (l10n.localeName == 'ru') 'Физическая помощь' else 'Physical help',
     ]) {
       expect(find.textContaining(need), findsNothing);
     }

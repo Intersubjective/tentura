@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
 
 import 'package:tentura/domain/contacts/contact_name_store.dart';
-import 'package:tentura/domain/port/capability_repository_port.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/contacts/domain/use_case/contacts_case.dart';
 import 'package:tentura/features/like/data/repository/like_remote_repository.dart';
@@ -55,7 +54,6 @@ ProfileStatementsCase noProfileStatements() {
     ProfileViewCase(
       _Profiles(),
       _Likes(),
-      _Capabilities(),
       contacts,
       sync.case_,
       FakePersonSharedContextPort(),
@@ -76,8 +74,3 @@ final class _NoStatementRows extends Fake implements StatementRepositoryPort {
 final class _Profiles extends Fake implements ProfileRepositoryPort {}
 
 final class _Likes extends Fake implements LikeRemoteRepository {}
-
-final class _Capabilities extends Fake implements CapabilityRepositoryPort {
-  @override
-  Stream<void> get changes => const Stream.empty();
-}

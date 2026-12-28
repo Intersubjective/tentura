@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:get_it/get_it.dart';
 
 import 'package:tentura/consts.dart';
 import 'package:tentura/domain/entity/profile.dart';
@@ -151,6 +152,73 @@ Future<void> _scrollTo(FieldJourney field, Finder row) async {
 String _textOf(Finder row) => textsWithin(row).join('\n');
 
 void main() {
+  fieldTest(
+    'Without retired capabilities, People keeps directory order and both counts on the right person',
+    path: kPathNetwork,
+    window: const Size(375, 1600),
+    arrange: (_) {},
+    before: (app) {
+      _servePeople(app);
+      app.peer.surroundings['personFriendContextBatch'] = [
+        {
+          '__typename': 'v2_PersonFriendContext',
+          'subjectId': alex.id,
+          'activeForwardsToCount': 7,
+          'coInvolvedBeaconsCount': 2,
+        },
+        {
+          '__typename': 'v2_PersonFriendContext',
+          'subjectId': maria.id,
+          'activeForwardsToCount': 3,
+          'coInvolvedBeaconsCount': 5,
+        },
+      ];
+    },
+    (field) async {
+      await field.app.until(
+        'four People rows',
+        () => [_dina, _boris, maria, alex].every(
+          (person) => accountRow(person.displayName).evaluate().isNotEmpty,
+        ),
+      );
+      await field.app.settle();
+      expectPeopleVerticalOrder(field.tester, [
+        for (final person in [_dina, _boris, maria, alex])
+          accountRow(person.displayName),
+      ]);
+      final l10n = lookupL10n(_en);
+      for (final (person, active, shared) in [(alex, 7, 2), (maria, 3, 5)]) {
+        final counts = [
+          l10n.friendContextInboxShort(active),
+          l10n.friendContextSharedShort(shared),
+        ];
+        expect(
+          personRowCopy(accountRow(person.displayName)),
+          containsAll(counts),
+        );
+        for (final other in [
+          _dina,
+          _boris,
+          maria,
+          alex,
+        ].where((row) => row != person)) {
+          for (final count in counts) {
+            expect(
+              personRowCopy(accountRow(other.displayName)),
+              isNot(contains(count)),
+            );
+          }
+        }
+      }
+      expect(
+        GetIt.I
+            .findAll<Object>(inAllScopes: true)
+            .map((obj) => obj.runtimeType.toString()),
+        isNot(contains('CapabilityRepository')),
+        reason: 'Reading People must not instantiate the retired repository',
+      );
+    },
+  );
   group('Searching from the map and from the list', () {
     fieldTest(
       'shows the same groups, rows and quote, and opens a preview in the view it started from',
@@ -342,11 +410,10 @@ void main() {
             findsNothing,
           );
           expect(find.text(heading), findsNothing);
-          final l10n = lookupL10n(locale);
           for (final need in [
-            l10n.capabilityTagTools,
-            l10n.capabilityTagTransport,
-            l10n.capabilityTagPets,
+            if (locale == _ru) 'Инструменты' else 'Tools',
+            if (locale == _ru) 'Транспорт' else 'Transport',
+            if (locale == _ru) 'Животные' else 'Pets',
           ]) {
             expect(find.text(need), findsNothing, reason: need);
           }
@@ -437,10 +504,9 @@ void main() {
     }
 
     Matcher silentOnNeeds() {
-      final l10n = lookupL10n(_en);
       return allOf(
-        isNot(contains(l10n.capabilityTagTools)),
-        isNot(contains(l10n.capabilityTagTransport)),
+        isNot(contains('Tools')),
+        isNot(contains('Transport')),
       );
     }
 
@@ -587,8 +653,8 @@ void main() {
           contains('3h'),
         ]);
         for (final gone in [
-          l10n.capabilityTagTools,
-          l10n.capabilityTagTransport,
+          'Tools',
+          'Transport',
           'Helped with',
           'Offered help',
           'Often forwarded for',

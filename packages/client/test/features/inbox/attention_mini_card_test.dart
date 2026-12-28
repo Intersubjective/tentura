@@ -175,7 +175,6 @@ void main() {
             kind: AttentionMiniCardKind.forward,
             actor: _anna,
             quotedBody: '',
-            capabilitySlugs: const ['transport', 'tools'],
           ),
         ),
       );
@@ -199,7 +198,6 @@ void main() {
             kind: AttentionMiniCardKind.forward,
             actor: _anna,
             quotedBody: 'Ты же с этим возился, глянь',
-            capabilitySlugs: const ['transport', 'tools'],
           ),
         ),
       );
@@ -467,7 +465,6 @@ void main() {
           quotedBody:
               'Ты же с этим возился прошлой весной, глянь пожалуйста — '
               'нужен прицеп и пара рук на выходных, иначе всё встанет.',
-          capabilitySlugs: const ['transport', 'tools', 'physical_help'],
           onDismiss: () {},
         ),
         locale: const Locale('ru'),
@@ -499,14 +496,6 @@ void main() {
             quotedBody:
                 'Ты же с этим возился прошлой весной, глянь пожалуйста — '
                 'нужен прицеп и пара рук на выходных, иначе всё встанет.',
-            // Four of the longest RU labels there are: unclamped this measured
-            // 251 dp against a 224 dp ceiling (journal U14a).
-            capabilitySlugs: const [
-              'physical_help',
-              'medical_navigation',
-              'legal_navigation',
-              'emotional_support',
-            ],
             onDismiss: () {},
           ),
           locale: const Locale('ru'),

@@ -35,7 +35,6 @@ List<TimelineHelpOffer> timelineHelpOffersFromRemote(
       updatedAt: c.updatedAt,
       editedAt: c.editedAt,
       isWithdrawn: _isWithdrawnRow(c),
-      helpType: c.helpType,
       roleLabel: c.roleLabel,
       coordinationResponse: CoordinationResponseType.tryFromInt(c.responseType),
       coordinationResponseAt: c.responseUpdatedAt,

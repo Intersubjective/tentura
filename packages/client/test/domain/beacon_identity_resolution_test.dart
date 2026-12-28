@@ -16,18 +16,15 @@ Beacon _beacon({
   String? coverImageId,
   BeaconCoverSource coverSource = BeaconCoverSource.photo,
   bool canReadContent = true,
-}) =>
-    Beacon.empty.copyWith(
-      id: 'beacon-1',
-      title: 'Request title',
-      author: const Profile(id: 'author-1'),
-      needs: needs,
-      images: images,
-      primaryNeedSlug: primaryNeedSlug,
-      coverImageId: coverImageId,
-      coverSource: coverSource,
-      canReadContent: canReadContent,
-    );
+}) => Beacon.empty.copyWith(
+  id: 'beacon-1',
+  title: 'Request title',
+  author: const Profile(id: 'author-1'),
+  images: images,
+  coverImageId: coverImageId,
+  coverSource: coverSource,
+  canReadContent: canReadContent,
+);
 
 void main() {
   group('resolveIdentity(allowPhoto: true)', () {

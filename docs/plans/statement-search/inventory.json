@@ -104,8 +104,7 @@
         "U03"
       ],
       "anchors": [
-        "packages/client/lib/features/profile_view/ui/dialog/edit_capabilities_dialog.dart",
-        "packages/client/lib/features/capability/ui/widget/capability_chip_set.dart"
+        "packages/client/lib/features/statement/ui/widget/statement_composer_sheet.dart"
       ]
     },
     "10": {
@@ -248,8 +247,7 @@
         "packages/client/lib/features/beacon/ui/widget/beacon_tile.dart",
         "packages/client/lib/features/graph/ui/widget/graph_node_widget.dart",
         "packages/client/lib/features/beacon_threads/ui/widget/beacon_child_request_card.dart",
-        "packages/client/lib/ui/widget/beacon_request_preview_identity.dart",
-        "packages/client/lib/ui/widget/beacon_requirements_bar.dart"
+        "packages/client/lib/ui/widget/beacon_request_preview_identity.dart"
       ]
     },
     "25": {
@@ -392,8 +390,7 @@
         "U12"
       ],
       "anchors": [
-        "packages/client/lib/features/forward/ui/screen/person_forward_screen.dart",
-        "packages/client/lib/ui/widget/help_tag_visibility_notice.dart"
+        "packages/client/lib/features/forward/ui/screen/person_forward_screen.dart"
       ]
     },
     "39": {
@@ -401,8 +398,7 @@
         "R04"
       ],
       "anchors": [
-        "packages/client/lib/features/closure/ui/screen/closure_author_screen.dart",
-        "packages/client/lib/ui/widget/help_tag_visibility_notice.dart"
+        "packages/client/lib/features/closure/ui/screen/closure_author_screen.dart"
       ]
     },
     "40": {
@@ -836,7 +832,7 @@
       "path": "packages/client/integration_test/blocked_placeholder_invite_forward_test.dart",
       "symbol": "ForwardReasonsFetch",
       "owner": "U11",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
@@ -844,7 +840,7 @@
       "path": "packages/client/integration_test/people_list_row_web_test.dart",
       "symbol": "capability",
       "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
@@ -852,7 +848,7 @@
       "path": "packages/client/integration_test/person_menu_pointer_web_test.dart",
       "symbol": "capability",
       "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
@@ -860,64 +856,48 @@
       "path": "packages/client/integration_test/rename_contact_enter_web_test.dart",
       "symbol": "capability",
       "owner": "R05",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
       "category": "tests",
       "path": "packages/client/integration_test/request_lifecycle_beacon_cover_test.dart",
-      "symbol": "capability",
+      "symbol": "CapabilityRequirementTags",
       "owner": "X01",
-      "decision": "remove",
-      "hits": 3
+      "decision": "preserve",
+      "hits": 1
     },
     {
       "category": "fixtures",
       "path": "packages/client/integration_test/support/beacon_cover_list_identity_finder.dart",
       "symbol": "TenturaCapabilityGlyph",
       "owner": "X01",
-      "decision": "remove",
-      "hits": 1
-    },
-    {
-      "category": "fixtures",
-      "path": "packages/client/integration_test/support/e2e_test_helpers.dart",
-      "symbol": "capabilitySlug",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 5
-    },
-    {
-      "category": "fixtures",
-      "path": "packages/client/integration_test/support/text_input_sheet_scenario.dart",
-      "symbol": "showHelpTypeChips",
-      "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
       "category": "tests",
       "path": "packages/client/integration_test/tentura_search_field_web_test.dart",
-      "symbol": "CapabilityTag",
+      "symbol": "capability",
       "owner": "X01",
-      "decision": "remove",
-      "hits": 12
+      "decision": "preserve",
+      "hits": 1
     },
     {
       "category": "clientConsumers",
       "path": "packages/client/l10n/app_en.arb",
       "symbol": "inviteSeedPromptQuestion",
       "owner": "X01",
-      "decision": "remove",
-      "hits": 88
+      "decision": "preserve",
+      "hits": 8
     },
     {
       "category": "clientConsumers",
       "path": "packages/client/l10n/app_ru.arb",
       "symbol": "inviteSeedPromptQuestion",
       "owner": "X01",
-      "decision": "remove",
-      "hits": 84
+      "decision": "preserve",
+      "hits": 7
     },
     {
       "category": "clientConsumers",
@@ -926,14 +906,6 @@
       "owner": "X01",
       "decision": "preserve",
       "hits": 1
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/app/di/phantom_actions.dart",
-      "symbol": "CapabilityRepositoryPort",
-      "owner": "R05",
-      "decision": "remove",
-      "hits": 7
     },
     {
       "category": "deepLinks",
@@ -950,17 +922,6 @@
       "owner": "U04",
       "decision": "preserve",
       "hits": 1
-    },
-    {
-      "category": "clientDocuments",
-      "path": "packages/client/lib/data/gql/beacon_model.graphql",
-      "symbol": "BeaconModel",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 1,
-      "operations": [
-        "BeaconModel"
-      ]
     },
     {
       "category": "schemaFields",
@@ -1019,19 +980,11 @@
     },
     {
       "category": "clientConsumers",
-      "path": "packages/client/lib/data/model/beacon_model.dart",
-      "symbol": "primary_need_slug",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 5
-    },
-    {
-      "category": "clientConsumers",
       "path": "packages/client/lib/data/service/remote_api_client/tentura_direct_operations.dart",
-      "symbol": "ClosureSaveAcknowledgements",
+      "symbol": "ForwardReasonsFetch",
       "owner": "X01",
-      "decision": "remove",
-      "hits": 21
+      "decision": "preserve",
+      "hits": 6
     },
     {
       "category": "clientConsumers",
@@ -1043,59 +996,11 @@
     },
     {
       "category": "clientConsumers",
-      "path": "packages/client/lib/design_system/components/tentura_capability_glyph.dart",
-      "symbol": "TenturaCapabilityGlyph",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 9
-    },
-    {
-      "category": "clientConsumers",
       "path": "packages/client/lib/design_system/components/tentura_search_field.dart",
       "symbol": "capabilitySearchClear",
       "owner": "X01",
-      "decision": "remove",
-      "hits": 2
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/design_system/components/tentura_underline_tabs.dart",
-      "symbol": "needs:",
-      "owner": "X01",
       "decision": "preserve",
-      "hits": 1
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/design_system/tentura_capability_colors.dart",
-      "symbol": "TenturaCapabilityColorsX",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 62
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/design_system/tentura_colors.dart",
-      "symbol": "TenturaCapabilityColors",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 8
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/design_system/tentura_design_system.dart",
-      "symbol": "tentura_capability_colors",
-      "owner": "X01",
-      "decision": "remove",
       "hits": 2
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/design_system/tentura_theme.dart",
-      "symbol": "TenturaCapabilityColors",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 5
     },
     {
       "category": "clientConsumers",
@@ -1107,83 +1012,11 @@
     },
     {
       "category": "clientConsumers",
-      "path": "packages/client/lib/domain/capability/capability_group.dart",
-      "symbol": "CapabilityGroup",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 1
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/domain/capability/capability_tag.dart",
-      "symbol": "CapabilityGroup",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 99
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/domain/capability/forward_band_row.dart",
-      "symbol": "ForwardBandRow",
-      "owner": "U11",
-      "decision": "remove",
-      "hits": 8
-    },
-    {
-      "category": "clientConsumers",
       "path": "packages/client/lib/domain/capability/invite_seed_prompt_state.dart",
       "symbol": "InviteSeedPromptState",
       "owner": "U08",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 6
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/domain/capability/offer_help_classification.dart",
-      "symbol": "capability",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 1
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/domain/capability/offer_help_suggestions.dart",
-      "symbol": "CapabilityTag",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 12
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/domain/capability/person_capability_cues.dart",
-      "symbol": "PersonCapabilityCues",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 27
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/domain/capability/tag_evidence.dart",
-      "symbol": "TagEvidenceBeacon",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 14
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/domain/capability/tag_projection.dart",
-      "symbol": "TagProjection",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 7
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/domain/entity/beacon.dart",
-      "symbol": "primaryNeedSlug",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 2
     },
     {
       "category": "clientConsumers",
@@ -1195,111 +1028,36 @@
     },
     {
       "category": "clientConsumers",
-      "path": "packages/client/lib/domain/entity/beacon_participant.dart",
-      "symbol": "capability",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 3
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/domain/entity/help_offer_type_slugs.dart",
-      "symbol": "help_type",
-      "owner": "R04",
-      "decision": "remove",
-      "hits": 1
-    },
-    {
-      "category": "clientConsumers",
       "path": "packages/client/lib/domain/entity/realtime/realtime_entity_change.dart",
       "symbol": "person_capability_event",
       "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 7
     },
     {
       "category": "clientConsumers",
-      "path": "packages/client/lib/domain/port/capability_repository_port.dart",
-      "symbol": "CapabilityRepositoryPort",
+      "path": "packages/client/lib/domain/port/people_context_repository_port.dart",
+      "symbol": "PeopleContextRepositoryPort",
       "owner": "X01",
-      "decision": "remove",
-      "hits": 34
+      "decision": "preserve",
+      "hits": 9
     },
     {
-      "category": "clientDocuments",
-      "path": "packages/client/lib/features/beacon/data/gql/beacon_child_preview.graphql",
-      "symbol": "BeaconChildPreview",
+      "category": "persistedKeys",
+      "path": "packages/client/lib/features/auth/data/repository/auth_local_repository.dart",
+      "symbol": "capability.privateLabels",
       "owner": "X01",
-      "decision": "remove",
-      "hits": 1,
-      "operations": [
-        "BeaconChildPreview"
-      ]
-    },
-    {
-      "category": "clientDocuments",
-      "path": "packages/client/lib/features/beacon/data/gql/beacon_children.graphql",
-      "symbol": "BeaconChildren",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 1,
-      "operations": [
-        "BeaconChildren"
-      ]
-    },
-    {
-      "category": "clientDocuments",
-      "path": "packages/client/lib/features/beacon/data/gql/beacon_set_media.graphql",
-      "symbol": "BeaconSetMedia",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 1,
-      "operations": [
-        "BeaconSetMedia"
-      ]
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/features/beacon/data/repository/beacon_hierarchy_repository.dart",
-      "symbol": "primaryNeedSlug",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 10
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/features/beacon/ui/widget/coordination_ui.dart",
-      "symbol": "CapabilityTag",
-      "owner": "R04",
-      "decision": "remove",
-      "hits": 5
+      "decision": "preserve",
+      "hits": 2,
+      "storage": "Delete obsolete preference without reading it on startup"
     },
     {
       "category": "clientConsumers",
       "path": "packages/client/lib/features/beacon_create/ui/widget/copy_source_picker_sheet.dart",
       "symbol": "capabilitySearchEmpty",
       "owner": "R02",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
-    },
-    {
-      "category": "clientDocuments",
-      "path": "packages/client/lib/features/beacon_threads/data/gql/beacon_participant_list.graphql",
-      "symbol": "BeaconParticipantList",
-      "owner": "R04",
-      "decision": "remove",
-      "hits": 1,
-      "operations": [
-        "BeaconParticipantList"
-      ]
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/features/beacon_threads/data/repository/beacon_threads_repository.dart",
-      "symbol": "helpType",
-      "owner": "R04",
-      "decision": "remove",
-      "hits": 2
     },
     {
       "category": "clientConsumers",
@@ -1311,185 +1069,18 @@
     },
     {
       "category": "clientConsumers",
-      "path": "packages/client/lib/features/beacon_threads/ui/sheet/author_commitment_sheet.dart",
-      "symbol": "TenturaCapabilityGlyph",
-      "owner": "R04",
-      "decision": "remove",
-      "hits": 7
-    },
-    {
-      "category": "clientConsumers",
       "path": "packages/client/lib/features/beacon_threads/ui/widget/fact_picker_sheet.dart",
       "symbol": "capabilitySearchEmpty",
       "owner": "R04",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 3
-    },
-    {
-      "category": "clientDocuments",
-      "path": "packages/client/lib/features/beacon_view/data/gql/help_offer_with_coordination_fields.graphql",
-      "symbol": "HelpOfferWithCoordinationFields",
-      "owner": "R04",
-      "decision": "remove",
-      "hits": 1,
-      "operations": [
-        "HelpOfferWithCoordinationFields"
-      ]
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/features/beacon_view/data/repository/coordination_repository.dart",
-      "symbol": "helpType",
-      "owner": "R04",
-      "decision": "remove",
-      "hits": 2
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/features/beacon_view/domain/help_offer_row_record.dart",
-      "symbol": "helpType",
-      "owner": "R04",
-      "decision": "remove",
-      "hits": 1
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/features/beacon_view/domain/use_case/beacon_view_case.dart",
-      "symbol": "helpTypes",
-      "owner": "R04",
-      "decision": "remove",
-      "hits": 3
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/features/beacon_view/ui/bloc/beacon_view_cubit.dart",
-      "symbol": "forwardReasonSlugs",
-      "owner": "R04",
-      "decision": "remove",
-      "hits": 20
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/features/beacon_view/ui/bloc/beacon_view_state.dart",
-      "symbol": "forwardReasonSlugs",
-      "owner": "R04",
-      "decision": "remove",
-      "hits": 12
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/features/beacon_view/ui/bloc/timeline_help_offer_mapping.dart",
-      "symbol": "helpType",
-      "owner": "R04",
-      "decision": "remove",
-      "hits": 2
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/features/beacon_view/ui/dialog/beacon_view_offer_help_flow.dart",
-      "symbol": "helpOfferStoredHelpTypeSlugs",
-      "owner": "R04",
-      "decision": "remove",
-      "hits": 9
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/features/beacon_view/ui/dialog/help_offer_message_dialog.dart",
-      "symbol": "CapabilityTagIconChip",
-      "owner": "R04",
-      "decision": "remove",
-      "hits": 85
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/features/beacon_view/ui/util/help_offer_types_wire.dart",
-      "symbol": "CapabilityTag",
-      "owner": "R04",
-      "decision": "remove",
-      "hits": 13
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/features/beacon_view/ui/widget/activity_list.dart",
-      "symbol": "helpTypeLabel",
-      "owner": "R04",
-      "decision": "remove",
-      "hits": 2
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/features/beacon_view/ui/widget/beacon_people_tab_body.dart",
-      "symbol": "ForwardCapabilityChips",
-      "owner": "R04",
-      "decision": "remove",
-      "hits": 14
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/features/beacon_view/ui/widget/help_offer_tile.dart",
-      "symbol": "ForwardCapabilityChips",
-      "owner": "R04",
-      "decision": "remove",
-      "hits": 15
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/features/beacon_view/ui/widget/unified_forward_row.dart",
-      "symbol": "ForwardCapabilityChips",
-      "owner": "R04",
-      "decision": "remove",
-      "hits": 3
-    },
-    {
-      "category": "clientDocuments",
-      "path": "packages/client/lib/features/capability/data/gql/capability_private_label_set.graphql",
-      "symbol": "CapabilityPrivateLabelSet",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 2,
-      "operations": [
-        "CapabilityPrivateLabelSet"
-      ]
-    },
-    {
-      "category": "clientDocuments",
-      "path": "packages/client/lib/features/capability/data/gql/capability_set_viewer_visible.graphql",
-      "symbol": "CapabilitySetViewerVisible",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 2,
-      "operations": [
-        "CapabilitySetViewerVisible"
-      ]
-    },
-    {
-      "category": "clientDocuments",
-      "path": "packages/client/lib/features/capability/data/gql/capability_tag_evidence.graphql",
-      "symbol": "CapabilityTagEvidence",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 2,
-      "operations": [
-        "CapabilityTagEvidence"
-      ]
-    },
-    {
-      "category": "clientDocuments",
-      "path": "packages/client/lib/features/capability/data/gql/forward_context_fetch.graphql",
-      "symbol": "ForwardContext",
-      "owner": "U11",
-      "decision": "remove",
-      "hits": 3,
-      "operations": [
-        "ForwardContext"
-      ]
     },
     {
       "category": "clientDocuments",
       "path": "packages/client/lib/features/capability/data/gql/invite_prompt_states.graphql",
       "symbol": "InvitePromptStates",
       "owner": "U08",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 2,
       "operations": [
         "InvitePromptStates"
@@ -1500,7 +1091,7 @@
       "path": "packages/client/lib/features/capability/data/gql/invite_seed_prompt_answer.graphql",
       "symbol": "InviteSeedPromptAnswer",
       "owner": "U08",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 2,
       "operations": [
         "InviteSeedPromptAnswer"
@@ -1511,7 +1102,7 @@
       "path": "packages/client/lib/features/capability/data/gql/invite_seed_prompt_fetch.graphql",
       "symbol": "InviteSeedPromptState",
       "owner": "U08",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 2,
       "operations": [
         "InviteSeedPromptState"
@@ -1522,7 +1113,7 @@
       "path": "packages/client/lib/features/capability/data/gql/invite_seed_prompt_skip.graphql",
       "symbol": "InviteSeedPromptSkip",
       "owner": "U08",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 2,
       "operations": [
         "InviteSeedPromptSkip"
@@ -1530,331 +1121,40 @@
     },
     {
       "category": "clientDocuments",
-      "path": "packages/client/lib/features/capability/data/gql/my_private_labels_for_user.graphql",
-      "symbol": "MyPrivateLabelsForUser",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 2,
-      "operations": [
-        "MyPrivateLabelsForUser"
-      ]
-    },
-    {
-      "category": "clientDocuments",
-      "path": "packages/client/lib/features/capability/data/gql/my_routing_tags_fetch.graphql",
-      "symbol": "MyRoutingTags",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 2,
-      "operations": [
-        "MyRoutingTags"
-      ]
-    },
-    {
-      "category": "clientDocuments",
-      "path": "packages/client/lib/features/capability/data/gql/person_capability_cues_fetch.graphql",
-      "symbol": "PersonCapabilityCues",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 4,
-      "operations": [
-        "PersonCapabilityCues"
-      ]
-    },
-    {
-      "category": "clientDocuments",
       "path": "packages/client/lib/features/capability/data/gql/person_friend_context_batch_fetch.graphql",
       "symbol": "PersonFriendContextBatch",
       "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 2,
       "operations": [
         "PersonFriendContextBatch"
       ]
     },
     {
-      "category": "clientDocuments",
-      "path": "packages/client/lib/features/capability/data/gql/person_top_capabilities_batch_fetch.graphql",
-      "symbol": "PersonTopCapabilitiesBatch",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 5,
-      "operations": [
-        "PersonTopCapabilitiesBatch"
-      ]
-    },
-    {
-      "category": "clientDocuments",
-      "path": "packages/client/lib/features/capability/data/gql/phantom_capability_labels.graphql",
-      "symbol": "PhantomCapabilityLabels",
-      "owner": "R05",
-      "decision": "remove",
-      "hits": 2,
-      "operations": [
-        "PhantomCapabilityLabels"
-      ]
-    },
-    {
-      "category": "clientDocuments",
-      "path": "packages/client/lib/features/capability/data/gql/phantom_capability_labels_set.graphql",
-      "symbol": "PhantomCapabilityLabelsSet",
-      "owner": "R05",
-      "decision": "remove",
-      "hits": 2,
-      "operations": [
-        "PhantomCapabilityLabelsSet"
-      ]
-    },
-    {
-      "category": "clientDocuments",
-      "path": "packages/client/lib/features/capability/data/gql/revoke_acknowledgement.graphql",
-      "symbol": "RevokeAcknowledgement",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 2,
-      "operations": [
-        "RevokeAcknowledgement"
-      ]
-    },
-    {
-      "category": "clientDocuments",
-      "path": "packages/client/lib/features/capability/data/gql/seed_routing_attestation.graphql",
-      "symbol": "SeedRoutingAttestation",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 2,
-      "operations": [
-        "SeedRoutingAttestation"
-      ]
-    },
-    {
-      "category": "clientDocuments",
-      "path": "packages/client/lib/features/capability/data/gql/subjective_tags_fetch.graphql",
-      "symbol": "SubjectiveTags",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 3,
-      "operations": [
-        "SubjectiveTags"
-      ]
-    },
-    {
-      "category": "clientDocuments",
-      "path": "packages/client/lib/features/capability/data/gql/tag_explanation_fetch.graphql",
-      "symbol": "TagExplanation",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 2,
-      "operations": [
-        "TagExplanation"
-      ]
-    },
-    {
       "category": "clientConsumers",
-      "path": "packages/client/lib/features/capability/data/model/tag_evidence_model.dart",
-      "symbol": "GCapabilityTagEvidenceData_capabilityTagEvidence",
+      "path": "packages/client/lib/features/capability/data/repository/people_context_repository.dart",
+      "symbol": "PeopleContextRepositoryPort",
       "owner": "X01",
-      "decision": "remove",
-      "hits": 12
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/features/capability/data/repository/capability_repository.dart",
-      "symbol": "GInviteSeedPromptStateData_inviteSeedPromptState",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 141
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/features/capability/ui/widget/capability_chip_set.dart",
-      "symbol": "CapabilityGroupSection",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 16
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/features/capability/ui/widget/capability_group_section.dart",
-      "symbol": "CapabilityReservedCountSlot",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 19
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/features/capability/ui/widget/capability_requirement_tags.dart",
-      "symbol": "CapabilityRequirementTags",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 22
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/features/capability/ui/widget/capability_selection_count_badge.dart",
-      "symbol": "CapabilitySelectionCountBadge",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 7
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/features/capability/ui/widget/capability_tag_chip.dart",
-      "symbol": "CapabilityTagFilterChip",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 16
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/features/capability/ui/widget/forward_capability_chips.dart",
-      "symbol": "ForwardCapabilityChips",
-      "owner": "U11",
-      "decision": "remove",
-      "hits": 9
+      "decision": "preserve",
+      "hits": 37
     },
     {
       "category": "clientConsumers",
       "path": "packages/client/lib/features/capability/ui/widget/network_person_card.dart",
       "symbol": "capability",
       "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
-    },
-    {
-      "category": "clientDocuments",
-      "path": "packages/client/lib/features/closure/data/gql/closure_save_acknowledgements.graphql",
-      "symbol": "ClosureSaveAcknowledgements",
-      "owner": "R04",
-      "decision": "remove",
-      "hits": 2,
-      "operations": [
-        "ClosureSaveAcknowledgements"
-      ]
-    },
-    {
-      "category": "clientDocuments",
-      "path": "packages/client/lib/features/closure/data/gql/closure_state.graphql",
-      "symbol": "ClosureState",
-      "owner": "R04",
-      "decision": "remove",
-      "hits": 1,
-      "operations": [
-        "ClosureState"
-      ]
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/features/closure/data/repository/closure_repository.dart",
-      "symbol": "GClosureSaveAcknowledgementsReq",
-      "owner": "R04",
-      "decision": "remove",
-      "hits": 4
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/features/closure/domain/entity/closure_member.dart",
-      "symbol": "helpTypes",
-      "owner": "R04",
-      "decision": "remove",
-      "hits": 1
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/features/closure/ui/screen/closure_author_screen.dart",
-      "symbol": "helpTagVisibilityConfirmationAnonymous",
-      "owner": "R04",
-      "decision": "remove",
-      "hits": 4
-    },
-    {
-      "category": "clientDocuments",
-      "path": "packages/client/lib/features/constellation/data/gql/constellation_anchors_fetch.graphql",
-      "symbol": "ConstellationAnchorsFetch",
-      "owner": "U10",
-      "decision": "remove",
-      "hits": 2,
-      "operations": [
-        "ConstellationAnchorsFetch"
-      ]
-    },
-    {
-      "category": "clientDocuments",
-      "path": "packages/client/lib/features/constellation/data/gql/constellation_field_fetch.graphql",
-      "symbol": "ConstellationFieldFetch",
-      "owner": "U10",
-      "decision": "remove",
-      "hits": 2,
-      "operations": [
-        "ConstellationFieldFetch"
-      ]
-    },
-    {
-      "category": "clientDocuments",
-      "path": "packages/client/lib/features/constellation/data/gql/constellation_field_requests_fetch.graphql",
-      "symbol": "ConstellationFieldRequestsFetch",
-      "owner": "U10",
-      "decision": "remove",
-      "hits": 1,
-      "operations": [
-        "ConstellationFieldRequestsFetch"
-      ]
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/features/constellation/data/model/constellation_field_mapper.dart",
-      "symbol": "primaryNeedSlug",
-      "owner": "U10",
-      "decision": "remove",
-      "hits": 24
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/features/constellation/domain/entity/constellation_field.dart",
-      "symbol": "primaryNeedSlug",
-      "owner": "U10",
-      "decision": "remove",
-      "hits": 1
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/features/constellation/ui/bloc/constellation_cubit.dart",
-      "symbol": "helpTypes",
-      "owner": "U10",
-      "decision": "remove",
-      "hits": 3
-    },
-    {
-      "category": "clientDocuments",
-      "path": "packages/client/lib/features/forward/data/gql/beacon_offer_help.graphql",
-      "symbol": "BeaconOfferHelp",
-      "owner": "U11",
-      "decision": "remove",
-      "hits": 3,
-      "operations": [
-        "BeaconOfferHelp"
-      ]
     },
     {
       "category": "clientDocuments",
       "path": "packages/client/lib/features/forward/data/gql/forward_reasons_fetch.graphql",
       "symbol": "ForwardReasonsFetch",
       "owner": "U11",
-      "decision": "remove",
-      "hits": 2,
-      "operations": [
-        "ForwardReasonsFetch"
-      ]
-    },
-    {
-      "category": "clientDocuments",
-      "path": "packages/client/lib/features/forward/data/gql/help_offers_fetch.graphql",
-      "symbol": "HelpOffersFetch",
-      "owner": "R04",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1,
       "operations": [
-        "HelpOffersFetch"
+        "ForwardReasonsFetch"
       ]
     },
     {
@@ -1862,47 +1162,39 @@
       "path": "packages/client/lib/features/forward/data/repository/forward_repository.dart",
       "symbol": "GForwardReasonsFetchReq",
       "owner": "U11",
-      "decision": "remove",
-      "hits": 10
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/features/forward/domain/use_case/forward_case.dart",
-      "symbol": "helpTypes",
-      "owner": "U11",
-      "decision": "remove",
-      "hits": 3
+      "decision": "preserve",
+      "hits": 2
     },
     {
       "category": "clientConsumers",
       "path": "packages/client/lib/features/forward/ui/screen/person_forward_screen.dart",
-      "symbol": "help_tag_visibility_notice",
+      "symbol": "helpTagVisibilityForward",
       "owner": "U11",
-      "decision": "remove",
-      "hits": 3
+      "decision": "preserve",
+      "hits": 1
     },
     {
       "category": "clientConsumers",
       "path": "packages/client/lib/features/forward/ui/widget/forward_send_form.dart",
       "symbol": "helpTagVisibilityForward",
       "owner": "U11",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
       "category": "clientConsumers",
       "path": "packages/client/lib/features/friends/domain/use_case/friends_case.dart",
-      "symbol": "CapabilityRepositoryPort",
+      "symbol": "capability",
       "owner": "X01",
-      "decision": "remove",
-      "hits": 4
+      "decision": "preserve",
+      "hits": 1
     },
     {
       "category": "clientConsumers",
       "path": "packages/client/lib/features/friends/ui/bloc/friends_state.dart",
       "symbol": "capability",
       "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
@@ -1910,151 +1202,31 @@
       "path": "packages/client/lib/features/friends/ui/widget/people_ordered_list.dart",
       "symbol": "capability",
       "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 2
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/features/inbox/domain/entity/inbox_provenance.dart",
-      "symbol": "Capability",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 2
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/features/inbox/ui/widget/attention_mini_card.dart",
-      "symbol": "ForwardCapabilityChips",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 24
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/features/inbox/ui/widget/inbox_card_actions.dart",
-      "symbol": "showHelpTypeChips",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 4
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/features/inbox/ui/widget/request_attention_card.dart",
-      "symbol": "ForwardCapabilityChips",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 4
-    },
-    {
-      "category": "clientDocuments",
-      "path": "packages/client/lib/features/my_work/data/gql/my_work_fetch.graphql",
-      "symbol": "MyWorkArchived",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 2,
-      "operations": [
-        "MyWorkArchived",
-        "MyWorkInit"
-      ]
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/features/my_work/data/repository/my_work_repository.dart",
-      "symbol": "help_type",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 4
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/features/my_work/domain/derive_my_work_cards.dart",
-      "symbol": "helpType",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 1
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/features/my_work/domain/entity/my_work_fetch_types.dart",
-      "symbol": "helpType",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 1
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/features/phantoms/ui/widget/phantom_context_panel.dart",
-      "symbol": "CapabilityWithSource",
-      "owner": "R05",
-      "decision": "remove",
-      "hits": 7
-    },
-    {
-      "category": "clientDocuments",
-      "path": "packages/client/lib/features/profile_view/data/gql/profile_shared_beacons_fetch.graphql",
-      "symbol": "ProfileCoCommitted",
-      "owner": "U02",
-      "decision": "remove",
-      "hits": 1,
-      "operations": [
-        "ProfileCoCommitted",
-        "ProfileForwardedToUser"
-      ]
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/features/profile_view/data/repository/profile_shared_beacons_repository.dart",
-      "symbol": "targetHelpType",
-      "owner": "U02",
-      "decision": "remove",
-      "hits": 3
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/features/profile_view/domain/use_case/profile_view_case.dart",
-      "symbol": "CapabilityRepositoryPort",
-      "owner": "U02",
-      "decision": "remove",
-      "hits": 17
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/features/profile_view/ui/bloc/profile_view_state.dart",
-      "symbol": "PersonCapabilityCues",
-      "owner": "U02",
-      "decision": "remove",
-      "hits": 8
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/features/profile_view/ui/dialog/edit_capabilities_dialog.dart",
-      "symbol": "CapabilityRepositoryPort",
-      "owner": "U02",
-      "decision": "remove",
-      "hits": 13
     },
     {
       "category": "clientConsumers",
       "path": "packages/client/lib/features/updates/domain/entity/prompt_projection.dart",
       "symbol": "InviteSeedPromptState",
       "owner": "U08",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 4
     },
     {
       "category": "clientConsumers",
       "path": "packages/client/lib/features/updates/domain/use_case/invite_accepted_setup_case.dart",
-      "symbol": "CapabilityRepositoryPort",
+      "symbol": "capability",
       "owner": "U08",
-      "decision": "remove",
-      "hits": 12
+      "decision": "preserve",
+      "hits": 10
     },
     {
       "category": "clientConsumers",
       "path": "packages/client/lib/features/updates/ui/bloc/updates_feed_cubit.dart",
       "symbol": "InviteSeedPromptState",
       "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 4
     },
     {
@@ -2062,7 +1234,7 @@
       "path": "packages/client/lib/features/updates/ui/widget/invite_accepted_receipt_card.dart",
       "symbol": "InviteSeedPromptState",
       "owner": "U08",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 5
     },
     {
@@ -2070,7 +1242,7 @@
       "path": "packages/client/lib/features/updates/ui/widget/invite_accepted_setup_sheet.dart",
       "symbol": "InviteSeedPromptState",
       "owner": "U08",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 7
     },
     {
@@ -2078,56 +1250,16 @@
       "path": "packages/client/lib/ui/presenter/beacon_phase_presenter.dart",
       "symbol": "capability",
       "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/ui/test_ids.dart",
-      "symbol": "capabilitySummaryChip",
+      "category": "tests",
+      "path": "packages/client/test/features/forward/forward_transparency_hint_test.dart",
+      "symbol": "help-tag",
       "owner": "X01",
-      "decision": "remove",
-      "hits": 4
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/ui/util/capability_tag_presenter.dart",
-      "symbol": "CapabilityGroupLabel",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 134
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/ui/widget/beacon_request_preview_identity.dart",
-      "symbol": "primaryNeedSlug",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 11
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/ui/widget/beacon_requirements_bar.dart",
-      "symbol": "CapabilityTag",
-      "owner": "R03",
-      "decision": "remove",
-      "hits": 8
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/ui/widget/help_tag_visibility_notice.dart",
-      "symbol": "helpTagVisibilityFallback",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 7
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/features/profile_view/ui/bloc/profile_view_cubit.dart",
-      "symbol": "subjectiveTags",
-      "owner": "U02",
       "decision": "preserve",
-      "hits": 4
+      "hits": 1
     },
     {
       "category": "tests",
@@ -2138,12 +1270,20 @@
       "hits": 6
     },
     {
+      "category": "tests",
+      "path": "packages/client/test/statement_search/r04_participation_test.dart",
+      "symbol": "ClosureSaveAcknowledgements",
+      "owner": "X01",
+      "decision": "preserve",
+      "hits": 14
+    },
+    {
       "category": "clientConsumers",
       "path": "packages/client/test/statement_search/u02_attribution_test.dart",
       "symbol": "capability",
       "owner": "U02",
       "decision": "preserve",
-      "hits": 22
+      "hits": 17
     },
     {
       "category": "clientConsumers",
@@ -2154,19 +1294,11 @@
       "hits": 3
     },
     {
-      "category": "clientConsumers",
-      "path": "packages/client/test/support/no_profile_statements.dart",
-      "symbol": "capability_repository_port",
-      "owner": "U02",
-      "decision": "preserve",
-      "hits": 2
-    },
-    {
       "category": "tests",
       "path": "packages/client/test/architecture/codegen_generate_for_coverage_test.dart",
       "symbol": ".needs",
       "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 2
     },
     {
@@ -2174,7 +1306,7 @@
       "path": "packages/client/test/architecture/realtime_entity_contract_impacts_test.dart",
       "symbol": "people_capability_cues",
       "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
@@ -2182,39 +1314,31 @@
       "path": "packages/client/test/architecture/single_capability_picker_test.dart",
       "symbol": "CapabilityTagFilterChip",
       "owner": "X01",
-      "decision": "remove",
-      "hits": 12
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/architecture/use_case_constructor_dependencies_test.dart",
-      "symbol": "CapabilityRepositoryPort",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 2
+      "decision": "preserve",
+      "hits": 11
     },
     {
       "category": "tests",
       "path": "packages/client/test/data/gql/beacon_model_fragment_contract_test.dart",
       "symbol": "primary_need_slug",
       "owner": "X01",
-      "decision": "remove",
-      "hits": 1
+      "decision": "preserve",
+      "hits": 2
     },
     {
       "category": "tests",
       "path": "packages/client/test/data/gql/closure_documents_contract_test.dart",
       "symbol": "helpTypes",
       "owner": "R04",
-      "decision": "remove",
-      "hits": 2
+      "decision": "preserve",
+      "hits": 1
     },
     {
       "category": "tests",
       "path": "packages/client/test/data/model/beacon_expiry_test.dart",
       "symbol": "'needs'",
       "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
@@ -2222,7 +1346,7 @@
       "path": "packages/client/test/data/model/beacon_model_admitted_helpers_test.dart",
       "symbol": "'needs'",
       "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
@@ -2230,79 +1354,47 @@
       "path": "packages/client/test/data/model/beacon_model_kind_test.dart",
       "symbol": "'needs'",
       "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
       "category": "tests",
       "path": "packages/client/test/data/repository/first_link_response_repository_families_test.dart",
-      "symbol": "CapabilityRepository",
+      "symbol": "capability",
       "owner": "X01",
-      "decision": "remove",
-      "hits": 6
+      "decision": "preserve",
+      "hits": 3
     },
     {
       "category": "tests",
       "path": "packages/client/test/data/service/invalidation_service_test.dart",
       "symbol": "person_capability_event",
       "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 6
     },
     {
       "category": "tests",
       "path": "packages/client/test/data/service/remote_api_client/direct_operation_routing_test.dart",
-      "symbol": "SeedRoutingAttestation",
+      "symbol": "PersonFriendContextBatch",
       "owner": "X01",
-      "decision": "remove",
-      "hits": 9
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/design_system/capability_colour_surfaces_test.dart",
-      "symbol": "CapabilityRequirementTags",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 31
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/design_system/capability_group_palette_test.dart",
-      "symbol": "TenturaCapabilityColors",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 51
+      "decision": "preserve",
+      "hits": 5
     },
     {
       "category": "tests",
       "path": "packages/client/test/design_system/components/tentura_category_tile_test.dart",
       "symbol": "primary_need_slug",
       "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 2
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/design_system/interactive_chip_targets_test.dart",
-      "symbol": "CapabilityTagIconChip",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 8
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/design_system/tentura_color_palette_test.dart",
-      "symbol": "TenturaCapabilityColors",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 3
     },
     {
       "category": "tests",
       "path": "packages/client/test/design_system/tentura_tag_colors_test.dart",
       "symbol": "capability",
       "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
@@ -2310,71 +1402,31 @@
       "path": "packages/client/test/design_system/theme_extension_composition_test.dart",
       "symbol": "TenturaCapabilityColors",
       "owner": "X01",
-      "decision": "remove",
-      "hits": 8
+      "decision": "preserve",
+      "hits": 1
     },
     {
       "category": "tests",
       "path": "packages/client/test/domain/beacon_identity_resolution_test.dart",
       "symbol": "primaryNeedSlug",
       "owner": "R03",
-      "decision": "remove",
-      "hits": 26
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/domain/capability/capability_slug_order_test.dart",
-      "symbol": "CapabilityGroup",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 21
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/domain/capability/offer_help_suggestions_test.dart",
-      "symbol": "CapabilityTag",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 22
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/domain/capability/person_capability_cues_test.dart",
-      "symbol": "PersonCapabilityCues",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 37
+      "decision": "preserve",
+      "hits": 23
     },
     {
       "category": "tests",
       "path": "packages/client/test/domain/entity/beacon_capabilities_kind_test.dart",
       "symbol": "capability",
       "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 5
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/domain/entity/help_offer_status_test.dart",
-      "symbol": "helpType",
-      "owner": "R04",
-      "decision": "remove",
-      "hits": 1
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/domain/use_case/beacon_child_save_test.dart",
-      "symbol": "primaryNeedSlug",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 3
     },
     {
       "category": "tests",
       "path": "packages/client/test/features/beacon/beacon_hierarchy_repository_test.dart",
       "symbol": "primaryNeedSlug",
       "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 4
     },
     {
@@ -2382,7 +1434,7 @@
       "path": "packages/client/test/features/beacon/copy_source_picker_test_support.dart",
       "symbol": "help_type",
       "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 2
     },
     {
@@ -2390,31 +1442,23 @@
       "path": "packages/client/test/features/beacon/data/additive_graphql_contract_test.dart",
       "symbol": "primaryNeedSlug",
       "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 2
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/beacon_create/beacon_create_case_test.dart",
-      "symbol": "primaryNeedSlug",
-      "owner": "R02",
-      "decision": "remove",
-      "hits": 3
     },
     {
       "category": "tests",
       "path": "packages/client/test/features/beacon_create/beacon_create_cover_test.dart",
       "symbol": "needs =",
       "owner": "R02",
-      "decision": "remove",
-      "hits": 5
+      "decision": "preserve",
+      "hits": 1
     },
     {
       "category": "tests",
       "path": "packages/client/test/features/beacon_create/copy_existing_handoff_wire_test.dart",
       "symbol": "primaryNeedSlug",
       "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
@@ -2422,47 +1466,23 @@
       "path": "packages/client/test/features/beacon_create/draft_exit_baseline_test.dart",
       "symbol": "'needs'",
       "owner": "R02",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
-    },
-    {
-      "category": "fixtures",
-      "path": "packages/client/test/features/beacon_create/fake_beacon_ports.dart",
-      "symbol": "primaryNeedSlug",
-      "owner": "R02",
-      "decision": "remove",
-      "hits": 4
     },
     {
       "category": "tests",
       "path": "packages/client/test/features/beacon_create/info_tab_details_test.dart",
       "symbol": "'needs'",
       "owner": "R02",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/beacon_create/recipients_step_draft_failure_recovery_test.dart",
-      "symbol": "needs:",
-      "owner": "R02",
-      "decision": "remove",
-      "hits": 2
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/beacon_create/request_editor_close_exits_flow_test.dart",
-      "symbol": "needs:",
-      "owner": "R02",
-      "decision": "remove",
-      "hits": 2
     },
     {
       "category": "tests",
       "path": "packages/client/test/features/beacon_threads/fact_pick_available_strings_test.dart",
       "symbol": "capabilitySearchEmpty",
       "owner": "R04",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 5
     },
     {
@@ -2470,7 +1490,7 @@
       "path": "packages/client/test/features/beacon_threads/fact_picker_empty_and_stale_test.dart",
       "symbol": "capabilitySearchEmpty",
       "owner": "R04",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 3
     },
     {
@@ -2478,7 +1498,7 @@
       "path": "packages/client/test/features/beacon_threads/post_root_collage_real_path_test.dart",
       "symbol": "'needs'",
       "owner": "R04",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
@@ -2486,55 +1506,39 @@
       "path": "packages/client/test/features/beacon_threads/room_author_commitment_sheet_test.dart",
       "symbol": "TenturaCapabilityGlyph",
       "owner": "R04",
-      "decision": "remove",
-      "hits": 14
+      "decision": "preserve",
+      "hits": 12
     },
     {
       "category": "tests",
       "path": "packages/client/test/features/beacon_threads/room_capabilities_test.dart",
       "symbol": "capability",
       "owner": "R04",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 2
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/beacon_threads/room_capabilities_widget_test.dart",
-      "symbol": "helpType",
-      "owner": "R04",
-      "decision": "remove",
-      "hits": 1
     },
     {
       "category": "tests",
       "path": "packages/client/test/features/beacon_view/activity_log_immediate_close_test.dart",
       "symbol": "helpTypes",
       "owner": "R04",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/beacon_view/b077_people_tab_offer_accepted_test.dart",
-      "symbol": "helpType",
-      "owner": "R04",
-      "decision": "remove",
-      "hits": 2
     },
     {
       "category": "tests",
       "path": "packages/client/test/features/beacon_view/beacon_detail_header_test.dart",
       "symbol": "CapabilityRequirementTags",
       "owner": "R04",
-      "decision": "remove",
-      "hits": 9
+      "decision": "preserve",
+      "hits": 3
     },
     {
       "category": "tests",
       "path": "packages/client/test/features/beacon_view/beacon_detail_header_wire_test.dart",
       "symbol": "'needs'",
       "owner": "R04",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
@@ -2542,15 +1546,15 @@
       "path": "packages/client/test/features/beacon_view/beacon_people_tab_test.dart",
       "symbol": "ForwardCapabilityChips",
       "owner": "R04",
-      "decision": "remove",
-      "hits": 10
+      "decision": "preserve",
+      "hits": 3
     },
     {
       "category": "tests",
       "path": "packages/client/test/features/beacon_view/beacon_surface_tabs_test.dart",
       "symbol": "'needs'",
       "owner": "R04",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
@@ -2558,31 +1562,15 @@
       "path": "packages/client/test/features/beacon_view/beacon_view_action_flows_test.dart",
       "symbol": "helpTypes",
       "owner": "R04",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 3
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/beacon_view/beacon_view_first_load_latch_test.dart",
-      "symbol": "helpType",
-      "owner": "R04",
-      "decision": "remove",
-      "hits": 1
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/beacon_view/beacon_view_initial_load_test.dart",
-      "symbol": "helpType",
-      "owner": "R04",
-      "decision": "remove",
-      "hits": 1
     },
     {
       "category": "tests",
       "path": "packages/client/test/features/beacon_view/beacon_view_offer_help_test.dart",
       "symbol": "helpTypes",
       "owner": "R04",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 2
     },
     {
@@ -2590,23 +1578,15 @@
       "path": "packages/client/test/features/beacon_view/beacon_view_reoffer_after_decline_test.dart",
       "symbol": "helpTypes",
       "owner": "R04",
-      "decision": "remove",
-      "hits": 2
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/beacon_view/capability_requirement_tags_test.dart",
-      "symbol": "CapabilityRequirementTags",
-      "owner": "R04",
-      "decision": "remove",
-      "hits": 13
+      "decision": "preserve",
+      "hits": 1
     },
     {
       "category": "tests",
       "path": "packages/client/test/features/beacon_view/compact_request_deadline_wire_test.dart",
       "symbol": "'needs'",
       "owner": "R04",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
@@ -2614,7 +1594,7 @@
       "path": "packages/client/test/features/beacon_view/coordination_repository_author_seen_test.dart",
       "symbol": "helpType",
       "owner": "R04",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
@@ -2622,7 +1602,7 @@
       "path": "packages/client/test/features/beacon_view/draft_request_status_sheet_test.dart",
       "symbol": "'needs'",
       "owner": "R04",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
@@ -2630,95 +1610,7 @@
       "path": "packages/client/test/features/beacon_view/help_offer_author_seen_gql_test.dart",
       "symbol": "helpType",
       "owner": "R04",
-      "decision": "remove",
-      "hits": 1
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/beacon_view/help_offer_author_seen_initial_query_test.dart",
-      "symbol": "helpType",
-      "owner": "R04",
-      "decision": "remove",
-      "hits": 1
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/beacon_view/help_offer_author_seen_mapping_test.dart",
-      "symbol": "helpType",
-      "owner": "R04",
-      "decision": "remove",
-      "hits": 1
-    },
-    {
-      "category": "fixtures",
-      "path": "packages/client/test/features/beacon_view/help_offer_author_seen_test_support.dart",
-      "symbol": "helpType",
-      "owner": "R04",
-      "decision": "remove",
-      "hits": 1
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/beacon_view/help_offer_chip_roundtrip_test.dart",
-      "symbol": "CapabilityTagIconChip",
-      "owner": "R04",
-      "decision": "remove",
-      "hits": 41
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/beacon_view/help_offer_dialog_semantics_test.dart",
-      "symbol": "CapabilityGroup",
-      "owner": "R04",
-      "decision": "remove",
-      "hits": 12
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/beacon_view/help_offer_sheet_close_card_test.dart",
-      "symbol": "helpType",
-      "owner": "R04",
-      "decision": "remove",
-      "hits": 1
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/beacon_view/help_offer_tile_admission_semantics_test.dart",
-      "symbol": "helpType",
-      "owner": "R04",
-      "decision": "remove",
-      "hits": 3
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/beacon_view/help_offer_tile_author_seen_test.dart",
-      "symbol": "helpType",
-      "owner": "R04",
-      "decision": "remove",
-      "hits": 3
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/beacon_view/help_offer_tile_sheet_backup_actions_test.dart",
-      "symbol": "helpType",
-      "owner": "R04",
-      "decision": "remove",
-      "hits": 1
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/beacon_view/help_offer_tile_sheet_cubit_test.dart",
-      "symbol": "helpType",
-      "owner": "R04",
-      "decision": "remove",
-      "hits": 1
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/beacon_view/help_offer_tile_sheet_shared_chat_hint_test.dart",
-      "symbol": "helpType",
-      "owner": "R04",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
@@ -2726,47 +1618,23 @@
       "path": "packages/client/test/features/beacon_view/help_offer_tile_type_chip_test.dart",
       "symbol": "capability",
       "owner": "R04",
-      "decision": "remove",
-      "hits": 11
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/beacon_view/issue_361_admitted_helper_card_test.dart",
-      "symbol": "helpType",
-      "owner": "R04",
-      "decision": "remove",
-      "hits": 1
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/beacon_view/issue_682_enough_help_decline_prompt_test.dart",
-      "symbol": "helpType",
-      "owner": "R04",
-      "decision": "remove",
-      "hits": 2
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/beacon_view/issue_684_offer_help_double_tap_test.dart",
-      "symbol": "showHelpTypeChips",
-      "owner": "R04",
-      "decision": "remove",
-      "hits": 1
+      "decision": "preserve",
+      "hits": 4
     },
     {
       "category": "tests",
       "path": "packages/client/test/features/beacon_view/issue_758_leaver_showcase_wire_test.dart",
       "symbol": "helpTypes",
       "owner": "R04",
-      "decision": "remove",
-      "hits": 2
+      "decision": "preserve",
+      "hits": 1
     },
     {
       "category": "tests",
       "path": "packages/client/test/features/beacon_view/issue_758_left_helper_result_card_test.dart",
       "symbol": "helpTypes",
       "owner": "R04",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 2
     },
     {
@@ -2774,7 +1642,7 @@
       "path": "packages/client/test/features/beacon_view/issue_783_help_offer_end_wire_test.dart",
       "symbol": "helpType",
       "owner": "R04",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
@@ -2782,7 +1650,7 @@
       "path": "packages/client/test/features/beacon_view/issue_825_close_now_without_final_check_test.dart",
       "symbol": "helpTypes",
       "owner": "R04",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
@@ -2790,15 +1658,15 @@
       "path": "packages/client/test/features/beacon_view/issue_915_closed_closure_state_discussion_test.dart",
       "symbol": "helpTypes",
       "owner": "R04",
-      "decision": "remove",
-      "hits": 2
+      "decision": "preserve",
+      "hits": 1
     },
     {
       "category": "tests",
       "path": "packages/client/test/features/beacon_view/placeholder_forwards_visibility_test.dart",
       "symbol": "ForwardReasonsFetch",
       "owner": "R04",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
@@ -2806,7 +1674,7 @@
       "path": "packages/client/test/features/beacon_view/post_origin_participant_test.dart",
       "symbol": "helpType",
       "owner": "R04",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
@@ -2814,7 +1682,7 @@
       "path": "packages/client/test/features/beacon_view/request_access_explanation_wire_test.dart",
       "symbol": "'needs'",
       "owner": "R04",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
@@ -2822,15 +1690,7 @@
       "path": "packages/client/test/features/beacon_view/request_author_avatar_markers_test.dart",
       "symbol": "'needs'",
       "owner": "R04",
-      "decision": "remove",
-      "hits": 1
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/beacon_view/request_context_slices_test.dart",
-      "symbol": "helpType",
-      "owner": "R04",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
@@ -2838,23 +1698,7 @@
       "path": "packages/client/test/features/beacon_view/request_declined_forwards_first_load_test.dart",
       "symbol": "helpType",
       "owner": "R04",
-      "decision": "remove",
-      "hits": 1
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/beacon_view/request_details_entry_retired_test.dart",
-      "symbol": "capability",
-      "owner": "R04",
-      "decision": "remove",
-      "hits": 3
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/beacon_view/request_offer_attention_panel_test.dart",
-      "symbol": "helpType",
-      "owner": "R04",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
@@ -2862,7 +1706,7 @@
       "path": "packages/client/test/features/beacon_view/request_offer_attention_panel_wire_test.dart",
       "symbol": "'needs'",
       "owner": "R04",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
@@ -2870,15 +1714,15 @@
       "path": "packages/client/test/features/beacon_view/request_overview_order_scroll_scenario.dart",
       "symbol": "CapabilityRequirementTags",
       "owner": "R04",
-      "decision": "remove",
-      "hits": 4
+      "decision": "preserve",
+      "hits": 1
     },
     {
       "category": "tests",
       "path": "packages/client/test/features/beacon_view/request_route_child_and_closure_load_order_test.dart",
       "symbol": "ForwardReasonsFetch",
       "owner": "R04",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 5
     },
     {
@@ -2886,7 +1730,7 @@
       "path": "packages/client/test/features/beacon_view/request_tag_participants_wire_test.dart",
       "symbol": "'needs'",
       "owner": "R04",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
@@ -2894,7 +1738,7 @@
       "path": "packages/client/test/features/beacon_view/issue_1620_outcome_helpers_wire_test.dart",
       "symbol": "'needs'",
       "owner": "R04",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
@@ -2902,79 +1746,23 @@
       "path": "packages/client/test/features/beacon_view/request_update_view_recording_wire_test.dart",
       "symbol": "helpType",
       "owner": "R04",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
       "category": "tests",
-      "path": "packages/client/test/features/beacon_view/timeline_help_offer_mapping_test.dart",
-      "symbol": "helpType",
-      "owner": "R04",
-      "decision": "remove",
-      "hits": 4
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/capability/capability_chip_set_layout_test.dart",
-      "symbol": "TenturaCapabilityColors",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 31
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/capability/capability_chip_set_test.dart",
-      "symbol": "CapabilityTagFilterChip",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 22
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/capability/capability_group_section_test.dart",
-      "symbol": "CapabilityGroupSection",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 11
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/capability/capability_repository_phantom_labels_wire_test.dart",
-      "symbol": "PhantomCapabilityLabelsSet",
-      "owner": "R05",
-      "decision": "remove",
-      "hits": 12
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/capability/capability_repository_routing_evidence_test.dart",
-      "symbol": "CapabilityRepository",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 44
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/capability/issue_741_clear_button_label_test.dart",
-      "symbol": "capabilitySearchField",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 2
-    },
-    {
-      "category": "tests",
       "path": "packages/client/test/features/capability/issue_741_search_keeps_typing_test.dart",
-      "symbol": "CapabilityTag",
+      "symbol": "capabilitySearchClear",
       "owner": "X01",
-      "decision": "remove",
-      "hits": 27
+      "decision": "preserve",
+      "hits": 3
     },
     {
       "category": "tests",
       "path": "packages/client/test/features/capability/network_person_card_add_to_tag_test.dart",
       "symbol": "capability",
       "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
@@ -2982,55 +1770,31 @@
       "path": "packages/client/test/features/capability/network_person_card_test.dart",
       "symbol": "capability",
       "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 4
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/closure/closure_attribution_wire_test.dart",
-      "symbol": "ClosureSaveAcknowledgements",
-      "owner": "R04",
-      "decision": "remove",
-      "hits": 6
     },
     {
       "category": "tests",
       "path": "packages/client/test/features/closure/closure_finish_acknowledgement_cap_wire_test.dart",
       "symbol": "ClosureSaveAcknowledgements",
       "owner": "R04",
-      "decision": "remove",
-      "hits": 4
+      "decision": "preserve",
+      "hits": 2
     },
     {
       "category": "tests",
       "path": "packages/client/test/features/closure/closure_repository_test.dart",
       "symbol": "helpTypes",
       "owner": "R04",
-      "decision": "remove",
-      "hits": 4
+      "decision": "preserve",
+      "hits": 2
     },
     {
       "category": "tests",
       "path": "packages/client/test/features/closure/closure_transparency_hint_wire_test.dart",
       "symbol": "helpTypes",
       "owner": "R04",
-      "decision": "remove",
-      "hits": 1
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/constellation/constellation_anchor_interaction_test.dart",
-      "symbol": "needs:",
-      "owner": "U10",
-      "decision": "remove",
-      "hits": 1
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/constellation/constellation_app_bar_people_tags_entry_test.dart",
-      "symbol": "needs:",
-      "owner": "U10",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
@@ -3038,39 +1802,23 @@
       "path": "packages/client/test/features/constellation/constellation_app_bar_test.dart",
       "symbol": "'needs'",
       "owner": "U10",
-      "decision": "remove",
-      "hits": 2
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/constellation/constellation_composer_gestures_add_no_recipients_test.dart",
-      "symbol": "needs:",
-      "owner": "U10",
-      "decision": "remove",
-      "hits": 1
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/constellation/constellation_composer_person_drop_test.dart",
-      "symbol": "needs:",
-      "owner": "U10",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
       "category": "tests",
       "path": "packages/client/test/features/constellation/constellation_density_widget_test.dart",
-      "symbol": "needs:",
+      "symbol": "capability",
       "owner": "U10",
-      "decision": "remove",
-      "hits": 11
+      "decision": "preserve",
+      "hits": 2
     },
     {
       "category": "tests",
       "path": "packages/client/test/features/constellation/constellation_field_framing_policy_test.dart",
       "symbol": "'needs'",
       "owner": "U10",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 2
     },
     {
@@ -3078,7 +1826,7 @@
       "path": "packages/client/test/features/constellation/constellation_field_new_wire_test.dart",
       "symbol": "primaryNeedSlug",
       "owner": "U10",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 2
     },
     {
@@ -3086,15 +1834,7 @@
       "path": "packages/client/test/features/constellation/constellation_field_resize_overlay_framing_test.dart",
       "symbol": "primaryNeedSlug",
       "owner": "U10",
-      "decision": "remove",
-      "hits": 2
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/constellation/constellation_field_search_test.dart",
-      "symbol": "needs:",
-      "owner": "U10",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 2
     },
     {
@@ -3102,7 +1842,7 @@
       "path": "packages/client/test/features/constellation/constellation_field_settle_back_test.dart",
       "symbol": "primaryNeedSlug",
       "owner": "U10",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 2
     },
     {
@@ -3110,15 +1850,15 @@
       "path": "packages/client/test/features/constellation/constellation_filters_test.dart",
       "symbol": "needs =",
       "owner": "U10",
-      "decision": "remove",
-      "hits": 10
+      "decision": "preserve",
+      "hits": 6
     },
     {
       "category": "tests",
       "path": "packages/client/test/features/constellation/constellation_fit_all_clearance_test.dart",
       "symbol": "primaryNeedSlug",
       "owner": "U10",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 2
     },
     {
@@ -3126,23 +1866,15 @@
       "path": "packages/client/test/features/constellation/constellation_freshness_test.dart",
       "symbol": "helpTypes",
       "owner": "U10",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/constellation/constellation_hidden_text_view_pin_work_test.dart",
-      "symbol": "needs:",
-      "owner": "U10",
-      "decision": "remove",
-      "hits": 2
     },
     {
       "category": "tests",
       "path": "packages/client/test/features/constellation/constellation_item_selection_edges_wire_phone_test.dart",
       "symbol": "primaryNeedSlug",
       "owner": "U10",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 2
     },
     {
@@ -3150,7 +1882,7 @@
       "path": "packages/client/test/features/constellation/constellation_map_node_accessibility_test.dart",
       "symbol": "'needs'",
       "owner": "U10",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
@@ -3158,7 +1890,7 @@
       "path": "packages/client/test/features/constellation/constellation_not_on_tentura_test.dart",
       "symbol": "'needs'",
       "owner": "U10",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
@@ -3166,7 +1898,7 @@
       "path": "packages/client/test/features/constellation/constellation_off_field_chain_dimming_wire_test.dart",
       "symbol": "primaryNeedSlug",
       "owner": "U10",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 2
     },
     {
@@ -3174,7 +1906,7 @@
       "path": "packages/client/test/features/constellation/constellation_overview_zoom_no_relayout_test.dart",
       "symbol": "primaryNeedSlug",
       "owner": "U10",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 2
     },
     {
@@ -3182,31 +1914,23 @@
       "path": "packages/client/test/features/constellation/constellation_person_field_items_unread_glow_test.dart",
       "symbol": "primaryNeedSlug",
       "owner": "U10",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 2
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/constellation/constellation_pin_layout_compute_budget_test.dart",
-      "symbol": "needs:",
-      "owner": "U10",
-      "decision": "remove",
-      "hits": 1
     },
     {
       "category": "tests",
       "path": "packages/client/test/features/constellation/constellation_pin_placeholders_test.dart",
       "symbol": "'needs'",
       "owner": "U10",
-      "decision": "remove",
-      "hits": 2
+      "decision": "preserve",
+      "hits": 1
     },
     {
       "category": "tests",
       "path": "packages/client/test/features/constellation/constellation_post_edges_overflow_wire_test.dart",
       "symbol": "primaryNeedSlug",
       "owner": "U10",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 2
     },
     {
@@ -3214,23 +1938,23 @@
       "path": "packages/client/test/features/constellation/constellation_post_participant_edges_wire_test.dart",
       "symbol": "primaryNeedSlug",
       "owner": "U10",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 2
     },
     {
       "category": "tests",
       "path": "packages/client/test/features/constellation/constellation_preview_test.dart",
-      "symbol": "capabilityTagPhysicalHelp",
+      "symbol": "needs =",
       "owner": "U10",
-      "decision": "remove",
-      "hits": 8
+      "decision": "preserve",
+      "hits": 4
     },
     {
       "category": "tests",
       "path": "packages/client/test/features/constellation/constellation_preview_wire_test.dart",
       "symbol": "'needs'",
       "owner": "U10",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
@@ -3238,87 +1962,63 @@
       "path": "packages/client/test/features/constellation/constellation_repository_test.dart",
       "symbol": "primaryNeedSlug",
       "owner": "U10",
-      "decision": "remove",
-      "hits": 5
+      "decision": "preserve",
+      "hits": 4
     },
     {
       "category": "tests",
       "path": "packages/client/test/features/constellation/constellation_request_gallery_cover_test.dart",
       "symbol": "primaryNeedSlug",
       "owner": "U10",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 10
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/constellation/constellation_screen_layout_test.dart",
-      "symbol": "needs:",
-      "owner": "U10",
-      "decision": "remove",
-      "hits": 1
     },
     {
       "category": "tests",
       "path": "packages/client/test/features/constellation/constellation_selected_edges_minimum_zoom_wire_phone_test.dart",
       "symbol": "primaryNeedSlug",
       "owner": "U10",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 2
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/constellation/constellation_tab_reselect_test.dart",
-      "symbol": "needs:",
-      "owner": "U10",
-      "decision": "remove",
-      "hits": 1
     },
     {
       "category": "tests",
       "path": "packages/client/test/features/constellation/constellation_tag_lens_request_picker_test.dart",
       "symbol": "TenturaCapabilityGlyph",
       "owner": "U10",
-      "decision": "remove",
-      "hits": 10
+      "decision": "preserve",
+      "hits": 7
     },
     {
       "category": "tests",
       "path": "packages/client/test/features/constellation/constellation_targeted_request_wire_test.dart",
       "symbol": "primaryNeedSlug",
       "owner": "U10",
-      "decision": "remove",
-      "hits": 3
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/constellation/constellation_text_view_recompute_budget_test.dart",
-      "symbol": "needs:",
-      "owner": "U10",
-      "decision": "remove",
-      "hits": 1
+      "decision": "preserve",
+      "hits": 2
     },
     {
       "category": "tests",
       "path": "packages/client/test/features/constellation/constellation_text_view_tag_lens_wire_test.dart",
       "symbol": "'needs'",
       "owner": "U10",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
       "category": "tests",
       "path": "packages/client/test/features/constellation/constellation_text_view_test.dart",
-      "symbol": "capabilityTagPhysicalHelp",
+      "symbol": "capability",
       "owner": "U10",
-      "decision": "remove",
-      "hits": 9
+      "decision": "preserve",
+      "hits": 4
     },
     {
       "category": "fixtures",
       "path": "packages/client/test/features/constellation/fixtures/constellation_list_surface_fixture.dart",
       "symbol": "primaryNeedSlug",
       "owner": "U10",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 2
     },
     {
@@ -3326,7 +2026,7 @@
       "path": "packages/client/test/features/constellation/fixtures/tag_move_wire.dart",
       "symbol": "'needs'",
       "owner": "U10",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
@@ -3334,7 +2034,7 @@
       "path": "packages/client/test/features/constellation/reported_shared_request_test.dart",
       "symbol": "'needs'",
       "owner": "U10",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
@@ -3342,79 +2042,47 @@
       "path": "packages/client/test/features/forward/forward_beacon_page_test.dart",
       "symbol": "needs =",
       "owner": "U11",
-      "decision": "remove",
-      "hits": 3
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/forward/forward_case_offer_help_test.dart",
-      "symbol": "helpTypes",
-      "owner": "U11",
-      "decision": "remove",
-      "hits": 13
+      "decision": "preserve",
+      "hits": 2
     },
     {
       "category": "tests",
       "path": "packages/client/test/features/forward/forward_cubit_tag_selection_test.dart",
       "symbol": "needs =",
       "owner": "U11",
-      "decision": "remove",
-      "hits": 5
+      "decision": "preserve",
+      "hits": 4
     },
     {
       "category": "tests",
       "path": "packages/client/test/features/forward/forward_permission_test.dart",
       "symbol": "_ForwardContext",
       "owner": "U11",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 3
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/forward/forward_recipient_picker_cold_tags_test.dart",
-      "symbol": "needs:",
-      "owner": "U11",
-      "decision": "remove",
-      "hits": 1
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/forward/forward_recipient_picker_post_profile_test.dart",
-      "symbol": "needs:",
-      "owner": "U11",
-      "decision": "remove",
-      "hits": 1
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/forward/forward_recipient_picker_tag_chips_test.dart",
-      "symbol": "needs:",
-      "owner": "U11",
-      "decision": "remove",
-      "hits": 1
     },
     {
       "category": "tests",
       "path": "packages/client/test/features/forward/forward_row_and_card_wire_test.dart",
       "symbol": "CapabilityChipSet",
       "owner": "U11",
-      "decision": "remove",
-      "hits": 3
+      "decision": "preserve",
+      "hits": 1
     },
     {
       "category": "fixtures",
       "path": "packages/client/test/features/forward/support/forward_screen_wire_harness.dart",
       "symbol": "ForwardReasonsFetch",
       "owner": "U11",
-      "decision": "remove",
-      "hits": 8
+      "decision": "preserve",
+      "hits": 2
     },
     {
       "category": "fixtures",
       "path": "packages/client/test/features/forward/support/forward_transparency_wire_fixture.dart",
       "symbol": "'needs'",
       "owner": "U11",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
@@ -3422,127 +2090,103 @@
       "path": "packages/client/test/features/forward/transport_failure_actions_show_error_test.dart",
       "symbol": "helpTypes",
       "owner": "U11",
-      "decision": "remove",
-      "hits": 4
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/friends/friends_app_bar_actions_test.dart",
-      "symbol": "CapabilityRepositoryPort",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 6
+      "decision": "preserve",
+      "hits": 1
     },
     {
       "category": "tests",
       "path": "packages/client/test/features/friends/friends_cubit_test.dart",
-      "symbol": "CapabilityRepositoryPort",
+      "symbol": "capability",
       "owner": "X01",
-      "decision": "remove",
-      "hits": 5
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/friends/friends_invites_segment_list_test.dart",
-      "symbol": "CapabilityRepositoryPort",
-      "owner": "U08",
-      "decision": "remove",
-      "hits": 4
+      "decision": "preserve",
+      "hits": 1
     },
     {
       "category": "tests",
       "path": "packages/client/test/features/friends/friends_people_search_test.dart",
-      "symbol": "CapabilityRepositoryPort",
+      "symbol": "capability",
       "owner": "X01",
-      "decision": "remove",
-      "hits": 7
+      "decision": "preserve",
+      "hits": 3
     },
     {
       "category": "tests",
       "path": "packages/client/test/features/friends/people_desktop_list_detail_test.dart",
-      "symbol": "CapabilityRepositoryPort",
+      "symbol": "capability",
       "owner": "X01",
-      "decision": "remove",
-      "hits": 4
+      "decision": "preserve",
+      "hits": 2
     },
     {
       "category": "tests",
       "path": "packages/client/test/features/friends/people_first_load_gate_test.dart",
-      "symbol": "CapabilityRepositoryPort",
+      "symbol": "capability",
       "owner": "X01",
-      "decision": "remove",
-      "hits": 6
+      "decision": "preserve",
+      "hits": 2
     },
     {
       "category": "tests",
       "path": "packages/client/test/features/friends/people_invite_subtitle_1658_test.dart",
-      "symbol": "CapabilityRepositoryPort",
+      "symbol": "capability",
       "owner": "X01",
-      "decision": "remove",
-      "hits": 4
+      "decision": "preserve",
+      "hits": 2
     },
     {
       "category": "tests",
       "path": "packages/client/test/features/friends/people_list_activity_order_test.dart",
       "symbol": "capability",
       "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
       "category": "tests",
       "path": "packages/client/test/features/friends/people_root_chrome_test.dart",
-      "symbol": "CapabilityRepositoryPort",
+      "symbol": "capability",
       "owner": "X01",
-      "decision": "remove",
-      "hits": 3
+      "decision": "preserve",
+      "hits": 1
     },
     {
       "category": "tests",
       "path": "packages/client/test/features/friends/people_without_accounts_test.dart",
-      "symbol": "CapabilityRepositoryPort",
+      "symbol": "capability",
       "owner": "X01",
-      "decision": "remove",
-      "hits": 4
+      "decision": "preserve",
+      "hits": 2
     },
     {
       "category": "tests",
       "path": "packages/client/test/features/friends/ui/friend_remove_flow_test.dart",
-      "symbol": "CapabilityRepositoryPort",
+      "symbol": "capability",
       "owner": "X01",
-      "decision": "remove",
-      "hits": 3
+      "decision": "preserve",
+      "hits": 1
     },
     {
       "category": "tests",
       "path": "packages/client/test/features/graph/graph_node_identity_tile_test.dart",
       "symbol": "TenturaCapabilityGlyph",
       "owner": "X01",
-      "decision": "remove",
-      "hits": 8
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/graph/graph_person_context_cubit_test.dart",
-      "symbol": "CapabilityRepositoryPort",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 8
+      "decision": "preserve",
+      "hits": 1
     },
     {
       "category": "tests",
       "path": "packages/client/test/features/graph/trust_graph_untrust_convergence_test.dart",
-      "symbol": "CapabilityRepositoryPort",
+      "symbol": "capability",
       "owner": "X01",
-      "decision": "remove",
-      "hits": 18
+      "decision": "preserve",
+      "hits": 1
     },
     {
       "category": "tests",
       "path": "packages/client/test/features/home/home_assistant_offer_field_phone_test.dart",
       "symbol": "primaryNeedSlug",
       "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 2
     },
     {
@@ -3550,7 +2194,7 @@
       "path": "packages/client/test/features/home/my_desk_tab_reselect_scroll_wire_test.dart",
       "symbol": "'needs'",
       "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
@@ -3558,7 +2202,7 @@
       "path": "packages/client/test/features/home/ui/screen/home_screen_compact_group_actions_test.dart",
       "symbol": "primaryNeedSlug",
       "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 2
     },
     {
@@ -3566,7 +2210,7 @@
       "path": "packages/client/test/features/inbox/activity_chrome_test.dart",
       "symbol": "primary_need_slug",
       "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 2
     },
     {
@@ -3574,7 +2218,7 @@
       "path": "packages/client/test/features/inbox/activity_first_load_gate_test.dart",
       "symbol": "InviteSeedPromptState",
       "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 6
     },
     {
@@ -3582,7 +2226,7 @@
       "path": "packages/client/test/features/inbox/activity_stream_row_layout_test_support.dart",
       "symbol": "InviteSeedPromptState",
       "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 3
     },
     {
@@ -3590,7 +2234,7 @@
       "path": "packages/client/test/features/inbox/activity_stream_test_support.dart",
       "symbol": "InviteSeedPromptState",
       "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 7
     },
     {
@@ -3598,23 +2242,23 @@
       "path": "packages/client/test/features/inbox/activity_stream_view_test.dart",
       "symbol": "InviteSeedPromptState",
       "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 5
     },
     {
       "category": "tests",
       "path": "packages/client/test/features/inbox/attention_mini_card_test.dart",
-      "symbol": "kMiniCardCapabilityChipCap",
+      "symbol": "capability",
       "owner": "X01",
-      "decision": "remove",
-      "hits": 7
+      "decision": "preserve",
+      "hits": 1
     },
     {
       "category": "fixtures",
       "path": "packages/client/test/features/inbox/forward_removal_wire_support.dart",
       "symbol": "'needs'",
       "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
@@ -3622,7 +2266,7 @@
       "path": "packages/client/test/features/inbox/issue_1109_post_preview_markup_test.dart",
       "symbol": "'needs'",
       "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
@@ -3630,7 +2274,7 @@
       "path": "packages/client/test/features/inbox/issue_864_dismissed_post_wire_test.dart",
       "symbol": "'needs'",
       "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
@@ -3638,7 +2282,7 @@
       "path": "packages/client/test/features/inbox/post_feed_card_footer_test.dart",
       "symbol": "helpType",
       "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
@@ -3646,7 +2290,7 @@
       "path": "packages/client/test/features/inbox/posts_tab_wire_test_support.dart",
       "symbol": "'needs'",
       "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
@@ -3654,71 +2298,15 @@
       "path": "packages/client/test/features/inbox/request_attention_card_test.dart",
       "symbol": "ForwardCapabilityChips",
       "owner": "X01",
-      "decision": "remove",
-      "hits": 7
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/my_work/b077_offer_accepted_subcard_test.dart",
-      "symbol": "helpType",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 1
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/my_work/derive_my_work_cards_test.dart",
-      "symbol": "helpType",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 3
+      "decision": "preserve",
+      "hits": 2
     },
     {
       "category": "tests",
       "path": "packages/client/test/features/my_work/derive_my_work_sections_test.dart",
       "symbol": "needs =",
       "owner": "X01",
-      "decision": "remove",
-      "hits": 1
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/my_work/help_offer_obligation_close_card_all_receipts_test.dart",
-      "symbol": "helpType",
-      "owner": "R04",
-      "decision": "remove",
-      "hits": 1
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/my_work/help_offer_obligation_close_card_wire_test.dart",
-      "symbol": "helpType",
-      "owner": "R04",
-      "decision": "remove",
-      "hits": 1
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/my_work/help_offer_obligation_sheet_close_test.dart",
-      "symbol": "helpType",
-      "owner": "R04",
-      "decision": "remove",
-      "hits": 1
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/my_work/issue498_non_text_latest_message_test.dart",
-      "symbol": "helpType",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 1
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/my_work/my_work_card_actions_test.dart",
-      "symbol": "helpType",
-      "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
@@ -3726,31 +2314,7 @@
       "path": "packages/client/test/features/my_work/my_work_desktop_grid_test.dart",
       "symbol": "'needs'",
       "owner": "X01",
-      "decision": "remove",
-      "hits": 1
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/my_work/my_work_helper_archive_test.dart",
-      "symbol": "helpType",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 1
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/my_work/my_work_helper_forward_cta_test.dart",
-      "symbol": "helpType",
-      "owner": "U11",
-      "decision": "remove",
-      "hits": 1
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/my_work/my_work_needs_you_attention_card_test.dart",
-      "symbol": "helpType",
-      "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
@@ -3758,15 +2322,7 @@
       "path": "packages/client/test/features/my_work/my_work_offer_wire_support.dart",
       "symbol": "'needs'",
       "owner": "X01",
-      "decision": "remove",
-      "hits": 1
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/my_work/my_work_request_titles_and_actor_names_test.dart",
-      "symbol": "helpType",
-      "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
@@ -3774,7 +2330,7 @@
       "path": "packages/client/test/features/my_work/my_work_startup_requests_test.dart",
       "symbol": "'needs'",
       "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
@@ -3782,15 +2338,7 @@
       "path": "packages/client/test/features/my_work/request_card_context_section_test.dart",
       "symbol": "'needs'",
       "owner": "X01",
-      "decision": "remove",
-      "hits": 1
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/my_work/request_card_footer_alignment_test.dart",
-      "symbol": "helpType",
-      "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
@@ -3798,7 +2346,7 @@
       "path": "packages/client/test/features/my_work/request_card_lifecycle_context_test.dart",
       "symbol": "'needs'",
       "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
@@ -3806,15 +2354,15 @@
       "path": "packages/client/test/features/my_work/requests_card_media_slot_test.dart",
       "symbol": "primaryNeedSlug",
       "owner": "X01",
-      "decision": "remove",
-      "hits": 8
+      "decision": "preserve",
+      "hits": 2
     },
     {
       "category": "tests",
       "path": "packages/client/test/features/my_work/requests_desk_summary_test.dart",
       "symbol": "'needs'",
       "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
@@ -3822,7 +2370,7 @@
       "path": "packages/client/test/features/my_work/requests_preview_identity_wire_test.dart",
       "symbol": "primary_need_slug",
       "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 5
     },
     {
@@ -3830,7 +2378,7 @@
       "path": "packages/client/test/features/my_work/requests_reload_when_back_online_test.dart",
       "symbol": "'needs'",
       "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
@@ -3838,7 +2386,7 @@
       "path": "packages/client/test/features/notification/notification_offer_triggers_test.dart",
       "symbol": "primaryNeedSlug",
       "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 2
     },
     {
@@ -3846,7 +2394,7 @@
       "path": "packages/client/test/features/people_tags/person_menu_quiet_forwards_wire_test.dart",
       "symbol": "capability",
       "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
@@ -3854,23 +2402,15 @@
       "path": "packages/client/test/features/people_tags/person_tag_colour_reload_wire_test.dart",
       "symbol": "'needs'",
       "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/phantoms/phantom_capability_picker_test.dart",
-      "symbol": "PhantomCapabilityLabelsSet",
-      "owner": "R05",
-      "decision": "remove",
-      "hits": 27
     },
     {
       "category": "tests",
       "path": "packages/client/test/features/phantoms/placeholder_request_invite_test.dart",
       "symbol": "'needs'",
       "owner": "R05",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
@@ -3878,7 +2418,7 @@
       "path": "packages/client/test/features/post_view/issue_1239_archived_post_forward_gating_test.dart",
       "symbol": "'needs'",
       "owner": "U11",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
@@ -3886,7 +2426,7 @@
       "path": "packages/client/test/features/post_view/post_participants_invite_wire_test.dart",
       "symbol": "helpType",
       "owner": "U08",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 3
     },
     {
@@ -3894,159 +2434,47 @@
       "path": "packages/client/test/features/post_view/support/post_screen_harness.dart",
       "symbol": "'needs'",
       "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/profile_view/edit_capabilities_dialog_save_target_test.dart",
-      "symbol": "CapabilitySetViewerVisible",
-      "owner": "U02",
-      "decision": "remove",
-      "hits": 15
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/profile_view/issue_1410_profile_reach_after_trust_test.dart",
-      "symbol": "CapabilityRepositoryPort",
-      "owner": "U02",
-      "decision": "remove",
-      "hits": 10
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/profile_view/issue_741_edit_capabilities_search_test.dart",
-      "symbol": "CapabilityTag",
-      "owner": "U02",
-      "decision": "remove",
-      "hits": 10
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/profile_view/issue_741_search_label_clip_test.dart",
-      "symbol": "CapabilityTag",
-      "owner": "U02",
-      "decision": "remove",
-      "hits": 11
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/profile_view/issue_897_profile_your_tags_section_test.dart",
-      "symbol": "PersonCapabilityCues",
-      "owner": "U02",
-      "decision": "remove",
-      "hits": 14
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/profile_view/issue_990_profile_member_since_ru_test.dart",
-      "symbol": "CapabilityRepositoryPort",
-      "owner": "U02",
-      "decision": "remove",
-      "hits": 12
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/profile_view/profile_request_forwarding_test.dart",
-      "symbol": "CapabilityRepositoryPort",
-      "owner": "U11",
-      "decision": "remove",
-      "hits": 12
     },
     {
       "category": "tests",
       "path": "packages/client/test/features/profile_view/profile_shared_requests_see_all_wire_test.dart",
       "symbol": "help_type",
       "owner": "U02",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
       "category": "tests",
       "path": "packages/client/test/features/profile_view/profile_untrust_mutation_contract_test.dart",
-      "symbol": "CapabilityRepositoryPort",
+      "symbol": "capability",
       "owner": "U02",
-      "decision": "remove",
-      "hits": 11
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/profile_view/profile_view_blocked_profile_test.dart",
-      "symbol": "CapabilityRepositoryPort",
-      "owner": "U02",
-      "decision": "remove",
-      "hits": 13
+      "decision": "preserve",
+      "hits": 2
     },
     {
       "category": "tests",
       "path": "packages/client/test/features/profile_view/profile_view_body_action_policy_test.dart",
-      "symbol": "CapabilityRepositoryPort",
+      "symbol": "capability",
       "owner": "U02",
-      "decision": "remove",
-      "hits": 26
+      "decision": "preserve",
+      "hits": 3
     },
     {
       "category": "tests",
       "path": "packages/client/test/features/profile_view/profile_view_body_people_tags_test.dart",
-      "symbol": "CapabilityRepositoryPort",
+      "symbol": "capability",
       "owner": "U02",
-      "decision": "remove",
-      "hits": 42
+      "decision": "preserve",
+      "hits": 4
     },
     {
       "category": "tests",
       "path": "packages/client/test/features/profile_view/profile_view_body_seen_helping_with_strip_test.dart",
-      "symbol": "CapabilityRepositoryPort",
+      "symbol": "capability",
       "owner": "U02",
-      "decision": "remove",
-      "hits": 22
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/profile_view/profile_view_case_test.dart",
-      "symbol": "CapabilityRepositoryPort",
-      "owner": "U02",
-      "decision": "remove",
-      "hits": 27
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/profile_view/profile_view_cubit_test.dart",
-      "symbol": "CapabilityRepositoryPort",
-      "owner": "U02",
-      "decision": "remove",
-      "hits": 17
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/profile_view/profile_view_parallel_load_error_propagation_test.dart",
-      "symbol": "CapabilityRepositoryPort",
-      "owner": "U02",
-      "decision": "remove",
-      "hits": 8
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/profile_view/ui/profile_view_desktop_composition_test.dart",
-      "symbol": "targetHelpType",
-      "owner": "U02",
-      "decision": "remove",
-      "hits": 1
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/profile_view/ui/widget/profile_relationship_card_test.dart",
-      "symbol": "CapabilityRepositoryPort",
-      "owner": "U02",
-      "decision": "remove",
-      "hits": 10
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/realtime/open_request_change_refresh_test.dart",
-      "symbol": "helpType",
-      "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
@@ -4054,23 +2482,15 @@
       "path": "packages/client/test/features/settings/email_discoverability_surfaces_test.dart",
       "symbol": "'needs'",
       "owner": "U04",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/settings/issue_1095_settings_ru_brand_375_test.dart",
-      "symbol": "CapabilityRepositoryPort",
-      "owner": "U04",
-      "decision": "remove",
-      "hits": 6
     },
     {
       "category": "tests",
       "path": "packages/client/test/features/updates/history_read_all_keeps_activity_rows_wire_test.dart",
       "symbol": "'needs'",
       "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
@@ -4078,31 +2498,23 @@
       "path": "packages/client/test/features/updates/invite_accepted_receipt_card_test.dart",
       "symbol": "InviteSeedPromptState",
       "owner": "U08",
-      "decision": "remove",
-      "hits": 13
+      "decision": "preserve",
+      "hits": 11
     },
     {
       "category": "tests",
       "path": "packages/client/test/features/updates/invite_accepted_setup_sheet_test.dart",
       "symbol": "InviteSeedPromptState",
       "owner": "U08",
-      "decision": "remove",
-      "hits": 9
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/updates/issue_1674_invite_setup_category_header_phone_test.dart",
-      "symbol": "CapabilityChipSet",
-      "owner": "U08",
-      "decision": "remove",
-      "hits": 5
+      "decision": "preserve",
+      "hits": 6
     },
     {
       "category": "tests",
       "path": "packages/client/test/features/updates/prompt_pinning_test.dart",
       "symbol": "InviteSeedPromptState",
       "owner": "U08",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 9
     },
     {
@@ -4119,14 +2531,14 @@
       "symbol": "invitePromptStates",
       "owner": "U08",
       "decision": "preserve",
-      "hits": 5
+      "hits": 7
     },
     {
       "category": "tests",
       "path": "packages/client/test/features/updates/prompt_projection_test.dart",
       "symbol": "InviteSeedPromptState",
       "owner": "U08",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 14
     },
     {
@@ -4134,7 +2546,7 @@
       "path": "packages/client/test/features/updates/support/noop_invite_setup_port.dart",
       "symbol": "InviteSeedPromptState",
       "owner": "U08",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 3
     },
     {
@@ -4142,7 +2554,7 @@
       "path": "packages/client/test/features/updates/updates_feed_session_test.dart",
       "symbol": "'needs'",
       "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
@@ -4150,7 +2562,7 @@
       "path": "packages/client/test/features/updates/updates_row_copy_real_path_test.dart",
       "symbol": "needs:",
       "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
@@ -4158,47 +2570,55 @@
       "path": "packages/client/test/l10n/transparency_disclosure_catalog_test.dart",
       "symbol": "helpTag",
       "owner": "R04",
-      "decision": "remove",
-      "hits": 1
+      "decision": "preserve",
+      "hits": 2
+    },
+    {
+      "category": "tests",
+      "path": "packages/client/test/statement_search/u12_recipients_test.dart",
+      "symbol": "TenturaCapabilityColors",
+      "owner": "X01",
+      "decision": "preserve",
+      "hits": 5
+    },
+    {
+      "category": "tests",
+      "path": "packages/client/test/statement_search/x01_client_removal_test.dart",
+      "symbol": "capability",
+      "owner": "X01",
+      "decision": "preserve",
+      "hits": 27
     },
     {
       "category": "fixtures",
       "path": "packages/client/test/support/attachment_feedback_fixtures.dart",
       "symbol": "capability",
       "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
       "category": "fixtures",
-      "path": "packages/client/test/support/constellation_composer_screen_harness.dart",
-      "symbol": "needs:",
-      "owner": "U10",
-      "decision": "remove",
-      "hits": 1
+      "path": "packages/client/test/support/client_retirement_scan.dart",
+      "symbol": "CapabilityPrivateLabelSet",
+      "owner": "X01",
+      "decision": "preserve",
+      "hits": 42
     },
     {
       "category": "fixtures",
       "path": "packages/client/test/support/fixtures/received_request_field_response.json",
       "symbol": "primaryNeedSlug",
       "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 2
-    },
-    {
-      "category": "fixtures",
-      "path": "packages/client/test/support/graph_trust_write_fixture.dart",
-      "symbol": "CapabilityRepositoryPort",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 8
     },
     {
       "category": "fixtures",
       "path": "packages/client/test/support/people_section_expectations.dart",
       "symbol": "capability",
       "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
@@ -4206,16 +2626,8 @@
       "path": "packages/client/test/support/post_draft_wire.dart",
       "symbol": "'needs'",
       "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
-    },
-    {
-      "category": "fixtures",
-      "path": "packages/client/test/support/profile_screen_harness.dart",
-      "symbol": "CapabilityRepositoryPort",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 11
     },
     {
       "category": "tests",
@@ -4230,7 +2642,7 @@
       "path": "packages/client/test/support/statement_app_harness.dart",
       "symbol": "personCapabilityCues",
       "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 5
     },
     {
@@ -4238,39 +2650,15 @@
       "path": "packages/client/test/support/profile_shared_requests_wire.dart",
       "symbol": "help_type",
       "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 2
-    },
-    {
-      "category": "fixtures",
-      "path": "packages/client/test/support/transparency_hint_expectations.dart",
-      "symbol": "helpTag",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 1
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/ui/utils/capability_group_presenter_test.dart",
-      "symbol": "CapabilityGroup",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 39
     },
     {
       "category": "tests",
       "path": "packages/client/test/ui/widget/b2_alignment_geometry_test.dart",
       "symbol": "capability",
       "owner": "X01",
-      "decision": "remove",
-      "hits": 2
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/ui/widget/beacon_identity_neutral_glyph_test.dart",
-      "symbol": "needs:",
-      "owner": "R03",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
@@ -4278,15 +2666,15 @@
       "path": "packages/client/test/ui/widget/beacon_identity_tile_test.dart",
       "symbol": "TenturaCapabilityGlyph",
       "owner": "R03",
-      "decision": "remove",
-      "hits": 25
+      "decision": "preserve",
+      "hits": 22
     },
     {
       "category": "tests",
       "path": "packages/client/test/ui/widget/beacon_image_test.dart",
       "symbol": "'needs'",
       "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
@@ -4294,8 +2682,8 @@
       "path": "packages/client/test/ui/widget/beacon_request_preview_identity_test.dart",
       "symbol": "TenturaCapabilityGlyph",
       "owner": "X01",
-      "decision": "remove",
-      "hits": 8
+      "decision": "preserve",
+      "hits": 3
     },
     {
       "category": "legal",
@@ -6214,12 +4602,23 @@
       "hits": 1
     },
     {
+      "category": "fixtures",
+      "path": "packages/server/test/api/controllers/graphql/legacy_beacon_create.graphql",
+      "symbol": "primaryNeedSlug",
+      "owner": "X05",
+      "decision": "remove",
+      "hits": 5,
+      "operations": [
+        "BeaconCreate"
+      ]
+    },
+    {
       "category": "tests",
       "path": "packages/server/test/api/controllers/graphql/request_draft_retry_pg_test.dart",
       "symbol": "primary_need_slug",
       "owner": "X05",
       "decision": "remove",
-      "hits": 6
+      "hits": 4
     },
     {
       "category": "tests",
@@ -7763,7 +6162,7 @@
       "symbol": "tentura_person_private_labels",
       "owner": "A01",
       "decision": "preserve",
-      "hits": 15
+      "hits": 14
     },
     {
       "category": "tests",
@@ -7774,12 +6173,25 @@
       "hits": 16
     },
     {
+      "category": "fixtures",
+      "path": "packages/server/test/statement_search/legacy_client/retired_mutations.graphql",
+      "symbol": "ClosureSaveAcknowledgements",
+      "owner": "X05",
+      "decision": "remove",
+      "hits": 6,
+      "operations": [
+        "ClosureSaveAcknowledgements",
+        "PhantomCapabilityLabelsSet",
+        "SeedRoutingAttestation"
+      ]
+    },
+    {
       "category": "tests",
       "path": "packages/server/test/statement_search/r00_compatibility_matrix_test.dart",
       "symbol": "closureSaveAcknowledgements",
       "owner": "R00",
       "decision": "preserve",
-      "hits": 20
+      "hits": 23
     },
     {
       "category": "tests",
@@ -8088,22 +6500,6 @@
       "owner": "X07",
       "decision": "remove",
       "hits": 13
-    },
-    {
-      "category": "persistedKeys",
-      "path": "packages/client/lib/data/gql/beacon_model.graphql",
-      "symbol": "needs",
-      "owner": "X01",
-      "decision": "remove",
-      "storage": "legacy server-backed draft reads"
-    },
-    {
-      "category": "persistedKeys",
-      "path": "packages/client/lib/data/gql/beacon_model.graphql",
-      "symbol": "primary_need_slug",
-      "owner": "X01",
-      "decision": "remove",
-      "storage": "legacy server-backed draft reads"
     },
     {
       "category": "writes",
@@ -10121,7 +8517,7 @@
       "symbol": "needs:",
       "owner": "U10",
       "decision": "preserve",
-      "hits": 29
+      "hits": 26
     },
     {
       "category": "tests",
@@ -10144,7 +8540,7 @@
       "path": "packages/client/test/features/inbox/activity_forward_removal_support.dart",
       "symbol": "'needs'",
       "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 1
     },
     {
@@ -10152,24 +8548,24 @@
       "path": "packages/client/test/features/inbox/activity_rows_alignment_test.dart",
       "symbol": "InviteSeedPromptState",
       "owner": "X01",
-      "decision": "remove",
+      "decision": "preserve",
       "hits": 5
     },
     {
       "category": "tests",
       "path": "packages/client/test/features/inbox/inbox_watchlist_row_test.dart",
-      "symbol": "CapabilityTag",
+      "symbol": "needs =",
       "owner": "X01",
-      "decision": "remove",
-      "hits": 9
+      "decision": "preserve",
+      "hits": 4
     },
     {
       "category": "tests",
       "path": "packages/client/test/statement_search/r03_cards_test.dart",
-      "symbol": "CapabilityTag",
+      "symbol": "'needs'",
       "owner": "X01",
-      "decision": "remove",
-      "hits": 8
+      "decision": "preserve",
+      "hits": 4
     }
   ]
 }

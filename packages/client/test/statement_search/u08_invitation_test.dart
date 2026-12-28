@@ -499,6 +499,48 @@ void _inviterTest(
 );
 
 void main() {
+  for (final action in [_answer, _skip]) {
+    _inviterTest(
+      'Without retired capabilities, $action settles setup without requesting or sending slugs',
+      (tester, inviter) async {
+        final documents = <String>[];
+        inviter.invite(_lena);
+        final peer = inviter.app.peer;
+        final previous = peer.intercept;
+        peer.intercept = (request) {
+          if (request.url.path.endsWith('/graphql') &&
+              request.body.isNotEmpty) {
+            final payload = jsonDecode(request.body) as Map<String, dynamic>;
+            final query = payload['query'] as String;
+            if (query.contains('inviteSeedPrompt') ||
+                query.contains('invitePromptStates')) {
+              documents.add(request.body);
+            }
+          }
+          return previous?.call(request);
+        };
+        await inviter.open();
+        await inviter.openSetup('Lena Smit');
+        if (action == _answer) {
+          await inviter.openComposer('Lena Smit');
+          await inviter.send(_words);
+        } else {
+          await inviter.press(inviter.skip);
+        }
+        inviter.expectNoQuestion('Lena Smit');
+        expect(
+          inviter.server.written,
+          action == _answer ? [_submit, _answer] : [_skip],
+        );
+        expect(inviter.server.sent(action).single['subjectId'], _lena.id);
+        expect(documents.join(), contains(action));
+        expect(
+          documents.join(),
+          isNot(matches(RegExp(r'\bslugs?\b', caseSensitive: false))),
+        );
+      },
+    );
+  }
   group('The Activity card of an accepted invitation', () {
     _inviterTest('asks what the newcomer can help with', (
       tester,

@@ -50,7 +50,6 @@ FakeHelpOfferCoordinationRow _acceptedHelperRow() {
     userId: r.userId,
     user: r.user,
     message: r.message,
-    helpType: r.helpType,
     roleLabel: r.roleLabel,
     status: r.status,
     withdrawReason: r.withdrawReason,

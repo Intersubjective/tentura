@@ -151,7 +151,6 @@ ForwardCubit _forwardCubitWithBeacon({
     title: 'Test beacon',
     context: 'General',
     viewerCanForward: true,
-    needs: needs,
     startAt: DateTime.utc(2025, 5, 12),
     endAt: DateTime.utc(2025, 5, 19),
   );

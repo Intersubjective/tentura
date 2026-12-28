@@ -10,10 +10,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
 
 import 'package:tentura/data/service/remote_api_client/remote_request_client.dart';
-import 'package:tentura/domain/capability/person_capability_cues.dart';
 import 'package:tentura/domain/contacts/contact_name_store.dart';
 import 'package:tentura/domain/entity/profile.dart';
-import 'package:tentura/domain/port/capability_repository_port.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/contacts/domain/use_case/contacts_case.dart';
 import 'package:tentura/features/like/data/repository/like_remote_repository.dart';
@@ -30,8 +28,6 @@ import '../contacts/contacts_case_test.dart';
 
 class _ProfileBoom implements Exception {}
 
-class _CuesBoom implements Exception {}
-
 class _ForwardedBoom implements Exception {}
 
 class _CoHelpBoom implements Exception {}
@@ -46,18 +42,6 @@ final class _FakeProfiles implements ProfileRepositoryPort {
 
   @override
   Future<Profile> fetchById(String id) => result();
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-final class _FakeCapabilities implements CapabilityRepositoryPort {
-  _FakeCapabilities(this.result);
-
-  final Future<PersonCapabilityCues> Function() result;
-
-  @override
-  Future<PersonCapabilityCues> fetchCues(String subjectId) => result();
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -132,7 +116,6 @@ void main() {
 
     ProfileViewCase buildCase({
       required Future<Profile> Function() profile,
-      required Future<PersonCapabilityCues> Function() cues,
     }) {
       final authLocal = StreamingAuthLocal();
       final contactStore = ContactNameStore();
@@ -153,7 +136,6 @@ void main() {
       return ProfileViewCase(
         _FakeProfiles(profile),
         _UnusedLikes(),
-        _FakeCapabilities(cues),
         contactsCase,
         realtime.case_,
         FakePersonSharedContextPort(),
@@ -165,40 +147,9 @@ void main() {
     test('profile failure reaches the caller as the original error', () {
       final case_ = buildCase(
         profile: () => _failAfter(_ProfileBoom(), Duration.zero),
-        cues: () async => PersonCapabilityCues.empty,
       );
 
       expect(case_.load('U-target'), throwsA(isA<_ProfileBoom>()));
-    });
-
-    test('cues failure reaches the caller as the original error', () {
-      final case_ = buildCase(
-        profile: () async => const Profile(id: 'U-target'),
-        cues: () => _failAfter(_CuesBoom(), Duration.zero),
-      );
-
-      expect(case_.load('U-target'), throwsA(isA<_CuesBoom>()));
-    });
-
-    test('both fail: the first error to arrive wins', () async {
-      final cuesFirst = buildCase(
-        profile: () =>
-            _failAfter(_ProfileBoom(), const Duration(milliseconds: 20)),
-        cues: () => _failAfter(_CuesBoom(), Duration.zero),
-      );
-      await expectLater(
-        cuesFirst.load('U-target'),
-        throwsA(isA<_CuesBoom>()),
-      );
-
-      final profileFirst = buildCase(
-        profile: () => _failAfter(_ProfileBoom(), Duration.zero),
-        cues: () => _failAfter(_CuesBoom(), const Duration(milliseconds: 20)),
-      );
-      await expectLater(
-        profileFirst.load('U-target'),
-        throwsA(isA<_ProfileBoom>()),
-      );
     });
   });
 

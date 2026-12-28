@@ -48,8 +48,6 @@ query ConstellationFieldFetch(
       authorId
       title
       status
-      needs
-      primaryNeedSlug
       startAt
       endAt
       deadlineDate
@@ -170,8 +168,6 @@ query ConstellationFieldFetch(
         authorId
         title
         status
-        needs
-        primaryNeedSlug
         startAt
         endAt
         deadlineDate

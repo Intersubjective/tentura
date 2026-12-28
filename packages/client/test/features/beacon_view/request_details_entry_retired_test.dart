@@ -126,7 +126,7 @@ void main() {
         addressLabel: 'School courtyard, 42 Orchard Road',
       ),
     ),
-    ('capability tags', base.copyWith(needs: const {'money'})),
+    ('no extra fields', base),
     (
       'a picture',
       base.copyWith(
@@ -141,7 +141,7 @@ void main() {
         // Old requirement slugs alone are no longer Details content.
         expect(
           beaconViewHasDetailsContent(request),
-          name != 'capability tags',
+          name != 'no extra fields',
         );
         final label = find.text(
           lookupL10n(const Locale('en')).beaconDetailsSection,

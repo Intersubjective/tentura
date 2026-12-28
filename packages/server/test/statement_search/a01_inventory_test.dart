@@ -200,6 +200,28 @@ void _reject(String name, String issue, void Function(Json) edit) {
 }
 
 void main() {
+  test(
+    'Without retired capabilities, client removal inventory leaves only the shared schema for later',
+    () {
+      final rows = (contract('inventory')['rows']! as List).cast<Json>();
+      final pending = <String>[];
+      for (final row in rows) {
+        final path = row['path']! as String;
+        if (!path.startsWith('packages/client/') ||
+            row['owner'] != 'X01' ||
+            path == 'packages/client/lib/data/gql/schema.graphql') {
+          continue;
+        }
+        if (row['decision'] == 'remove' ||
+            (path.contains('/test/') || path.contains('/integration_test/')) &&
+                row['decision'] != 'preserve') {
+          pending.add('$path: ${row['symbol']}');
+        }
+      }
+      expect(pending, isEmpty);
+      _check(repo);
+    },
+  );
   tearDownAll(() => _scratch?.deleteSync(recursive: true));
 
   test(
@@ -275,7 +297,7 @@ void main() {
         path: 'const source = "SELECT * FROM public.person_capability_event";',
       }, violation: 'unowned_reader.dart');
       const gql =
-          '$_client/features/capability/data/gql/my_private_labels_for_user.graphql';
+          '$_client/features/capability/data/gql/invite_prompt_states.graphql';
       _probe({
         gql:
             '${artifact(gql).readAsStringSync()}\nquery UnownedLabels { myPrivateLabelsForUser(subjectUserId: "Uaaaaaaaaaaaa") }\n',

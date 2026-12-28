@@ -3,7 +3,6 @@
 
 fragment BeaconModel on beacon {
   id
-  primary_need_slug
   hero_icon_id
   hero_color_id
   cover_image_id
@@ -14,7 +13,6 @@ fragment BeaconModel on beacon {
   }
   title
   description
-  needs
   created_at
   updated_at
   is_pinned

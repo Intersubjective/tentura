@@ -19,7 +19,7 @@ import 'package:tentura/data/service/remote_api_service.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/contacts/contact_name_store.dart';
 import 'package:tentura/domain/entity/profile.dart';
-import 'package:tentura/domain/port/capability_repository_port.dart';
+import 'package:tentura/domain/port/people_context_repository_port.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/auth/domain/use_case/auth_case.dart';
 import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
@@ -2782,7 +2782,7 @@ class _Profiles extends Fake implements ProfileRepositoryPort {
   ];
 }
 
-class _UnusedCapabilities extends Fake implements CapabilityRepositoryPort {}
+class _UnusedCapabilities extends Fake implements PeopleContextRepositoryPort {}
 
 class _UnusedLikes extends Fake implements LikeRemoteRepository {}
 

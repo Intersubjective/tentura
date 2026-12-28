@@ -204,7 +204,6 @@ void main() {
                 authorId: 'a',
                 title: 'Need tools',
                 status: 0,
-                needs: ['tools'],
               ),
             ],
           ),
@@ -271,7 +270,6 @@ void main() {
               authorId: 'a',
               title: 'Need a van and a drill',
               status: 0,
-              needs: ['transport', 'tools'],
             ),
           ],
         ),
@@ -291,9 +289,9 @@ void main() {
       expect(chips, everyElement(isNot(contains('capability'))));
       final l10n = lookupL10n(const Locale('en'));
       for (final gone in [
-        l10n.capabilityGroupLogistics,
-        l10n.capabilityTagTransport,
-        l10n.capabilityTagTools,
+        if (l10n.localeName == 'ru') 'Логистика' else 'Logistics',
+        if (l10n.localeName == 'ru') 'Транспорт' else 'Transport',
+        if (l10n.localeName == 'ru') 'Инструменты' else 'Tools',
       ]) {
         expect(find.text(gone), findsNothing, reason: gone);
       }
@@ -320,7 +318,6 @@ void main() {
               authorId: 'a',
               title: 'Need tools',
               status: 0,
-              needs: ['tools'],
             ),
           ],
         ),
@@ -371,7 +368,6 @@ void main() {
                     authorId: 'a',
                     title: 'Need tools',
                     status: 0,
-                    needs: ['tools'],
                   ),
                 ],
               ),
@@ -472,7 +468,6 @@ void main() {
               authorId: 'p',
               title: 'Hidden ride',
               status: 0,
-              needs: ['ride'],
             ),
             const ConstellationRequest(
               id: 'req-r',
@@ -773,7 +768,6 @@ void main() {
                 authorId: 'a',
                 title: 'Tools',
                 status: 0,
-                needs: ['tools'],
               ),
             ],
           ),

@@ -40,7 +40,6 @@ abstract class Beacon with _$Beacon implements Likable, Scorable {
     @Default(0) int myVote,
     @Default(Profile()) Profile author,
     @Default({}) Set<String> tags,
-    @Default({}) Set<String> needs,
     @Default([]) List<ImageEntity> images,
     Coordinates? coordinates,
     String? addressLabel,
@@ -62,8 +61,6 @@ abstract class Beacon with _$Beacon implements Likable, Scorable {
     /// Per-offer decision inputs from the desk read; null outside that read.
     Map<String, HelpOfferDecision>? helpOfferDecisions,
 
-    /// Capability slug driving symbol identity; null iff [needs] is empty.
-    String? primaryNeedSlug,
     CoverIcon? heroIcon,
     CoverColor? heroColor,
 

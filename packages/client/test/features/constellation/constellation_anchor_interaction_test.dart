@@ -810,7 +810,6 @@ void main() {
                 authorId: 'p1',
                 title: 'Open',
                 status: 0,
-                needs: ['knowledge'],
               ),
             ],
             anchors: [

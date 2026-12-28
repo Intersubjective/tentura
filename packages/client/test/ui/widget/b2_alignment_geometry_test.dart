@@ -71,7 +71,6 @@ Widget _content(Locale locale, bool multiline) {
               description: copy(ru ? 'На выходные' : 'For the weekend'),
               status: request.status,
               coverSource: BeaconCoverSource.photo,
-              needs: const {},
               phaseStatus: BeaconPhaseStatusPresentation(
                 slot1: open,
                 slot1Tone: TenturaTone.neutral,

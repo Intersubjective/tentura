@@ -149,8 +149,6 @@ abstract class ConstellationRequest with _$ConstellationRequest {
     required String title,
     required int status,
     String? pinState,
-    @Default([]) List<String> needs,
-    String? primaryNeedSlug,
     DateTime? startAt,
     DateTime? endAt,
     DateTime? deadlineDate,

@@ -399,7 +399,6 @@ void _servePrivateTag(StatementApp app, String name) {
 /// names its tag or tier.
 void _expectNoCapabilityEvidence(WidgetTester tester) {
   final semantics = tester.ensureSemantics();
-  final l10n = lookupL10n(_en);
   final everything = _read(tester);
   for (final gone in [
     'Seen helping with',
@@ -411,11 +410,11 @@ void _expectNoCapabilityEvidence(WidgetTester tester) {
     'You forwarded',
     'Network suggested',
     'This is your personal view, built from your own experience',
-    l10n.capabilityTagTransport,
-    l10n.capabilityTagPets,
-    l10n.capabilityTagLegalNavigation,
-    l10n.capabilityTagTools,
-    l10n.capabilityTagStorage,
+    'Transport',
+    'Pets',
+    'Legal navigation',
+    'Tools',
+    'Storage',
   ]) {
     expect(findWords(gone), findsNothing, reason: gone);
     expect(everything, isNot(contains(gone)), reason: gone);
@@ -463,7 +462,7 @@ void main() {
           'You trust them',
           'Send a request',
           'Invite tree',
-          "Requests from this person",
+          'Requests from this person',
         ]) {
           expect(findWords(kept), findsOneWidget, reason: kept);
         }

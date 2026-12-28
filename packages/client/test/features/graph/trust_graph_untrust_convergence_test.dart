@@ -7,18 +7,14 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:logging/logging.dart';
 
+import 'package:tentura/domain/capability/friend_context.dart';
+import 'package:tentura/domain/port/people_context_repository_port.dart';
 import 'package:tentura/data/repository/presence_repository.dart';
 import 'package:tentura/data/service/invalidation_service.dart';
 import 'package:tentura/data/service/remote_api_service.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
-import 'package:tentura/domain/capability/friend_context.dart';
-import 'package:tentura/domain/capability/invite_seed_prompt_state.dart';
-import 'package:tentura/domain/capability/person_capability_cues.dart';
-import 'package:tentura/domain/capability/prompt_state_value.dart';
-import 'package:tentura/domain/capability/tag_projection.dart';
 import 'package:tentura/domain/contacts/contact_name_store.dart';
 import 'package:tentura/domain/entity/profile.dart';
-import 'package:tentura/domain/port/capability_repository_port.dart';
 import 'package:tentura/domain/use_case/realtime_sync_case.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/beacon/data/repository/beacon_repository.dart';
@@ -218,7 +214,7 @@ Future<void> main() async {
             final presence = PresenceCubit(_UnusedPresence());
             final people = FriendsCubit(
               FriendsCase(
-                _Capabilities(),
+                _PeopleContext(),
                 _UnusedInvitations(),
                 h.likes,
                 _UnusedFriends(),
@@ -236,9 +232,6 @@ Future<void> main() async {
                 friends: {_bob.id: _bob},
                 firstLoadDone: true,
               ),
-            );
-            GetIt.I.registerSingleton<CapabilityRepositoryPort>(
-              _Capabilities(),
             );
             final profile = (await tester.runAsync(() async {
               final cubit = ProfileViewCubit(
@@ -580,7 +573,6 @@ final class _Harness {
     profileCase = ProfileViewCase(
       profiles,
       likes,
-      _Capabilities(),
       contacts,
       realtime,
       FakePersonSharedContextPort(),
@@ -890,35 +882,6 @@ final class _Socket implements RealtimeSocket {
   }
 }
 
-final class _Capabilities implements CapabilityRepositoryPort {
-  @override
-  Future<Map<String, FriendContext>> fetchFriendContextsBatch({
-    required List<String> subjectIds,
-  }) async => const {};
-
-  @override
-  Future<List<TagProjection>> fetchSubjectiveTags(String targetId) async =>
-      const [];
-
-  @override
-  Future<InviteSeedPromptState> fetchInviteSeedPromptState(
-    String subjectId,
-  ) async => InviteSeedPromptState(
-    inviterUserId: _me.id,
-    inviteeUserId: subjectId,
-    state: PromptStateValue.pending,
-  );
-
-  @override
-  Stream<void> get changes => const Stream.empty();
-  @override
-  Future<PersonCapabilityCues> fetchCues(String subjectId) async =>
-      PersonCapabilityCues.empty;
-  @override
-  dynamic noSuchMethod(Invocation invocation) =>
-      throw UnimplementedError('${invocation.memberName}');
-}
-
 final class _UnusedBeaconRepository implements BeaconRepository {
   @override
   dynamic noSuchMethod(Invocation invocation) =>
@@ -999,4 +962,11 @@ Future<void> _waitForPublishedOneWay(
   while (!converged() && DateTime.now().isBefore(deadline)) {
     await Future<void>.delayed(const Duration(milliseconds: 50));
   }
+}
+
+final class _PeopleContext extends Fake implements PeopleContextRepositoryPort {
+  @override
+  Future<Map<String, FriendContext>> fetchFriendContextsBatch({
+    required List<String> subjectIds,
+  }) async => const {};
 }

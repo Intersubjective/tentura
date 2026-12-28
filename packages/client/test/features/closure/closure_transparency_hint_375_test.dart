@@ -52,7 +52,12 @@ void main() {
       for (final copy in retiredClosureCopy) {
         expect(find.text(copy), findsNothing);
       }
-      expect(find.text(l10n.helpTagVisibilityLink), findsNothing);
+      expect(
+        find.text(
+          l10n.localeName == 'ru' ? 'Кто это видит' : 'Who can see this',
+        ),
+        findsNothing,
+      );
       expect(tester.takeException(), isNull);
     });
   }

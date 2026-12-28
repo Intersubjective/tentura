@@ -326,7 +326,7 @@ void main() {
         expect(_contrast(p.onDanger, p.danger), greaterThanOrEqualTo(4.5));
       });
 
-      test('avatar hues and capability swatches are readable', () {
+      test('avatar hues and personal tag swatches are readable', () {
         expect(p.avatarHues, hasLength(greaterThanOrEqualTo(6)));
         for (final hue in p.avatarHues) {
           expect(
@@ -334,16 +334,11 @@ void main() {
             greaterThanOrEqualTo(4.5),
           );
         }
-        for (final group in [
-          p.capabilities.logistics,
-          p.capabilities.communication,
-          p.capabilities.knowledge,
-          p.capabilities.care,
-          p.capabilities.resources,
-          p.capabilities.technical,
-          p.capabilities.rpg,
-          p.capabilities.special,
-        ]) {
+        for (final group
+            in (p == TenturaColorPalette.light
+                    ? TenturaTagColors.light
+                    : TenturaTagColors.dark)
+                .swatches) {
           expect(
             _contrast(group.onContainer, group.container),
             greaterThanOrEqualTo(4.5),
@@ -351,7 +346,7 @@ void main() {
         }
       });
 
-      test('theme, tokens and capability colours all come from it', () {
+      test('theme and tokens all come from it', () {
         final theme = TenturaTheme.fromPalette(p);
         final tokens = theme.extension<TenturaTokens>()!;
         expect(theme.colorScheme.primary, p.brand);
@@ -361,7 +356,7 @@ void main() {
         expect(tokens.info, p.brand);
         expect(tokens.good, p.good);
         expect(tokens.danger, p.danger);
-        expect(theme.extension<TenturaCapabilityColors>(), p.capabilities);
+        expect(theme.extension<TenturaTagColors>(), isNotNull);
       });
 
       group('semantic colour contract', () {
@@ -713,7 +708,6 @@ void main() {
       onDangerContainer: TenturaColorPalette.light.onDangerContainer,
       scrim: TenturaColorPalette.light.scrim,
       avatarHues: TenturaColorPalette.light.avatarHues,
-      capabilities: TenturaColorPalette.light.capabilities,
     );
     final theme = TenturaTheme.fromPalette(custom);
     expect(theme.colorScheme.primary, brand);

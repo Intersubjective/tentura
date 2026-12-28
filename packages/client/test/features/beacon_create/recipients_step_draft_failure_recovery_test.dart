@@ -203,7 +203,7 @@ class _ScriptedCreatePort extends FakeBeaconWritePort {
     createAttempts++;
     final id = 'draft-${committedIds.length + 1}';
     committedIds.add(id);
-    beacon = beacon.copyWith(id: id, title: fields.title, needs: fields.needs);
+    beacon = beacon.copyWith(id: id, title: fields.title);
     final pending = hold;
     if (pending != null) await pending.future;
     if (answersLost) {

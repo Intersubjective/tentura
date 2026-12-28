@@ -32,9 +32,6 @@ import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_cubit.dart';
 import 'package:tentura/features/beacon_view/ui/widget/activity_list.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_people_tab_body.dart';
 import 'package:tentura/features/beacon_view/ui/widget/help_offer_tile.dart';
-import 'package:tentura/features/capability/ui/widget/capability_chip_set.dart';
-import 'package:tentura/features/capability/ui/widget/capability_tag_chip.dart';
-import 'package:tentura/features/capability/ui/widget/forward_capability_chips.dart';
 import 'package:tentura/features/closure/data/repository/closure_repository.dart';
 import 'package:tentura/features/closure/domain/entity/closure_member.dart';
 import 'package:tentura/features/closure/domain/entity/closure_role.dart';
@@ -388,16 +385,20 @@ List<String> _categories(Finder scope, L10n l) => [
     'transport',
     'software',
     'legacy-unknown',
-    l.capabilityTagTransport,
-    l.capabilityTagSoftware,
+    if (l.localeName == 'ru') 'Транспорт' else 'Transport',
+    if (l.localeName == 'ru') 'Программное обеспечение' else 'Software',
   })
     if (_within(
       scope,
       find.textContaining(word, findRichText: true),
     ).evaluate().isNotEmpty)
       word,
-  for (final type in [ForwardCapabilityChips, TenturaCapabilityGlyph])
-    if (_within(scope, find.byType(type)).evaluate().isNotEmpty) '$type',
+  for (final type in ['ForwardCapabilityChips', 'TenturaCapabilityGlyph'])
+    if (_within(
+      scope,
+      find.byWidgetPredicate((w) => w.runtimeType.toString() == type),
+    ).evaluate().isNotEmpty)
+      type,
 ];
 
 Finder get _sheet => find.byType(TenturaSheetBody).last;
@@ -417,8 +418,12 @@ List<String> _offerProblems(L10n l, Locale locale, {bool withdraw = false}) => [
     _key('help_offer.browse_categories'),
     _key('help_offer.search'),
     find.byType(TenturaInfoHintButton),
-    find.byType(CapabilityTagIconChip),
-    find.byType(CapabilityChipSet),
+    find.byWidgetPredicate(
+      (w) => w.runtimeType.toString() == 'CapabilityTagIconChip',
+    ),
+    find.byWidgetPredicate(
+      (w) => w.runtimeType.toString() == 'CapabilityChipSet',
+    ),
     find.text(
       locale.languageCode == 'en' ? 'Browse all categories' : 'Все категории',
     ),
@@ -1146,7 +1151,7 @@ Future<void> _review(
       final old = <String>{
         for (final text in [
           ...retiredClosureCopy,
-          l.helpTagVisibilityLink,
+          if (l.localeName == 'ru') 'Кто это видит' else 'Who can see this',
         ])
           if (find.text(text, findRichText: true).evaluate().isNotEmpty) text,
       };

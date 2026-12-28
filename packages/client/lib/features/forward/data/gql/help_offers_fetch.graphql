@@ -6,7 +6,6 @@ query HelpOffersFetch($beaconId: String!) {
     order_by: {updated_at: desc}
   ) {
     message
-    help_type
     withdraw_reason
     status
     created_at

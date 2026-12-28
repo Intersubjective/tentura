@@ -1,7 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-import 'tentura_capability_colors.dart';
 import 'tentura_colors.dart';
 import 'tentura_field_colors.dart';
 import 'tentura_radii.dart';
@@ -21,7 +20,6 @@ abstract final class TenturaTheme {
   static ThemeData fromPalette(TenturaColorPalette palette) => _base(
     colorScheme: palette.toColorScheme(),
     tokens: TenturaTokens.fromPalette(palette),
-    capabilityColors: palette.capabilities,
     activityGlow: palette.activityGlow,
     tagColors: palette.brightness == Brightness.dark
         ? TenturaTagColors.dark
@@ -31,7 +29,6 @@ abstract final class TenturaTheme {
   static ThemeData _base({
     required ColorScheme colorScheme,
     required TenturaTokens tokens,
-    required TenturaCapabilityColors capabilityColors,
     required TenturaTagColors tagColors,
     required Color activityGlow,
   }) {
@@ -74,7 +71,6 @@ abstract final class TenturaTheme {
       unselectedWidgetColor: colorScheme.onSurface,
       extensions: <ThemeExtension<dynamic>>[
         tokens,
-        capabilityColors,
         tagColors,
         TenturaFieldColors.fromScheme(
           colorScheme,

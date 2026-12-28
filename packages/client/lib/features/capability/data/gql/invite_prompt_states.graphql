@@ -3,6 +3,5 @@ query InvitePromptStates($subjectIds: [String!]!) {
     inviterUserId
     inviteeUserId
     state
-    slugs
   }
 }

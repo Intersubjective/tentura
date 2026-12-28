@@ -24,8 +24,14 @@ void main() {
     final names = fields.map((f) => f.name).toSet();
     expect(
       names,
-      containsAll(['id', 'primary_need_slug', 'help_offers_aggregate']),
+      containsAll([
+        'id',
+        'hero_icon_id',
+        'hero_color_id',
+        'help_offers_aggregate',
+      ]),
     );
+    expect(names.intersection({'needs', 'primary_need_slug'}), isEmpty);
     expect(
       schema.validateSelection(match.group(1)!, fields),
       isEmpty,

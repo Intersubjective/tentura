@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
-import 'package:tentura/domain/capability/capability_tag.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/beacon_kind.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_surface_tabs.dart';
@@ -288,7 +287,6 @@ void main() {
         id: 'watched-categories',
         title: 'Borrow a ladder',
         description: description,
-        needs: needs,
         author: const Profile(id: 'author', displayName: 'Alex River'),
         createdAt: at,
         updatedAt: at,
@@ -303,8 +301,8 @@ void main() {
 
     void expectNoCategory() {
       expect(find.textContaining(words, findRichText: true), findsNothing);
-      expect(find.byIcon(CapabilityTag.software.icon), findsNothing);
-      expect(find.byIcon(CapabilityTag.transport.icon), findsNothing);
+      expect(find.byIcon(Icons.code_rounded), findsNothing);
+      expect(find.byIcon(Icons.directions_car_rounded), findsNothing);
     }
 
     testWidgets('leave no strip and no gap on the row', (tester) async {

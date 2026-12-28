@@ -83,7 +83,6 @@ TimelineHelpOffer _helpOffer({
     message: message,
     createdAt: t,
     updatedAt: t,
-    helpType: helpType,
     roleLabel: roleLabel,
     isWithdrawn: isWithdrawn,
     coordinationResponse: coordinationResponse,

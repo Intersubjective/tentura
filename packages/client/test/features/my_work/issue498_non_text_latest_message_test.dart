@@ -94,7 +94,6 @@ final class _NoDismissals implements OfferAcceptedDismissalPort {
 MyWorkHelpOfferedRow _helperRow(Beacon beacon) => (
   beacon: beacon,
   offerHelpMessage: 'I can help',
-  helpType: null,
   authorResponseType: null,
   stakeState: CommitmentStakeState.none,
   forwarderSenders: const <Profile>[],

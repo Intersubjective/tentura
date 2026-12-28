@@ -5730,13 +5730,11 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     required String beaconId,
     required int expectedOfferKind,
     required String message,
-    List<String>? helpTypes,
   }) async {
     try {
       final ok = await _forwardCase.offerHelp(
         beaconId: beaconId,
         message: message,
-        helpTypes: helpTypes,
         expectedOfferKind: expectedOfferKind,
       );
       if (!ok) {

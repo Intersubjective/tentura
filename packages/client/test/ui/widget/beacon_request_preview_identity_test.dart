@@ -48,7 +48,6 @@ BeaconRequestPreviewData _data({
   ),
   description: description,
   coverSource: BeaconCoverSource.photo,
-  needs: const {},
 );
 
 // Exercise the real Requests caller for the tile and title tests, so they can
@@ -72,8 +71,6 @@ Future<Finder> _mountActiveRequest(
           beacon: vm.beacon.copyWith(
             title: title,
             coverImageId: coverImageId,
-            primaryNeedSlug: category,
-            needs: {?category},
             heroIcon: heroIcon,
             heroColor: heroColor,
           ),
@@ -137,8 +134,6 @@ void main() {
               Beacon.empty.copyWith(
                 id: 'ladder',
                 title: 'Need a ladder',
-                needs: const {'transport'},
-                primaryNeedSlug: 'transport',
                 heroIcon: CoverIcon.heart,
                 heroColor: CoverColor.green,
               ),
@@ -243,7 +238,12 @@ void main() {
       expect(tester.getSize(photo), Size.square(slot));
       expect(tester.widget<TenturaPhoto>(photo).radius, TenturaRadii.thumbnail);
       expect(
-        descendantOf(identity, find.byType(TenturaCapabilityGlyph)),
+        descendantOf(
+          identity,
+          find.byWidgetPredicate(
+            (w) => w.runtimeType.toString() == 'TenturaCapabilityGlyph',
+          ),
+        ),
         findsNothing,
       );
     });
@@ -268,7 +268,12 @@ void main() {
         );
         expect(descendantOf(identity, find.byType(TenturaPhoto)), findsNothing);
         expect(
-          descendantOf(identity, find.byType(TenturaCapabilityGlyph)),
+          descendantOf(
+            identity,
+            find.byWidgetPredicate(
+              (w) => w.runtimeType.toString() == 'TenturaCapabilityGlyph',
+            ),
+          ),
           findsNothing,
         );
       },
@@ -292,7 +297,12 @@ void main() {
         findsNothing,
       );
       expect(
-        descendantOf(identity, find.byType(TenturaCapabilityGlyph)),
+        descendantOf(
+          identity,
+          find.byWidgetPredicate(
+            (w) => w.runtimeType.toString() == 'TenturaCapabilityGlyph',
+          ),
+        ),
         findsNothing,
       );
     });

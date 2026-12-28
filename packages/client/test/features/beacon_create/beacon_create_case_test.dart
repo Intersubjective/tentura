@@ -22,8 +22,6 @@ const _server = ImageEntity(id: 'srv-1', authorId: 'author-1');
 Beacon _fields({String id = ''}) => Beacon.empty.copyWith(
   id: id,
   title: 'Move a piano',
-  needs: {'transport'},
-  primaryNeedSlug: 'transport',
   coverSource: BeaconCoverSource.photo,
 );
 
@@ -52,7 +50,6 @@ void main() {
       expect(write.createdFields, hasLength(1));
       expect(write.updatedDraftFields, isEmpty);
       expect(write.updatedFields, isEmpty);
-      expect(write.createdFields.single.primaryNeedSlug, 'transport');
     });
 
     test('saveDraft only calls updateDraft', () async {
@@ -251,21 +248,24 @@ void main() {
       expect(call.coverSource, BeaconCoverSource.photo);
     });
 
-    test('stages cover thumb separately and sends its id in setMedia', () async {
-      final write = FakeBeaconWritePort()..stageIds.addAll(['s1', 'thumb-1']);
-      final sut = buildBeaconCreateCase(beacons: write);
+    test(
+      'stages cover thumb separately and sends its id in setMedia',
+      () async {
+        final write = FakeBeaconWritePort()..stageIds.addAll(['s1', 'thumb-1']);
+        final sut = buildBeaconCreateCase(beacons: write);
 
-      await sut.create(
-        _command(
-          images: [_local('k1')],
-          coverKey: 'k1',
-          coverThumb: _local('thumb'),
-        ),
-      );
+        await sut.create(
+          _command(
+            images: [_local('k1')],
+            coverKey: 'k1',
+            coverThumb: _local('thumb'),
+          ),
+        );
 
-      expect(write.stagedKeys, ['k1', 'thumb']);
-      expect(write.setMediaCalls.single.coverThumbImageId, 'thumb-1');
-    });
+        expect(write.stagedKeys, ['k1', 'thumb']);
+        expect(write.setMediaCalls.single.coverThumbImageId, 'thumb-1');
+      },
+    );
 
     test('an already staged image is not staged again', () async {
       final write = FakeBeaconWritePort()..stageIds.add('s2');

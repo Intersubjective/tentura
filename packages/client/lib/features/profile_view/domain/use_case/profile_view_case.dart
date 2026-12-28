@@ -1,12 +1,9 @@
 import 'package:injectable/injectable.dart';
 import 'package:rxdart/rxdart.dart';
 
-import 'package:tentura/domain/capability/person_capability_cues.dart';
-import 'package:tentura/domain/capability/tag_projection.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/entity/profile_relationship_reconcile.dart';
 import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
-import 'package:tentura/domain/port/capability_repository_port.dart';
 import 'package:tentura/domain/use_case/realtime_sync_case.dart';
 import 'package:tentura/domain/use_case/use_case_base.dart';
 import 'package:tentura/features/contacts/domain/use_case/contacts_case.dart';
@@ -17,8 +14,6 @@ import '../port/person_shared_context_port.dart';
 
 typedef ProfileViewSnapshot = ({
   Profile profile,
-  PersonCapabilityCues cues,
-  List<TagProjection> subjectiveTags,
   List<PersonSharedContext> sharedContexts,
 });
 
@@ -28,7 +23,6 @@ final class ProfileViewCase extends UseCaseBase {
   ProfileViewCase(
     this._profiles,
     this._likes,
-    this._capabilities,
     this._contacts,
     this._realtime,
     this._sharedContexts, {
@@ -38,7 +32,6 @@ final class ProfileViewCase extends UseCaseBase {
 
   final ProfileRepositoryPort _profiles;
   final LikeRemoteRepository _likes;
-  final CapabilityRepositoryPort _capabilities;
   final ContactsCase _contacts;
   final RealtimeSyncCase _realtime;
   final PersonSharedContextPort _sharedContexts;
@@ -48,7 +41,6 @@ final class ProfileViewCase extends UseCaseBase {
         .changesForAggregate(
           kinds: const {
             RealtimeEntityKind.profile,
-            RealtimeEntityKind.capability,
           },
           aggregateId: profileId,
         )
@@ -62,51 +54,26 @@ final class ProfileViewCase extends UseCaseBase {
     _realtime.blockMarkers.map((_) {}),
     _realtime.catchUps.map((_) {}),
     _contacts.changes,
-    _capabilities.changes,
   ]);
 
   Future<ProfileViewSnapshot> load(String profileId) async {
-    final profileFuture = _profiles.fetchById(profileId);
-    final cuesFuture = _capabilities.fetchCues(profileId);
-    await Future.wait([profileFuture, cuesFuture]);
-    final profile = await profileFuture;
-    final cues = await cuesFuture;
-    var subjectiveTags = <TagProjection>[];
+    final profile = await _profiles.fetchById(profileId);
     var sharedContexts = <PersonSharedContext>[];
-    await Future.wait([
-      () async {
-        try {
-          subjectiveTags = await _capabilities.fetchSubjectiveTags(profileId);
-        } on Object catch (error, stackTrace) {
-          logger.fine(
-            'ProfileViewCase.load: fetchSubjectiveTags failed, '
-            'falling back to empty',
-            error,
-            stackTrace,
-          );
-          // Non-critical: witness projection is best-effort enhancement.
-        }
-      }(),
-      () async {
-        try {
-          sharedContexts = await _sharedContexts.fetchSharedContexts(
-            profileId,
-          );
-        } on Object catch (error, stackTrace) {
-          logger.fine(
-            'ProfileViewCase.load: fetchSharedContexts failed, '
-            'falling back to empty',
-            error,
-            stackTrace,
-          );
-          // Non-critical: co-participant bond line is best-effort enhancement.
-        }
-      }(),
-    ]);
+    try {
+      sharedContexts = await _sharedContexts.fetchSharedContexts(
+        profileId,
+      );
+    } on Object catch (error, stackTrace) {
+      logger.fine(
+        'ProfileViewCase.load: fetchSharedContexts failed, '
+        'falling back to empty',
+        error,
+        stackTrace,
+      );
+      // Non-critical: co-participant bond line is best-effort enhancement.
+    }
     return (
       profile: applyContactOverlay(profile),
-      cues: cues,
-      subjectiveTags: subjectiveTags,
       sharedContexts: sharedContexts,
     );
   }

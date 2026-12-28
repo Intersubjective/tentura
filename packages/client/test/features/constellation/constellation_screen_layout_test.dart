@@ -96,7 +96,6 @@ Future<ConstellationCubit> _loadCubit({bool withPost = false}) async {
               authorId: 'a',
               title: 'Need tools',
               status: 0,
-              needs: ['tools'],
               lastActivityAt: DateTime.utc(2026, 9),
             ),
           ],

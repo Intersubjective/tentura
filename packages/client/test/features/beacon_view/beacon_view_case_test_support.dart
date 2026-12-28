@@ -98,7 +98,6 @@ class FakeBeaconViewForwardRepository implements ForwardRepository {
     required String beaconId,
     required bool includePlaceholders,
   }) async => (
-    reasonsByEdge: await fetchReasonsByBeacon(beaconId: beaconId),
     placeholders: const <PlaceholderForward>[],
   );
 

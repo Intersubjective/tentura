@@ -9,7 +9,6 @@ import 'package:tentura/domain/attention/entity/attention_receipt.dart';
 import 'package:tentura/domain/capability/invite_seed_prompt_state.dart';
 import 'package:tentura/domain/capability/prompt_state_value.dart';
 import 'package:tentura/domain/entity/profile.dart';
-import 'package:tentura/features/capability/ui/widget/capability_chip_set.dart';
 import 'package:tentura/features/updates/domain/entity/prompt_projection.dart';
 import 'package:tentura/features/updates/domain/use_case/invite_accepted_setup_case.dart';
 import 'package:tentura/features/updates/ui/widget/invite_accepted_receipt_card.dart';
@@ -360,7 +359,12 @@ void main() {
       await pumpCard(tester);
 
       expect(_setupAction(), findsOneWidget);
-      expect(find.byType(CapabilityChipSet), findsNothing);
+      expect(
+        find.byWidgetPredicate(
+          (w) => w.runtimeType.toString() == 'CapabilityChipSet',
+        ),
+        findsNothing,
+      );
       expect(find.byType(UpdatesFeedTile), findsOneWidget);
     });
 
@@ -374,7 +378,12 @@ void main() {
 
         expect(_setupAction(), findsNothing);
         expect(find.text(l10n.inviteAcceptedSetupRetry), findsNothing);
-        expect(find.byType(CapabilityChipSet), findsNothing);
+        expect(
+          find.byWidgetPredicate(
+            (w) => w.runtimeType.toString() == 'CapabilityChipSet',
+          ),
+          findsNothing,
+        );
       });
     }
 

@@ -22,9 +22,7 @@ Beacon _beacon({
   id: 'beacon-1',
   title: 'Bring a van on Friday',
   author: const Profile(id: 'author-1'),
-  needs: needs,
   images: images,
-  primaryNeedSlug: primaryNeedSlug,
   coverImageId: coverImageId,
   coverSource: coverSource,
   canReadContent: canReadContent,
@@ -61,7 +59,12 @@ void main() {
     );
 
     expect(find.byType(Image), findsOneWidget);
-    expect(find.byType(TenturaCapabilityGlyph), findsNothing);
+    expect(
+      find.byWidgetPredicate(
+        (w) => w.runtimeType.toString() == 'TenturaCapabilityGlyph',
+      ),
+      findsNothing,
+    );
     expect(find.byIcon(Icons.campaign_outlined), findsNothing);
   });
 
@@ -75,7 +78,12 @@ void main() {
       ),
     );
 
-    expect(find.byType(TenturaCapabilityGlyph), findsNothing);
+    expect(
+      find.byWidgetPredicate(
+        (w) => w.runtimeType.toString() == 'TenturaCapabilityGlyph',
+      ),
+      findsNothing,
+    );
     expect(find.byIcon(Icons.directions_car_rounded), findsNothing);
     expect(find.byIcon(Icons.campaign_outlined), findsOneWidget);
   });
@@ -94,7 +102,12 @@ void main() {
 
     expect(find.byIcon(Icons.favorite), findsOneWidget);
     expect(find.byIcon(Icons.campaign_outlined), findsNothing);
-    expect(find.byType(TenturaCapabilityGlyph), findsNothing);
+    expect(
+      find.byWidgetPredicate(
+        (w) => w.runtimeType.toString() == 'TenturaCapabilityGlyph',
+      ),
+      findsNothing,
+    );
   });
 
   testWidgets('an unreadable request never shows its chosen icon', (
@@ -116,7 +129,12 @@ void main() {
     await _pump(tester, _beacon());
 
     expect(find.byIcon(Icons.campaign_outlined), findsOneWidget);
-    expect(find.byType(TenturaCapabilityGlyph), findsNothing);
+    expect(
+      find.byWidgetPredicate(
+        (w) => w.runtimeType.toString() == 'TenturaCapabilityGlyph',
+      ),
+      findsNothing,
+    );
   });
 
   testWidgets('an unreadable request never shows photo or capability', (
@@ -134,7 +152,12 @@ void main() {
     );
 
     expect(find.byIcon(Icons.campaign_outlined), findsOneWidget);
-    expect(find.byType(TenturaCapabilityGlyph), findsNothing);
+    expect(
+      find.byWidgetPredicate(
+        (w) => w.runtimeType.toString() == 'TenturaCapabilityGlyph',
+      ),
+      findsNothing,
+    );
     expect(find.byType(Image), findsNothing);
   });
 
@@ -167,7 +190,12 @@ void main() {
       ),
     );
     expect(find.byIcon(Icons.favorite), findsOneWidget);
-    expect(find.byType(TenturaCapabilityGlyph), findsNothing);
+    expect(
+      find.byWidgetPredicate(
+        (w) => w.runtimeType.toString() == 'TenturaCapabilityGlyph',
+      ),
+      findsNothing,
+    );
   });
 
   testWidgets('a failed cover image with no primary degrades to neutral', (
@@ -185,7 +213,14 @@ void main() {
       null,
     );
 
-    expect(fallback, isNot(isA<TenturaCapabilityGlyph>()));
+    expect(
+      fallback,
+      isNot(
+        predicate<Widget>(
+          (w) => w.runtimeType.toString() == 'TenturaCapabilityGlyph',
+        ),
+      ),
+    );
     await tester.pumpWidget(MaterialApp(home: fallback));
     expect(find.byIcon(Icons.campaign_outlined), findsOneWidget);
   });

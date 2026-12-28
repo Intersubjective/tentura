@@ -8,7 +8,7 @@ import 'package:tentura/data/repository/presence_repository.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/contacts/contact_name_store.dart';
 import 'package:tentura/domain/entity/profile.dart';
-import 'package:tentura/domain/port/capability_repository_port.dart';
+import 'package:tentura/domain/port/people_context_repository_port.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/auth/domain/use_case/auth_case.dart';
 import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
@@ -895,7 +895,7 @@ class _PresenceRepository extends Fake implements PresenceRepository {
       const Stream.empty();
 }
 
-class _Capabilities extends Fake implements CapabilityRepositoryPort {}
+class _Capabilities extends Fake implements PeopleContextRepositoryPort {}
 
 class _Likes extends Fake implements LikeRemoteRepository {}
 

@@ -218,7 +218,6 @@ class _TenturaUnderlineTabsState extends State<TenturaUnderlineTabs>
     return TenturaCountBadge.widthFor(context, count);
   }
 
-  /// What a flex tab's content needs: icon, label, dot and, with
   /// [withCounts], the inline counts.
   double _contentWidth(
     BuildContext context,

@@ -453,7 +453,6 @@ void main() {
                   authorId: composerHarnessEgo.id,
                   title: 'Just published',
                   status: 0,
-                  needs: const ['tools'],
                 ),
               ],
             );

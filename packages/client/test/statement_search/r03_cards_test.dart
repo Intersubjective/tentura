@@ -20,7 +20,6 @@ import 'package:tentura/data/repository/mock/client_repository_mocks.dart'
 import 'package:tentura/data/service/bookkeeping_refresh_signal.dart';
 import 'package:tentura/data/service/remote_api_service.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
-import 'package:tentura/domain/capability/capability_tag.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/env.dart';
@@ -91,7 +90,10 @@ const _phone = Size(375, 667);
 const _tall = Size(375, 2400);
 
 /// The categories older clients stored.
-const _oldNeeds = [CapabilityTag.software, CapabilityTag.transport];
+const _oldNeeds = [
+  (slug: 'software', icon: Icons.code_rounded),
+  (slug: 'transport', icon: Icons.directions_car_rounded),
+];
 final _categoryWords = RegExp(
   'software|transport|софт|транспорт',
   caseSensitive: false,

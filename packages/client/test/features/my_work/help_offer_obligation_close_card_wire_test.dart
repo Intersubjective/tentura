@@ -139,7 +139,6 @@ Future<MyWorkCubit> _cubit(RemoteRequestClient remote) async {
         (
           beacon: _beacon,
           offerHelpMessage: 'I can sew',
-          helpType: null,
           authorResponseType: CoordinationResponseType.useful,
           stakeState: CommitmentStakeState.acknowledged,
           forwarderSenders: const <Profile>[],

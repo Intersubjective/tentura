@@ -38,8 +38,6 @@ Beacon _fields({
   id: id,
   title: title,
   description: description,
-  needs: {'transport'},
-  primaryNeedSlug: 'transport',
   coverSource: BeaconCoverSource.photo,
 );
 
@@ -197,7 +195,6 @@ void main() {
                 id: '',
                 // Shared, so the two forms differ by the icon alone.
                 tags: const {},
-                needs: const {},
               ),
               images: const [],
               coverKey: null,

@@ -19,7 +19,6 @@ HelpOfferWithCoordinationRow _row({
   userId: offerer.id,
   user: offerer,
   message: 'I can help',
-  helpType: null,
   roleLabel: null,
   status: 0,
   withdrawReason: null,

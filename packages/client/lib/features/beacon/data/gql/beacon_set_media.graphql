@@ -13,7 +13,6 @@ mutation BeaconSetMedia(
     coverSource: $coverSource
   ) {
     id
-    primaryNeedSlug
     coverImageId
     coverThumbImageId
     coverSource

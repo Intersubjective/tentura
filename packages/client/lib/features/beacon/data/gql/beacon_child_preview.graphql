@@ -12,8 +12,6 @@ query BeaconChildPreview($beaconId: String!) {
     coverThumbImageId
     heroIconId
     heroColorId
-    primaryNeedSlug
-    needs
     admittedHelperCount
     owner {
       id

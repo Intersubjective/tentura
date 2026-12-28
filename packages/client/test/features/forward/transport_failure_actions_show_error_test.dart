@@ -199,7 +199,6 @@ class _RealOfferForwardRepository extends FakeBeaconViewForwardRepository {
   }) => _real.offerHelp(
     beaconId: beaconId,
     message: message,
-    helpTypes: helpTypes,
     expectedOfferKind: expectedOfferKind,
     notifyHelpOfferListeners: notifyHelpOfferListeners,
   );
@@ -277,7 +276,6 @@ FakeHelpOfferCoordinationRow _myActiveOffer() => (
   userId: _me.id,
   user: _me,
   message: 'I can bring a trolley',
-  helpType: null,
   roleLabel: null,
   status: 0,
   withdrawReason: null,

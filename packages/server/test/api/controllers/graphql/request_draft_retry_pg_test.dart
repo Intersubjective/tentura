@@ -59,7 +59,34 @@ Future<void> main() async {
     return;
   }
 
-  group('Preparing a Request draft for the Recipients step', () {
+  _draftTests(
+    target,
+    client: 'current',
+    documentPath:
+        '../client/lib/features/beacon/data/gql/beacon_create.graphql',
+    requirements: const {},
+    expectedNeeds: '',
+    expectedPrimary: null,
+  );
+  _draftTests(
+    target,
+    client: 'legacy',
+    documentPath: 'test/api/controllers/graphql/legacy_beacon_create.graphql',
+    requirements: const {'needs': 'transport', 'primaryNeedSlug': 'transport'},
+    expectedNeeds: 'transport',
+    expectedPrimary: 'transport',
+  );
+}
+
+void _draftTests(
+  DisposablePgTarget target, {
+  required String client,
+  required String documentPath,
+  required Map<String, String> requirements,
+  required String expectedNeeds,
+  required String? expectedPrimary,
+}) {
+  group('Preparing a Request draft for the Recipients step ($client)', () {
     late DisposablePgWriterSession session;
     late Connection writer;
     late GraphQL schema;
@@ -67,11 +94,7 @@ Future<void> main() async {
 
     setUpAll(() async {
       driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
-      // The exact document the client sends from `ensureDraft` (see
-      // packages/client/lib/features/beacon/data/gql/beacon_create.graphql).
-      document = File(
-        '../client/lib/features/beacon/data/gql/beacon_create.graphql',
-      ).readAsStringSync();
+      document = File(documentPath).readAsStringSync();
       session = await setUpDisposablePgWriter(target: target);
       writer = session.writer;
       // The scheduling barrier below holds a stable wait until released.
@@ -222,32 +245,35 @@ WHERE datname = current_database()
     // The path the acceptance criteria name, without concurrency: the user
     // saves a draft with title + description, then re-issues the same draft
     // (same persisted clientOpId, the way ensureDraft retries) now carrying a
-    // When range and a Transport requirement. The single saved draft must end
+    // When range and any supported requirements. The single saved draft must end
     // up with every field. Before the fix the second call short-circuits on
     // the existing client_op_id and returns the draft without the new fields.
     test(
       'a retried draft preparation with the same clientOpId keeps one draft '
-      'and persists the When range and the Transport requirement',
+      'and persists the When range and the client’s requirement values',
       () async {
         const clientOpId = '33333333-3333-4333-8333-333333333333';
         // First save: title + description only, as ensureDraft first runs.
-        final firstId = ((await create(
-          variables(clientOpId: clientOpId),
-        ))['beaconCreate'] as Map<String, dynamic>)['id'] as String;
+        final firstId =
+            ((await create(
+                      variables(clientOpId: clientOpId),
+                    ))['beaconCreate']
+                    as Map<String, dynamic>)['id']
+                as String;
         expect(firstId, isNotEmpty);
 
-        // Second save: the same draft, now also carrying When and a Transport
-        // requirement — the retry ensureDraft reissues with the persisted
-        // clientOpId after the user added a date range and a requirement.
+        // Only the legacy client can add a requirement on retry.
         final startAt = DateTime.utc(2026, 12, 1, 9);
         final endAt = DateTime.utc(2026, 12, 1, 18);
-        final secondId = ((await create({
-          ...variables(clientOpId: clientOpId),
-          'startAt': startAt.toIso8601String(),
-          'endAt': endAt.toIso8601String(),
-          'needs': 'transport',
-          'primaryNeedSlug': 'transport',
-        }))['beaconCreate'] as Map<String, dynamic>)['id'] as String;
+        final secondId =
+            ((await create({
+                      ...variables(clientOpId: clientOpId),
+                      'startAt': startAt.toIso8601String(),
+                      'endAt': endAt.toIso8601String(),
+                      ...requirements,
+                    }))['beaconCreate']
+                    as Map<String, dynamic>)['id']
+                as String;
         expect(secondId, firstId);
 
         final count = await writer.execute(
@@ -269,8 +295,8 @@ WHERE datname = current_database()
           3,
           startAt,
           endAt,
-          'transport',
-          'transport',
+          expectedNeeds,
+          expectedPrimary,
         ]);
       },
     );
@@ -301,8 +327,8 @@ WHERE datname = current_database()
     );
 
     test(
-      'overlapping preparations retain the full When range and the Transport '
-      'requirement on one saved draft',
+      'overlapping preparations retain the full When range and the client’s '
+      'requirement values on one saved draft',
       () async {
         final startAt = DateTime.utc(2026, 12, 1, 9);
         final endAt = DateTime.utc(2026, 12, 1, 18);
@@ -310,8 +336,7 @@ WHERE datname = current_database()
           ...variables(clientOpId: '22222222-2222-4222-8222-222222222222'),
           'startAt': startAt.toIso8601String(),
           'endAt': endAt.toIso8601String(),
-          'needs': 'transport',
-          'primaryNeedSlug': 'transport',
+          ...requirements,
         });
         final rows = await writer.execute(
           Sql.named(
@@ -330,8 +355,8 @@ WHERE datname = current_database()
           null,
           startAt,
           endAt,
-          'transport',
-          'transport',
+          expectedNeeds,
+          expectedPrimary,
         ]);
       },
     );
@@ -343,11 +368,16 @@ WHERE datname = current_database()
       ('beaconUpdate', false),
     ]) {
       test('$mutation keeps isDiscoverable when omitted or null', () async {
-        final id = ((await create({
-          ...variables(clientOpId: '44444444-4444-4444-8444-444444444444'),
-          'draft': draft,
-          'isDiscoverable': false,
-        }))['beaconCreate'] as Map<String, dynamic>)['id'] as String;
+        final id =
+            ((await create({
+                      ...variables(
+                        clientOpId: '44444444-4444-4444-8444-444444444444',
+                      ),
+                      'draft': draft,
+                      'isDiscoverable': false,
+                    }))['beaconCreate']
+                    as Map<String, dynamic>)['id']
+                as String;
 
         Future<void> update(String title, String extraArgument) async {
           await schema.parseAndExecute(

@@ -7,7 +7,6 @@ import 'package:tentura/domain/entity/profile.dart';
 typedef MyWorkHelpOfferedRow = ({
   Beacon beacon,
   String offerHelpMessage,
-  String? helpType,
   CoordinationResponseType? authorResponseType,
   CommitmentStakeState stakeState,
   List<Profile> forwarderSenders,

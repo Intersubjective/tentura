@@ -9,7 +9,7 @@ import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('the phantom panel shares the existing capability picker and controls', () {
+  test('the phantom panel cannot open or recreate the retired picker', () {
     final files = <String, String>{
       for (final file in Directory(
         'lib',
@@ -27,8 +27,8 @@ void main() {
         files.entries.expand(
           (entry) => declaration.allMatches(entry.value).map((_) => entry.key),
         ),
-        hasLength(1),
-        reason: 'There must be one declaration of $name.',
+        isEmpty,
+        reason: 'There must be no declaration of $name.',
       );
     }
 
@@ -78,14 +78,13 @@ void main() {
           'capabilityChip',
         }),
         isEmpty,
-        reason:
-            '${entry.key} must delegate capability selection to the shared dialog.',
+        reason: '${entry.key} must not offer capability selection.',
       );
       if (entry.key == panel) {
         expect(
           names.values,
-          contains(picker),
-          reason: 'The phantom panel must open the existing picker.',
+          isNot(contains(picker)),
+          reason: 'The phantom panel must not open the existing picker.',
         );
       }
     }

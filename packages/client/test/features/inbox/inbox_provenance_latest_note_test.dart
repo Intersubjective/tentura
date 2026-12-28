@@ -60,13 +60,13 @@ void main() {
 
       expect(latest.forwardedAt, isNotNull);
       expect(latest.forwardedAt!.isUtc, isTrue);
-      expect(latest.reasonSlugs, isNotEmpty);
+      expect(latest.displayName, 'Rank Four');
+      expect(latest.notePreview, 'Я знаю, кто это починит');
     });
 
     test('parse stays tolerant of the payload without the new field', () {
-      final withoutField =
-          jsonDecode(raw) as Map<String, dynamic>
-            ..remove('latestNoteForward');
+      final withoutField = jsonDecode(raw) as Map<String, dynamic>
+        ..remove('latestNoteForward');
 
       final provenance = InboxProvenance.parse(jsonEncode(withoutField));
 
@@ -84,7 +84,8 @@ void main() {
       expect(
         out.latestNoteForward,
         isNull,
-        reason: 'never show self as forwarder — the rule the senders list '
+        reason:
+            'never show self as forwarder — the rule the senders list '
             'already obeys applies to the pinned slot too',
       );
     });
@@ -99,7 +100,8 @@ String _capturedServerPayload() {
     final file = File(candidate);
     if (file.existsSync()) {
       return (jsonDecode(file.readAsStringSync())
-          as Map<String, dynamic>)['rawPayload']! as String;
+              as Map<String, dynamic>)['rawPayload']!
+          as String;
     }
   }
   throw StateError(

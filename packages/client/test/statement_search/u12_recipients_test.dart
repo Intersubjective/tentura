@@ -15,7 +15,6 @@ import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/beacon/data/repository/beacon_repository.dart';
 import 'package:tentura/features/beacon_view/ui/widget/unified_forward_row.dart';
-import 'package:tentura/features/capability/ui/widget/forward_capability_chips.dart';
 import 'package:tentura/features/contacts/domain/use_case/contacts_case.dart';
 import 'package:tentura/features/forward/data/repository/forward_repository.dart';
 import 'package:tentura/features/forward/domain/use_case/person_forward_case.dart';
@@ -259,7 +258,6 @@ void _disclosure(Finder surface, Locale locale) {
     expect(_in(surface, _text(link)), findsNothing);
   }
   for (final type in [
-    ForwardCapabilityChips,
     ChoiceChip,
     FilterChip,
     ActionChip,
@@ -344,6 +342,43 @@ Future<void> _closeCard(WidgetTester t) async {
 }
 
 void main() {
+  for (final locale in [_en, _ru]) {
+    for (final person in [false, true]) {
+      testWidgets(
+        'Without retired capabilities, ${person ? "person" : "Request"} forwarding names the sender on a compact phone ($locale)',
+        (t) async {
+          void check() {
+            final copy = _in(
+              person ? personForwardDialog : _form,
+              _text(_history[locale]!),
+            );
+            expect(copy, findsOneWidget);
+            final context = t.element(copy);
+            expect(MediaQuery.sizeOf(context), kPhoneSurface);
+            expect(t.takeException(), isNull);
+            expect(
+              Theme.of(context).extensions.keys.map((key) => key.toString()),
+              isNot(contains('TenturaCapabilityColors')),
+            );
+          }
+
+          if (person) {
+            t.view
+              ..devicePixelRatio = 1
+              ..physicalSize = kPhoneSurface;
+            addTearDown(t.view.reset);
+            await _profile(t, 'cancel', locale, onDisclosure: check);
+          } else {
+            await _Recipients().open(t, () async {
+              await _pick(t, [_alex]);
+              await _tap(t, _footer);
+              check();
+            }, locale: locale);
+          }
+        },
+      );
+    }
+  }
   setUpAll(loadBundledBodyFont);
   for (final wide in [false, true]) {
     for (final tag in [false, true]) {
@@ -857,7 +892,12 @@ const _titles = {
   _sent: 'Previous request',
 };
 
-Future<void> _profile(WidgetTester t, String scenario, Locale locale) async {
+Future<void> _profile(
+  WidgetTester t,
+  String scenario,
+  Locale locale, {
+  void Function()? onDisclosure,
+}) async {
   await usePhoneSurface(t);
   registerFakeAppNavigator();
   registerForwardTransparencyDependencies();
@@ -1063,18 +1103,32 @@ Future<void> _profile(WidgetTester t, String scenario, Locale locale) async {
       expect(w.sentNamed('ForwardBeacon'), isEmpty);
       expect(enabled(), reachable && !paused);
       for (final line in [
-        l10n.helpTagVisibilityPerson,
-        l10n.helpTagVisibilityBeacon,
-        l10n.helpTagVisibilityFallback,
+        if (locale == _ru)
+          'Те, кому виден ваш профиль, увидят ваше имя.'
+        else
+          'People who can see you will see your name.',
+        if (locale == _ru)
+          'Запрос виден только тем, у кого есть доступ к его содержанию.'
+        else
+          'The Request is shown only to people who can read it.',
+        if (locale == _ru)
+          'Вместо скрытого имени будет «кто-то из вашей сети», а вместо скрытого запроса — «запрос, к которому у вас нет доступа».'
+        else
+          'Otherwise, people see “someone in your network” instead of your name or “a Request you cannot see” instead of the Request.',
       ]) {
         expect(find.text(line), findsNothing);
       }
       final links = _in(
         personForwardDialog,
-        _text(l10n.helpTagVisibilityLink),
+        _text(locale == _ru ? 'Кто это видит' : 'Who can see this'),
       ).evaluate().length;
       expect(
-        _in(personForwardDialog, find.byType(ForwardCapabilityChips)),
+        _in(
+          personForwardDialog,
+          find.byWidgetPredicate(
+            (w) => w.runtimeType.toString() == 'ForwardCapabilityChips',
+          ),
+        ),
         findsNothing,
       );
       if (reachable && !paused) {
@@ -1087,6 +1141,7 @@ Future<void> _profile(WidgetTester t, String scenario, Locale locale) async {
         await t.pumpAndSettle();
         expect(w.sentNamed('ForwardBeacon'), isEmpty);
       }
+      onDisclosure?.call();
       if (scenario == 'send') {
         await _tap(t, send);
         _exactSend(
@@ -1158,7 +1213,12 @@ void _fixedRecipient() {
 
 const _legacy = ['transport', 'tools', 'physical_help', 'emotional_support'];
 void _noReasons() {
-  expect(find.byType(ForwardCapabilityChips), findsNothing);
+  expect(
+    find.byWidgetPredicate(
+      (w) => w.runtimeType.toString() == 'ForwardCapabilityChips',
+    ),
+    findsNothing,
+  );
   for (final label in [
     'Transport',
     'Tools',

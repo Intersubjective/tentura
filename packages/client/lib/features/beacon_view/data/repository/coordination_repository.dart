@@ -269,7 +269,6 @@ HelpOfferRowRecord _helpOfferRowRecord(GHelpOfferWithCoordinationFields e) => (
   userId: e.userId,
   user: _profileFromHelpOfferUser(e.user),
   message: e.message,
-  helpType: e.helpType,
   roleLabel: e.roleLabel ?? '',
   status: e.status,
   withdrawReason: e.withdrawReason,

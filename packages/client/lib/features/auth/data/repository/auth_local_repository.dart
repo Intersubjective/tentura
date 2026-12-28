@@ -1,6 +1,8 @@
 import 'dart:async';
-import 'package:logging/logging.dart';
+
 import 'package:injectable/injectable.dart';
+import 'package:logging/logging.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:tentura/data/database/database.dart';
 import 'package:tentura/data/service/local_secure_storage.dart';
@@ -20,6 +22,11 @@ class AuthLocalRepository implements AuthLocalRepositoryPort {
     this._database,
     this._localSecureStorage,
   );
+
+  // Drop the obsolete cache without loading its private contents.
+  @PostConstruct(preResolve: true)
+  Future<void> clearLegacyCache() =>
+      SharedPreferencesAsync().remove('capability.privateLabels');
 
   final Logger _logger;
 

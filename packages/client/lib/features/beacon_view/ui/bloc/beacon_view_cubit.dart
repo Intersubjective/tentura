@@ -115,7 +115,6 @@ typedef _ForwardsRead = ({
   List<ForwardEdge> myForwards,
   List<ForwardEdge> viewerForwardEdges,
   List<PlaceholderForward> pendingPlaceholderForwards,
-  Map<String, List<String>> forwardReasonSlugs,
   Set<String> involvementHelpOfferedIds,
   Set<String> involvementWatchingIds,
   Set<String> involvementOnwardForwarderIds,
@@ -1908,7 +1907,6 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
       userId: state.myProfile.id,
       user: state.myProfile,
       message: message,
-      helpType: null,
       roleLabel: null,
       status: 0,
       withdrawReason: null,
@@ -2521,7 +2519,6 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
       myForwards: value?.myForwards ?? const [],
       viewerForwardEdges: value?.viewerForwardEdges ?? const [],
       pendingPlaceholderForwards: value?.pendingPlaceholderForwards ?? const [],
-      forwardReasonSlugs: value?.forwardReasonSlugs ?? const {},
       involvementHelpOfferedIds: value?.involvementHelpOfferedIds ?? const {},
       involvementWatchingIds: value?.involvementWatchingIds ?? const {},
       involvementOnwardForwarderIds:
@@ -2566,7 +2563,6 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
             (row) => beacon.author.id == myUserId || row.senderId == myUserId,
           )
           .toList(growable: false),
-      forwardReasonSlugs: details.reasonsByEdge,
       involvementHelpOfferedIds: involvement.helpOfferedIds,
       involvementWatchingIds: involvement.watchingIds,
       involvementOnwardForwarderIds: involvement.onwardForwarderIds,
@@ -2635,7 +2631,6 @@ List<TimelineEntry> helpOfferRowsToTimelineEntries({
         helpOfferer: row.user,
         message: row.message,
         createdAt: row.createdAt,
-        helpType: row.helpType,
       ),
     );
     if (response != null &&
@@ -2668,7 +2663,6 @@ List<TimelineEntry> helpOfferRowsToTimelineEntries({
       helpOfferer: row.user,
       message: row.message,
       createdAt: row.createdAt,
-      helpType: row.helpType,
     ),
   );
   if (response != null && row.responseUpdatedAt != null) {
@@ -2689,7 +2683,6 @@ List<TimelineEntry> helpOfferRowsToTimelineEntries({
         helpOfferer: row.user,
         message: row.message,
         updatedAt: editedAt,
-        helpType: row.helpType,
       ),
     );
   }

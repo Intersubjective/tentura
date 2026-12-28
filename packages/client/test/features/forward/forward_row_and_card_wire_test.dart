@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
-import 'package:tentura/features/capability/ui/widget/capability_chip_set.dart';
 import 'package:tentura/features/forward/ui/widget/forward_recipient_row.dart';
 import 'package:tentura/ui/test_ids.dart';
 
@@ -101,7 +100,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(wire.cubit.state.selectedIds, {'U00000000001'});
       expect(find.byIcon(Icons.label_outline), findsNothing);
-      expect(find.byType(CapabilityChipSet), findsNothing);
+      expect(
+        find.byWidgetPredicate(
+          (w) => w.runtimeType.toString() == 'CapabilityChipSet',
+        ),
+        findsNothing,
+      );
       expect(tester.takeException(), isNull);
     });
   });

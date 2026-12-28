@@ -376,7 +376,6 @@ void main() {
           expect(request.isPlaceholder, isTrue);
           expect(request.title, isEmpty);
           expect(request.authorId, isEmpty);
-          expect(request.needs, isEmpty);
           expect(request.coverThumb, isNull);
           expect(request.parentBeaconId, isNull);
           final composed = composeConstellationPresentation(

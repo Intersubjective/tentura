@@ -11,7 +11,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/consts.dart';
 import 'package:tentura/domain/entity/coordinates.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_surface_tabs.dart';
-import 'package:tentura/features/capability/ui/widget/capability_requirement_tags.dart';
 import 'package:tentura/ui/effect/ui_effect.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/schedule_date_format.dart';
@@ -174,7 +173,6 @@ void requestOverviewOrderScrollScenario() {
             deadlineDate: DateTime.utc(2027, 5, 6),
             coordinates: const Coordinates(lat: 51.5, long: -0.1),
             addressLabel: _address,
-            needs: const {'money'},
           ),
         );
         final effects = FakeUiEffectPort();
@@ -201,7 +199,11 @@ void requestOverviewOrderScrollScenario() {
         );
         expect(inOverviewBody(find.text(_address)), findsOneWidget);
         expect(
-          inOverviewBody(find.byType(CapabilityRequirementTags)),
+          inOverviewBody(
+            find.byWidgetPredicate(
+              (w) => w.runtimeType.toString() == 'CapabilityRequirementTags',
+            ),
+          ),
           findsNothing,
         );
         expect(inOverviewBody(find.text('Money')), findsNothing);

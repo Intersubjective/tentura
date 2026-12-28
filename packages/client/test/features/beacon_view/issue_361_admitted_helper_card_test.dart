@@ -156,7 +156,6 @@ HelpOfferWithCoordinationRow _row({
   userId: _helper.id,
   user: _helper,
   message: 'I have a van',
-  helpType: null,
   roleLabel: null,
   status: 0,
   withdrawReason: null,

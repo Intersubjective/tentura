@@ -117,12 +117,10 @@ final class ForwardCase {
   Future<bool> offerHelp({
     required String beaconId,
     String? message,
-    List<String>? helpTypes,
     int? expectedOfferKind,
   }) => _forwardRepository.offerHelp(
     beaconId: beaconId,
     message: message,
-    helpTypes: helpTypes,
     expectedOfferKind: expectedOfferKind,
   );
 

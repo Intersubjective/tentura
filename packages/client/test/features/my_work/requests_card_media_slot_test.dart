@@ -145,8 +145,6 @@ MyWorkCardViewModel _vm(_Spec spec) {
       coverSource: photo ? BeaconCoverSource.photo : BeaconCoverSource.symbol,
       coverImageId: photo ? requestCoverId : null,
       heroIcon: chosen ? CoverIcon.heart : null,
-      primaryNeedSlug: chosen ? _need : null,
-      needs: chosen ? {_need} : {},
       admittedHelperUsers: spec.people ? const [_helper] : const [],
       admittedHelperCount: spec.people ? 1 : 0,
     ),
@@ -416,8 +414,6 @@ BeaconRequestPreviewData _data(_Media media, {String title = _longTitle}) =>
           : BeaconCoverSource.symbol,
       coverImageId: media == _Media.photo ? requestCoverId : null,
       heroIcon: media == _Media.chosen ? CoverIcon.heart : null,
-      primaryNeedSlug: media == _Media.chosen ? _need : null,
-      needs: media == _Media.chosen ? const {_need} : const {},
     );
 
 void main() {
@@ -784,8 +780,6 @@ void main() {
             viewerCanForward: true,
             images: photo ? [image] : const [],
             coverImageId: photo ? image.id : null,
-            needs: photo ? const {} : const {_need},
-            primaryNeedSlug: photo ? null : _need,
           );
           tester.view
             ..devicePixelRatio = 1

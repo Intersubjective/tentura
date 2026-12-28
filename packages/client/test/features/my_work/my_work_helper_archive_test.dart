@@ -49,7 +49,6 @@ Beacon _openBeacon(String id) => Beacon.empty.copyWith(
 MyWorkHelpOfferedRow _row(Beacon beacon) => (
   beacon: beacon,
   offerHelpMessage: 'I can help',
-  helpType: null,
   authorResponseType: null,
   stakeState: CommitmentStakeState.none,
   forwarderSenders: const <Profile>[],

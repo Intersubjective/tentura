@@ -26,7 +26,7 @@ import 'package:tentura/domain/entity/likable.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/entity/person_visibility_state.dart';
 import 'package:tentura/domain/entity/repository_event.dart';
-import 'package:tentura/domain/port/capability_repository_port.dart';
+import 'package:tentura/domain/port/people_context_repository_port.dart';
 import 'package:tentura/domain/use_case/realtime_sync_case.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/auth/domain/use_case/auth_case.dart';
@@ -1185,7 +1185,7 @@ final class _FriendsHarness {
   final authLocal = StreamingAuthLocal();
   final contactsRepository = FakeContactsRepository();
   final contactStore = ContactNameStore();
-  final capabilities = _FakeCapabilityRepository();
+  final capabilities = _FakePeopleContextRepository();
   final invitations = _FakeInvitationRepository();
   final likes = _FakeLikeRepository();
   final friendsRepository = _FakeFriendsRepository();
@@ -1238,7 +1238,8 @@ final class _FakeFriendsRepository implements FriendsRemoteRepository {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-final class _FakeCapabilityRepository implements CapabilityRepositoryPort {
+final class _FakePeopleContextRepository
+    implements PeopleContextRepositoryPort {
   Map<String, FriendContext> contexts = {};
 
   @override

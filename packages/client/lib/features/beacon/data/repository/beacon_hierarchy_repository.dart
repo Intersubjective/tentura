@@ -123,10 +123,6 @@ class BeaconHierarchyRepository implements BeaconHierarchyRepositoryPort {
     coverThumbImageId: row.coverThumbImageId,
     heroIconId: row.heroIconId,
     heroColorId: row.heroColorId,
-    primaryNeedSlug: row.primaryNeedSlug,
-    needs: {
-      if (row.needs.isNotEmpty) ...row.needs.split(','),
-    },
     statusChangedAt: row.statusChangedAt == null
         ? null
         : DateTime.parse(row.statusChangedAt!),
@@ -175,10 +171,6 @@ class BeaconHierarchyRepository implements BeaconHierarchyRepositoryPort {
     coverThumbImageId: row.coverThumbImageId,
     heroIconId: row.heroIconId,
     heroColorId: row.heroColorId,
-    primaryNeedSlug: row.primaryNeedSlug,
-    needs: {
-      if (row.needs.isNotEmpty) ...row.needs.split(','),
-    },
     statusChangedAt: row.statusChangedAt == null
         ? null
         : DateTime.parse(row.statusChangedAt!),

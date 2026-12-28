@@ -136,7 +136,7 @@ Future<ForwardCubit> _pump(
   cubit.emit(
     ForwardState(
       beaconId: 'B1',
-      beacon: Beacon.empty.copyWith(id: 'B1', title: 'T', needs: {'tools'}),
+      beacon: Beacon.empty.copyWith(id: 'B1', title: 'T'),
       candidates:
           candidates ??
           [

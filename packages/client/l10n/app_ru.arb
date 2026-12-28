@@ -2118,10 +2118,6 @@
   "assistantGrantVerified": "Проверен",
   "assistantGrantUnverified": "Не проверен",
   "helpTagVisibilityForward": "Те, кому видны ваш профиль и этот запрос, увидят, что его переслали именно вы.",
-  "helpTagVisibilityLink": "Кто это видит",
-  "helpTagVisibilityPerson": "Те, кому виден ваш профиль, увидят ваше имя.",
-  "helpTagVisibilityBeacon": "Запрос виден только тем, у кого есть доступ к его содержанию.",
-  "helpTagVisibilityFallback": "Вместо скрытого имени будет «кто-то из вашей сети», а вместо скрытого запроса — «запрос, к которому у вас нет доступа».",
   "forwardPreapproveOption": "Принять, когда предложат помощь",
   "forwardPreapproved": "Предварительно одобрено",
   "forwardPreapprovalRevoke": "Отозвать предварительное одобрение",
@@ -5043,100 +5039,14 @@
   "profileOnlyForYouTitle": "Только для вас",
   "profileTagSuggestionHint": "Выберите теги, чтобы добавить",
   "profilePrivateTagsAdd": "+ Добавить тег",
-  "capabilityEditorTitle": "Ваши теги для {name}",
-  "@capabilityEditorTitle": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "capabilityTagsDisclosure": "Теги, которые вы ставите, помогают другим находить {name} для запросов. Никто не видит, кто какой тег поставил.",
-  "@capabilityTagsDisclosure": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "phantomCapabilityTagsHeading": "Теги навыков",
-  "phantomCapabilityTagsDisclosure": "Пока человека нет в Тентуре, эти теги видны только вам.",
-  "profileEditLabels": "Изменить",
-  "capabilitySearchLabel": "Поиск",
-  "@capabilitySearchLabel": {
-    "description": "Подпись поля поиска над выбором навыков (требования, навыки в профиле) (#741)."
-  },
   "capabilitySearchClear": "Очистить поиск",
   "@capabilitySearchClear": {
-    "description": "Подсказка и метка для экранного диктора у кнопки очистки (×) в поле поиска навыков; она очищает поиск (#741)."
+    "description": "Подсказка и метка для экранного диктора у кнопки очистки (×) в поле поиска; она очищает поиск (#741)."
   },
   "capabilitySearchEmpty": "Ничего не найдено",
   "@capabilitySearchEmpty": {
     "description": "Показывается в окне выбора, когда поиск ничего не нашёл."
   },
-  "capabilityGroupLogistics": "Логистика",
-  "capabilityGroupCommunication": "Коммуникация",
-  "capabilityGroupKnowledge": "Знания",
-  "capabilityGroupCare": "Уход и поддержка",
-  "capabilityGroupResources": "Ресурсы",
-  "capabilityGroupTechnical": "Техническое",
-  "capabilityGroupRpg": "РПГ",
-  "capabilityGroupSpecial": "Другое",
-  "capabilityGroupLogisticsDescription": "Перевозка, доставка, инструменты и физическая помощь",
-  "capabilityGroupCommunicationDescription": "Звонки, тексты, перевод и знакомства",
-  "capabilityGroupKnowledgeDescription": "Местные, юридические, медицинские и документальные вопросы",
-  "capabilityGroupCareDescription": "Практическая и эмоциональная забота о людях или животных",
-  "capabilityGroupResourcesDescription": "Деньги, еда, жильё, оборудование или место",
-  "capabilityGroupTechnicalDescription": "Техника, ремонт, программы, дизайн и администрирование",
-  "capabilityGroupRpgDescription": "Роли в пати. Только честно.",
-  "capabilityGroupSpecialDescription": "Помощь, не подходящая к другим категориям",
-  "capabilityTagTransport": "Транспорт",
-  "capabilityTagStorage": "Хранение",
-  "capabilityTagPickupDelivery": "Доставка",
-  "capabilityTagTools": "Инструменты",
-  "capabilityTagPhysicalHelp": "Физическая помощь",
-  "capabilityTagCalls": "Звонки",
-  "capabilityTagTranslation": "Перевод",
-  "capabilityTagWriting": "Письменная помощь",
-  "capabilityTagNegotiation": "Переговоры",
-  "capabilityTagIntroductions": "Знакомства",
-  "capabilityTagLocalKnowledge": "Местные знания",
-  "capabilityTagLegalNavigation": "Юридическая навигация",
-  "capabilityTagMedicalNavigation": "Медицинская навигация",
-  "capabilityTagDocuments": "Документы",
-  "capabilityTagVerification": "Проверка",
-  "capabilityTagPets": "Животные",
-  "capabilityTagChildcare": "Уход за детьми",
-  "capabilityTagEldercare": "Уход за пожилыми",
-  "capabilityTagEmotionalSupport": "Эмоциональная поддержка",
-  "capabilityTagHosting": "Размещение",
-  "capabilityTagMoney": "Деньги",
-  "capabilityTagOrders": "Заказы",
-  "capabilityTagGig": "Подработка / временная работа",
-  "capabilityTagJob": "Работа",
-  "capabilityTagFood": "Еда",
-  "capabilityTagHousing": "Жильё",
-  "capabilityTagEquipment": "Оборудование",
-  "capabilityTagWorkspace": "Рабочее место",
-  "capabilityTagTechHelp": "Техпомощь",
-  "capabilityTagRepair": "Ремонт",
-  "capabilityTagManualWork": "Ручная работа",
-  "capabilityTagSoftware": "Программное обеспечение",
-  "capabilityTagDesign": "Дизайн",
-  "capabilityTagAdminPaperwork": "Административные вопросы",
-  "capabilityTagTank": "Танк",
-  "capabilityTagHealer": "Хилер",
-  "capabilityTagDps": "ДД",
-  "capabilityTagSupport": "Саппорт",
-  "capabilityTagScout": "Скаут",
-  "capabilityTagCrafter": "Крафтер",
-  "capabilityTagBard": "Бард",
-  "capabilityTagSummoner": "Саммонер",
-  "capabilityTagRaidLeader": "Рейд-лидер",
-  "capabilityTagGm": "ГМ",
-  "capabilityTagTime": "Время",
-  "capabilityTagContact": "Контакт",
-  "capabilityTagOther": "Другое",
   "helpOfferRoleLabelField": "Роль",
   "@helpOfferRoleLabelField": {
     "description": "Editable short role label on People help-offer card and chat peek sheet"
@@ -5242,7 +5152,6 @@
   "composerDiscardBody": "Введенные данные будут потеряны.",
   "composerDiscardConfirm": "Выйти и сбросить",
   "composerDiscardKeepEditing": "Вернуться к заполнению",
-  "beaconRequirementsSubheading": "Нужны:",
   "coordinationItemCardTitle": "Координация",
   "coordinationBlockerCardLabel": "Блокер",
   "coordinationItemStatusOpen": "Открыт",

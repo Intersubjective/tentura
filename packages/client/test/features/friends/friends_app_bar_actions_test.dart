@@ -19,7 +19,7 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/contacts/contact_name_store.dart';
 import 'package:tentura/domain/entity/invitation_entity.dart';
 import 'package:tentura/domain/entity/profile.dart';
-import 'package:tentura/domain/port/capability_repository_port.dart';
+import 'package:tentura/domain/port/people_context_repository_port.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/auth/domain/use_case/auth_case.dart';
 import 'package:tentura/features/constellation/data/repository/constellation_repository.dart';
@@ -92,8 +92,8 @@ class _MockProfileCubit extends Mock implements ProfileCubit {
   Stream<ProfileState> get stream => Stream<ProfileState>.value(state);
 }
 
-class _FakeCapabilityRepository extends Fake
-    implements CapabilityRepositoryPort {}
+class _FakePeopleContextRepository extends Fake
+    implements PeopleContextRepositoryPort {}
 
 class _FakeLikeRemoteRepository extends Fake implements LikeRemoteRepository {}
 
@@ -728,7 +728,7 @@ void main() {
       if (!getIt.isRegistered<FriendsCase>()) {
         getIt.registerSingleton<FriendsCase>(
           FriendsCase(
-            _FakeCapabilityRepository(),
+            _FakePeopleContextRepository(),
             _FakeInvitationRepository(),
             _FakeLikeRemoteRepository(),
             _FakeFriendsRemoteRepository(),
@@ -844,7 +844,7 @@ void main() {
         ..registerSingleton<InvitationRepository>(_PendingInvitesRepository())
         ..registerSingleton<FriendsCase>(
           FriendsCase(
-            _FakeCapabilityRepository(),
+            _FakePeopleContextRepository(),
             _FakeInvitationRepository(),
             _FakeLikeRemoteRepository(),
             _FakeFriendsRemoteRepository(),
@@ -1003,7 +1003,7 @@ Future<void> _withPeople(
           )
           ..registerSingleton<FriendsCase>(
             FriendsCase(
-              _FakeCapabilityRepository(),
+              _FakePeopleContextRepository(),
               invitations,
               _FakeLikeRemoteRepository(),
               _FakeFriendsRemoteRepository(),

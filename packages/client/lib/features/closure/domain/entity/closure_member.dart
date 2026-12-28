@@ -9,7 +9,6 @@ abstract class ClosureMember with _$ClosureMember {
     @Default(false) bool notInRequest,
     String? displayName,
     String? avatarId,
-    List<String>? helpTypes,
     String? offerText,
 
     /// Author only: `voluntary` | `removed`.

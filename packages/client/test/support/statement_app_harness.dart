@@ -371,12 +371,14 @@ void statementTest(
   String description,
   Future<void> Function(WidgetTester tester, StatementApp app) body, {
   void Function(StatementApp app)? arrange,
+  void Function(Directory directory)? beforeStartup,
+  bool signedIn = true,
 }) => testWidgets(description, (tester) async {
   final app = StatementApp._(tester);
   arrange?.call(app);
   await http.runWithClient(() async {
     try {
-      await app._start();
+      await app._start(beforeStartup, signedIn);
       await body(tester, app);
     } on Object {
       // Report the failure of the test, not that of the clean-up after it.
@@ -430,7 +432,10 @@ class StatementApp {
     fail('The production DI graph provides no $what.');
   }
 
-  Future<void> _start() async {
+  Future<void> _start(
+    void Function(Directory)? beforeStartup,
+    bool signedIn,
+  ) async {
     _tester.view
       ..devicePixelRatio = 1
       ..physicalSize = tallPhone;
@@ -451,6 +456,7 @@ class StatementApp {
       ..setMockMethodCallHandler(location, (_) async => false);
     addTearDown(() => messenger.setMockMethodCallHandler(location, null));
 
+    beforeStartup?.call(directory);
     _started = true;
     await valueOf(() async {
       final getIt = GetIt.I
@@ -462,10 +468,13 @@ class StatementApp {
       } finally {
         getIt.skipDoubleRegistration = false;
       }
-      await _contactsLoaded();
+      if (signedIn) await _contactsLoaded();
       return null;
     });
-    expect(GetIt.I<AuthCubit>().state.currentAccountId, accountA.id);
+    expect(
+      GetIt.I<AuthCubit>().state.currentAccountId,
+      signedIn ? accountA.id : isEmpty,
+    );
   }
 
   /// The contact cache is filled at sign-in; the database must not be closed

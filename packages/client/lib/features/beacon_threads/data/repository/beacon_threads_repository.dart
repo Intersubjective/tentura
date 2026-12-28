@@ -734,7 +734,6 @@ class BeaconThreadsRepository {
             nextMoveStatus: p.nextMoveStatus,
             nextMoveSource: p.nextMoveSource,
             linkedMessageId: p.linkedMessageId,
-            helpType: p.helpType,
             roleLabel: p.roleLabel,
             broughtById: p.broughtById,
             broughtByName: p.broughtBy?.displayName,

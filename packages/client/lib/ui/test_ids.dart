@@ -85,10 +85,6 @@ abstract final class TestIds {
 
   static const helpOfferMessage = 'help_offer.message';
   static const helpOfferSubmit = 'help_offer.submit';
-  static String capabilityChip(String slug) => 'capability.$slug';
-  static String capabilitySummaryChip(String slug) =>
-      'capability.$slug.summary';
-
   static const roomMessageInput = 'room.message.input';
   static const roomMessagePaste = 'room.message.paste';
   static const roomMessageSend = 'room.message.send';

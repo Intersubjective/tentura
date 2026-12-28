@@ -21,7 +21,6 @@ typedef ProfileForwardedBeaconEntry = ({
 typedef ProfileCoHelpOfferedEntry = ({
   Beacon beacon,
   String targetOfferHelpMessage,
-  String? targetHelpType,
 });
 
 typedef ProfileSharedBeaconsData = ({
@@ -107,7 +106,6 @@ class ProfileSharedBeaconsRepository {
                 beacon: BeaconModel(e).toEntity(),
                 targetOfferHelpMessage:
                     e.help_offers.firstOrNull?.message ?? '',
-                targetHelpType: e.help_offers.firstOrNull?.help_type,
               ),
             )
             .toList(),

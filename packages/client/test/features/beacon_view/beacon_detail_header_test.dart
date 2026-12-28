@@ -9,7 +9,6 @@ import 'package:tentura/domain/entity/image_entity.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_definition_body.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_showcase_surface.dart';
-import 'package:tentura/features/capability/ui/widget/capability_requirement_tags.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/beacon_image_gallery.dart';
 
@@ -103,7 +102,7 @@ void main() {
       (tester) async {
         final author = beaconViewHarnessAuthorState();
         final plain = author.copyWith(
-          beacon: author.beacon.copyWith(title: _title, needs: const {}),
+          beacon: author.beacon.copyWith(title: _title),
         );
         final harness = await pumpBeaconViewHarness(
           tester,
@@ -120,14 +119,17 @@ void main() {
         harnessSetBeaconViewState(
           harness.beaconViewCubit,
           plain.copyWith(
-            beacon: plain.beacon.copyWith(
-              needs: const {'software', 'transport'},
-            ),
+            beacon: plain.beacon.copyWith(),
           ),
         );
         await tester.pumpAndSettle();
         expect(
-          inside(requestDetailHeader, find.byType(CapabilityRequirementTags)),
+          inside(
+            requestDetailHeader,
+            find.byWidgetPredicate(
+              (w) => w.runtimeType.toString() == 'CapabilityRequirementTags',
+            ),
+          ),
           findsNothing,
         );
         if (phone) {
@@ -146,7 +148,6 @@ void main() {
           harness.beaconViewCubit,
           plain.copyWith(
             beacon: plain.beacon.copyWith(
-              needs: const {'software', 'transport'},
               endAt: DateTime.utc(2027, 5, 6, 21),
               deadlineDate: DateTime.utc(2027, 5, 6),
               coordinates: const Coordinates(lat: 51.5, long: -0.1),
@@ -171,7 +172,12 @@ void main() {
           findsOneWidget,
         );
         expect(
-          inside(requestDetailHeader, find.byType(CapabilityRequirementTags)),
+          inside(
+            requestDetailHeader,
+            find.byWidgetPredicate(
+              (w) => w.runtimeType.toString() == 'CapabilityRequirementTags',
+            ),
+          ),
           findsNothing,
         );
         expect(tester.takeException(), isNull);
@@ -189,7 +195,6 @@ void main() {
           deadlineDate: DateTime.utc(2027, 5, 6),
           coordinates: const Coordinates(lat: 51.5, long: -0.1),
           addressLabel: _address,
-          needs: const {'money'},
           images: const [_picture],
         ),
       );
@@ -211,7 +216,9 @@ void main() {
       final address = inside(requestDetailHeader, find.text(_address));
       final tags = inside(
         requestDetailHeader,
-        find.byType(CapabilityRequirementTags),
+        find.byWidgetPredicate(
+          (w) => w.runtimeType.toString() == 'CapabilityRequirementTags',
+        ),
       );
       expect(tags, findsNothing);
       final deadline = inside(

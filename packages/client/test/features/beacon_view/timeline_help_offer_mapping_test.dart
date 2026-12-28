@@ -22,7 +22,6 @@ HelpOfferWithCoordinationRow _row({
   userId: _offerer.id,
   user: _offerer,
   message: 'I can help',
-  helpType: null,
   roleLabel: null,
   status: status,
   withdrawReason: withdrawReason,
@@ -119,7 +118,6 @@ void main() {
       createdAt: _createdAt,
       updatedAt: _createdAt.add(const Duration(hours: 1)),
       isWithdrawn: true,
-      helpType: 'skill',
       roleLabel: 'Driver',
       coordinationResponse: CoordinationResponseType.values.first,
       withdrawReason: 'busy',
@@ -142,7 +140,6 @@ void main() {
     expect(u.createdAt, source.createdAt);
     expect(u.updatedAt, source.updatedAt);
     expect(u.isWithdrawn, source.isWithdrawn);
-    expect(u.helpType, source.helpType);
     expect(u.roleLabel, source.roleLabel);
     expect(u.coordinationResponse, source.coordinationResponse);
     expect(u.withdrawReason, source.withdrawReason);

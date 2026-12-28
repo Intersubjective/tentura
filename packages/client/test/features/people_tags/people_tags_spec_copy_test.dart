@@ -101,10 +101,7 @@ void main() {
           anyOf(contains("can't be undone"), contains('Отменить это нельзя')),
         ),
       );
-      expect(
-        arb['profileEditLabels'],
-        locale.key == 'ru' ? 'Изменить' : 'Edit',
-      );
+      expect(arb, isNot(contains('profileEditLabels')));
     });
   }
 }

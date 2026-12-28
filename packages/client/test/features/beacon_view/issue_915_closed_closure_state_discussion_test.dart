@@ -159,7 +159,6 @@ FakeHelpOfferCoordinationRow _helperRow() => (
   userId: _helper.id,
   user: _helper,
   message: 'I can help',
-  helpType: null,
   roleLabel: null,
   status: 1,
   withdrawReason: null,
