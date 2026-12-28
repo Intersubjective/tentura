@@ -39,6 +39,7 @@ import 'package:tentura/ui/test_ids.dart';
 
 import '../test/support/post_feed_finders.dart';
 import 'support/e2e_test_helpers.dart';
+import 'support/pinned_facts_sheet_finders.dart';
 
 late L10n _l10n;
 
@@ -68,13 +69,15 @@ Finder _tileWithBody(String body) => find.byWidgetPredicate(
       !w.message.id.startsWith('local:'),
 );
 
-Finder _factCardWithText(String beaconId, String text) =>
-    find.byWidgetPredicate(
-      (w) =>
-          w is BeaconPinnedFactCard &&
-          w.fact.beaconId == beaconId &&
-          w.fact.factText == text,
-    );
+Finder _factCardWithText(String beaconId, String text) => inPinnedFactsSheet(
+  _l10n,
+  find.byWidgetPredicate(
+    (w) =>
+        w is BeaconPinnedFactCard &&
+        w.fact.beaconId == beaconId &&
+        w.fact.factText == text,
+  ),
+);
 
 void _expectSignedInAs(String userId, String who) => expect(
   GetIt.I<ProfileCubit>().state.profile.id,

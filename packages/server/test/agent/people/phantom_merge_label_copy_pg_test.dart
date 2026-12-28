@@ -11,9 +11,10 @@ import 'package:test/test.dart';
 
 import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/data/database/tentura_db.dart' show TenturaDb;
+import 'package:tentura_server/data/repository/capability_cell_repository.dart';
 import 'package:tentura_server/domain/capability/capability_event_source.dart';
 import 'package:tentura_server/domain/capability/capability_event_visibility.dart';
-import 'package:tentura_server/domain/port/capability_evidence_port.dart';
+import 'package:tentura_server/domain/capability/capability_evidence_models.dart';
 import 'package:tentura_server/domain/port/lock_step_hook.dart';
 import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
 import 'package:tentura_server/domain/port/phantom_merge_wake_port.dart';
@@ -108,14 +109,15 @@ INSERT INTO public.vote_user (subject, object, amount) VALUES ('$_owner', '$_use
 
     Future<String> create(List<String> labels, {String name = 'Rosa'}) async {
       final id = await phantoms.create(ownerId: _owner, name: name);
-      expect(
-        await phantoms.setCapabilityLabels(
-          ownerId: _owner,
-          id: id,
-          slugs: labels,
-        ),
-        isTrue,
-      );
+      for (final slug in labels) {
+        await db.executeWithOwnerScopes(
+          [_owner],
+          Sql.named(
+            'INSERT INTO public.phantom_capability_label(owner_id,phantom_id,tag_slug) VALUES (@owner,@phantom,@slug)',
+          ),
+          parameters: {'owner': _owner, 'phantom': id, 'slug': slug},
+        );
+      }
       return id;
     }
 
@@ -141,13 +143,6 @@ INSERT INTO public.vote_user (subject, object, amount) VALUES ('$_owner', '$_use
       return merges.runDue(leaseOwner: 'copy-$hour', clock: () => now);
     }
 
-    Future<void> save(List<String> labels) =>
-        getIt<CapabilityEvidencePort>().upsertSeedAttestation(
-          observerId: _owner,
-          subjectId: _user,
-          slugs: labels,
-        );
-
     Future<List<_Label>> history() async {
       final rows = await db.execute('''
 SELECT id, tag_slug, deleted_at IS NOT NULL FROM public.person_capability_event
@@ -164,6 +159,46 @@ WHERE $_pair AND source_type = ${CapabilityEventSource.privateLabel.dbValue}
       ];
     }
 
+    Future<List<String>> seeds() async {
+      final rows = await db.execute('''
+SELECT tag_slug FROM public.capability_evidence_edge WHERE $_pair AND s_seed > 0
+''');
+      return [for (final row in rows) row.single! as String];
+    }
+
+    // Model edits by an older client without relying on a live seed API.
+    Future<void> seedHistory(List<String> labels) async {
+      final existing = await history();
+      final active = {
+        for (final row in existing)
+          if (!row.deleted) row.slug: row.id,
+      };
+      for (final slug in active.keys.where((s) => !labels.contains(s))) {
+        await db.execute(
+          Sql.named(
+            'UPDATE person_capability_event SET deleted_at=now() WHERE id=@id',
+          ),
+          parameters: {'id': active[slug]},
+        );
+      }
+      for (final slug in labels.where((s) => !active.containsKey(s))) {
+        await db.execute(
+          Sql.named(
+            "INSERT INTO person_capability_event(id,observer_user_id,subject_user_id,source_type,tag_slug) VALUES (@id,'$_owner','$_user',0,@slug)",
+          ),
+          parameters: {'id': 'old-${existing.length}-$slug', 'slug': slug},
+        );
+      }
+      // Older writes also materialized the seed. A new claim must not do it.
+      final cells = CapabilityCellRepository(getIt<TenturaDb>());
+      for (final slug in {...active.keys, ...labels}) {
+        await cells.rebuildCell(
+          CellRef(observerUserId: _owner, subjectUserId: _user, tagSlug: slug),
+        );
+      }
+      expect(await seeds(), unorderedEquals(labels));
+    }
+
     Future<void> expectActive(List<String> labels) async {
       final rows = await history();
       expect(
@@ -174,13 +209,6 @@ WHERE $_pair AND source_type = ${CapabilityEventSource.privateLabel.dbValue}
         unorderedEquals(labels),
         reason: 'Active private labels from $_owner on $_user',
       );
-    }
-
-    Future<List<String>> seeds() async {
-      final rows = await db.execute('''
-SELECT tag_slug FROM public.capability_evidence_edge WHERE $_pair AND s_seed > 0
-''');
-      return [for (final row in rows) row.single! as String];
     }
 
     Future<List<_Job>> jobs(String id) async {
@@ -226,42 +254,66 @@ SELECT tag_slug FROM public.capability_evidence_edge WHERE $_pair AND s_seed > 0
       return slugs;
     }
 
+    // A link recorded by an older worker can still be undone. Construct the
+    // historical record explicitly rather than asking a new claim to copy it.
+    Future<void> oldCopy(String id, List<String> slugs) async {
+      expect(await undo(id), isEmpty);
+      final existing = await history();
+      await seedHistory([
+        ...existing.where((r) => !r.deleted).map((r) => r.slug),
+        ...slugs,
+      ]);
+      final labels = {
+        for (final row in await history())
+          if (slugs.contains(row.slug)) row.slug: row.id,
+      };
+      await db.executeWithOwnerScopes(
+        [_owner],
+        Sql.named(
+          "UPDATE public.phantom_merge SET undo=jsonb_set(undo,'{copiedLabels}',@labels::jsonb) WHERE id=@id",
+        ),
+        parameters: {'labels': jsonEncode(labels), 'id': id},
+      );
+      expect(await undo(id), unorderedEquals(slugs));
+    }
+
     test(
-      'linking creates a private label and a positive routing seed only after commit',
+      'linking creates neither a private label nor a routing seed after commit',
       () async {
         final phantom = await create(['translation']);
         await merge(phantom);
         expect(await history(), isEmpty);
         expect(await seeds(), isEmpty);
         await runDue();
-        await expectActive(['translation']);
-        expect(await seeds(), ['translation']);
+        expect(await history(), isEmpty);
+        expect(await seeds(), isEmpty);
       },
     );
 
     test(
-      'copy preserves unrelated labels and records only the new slug in undo',
+      'claim preserves unrelated labels without putting slugs in undo',
       () async {
-        await save(['transport', 'tools']);
+        await seedHistory(['transport', 'tools']);
         final id = await merge(await create(['tools', 'translation']));
         await runDue();
-        await expectActive(['transport', 'tools', 'translation']);
-        expect(await undo(id), ['translation']);
+        await expectActive(['transport', 'tools']);
+        expect(await undo(id), isEmpty);
       },
     );
 
     test(
       'unlinking retires the copied event but preserves earlier and later owner labels',
       () async {
-        await save(['transport']);
+        await seedHistory(['transport']);
         final phantom = await create(['translation']);
         final id = await merge(phantom);
         await runDue();
+        await oldCopy(id, ['translation']);
         await expectActive(['transport', 'translation']);
         final copied = (await history()).singleWhere(
           (r) => r.slug == 'translation',
         );
-        await save(['transport', 'translation', 'writing']);
+        await seedHistory(['transport', 'translation', 'writing']);
         await unmerge(phantom, id);
         await expectActive(['transport', 'writing']);
         expect(
@@ -273,60 +325,59 @@ SELECT tag_slug FROM public.capability_evidence_edge WHERE $_pair AND s_seed > 0
     );
 
     test(
-      'two entries linked to one account contribute independent labels and undo records',
+      'two contacts linked to one account create neither shared nor independent labels',
       () async {
         final first = await merge(await create(['translation']));
         final second = await merge(await create(['tools'], name: 'Alina'));
         await runDue();
-        await expectActive(['translation', 'tools']);
-        expect(await undo(first), ['translation']);
-        expect(await undo(second), ['tools']);
+        expect(await history(), isEmpty);
+        expect(await undo(first), isEmpty);
+        expect(await undo(second), isEmpty);
       },
     );
 
     test(
-      'a failed attempt after inserting labels retries without duplicate events or undo entries',
+      'a failed completion retries without ever writing events or label undo',
       () async {
         final id = await merge(await create(['translation', 'tools']));
         // Sequence increments survive transaction rollback. Interrupt only
-        // the first attempt, after both real inserts, before it can commit.
-        await db.execute('CREATE SEQUENCE copy_inserts');
+        // the first completion, before it can commit.
+        await db.execute('CREATE SEQUENCE job_completions');
         await db.execute(r'''
 CREATE FUNCTION interrupt_copy_once() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-  IF nextval('copy_inserts') = 2 THEN RAISE EXCEPTION 'interrupted copy'; END IF;
+  IF nextval('job_completions') = 1 THEN RAISE EXCEPTION 'interrupted copy'; END IF;
   RETURN NEW;
 END $$
 ''');
         await db.execute('''
-CREATE TRIGGER interrupt_copy AFTER INSERT ON public.person_capability_event
-FOR EACH ROW EXECUTE FUNCTION interrupt_copy_once()
+CREATE TRIGGER interrupt_copy AFTER UPDATE ON public.phantom_merge_label_job
+FOR EACH ROW WHEN (NEW.state = 'done') EXECUTE FUNCTION interrupt_copy_once()
 ''');
         addTearDown(() async {
           await db.execute(
-            'DROP TRIGGER interrupt_copy ON public.person_capability_event',
+            'DROP TRIGGER interrupt_copy ON public.phantom_merge_label_job',
           );
           await db.execute('DROP FUNCTION interrupt_copy_once()');
-          await db.execute('DROP SEQUENCE copy_inserts');
+          await db.execute('DROP SEQUENCE job_completions');
         });
         await runDue();
         final first = await jobs(id);
         final inserted = await db.execute(
-          'SELECT CASE WHEN is_called THEN last_value ELSE 0 END FROM copy_inserts',
+          'SELECT CASE WHEN is_called THEN last_value ELSE 0 END FROM job_completions',
         );
         await runDue(2);
         expect(
           inserted.single.single,
-          2,
-          reason: 'The first copy must reach the injected interruption',
+          1,
+          reason: 'The first completion must reach the injected interruption',
         );
         expect(first, hasLength(1));
         expect(first.single.state, isNot('done'));
         expect(first.single.attempts, 1);
         expect(await jobs(id), [(state: 'done', attempts: 2)]);
-        await expectActive(['translation', 'tools']);
-        expect(await history(), hasLength(2));
-        expect(await undo(id), unorderedEquals(['translation', 'tools']));
+        expect(await history(), isEmpty);
+        expect(await undo(id), isEmpty);
       },
     );
 
@@ -370,12 +421,12 @@ FOR EACH ROW EXECUTE FUNCTION interrupt_copy_once()
         expect(await jobs(committed), [(state: 'queued', attempts: 0)]);
         await runDue(2);
         expect(await jobs(committed), [(state: 'done', attempts: 1)]);
-        await expectActive(['tools']);
+        expect(await history(), isEmpty);
       },
     );
 
     test(
-      'copy leaves the original phantom label rows and timestamps intact',
+      'claim leaves the original phantom label rows and timestamps intact',
       () async {
         final phantom = await create(['translation', 'tools']);
         Future<List<Map<String, Object?>>> rows() async {
@@ -393,20 +444,20 @@ SELECT * FROM public.phantom_capability_label WHERE phantom_id = @id ORDER BY ta
         await merge(phantom);
         await runDue();
         expect(await rows(), before);
-        await expectActive(['translation', 'tools']);
+        expect(await history(), isEmpty);
       },
     );
 
     test(
       'an overlapping private label survives unlinking with its original identity',
       () async {
-        await save(['tools']);
+        await seedHistory(['tools']);
         final original = (await history()).single;
         final phantom = await create(['tools', 'translation']);
         final id = await merge(phantom);
         await runDue();
-        await expectActive(['tools', 'translation']);
-        expect(await undo(id), ['translation']);
+        expect(await history(), [original]);
+        expect(await undo(id), isEmpty);
         await unmerge(phantom, id);
         await expectActive(['tools']);
         expect(await history(), contains(original));
@@ -414,17 +465,17 @@ SELECT * FROM public.phantom_capability_label WHERE phantom_id = @id ORDER BY ta
     );
 
     test(
-      'copy unions the latest complete owner edit made between commit and dispatch',
+      'claim preserves the complete owner edit made between commit and dispatch',
       () async {
-        await save(['transport']);
+        await seedHistory(['transport']);
         final id = await merge(
           await create(['transport', 'translation', 'tools']),
         );
-        await save(['transport', 'storage']);
+        await seedHistory(['transport', 'storage']);
         await expectActive(['transport', 'storage']);
         await runDue();
-        await expectActive(['transport', 'storage', 'translation', 'tools']);
-        expect(await undo(id), unorderedEquals(['translation', 'tools']));
+        await expectActive(['transport', 'storage']);
+        expect(await undo(id), isEmpty);
       },
     );
 
@@ -453,25 +504,23 @@ SELECT * FROM public.phantom_capability_label WHERE phantom_id = @id ORDER BY ta
     );
 
     test(
-      'unlinking waits for the copying seed pair and then retires every copied label',
+      'unlinking racing the worker produces no copied events or tombstones',
       () async {
-        await save(['transport']);
+        await seedHistory(['transport']);
         final phantom = await create(['translation', 'tools']);
         final id = await merge(phantom);
         hook.armed = true;
         final worker = runDue()..ignore();
         Future<void>? unlink;
         try {
-          final pid = await Future.any([
+          // A no-op worker need not acquire a seed lock. If it does,
+          // unlink must still serialize with it.
+          final pid = await Future.any<int?>([
             hook.reached.future,
-            worker.then<int>(
-              (_) => fail(
-                'Worker finished without pausing under the seed pair lock',
-              ),
-            ),
+            worker.then<int?>((_) => null),
           ]).timeout(ownerGraphWriteLimit);
           unlink = unmerge(phantom, id)..ignore();
-          await _expectBlockedBy(db, pid, unlink);
+          if (pid != null) await _expectBlockedBy(db, pid, unlink);
         } finally {
           hook.armed = false;
           hook.release.complete();
@@ -482,7 +531,7 @@ SELECT * FROM public.phantom_capability_label WHERE phantom_id = @id ORDER BY ta
         await expectActive(['transport']);
         expect(
           (await history()).where((r) => r.deleted).map((r) => r.slug),
-          unorderedEquals(['translation', 'tools']),
+          isEmpty,
         );
         expect(await seeds(), ['transport']);
       },
@@ -494,6 +543,7 @@ SELECT * FROM public.phantom_capability_label WHERE phantom_id = @id ORDER BY ta
         final phantom = await create(['translation']);
         final id = await merge(phantom);
         await runDue();
+        await oldCopy(id, ['translation']);
         await expectActive(['translation']);
 
         // The worker may also hold the owner graph and merge row locks.
@@ -519,10 +569,11 @@ SELECT * FROM public.phantom_capability_label WHERE phantom_id = @id ORDER BY ta
         final phantom = await create(['translation', 'tools']);
         final id = await merge(phantom);
         await runDue();
+        await oldCopy(id, ['translation', 'tools']);
         await expectActive(['translation', 'tools']);
-        await save(['tools']);
+        await seedHistory(['tools']);
         await expectActive(['tools']);
-        await save(['translation', 'tools']);
+        await seedHistory(['translation', 'tools']);
         final replacement = (await history()).singleWhere(
           (r) => !r.deleted && r.slug == 'translation',
         );

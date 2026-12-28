@@ -1,18 +1,4 @@
 abstract class PersonCapabilityEventRepositoryPort {
-  /// Replaces the full private-label set for [observerId]+[subjectId].
-  /// Soft-deletes removed slugs; upserts new ones.
-  Future<void> upsertPrivateLabels({
-    required String observerId,
-    required String subjectId,
-    required List<String> slugs,
-  });
-
-  /// Returns current active private-label slugs [observerId] has for [subjectId].
-  Future<List<String>> fetchPrivateLabels({
-    required String observerId,
-    required String subjectId,
-  });
-
   /// Inserts one forward-reason event per slug for the given forward edge.
   Future<void> insertForwardReasons({
     required String observerId,
@@ -44,25 +30,8 @@ abstract class PersonCapabilityEventRepositoryPort {
     required String subjectId,
   });
 
-  /// Inserts a tombstone (is_negative=true) for [observerId]+[subjectId]+[slug].
-  /// No-op if an active tombstone already exists.
-  Future<void> insertTombstone({
-    required String observerId,
-    required String subjectId,
-    required String slug,
-  });
-
-  /// Soft-deletes the active tombstone for [observerId]+[subjectId]+[slug].
-  /// No-op if no active tombstone exists.
-  Future<void> deleteTombstone({
-    required String observerId,
-    required String subjectId,
-    required String slug,
-  });
-
   /// Returns deduplicated capability slugs visible to [viewerId] on [subjectId]'s
-  /// profile after applying tombstone filtering. Each row carries a hasManualLabel
-  /// flag indicating whether the viewer explicitly added the slug as a private label.
+  /// profile after applying tombstone filtering. Private labels are excluded.
   Future<List<ViewerVisibleCapabilityRow>> fetchDeduplicatedCapabilities({
     required String viewerId,
     required String subjectId,

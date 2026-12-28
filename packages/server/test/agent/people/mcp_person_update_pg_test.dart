@@ -360,16 +360,21 @@ ORDER BY e.chunk_index, e.effect_index
     );
 
     test(
-      'capabilities replace private labels without creating evidence',
+      'capabilities preserve historical labels without creating evidence',
       () async {
-        expect(await labels(), [containsPair('tag_slug', 'translation')]);
-        await update({'capabilities': _labels});
-        expect(
-          await labels(),
-          unorderedEquals([
-            for (final slug in _labels) {'owner_id': owner, 'tag_slug': slug},
-          ]),
+        expect(await labels(), isEmpty);
+        await people.ownerWrite(
+          owner,
+          "INSERT INTO public.phantom_capability_label (owner_id, phantom_id, tag_slug) "
+          "VALUES (@owner, @id, 'translation')",
+          {'owner': owner, 'id': phantom},
         );
+        final before = await labels();
+        expect(before, [
+          {'owner_id': owner, 'tag_slug': 'translation'},
+        ]);
+        await update({'capabilities': _labels});
+        expect(await labels(), before);
         expect(
           await harness.oauth.query(
             'SELECT 1 FROM public.person_capability_event',

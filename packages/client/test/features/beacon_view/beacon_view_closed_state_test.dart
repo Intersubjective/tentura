@@ -269,10 +269,6 @@ void main() {
         _overview,
         find.text(en.beaconHudCounterHelpersShort(0)),
       ).evaluate().length;
-      expect(
-        _in(_overview, find.text(en.beaconHudEditCurrentLineTitle)),
-        findsOneWidget,
-      );
       expect(_in(_overview, find.text(en.requestStepNotSet)), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
 
@@ -280,7 +276,6 @@ void main() {
       for (final label in [
         en.requestHelpersNoneYet,
         en.beaconHudCounterHelpersShort(0),
-        en.beaconHudEditCurrentLineTitle,
         en.requestStepNotSet,
       ]) {
         expect(_in(_overview, find.text(label)), findsNothing, reason: label);

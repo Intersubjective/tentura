@@ -49,7 +49,6 @@ void main() {
     inviteSeedCase = buildInviteSeedCase(
       promptPort: promptPort,
       genealogyPort: genealogyPort,
-      evidencePort: capabilityEvidence,
       blockPort: blockPort,
       unitOfWork: unitOfWork,
     );
@@ -67,8 +66,9 @@ void main() {
   });
 
   Future<Object?> resolveRevokeAcknowledgement() async {
-    final field =
-        mutation.all.singleWhere((f) => f.name == 'revokeAcknowledgement');
+    final field = mutation.all.singleWhere(
+      (f) => f.name == 'revokeAcknowledgement',
+    );
     return field.resolve!(null, {
       kGlobalInputQueryJwt: const JwtEntity(sub: actor),
       'beaconId': beaconId,
@@ -89,8 +89,9 @@ void main() {
   Future<Object?> resolveSeedRoutingAttestation({
     required List<String> slugs,
   }) async {
-    final field =
-        mutation.all.singleWhere((f) => f.name == 'seedRoutingAttestation');
+    final field = mutation.all.singleWhere(
+      (f) => f.name == 'seedRoutingAttestation',
+    );
     return field.resolve!(null, {
       kGlobalInputQueryJwt: const JwtEntity(sub: actor),
       'subjectId': subject,
@@ -101,8 +102,9 @@ void main() {
   Future<Object?> resolveInviteSeedPromptAnswer({
     required List<String> slugs,
   }) async {
-    final field =
-        mutation.all.singleWhere((f) => f.name == 'inviteSeedPromptAnswer');
+    final field = mutation.all.singleWhere(
+      (f) => f.name == 'inviteSeedPromptAnswer',
+    );
     return field.resolve!(null, {
       kGlobalInputQueryJwt: const JwtEntity(sub: actor),
       'subjectId': subject,
@@ -111,8 +113,9 @@ void main() {
   }
 
   Future<Object?> resolveInviteSeedPromptSkip() async {
-    final field =
-        mutation.all.singleWhere((f) => f.name == 'inviteSeedPromptSkip');
+    final field = mutation.all.singleWhere(
+      (f) => f.name == 'inviteSeedPromptSkip',
+    );
     return field.resolve!(null, {
       kGlobalInputQueryJwt: const JwtEntity(sub: actor),
       'subjectId': subject,
@@ -164,13 +167,7 @@ void main() {
           }),
           isTrue,
         );
-        verifyNever(
-          capabilityEvidence.upsertSeedAttestation(
-            observerId: anyNamed('observerId'),
-            subjectId: anyNamed('subjectId'),
-            slugs: anyNamed('slugs'),
-          ),
-        );
+        verifyZeroInteractions(capabilityEvidence);
         if (name == 'inviteSeedPromptAnswer') {
           verify(
             promptPort.markAnswered(inviterId: actor, inviteeId: subject),
@@ -185,27 +182,13 @@ void main() {
   });
 
   group('seedRoutingAttestation', () {
-    test('non-empty slugs upsert attestation with jwt.sub as observer', () async {
-      when(
-        capabilityEvidence.upsertSeedAttestation(
-          observerId: actor,
-          subjectId: subject,
-          slugs: const ['transport', 'pets'],
-        ),
-      ).thenAnswer((_) async {});
-
+    test('non-empty slugs change neither evidence nor prompt', () async {
       final result = await resolveSeedRoutingAttestation(
         slugs: const ['transport', 'pets'],
       );
 
       expect(result, isTrue);
-      verify(
-        capabilityEvidence.upsertSeedAttestation(
-          observerId: actor,
-          subjectId: subject,
-          slugs: const ['transport', 'pets'],
-        ),
-      ).called(1);
+      verifyZeroInteractions(capabilityEvidence);
       verifyNever(
         promptPort.markAnswered(
           inviterId: anyNamed('inviterId'),
@@ -214,25 +197,11 @@ void main() {
       );
     });
 
-    test('empty slugs call withdraw with jwt.sub', () async {
-      when(
-        capabilityEvidence.upsertSeedAttestation(
-          observerId: actor,
-          subjectId: subject,
-          slugs: const [],
-        ),
-      ).thenAnswer((_) async {});
-
+    test('empty slugs do not withdraw evidence', () async {
       final result = await resolveSeedRoutingAttestation(slugs: const []);
 
       expect(result, isTrue);
-      verify(
-        capabilityEvidence.upsertSeedAttestation(
-          observerId: actor,
-          subjectId: subject,
-          slugs: const [],
-        ),
-      ).called(1);
+      verifyZeroInteractions(capabilityEvidence);
     });
   });
 
@@ -240,13 +209,6 @@ void main() {
     test('passes jwt.sub as actorId to answer', () async {
       when(
         promptPort.markAnswered(inviterId: actor, inviteeId: subject),
-      ).thenAnswer((_) async {});
-      when(
-        capabilityEvidence.upsertSeedAttestation(
-          observerId: actor,
-          subjectId: subject,
-          slugs: const ['transport'],
-        ),
       ).thenAnswer((_) async {});
 
       final result = await resolveInviteSeedPromptAnswer(
@@ -257,13 +219,7 @@ void main() {
       verify(
         promptPort.markAnswered(inviterId: actor, inviteeId: subject),
       ).called(1);
-      verify(
-        capabilityEvidence.upsertSeedAttestation(
-          observerId: actor,
-          subjectId: subject,
-          slugs: const ['transport'],
-        ),
-      ).called(1);
+      verifyZeroInteractions(capabilityEvidence);
     });
   });
 

@@ -239,8 +239,6 @@ const tenturaDirectOperationNames = {
   'PersonTagsOf',
   'PersonTopCapabilitiesBatch',
   'PhantomAddToMyMap',
-  'PhantomCapabilityLabels',
-  'PhantomCapabilityLabelsSet',
   'PhantomCreate',
   'PhantomCreateBatch',
   'PhantomDelete',

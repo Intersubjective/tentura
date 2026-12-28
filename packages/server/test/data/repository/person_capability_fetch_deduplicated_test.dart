@@ -98,6 +98,15 @@ ON CONFLICT (id) DO NOTHING
     );
   }
 
+  Future<void> seedLabel(String observer) => db.customStatement(
+    r'''
+INSERT INTO public.person_capability_event
+  (id, observer_user_id, subject_user_id, tag_slug, source_type, visibility)
+VALUES ('CEcapdedtest', $1, $2, 'helpful', 0, 0)
+''',
+    [observer, subjectId],
+  );
+
   Future<List<ViewerVisibleCapabilityRow>> fetch({
     required String viewer,
     required String subject,
@@ -116,22 +125,14 @@ ON CONFLICT (id) DO NOTHING
   );
 
   test(
-    'includes private labels (source 0) with hasManualLabel true',
+    'excludes historical private labels',
     () async {
       await seedFixture();
-      await repo.upsertPrivateLabels(
-        observerId: viewerId,
-        subjectId: subjectId,
-        slugs: const ['helpful'],
-      );
+      await seedLabel(viewerId);
 
       final rows = await fetch(viewer: viewerId, subject: subjectId);
 
-      expect(rows, [
-        isA<ViewerVisibleCapabilityRow>()
-            .having((r) => r.slug, 'slug', 'helpful')
-            .having((r) => r.hasManualLabel, 'hasManualLabel', isTrue),
-      ]);
+      expect(rows, isEmpty);
     },
     skip: skipReason,
   );
@@ -218,7 +219,7 @@ WHERE observer_user_id = '$otherId'
   );
 
   test(
-    'deduplicates slug across sources and ORs hasManualLabel',
+    'keeps a forward reason but not the historical manual flag',
     () async {
       await seedFixture();
       await repo.insertForwardReasons(
@@ -227,17 +228,13 @@ WHERE observer_user_id = '$otherId'
         beaconId: beaconId,
         slugs: const ['helpful'],
       );
-      await repo.upsertPrivateLabels(
-        observerId: viewerId,
-        subjectId: subjectId,
-        slugs: const ['helpful'],
-      );
+      await seedLabel(viewerId);
 
       final rows = await fetch(viewer: viewerId, subject: subjectId);
 
       expect(rows, hasLength(1));
       expect(rows.single.slug, 'helpful');
-      expect(rows.single.hasManualLabel, isTrue);
+      expect(rows.single.hasManualLabel, isFalse);
     },
     skip: skipReason,
   );
@@ -246,15 +243,20 @@ WHERE observer_user_id = '$otherId'
     'excludes tombstoned slugs for the viewer',
     () async {
       await seedFixture();
-      await repo.upsertPrivateLabels(
+      await seedLabel(viewerId);
+      await repo.insertForwardReasons(
+        beaconId: beaconId,
         observerId: viewerId,
         subjectId: subjectId,
         slugs: const ['helpful', 'kind'],
       );
-      await repo.insertTombstone(
-        observerId: viewerId,
-        subjectId: subjectId,
-        slug: 'helpful',
+      await db.customStatement(
+        r'''
+INSERT INTO public.person_capability_event
+  (id, observer_user_id, subject_user_id, tag_slug, source_type, visibility, is_negative)
+VALUES ('CEcapdedtomb', $1, $2, 'helpful', 0, 0, true)
+''',
+        [viewerId, subjectId],
       );
 
       final rows = await fetch(viewer: viewerId, subject: subjectId);
@@ -268,11 +270,7 @@ WHERE observer_user_id = '$otherId'
     'excludes soft-deleted positive events',
     () async {
       await seedFixture();
-      await repo.upsertPrivateLabels(
-        observerId: viewerId,
-        subjectId: subjectId,
-        slugs: const ['helpful'],
-      );
+      await seedLabel(viewerId);
       await db.customStatement(
         '''
 UPDATE public.person_capability_event
@@ -293,11 +291,7 @@ WHERE observer_user_id = '$viewerId'
     'does not include another observer private labels',
     () async {
       await seedFixture();
-      await repo.upsertPrivateLabels(
-        observerId: otherId,
-        subjectId: subjectId,
-        slugs: const ['helpful'],
-      );
+      await seedLabel(otherId);
 
       expect(await fetch(viewer: viewerId, subject: subjectId), isEmpty);
     },

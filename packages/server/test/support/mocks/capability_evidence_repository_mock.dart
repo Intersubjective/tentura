@@ -30,17 +30,4 @@ class CapabilityEvidenceRepositoryMock implements CapabilityEvidencePort {
     required String subjectId,
     required String slug,
   }) => Future.value();
-
-  @override
-  Future<void> upsertSeedAttestation({
-    required String observerId,
-    required String subjectId,
-    required List<String> slugs,
-  }) => Future.value();
-
-  @override
-  Future<Set<String>> activeSeedSlugs({
-    required String observerId,
-    required String subjectId,
-  }) => Future.value(const {});
 }

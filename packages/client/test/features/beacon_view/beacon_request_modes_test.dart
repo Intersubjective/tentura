@@ -299,7 +299,7 @@ void main() {
       expect(find.textContaining('Frame on Saturday'), findsOneWidget);
       expect(find.textContaining('Olga · '), findsOneWidget);
       // #611: the counter counts helpers only, not the author.
-      expect(find.bySemanticsLabel('1 helper'), findsOneWidget);
+      expect(find.bySemanticsLabel('Helpers. 1 helper'), findsOneWidget);
       expect(find.text('1 helper'), findsOneWidget);
       expect(find.textContaining('in the team'), findsNothing);
     });
@@ -319,7 +319,9 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.bySemanticsLabel('None yet — accept an offer to add one'),
+        find.bySemanticsLabel(
+          'Helpers. None yet — accept an offer to add one',
+        ),
         findsOneWidget,
       );
       expect(find.text('1 person'), findsNothing);
@@ -342,7 +344,7 @@ void main() {
         ),
       );
       expect(find.text('2 helpers'), findsOneWidget);
-      expect(find.bySemanticsLabel('2 helpers'), findsOneWidget);
+      expect(find.bySemanticsLabel('Helpers. 2 helpers'), findsOneWidget);
     });
 
     testWidgets('the next step is flagged when a person it names left', (

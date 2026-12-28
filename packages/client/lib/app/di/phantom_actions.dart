@@ -3,7 +3,6 @@ import 'dart:typed_data';
 import 'package:get_it/get_it.dart';
 import 'package:tentura/data/repository/image_repository.dart';
 import 'package:tentura/domain/entity/image_picked.dart';
-import 'package:tentura/domain/port/capability_repository_port.dart';
 import 'package:tentura/domain/port/network_reachability_port.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_field.dart';
 import 'package:tentura/features/constellation/domain/use_case/constellation_field_store_case.dart';
@@ -133,19 +132,6 @@ final class PhantomActions {
     required String toId,
     required PhantomTieKind kind,
   }) => _people.createTie(fromId: fromId, toId: toId, kind: kind);
-
-  static Future<List<String>> fetchCapabilityLabels(String phantomId) =>
-      GetIt.I<CapabilityRepositoryPort>().fetchPhantomCapabilityLabels(
-        phantomId,
-      );
-
-  static Future<void> setCapabilityLabels({
-    required String phantomId,
-    required List<String> slugs,
-  }) => GetIt.I<CapabilityRepositoryPort>().setPhantomCapabilityLabels(
-    phantomId: phantomId,
-    slugs: slugs,
-  );
 
   static bool get hasForwardableRequestSource =>
       GetIt.I.isRegistered<MyWorkRepository>();

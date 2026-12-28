@@ -29,6 +29,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 
 import 'support/e2e_test_helpers.dart';
+import 'support/pinned_facts_sheet_finders.dart';
 
 const _pinnedText = 'Meet at the north gate at 9';
 const _bEditText = 'Meet at the north gate at 10';
@@ -64,8 +65,11 @@ String? _renderedVersion(Text text) {
 
 Finder _action(String label) => find.widgetWithText(ListTile, label).last;
 
-Finder _pinnedFactCard(String factId) => find.byWidgetPredicate(
-  (w) => w is BeaconPinnedFactCard && w.fact.id == factId,
+Finder _pinnedFactCard(String factId) => inPinnedFactsSheet(
+  _l10n,
+  find.byWidgetPredicate(
+    (w) => w is BeaconPinnedFactCard && w.fact.id == factId,
+  ),
 );
 
 /// The session the UI is rendering for, so per-account assertions cannot

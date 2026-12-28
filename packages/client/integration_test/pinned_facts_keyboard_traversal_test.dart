@@ -14,6 +14,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 
 import 'support/e2e_test_helpers.dart';
+import 'support/pinned_facts_sheet_finders.dart';
 
 bool _hasPrimaryFocus(Finder control) {
   final focused = FocusManager.instance.primaryFocus?.context;
@@ -77,7 +78,10 @@ void main() {
       final route = ModalRoute.of(tester.element(title));
       expect(route, isNotNull);
       expect(
-        find.byType(BeaconPinnedFactCard).hitTestable().evaluate().length,
+        inPinnedFactsSheet(
+          l10n,
+          find.byType(BeaconPinnedFactCard),
+        ).hitTestable().evaluate().length,
         inInclusiveRange(1, count - 1),
         reason: 'The sheet must start with some cards below the viewport',
       );
@@ -94,7 +98,7 @@ void main() {
         for (final fact in facts)
           fact: find.descendant(
             of: find.ancestor(
-              of: find.text(fact),
+              of: inPinnedFactsSheet(l10n, find.text(fact, findRichText: true)),
               matching: find.byType(BeaconPinnedFactCard),
             ),
             matching: find.byTooltip(l10n.beaconRoomFactManageSheetTitle),

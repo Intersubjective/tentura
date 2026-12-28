@@ -80,7 +80,7 @@ Future<void> main() async {
             'phantomCapabilityLabels',
             'phantomCapabilityLabels(phantomId: "$phantom")',
           ),
-          labels,
+          isEmpty,
         );
         await owner.write(setPrivateLabels, 'label-user', {
           'person_id': peer,
@@ -92,7 +92,7 @@ Future<void> main() async {
             'myPrivateLabelsForUser',
             'myPrivateLabelsForUser(subjectUserId: "$peer")',
           ),
-          labels,
+          isEmpty,
         );
         await owner.write(contextAdd, 'context', {'name': 'gardening'});
         await unchanged('context');

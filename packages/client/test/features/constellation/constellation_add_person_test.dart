@@ -2131,7 +2131,7 @@ Future<void> _expectPersonPanelTraversal(
   Finder panel,
   L10n l10n,
 ) async {
-  final labels = [l10n.renameContactMenuItem, l10n.profileEditLabels];
+  final labels = [l10n.renameContactMenuItem, l10n.personCreateCopyInvite];
   Finder action(String text) =>
       find.descendant(of: panel, matching: find.text(text));
   for (final label in labels) {

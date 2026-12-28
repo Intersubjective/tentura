@@ -115,6 +115,15 @@ abstract final class TenturaSpacing {
   /// content is hidden (e.g. the Field visibility chips, #659).
   static const double scrollEdgeFade = 32;
 
+  /// Target measure for the three-line pinned-fact preview in Overview.
+  static const double factPreviewWidth = 224;
+
+  /// Minimum measure when all previews can fit side by side.
+  static const double factPreviewMinWidth = 152;
+
+  /// Always show this much of the next fact when previews overflow.
+  static const double factPreviewPeek = 16;
+
   /// Unread indicator on a list-row leading glyph.
   static const double unreadDot = 10;
 

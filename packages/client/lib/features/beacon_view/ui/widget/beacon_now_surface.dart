@@ -444,22 +444,23 @@ class _BeaconNowSurfaceState extends State<BeaconNowSurface> {
                 ),
               )
             : null;
-        final authorHudAction = state.isBeaconMine
-            ? (BeaconHudAuthorAction action) => unawaited(
-                beaconViewHandleAuthorHudAction(
-                  context: context,
-                  cubit: beaconViewCubit,
-                  l10n: l10n,
-                  action: action,
-                  onOpenPeopleTab: () =>
-                      onSurfaceSelected(BeaconSurface.people),
-                  onActivatePeopleAttention: onActivatePeopleTabAttention,
-                  onFocusCoordinationItem: onFocusCoordinationItem,
-                  onOpenItemsTab: () => onSurfaceSelected(BeaconSurface.room),
-                  onOpenGeneralThread: onOpenGeneralThread,
-                ),
-              )
-            : null;
+        void onAuthorHudAction(BeaconHudAuthorAction action) {
+          unawaited(
+            beaconViewHandleAuthorHudAction(
+              context: context,
+              cubit: beaconViewCubit,
+              l10n: l10n,
+              action: action,
+              onOpenPeopleTab: () => onSurfaceSelected(BeaconSurface.people),
+              onActivatePeopleAttention: onActivatePeopleTabAttention,
+              onFocusCoordinationItem: onFocusCoordinationItem,
+              onOpenItemsTab: () => onSurfaceSelected(BeaconSurface.room),
+              onOpenGeneralThread: onOpenGeneralThread,
+            ),
+          );
+        }
+
+        final authorHudAction = state.isBeaconMine ? onAuthorHudAction : null;
 
         final operationalCard = SliverToBoxAdapter(
           child: TenturaAnimatedHeight(
@@ -632,10 +633,11 @@ class _BeaconNowSurfaceState extends State<BeaconNowSurface> {
                                       onSurfaceSelected(BeaconSurface.people),
                                   onOpenSubrequests: () =>
                                       _scrollTo(_subrequestsKey),
-                                  onOpenFacts: () => unawaited(
+                                  onOpenFacts: (fact) => unawaited(
                                     showBeaconPinnedFactsSheet(
                                       context,
                                       cubit: beaconViewCubit,
+                                      initialFactId: fact.id,
                                     ),
                                   ),
                                   onForward: onForward,

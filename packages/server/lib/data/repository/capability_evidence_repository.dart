@@ -207,113 +207,63 @@ class CapabilityEvidenceRepository implements CapabilityEvidencePort {
     );
   });
 
-  @override
-  Future<void> upsertSeedAttestation({
+  /// Only historical merges can have copied labels. Match event IDs, not just
+  /// slugs: an owner may have replaced a copied label before unlinking.
+  Future<void> retireCopiedLabels({
     required String observerId,
     required String subjectId,
-    required List<String> slugs,
-  }) => _database.withMutatingUser(observerId, () async {
-    await editSeedAttestation(
-      observerId: observerId,
-      subjectId: subjectId,
-      edit: (_) async => slugs.toSet(),
-    );
-  });
-
-  /// Compute a replacement under the pair lock in the caller's transaction.
-  /// A null edit is a no-op. Return only newly introduced slugs and their
-  /// event IDs, so undo cannot accidentally remove a later replacement.
-  Future<Map<String, String>> editSeedAttestation({
-    required String observerId,
-    required String subjectId,
-    required Future<Set<String>?> Function(Set<String> current) edit,
+    required List<String> eventIds,
   }) async {
     if (!_database.isInAmbientMutatingTransaction) {
-      throw StateError('A seed edit requires a mutating transaction');
+      throw StateError('Undo requires a mutating transaction');
     }
-    // Serialize complete seed replacements for one (observer, subject) pair
-    // before reading active rows; per-cell locks alone cannot guard disjoint sets.
+    if (eventIds.isEmpty) return;
     await _lockSeedAttestationPair(observerId, subjectId);
 
-    final currentSlugs = await activeSeedSlugs(
-      observerId: observerId,
-      subjectId: subjectId,
-    );
-    final desiredSlugs = await edit(currentSlugs);
-    if (desiredSlugs == null) return const {};
-    final inserted = <String, String>{};
-    final affectedSlugs = {...currentSlugs, ...desiredSlugs};
-
+    final ids = TypedValue(Type.textArray, eventIds);
+    final rows = await _database
+        .customSelect(
+          r'''
+      SELECT tag_slug FROM public.person_capability_event
+      WHERE observer_user_id = $1 AND subject_user_id = $2
+        AND id = ANY($3::text[]) AND source_type = $4
+        AND NOT is_negative AND deleted_at IS NULL
+      ''',
+          variables: [
+            Variable.withString(observerId),
+            Variable.withString(subjectId),
+            Variable(ids),
+            Variable.withInt(CapabilityEventSource.privateLabel.dbValue),
+          ],
+        )
+        .get();
     final triples = _sortedUniqueTriples(
-      affectedSlugs.map(
-        (slug) => (observer: observerId, subject: subjectId, tag: slug),
+      rows.map(
+        (row) => (
+          observer: observerId,
+          subject: subjectId,
+          tag: row.read<String>('tag_slug'),
+        ),
       ),
     );
-    if (triples.isEmpty) {
-      return const {};
-    }
-
     await _withCellWriteDiscipline(
       triples,
-      () => _slugChangingTriples(
-        observerId: observerId,
-        subjectId: subjectId,
-        currentSlugs: currentSlugs,
-        desiredSlugs: desiredSlugs,
+      () async => triples.toSet(),
+      () => _database.customStatement(
+        r'''
+        UPDATE public.person_capability_event SET deleted_at = now()
+        WHERE observer_user_id = $1 AND subject_user_id = $2
+          AND id = ANY($3::text[]) AND source_type = $4
+          AND NOT is_negative AND deleted_at IS NULL
+        ''',
+        [
+          observerId,
+          subjectId,
+          ids,
+          CapabilityEventSource.privateLabel.dbValue,
+        ],
       ),
-      () async {
-        await _database.customStatement(
-          r'''
-          UPDATE public.person_capability_event
-          SET deleted_at = now()
-          WHERE observer_user_id = $1
-            AND subject_user_id = $2
-            AND source_type IN ($3, $4)
-            AND is_negative = false
-            AND deleted_at IS NULL
-            AND NOT (tag_slug = ANY($5::text[]))
-          ''',
-          [
-            observerId,
-            subjectId,
-            CapabilityEventSource.privateLabel.dbValue,
-            CapabilityEventSource.seedRoutingAttestation.dbValue,
-            TypedValue(Type.textArray, desiredSlugs.toList()),
-          ],
-        );
-
-        for (final slug in desiredSlugs) {
-          final row = await _database
-              .customSelect(
-                r'''
-            INSERT INTO public.person_capability_event (
-              id, subject_user_id, observer_user_id, tag_slug, source_type,
-              visibility
-            ) VALUES ($1, $2, $3, $4, $5, $6)
-            ON CONFLICT DO NOTHING RETURNING id
-            ''',
-                variables: [
-                  Variable.withString(generateId('CE')),
-                  Variable.withString(subjectId),
-                  Variable.withString(observerId),
-                  Variable.withString(slug),
-                  Variable.withInt(CapabilityEventSource.privateLabel.dbValue),
-                  Variable.withInt(CapabilityEventVisibility.private.dbValue),
-                ],
-              )
-              .getSingleOrNull();
-          if (row != null && !currentSlugs.contains(slug)) {
-            inserted[slug] = row.read<String>('id');
-          }
-          await _liftTombstone(
-            observerId: observerId,
-            subjectId: subjectId,
-            slug: slug,
-          );
-        }
-      },
     );
-    return inserted;
   }
 
   Future<void> _withCellWriteDiscipline(
@@ -390,36 +340,6 @@ class CapabilityEvidenceRepository implements CapabilityEvidencePort {
           variables: [
             Variable.withString(forwardEdgeId),
             Variable.withInt(CapabilityEventSource.forwardReason.dbValue),
-          ],
-        )
-        .get();
-    return rows.map((row) => row.read<String>('tag_slug')).toSet();
-  }
-
-  @override
-  Future<Set<String>> activeSeedSlugs({
-    required String observerId,
-    required String subjectId,
-  }) async {
-    final rows = await _database
-        .customSelect(
-          r'''
-          SELECT tag_slug
-          FROM public.person_capability_event
-          WHERE observer_user_id = $1
-            AND subject_user_id = $2
-            AND source_type IN ($3, $4)
-            AND deleted_at IS NULL
-            AND is_negative = false
-          ORDER BY tag_slug
-          ''',
-          variables: [
-            Variable.withString(observerId),
-            Variable.withString(subjectId),
-            Variable.withInt(CapabilityEventSource.privateLabel.dbValue),
-            Variable.withInt(
-              CapabilityEventSource.seedRoutingAttestation.dbValue,
-            ),
           ],
         )
         .get();

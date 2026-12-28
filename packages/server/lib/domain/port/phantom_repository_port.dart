@@ -151,16 +151,7 @@ abstract interface class PhantomRepositoryPort {
     PhantomImportChunk chunk,
   );
 
-  /// Returns false when the caller has no matching person.
-  /// Null means the phantom is unavailable to this owner, not an empty set.
-  Future<List<String>?> capabilityLabels(String ownerId, String id);
-
-  Future<bool> replaceCapabilityLabels(
-    OwnerGraphScope scope, {
-    required String ownerId,
-    required String id,
-    required List<String> slugs,
-  });
+  Future<bool> ownsPhantom(String ownerId, String id);
 
   Future<bool> update(
     OwnerGraphScope scope, {

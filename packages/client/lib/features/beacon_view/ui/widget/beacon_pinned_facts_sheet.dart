@@ -16,10 +16,12 @@ import 'package:tentura/ui/l10n/l10n.dart';
 Future<void> showBeaconPinnedFactsSheet(
   BuildContext pageContext, {
   required BeaconViewCubit cubit,
+  String? initialFactId,
 }) async {
   final seenAtOpen = cubit.state.pinnedFactsSeenAt;
   try {
-    await showTenturaAdaptiveSheet<void>(
+    final anchor = initialFactId == null ? null : GlobalKey();
+    final closed = showTenturaAdaptiveSheet<void>(
       context: pageContext,
       showSnackBars: true,
       useBottomSafeArea: true,
@@ -28,8 +30,22 @@ Future<void> showBeaconPinnedFactsSheet(
         cubit: cubit,
         pageContext: pageContext,
         newSince: seenAtOpen,
+        initialFactId: initialFactId,
+        anchor: anchor,
       ),
     );
+    if (anchor != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final context = anchor.currentContext;
+        if (context == null) return;
+        final target = context.findRenderObject();
+        final list = Scrollable.maybeOf(context, axis: Axis.vertical);
+        if (target != null && list != null) {
+          list.position.ensureVisible(target);
+        }
+      });
+    }
+    await closed;
   } finally {
     cubit.markPinnedFactsSeen();
   }
@@ -40,11 +56,15 @@ class _BeaconPinnedFactsSheetBody extends StatelessWidget {
     required this.cubit,
     required this.pageContext,
     required this.newSince,
+    required this.initialFactId,
+    required this.anchor,
   });
 
   final BeaconViewCubit cubit;
   final BuildContext pageContext;
   final DateTime? newSince;
+  final String? initialFactId;
+  final GlobalKey? anchor;
 
   @override
   Widget build(BuildContext context) {
@@ -62,6 +82,7 @@ class _BeaconPinnedFactsSheetBody extends StatelessWidget {
         final viewerId = state.myProfile.id;
 
         Widget cardFor(BeaconFactCard fact) => BeaconPinnedFactCard(
+          key: fact.id == initialFactId ? anchor : null,
           fact: fact,
           l10n: l10n,
           isNew: pinnedFactIsNew(

@@ -33,8 +33,7 @@ checks that the generated localizations agree with a fresh generation.
 | Own profile | `own_profile_layout_matrix_test.dart`: 390×844 and 1440×900, light and dark; also Russian at 375×667 with 1.3× text, a long name, empty bio and paused availability. |
 | Another person's profile | `profile_view_desktop_composition_test.dart`: the GraphQL identity response goes through `ProfileRepository` and `ProfileViewCubit` into the screen at 390×844 and 1440×900, light and dark; also Russian at 375×667 with 1.3× text. |
 | Private tags and shared Requests | `profile_view_body_people_tags_test.dart` and `profile_shared_requests_layout_test.dart`: card structure at both widths in both themes. The private-tag test also checks the Russian card copy at 375×667 with 1.3× text. |
-| Shared editor on a placeholder | `phantom_capability_picker_test.dart`: the dialog retains its name-bearing title, including at 375×667 in Russian, and the wire-backed save still targets the placeholder. |
 
 PF8 changes no interaction, Request state, or network path. The table covers
-both profile surfaces plus the shared editor that retained the title. Visual
-QA and screenshot capture are separate from this structural check.
+both profile surfaces. Visual QA and screenshot capture are separate from this
+structural check.

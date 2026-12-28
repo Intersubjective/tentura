@@ -3,6 +3,8 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tentura/domain/entity/beacon_fact_card.dart';
+import 'package:tentura/features/beacon_threads/data/repository/beacon_fact_card_repository.dart';
 import 'package:tentura/consts.dart';
 import 'package:tentura/data/repository/attention_repository.dart';
 import 'package:tentura/domain/entity/beacon_participant.dart';
@@ -393,11 +395,22 @@ class _WireMessageRoomRepository extends FakeBeaconThreadsRepository {
   );
 }
 
+class _RequestWireFacts extends FakeBeaconViewFactCardRepository {
+  _RequestWireFacts(this.repository);
+
+  final BeaconFactCardRepository repository;
+
+  @override
+  Future<List<BeaconFactCard>> list({required String beaconId}) =>
+      repository.list(beaconId: beaconId);
+}
+
 Future<void> withRequestOfferWire(
   WidgetTester tester,
   RequestOfferWire wire,
   Future<void> Function(BeaconViewCubit cubit, FakeUiEffectPort effects)
   check, {
+  bool readFactsFromWire = false,
   RoomMessage? discussionMessage,
   void Function(TestRealtimeSyncPort)? discussionOnOpen,
   Locale locale = const Locale('en'),
@@ -440,6 +453,9 @@ Future<void> withRequestOfferWire(
       myProfile: wire.viewer,
       beaconViewCase: buildTestBeaconViewCase(
         beaconRepo: beacons,
+        factCardsRepo: readFactsFromWire
+            ? _RequestWireFacts(BeaconFactCardRepository(remote))
+            : null,
         coordinationRepo: CoordinationRepository(remote),
         roomRepo: room,
         realtimeSyncCase: realtime.case_,

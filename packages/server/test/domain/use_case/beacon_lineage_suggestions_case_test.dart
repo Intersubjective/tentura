@@ -16,13 +16,11 @@ class _FakeLineageMemoryReadPort implements LineageMemoryReadPort {
     required this.edges,
     required this.whoHelped,
     this.whoRouted = const {},
-    this.tags = const [],
   });
 
   final List<LineageForwardEdgeFact> edges;
   final Set<String> whoHelped;
   final Set<String> whoRouted;
-  final List<LineagePrivateTagFact> tags;
 
   @override
   Future<Set<String>> fetchAuthorBeaconIdsInSet({
@@ -43,12 +41,6 @@ class _FakeLineageMemoryReadPort implements LineageMemoryReadPort {
     required Set<String> beaconIds,
   }) async =>
       edges;
-
-  @override
-  Future<List<LineagePrivateTagFact>> fetchMyPrivateTags({
-    required String userId,
-  }) async =>
-      tags;
 
   @override
   Future<Set<String>> fetchRecipientsWhoHelped({
@@ -131,7 +123,7 @@ Future<LineageForwardSuggestions> _load(
 
 void main() {
   group('policy classification (ADR 0004)', () {
-    test('classify G1, G3, G4, auto-select G1+G3 only, newest note', () async {
+    test('classify only helped and routed recipients and keep the newest note', () async {
       final result = await _load(
         _FakeLineageMemoryReadPort(
           edges: [
@@ -145,15 +137,12 @@ void main() {
           ],
           whoHelped: {'u-helped'},
           whoRouted: {'u-routed'},
-          tags: const [
-            LineagePrivateTagFact(subjectUserId: 'u-tagged', slug: 'driver'),
-          ],
         ),
       );
 
       expect(result.suggestedNote, 'newest note');
       final byUser = {for (final s in result.suggestions) s.userId: s};
-      expect(byUser.keys, containsAll(['u-helped', 'u-routed', 'u-tagged']));
+      expect(byUser.keys, unorderedEquals(['u-helped', 'u-routed']));
 
       expect(byUser['u-helped']!.group, LineageSuggestionGroup.involved);
       expect(byUser['u-helped']!.reasonCode, LineageSuggestionReasonCodes.helpedBefore);
@@ -163,13 +152,10 @@ void main() {
       expect(byUser['u-routed']!.reasonCode, LineageSuggestionReasonCodes.routedHelp);
       expect(byUser['u-routed']!.autoSelect, isTrue);
 
-      expect(byUser['u-tagged']!.group, LineageSuggestionGroup.privateTag);
-      expect(byUser['u-tagged']!.reasonCode, LineageSuggestionReasonCodes.privateTag);
-      expect(byUser['u-tagged']!.reasonArg, 'driver');
-      expect(byUser['u-tagged']!.autoSelect, isFalse);
+      expect(result.suggestions.map((s) => s.reasonArg), everyElement(isNull));
     });
 
-    test('sorts suggestions G1 → G3 → G4', () async {
+    test('sorts suggestions G1 → G3', () async {
       final result = await _load(
         _FakeLineageMemoryReadPort(
           edges: [
@@ -179,9 +165,6 @@ void main() {
           ],
           whoHelped: {'u-g1'},
           whoRouted: {'u-g3'},
-          tags: const [
-            LineagePrivateTagFact(subjectUserId: 'u-g4', slug: 'cook'),
-          ],
         ),
       );
 
@@ -190,7 +173,6 @@ void main() {
         [
           LineageSuggestionGroup.involved,
           LineageSuggestionGroup.routedHelp,
-          LineageSuggestionGroup.privateTag,
         ],
       );
     });
@@ -201,9 +183,6 @@ void main() {
           edges: [_edge(recipientId: 'u-dup')],
           whoHelped: {'u-dup'},
           whoRouted: {'u-dup'},
-          tags: const [
-            LineagePrivateTagFact(subjectUserId: 'u-dup', slug: 'ignored'),
-          ],
         ),
       );
 
@@ -270,7 +249,7 @@ void main() {
       expect(result.suggestions, isEmpty);
     });
 
-    test('G4 single pushback de-prioritizes private-tag recipient', () async {
+    test('single pushback alone cannot suggest a recipient', () async {
       final result = await _load(
         _FakeLineageMemoryReadPort(
           edges: [
@@ -278,9 +257,6 @@ void main() {
             _edge(recipientId: 'u-tagged', beaconId: 'b1', rejected: true),
           ],
           whoHelped: const {},
-          tags: const [
-            LineagePrivateTagFact(subjectUserId: 'u-tagged', slug: 'driver'),
-          ],
         ),
       );
 
@@ -289,7 +265,7 @@ void main() {
   });
 
   group('non-fork beacon', () {
-    test('returns empty suggestions even with private tags', () async {
+    test('returns empty suggestions without a parent', () async {
       final beacon = BeaconEntity(
         id: 'b-new',
         title: 't',
@@ -301,9 +277,6 @@ void main() {
         _FakeLineageMemoryReadPort(
           edges: const [],
           whoHelped: const {},
-          tags: const [
-            LineagePrivateTagFact(subjectUserId: 'u-tagged', slug: 'driver'),
-          ],
         ),
         beacon: beacon,
       );
@@ -314,22 +287,16 @@ void main() {
     });
   });
 
-  group('private tag scope', () {
-    test('G4 only suggests lineage forward recipients', () async {
+  group('lineage scope', () {
+    test('a previous forward alone cannot suggest a recipient', () async {
       final result = await _load(
         _FakeLineageMemoryReadPort(
           edges: [_edge(recipientId: 'u-forwarded')],
           whoHelped: const {},
-          tags: const [
-            LineagePrivateTagFact(subjectUserId: 'u-forwarded', slug: 'driver'),
-            LineagePrivateTagFact(subjectUserId: 'u-stranger', slug: 'cook'),
-          ],
         ),
       );
 
-      final ids = result.suggestions.map((s) => s.userId).toSet();
-      expect(ids, {'u-forwarded'});
-      expect(result.suggestions.single.group, LineageSuggestionGroup.privateTag);
+      expect(result.suggestions, isEmpty);
     });
   });
 }
