@@ -6,6 +6,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura_root/domain/entity/coordinates.dart';
 
+import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/post_bud_invite_candidate.dart';
 import 'package:tentura/domain/entity/post_bud_invite_outcome.dart';
 import 'package:tentura/domain/entity/post_bud_result.dart';
@@ -71,8 +72,8 @@ void main() {
             startAt: DateTime.utc(2026, 10, 12, 9),
             endAt: DateTime.utc(2026, 10, 13, 18),
             tags: 'fence',
-            needs: 'tools',
-            primaryNeedSlug: 'tools',
+            heroIcon: CoverIcon.gear,
+            heroColor: CoverColor.green,
             addressLabel: 'Garden',
             isDiscoverable: true,
             invitees: const [
@@ -96,8 +97,8 @@ void main() {
         'startAt': '2026-10-12T09:00:00.000Z',
         'endAt': '2026-10-13T18:00:00.000Z',
         'tags': 'fence',
-        'needs': 'tools',
-        'primaryNeedSlug': 'tools',
+        'heroIconId': 'gear',
+        'heroColorId': 'green',
         'addressLabel': 'Garden',
         'isDiscoverable': true,
         'invitees': [

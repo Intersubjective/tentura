@@ -1,36 +1,100 @@
 import 'package:flutter/material.dart';
-import 'package:tentura_root/domain/capability/capability_slugs.dart';
 
+import 'package:tentura/design_system/components/server_image_provider.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
-import 'package:tentura/domain/capability/capability_tag.dart';
-import 'package:tentura/ui/util/capability_tag_presenter.dart';
+import 'package:tentura/domain/entity/beacon.dart';
+import 'package:tentura/domain/entity/room_pending_upload.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
-import 'package:tentura/ui/widget/unfocus_sheet_body.dart';
+import 'package:tentura/ui/widget/beacon_identity_tile.dart';
 
 import '../bloc/beacon_create_cubit.dart';
 
-/// Picks the capability behind symbol identity. Only capabilities the request
-/// already asks for are offered; the global catalog is deliberately not shown.
-class CoverSymbolSheet extends StatelessWidget {
-  const CoverSymbolSheet({
-    required this.onManageCapabilities,
-    super.key,
-  });
+extension on CoverIcon {
+  IconData get glyph => switch (this) {
+    CoverIcon.gear => Icons.settings,
+    CoverIcon.sparkle => Icons.auto_awesome,
+    CoverIcon.sun => Icons.wb_sunny,
+    CoverIcon.heart => Icons.favorite,
+    CoverIcon.music => Icons.music_note,
+  };
 
-  /// Escape hatch when the request has no capabilities yet.
-  final VoidCallback onManageCapabilities;
+  String label(L10n l) => switch (this) {
+    CoverIcon.gear => l.beaconCoverGear,
+    CoverIcon.sparkle => l.beaconCoverSparkle,
+    CoverIcon.sun => l.beaconCoverSun,
+    CoverIcon.heart => l.beaconCoverHeart,
+    CoverIcon.music => l.beaconCoverMusic,
+  };
+}
+
+extension on CoverColor {
+  TenturaTagSwatch swatch(BuildContext context) =>
+      context.tagColors.swatchFor(switch (this) {
+        CoverColor.blue => 5,
+        CoverColor.green => 3,
+        CoverColor.orange => 1,
+        CoverColor.purple => 6,
+        CoverColor.yellow => 2,
+      });
+
+  String label(L10n l) => switch (this) {
+    CoverColor.blue => l.beaconCoverBlue,
+    CoverColor.green => l.beaconCoverGreen,
+    CoverColor.orange => l.beaconCoverOrange,
+    CoverColor.purple => l.beaconCoverPurple,
+    CoverColor.yellow => l.beaconCoverYellow,
+  };
+}
+
+String? coverLabel(BeaconCreateState state, L10n l10n) {
+  final labels = [?state.heroIcon?.label(l10n), ?state.heroColor?.label(l10n)];
+  return labels.isEmpty ? null : labels.join(' · ');
+}
+
+ImageProvider<Object>? postPhoto(BeaconCreateState state) {
+  for (final upload in state.postAttachments) {
+    if (!upload.mimeType.toLowerCase().startsWith('image/')) continue;
+    switch (upload) {
+      case PickedRoomUpload(:final bytes):
+        return MemoryImage(bytes);
+      case SavedRoomUpload(:final imageUrl):
+        if (imageUrl != null) return serverImageProvider(imageUrl);
+    }
+  }
+  return null;
+}
+
+Widget coverPreview(BuildContext context, BeaconCreateState state) {
+  final swatch = state.heroColor?.swatch(context);
+  final scheme = Theme.of(context).colorScheme;
+  return BeaconIdentityTile(
+    key: const Key('BeaconCover.Preview'),
+    beacon: state.coverPreview,
+    attachment: postPhoto(state),
+    placeholder: ColoredBox(
+      color: swatch?.container ?? scheme.surfaceContainerHighest,
+      child: Center(
+        child: Icon(
+          state.heroIcon?.glyph ?? Icons.campaign_outlined,
+          color: swatch?.onContainer ?? scheme.onSurfaceVariant,
+        ),
+      ),
+    ),
+  );
+}
+
+/// Picks the fallback shown when the editor has no usable cover photo.
+class CoverSymbolSheet extends StatelessWidget {
+  const CoverSymbolSheet({super.key});
 
   static Future<void> show(
     BuildContext context, {
     required BeaconCreateCubit cubit,
-    required VoidCallback onManageCapabilities,
   }) => showTenturaAdaptiveSheet<void>(
     context: context,
     useBottomSafeArea: true,
-    builder: (_) => BlocProvider.value(
-      value: cubit,
-      child: CoverSymbolSheet(onManageCapabilities: onManageCapabilities),
-    ),
+    builder: (_) =>
+        BlocProvider.value(value: cubit, child: const CoverSymbolSheet()),
   );
 
   @override
@@ -38,71 +102,77 @@ class CoverSymbolSheet extends StatelessWidget {
     final l10n = L10n.of(context)!;
     final tt = context.tt;
     final cubit = context.read<BeaconCreateCubit>();
-
-    return UnfocusSheetBody(
-      child: BlocBuilder<BeaconCreateCubit, BeaconCreateState>(
-        bloc: cubit,
-        buildWhen: (p, c) =>
-            p.needs != c.needs || p.primaryNeedSlug != c.primaryNeedSlug,
-        builder: (context, state) {
-          final tags = _orderedTags(state.needs);
-          return TenturaSheetBody(
-            header: TenturaSheetHeader(
-              title: l10n.beaconCoverSymbolSheetTitle,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  tags.isEmpty
-                      ? l10n.beaconCoverSymbolSheetEmpty
-                      : l10n.beaconCoverSymbolSheetHint,
-                  style: TenturaText.bodySmall(tt.textMuted),
+    final state = context.watch<BeaconCreateCubit>().state;
+    return TenturaSheetBody.form(
+      header: TenturaSheetHeader(title: l10n.beaconCoverSymbolSheetTitle),
+      footer: TenturaSheetActions(
+        cancelLabel: l10n.beaconCoverReset,
+        onCancel: () => cubit.setCover(icon: null, color: null),
+        primaryLabel: l10n.beaconCoverDone,
+        onPrimary: () => Navigator.of(context).pop(),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Center(child: coverPreview(context, state)),
+          Text(l10n.beaconCoverIcon, style: TenturaText.bodyMedium(tt.text)),
+          Wrap(
+            spacing: tt.tightGap,
+            children: [
+              for (final icon in CoverIcon.values)
+                _choice(
+                  context,
+                  icon.label(l10n),
+                  icon == state.heroIcon,
+                  Icon(icon.glyph),
+                  () => cubit.setCover(icon: icon, color: state.heroColor),
                 ),
-                SizedBox(height: tt.rowGap),
-                if (tags.isEmpty)
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: TextButton.icon(
-                      key: const Key('BeaconCover.ManageCapabilities'),
-                      onPressed: () {
-                        Navigator.of(context).pop();
-                        onManageCapabilities();
-                      },
-                      icon: Icon(Icons.tune_rounded, size: tt.iconSize),
-                      label: Text(l10n.beaconCoverSymbolSheetManage),
-                    ),
-                  )
-                else
-                  for (final tag in tags)
-                    ListTile(
-                      key: Key('BeaconCover.Symbol.${tag.slug}'),
-                      leading: TenturaCapabilityGlyph(
-                        tag: tag,
-                        size: tt.avatarSize,
-                      ),
-                      title: Text(tag.labelOf(l10n)),
-                      trailing: tag.slug == state.primaryNeedSlug
-                          ? Icon(Icons.check_rounded, size: tt.iconSize)
-                          : null,
-                      selected: tag.slug == state.primaryNeedSlug,
-                      onTap: () {
-                        cubit.setPrimaryNeedSlug(tag.slug);
-                        Navigator.of(context).pop();
-                      },
-                    ),
-              ],
-            ),
-          );
-        },
+            ],
+          ),
+          SizedBox(height: tt.rowGap),
+          Text(l10n.beaconCoverColor, style: TenturaText.bodyMedium(tt.text)),
+          Wrap(
+            spacing: tt.tightGap,
+            children: [
+              for (final color in CoverColor.values)
+                _choice(
+                  context,
+                  color.label(l10n),
+                  color == state.heroColor,
+                  Icon(Icons.circle, color: color.swatch(context).accent),
+                  () => cubit.setCover(icon: state.heroIcon, color: color),
+                ),
+            ],
+          ),
+        ],
       ),
     );
   }
 
-  /// Canonical capability order; slugs with no client tag are skipped.
-  static List<CapabilityTag> _orderedTags(Set<String> needs) => [
-    for (final slug in kCapabilitySlugOrder)
-      if (needs.contains(slug)) ?CapabilityTag.fromSlug(slug),
-  ];
+  Widget _choice(
+    BuildContext context,
+    String name,
+    bool selected,
+    Widget icon,
+    VoidCallback choose,
+  ) => MergeSemantics(
+    child: Semantics(
+      label: name,
+      selected: selected,
+      child: Tooltip(
+        message: name,
+        excludeFromSemantics: true,
+        child: IconButton.filledTonal(
+          style: IconButton.styleFrom(
+            minimumSize: const Size.square(kMinInteractiveDimension),
+            visualDensity: VisualDensity.standard,
+            side: selected ? BorderSide(color: context.tt.text) : null,
+          ),
+          onPressed: choose,
+          icon: icon,
+        ),
+      ),
+    ),
+  );
 }

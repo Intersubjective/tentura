@@ -2,24 +2,18 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:get_it/get_it.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/capability/capability_tag.dart';
-import 'package:tentura/env.dart';
-import 'package:tentura/features/beacon_create/ui/bloc/beacon_create_cubit.dart';
-import 'package:tentura/features/beacon_create/ui/widget/info_tab.dart';
 import 'package:tentura/features/profile_view/ui/dialog/edit_capabilities_dialog.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/util/capability_tag_presenter.dart';
 
 import '../../support/search_field_expectations.dart';
-import '../../support/beacon_create_case_factory.dart';
-import '../../ui/effect/fake_ui_effect_port.dart';
 
 // #741 (ichorid 2026-11-02): typing was still lost after the search's clear ×
-// in the Requirements sheet and in Edit labels. Both screens need these
+// in Edit labels. It needs these
 // guarantees:
 // 1. the × stays mounted, disabled, while the field is empty (a pointer left
 //    on it keeps its tooltip and the typing focus);
@@ -30,7 +24,6 @@ import '../../ui/effect/fake_ui_effect_port.dart';
 
 const _sizes = {'375x667': Size(375, 667), 'desktop': Size(1280, 800)};
 const _locales = [Locale('ru'), Locale('en')];
-const _rowKey = Key('BeaconCreate.RequirementsRow');
 
 Finder _chip(CapabilityTag tag) =>
     find.byKey(TestIds.key(TestIds.capabilityChip(tag.slug)));
@@ -192,30 +185,6 @@ Future<void> _expectOwnSemanticsNode(WidgetTester tester, L10n l10n) async {
   expectSharedSearch(field);
 }
 
-Future<void> openRequirementsSearch(
-  WidgetTester tester,
-  Locale locale,
-  Size size,
-  BeaconCreateCubit cubit,
-) async {
-  await _useSize(tester, size);
-  await tester.pumpWidget(
-    _app(
-      locale,
-      BlocProvider<BeaconCreateCubit>.value(
-        value: cubit,
-        child: const Form(child: InfoTab()),
-      ),
-    ),
-  );
-  await tester.pumpAndSettle();
-  await tester.ensureVisible(find.byKey(_rowKey));
-  await tester.pumpAndSettle();
-  await tester.tap(find.byKey(_rowKey));
-  await tester.pumpAndSettle();
-  expect(find.byType(DraggableScrollableSheet), findsOneWidget);
-}
-
 Future<void> openEditLabelsSearch(
   WidgetTester tester,
   Locale locale,
@@ -244,50 +213,6 @@ Future<void> openEditLabelsSearch(
 }
 
 void main() {
-  group('Requirements sheet', () {
-    late BeaconCreateCubit cubit;
-
-    setUp(() {
-      GetIt.I.registerSingleton<Env>(const Env(googleMapsApiKey: 'test-key'));
-      cubit = BeaconCreateCubit(
-        beaconCreateCase: buildBeaconCreateCase(),
-        effects: FakeUiEffectPort(),
-      );
-    });
-
-    tearDown(() async {
-      await cubit.close();
-      await GetIt.I.reset();
-    });
-
-    for (final locale in _locales) {
-      for (final size in _sizes.entries) {
-        final l10n = lookupL10n(locale);
-        final tag = '${locale.languageCode} ${size.key}';
-        final pointer = size.key == 'desktop'
-            ? PointerDeviceKind.mouse
-            : PointerDeviceKind.touch;
-
-        testWidgets('$tag: type, clear via ×, type again keeps focus and '
-            'filters', (tester) async {
-          final semantics = tester.ensureSemantics();
-          await openRequirementsSearch(tester, locale, size.value, cubit);
-          await _typeClearType(tester, l10n: l10n, pointer: pointer);
-          semantics.dispose();
-        });
-
-        testWidgets('$tag: the search is its own semantics node', (
-          tester,
-        ) async {
-          final semantics = tester.ensureSemantics();
-          await openRequirementsSearch(tester, locale, size.value, cubit);
-          await _expectOwnSemanticsNode(tester, l10n);
-          semantics.dispose();
-        });
-      }
-    }
-  });
-
   group('Edit labels', () {
     for (final locale in _locales) {
       for (final size in _sizes.entries) {

@@ -156,7 +156,7 @@ void main() {
           ..toggleSelection('b')
           ..setRecipientNote('b', '  you know the place  ');
         cubit
-          ..setNeeds({'transport'})
+          ..setCover(icon: CoverIcon.gear, color: null)
           ..setDiscoverable(true);
 
         final result = await _submit(cubit, forward);
@@ -168,7 +168,7 @@ void main() {
         expect(call.title, 'Need a ladder');
         expect(call.description, 'For Saturday at noon.');
         expect(call.isDiscoverable, isTrue);
-        expect(call.needs, 'transport');
+        expect(call.heroIcon, CoverIcon.gear);
         expect(call.invitees, const [
           PostBudInvitee(userId: 'a'),
           PostBudInvitee(userId: 'b', note: 'you know the place'),

@@ -55,6 +55,8 @@ extension type const BeaconModel(GBeaconModel i) implements GBeaconModel {
       unansweredHelpOfferCount: i.unanswered_help_offers.aggregate?.count ?? 0,
       admittedHelperCount: i.admitted_helpers_aggregate.aggregate?.count ?? 0,
       primaryNeedSlug: i.primary_need_slug,
+      heroIcon: CoverIcon.values.asNameMap()[i.hero_icon_id],
+      heroColor: CoverColor.values.asNameMap()[i.hero_color_id],
       coverImageId: i.cover_image_id,
       coverSource: BeaconCoverSource.fromWireOrPhoto(i.cover_source),
       coverThumb: i.cover_thumb_image == null

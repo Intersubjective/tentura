@@ -347,7 +347,6 @@ Future<String> _publishThroughEditor(
     tester,
     viewerEmail: email,
     title: title,
-    needSlug: 'software',
   );
   // Saving the draft on the way here is not a moment to offer.
   expect(_offer(tester), findsNothing);

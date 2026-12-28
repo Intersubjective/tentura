@@ -5,8 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
-import 'package:tentura/domain/capability/capability_tag.dart';
 import 'package:tentura/domain/entity/beacon_schedule.dart';
+import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/beacon/data/repository/beacon_repository.dart';
 import 'package:tentura/features/beacon_create/ui/bloc/beacon_create_cubit.dart';
@@ -14,8 +14,6 @@ import 'package:tentura/features/beacon_create/ui/widget/image_tab.dart';
 import 'package:tentura/features/beacon_create/ui/widget/info_tab.dart';
 import 'package:tentura/features/geo/ui/dialog/choose_location_dialog.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
-import 'package:tentura/ui/test_ids.dart';
-import 'package:tentura/ui/util/capability_tag_presenter.dart';
 
 import '../../support/beacon_create_case_factory.dart';
 import '../../support/remote_wire_harness.dart';
@@ -147,10 +145,10 @@ void main() {
       expect(_row('Location'), mapsConfigured ? findsOneWidget : findsNothing);
       final values = [
         ('Timing', l10n.beaconCreateTimingAnytime),
-        ('Requirements', l10n.beaconRequirementsNone),
         ('Cover', l10n.beaconCreateImagesNone),
         if (mapsConfigured) ('Location', l10n.beaconCreatePlaceNone),
       ];
+      expect(_row('Requirements'), findsNothing);
       for (final (name, value) in values) {
         expect(_inside(_row(name), find.text(value)), findsOneWidget);
       }
@@ -185,43 +183,28 @@ void main() {
   }
 
   testWidgets(
-    'Requirements changes from muted empty copy to a filled summary',
+    'Cover changes from muted empty copy to a filled summary',
     (
       tester,
     ) async {
-      await _pumpEditor(tester, freshDraft());
+      final cubit = freshDraft();
+      await _pumpEditor(tester, cubit);
       final timing = _row('Timing');
-      final requirements = _row('Requirements');
-      final tt = tester.element(requirements).tt;
+      final cover = _row('Cover');
+      final tt = tester.element(cover).tt;
       Color? valueColor(Finder row, String value) =>
           tester.widget<Text>(_inside(row, find.text(value))).style?.color;
 
       expect(valueColor(timing, l10n.beaconCreateTimingAnytime), tt.textMuted);
-      final empty = valueColor(requirements, l10n.beaconRequirementsNone);
+      final empty = valueColor(cover, l10n.beaconCreateImagesNone);
       expect(empty, tt.textMuted);
 
-      await _tapRow(tester, requirements);
+      cubit.setCover(icon: CoverIcon.heart, color: null);
       await tester.pumpAndSettle();
-      expect(find.byType(TenturaSearchField), findsOneWidget);
-      expect(
-        tester
-            .widget<TenturaSheetHeader>(find.byType(TenturaSheetHeader))
-            .title,
-        l10n.beaconRequirementsTitle,
-      );
-      final tag = CapabilityTag.transport;
-      final chip = find.byKey(TestIds.key(TestIds.capabilityChip(tag.slug)));
-      await tester.ensureVisible(chip);
-      await tester.pumpAndSettle();
-      await tester.tap(chip);
-      await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(FilledButton, l10n.buttonSave));
-      await tester.pumpAndSettle();
-
-      final filled = valueColor(requirements, tag.labelOf(l10n));
+      final filled = valueColor(cover, l10n.beaconCoverHeart);
       expect(filled, tt.text);
       expect(filled, isNot(empty));
-      expect(tester.widget(requirements), isA<TenturaMenuTile>());
+      expect(tester.widget(cover), isA<TenturaMenuTile>());
     },
   );
 
@@ -265,15 +248,6 @@ void main() {
         reason: 'Dismissal must not reveal a queued overlay',
       );
 
-      final requirements = _row('Requirements');
-      await _tapRow(tester, requirements);
-      await tester.pumpAndSettle();
-      expect(find.byType(TenturaSearchField), findsOneWidget);
-      expect(sheets.opened, 2);
-      await tester.tap(find.byTooltip(l10n.buttonClose));
-      await tester.pumpAndSettle();
-      expect(find.byType(TenturaSearchField), findsNothing);
-
       final cover = _row('Cover');
       await _tapRow(tester, cover);
       await tester.pumpAndSettle();
@@ -290,8 +264,8 @@ void main() {
         lessThan(667 / 2),
         reason: 'With no images the sheet is only as tall as its rows',
       );
-      expect(sheets.opened, 3);
-      for (final row in [timing, requirements, cover]) {
+      expect(sheets.opened, 2);
+      for (final row in [timing, cover]) {
         expect(tester.widget(row), isA<TenturaMenuTile>());
       }
     },

@@ -64,127 +64,45 @@ void main() {
     cubit = build();
   });
 
-  group('primary capability', () {
-    test('needs promote the canonical-first slug as primary', () {
-      cubit.setNeeds({'food', 'transport'});
-
-      expect(cubit.state.primaryNeedSlug, 'transport');
-      expect(cubit.state.canSelectSymbolSource, isTrue);
-    });
-
-    test('a still-valid primary survives a needs change', () {
-      cubit
-        ..setNeeds({'food', 'transport'})
-        ..setPrimaryNeedSlug('food')
-        ..setNeeds({'food', 'transport', 'tools'});
-
-      expect(cubit.state.primaryNeedSlug, 'food');
-    });
-
-    test('removing the primary promotes the canonical-first remainder', () {
-      cubit
-        ..setNeeds({'food', 'transport'})
-        ..setPrimaryNeedSlug('food')
-        ..removeNeed('food');
-
-      expect(cubit.state.primaryNeedSlug, 'transport');
-    });
-
-    test('removing the last capability clears the primary', () {
-      cubit
-        ..setNeeds({'transport'})
-        ..removeNeed('transport');
-
-      expect(cubit.state.primaryNeedSlug, isNull);
-      expect(cubit.state.canSelectSymbolSource, isFalse);
-    });
-
-    test('a slug outside needs cannot become primary', () {
-      cubit
-        ..setNeeds({'transport'})
-        ..setPrimaryNeedSlug('housing');
-
-      expect(cubit.state.primaryNeedSlug, 'transport');
-    });
-  });
-
-  group('cover source preference', () {
-    test('symbol cannot be selected without a resolvable capability', () {
-      cubit.selectSymbolCoverSource();
-
-      expect(cubit.state.coverSource, BeaconCoverSource.photo);
-    });
-
-    test('choosing a primary switches the preference to symbol', () {
-      cubit
-        ..setNeeds({'food', 'transport'})
-        ..setPrimaryNeedSlug('food');
-
-      expect(cubit.state.coverSource, BeaconCoverSource.symbol);
-      expect(cubit.state.primaryNeedSlug, 'food');
-    });
-
-    test('symbol preference keeps the stored photo selection', () async {
+  test(
+    'editing and resetting the fallback retains the selected photo',
+    () async {
       images.picked = [_picked('a.jpg')];
       await cubit.pickImages();
-      final coverKey = cubit.state.coverKey;
-      cubit
-        ..setNeeds({'transport'})
-        ..selectSymbolCoverSource();
-
-      expect(cubit.state.coverSource, BeaconCoverSource.symbol);
-      expect(cubit.state.coverKey, coverKey);
-
-      cubit.selectPhotoCoverSource();
-
-      expect(cubit.state.coverSource, BeaconCoverSource.photo);
-      expect(cubit.state.coverKey, coverKey);
-    });
-
-    test('the preview resolves through the shared identity resolver', () async {
-      images.picked = [_picked('a.jpg')];
-      await cubit.pickImages();
-
+      final key = cubit.state.coverKey;
+      cubit.setCover(icon: CoverIcon.heart, color: CoverColor.green);
       expect(cubit.state.coverPreview.identity, isA<BeaconIdentityPhoto>());
-
-      cubit
-        ..setNeeds({'transport'})
-        ..selectSymbolCoverSource();
-
-      expect(cubit.state.coverPreview.identity, isA<BeaconIdentitySymbol>());
-
-      cubit
-        ..clearAllImages()
-        ..selectPhotoCoverSource();
-
-      // Photo preference with no photo shows the capability symbol.
-      expect(cubit.state.coverPreview.identity, isA<BeaconIdentitySymbol>());
-
-      cubit.removeNeed('transport');
-
-      expect(cubit.state.coverPreview.identity, isA<BeaconIdentityNeutral>());
-    });
-  });
+      expect(cubit.state.coverKey, key);
+      expect(cubit.state.coverPreview.heroIcon, CoverIcon.heart);
+      expect(cubit.state.coverPreview.heroColor, CoverColor.green);
+      cubit.setCover(icon: null, color: null);
+      expect(cubit.state.coverKey, key);
+      expect(cubit.state.coverPreview.identity, isA<BeaconIdentityPhoto>());
+      expect(cubit.state.coverPreview.heroIcon, isNull);
+      expect(cubit.state.coverPreview.heroColor, isNull);
+    },
+  );
 
   group('cover selection among photos', () {
-    test('the first picked image becomes the cover, later ones do not', () async {
-      images.picked = [_picked('a.jpg')];
-      await cubit.pickImages();
-      final first = cubit.state.coverKey;
+    test(
+      'the first picked image becomes the cover, later ones do not',
+      () async {
+        images.picked = [_picked('a.jpg')];
+        await cubit.pickImages();
+        final first = cubit.state.coverKey;
 
-      images.picked = [_picked('b.jpg')];
-      await cubit.pickImages();
+        images.picked = [_picked('b.jpg')];
+        await cubit.pickImages();
 
-      expect(cubit.state.coverKey, first);
-      expect(cubit.state.images, hasLength(2));
-    });
+        expect(cubit.state.coverKey, first);
+        expect(cubit.state.images, hasLength(2));
+      },
+    );
 
     test('picking from the cover block selects the new photo', () async {
       images.picked = [_picked('a.jpg')];
       await cubit.pickImages();
-      cubit
-        ..setNeeds({'transport'})
-        ..selectSymbolCoverSource();
+      cubit.setCover(icon: CoverIcon.gear, color: CoverColor.yellow);
 
       images.picked = [_picked('b.jpg')];
       await cubit.pickCoverPhoto();
@@ -228,22 +146,28 @@ void main() {
       expect(cubit.state.coverKey, selected);
     });
 
-    test('deleting the cover selects the first remaining by list order', () async {
-      await seedServerImages([_serverA, _serverB], coverKey: 'srv-b');
+    test(
+      'deleting the cover selects the first remaining by list order',
+      () async {
+        await seedServerImages([_serverA, _serverB], coverKey: 'srv-b');
 
-      cubit.removeImage(1);
+        cubit.removeImage(1);
 
-      expect(cubit.state.coverKey, 'srv-a');
-    });
+        expect(cubit.state.coverKey, 'srv-a');
+      },
+    );
 
-    test('deleting the last image clears the key but keeps preference', () async {
-      await seedServerImages([_serverA], coverKey: 'srv-a');
+    test(
+      'deleting the last image clears the key but keeps preference',
+      () async {
+        await seedServerImages([_serverA], coverKey: 'srv-a');
 
-      cubit.removeImage(0);
+        cubit.removeImage(0);
 
-      expect(cubit.state.coverKey, isNull);
-      expect(cubit.state.coverSource, BeaconCoverSource.photo);
-    });
+        expect(cubit.state.coverKey, isNull);
+        expect(cubit.state.coverSource, BeaconCoverSource.photo);
+      },
+    );
 
     test('reordering changes order, not the cover identity', () async {
       await seedServerImages([_serverA, _serverB], coverKey: 'srv-b');
@@ -256,18 +180,23 @@ void main() {
   });
 
   group('cover crop', () {
-    test('adjust stores thumb only; gallery and cover key stay unchanged', () async {
-      images.bytes = Uint8List.fromList([4, 5, 6]);
-      await seedServerImages([_serverA, _serverB], coverKey: 'srv-a');
+    test(
+      'adjust stores thumb only; gallery and cover key stay unchanged',
+      () async {
+        images.bytes = Uint8List.fromList([4, 5, 6]);
+        await seedServerImages([_serverA, _serverB], coverKey: 'srv-a');
 
-      await cubit.adjustCoverCrop(FakeImageCropUi(result: _picked('crop.jpg')));
+        await cubit.adjustCoverCrop(
+          FakeImageCropUi(result: _picked('crop.jpg')),
+        );
 
-      expect(cubit.state.images.map((e) => e.id), ['srv-a', 'srv-b']);
-      expect(cubit.state.coverKey, 'srv-a');
-      expect(cubit.state.coverThumb, isNotNull);
-      expect(cubit.state.coverThumb!.fileName, 'crop.jpg');
-      expect(images.fetchedUrls, hasLength(1));
-    });
+        expect(cubit.state.images.map((e) => e.id), ['srv-a', 'srv-b']);
+        expect(cubit.state.coverKey, 'srv-a');
+        expect(cubit.state.coverThumb, isNotNull);
+        expect(cubit.state.coverThumb!.fileName, 'crop.jpg');
+        expect(images.fetchedUrls, hasLength(1));
+      },
+    );
 
     test('cancelling preserves images, cover, thumb, and preference', () async {
       await seedServerImages([_serverA, _serverB], coverKey: 'srv-a');
@@ -280,17 +209,20 @@ void main() {
       expect(cubit.state.coverSource, BeaconCoverSource.photo);
     });
 
-    test('a byte fetch failure surfaces an error and changes nothing', () async {
-      images.fetchError = Exception('offline');
-      await seedServerImages([_serverA], coverKey: 'srv-a');
+    test(
+      'a byte fetch failure surfaces an error and changes nothing',
+      () async {
+        images.fetchError = Exception('offline');
+        await seedServerImages([_serverA], coverKey: 'srv-a');
 
-      await cubit.adjustCoverCrop(FakeImageCropUi(result: _picked('c.jpg')));
+        await cubit.adjustCoverCrop(FakeImageCropUi(result: _picked('c.jpg')));
 
-      expect(effects.emitted.whereType<ShowError>(), hasLength(1));
-      expect(cubit.state.images.map((e) => e.id), ['srv-a']);
-      expect(cubit.state.coverKey, 'srv-a');
-      expect(cubit.state.coverThumb, isNull);
-    });
+        expect(effects.emitted.whereType<ShowError>(), hasLength(1));
+        expect(cubit.state.images.map((e) => e.id), ['srv-a']);
+        expect(cubit.state.coverKey, 'srv-a');
+        expect(cubit.state.coverThumb, isNull);
+      },
+    );
 
     test('there is nothing to crop without a selected cover', () async {
       final cropUi = FakeImageCropUi(result: _picked('c.jpg'));
@@ -303,24 +235,28 @@ void main() {
   });
 
   group('server round trips', () {
-    test('an edit load seeds primary, cover key, and preference', () async {
-      write.beacon = Beacon.empty.copyWith(
-        id: 'b-1',
-        status: BeaconStatus.open,
-        needs: {'transport'},
-        primaryNeedSlug: 'transport',
-        images: const [_serverA, _serverB],
-        coverImageId: 'srv-b',
-        coverSource: BeaconCoverSource.symbol,
-      );
+    test(
+      'an edit ignores legacy categories and keeps the selected photo',
+      () async {
+        write.beacon = Beacon.empty.copyWith(
+          id: 'b-1',
+          status: BeaconStatus.open,
+          needs: {'transport'},
+          primaryNeedSlug: 'transport',
+          images: const [_serverA, _serverB],
+          coverImageId: 'srv-b',
+          coverSource: BeaconCoverSource.symbol,
+        );
 
-      await cubit.loadEdit('b-1');
+        await cubit.loadEdit('b-1');
 
-      expect(cubit.state.primaryNeedSlug, 'transport');
-      expect(cubit.state.coverKey, 'srv-b');
-      expect(cubit.state.coverSource, BeaconCoverSource.symbol);
-      expect(cubit.state.initialServerImageIds, {'srv-a', 'srv-b'});
-    });
+        expect(cubit.state.heroIcon, isNull);
+        expect(cubit.state.heroColor, isNull);
+        expect(cubit.state.coverKey, 'srv-b');
+        expect(cubit.state.coverPreview.identity, isA<BeaconIdentityPhoto>());
+        expect(cubit.state.initialServerImageIds, {'srv-a', 'srv-b'});
+      },
+    );
 
     test('a draft save replaces local keys with published ids', () async {
       write.stageIds.addAll(['srv-1', 'srv-2']);

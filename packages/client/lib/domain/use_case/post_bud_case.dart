@@ -1,6 +1,7 @@
 import 'package:injectable/injectable.dart';
 import 'package:tentura_root/domain/entity/coordinates.dart';
 
+import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/post_bud_result.dart';
 import 'package:tentura/domain/port/op_id_port.dart';
 import 'package:tentura/domain/port/post_bud_port.dart';
@@ -29,8 +30,8 @@ final class PostBudCase {
     DateTime? startAt,
     DateTime? endAt,
     String? tags,
-    String? needs,
-    String? primaryNeedSlug,
+    CoverIcon? heroIcon,
+    CoverColor? heroColor,
     String? addressLabel,
     bool isDiscoverable = false,
     List<PostBudInvitee> invitees = const [],
@@ -47,8 +48,8 @@ final class PostBudCase {
     startAt: startAt,
     endAt: endAt,
     tags: tags,
-    needs: needs,
-    primaryNeedSlug: primaryNeedSlug,
+    heroIcon: heroIcon,
+    heroColor: heroColor,
     addressLabel: addressLabel,
     isDiscoverable: isDiscoverable,
     invitees: invitees,

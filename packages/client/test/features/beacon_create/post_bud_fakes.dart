@@ -84,7 +84,7 @@ final class BudCall {
     required this.isDiscoverable,
     required this.invitees,
     required this.closePost,
-    required this.needs,
+    required this.heroIcon,
     this.factIds,
   });
 
@@ -94,7 +94,7 @@ final class BudCall {
   final bool isDiscoverable;
   final List<PostBudInvitee> invitees;
   final bool closePost;
-  final String? needs;
+  final CoverIcon? heroIcon;
 
   /// Null when the caller sent no fact ids at all.
   final List<String>? factIds;
@@ -143,8 +143,8 @@ class FakePostBudPort implements PostBudPort {
     DateTime? startAt,
     DateTime? endAt,
     String? tags,
-    String? needs,
-    String? primaryNeedSlug,
+    CoverIcon? heroIcon,
+    CoverColor? heroColor,
     String? addressLabel,
     bool isDiscoverable = false,
     List<PostBudInvitee> invitees = const [],
@@ -159,7 +159,7 @@ class FakePostBudPort implements PostBudPort {
         isDiscoverable: isDiscoverable,
         invitees: invitees,
         closePost: closePost,
-        needs: needs,
+        heroIcon: heroIcon,
         factIds: factIds,
       ),
     );

@@ -4,6 +4,8 @@
 fragment BeaconModel on beacon {
   id
   primary_need_slug
+  hero_icon_id
+  hero_color_id
   cover_image_id
   cover_thumb_image_id
   cover_source

@@ -15,10 +15,16 @@ class BeaconIdentityTile extends StatelessWidget {
     required this.beacon,
     this.size,
     this.semanticsIncludeTitle = true,
+    this.placeholder,
+    this.attachment,
     super.key,
   });
 
   final Beacon beacon;
+
+  /// Composer preview: a Post photo and the fallback behind any photo.
+  final ImageProvider<Object>? attachment;
+  final Widget? placeholder;
 
   /// Sizing override for callers that place the tile in a fixed-size slot.
   final double? size;
@@ -37,7 +43,14 @@ class BeaconIdentityTile extends StatelessWidget {
       size: tileSize,
       semanticsLabel: _semanticsLabel(context, identity),
       showFrame: !isCategory,
-      child: _content(context, identity, tileSize),
+      child: switch (attachment) {
+        final photo? when beacon.canReadContent => Image(
+          image: photo,
+          fit: BoxFit.cover,
+          errorBuilder: (_, _, _) => _content(context, identity, tileSize),
+        ),
+        _ => _content(context, identity, tileSize),
+      },
     );
   }
 
@@ -58,7 +71,8 @@ class BeaconIdentityTile extends StatelessWidget {
           size: size,
           finished: beacon.isFinished,
         ),
-        BeaconIdentityNeutral() => BeaconIdentityNeutralGlyph(size: size),
+        BeaconIdentityNeutral() =>
+          placeholder ?? BeaconIdentityNeutralGlyph(size: size),
       };
 
   /// Photo failure: thumb → full cover → symbol/neutral.

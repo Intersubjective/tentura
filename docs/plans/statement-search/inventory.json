@@ -866,10 +866,10 @@
     {
       "category": "tests",
       "path": "packages/client/integration_test/request_lifecycle_beacon_cover_test.dart",
-      "symbol": "TenturaCapabilityGlyph",
+      "symbol": "capability",
       "owner": "X01",
       "decision": "remove",
-      "hits": 13
+      "hits": 3
     },
     {
       "category": "fixtures",
@@ -882,10 +882,10 @@
     {
       "category": "fixtures",
       "path": "packages/client/integration_test/support/e2e_test_helpers.dart",
-      "symbol": "CapabilityChipSet",
+      "symbol": "capabilitySlug",
       "owner": "X01",
       "decision": "remove",
-      "hits": 32
+      "hits": 5
     },
     {
       "category": "fixtures",
@@ -909,7 +909,7 @@
       "symbol": "inviteSeedPromptQuestion",
       "owner": "X01",
       "decision": "remove",
-      "hits": 93
+      "hits": 88
     },
     {
       "category": "clientConsumers",
@@ -917,7 +917,7 @@
       "symbol": "inviteSeedPromptQuestion",
       "owner": "X01",
       "decision": "remove",
-      "hits": 88
+      "hits": 84
     },
     {
       "category": "clientConsumers",
@@ -1234,49 +1234,6 @@
       "hits": 34
     },
     {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/domain/port/post_bud_port.dart",
-      "symbol": "primaryNeedSlug",
-      "owner": "R02",
-      "decision": "remove",
-      "hits": 1
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/domain/use_case/beacon_create_case.dart",
-      "symbol": "primaryNeedSlug",
-      "owner": "R02",
-      "decision": "remove",
-      "hits": 1
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/domain/use_case/beacon_hierarchy_case.dart",
-      "symbol": "primaryNeedSlug",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 9
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/domain/use_case/post_bud_case.dart",
-      "symbol": "primaryNeedSlug",
-      "owner": "R02",
-      "decision": "remove",
-      "hits": 4
-    },
-    {
-      "category": "clientDocuments",
-      "path": "packages/client/lib/features/beacon/data/gql/beacon_child_create.graphql",
-      "symbol": "BeaconChildCreate",
-      "owner": "R02",
-      "decision": "remove",
-      "hits": 5,
-      "operations": [
-        "BeaconChildCreate"
-      ]
-    },
-    {
       "category": "clientDocuments",
       "path": "packages/client/lib/features/beacon/data/gql/beacon_child_preview.graphql",
       "symbol": "BeaconChildPreview",
@@ -1300,17 +1257,6 @@
     },
     {
       "category": "clientDocuments",
-      "path": "packages/client/lib/features/beacon/data/gql/beacon_create.graphql",
-      "symbol": "BeaconCreate",
-      "owner": "R02",
-      "decision": "remove",
-      "hits": 5,
-      "operations": [
-        "BeaconCreate"
-      ]
-    },
-    {
-      "category": "clientDocuments",
       "path": "packages/client/lib/features/beacon/data/gql/beacon_set_media.graphql",
       "symbol": "BeaconSetMedia",
       "owner": "X01",
@@ -1321,69 +1267,12 @@
       ]
     },
     {
-      "category": "clientDocuments",
-      "path": "packages/client/lib/features/beacon/data/gql/beacon_update.graphql",
-      "symbol": "BeaconUpdate",
-      "owner": "R02",
-      "decision": "remove",
-      "hits": 5,
-      "operations": [
-        "BeaconUpdate"
-      ]
-    },
-    {
-      "category": "clientDocuments",
-      "path": "packages/client/lib/features/beacon/data/gql/beacon_update_draft.graphql",
-      "symbol": "BeaconUpdateDraft",
-      "owner": "R02",
-      "decision": "remove",
-      "hits": 5,
-      "operations": [
-        "BeaconUpdateDraft"
-      ]
-    },
-    {
-      "category": "clientDocuments",
-      "path": "packages/client/lib/features/beacon/data/gql/post_bud_from_post.graphql",
-      "symbol": "PostBudFromPost",
-      "owner": "R02",
-      "decision": "remove",
-      "hits": 5,
-      "operations": [
-        "PostBudFromPost"
-      ]
-    },
-    {
       "category": "clientConsumers",
       "path": "packages/client/lib/features/beacon/data/repository/beacon_hierarchy_repository.dart",
       "symbol": "primaryNeedSlug",
       "owner": "X01",
       "decision": "remove",
-      "hits": 14
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/features/beacon/data/repository/beacon_repository.dart",
-      "symbol": "primaryNeedSlug",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 15
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/features/beacon/data/repository/post_bud_repository.dart",
-      "symbol": "primaryNeedSlug",
-      "owner": "R02",
-      "decision": "remove",
-      "hits": 4
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/features/beacon/domain/port/beacon_hierarchy_repository_port.dart",
-      "symbol": "primaryNeedSlug",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 1
+      "hits": 10
     },
     {
       "category": "clientConsumers",
@@ -1403,59 +1292,11 @@
     },
     {
       "category": "clientConsumers",
-      "path": "packages/client/lib/features/beacon_create/ui/bloc/beacon_create_cubit.dart",
-      "symbol": "canonicalFirstCapabilitySlug",
-      "owner": "R02",
-      "decision": "remove",
-      "hits": 35
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/features/beacon_create/ui/bloc/beacon_create_state.dart",
-      "symbol": "CapabilityTag",
-      "owner": "R02",
-      "decision": "remove",
-      "hits": 15
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/features/beacon_create/ui/screen/beacon_create_screen.dart",
-      "symbol": "fetchForwardContext",
-      "owner": "R02",
-      "decision": "remove",
-      "hits": 1
-    },
-    {
-      "category": "clientConsumers",
       "path": "packages/client/lib/features/beacon_create/ui/widget/copy_source_picker_sheet.dart",
       "symbol": "capabilitySearchEmpty",
       "owner": "R02",
       "decision": "remove",
       "hits": 1
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/features/beacon_create/ui/widget/cover_block.dart",
-      "symbol": "beaconCoverStatusNeedCapability",
-      "owner": "R02",
-      "decision": "remove",
-      "hits": 16
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/features/beacon_create/ui/widget/cover_symbol_sheet.dart",
-      "symbol": "TenturaCapabilityGlyph",
-      "owner": "R02",
-      "decision": "remove",
-      "hits": 19
-    },
-    {
-      "category": "clientConsumers",
-      "path": "packages/client/lib/features/beacon_create/ui/widget/info_tab.dart",
-      "symbol": "CapabilityChipSet",
-      "owner": "R02",
-      "decision": "remove",
-      "hits": 22
     },
     {
       "category": "clientDocuments",
@@ -2345,6 +2186,14 @@
       "hits": 4
     },
     {
+      "category": "tests",
+      "path": "packages/client/test/statement_search/r02_covers_test.dart",
+      "symbol": "needs",
+      "owner": "R02",
+      "decision": "preserve",
+      "hits": 6
+    },
+    {
       "category": "clientConsumers",
       "path": "packages/client/test/statement_search/u02_attribution_test.dart",
       "symbol": "capability",
@@ -2574,15 +2423,7 @@
       "symbol": "primaryNeedSlug",
       "owner": "X01",
       "decision": "remove",
-      "hits": 2
-    },
-    {
-      "category": "fixtures",
-      "path": "packages/client/test/domain/use_case/fake_beacon_hierarchy_ports.dart",
-      "symbol": "primaryNeedSlug",
-      "owner": "X01",
-      "decision": "remove",
-      "hits": 1
+      "hits": 3
     },
     {
       "category": "tests",
@@ -2610,14 +2451,6 @@
     },
     {
       "category": "tests",
-      "path": "packages/client/test/features/beacon/post_bud_repository_test.dart",
-      "symbol": "primaryNeedSlug",
-      "owner": "R02",
-      "decision": "remove",
-      "hits": 4
-    },
-    {
-      "category": "tests",
       "path": "packages/client/test/features/beacon_create/beacon_create_case_test.dart",
       "symbol": "primaryNeedSlug",
       "owner": "R02",
@@ -2627,10 +2460,10 @@
     {
       "category": "tests",
       "path": "packages/client/test/features/beacon_create/beacon_create_cover_test.dart",
-      "symbol": "setPrimaryNeedSlug",
+      "symbol": "needs =",
       "owner": "R02",
       "decision": "remove",
-      "hits": 20
+      "hits": 5
     },
     {
       "category": "tests",
@@ -2639,22 +2472,6 @@
       "owner": "X01",
       "decision": "remove",
       "hits": 1
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/beacon_create/cover_block_test.dart",
-      "symbol": "TenturaCapabilityGlyph",
-      "owner": "R02",
-      "decision": "remove",
-      "hits": 9
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/beacon_create/cover_symbol_sheet_test.dart",
-      "symbol": "primaryNeedSlug",
-      "owner": "R02",
-      "decision": "remove",
-      "hits": 2
     },
     {
       "category": "tests",
@@ -2675,58 +2492,10 @@
     {
       "category": "tests",
       "path": "packages/client/test/features/beacon_create/info_tab_details_test.dart",
-      "symbol": "CapabilityTag",
-      "owner": "R02",
-      "decision": "remove",
-      "hits": 6
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/beacon_create/info_tab_picker_tap_test.dart",
-      "symbol": "capability",
-      "owner": "R02",
-      "decision": "remove",
-      "hits": 7
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/beacon_create/issue_741_requirements_picker_test.dart",
-      "symbol": "CapabilityTag",
-      "owner": "R02",
-      "decision": "remove",
-      "hits": 14
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/beacon_create/post_bud_cubit_test.dart",
-      "symbol": ".needs",
+      "symbol": "'needs'",
       "owner": "R02",
       "decision": "remove",
       "hits": 1
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/beacon_create/post_bud_facts_to_bring_test.dart",
-      "symbol": "primaryNeedSlug",
-      "owner": "R02",
-      "decision": "remove",
-      "hits": 6
-    },
-    {
-      "category": "fixtures",
-      "path": "packages/client/test/features/beacon_create/post_bud_fakes.dart",
-      "symbol": "primaryNeedSlug",
-      "owner": "R02",
-      "decision": "remove",
-      "hits": 3
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/beacon_create/promoted_child_draft_reopen_test.dart",
-      "symbol": "primaryNeedSlug",
-      "owner": "R02",
-      "decision": "remove",
-      "hits": 4
     },
     {
       "category": "tests",
@@ -2743,22 +2512,6 @@
       "owner": "R02",
       "decision": "remove",
       "hits": 2
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/beacon_create/requirements_sheet_bottom_inset_test.dart",
-      "symbol": "CapabilityChipSet",
-      "owner": "R02",
-      "decision": "remove",
-      "hits": 4
-    },
-    {
-      "category": "tests",
-      "path": "packages/client/test/features/beacon_create/requirements_sheet_issue_436_test.dart",
-      "symbol": "CapabilityChipSet",
-      "owner": "R02",
-      "decision": "remove",
-      "hits": 15
     },
     {
       "category": "tests",
@@ -3259,10 +3012,10 @@
     {
       "category": "tests",
       "path": "packages/client/test/features/capability/issue_741_clear_button_label_test.dart",
-      "symbol": "CapabilityTag",
+      "symbol": "capabilitySearchField",
       "owner": "X01",
       "decision": "remove",
-      "hits": 9
+      "hits": 2
     },
     {
       "category": "tests",
@@ -4519,6 +4272,14 @@
       "owner": "X01",
       "decision": "remove",
       "hits": 11
+    },
+    {
+      "category": "tests",
+      "path": "packages/client/test/support/request_cover_harness.dart",
+      "symbol": "needs",
+      "owner": "R02",
+      "decision": "preserve",
+      "hits": 7
     },
     {
       "category": "fixtures",
@@ -8386,19 +8147,19 @@
     },
     {
       "category": "persistedKeys",
-      "path": "packages/client/lib/features/beacon/data/gql/beacon_update_draft.graphql",
+      "path": "packages/client/lib/data/gql/beacon_model.graphql",
       "symbol": "needs",
-      "owner": "R02",
+      "owner": "X01",
       "decision": "remove",
-      "storage": "server-backed draft"
+      "storage": "legacy server-backed draft reads"
     },
     {
       "category": "persistedKeys",
-      "path": "packages/client/lib/features/beacon/data/gql/beacon_update_draft.graphql",
-      "symbol": "primaryNeedSlug",
-      "owner": "R02",
+      "path": "packages/client/lib/data/gql/beacon_model.graphql",
+      "symbol": "primary_need_slug",
+      "owner": "X01",
       "decision": "remove",
-      "storage": "server-backed draft"
+      "storage": "legacy server-backed draft reads"
     },
     {
       "category": "writes",

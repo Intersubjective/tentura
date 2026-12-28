@@ -20,6 +20,10 @@ import 'room_pending_upload.dart';
 
 part 'beacon.freezed.dart';
 
+enum CoverIcon { gear, sparkle, sun, heart, music }
+
+enum CoverColor { blue, green, orange, purple, yellow }
+
 @freezed
 abstract class Beacon with _$Beacon implements Likable, Scorable {
   const factory Beacon({
@@ -61,6 +65,8 @@ abstract class Beacon with _$Beacon implements Likable, Scorable {
 
     /// Capability slug driving symbol identity; null iff [needs] is empty.
     String? primaryNeedSlug,
+    CoverIcon? heroIcon,
+    CoverColor? heroColor,
 
     /// Author-selected cover image id; null when no image is attached.
     String? coverImageId,

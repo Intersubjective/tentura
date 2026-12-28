@@ -3,7 +3,6 @@ import 'package:tentura_root/domain/entity/beacon_creation_context.dart';
 import 'package:tentura_root/domain/entity/beacon_promotion_source.dart';
 
 import 'package:tentura/consts.dart';
-import 'package:tentura/domain/capability/capability_tag.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/beacon_fact_card.dart';
 import 'package:tentura/domain/entity/beacon_kind.dart';
@@ -35,7 +34,6 @@ abstract class BeaconCreateState extends StateBase with _$BeaconCreateState {
     @Default([]) List<RoomPendingUpload> postAttachments,
     @Default('') String location,
     @Default({}) Set<String> tags,
-    @Default({}) Set<String> needs,
     @Default([]) List<ImageEntity> images,
     Coordinates? coordinates,
     DateTime? startAt,
@@ -51,17 +49,14 @@ abstract class BeaconCreateState extends StateBase with _$BeaconCreateState {
     DateTime? cachedEventStartAt,
     DateTime? cachedEventEndAt,
 
-    /// Capability slug driving symbol identity; must be a member of [needs].
-    String? primaryNeedSlug,
+    CoverIcon? heroIcon,
+    CoverColor? heroColor,
 
     /// [ImageEntity.key] of the selected cover; null when there are no images.
     String? coverKey,
 
     /// Cropped card thumb; separate from gallery [images].
     ImageEntity? coverThumb,
-
-    /// Author preference between photo and symbol presentation.
-    @Default(BeaconCoverSource.photo) BeaconCoverSource coverSource,
 
     /// Server draft beacon id when editing a draft; null otherwise.
     String? draftId,
@@ -127,6 +122,9 @@ abstract class BeaconCreateState extends StateBase with _$BeaconCreateState {
 
   const BeaconCreateState._();
 
+  /// Media writes always give the photo priority over the fallback.
+  BeaconCoverSource get coverSource => BeaconCoverSource.photo;
+
   bool get isChildMode => creationContext != null;
 
   bool get isPostBud => postBud != null;
@@ -186,25 +184,14 @@ abstract class BeaconCreateState extends StateBase with _$BeaconCreateState {
     return null;
   }
 
-  /// Capability behind [primaryNeedSlug] when it is still a member of [needs].
-  CapabilityTag? get primaryCapability {
-    final slug = primaryNeedSlug;
-    if (slug == null || !needs.contains(slug)) return null;
-    return CapabilityTag.fromSlug(slug);
-  }
-
-  /// Symbol presentation needs a resolvable capability to show anything.
-  bool get canSelectSymbolSource => primaryCapability != null;
-
   /// Draft projection so the form preview goes through
   /// [Beacon.resolveIdentity] instead of re-deciding identity in the UI.
   Beacon get coverPreview => Beacon.empty.copyWith(
     title: title,
-    needs: needs,
+    heroIcon: heroIcon,
     images: images,
-    primaryNeedSlug: primaryNeedSlug,
-    coverImageId: coverKey,
-    coverSource: coverSource,
+    heroColor: heroColor,
+    coverImageId: coverKey ?? images.firstOrNull?.key,
     coverThumb: coverThumb,
   );
 }

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:get_it/get_it.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:web/web.dart' as web;
@@ -8,8 +7,6 @@ import 'package:web/web.dart' as web;
 import 'package:tentura/app/platform/text_input_focus_web.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/capability/capability_tag.dart';
-import 'package:tentura/env.dart';
-import 'package:tentura/features/beacon_create/ui/bloc/beacon_create_cubit.dart';
 import 'package:tentura/features/beacon_view/ui/dialog/help_offer_message_dialog.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
@@ -18,15 +15,13 @@ import 'package:tentura/ui/util/capability_tag_presenter.dart';
 import '../test/features/beacon_threads/fact_picker_sheet_test.dart'
     show openRequestFactSearch;
 import '../test/features/capability/issue_741_search_keeps_typing_test.dart'
-    show openEditLabelsSearch, openRequirementsSearch;
+    show openEditLabelsSearch;
 import '../test/features/contacts/contact_import_flow_test.dart'
     show withContactSearchField;
 import '../test/features/updates/history_read_all_search_wire_test.dart'
     show withHistorySearchField;
-import '../test/support/beacon_create_case_factory.dart';
 import '../test/support/phone_surface.dart';
 import '../test/support/search_field_expectations.dart';
-import '../test/ui/effect/fake_ui_effect_port.dart';
 import 'support/e2e_test_helpers.dart';
 
 web.HTMLInputElement _domField(WidgetTester tester, Finder editable) {
@@ -65,33 +60,6 @@ final _hosts =
         Future<void> Function(WidgetTester, Future<void> Function(Finder)),
       )
     >{
-      'Request Requirements': (
-        'Search',
-        (tester, check) async {
-          GetIt.I.pushNewScope();
-          addTearDown(GetIt.I.popScope);
-          GetIt.I.registerSingleton<Env>(
-            const Env(googleMapsApiKey: 'test-key'),
-          );
-          final cubit = BeaconCreateCubit(
-            beaconCreateCase: buildBeaconCreateCase(),
-            effects: FakeUiEffectPort(),
-          );
-          addTearDown(cubit.close);
-          await openRequirementsSearch(
-            tester,
-            const Locale('en'),
-            kPhoneSurface,
-            cubit,
-          );
-          await check(
-            find.descendant(
-              of: find.byType(DraggableScrollableSheet),
-              matching: find.byType(TextField),
-            ),
-          );
-        },
-      ),
       'Edit labels': (
         'Search',
         (tester, check) async {

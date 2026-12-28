@@ -309,6 +309,23 @@ class _V2RoutingLink extends Link {
   @override
   Stream<Response> request(Request request, [NextLink? forward]) {
     if (isTenturaDirectOperation(request.operation.operationName)) {
+      // Ferry drops nullable fields. These full editor updates must send
+      // explicit nulls to clear previously saved cover choices on Reset.
+      if (const {
+        'BeaconUpdate',
+        'BeaconUpdateDraft',
+        'PostUpdateDraft',
+      }.contains(request.operation.operationName)) {
+        request = Request(
+          operation: request.operation,
+          context: request.context,
+          variables: {
+            'heroIconId': null,
+            'heroColorId': null,
+            ...request.variables,
+          },
+        );
+      }
       return tenturaV2Link.request(request, forward);
     }
     return hasuraLink.request(request, forward);

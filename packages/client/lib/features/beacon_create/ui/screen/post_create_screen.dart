@@ -22,6 +22,7 @@ import 'package:tentura/ui/widget/pending_attachments.dart';
 
 import '../bloc/beacon_create_cubit.dart';
 import '../widget/composer_columns.dart';
+import '../widget/cover_block.dart';
 import '../widget/copy_existing_action.dart';
 import 'beacon_create_screen.dart'
     show popCreateAndOpenLiveBeacon, syncDraftIdToBrowserUrl;
@@ -389,30 +390,34 @@ class _PostCreateScreenState extends State<PostCreateScreen>
               leading: onRecipients
                   ? IconButton(
                       icon: const Icon(Icons.arrow_back),
-                      tooltip: MaterialLocalizations.of(context)
-                          .backButtonTooltip,
+                      tooltip: MaterialLocalizations.of(
+                        context,
+                      ).backButtonTooltip,
                       onPressed: _showForm,
                     )
                   : IconButton(
                       icon: const Icon(Icons.close),
-                      tooltip: MaterialLocalizations.of(context)
-                          .closeButtonTooltip,
+                      tooltip: MaterialLocalizations.of(
+                        context,
+                      ).closeButtonTooltip,
                       onPressed: () => unawaited(_close()),
                     ),
               actions: [
                 if (onRecipients)
                   IconButton(
                     icon: const Icon(Icons.close),
-                    tooltip: MaterialLocalizations.of(context)
-                        .closeButtonTooltip,
+                    tooltip: MaterialLocalizations.of(
+                      context,
+                    ).closeButtonTooltip,
                     onPressed: () => unawaited(_close()),
                   )
                 else
                   Builder(
                     builder: (anchor) => IconButton(
                       icon: const Icon(Icons.more_vert),
-                      tooltip: MaterialLocalizations.of(context)
-                          .showMenuTooltip,
+                      tooltip: MaterialLocalizations.of(
+                        context,
+                      ).showMenuTooltip,
                       onPressed: () => unawaited(
                         showAnchoredPopupMenu<void>(
                           anchorContext: anchor,
@@ -543,7 +548,7 @@ class _PostCreateScreenState extends State<PostCreateScreen>
   }
 
   /// What the reader has to know before sending: how long the Post stays open
-  /// and whether others may pass it on.
+  /// and whether others may pass it on. The cover follows them.
   Widget _conditions(
     TenturaTokens tt,
     L10n l10n, {
@@ -623,6 +628,8 @@ class _PostCreateScreenState extends State<PostCreateScreen>
                     : BeaconForwardPolicyValue.closed,
               ),
       ),
+      // Last, so that on a phone the conditions stay in view while typing.
+      Padding(padding: tt.cardPadding, child: const CoverBlock()),
     ],
   );
 
