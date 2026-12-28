@@ -491,6 +491,20 @@ Map<String, Object?> _readArb(String language) =>
     (jsonDecode(File('l10n/app_$language.arb').readAsStringSync()) as Map)
         .cast<String, Object?>();
 
+/// Render real edges instead of pending invitations on the same People surface.
+Future<void> openForwardHistory(
+  WidgetTester tester,
+  Profile viewer,
+  Map<String, Object?> fields,
+  Future<void> Function() check,
+) => _openForwards(
+  tester,
+  const Locale('en'),
+  viewer,
+  (_) => check(),
+  fields: fields,
+);
+
 Future<void> _openForwards(
   WidgetTester tester,
   Locale locale,
@@ -502,9 +516,11 @@ Future<void> _openForwards(
   bool withPersonPanels = false,
   List<Object?>? confirmations,
   String? copyInviteCode,
+  Map<String, Object?> fields = const {},
 }) async {
   final server = _requestServer(
     viewer,
+    fields: fields,
     authorOwnsForwards: authorOwnsForwards,
     requestId: requestId,
     isAuthor: viewer.id == _author.id || forwardResponse != null,
@@ -696,6 +712,7 @@ Future<void> _openForwards(
 
 GraphqlRoundTripServer _requestServer(
   Profile viewer, {
+  required Map<String, Object?> fields,
   required bool authorOwnsForwards,
   required String requestId,
   required bool isAuthor,
@@ -710,6 +727,7 @@ GraphqlRoundTripServer _requestServer(
   return GraphqlRoundTripServer(
     viewerId: viewer.id,
     overrides: (type, field, _) => switch ((type, field)) {
+      ('query_root', _) when fields.containsKey(field) => fields[field],
       ('beacon', 'id') || ('v2_BeaconDisplayStatus', 'beaconId') => requestId,
       ('beacon', 'title') => 'Fix the bike',
       ('beacon', 'kind') ||

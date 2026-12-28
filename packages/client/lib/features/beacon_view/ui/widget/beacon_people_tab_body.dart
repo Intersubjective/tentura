@@ -741,9 +741,6 @@ class _BeaconPeopleTabBodyState extends State<BeaconPeopleTabBody> {
             withdrawn: withdrewForwardIds,
             participationEnded: participationEndedForwardIds,
             declined: declinedForwardIds,
-            reasonSlugs:
-                state.forwardReasonSlugs['${e.sender.id}__${e.recipient.id}'] ??
-                const [],
           )
         else
           UnifiedForwardRow.inbound(
@@ -751,9 +748,6 @@ class _BeaconPeopleTabBodyState extends State<BeaconPeopleTabBody> {
             note: e.note,
             preapproved: e.hasPreapproval,
             viewerUserId: viewerId,
-            reasonSlugs:
-                state.forwardReasonSlugs['${e.sender.id}__${e.recipient.id}'] ??
-                const [],
           ),
     ];
 

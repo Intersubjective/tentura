@@ -939,59 +939,68 @@ void main() {
 
   testWidgets(
     'Post composer, picker and member invites preserve local search, order and availability without Request ranking',
-    (t) async {
-      final editor = _Editor(post: true);
-      await withCopyEditor(t, editor, (router) async {
-        await openNewEditor(t, router, BeaconKind.post);
-        await t.enterText(postBodyField, 'A short Post');
-        await settleEditor(t);
-        await _recipients(t, post: true);
-        await _checkPost(t);
-      }, onOperation: editor.wire.observe);
-      expect(editor.wire.requests, isEmpty);
-      // The Post paths already exclude suggestions today; exercise them
-      // before checking that the picker also stops fetching legacy labels.
-      final w = _Wire()
-        ..post = true
-        ..people = _postPeople();
-      await w.open(t, () async {
-        expect(w.cubit.state.beacon!.kind, BeaconKind.post);
-        await _checkPost(t);
-        expect(w.requests, isEmpty);
-        final invite = ForwardCubit(
-          beaconId: '',
-          budPostId: forwardRequestId,
-          targetProfile: ForwardTargetProfile.postBudInvite,
-          embedded: true,
-          effects: w.effects,
-          forwardCase: w.forwardCase,
-        );
-        addTearDown(invite.close);
-        await t.pumpWidget(const SizedBox.shrink());
-        await pumpForwardTransparencyPage(
-          t,
-          cubit: invite,
-          picker: const Scaffold(
-            body: ForwardRecipientPicker(
-              beaconId: '',
-              embedded: true,
-              copyProfile: ForwardTargetProfile.postBudInvite,
-            ),
-          ),
-        );
-        await _pause(t);
-        expect(await forwardListed(t), [_dina, _boris]);
-        expect(forwardRow(_alex), findsNothing);
-        expect(invite.state.selectedIds, isEmpty);
-        await _tap(t, forwardRow(_dina));
-        expect(invite.state.selectedIds, {_dina});
-        await _type(t, 'bor');
-        expect(await forwardListed(t), [_boris]);
-        await _tap(t, forwardRow(_boris));
-        expect(invite.state.selectedIds, {_dina, _boris});
-        expect(w.requests, isEmpty);
-        expect(w.labelReads, isEmpty);
-      });
-    },
+    exercisePostPickers,
   );
+}
+
+/// Shared journey for neighbouring recipients, including the composer.
+Future<void> exercisePostPickers(
+  WidgetTester t, {
+  VoidCallback? checkDisclosure,
+}) async {
+  final editor = _Editor(post: true);
+  await withCopyEditor(t, editor, (router) async {
+    await openNewEditor(t, router, BeaconKind.post);
+    await t.enterText(postBodyField, 'A short Post');
+    await settleEditor(t);
+    await _recipients(t, post: true);
+    await _checkPost(t);
+    checkDisclosure?.call();
+  }, onOperation: editor.wire.observe);
+  expect(editor.wire.requests, isEmpty);
+  // The Post paths already exclude suggestions today; exercise them
+  // before checking that the picker also stops fetching legacy labels.
+  final w = _Wire()
+    ..post = true
+    ..people = _postPeople();
+  await w.open(t, () async {
+    expect(w.cubit.state.beacon!.kind, BeaconKind.post);
+    await _checkPost(t);
+    checkDisclosure?.call();
+    expect(w.requests, isEmpty);
+    final invite = ForwardCubit(
+      beaconId: '',
+      budPostId: forwardRequestId,
+      targetProfile: ForwardTargetProfile.postBudInvite,
+      embedded: true,
+      effects: w.effects,
+      forwardCase: w.forwardCase,
+    );
+    addTearDown(invite.close);
+    await t.pumpWidget(const SizedBox.shrink());
+    await pumpForwardTransparencyPage(
+      t,
+      cubit: invite,
+      picker: const Scaffold(
+        body: ForwardRecipientPicker(
+          beaconId: '',
+          embedded: true,
+          copyProfile: ForwardTargetProfile.postBudInvite,
+        ),
+      ),
+    );
+    await _pause(t);
+    expect(await forwardListed(t), [_dina, _boris]);
+    expect(forwardRow(_alex), findsNothing);
+    expect(invite.state.selectedIds, isEmpty);
+    await _tap(t, forwardRow(_dina));
+    expect(invite.state.selectedIds, {_dina});
+    await _type(t, 'bor');
+    expect(await forwardListed(t), [_boris]);
+    await _tap(t, forwardRow(_boris));
+    expect(invite.state.selectedIds, {_dina, _boris});
+    checkDisclosure?.call();
+    expect(w.requests, isEmpty);
+    expect(w.labelReads, isEmpty);
+  });
 }

@@ -44,6 +44,9 @@ class RemovalServer {
   /// The inbox status of [removedRequest] stored on the server.
   int inboxStatus = 2;
 
+  /// Optional sender metadata, in the same JSON column as InboxFetch.
+  String? provenance;
+
   /// The status the item has once a return has been carried out.
   int returnedStatus = 0;
 
@@ -117,7 +120,12 @@ class RemovalServer {
       case 'InboxFetch':
         return {
           '__typename': 'query_root',
-          'inbox_item': [_inboxRow(inboxStatus)],
+          'inbox_item': [
+            {
+              ..._inboxRow(inboxStatus),
+              if (provenance != null) 'inbox_provenance_data': provenance,
+            },
+          ],
         };
       case 'InboxRoomContextBatch':
         return {
